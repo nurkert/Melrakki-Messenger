@@ -1357,7 +1357,7 @@ void main() {
   group('after', () {
     test('signing out nothing of it is left here, and it goes out', () async {
       await begin();
-      await add('one');
+      await add('zebrafinch');
       await device.account.signOut(loseKeys: true);
       expect(device.scheduled.all, isEmpty);
       expect(device.scheduled.limits, isNull);
@@ -1367,7 +1367,7 @@ void main() {
       );
       expect(later.waiting, hasLength(1));
       await device.account.close();
-      expect(await device.storage.dump(), isNot(contains('one')));
+      expect(await device.storage.dump(), isNot(contains('zebrafinch')));
       await device.open();
     });
 

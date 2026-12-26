@@ -87,7 +87,7 @@ void main() {
   });
 
   test('a message that waits longer than the days can still be read', () async {
-    await add('one', _day * 20);
+    await add('zebrafinch', _day * 20);
     // With another key than what is written at once.
     final timeline = await device.account.openTimeline(roomId);
     await timeline.send('usual');
@@ -108,11 +108,11 @@ void main() {
     await device.goOn(_minute * 4);
     expect(device.scheduled.all, isEmpty);
     final open = await device.account.openTimeline(roomId);
-    final arrived = await open.message('one', Delivery.sent);
+    final arrived = await open.message('zebrafinch', Delivery.sent);
     expect(arrived.protection, Protection.confirmed);
     // From then on it is a message like any other.
     await restart(() => later.goOn(_day * 9));
-    expect(await device.storage.traces('one'), isEmpty);
+    expect(await device.storage.traces('zebrafinch'), isEmpty);
   });
 
   test(
