@@ -364,6 +364,14 @@ void main() {
     phone.write(chat, 'begun on the phone, and on');
     await agree([phone, mac]);
 
+    // Also after somebody has typed here, if the other one knew that text.
+    mac.write(chat, 'gone on with on the Mac');
+    await agree([phone, mac]);
+    phone.write(chat, 'and on the phone again');
+    await agree([phone, mac]);
+    expect(mac.texts[chat], 'and on the phone again');
+    expect(mac.account.otherDraftOf(chat), isNull);
+
     // Both go on, without knowing of each other.
     phone.line.answer = mac.line.answer = (_) => (502, 'nothing');
     mac.write(chat, 'on the Mac', stays: true);
@@ -420,6 +428,69 @@ void main() {
     await mac.account.dropOtherDraft(chat);
     expect(mac.account.otherDraftOf(chat)?.text, isNot(other.text));
   });
+
+  test('news that come while a write is on its way', () async {
+    final (_, phone, _) = await firstDevice();
+    phone.write(_a, 'first');
+    await agree([phone]);
+    final server = RawUser.of(phone.client);
+    final type = types.of(SharedKind.drafts);
+    final theirs = await phone.note.key!.seal(
+      type,
+      SharedState(
+        records: {
+          _b: SharedRecord(
+            _b,
+            Stamp(DateTime.now().millisecondsSinceEpoch, 'MAC'),
+            const {'text': 'of another device'},
+          ),
+        },
+      ),
+    );
+    // The server has taken ours, then that of the other one, and the answer to
+    // ours comes last. It tells of the other one only once.
+    var isFirst = true;
+    phone.line.holds = (request) {
+      if (!isFirst || request.method != 'PUT' || !request.path.endsWith(type)) {
+        return null;
+      }
+      isFirst = false;
+      return Future(() async {
+        final told = phone.client.onSync.stream.firstWhere(
+          (sync) =>
+              sync.accountData?.any(
+                (e) => SharedKey.markOf(e.content) == SharedKey.markOf(theirs),
+              ) ??
+              false,
+        );
+        await server.setEntry(type, theirs);
+        await told;
+      });
+    };
+    phone.write(_a, 'second');
+    await agree([phone]);
+    expect(isFirst, isFalse);
+    expect(phone.texts, {_a: 'second', _b: 'of another device'});
+  });
+
+  test(
+    'what the server has lost does not wait for a pause in typing',
+    () async {
+      // A minute without a key takes 12 seconds here.
+      final (_, phone, _) = await firstDevice(speed: 5);
+      phone.write(_a, 'there');
+      await agree([phone]);
+      phone.write(_b, 'still being written', stays: true);
+      await RawUser.of(phone.client)
+          .setEntry(types.of(SharedKind.drafts), const {});
+      final watch = Stopwatch()..start();
+      await eventually(
+        'the lost draft',
+        () async => (await phone.onServer(SharedKind.drafts))?.records[_a],
+      );
+      expect(watch.elapsed, lessThan(const Duration(seconds: 6)));
+    },
+  );
 
   test('typing in both fields at once comes to rest', () async {
     final (user, phone, recoveryKey) = await firstDevice();

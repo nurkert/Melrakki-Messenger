@@ -171,7 +171,16 @@ void main() {
           ? true
           : null,
     );
-    await server.setEntry(types.key, oldEntry);
+    int entriesOfKey() => [
+      for (final device in [phone, mac])
+        device.line.writes('/account_data/${types.key}').length,
+    ].reduce((a, b) => a + b);
+    final before = entriesOfKey();
+    for (var i = 0; i < 5; i++) {
+      await server.setEntry(types.key, oldEntry);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    expect(entriesOfKey() - before, lessThanOrEqualTo(1), reason: 'each once');
     mac.write(_c, 'and on');
     await agree([phone, mac]);
     expect([phone.note.key!.id, mac.note.key!.id], [key.id, key.id]);
@@ -241,6 +250,12 @@ void main() {
     await phone.sharing.turnOff(everywhere: true);
     await phone.sharing.turnOn(recoveryKey: recoveryKey);
     await agree([phone]);
+    // The server shows the old one just when it is turned on.
+    await phone.sharing.turnOff(everywhere: true);
+    await server.setEntry(types.key, oldEntry);
+    await phone.reaches(SharingState.needsKey);
+    await phone.sharing.turnOn(recoveryKey: recoveryKey);
+    await agree([phone]);
     final next = phone.note.key!;
     expect(next.id, isNot(lost.id));
     await phone.close();
@@ -288,7 +303,8 @@ void main() {
     final mac = await nextDevice(user, recoveryKey);
     await agree([phone, mac]);
     // The phone hears nothing while the Mac writes and is gone for good.
-    phone.line.answer = (_) => (502, 'nothing');
+    // Also not from a sync that waits at the server already.
+    phone.line.isCut = true;
     mac.write(_a, 'only on the server');
     await agree([mac]);
     await mac.close();
@@ -298,7 +314,7 @@ void main() {
     final next = await changeRecoveryKey(element, recoveryKey);
     final tablet = await nextDevice(user, next);
     expect(tablet.texts, isEmpty);
-    phone.line.answer = null;
+    phone.line.isCut = false;
     await phone.reaches(SharingState.needsKey);
     expect(phone.texts, isEmpty);
     await phone.sharing.turnOn(recoveryKey: next);
@@ -347,6 +363,52 @@ void main() {
       expect(phone.texts, {_a: 'phone', _b: 'Mac'});
       expect(phone.note.key!.id, mac.note.key!.id);
     }
+  });
+
+  test(
+    'of two recovery keys that are in use, the one of the entry counts',
+    () async {
+      final (user, phone, recoveryKey) = await firstDevice();
+      final other = await otherDevice(user);
+      addTearDown(other.dispose);
+      final next = await changeRecoveryKey(other, recoveryKey, keepsOld: true);
+      // The entry is for the first one, and that is still in use.
+      final key = phone.note.key!;
+      await expectLater(
+        phone.sharing.turnOn(recoveryKey: next),
+        throwsA(isA<AccountException>()),
+      );
+      await phone.sharing.turnOn(recoveryKey: recoveryKey);
+      expect(phone.note.key!.id, key.id);
+    },
+  );
+
+  test('an old answer that says it was turned off', () async {
+    final (_, phone, _) = await firstDevice();
+    phone.write(_a, 'text');
+    await agree([phone]);
+    final key = phone.note.key!;
+    var told = 0;
+    // As if the sync had looked before the key was made.
+    phone.line.change = (request, json) {
+      if (told > 0 || !request.path.endsWith('/sync')) return json;
+      told++;
+      return {
+        ...json! as Map<String, Object?>,
+        'account_data': {
+          'events': [
+            {'type': types.key, 'content': <String, Object?>{}},
+          ],
+        },
+      };
+    };
+    await RawUser.of(phone.client).setEntry('org.example.app.wake', {});
+    await eventually('the answer', () async => told > 0 ? true : null);
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(phone.note.key?.id, key.id);
+    phone.write(_a, 'goes on');
+    await agree([phone]);
+    expect(phone.sharing.status.state, SharingState.active);
   });
 
   test('off on one device, off on all, and on again', () async {

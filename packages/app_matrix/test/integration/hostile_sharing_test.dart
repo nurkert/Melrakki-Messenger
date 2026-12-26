@@ -486,6 +486,22 @@ void main() {
           .content['secret'],
       key.secret,
     );
+    // Even a full device gets the key only for the entry in which it lies.
+    // Otherwise it could take it for that of another one.
+    received.clear();
+    await work.sendToDeviceEncrypted(
+      [keysOf(work, client)],
+      EventTypes.SecretRequest,
+      {
+        'action': 'request',
+        'requesting_device_id': work.deviceID,
+        'request_id': 'question of another',
+        'name': types.key,
+        types.wanted: 'another',
+      },
+    );
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(answers(), isEmpty);
     // Taken back: nothing more is sent.
     await phone.account.ownIdentity.setOwner(work.deviceID!, isMine: false);
     received.clear();

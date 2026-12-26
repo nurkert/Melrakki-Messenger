@@ -259,8 +259,13 @@ Future<SharingApp> nextDevice(
 }
 
 /// Makes a new recovery key as Element does it: its own secrets are stored for
-/// the new one and no longer for the old one, and nothing else is touched.
-Future<String> changeRecoveryKey(Client client, String recoveryKey) async {
+/// the new one and no longer for the old one, unless it [keepsOld], and nothing
+/// else is touched.
+Future<String> changeRecoveryKey(
+  Client client,
+  String recoveryKey, {
+  bool keepsOld = false,
+}) async {
   final ssss = client.encryption!.ssss;
   await eventually(
     'the recovery key',
@@ -280,6 +285,7 @@ Future<String> changeRecoveryKey(Client client, String recoveryKey) async {
       await old.getStored(type),
       next.keyId,
       next.privateKey!,
+      add: keepsOld,
     );
   }
   await ssss.setDefaultKeyId(next.keyId);
