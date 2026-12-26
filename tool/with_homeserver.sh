@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Runs a command with a throwaway Synapse beside it and removes it afterwards:
 #   sh tool/with_homeserver.sh sh tool/check_app.sh
-# The command finds its address in HOMESERVER. Synapse comes from Docker or,
+# The command finds its address in HOMESERVER, and in HOMESERVER_FILES how to copy
+# its files into the folder that is added to it. Synapse comes from Docker or,
 # with SYNAPSE_PYTHON, from the environment made by prototypes/server/native/install.sh.
 # With LIMITS=real it slows its users down as it does by default; that is only for
 # tool/check_limits.sh, because everything else would wait.
@@ -80,5 +81,6 @@ until curl -fs "http://127.0.0.1:$PORT/_matrix/client/versions" >/dev/null 2>&1;
   sleep 0.5
 done
 status=0
-HOMESERVER="http://127.0.0.1:$PORT" "$@" || status=$?
+if [ -n "${SYNAPSE_PYTHON:-}" ]; then files="cp -R $folder/."; else files="docker cp -q $name:/tmp/."; fi
+HOMESERVER="http://127.0.0.1:$PORT" HOMESERVER_FILES="$files" "$@" || status=$?
 exit "$status"

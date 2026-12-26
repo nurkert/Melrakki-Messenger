@@ -17,6 +17,7 @@ import 'trust_store.dart';
 final class SharingClock {
   SharingClock({this._speed = 1});
 
+  /// How many times faster than on the wall.
   final int _speed;
   final _watch = Stopwatch()..start();
 
