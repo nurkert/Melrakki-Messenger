@@ -480,12 +480,12 @@ final class MatrixScheduledMessages implements ScheduledMessages {
         recipients: recipients,
       ),
     );
-    return _put(next, room, isGone: true);
+    return _put(next, room, isFirst: true);
   }
 
-  /// Asks the server to take it. With [isGone] the server surely has nothing of
-  /// it from before.
-  Future<bool> _put(ScheduledRow row, Room room, {required bool isGone}) async {
+  /// Asks the server to take it. Unless this [isFirst], an earlier request may
+  /// still get there, so whatever comes of this one, it is not made anew.
+  Future<bool> _put(ScheduledRow row, Room room, {bool isFirst = false}) async {
     var hasLeft = false;
     final HandedOver answer;
     try {
@@ -504,8 +504,15 @@ final class MatrixScheduledMessages implements ScheduledMessages {
           hasLeft &&
           (e.failure == AccountFailure.unreachable ||
               e.failure == AccountFailure.unexpected);
-      if (isGone && !isUnsure) return _refused(row, e);
-      _pause(row.id);
+      if (isFirst && !isUnsure) return _refused(row, e);
+      if (e.failure == AccountFailure.refused &&
+          e.reason != RefusalReason.timePassed &&
+          (limits?.isListed ?? false)) {
+        // Neither in the list nor wanted.
+        await _fail(row, e);
+      } else {
+        _pause(row.id);
+      }
       return false;
     }
     _pauses.remove(row.id);
@@ -587,7 +594,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
         !age.isNegative &&
         age < _repeatable &&
         (isListed || _handedHere.contains(row.id));
-    if (isRepeatable && room != null) return _put(row, room, isGone: isListed);
+    if (isRepeatable && room != null) return _put(row, room);
     if (!isListed) return false;
     // It may have been here and gone again: another device can have sent it, or
     // cancelled it. So it does not go there once more without the user.
@@ -624,9 +631,14 @@ final class MatrixScheduledMessages implements ScheduledMessages {
           late <= _exact + _repeatable;
     }
 
-    final same = events.where(fits).toList();
-    for (final other in same.skip(1)) {
-      await _api!.cancel(other.id);
+    Duration off(DelayedEvent event) => event.time.difference(row.due).abs();
+    final same = events.where(fits).toList()
+      ..sort((a, b) => off(a).compareTo(off(b)));
+    // Of plain ones the other can be a message of its own.
+    if (ciphertext != null) {
+      for (final other in same.skip(1)) {
+        await _api!.cancel(other.id);
+      }
     }
     return same.firstOrNull;
   }
@@ -768,15 +780,19 @@ final class MatrixScheduledMessages implements ScheduledMessages {
   /// The server never said that it has it. It is watched for as long as the
   /// request can still arrive.
   Future<void> _takeBackUnknown(ScheduledRow row) async {
-    final list = await _list();
-    if (await _findIn(list.events, row) case final found?) {
-      return _takeBack(
-        await _save(row.become(RowState.cancelling, delayId: found.id)),
-      );
+    var isComplete = false;
+    if (limits?.isListed ?? false) {
+      final list = await _list();
+      isComplete = list.isComplete;
+      if (await _findIn(list.events, row) case final found?) {
+        return _takeBack(
+          await _save(row.become(RowState.cancelling, delayId: found.id)),
+        );
+      }
     }
     final now = await _serverTime();
     final age = now.difference(row.leftAt!);
-    if (list.isComplete && (age.isNegative || age >= _repeatable) ||
+    if (isComplete && (age.isNegative || age >= _repeatable) ||
         now.isAfter(row.due.add(_untilSure))) {
       return _remove(row);
     }
@@ -812,10 +828,12 @@ final class MatrixScheduledMessages implements ScheduledMessages {
 
   // As a usual message
 
-  /// Puts it among the usual messages, which are sent once and also later.
+  /// Puts it among the usual messages, which are sent once and also later. What
+  /// is wrong with one is told there.
   Future<void> _post(ScheduledRow row) async {
     final client = _client!;
-    final room = _requireRoom(row.chatId);
+    final room = _roomOf(row.chatId);
+    if (room == null) return _fail(row.anew(), _notInChat);
     final next = await _save(
       row.anew(
         state: RowState.posting,
