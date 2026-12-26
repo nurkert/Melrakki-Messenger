@@ -76,6 +76,47 @@ void main() {
       },
     );
 
+    test('goes without a word if another device has changed it', () async {
+      await begin();
+      device.haveSecond();
+      await add('one');
+      final Waiting(:type, :due) = later.waiting.remove('syd_0')!;
+      later.goOn(minute);
+      Waiting theirs(DateTime since) => Waiting(
+        'theirs',
+        type,
+        {'msgtype': 'm.text', 'body': 'better'},
+        since,
+        due,
+      );
+      later.waiting['theirs'] = theirs(later.now);
+      await device.scheduled.refresh();
+      expect(shown(), [('better', ScheduleState.scheduled)]);
+    });
+
+    test('is named beside an older one of another device', () async {
+      await begin();
+      device.haveSecond();
+      later.goOn(minute);
+      await add('one');
+      final Waiting(:type, :due) = later.waiting.remove('syd_0')!;
+      later.waiting['theirs'] = Waiting(
+        'theirs',
+        type,
+        {'msgtype': 'm.text', 'body': 'other'},
+        LaterServer.start,
+        due,
+      );
+      await device.scheduled.refresh();
+      expect(
+        shown(),
+        unorderedEquals([
+          ('one', ScheduleState.gone),
+          ('other', ScheduleState.scheduled),
+        ]),
+      );
+    });
+
     test('is not gone any more once it comes', () async {
       await begin();
       device.haveSecond();

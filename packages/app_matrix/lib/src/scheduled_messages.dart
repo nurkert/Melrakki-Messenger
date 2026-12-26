@@ -1133,11 +1133,24 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       case _Fate.missing:
         // Where another device can have cancelled it, nobody can tell whether it
         // did or the server has lost it. So it says that, without a notice.
-        look.problem == null && _client!.hasOtherDevices
-            ? await _save(row.become(RowState.gone, isTold: true))
-            : await _fail(row, look.problem);
+        await (look.problem != null || !_client!.hasOtherDevices
+            ? _fail(row, look.problem)
+            : _isTakenOver(row)
+            ? _remove(row)
+            : _save(row.become(RowState.gone, isTold: true)));
     }
   }
+
+  /// Whether another device has scheduled something in the same chat since, and
+  /// that is still there. So the server has lost nothing: whoever lost [row]
+  /// would have lost the later one as well. Most often it is [row] with a
+  /// change.
+  bool _isTakenOver(ScheduledRow row) => _foreign.values.any(
+    (foreign) =>
+        foreign.event.roomId == row.chatId &&
+        foreign.event.since.isAfter(row.leftAt!) &&
+        _isOurs(foreign),
+  );
 
   // Who can read it
 
