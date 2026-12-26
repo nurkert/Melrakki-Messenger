@@ -630,7 +630,7 @@ Rules from [prototype 14](prototypes/14-threads-and-holding.md):
 
 ### Drawing lanes
 
-Each row paints its own piece of the graph from its own height, so the list stays virtualized. Bends begin and end inside one row (at most 40 px); only vertical lines cross row borders. One small overlay above the composer draws the curves into the tabs and the drop when sending. Animations repaint the gutter only, never the layout. The gutter width stays fixed while a chat is open.
+One painter around the list draws all lanes, from the symbols at the upper edge to the tabs. In every frame in which the rows move it asks those that are built where they stand and what they say about the lanes, so the list stays virtualized. Prototype 9 let each row paint its own piece; that is changed for two reasons: a lane is one line across all rows, so there is no border at which it could show a seam, and everything can be moved to whole pixels wherever the list comes to rest, which a row in a layer of its own does not know. Bends are at most 40 px high. Animations repaint this painter only, never the layout. The width of the room for the lanes changes only while the end of the chat is in view.
 
 Targets: 8.3 ms per frame at 120 Hz, at most 1 ms of it for the graph. Prototype 9 met them on an M1 Max with 10,000 rows of random height, four lanes, paging and late messages, without seams or jumps; the graph took 0.33 ms at most. iPhone and slow computers are still to be measured.
 

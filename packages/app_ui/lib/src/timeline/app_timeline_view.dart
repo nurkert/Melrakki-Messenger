@@ -172,8 +172,8 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     return above - viewport.size.height * (1 - viewport.anchor);
   }
 
-  /// Keeps its place when the lanes come around it.
-  final _list = GlobalKey();
+  /// Tells the lanes where the items are.
+  final _rows = LaneRows();
 
   /// The list that begins at the fixed point.
   var _center = GlobalKey();
@@ -467,6 +467,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
   void dispose() {
     if (widget.controller?._view == this) widget.controller?._view = null;
     _scroll.dispose();
+    _rows.dispose();
     super.dispose();
   }
 
@@ -678,6 +679,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
           return switch (widget.lanes) {
             final lanes? => AppLaneGutter(
               row: lanes.rowAt(index),
+              rows: _rows,
               inset: lanes.inset,
               child: item,
             ),
@@ -688,16 +690,20 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     );
   }
 
-  Widget _withLanes(double bottom, Widget list) => switch (widget.lanes) {
-    final lanes? => AppLaneField(
-      lanes: lanes,
-      topPadding: widget.topPadding,
-      bottomPadding: bottom,
-      scroll: _scroll,
-      child: list,
-    ),
-    null => list,
-  };
+  List<Widget> _lanes({required bool isAbove}) => [
+    if (widget.lanes case final lanes? when _isPlaced)
+      Positioned.fill(
+        key: ValueKey(isAbove),
+        child: AppLaneField(
+          lanes: lanes,
+          rows: _rows,
+          scroll: _scroll,
+          topPadding: widget.topPadding,
+          bottomPadding: widget.bottomPadding,
+          isAbove: isAbove,
+        ),
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -720,7 +726,10 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     return Stack(
       fit: StackFit.expand,
       children: [
+        ..._lanes(isAbove: false),
         NotificationListener<ScrollMetricsNotification>(
+          // Keeps its place when lanes come beside it.
+          key: const ValueKey(null),
           onNotification: (n) => _onMetrics(n.metrics),
           child: NotificationListener<ScrollNotification>(
             onNotification: (n) {
@@ -734,51 +743,47 @@ class _AppTimelineViewState extends State<AppTimelineView> {
               child: Opacity(
                 opacity: _isPlaced ? 1 : 0,
                 child: AppKeyboardHandle(
-                  child: _withLanes(
-                    widget.bottomPadding,
-                    CustomScrollView(
-                      key: _list,
-                      controller: _scroll,
-                      reverse: true,
-                      center: _center,
-                      // The fixed point lies above the floating field.
-                      anchor: (bottom / height).clamp(0, 1),
-                      physics: _FollowNewest(
-                        isPlacing: () => _isPlacing,
-                        isHolding: () => _isHolding,
-                        isApart: () => _isApart,
-                        grownBelowPart: _grownBelowPart,
-                      ),
-                      slivers: [
-                        SliverToBoxAdapter(child: SizedBox(height: bottom)),
-                        // Laid out away from the fixed point, so the order is
-                        // the other way round.
-                        SliverList.builder(
-                          key: ValueKey(_center),
-                          itemCount: _newer,
-                          itemBuilder: (context, i) =>
-                              _item(context, _newer - 1 - i),
-                        ),
-                        SliverList.builder(
-                          key: _center,
-                          itemCount: widget.ids.length - _newer,
-                          itemBuilder: (context, i) =>
-                              _item(context, _newer + i),
-                        ),
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: EdgeInsets.only(top: widget.topPadding),
-                            child: widget.header,
-                          ),
-                        ),
-                      ],
+                  child: CustomScrollView(
+                    controller: _scroll,
+                    reverse: true,
+                    center: _center,
+                    // The fixed point lies above the floating field.
+                    anchor: (bottom / height).clamp(0, 1),
+                    physics: _FollowNewest(
+                      isPlacing: () => _isPlacing,
+                      isHolding: () => _isHolding,
+                      isApart: () => _isApart,
+                      grownBelowPart: _grownBelowPart,
                     ),
+                    slivers: [
+                      SliverToBoxAdapter(child: SizedBox(height: bottom)),
+                      // Laid out away from the fixed point, so the order is
+                      // the other way round.
+                      SliverList.builder(
+                        key: ValueKey(_center),
+                        itemCount: _newer,
+                        itemBuilder: (context, i) =>
+                            _item(context, _newer - 1 - i),
+                      ),
+                      SliverList.builder(
+                        key: _center,
+                        itemCount: widget.ids.length - _newer,
+                        itemBuilder: (context, i) => _item(context, _newer + i),
+                      ),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(top: widget.topPadding),
+                          child: widget.header,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
         ),
+        ..._lanes(isAbove: true),
         Positioned(
           left: 20,
           right: 20,

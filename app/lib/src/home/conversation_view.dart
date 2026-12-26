@@ -106,6 +106,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// How much of it stands above the tabs of the lanes.
   double _aboveTabs = 0;
 
+  /// How far the tabs have opened, from 0 to 1. The room above them grows with
+  /// them.
+  double _tabsShare = 1;
+
   /// Where the title ends, for the symbols of the lanes below it.
   final _title = GlobalKey();
   double _titleEnd = 0;
@@ -673,7 +677,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             bottom: 12 + media.viewInsets.bottom + safe.bottom,
             child: AppMeasured(
               onHeight: (height) {
-                _aboveTabs = _measureAboveTabs(height, media, safe);
+                final above = _measureAboveTabs(height, media, safe);
+                if ((above > 0) != (_aboveTabs > 0) &&
+                    _room.columns.isNotEmpty) {
+                  // The field may grow higher or less high now.
+                  setState(() {});
+                }
+                _aboveTabs = above;
                 _bottom.value = height;
               },
               onLayout: _toTabs.moved,
@@ -724,7 +734,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         media.viewInsets.bottom -
         safe.top -
         _besideTop(f) -
-        _playing;
+        _playing -
+        // The bends of the lanes, unless a bar covers them.
+        (_room.columns.isEmpty || _aboveTabs > 0
+            ? 0
+            : AppLaneLines.turnOf(_room.columns.length - 1));
     return height * (1 - _shareOfMessages) - 12 - safe.bottom;
   }
 
@@ -757,6 +771,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   ) {
     final tabs = _toTabs.tabs?.visible;
     if (!mounted || tabs == null) return 0;
+    _tabsShare = (tabs.height / AppLaneTabs.heightOf(context)).clamp(0, 1);
     final view = context.findRenderObject()! as RenderBox;
     final top = view.globalToLocal(tabs.topLeft).dy;
     final bottom =
@@ -781,7 +796,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           AppLaneTabs.rimOf(context) +
           12 +
           safe.bottom +
-          AppLaneLines.turnOf(bendsOf(lanes, _room.columns)),
+          AppLaneLines.turnOf(bendsOf(lanes, _room.columns)) * _tabsShare,
     );
   }
 

@@ -41,16 +41,18 @@ class LaneRowScope extends InheritedWidget {
 }
 
 /// Leaves room for the lanes beside one row and says what they do there. They
-/// are drawn by the [AppLaneField] around all rows.
+/// are drawn by the [AppLaneField] behind all rows.
 class AppLaneGutter extends StatefulWidget {
   const AppLaneGutter({
     super.key,
     required this.row,
+    required this.rows,
     required this.inset,
     required this.child,
   });
 
   final AppLaneRow row;
+  final LaneRows rows;
   final double inset;
   final Widget child;
 
@@ -72,6 +74,7 @@ class _AppLaneGutterState extends State<AppLaneGutter> {
         2;
     return _Gutter(
       row: widget.row,
+      rows: widget.rows,
       inset: widget.inset,
       isRtl: Directionality.of(context) == TextDirection.rtl,
       line: line,
@@ -88,6 +91,7 @@ class _AppLaneGutterState extends State<AppLaneGutter> {
 class _Gutter extends SingleChildRenderObjectWidget {
   const _Gutter({
     required this.row,
+    required this.rows,
     required this.inset,
     required this.isRtl,
     required this.line,
@@ -96,13 +100,14 @@ class _Gutter extends SingleChildRenderObjectWidget {
   });
 
   final AppLaneRow row;
+  final LaneRows rows;
   final double inset, line;
   final bool isRtl;
   final LaneRowPlaces places;
 
   @override
   RenderLaneGutter createRenderObject(BuildContext context) =>
-      RenderLaneGutter(row, inset, line, places, isRtl: isRtl);
+      RenderLaneGutter(row, rows, inset, line, places, isRtl: isRtl);
 
   @override
   void updateRenderObject(BuildContext context, RenderLaneGutter gutter) =>
@@ -113,6 +118,7 @@ class _Gutter extends SingleChildRenderObjectWidget {
 class RenderLaneGutter extends RenderShiftedBox {
   RenderLaneGutter(
     this._row,
+    this._rows,
     this._inset,
     this._line,
     this._places, {
@@ -123,7 +129,9 @@ class RenderLaneGutter extends RenderShiftedBox {
   double _inset, _line;
   bool _isRtl;
   final LaneRowPlaces _places;
-  RenderLaneField? _field;
+
+  /// The same as long as the view is there.
+  final LaneRows _rows;
 
   /// The item of the list that this row is in, and that list.
   SliverMultiBoxAdaptorParentData? _item;
@@ -163,17 +171,14 @@ class RenderLaneGutter extends RenderShiftedBox {
         _item = item;
         if (up.parent case final RenderSliver list) _list = list;
       }
-      if (up is RenderLaneField) {
-        _field = up..add(this);
-        return;
-      }
+      if (_list != null) break;
     }
+    _rows.add(this);
   }
 
   @override
   void detach() {
-    _field?.remove(this);
-    _field = null;
+    _rows.remove(this);
     _item = null;
     _list = null;
     super.detach();
@@ -182,7 +187,7 @@ class RenderLaneGutter extends RenderShiftedBox {
   @override
   void performLayout() {
     _marks = null;
-    _field?.markNeedsPaint();
+    _rows.changed();
     final width = constraints.maxWidth;
     final room = math.max(0.0, width - _inset);
     final child = this.child!;

@@ -72,7 +72,7 @@ void main() {
   }
 
   Future<Shot> shoot(WidgetTester tester, double ratio) async {
-    final view = tester.renderObject<RenderBox>(find.byType(AppLaneField));
+    final view = tester.renderObject<RenderBox>(find.byType(AppTimelineView));
     // The nearest layer, whatever it is.
     final layer = tester.binding.renderViews.single.debugLayer! as OffsetLayer;
     return (await tester.runAsync(() async {
@@ -550,7 +550,7 @@ void _view(
     final list = tester.state(find.byType(Scrollable).first);
     await tester.pumpWidget(LaneTalk(rows: talk, columns: const [0, 1, 2]));
     await tester.pumpAndSettle();
-    expect(find.byType(AppLaneField), findsOneWidget);
+    expect(find.byType(AppLaneField), findsNWidgets(2));
     expect(tester.state(find.byType(Scrollable).first), same(list));
     await tester.pumpWidget(LaneTalk(rows: talk, columns: const []));
     await tester.pumpAndSettle();

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import 'dart:developer' show Timeline;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -18,31 +17,60 @@ import 'lane_colors.dart';
 import 'lane_geometry.dart';
 import 'lane_plan.dart';
 
-/// Draws the lanes behind the rows of a conversation, from the symbols at the
-/// upper edge down into the tabs.
+/// What the rows of one view tell its lanes.
 ///
-/// The list has a layer of its own, so this hears of every step of [scroll], and
-/// from the rows when one of them comes, goes or is laid out. It is drawn anew
-/// in every frame in which they move. So each lane is one
-/// line across all of them, and everything lies on whole pixels of the screen
-/// wherever the list comes to rest. Only the rows that are there are asked.
-class AppLaneField extends SingleChildRenderObjectWidget {
+/// The list has a layer of its own, so whoever draws beside it hears from here
+/// when a row comes, goes or is laid out, and from the scrolling otherwise.
+final class LaneRows extends ChangeNotifier {
+  final _rows = <RenderLaneGutter>{};
+
+  /// What is drawn in this frame, for what lies above the list.
+  _Drawing? _drawing;
+
+  void add(RenderLaneGutter row) {
+    _rows.add(row);
+    notifyListeners();
+  }
+
+  void remove(RenderLaneGutter row) {
+    _rows.remove(row);
+    notifyListeners();
+  }
+
+  void changed() => notifyListeners();
+}
+
+/// Draws the lanes of a conversation, from the symbols at the upper edge down
+/// into the tabs: once behind the list, and once above it for what does not move
+/// with the rows. Both lie beside the list and never around it, so it keeps its
+/// place when the first lane comes.
+///
+/// They are drawn anew in every frame in which the rows move. So each lane is
+/// one line across all of them, and everything lies on whole pixels of the
+/// screen wherever the list comes to rest. Only the rows that are there are
+/// asked.
+class AppLaneField extends LeafRenderObjectWidget {
   const AppLaneField({
     super.key,
     required this.lanes,
+    required this.rows,
+    required this.scroll,
     required this.topPadding,
     required this.bottomPadding,
-    required this.scroll,
-    required super.child,
+    this.isAbove = false,
   });
 
   final AppLaneLines lanes;
+  final LaneRows rows;
+
+  /// Of the list with the rows.
+  final Listenable scroll;
 
   /// What floats above the messages at both edges.
   final double topPadding, bottomPadding;
 
-  /// Of the list with the rows.
-  final Listenable scroll;
+  /// Whether it lies above the list, and not behind it.
+  final bool isAbove;
 
   LaneLook _look(BuildContext context) => LaneLook(
     theme: AppTheme.of(context),
@@ -57,8 +85,15 @@ class AppLaneField extends SingleChildRenderObjectWidget {
   );
 
   @override
-  RenderLaneField createRenderObject(BuildContext context) =>
-      RenderLaneField(lanes, _look(context), topPadding, bottomPadding, scroll);
+  RenderLaneField createRenderObject(BuildContext context) => RenderLaneField(
+    lanes,
+    _look(context),
+    topPadding,
+    bottomPadding,
+    rows,
+    scroll,
+    isAbove: isAbove,
+  );
 
   @override
   void updateRenderObject(BuildContext context, RenderLaneField renderObject) =>
@@ -89,37 +124,30 @@ final class LaneLook {
   final TextStyle letters;
 }
 
-class RenderLaneField extends RenderProxyBox implements MouseTrackerAnnotation {
+class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
   RenderLaneField(
     this._lanes,
     this._look,
     this._top,
     this._bottom,
-    this._scroll,
-  );
+    this._rows,
+    Listenable scroll, {
+    required this.isAbove,
+  }) : _moves = Listenable.merge([_rows, scroll]);
 
-  /// The same as long as this is there.
-  final Listenable _scroll;
+  // The same as long as this is there.
+  final LaneRows _rows;
+  final Listenable _moves;
+  final bool isAbove;
 
   AppLaneLines _lanes;
   LaneLook _look;
   double _top, _bottom;
-  final _rows = <RenderLaneGutter>{};
 
   /// The symbols at the upper edge as they were drawn last.
   var _pins = <(Offset, LaneId)>[];
 
   late final _tap = TapGestureRecognizer(debugOwner: this)..onTapUp = _onTap;
-
-  void add(RenderLaneGutter row) {
-    _rows.add(row);
-    markNeedsPaint();
-  }
-
-  void remove(RenderLaneGutter row) {
-    _rows.remove(row);
-    markNeedsPaint();
-  }
 
   void update(AppLaneLines lanes, LaneLook look, double top, double bottom) {
     if (attached && lanes.tabs != _lanes.tabs) {
@@ -137,13 +165,13 @@ class RenderLaneField extends RenderProxyBox implements MouseTrackerAnnotation {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _scroll.addListener(markNeedsPaint);
+    _moves.addListener(markNeedsPaint);
     _lanes.tabs?.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
-    _scroll.removeListener(markNeedsPaint);
+    _moves.removeListener(markNeedsPaint);
     _lanes.tabs?.removeListener(markNeedsPaint);
     super.detach();
   }
@@ -169,22 +197,18 @@ class RenderLaneField extends RenderProxyBox implements MouseTrackerAnnotation {
     return null;
   }
 
-  /// Whether the pointer was at one of them when it was looked for last.
-  bool _isAtPin = false;
-
+  /// What lies below hears of it too: scrolling begins at a symbol as well.
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    _isAtPin = _pinAt(position) != null;
-    if (super.hitTest(result, position: position)) return true;
-    if (_isAtPin) result.add(BoxHitTestEntry(this, position));
-    return _isAtPin;
+    if (_pinAt(position) != null) {
+      result.add(BoxHitTestEntry(this, position));
+    }
+    return false;
   }
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
-    if (event is PointerDownEvent && _pinAt(entry.localPosition) != null) {
-      _tap.addPointer(event);
-    }
+    if (event is PointerDownEvent) _tap.addPointer(event);
   }
 
   void _onTap(TapUpDetails details) {
@@ -193,8 +217,7 @@ class RenderLaneField extends RenderProxyBox implements MouseTrackerAnnotation {
   }
 
   @override
-  MouseCursor get cursor =>
-      _isAtPin ? SystemMouseCursors.click : MouseCursor.defer;
+  MouseCursor get cursor => SystemMouseCursors.click;
   @override
   PointerEnterEventListener? get onEnter => null;
   @override
@@ -204,24 +227,33 @@ class RenderLaneField extends RenderProxyBox implements MouseTrackerAnnotation {
 
   // Drawing.
 
+  /// Runs while lanes are worked out and drawn.
+  @visibleForTesting
+  static Stopwatch? clock;
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
   @override
   void paint(PaintingContext context, Offset offset) {
-    Timeline.startSync('Lanes');
-    final drawing = _Drawing(this, _planned());
+    clock?.start();
     context.canvas
       ..save()
       ..translate(offset.dx, offset.dy);
-    drawing.behind(context.canvas);
+    if (isAbove) {
+      // The other one was drawn just before: both lie in one layer.
+      _pins = (_rows._drawing ?? _Drawing(this, _planned())).above(
+        context.canvas,
+      );
+      _rows._drawing = null;
+    } else {
+      _rows._drawing = _Drawing(this, _planned())..behind(context.canvas);
+    }
     context.canvas.restore();
-    Timeline.finishSync();
-    super.paint(context, offset);
-    Timeline.startSync('Lanes');
-    context.canvas
-      ..save()
-      ..translate(offset.dx, offset.dy);
-    _pins = drawing.above(context.canvas);
-    context.canvas.restore();
-    Timeline.finishSync();
+    clock?.stop();
   }
 
   /// Where this stands when nothing around it moves. Lines that were drawn for
@@ -236,9 +268,11 @@ class RenderLaneField extends RenderProxyBox implements MouseTrackerAnnotation {
 
   LanePlan _planned() {
     final shapes = <LaneRowShape>[];
-    for (final row in _rows) {
+    // Above this and the list, which begin at the same corner.
+    final view = parent!;
+    for (final row in _rows._rows) {
       if (row.isAway) continue;
-      final top = row.localToGlobal(Offset.zero, ancestor: this).dy;
+      final top = row.localToGlobal(Offset.zero, ancestor: view).dy;
       final bottom = top + row.size.height;
       // A bend can reach into the next row.
       if (bottom < -_near || top > size.height + _near) continue;
@@ -269,7 +303,7 @@ class RenderLaneField extends RenderProxyBox implements MouseTrackerAnnotation {
   }
 
   double _edgeOf(RenderLaneGutter row, double edge) =>
-      row.localToGlobal(Offset(edge, 0), ancestor: this).dx;
+      row.localToGlobal(Offset(edge, 0), ancestor: parent).dx;
 
   static const _near = 40.0;
 }

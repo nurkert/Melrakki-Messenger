@@ -32,7 +32,7 @@ Names in this list leave out the `App` prefix that the classes carry, such as `A
 - **Surface:** `Glass` (frosted, solid; refracting follows; solid where text has to be read on it), `ScrollEdge`, `Split` (list beside or before what is open)
 - **Controls:** `Button` (primary, secondary, danger, quiet, icon), `TextLink`, `Segmented`, `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `Tooltip` with the shortcut (never for what comes up below a resting pointer), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
 - **People:** `Avatar`, `ServiceBadge`, `ServiceMark`, `ConversationTile`, `SearchHit` (a found message in the list), `TitlePill` (opens everything about the chat), `ComparedPictures`, `Readers`, `PersonRow` and `SectionLabel` for dialogs, `PersonChip` (somebody who was chosen), `Request` (somebody waits for an answer); later `PinnedTile`
-- **Timeline:** `TimelineView`, `Bubble`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`; later `MailCard`, `OrderCard`, `LaneGutter`, `LaneHead`, `JoiningLane`
+- **Timeline:** `TimelineView`, `Bubble`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`, and the lanes beside them all (`LaneLines`); later `MailCard`, `OrderCard`, `JoiningLane`
 - **Pictures and files:** `Picture` with `PictureRoom`, `PictureTag`, `PictureButton` and `PictureProblem`, `Album`, `FileRow`, `Viewer` (one picture or film in large), `PlayerBar` (the controls of a film), `PlayingBar` (what plays elsewhere), `DropTarget`
 - **Reactions:** `Reactions`, `MessageMenu` with the row of symbols, `EmojiPicker`
 - **Connecting:** later `ScanCode`, `PairingCode`, `StepList`, `ServicePage`, `ChoiceRow`
@@ -284,21 +284,34 @@ Rules and data model: `docs/PLAN.md`, 5b.
 | Part | Desktop | Phone |
 |---|---|---|
 | Column distance | 24 | 18 |
-| Line: selected / other / single lane | 4 / 2 / 3 | same |
+| Line: selected / other / single lane | 3 / 1.5 / 2; with more contrast 4 / 2 / 3 | same |
+| Whole pixels | Selected and single to the nearest, other always down, at least 1 | same |
+| Fork and join: corner radius / first piece below the middle of the node | 11 / 7 | 9 / 7 |
 | End: corner radius / distance between bends / last straight piece | 11 / 10 / 6 | same |
-| Start symbol | 22 | 20 (16 pinned) |
-| Node | 12 | 12 |
+| Start symbol / waiting at the upper edge | 22 / 20 | 20 / 16 |
+| Node, with a free edge of 2 | 10 | 10 |
 | Connector to the message | 1.5 at 40 % | same |
+| From the last lane to the messages | 24 | 16 |
 
 Lanes end like a metro map. The first column sits exactly above the first tab's symbol and runs straight down. Every other lane bends with two round corners and arrives centred on its symbol; the outermost lane bends first, so nothing crosses. Tabs keep the order of the columns. No slanted lines anywhere. When tabs run out of room, the unselected ones show only their symbol.
 
+- **Lines** always have the full colour of their lane; a paler one would only look thinner and fall below the contrast. They lie on whole pixels of the screen wherever the list comes to rest. Where a screen draws a lane with a single pixel, its round parts are a little wider, or they would look paler than the rest.
+- **One node for each block** of messages, tied to its first message, and one wherever a lane begins, branches off or ends. A thread leaves its message just below the node and comes back the same way, in two quarter circles. Where a lane has to bend across another, the crossed line has a small gap.
+- **A line that stops without an end** runs out in three dots: it was found in older messages, and nobody knows yet whether it goes on.
+- **When the start of a lane has scrolled away,** its symbol waits below the title, and the lines hang from it. A press leads to the first message; the menu of the tab does the same.
+- **Where nobody wrote for six hours** in any lane, all lines are dashed beside the words "No messages for 9 hours". Where the day changes as well, both stand in one line. A chat without lanes shows no such words.
+- **Room:** a chat without lanes has nothing of all this, not even an empty edge. The room comes with the first line, and its width changes only while the end of the chat is in view; further up it waits, and the line above the message says its thread. A message is as wide as without lanes as far as 24 stay free beside it, so most texts keep their lines.
+- **The end:** the messages fade out above the bends. A bar above the tabs covers the bends, and the lines come out below it. A lane that has no line at the lower edge yet has none to its tab either.
+- From right to left the lanes stand at the right, above the tabs, which begin there too.
 - **Tabs** are at least 44 high and wide to the finger, 34 to the eye (40 on a phone), and grow with the text. The selected one is filled with the colour of its lane, the others have a trace of it. Colour never stands alone: there is the first letter or the symbol, the name, and the count of unread messages.
 - Four of them fit into 360 px, also with 130 % text. Where even the symbols do not fit, the row scrolls and the selected one is in view.
 - The row comes up from the field in `base` when the first lane opens. A new tab opens beside the others, one that ends closes. Every movement can be turned round on its way.
 - The lanes that share a place stand behind "+3", with the sum of what is unread in them. It opens a list, in which those with something unread come first, then the latest. The one that is chosen there gets a tab.
 - For the keyboard the row is one stop: arrows, Home and End go through it, Enter chooses, the menu key opens the menu. That menu leads to the first message and finishes the thread, on this device only.
 
-Chat bubbles carry a trace of the lane color (8 % light, 10 % dark). Mail cards stay neutral.
+Chat bubbles of a thread carry a trace of the lane color (8 % light, 10 % dark), own ones too. Those of the main lane and of lanes that share a place stay as they are, and mail cards are neutral.
+
+A screen reader does not see the lines. The first message of a thread says "A thread starts here", the last one of an ended thread that it ends, and every message has "Next message in this thread" and "Previous message in this thread", or the same for the conversation.
 
 | Event | Motion | Reduced motion |
 |---|---|---|
