@@ -1104,5 +1104,14 @@
   "threadAsReply": "In der Unterhaltung antworten",
   "threadGoneText": "Seine erste Nachricht wurde zurückgenommen. Nichts geht von selbst woandershin.",
   "threadLeave": "In die Unterhaltung schreiben",
-  "laneTwin": "{thread}, {name}, {time}"
+  "laneTwin": "{thread}, {name}, {time}",
+  "silenceHours": "{count, plural, =1{1 Stunde keine Nachrichten} other{{count} Stunden keine Nachrichten}}",
+  "silenceDays": "{count, plural, =1{1 Tag keine Nachrichten} other{{count} Tage keine Nachrichten}}",
+  "threadStartsHere": "Hier beginnt ein Thread",
+  "threadEndsHere": "Hier endet der Thread",
+  "threadNext": "Nächste Nachricht in diesem Thread",
+  "threadPrevious": "Vorige Nachricht in diesem Thread",
+  "laneMainNext": "Nächste Nachricht in der Unterhaltung",
+  "laneMainPrevious": "Vorige Nachricht in der Unterhaltung",
+  "laneNoMore": "Dort gibt es keine weitere Nachricht."
 }
