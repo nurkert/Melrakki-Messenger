@@ -55,23 +55,25 @@ typedef _Look = ({_Fate fate, AccountException? problem, bool wasEarly});
 ///
 /// ```text
 ///              PUT leaves        answer           due, and seen in the chat
-///   waiting ------------> handing -----> scheduled ------------------> (gone)
+///   waiting ------------> handing -----> scheduled ---------------> (removed)
 ///      |  ^                  |             |     |
 ///      |  |   not there      |     cancel  |     | due, and nowhere
 ///      |  +------------------+             v     +---------> notSent
 ///      |  ^                            cancelling
 ///      |  |  changed                       |  |  |
-///      |  +--------------------------------+  |  +-> (gone)
+///      |  +--------------------------------+  |  +-> (removed)
 ///      |                                      v
 ///      +--> missed        send now -------> posting --> (a usual message)
 ///
 ///   scheduled, cancelling ----- not there before its time ----> gone
 /// ```
 ///
-/// What the user has to decide about (missed, notSent, gone, sentEarly) begins
-/// again at waiting when they change it, and goes to posting when they send it.
-/// If it is seen in the chat after all, it goes by itself. After an hour of
-/// answers that say nothing, what is due becomes notSent.
+/// What the server refuses becomes notSent as well, and what it sends too soon
+/// sentEarly. When the user changes one that is missed, notSent or gone it
+/// begins again at waiting, and when they send it at posting. A missed one also
+/// begins again if only the clock here was wrong. What is seen in the chat after
+/// all is removed. After an hour of answers that say nothing, what is due
+/// becomes notSent.
 ///
 /// Two rules keep a message from going out twice. What is about to be asked of
 /// the server is written down before, so that nothing is asked again as if for

@@ -368,4 +368,24 @@ void main() {
     await device.goOn(hour);
     expect(shown(), isEmpty);
   });
+
+  test('a wrong time is set right again after a change', () async {
+    await begin();
+    const path = '/_matrix/client/unstable/org.matrix.msc4140/rooms/';
+    final works = server.overrides[path]!;
+    var jumps = false;
+    server.overrides[path] = (call) {
+      if (jumps) later.setClock(minute * 5);
+      jumps = false;
+      return works(call);
+    };
+    final due = LaterServer.start.add(hour);
+    jumps = true;
+    final id = await add('one');
+    expect(later.waiting.values.single.due, due);
+    jumps = true;
+    await device.scheduled.change(id, text: 'two');
+    await device.account.scheduled.settled();
+    expect(later.waiting.values.single.due, due);
+  });
 }
