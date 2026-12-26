@@ -1445,9 +1445,10 @@ final class MatrixScheduledMessages implements ScheduledMessages {
             await _remove(row);
             throw const AccountException(AccountFailure.wrongState);
           } else {
-            // It is not there. If it still comes, it is cancelled as soon as it
-            // shows.
+            // The request can still get there. Then it is cancelled as soon as it
+            // shows, and until that is over nobody can say that it worked.
             await _save(row.become(RowState.cancelling));
+            throw const AccountException(AccountFailure.unreachable);
           }
         case _:
           throw const AccountException(AccountFailure.wrongState);
@@ -1559,8 +1560,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     final allows = _client?.limits?.allows;
     return List.unmodifiable(
       <ScheduledMessage>[
-        for (final row in _store.rows)
-          if (_shown(row) case final message?) message,
+        for (final row in _store.rows) _shown(row),
         for (final foreign in _foreign.values)
           if (allows?.call(foreign.event.roomId) ?? true)
             _shownForeign(foreign),
@@ -1571,14 +1571,8 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     );
   }
 
-  ScheduledMessage? _shown(ScheduledRow row) {
+  ScheduledMessage _shown(ScheduledRow row) {
     final next = row.next;
-    // The user is done with it.
-    if (row.state == RowState.cancelling &&
-        next == null &&
-        row.delayId == null) {
-      return null;
-    }
     final now = _guess();
     final isDue = !now.isBefore(row.due.add(_aroundTime));
     final state = switch (row.state) {

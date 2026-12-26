@@ -255,7 +255,13 @@ final class LaterLine extends http.BaseClient {
   /// one into the chat. What it throws is what the device sees.
   Future<void> Function(http.BaseRequest request, {required bool isAnswered})?
   onPoint;
-  var isCut = false;
+  final _cut = Completer<void>();
+  bool get isCut => _cut.isCompleted;
+
+  /// The program has ended: nothing gets through any more.
+  void cut() {
+    if (!isCut) _cut.complete();
+  }
 
   static bool _isWatched(Uri url) =>
       url.path.contains('delayed_event') || url.path.contains('/send/');
@@ -437,9 +443,14 @@ final class LaterDevice {
     later.server.push({
       'device_one_time_keys_count': {'signed_curve25519': mark},
     });
-    await done;
-    await coming.cancel();
-    await account.scheduled.settled();
+    done.ignore();
+    try {
+      // Nothing more comes to a program that has ended meanwhile.
+      await Future.any([done, line._cut.future]);
+    } finally {
+      await coming.cancel();
+    }
+    if (!line.isCut) await account.scheduled.settled();
   }
 
   Future<void> goOn(Duration time) async {

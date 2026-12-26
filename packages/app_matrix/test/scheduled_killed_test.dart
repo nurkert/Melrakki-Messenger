@@ -174,7 +174,7 @@ Future<bool> _killedAt(
     Future<void> onPoint() async {
       if (passed++ != point || killed.isCompleted) return;
       left = device.storage.snapshot();
-      device.line.isCut = true;
+      device.line.cut();
       killed.complete();
     }
 

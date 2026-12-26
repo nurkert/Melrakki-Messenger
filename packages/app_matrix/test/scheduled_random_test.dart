@@ -69,7 +69,7 @@ Future<void> _live(int seed) async {
       if (killIn >= 0 && killIn-- == 0) {
         log.add('killed');
         left = device.storage.snapshot();
-        device.line.isCut = true;
+        device.line.cut();
       }
       if (isNetwork && happens(trouble)) {
         log.add('lost');

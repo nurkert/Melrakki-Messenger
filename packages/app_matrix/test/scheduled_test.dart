@@ -404,7 +404,7 @@ void main() {
         await begin();
         final id = await add('one');
         device.line.onPoint = (_, {required isAnswered}) async {
-          if (isAnswered) device.line.isCut = true;
+          if (isAnswered) device.line.cut();
         };
         await expectLater(
           device.scheduled.change(id, text: 'two'),
@@ -422,7 +422,7 @@ void main() {
       await begin();
       final id = await add('one');
       device.line.onPoint = (_, {required isAnswered}) async =>
-          device.line.isCut = true;
+          device.line.cut();
       await expectLater(
         device.scheduled.change(id, text: 'two', time: at(hour * 3)),
         failsWith(AccountFailure.unreachable),
@@ -491,22 +491,42 @@ void main() {
       final id = await device.scheduled.add(roomId, at(hour), 'one');
       await device.account.scheduled.settled();
       expect(shown(), [('one', ScheduleState.waitingForServer)]);
-      expect(textOf(await device.scheduled.cancel(id)), 'one');
-      expect(device.scheduled.all, isEmpty);
+      // Nobody can say yet that this has worked.
+      await expectLater(
+        device.scheduled.cancel(id),
+        failsWith(AccountFailure.unreachable),
+      );
+      expect(shown(), [('one', ScheduleState.cancelling)]);
       await device.line.arrive();
       expect(later.waiting, hasLength(1));
       await device.goOn(minute);
       expect(later.waiting, isEmpty);
+      expect(device.scheduled.all, isEmpty);
       await device.goOn(hour * 2);
       expect(later.chat, isEmpty);
       expect(device.scheduled.all, isEmpty);
+    });
+
+    test('a request that never gets there is over after ten minutes', () async {
+      await begin();
+      device.line.isSlow = true;
+      final id = await add('one');
+      await expectLater(
+        device.scheduled.cancel(id),
+        failsWith(AccountFailure.unreachable),
+      );
+      await device.goOn(minute * 9);
+      expect(shown(), [('one', ScheduleState.cancelling)]);
+      await device.goOn(minute * 6);
+      expect(device.scheduled.all, isEmpty);
+      expect(later.changes, isEmpty);
     });
 
     test('without an answer goes on by itself', () async {
       await begin();
       final id = await add('one');
       device.line.onPoint = (request, {required isAnswered}) async {
-        if (!isAnswered) device.line.isCut = true;
+        if (!isAnswered) device.line.cut();
       };
       await expectLater(
         device.scheduled.cancel(id),
@@ -628,7 +648,7 @@ void main() {
         'can have cancelled it', () async {
       await begin();
       device.line.onPoint = (_, {required isAnswered}) async {
-        if (isAnswered) device.line.isCut = true;
+        if (isAnswered) device.line.cut();
       };
       await device.scheduled.add(roomId, at(hour), 'one');
       await device.account.scheduled.settled();
