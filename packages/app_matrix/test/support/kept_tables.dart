@@ -854,6 +854,8 @@ const Map<String, Map<String, String>> keptKinds = {
     'notice_asked': 'whether the user was asked',
     'notice_ids': 'numbers of shown notices and their chats',
     'issues:': 'which notes on a chat were read',
+    'link_previews': 'yes or no; not offered on a workplace device',
+    'link_previews_encrypted': 'the same',
     'identity_later': 'a note that was put off',
     'thread:':
         'ID of the thread that an empty field writes to, and when it was '

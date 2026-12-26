@@ -52,6 +52,8 @@ final class LocalStore {
     'notice_asked',
     'notice_ids',
     'issues:',
+    'link_previews',
+    'link_previews_encrypted',
     'identity_later',
     'thread:',
     // Of earlier versions, see `former_drafts.dart`.
