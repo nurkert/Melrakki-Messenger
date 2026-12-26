@@ -175,6 +175,11 @@ final class MatrixClient extends Client with IdentityGuard {
 
   final _cancelled = <EventId>{};
 
+  /// What the server has of the reactions, edits and votes sent here, by the ID
+  /// that they had before. Until that is stored they still look unsent, so one
+  /// can be taken back when it is too late for [sendMessage] to notice.
+  final _arrived = <String, EventId>{};
+
   /// What the server called the events sent from here, by their transaction.
   final _sentIds = <String, EventId>{};
 
@@ -1562,9 +1567,12 @@ final class MatrixClient extends Client with IdentityGuard {
       if (eventType != EventTypes.Reaction) {
         await files.markSent(roomId, txnId, id).onError((_, _) {});
       }
-      if (_cancelled.contains(txnId) &&
-          (related['m.relates_to'] as Map?)?['rel_type'] != null) {
-        onArrivedAnyway?.call(roomId, id);
+      if ((related['m.relates_to'] as Map?)?['rel_type'] != null) {
+        if (_cancelled.contains(txnId)) {
+          onArrivedAnyway?.call(roomId, id);
+        } else {
+          _arrived[txnId] = id;
+        }
       }
       return id;
     } catch (e) {
@@ -1764,6 +1772,9 @@ final class MatrixClient extends Client with IdentityGuard {
   Future<void> cancel(Room room, EventId id) async {
     _cancelled.add(id);
     _cancellations.add(null);
+    if (_arrived.remove(id) case final arrived?) {
+      onArrivedAnyway?.call(RoomId(room.id), arrived);
+    }
     await store.transaction(() async {
       await store.removeEvent(id, room.id);
       if (room.lastEvent?.eventId != id) return;

@@ -444,10 +444,51 @@ void main() {
       written.complete();
       await writing;
       await Future.wait(presses);
+      await timeline.shows((_) => tally(timeline).ownOptionIds.contains('a'));
       await pause(500);
       expect(tally(timeline).ownOptionIds, {'a'});
       expectNoneBut(['a']);
     });
+
+    test(
+      'changed back before the answer to the last one is stored counts',
+      () async {
+        final start = _poll();
+        final id = '${start['event_id']}';
+        final timeline = await chat([
+          start,
+          _vote(id, ['a'], sender: userId),
+        ]);
+        final client = account!.sdkClient! as MatrixClient;
+        final path =
+            '/rooms/${Uri.encodeComponent(roomId)}/send/$_old.response';
+        final written = Completer<void>();
+        final arrived = Completer<void>();
+        late Future<void> writing;
+        server.overrides[path] = (_) async {
+          server.overrides.remove(path);
+          // The answer finds the database busy.
+          writing = client.store.transaction(() => written.future);
+          arrived.complete();
+          return null;
+        };
+        await timeline.polls.vote(id, {'b'});
+        await arrived.future;
+        final back = timeline.polls.vote(id, {'a'});
+        await pause();
+        written.complete();
+        await writing;
+        await back;
+        await timeline.shows((_) => tally(timeline).ownOptionIds.contains('a'));
+        await pause(500);
+        expect(tally(timeline).ownOptionIds, {'a'});
+        expect(
+          server.calls.where((call) => call.path.contains('/redact/')),
+          hasLength(1),
+        );
+        expectNoneBut(['a']);
+      },
+    );
 
     test('changed back while the last one is on its way counts', () async {
       final start = _poll();
