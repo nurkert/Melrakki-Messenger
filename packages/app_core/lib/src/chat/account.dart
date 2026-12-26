@@ -269,6 +269,13 @@ abstract interface class ChatAccount {
   /// Marks a chat as unread for the own devices. [markRead] ends it.
   Future<void> markUnread(String chatId);
 
+  /// Keeps a chat at the top of the list, directly behind the pinned chat
+  /// [after], or before all others without one. Also moves it there. The server
+  /// is not told, and [Chat.pinOrder] changes at once. Completes once it is
+  /// stored.
+  Future<void> pin(String chatId, {required String? after});
+  Future<void> unpin(String chatId);
+
   /// What was written into a chat and not sent. It never leaves this device.
   /// Null in [AccountState.ended], where nobody writes any more.
   Draft? draftOf(String chatId);

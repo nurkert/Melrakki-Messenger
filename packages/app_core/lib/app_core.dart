@@ -23,6 +23,7 @@ export 'src/chat/message.dart';
 export 'src/chat/message_change.dart';
 export 'src/chat/names.dart';
 export 'src/chat/own_identity.dart';
+export 'src/chat/pins.dart';
 export 'src/chat/send_target.dart';
 export 'src/chat/timeline.dart';
 export 'src/chat/typed_place.dart';

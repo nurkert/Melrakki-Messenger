@@ -124,9 +124,9 @@ const List<Kept> keptOnWorkplaceDevice = [
   ),
   (
     feature: 'Pinned chats',
-    offered: 'only there',
-    stored: 'shared',
-    goes: 'with the chat, or at sign-out',
+    offered: 'yes, and only there: other devices do not learn it',
+    stored: 'shared: ID of the chat and a number for its place',
+    goes: 'with the chat, also if others end it, or at sign-out',
   ),
   (
     feature: 'GIF from the keyboard',
@@ -551,7 +551,7 @@ const Map<String, Map<String, KeptTable>> keptTables = {
       why: 'drafts and what else the user has made here; never sent from here',
       goes:
           'once sent or deleted, after the days, or with the chat; if others '
-          'have ended that, together with ended_chats',
+          'have ended that, a draft goes together with ended_chats',
       columns: {
         'id': 'of this row',
         'account_id': 'the account',
