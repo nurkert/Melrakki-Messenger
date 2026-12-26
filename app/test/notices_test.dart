@@ -439,7 +439,7 @@ void main() {
       app.notices.click('A scheduled message did not go out');
       await app.settle();
       expect(reader(app)(openChatProvider), isNull);
-      await app.tap(find.text('A scheduled message did not go out'));
+      await app.press('Go to the chat');
       expect(reader(app)(openChatProvider), 'b');
     });
 
@@ -449,8 +449,8 @@ void main() {
         scheduled('gone', 'x', DateTime.now(), state: ScheduleState.notSent),
       ];
       await app.settle();
-      await app.tap(find.text('A scheduled message did not go out'));
-      expect(reader(app)(openChatProvider), isNull);
+      expect(find.text('A scheduled message did not go out'), findsOneWidget);
+      expect(find.text('Go to the chat'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

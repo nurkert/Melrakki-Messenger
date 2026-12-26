@@ -31,20 +31,20 @@ class ScheduledNote extends ConsumerWidget {
         .firstOrNull;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-      child: Semantics(
-        liveRegion: true,
-        hint: chatId == null ? null : texts.scheduledOpenChat,
-        child: AppNoticeLine(
-          icon: AppIcon(AppIcons.warning),
-          tone: AppNoticeTone.warning,
-          text: texts.scheduledTrouble(
-            trouble.length,
-            areEarly: trouble.every((m) => m.state == ScheduleState.sentEarly),
-          ),
-          onPressed: chatId == null
-              ? null
-              : () => ref.read(openChatProvider.notifier).open(chatId),
+      child: AppNotice(
+        icon: AppIcon(AppIcons.warning),
+        tone: AppNoticeTone.warning,
+        text: texts.scheduledTrouble(
+          trouble.length,
+          areEarly: trouble.every((m) => m.state == ScheduleState.sentEarly),
         ),
+        actions: [
+          if (chatId != null)
+            AppButton(
+              label: texts.scheduledOpenChat,
+              onPressed: () => ref.read(openChatProvider.notifier).open(chatId),
+            ),
+        ],
       ),
     );
   }

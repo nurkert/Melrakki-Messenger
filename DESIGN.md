@@ -196,7 +196,7 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 - The settings have one line with what is chosen, and a crossed-out bell if the system blocks it. Behind it are three choices in this order: off, without content, with name and text. The last one says that others can read along, and shows a warning about the history of the system while it is chosen.
 - A refusal is a warning with the way to the settings of the system. Nothing asks again by itself.
 - A notice says "New message" or how many, never what the app is called: the system does that. With content its title is the chat and its text the message on one line, with the sender only in a group.
-- That a scheduled message did not go out is told once, in one notice for all of them and without the chat or a word of it, whatever was chosen about content. Then a line in `warning` stands above the chats until the user has decided, also after a restart. It leads to the chat. That one did go out is told by nothing: it is in the chat.
+- That a scheduled message did not go out is told once, in one notice for all of them and without the chat or a word of it, whatever was chosen about content. Then a notice in `warning` stands above the chats until the user has decided, also after a restart. It leads to the chat. That one did go out is told by nothing: it is in the chat.
 - A click leads to the chat, to the invitations, or to the list if it stood for many chats. It takes nobody away from an open dialog.
 
 ## Set-up

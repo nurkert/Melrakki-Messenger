@@ -3,9 +3,11 @@
 // What stands above the chats when a scheduled message did not go out, in the
 // looks of screens_test.dart, which also says how to see the pictures.
 import 'package:app/src/scheduled/scheduled_note.dart';
+import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'screens_test.dart' show Look, looks, sampleAccount;
@@ -18,35 +20,41 @@ void main() {
     _pictures(look);
   }
 
-  testWidgets('the line is read and pressed by keys and a screen reader', (
+  testWidgets('the note is there only with a reason, and mirrored', (
     tester,
   ) async {
-    final handle = tester.ensureSemantics();
     final app = await AppTester.create(tester);
     await app.createVault();
     final account = app.account = sampleAccount();
-    await app.start();
+    await app.start(size: const Size(360, 640), textScale: 2);
     await app.unlock();
-    expect(find.byType(AppNoticeLine), findsNothing);
+    expect(find.byType(AppNotice), findsNothing);
     account.scheduled.all = [
       scheduled(
         account.chats.last.id,
         'x',
         DateTime.now(),
         state: ScheduleState.notSent,
+        isTold: true,
       ),
     ];
     await app.settle();
-    final line = find.bySemanticsLabel('A scheduled message did not go out');
-    expect(line, findsOneWidget);
-    final data = tester.getSemantics(line).getSemanticsData();
-    expect(data.flagsCollection.isButton, isTrue);
-    expect(
-      tester.getSize(find.byType(ScheduledNote)).height,
-      greaterThanOrEqualTo(28),
+    expect(tester.takeException(), isNull);
+    final button = find.widgetWithText(AppButton, 'Go to the chat');
+    expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
+    await app.picture('scheduled-failed-phone-huge');
+    await app.showMirrored(
+      UncontrolledProviderScope(
+        container: (app.phase as Unlocked).content,
+        child: const Align(
+          alignment: Alignment.topCenter,
+          child: ScheduledNote(),
+        ),
+      ),
     );
-    handle.dispose();
-  });
+    await app.picture('scheduled-failed-phone-mirrored');
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }
 
 void _pictures(Look look) {
