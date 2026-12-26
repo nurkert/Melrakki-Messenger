@@ -148,7 +148,11 @@ final class LanePlan {
         final from = lane.forkFrom == null
             ? -1
             : columns.indexOf(lane.forkFrom!);
-        if (from >= 0) {
+        if (from == place) {
+          // Out of a lane that shares the column: it goes straight on.
+          isMarked = true;
+          open[place] ??= (row.node, lane);
+        } else if (from >= 0) {
           isMarked = true;
           bends.add(LaneBend(from, place, lane, row.node));
           // In the shared column another lane can run here already.
