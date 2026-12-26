@@ -133,16 +133,14 @@ class RenderLaneGutter extends RenderShiftedBox {
   /// The same as long as the view is there.
   final LaneRows _rows;
 
-  /// The item of the list that this row is in, and that list.
+  /// The item of the list that this row is in.
   SliverMultiBoxAdaptorParentData? _item;
-  RenderSliver? _list;
 
   AppLaneRow get row => _row;
 
-  /// Whether it is only kept, such as a row with the keyboard far away, or
-  /// built ahead in a list of which nothing is seen. Then it has no true place.
-  bool get isAway =>
-      (_item?.keptAlive ?? false) || !(_list?.geometry?.visible ?? true);
+  /// Whether it is only kept, such as a row in which somebody types while it is
+  /// far away. Then it has no place.
+  bool get isAway => _item?.keptAlive ?? false;
 
   /// Only until the next layout.
   ({double node, double? edge, (double, double)? silence})? _marks;
@@ -166,12 +164,10 @@ class RenderLaneGutter extends RenderShiftedBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    for (var up = parent; up != null; up = up.parent) {
+    for (var up = parent; up != null && _item == null; up = up.parent) {
       if (up.parentData case final SliverMultiBoxAdaptorParentData item) {
         _item = item;
-        if (up.parent case final RenderSliver list) _list = list;
       }
-      if (_list != null) break;
     }
     _rows.add(this);
   }
@@ -180,7 +176,6 @@ class RenderLaneGutter extends RenderShiftedBox {
   void detach() {
     _rows.remove(this);
     _item = null;
-    _list = null;
     super.detach();
   }
 

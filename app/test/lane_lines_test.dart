@@ -256,7 +256,7 @@ void main() {
     ) async {
       // With the lanes the last hours without a message are said, below what
       // stands in the middle.
-      final now = [...plain(37), ...plain(3, from: 38 + 8 * 60, name: 'late')];
+      final now = [...plain(37), ...plain(2, from: 38 + 8 * 60, name: 'late')];
       await open(tester, now);
       final scroll = tester.state<ScrollableState>(
         find
@@ -301,8 +301,12 @@ void main() {
       expect(inset(tester), greaterThan(0));
       final field = tester.getRect(find.byType(AppLaneTabs));
       final newest = look(tester, bubble('two'));
-      // Above the bend into the tab.
-      expect(newest.bottom, lessThan(field.top - LaneGeometry.turn(1)));
+      // The time below it stands above the bend into the tab.
+      final time = tester
+          .widgetList<AppMessageNote>(find.byType(AppMessageNote))
+          .map((note) => tester.getRect(find.byWidget(note)).bottom)
+          .reduce(math.max);
+      expect(time, lessThan(field.top - LaneGeometry.turn(1)));
       expect(field.top - newest.bottom, lessThan(110));
     });
 

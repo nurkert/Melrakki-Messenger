@@ -194,6 +194,24 @@ void main() {
   _view(screen, shoot, lane);
 }
 
+class _Kept extends StatefulWidget {
+  const _Kept();
+
+  @override
+  State<_Kept> createState() => _KeptState();
+}
+
+class _KeptState extends State<_Kept> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return const SizedBox();
+  }
+}
+
 typedef _Lane = RowLane Function(
   int column, {
   LaneId? id,
@@ -652,14 +670,17 @@ void _view(
         rows: rows,
         columns: const [0, 1],
         controller: controller,
-        below: (i) => i != 3
-            ? null
-            : StatefulBuilder(
-                builder: (context, setState) {
-                  grow = setState;
-                  return SizedBox(height: extra);
-                },
-              ),
+        below: (i) => switch (i) {
+          3 => StatefulBuilder(
+            builder: (context, setState) {
+              grow = setState;
+              return SizedBox(height: extra);
+            },
+          ),
+          // It stays when it is far away, as a row in which somebody types.
+          30 => const _Kept(),
+          _ => null,
+        },
       ),
     );
     await tester.pumpAndSettle();
@@ -702,7 +723,7 @@ void _view(
     await tester.pump(AppDurations.glow * 2);
     await tester.pump(AppDurations.glow * 2);
     await check('elsewhere');
-    for (final by in [330.0, 60.0, 60.0, -900.0, 60.0, 60.0, 60.0]) {
+    for (final by in [330.0, 60.0, 60.0, 900.0, -1900.0, 60.0, 60.0, 60.0]) {
       position.jumpTo(position.pixels + by);
       await tester.pump();
       await check('moved by $by');

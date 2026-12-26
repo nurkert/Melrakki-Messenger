@@ -231,6 +231,17 @@ void _screens(Look look) {
         );
       }))!;
       talk.timeline.rights = _rights;
+      // Previews of links are shown by themselves only without encryption.
+      talk.account.chats = [
+        chat(
+          'g',
+          name: 'Harz in January',
+          people: ['Ben', 'Mira'],
+          isDirect: false,
+          isEncrypted: false,
+          last: talk.timeline.state.messages.first,
+        ),
+      ];
       app.account = talk.account;
       await app.start(
         locale: look.locale,
