@@ -446,10 +446,15 @@ final class LanesController extends Notifier<LanesView> {
   /// Letters, digits or signs, so that something is left of it as a name.
   static final _visible = RegExp(r'[\p{L}\p{N}\p{P}\p{S}]', unicode: true);
 
-  static bool _canName(Message message) => switch (message.content) {
-    TextContent(:final text) => _visible.hasMatch(text),
-    final content => saysSomething(content),
-  };
+  /// Asked for thousands of messages with every new one, and the answer is
+  /// always the same.
+  static final _named = Expando<bool>();
+
+  static bool _canName(Message message) =>
+      _named[message] ??= switch (message.content) {
+        TextContent(:final text) => _visible.hasMatch(text),
+        final content => saysSomething(content),
+      };
 
   Map<String, Message> _namesIn(List<Message> messages) {
     final chosen = _drafts.threadOf(chatId);
