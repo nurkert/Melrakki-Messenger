@@ -190,23 +190,30 @@ void main() {
         (1 << 30, time ~/ 4 + random.nextInt(time * 3 ~/ 4)),
     ]) {
       // The number of points differs by a few from run to run, so one of the
-      // last can be missed. Then again: every point has to kill once.
-      for (var left = 5, code = 0; moment == null && code != -9 || left == 5;) {
+      // last can be missed. Then again, as it may be there the next time.
+      for (
+        var left = 5, code = 0;
+        moment == null && code != -9 && left > 0 || left == 5;
+      ) {
         final copy = storage.snapshot();
         final process = await start(copy, task, point);
         process.stderr.drain<void>().ignore();
-        process.stdout.drain<void>().ignore();
+        final counted = process.stdout.transform(utf8.decoder).join();
         if (moment != null) {
           await Future<void>.delayed(Duration(milliseconds: moment));
           process.kill(ProcessSignal.sigkill);
         }
         code = await process.exitCode;
-        final isLast = --left == 0 || point < points - 6;
+        left--;
         expect(
           code,
-          moment == null && isLast ? -9 : anyOf(0, -9),
+          moment == null && point < points - 6 ? -9 : anyOf(0, -9),
           reason: '$point of $points',
         );
+        if (moment == null && code == 0) {
+          // It really had no such point: it was not passed by.
+          expect(int.parse(await counted), lessThanOrEqualTo(point));
+        }
         await check(copy, moment == null ? 'point $point' : '$moment ms');
         await close();
         copy.delete();
