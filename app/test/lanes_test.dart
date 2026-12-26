@@ -816,6 +816,7 @@ void main() {
 
     testWidgets('a chosen thread is called after its first message when that '
         'comes', (tester) async {
+      thread('Something else', 1);
       final app = await open(tester);
       final root = message('Who drives?');
       content(app).read(draftsProvider).setThread('a', root.id);
