@@ -182,6 +182,7 @@ void main() {
       'interface': parts(of((t) => ms(t.buildDuration))),
       'raster': parts(of((t) => ms(t.rasterDuration))),
       'lanes': parts(lanes..sort()),
+      'lanes over 1 ms': lanes.where((ms) => ms > 1).length,
     };
   }
 

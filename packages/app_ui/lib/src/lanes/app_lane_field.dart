@@ -272,7 +272,10 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
     final view = parent!;
     for (final row in _rows._rows) {
       if (row.isAway) continue;
-      final top = row.localToGlobal(Offset.zero, ancestor: view).dy;
+      final Offset(dx: left, dy: top) = row.localToGlobal(
+        Offset.zero,
+        ancestor: view,
+      );
       final bottom = top + row.size.height;
       // A bend can reach into the next row.
       if (bottom < -_near || top > size.height + _near) continue;
@@ -284,7 +287,7 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
           node: top + marks.node,
           graph: row.row.graph,
           hasNode: row.row.hasNode,
-          edge: marks.edge == null ? null : _edgeOf(row, marks.edge!),
+          edge: marks.edge == null ? null : left + marks.edge!,
           silence: switch (marks.silence) {
             (final from, final to) => (top + from, top + to),
             null => null,
@@ -301,9 +304,6 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
       reach: LaneGeometry.below + 2 * LaneGeometry.cornerFor(_lanes.gap),
     );
   }
-
-  double _edgeOf(RenderLaneGutter row, double edge) =>
-      row.localToGlobal(Offset(edge, 0), ancestor: parent).dx;
 
   static const _near = 40.0;
 }

@@ -714,9 +714,12 @@ void _view(
     position.jumpTo(7.4);
     await tester.pump();
     await check('scrolled a little');
-    grow(() => extra = 23);
-    await tester.pump();
-    await check('grown');
+    // Also so little that no other row comes or goes for it.
+    for (final height in [4.0, 40.0]) {
+      grow(() => extra = height);
+      await tester.pump();
+      await check('grown to $height');
+    }
     // Two lists around a fixed point, of which one is seen.
     controller.show('30');
     await tester.pump();
