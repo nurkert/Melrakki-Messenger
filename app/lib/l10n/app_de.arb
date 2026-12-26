@@ -1104,5 +1104,19 @@
   "threadAsReply": "In der Unterhaltung antworten",
   "threadGoneText": "Seine erste Nachricht wurde zurückgenommen. Nichts geht von selbst woandershin.",
   "threadLeave": "In die Unterhaltung schreiben",
-  "laneTwin": "{thread}, {name}, {time}"
+  "laneTwin": "{thread}, {name}, {time}",
+  "actionPinChat": "Unterhaltung oben halten oder nicht",
+  "actionPinnedChatForward": "Oben gehaltene Unterhaltung nach vorn",
+  "actionPinnedChatBack": "Oben gehaltene Unterhaltung nach hinten",
+  "pinnedChats": "Oben gehaltene Unterhaltungen",
+  "menuPinChat": "Oben halten",
+  "menuUnpinChat": "Nicht mehr oben halten",
+  "menuPinForward": "Nach vorn",
+  "menuPinBack": "Nach hinten",
+  "swipePinChat": "Nach oben",
+  "swipeUnpinChat": "Nicht oben",
+  "toastPinned": "Bleibt oben",
+  "toastUnpinned": "Nicht mehr oben",
+  "toastPinMoved": "Platz {place} von {count}",
+  "toastPinsFull": "Höchstens {count} Unterhaltungen bleiben oben. Nimm zuerst eine heraus."
 }

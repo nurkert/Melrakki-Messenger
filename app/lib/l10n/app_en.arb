@@ -2119,5 +2119,36 @@
         "type": "String"
       }
     }
+  },
+  "actionPinChat": "Keep the chat at the top or not",
+  "actionPinnedChatForward": "Move a chat at the top forward",
+  "actionPinnedChatBack": "Move a chat at the top back",
+  "pinnedChats": "Chats at the top",
+  "menuPinChat": "Keep at the top",
+  "menuUnpinChat": "Remove from the top",
+  "menuPinForward": "Move forward",
+  "menuPinBack": "Move back",
+  "swipePinChat": "To the top",
+  "swipeUnpinChat": "Off the top",
+  "toastPinned": "Stays at the top",
+  "toastUnpinned": "No longer at the top",
+  "toastPinMoved": "Place {place} of {count}",
+  "@toastPinMoved": {
+    "placeholders": {
+      "place": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toastPinsFull": "Up to {count} chats can stay at the top. Remove one first.",
+  "@toastPinsFull": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

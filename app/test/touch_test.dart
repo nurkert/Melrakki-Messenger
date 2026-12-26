@@ -338,7 +338,7 @@ void main() {
 
     app.account.chats = [for (var i = 0; i < 60; i++) chat('$i', name: 'c$i')];
     await app.settle();
-    await tester.drag(find.byType(ListView), const Offset(0, -900));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
     await app.settle();
     expect(find.text('c0'), findsNothing);
     await tapStatusBar();

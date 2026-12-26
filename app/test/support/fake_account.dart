@@ -27,6 +27,7 @@ Chat chat(
   int mentions = 0,
   bool isMarkedUnread = false,
   ChatNotices notices = ChatNotices.all,
+  int? pinOrder,
   Message? last,
 }) => Chat(
   id: id,
@@ -39,6 +40,7 @@ Chat chat(
   mentions: mentions,
   isMarkedUnread: isMarkedUnread,
   notices: notices,
+  pinOrder: pinOrder,
   lastMessage: last,
 );
 
@@ -53,7 +55,17 @@ final class FakeAccount with FakeCalls implements ChatAccount {
     for (final MapEntry(:key, :value) in messages.entries) {
       timelines[key] = FakeTimeline(value);
     }
+    pins = [
+      for (final chat in [
+        ..._chats.where((c) => c.isPinned),
+      ]..sort((a, b) => a.pinOrder!.compareTo(b.pinOrder!)))
+        chat.id,
+    ];
   }
+
+  /// The IDs of the chats at the top, in their order. A chat that comes later
+  /// takes its place among them.
+  late List<String> pins;
 
   AccountState _state;
   List<Chat> _chats;
@@ -103,6 +115,7 @@ final class FakeAccount with FakeCalls implements ChatAccount {
   set state(AccountState value) {
     if (value == AccountState.signedOut) {
       storedDrafts.clear();
+      pins = [];
       directory.entries = Entries();
       ignoredPeople = const {};
     }
@@ -119,7 +132,47 @@ final class FakeAccount with FakeCalls implements ChatAccount {
 
   @override
   List<Chat> get chats => _chats;
-  set chats(List<Chat> value) => _updates.add(_chats = value);
+  set chats(List<Chat> value) => _updates.add(
+    _chats = [
+      for (final c in value)
+        _copy(c, pinOrder: pins.contains(c.id) ? pins.indexOf(c.id) : null),
+    ],
+  );
+
+  static Chat _copy(Chat c, {required int? pinOrder}) => chat(
+    c.id,
+    name: c.name,
+    people: c.people,
+    isDirect: c.isDirect,
+    contactId: c.contactId,
+    isEncrypted: c.isEncrypted,
+    unread: c.unread,
+    mentions: c.mentions,
+    isMarkedUnread: c.isMarkedUnread,
+    notices: c.notices,
+    pinOrder: pinOrder,
+    last: c.lastMessage,
+  );
+
+  @override
+  Future<void> pin(String chatId, {required String? after}) async {
+    await call('pin $chatId $after');
+    _chat(chatId);
+    final others = [...pins]..remove(chatId);
+    if (after != null && !others.contains(after)) {
+      throw const AccountException(AccountFailure.wrongState);
+    }
+    pins = others
+      ..insert(after == null ? 0 : others.indexOf(after) + 1, chatId);
+    chats = _chats;
+  }
+
+  @override
+  Future<void> unpin(String chatId) async {
+    await call('unpin $chatId');
+    pins = [...pins]..remove(chatId);
+    chats = _chats;
+  }
 
   @override
   Stream<List<Chat>> get chatUpdates => _updates.stream;
@@ -203,6 +256,7 @@ final class FakeAccount with FakeCalls implements ChatAccount {
   /// The chat is gone, as after leaving it or being removed. Only leaving
   /// deletes the draft.
   Future<void> removeChat(String id) async {
+    pins = [...pins]..remove(id);
     chats = [..._chats.where((c) => c.id != id)];
     await timelines.remove(id)?.end();
     await settings.remove(id)?.end();

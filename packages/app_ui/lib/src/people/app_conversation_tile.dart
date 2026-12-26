@@ -28,6 +28,7 @@ class AppConversationTile extends StatelessWidget {
     this.muted = false,
     this.mutedLabel,
     this.selected = false,
+    this.focusNode,
     required this.onPressed,
     this.onMenu,
     this.menuHint,
@@ -59,6 +60,7 @@ class AppConversationTile extends StatelessWidget {
   final bool muted;
   final String? mutedLabel;
   final bool selected;
+  final FocusNode? focusNode;
   final VoidCallback onPressed;
 
   /// Right click and long press. Gets the place that the menu belongs to.
@@ -78,6 +80,7 @@ class AppConversationTile extends StatelessWidget {
     final tile = AppPressable(
       onPressed: onPressed,
       selected: selected,
+      focusNode: focusNode,
       radius: AppRadii.l,
       label: [
         name,
