@@ -8,6 +8,7 @@ import 'package:app/l10n/generated/app_localizations_de.dart';
 import 'package:app/l10n/generated/app_localizations_en.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/chats/timeline_rows.dart';
+import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/home/message_view.dart';
 import 'package:app/src/lanes/lane_lines.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
@@ -16,9 +17,11 @@ import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_ui/src/lanes/app_lane_field.dart';
 import 'package:app_ui/src/lanes/app_lane_gutter.dart';
+import 'package:app_ui/src/lanes/lane_geometry.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
@@ -115,6 +118,16 @@ void main() {
           case final place? when place.top > 120 && place.top < 560)
         (element.widget as AppBubble).text: place.top,
   };
+
+  /// The column in which a lane is drawn.
+  int? columnOf(AppLaneLines lanes, LaneId lane) {
+    for (var i = 0; i < 12; i++) {
+      for (final drawn in lanes.rowAt(i).graph!.lanes) {
+        if (drawn.lane == lane) return drawn.column;
+      }
+    }
+    return null;
+  }
 
   group('a chat without threads', () {
     testWidgets('has nothing of the lanes', variant: _both, (tester) async {
@@ -324,6 +337,97 @@ void main() {
       isTrue,
     );
   });
+
+  for (final direction in TextDirection.values) {
+    testWidgets(
+      'every lane arrives at its tab, ${direction.name}',
+      variant: _both,
+      (tester) async {
+        final roots = [say('first', 0), say('second', 1), say('third', 2)];
+        final app = await open(tester, [
+          ...roots,
+          for (final (i, root) in roots.indexed)
+            for (var n = 0; n < 6; n++)
+              say('answer $i $n', 3 + i + n, thread: root),
+        ]);
+        if (direction == TextDirection.rtl) {
+          await app.showMirrored(
+            UncontrolledProviderScope(
+              container: (app.phase as Unlocked).content,
+              child: ActionScope(
+                registry: ActionRegistry(),
+                keymap: Keymap.defaults,
+                child: const ConversationView(chatId: 'a'),
+              ),
+            ),
+          );
+        }
+        final layer =
+            tester.binding.renderViews.single.debugLayer! as OffsetLayer;
+        final size = tester.view.physicalSize;
+        final shot = (await tester.runAsync(() async {
+          final image = await layer.toImage(Offset.zero & size);
+          return (image.width, (await image.toByteData())!);
+        }))!;
+        int at(double x, double y) => shot.$2.getUint32(
+          ((y * 2).round() * shot.$1 + (x * 2).floor()) * 4,
+        );
+        int rgba(Color color) =>
+            ((color.toARGB32() << 8) | (color.toARGB32() >> 24)) & 0xFFFFFFFF;
+        final colors = AppColors.light;
+        final view = tester.widget<AppTimelineView>(
+          find.byType(AppTimelineView),
+        );
+        final state = tester.state<AppLaneTabsState>(find.byType(AppLaneTabs));
+        final lanes = view.lanes!;
+        final area = tester.getRect(find.byType(AppTimelineView));
+        final isPhone = defaultTargetPlatform == TargetPlatform.iOS;
+        for (final (place, color) in [
+          colors.accent,
+          colors.lane1,
+          colors.lane2,
+          if (isPhone) colors.textMuted else colors.lane3,
+        ].indexed) {
+          final id = lanes.tabOf.entries
+              .firstWhere(
+                (e) => e.key == null
+                    ? place == 3
+                    : e.key!.isMain
+                    ? place == 0
+                    : columnOf(lanes, e.key!) == place,
+              )
+              .value;
+          final end = state.endOf(id)!;
+          // Up from the tab, past the bends of the others: only its own colour
+          // until it turns, so no lane crosses another.
+          final level =
+              end.dy -
+              LaneGeometry.lead -
+              LaneGeometry.corner -
+              LaneGeometry.step * math.max(0, place - 1);
+          for (var y = end.dy - 1; y > level + LaneGeometry.corner; y -= 0.5) {
+            expect(at(end.dx, y), rgba(color), reason: 'tab $place at $y');
+          }
+          // And down its own column to there.
+          final from = lanes.start + place * lanes.gap;
+          final x = direction == TextDirection.ltr
+              ? area.left + from
+              : area.right - from;
+          for (
+            var y = level - LaneGeometry.corner - 12;
+            y < level - LaneGeometry.corner;
+            y += 0.5
+          ) {
+            expect(at(x, y), rgba(color), reason: 'lane $place at $y');
+          }
+          // Above the symbols there is nothing of them.
+          for (var y = 64.0; y < view.topPadding - 1; y += 0.5) {
+            expect(at(x, y), isNot(rgba(color)), reason: 'above $place at $y');
+          }
+        }
+      },
+    );
+  }
 
   testWidgets('says that nobody wrote, once, with the day', variant: _mac, (
     tester,

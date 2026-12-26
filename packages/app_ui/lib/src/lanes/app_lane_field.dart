@@ -374,6 +374,8 @@ final class _Drawing {
     final bends = [...plan.bends]
       ..sort((a, b) => (b.to - b.from).abs() - (a.to - a.from).abs());
     for (final bend in bends) {
+      // What is left of a lane that ended above the edge would hang in the air.
+      if (_hangs && bend.to < bend.from && bend.node < _pinned) continue;
       _bend(canvas, bend);
     }
     final lines = [...plan.lines]..sort((a, b) => _rank(a) - _rank(b));

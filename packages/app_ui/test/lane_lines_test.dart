@@ -536,6 +536,35 @@ void _view(
     }
   }
 
+  testWidgets('a lane stops for a moment where a bend passes over it', (
+    tester,
+  ) async {
+    screen(tester, 2);
+    await tester.pumpWidget(LaneTalk(rows: talk, columns: const [0, 1, 2]));
+    await tester.pumpAndSettle();
+    final shot = await shoot(tester, 2);
+    final colors = AppColors.light;
+    // Down the second lane, in the row where the third one leaves the first.
+    final gutter = find.byType(AppLaneGutter);
+    final row = tester
+        .widgetList<AppLaneGutter>(gutter)
+        .toList()
+        .indexWhere((g) => identical(g.row.graph, talk[4].graph));
+    final place = tester.getRect(gutter.at(row));
+    final x = ((LaneTalk.start + 18) * 2).floor();
+    final seen = <int>[];
+    for (var y = place.top * 2 + 2; y < place.bottom * 2 - 2; y++) {
+      final color = shot.at(x, y.round());
+      if (seen.lastOrNull != color) seen.add(color);
+    }
+    final (lane1, lane2, ground) = (
+      _rgba(colors.lane1),
+      _rgba(colors.lane2),
+      _rgba(colors.window),
+    );
+    expect(seen, [lane1, ground, lane2, ground, lane1]);
+  });
+
   testWidgets('has nothing of the lanes without them', (tester) async {
     screen(tester, 2);
     List<Type> all() => [
