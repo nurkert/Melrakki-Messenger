@@ -3,6 +3,7 @@
 // Fingers on the screens of the app. What a swipe does by itself is tested in
 // app_ui.
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/home/new_chat_dialog.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
@@ -338,7 +339,7 @@ void main() {
 
     app.account.chats = [for (var i = 0; i < 60; i++) chat('$i', name: 'c$i')];
     await app.settle();
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+    await tester.drag(find.byType(ChatList), const Offset(0, -900));
     await app.settle();
     expect(find.text('c0'), findsNothing);
     await tapStatusBar();

@@ -364,7 +364,7 @@ class _ChatsState extends ConsumerState<_Chats> {
       container: true,
       explicitChildNodes: true,
       label: texts.chats,
-      child: CustomScrollView(
+      child: _ListOfChats(
         controller: widget.scroll,
         slivers: [
           // What waits for an answer is the first one.
@@ -437,6 +437,11 @@ class _ChatsState extends ConsumerState<_Chats> {
       ),
     );
   }
+}
+
+/// A type of its own: beside it, an open chat scrolls its messages.
+class _ListOfChats extends CustomScrollView {
+  const _ListOfChats({super.controller, super.slivers});
 }
 
 class _NoChats extends ConsumerWidget {

@@ -2,6 +2,7 @@
 import 'package:app/l10n/generated/app_localizations_de.dart';
 import 'package:app/l10n/generated/app_localizations_en.dart';
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -118,16 +119,13 @@ void main() {
 
   String? focused(AppTester app) => content(app).read(focusedChatProvider);
 
-  ScrollPosition scroll(WidgetTester tester) => tester
-      .state<ScrollableState>(
-        find
-            .descendant(
-              of: find.byType(CustomScrollView),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      )
-      .position;
+  Finder chats() => find.descendant(
+    of: find.byType(ChatList),
+    matching: find.byWidgetPredicate((w) => w is CustomScrollView),
+  );
+
+  ScrollPosition scroll(WidgetTester tester) =>
+      tester.widget<CustomScrollView>(chats()).controller!.position;
 
   testApp('stand first, in their order, whatever happens in them', (
     tester,
@@ -268,7 +266,7 @@ void main() {
     expect(focused(app), id);
     await press(app, AppAction.pinChat);
     expect(focused(app), id);
-    final list = tester.getRect(find.byType(CustomScrollView));
+    final list = tester.getRect(chats());
     expect(list.contains(tester.getCenter(tile(name))), isTrue);
     await press(app, AppAction.pinChat);
     expect(focused(app), id);
