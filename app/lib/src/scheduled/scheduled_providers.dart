@@ -3,6 +3,7 @@ import 'package:app_core/app_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chats/session_providers.dart';
+import '../identity/identity_providers.dart';
 
 /// What goes out later in all chats, the next one first.
 final scheduledProvider = NotifierProvider<_Scheduled, List<ScheduledMessage>>(
@@ -25,4 +26,21 @@ final scheduledTroubleProvider = Provider<List<ScheduledMessage>>(
     for (final message in ref.watch(scheduledProvider))
       if (message.state.needsUser) message,
   ],
+);
+
+/// Those that wait unencrypted although their chat is encrypted by now.
+final scheduledPlainProvider = Provider<List<ScheduledMessage>>(
+  (ref) => [
+    for (final message in ref.watch(scheduledProvider))
+      if (message.isStillPlain && !message.state.needsUser) message,
+  ],
+);
+
+/// Whether the note about scheduled messages stands above the chats. There is
+/// one note at a time: a changed identity comes before it, all else after it.
+final hasScheduledNoteProvider = Provider<bool>(
+  (ref) =>
+      (ref.watch(scheduledTroubleProvider).isNotEmpty ||
+          ref.watch(scheduledPlainProvider).isNotEmpty) &&
+      ref.watch(identityStatusProvider).state != IdentityState.changed,
 );

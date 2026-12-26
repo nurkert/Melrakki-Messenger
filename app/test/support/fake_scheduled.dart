@@ -157,6 +157,7 @@ ScheduledMessage scheduled(
   ScheduleState state = ScheduleState.scheduled,
   SendTarget target = SendTarget.main,
   bool isTold = false,
+  bool isStillPlain = false,
 }) => ScheduledMessage(
   id: id ?? 'scheduled $text',
   chatId: chatId,
@@ -167,4 +168,5 @@ ScheduledMessage scheduled(
   target: target,
   canChange: true,
   isTold: isTold,
+  isStillPlain: isStillPlain,
 );

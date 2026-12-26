@@ -14,18 +14,35 @@ extension ScheduledTexts on AppLocalizations {
       areEarly ? scheduledEarly(count) : scheduledFailed(count);
 }
 
-/// Above the chats, as long as a scheduled message did not go out as planned
-/// and nobody has decided about it. Leads to its chat.
+/// Above the chats, as long as something is wrong with a scheduled message and
+/// nobody has decided about it. Leads to its chat. Only the most important is
+/// said, so that the chats keep their place.
 class ScheduledNote extends ConsumerWidget {
   const ScheduledNote({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(hasScheduledNoteProvider)) return const SizedBox();
     final trouble = ref.watch(scheduledTroubleProvider);
-    if (trouble.isEmpty) return const SizedBox();
+    final plain = ref.watch(scheduledPlainProvider);
+    final failed = [
+      for (final message in trouble)
+        if (message.state != ScheduleState.gone) message,
+    ];
     final texts = AppLocalizations.of(context);
+    final (messages, text) = failed.isNotEmpty
+        ? (
+            failed,
+            texts.scheduledTrouble(
+              failed.length,
+              areEarly: failed.every((m) => m.state == ScheduleState.sentEarly),
+            ),
+          )
+        : plain.isNotEmpty
+        ? (plain, texts.scheduledPlain(plain.length))
+        : (trouble, texts.scheduledGone(trouble.length));
     final chats = {for (final chat in ref.watch(chatsProvider)) chat.id};
-    final chatId = trouble
+    final chatId = messages
         .map((message) => message.chatId)
         .where(chats.contains)
         .firstOrNull;
@@ -34,10 +51,7 @@ class ScheduledNote extends ConsumerWidget {
       child: AppNotice(
         icon: AppIcon(AppIcons.warning),
         tone: AppNoticeTone.warning,
-        text: texts.scheduledTrouble(
-          trouble.length,
-          areEarly: trouble.every((m) => m.state == ScheduleState.sentEarly),
-        ),
+        text: text,
         actions: [
           if (chatId != null)
             AppButton(
