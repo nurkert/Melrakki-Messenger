@@ -20,7 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/lane_talk.dart';
 
 /// Physical pixels for a selected, another and a single lane.
-const _table = {
+final _table = {
   1.0: (3, 1, 2),
   1.25: (4, 1, 3),
   1.5: (5, 2, 3),
@@ -365,11 +365,14 @@ void _seams(
   Future<Shot> Function(WidgetTester, double) shoot,
 ) {
   testWidgets('no seam in 10,000 rows', (tester) async {
-    const size = Size(200, 1600);
+    const size = Size(280, 1600);
     const ratios = [1.0, 1.25, 1.5, 2.0, 3.0];
     final random = math.Random(11);
     final rows = randomTalk(10000);
-    final byId = {for (final row in rows) row.id: row};
+    final indexOf = Map<RowGraph, int>.identity()
+      ..addEntries([
+        for (final (i, row) in rows.indexed) MapEntry(row.graph, i),
+      ]);
     final controller = AppTimelineController();
     final seen = <String>{};
     final colors = AppColors.light;
@@ -394,7 +397,9 @@ void _seams(
       await tester.pumpWidget(talk);
       controller.show(rows[at].id);
       await tester.pump();
-      await tester.pump();
+      // It glows for a moment.
+      await tester.pump(AppDurations.glow * 2);
+      await tester.pump(AppDurations.glow * 2);
       final position = tester
           .state<ScrollableState>(find.byType(Scrollable).first)
           .position;
@@ -408,31 +413,41 @@ void _seams(
       final shot = await shoot(tester, ratio);
       var newest = at;
       for (final element in find.byType(AppLaneGutter).evaluate()) {
-        final box = element.renderObject! as RenderBox;
+        final box = element.renderObject! as RenderLaneGutter;
+        if (box.isAway) continue;
         final top = box.localToGlobal(Offset.zero).dy;
         final row = (element.widget as AppLaneGutter).row.graph!;
-        final id = byId.values.firstWhere(
-          (r) => identical(r.graph, row),
-          orElse: () => rows.first,
-        );
-        final index = rows.length - 1 - int.parse(id.id.substring(1));
-        // Clear of what floats above and of the lower edge.
-        if (top < 70 || top > size.height - 10) continue;
+        final index = indexOf[row]!;
+        final id = rows[index].id;
+        // Clear of the symbols above and the button below.
+        if (top < 70 || top > size.height - 90) continue;
         if (index < newest) newest = index;
-        if (!seen.add(id.id)) continue;
+        if (!seen.add(id)) continue;
         final border = (top * ratio).round();
-        // Nothing else crosses a border: nodes and level parts lie inside.
+        // Nodes and level parts lie inside of a row.
         for (final lane in row.lanes) {
           if (!lane.above) continue;
+          // Of a bend the last part can still be a little round there.
+          final older = rows.elementAtOrNull(index + 1)?.graph.lanes;
+          final bends =
+              older?.any(
+                (l) => l.column == lane.column && l.forkFrom != null,
+              ) ??
+              false;
           final x = ((LaneTalk.start + 18 * lane.column) * ratio).floor();
           final color = _rgba(ofPlace[lane.column]);
-          for (var y = border - 2; y <= border + 2; y++) {
+          for (var y = bends ? border : border - 2; y <= border + 2; y++) {
             checked++;
             final found = [
               for (final by in [0, -1, 1]) shot.at(x + by, y),
             ];
             if (!found.contains(color)) {
-              fail('a seam above ${id.id} in ${lane.column} at $ratio');
+              fail(
+                'a seam above $id in ${lane.column} at $ratio, '
+                '${y - border} from the border, after '
+                '${rows.elementAtOrNull(index + 1)?.graph}: '
+                '${found.map((c) => c.toRadixString(16))}',
+              );
             }
           }
         }
@@ -440,7 +455,8 @@ void _seams(
       at = newest == at ? at - 1 : newest;
       if (newest == 0) break;
     }
-    expect(seen.length, greaterThan(9950));
+    // The oldest one has none above it.
+    expect(seen.length, greaterThanOrEqualTo(rows.length - 1));
     expect(checked, greaterThan(100000));
   });
 }

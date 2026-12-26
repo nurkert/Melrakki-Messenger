@@ -76,7 +76,7 @@ List<TalkRow> randomTalk(int count, {int seed = 1, int shared = 3}) {
               ),
         ], own: own == 0 ? mainLane : names[own] ?? thread(-1)),
         [
-          for (var w = 1 + random.nextInt(12); w > 0; w--)
+          for (var w = 1 + random.nextInt(8); w > 0; w--)
             'word' * (1 + random.nextInt(2)),
         ].join(' '),
         isMine: random.nextBool(),

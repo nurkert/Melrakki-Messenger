@@ -21,7 +21,9 @@ import 'lane_plan.dart';
 /// Draws the lanes behind the rows of a conversation, from the symbols at the
 /// upper edge down into the tabs.
 ///
-/// It is drawn anew in every frame in which the rows move. So each lane is one
+/// The list has a layer of its own, so this hears of every step of [scroll], and
+/// from the rows when one of them comes, goes or is laid out. It is drawn anew
+/// in every frame in which they move. So each lane is one
 /// line across all of them, and everything lies on whole pixels of the screen
 /// wherever the list comes to rest. Only the rows that are there are asked.
 class AppLaneField extends SingleChildRenderObjectWidget {
@@ -30,6 +32,7 @@ class AppLaneField extends SingleChildRenderObjectWidget {
     required this.lanes,
     required this.topPadding,
     required this.bottomPadding,
+    required this.scroll,
     required super.child,
   });
 
@@ -37,6 +40,9 @@ class AppLaneField extends SingleChildRenderObjectWidget {
 
   /// What floats above the messages at both edges.
   final double topPadding, bottomPadding;
+
+  /// Of the list with the rows.
+  final Listenable scroll;
 
   LaneLook _look(BuildContext context) => LaneLook(
     theme: AppTheme.of(context),
@@ -52,7 +58,7 @@ class AppLaneField extends SingleChildRenderObjectWidget {
 
   @override
   RenderLaneField createRenderObject(BuildContext context) =>
-      RenderLaneField(lanes, _look(context), topPadding, bottomPadding);
+      RenderLaneField(lanes, _look(context), topPadding, bottomPadding, scroll);
 
   @override
   void updateRenderObject(BuildContext context, RenderLaneField renderObject) =>
@@ -84,7 +90,16 @@ final class LaneLook {
 }
 
 class RenderLaneField extends RenderProxyBox implements MouseTrackerAnnotation {
-  RenderLaneField(this._lanes, this._look, this._top, this._bottom);
+  RenderLaneField(
+    this._lanes,
+    this._look,
+    this._top,
+    this._bottom,
+    this._scroll,
+  );
+
+  /// The same as long as this is there.
+  final Listenable _scroll;
 
   AppLaneLines _lanes;
   LaneLook _look;
@@ -96,8 +111,15 @@ class RenderLaneField extends RenderProxyBox implements MouseTrackerAnnotation {
 
   late final _tap = TapGestureRecognizer(debugOwner: this)..onTapUp = _onTap;
 
-  void add(RenderLaneGutter row) => _rows.add(row);
-  void remove(RenderLaneGutter row) => _rows.remove(row);
+  void add(RenderLaneGutter row) {
+    _rows.add(row);
+    markNeedsPaint();
+  }
+
+  void remove(RenderLaneGutter row) {
+    _rows.remove(row);
+    markNeedsPaint();
+  }
 
   void update(AppLaneLines lanes, LaneLook look, double top, double bottom) {
     if (attached && lanes.tabs != _lanes.tabs) {
@@ -115,11 +137,13 @@ class RenderLaneField extends RenderProxyBox implements MouseTrackerAnnotation {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
+    _scroll.addListener(markNeedsPaint);
     _lanes.tabs?.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
+    _scroll.removeListener(markNeedsPaint);
     _lanes.tabs?.removeListener(markNeedsPaint);
     super.detach();
   }
@@ -384,10 +408,23 @@ final class _Drawing {
     double bottom, {
     required double level,
     required double corner,
-  }) => canvas.drawPath(
-    LaneGeometry.bend(from, top, to, bottom, level: level, corner: corner),
-    _penFor(lane),
-  );
+  }) {
+    Path path({bool isRoundOnly = false}) => LaneGeometry.bend(
+      from,
+      top,
+      to,
+      bottom,
+      level: level,
+      corner: corner,
+      isRoundOnly: isRoundOnly,
+    );
+    canvas.drawPath(path(), _penFor(lane));
+    if (_pixelsOf(lane) > 1) return;
+    canvas.drawPath(
+      path(isRoundOnly: true),
+      _penFor(lane)..strokeWidth = (1 + LaneGeometry.round) / look.ratio,
+    );
+  }
 
   void _line(Canvas canvas, LaneLine line) {
     final pixels = _pixelsOf(line.lane);

@@ -693,6 +693,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
       lanes: lanes,
       topPadding: widget.topPadding,
       bottomPadding: bottom,
+      scroll: _scroll,
       child: list,
     ),
     null => list,

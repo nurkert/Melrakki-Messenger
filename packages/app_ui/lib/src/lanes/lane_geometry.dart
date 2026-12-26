@@ -92,6 +92,10 @@ abstract final class LaneGeometry {
   static const dash = 3.0;
   static const period = 7.0;
 
+  /// So much wider, in pixels, is the round part of a line of a single pixel. It
+  /// falls between the pixels of the screen and would look paler.
+  static const round = 0.45;
+
   static double cornerFor(double gap) => math.min(corner, gap / 2);
 
   /// The room that the bends of so many lanes need above the tabs. The first
@@ -100,7 +104,8 @@ abstract final class LaneGeometry {
       bends <= 0 ? 0 : 2 * corner + lead + (bends - 1) * step;
 
   /// Straight down from ([from], [top]), a quarter circle, level, a quarter
-  /// circle, straight down to ([to], [bottom]).
+  /// circle, straight down to ([to], [bottom]). With [isRoundOnly] without the
+  /// straight pieces.
   static Path bend(
     double from,
     double top,
@@ -108,13 +113,21 @@ abstract final class LaneGeometry {
     double bottom, {
     required double level,
     double corner = LaneGeometry.corner,
+    bool isRoundOnly = false,
   }) {
     final path = Path()..moveTo(from, top);
     final way = (to - from).abs();
-    if (way < 0.5) return path..lineTo(from, bottom);
+    if (way < 0.5) return isRoundOnly ? path : (path..lineTo(from, bottom));
     final r = math.min(corner, way / 2);
     final by = to > from ? r : -r;
     final round = Radius.circular(r);
+    if (isRoundOnly) {
+      return path
+        ..moveTo(from, level - r)
+        ..arcToPoint(Offset(from + by, level), radius: round, clockwise: by < 0)
+        ..moveTo(to - by, level)
+        ..arcToPoint(Offset(to, level + r), radius: round, clockwise: by > 0);
+    }
     return path
       ..lineTo(from, level - r)
       ..arcToPoint(Offset(from + by, level), radius: round, clockwise: by < 0)
