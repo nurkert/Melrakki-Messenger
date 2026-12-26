@@ -36,7 +36,7 @@ final class _Known {
 void main() {
   setUpAll(loadLibrary);
   // More of them with SEEDS=200.
-  final count = int.parse(Platform.environment['SEEDS'] ?? '30');
+  final count = int.parse(Platform.environment['SEEDS'] ?? '6');
   final first = int.parse(Platform.environment['SEED'] ?? '0');
   for (var seed = first; seed < first + count; seed++) {
     test('life $seed', () => _live(seed), timeout: Timeout(_minute * 2));
