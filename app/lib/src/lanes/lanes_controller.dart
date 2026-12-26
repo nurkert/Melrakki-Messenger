@@ -462,7 +462,44 @@ final class LanesController extends Notifier<LanesView> {
         when identical(messages, last) && chosen == thread) {
       return state._names;
     }
+    final before = _namesOf;
     _namesOf = (messages, chosen);
+    if (before case (final last, final thread)
+        when chosen == thread && _bringsNoName(messages, last, chosen)) {
+      assert(identical(_allNames(messages, chosen), state._names));
+      return state._names;
+    }
+    return _allNames(messages, chosen);
+  }
+
+  /// Whether [messages] are those of [last] with newer ones that no thread is
+  /// called after. Then thousands need not be looked through again.
+  bool _bringsNoName(
+    List<Message> messages,
+    List<Message> last,
+    String? chosen,
+  ) {
+    final count = messages.length - last.length;
+    if (count <= 0 || last.isEmpty) return false;
+    final names = state._names;
+    for (var i = 0; i < count; i++) {
+      final Message(:id, :key, :threadId) = messages[i];
+      if (key != id ||
+          id == chosen ||
+          names.containsKey(id) ||
+          !_canName(messages[i])) {
+        return false;
+      }
+      // Its first message is there, and no answer takes its place.
+      if (threadId != null && names[threadId]?.id != threadId) return false;
+    }
+    for (var i = 0; i < last.length; i++) {
+      if (!identical(messages[i + count], last[i])) return false;
+    }
+    return true;
+  }
+
+  Map<String, Message> _allNames(List<Message> messages, String? chosen) {
     // Of whom nothing is shown, no thread is called after either.
     final ignored = ref.read(ignoredProvider);
     bool canName(Message message) =>
