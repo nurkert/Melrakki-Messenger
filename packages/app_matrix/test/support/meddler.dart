@@ -24,6 +24,9 @@ final class Meddler extends BaseClient {
   /// Keeps an answer of the server back for as long as this takes.
   Future<void>? Function(Passing request)? holds;
 
+  /// Keeps a request back before the server gets it.
+  Future<void>? Function(Passing request)? holdsBefore;
+
   /// Ends the connection before or after the server did it. A question for the
   /// password is not yet that.
   bool Function(Passing request) cutsBefore = (_) => false;
@@ -47,6 +50,7 @@ final class Meddler extends BaseClient {
       isCut = true;
       throw const SocketException('cut');
     }
+    await holdsBefore?.call(passing);
     if (answer?.call(passing) case final reply?) {
       return _respond(request, reply.$1, utf8.encode(jsonEncode(reply.$2)));
     }

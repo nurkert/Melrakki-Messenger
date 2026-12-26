@@ -35,6 +35,7 @@ final class SharingApp {
     DateTime Function() now = DateTime.now,
     bool isPlain = false,
     SharedTypes? Function(Uri server) sharedTypes = SharedTypes.forServer,
+    String? server,
   }) async {
     final app = SharingApp._(
       await Storage.temporary(isPlain: isPlain),
@@ -43,7 +44,7 @@ final class SharingApp {
     );
     addTearDown(app.storage.delete);
     await app.open(sharedTypes: sharedTypes);
-    await app.account.signInAs(user);
+    await app.account.signInAs(user, server: server);
     await app.account.reaches(AccountState.online);
     return app;
   }
@@ -68,9 +69,10 @@ final class SharingApp {
 
   Future<void> close() => account.close();
 
-  /// As if the program was killed now and started again.
-  Future<void> kill() async {
-    final left = storage.snapshot();
+  /// As if the program was killed now and started again. [left] is what was on
+  /// the disk at an earlier moment.
+  Future<void> kill([Storage? left]) async {
+    left ??= storage.snapshot();
     addTearDown(left.delete);
     // What the old one still does reaches nobody.
     line.isCut = true;
@@ -215,10 +217,12 @@ Future<(String user, SharingApp device, String recoveryKey)> firstDevice({
   int speed = 20,
   DateTime Function() now = DateTime.now,
   bool isPlain = false,
+  String? server,
 }) async {
   final user = await register('alice');
   final device = await SharingApp.signIn(
     user,
+    server: server,
     speed: speed,
     now: now,
     isPlain: isPlain,
@@ -235,9 +239,11 @@ Future<SharingApp> nextDevice(
   int speed = 20,
   DateTime Function() now = DateTime.now,
   bool isPlain = false,
+  String? server,
 }) async {
   final device = await SharingApp.signIn(
     user,
+    server: server,
     speed: speed,
     now: now,
     isPlain: isPlain,
