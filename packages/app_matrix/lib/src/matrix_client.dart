@@ -27,6 +27,7 @@ import 'links.dart';
 import 'matrix_store.dart';
 import 'message_index.dart' show newsTypes;
 import 'oauth.dart';
+import 'scheduled_store.dart' show Recipients;
 import 'search_notes.dart' show rowKey;
 import 'secure_http.dart';
 import 'trust_store.dart';
@@ -1587,16 +1588,142 @@ final class MatrixClient extends Client with IdentityGuard {
     if (hasChangedIdentity(room)) {
       throw const AccountException(AccountFailure.identityChanged);
     }
-    final message = (
-      type: isEncrypted ? EventTypes.Encrypted : EventTypes.Message,
-      content: isEncrypted
-          ? await encryption!.encryptGroupMessagePayload(room.id, whole)
-          : withPreviewChoice(
-              await files.complete(room, whole, isEncrypted: false),
-            ),
-    );
+    // A workplace device shortens and deletes its keys with the days. This one
+    // has to open the message whenever that comes, and nothing else.
+    final ownKey = isEncrypted && limits != null;
+    if (ownKey) await _dropWritingKey(room);
+    final SealedMessage message;
+    try {
+      message = (
+        type: isEncrypted ? EventTypes.Encrypted : EventTypes.Message,
+        content: isEncrypted
+            ? await encryption!.encryptGroupMessagePayload(room.id, whole)
+            : withPreviewChoice(
+                await files.complete(room, whole, isEncrypted: false),
+              ),
+      );
+    } finally {
+      if (ownKey && !_stopped) await _dropWritingKey(room);
+    }
     requireSealed(room, message);
     return message;
+  }
+
+  /// The next message in [room] gets a new key.
+  Future<void> _dropWritingKey(Room room) async {
+    final keys = encryption!.keyManager;
+    if (keys.getOutboundGroupSession(room.id) == null) {
+      await keys.loadOutboundGroupSession(room.id);
+    }
+    await keys.clearOrUseOutboundGroupSession(room.id, wipe: true);
+  }
+
+  /// Whether [content], as it is before [sealForLater], is surely too long for
+  /// the server. Encrypted it is about a third longer.
+  bool isTooLongForLater(Room room, Map<String, Object?> content) {
+    final length = utf8.encode(jsonEncode(content)).length;
+    return (isEncrypted(room) ? length * 4 ~/ 3 : length) > maxPDUSize;
+  }
+
+  /// Whether a message with this [content] has to wait for another one of the
+  /// user: the server does not have the message that it is about.
+  Future<bool> waitsForOther(Room room, Map<String, Object?> content) async {
+    final relation = content['m.relates_to'];
+    if (relation is! Map) return false;
+    final answered = relation['m.in_reply_to'];
+    for (final id in [
+      relation['event_id'],
+      if (answered is Map) answered['event_id'],
+    ]) {
+      if (id is! String || isEventId(id)) continue;
+      if (await sentIdOf(room, id) == null &&
+          await store.getEventById(EventId(id), room) != null) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Everybody but the user who gets the keys of what is written in [room] now,
+  /// with their identity and those of their devices that get them. Loads what
+  /// is not known. [isSure] asks the server who is in the chat.
+  Future<Recipients> recipientsOf(Room room, {bool isSure = false}) async {
+    final people = await room.requestParticipants(
+      const [Membership.join, Membership.invite],
+      true,
+      true,
+      isSure,
+    );
+    final unknown = {
+      for (final user in people)
+        if (user.id != userID && userDeviceKeys[user.id] == null) user.id,
+    };
+    if (unknown.isNotEmpty) {
+      await updateUserDeviceKeys(additionalUsers: unknown);
+    }
+    return {
+      for (final user in people)
+        if (user.id != userID)
+          user.id: (
+            identity: userDeviceKeys[user.id]?.masterKey?.publicKey,
+            devices: {
+              for (final device
+                  in userDeviceKeys[user.id]?.deviceKeys.values ??
+                      const <DeviceKeys>[])
+                if (device.deviceId case final id? when isConfirmed(device)) id,
+            },
+          ),
+    };
+  }
+
+  /// Whether the user has another device that could have cancelled something.
+  bool get hasOtherDevices =>
+      userDeviceKeys[userID]?.deviceKeys.keys.any((id) => id != deviceID) ??
+      false;
+
+  /// The newest pages of what the user wrote in [chatId], as the server has it
+  /// and back to [since]. Nothing of it is stored, and nothing is left out, also
+  /// not what is deleted or too old for this device.
+  Stream<List<MatrixEvent>> ownEvents(String chatId, DateTime since) async* {
+    String? from;
+    for (var i = 0; i < _mostPages; i++) {
+      final json = await ask(
+        'v3/rooms/${Uri.encodeComponent(chatId)}/messages',
+        query: {
+          'from': ?from,
+          'dir': 'b',
+          'limit': '50',
+          'filter': jsonEncode({
+            'senders': [userID!],
+            'types': [EventTypes.Encrypted, EventTypes.Message],
+          }),
+        },
+      );
+      final chunk = json['chunk'];
+      final page = [
+        for (final event in chunk is List ? chunk : const <Object?>[])
+          if (event is Map<String, Object?> && event['sender'] == userID)
+            ?_eventIn(event),
+      ];
+      yield page;
+      final next = json['end'];
+      if (next is! String ||
+          next == from ||
+          page.isNotEmpty && page.last.originServerTs.isBefore(since)) {
+        return;
+      }
+      from = next;
+    }
+  }
+
+  static const _mostPages = 100;
+
+  static MatrixEvent? _eventIn(Map<String, Object?> json) {
+    try {
+      return MatrixEvent.fromJson(json);
+    } catch (_) {
+      return null;
+    }
   }
 
   static const _sealed = {
@@ -1780,9 +1907,37 @@ final class MatrixClient extends Client with IdentityGuard {
         if (await _hasComeBack(id, event)) events.remove(event);
       }
     }
+    await _dropSecondCopies(sync);
     _countNews(sync);
     await super.handleSync(sync, direction: direction);
     await _forgetLeft(sync);
+  }
+
+  /// A server that was stopped at the wrong moment can send a scheduled message
+  /// twice. The second one could not be read, because its number was used.
+  Future<void> _dropSecondCopies(SyncUpdate sync) async {
+    for (final MapEntry(key: id, value: update)
+        in (sync.rooms?.join ?? const <String, JoinedRoomUpdate>{}).entries) {
+      final events = update.timeline?.events;
+      final seen = <String, String>{};
+      for (final event in [...?events]) {
+        final delayId = event.senderId == userID
+            ? delayIdIn(event.unsigned)
+            : null;
+        if (delayId == null) continue;
+        final room = getRoomById(RoomId(id));
+        final first =
+            seen[delayId] ??
+            (room == null
+                ? null
+                : (await store.sentLater(room, delayId))?.eventId);
+        if (first == null) {
+          seen[delayId] = event.eventId;
+        } else if (first != event.eventId) {
+          events!.remove(event);
+        }
+      }
+    }
   }
 
   /// Whether [event] only says that a message was sent which a sync has brought
@@ -1822,6 +1977,7 @@ final class MatrixClient extends Client with IdentityGuard {
   /// the whole state after joining.
   Future<void> _prepare(SyncUpdate sync) async {
     await roomsLoading;
+    await _dropSecondCopies(sync);
     _countNews(sync);
     _checkRooms(sync);
     if (!_stopped) {

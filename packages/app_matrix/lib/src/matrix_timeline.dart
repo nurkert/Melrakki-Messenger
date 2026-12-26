@@ -582,6 +582,22 @@ final class MatrixTimeline implements ChatTimeline {
     }, type: event.type);
   });
 
+  /// What [text] is as a message that goes out later. Loads what it answers.
+  Future<Map<String, Object?>> textForLater(
+    String text,
+    SendTarget target,
+  ) async {
+    final replyTo = target.replyTo;
+    if (replyTo != null && _index.answerable(replyTo) == null) {
+      await loadUntil(replyTo);
+    }
+    return {
+      'msgtype': MessageTypes.Text,
+      'body': text,
+      ...await _prepareSending(target),
+    };
+  }
+
   /// What every new message says besides its content. Fails if none can be sent.
   /// The only place that says what a new message answers and where it stands.
   Future<Map<String, Object?>> _prepareSending(SendTarget target) async {

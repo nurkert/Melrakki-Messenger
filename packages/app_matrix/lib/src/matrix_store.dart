@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 import 'package:meta/meta.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
+import 'delayed_events.dart' show delayIdIn;
 import 'file_transfers.dart';
 import 'link_preview_event.dart';
 import 'message_index.dart';
@@ -636,6 +637,24 @@ final class MatrixStore extends MatrixSdkDatabase {
     for (final event in await _eventsWith(room, transaction)) {
       if (event.transactionId == transaction && event.status.isSent) {
         return event.eventId;
+      }
+    }
+    return null;
+  }
+
+  /// The own message that was scheduled as [delayId], if it is here. Not one
+  /// that was deleted: what the server said beside it went with that.
+  Future<Event?> sentLater(Room room, String delayId) async {
+    // As it is written within JSON.
+    final text = jsonEncode(delayId);
+    for (final event in await _eventsWith(
+      room,
+      text.substring(1, text.length - 1),
+    )) {
+      if (event.senderId == room.client.userID &&
+          event.status.isSynced &&
+          delayIdIn(event.unsigned) == delayId) {
+        return event;
       }
     }
     return null;

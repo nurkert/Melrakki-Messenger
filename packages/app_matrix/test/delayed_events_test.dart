@@ -1026,7 +1026,7 @@ void main() {
     }
 
     test('has the next one first and knows what is no message', () async {
-      final (:events, :isComplete) = await listOf([
+      final (:events, :isComplete, otherTimes: _) = await listOf([
         entry('late', delay: 9000),
         entry('early'),
         entry('call', type: 'm.call.member', more: {'state_key': ''}),
@@ -1054,7 +1054,7 @@ void main() {
     });
 
     test('leaves out what cannot be, and shortens', () async {
-      final (:events, :isComplete) = await listOf([
+      final (:events, :isComplete, otherTimes: _) = await listOf([
         entry(null),
         entry(''),
         entry('..'),
@@ -1181,6 +1181,7 @@ void main() {
       id: 'one',
       roomId: chat,
       type: type,
+      since: DateTime.now(),
       time: DateTime.now(),
       content: content,
     );

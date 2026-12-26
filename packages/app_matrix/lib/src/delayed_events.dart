@@ -38,6 +38,7 @@ final class DelayedEvent {
     required this.id,
     required this.roomId,
     required this.type,
+    required this.since,
     required this.time,
     this.isState = false,
     this.content,
@@ -48,7 +49,8 @@ final class DelayedEvent {
   final String roomId;
   final String type;
 
-  /// When it is due, by the clock of the server.
+  /// When it was scheduled, and when it is due, by the clock of the server.
+  final DateTime since;
   final DateTime time;
 
   /// Changes the chat. Calls of other apps wait like this. They count for
@@ -94,6 +96,10 @@ typedef WaitingList = ({
   /// False if the server named more, or some that cannot be read. One that is
   /// missing in [events] can then still wait.
   bool isComplete,
+
+  /// When messages of chats go out that this device may not have. They count
+  /// for [mostInOneMinute], and nothing else is known of them.
+  List<DateTime> otherTimes,
 });
 
 /// What a waiting message says, with its relation. In a chat with encryption
@@ -367,11 +373,15 @@ final class DelayedEventsApi {
   /// All other failures say only that this call has not scheduled it. After one
   /// without an answer, [RefusalReason.timePassed] therefore does not mean that
   /// it was not sent: look for the same content in the chat.
+  ///
+  /// [onLeaving] is called right before the message leaves this device. If this
+  /// fails without that, the server cannot have it.
   Future<HandedOver> schedule(
     Room room,
     SealedMessage message, {
     required String transaction,
     required DateTime time,
+    void Function()? onLeaving,
   }) => quietly(
     () => _inTurn(() async {
       final family = await _known();
@@ -393,7 +403,9 @@ final class DelayedEventsApi {
         if (delay < 1) {
           throw const AccountException.refused(RefusalReason.timePassed);
         }
-        return body(min(delay, _lastMoment));
+        final bytes = body(min(delay, _lastMoment));
+        onLeaving?.call();
+        return bytes;
       }
 
       Map<String, Object?>? answer;
@@ -452,9 +464,26 @@ final class DelayedEventsApi {
       // The specification has no address for it.
       final path = '${_Family.unstable.manage}/delayed_events';
       final bytes = await _patiently(() => _fetch('GET', path, most: _maxList));
-      return _readList(bytes);
+      return _cut(await _readList(bytes));
     }),
   );
+
+  /// A workplace device learns nothing of chats that are not chosen there.
+  WaitingList _cut(WaitingList list) {
+    final limits = _client.limits;
+    if (limits == null) return list;
+    return (
+      events: [
+        for (final event in list.events)
+          if (limits.allows(event.roomId)) event,
+      ],
+      isComplete: list.isComplete,
+      otherTimes: [
+        for (final event in list.events)
+          if (event.isMessage && !limits.allows(event.roomId)) event.time,
+      ],
+    );
+  }
 
   // Static, so that the closure for the helper isolate captures only bytes.
   static Future<WaitingList> _readList(Uint8List bytes) => Isolate.run(() {
@@ -478,6 +507,7 @@ final class DelayedEventsApi {
     return (
       events: sorted.take(_maxEntries).toList(),
       isComplete: isComplete && sorted.length <= _maxEntries,
+      otherTimes: const <DateTime>[],
     );
   });
 
@@ -504,6 +534,7 @@ final class DelayedEventsApi {
       id: id,
       roomId: room,
       type: type,
+      since: DateTime.fromMillisecondsSinceEpoch(since, isUtc: true),
       time: DateTime.fromMillisecondsSinceEpoch(since + delay, isUtc: true),
       isState: json['state_key'] != null,
       content:
