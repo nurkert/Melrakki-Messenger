@@ -757,6 +757,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'shown': 'ID of the recovery key that was shown last',
     'restored': 'the version of the backup',
     'unlisted': 'whether the server knows this device',
+    'sharing': 'never here: the key for what the devices share',
   },
   'matrix_work.actions': {
     'delete': 'a message',
