@@ -832,7 +832,7 @@ const Map<String, Map<String, String>> keptKinds = {
   'matrix_files.files': {
     'preview': 'a small picture',
     'full': 'the file',
-    'linkPicture': 'never here: previews of links are cut out',
+    'linkPicture': 'never here: previews are cut out of every message',
   },
   'app.profile': {'personal': 'never here', 'workplace': 'always here'},
   'app.local': {
@@ -854,9 +854,9 @@ const Map<String, Map<String, String>> keptKinds = {
     'notice_asked': 'whether the user was asked',
     'notice_ids': 'numbers of shown notices and their chats',
     'issues:': 'which notes on a chat were read',
-    'link_previews': 'yes or no; not offered on a workplace device',
-    'link_previews_encrypted': 'the same',
     'identity_later': 'a note that was put off',
+    'link_previews': 'never here: this device shows none and has no switch',
+    'link_previews_encrypted': 'the same',
     'thread:':
         'ID of the thread that an empty field writes to, and when it was '
         'chosen, by its chat; goes after the days as well',
