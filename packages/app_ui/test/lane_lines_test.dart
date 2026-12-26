@@ -188,6 +188,42 @@ void main() {
         expect(await measured(0, light.accent, y), single);
       });
     }
+
+    testWidgets('are larger where the system asks for more contrast', (
+      tester,
+    ) async {
+      screen(tester, 1);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(highContrast: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final rows = [
+        for (var i = 9; i >= 0; i--)
+          TalkRow(
+            '$i',
+            RowGraph([lane(0, isNode: true), lane(1)], own: mainLane),
+            'text',
+          ),
+      ];
+      await tester.pumpWidget(LaneTalk(rows: rows, columns: const [0, 1]));
+      await tester.pumpAndSettle();
+      final shot = await shoot(tester, 1);
+      final y = tester.getTopLeft(find.byType(AppLaneGutter).at(3)).dy + 3;
+      final colors = AppColors.light;
+      expect(
+        [
+          for (final (place, color) in [colors.accent, colors.lane1].indexed)
+            shot.widthAt(
+              (LaneTalk.start + place * 18).floor(),
+              y.round(),
+              _rgba(color),
+              _rgba(colors.window),
+            ),
+        ],
+        [4, 2],
+      );
+    });
   });
   _plans(lane);
   _seams(screen, shoot);
@@ -383,6 +419,14 @@ void _plans(_Lane lane) {
       );
       expect(lines(now), {(0, -40.0, 600.0), (1, -40.0, 600.0)});
       expect(now.bends, hasLength(2));
+    });
+
+    test('ends at a row that knows nothing of its lane', () {
+      final now = plan([
+        ([lane(0, isNode: true), lane(1)], null),
+        ([lane(0, isNode: true)], null),
+      ]);
+      expect(lines(now), {(0, -40.0, 600.0), (1, -40.0, 100.0)});
     });
 
     test('leaves out a lane that there is no room for yet', () {
@@ -842,11 +886,24 @@ void _view(
     // out for it: only the row can tell the lanes.
     var extra = 0.0;
     late StateSetter grow;
+    var pushed = 0.0;
+    late StateSetter push;
     await tester.pumpWidget(
       LaneTalk(
         rows: rows,
         columns: const [0, 1],
         controller: controller,
+        // It moves its message down in its row.
+        above: (i) => i != 5
+            ? null
+            : LayoutBuilder(
+                builder: (_, _) => StatefulBuilder(
+                  builder: (context, setState) {
+                    push = setState;
+                    return SizedBox(height: pushed);
+                  },
+                ),
+              ),
         below: (i) => switch (i) {
           3 => LayoutBuilder(
             builder: (_, _) => StatefulBuilder(
@@ -879,6 +936,9 @@ void _view(
       await tester.pump();
       await check('grown to $height');
     }
+    push(() => pushed = 24);
+    await tester.pump();
+    await check('pushed down in its row');
     // Two lists around a fixed point, of which one is seen.
     controller.show('30');
     await tester.pump();

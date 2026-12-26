@@ -814,6 +814,18 @@ void main() {
       expect(label(tester), _in('Who drives?'));
     }, variant: _mac);
 
+    testWidgets('a chosen thread is called after its first message when that '
+        'comes', (tester) async {
+      final app = await open(tester);
+      final root = message('Who drives?');
+      content(app).read(draftsProvider).setThread('a', root.id);
+      await app.settle();
+      expect(label(tester), isNot(_in('Who drives?')));
+      timeline.receive(root);
+      await app.settle();
+      expect(label(tester), _in('Who drives?'));
+    }, variant: _mac);
+
     testWidgets('a thread is not called after somebody who is ignored now', (
       tester,
     ) async {

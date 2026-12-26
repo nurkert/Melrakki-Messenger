@@ -99,6 +99,7 @@ class LaneTalk extends StatelessWidget {
     this.hasNode,
     this.silentBefore,
     this.onPin,
+    this.above,
     this.below,
     this.bottom = 40,
     this.gap = AppSizes.laneGapNarrow,
@@ -116,8 +117,8 @@ class LaneTalk extends StatelessWidget {
   final String? silentBefore;
   final ValueChanged<LaneId>? onPin;
 
-  /// Something below the message of a row.
-  final Widget? Function(int index)? below;
+  /// Something above and below the message of a row.
+  final Widget? Function(int index)? above, below;
   final double bottom, gap;
 
   static const start = 31.0, side = 20.0;
@@ -161,6 +162,7 @@ class LaneTalk extends StatelessWidget {
                   children: [
                     if (rows[i].id == silentBefore)
                       const AppDayLabel('No messages', isSilence: true),
+                    ?above?.call(i),
                     AppBubble(
                       text: rows[i].text,
                       isMine: rows[i].isMine,
