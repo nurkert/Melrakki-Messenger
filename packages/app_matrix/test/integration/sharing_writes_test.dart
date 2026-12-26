@@ -36,7 +36,8 @@ void main() {
     // device is a minute behind for eight rounds, and then a minute ahead.
     final start = DateTime.now();
     var round = 0;
-    DateTime ofPhone() => start.add(Duration(minutes: 3 * round));
+    var before = Duration.zero;
+    DateTime ofPhone() => start.add(Duration(minutes: 3 * round) - before);
     DateTime ofMac() =>
         ofPhone().add(Duration(minutes: (round ~/ 8).isEven ? -1 : 1));
     final (user, phone, recoveryKey) = await firstDevice(
@@ -54,10 +55,12 @@ void main() {
       final [textA, textB] = ['Käthe $round', 'Jörg $round'];
       final kind = round ~/ 2 % 4;
       if (kind == 2 && phone.texts[chat] == null) {
+        before = const Duration(minutes: 2);
         phone.write(chat, 'something to send');
         await agree(devices, reason: 'before round $round');
+        before = Duration.zero;
       }
-      final before = phone.writes + mac.writes;
+      final writes = phone.writes + mac.writes;
       if (round.isEven) {
         // Both have read before either writes.
         var waiting = 2;
@@ -117,14 +120,14 @@ void main() {
         }
       }
       counts.update(
-        phone.writes + mac.writes - before,
+        phone.writes + mac.writes - writes,
         (n) => n + 1,
         ifAbsent: () => 1,
       );
     }
-    final before = phone.writes + mac.writes;
+    final writes = phone.writes + mac.writes;
     await Future<void>.delayed(const Duration(seconds: 5));
-    expect(phone.writes + mac.writes, before, reason: 'at rest');
+    expect(phone.writes + mac.writes, writes, reason: 'at rest');
     await agree(devices);
     // ignore: avoid_print
     print('$_rounds rounds, writes in a round: $counts, kept: $kept, $winners');

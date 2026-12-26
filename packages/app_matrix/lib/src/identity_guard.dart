@@ -143,7 +143,8 @@ mixin IdentityGuard on Client {
         // A new one, and never over that of a recovery key.
         ? body['name'] == SharedTypes.standard.keyName &&
               !accountData.containsKey(type)
-        : body.isEmpty || _isSealed(body);
+        : SharedTypes.standard.isOurs(type) &&
+              (body.isEmpty || _isSealed(body));
     if (!isAllowed) throw _wrongState;
   }
 

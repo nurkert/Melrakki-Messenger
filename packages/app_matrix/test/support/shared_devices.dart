@@ -72,12 +72,12 @@ final class SharingApp {
   /// As if the program was killed now and started again. [left] is what was on
   /// the disk at an earlier moment.
   Future<void> kill([Storage? left]) async {
-    left ??= storage.snapshot();
-    addTearDown(left.delete);
+    final next = left ?? storage.snapshot();
+    addTearDown(next.delete);
     // What the old one still does reaches nobody.
     line.isCut = true;
     unawaited(account.close());
-    storage = left;
+    storage = next;
     line = Meddler();
     await open();
   }
@@ -119,10 +119,14 @@ final class SharingApp {
   int get writes => line.writes('/account_data/${types.prefix}.').length;
 
   /// What the server has of [kind], opened with the key of this device. Null if
-  /// it is for another one.
+  /// it is for another one or damaged.
   Future<SharedState?> onServer(SharedKind kind) async {
     final entry = await RawUser.of(client).entry(types.of(kind));
-    return note.key?.open(types.of(kind), entry);
+    try {
+      return await note.key?.open(types.of(kind), entry);
+    } catch (_) {
+      return null; // damaged
+    }
   }
 }
 
@@ -161,7 +165,7 @@ Future<void> agree(List<SharingApp> devices, {String? reason}) async {
               if (_alive(state) case final alive when alive.isNotEmpty)
                 kind.name: alive,
             } else
-              kind.name: 'for another key',
+              kind.name: 'not to be opened',
         }),
       };
       seen = states.join('\n');

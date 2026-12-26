@@ -11,7 +11,7 @@ import 'package:matrix/matrix.dart';
 import '../support/element.dart';
 import '../support/homeserver.dart';
 import '../support/own_app.dart';
-import '../support/sharing.dart';
+import '../support/shared_devices.dart';
 import '../support/storage.dart';
 
 const _chat = '!first:example.org';
@@ -32,7 +32,7 @@ void main() {
   Future<bool> staysUnverified(ElementWeb element) async {
     Future<(bool, bool)> look() async {
       final hints = [
-        for (final line in await element.notices(typePrefix))
+        for (final line in await element.notices(types.prefix))
           if (line.startsWith('alert: ')) line,
       ];
       const first = 'alert: Verify this device';
@@ -54,43 +54,39 @@ void main() {
   /// Null if it [staysUnverified].
   Future<Map<String, List<String>>?> tryLive({required bool shares}) async {
     final name = await register('alice');
-    final alice = await signedIn(name);
-    final client = alice.sdkClient!;
+    // Without sharing it is as in a release.
+    final phone = await SharingApp.signIn(
+      name,
+      sharedTypes: shares ? SharedTypes.forServer : (_) => null,
+    );
+    final alice = phone.account;
     final recovery = await alice.createIdentity();
     final bob = await signedIn(await register('bob'));
     await bob.createIdentity();
     final chat = await alice.createChat([bob.identity!.userId]);
     await enter(bob.sdkClient!, RoomId(chat));
-
-    Future<Map<String, Object?>> stored(String type) =>
-        client.getAccountData(client.userID!, type);
-
-    SharingDevice? device;
-    SharingKey? key;
+    final server = RawUser.of(phone.client);
     if (shares) {
-      key = await SharingKey.create(
-        client,
-        await SharingKey.unlock(client, recovery),
-      );
-      device = SharingDevice(client, key)..change(_chat, 'Grüße');
-      addTearDown(device.close);
-      await device.exchange();
-      expect(device.fault, isNull);
+      await phone.reaches(SharingState.active);
+      phone.write(_chat, 'Grüße');
+      await phone.sharing.setValue(SharedKind.pins, _chat, {'order': 1});
+      await agree([phone]);
     }
 
-    var entry = shares ? await stored(sharedKeyType) : null;
+    var entry = await server.entry(types.key);
 
     /// Our entries are as we left them, and still open.
     Future<void> isUntouched() async {
       if (!shares) return;
-      expect(jsonEncode(await stored(sharedKeyType)), jsonEncode(entry));
+      expect(jsonEncode(await server.entry(types.key)), jsonEncode(entry));
       expect(
-        (await stored('m.secret_storage.key.${key!.id}'))['mac'],
+        (await server.entry(
+          'm.secret_storage.key.${phone.note.key!.id}',
+        ))!['mac'],
         isNotNull,
       );
-      expect((await SharingKey.kept(client))!.bytes, key!.bytes);
-      final state = await device!.readServer();
-      expect(state.records[_chat]!.value, {'text': 'Grüße'});
+      final state = (await phone.onServer(SharedKind.drafts))!;
+      expect(state.records[_chat]!.value, containsPair('text', 'Grüße'));
     }
 
     final shown = <String, List<String>>{};
@@ -103,7 +99,7 @@ void main() {
       // Hints come a moment later.
       await Future<void>.delayed(const Duration(seconds: 5));
       await element.look('${shares ? 'with' : 'without'}-$step');
-      shown[step] = tidy(await element.notices(typePrefix));
+      shown[step] = tidy(await element.notices(types.prefix));
       await isUntouched();
     }
 
@@ -135,33 +131,27 @@ void main() {
     await note('new recovery key');
     await noteAll('new recovery key');
     if (shares) {
-      // A new device cannot open our key with it, until one that has it stores
-      // it again.
-      await eventually(
-        'the new recovery key',
-        () async =>
-            client.encryption!.ssss.defaultKeyId !=
-                (entry!['encrypted']! as Map).keys.single
-            ? true
-            : null,
-      );
-      final opened = await SharingKey.unlock(client, newKey);
-      expect(await SharingKey.read(client, opened), isNull);
-      await key!.storeFor(client, opened);
-      entry = await stored(sharedKeyType);
+      // A new device could not open our key with it, until one that has the key
+      // is given the new recovery key and makes another one.
+      await phone.shows((s) => !s.isRecoverable);
+      final before = phone.note.key!.id;
+      await phone.sharing.turnOn(recoveryKey: newKey);
+      await phone.shows((s) => s.isRecoverable);
+      await agree([phone]);
+      expect(phone.note.key!.id, isNot(before));
+      entry = await server.entry(types.key);
     }
     // In both cases, because Element tells of new devices.
-    final tablet = await signedIn(name);
-    await tablet.ownIdentity.reaches(IdentityState.unconfirmed);
-    await tablet.ownIdentity.confirmWithKey(newKey);
+    final tablet = await SharingApp.signIn(
+      name,
+      sharedTypes: shares ? SharedTypes.forServer : (_) => null,
+    );
+    await tablet.account.ownIdentity.reaches(IdentityState.unconfirmed);
+    await tablet.account.ownIdentity.confirmWithKey(newKey);
     if (shares) {
-      final there = tablet.sdkClient!;
-      final read = await eventually(
-        'the key',
-        () async =>
-            SharingKey.read(there, await SharingKey.unlock(there, newKey)),
-      );
-      expect(read.bytes, key!.bytes);
+      await tablet.reaches(SharingState.active);
+      await agree([phone, tablet]);
+      expect(tablet.note.key!.bytes, phone.note.key!.bytes);
     }
     // Else it is chance whether it calls the tablet new after the reset.
     await element.reload();
@@ -178,7 +168,15 @@ void main() {
     await noteAll('reset');
     expect(shown['hints, reset'], isNotEmpty);
     await note('hints put away');
-    if (shares) await alice.ownIdentity.reaches(IdentityState.changed);
+    await alice.ownIdentity.reaches(IdentityState.changed);
+    // Whoever made the new identity may not be the user. Nothing goes out.
+    if (shares) {
+      await phone.reaches(SharingState.notConfirmed);
+      final writes = phone.writes;
+      phone.write(_chat, 'after the reset');
+      await Future<void>.delayed(const Duration(seconds: 1));
+      expect(phone.writes, writes);
+    }
     return shown;
   }
 

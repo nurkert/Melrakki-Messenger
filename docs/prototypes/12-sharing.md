@@ -219,11 +219,20 @@ The test takes every key left after the sweep, in both forms in which it is stor
 
 | Where | What |
 |---|---|
-| Every pull request | `sharing_sdk_test.dart`; against Synapse `integration/sharing_test.dart` with 40 rounds for both forms and both days of the leanest one below 5 MB, `integration/chosen_chats_test.dart`; the sweep is built, and its tests with it (`kept_*_test.dart`) |
+| Every pull request | `sharing_sdk_test.dart`; against Synapse `integration/sharing_test.dart`, `integration/hostile_sharing_test.dart` and `integration/sharing_writes_test.dart` with 40 rounds of S3 and both days below 5 MB, `integration/chosen_chats_test.dart`; the sweep is built, and its tests with it (`kept_*_test.dart`) |
 | Merge to main, and by hand | `element/sharing_test.dart` |
-| By hand | `SHARING_ROUNDS=1000` for the numbers of S3 and S5; `SHARING_PAUSE=real`; `prototypes/sharing` for the times, alone. W2: its scripts are not in the repository; the account is that of [prototype 4](04-sync-speed.md) with every fifth direct chat unnamed |
+| By hand | `SHARING_ROUNDS=1000` for the rounds of S3; `prototypes/sharing` for the times, alone. W2: its scripts are not in the repository; the account is that of [prototype 4](04-sync-speed.md) with every fifth direct chat unnamed |
 
-All tests lie in `packages/app_matrix/test`, their helpers in `support/sharing.dart` and `support/chosen_chats.dart`. The helpers are sketches: without storage, retries or answers to 429.
+All tests lie in `packages/app_matrix/test`, their helpers in `support/shared_devices.dart` and `support/chosen_chats.dart`. The first helper runs the app's own code, which has taken the place of the sketch that the numbers above were measured with. The sketch and the forms that were not chosen are in the history of this repository.
+
+## What was built from it
+
+On 26 December 2026, without answers to the questions below, so with what is advised there.
+
+- **The lean form,** with 12 KiB for each kind. An ordinary day took 2.94 / 1.48 MB, and with a full state 4.18 / 2.10 MB (writing device / other device).
+- **A full state** is rarer than calculated above: deletions go earlier if room is needed, but not on their first day. So it takes about 100 chats with sent drafts within one day, not within 90. Random histories of up to five devices ended equal with that too.
+- **A new recovery key always makes a new sharing key.** Which key counts is told by the entry alone: a device compares it with the one its own key came from, and puts it into its question to others.
+- **Element** looks at the kind of each entry of the account data and passes over those it does not know, as its source for this version shows.
 
 ## Decisions for the maintainer
 

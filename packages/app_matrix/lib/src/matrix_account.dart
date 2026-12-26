@@ -1019,6 +1019,7 @@ final class MatrixAccount implements ChatAccount {
     // Signed out in the meantime: a rejected token was the expected answer.
     if (_client != client) return;
     final session = (identity: _identity!, since: _now());
+    _sharing.detach(); // or it could write its key down once more
     await _trust.markEnded(session);
     await _stop();
     if (_limits != null) {

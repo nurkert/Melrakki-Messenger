@@ -8,6 +8,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_matrix/src/identity_guard.dart';
 import 'package:app_matrix/src/shared_key.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/encryption.dart';
@@ -402,17 +403,17 @@ void main() {
         from.userDeviceKeys[from.userID]!.deviceKeys[of.deviceID]!;
 
     /// Asks in every way, and waits until all answers would be there.
-    Future<Set<Object?>> ask() async {
-      final ids = <String>{};
+    Future<String> ask() async {
+      var id = '';
       final mine = keysOf(work, client);
+      // The right one comes last: another one would take its place.
       for (final (name, mark) in [
-        (types.key, key.mark),
         (types.key, 'another'),
         (types.key, null),
         (_drafts, key.mark),
+        (types.key, key.mark),
       ]) {
-        final id = 'question${asked++}';
-        ids.add(id);
+        id = 'question${asked++}';
         await work.sendToDeviceEncrypted(
           [mine],
           EventTypes.SecretRequest,
@@ -450,12 +451,16 @@ void main() {
         () async =>
             received.any((e) => e.content['last'] == last) ? true : null,
       );
-      return ids;
+      return id;
     }
 
+    /// The SDK also asks for other secrets by itself.
     Set<Object?> answers() => {
       for (final event in received)
-        if (event.type == EventTypes.SecretSend) event.content['request_id'],
+        if (event.type == EventTypes.SecretSend &&
+            (event.content['secret'] == key.secret ||
+                '${event.content['request_id']}'.startsWith('question')))
+          event.content['request_id'],
     };
     Map<String, Set<String>> found() =>
         findOnDisk(directory, [Mark.bytes('key', key.bytes)]);
@@ -468,16 +473,16 @@ void main() {
     expect(found(), isEmpty);
     // Control: the yes answers the last question, which was right.
     received.clear();
-    final ids = await ask();
+    final last = await ask();
     expect(answers(), isEmpty);
     await phone.account.ownIdentity.setOwner(work.deviceID!, isMine: true);
     await eventually('the key', () async => answers().isEmpty ? null : true);
-    expect(ids, isNot(contains(answers().single)), reason: 'only the last one');
+    expect(answers(), {last});
     final right = await work.encryption!.ssss.getCached(types.key);
     expect(right, isNull, reason: 'the SDK keeps nothing it did not ask for');
     expect(
       received
-          .firstWhere((e) => e.type == EventTypes.SecretSend)
+          .firstWhere((e) => e.content['request_id'] == last)
           .content['secret'],
       key.secret,
     );
@@ -591,6 +596,64 @@ void main() {
     expect(mac.note.key, isNull);
   });
 
+  test('nothing goes out under these names but what is encrypted', () async {
+    final (_, phone, _) = await firstDevice();
+    phone.write(_a, 'text');
+    await agree([phone]);
+    final client = phone.client;
+    final key = phone.note.key!;
+    final good = await key.seal(_drafts, const SharedState());
+    Future<void> put(IdentityPermit? permit, String type, Entry content) {
+      Future<void> send() =>
+          client.setAccountData(client.userID!, type, content);
+      return permit == null ? send() : permit.run(send);
+    }
+
+    final refused = throwsA(isA<AccountException>());
+    final description = {
+      ...client.accountData['m.secret_storage.key.${key.id}']!.content,
+    };
+    final ours = phone.line.writes('/account_data/').length;
+    // Only with the permit of sharing.
+    await expectLater(put(null, _drafts, good), refused);
+    final others = [
+      IdentityPermit.identity(replaces: null, mayReplace: true),
+      IdentityPermit.backup(mayReplace: true),
+    ];
+    for (final other in others) {
+      other.isAgreed = true;
+      await expectLater(put(other, _drafts, good), refused);
+    }
+    final permit = IdentityPermit.sharing();
+    for (final (type, content) in <(String, Entry)>[
+      (_drafts, const SharedState().toJson()),
+      (_drafts, {...good, 'text': 'beside it'}),
+      (_drafts, {'encrypted': <String, Object?>{}}),
+      (_drafts, changed(good, (p) => p['text'] = 'in it')),
+      (_drafts, changed(good, (p) => p.remove('mac'))),
+      (types.key, {'key': 'x'}),
+      // Nothing of the identity, and no description but a new one of ours.
+      (EventTypes.CrossSigningMasterKey, good),
+      (EventTypes.MegolmBackup, good),
+      (EventTypes.SecretStorageDefaultKey, {'key': key.id}),
+      ('m.secret_storage.key.${key.id}', description),
+      ('m.secret_storage.key.new', {...description, 'name': 'another'}),
+    ]) {
+      await expectLater(
+        put(permit, type, content),
+        refused,
+        reason: '$type $content',
+      );
+    }
+    expect(phone.line.writes('/account_data/').length, ours);
+    // Control, and its end.
+    await put(permit, _pins, await key.seal(_pins, const SharedState()));
+    await put(permit, 'm.secret_storage.key.new', description);
+    expect(phone.line.writes('/account_data/').length, ours + 2);
+    permit.end();
+    await expectLater(put(permit, _pins, good), refused);
+  });
+
   test('a workplace device takes no part', () async {
     final (user, phone, _) = await firstDevice(speed: 50);
     phone.write(_a, 'Zeisigwort');
@@ -656,7 +719,6 @@ void main() {
             '${request.body}'.contains(types.keyName);
         if (!concerns || left != null || count++ != at) return false;
         left = app.storage.snapshot();
-        addTearDown(left!.delete);
         return true;
       }
 
@@ -675,7 +737,11 @@ void main() {
         await phone.account.ownIdentity.reaches(IdentityState.missing);
         final setup = await phone.account.ownIdentity.begin();
         final recoveryKey = setup.recoveryKey;
-        phone.account.saveDraft(_a, const Draft(specialText)).ignore();
+        await phone.account.saveDraft(
+          _a,
+          const Draft(specialText),
+          isUrgent: true,
+        );
         final finished = setup
             .finish(recoveryKey, approve: byPassword)
             .then((_) {}, onError: (_) {});
@@ -710,10 +776,12 @@ void main() {
     test(
       'while a change goes out, a key is replaced or sharing ends',
       () async {
-        final (user, phone, recoveryKey) = await firstDevice(speed: 50);
+        var (user, phone, recoveryKey) = await firstDevice(speed: 50);
         final mac = await nextDevice(user, recoveryKey, speed: 50);
+        final element = await otherDevice(user);
+        addTearDown(element.dispose);
         final counts = <String, int>{};
-        for (final what in ['change', 'off', 'on']) {
+        for (final what in ['change', 'replace', 'off', 'on']) {
           var at = 0;
           for (var isKilled = true; isKilled; at++) {
             final reason = '$what, killed at $at';
@@ -731,9 +799,18 @@ void main() {
             } else {
               await mac.reaches(SharingState.offEverywhere);
             }
+            if (what == 'replace') {
+              recoveryKey = await changeRecoveryKey(element, recoveryKey);
+              await phone.shows((s) => !s.isRecoverable);
+            }
             final killed = killedAt(phone, at);
             final chat = '!$what$at:example.org';
-            phone.write(chat, 'text $at');
+            await phone.account.saveDraft(
+              chat,
+              Draft('text $at'),
+              isUrgent: true,
+            );
+            phone.sharing.hurry();
             mac.write('!mac$what$at:example.org', 'Mac $at');
             switch (what) {
               case 'off':
@@ -741,7 +818,7 @@ void main() {
                     .turnOff(everywhere: true)
                     .onError((_, _) {})
                     .timeout(const Duration(seconds: 5), onTimeout: () {});
-              case 'on':
+              case 'on' || 'replace':
                 await phone.sharing
                     .turnOn(recoveryKey: recoveryKey)
                     .onError((_, _) {})
@@ -754,10 +831,9 @@ void main() {
             await phone.shows((s) => s.state != SharingState.unknown);
             await Future<void>.delayed(const Duration(milliseconds: 300));
             expect(phone.texts[chat], 'text $at', reason: reason);
+            // It changes nothing for a device that has the right one.
             for (final device in [phone, mac]) {
-              if (device.sharing.status.state != SharingState.active) {
-                await device.sharing.turnOn(recoveryKey: recoveryKey);
-              }
+              await device.sharing.turnOn(recoveryKey: recoveryKey);
             }
             await agree([phone, mac], reason: reason);
             expect(mac.texts[chat], 'text $at', reason: reason);
