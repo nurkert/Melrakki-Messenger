@@ -131,8 +131,9 @@ final class SharingApp {
 }
 
 extension Entries on RawUser {
+  /// The ID of a key can have a slash in it.
   String _address(String type) =>
-      '/_matrix/client/v3/user/${Uri.encodeComponent(id)}/account_data/$type';
+      '/_matrix/client/v3/user/${Uri.encodeComponent(id)}/account_data/${Uri.encodeComponent(type)}';
 
   /// What the server has under the name [type], null if nothing.
   Future<Entry?> entry(String type) async {

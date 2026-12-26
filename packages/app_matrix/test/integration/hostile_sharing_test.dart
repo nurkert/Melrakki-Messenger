@@ -524,12 +524,16 @@ void main() {
     // ours, and an entry for it.
     final foreign = Uint8List.fromList(List.filled(32, 7));
     final described = await SSSS.encryptAes(zeroStr, foreign, '');
-    await server.setEntry('m.secret_storage.key.forged', {
+    await server.setEntry('m.secret_storage.key.for/ged+', {
       'algorithm': 'm.secret_storage.v1.aes-hmac-sha2',
       'name': types.keyName,
       'iv': described.iv,
       'mac': described.mac,
     });
+    expect(
+      await server.entry('m.secret_storage.key.for/ged+'),
+      containsPair('mac', described.mac),
+    );
     // A confirmed device that is not a full one.
     final work = await otherDevice(user);
     addTearDown(work.dispose);
