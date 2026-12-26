@@ -624,6 +624,43 @@ void main() {
       expect(later.chat, isEmpty);
     });
 
+    test('does not go there again by itself after ten minutes: another device '
+        'can have cancelled it', () async {
+      await begin();
+      device.line.onPoint = (_, {required isAnswered}) async {
+        if (isAnswered) device.line.isCut = true;
+      };
+      await device.scheduled.add(roomId, at(hour), 'one');
+      await device.account.scheduled.settled();
+      expect(later.waiting, hasLength(1));
+      await restart(
+        () => later
+          ..waiting.clear()
+          ..restart()
+          ..goOn(minute * 11),
+      );
+      expect(shown(), [('one', ScheduleState.notSent)]);
+      expect(only().problem?.failure, AccountFailure.unreachable);
+      expect(later.waiting, isEmpty);
+    });
+
+    test('is looked for once more before it is sent by hand', () async {
+      await begin();
+      final id = await add('one');
+      final event = later.waiting['syd_0']!;
+      later.drops = true;
+      await device.goOn(hour + minute * 3);
+      expect(shown(), [('one', ScheduleState.notSent)]);
+      // The server was only very slow, and the news of it has not come yet.
+      later.deliver(event, isTold: false);
+      await expectLater(
+        device.scheduled.sendNow(id),
+        failsWith(AccountFailure.wrongState),
+      );
+      expect(device.scheduled.all, isEmpty);
+      expect(later.texts, ['one']);
+    });
+
     test('is told if the server has lost it before', () async {
       await begin();
       await add('one');
@@ -731,6 +768,29 @@ void main() {
       await device.line.arrive();
       expect(later.waiting, hasLength(2));
       await device.scheduled.refresh();
+      expect(later.waiting, hasLength(1));
+      expect(shown(), [('one', ScheduleState.scheduled)]);
+      await device.goOn(hour);
+      expect(later.chat, hasLength(1));
+      expect(device.scheduled.all, isEmpty);
+    });
+
+    test('that asks to wait, while the first request is still on its way, gets '
+        'no other message', () async {
+      await begin(isEncrypted: true);
+      device.line.isSlow = true;
+      await add('one');
+      const path = '/_matrix/client/unstable/org.matrix.msc4140/rooms/';
+      final works = server.overrides[path]!;
+      server.overrides[path] = (_) =>
+          (429, {'errcode': 'M_LIMIT_EXCEEDED', 'retry_after_ms': 86400000});
+      await device.goOn(second * 10);
+      expect(shown(), [('one', ScheduleState.waitingForServer)]);
+      server.overrides[path] = works;
+      await device.line.arrive();
+      for (var i = 0; i < 4; i++) {
+        await device.goOn(minute);
+      }
       expect(later.waiting, hasLength(1));
       expect(shown(), [('one', ScheduleState.scheduled)]);
       await device.goOn(hour);

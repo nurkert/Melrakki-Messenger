@@ -3,7 +3,8 @@
 // Messages that go out later on a workplace device, which knows only the chosen
 // chats and forgets with the days.
 import 'package:app_core/app_core.dart';
-import 'package:app_matrix/src/delayed_events.dart' show mostInOneMinute;
+import 'package:app_matrix/src/delayed_events.dart'
+    show DelayedEventsApi, mostInOneMinute;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_server.dart';
@@ -68,6 +69,11 @@ void main() {
       later.waiting['marmot $i'] = elsewhere('marmot $i');
     }
     later.waiting['call'] = elsewhere('call', type: 'm.call.member');
+    final api = DelayedEventsApi(device.client, gap: Duration.zero);
+    addTearDown(api.close);
+    final list = await api.list();
+    expect(list.events, isEmpty);
+    expect(list.otherTimes, hasLength(mostInOneMinute));
     await device.scheduled.refresh();
     expect(device.scheduled.all, isEmpty);
     expect(device.scheduled.freeTimes(_at(_hour)), [_at(_hour + _minute)]);
