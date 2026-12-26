@@ -135,12 +135,32 @@ class RenderLaneGutter extends RenderShiftedBox {
 
   /// The item of the list that this row is in.
   SliverMultiBoxAdaptorParentData? _item;
+  RenderSliver? _list;
 
   AppLaneRow get row => _row;
 
   /// Whether it is only kept, such as a row in which somebody types while it is
   /// far away. Then it has no place.
   bool get isAway => _item?.keptAlive ?? false;
+
+  /// How far below [other] this row begins, or null if they are not in the same
+  /// list. Much cheaper than to ask for the place of each on the screen.
+  double? below(RenderLaneGutter other) {
+    final list = _list;
+    final from = other._item?.layoutOffset, to = _item?.layoutOffset;
+    if (list == null || list != other._list || from == null || to == null) {
+      return null;
+    }
+    final SliverConstraints(:axisDirection, :growthDirection) =
+        list.constraints;
+    return applyGrowthDirectionToAxisDirection(
+              axisDirection,
+              growthDirection,
+            ) ==
+            AxisDirection.down
+        ? to - from
+        : from + other.size.height - to - size.height;
+  }
 
   /// Only until the next layout.
   ({double node, double? edge, (double, double)? silence})? _marks;
@@ -167,6 +187,7 @@ class RenderLaneGutter extends RenderShiftedBox {
     for (var up = parent; up != null && _item == null; up = up.parent) {
       if (up.parentData case final SliverMultiBoxAdaptorParentData item) {
         _item = item;
+        _list = up.parent! as RenderSliver;
       }
     }
     _rows.add(this);
@@ -176,6 +197,7 @@ class RenderLaneGutter extends RenderShiftedBox {
   void detach() {
     _rows.remove(this);
     _item = null;
+    _list = null;
     super.detach();
   }
 

@@ -270,12 +270,20 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
     final shapes = <LaneRowShape>[];
     // Above this and the list, which begin at the same corner.
     final view = parent!;
+    // The last one of each list whose place was asked for.
+    final known = <(RenderLaneGutter, double)>[];
+    double topOf(RenderLaneGutter row) {
+      for (final (other, top) in known) {
+        if (row.below(other) case final by?) return top + by;
+      }
+      final top = row.localToGlobal(Offset.zero, ancestor: view).dy;
+      known.add((row, top));
+      return top;
+    }
+
     for (final row in _rows._rows) {
       if (row.isAway) continue;
-      final Offset(dx: left, dy: top) = row.localToGlobal(
-        Offset.zero,
-        ancestor: view,
-      );
+      final top = topOf(row);
       final bottom = top + row.size.height;
       // A bend can reach into the next row.
       if (bottom < -_near || top > size.height + _near) continue;
@@ -287,7 +295,7 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
           node: top + marks.node,
           graph: row.row.graph,
           hasNode: row.row.hasNode,
-          edge: marks.edge == null ? null : left + marks.edge!,
+          edge: marks.edge,
           silence: switch (marks.silence) {
             (final from, final to) => (top + from, top + to),
             null => null,

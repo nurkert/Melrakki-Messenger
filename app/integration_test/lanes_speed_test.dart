@@ -160,6 +160,10 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 1200));
     SchedulerBinding.instance.removeTimingsCallback(timings.addAll);
     double ms(Duration d) => d.inMicroseconds / 1000;
+    final slow = {
+      for (final (i, ms) in lanes.indexed)
+        if (ms > 1) '$i': ms,
+    };
     List<double> of(double Function(FrameTiming t) value) =>
         [for (final t in timings) value(t)]..sort();
     Map<String, double> parts(List<double> sorted) => {
@@ -182,7 +186,7 @@ void main() {
       'interface': parts(of((t) => ms(t.buildDuration))),
       'raster': parts(of((t) => ms(t.rasterDuration))),
       'lanes': parts(lanes..sort()),
-      'lanes over 1 ms': lanes.where((ms) => ms > 1).length,
+      'lanes over 1 ms, by frame': slow,
     };
   }
 
