@@ -81,8 +81,7 @@ final _scenarios = <_Scenario>[
   (
     name: 'sending now',
     before: _add,
-    act: (device) =>
-        device.scheduled.sendNow(device.scheduled.all.single.id),
+    act: (device) => device.scheduled.sendNow(device.scheduled.all.single.id),
     texts: {'one'},
     isCancelled: false,
   ),
@@ -103,8 +102,7 @@ final _scenarios = <_Scenario>[
       device.later.drops = false;
       expect(device.scheduled.all.single.state, ScheduleState.notSent);
     },
-    act: (device) =>
-        device.scheduled.sendNow(device.scheduled.all.single.id),
+    act: (device) => device.scheduled.sendNow(device.scheduled.all.single.id),
     texts: {'one'},
     isCancelled: false,
   ),
@@ -134,19 +132,15 @@ void main() {
     for (final scenario in _scenarios) {
       // Plain chats are the harder ones, as the same words can be there twice.
       for (final pause in isEncrypted ? [_pauses.first, _pauses[3]] : _pauses) {
-        test(
-          'ended at every point of ${scenario.name}, and started again '
-          '${pause.name}, encrypted: $isEncrypted',
-          () async {
-            var point = 0;
-            while (await _killedAt(point, scenario, pause, isEncrypted)) {
-              point++;
-            }
-            // Or nothing was tried.
-            expect(point, greaterThan(0));
-          },
-          timeout: const Timeout(Duration(minutes: 3)),
-        );
+        test('ended at every point of ${scenario.name}, and started again '
+            '${pause.name}, encrypted: $isEncrypted', () async {
+          var point = 0;
+          while (await _killedAt(point, scenario, pause, isEncrypted)) {
+            point++;
+          }
+          // Or nothing was tried.
+          expect(point, greaterThan(0));
+        }, timeout: const Timeout(Duration(minutes: 3)));
       }
     }
   }

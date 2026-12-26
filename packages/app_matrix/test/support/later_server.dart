@@ -65,9 +65,7 @@ final class LaterServer {
       200,
       {
         'versions': [if (isListed) 'v1.17' else 'v1.20'],
-        'unstable_features': {
-          if (isListed && isOffered) _family: true,
-        },
+        'unstable_features': {if (isListed && isOffered) _family: true},
       },
     );
     server.overrides['/capabilities'] = (_) => (
@@ -354,6 +352,10 @@ final class LaterDevice {
   late LaterLine line;
   late MatrixAccount account;
 
+  /// Where it is.
+  LocalZone zone = const LocalZone(_utc);
+  static Duration _utc(DateTime _) => Duration.zero;
+
   /// How far its clock is ahead.
   var clockError = Duration.zero;
 
@@ -385,6 +387,7 @@ final class LaterDevice {
       scheduleTiming: (
         gap: Duration.zero,
         elapsed: () => later.now.difference(LaterServer.start),
+        zone: zone,
       ),
     );
   }

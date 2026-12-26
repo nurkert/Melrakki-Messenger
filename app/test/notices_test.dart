@@ -347,6 +347,114 @@ void main() {
     });
   });
 
+  group('a scheduled message that did not go out', () {
+    ScheduledMessage failed(
+      String id, {
+      ScheduleState state = ScheduleState.notSent,
+      bool isTold = false,
+    }) => scheduled(
+      'b',
+      'secret $id',
+      DateTime.now(),
+      id: id,
+      state: state,
+      isTold: isTold,
+    );
+
+    testWidgets('is told once, and nothing about it', (tester) async {
+      final app = await open(tester);
+      app.account.scheduled.all = [
+        failed('1'),
+        failed('waits', state: ScheduleState.scheduled),
+      ];
+      await wait(app);
+      expect(app.notices.lines, ['A scheduled message did not go out']);
+      expect(app.notices.calls, ['loud']);
+      expect(app.account.scheduled.calls, ['markTold 1']);
+      app.account.scheduled.all = [
+        ...app.account.scheduled.all,
+        failed('2', state: ScheduleState.missed),
+      ];
+      await wait(app);
+      expect(app.notices.lines, ['2 scheduled messages did not go out']);
+      app.account.scheduled.all = const [];
+      await app.settle();
+      expect(app.notices.shown, isEmpty);
+    });
+
+    testWidgets('is told after the start, and not again after the next', (
+      tester,
+    ) async {
+      final app = await open(
+        tester,
+        prepare: (app) => app.account.scheduled.all = [failed('1')],
+      );
+      await wait(app);
+      expect(app.notices.lines, ['A scheduled message did not go out']);
+      final told = app.account.scheduled.all;
+      expect(told.single.isTold, isTrue);
+      await app.lock();
+      expect(app.notices.shown, isEmpty);
+      app.account = account()..scheduled.all = told;
+      await app.unlock();
+      await wait(app);
+      expect(app.notices.shown, isEmpty);
+      expect(find.text('A scheduled message did not go out'), findsOneWidget);
+    });
+
+    testWidgets('says nothing more to whoever wants names and texts', (
+      tester,
+    ) async {
+      final app = await open(tester);
+      await choose(app, 'With name and text');
+      await closeDialogs(app);
+      app.account.scheduled.all = [failed('1', state: ScheduleState.sentEarly)];
+      await wait(app);
+      expect(app.notices.lines, ['A scheduled message went out too early']);
+    });
+
+    testWidgets('is only in the list for whoever wants no notices', (
+      tester,
+    ) async {
+      final app = await open(tester);
+      await choose(app, 'Off');
+      await closeDialogs(app);
+      app.account.scheduled.all = [failed('1')];
+      await wait(app);
+      expect(app.notices.shown, isEmpty);
+      expect(find.text('A scheduled message did not go out'), findsOneWidget);
+      // It is not news any more when somebody wants them again.
+      await choose(app, 'Without content');
+      await wait(app);
+      expect(app.notices.shown, isEmpty);
+    });
+
+    testWidgets('leads to the list, and from there to its chat', (
+      tester,
+    ) async {
+      final app = await open(tester, size: phone);
+      await app.tap(find.text('Ben'));
+      app.account.scheduled.all = [failed('1')];
+      await wait(app);
+      app.notices.click('A scheduled message did not go out');
+      await app.settle();
+      expect(reader(app)(openChatProvider), isNull);
+      await app.tap(find.text('A scheduled message did not go out'));
+      expect(reader(app)(openChatProvider), 'b');
+    });
+
+    testWidgets('stands above the list also without its chat', (tester) async {
+      final app = await open(tester);
+      app.account.scheduled.all = [
+        scheduled('gone', 'x', DateTime.now(), state: ScheduleState.notSent),
+      ];
+      await app.settle();
+      await app.tap(find.text('A scheduled message did not go out'));
+      expect(reader(app)(openChatProvider), isNull);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('nothing is left', () {
     testWidgets('after signing out, and nothing comes', (tester) async {
       final app = await open(tester);

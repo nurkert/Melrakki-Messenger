@@ -14,9 +14,13 @@ import 'quiet.dart';
 import 'scheduled_store.dart';
 import 'untrusted.dart';
 
-/// Only for tests: the pause between two requests, and a clock that nobody can
-/// set.
-typedef ScheduleTiming = ({Duration gap, Duration Function()? elapsed});
+/// Only for tests: the pause between two requests, a clock that nobody can set,
+/// and the zone of the device.
+typedef ScheduleTiming = ({
+  Duration gap,
+  Duration Function() elapsed,
+  LocalZone zone,
+});
 
 /// What another device has scheduled. Only in memory.
 final class _Foreign {
@@ -133,7 +137,9 @@ final class MatrixScheduledMessages implements ScheduledMessages {
   final _contents = Expando<MessageContent>();
 
   static final _watch = Stopwatch()..start();
-  Duration _elapsed() => (_timing?.elapsed ?? () => _watch.elapsed)();
+  Duration _elapsed() => _timing?.elapsed() ?? _watch.elapsed;
+  Duration _offsetAt(DateTime time) =>
+      (_timing?.zone ?? LocalZone.system).offsetAt(time);
 
   Duration? _lastRefresh;
   Future<void>? _refreshing;
@@ -184,13 +190,9 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     _subscriptions.clear();
     _api?.close();
     // What its last answer said is written, unless that takes long.
-    await Future.wait([
-      ?_running,
-      ..._locks.values,
-    ]).then<void>((_) {}, onError: (_) {}).timeout(
-      const Duration(seconds: 2),
-      onTimeout: () {},
-    );
+    await Future.wait([?_running, ..._locks.values])
+        .then<void>((_) {}, onError: (_) {})
+        .timeout(const Duration(seconds: 2), onTimeout: () {});
     _client = null;
     _api = null;
     _lastRefresh = null;
@@ -238,10 +240,13 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     changed.removeWhere((id) => !_store.rows.any((r) => r.chatId == id));
     if (changed.isNotEmpty) {
       unawaited(
-        _findStale(changed, isSure: {
-          for (final id in changed)
-            if (update.rooms?.join?[id]?.timeline?.limited ?? false) id,
-        }),
+        _findStale(
+          changed,
+          isSure: {
+            for (final id in changed)
+              if (update.rooms?.join?[id]?.timeline?.limited ?? false) id,
+          },
+        ),
       );
     }
   }
@@ -358,10 +363,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
 
   void _pause(String id) {
     final failures = (_pauses[id]?.failures ?? 0) + 1;
-    _pauses[id] = (
-      failures: failures,
-      until: _elapsed() + waitAfter(failures),
-    );
+    _pauses[id] = (failures: failures, until: _elapsed() + waitAfter(failures));
   }
 
   /// One after the other for each message, whoever asks.
@@ -428,12 +430,14 @@ final class MatrixScheduledMessages implements ScheduledMessages {
 
   /// Whether the server could not be reached. Right after the start that is not
   /// known.
-  bool get _hasFailed => _client?.onSyncStatus.value?.status == SyncStatus.error;
+  bool get _hasFailed =>
+      _client?.onSyncStatus.value?.status == SyncStatus.error;
 
-  Room? _roomOf(String chatId) => switch (_client?.getRoomById(RoomId(chatId))) {
-    final room? when room.membership == Membership.join => room,
-    _ => null,
-  };
+  Room? _roomOf(String chatId) =>
+      switch (_client?.getRoomById(RoomId(chatId))) {
+        final room? when room.membership == Membership.join => room,
+        _ => null,
+      };
 
   bool _isEncrypted(String chatId) => switch (_roomOf(chatId)) {
     null => false,
@@ -481,11 +485,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
 
   /// Asks the server to take it. With [isGone] the server surely has nothing of
   /// it from before.
-  Future<bool> _put(
-    ScheduledRow row,
-    Room room, {
-    required bool isGone,
-  }) async {
+  Future<bool> _put(ScheduledRow row, Room room, {required bool isGone}) async {
     var hasLeft = false;
     final HandedOver answer;
     try {
@@ -519,9 +519,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       _pause(row.id);
       return false;
     }
-    final next = await _save(
-      row.become(RowState.scheduled, delayId: delayId),
-    );
+    final next = await _save(row.become(RowState.scheduled, delayId: delayId));
     unawaited(_findStale({row.chatId}));
     return _setRight(next, answer.off ?? Duration.zero);
   }
@@ -596,10 +594,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     final look = await _look(row);
     look.fate == _Fate.sent
         ? await _wasSent(row, wasEarly: look.wasEarly)
-        : await _fail(
-            row,
-            const AccountException(AccountFailure.unreachable),
-          );
+        : await _fail(row, const AccountException(AccountFailure.unreachable));
     return false;
   }
 
@@ -866,11 +861,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
   /// Reads the list, and notes what others have scheduled. The own ones that it
   /// does not have any more are [gone], by their ID with that of the server.
   Future<
-    ({
-      List<DelayedEvent> events,
-      bool isComplete,
-      Map<String, String> gone,
-    })
+    ({List<DelayedEvent> events, bool isComplete, Map<String, String> gone})
   >
   _list() async {
     // Only of these it can say that.
@@ -1179,7 +1170,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       chatId: chatId,
       state: RowState.waiting,
       due: _requireTime(time, limits),
-      offset: LocalZone.system.offsetAt(time),
+      offset: _offsetAt(time),
       content: content,
       target: target,
     );
@@ -1197,32 +1188,30 @@ final class MatrixScheduledMessages implements ScheduledMessages {
 
   /// The message [id], which becomes one of this device if another one has
   /// scheduled it. Then [act] goes on with it.
-  Future<T> _with<T>(
-    String id,
-    Future<T> Function(ScheduledRow row) act,
-  ) => quietly(() {
-    _requireOpen();
-    return _locked(id, () async {
-      _requireOpen();
-      final row = _store[id];
-      if (row != null) return act(row);
-      final foreign = _foreignOf(id);
-      if (foreign == null) {
-        throw const AccountException(AccountFailure.wrongState);
-      }
-      _requireOnline();
-      final adopted = await _adopt(foreign);
-      try {
-        return await act(adopted);
-      } finally {
-        // Nothing was done to it, so it is still of the other device.
-        if (identical(_store[id], adopted)) {
-          await _store.remove(id);
-          _foreign[foreign.event.id] = foreign;
-        }
-      }
-    });
-  }).whenComplete(_run);
+  Future<T> _with<T>(String id, Future<T> Function(ScheduledRow row) act) =>
+      quietly(() {
+        _requireOpen();
+        return _locked(id, () async {
+          _requireOpen();
+          final row = _store[id];
+          if (row != null) return act(row);
+          final foreign = _foreignOf(id);
+          if (foreign == null) {
+            throw const AccountException(AccountFailure.wrongState);
+          }
+          _requireOnline();
+          final adopted = await _adopt(foreign);
+          try {
+            return await act(adopted);
+          } finally {
+            // Nothing was done to it, so it is still of the other device.
+            if (identical(_store[id], adopted)) {
+              await _store.remove(id);
+              _foreign[foreign.event.id] = foreign;
+            }
+          }
+        });
+      }).whenComplete(_run);
 
   _Foreign? _foreignOf(String id) =>
       _foreign.values.where((f) => f.id == id).firstOrNull;
@@ -1248,7 +1237,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       chatId: roomId,
       state: RowState.scheduled,
       due: time,
-      offset: LocalZone.system.offsetAt(time),
+      offset: _offsetAt(time),
       content: content,
       target: target,
       delayId: id,
@@ -1302,18 +1291,14 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     final isAtServer = row.state == RowState.scheduled;
     if (isAtServer) {
       _requireOnline();
-      if (_guess().isAfter(
-        row.due.subtract(ScheduledMessages.leastToChange),
-      )) {
+      if (_guess().isAfter(row.due.subtract(ScheduledMessages.leastToChange))) {
         throw notNow;
       }
     }
     final due = time == null && row.due.isAfter(_guess())
         ? row.due
         : _requireTime(time ?? row.due, limits, but: id);
-    final offset = time == null
-        ? row.offset
-        : LocalZone.system.offsetAt(time);
+    final offset = time == null ? row.offset : _offsetAt(time);
     switch (row.state) {
       case RowState.waiting:
         await _save(row.anew(content: content, due: due, offset: offset));
@@ -1346,8 +1331,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
   ) => {
     'msgtype': MessageTypes.Text,
     'body': text,
-    for (final key in const ['m.mentions', 'm.relates_to'])
-      key: ?content[key],
+    for (final key in const ['m.mentions', 'm.relates_to']) key: ?content[key],
   };
 
   /// Asks the server at once. If it says no, everything stays as it was.
@@ -1560,7 +1544,8 @@ final class MatrixScheduledMessages implements ScheduledMessages {
         for (final row in _store.rows)
           if (_shown(row) case final message?) message,
         for (final foreign in _foreign.values)
-          if (allows?.call(foreign.event.roomId) ?? true) _shownForeign(foreign),
+          if (allows?.call(foreign.event.roomId) ?? true)
+            _shownForeign(foreign),
       ]..sort((a, b) {
         final byTime = a.time.compareTo(b.time);
         return byTime != 0 ? byTime : a.id.compareTo(b.id);
@@ -1580,8 +1565,8 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     final isDue = !now.isBefore(row.due.add(_aroundTime));
     final state = switch (row.state) {
       RowState.waiting => ScheduleState.waitingForServer,
-      RowState.handing || RowState.scheduled when isDue =>
-        ScheduleState.checking,
+      RowState.handing ||
+      RowState.scheduled when isDue => ScheduleState.checking,
       RowState.handing
           when !(limits?.isListed ?? false) && !_handedHere.contains(row.id) ||
               now.difference(row.leftAt!) >= _repeatable =>
@@ -1653,23 +1638,20 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     );
   }
 
-  MessageContent? _foreignContent(_Foreign foreign) => switch (foreign.message) {
-    null => null,
-    final message =>
-      _contents[foreign] ??= _read(
-        message.content,
-        isEncrypted: foreign.event.type == EventTypes.Encrypted,
-      ),
-  };
+  MessageContent? _foreignContent(_Foreign foreign) =>
+      switch (foreign.message) {
+        null => null,
+        final message => _contents[foreign] ??= _read(
+          message.content,
+          isEncrypted: foreign.event.type == EventTypes.Encrypted,
+        ),
+      };
 
   MessageContent _contentOf(Object key, ScheduledRow row) =>
-      _contents[key] ??= _read(
-        switch (key) {
-          Replace(:final content) => content,
-          _ => row.content,
-        },
-        isEncrypted: row.sealed?.type != EventTypes.Message,
-      );
+      _contents[key] ??= _read(switch (key) {
+        Replace(:final content) => content,
+        _ => row.content,
+      }, isEncrypted: row.sealed?.type != EventTypes.Message);
 
   static MessageContent _read(
     Map<String, Object?> content, {
@@ -1677,8 +1659,9 @@ final class MatrixScheduledMessages implements ScheduledMessages {
   }) =>
       attachmentIn(content, isChatEncrypted: isEncrypted) ??
       switch (content['msgtype']) {
-        MessageTypes.Text || MessageTypes.Notice || MessageTypes.Emote =>
-          TextContent(cleanText(content['body'])),
+        MessageTypes.Text ||
+        MessageTypes.Notice ||
+        MessageTypes.Emote => TextContent(cleanText(content['body'])),
         _ => const UnsupportedContent(),
       };
 }
