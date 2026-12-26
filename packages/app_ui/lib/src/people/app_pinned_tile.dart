@@ -15,6 +15,7 @@ class AppPinnedTile extends StatelessWidget {
   const AppPinnedTile({
     super.key,
     required this.avatar,
+    required this.avatarSize,
     required this.name,
     this.address,
     this.unread = 0,
@@ -31,6 +32,9 @@ class AppPinnedTile extends StatelessWidget {
   });
 
   final Widget avatar;
+
+  /// How wide and high [avatar] is.
+  final double avatarSize;
   final String name;
 
   /// Tells it from another conversation with the same [name].
@@ -114,8 +118,17 @@ class AppPinnedTile extends StatelessWidget {
                     if (unread > 0 || isMarked)
                       PositionedDirectional(
                         top: -2,
-                        end: -6,
-                        child: AppUnreadMark(unread, muted: muted),
+                        // It grows outwards, or a large number would lie on
+                        // the picture.
+                        start: avatarSize * 0.7,
+                        child: DecoratedBox(
+                          // The quiet one lets through what is below it.
+                          decoration: BoxDecoration(
+                            color: unread > 0 && muted ? colors.card : null,
+                            borderRadius: theme.radius(AppRadii.full),
+                          ),
+                          child: AppUnreadMark(unread, muted: muted),
+                        ),
                       ),
                     if (hasDraft)
                       PositionedDirectional(

@@ -2,12 +2,14 @@
 import 'package:app/l10n/generated/app_localizations_de.dart';
 import 'package:app/l10n/generated/app_localizations_en.dart';
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'home_test.dart' show testApp;
@@ -16,6 +18,7 @@ import 'support/fake_account.dart';
 
 /// The chats at the top of the list.
 void main() {
+  ProviderContainer content(AppTester app) => (app.phase as Unlocked).content;
   Finder tile(String name) => find.widgetWithText(AppPinnedTile, name);
   Finder row(String name) => find.widgetWithText(AppConversationTile, name);
 
@@ -25,6 +28,7 @@ void main() {
     List<String> pins = const [],
     Size size = desktop,
     double textScale = 1,
+    void Function(FakeAccount account)? prepare,
   }) async {
     final app = await AppTester.create(tester);
     await app.createVault();
@@ -42,6 +46,7 @@ void main() {
         for (var i = 0; i < count; i++) 'c$i': [message('text $i')],
       },
     );
+    prepare?.call(app.account);
     await app.start(size: size, textScale: textScale);
     await app.unlock();
     return app;
@@ -104,14 +109,14 @@ void main() {
   /// Tab, until the keyboard is at [chatId] in the list.
   Future<void> tabTo(AppTester app, String chatId) async {
     for (var i = 0; i < 40; i++) {
-      if (app.container!.read(focusedChatProvider) == chatId) return;
+      if (content(app).read(focusedChatProvider) == chatId) return;
       await app.tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await app.tester.pump();
     }
     fail('the keyboard does not get to $chatId');
   }
 
-  String? focused(AppTester app) => app.container!.read(focusedChatProvider);
+  String? focused(AppTester app) => content(app).read(focusedChatProvider);
 
   ScrollPosition scroll(WidgetTester tester) => tester
       .state<ScrollableState>(
@@ -148,11 +153,11 @@ void main() {
 
   testApp('the keys to the next chat follow what is seen', (tester) async {
     final app = await open(tester, pins: ['c3', 'c1']);
-    final open_ = app.container!.read(openChatProvider.notifier);
+    final open_ = content(app).read(openChatProvider.notifier);
     final way = <String?>[];
     for (var i = 0; i < 5; i++) {
       open_.move(1);
-      way.add(app.container!.read(openChatProvider));
+      way.add(content(app).read(openChatProvider));
     }
     expect(way, ['c3', 'c1', 'c0', 'c2', 'c4']);
     await app.settle();
@@ -340,7 +345,7 @@ void main() {
       await app.settle();
       expect(app.account.calls.last, 'pin c0 c2');
       expect(seen(tester), ['c1', 'c2', 'c0', 'c3']);
-      expect(app.container!.read(openChatProvider), isNull, reason: 'no press');
+      expect(content(app).read(openChatProvider), isNull, reason: 'no press');
       await app.tap(find.text('Undo'));
       expect(seen(tester), ['c0', 'c1', 'c2', 'c3']);
     });
@@ -506,32 +511,36 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    final app = await open(tester, pins: ['c0', 'c1']);
-    app.account
-      ..changeChat('c1', unread: 2, notices: ChatNotices.none)
-      ..storedDrafts[anna] = {'c0': const Draft('half a thought')};
-    await app.lock();
-    await app.unlock();
-    expect(find.bySemanticsLabel('Chats at the top'), findsOneWidget);
-    final second = find.semantics.byLabel(
-      RegExp('^Chat 1, Nothing, 2 unread messages, .*text 1'),
+    final app = await open(
+      tester,
+      pins: ['c0', 'c1'],
+      prepare: (account) => account
+        ..changeChat('c1', unread: 2, notices: ChatNotices.none)
+        ..storedDrafts[anna] = {'c0': const Draft('half a thought')},
     );
-    expect(second, findsOne);
+    expect(find.bySemanticsLabel('Chats at the top'), findsOneWidget);
+    final node = tester.getSemantics(tile('Chat 1'));
+    final data = node.getSemanticsData();
     expect(
-      find.semantics.byLabel(RegExp('^Chat 0, .*half a thought')),
-      findsOne,
+      data.label,
+      matches(RegExp('^Chat 1, Muted, 2 unread messages, .*text 1')),
+    );
+    expect(
+      tester.getSemantics(tile('Chat 0')).getSemanticsData().label,
+      matches(RegExp('^Chat 0, .*half a thought')),
     );
     int action(String label) => CustomSemanticsAction.getIdentifier(
       CustomSemanticsAction(label: label),
     );
-    final node = second.evaluate().single;
-    expect(node.getSemanticsData().customSemanticsActionIds, [
-      for (final label in [
-        'Mark as read', 'Unmute', 'Remove from the top', 'Move forward', //
-        'About this chat',
-      ])
-        action(label),
-    ]);
+    // Without the words for the long press, which are no action of their own.
+    final labels = {
+      for (final id in data.customSemanticsActionIds!)
+        ?CustomSemanticsAction.getAction(id)!.label,
+    };
+    expect(labels, {
+      'Mark as read', 'Unmute', 'Remove from the top', 'Move forward', //
+      'About this chat',
+    });
     tester.binding.performSemanticsAction(
       SemanticsActionEvent(
         type: SemanticsAction.customAction,
@@ -542,12 +551,18 @@ void main() {
     );
     await app.settle();
     expect(seen(tester), ['c1', 'c0']);
-    expect(second.evaluate().single.id, node.id, reason: 'it stays there');
-    final said = find.semantics
-        .byLabel(RegExp('Place 1 of 2'))
-        .evaluate()
-        .first;
-    expect(said.getSemanticsData().flagsCollection.isLiveRegion, isTrue);
+    expect(
+      tester.getSemantics(tile('Chat 1')).id,
+      node.id,
+      reason: 'the reader stays at it',
+    );
+    final said = find.ancestor(
+      of: find.text('Place 1 of 2'),
+      matching: find.byWidgetPredicate(
+        (w) => w is Semantics && (w.properties.liveRegion ?? false),
+      ),
+    );
+    expect(said, findsOneWidget);
     semantics.dispose();
   });
 
@@ -558,6 +573,10 @@ void main() {
     await tabTo(app, 'c1');
     await press(app, AppAction.pinChat);
     await app.lock();
+    // The next one finds what the last one has stored.
+    final FakeAccount(:chats, :pins) = app.account;
+    app.account = FakeAccount(chats: chats);
+    expect(app.account.pins, pins);
     await app.unlock();
     expect(seen(tester), ['c3', 'c1']);
   });

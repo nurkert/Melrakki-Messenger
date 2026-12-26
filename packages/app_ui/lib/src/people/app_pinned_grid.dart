@@ -65,6 +65,9 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
 
   /// From the corner of the tile to the pointer.
   Offset _grip = Offset.zero;
+
+  /// Where the tile is now.
+  Offset _place = Offset.zero;
   EdgeDraggingAutoScroller? _scroller;
 
   _RenderGrid get _render =>
@@ -92,8 +95,8 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
   void _hold(String id, Offset pointer) {
     _start = _pointer = pointer;
     _order = [for (final item in widget.items) item.id];
-    _grip =
-        _render.globalToLocal(pointer) - _render.placeOf(_order.indexOf(id));
+    _place = _render.placeOf(_order.indexOf(id));
+    _grip = _render.globalToLocal(pointer) - _place;
     setState(() => _held = id);
     if (Scrollable.maybeOf(context) case final scrollable?) {
       _scroller = EdgeDraggingAutoScroller(
@@ -114,7 +117,7 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
     }
     _follow();
     _scroller?.startAutoScrollIfNecessary(
-      _render.localToGlobal(_render.held!) & _render.cellSize,
+      _render.localToGlobal(_place) & _render.cellSize,
     );
   }
 
@@ -123,9 +126,8 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
     final held = _held;
     if (held == null || !_isDragged) return;
     final render = _render;
-    final place = render.globalToLocal(_pointer) - _grip;
-    render.held = place;
-    final to = render.nearest(place);
+    render.held = _place = render.globalToLocal(_pointer) - _grip;
+    final to = render.nearest(_place);
     if (to != _order.indexOf(held)) {
       setState(
         () => _order = [..._order]
@@ -179,7 +181,7 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
       slide: _slide,
       duration: theme.duration(AppDurations.base),
       narrowest: (widget.touch ? 104 : 88) * math.max(1, scale / 1.3),
-      heldIndex: _held == null ? null : order.indexOf(_held!),
+      held: _held == null ? null : (order.indexOf(_held!), _place),
       isRtl: Directionality.of(context) == TextDirection.rtl,
       children: [
         for (final id in order) _tile(theme, items[id]!, isHeld: id == _held),
@@ -254,7 +256,7 @@ class _Grid extends MultiChildRenderObjectWidget {
     required this.slide,
     required this.duration,
     required this.narrowest,
-    required this.heldIndex,
+    required this.held,
     required this.isRtl,
     required super.children,
   });
@@ -262,7 +264,9 @@ class _Grid extends MultiChildRenderObjectWidget {
   final AnimationController slide;
   final Duration duration;
   final double narrowest;
-  final int? heldIndex;
+
+  /// Which child follows the pointer, and where it is.
+  final (int, Offset)? held;
   final bool isRtl;
 
   @override
@@ -276,7 +280,7 @@ class _Grid extends MultiChildRenderObjectWidget {
     ..duration = duration
     ..narrowest = narrowest
     ..isRtl = isRtl
-    ..heldIndex = heldIndex;
+    ..hold(held);
 }
 
 final class _Cell extends ContainerBoxParentData<RenderBox> {
@@ -312,22 +316,22 @@ class _RenderGrid extends RenderBox
     markNeedsLayout();
   }
 
-  /// The child that follows the pointer.
+  /// The child that follows the pointer, and where it is.
   int? _heldIndex;
-  set heldIndex(int? value) {
-    if (value == _heldIndex) return;
-    // Also the one that is let go: from here it finds its place.
-    _freeze();
-    _held = value == null ? null : _held ?? _seenAt(getChildrenAsList()[value]);
-    _heldIndex = value;
-    markNeedsLayout();
+  Offset _held = Offset.zero;
+
+  void hold((int, Offset)? value) {
+    if (value?.$1 != _heldIndex) {
+      // Also the one that is let go: from here it finds its place.
+      _freeze();
+      _heldIndex = value?.$1;
+      markNeedsLayout();
+    }
+    if (value != null) held = value.$2;
   }
 
-  /// Where that child is.
-  Offset? _held;
-  Offset? get held => _held;
-  set held(Offset? value) {
-    if (_heldIndex == null || value == _held) return;
+  set held(Offset value) {
+    if (value == _held) return;
     _held = value;
     markNeedsPaint();
     markNeedsSemanticsUpdate();
@@ -358,7 +362,7 @@ class _RenderGrid extends RenderBox
   };
 
   Offset _seenAt(RenderBox child) {
-    if (child == _heldChild) return _held!;
+    if (child == _heldChild) return _held;
     final cell = _cellOf(child);
     final from = cell.from;
     if (from == null) return cell.offset;
@@ -473,7 +477,7 @@ class _RenderGrid extends RenderBox
     for (final child in getChildrenAsList()) {
       if (child != held) context.paintChild(child, offset + _seenAt(child));
     }
-    if (held != null) context.paintChild(held, offset + _held!);
+    if (held != null) context.paintChild(held, offset + _held);
   }
 
   @override

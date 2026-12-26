@@ -180,6 +180,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final timeLabel = last == null
         ? null
         : texts.listTimeSpoken(last.time, widget.now);
+    final pinnedSize = AppPinnedGrid.avatarSize(touch: isNarrow);
     void open() => ref.read(openChatProvider.notifier).open(chat.id);
     void openMenu(Rect place) => openChatMenu(context, ref, chat, place);
     return Focus(
@@ -188,10 +189,8 @@ class _ChatTileState extends ConsumerState<ChatTile> {
       onFocusChange: _onFocus,
       child: !widget.isRow
           ? AppPinnedTile(
-              avatar: ChatAvatar(
-                chat: chat,
-                size: AppPinnedGrid.avatarSize(touch: isNarrow),
-              ),
+              avatar: ChatAvatar(chat: chat, size: pinnedSize),
+              avatarSize: pinnedSize,
               name: texts.chatName(chat),
               address: address,
               unread: unread,

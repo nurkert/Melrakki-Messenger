@@ -37,7 +37,7 @@ class _RenderKeepPlace extends RenderProxySliver {
   bool _isChanged = false;
 
   /// Of the last layout: how far the list was scrolled, what was above, and
-  /// where the visible rows began.
+  /// where the rows began that are seen from their beginning.
   double _scrolled = 0;
   double _above = 0;
   var _seen = <String, double>{};
@@ -56,7 +56,7 @@ class _RenderKeepPlace extends RenderProxySliver {
         constraints.viewportMainAxisExtent - constraints.remainingPaintExtent;
     final above = constraints.precedingScrollExtent;
     final scrolled = above + constraints.scrollOffset - edge;
-    final rows = <String, ({double top, double height})>{};
+    final rows = <String, double>{};
     void visit(RenderObject object) {
       if (object is! RenderSliverMultiBoxAdaptor) {
         return object.visitChildren(visit);
@@ -66,10 +66,7 @@ class _RenderKeepPlace extends RenderProxySliver {
         final (index, offset) = (data.index, data.layoutOffset);
         if (data.keptAlive || index == null || offset == null) return;
         if (index >= _ids.length) return;
-        rows[_ids[index]] = (
-          top: offset - constraints.scrollOffset + edge,
-          height: (row as RenderBox).size.height,
-        );
+        rows[_ids[index]] = offset - constraints.scrollOffset + edge;
       });
     }
 
@@ -81,7 +78,7 @@ class _RenderKeepPlace extends RenderProxySliver {
       for (final MapEntry(key: id, value: before) in _seen.entries) {
         final by = switch (rows[id]) {
           null => null,
-          final row => row.top - before + moved,
+          final top => top - before + moved,
         };
         if (by == null) continue;
         final key = (by * 2).round();
@@ -105,10 +102,8 @@ class _RenderKeepPlace extends RenderProxySliver {
     _above = above;
     _scrolled = scrolled;
     _seen = {
-      for (final MapEntry(key: id, value: row) in rows.entries)
-        if (row.top + row.height > 0 &&
-            row.top < constraints.viewportMainAxisExtent)
-          id: row.top,
+      for (final MapEntry(key: id, value: top) in rows.entries)
+        if (top >= 0 && top < constraints.viewportMainAxisExtent) id: top,
     };
   }
 }
