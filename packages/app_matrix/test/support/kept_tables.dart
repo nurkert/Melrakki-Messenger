@@ -824,6 +824,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'posting': 'becomes a usual message',
     'missed': 'its time passed before',
     'notSent': 'it did not go out',
+    'gone': 'the server does not have it any more',
     'sentEarly': 'it went out too early',
   },
   'matrix_work.lanes': _laneKinds,

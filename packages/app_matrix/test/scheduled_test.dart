@@ -394,7 +394,7 @@ void main() {
         failsWith(AccountFailure.wrongState),
       );
       await device.settle();
-      expect(device.scheduled.all, isEmpty);
+      expect(shown(), [('two', ScheduleState.gone)]);
       expect(later.waiting, isEmpty);
     });
 

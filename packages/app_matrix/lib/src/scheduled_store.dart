@@ -27,6 +27,9 @@ enum RowState {
 
   missed,
   notSent,
+
+  /// The server has said so once, and does not have it any more before its time.
+  gone,
   sentEarly,
 }
 
@@ -115,7 +118,9 @@ final class ScheduledRow {
     return ScheduledRow(
       id: row['id']! as String,
       chatId: row['chat_id']! as String,
-      state: RowState.values.byName(row['state']! as String),
+      // One that this version does not know is looked for before anything is done
+      // with it.
+      state: RowState.values.asNameMap()[row['state']] ?? RowState.notSent,
       due: DateTime.fromMillisecondsSinceEpoch(
         row['due_at']! as int,
         isUtc: true,

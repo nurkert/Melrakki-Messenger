@@ -2,7 +2,8 @@
 //
 // Random lives of messages that go out later, with a line that loses and delays
 // requests and answers, a server that is started anew and drops messages, a
-// clock that is wrong, and a program that ends anywhere. The server is a simple
+// clock that is wrong, another device that cancels and changes, and a program that
+// ends anywhere. The server is a simple
 // one that keeps to its rules, so what is in the chat in the end can be compared
 // with what the user was told.
 import 'dart:io';
@@ -24,6 +25,14 @@ final class _Known {
   /// The words that may be in the chat, and the only ones once a change was
   /// confirmed.
   Set<String> texts = {};
+
+  /// The words of a change that was refused because another device was faster.
+  /// They stay for the user, but never go out.
+  String? kept;
+
+  /// The former words went out before a change, and the user has sent that as a
+  /// message of its own.
+  var isSentAnew = false;
   String text;
 
   /// The app has said that it is cancelled.
@@ -36,7 +45,7 @@ final class _Known {
 void main() {
   setUpAll(loadLibrary);
   // More of them with SEEDS=200.
-  final count = int.parse(Platform.environment['SEEDS'] ?? '6');
+  final count = int.parse(Platform.environment['SEEDS'] ?? '25');
   final first = int.parse(Platform.environment['SEED'] ?? '0');
   for (var seed = first; seed < first + count; seed++) {
     test('life $seed', () => _live(seed), timeout: Timeout(_minute * 2));
@@ -46,6 +55,7 @@ void main() {
 Future<void> _live(int seed) async {
   final random = Random(seed);
   bool happens(double chance) => random.nextDouble() < chance;
+  final hasSecond = happens(0.5);
   T any<T>(Iterable<T> all) => all.elementAt(random.nextInt(all.length));
 
   final log = <String>[];
@@ -60,6 +70,7 @@ Future<void> _live(int seed) async {
   await device.account.signInTo(server);
   await device.account.receiveChat(server, [text('first')]);
   await device.settle();
+  if (hasSecond) device.haveSecond();
 
   var trouble = 0.0;
   var killIn = -1;
@@ -109,6 +120,7 @@ Future<void> _live(int seed) async {
     device.line.late.addAll(slow);
     watch();
     await device.account.reaches(AccountState.online);
+    if (hasSecond) device.haveSecond();
     log.add('started');
   }
 
@@ -147,7 +159,7 @@ Future<void> _live(int seed) async {
         for (final message in device.scheduled.all)
           if (known.containsKey(message.id)) message,
       ];
-      switch (random.nextInt(10)) {
+      switch (random.nextInt(11)) {
         case 0 || 1 || 2:
           final words = 'm${count++}';
           final time = later.now.add(
@@ -184,13 +196,23 @@ Future<void> _live(int seed) async {
           if (result == true) {
             of
               ..text = next
-              ..texts = {next};
+              ..texts = {if (message.isChangeLost) ...of.texts, next}
+              ..isSentAnew |= message.isChangeLost;
           } else if (result == null ||
               result is AccountException &&
                   result.failure == AccountFailure.unreachable) {
             of
               ..text = next
-              ..texts = {...of.texts, next};
+              ..texts = {...of.texts, next}
+              ..isSentAnew |= message.isChangeLost;
+          } else if (result is AccountException &&
+              result.failure == AccountFailure.wrongState &&
+              device.scheduled.all.any(
+                (m) => m.id == message.id && m.state == ScheduleState.gone,
+              )) {
+            of
+              ..text = next
+              ..kept = next;
           }
           log.add('  $result');
         case 5 when open.isNotEmpty:
@@ -208,10 +230,16 @@ Future<void> _live(int seed) async {
         case 6 when open.isNotEmpty:
           final message = any(open);
           log.add('now ${known[message.id]!.text} (${message.state.name})');
+          final of = known[message.id]!;
           final result = await act(() async {
             await device.scheduled.sendNow(message.id);
             return null;
           });
+          if (result is! AccountException) {
+            of
+              ..texts = {...of.texts, ?of.kept}
+              ..isSentAnew |= message.isChangeLost;
+          }
           log.add('  $result');
         case 7:
           log.add('the server starts anew');
@@ -223,6 +251,10 @@ Future<void> _live(int seed) async {
               ? Duration.zero
               : Duration(minutes: random.nextInt(200) - 100);
           log.add('drops: ${later.drops}, clock: ${device.clockError}');
+        case 9 when hasSecond && later.waiting.isNotEmpty:
+          final event = any(later.waiting.values);
+          log.add('elsewhere ${event.content['body']} is cancelled');
+          later.waiting.remove(event.id);
         case _:
           final time = _minute * random.nextInt(40);
           log.add('$time go by');
@@ -252,7 +284,8 @@ Future<void> _live(int seed) async {
     }
     // The usual queue tries again after a pause of its own.
     for (var i = 0; i < 200; i++) {
-      if ((await device.client.store.unsentIds()).isEmpty) break;
+      final unsent = await device.client.store.unsentIds();
+      if (unsent.values.every((ids) => ids.isEmpty)) break;
       await Future<void>.delayed(const Duration(milliseconds: 50));
       if (i % 10 == 0) await device.settle();
     }
@@ -280,7 +313,7 @@ Future<void> _live(int seed) async {
         expect(message, isNotNull, reason: reason);
         expect(message!.state.needsUser, isTrue, reason: reason);
         expect(
-          of.texts,
+          {...of.texts, ?of.kept},
           contains((message.content! as TextContent).text),
           reason: reason,
         );
@@ -299,14 +332,16 @@ void _expectOnce(
   Map<String, _Known> known,
   List<String> log,
 ) {
-  for (final _Known(:texts, :text) in known.values) {
+  for (final _Known(:texts, :text, :isSentAnew) in known.values) {
     // Any version of it.
     final root = text.replaceAll('+', '');
     final out = [
       for (final words in later.texts)
         if ('$words'.replaceAll('+', '') == root) words,
     ];
-    expect(out.length, lessThan(2), reason: [...log, '$out'].join('\n'));
+    final reason = [...log, '$out'].join('\n');
+    expect(out.toSet(), hasLength(out.length), reason: reason);
+    expect(out.length, lessThan(isSentAnew ? 3 : 2), reason: reason);
     expect(
       texts.containsAll(out.cast<String>()),
       isTrue,

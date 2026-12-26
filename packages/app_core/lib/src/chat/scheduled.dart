@@ -64,12 +64,18 @@ enum ScheduleState {
   /// It did not go out, see [ScheduledMessage.problem].
   notSent,
 
+  /// The server had it, and does not any more before its time. Another device of
+  /// the user has cancelled or changed it, or the server has lost it. Nobody can
+  /// tell which.
+  gone,
+
   /// The server has sent it before its time.
   sentEarly;
 
   /// Whether the user has to know and decide something. The message stays until
   /// then.
-  bool get needsUser => this == missed || this == notSent || this == sentEarly;
+  bool get needsUser =>
+      this == missed || this == notSent || this == gone || this == sentEarly;
 }
 
 /// Why somebody may not be able to read a waiting message, or still could.
@@ -240,7 +246,8 @@ abstract interface class ScheduledMessages {
   /// Completes once the former one is cancelled for sure and the new one is
   /// stored. If it is with the server this fails instead of waiting: with
   /// [AccountFailure.offline], and with [AccountFailure.wrongState] if less than
-  /// [leastToChange] is left, or if it was sent or cancelled meanwhile. After
+  /// [leastToChange] is left, or if it was sent or cancelled meanwhile. In the
+  /// last case it stays with the new words as [ScheduleState.gone]. After
   /// [AccountFailure.unreachable] nobody knows yet, and it goes on by itself.
   Future<void> change(String id, {String? text, DateTime? time});
 

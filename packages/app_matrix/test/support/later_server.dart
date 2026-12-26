@@ -7,7 +7,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:app_matrix/src/matrix_client.dart';
 import 'package:http/http.dart' as http;
-import 'package:matrix/matrix.dart' show SyncStatus;
+import 'package:matrix/matrix.dart' show DeviceKeys, DeviceKeysList, SyncStatus;
 import 'package:sqflite_common/sqlite_api.dart';
 
 import 'fake_server.dart';
@@ -78,6 +78,21 @@ final class LaterServer {
   /// them.
   var drops = false;
 
+  /// By the specification: what was cancelled is still known, and cancelling it
+  /// again succeeds. Synapse forgets it.
+  var keepsEnds = false;
+  final _cancelled = <String, Waiting>{};
+  final _dropped = <String, Waiting>{};
+
+  /// What it says of one that it does not have any more.
+  Object? end;
+
+  /// Changes what it says about all that waits.
+  Object? Function(List<Map<String, Object?>> entries)? lies;
+
+  /// How often it was asked for all that waits.
+  var listed = 0;
+
   /// Every request that changes something for later, as "cancel" and so on.
   final changes = <String>[];
 
@@ -86,12 +101,16 @@ final class LaterServer {
     bool isListed = true,
     int most = 100,
     Duration longest = const Duration(days: 90),
+    bool isStable = false,
   }) {
     server.overrides['/_matrix/client/versions'] = (_) => (
       200,
       {
         'versions': [if (isListed) 'v1.17' else 'v1.20'],
-        'unstable_features': {if (isListed && isOffered) _family: true},
+        'unstable_features': {
+          if (isListed && isOffered) _family: true,
+          if (isStable) '$_family.stable': true,
+        },
       },
     );
     server.overrides['/capabilities'] = (_) => (
@@ -99,14 +118,16 @@ final class LaterServer {
       {
         'capabilities': {
           if (isOffered)
-            isListed ? '$_family.delayed_events' : 'm.delayed_events': {
+            isListed && !isStable
+                ? '$_family.delayed_events'
+                : 'm.delayed_events': {
               'max_delay_ms': longest.inMilliseconds,
               'max_scheduled': most,
             },
         },
       },
     );
-    if (!isListed) {
+    if (!isListed || isStable) {
       server.overrides['/rooms/${Uri.encodeComponent(roomId)}'
               '/delayed_event/'] =
           _schedule;
@@ -134,6 +155,11 @@ final class LaterServer {
     return (200, {'delay_id': id});
   }
 
+  static const _end = {'finalised_ts': 1};
+
+  /// Another device of the user cancels it.
+  void cancelElsewhere(String id) => _cancelled[id] = waiting.remove(id)!;
+
   Map<String, Object?> _entry(Waiting event) => {
     'delay_id': event.id,
     'room_id': event.room,
@@ -146,19 +172,28 @@ final class LaterServer {
   (int, Object) _manage(Call call) {
     final parts = call.path.split('delayed_events').last.split('/');
     if (parts.length < 2) {
-      return (
-        200,
-        {
-          'delayed_events': [for (final event in waiting.values) _entry(event)],
-        },
-      );
+      listed++;
+      final entries = [for (final event in waiting.values) _entry(event)];
+      return (200, {'delayed_events': lies?.call(entries) ?? entries});
     }
     final id = Uri.decodeComponent(parts[1]);
     if (call.method == 'POST') changes.add(parts[2]);
     final event = waiting[id];
-    if (event == null) return (404, {'errcode': 'M_NOT_FOUND'});
+    if (event == null) {
+      if (end != null && call.method == 'GET') {
+        return (200, {..._entry(_dropped[id]!), 'finalised': end});
+      }
+      final ended = keepsEnds ? _cancelled[id] : null;
+      if (ended == null) return (404, {'errcode': 'M_NOT_FOUND'});
+      return switch (parts.elementAtOrNull(2)) {
+        null => (200, {..._entry(ended), 'finalised': _end}),
+        'cancel' => (200, <String, Object?>{}),
+        _ => (409, {'errcode': 'M_UNKNOWN'}),
+      };
+    }
     if (call.method == 'GET') return (200, _entry(event));
     waiting.remove(id);
+    if (parts[2] == 'cancel') _cancelled[id] = event;
     if (parts[2] == 'send') deliver(event);
     return (200, <String, Object?>{});
   }
@@ -184,14 +219,16 @@ final class LaterServer {
     final [..., type, transaction] = call.path.split('/');
     final id = _sent[transaction] ??= () {
       final id = '\$sent${chat.length}';
-      chat.add({
+      final json = {
         'type': Uri.decodeComponent(type),
         'content': call.body,
         'sender': userId,
         'event_id': id,
         'origin_server_ts': now.millisecondsSinceEpoch,
-        'unsigned': {'transaction_id': transaction},
-      });
+        'unsigned': <String, Object?>{'transaction_id': transaction},
+      };
+      chat.add(json);
+      server.pushRoom(timeline: [_copy(json)]);
       return id;
     }();
     return (200, {'event_id': id});
@@ -217,7 +254,7 @@ final class LaterServer {
     for (final event in [...waiting.values]) {
       if (event.due.isAfter(now)) continue;
       waiting.remove(event.id);
-      if (!drops) deliver(event, isTold: isTold);
+      drops ? _dropped[event.id] = event : deliver(event, isTold: isTold);
     }
   }
 
@@ -426,6 +463,21 @@ final class LaterDevice {
         zone: zone,
       ),
     );
+  }
+
+  /// As if the server had named a second device of the user.
+  void haveSecond() {
+    final own = client.userDeviceKeys[client.userID!] ??= DeviceKeysList(
+      client.userID!,
+      client,
+    );
+    own.deviceKeys['OTHER'] = DeviceKeys.fromJson({
+      'user_id': userId,
+      'device_id': 'OTHER',
+      'algorithms': <String>[],
+      'keys': <String, String>{},
+      'signatures': <String, Object?>{},
+    }, client);
   }
 
   static var _marks = 1000;

@@ -259,6 +259,10 @@ final class DelayedEventsApi {
 
   /// More than a server accepts for one event.
   static const _maxEvent = 65536;
+
+  /// Later than this nothing is due. Whoever counts on from it stays within the
+  /// times of Dart.
+  static const _lastDue = _lastMoment - 3155760000000;
   static const _maxEntries = 200;
 
   /// Some room for characters that are written in a longer way.
@@ -526,7 +530,7 @@ final class DelayedEventsApi {
         since is! int ||
         delay < 0 ||
         since < 0 ||
-        delay > _lastMoment - since) {
+        delay > _lastDue - since) {
       return null;
     }
     final content = json['content'];
@@ -551,16 +555,16 @@ final class DelayedEventsApi {
 
   static DelayedEnd _readEnd(Map<String, Object?> json) {
     final sent = json['event_id'];
-    final error = json['error'];
     return (
       sentAs: sent is String ? sent : null,
-      refusal: error is Map<String, Object?>
-          ? (
-              reason: reasonOf(
-                MatrixException.fromJson({'errcode': '', ...error}),
-              ),
-            )
-          : null,
+      refusal: switch (json['error']) {
+        null => null,
+        final Map<String, Object?> error => (
+          reason: reasonOf(MatrixException.fromJson({'errcode': '', ...error})),
+        ),
+        // Whatever it says, nobody has cancelled it.
+        _ => (reason: null),
+      },
     );
   }
 
@@ -584,28 +588,45 @@ final class DelayedEventsApi {
 
   /// True if it will not be sent. False if it does not wait any more: it was
   /// sent, could not be sent, or was cancelled before, perhaps by a request
-  /// from here that got no answer.
-  Future<bool> cancel(String id) => _end(id, 'cancel');
+  /// from here that got no answer. With [keepsEnds] also true if it was
+  /// cancelled before.
+  ///
+  /// [onLeaving] is called right before the request leaves this device.
+  Future<bool> cancel(String id, {void Function()? onLeaving}) =>
+      _end(id, 'cancel', onLeaving: onLeaving);
+
+  /// Whether the server is one by the specification: [find] still knows what is
+  /// over, and to cancel something again succeeds.
+  bool get keepsEnds => _family == _Family.stable;
 
   /// Has the server send it now. False if it does not wait any more. Synapse
   /// also drops it when that fails, for example because the user has sent too
   /// much, so whether it arrived shows only [delayIdOf] in the chat.
   Future<bool> send(String id) => _end(id, 'send');
 
-  Future<bool> _end(String id, String action) => quietly(
-    () => _inTurn(() async {
-      final path = await _pathOf(id);
-      try {
-        await _patiently(() => _ask('POST', '$path/$action', _nothing));
-        return true;
-      } on _Conflict {
-        return false;
-      } on MatrixException catch (e) {
-        if (e.error == MatrixError.M_NOT_FOUND) return false;
-        rethrow;
-      }
-    }),
-  );
+  Future<bool> _end(String id, String action, {void Function()? onLeaving}) =>
+      quietly(
+        () => _inTurn(() async {
+          final path = await _pathOf(id);
+          try {
+            await _patiently(
+              () => _ask('POST', '$path/$action', (
+                size: 2,
+                write: () {
+                  onLeaving?.call();
+                  return utf8.encode('{}');
+                },
+              )),
+            );
+            return true;
+          } on _Conflict {
+            return false;
+          } on MatrixException catch (e) {
+            if (e.error == MatrixError.M_NOT_FOUND) return false;
+            rethrow;
+          }
+        }),
+      );
 
   Future<String> _pathOf(String id) async {
     if (_idIn(id) == null) {
@@ -634,7 +655,6 @@ final class DelayedEventsApi {
     _request?.abort();
   }
 
-  static final _Body _nothing = (size: 2, write: () => utf8.encode('{}'));
   static const _over = AccountException(AccountFailure.wrongState);
 
   Future<T> _inTurn<T>(Future<T> Function() request) {
