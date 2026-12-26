@@ -253,6 +253,35 @@ final class WorkStore {
     return isUrgent ? shared.flush() : isWritten;
   }
 
+  /// The version of a draft that lost against [draftOf] without having been
+  /// known to it. The latest, if there are several.
+  Draft? otherDraftOf(String accountId, String chatId) =>
+      switch (shared[_placeOf(accountId, chatId)]?.others.lastOrNull?.value) {
+        null => null,
+        final value => Draft.fromJson(value),
+      };
+
+  /// Each takes the place of the other one, so doing it twice changes nothing.
+  Future<void> swapDraft(String accountId, String chatId) =>
+      _changeOthers(accountId, chatId, (row, other) {
+        return row.swapped(other, device: shared.device, now: _now());
+      });
+
+  Future<void> dropOtherDraft(String accountId, String chatId) =>
+      _changeOthers(accountId, chatId, (row, other) => row.without(other));
+
+  Future<void> _changeOthers(
+    String accountId,
+    String chatId,
+    LocalRecord Function(LocalRecord row, SharedRecord other) change,
+  ) async {
+    final place = _placeOf(accountId, chatId);
+    final row = shared[place];
+    final other = row?.others.lastOrNull;
+    if (row == null || other == null) return;
+    await shared.put(place, change(row, other), tells: true);
+  }
+
   /// [next] is null only where there is a [row].
   LocalRecord _changed(
     SharedPlace place,

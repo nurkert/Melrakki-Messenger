@@ -24,6 +24,7 @@ import 'matrix_client.dart';
 import 'matrix_directory.dart';
 import 'matrix_kept_chats.dart';
 import 'matrix_settings.dart';
+import 'matrix_sharing.dart';
 import 'matrix_store.dart';
 import 'matrix_timeline.dart';
 import 'message_index.dart';
@@ -60,6 +61,8 @@ final class MatrixAccount implements ChatAccount {
     this._filePatience,
     this._limits,
     this._firstChosen,
+    this._sharedTypes,
+    this._sharingClock,
     OpenSearchIndex? openSearchIndex,
   ) : search = MatrixSearch(_messages, openSearchIndex);
 
@@ -83,6 +86,19 @@ final class MatrixAccount implements ChatAccount {
 
   /// What a test has chosen for the first session.
   Set<String>? _firstChosen;
+
+  /// Says what a server calls what is shared, or that nothing may be.
+  final SharedTypes? Function(Uri server) _sharedTypes;
+  final SharingClock? _sharingClock;
+
+  late final _sharing = MatrixSharing(
+    _trust,
+    _work.shared,
+    _own,
+    now: _now,
+    isOpen: (chatId) => _timelines.any((t) => t.chatId == chatId),
+    clock: _sharingClock,
+  );
 
   late final KeptSweep? _sweep = switch (_limits) {
     null => null,
@@ -170,6 +186,9 @@ final class MatrixAccount implements ChatAccount {
     @visibleForTesting Duration filePatience = FileTransfers.standardPatience,
     @visibleForTesting bool allowLoopbackHttp = false,
     @visibleForTesting Set<String>? chosenChats,
+    @visibleForTesting
+    SharedTypes? Function(Uri server) sharedTypes = SharedTypes.forServer,
+    @visibleForTesting SharingClock? sharingClock,
     DateTime Function() now = DateTime.now,
     Duration Function() uptime = _noUptime,
   }) => quietly(() async {
@@ -227,6 +246,8 @@ final class MatrixAccount implements ChatAccount {
           ),
         },
         chosenChats,
+        sharedTypes,
+        sharingClock,
         openSearchIndex,
       );
       if (account._limits case final limits?) {
@@ -365,6 +386,11 @@ final class MatrixAccount implements ChatAccount {
       ..add(client.onCancelSendEvent.stream.listen((_) => _publishChats()))
       ..add(client.onSyncStatus.stream.listen(_onSyncStatus));
     client.onEntered = keptChats?.onEntered;
+    if (_limits == null) {
+      if (_sharedTypes(client.homeserver!) case final types?) {
+        _sharing.attach(client, types);
+      }
+    }
     _own.attach(client);
     _setState(AccountState.connecting);
     _publishChats();
@@ -939,6 +965,8 @@ final class MatrixAccount implements ChatAccount {
         (await client.store.getInboundGroupSessionsToUpload()).isNotEmpty) {
       throw const AccountException(AccountFailure.keysNotBackedUp);
     }
+    // What was written here last is for the other devices.
+    await _sharing.finish();
     client.isLeaving = true;
     try {
       if (!client.isFromBrowser || !await _revoke(client)) {
@@ -1033,6 +1061,7 @@ final class MatrixAccount implements ChatAccount {
     }
     _subscriptions.clear();
     await search.detach();
+    _sharing.detach();
     await _own.detach();
     final client = _client;
     _client = null;
@@ -1090,7 +1119,7 @@ final class MatrixAccount implements ChatAccount {
       client,
       room,
       queue: _queue!,
-      onClosed: _timelines.remove,
+      onClosed: _onClosed,
     );
     _timelines.add(timeline);
     if (timeline.canHaveOlderUnread) {
@@ -1202,6 +1231,16 @@ final class MatrixAccount implements ChatAccount {
     await _queue!.add(chatId, ActionKind.markUnread);
   });
 
+  void _onClosed(MatrixTimeline timeline) {
+    _timelines.remove(timeline);
+    if (!_timelines.any((t) => t.chatId == timeline.chatId)) {
+      _sharing.onLeft(timeline.chatId);
+    }
+  }
+
+  @override
+  StateSharing? get sharing => _sharing.isAttached ? _sharing : null;
+
   /// Also while the account is closing: a message that was just stored takes its
   /// draft along.
   String get _writer {
@@ -1236,6 +1275,20 @@ final class MatrixAccount implements ChatAccount {
     }
     await _work.saveDraft(_writer, chatId, draft, isUrgent: isUrgent);
   });
+
+  @override
+  Draft? otherDraftOf(String chatId) =>
+      _identity == null || state == AccountState.ended
+      ? null
+      : _work.otherDraftOf(_writer, chatId);
+
+  @override
+  Future<void> swapDraft(String chatId) =>
+      quietly(() => _work.swapDraft(_writer, chatId));
+
+  @override
+  Future<void> dropOtherDraft(String chatId) =>
+      quietly(() => _work.dropOtherDraft(_writer, chatId));
 
   /// Not on a workplace device where the chat is not chosen.
   bool _mayKeep(String chatId) => _limits?.allows(chatId) ?? true;
@@ -1297,7 +1350,10 @@ final class MatrixAccount implements ChatAccount {
     await _work.finish().onError((_, _) {});
     // A sign-in that is running can still end its session on the server. The
     // lock must not wait longer for it.
-    await _turn.timeout(const Duration(seconds: 2), onTimeout: () {});
+    await Future.wait([
+      _turn.timeout(const Duration(seconds: 2), onTimeout: () {}),
+      _sharing.finish(),
+    ]);
     _deletion?.cancel();
     if (_trust.keptChats.isNotEmpty) {
       await _limits?.clock?.note().onError((_, _) {});
@@ -1319,6 +1375,7 @@ final class MatrixAccount implements ChatAccount {
     unawaited(_news.close());
     directory.close();
     keptChats?.close();
+    _sharing.close();
   });
 }
 

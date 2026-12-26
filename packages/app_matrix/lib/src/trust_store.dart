@@ -40,6 +40,9 @@ enum OwnNote {
   /// The server may have forgotten the keys of this device together with the
   /// session that was here before.
   unlisted,
+
+  /// The key for what the devices share, see `SharingNote`.
+  sharing,
 }
 
 /// Whom this account trusts. Kept apart from the SDK, which forgets the
@@ -384,8 +387,10 @@ final class TrustStore {
     _attempt = next;
   }
 
+  /// The key for what the devices share goes at once.
   Future<void> markEnded(EndedSession session) async {
     _ended = session;
+    await noteOwn(OwnNote.sharing, null);
     await _db.insert('ended_session', {
       'user_id': session.identity.userId,
       'server': '${session.identity.server}',

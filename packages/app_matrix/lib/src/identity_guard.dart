@@ -11,16 +11,27 @@ import 'trust_store.dart';
 final class IdentityPermit {
   /// For a new identity in place of [replaces], which is null for the first.
   IdentityPermit.identity({required this.replaces, required this.mayReplace})
-    : _isForIdentity = true;
+    : _isForIdentity = true,
+      _isForSharing = false;
 
   /// For a new backup of an identity that stays.
   IdentityPermit.backup({required this.mayReplace})
     : replaces = null,
-      _isForIdentity = false;
+      _isForIdentity = false,
+      _isForSharing = false;
+
+  /// For the sharing key, its description and what it encrypts, and for nothing
+  /// else: see [IdentityGuard._checkShared]. No secret of the identity.
+  IdentityPermit.sharing()
+    : replaces = null,
+      mayReplace = false,
+      _isForIdentity = false,
+      _isForSharing = true;
 
   final String? replaces;
   final bool mayReplace;
   final bool _isForIdentity;
+  final bool _isForSharing;
 
   /// Until then only the description of a new recovery key may be stored.
   var isAgreed = false;
@@ -123,13 +134,46 @@ mixin IdentityGuard on Client {
     }
   }
 
+  /// What the devices share goes out in no other form than encrypted, and for
+  /// nobody but `MatrixSharing`, which knows whether anything may be shared.
+  void _checkShared(String type, Map<String, Object?> body) {
+    final permit = _require(agreed: false);
+    if (!permit._isForSharing) throw _wrongState;
+    final isAllowed = type.startsWith(_keyDescription)
+        // A new one, and never over that of a recovery key.
+        ? body['name'] == SharedTypes.standard.keyName &&
+              !accountData.containsKey(type)
+        : body.isEmpty || _isSealed(body);
+    if (!isAllowed) throw _wrongState;
+  }
+
+  static bool _isSealed(Map<String, Object?> body) {
+    final all = body['encrypted'];
+    return body.length == 1 &&
+        all is Map &&
+        all.isNotEmpty &&
+        all.values.every(
+          (one) =>
+              one is Map &&
+              one.length == 3 &&
+              const [
+                'iv',
+                'ciphertext',
+                'mac',
+              ].every((part) => one[part] is String),
+        );
+  }
+
   @override
   Future<void> setAccountData(
     UserId userId,
     String type,
     Map<String, Object?> body,
   ) async {
-    if (_isSecret(type)) {
+    if (SharedTypes.standard.isOurs(type) ||
+        _isSecret(type) && (IdentityPermit._current?._isForSharing ?? false)) {
+      _checkShared(type, body);
+    } else if (_isSecret(type)) {
       final permit = _require(agreed: !type.startsWith(_keyDescription));
       if (!permit._isForIdentity && type != EventTypes.MegolmBackup) {
         throw _wrongState;

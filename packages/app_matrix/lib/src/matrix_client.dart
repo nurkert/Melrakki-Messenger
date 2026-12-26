@@ -445,6 +445,9 @@ final class MatrixClient extends Client with IdentityGuard {
       if (response.statusCode == 429) {
         throw MatrixException.fromJson({'errcode': 'M_LIMIT_EXCEEDED'});
       }
+      if (response.statusCode == 413) {
+        throw MatrixException.fromJson({'errcode': 'M_TOO_LARGE'});
+      }
       if (response.statusCode < 500) rethrow;
       throw const AccountException(AccountFailure.unreachable);
     }
