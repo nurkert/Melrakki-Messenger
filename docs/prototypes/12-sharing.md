@@ -232,7 +232,7 @@ On 26 December 2026, without answers to the questions below, so with what is adv
 - **The lean form,** with 12 KiB for each kind. An ordinary day took 2.94 / 1.48 MB, and with a full state 4.18 / 2.10 MB (writing device / other device).
 - **A full state** is rarer than calculated above: deletions go earlier if room is needed, but not on their first day. So it takes about 100 chats with sent drafts within one day, not within 90. Random histories of up to five devices ended equal with that too.
 - **A new recovery key always makes a new sharing key.** Which key counts is told by the entry alone: a device compares it with the one its own key came from, and puts it into its question to others.
-- **Element** looks at the kind of each entry of the account data and passes over those it does not know, as its source for this version shows.
+- **Element** looks at the kind of each entry of the account data and passes over those it does not know, as its source for this version shows. Once in 29 runs of this proof its list lacked a chat for a while. That did not come back in 900 loads with a slowed browser: 300 without entries of ours, 300 while one of them changed about seven times for each load, and 300 with 300 more unknown kinds. The cause of the one time stays unknown.
 
 ## Decisions for the maintainer
 
