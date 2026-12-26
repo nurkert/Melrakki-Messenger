@@ -662,7 +662,9 @@ void _view(
     final rows = [
       for (var i = 60; i > 0; i--) row(i, [lane(0, isNode: true), lane(1)]),
     ];
-    // One that grows by itself, as when its picture arrives.
+    // One that grows by itself, as when its picture arrives. What is in a bubble
+    // lies in a builder of its own, so nothing around the list is built or laid
+    // out for it: only the row can tell the lanes.
     var extra = 0.0;
     late StateSetter grow;
     await tester.pumpWidget(
@@ -671,11 +673,13 @@ void _view(
         columns: const [0, 1],
         controller: controller,
         below: (i) => switch (i) {
-          3 => StatefulBuilder(
-            builder: (context, setState) {
-              grow = setState;
-              return SizedBox(height: extra);
-            },
+          3 => LayoutBuilder(
+            builder: (_, _) => StatefulBuilder(
+              builder: (context, setState) {
+                grow = setState;
+                return SizedBox(height: extra);
+              },
+            ),
           ),
           // It stays when it is far away, as a row in which somebody types.
           30 => const _Kept(),
