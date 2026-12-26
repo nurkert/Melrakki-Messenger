@@ -549,6 +549,8 @@ Whether a picture or a sticker of others loads by itself follows the stricter of
 
 **Location** sends one position after a tap, exact or as an area of about one kilometre, and shows coordinates with "Open in maps". Coordinates can also be typed; that is sent as a place and not as where somebody is. No map tiles are loaded, and live location is not in version 1.
 
+**Link previews** are fetched by nobody but the device of the sender, after a press on a button that names the site, and travel inside the message. No homeserver and no receiver fetches one. In encrypted chats they are off by default, for showing and for adding. A message with a link that goes out without a preview carries an empty list, which asks other apps and bridges not to fetch one either. The list stands under the name of the proposal MSC4095 and under the older one, because Element, Beeper and the bridges read only that.
+
 **Ignoring a user** and **reporting a message** to the server admin are part of stage 1a.
 
 ## 5b. Lanes
@@ -1126,6 +1128,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - Video and sound play through the systems' own players behind one small plugin, voice messages through the Opus library, everything in memory (result of prototype 11, 2026-12-24). The Linux packages depend on GStreamer's base, good and libav packages.
 - State between devices travels as account data with a key of its own, not in a private room (result of prototype 12, 2026-12-25). Without another answer of the maintainer: each kind gets 12 KiB in the lean form, and a new recovery key always brings a new sharing key (2026-12-26). Details in section 6.
 - Notices go to the system through a little code of our own for each platform and `dbus` on Linux, without a notification package (2026-12-24). Reasons in section 5e.
+- Link previews are made only by the sender's device, after a press (2026-12-24, stage 1b).
 
 ## 13. Open
 
