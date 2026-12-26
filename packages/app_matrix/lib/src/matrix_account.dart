@@ -104,6 +104,8 @@ final class MatrixAccount implements ChatAccount {
       queue: () => _queue,
       close: _closeChat,
       draftOf: draftOf,
+      scheduledIn: (chatId) =>
+          scheduled.all.where((m) => m.isFromHere && m.chatId == chatId).length,
       publish: _publishChats,
     ),
   };

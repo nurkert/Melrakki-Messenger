@@ -18,13 +18,21 @@ const _unstable = '/_matrix/client/unstable/$_family';
 
 /// What a server has of a message that it sends later.
 final class Waiting {
-  Waiting(this.id, this.type, this.content, this.since, this.due);
+  Waiting(
+    this.id,
+    this.type,
+    this.content,
+    this.since,
+    this.due, {
+    this.room = roomId,
+  });
 
   final String id;
   final String type;
   final Map<String, Object?> content;
   final DateTime since;
   final DateTime due;
+  final String room;
 }
 
 /// Lets [server] send messages later as Synapse does: what is over it forgets,
@@ -43,7 +51,16 @@ final class LaterServer {
   }
 
   final FakeServer server;
-  static final start = DateTime.utc(2027, 3, 1, 10);
+
+  /// A fixed moment, so that no test depends on the day it runs. Where the
+  /// client compares with its own messages, it has to be about now.
+  static var start = _fixed;
+  static final _fixed = DateTime.utc(2027, 3, 1, 10);
+
+  static void startNow() => start = DateTime.fromMillisecondsSinceEpoch(
+    DateTime.now().millisecondsSinceEpoch ~/ 60000 * 60000,
+    isUtc: true,
+  );
   var now = start;
 
   /// How long the test runs, whatever the clock says.
@@ -119,7 +136,7 @@ final class LaterServer {
 
   Map<String, Object?> _entry(Waiting event) => {
     'delay_id': event.id,
-    'room_id': roomId,
+    'room_id': event.room,
     'type': event.type,
     'delay': event.due.difference(event.since).inMilliseconds,
     'running_since': event.since.millisecondsSinceEpoch,

@@ -678,6 +678,9 @@ final class MatrixScheduledMessages implements ScheduledMessages {
         );
       }
     }
+    const gone = (fate: _Fate.missing, problem: _notInChat, wasEarly: false);
+    // On a workplace device nothing is asked about a chat that has ended.
+    if (!(client.limits?.allows(row.chatId) ?? true)) return gone;
     // A deleted message says only there which one it was.
     final since = (row.leftAt ?? row.due).subtract(const Duration(minutes: 5));
     try {
@@ -689,11 +692,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     } on Exception catch (e) {
       if (failureOf(e) != AccountFailure.refused) rethrow;
       // The user was never there, as far as the server says.
-      return (
-        fate: _Fate.missing,
-        problem: _roomOf(row.chatId) == null ? _notInChat : null,
-        wasEarly: false,
-      );
+      if (_roomOf(row.chatId) == null) return gone;
     }
     return (fate: _Fate.missing, problem: null, wasEarly: false);
   }
@@ -1494,6 +1493,10 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       unawaited(_api?.cancel(id).then<void>((_) {}, onError: (_) {}));
     }
     _run();
+    // A workplace device forgets the chat right after this.
+    if (_client?.limits != null) {
+      await _running?.timeout(const Duration(seconds: 10), onTimeout: () {});
+    }
   }
 
   /// Completes when there is nothing more to do for now.
