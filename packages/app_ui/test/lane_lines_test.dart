@@ -747,6 +747,90 @@ void _view(
     }
   });
 
+  /// The line to each message lies at its height, and there are no others.
+  Future<void> together(WidgetTester tester, String what) async {
+    final shot = await shoot(tester, 1);
+    final colors = AppColors.light;
+    final tie = _rgba(Color.lerp(colors.window, colors.accent, 0.4)!);
+    // The middle of the first line of its text.
+    final view = tester.element(find.byType(AppTimelineView));
+    final theme = AppTheme.of(view);
+    final text = MediaQuery.textScalerOf(view).scale(AppTextSizes.body);
+    final line = (theme.space(9) + theme.space(10) + text * 1.4) / 2;
+    // Clear of the symbols above and the button below.
+    final (top, end) = (80, shot.height - 50);
+    final drawn = [
+      for (var y = top; y < end; y++)
+        if (shot.at(58, y) == tie) y + 0.5,
+    ];
+    final wanted = [
+      for (final bubble in find.byType(AppBubbleLook).evaluate())
+        if (tester.getRect(find.byWidget(bubble.widget)) case final place)
+          place.top + math.min(place.height / 2, line),
+    ];
+    expect(drawn, isNotEmpty, reason: what);
+    for (final y in drawn) {
+      expect(wanted, contains(closeTo(y, 1.01)), reason: what);
+    }
+    for (final y in wanted) {
+      if (y < top + 2 || y > end - 2) continue;
+      expect(drawn, contains(closeTo(y, 1.01)), reason: what);
+    }
+  }
+
+  testWidgets(
+    'goes with its message in every frame of a fling, a window that '
+    'changes and a larger text',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
+    (tester) async {
+      screen(tester, 1);
+      final rows = [
+        for (var i = 80; i > 0; i--)
+          row(i, [lane(0, isNode: true), lane(1)], 'word ' * (1 + i * 7 % 23)),
+      ];
+      await tester.pumpWidget(
+        LaneTalk(rows: rows, columns: const [0, 1], bottom: 40),
+      );
+      await tester.pumpAndSettle();
+      final list = find.byType(AppTimelineView);
+      Future<void> frames(String what, [int count = 12]) async {
+        for (var i = 0; i < count; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          await together(tester, '$what, frame $i');
+        }
+      }
+
+      // Past the end and back: on iOS the messages follow the finger there.
+      final finger = await tester.startGesture(tester.getCenter(list));
+      for (var i = 0; i < 6; i++) {
+        await finger.moveBy(const Offset(0, -30));
+        await tester.pump(const Duration(milliseconds: 16));
+        await together(tester, 'pulled past the end $i');
+      }
+      await finger.up();
+      await frames('back from there');
+      await tester.fling(list, const Offset(0, 300), 6000);
+      await frames('flung', 20);
+      // A window that somebody pulls at its corner.
+      for (final size in const [
+        Size(340, 600),
+        Size(420, 560),
+        Size(700, 500),
+        Size(360, 640),
+      ]) {
+        screen(tester, 1, size);
+        await frames('window of $size', 3);
+      }
+      tester.platformDispatcher.textScaleFactorTestValue = 1.7;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      await together(tester, 'larger text');
+    },
+  );
+
   testWidgets('goes with its message, whatever moves it', (tester) async {
     screen(tester, 1);
     final controller = AppTimelineController();
@@ -779,27 +863,7 @@ void _view(
       ),
     );
     await tester.pumpAndSettle();
-    final colors = AppColors.light;
-    final tie = _rgba(Color.lerp(colors.window, colors.accent, 0.4)!);
-
-    /// The line to each message lies at its height, and there are no others.
-    Future<void> check(String what) async {
-      final shot = await shoot(tester, 1);
-      final drawn = [
-        for (var y = 80; y < 590; y++)
-          if (shot.at(58, y) == tie) y,
-      ];
-      final wanted = [
-        for (final bubble in find.byType(AppBubbleLook).evaluate())
-          if (tester.getRect(find.byWidget(bubble.widget)) case final place
-              when place.center.dy > 82 && place.center.dy < 588)
-            place.center.dy,
-      ]..sort();
-      expect(drawn, hasLength(wanted.length), reason: what);
-      for (final (i, y) in wanted.indexed) {
-        expect(drawn[i] + 0.5, closeTo(y, 1.01), reason: what);
-      }
-    }
+    Future<void> check(String what) => together(tester, what);
 
     await check('at first');
     final position = tester
