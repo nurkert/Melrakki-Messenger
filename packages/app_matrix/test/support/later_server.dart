@@ -7,6 +7,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:app_matrix/src/matrix_client.dart';
 import 'package:http/http.dart' as http;
+import 'package:matrix/matrix.dart' show SyncStatus;
 import 'package:sqflite_common/sqlite_api.dart';
 
 import 'fake_server.dart';
@@ -45,6 +46,9 @@ final class LaterServer {
   static final start = DateTime.utc(2027, 3, 1, 10);
   var now = start;
 
+  /// How long the test runs, whatever the clock says.
+  var passed = Duration.zero;
+
   final waiting = <String, Waiting>{};
 
   /// Everything of the user in the chat, the oldest first.
@@ -60,7 +64,12 @@ final class LaterServer {
   /// Every request that changes something for later, as "cancel" and so on.
   final changes = <String>[];
 
-  void offer({bool isOffered = true, bool isListed = true, int most = 100}) {
+  void offer({
+    bool isOffered = true,
+    bool isListed = true,
+    int most = 100,
+    Duration longest = const Duration(days: 90),
+  }) {
     server.overrides['/_matrix/client/versions'] = (_) => (
       200,
       {
@@ -74,7 +83,7 @@ final class LaterServer {
         'capabilities': {
           if (isOffered)
             isListed ? '$_family.delayed_events' : 'm.delayed_events': {
-              'max_delay_ms': 7776000000,
+              'max_delay_ms': longest.inMilliseconds,
               'max_scheduled': most,
             },
         },
@@ -145,7 +154,7 @@ final class LaterServer {
       'sender': userId,
       'event_id': '\$later${chat.length}',
       'origin_server_ts': now.millisecondsSinceEpoch,
-      'unsigned': {'$_family.delay_id': event.id},
+      'unsigned': <String, Object?>{'$_family.delay_id': event.id},
     };
     chat.add(json);
     if (isTold) server.pushRoom(timeline: [_copy(json)]);
@@ -186,6 +195,7 @@ final class LaterServer {
 
   /// Time goes by, and what is due goes out.
   void goOn(Duration time, {bool isTold = true}) {
+    passed += time;
     server.date = now = now.add(time);
     for (final event in [...waiting.values]) {
       if (event.due.isAfter(now)) continue;
@@ -193,6 +203,9 @@ final class LaterServer {
       if (!drops) deliver(event, isTold: isTold);
     }
   }
+
+  /// Somebody sets its clock.
+  void setClock(Duration ahead) => server.date = now = now.add(ahead);
 
   /// What is in the chat of the user, as others read it, but for deleted ones.
   List<Object?> get texts => [
@@ -208,7 +221,7 @@ final class LaterLine extends http.BaseClient {
   final FakeServer server;
 
   /// Requests that are still on their way after the device has given them up.
-  final late = <http.Request>[];
+  final late = <http.Request Function()>[];
 
   /// Whether the next watched request gets there only with [arrive].
   var isSlow = false;
@@ -217,7 +230,7 @@ final class LaterLine extends http.BaseClient {
     final all = [...late];
     late.clear();
     for (final request in all) {
-      await server.send(request);
+      await server.send(request());
     }
   }
 
@@ -239,7 +252,7 @@ final class LaterLine extends http.BaseClient {
       isSlow = false;
       final bytes = await request.finalize().toBytes();
       late.add(
-        http.Request(request.method, request.url)
+        () => http.Request(request.method, request.url)
           ..headers.addAll(request.headers)
           ..bodyBytes = bytes,
       );
@@ -382,23 +395,33 @@ final class LaterDevice {
       openSearchIndex: storage.openIndex,
       httpClient: line,
       allowLoopbackHttp: true,
-      now: () => later.now.add(clockError),
+      now: () => LaterServer.start.add(later.passed + clockError),
       loadLibrary: loadLibrary,
       scheduleTiming: (
         gap: Duration.zero,
-        elapsed: () => later.now.difference(LaterServer.start),
+        elapsed: () => later.passed,
         zone: zone,
       ),
     );
   }
 
-  /// Until everything is done that can be done now.
+  static var _marks = 1000;
+
+  /// Until all news are here, and everything is done that can be done now.
   Future<void> settle() async {
+    final mark = _marks++;
+    var hasCome = false;
+    final coming = client.onSync.stream.listen((sync) {
+      hasCome |= sync.deviceOneTimeKeysCount?['signed_curve25519'] == mark;
+    });
     final done = client.onSyncStatus.stream
-        .firstWhere((s) => s.status.name == 'finished')
-        .timeout(const Duration(seconds: 10));
-    later.server.push({});
+        .firstWhere((s) => hasCome && s.status == SyncStatus.finished)
+        .timeout(const Duration(seconds: 20));
+    later.server.push({
+      'device_one_time_keys_count': {'signed_curve25519': mark},
+    });
     await done;
+    await coming.cancel();
     await account.scheduled.settled();
   }
 

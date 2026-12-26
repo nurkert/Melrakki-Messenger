@@ -78,7 +78,9 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     required this._isOnline,
     required this._now,
     this._timing,
-  });
+  }) {
+    _store.onCleared = _publish;
+  }
 
   /// So long the server gives the same answer to the same request. Synapse
   /// forgets it after half an hour.
@@ -212,6 +214,11 @@ final class MatrixScheduledMessages implements ScheduledMessages {
 
   void _onSyncStatus(SyncStatusUpdate update) {
     if (update.status == SyncStatus.finished) {
+      // Only now the lists of devices are as the news say.
+      final (changed, unsure) = (_changed, _unsure);
+      _changed = {};
+      _unsure = {};
+      if (changed.isNotEmpty) unawaited(_findStale(changed, unsure: unsure));
       _run();
     } else if (update.status == SyncStatus.error) {
       // The next answer is the first one after a connection was lost.
@@ -220,35 +227,28 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     }
   }
 
+  /// Chats whose people or devices have changed since the last look, and those
+  /// of which the server has left something out.
+  var _changed = <String>{};
+  var _unsure = <String>{};
+
   void _onSync(SyncUpdate update) {
-    final changed = <String>{};
     update.rooms?.join?.forEach((id, room) {
       final events = [...?room.state, ...?room.timeline?.events];
-      if (events.any((e) => e.type == EventTypes.RoomMember) ||
-          (room.timeline?.limited ?? false)) {
-        changed.add(id);
+      final hasGap = room.timeline?.limited ?? false;
+      if (hasGap) _unsure.add(id);
+      if (hasGap || events.any((e) => e.type == EventTypes.RoomMember)) {
+        _changed.add(id);
       }
       for (final event in room.timeline?.events ?? const <MatrixEvent>[]) {
         if (event.senderId == _client?.userID) _arrived(id, event);
       }
     });
     if (update.deviceLists?.changed?.isNotEmpty ?? false) {
-      changed.addAll([for (final row in _store.rows) row.chatId]);
+      _changed.addAll([for (final row in _store.rows) row.chatId]);
     }
     // Perhaps with the key of one that could not be read.
     if (update.toDevice?.isNotEmpty ?? false) unawaited(_readForeign());
-    changed.removeWhere((id) => !_store.rows.any((r) => r.chatId == id));
-    if (changed.isNotEmpty) {
-      unawaited(
-        _findStale(
-          changed,
-          isSure: {
-            for (final id in changed)
-              if (update.rooms?.join?[id]?.timeline?.limited ?? false) id,
-          },
-        ),
-      );
-    }
   }
 
   /// One of the user has come. It can be a scheduled one.
@@ -1015,7 +1015,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
 
   Future<void> _findStale(
     Set<String> chats, {
-    Set<String> isSure = const {},
+    Set<String> unsure = const {},
   }) async {
     for (final chatId in chats) {
       final client = _client;
@@ -1028,7 +1028,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       if (rows.isEmpty) continue;
       try {
         final now = await quietly(
-          () => client.recipientsOf(room, isSure: isSure.contains(chatId)),
+          () => client.recipientsOf(room, isSure: unsure.contains(chatId)),
         );
         if (_client != client) return;
         for (final row in rows) {
@@ -1495,9 +1495,6 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     }
     _run();
   }
-
-  /// After a chat was taken out of a workplace device.
-  void forgetChats() => _publish();
 
   /// Completes when there is nothing more to do for now.
   @visibleForTesting

@@ -352,6 +352,9 @@ final class ScheduledStore {
   final Map<String, ScheduledRow> _rows;
   ScheduleLimits? limits;
 
+  /// Told when rows went that nobody has cancelled.
+  void Function()? onCleared;
+
   /// Whose they are, and which device writes them.
   ({String accountId, String deviceId})? owner;
 
@@ -425,11 +428,13 @@ final class ScheduledStore {
     for (final row in [...rows]) {
       if (goes(row.chatId)) await remove(row.id);
     }
+    onCleared?.call();
   }
 
   Future<void> clear() async {
     _rows.clear();
     limits = null;
+    onCleared?.call();
     await _db.delete('scheduled');
     await _db.delete('schedule_limits');
   }

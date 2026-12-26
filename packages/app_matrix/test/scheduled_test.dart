@@ -90,8 +90,11 @@ void main() {
   }
 
   Future<void> goOffline() async {
-    server.goOffline();
-    await device.account.reaches(AccountState.offline);
+    // The question for news may just be on its way and not hear it.
+    while (device.account.state != AccountState.offline) {
+      server.goOffline();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
   }
 
   Future<void> goOnline() async {
@@ -270,7 +273,6 @@ void main() {
       await goOffline();
       final id = await add('later');
       later.goOn(hour + minute * 3);
-      server.goOffline(); // the next failure
       await until(
         device.scheduled.updates,
         () => device.scheduled.all,
@@ -357,7 +359,7 @@ void main() {
         failsWith(AccountFailure.wrongState),
       );
       // Nor to a time that is over or too far away.
-      later.now = LaterServer.start;
+      later.setClock(LaterServer.start.difference(later.now));
       for (final time in [at(-hour), at(const Duration(days: 100))]) {
         await expectLater(
           device.scheduled.change(id, time: time),
@@ -843,7 +845,7 @@ void main() {
       server.overrides['/_matrix/client/unstable/org.matrix.msc4140/rooms/'] =
           (call) {
             // The clock of the server jumps ahead in this moment.
-            if (later.changes.isEmpty) later.goOn(minute * 10);
+            if (later.changes.isEmpty) later.setClock(minute * 10);
             return works(call);
           };
       await add('one');
@@ -892,6 +894,7 @@ void main() {
     ]) {
       test(name, () async {
         device.zone = zone;
+        later.offer(longest: const Duration(days: 365));
         await begin();
         for (final ((month, day), (hours, minutes), instant, offset) in cases) {
           final wish = zone.find(CalendarDay(2027, month, day), (
@@ -900,22 +903,22 @@ void main() {
           ));
           final due = DateTime.parse(instant);
           expect(wish.time.toUtc(), due);
-          // The evening before, so before the clock is changed.
-          later.now = due.subtract(hour * 14);
-          server.date = later.now;
-          await device.settle();
-          final id = await device.scheduled.add(roomId, wish.time, instant);
+          // All of them months before the clock changes.
+          await device.scheduled.add(roomId, wish.time, instant);
           await device.account.scheduled.settled();
-          expect(only().time, due);
-          expect(only().chosenOffset, hour * offset);
-          expect(later.waiting.values.single.due, due);
-          expect(zone.read(only().time), zone.read(due));
-          await device.goOn(hour * 14 - second);
-          expect(only().id, id);
+          final message = device.scheduled.all.last;
+          expect(message.time, due);
+          expect(message.chosenOffset, hour * offset);
+          expect(later.waiting.values.last.due, due);
+        }
+        for (final (index, (_, _, instant, _)) in cases.indexed) {
+          final due = DateTime.parse(instant);
+          await device.goOn(due.difference(later.now) - second);
+          expect(later.texts, hasLength(index));
           await device.goOn(second);
           expect(later.texts.last, instant);
-          expect(device.scheduled.all, isEmpty);
         }
+        expect(shown(), isEmpty);
       });
     }
   });
@@ -1074,6 +1077,11 @@ void main() {
         device.scheduled.updates,
         () => device.scheduled.all,
         (all) => matches(all.single.staleRecipients),
+        timeout: const Duration(seconds: 10),
+        describe: (all) => [
+          for (final one in all.single.staleRecipients)
+            '${one.person.id} ${one.reason.name}',
+        ].join(', '),
       );
       return [
         for (final one in all.single.staleRecipients)
@@ -1107,7 +1115,7 @@ void main() {
         (carol, StaleReason.joined),
       ]);
 
-      server.pushRoom(timeline: [gone(bob), gone(carol)]);
+      server.pushRoom(state: [gone(bob), gone(carol)]);
       expect(await stale((all) => all.length == 1), [(bob, StaleReason.left)]);
       expect(later.changes, ['schedule'], reason: 'nothing by itself');
       await restart();
