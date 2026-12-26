@@ -546,7 +546,9 @@ class MessageView extends ConsumerWidget {
               ),
           if (readers.isEmpty || isGone)
             Align(
-              alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
+              alignment: isMine
+                  ? AlignmentDirectional.centerEnd
+                  : AlignmentDirectional.centerStart,
               child: isLast ? note : null,
             )
           else
