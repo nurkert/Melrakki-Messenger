@@ -99,6 +99,7 @@ class LaneTalk extends StatelessWidget {
     this.hasNode,
     this.silentBefore,
     this.onPin,
+    this.below,
     this.bottom = 40,
     this.gap = AppSizes.laneGapNarrow,
   });
@@ -114,6 +115,9 @@ class LaneTalk extends StatelessWidget {
   /// The row above which it says that nobody wrote.
   final String? silentBefore;
   final ValueChanged<LaneId>? onPin;
+
+  /// Something below the message of a row.
+  final Widget? Function(int index)? below;
   final double bottom, gap;
 
   static const start = 31.0, side = 20.0;
@@ -162,6 +166,7 @@ class LaneTalk extends StatelessWidget {
                       isMine: rows[i].isMine,
                       semanticLabel: rows[i].text,
                     ),
+                    ?below?.call(i),
                   ],
                 ),
               ),

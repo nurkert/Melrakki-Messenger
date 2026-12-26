@@ -638,6 +638,77 @@ void _view(
     }
   });
 
+  testWidgets('goes with its message, whatever moves it', (tester) async {
+    screen(tester, 1);
+    final controller = AppTimelineController();
+    final rows = [
+      for (var i = 60; i > 0; i--) row(i, [lane(0, isNode: true), lane(1)]),
+    ];
+    // One that grows by itself, as when its picture arrives.
+    var extra = 0.0;
+    late StateSetter grow;
+    await tester.pumpWidget(
+      LaneTalk(
+        rows: rows,
+        columns: const [0, 1],
+        controller: controller,
+        below: (i) => i != 3
+            ? null
+            : StatefulBuilder(
+                builder: (context, setState) {
+                  grow = setState;
+                  return SizedBox(height: extra);
+                },
+              ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final colors = AppColors.light;
+    final tie = _rgba(Color.lerp(colors.window, colors.accent, 0.4)!);
+
+    /// The line to each message lies at its height, and there are no others.
+    Future<void> check(String what) async {
+      final shot = await shoot(tester, 1);
+      final drawn = [
+        for (var y = 80; y < 590; y++)
+          if (shot.at(58, y) == tie) y,
+      ];
+      final wanted = [
+        for (final bubble in find.byType(AppBubbleLook).evaluate())
+          if (tester.getRect(find.byWidget(bubble.widget)) case final place
+              when place.center.dy > 82 && place.center.dy < 588)
+            place.center.dy,
+      ]..sort();
+      expect(drawn, hasLength(wanted.length), reason: what);
+      for (final (i, y) in wanted.indexed) {
+        expect(drawn[i] + 0.5, closeTo(y, 1.01), reason: what);
+      }
+    }
+
+    await check('at first');
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    // So little that no row comes or goes.
+    position.jumpTo(7.4);
+    await tester.pump();
+    await check('scrolled a little');
+    grow(() => extra = 23);
+    await tester.pump();
+    await check('grown');
+    // Two lists around a fixed point, of which one is seen.
+    controller.show('30');
+    await tester.pump();
+    await tester.pump(AppDurations.glow * 2);
+    await tester.pump(AppDurations.glow * 2);
+    await check('elsewhere');
+    for (final by in [330.0, 60.0, 60.0, -900.0, 60.0, 60.0, 60.0]) {
+      position.jumpTo(position.pixels + by);
+      await tester.pump();
+      await check('moved by $by');
+    }
+  });
+
   testWidgets('lies on whole pixels wherever the list comes to rest', (
     tester,
   ) async {

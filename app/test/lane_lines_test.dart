@@ -254,7 +254,9 @@ void main() {
     testWidgets('comes at the end without a jump', variant: _both, (
       tester,
     ) async {
-      final now = plain(40);
+      // With the lanes the last hours without a message are said, below what
+      // stands in the middle.
+      final now = [...plain(37), ...plain(3, from: 38 + 8 * 60, name: 'late')];
       await open(tester, now);
       final scroll = tester.state<ScrollableState>(
         find
@@ -267,7 +269,7 @@ void main() {
       // The end is in view, but it is not quite there.
       scroll.position.jumpTo(30);
       await tester.pumpAndSettle();
-      timeline.receive(say('one', 50, thread: now[35]));
+      timeline.receive(say('one', 50 + 8 * 60, thread: now[35]));
       await tester.pumpAndSettle();
       scroll.position.jumpTo(scroll.position.minScrollExtent + 30);
       await tester.pump();
@@ -277,7 +279,7 @@ void main() {
         (a, b) => (a.value - 340).abs() < (b.value - 340).abs() ? a : b,
       );
       // Somebody answers a second time: the first line, and the tabs open.
-      timeline.receive(say('two', 51, thread: now[35]));
+      timeline.receive(say('two', 51 + 8 * 60, thread: now[35]));
       for (var i = 0; i < 25; i++) {
         await tester.pump(const Duration(milliseconds: 16));
         expect(
@@ -299,7 +301,8 @@ void main() {
       expect(inset(tester), greaterThan(0));
       final field = tester.getRect(find.byType(AppLaneTabs));
       final newest = look(tester, bubble('two'));
-      expect(newest.bottom, lessThan(field.top));
+      // Above the bend into the tab.
+      expect(newest.bottom, lessThan(field.top - LaneGeometry.turn(1)));
       expect(field.top - newest.bottom, lessThan(110));
     });
 
@@ -335,6 +338,12 @@ void main() {
     expect(
       lanes.isSelected(const RowLane(lane: LaneId.main(), column: 0)),
       isTrue,
+    );
+    expect(
+      lanes.isSelected(
+        RowLane(lane: lanes.tabOf.keys.nonNulls.last, column: 1),
+      ),
+      isFalse,
     );
   });
 
@@ -520,6 +529,12 @@ void main() {
     final thread = lanes.graph!.lanes.last;
     expect((thread.above, thread.below, thread.forkFrom), (false, true, 0));
     expect(RowLanes.of(row, (_) => null, const []).isDrawn, isFalse);
+    // Also in a place that other lanes pass already.
+    graphs[pictures[0].id] = graph(runs: true);
+    expect(
+      RowLanes.of(row, (id) => graphs[id], const [0, 1]).startsThread,
+      isTrue,
+    );
   });
 
   group('a screen reader', () {
