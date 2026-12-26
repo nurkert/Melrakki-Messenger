@@ -523,17 +523,20 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       row.become(RowState.scheduled, delayId: delayId),
     );
     unawaited(_findStale({row.chatId}));
-    if ((answer.off?.abs() ?? Duration.zero) > _exact && _retimed.add(row.id)) {
-      // A clock was set in this moment. It would go out at another time.
-      await _save(
-        next.become(
-          RowState.cancelling,
-          next: Replace(row.content, due: row.due, offset: row.offset),
-        ),
-      );
-      return true;
-    }
-    return false;
+    return _setRight(next, answer.off ?? Duration.zero);
+  }
+
+  /// If [row] would go out by so much at another time, because a clock was set
+  /// or the request took long, it is scheduled once more.
+  Future<bool> _setRight(ScheduledRow row, Duration off) async {
+    if (off.abs() <= _exact || !_retimed.add(row.id)) return false;
+    await _save(
+      row.become(
+        RowState.cancelling,
+        next: Replace(row.content, due: row.due, offset: row.offset),
+      ),
+    );
+    return true;
   }
 
   /// The server surely does not have it, because of [problem].
@@ -565,8 +568,10 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     if (isListed) {
       final (:events, :isComplete, gone: _) = await _list();
       if (await _findIn(events, row) case final found?) {
-        await _save(row.become(RowState.scheduled, delayId: found.id));
-        return false;
+        return _setRight(
+          await _save(row.become(RowState.scheduled, delayId: found.id)),
+          found.time.difference(row.due),
+        );
       }
       if (!isComplete && now.isBefore(row.due.add(_untilSure))) {
         _pause(row.id);
@@ -616,9 +621,12 @@ final class MatrixScheduledMessages implements ScheduledMessages {
         return false;
       }
       if (ciphertext != null) return content['ciphertext'] == ciphertext;
-      // The same words can wait there for another time as well.
+      // The same words can wait there for another time as well. A request that
+      // took long makes it later, because it says only for how long to wait.
+      final late = event.time.difference(row.due);
       return _isEqual(content, sealed.content) &&
-          event.time.difference(row.due).abs() <= _exact;
+          late >= -_exact &&
+          late <= _exact + _repeatable;
     }
 
     final same = events.where(fits).toList();
@@ -723,7 +731,9 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       wait <= 4 && look.fate == _Fate.missing && _isAroundTime(row);
       wait *= 2
     ) {
-      await Future<void>.delayed(Duration(seconds: wait));
+      await Future<void>.delayed(
+        (_timing?.gap ?? const Duration(seconds: 1)) * wait,
+      );
       if (_isStopped) throw const AccountException(AccountFailure.wrongState);
       look = await _look(row);
     }

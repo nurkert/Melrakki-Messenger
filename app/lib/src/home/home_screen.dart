@@ -137,7 +137,7 @@ class _ChatsState extends ConsumerState<_Chats> {
     switch (key) {
       case null:
         return;
-      case InvitationNotice.only || ManyNotice.only:
+      case InvitationNotice.only || ManyNotice.only || ScheduledNotice.only:
         // On a phone an open chat hides the list.
         if (AppSplit.isNarrow(context)) open.open(null);
         if (key == InvitationNotice.only &&

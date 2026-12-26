@@ -10,6 +10,8 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_providers.dart';
+import '../scheduled/scheduled_note.dart';
+import '../scheduled/scheduled_providers.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import '../start/local_store.dart';
@@ -126,6 +128,7 @@ final class NoticeCenter {
     watch(identityPageProvider, (_) => _updateWatched());
     watch(noticeLevelProvider, (_) => _updateLevel());
     watch(noticePermissionProvider, (_) => _updateLevel());
+    watch(scheduledTroubleProvider, (_) => _updateScheduled());
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _updateWatched());
     _news = _ref.read(accountProvider).news.listen(_keeper.take);
   }
@@ -151,10 +154,30 @@ final class NoticeCenter {
         : null;
   }
 
-  void _updateLevel() => _keeper.level =
-      _ref.read(noticePermissionProvider) == NoticePermission.granted
-      ? _ref.read(noticeLevelProvider)
-      : NoticeLevel.off;
+  void _updateLevel() {
+    _keeper.level =
+        _ref.read(noticePermissionProvider) == NoticePermission.granted
+        ? _ref.read(noticeLevelProvider)
+        : NoticeLevel.off;
+    _updateScheduled();
+  }
+
+  /// Each is told once, also over a restart. Whoever wants no notices reads it
+  /// above the chats.
+  void _updateScheduled() {
+    // Nothing is told before the system has answered.
+    if (_ref.read(noticePermissionProvider) == null) return;
+    final trouble = _ref.read(scheduledTroubleProvider);
+    _keeper.scheduled = trouble;
+    final news = [
+      for (final message in trouble)
+        if (!message.isTold) message.id,
+    ];
+    if (news.isEmpty) return;
+    unawaited(
+      failureIn(() => _ref.read(accountProvider).scheduled.markTold(news)),
+    );
+  }
 
   void _show(Notice notice, NoticeAlert alert) {
     final texts = this.texts;
@@ -172,7 +195,8 @@ final class NoticeCenter {
   }
 
   /// What the notice with this [id] was for: the ID of a chat,
-  /// [InvitationNotice.only], [ManyNotice.only], or null if it is unknown.
+  /// [InvitationNotice.only], [ManyNotice.only], [ScheduledNotice.only], or null
+  /// if it is unknown.
   String? open(String id) {
     final key = _ids.keyOf(id);
     if (key != null) {
@@ -264,9 +288,14 @@ extension NoticeTexts on AppLocalizations {
   /// What the system shows. Nothing in it can be longer than a line or two,
   /// hide something or turn the direction of the text.
   NoticeWords notice(Notice notice, Map<String, String> namesakes) {
-    final plain = notice is InvitationNotice
-        ? noticeInvitations(notice.count)
-        : noticeMessages(notice.count);
+    final plain = switch (notice) {
+      InvitationNotice() => noticeInvitations(notice.count),
+      ScheduledNotice(:final areEarly) => scheduledTrouble(
+        notice.count,
+        areEarly: areEarly,
+      ),
+      _ => noticeMessages(notice.count),
+    };
     final (title, text) = switch (notice) {
       ChatNotice(chat: null) => (plain, ''),
       ChatNotice(:final count, :final chat?, :final message) => (
@@ -278,6 +307,7 @@ extension NoticeTexts on AppLocalizations {
         inviterId == null ? '' : foreignId(inviterId),
       ),
       ManyNotice(:final chats) => (plain, noticeChats(chats)),
+      ScheduledNotice() => (plain, ''),
     };
     return (title: title, text: text, plain: plain, kind: noticeKind);
   }

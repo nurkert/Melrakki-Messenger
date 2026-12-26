@@ -1104,5 +1104,12 @@
   "threadAsReply": "In der Unterhaltung antworten",
   "threadGoneText": "Seine erste Nachricht wurde zurückgenommen. Nichts geht von selbst woandershin.",
   "threadLeave": "In die Unterhaltung schreiben",
-  "laneTwin": "{thread}, {name}, {time}"
+  "laneTwin": "{thread}, {name}, {time}",
+  "failureOffline": "Das geht nur mit Verbindung. Es hat sich nichts geändert.",
+  "refusedTimeTaken": "Dein Server nimmt in einer Minute nur wenige Nachrichten. Wähle eine andere.",
+  "refusedTooManyWaiting": "Es warten zu viele Nachrichten. Mehr erlaubt dein Server nicht.",
+  "scheduledFailed": "{count, plural, =1{Eine geplante Nachricht ging nicht hinaus} other{{count} geplante Nachrichten gingen nicht hinaus}}",
+  "scheduledEarly": "{count, plural, =1{Eine geplante Nachricht ging zu früh hinaus} other{{count} geplante Nachrichten gingen zu früh hinaus}}",
+  "scheduledOpenChat": "Zur Unterhaltung",
+  "removeChatScheduled": "{count, plural, =1{1 geplante Nachricht. Hat dein Server sie schon, geht sie trotzdem hinaus} other{{count} geplante Nachrichten. Die dein Server schon hat, gehen trotzdem hinaus}}"
 }

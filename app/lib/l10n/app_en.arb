@@ -2119,5 +2119,33 @@
         "type": "String"
       }
     }
+  },
+  "failureOffline": "This needs a connection. Nothing has changed.",
+  "refusedTimeTaken": "Your server takes only a few messages in one minute. Choose another one.",
+  "refusedTooManyWaiting": "Too many messages are waiting. Your server allows no more.",
+  "scheduledFailed": "{count, plural, =1{A scheduled message did not go out} other{{count} scheduled messages did not go out}}",
+  "@scheduledFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledEarly": "{count, plural, =1{A scheduled message went out too early} other{{count} scheduled messages went out too early}}",
+  "@scheduledEarly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledOpenChat": "Go to the chat",
+  "removeChatScheduled": "{count, plural, =1{1 scheduled message. If your server has it, it still goes out} other{{count} scheduled messages. Those your server has still go out}}",
+  "@removeChatScheduled": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

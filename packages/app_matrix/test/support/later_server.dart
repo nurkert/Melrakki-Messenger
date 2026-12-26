@@ -209,6 +209,20 @@ final class LaterLine extends http.BaseClient {
 
   final FakeServer server;
 
+  /// Requests that are still on their way after the device has given them up.
+  final late = <http.Request>[];
+
+  /// Whether the next watched request gets there only with [arrive].
+  var isSlow = false;
+
+  Future<void> arrive() async {
+    final all = [...late];
+    late.clear();
+    for (final request in all) {
+      await server.send(request);
+    }
+  }
+
   /// Called around each request that has to do with messages for later or puts
   /// one into the chat. What it throws is what the device sees.
   Future<void> Function(http.BaseRequest request, {required bool isAnswered})?
@@ -223,6 +237,16 @@ final class LaterLine extends http.BaseClient {
     final isWatched = _isWatched(request.url);
     if (isWatched) await onPoint?.call(request, isAnswered: false);
     if (isCut) throw const SocketException('cut');
+    if (isWatched && isSlow) {
+      isSlow = false;
+      final bytes = await request.finalize().toBytes();
+      late.add(
+        http.Request(request.method, request.url)
+          ..headers.addAll(request.headers)
+          ..bodyBytes = bytes,
+      );
+      throw const SocketException('too slow');
+    }
     final answer = await server.send(request);
     if (isWatched) await onPoint?.call(request, isAnswered: true);
     if (isCut) throw const SocketException('cut');
