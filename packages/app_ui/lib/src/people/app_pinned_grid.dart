@@ -457,7 +457,7 @@ class _RenderGrid extends RenderBox
     cellSize = firstChild?.size ?? Size.zero;
     final children = getChildrenAsList();
     // In a window of another size nothing slides.
-    final isStill = duration == Duration.zero || size.width != _width;
+    final isStill = size.width != _width;
     _width = size.width;
     var isMoved = false;
     for (final (i, child) in children.indexed) {
