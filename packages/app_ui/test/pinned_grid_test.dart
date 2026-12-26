@@ -72,6 +72,7 @@ void main() {
           width: width,
           scale: scale,
         );
+        await tester.pumpAndSettle();
         expect(columns(tester, 'abcdefgh'), wanted, reason: '$width $scale');
       }
     });
@@ -218,6 +219,7 @@ void main() {
             () => done.add('mute'),
           ),
           child: const SizedBox(
+            width: 400,
             height: 60,
             child: ColoredBox(color: Color(0xFFFFFFFF)),
           ),
@@ -235,8 +237,10 @@ void main() {
       return finger;
     }
 
-    var finger = await pull(190);
-    expect(find.text('Top'), findsOneWidget);
+    var finger = await pull(220);
+    expect(tester.widgetList<Text>(find.byType(Text)).map((t) => t.data), [
+      'Top',
+    ]);
     expect(marks.count, 2);
     // Back a little: the nearer one is meant again.
     for (var i = 0; i < 6; i++) {
@@ -248,7 +252,7 @@ void main() {
     await finger.up();
     await tester.pumpAndSettle();
     expect(done, ['read']);
-    finger = await pull(200);
+    finger = await pull(220);
     await finger.up();
     await tester.pumpAndSettle();
     expect(done, ['read', 'top']);

@@ -116,9 +116,6 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
       _isDragged = true;
     }
     _follow();
-    _scroller?.startAutoScrollIfNecessary(
-      _render.localToGlobal(_place) & _render.cellSize,
-    );
   }
 
   /// Brings the tile to the pointer, and the others out of its way.
@@ -135,6 +132,9 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
           ..insert(to, held),
       );
     }
+    _scroller?.startAutoScrollIfNecessary(
+      render.localToGlobal(_place) & render.cellSize,
+    );
   }
 
   void _drop() {
@@ -236,16 +236,22 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
                     item.onMenu(details.globalPosition & Size.zero),
           ),
     },
-    child: AnimatedContainer(
-      duration: theme.duration(AppDurations.fast),
-      decoration: BoxDecoration(
-        color: isHeld ? theme.colors.dialog : theme.colors.dialog.withAlpha(0),
-        borderRadius: theme.radius(AppRadii.l),
-        boxShadow: isHeld
-            ? theme.shadow(theme.colors.floatingShadow)
-            : const [],
+    // The system can take a pointer away, which is not letting go.
+    child: Listener(
+      onPointerCancel: (_) => _cancel(),
+      child: AnimatedContainer(
+        duration: theme.duration(AppDurations.fast),
+        decoration: BoxDecoration(
+          color: isHeld
+              ? theme.colors.dialog
+              : theme.colors.dialog.withAlpha(0),
+          borderRadius: theme.radius(AppRadii.l),
+          boxShadow: isHeld
+              ? theme.shadow(theme.colors.floatingShadow)
+              : const [],
+        ),
+        child: item.child,
       ),
-      child: item.child,
     ),
   );
 }
