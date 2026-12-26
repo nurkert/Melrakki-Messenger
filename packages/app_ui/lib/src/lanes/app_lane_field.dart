@@ -27,6 +27,8 @@ final class LaneRows extends ChangeNotifier {
   /// What is drawn in this frame, for what lies above the list.
   _Drawing? _drawing;
 
+  final _letters = LaneLetters();
+
   void add(RenderLaneGutter row) {
     _rows.add(row);
     notifyListeners();
@@ -38,6 +40,13 @@ final class LaneRows extends ChangeNotifier {
   }
 
   void changed() => notifyListeners();
+
+  @override
+  void dispose() {
+    _drawing = null;
+    _letters.dispose();
+    super.dispose();
+  }
 }
 
 /// Draws the lanes of a conversation, from the symbols at the upper edge down
@@ -369,6 +378,13 @@ final class _Drawing {
   late final bool _hangs = Iterable<int>.generate(lanes.columns.length)
       .any((place) => plan.passing(place, _pinned) != null);
 
+  /// The nearer one lies above where two leave the same message.
+  late final List<LaneBend> _bends = [
+    for (final bend in plan.bends)
+      // What is left of a lane that ended above the edge would hang in the air.
+      if (!_hangs || !bend.isEnd || bend.node >= _pinned) bend,
+  ]..sort((a, b) => (b.to - b.from).abs() - (a.to - a.from).abs());
+
   void behind(Canvas canvas) {
     if (_hangs) {
       canvas.clipRect(
@@ -378,12 +394,7 @@ final class _Drawing {
     for (final node in plan.nodes) {
       _tie(canvas, node);
     }
-    // The nearer one lies above where two leave the same message.
-    final bends = [...plan.bends]
-      ..sort((a, b) => (b.to - b.from).abs() - (a.to - a.from).abs());
-    for (final bend in bends) {
-      // What is left of a lane that ended above the edge would hang in the air.
-      if (_hangs && bend.to < bend.from && bend.node < _pinned) continue;
+    for (final bend in _bends) {
       _bend(canvas, bend);
     }
     final lines = [...plan.lines]..sort((a, b) => _rank(a) - _rank(b));
@@ -511,7 +522,7 @@ final class _Drawing {
   /// Where a bend passes over a lane, that one stops for a moment.
   late final Map<int, List<(double, double)>> _cuts = () {
     final cuts = <int, List<(double, double)>>{};
-    for (final bend in plan.bends) {
+    for (final bend in _bends) {
       final level = _levelOf(bend);
       final half = _pixelsOf(bend.lane) / look.ratio / 2 + LaneGeometry.bridge;
       for (
@@ -555,7 +566,8 @@ final class _Drawing {
         look.symbol,
         color: color,
         ink: look.theme.onLane(color),
-        letters: look.letters,
+        style: look.letters,
+        letters: field._rows._letters,
         ground: ground,
         rim: LaneGeometry.symbolRim,
       );
@@ -588,7 +600,8 @@ final class _Drawing {
         look.pin,
         color: color,
         ink: look.theme.onLane(color),
-        letters: look.letters,
+        style: look.letters,
+        letters: field._rows._letters,
         ground: ground,
         rim: LaneGeometry.pinRim,
       );

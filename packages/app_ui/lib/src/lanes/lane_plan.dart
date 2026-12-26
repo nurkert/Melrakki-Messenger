@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math' as math;
+
 import 'package:app_core/app_core.dart';
 import 'package:flutter/foundation.dart';
 
@@ -53,11 +55,20 @@ final class LaneLine {
 /// A lane that leaves another one or goes back into it, just below [node].
 @immutable
 final class LaneBend {
-  const LaneBend(this.from, this.to, this.lane, this.node);
+  const LaneBend(
+    this.from,
+    this.to,
+    this.lane,
+    this.node, {
+    this.isEnd = false,
+  });
 
   final int from, to;
   final RowLane lane;
   final double node;
+
+  /// The lane goes back here, and nothing of it follows.
+  final bool isEnd;
 }
 
 @immutable
@@ -126,10 +137,12 @@ final class LanePlan {
         } else {
           open[place] ??= (i == 0 && top < row.top ? top : row.top, lane);
           if (row.silence case (final from, final to)?) {
+            // A bend can reach into it.
+            final begun = open[place]!.$1;
             close(place, from);
-            open[place] = (from, lane);
+            open[place] = (math.max(from, begun), lane);
             close(place, to, isDashed: true);
-            open[place] = (to, lane);
+            open[place] = (math.max(to, begun), lane);
           }
         }
         final from = lane.forkFrom == null
@@ -140,8 +153,13 @@ final class LanePlan {
           bends.add(LaneBend(from, place, lane, row.node));
           // In the shared column another lane can run here already.
           if (lane.below) open[place] ??= (row.node + reach, lane);
-        } else if (lane.isStart) {
+        } else if (lane.isStart || lane.forkFrom != null) {
           isMarked = true;
+          // Also beside the message of another lane, as when a draft opens it
+          // again: it would begin in the air.
+          if (!lane.above && !lane.isNode) {
+            nodes.add(LaneNode(place, lane, row.node, isStart: true));
+          }
           open[place] ??= (row.node, lane);
         }
         final into = lane.mergeInto == null
@@ -149,7 +167,9 @@ final class LanePlan {
             : columns.indexOf(lane.mergeInto!);
         if (lane.isEnd) {
           isMarked = isMarked || place == own;
-          if (into >= 0) bends.add(LaneBend(place, into, lane, row.node));
+          if (into >= 0) {
+            bends.add(LaneBend(place, into, lane, row.node, isEnd: true));
+          }
         }
         if (lane.below) {
           // The newest names are the right ones: a first message that was sent

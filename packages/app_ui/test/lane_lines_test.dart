@@ -285,6 +285,63 @@ void _plans(_Lane lane) {
       expect(now.bends, isEmpty);
     });
 
+    test('begins with a symbol beside the message of another lane too', () {
+      // A draft took up a thread that had rested, and then somebody wrote in
+      // the main lane.
+      final now = plan([
+        ([lane(0, isNode: true)], null),
+        ([lane(0, isNode: true), lane(1, above: false, isStart: true)], null),
+        ([lane(0), lane(1, isNode: true)], null),
+      ]);
+      final begins = now.nodes.where((node) => node.isStart).single;
+      expect((begins.place, begins.at, begins.edge), (1, 150, null));
+      expect(lines(now), contains((1, 150.0, 600.0)));
+      // Also one that leaves a lane without a place here.
+      final other = plan([
+        (
+          [lane(0), lane(3, isNode: true), lane(1, above: false, forkFrom: 3)],
+          null,
+        ),
+        ([lane(0), lane(1, isNode: true)], null),
+      ]);
+      expect(other.nodes.where((node) => node.isStart).single.place, 1);
+      expect(other.bends, isEmpty);
+    });
+
+    test('a bend that reaches into a silence has no dashes beside it', () {
+      final now = LanePlan(
+        [
+          LaneRowShape(
+            top: 0,
+            bottom: 60,
+            node: 50,
+            graph: RowGraph([
+              lane(0, isNode: true),
+              lane(1, above: false, forkFrom: 0),
+            ], own: mainLane),
+          ),
+          LaneRowShape(
+            top: 60,
+            bottom: 160,
+            node: 130,
+            graph: RowGraph([lane(0, isNode: true), lane(1)], own: mainLane),
+            silence: (60, 100),
+          ),
+        ],
+        columns: const [0, 1],
+        top: -40,
+        bottom: 600,
+        reach: 25,
+      );
+      expect(
+        [
+          for (final line in now.lines)
+            if (line.place == 1) (line.isDashed, line.from, line.to),
+        ],
+        [(true, 75.0, 100.0), (false, 100.0, 600.0)],
+      );
+    });
+
     test('is dashed where nobody wrote', () {
       final now = plan([
         ([lane(0, isNode: true), lane(1)], null),
@@ -581,6 +638,40 @@ void _view(
       _rgba(colors.window),
     );
     expect(seen, [lane1, ground, lane2, ground, lane1]);
+  });
+
+  testWidgets('a bend that is over leaves no gap behind', (tester) async {
+    screen(tester, 2);
+    final rows = [
+      row(0, [lane(0, isNode: true), lane(1), lane(2)]),
+      row(1, [
+        lane(0),
+        lane(1),
+        lane(2, isNode: true, below: false, isEnd: true, mergeInto: 0),
+      ]),
+      for (var i = 2; i < 40; i++) row(i, [lane(0, isNode: true), lane(1)]),
+    ].reversed.toList();
+    await tester.pumpWidget(LaneTalk(rows: rows, columns: const [0, 1, 2]));
+    await tester.pumpAndSettle();
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    for (var i = 0; i < 2; i++) {
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+    }
+    // The message with which it ends, just above the middle of the symbols.
+    final end = find.byWidgetPredicate(
+      (w) => w is AppLaneGutter && identical(w.row.graph, rows[38].graph),
+    );
+    position.jumpTo(position.pixels - (tester.getCenter(end).dy - 48));
+    await tester.pump();
+    final shot = await shoot(tester, 2);
+    final x = ((LaneTalk.start + 18) * 2).floor();
+    expect(
+      {for (var y = 63 * 2; y < 90 * 2; y++) shot.at(x, y)},
+      {_rgba(AppColors.light.lane1)},
+    );
   });
 
   testWidgets('has nothing of the lanes without them', (tester) async {

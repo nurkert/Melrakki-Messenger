@@ -4,7 +4,28 @@ import 'package:flutter/widgets.dart';
 import '../icons/app_icon.dart';
 import 'app_lane_lines.dart';
 
-final _letters = <(String, double, TextStyle), TextPainter>{};
+/// The letters of symbols, as they were drawn last. Each view has its own,
+/// because they are the first ones of messages: nothing of them stays when it
+/// closes.
+final class LaneLetters {
+  final _painters = <(String, double, TextStyle), TextPainter>{};
+
+  TextPainter _of(String letter, double size, TextStyle style) {
+    // As many as can be seen at once, with a few for the other look.
+    if (_painters.length > 64) dispose();
+    return _painters[(letter, size, style)] ??= TextPainter(
+      text: TextSpan(text: letter, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+  }
+
+  void dispose() {
+    for (final painter in _painters.values) {
+      painter.dispose();
+    }
+    _painters.clear();
+  }
+}
 
 /// The symbol of a lane where it begins, or waiting at the upper edge while its
 /// beginning is further up. [ground] keeps the line away from it.
@@ -15,7 +36,8 @@ void paintLaneSymbol(
   double size, {
   required Color color,
   required Color ink,
-  required TextStyle letters,
+  required TextStyle style,
+  required LaneLetters letters,
   required Color ground,
   required double rim,
 }) {
@@ -33,22 +55,15 @@ void paintLaneSymbol(
     );
     return;
   }
-  // As many as can be seen at once, with a few for the other look.
-  if (_letters.length > 64) {
-    for (final painter in _letters.values) {
-      painter.dispose();
-    }
-    _letters.clear();
-  }
-  final style = letters.copyWith(
-    color: ink,
-    fontSize: size * 0.58,
-    height: 1,
-    fontWeight: FontWeight.w700,
+  final painter = letters._of(
+    letter,
+    size,
+    style.copyWith(
+      color: ink,
+      fontSize: size * 0.58,
+      height: 1,
+      fontWeight: FontWeight.w700,
+    ),
   );
-  final painter = _letters[(letter, size, style)] ??= TextPainter(
-    text: TextSpan(text: letter, style: style),
-    textDirection: TextDirection.ltr,
-  )..layout();
   painter.paint(canvas, center - painter.size.center(Offset.zero));
 }
