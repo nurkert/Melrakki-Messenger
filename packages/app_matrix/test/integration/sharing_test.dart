@@ -32,7 +32,12 @@ void main() {
     final (user, phone, recoveryKey) = await firstDevice();
     phone.write(_a, specialText);
     await agree([phone]);
-    final mac = await nextDevice(user, recoveryKey);
+    // Of two changes in the same millisecond the ID of the device decides.
+    final mac = await nextDevice(
+      user,
+      recoveryKey,
+      now: () => DateTime.now().add(const Duration(minutes: 1)),
+    );
     await agree([phone, mac]);
     expect(mac.texts, {_a: specialText});
 
@@ -276,6 +281,30 @@ void main() {
     await agree([mac]);
     final written = await server.entry(types.of(SharedKind.drafts));
     expect(await lost.open(types.of(SharedKind.drafts), written), isNull);
+  });
+
+  test('what lies there for the old key goes along to the new one', () async {
+    final (user, phone, recoveryKey) = await firstDevice();
+    final mac = await nextDevice(user, recoveryKey);
+    await agree([phone, mac]);
+    // The phone hears nothing while the Mac writes and is gone for good.
+    phone.line.answer = (_) => (502, 'nothing');
+    mac.write(_a, 'only on the server');
+    await agree([mac]);
+    await mac.close();
+    // A new device with a new recovery key cannot open it.
+    final element = await otherDevice(user);
+    addTearDown(element.dispose);
+    final next = await changeRecoveryKey(element, recoveryKey);
+    final tablet = await nextDevice(user, next);
+    expect(tablet.texts, isEmpty);
+    phone.line.answer = null;
+    await phone.reaches(SharingState.needsKey);
+    expect(phone.texts, isEmpty);
+    await phone.sharing.turnOn(recoveryKey: next);
+    await agree([phone, tablet]);
+    expect(tablet.texts, {_a: 'only on the server'});
+    expect(phone.note.key!.id, tablet.note.key!.id);
   });
 
   test('two devices that make the key at once end with the same one', () async {
