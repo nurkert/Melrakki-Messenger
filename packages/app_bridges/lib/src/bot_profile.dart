@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'bridge_text.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
 import 'safe_pattern.dart';
@@ -227,6 +228,30 @@ final class BotProfile {
     BridgeAbility.joinByLink,
     BridgeAbility.communities,
   };
+
+  /// The ways to sign in that a bridge offers, by its name for each and its
+  /// text about it, the best one first.
+  List<SignInMethod> methodsFor(Map<String, BridgeText?> offered) {
+    final known = {for (final login in logins) login.flow: login};
+    int rank(SignInMethod method) => method.isRecommended
+        ? 0
+        : method.isForExperts
+        ? 2
+        : 1;
+    final methods = [
+      for (final MapEntry(key: flow, value: text) in offered.entries)
+        SignInMethod(
+          id: flow,
+          kind: known[flow]?.kind ?? SignInKind.other,
+          isRecommended: known[flow]?.isRecommended ?? false,
+          isForExperts: known[flow]?.isForExperts ?? false,
+          text: text,
+        ),
+    ];
+    return [
+      for (var i = 0; i < 3; i++) ...methods.where((way) => rank(way) == i),
+    ];
+  }
 
   LoginState stateOf(String? word) => states[word] ?? LoginState.unknown;
 

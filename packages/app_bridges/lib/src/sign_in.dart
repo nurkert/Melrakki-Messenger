@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:typed_data';
+
 import 'bridge_text.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
@@ -44,17 +46,30 @@ sealed class SignInStep {
   final DateTime? expiresAt;
 }
 
+/// A picture that belongs to a question, such as distorted letters. Untrusted:
+/// only the type that the bridge names and the size were checked.
+final class SignInPicture {
+  const SignInPicture(this.bytes, {required this.type});
+
+  final Uint8List bytes;
+
+  /// `image/png` and the like.
+  final String type;
+}
+
 /// Phone number, password, code, a choice and the like.
 final class AskStep extends SignInStep {
   const AskStep({
     required super.id,
     required this.fields,
+    this.pictures = const [],
     this.problem,
     super.instructions,
     super.expiresAt,
   });
 
   final List<SignInField> fields;
+  final List<SignInPicture> pictures;
 
   /// Set if the last answer was refused and the question is still open.
   final SignInProblem? problem;
@@ -101,6 +116,35 @@ final class WebStep extends SignInStep {
   final SignInProblem? problem;
 }
 
+/// A passkey of the service, asked for with the dialog of the system.
+final class PasskeyStep extends SignInStep {
+  const PasskeyStep({
+    required super.id,
+    required this.origin,
+    required this.relyingParty,
+    required this.options,
+    required this.needsReview,
+    super.instructions,
+    super.expiresAt,
+  });
+
+  /// The key of the answer in [SignInAnswer.values]: what the system returned,
+  /// as the JSON of a public key credential.
+  static const answerId = 'passkey';
+
+  /// The page for which the passkey was made.
+  final Uri origin;
+
+  /// The domain to which it belongs, that of [origin] or one above it.
+  final String relyingParty;
+
+  /// The JSON of the `publicKey` part of a request for a credential.
+  final Secret options;
+
+  /// See [WebPage.needsReview].
+  final bool needsReview;
+}
+
 /// Waiting for the bridge, the service or another device.
 final class WaitStep extends SignInStep {
   const WaitStep({required super.id, super.instructions, super.expiresAt});
@@ -133,6 +177,12 @@ enum FieldKind {
 
   /// Nothing is known about it, so it is treated like a password.
   unknown;
+
+  /// Whether an account is called by such an entry.
+  bool get isName => switch (this) {
+    phone || email || username => true,
+    password || code || token || choice || text || unknown => false,
+  };
 
   bool get isHidden => switch (this) {
     password || token || unknown => true,
