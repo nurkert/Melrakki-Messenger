@@ -2761,7 +2761,6 @@
   "@servicesAbout": {"placeholders": {"name": {"type": "String"}}},
   "servicesUnsure": "Not certain",
   "servicesUnsureText": "These call themselves connections to a service too. Look at each one first.",
-  "servicesUnsureRow": "Look at it first",
   "servicesNothing": "Nothing else was found.",
   "servicesLooking": "Looking at what your server is connected to",
   "servicesAccounts": "Your account there",

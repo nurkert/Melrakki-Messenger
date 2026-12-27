@@ -1395,7 +1395,6 @@
   "servicesAbout": "Über {name}",
   "servicesUnsure": "Nicht sicher",
   "servicesUnsureText": "Auch diese nennen sich Verbindung zu einem Dienst. Sieh dir jede zuerst an.",
-  "servicesUnsureRow": "Zuerst ansehen",
   "servicesNothing": "Sonst wurde nichts gefunden.",
   "servicesLooking": "Es wird nachgesehen, womit dein Server verbunden ist",
   "servicesAccounts": "Dein Konto dort",

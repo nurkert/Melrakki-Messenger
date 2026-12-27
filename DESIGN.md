@@ -285,6 +285,7 @@ Everything between the first start and the chats happens in one place, and so do
 
 - Without a chosen chat the app shows one sentence and one button, "Choose chats". Nothing is chosen beforehand.
 - The choice is one list with a search field, like the list of people. A press adds a chat at once, and the row says so until it is there. The check mark is the state.
+- Nobody is called by an ID there: a chat without names is "2 people". Two of the same name are told apart by who is in them, and by an ID only where nothing else differs.
 - A press on a chosen chat never takes it out by itself. A page names the chat and what was not sent; the keyboard is on "Cancel". The dangerous button is called "Remove anyway" only if something is lost.
 - What failed stands at its row, or above the list if the names could not be read. Chats that are here can be taken out without a connection.
 - At the start of a chat, and in its search, one line says that older messages are on the other devices. Nothing else marks such a device.
@@ -346,6 +347,7 @@ People want their chats, not a bridge. The main path therefore never says bridge
 | Page | Rule |
 |---|---|
 | Services | What needs the user first, then connected, then ready on the own server, last what is missing there. Every row says how one signs in, or what is still open, such as "Continues on a computer". One tap leads on |
+| The one question | For services that are connected already. A card above the chats names up to three of them, "Show them" opens the page, "Later" is final there. The page has a line for each: sign, name, accounts and chats as far as they are proven, a tick, and the information symbol that leads to the full address and the reason for the trust. "Whoever runs your server can read these chats" stands above the button and never scrolls. What is not certain has no tick and stands below under "Not certain"; it opens a page that begins with what speaks against it, with the keyboard on "Cancel" |
 | Confirm | What happens, why Melrakki trusts this connection, who can read along, the risk for the account. One button. A high risk stands directly below the heading and is visible without scrolling, also on a small phone with large text. The evidence is always that of the connection chosen. Its address is behind the information symbol if it is the usual one on the own server; otherwise, for example when it was typed, it is on the page |
 | Which connection | Only if there are several, or on request. They are told apart by account, chats and people ("never used"), with the address small below; none is chosen in advance |
 | Another server, an ordinary account | A page of its own that says who gets access. The keyboard is on "Better not" |
@@ -391,11 +393,13 @@ Reduced motion shows the final state; the dots stand still.
 
 **On a low phone** (up to 700 px) only the main button stays at the lower edge. The others follow the text, so that they never cover the reason for a decision. Where the main button ends or deletes something, its harmless neighbour stays beside it.
 
-**Signed out by the service.** Said in the chat above the message field, with "Sign in again"; the text already typed stays. The row in the chat list says it too.
+**Above the chats** other services have one place, and one thing at a time stands there: first a connection that has changed, in `warning`, then that a service has signed the user out, then the one question. It waits until messages and the identity are in order, and the question about notices waits for it. Where a card would leave no room for the chats, as with very large text on a small phone, it is one line that leads to the same. Many chats that are being added are one quiet line without a sign.
+
+**Signed out by the service.** Until signing in again is built, a neutral card above the chats leads to the chat with the bot. Later it is said in the chat above the message field, with "Sign in again"; the text already typed stays. The row in the chat list says it too.
 
 **A chat from a service** looks like every other one. Its picture carries the sign of the service, the title says its name below a private chat, and a screen reader hears it after the name. The bot is not among the people; a quiet line below them, "Also here: the connection to WhatsApp", leads to "Technical", which names everybody who is not listed and opens the chat with the bot. As soon as a stranger is in the chat, everybody is listed. Two chats of the same name are told apart by their services where that is enough, otherwise by the ID. Somebody at a service who is the user themself can be marked with "This is me" on their page; "Technical" takes it back.
 
-"Chats from other services" in the account has the one switch that shows everything as Matrix has it, bots and all. It is there only for whoever has such a chat, and works at once behind the dialog. The chat with a bot is then in the list too and says "Only for the connection to a service" in place of its last message. A word in brackets at the end of a name, as bridges add it, gives the picture no letter.
+"Chats from other services" in the account has the one switch that shows everything as Matrix has it, bots and all, and below it a switch for each service, which counts at once. It is there only for whoever has such a chat, and works at once behind the dialog. The chat with a bot is then in the list too and says "Only for the connection to a service" in place of its last message. A word in brackets at the end of a name, as bridges add it, gives the picture no letter.
 
 **Technical** is behind the information symbol: program, bot, and what is said to the bridge. Whatever was entered shows there as "deleted". Here it also says what remains on the server and who else can read this chat.
 
