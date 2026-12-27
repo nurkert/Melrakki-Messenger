@@ -252,7 +252,12 @@ void main() {
             ...?f.autofillHints,
         ];
         await app.press(make);
-        expect(hints(), [AutofillHints.newUsername, AutofillHints.newPassword]);
+        expect(hints(), [
+          // The first one is all that an iPhone reads.
+          AutofillHints.username,
+          AutofillHints.newUsername,
+          AutofillHints.newPassword,
+        ]);
         await app.tap(find.bySemanticsLabel('Back'));
         await app.press(have);
         expect(hints(), [AutofillHints.username, AutofillHints.password]);

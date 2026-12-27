@@ -525,7 +525,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       text: state.isElsewhere
           ? texts.signInMoved(provider)
           : texts.signInWith(provider),
-      focus: state.user.isEmpty ? _userFocus : _passwordFocus,
+      focus: _user.text.isEmpty && state.user.isEmpty
+          ? _userFocus
+          : _passwordFocus,
       isShy: _isTyped && !_isRevealed,
       button: AppSheetButton(
         label: needsBrowser ? texts.signInBrowser : texts.signInTitle,

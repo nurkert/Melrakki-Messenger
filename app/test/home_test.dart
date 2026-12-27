@@ -691,7 +691,9 @@ void main() {
     );
   });
 
-  testApp('nothing typed is offered to a password manager', (tester) async {
+  testApp('a password manager gets secrets, and nothing else that is typed', (
+    tester,
+  ) async {
     final app = await AppTester.create(tester);
     await app.createVault();
     app.account = twoChats();
@@ -704,9 +706,9 @@ void main() {
     }
 
     await app.start();
-    await check(find.byType(EditableText));
+    await check(find.byType(EditableText), offered: true);
     await app.press('Passphrase forgotten');
-    await check(find.byType(EditableText));
+    await check(find.byType(EditableText), offered: true);
     await app.press('Use the passphrase');
     await app.unlock();
     await check(find.byType(EditableText).first);

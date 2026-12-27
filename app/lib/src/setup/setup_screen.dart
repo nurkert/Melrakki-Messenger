@@ -242,9 +242,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
               revealLabel: texts.reveal,
               concealLabel: texts.conceal,
               onReveal: _onReveal,
-              // Enter that is still held from the page before says nothing yet.
+              // Enter that is still held from the page before says nothing yet,
+              // also where the field was filled already.
               onSubmitted: (_) {
-                if (_second.text.isNotEmpty) {
+                if (_second.text.isNotEmpty && !_isWhole) {
                   _setup.repeatPassphrase(_second.text);
                 }
               },
