@@ -657,7 +657,8 @@ final class MailConversations {
     // A number that is only lent would take the name away with it.
     final [own] = await t.rawQuery(
       'SELECT t.id FROM filed f CROSS JOIN topics t ON t.mail_id = f.mail_id '
-      'AND t.conversation_id = f.conversation_id WHERE f.lane_id = ? ORDER BY t.home_id IS NOT NULL, t.id LIMIT 1',
+      'AND t.conversation_id = f.conversation_id WHERE f.lane_id = ? '
+      'ORDER BY t.id IN (SELECT topic_id FROM loans), t.id LIMIT 1',
       [lane.id],
     );
     await t.rawUpdate(

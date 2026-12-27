@@ -81,6 +81,19 @@ void main() {
     expect((await lanes())..remove('both'), before);
   });
 
+  test('joined lanes stay joined when the first mail of one goes', () async {
+    await arrive(const Letter(id: '1@x', subject: '1'));
+    final two = await arrive(const Letter(id: '2@x', subject: '2'));
+    await arrive(const Letter(id: '3@x', answers: ['2@x'], subject: '3'));
+    await box.conversations.joinLanes(1, 2);
+    final before = await lanes();
+    expect(before, {'1 2 3': (1, null)});
+    final entry = await toTrash(two);
+    expect(await lanes(), {'1 3': (1, null)});
+    await box.cancel([entry]);
+    expect(await lanes(), before);
+  });
+
   test('what goes to another conversation takes nothing along', () async {
     final only = await arrive(const Letter(id: '1@x', subject: '1'));
     await box.conversations.nameLane(1, 'Work');

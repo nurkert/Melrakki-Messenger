@@ -170,19 +170,23 @@ abstract final class MailSteps {
     await t.execute(
       'CREATE TABLE topics (id INTEGER PRIMARY KEY AUTOINCREMENT, '
       'conversation_id INTEGER NOT NULL REFERENCES conversations (id), '
-      'mail_id INTEGER NOT NULL REFERENCES mails (id), name TEXT, '
-      // The mail it belongs to, while that is hidden or somewhere else and it is
-      // lent to another one of its lane.
-      'home_id INTEGER REFERENCES mails (id))',
+      'mail_id INTEGER NOT NULL REFERENCES mails (id), name TEXT)',
     );
-    await t.execute('CREATE INDEX topics_by_mail ON topics (mail_id)');
+    await t.execute(
+      'CREATE INDEX topics_by_mail ON topics (mail_id, conversation_id)',
+    );
     await t.execute(
       'CREATE INDEX topics_by_conversation ON topics (conversation_id)',
     );
+    // The mails that had a number before the one that has it now, the first one
+    // first. Each of them is hidden or somewhere else, and gets it back.
     await t.execute(
-      'CREATE INDEX topics_by_home ON topics (home_id) '
-      'WHERE home_id IS NOT NULL',
+      'CREATE TABLE loans (id INTEGER PRIMARY KEY, '
+      'topic_id INTEGER NOT NULL REFERENCES topics (id), '
+      'mail_id INTEGER NOT NULL REFERENCES mails (id))',
     );
+    await t.execute('CREATE INDEX loans_by_topic ON loans (topic_id)');
+    await t.execute('CREATE INDEX loans_by_mail ON loans (mail_id)');
     // What the user has joined.
     await t.execute(
       'CREATE TABLE joined (topic_id INTEGER NOT NULL REFERENCES topics (id), '

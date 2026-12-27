@@ -172,21 +172,30 @@ final class MailBox {
   }
 
   /// The user has these addresses, in all accounts together. [changed] are those
-  /// that came or went since the mails were filed.
+  /// that came or went since the mails were filed. Can be many mails, so other
+  /// steps come between; whoever is stopped has to do it once more.
   @internal
-  Future<void> setOwnAddresses(Set<String> addresses, Set<String> changed) =>
-      _write((t, changes) async {
-        final before = _own;
-        // From here on, because the next step can begin before this one is told
-        // that it is done.
-        _own = ownIn(addresses);
-        try {
-          await Filing(t, changes, _own).followOwn(changed);
-        } on Object {
-          _own = before;
-          rethrow;
-        }
-      });
+  Future<void> setOwnAddresses(
+    Set<String> addresses,
+    Set<String> changed,
+  ) async {
+    // Whatever comes from here on is filed with them.
+    _own = ownIn(addresses);
+    final mails = [
+      ...await _write(
+        (t, changes) => Filing(t, changes, _own).decidedBy(changed),
+      ),
+    ]..sort();
+    for (var at = 0; at < mails.length; at += Filing.portion) {
+      await _write(
+        (t, changes) => Filing(
+          t,
+          changes,
+          _own,
+        ).refile(mails.skip(at).take(Filing.portion)),
+      );
+    }
+  }
 
   Future<Set<String>> _addresses() async => {
     for (final one in await identities()) one.address,

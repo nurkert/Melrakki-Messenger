@@ -2,7 +2,6 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:meta/meta.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
 import '../store/mail_limits.dart';
@@ -26,9 +25,7 @@ import 'filing_rules.dart';
 final class Filing {
   Filing(this._t, this._changes, this._own);
 
-  /// So many mails are looked at together. Other numbers only make the tests
-  /// harder.
-  @visibleForTesting
+  /// So many mails are looked at together. Only tests change it.
   static var portion = 500;
 
   final Transaction _t;
@@ -136,12 +133,22 @@ final class Filing {
       'SELECT DISTINCT conversation_id FROM topics WHERE mail_id $_in',
       [idList(mails)],
     );
+    await _t.rawDelete('DELETE FROM loans WHERE mail_id $_in', [idList(mails)]);
+    // A number that was only lent goes back to who had it last.
+    for (final row in await _t.rawQuery(
+      'SELECT max(l.id) AS id, l.topic_id, l.mail_id FROM topics t '
+      'JOIN loans l ON l.topic_id = t.id WHERE t.mail_id $_in '
+      'GROUP BY l.topic_id',
+      [idList(mails)],
+    )) {
+      await _t.rawUpdate('UPDATE topics SET mail_id = ? WHERE id = ?', [
+        row['mail_id'],
+        row['topic_id'],
+      ]);
+      await _t.delete('loans', where: 'id = ?', whereArgs: [row['id']]);
+    }
     for (final sql in [
       'DELETE FROM filed WHERE mail_id $_in',
-      'UPDATE topics SET home_id = NULL WHERE home_id $_in',
-      // A number that was only lent goes back to its mail.
-      'UPDATE topics SET mail_id = home_id, home_id = NULL '
-          'WHERE home_id IS NOT NULL AND mail_id $_in',
       for (final column in ['topic_id', 'other_id'])
         'DELETE FROM joined WHERE $column IN '
             '(SELECT id FROM topics WHERE mail_id $_in)',
@@ -222,10 +229,10 @@ final class Filing {
     _isRebuilding = false;
   }
 
-  /// The user has got or lost the addresses [changed]. Files anew what they
-  /// decide about: mails from them, and own mails to them. An empty one stands
-  /// for any address.
-  Future<void> followOwn(Set<String> changed) async {
+  /// The mails that addresses of the user decide about, if [changed] are those
+  /// that came or went: from them, and own mails to them. An empty one stands for
+  /// any address.
+  Future<Set<int>> decidedBy(Set<String> changed) async {
     final mails = <int>{};
     for (final address in changed) {
       // The domain can be written in other ways, so only the part before it is
@@ -245,7 +252,7 @@ final class Filing {
         mails.add(row['id']! as int);
       }
     }
-    await refile(mails);
+    return mails;
   }
 
   Future<List<_Mail>> _load(List<int> ids) async {
@@ -596,8 +603,8 @@ final class Filing {
     }
   }
 
-  /// The numbers of a lane stay with what is left of it: they are lent to the
-  /// mail that was here first, see [_bringHome]. If the lane falls apart, each
+  /// The numbers of a lane stay with what is left of it: they are lent to other
+  /// mails of it, see [_bringHome]. If the lane falls apart, each
   /// part has the smallest of the numbers that are with its mails, or a new one.
   ///
   /// A number belongs to one conversation. While its mail is in another one, it
@@ -607,20 +614,120 @@ final class Filing {
       'SELECT min(mail_id) AS id FROM filed WHERE lane_id = ?',
       [lane],
     );
-    final heir = left['id'] as int?;
-    if (!_isRebuilding) {
-      await _t.rawUpdate(
-        // If nothing is left, each number waits with its own mail.
-        'UPDATE topics SET mail_id = coalesce(?1, home_id, mail_id), '
-        'home_id = CASE WHEN ?1 IS NOT NULL '
-        'THEN nullif(coalesce(home_id, mail_id), ?1) END '
-        'WHERE mail_id IN (SELECT value FROM json_each(?2)) '
-        'AND conversation_id = ?3',
-        [heir, idList(gone.map((mail) => mail.id)), gone.first.oldConversation],
-      );
-    }
-    if (heir != null) await divide(lane);
+    // If nothing is left, the numbers stay with the mails that have left, for
+    // when they are back.
+    final first = left['id'] as int?;
+    if (first == null || await _staysWhole(gone)) return;
+    if (!_isRebuilding) await _lend(lane, gone, first);
+    await divide(lane);
   }
+
+  /// Each number of [gone] goes to a mail that hangs together with the one that
+  /// had it, or else to the [first] one of the lane. What the user has joined
+  /// holds by the numbers, so it has to stay on its side.
+  Future<void> _lend(int lane, List<_Mail> gone, int first) async {
+    final conversation = gone.first.oldConversation;
+    final numbers = await _t.rawQuery(
+      'SELECT id, mail_id FROM topics '
+      'WHERE mail_id $_in AND conversation_id = ? ORDER BY id',
+      [idList(gone.map((mail) => mail.id)), conversation],
+    );
+    if (numbers.isEmpty) return;
+    // Those that have left together can have held each other.
+    final groups = Groups();
+    final at = {for (final mail in gone) mail.id: groups.add()};
+    final firstWith = <String, int>{};
+    for (final mail in gone) {
+      for (final ref in [?mail.messageId, ...mail.references]) {
+        groups.join(
+          at[mail.id]!,
+          firstWith.putIfAbsent(ref, () => at[mail.id]!),
+        );
+      }
+    }
+    final heirs = <int, int>{};
+    for (final row in numbers) {
+      final group = groups.of(at[row['mail_id']]!);
+      if (heirs.containsKey(group)) continue;
+      final [near] = await _t.rawQuery(
+        'SELECT min(k.mail_id) AS id FROM json_each(?) j '
+        'JOIN knots k ON k.ref = j.value '
+        'AND k.kind IN (${KnotKind.all.join(', ')}) AND k.conversation_id = ? '
+        'JOIN filed f ON f.mail_id = k.mail_id WHERE f.lane_id = ?',
+        [
+          jsonEncode([
+            for (final MapEntry(:key, :value) in firstWith.entries)
+              if (groups.of(value) == group) key,
+          ]),
+          conversation,
+          lane,
+        ],
+      );
+      heirs[group] = near['id'] as int? ?? first;
+    }
+    final rows = _t.batch();
+    for (final row in numbers) {
+      rows
+        ..insert('loans', {'topic_id': row['id'], 'mail_id': row['mail_id']})
+        ..rawUpdate('UPDATE topics SET mail_id = ? WHERE id = ?', [
+          heirs[groups.of(at[row['mail_id']]!)],
+          row['id'],
+        ]);
+    }
+    await rows.commit(noResult: true);
+  }
+
+  /// Whether what is left of a lane is certain to hold together without [gone],
+  /// so that nobody has to read it all: they had no number, and what they had in
+  /// common with the others is in one mail that is left. That is so for nearly
+  /// every mail of an honest thread, because an answer names all before it.
+  Future<bool> _staysWhole(List<_Mail> gone) async {
+    final conversation = gone.first.oldConversation;
+    final numbers = await _t.rawQuery(
+      'SELECT 1 FROM topics WHERE mail_id $_in AND conversation_id = ? LIMIT 1',
+      [idList(gone.map((mail) => mail.id)), conversation],
+    );
+    if (numbers.isNotEmpty) return false;
+    final ids = {
+      for (final mail in gone) ...[?mail.messageId, ...mail.references],
+    };
+    if (ids.length > MailLimits.references + 1) return false;
+    final where =
+        'kind IN (${KnotKind.all.join(', ')}) AND conversation_id = ?';
+    final common = [
+      for (final row in await _t.rawQuery(
+        'SELECT value FROM json_each(?) WHERE EXISTS (SELECT 1 FROM knots '
+        'WHERE ref = value AND $where)',
+        [
+          jsonEncode([...ids]),
+          conversation,
+        ],
+      ))
+        row['value']! as String,
+    ];
+    if (common.length < 2) return true;
+    // Its answers have the first one, and what it has answered has the last one.
+    final rows = await _t.rawQuery(
+      'SELECT m.mail_id FROM ('
+      'SELECT * FROM (SELECT mail_id FROM knots WHERE ref = ? AND $where '
+      'LIMIT $_enough) UNION '
+      'SELECT * FROM (SELECT mail_id FROM knots WHERE ref = ? AND $where '
+      'LIMIT $_enough)) m WHERE NOT EXISTS (SELECT 1 FROM json_each(?) j '
+      'WHERE NOT EXISTS (SELECT 1 FROM knots k WHERE k.ref = j.value '
+      'AND k.$where AND k.mail_id = m.mail_id)) LIMIT 1',
+      [
+        common.first,
+        conversation,
+        common.last,
+        conversation,
+        jsonEncode(common),
+        conversation,
+      ],
+    );
+    return rows.isNotEmpty;
+  }
+
+  static const _enough = 10;
 
   /// Numbers of lanes that were lent while their mail was away go back to it
   /// before [mails] enter their lanes. With them comes what the user has joined
@@ -629,44 +736,55 @@ final class Filing {
   /// the user sees never gets another number for that. The mail gets one then.
   Future<void> _bringHome(Map<int, _Mail> mails) async {
     if (_isRebuilding) return;
-    final back = <int>[];
-    final fromLanes = <int, List<Row>>{};
+    // By the number of the lane: who had it first of those that come back.
+    final back = <int, Row>{};
     for (final row in await _t.rawQuery(
-      'SELECT t.id, t.home_id, t.conversation_id, f.lane_id FROM topics t '
+      'SELECT l.id, l.topic_id, l.mail_id, t.conversation_id, f.lane_id '
+      'FROM loans l JOIN topics t ON t.id = l.topic_id '
       'LEFT JOIN filed f ON f.mail_id = t.mail_id '
       'AND f.conversation_id = t.conversation_id '
-      'WHERE t.home_id $_in ORDER BY t.id',
+      'WHERE l.mail_id $_in ORDER BY l.id',
       [idList(mails.keys)],
     )) {
-      if (mails[row['home_id']]!.conversation != row['conversation_id']) {
-        continue;
-      }
-      back.add(row['id']! as int);
-      if (row['lane_id'] case final int lane) {
-        (fromLanes[lane] ??= []).add(row);
+      if (mails[row['mail_id']]!.conversation == row['conversation_id']) {
+        back.putIfAbsent(row['topic_id']! as int, () => row);
       }
     }
     if (back.isEmpty) return;
-    for (final MapEntry(key: lane, value: rows) in fromLanes.entries) {
+    final fromLanes = <int, List<int>>{};
+    for (final MapEntry(key: topic, value: row) in back.entries) {
+      if (row['lane_id'] case final int lane) {
+        (fromLanes[lane] ??= []).add(topic);
+      }
+    }
+    for (final MapEntry(key: lane, value: topics) in fromLanes.entries) {
       final others = await _t.rawQuery(
         'SELECT 1 FROM filed f CROSS JOIN topics t ON t.mail_id = f.mail_id '
         'AND t.conversation_id = f.conversation_id '
         'WHERE f.lane_id = ? AND t.id NOT $_in LIMIT 1',
-        [lane, idList(rows.map((row) => row['id']! as int))],
+        [lane, idList(topics)],
       );
-      final first = rows.first;
-      if (others.isNotEmpty || await _isTied(mails[first['home_id']]!, lane)) {
+      final first = topics.reduce(min);
+      if (others.isNotEmpty ||
+          await _isTied(mails[back[first]!['mail_id']]!, lane)) {
         continue;
       }
-      back.remove(first['id']);
-      await _t.rawUpdate('UPDATE topics SET home_id = NULL WHERE id = ?', [
-        first['id'],
-      ]);
+      final kept = back.remove(first)!;
+      await _t.delete('loans', where: 'id = ?', whereArgs: [kept['id']]);
     }
-    await _t.rawUpdate(
-      'UPDATE topics SET mail_id = home_id, home_id = NULL WHERE id $_in',
-      [idList(back)],
-    );
+    final rows = _t.batch();
+    for (final MapEntry(key: topic, value: row) in back.entries) {
+      rows
+        ..rawUpdate('UPDATE topics SET mail_id = ? WHERE id = ?', [
+          row['mail_id'],
+          topic,
+        ])
+        ..rawDelete('DELETE FROM loans WHERE topic_id = ? AND id >= ?', [
+          topic,
+          row['id'],
+        ]);
+    }
+    await rows.commit(noResult: true);
     for (final lane in fromLanes.keys) {
       await divide(lane);
     }

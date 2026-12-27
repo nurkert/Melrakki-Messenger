@@ -37,8 +37,9 @@ final class TalkModel {
   /// To which conversation a number belongs, wherever its mail is.
   final wheres = <int, Place>{};
 
-  /// To which mail a number belongs that another one has while that is away.
-  final homes = <int, int>{};
+  /// The mails that had a number before the one that has it now, while they are
+  /// away. The first one first.
+  final lenders = <int, List<int>>{};
 
   /// What the user calls the lane of a number, and a conversation.
   final names = <int, String>{};
@@ -171,7 +172,7 @@ final class TalkModel {
   /// The user calls [lane] so, or nothing with null.
   void nameLane(Set<int> lane, String? name) {
     final all = numbersIn(lane);
-    final own = all.where((number) => !homes.containsKey(number));
+    final own = all.where((number) => (lenders[number] ?? const []).isEmpty);
     all.forEach(names.remove);
     if (name != null) names[_first(own.isEmpty ? all : own)] = name;
   }
@@ -188,32 +189,61 @@ final class TalkModel {
     final there = lanes();
     int holderOf(int number) =>
         numbers.entries.firstWhere((one) => one.value.contains(number)).key;
-    final back = {
-      for (final MapEntry(key: number, value: home) in homes.entries)
-        if (mails[home] case final mail? when mail.place == null)
-          if (places[mail] != null && places[mail] == wheres[number]) number,
-    };
+    // To the first one of those that come back.
+    final back = <int, int>{};
+    for (final MapEntry(key: number, value: before) in lenders.entries) {
+      for (final id in before) {
+        final mail = mails[id];
+        if (mail == null || mail.place != null) continue;
+        if (places[mail] == null || places[mail] != wheres[number]) continue;
+        back[number] = id;
+        break;
+      }
+    }
     for (final lane in there) {
       final all = numbersIn(lane);
-      if (all.isEmpty || !back.containsAll(all)) continue;
-      final home = mails[homes[_first(all)]]!;
-      if (wheres[_first(all)]!.$1 != ConversationKind.unclear &&
+      if (all.isEmpty || !all.every(back.containsKey)) continue;
+      final first = _first(all);
+      final home = mails[back[first]]!;
+      if (wheres[first]!.$1 != ConversationKind.unclear &&
           lane.any((id) => mails[id]!.ids.any(home.ids.contains))) {
         continue;
       }
-      back.remove(_first(all));
-      homes.remove(_first(all));
+      lenders[first]!.remove(back.remove(first));
     }
-    for (final number in back) {
+    back.forEach((number, id) {
       numbers[holderOf(number)]!.remove(number);
-      (numbers[homes.remove(number)!] ??= {}).add(number);
-    }
+      (numbers[id] ??= {}).add(number);
+      final before = lenders[number]!;
+      before.removeRange(before.indexOf(id), before.length);
+    });
   }
 
   final _deletedFrom = <int, Place?>{};
+  final _idsOfDeleted = <int, Set<String>>{};
 
   /// A mail is gone.
-  void delete(int id) => _deletedFrom[id] = mails.remove(id)?.place;
+  void delete(int id) {
+    final mail = mails.remove(id)!;
+    _deletedFrom[id] = mail.place;
+    _idsOfDeleted[id] = mail.ids;
+  }
+
+  Set<String> _idsOf(int id) => mails[id]?.ids ?? _idsOfDeleted[id]!;
+
+  /// Who gets the numbers of [id]: the first one that hangs together with it, if
+  /// need be over others that leave too, or else the first one of all.
+  int _heirOf(int id, Set<int> leaving, Set<int> staying) {
+    final ids = {..._idsOf(id)};
+    for (var before = 0; before < ids.length;) {
+      before = ids.length;
+      for (final other in leaving) {
+        if (_idsOf(other).any(ids.contains)) ids.addAll(_idsOf(other));
+      }
+    }
+    final near = staying.where((one) => _idsOf(one).any(ids.contains));
+    return _first(near.isEmpty ? staying : near);
+  }
 
   /// Works everything out again after the mails were changed. [deleted] are gone
   /// from [mails] already.
@@ -236,24 +266,15 @@ final class TalkModel {
       };
       for (final lane in before) {
         final staying = lane.difference(leaving);
+        if (staying.isEmpty) continue;
         for (final id in lane.intersection(leaving)) {
           final moved = {...?numbers[id]}
             ..removeWhere((one) => wheres[one] != wasIn[id]);
-          if (staying.isEmpty) {
-            // Each waits with its own mail.
-            for (final number in moved.where(homes.containsKey)) {
-              numbers[id]!.remove(number);
-              (numbers[homes.remove(number)!] ??= {}).add(number);
-            }
-            continue;
-          }
           numbers[id]?.removeAll(moved);
-          final heir = _first(staying);
+          final heir = _heirOf(id, lane.intersection(leaving), staying);
           (numbers[heir] ??= {}).addAll(moved);
           for (final number in moved) {
-            if (homes.putIfAbsent(number, () => id) == heir) {
-              homes.remove(number);
-            }
+            (lenders[number] ??= []).add(id);
           }
         }
       }
@@ -263,14 +284,17 @@ final class TalkModel {
       _bringHome(places);
       places.forEach((mail, place) => mail.place = place);
       for (final id in isOwnTurn ? const <int>{} : deleted) {
-        homes.removeWhere((_, home) => home == id);
+        for (final before in lenders.values) {
+          before.remove(id);
+        }
         final gone = numbers.remove(id) ?? <int>{};
         for (final number in {...gone}) {
-          final home = homes.remove(number);
           // It was only lent.
-          if (home == null) continue;
+          final before = lenders[number] ?? [];
+          before.removeWhere(deleted.contains);
+          if (before.isEmpty) continue;
           gone.remove(number);
-          (numbers[home] ??= {}).add(number);
+          (numbers[before.removeLast()] ??= {}).add(number);
         }
         gone.forEach(names.remove);
         joined.removeWhere(

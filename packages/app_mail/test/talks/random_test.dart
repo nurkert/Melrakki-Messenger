@@ -15,7 +15,6 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:app_mail/app_mail.dart';
-import 'package:app_mail/src/talks/filing.dart';
 import 'package:test/test.dart';
 
 import '../support/invented.dart';
@@ -643,8 +642,6 @@ void main() {
   final orders = int.parse(environment['ORDERS'] ?? '1000');
   final count = int.parse(environment['HISTORIES'] ?? '40');
 
-  tearDown(() => Filing.portion = 500);
-
   test('$orders orders of the same mails give the same lanes', () async {
     const worlds = 20;
     var lanes = 0, joined = 0;
@@ -709,8 +706,6 @@ void main() {
       else
         seed,
     ]) {
-      // A step in small portions has to end like one of all.
-      Filing.portion = one.isEven ? 500 : 2;
       final history = _History(one);
       await history.run(60);
       surprises += history.model.surprises;

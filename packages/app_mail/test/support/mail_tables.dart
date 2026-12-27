@@ -170,9 +170,14 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'id': 'never given again',
         'conversation_id': 'to which it belongs, wherever the mail is',
         'mail_id': 'a mail of the lane, by which it is found',
-        'home_id': 'the mail it belongs to, while that is away',
         'name': 'chosen by the user',
       },
+    ),
+    'loans': (
+      why: 'who had the number of a lane before, to give it back',
+      goes: 'when that mail comes back, or with it',
+      goesAtWork: _afterDays,
+      columns: {'id': 'for the order', 'topic_id': '', 'mail_id': ''},
     ),
     'joined': (
       why: 'lanes that the user has joined',
