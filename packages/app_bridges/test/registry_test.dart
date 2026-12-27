@@ -263,6 +263,50 @@ void main() {
       expect(registry.holds(again), isFalse);
     });
 
+    for (final (name, write) in [
+      (
+        'the choice for new chats',
+        (BridgeRegistry registry, BridgeId id) => registry.useForNewChats(id),
+      ),
+      (
+        'a new yes',
+        (BridgeRegistry registry, BridgeId id) async => registry.confirm(
+          await look(registry, registry[id]!.bridge.bot),
+          accepted: CandidateWarning.values.toSet(),
+        ),
+      ),
+      (
+        'a yes to another stop',
+        (BridgeRegistry registry, BridgeId id) =>
+            registry.confirmAgain(id, seen: registry[id]!.stop!),
+      ),
+    ]) {
+      test('that comes while $name is written is not lost', () async {
+        final (registry, first) = await confirmed();
+        server.add('wa');
+        final bridge = await registry.confirm(await look(registry, here('wa')));
+        if (name.contains('stop')) says(bridge.bot, 'x-net');
+        await pumpEventQueue();
+        records.during = () {
+          records.during = null;
+          registry.introduced(
+            registry[bridge.id]!.bridge,
+            book.recognise(
+              "Hello, I'm a Telegram bridge bot.\n\nUse `help` for help.",
+            )!,
+          );
+        };
+        await write(registry, bridge.id);
+        expect(records.during, isNull);
+        final now = registry[bridge.id]!;
+        expect(now.stop!.announced, contains('telegram'));
+        expect(registry.holds(now.bridge), isFalse);
+        expect(registry.holds(first), isTrue);
+        await pumpEventQueue();
+        expect(records.rows[bridge.id.value]!.stop, contains('telegram'));
+      });
+    }
+
     test('from anybody else stops nothing', () async {
       final (registry, bridge) = await confirmed();
       says(bridge.bot, 'signal', by: here('mallory'));

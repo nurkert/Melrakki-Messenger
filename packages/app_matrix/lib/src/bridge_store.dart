@@ -66,6 +66,13 @@ final class BridgeStore {
         );
       }
       for (final one in saved) {
+        // Only a row that could not be read can be in the way. It counted as
+        // none, so the user has confirmed the same once more.
+        await t.delete(
+          'bridges',
+          where: 'account_id = ? AND bot = ? AND service = ? AND id <> ?',
+          whereArgs: [accountId, one.bot, one.service, one.id],
+        );
         await t.rawInsert(
           'INSERT INTO bridges (id, account_id, version, changed_at, '
           'device_id, is_deleted, bot, service, confirmed_at, '

@@ -24,9 +24,8 @@ final class BridgeMarks {
   /// Far more than an account has rooms.
   static const _most = 50000;
 
-  /// By room. It is not said that the user is in it: the marks of an invitation
-  /// are left out here, because the server of whoever invites can put any
-  /// sender into them, and they stay where they are when the user joins.
+  /// By room. The marks of an invitation are left out: the server of whoever
+  /// invites can put any sender into them. They have no ID of an event.
   Future<Map<String, List<BridgeMark>>> read() async {
     final types = [for (final type in BridgeMark.types) "'$type'"].join(', ');
     final keys = [for (final type in BridgeMark.types) "k GLOB '*|$type|*'"]

@@ -497,6 +497,15 @@ void main() {
     expect(await store.readBridges(), isEmpty);
     await store.writeBridges(const [], removed: 'x');
     expect(await db.query('bridges'), hasLength(1));
+    // One that cannot be read does not keep the user from confirming again.
+    await db.rawUpdate("UPDATE bridges SET account_id = ?, shown = 'broken'", [
+      userId,
+    ]);
+    registry.close();
+    final next = await openRegistry();
+    expect(next.bridges, isEmpty);
+    final again = await next.confirm(await look(next));
+    expect((await db.query('bridges')).single['id'], again.id.value);
   });
 
   test('without a session nothing is known and nothing is asked', () async {

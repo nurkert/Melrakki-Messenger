@@ -16,6 +16,9 @@ final class MemoryRecords implements BridgeRecords {
   /// Thrown by the next writes, if set.
   Object? fault;
 
+  /// Runs in the middle of every write.
+  void Function()? during;
+
   @override
   String newBridgeId() => 'bridge-${_made++}';
 
@@ -25,6 +28,8 @@ final class MemoryRecords implements BridgeRecords {
   @override
   Future<void> writeBridges(List<StoredBridge> saved, {String? removed}) async {
     if (fault case final fault?) throw fault;
+    await Future<void>.value();
+    during?.call();
     for (final row in saved) {
       rows[row.id] = row;
     }

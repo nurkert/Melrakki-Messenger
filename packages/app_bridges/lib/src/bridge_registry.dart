@@ -369,7 +369,7 @@ final class BridgeRegistry {
       for (final known in _all.values)
         if (known.bridge.service == chosen.bridge.service &&
             known.isForNewChats != (known == chosen))
-          known._with(isForNewChats: known == chosen),
+          (known, known._with(isForNewChats: known == chosen)),
     ]);
   });
 
@@ -504,11 +504,11 @@ final class BridgeRegistry {
     final first = _all[id];
     if (first == null) throw const NotConfirmed(NotConfirmedReason.gone);
     final now = await _askFor(first.bridge.bot);
+    if (_isClosed) throw const NotConfirmed(NotConfirmedReason.gone);
     // Something can have come meanwhile.
-    final known = _all[id];
-    if (known == null) throw const NotConfirmed(NotConfirmedReason.gone);
-    if (now != null) _identified(known, now);
-    if (_all[id]!.stop != seen) {
+    if (now != null) _identified(_all[id]!, now);
+    final known = _all[id]!;
+    if (known.stop != seen) {
       throw const NotConfirmed(NotConfirmedReason.changed);
     }
     if (seen.hasOtherIdentity && now == null) {
@@ -568,9 +568,9 @@ final class BridgeRegistry {
       isForNewChats: before?.isForNewChats ?? others.isEmpty,
       identity: identity,
     );
-    await _store([known]);
-    // What came while it was written was compared with what was before.
+    await _store([(before, known)]);
     _look();
+    // For a new one nobody has listened until now.
     unawaited(_readMarks());
     return known.bridge;
   }
@@ -608,18 +608,27 @@ final class BridgeRegistry {
     await _store([
       // With several left the user has to say which.
       if (left case [final only] when !only.isForNewChats)
-        only._with(isForNewChats: true),
+        (only, only._with(isForNewChats: true)),
     ], removed: id);
   });
 
-  /// First on the disk, then here.
-  Future<void> _store(List<KnownBridge> saved, {BridgeId? removed}) async {
+  /// First on the disk, then here. Each of [saved] is what was there before and
+  /// what takes its place.
+  Future<void> _store(
+    List<(KnownBridge?, KnownBridge)> saved, {
+    BridgeId? removed,
+  }) async {
     await _records.writeBridges([
-      for (final known in saved) known._write(),
+      for (final (_, known) in saved) known._write(),
     ], removed: removed?.value);
     if (_isClosed) throw const NotConfirmed(NotConfirmedReason.gone);
-    for (final known in saved) {
+    for (final (before, known) in saved) {
+      final now = _all[known.bridge.id];
       _all[known.bridge.id] = known;
+      // What came while it was written was not seen by anybody.
+      if (now?.stop case final stop? when stop != before?.stop) {
+        _stop(known, stop);
+      }
     }
     _all.remove(removed);
     _publish();
@@ -686,10 +695,12 @@ final class BridgeRegistry {
     final known = _all[id]!;
     final now = _sources.identityOf(known.bridge.bot);
     if (now != null) _identified(known, now);
-    if (known.shown.isAdded &&
-        _profileOf(known.bridge.service, known.shown)?.signs.ghosts?.source !=
-            known.shown.ghosts) {
-      _stop(_all[id]!, const BridgeStop(hasOtherProfile: true));
+    if (known.shown.isAdded) {
+      final profile = _profileOf(known.bridge.service, known.shown);
+      if (profile == null ||
+          profile.signs.ghosts?.source != known.shown.ghosts) {
+        _stop(_all[id]!, const BridgeStop(hasOtherProfile: true));
+      }
     }
   }
 
