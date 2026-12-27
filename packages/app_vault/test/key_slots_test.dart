@@ -17,6 +17,7 @@ void main() {
   late final SodiumSumo sodium;
   late Directory directory;
   late FakeDeviceKeyHolder holder;
+  late FakeDeviceKeyHolder openHolder;
   late FileSlotStore store;
   late KeySlots slots;
   late SecureKey vaultKey;
@@ -26,6 +27,7 @@ void main() {
   setUp(() async {
     directory = Directory.systemTemp.createTempSync('slots-');
     holder = FakeDeviceKeyHolder();
+    openHolder = FakeDeviceKeyHolder();
     store = FileSlotStore(directory);
     slots = KeySlots(sodium, store);
     vaultKey = slots.createVaultKey();
@@ -33,6 +35,7 @@ void main() {
     await slots.writeDeviceSlot(vaultKey, holder);
     await slots.writePassphraseSlot(vaultKey, passphrase, cost: cheap);
     await slots.writeRecoverySlot(vaultKey, recoveryKey);
+    await slots.writeOpenSlot(vaultKey, openHolder, KeyPlace.system);
   });
   tearDown(() => directory.deleteSync(recursive: true));
 
@@ -40,6 +43,7 @@ void main() {
     Slot.device => slots.openDeviceSlot(holder),
     Slot.passphrase => slots.openPassphraseSlot(passphrase),
     Slot.recovery => slots.openRecoverySlot(recoveryKey),
+    Slot.open => slots.openOpenSlot(openHolder),
   };
   Matcher failsToOpen(Slot slot, [SlotFailure? failure]) => throwsA(
     isA<SlotNotOpened>()

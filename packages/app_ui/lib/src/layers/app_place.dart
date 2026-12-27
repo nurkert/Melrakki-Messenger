@@ -165,6 +165,21 @@ class AppPlaceState extends State<AppPlace>
   Rect get rect =>
       Rect.fromLTWH(left.value, top.value, width.value, height.value);
 
+  bool _comesFromChats = false;
+
+  /// How much of the words is seen on a sheet that comes out of the chats, from
+  /// 0 to 1. It is narrower than they are at first, and much higher: they wait
+  /// until it has nearly its own shape, or they would be cut.
+  double get settled {
+    if (!_comesFromChats) return 1;
+    final way = math.max(
+      (width.value - width.target).abs() / 16,
+      (height.value - height.target).abs() / 48,
+    );
+    if (way < 0.05) _comesFromChats = false;
+    return (1 - way).clamp(0, 1);
+  }
+
   RRect get shape => RRect.fromRectAndCorners(
     rect,
     topLeft: Radius.circular(math.max(0, upper.value)),
@@ -255,6 +270,7 @@ class AppPlaceState extends State<AppPlace>
     bool atOnce = false,
   }) {
     final wasCovered = _isCovered;
+    _comesFromChats = !atOnce && (_comesFromChats || tone.target == 1);
     if (_isCovered) {
       // The sheet comes out of the chats, whatever happened below them.
       _isCovered = false;

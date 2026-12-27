@@ -11,15 +11,18 @@ import 'package:sodium/sodium_sumo.dart';
 import 'app_vault.dart';
 
 /// Without [deviceKeys] it is like Linux or a Mac build without a signature.
+/// With [openKeys] it may have no protection.
 Future<Vault> testVault(
   Directory directory, {
   TestDeviceKeys? deviceKeys,
+  TestDeviceKeys? openKeys,
   DateTime Function()? now,
 }) async => Vault(
   sodium: await SodiumSumoInit.init(),
   directory: directory,
   slots: FileSlotStore(directory),
   deviceKeys: deviceKeys,
+  openKeys: openKeys == null ? null : OpenKeys(system: openKeys),
   cost: PassphraseCost.minimum,
   now: now ?? DateTime.now,
 );
