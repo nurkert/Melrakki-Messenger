@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:typed_data';
+
+import 'package:app_mail_native/app_mail_native.dart';
+import 'package:app_mail_native/src/txt_systems.dart';
+import 'package:ffi/ffi.dart';
+import 'package:test/test.dart';
+
+import 'key_records_test.dart' show answerOf;
+
+const _limit = Duration(seconds: 20);
+
+String shown(TxtAnswer answer) =>
+    '${answer.state.name} ${answer.records.map(utf8.decode).join('|')}';
+
+void main() {
+  final one = answerOf([
+    ['v=DKIM1; p=AB', 'CD'],
+  ]);
+
+  test('the system of this computer is asked and lets go again', () async {
+    // RFC 6761: whoever sees "localhost" answers by itself and asks nobody.
+    final asked = askForTxt('nothing.nowhere.localhost.', limit: _limit);
+    final answer = await asked.answer;
+    expect(answer.state, isNot(TxtState.found));
+    expect(answer.records, isEmpty);
+    await asked.done;
+  });
+
+  group('on Linux', () {
+    /// As glibc 2.41 and musl 1.2 did it with a name server of our own.
+    TxtAnswer asked(int size, List<int> bytes) =>
+        askLinux('a.b.c.', (name, kind, type, answer, room) {
+          expect((name.toDartString(), kind, type), ('a.b.c.', 1, 16));
+          answer.asTypedList(room).setAll(0, bytes);
+          return size;
+        });
+
+    test('an answer is read', () {
+      expect(shown(asked(one.length, one)), 'found v=DKIM1; p=ABCD');
+    });
+
+    test('"none" and "nobody has answered" are told apart', () {
+      Uint8List head(int second, int third) => Uint8List.fromList([
+        0x10, 0xAD, second, third, 0, 1, 0, 0, 0, 0, 0, 0, //
+      ]);
+      expect(asked(-1, head(0x81, 0x80)).state, TxtState.none);
+      expect(asked(-1, head(0x81, 0x83)).state, TxtState.none);
+      expect(asked(-1, head(0x81, 0x85)).state, TxtState.noAnswer);
+      expect(asked(-1, head(0x81, 0x82)).state, TxtState.noAnswer);
+      expect(asked(-1, head(0x83, 0x80)).state, TxtState.noAnswer);
+      expect(asked(-1, Uint8List(12)).state, TxtState.noAnswer);
+      expect(asked(65536, one).state, TxtState.noAnswer);
+    });
+  });
+
+  group('on Android', () {
+    final libc = DynamicLibrary.process();
+    final pipe = libc
+        .lookupFunction<
+          Int32 Function(Pointer<Int32>),
+          int Function(Pointer<Int32>)
+        >('pipe');
+    final write = libc
+        .lookupFunction<
+          IntPtr Function(Int32, Pointer<Uint8>, Size),
+          int Function(int, Pointer<Uint8>, int)
+        >('write');
+    final close = libc.lookupFunction<Int32 Function(Int32), int Function(int)>(
+      'close',
+    );
+
+    /// With an answer that is ready, or never comes.
+    (TxtAnswer, List<int>) asked(
+      int size,
+      List<int> bytes, {
+      bool isReady = true,
+      Duration limit = _limit,
+    }) => using((arena) {
+      final ends = arena<Int32>(2);
+      expect(pipe(ends), 0);
+      if (isReady) write(ends[1], arena<Uint8>(), 1);
+      final cancelled = <int>[];
+      final answer = askAndroid(
+        'a.b.c.',
+        limit,
+        (network, name, kind, type, flags) {
+          expect((network, name.toDartString()), (0, 'a.b.c.'));
+          expect((kind, type, flags), (1, 16, 0));
+          return ends[0];
+        },
+        (file, code, answer, room) {
+          expect(file, ends[0]);
+          answer.asTypedList(room).setAll(0, bytes);
+          return size;
+        },
+        cancelled.add,
+      );
+      close(ends[0]);
+      close(ends[1]);
+      return (answer, cancelled);
+    });
+
+    test('an answer is read, a failure is none', () {
+      expect(shown(asked(one.length, one).$1), 'found v=DKIM1; p=ABCD');
+      expect(asked(-110, const []).$1.state, TxtState.noAnswer);
+      final refused = askAndroid(
+        'a.b.c.',
+        _limit,
+        (_, _, _, _, _) => -1,
+        (_, _, _, _) => fail('has nothing to read'),
+        (_) => fail('has nothing to end'),
+      );
+      expect(refused, noTxtAnswer);
+    });
+
+    test('a question without an answer is taken back in time', () {
+      final clock = Stopwatch()..start();
+      final (answer, cancelled) = asked(
+        one.length,
+        one,
+        isReady: false,
+        limit: const Duration(milliseconds: 100),
+      );
+      expect(answer.state, TxtState.noAnswer);
+      expect(cancelled, hasLength(1));
+      expect(clock.elapsedMilliseconds, greaterThanOrEqualTo(100));
+    });
+  }, testOn: '!windows');
+
+  group('on Windows', () {
+    /// A list as DnsQuery_W makes it: the type, the section and the pieces.
+    TxtAnswer asked(
+      int error, [
+      List<(int, int, List<String>)> records = const [],
+    ]) => using((arena) {
+      var first = nullptr.cast<WindowsRecord>();
+      for (final (type, section, pieces) in records.reversed) {
+        final bytes = arena<Uint8>(windowsPieces + 8 * pieces.length);
+        final places = (bytes + windowsPieces).cast<Pointer<Utf16>>();
+        for (final (i, piece) in pieces.indexed) {
+          places[i] = piece.toNativeUtf16(allocator: arena);
+        }
+        first = bytes.cast<WindowsRecord>()
+          ..ref.next = first
+          ..ref.type = type
+          ..ref.flags = section
+          ..ref.count = pieces.length;
+      }
+      var isFreed = false;
+      final answer = askWindows(
+        'a.b.c.',
+        (name, type, _, _, found, _) {
+          expect((name.toDartString(), type), ('a.b.c.', 16));
+          found.value = first;
+          return error;
+        },
+        (list, kind) {
+          expect((list, kind), (first, 1));
+          isFreed = true;
+        },
+      );
+      expect(isFreed, error == 0);
+      return answer;
+    });
+
+    test('the fields are where Windows has them', () {
+      expect(sizeOf<WindowsRecord>(), 40);
+    });
+
+    test('a list of records is read', () {
+      expect(
+        shown(
+          asked(0, [
+            (5, 1, ['another name']),
+            (16, 1, ['v=DKIM1; p=AB', 'CD']),
+            (16, 3, ['beside it']),
+            (16, 1, ['b']),
+          ]),
+        ),
+        'found v=DKIM1; p=ABCD|b',
+      );
+      expect(
+        shown(
+          asked(0, [
+            (5, 1, const ['x']),
+          ]),
+        ),
+        'none ',
+      );
+      expect(asked(0, List.filled(21, (16, 1, ['a']))), noTxtAnswer);
+      expect(asked(9003).state, TxtState.none);
+      expect(asked(9501).state, TxtState.none);
+      expect(asked(1460).state, TxtState.noAnswer);
+    });
+  });
+}
