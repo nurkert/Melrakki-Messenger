@@ -95,6 +95,10 @@ final class MatrixIdentity implements OwnIdentity {
     _client = client;
     _isAsked = false;
     _hasSignedItself = false;
+    // At once, so that nobody sees something else first.
+    if (_origin != null && !_hasLimits(client)) {
+      _publish(const IdentityStatus(isNewAccount: true));
+    }
     client.verificationMethods = {
       KeyVerificationMethod.emoji,
       KeyVerificationMethod.numbers,

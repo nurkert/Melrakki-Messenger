@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
@@ -102,7 +103,7 @@ final class MatrixSignUp implements SignUp {
     required this._run,
     required this._enter,
   }) : _note = note,
-       acceptsTerms = note.acceptsTerms;
+       _acceptsTerms = note.acceptsTerms;
 
   static const _dummy = 'm.login.dummy';
   static const _token = 'm.login.registration_token';
@@ -136,7 +137,7 @@ final class MatrixSignUp implements SignUp {
     final offer = await _ask(talk);
     if (offer == null) return null;
     final isSame = before != null && before.address == server.address;
-    return MatrixSignUp._(
+    final signUp = MatrixSignUp._(
       server,
       talk,
       offer,
@@ -154,6 +155,9 @@ final class MatrixSignUp implements SignUp {
       run: run,
       enter: enter,
     );
+    // Whoever leaves the app to read something finds the way back.
+    if (signUp.needs.isNotEmpty) await signUp._change();
+    return signUp;
   }
 
   static Future<_Offer?> _ask(ServerTalk talk) async {
@@ -175,8 +179,17 @@ final class MatrixSignUp implements SignUp {
   final Future<void> Function(Future<void> Function() step) _run;
   final Future<void> Function(NewSession session, String deviceName) _enter;
 
+  bool _acceptsTerms;
+
   @override
-  bool acceptsTerms;
+  bool get acceptsTerms => _acceptsTerms;
+
+  @override
+  set acceptsTerms(bool value) {
+    _acceptsTerms = value;
+    // At the end it counts whether this was stored or not.
+    unawaited(_change().onError((_, _) {}));
+  }
 
   @override
   List<SignUpNeed> get needs => [

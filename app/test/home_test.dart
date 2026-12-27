@@ -108,24 +108,28 @@ void main() {
         tester,
         FakeAccount(state: AccountState.signedOut),
       );
-      await tester.enterText(find.byType(EditableText), 'anna@example.org');
-      await app.press('Continue');
+      // Nobody is asked before the user has said what they want.
+      expect(app.account.calls, isEmpty);
+      await app.useProvider('anna@example.org');
       expect(find.textContaining('No Matrix server'), findsOneWidget);
       expect(app.account.calls, isEmpty);
 
       await tester.enterText(find.byType(EditableText), anna);
       app.account.failure = AccountFailure.unreachable;
-      await app.press('Continue');
+      await app.press('Use this one');
       expect(find.textContaining('Is the address right?'), findsOneWidget);
-      await app.press('Continue');
+      await app.press('Use this one');
       expect(app.account.calls.last, 'findServer example.org');
+      expect(find.textContaining('example.org'), findsOneWidget);
+      await app.press('I have one');
       expect(find.text(anna), findsOneWidget);
 
       // Back and forth loses the password, not the address.
       await tester.enterText(find.byType(EditableText).last, 'invented');
       await app.tap(find.bySemanticsLabel('Back'));
+      expect(find.textContaining('example.org'), findsOneWidget);
+      await app.press('I have one');
       expect(find.text(anna), findsOneWidget);
-      await app.press('Continue');
       await app.press('Sign in');
       expect(app.account.calls.last, startsWith('findServer'));
 
@@ -147,8 +151,7 @@ void main() {
         tester,
         FakeAccount(state: AccountState.signedOut)..methods = {},
       );
-      await tester.enterText(find.byType(EditableText), 'example.org');
-      await app.press('Continue');
+      await app.signInAt('example.org');
       expect(find.textContaining('offers no way to sign in'), findsOneWidget);
       await app.press('Choose another server');
       expect(find.text('example.org'), findsOneWidget);
@@ -182,7 +185,7 @@ void main() {
       expect(find.textContaining('did not work'), findsOneWidget);
       await app.press('Delete and sign in again');
       await app.press('Delete');
-      expect(find.text('Server or Matrix ID'), findsOneWidget);
+      expect(find.text('Your account'), findsOneWidget);
     });
 
     testApp('continues after a soft logout', (tester) async {
@@ -212,7 +215,7 @@ void main() {
       expect(app.account.calls.last, 'signOut false');
       await app.press('Sign out and lose them');
       expect(app.account.calls.last, 'signOut true');
-      expect(find.text('Server or Matrix ID'), findsOneWidget);
+      expect(find.text('Your account'), findsOneWidget);
       expect(find.byType(AppDialog), findsNothing);
     });
   });
@@ -711,11 +714,17 @@ void main() {
     await check(composer());
     app.account.state = AccountState.signedOut;
     await app.settle();
+    app.account.desk = FakeSignUp();
+    await app.tap(find.bySemanticsLabel(RegExp('^Provider ')));
     await check(find.byType(EditableText));
     await tester.enterText(find.byType(EditableText), anna);
-    await app.press('Continue');
-    await check(find.byType(EditableText).first, offered: true);
-    await check(find.byType(EditableText).last, offered: true);
+    await app.press('Use this one');
+    for (final way in ['I have one', 'Create an account']) {
+      await app.press(way);
+      await check(find.byType(EditableText).first, offered: true);
+      await check(find.byType(EditableText).last, offered: true);
+      await app.tap(find.bySemanticsLabel('Back'));
+    }
   });
 
   testApp('the button for the brightness says what comes next', (tester) async {

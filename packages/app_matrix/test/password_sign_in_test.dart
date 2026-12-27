@@ -341,6 +341,18 @@ void main() {
       expect(sent().last.body['device_id'], 'FAKEDEVICE');
     });
 
+    test('that were taken away end the session here too', () async {
+      renews(const Duration(minutes: 5));
+      server.overrides['/account/whoami'] = (_) => server.validToken == null
+          ? (401, {'errcode': 'M_UNKNOWN_TOKEN'})
+          : null;
+      await signIn('alice');
+      await account!.reaches(AccountState.online);
+      known.clear();
+      server.endSession(soft: false);
+      await account!.reaches(AccountState.ended);
+    });
+
     test('end with a token that is still good', () async {
       renews(const Duration(seconds: 7));
       await signIn('alice');

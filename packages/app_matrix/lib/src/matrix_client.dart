@@ -308,10 +308,14 @@ final class MatrixClient extends Client with IdentityGuard {
     if (_isRenewable) {
       try {
         return await refreshAccessToken();
-      } on OAuthRefusal {
+      } on OAuthRefusal catch (e) {
         if (isLeaving) rethrow;
         // Somebody has signed in again meanwhile.
         if (accessToken != before) return;
+        if (e.isOver && !isFromBrowser && await _isEndedForGood(before)) {
+          // The SDK then ends the session here too.
+          throw MatrixException.fromJson({'errcode': 'M_UNKNOWN_TOKEN'});
+        }
       } on NoOAuth {
         // Until the token has ended for sure this may be a passing fault.
         if (isLeaving || _endsWithin(_margin) && !_endsWithin(Duration.zero)) {
@@ -326,6 +330,30 @@ final class MatrixClient extends Client with IdentityGuard {
     }
     _refusedToken = before;
     await _waitForSignIn();
+  }
+
+  /// A token that has run out can be signed in again for, one that was taken
+  /// away cannot. The refusal to renew it does not tell them apart, the server
+  /// itself does.
+  Future<bool> _isEndedForGood(String? token) async {
+    final request = Request(
+      'GET',
+      homeserver!.resolve('/_matrix/client/v3/account/whoami'),
+    )..headers['authorization'] = 'Bearer $token';
+    try {
+      final response = await _network.brief
+          .send(request)
+          .then(Response.fromStream)
+          .timeout(_requestTimeout);
+      return response.statusCode == 401 &&
+          switch (jsonDecode(utf8.decode(response.bodyBytes))) {
+            {'errcode': 'M_UNKNOWN_TOKEN', 'soft_logout': true} => false,
+            {'errcode': 'M_UNKNOWN_TOKEN'} => true,
+            _ => false,
+          };
+    } on Exception {
+      return false; // the user is asked, and nothing is lost
+    }
   }
 
   /// All who need a new token at the same time get the same one: the server

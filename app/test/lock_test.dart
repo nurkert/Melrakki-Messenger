@@ -64,7 +64,7 @@ void main() {
     );
     await app.press('Finish');
     await app.until(() => app.phase is Unlocked);
-    expect(find.text('Server or Matrix ID'), findsOneWidget);
+    expect(find.text('Your account'), findsOneWidget);
 
     await app.lock();
     await app.settle();

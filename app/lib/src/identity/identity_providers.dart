@@ -51,7 +51,10 @@ final class IdentityPage extends Notifier<bool> {
 
   bool _isDue(IdentityStatus status) =>
       // Somebody has a paper that will not help them.
-      status.shownKey == ShownKey.worthless || _isOpen(status);
+      status.shownKey == ShownKey.worthless ||
+      // The app has something to do itself, until somebody puts it off.
+      status.isNewAccount && ref.read(localStoreProvider)[_name] == null ||
+      _isOpen(status);
 
   bool _isOpen(IdentityStatus status) => switch (status.state) {
     IdentityState.missing ||

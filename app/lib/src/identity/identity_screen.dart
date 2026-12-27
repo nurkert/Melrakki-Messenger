@@ -20,7 +20,22 @@ import 'identity_providers.dart';
 import 'identity_texts.dart';
 import 'recovery_key_field.dart';
 
-enum _Step { overview, sheet, type, key, backupKey, renewKey, reset, compare }
+enum _Step {
+  /// The app sets up the identity of a new account.
+  fresh,
+
+  /// The key of that identity, now or later.
+  keep,
+  keepType,
+  overview,
+  sheet,
+  type,
+  key,
+  backupKey,
+  renewKey,
+  reset,
+  compare,
+}
 
 /// The user's Matrix identity: set up, confirmed or, after a clear question,
 /// replaced. What it offers follows from the state the account is in.
@@ -56,7 +71,43 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
   @override
   void initState() {
     super.initState();
-    if (_page.takeRenewal()) _step = _Step.renewKey;
+    final wantsNewKey = _page.takeRenewal();
+    final status = ref.read(identityStatusProvider);
+    if (status.isNewAccount) {
+      _step = _Step.fresh;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _setUp());
+    } else if (status.holdsKey) {
+      // Before another one can be made, the user needs this one.
+      _step = _Step.keep;
+    } else if (wantsNewKey) {
+      _step = _Step.renewKey;
+    }
+  }
+
+  /// Without a question: nobody else can have been in this account.
+  Future<void> _setUp() async {
+    if (!mounted) return;
+    final isDone = await _run(
+      () => _identity.setUpNew(approve: approveIn(context)),
+    );
+    if (!mounted) return;
+    if (isDone) {
+      return _go(_identity.heldKey == null ? _Step.overview : _Step.keep);
+    }
+    // Somebody else has begun it, or it was cut off where only the user can
+    // decide. From there it goes on as with any other account.
+    if (!_identity.status.isNewAccount) {
+      final failure = _failure;
+      _go(_Step.overview);
+      setState(() => _failure = failure);
+    }
+  }
+
+  Future<void> _keep() async {
+    if (_typed.text.trim().isEmpty) return;
+    if (await _run(() => _identity.keepKey(_typed.text)) && mounted) {
+      _page.close();
+    }
   }
 
   @override
@@ -88,7 +139,14 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
       _shownKey = '';
     }
     // From the paper to the field and back, what was typed stays.
-    if (step != _Step.sheet && step != _Step.type) _typed.clear();
+    if (!const [
+      _Step.sheet,
+      _Step.type,
+      _Step.keep,
+      _Step.keepType,
+    ].contains(step)) {
+      _typed.clear();
+    }
     _step = step;
     _failure = null;
   });
@@ -183,20 +241,38 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     }
   }
 
-  void _back() => _go(_step == _Step.type ? _Step.sheet : _Step.overview);
+  void _back() => _go(switch (_step) {
+    _Step.type => _Step.sheet,
+    _Step.keepType => _Step.keep,
+    _ => _Step.overview,
+  });
 
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final status = ref.watch(identityStatusProvider);
+    ref.listen(identityStatusProvider, (before, now) {
+      final isGone = (before?.holdsKey ?? false) && !now.holdsKey;
+      final isShown = _step == _Step.keep || _step == _Step.keepType;
+      // Another device has made a new one, and this opens nothing any more.
+      if (isGone && isShown && !_isBusy) _go(_Step.overview);
+    });
     return AppSheet(
       onBack: _isBusy ? null : _back,
       onLeave: _isBusy ? null : _page.close,
       backCorner: (back) => BackCorner(onPressed: back),
       pages: [
-        _overview(texts, status),
         ...switch (_step) {
-          _Step.overview => const [],
+          _Step.fresh => [_fresh(texts)],
+          _Step.keep => [_keepSheet(texts)],
+          _Step.keepType => [_keepSheet(texts), _keepType(texts)],
+          _ => [_overview(texts, status)],
+        },
+        ...switch (_step) {
+          _Step.overview ||
+          _Step.fresh ||
+          _Step.keep ||
+          _Step.keepType => const [],
           _Step.sheet => [_sheet(texts)],
           _Step.type => [_sheet(texts), _type(texts)],
           _Step.key || _Step.backupKey || _Step.renewKey => [_key(texts)],
@@ -500,6 +576,75 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
         if (state == ComparisonState.mismatch) SheetNotice(text),
         if (isComparing) session.shown(texts),
         if (asksOwner) ...session.ownerQuestion(texts),
+      ],
+    );
+  }
+
+  AppSheetPage _fresh(AppLocalizations texts) {
+    final failure = _failure;
+    return _pageOf(
+      'fresh',
+      title: texts.freshTitle,
+      text: texts.freshText,
+      button: AppSheetButton(
+        label: failure == null ? texts.freshBusy : texts.tryAgain,
+        busy: failure == null,
+        onPressed: () => unawaited(_setUp()),
+      ),
+      below: [if (failure != null) _way(texts.identityLater, _page.close)],
+      children: [
+        if (failure != null) ...[
+          SheetNotice(texts.failure(failure)),
+          SheetNote(texts.freshFailed),
+        ],
+      ],
+    );
+  }
+
+  List<String> get _heldGroups =>
+      (_identity.heldKey ?? '').trim().split(RegExp(r'\s+'));
+
+  AppSheetPage _keepSheet(AppLocalizations texts) => _pageOf(
+    'keep',
+    title: texts.keepTitle,
+    text: texts.keepText,
+    isReadFirst: true,
+    button: _primary(texts.setupKeyWritten, () => _go(_Step.keepType)),
+    below: [_way(texts.identityLater, _page.close)],
+    children: [
+      AppKeySheet(text: _heldGroups.join('-'), label: texts.identityKeyField),
+      const SizedBox(height: 12),
+      SheetNote(texts.keepWhich(Brand.shortName)),
+      const SizedBox(height: 8),
+      SheetNote(texts.keepLater),
+    ],
+  );
+
+  AppSheetPage _keepType(AppLocalizations texts) {
+    final groups = _heldGroups;
+    return _pageOf(
+      'keep type',
+      title: texts.keepTypeTitle,
+      text: texts.setupConfirmText,
+      focus: _typedFocus,
+      button: _primary(texts.identityDone, () => unawaited(_keep())),
+      children: [
+        WrittenKeyField(
+          controller: _typed,
+          focusNode: _typedFocus,
+          label: texts.identityKeyField,
+          shown: groups,
+          count: groups.length,
+          keepsCase: true,
+          enabled: !_isBusy,
+          hint: texts.identityTypeHint,
+          error: switch (_failure) {
+            null => null,
+            AccountFailure.wrongRecoveryKey => texts.identityTypeWrong,
+            final failure => texts.failure(failure),
+          },
+          onSubmitted: () => unawaited(_keep()),
+        ),
       ],
     );
   }

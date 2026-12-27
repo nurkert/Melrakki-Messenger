@@ -237,13 +237,12 @@ void main() {
       tester,
       account: FakeAccount(state: AccountState.signedOut),
     );
-    await tester.enterText(find.byType(EditableText), 'example.org');
-    await app.press('Continue');
+    await app.signInAt('example.org');
     expect(find.text('User name'), findsOneWidget);
     await swipeBack(app);
     expect(find.text('User name'), findsNothing);
-    expect(find.text('example.org'), findsOneWidget);
-    await app.press('Continue');
+    expect(find.textContaining('example.org'), findsOneWidget);
+    await app.press('I have one');
     await tester.enterText(find.byType(EditableText).first, 'anna');
     await tester.enterText(find.byType(EditableText).last, 'invented');
     app.account.delay = Future.delayed(const Duration(seconds: 20));
