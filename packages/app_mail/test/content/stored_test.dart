@@ -35,6 +35,37 @@ void main() {
     );
   });
 
+  test('what decides about the lane of a mail', () {
+    MailLinks links(String headers) =>
+        readHeadOnly(mailOf('From: ann@example.org\n$headers\n\n'))!.links;
+    final answer = links(
+      'References: <1@x> <2@x> <1@x>\nIn-Reply-To: <3@x>\n'
+      'Reply-To: ann@EXAMPLE.org, Help <help@B\u00DCCHER.example>, nobody\n'
+      'List-Id: Talk <talk.example>\nList-Post: <mailto:talk@lists.example>',
+    );
+    // The last place of an ID counts.
+    expect(answer.references, ['2@x', '1@x', '3@x']);
+    expect((answer.listId, answer.listName), ('talk.example', 'Talk'));
+    // The sender is known already.
+    expect(answer.answersTo, [
+      'help@xn--bcher-kva.example',
+      'talk@lists.example',
+    ]);
+    final none = links('Subject: x');
+    expect([...none.references, ...none.answersTo, ?none.listId], isEmpty);
+    final many = links(
+      'References:${[for (var i = 0; i < 300; i++) ' <$i@x>'].join('\n')}\n'
+      'Reply-To: ${[for (var i = 0; i < 30; i++) '$i@example.net'].join(', ')}',
+    );
+    expect(many.references, hasLength(MailLimits.references));
+    expect((many.references.first, many.references.last), ('0@x', '299@x'));
+    expect(many.answersTo, hasLength(MailLimits.answersTo));
+    expect(
+      MailLinks(listId: 'x' * 256, references: ['', 'a\nb']).listId,
+      isNull,
+    );
+  });
+
   test('the first words are those of the sender', () {
     String? preview(String mail) => contentOf(mail).preview;
     expect(

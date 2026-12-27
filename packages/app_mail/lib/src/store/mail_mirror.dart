@@ -17,13 +17,15 @@ final class Changes {
   final folders = <int>{};
   final mails = <int>{};
   final entries = <int>{};
+  final conversations = <int>{};
 
   bool get isEmpty =>
       !hasNewSettings &&
       !hasNewFolders &&
       folders.isEmpty &&
       mails.isEmpty &&
-      entries.isEmpty;
+      entries.isEmpty &&
+      conversations.isEmpty;
 
   MailChange of(String accountId) => MailChange(
     accountId,
@@ -32,6 +34,7 @@ final class Changes {
     folders: folders,
     mails: mails,
     entries: entries,
+    conversations: conversations,
   );
 }
 
@@ -369,6 +372,11 @@ final class MailMirror {
       });
     }
     await heads.commit(noResult: true);
+    final links = _t.batch();
+    for (final (i, mail) in mails.indexed) {
+      links.insert('links', rowOfLinks(ids[i], mail.links));
+    }
+    await links.commit(noResult: true);
     return ids;
   }
 

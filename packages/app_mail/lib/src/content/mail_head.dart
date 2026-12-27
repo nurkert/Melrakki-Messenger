@@ -55,11 +55,14 @@ final class MailHeader {
 
 /// The mailing list a mail says it came through (RFC 2919).
 final class MailList {
-  const MailList(this.id, this.name);
+  const MailList(this.id, this.name, {this.post});
 
   /// In small letters.
   final String id;
   final String name;
+
+  /// Where one writes to everybody on it (RFC 2369), if it says so.
+  final MailPerson? post;
 }
 
 /// How to leave a list (RFC 2369). Nothing of it is ever asked by itself.
