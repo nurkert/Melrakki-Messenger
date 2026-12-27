@@ -322,8 +322,14 @@ final class MatrixIdentity implements OwnIdentity {
       await _noteRenewal(client, note.ended(isDone: isDone));
     } catch (e) {
       // Until then the user is told that nobody knows. The next sync tries
-      // again, unless the server does not want it.
-      if (failureOf(e) != AccountFailure.refused) _isAsked = false;
+      // again, unless the server does not want it, or no key opens everything:
+      // then only something new can help.
+      if (!const [
+        AccountFailure.refused,
+        AccountFailure.identityMismatch,
+      ].contains(failureOf(e))) {
+        _isAsked = false;
+      }
     }
   }
 
@@ -341,15 +347,22 @@ final class MatrixIdentity implements OwnIdentity {
       if (await ssss.getCached(type) != null) continue;
       final secret = (await client.database.getSSSSCache(type))?.content;
       if (secret == null) continue;
-      final fits = switch (type) {
-        EventTypes.CrossSigningSelfSigning =>
-          _publicSigningKey(secret) == keys.selfSigningKey?.publicKey,
-        EventTypes.CrossSigningUserSigning =>
-          _publicSigningKey(secret) == keys.userSigningKey?.publicKey,
-        _ => _publicBackupKey(secret) == backup?.authData['public_key'],
+      final (public, wanted) = switch (type) {
+        EventTypes.CrossSigningSelfSigning => (
+          _publicSigningKey(secret),
+          keys.selfSigningKey?.publicKey,
+        ),
+        EventTypes.CrossSigningUserSigning => (
+          _publicSigningKey(secret),
+          keys.userSigningKey?.publicKey,
+        ),
+        _ => (_publicBackupKey(secret), backup?.authData['public_key']),
       };
       final id = ssss.keyIdFromType(type);
-      if (!fits || id == null || !client.recoveryKeyIds.contains(id)) {
+      if (public == null ||
+          public != wanted ||
+          id == null ||
+          !client.recoveryKeyIds.contains(id)) {
         continue;
       }
       if (client.accountData[type]?.content case {
@@ -641,6 +654,8 @@ final class MatrixIdentity implements OwnIdentity {
     if (_setup?.isRunning ?? false) {
       throw const AccountException(AccountFailure.wrongState);
     }
+    // One that was interrupted comes to its end first: its key may count now.
+    _setup?.cancel();
     await _refresh(client);
     if (!status.canRenewKey) {
       throw const AccountException(AccountFailure.wrongState);
@@ -648,11 +663,11 @@ final class MatrixIdentity implements OwnIdentity {
     if (status.shownKey == ShownKey.undecided) {
       throw const AccountException(AccountFailure.unreachable);
     }
-    _setup?.cancel();
     final old = await _unlock(client, keyOrPassphrase);
+    RecoveryRenewal? renewal;
     try {
       await _requireSameIdentity(client, old);
-      final renewal = await RecoveryRenewal.prepare(
+      renewal = await RecoveryRenewal.prepare(
         client,
         old,
         note: (note) => _noteRenewal(client, note),
@@ -668,6 +683,7 @@ final class MatrixIdentity implements OwnIdentity {
       await _trust.noteOwn(OwnNote.shown, renewal.keyId);
       return _setup = renewal;
     } catch (_) {
+      renewal?.cancel();
       old.privateKey = null;
       rethrow;
     }

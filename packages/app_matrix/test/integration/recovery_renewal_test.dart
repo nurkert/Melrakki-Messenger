@@ -402,6 +402,31 @@ void main() {
     expect(await opens(server, old), _all);
   });
 
+  test('the app can be locked while it is not finished', () async {
+    final (_, phone, old) = await _phone();
+    final server = RawUser.of(phone.client);
+    final setup = await phone.account.ownIdentity.renewKey(old);
+    final next = setup.recoveryKey;
+    var writes = 0;
+    phone.line.cutsBefore = (request) => _isWrite(request) && ++writes == 4;
+    await expectLater(
+      setup.finish(next, approve: byPassword),
+      failsWith(AccountFailure.unreachable),
+    );
+    phone.line
+      ..cutsBefore = ((_) => false)
+      ..isCut = false;
+    await phone.close().timeout(const Duration(seconds: 20));
+    expect(setup.isOver, isTrue);
+    expect(() => setup.recoveryKey, throwsA(isA<AccountException>()));
+    await phone.open();
+    await phone.account.ownIdentity.shows(
+      (s) => s.shownKey == ShownKey.worthless && s.canRenewKey,
+    );
+    expect(await opens(server, old, types: [..._secrets, _foreign]), _all);
+    expect(await opens(server, next, types: [..._secrets, _foreign]), _nothing);
+  });
+
   test('a server that refuses one step leaves the old one', () async {
     final (_, phone, old) = await _phone();
     final server = RawUser.of(phone.client);
@@ -428,7 +453,9 @@ void main() {
     final (_, phone, old) = await _phone();
     final server = RawUser.of(phone.client);
     final self = (await server.entry(EventTypes.CrossSigningSelfSigning))!;
+    final inUse = await _inUse(server);
     final setup = await phone.account.ownIdentity.renewKey(old);
+    final next = setup.recoveryKey;
     // Right after the new key became the one in use, the server shows an old
     // state, as after its own backup was brought back.
     var isLost = false;
@@ -442,11 +469,17 @@ void main() {
       return server.setEntry(EventTypes.CrossSigningSelfSigning, self);
     };
     await expectLater(
-      setup.finish(setup.recoveryKey, approve: byPassword),
+      setup.finish(next, approve: byPassword),
       throwsA(isA<AccountException>()),
     );
     expect(isLost, isTrue);
     expect(await opens(server, old, types: [..._secrets, _foreign]), _all);
+    await phone.account.ownIdentity.shows(
+      (s) => s.shownKey == ShownKey.worthless && s.canRenewKey,
+    );
+    expect(await opens(server, next), _nothing);
+    // Other apps ask for the key that the account names.
+    expect(await _inUse(server), inUse);
   });
 
   test('a key that another app has made meanwhile is left alone', () async {
@@ -594,6 +627,229 @@ void main() {
       );
     }
   });
+
+  test('a secret of another app with every kind of letter moves too', () async {
+    final (_, phone, old) = await _phone(hasForeign: false);
+    final handle = await openRecovery(phone.client, old);
+    // Its shortcut for this would wait for ever for text that is not ASCII.
+    await phone.client.encryption!.ssss.store(
+      _foreign,
+      specialText,
+      handle.keyId,
+      handle.privateKey!,
+    );
+    final server = RawUser.of(phone.client);
+    final before = await opens(server, old, types: [_foreign]);
+    final setup = await phone.account.ownIdentity.renewKey(old);
+    final next = setup.recoveryKey;
+    await setup.finish(next, approve: byPassword);
+    expect(before, _all);
+    expect(await opens(server, next, types: [_foreign]), before);
+  });
+
+  test('a passphrase that another app has set can be replaced', () async {
+    final (user, phone, old) = await _phone(hasForeign: false);
+    final other = await otherDevice(user);
+    addTearDown(other.dispose);
+    const phrase = 'four odd words, ünd one';
+    final theirs = await changeRecoveryKey(other, old, passphrase: phrase);
+    final server = RawUser.of(phone.client);
+    final before = await opens(server, theirs);
+    final identity = phone.account.ownIdentity;
+    final ssss = phone.client.encryption!.ssss;
+    await eventually('their key', () async {
+      final ids = phone.client.recoveryKeyIds;
+      return ids.length == 1 && ssss.getKey(ids.single)?.passphrase != null
+          ? true
+          : null;
+    });
+    await identity.shows((s) => s.canRenewKey);
+    final setup = await identity.renewKey(phrase);
+    final next = setup.recoveryKey;
+    await setup.finish(next, approve: byPassword);
+    expect(await opens(server, next), before);
+    expect(await opens(server, theirs), _nothing);
+  });
+
+  test(
+    'a key that opens only a part is refused before a new one is shown',
+    () async {
+      final (user, phone, old) = await _phone(hasForeign: false);
+      final other = await otherDevice(user);
+      addTearDown(other.dispose);
+      final theirs = await changeRecoveryKey(other, old, keepsOld: true);
+      final server = RawUser.of(phone.client);
+      final backup = (await server.entry(EventTypes.MegolmBackup))!;
+      final inUse = await _inUse(server);
+      await server.setEntry(EventTypes.MegolmBackup, {
+        'encrypted': {inUse! as String: (backup['encrypted']! as Map)[inUse]},
+      });
+      final ssss = phone.client.encryption!.ssss;
+      await eventually(
+        'the entry of the backup',
+        () async =>
+            ssss.keyIdsFromType(EventTypes.MegolmBackup)?.singleOrNull == inUse
+            ? true
+            : null,
+      );
+      final identity = phone.account.ownIdentity;
+      await identity.shows((s) => s.canRenewKey);
+      phone.line.passed.clear();
+      await expectLater(
+        identity.renewKey(old),
+        failsWith(AccountFailure.wrongRecoveryKey),
+      );
+      expect(phone.line.passed.where(_isWrite), isEmpty);
+      final setup = await identity.renewKey(theirs);
+      final next = setup.recoveryKey;
+      await setup.finish(next, approve: byPassword);
+      expect(await opens(server, next), _all);
+    },
+  );
+
+  /// Ends the program in the middle of taking the old key out: it does not open
+  /// the backup any more, but the identity. Also returns what the server had of
+  /// one secret at the beginning.
+  Future<
+    ({
+      SharingApp phone,
+      RawUser server,
+      Storage left,
+      String old,
+      String next,
+      Map<String, Object?> self,
+    })
+  >
+  endLate() async {
+    final (_, phone, old) = await _phone();
+    final server = RawUser.of(phone.client);
+    final self = (await server.entry(EventTypes.CrossSigningSelfSigning))!;
+    final setup = await phone.account.ownIdentity.renewKey(old);
+    final next = setup.recoveryKey;
+    Storage? left;
+    var writes = 0;
+    phone.line.cutsBefore = (request) {
+      if (left != null || !_isWrite(request) || ++writes < 9) return false;
+      left = phone.storage.snapshot();
+      return true;
+    };
+    await expectLater(
+      setup.finish(next, approve: byPassword),
+      failsWith(AccountFailure.unreachable),
+    );
+    expect((await opens(server, old))[EventTypes.MegolmBackup], isNull);
+    expect(await opens(server, next), _all);
+    return (
+      phone: phone,
+      server: server,
+      left: left!,
+      old: old,
+      next: next,
+      self: self,
+    );
+  }
+
+  test('a secret that another app deletes meanwhile does not count against the '
+      'new key', () async {
+    final (:phone, :server, :left, :old, :next, self: _) = await endLate();
+    await server.setEntry(_foreign, {});
+    await phone.kill(left);
+    await phone.account.ownIdentity.shows(
+      (s) =>
+          s.canRenewKey &&
+          const [ShownKey.replaced, ShownKey.worthless].contains(s.shownKey),
+    );
+    expect(phone.account.ownIdentity.status.shownKey, ShownKey.replaced);
+    expect(await opens(server, next), _all);
+    expect(await opens(server, old), _nothing);
+  });
+
+  test(
+    'while neither opens everything, nobody is told to throw one away',
+    () async {
+      final (:phone, :server, :left, old: _, :next, :self) = await endLate();
+      const type = EventTypes.CrossSigningSelfSigning;
+      final right = (await server.entry(type))!;
+      await server.setEntry(type, self);
+      await phone.kill(left);
+      final identity = phone.account.ownIdentity;
+      await identity.shows((s) => s.state == IdentityState.confirmed);
+      await identity.refresh();
+      expect(identity.status.shownKey, ShownKey.undecided);
+      // Once the server has it again, it goes on by itself.
+      await server.setEntry(type, right);
+      await identity.shows((s) => s.shownKey == ShownKey.replaced);
+      expect(await opens(server, next), _all);
+    },
+  );
+
+  test(
+    'begun again after it was interrupted late, the first one is finished',
+    () async {
+      final (_, phone, old) = await _phone();
+      final server = RawUser.of(phone.client);
+      final identity = phone.account.ownIdentity;
+      final setup = await identity.renewKey(old);
+      final next = setup.recoveryKey;
+      var writes = 0;
+      phone.line.cutsBefore = (request) => _isWrite(request) && ++writes == 9;
+      await expectLater(
+        setup.finish(next, approve: byPassword),
+        failsWith(AccountFailure.unreachable),
+      );
+      phone.line
+        ..cutsBefore = ((_) => false)
+        ..isCut = false;
+      await expectLater(
+        identity.renewKey(old),
+        failsWith(AccountFailure.wrongRecoveryKey),
+      );
+      expect(setup.isOver, isTrue);
+      await identity.shows((s) => s.shownKey == ShownKey.replaced);
+      expect(await opens(server, next, types: [..._secrets, _foreign]), _all);
+      expect(await opens(server, old), _nothing);
+    },
+  );
+
+  test(
+    'a new key of another app in the middle leaves ours opening nothing',
+    () async {
+      final (user, phone, old) = await _phone(hasForeign: false);
+      final server = RawUser.of(phone.client);
+      final other = await otherDevice(user);
+      addTearDown(other.dispose);
+      final setup = await phone.account.ownIdentity.renewKey(old);
+      final next = setup.recoveryKey;
+      String? theirs;
+      phone.line.holds = (request) {
+        if (theirs != null ||
+            !_isWrite(request) ||
+            !request.path.endsWith(EventTypes.MegolmBackup)) {
+          return null;
+        }
+        theirs = '';
+        return () async {
+          theirs = await changeRecoveryKey(other, old);
+        }();
+      };
+      await expectLater(
+        setup.finish(next, approve: byPassword),
+        throwsA(isA<AccountException>()),
+      );
+      // It can look like a bad connection first.
+      if (!setup.isOver) {
+        await expectLater(
+          setup.finish(next, approve: byPassword),
+          failsWith(AccountFailure.identityExists),
+        );
+      }
+      await phone.account.ownIdentity.shows(
+        (s) => s.shownKey == ShownKey.worthless,
+      );
+      expect(await opens(server, theirs!), _all);
+      expect(await opens(server, next), _nothing);
+    },
+  );
 
   test('only where the device is confirmed and the backup is open', () async {
     final (user, phone, old) = await firstDevice();

@@ -101,7 +101,7 @@ final class RenewalNote {
 ///
 /// Step 1 needs both keys, which are never stored. If the program ends there,
 /// the new key is given up. The rest needs none, so it goes on by itself, see
-/// [settle].
+/// [settle]. A key is given up only while another one opens everything.
 final class RecoveryRenewal implements OpenSetup {
   RecoveryRenewal._(
     this._client,
@@ -171,6 +171,14 @@ final class RecoveryRenewal implements OpenSetup {
   }) async {
     final permit = IdentityPermit.recovery();
     try {
+      // Before anybody writes a new one down.
+      try {
+        await _secrets(client, old);
+      } on AccountException catch (e) {
+        throw e.failure == AccountFailure.identityExists
+            ? const AccountException(AccountFailure.wrongRecoveryKey)
+            : e;
+      }
       final inUse = await _inUse(client);
       return RecoveryRenewal._(
         client,
@@ -239,7 +247,7 @@ final class RecoveryRenewal implements OpenSetup {
       throw const AccountException(AccountFailure.identityExists);
     }
     if (await _inUse(_client) != _inUseBefore) return null;
-    final secrets = await _secrets();
+    final secrets = await _secrets(_client, _old);
     final note = RenewalNote(
       id: keyId,
       old: _old.keyId,
@@ -259,10 +267,13 @@ final class RecoveryRenewal implements OpenSetup {
     return note;
   }
 
-  /// Everything that the old key opens, by its name on the server. Also secrets
-  /// of other apps, which nobody could open any more once the old key is gone.
-  Future<Map<String, String>> _secrets() async {
-    final ssss = _client.encryption!.ssss;
+  /// Everything that [old] opens, by its name on the server. Also secrets of
+  /// other apps, which nobody could open any more once the old key is gone.
+  static Future<Map<String, String>> _secrets(
+    MatrixClient client,
+    OpenSSSS old,
+  ) async {
+    final ssss = client.encryption!.ssss;
     final secrets = <String, String>{};
     for (final type in {
       ...ssss.analyzeEncryptedSecrets().keys,
@@ -271,15 +282,15 @@ final class RecoveryRenewal implements OpenSetup {
       // What the devices share gets a new key at the end, see `MatrixSharing`.
       if (SharedTypes.standard.isOurs(type)) continue;
       final isNeeded = _needed.contains(type);
-      final ids = _idsIn(await _fetch(_client, type));
-      if (!ids.contains(_old.keyId)) {
+      final ids = _idsIn(await _fetch(client, type));
+      if (!ids.contains(old.keyId)) {
         if (isNeeded) {
           throw const AccountException(AccountFailure.identityExists);
         }
         continue;
       }
       try {
-        secrets[type] = await _old.getStored(type);
+        secrets[type] = await _read(old, type);
       } catch (_) {
         // Damaged, or of a kind that nobody knows here. It stays as it is.
         if (isNeeded) {
@@ -290,10 +301,15 @@ final class RecoveryRenewal implements OpenSetup {
     return secrets;
   }
 
+  /// The SDK takes text, but gives back a sign for each of its bytes. What
+  /// another app has stored is not always plain ASCII.
+  static Future<String> _read(OpenSSSS key, String type) async =>
+      utf8.decode((await key.getStored(type)).codeUnits);
+
   /// Whether the new key opens [secret] in what the server has shown last.
   Future<bool> _opens(String type, String secret) async {
     try {
-      return await _new.getStored(type) == secret;
+      return await _read(_new, type) == secret;
     } catch (_) {
       return false;
     }
@@ -324,7 +340,8 @@ final class RecoveryRenewal implements OpenSetup {
   /// Steps 3 and 4 of a renewal. Needs no key, and can be done again whenever it
   /// was interrupted. Returns false if the new key does not open everything, or
   /// if another one has become the one in use: then it is taken out of what it
-  /// is in, and the others stay.
+  /// is in, and the others stay. Fails with `identityMismatch` if no other one
+  /// opens everything either: then nobody may throw a key away.
   ///
   /// Whatever it fails with, it changes nothing that it does not know.
   static Future<bool> settle(MatrixClient client, RenewalNote note) async {
@@ -338,22 +355,11 @@ final class RecoveryRenewal implements OpenSetup {
   }
 
   static Future<bool> _settle(MatrixClient client, RenewalNote note) async {
-    Future<bool> isStored() async {
-      for (final type in note.types) {
-        if (!_idsIn(await _fetch(client, type)).contains(note.id)) return false;
-      }
-      return note.types.contains(_master);
-    }
-
-    if (!await isStored()) {
-      await _takeOut(client, note);
-      return false;
-    }
     final inUse = await _inUse(client);
     if (inUse != note.id) {
-      if (inUse != note.inUse) {
-        await _takeOut(client, note);
-        return false;
+      if (!await _isStored(client, note, withForeign: true) ||
+          await _inUse(client) != note.inUse) {
+        return _giveUp(client, note);
       }
       await client.setAccountData(
         client.userID!,
@@ -363,43 +369,84 @@ final class RecoveryRenewal implements OpenSetup {
       // Another device can do the same right now. Only one of the two keys
       // stays the one in use, and both see which.
       await Future<void>.delayed(_pause);
-      if (await _inUse(client) != note.id) {
-        await _takeOut(client, note);
-        return false;
-      }
+      if (await _inUse(client) != note.id) return _giveUp(client, note);
     }
     for (final type in note.types) {
       // Each time all of it: if one is missing, nothing else may go.
-      if (!await isStored()) return false;
-      final content = client.accountData[type]!.content;
-      final all = content['encrypted']! as Map<String, Object?>;
-      if (all.length == 1) continue;
+      if (!await _isStored(client, note)) return _giveUp(client, note);
+      final content = (await _fetch(client, type)) ?? const {};
+      final all = content['encrypted'];
+      if (all is! Map<String, Object?> ||
+          all.length == 1 ||
+          !all.containsKey(note.id)) {
+        continue;
+      }
       await client.setAccountData(client.userID!, type, {
         ...content,
         'encrypted': {note.id: all[note.id]},
       });
     }
-    return await isStored();
+    return await _isStored(client, note) || await _giveUp(client, note);
   }
 
-  /// The user is told that the new key opens nothing. That has to be true.
-  static Future<void> _takeOut(MatrixClient client, RenewalNote note) async {
-    var hasOld = true;
-    for (final type in note.types) {
-      hasOld &= _idsIn(await _fetch(client, type)).contains(note.old);
+  /// Whether the new key is in all secrets of the identity and the backup.
+  /// [withForeign] also asks for those of other apps that the old one opens. An
+  /// app can change or delete its own at any time, so once the new key is the
+  /// one in use, they do not count.
+  static Future<bool> _isStored(
+    MatrixClient client,
+    RenewalNote note, {
+    bool withForeign = false,
+  }) async {
+    for (final type in {..._needed, if (withForeign) ...note.types}) {
+      final ids = _idsIn(await _fetch(client, type));
+      if (!ids.contains(note.id) &&
+          (_needed.contains(type) || ids.contains(note.old))) {
+        return false;
+      }
     }
-    if (!hasOld) return;
+    return true;
+  }
+
+  /// The user is told that the new key opens nothing and that another one
+  /// counts. Both have to be true. Returns false.
+  static Future<bool> _giveUp(MatrixClient client, RenewalNote note) async {
+    final needed = [
+      for (final type in _needed) _idsIn(await _fetch(client, type)),
+    ];
+    final inUse = await _inUse(client);
+    final other = [inUse, note.inUse, note.old]
+        .where((id) => id != note.id && needed.every((ids) => ids.contains(id)))
+        .firstOrNull;
+    if (other == null) {
+      throw const AccountException(AccountFailure.identityMismatch);
+    }
+    if (inUse == note.id) {
+      // Other apps ask for the one that the account names.
+      await client.setAccountData(
+        client.userID!,
+        EventTypes.SecretStorageDefaultKey,
+        {'key': other},
+      );
+      await _fetch(client, EventTypes.SecretStorageDefaultKey);
+    }
     // The master key first: without it the new one does not count.
     for (final type in note.types.reversed) {
-      final content = client.accountData[type]!.content;
-      final all = content['encrypted']! as Map<String, Object?>;
-      if (!all.containsKey(note.id)) continue;
+      final content = (await _fetch(client, type)) ?? const {};
+      final all = content['encrypted'];
+      // What only the new one opens stays: it would be lost.
+      if (all is! Map<String, Object?> ||
+          all.length == 1 ||
+          !all.containsKey(note.id)) {
+        continue;
+      }
       await client.setAccountData(client.userID!, type, {
         ...content,
         'encrypted': {...all}..remove(note.id),
       });
       await _fetch(client, type);
     }
+    return false;
   }
 
   static Future<String?> _inUse(MatrixClient client) async {

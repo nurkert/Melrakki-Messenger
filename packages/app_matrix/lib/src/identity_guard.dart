@@ -185,7 +185,13 @@ mixin IdentityGuard on Client {
     );
     final isStored = opensAll.contains(id);
     if (type == EventTypes.SecretStorageDefaultKey) {
-      if (body.length != 1 || body['key'] != id || !isStored) throw _wrongState;
+      final key = body['key'];
+      // The new one, or back from it to one that opens everything too.
+      final isAllowed =
+          body.length == 1 &&
+          opensAll.contains(key) &&
+          (key == id || encryption!.ssss.defaultKeyId == id);
+      if (!isAllowed) throw _wrongState;
       return;
     }
     final now = accountData[type]?.content;
@@ -215,7 +221,9 @@ mixin IdentityGuard on Client {
                           encryption!.ssss.defaultKeyId == id &&
                           after.length == 1 &&
                           isSame(before[id], after[id]))
-            : keepsOthers && opensAll.any((other) => other != id));
+            : keepsOthers &&
+                  after.isNotEmpty &&
+                  opensAll.any((other) => other != id));
     if (!isAllowed) throw _wrongState;
   }
 
