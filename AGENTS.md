@@ -62,7 +62,7 @@ python3 tool/check_crates.py   # after a change to the crates of our own Rust li
 sh tool/screenshots.sh         # after a visible change: draws docs/screenshots; two to three minutes
 ```
 
-`sh tool/with_homeserver.sh sh tool/check_app.sh` adds the tests against a real Matrix server; it needs Docker. `sh tool/with_homeserver.sh sh tool/with_sign_in_server.sh sh tool/check_app.sh` also adds a server on which people sign in in the browser. Use it after changes in `app_matrix`; CI always does.
+`sh tool/with_homeserver.sh sh tool/check_app.sh` adds the tests against a real Matrix server; it needs Docker. `sh tool/with_homeserver.sh sh tool/with_sign_in_server.sh sh tool/check_app.sh` also adds a server on which people sign in in the browser. Use it after changes in `app_matrix`; CI always does. `sh tool/with_sign_up_servers.sh <command>` puts five servers beside a command, one for each way in which people make an account; CI does so too.
 
 `python3 server/with_bridge.py <command>` starts Synapse with the simulated bridge for the tests that need a real bot, such as `simulated_bridge_test.dart`, `bot_room_test.dart` and `bridge_api_test.dart` in `packages/app_matrix/test/integration`. CI does so when bridge code changes.
 
