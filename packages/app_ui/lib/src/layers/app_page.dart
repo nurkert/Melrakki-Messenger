@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../controls/app_pressable.dart';
@@ -356,7 +358,7 @@ class AppFact extends StatelessWidget {
 }
 
 /// A key to write down, in groups with their number, so that nobody loses the
-/// place.
+/// place. The rows stand symmetrically, however wide it is.
 class AppKeySheet extends StatelessWidget {
   const AppKeySheet({super.key, required this.text, required this.label});
 
@@ -364,10 +366,35 @@ class AppKeySheet extends StatelessWidget {
   final String text;
   final String label;
 
+  static const _gap = 8.0;
+
+  /// How many of [count] groups stand in each row, of which at most [fit] do.
+  /// The same from above and from below, and never one row longer than another
+  /// by more than one group: four are two and two, not three and one.
+  static List<int> rowsOf(int count, {required int fit}) {
+    var rows = (count / fit).ceil();
+    // An odd rest needs a row in the middle.
+    while (rows.isEven && (count % rows).isOdd) {
+      rows++;
+    }
+    final rest = count % rows;
+    return [
+      for (var i = 0; i < rows; i++)
+        count ~/ rows +
+            (rest.isOdd && i == rows ~/ 2 ||
+                    math.min(i, rows - 1 - i) < rest ~/ 2
+                ? 1
+                : 0),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
+    final groups = text.split('-');
+    final width = MediaQuery.textScalerOf(context)
+        .scale(AppTextSizes.title * 4.6);
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -378,66 +405,90 @@ class AppKeySheet extends StatelessWidget {
           color: colors.card,
           borderRadius: theme.radius(AppRadii.xl),
         ),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 12,
-          alignment: WrapAlignment.center,
-          children: [
-            for (final (i, group) in text.split('-').indexed)
-              Semantics(
-                container: true,
-                // Letter by letter, as it has to be written.
-                label: '${i + 1}: ${group.split('').join(' ')}',
-                excludeSemantics: true,
-                child: SizedBox(
-                  width: MediaQuery.textScalerOf(context)
-                      .scale(AppTextSizes.title * 4.6),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final fit = ((box.maxWidth + _gap) / (width + _gap)).floor();
+            var next = 0;
+            return Column(
+              spacing: 12,
+              children: [
+                for (final count in rowsOf(
+                  groups.length,
+                  fit: math.max(fit, 1),
+                ))
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: _gap,
                     children: [
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          '${i + 1}',
-                          textAlign: TextAlign.end,
-                          style: theme.text(
-                            AppTextSizes.caption,
-                            color: colors.textMuted,
-                          ),
+                      for (var i = 0; i < count; i++)
+                        _group(
+                          context,
+                          next,
+                          groups[next++],
+                          math.min(width, box.maxWidth),
                         ),
-                      ),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        flex: 5,
-                        child: Text(
-                          group,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.visible,
-                          style: theme
-                              .text(AppTextSizes.title, weight: FontWeight.w600)
-                              .copyWith(
-                                // A fixed width tells I, l and 1 apart.
-                                fontFamily: 'Menlo',
-                                fontFamilyFallback: const [
-                                  'Consolas',
-                                  'DejaVu Sans Mono',
-                                  'Liberation Mono',
-                                  'monospace',
-                                ],
-                                letterSpacing: 1,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                  FontFeature.slashedZero(),
-                                ],
-                              ),
-                        ),
-                      ),
                     ],
                   ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _group(BuildContext context, int i, String group, double width) {
+    final theme = AppTheme.of(context);
+    final colors = theme.colors;
+    return Semantics(
+      container: true,
+      // Letter by letter, as it has to be written.
+      label: '${i + 1}: ${group.split('').join(' ')}',
+      excludeSemantics: true,
+      child: SizedBox(
+        width: width,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(
+              flex: 2,
+              child: Text(
+                '${i + 1}',
+                textAlign: TextAlign.end,
+                style: theme.text(
+                  AppTextSizes.caption,
+                  color: colors.textMuted,
                 ),
               ),
+            ),
+            const SizedBox(width: 7),
+            Expanded(
+              flex: 5,
+              child: Text(
+                group,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.visible,
+                style: theme
+                    .text(AppTextSizes.title, weight: FontWeight.w600)
+                    .copyWith(
+                      // A fixed width tells I, l and 1 apart.
+                      fontFamily: 'Menlo',
+                      fontFamilyFallback: const [
+                        'Consolas',
+                        'DejaVu Sans Mono',
+                        'Liberation Mono',
+                        'monospace',
+                      ],
+                      letterSpacing: 1,
+                      fontFeatures: const [
+                        FontFeature.tabularFigures(),
+                        FontFeature.slashedZero(),
+                      ],
+                    ),
+              ),
+            ),
           ],
         ),
       ),
