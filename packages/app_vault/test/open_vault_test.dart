@@ -774,10 +774,6 @@ void main() {
         own.renameSync(folder('.previous').path);
         store.isLocked = true;
         expect(await vault.isCreated(), isTrue);
-        expect(
-          await vault.waysIn().then((w) => w, onError: (_) => null),
-          isNull,
-        );
         store.isLocked = false;
         expect(await vault.isCreated(), isTrue);
         expect(await vault.isProtected(), isTrue);

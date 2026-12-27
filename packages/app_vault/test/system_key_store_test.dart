@@ -174,6 +174,54 @@ void main() {
       expect(options(), containsPair('resetOnError', 'true'));
     });
 
+    test('the key of an open vault needs no question, only here', () async {
+      final sodium = await SodiumSumoInit.init();
+      final keys = SystemOpenKeys(sodium, system);
+      final key = sodium.secureRandom(32);
+      for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+        debugDefaultTargetPlatformOverride = platform;
+        await keys.store('a', key);
+        expect(calls.last.method, 'write');
+        expect((calls.last.arguments as Map)['key'], 'open.a');
+        expect(
+          options(),
+          containsPair('accessibility', 'unlocked_this_device'),
+        );
+        expect(options(), containsPair('synchronizable', 'false'));
+        expect(options(), isNot(contains('accessControlFlags')));
+      }
+      // Locked, or without an answer.
+      answer = (_) => throw PlatformException(code: 'invented');
+      expect(await keys.release('a'), isNull);
+      answer = (_) => 'not base64!';
+      expect(await keys.release('a'), isNull);
+    });
+
+    test('android: an entry counts once it is in the file', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final store = PluginKeyStore(
+        const BiometricPromptText(title: 'T', subtitle: 'S', cancel: 'C'),
+        androidEntries: directory,
+      );
+      await store.write('open.a', 'v');
+      final name = options()['storageNamespace']! as String;
+      final file = File('${directory.path}/$name.xml')
+        ..writeAsStringSync('<map><string name="x_open.other">v</string>');
+      final old = File('${file.path}.bak')..createSync();
+      var isSettled = false;
+      final settled = store.settled('open.a').then((_) => isSettled = true);
+      Future<void> wait() =>
+          Future<void>.delayed(const Duration(milliseconds: 250));
+      await wait();
+      expect(isSettled, isFalse);
+      file.writeAsStringSync('<map><string name="x_open.a">v</string></map>');
+      await wait();
+      // While the old file is still there, Android would take that one.
+      expect(isSettled, isFalse);
+      old.deleteSync();
+      await settled;
+    });
+
     test('names come from the entries without biometrics', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       answer = (_) => {'device.a': '', 'passphrase.1': 'x'};
@@ -251,6 +299,13 @@ void main() {
       expect(vault.deviceKeys, hasKeyStore ?? false ? isNotNull : isNull);
       expect(await vault.isCreated(), isFalse);
       expect(remains(directory), isEmpty);
+      if (Platform.isMacOS) {
+        // Without the entitlement there is no Keychain, and that is said.
+        expect(
+          await vault.newKeyPlace(),
+          hasKeyStore ?? false ? KeyPlace.system : KeyPlace.file,
+        );
+      }
     }
   });
 
