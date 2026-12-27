@@ -108,21 +108,27 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
 
   static _Done _say(String text) => (text: text, wayLabel: null, go: null);
 
-  _Done _sayInChat(String text, String chatId) => !_has(chatId)
+  _Done _sayInChat(String text, ScheduledMessage message) =>
+      !_has(message.chatId)
       ? _say(text)
       : (
           text: text,
           wayLabel: AppLocalizations.of(context).scheduledOpenChat,
-          go: () => _goTo(chatId),
+          go: () => _goTo(message),
         );
 
   bool _has(String chatId) =>
       ref.read(chatsProvider).any((chat) => chat.id == chatId);
 
-  void _goTo(String chatId) {
+  void _goTo(ScheduledMessage message) {
     final open = ref.read(openChatProvider.notifier);
+    // In the open chat its lane can be hidden, and nobody would see it there.
+    final lanes = ref.read(hiddenLanesProvider)?.chatId == message.chatId
+        ? ref.read(lanesProvider(message.chatId).notifier)
+        : null;
     Navigator.of(context).popUntil((route) => route.isFirst);
-    open.open(chatId);
+    open.open(message.chatId);
+    lanes?.show(message.target.threadId);
   }
 
   /// Runs [action] on [message] and returns why it failed.
@@ -187,10 +193,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
     if (!mounted) return;
     problem == null
         ? _finish(
-            _sayInChat(
-              AppLocalizations.of(context).scheduledSentNow,
-              message.chatId,
-            ),
+            _sayInChat(AppLocalizations.of(context).scheduledSentNow, message),
           )
         : _fail(problem);
   }
@@ -280,7 +283,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
     _finish(
       _sayInChat(
         AppLocalizations.of(context).inField(drafts, message.chatId),
-        message.chatId,
+        message,
       ),
     );
   }
@@ -319,10 +322,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
     switch (end) {
       case TakenBack.done || TakenBack.unsure:
         _finish(
-          _sayInChat(
-            texts.takenBack(end, drafts, message.chatId),
-            message.chatId,
-          ),
+          _sayInChat(texts.takenBack(end, drafts, message.chatId), message),
         );
       case TakenBack.failed:
         _fail(problem!);
@@ -652,7 +652,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
               icon: AppIcons.chat,
               title: texts.scheduledOpenChat,
               leads: false,
-              onPressed: on(() => _goTo(message.chatId)),
+              onPressed: on(() => _goTo(message)),
             ),
           // Where the field cannot take it.
           if (text != null && (!hasChat || state == ScheduleState.cancelling))

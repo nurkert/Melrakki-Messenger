@@ -172,7 +172,8 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   ChatRights _rights = everything;
   String? _readUpTo;
   Map<String?, String> _readUpToOf = const {};
-  Map<String, int> _unreadOf = const {};
+  Map<String?, int> _unreadOf = const {};
+  Map<String?, String> _seenUpToOf = const {};
   Map<String, ThreadHistory> _threads = const {};
   bool _isMember = true;
   Set<String> _ignored = const {};
@@ -205,9 +206,18 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   set typing(List<Person> value) => _set(() => _typing = value);
   set rights(ChatRights value) => _set(() => _rights = value);
   set readUpTo(String? value) => _set(() => _readUpTo = value);
+  void readLanes(
+    Map<String?, String> lanes, {
+    required Map<String?, int> unreadOf,
+  }) => _set(() {
+    _readUpToOf = {..._readUpToOf, ...lanes};
+    _unreadOf = unreadOf;
+  });
   set readUpToOf(Map<String?, String> value) =>
       _set(() => _readUpToOf = {...value});
-  set unreadOf(Map<String, int> value) => _set(() => _unreadOf = {...value});
+  set unreadOf(Map<String?, int> value) => _set(() => _unreadOf = {...value});
+  set seenUpToOf(Map<String?, String> value) =>
+      _set(() => _seenUpToOf = {...value});
   set threads(Map<String, ThreadHistory> value) =>
       _set(() => _threads = {...value});
   set isMember(bool value) => _set(() => _isMember = value);
@@ -239,6 +249,31 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
       MessageVersion(old.content, old.time, old.protection),
     ]).add(MessageVersion(next, at, old.protection));
     _replace(old, _with(old, content: next, edit: MessageEdit(at)));
+  });
+
+  /// The key of a message has come. It says [text] and can name the user.
+  void unlock(String id, String text, {bool mentionsMe = false}) => _set(() {
+    final old = _stored(id)!;
+    _replace(
+      old,
+      Message(
+        id: old.id,
+        key: old.key,
+        senderId: old.senderId,
+        senderName: old.senderName,
+        time: old.time,
+        content: TextContent(text),
+        protection: old.protection,
+        threadId: old.threadId,
+        mentionsMe: mentionsMe,
+      ),
+    );
+  });
+
+  /// Somebody else has deleted their message.
+  void loseText(String id) => _set(() {
+    final old = _stored(id)!;
+    _replace(old, _deleted(old, null));
   });
 
   /// Of a file only the caption changes.
@@ -402,6 +437,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
       readUpTo: _readUpTo,
       readUpToOf: _readUpToOf,
       unreadOf: _unreadOf,
+      seenUpToOf: _seenUpToOf,
       threads: _threads,
       isMember: _isMember,
     );
@@ -413,6 +449,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
         next.rights == state.rights &&
         next.readUpTo == state.readUpTo &&
         sameEntries(next.readUpToOf, state.readUpToOf) &&
+        sameEntries(next.seenUpToOf, state.seenUpToOf) &&
         sameEntries(next.unreadOf, state.unreadOf) &&
         sameEntries(next.threads, state.threads) &&
         next.isMember == state.isMember) {

@@ -72,7 +72,9 @@ void main() {
     await account.markRead('a', lanes: {'root': other.id}, tellOthers: false);
     await pumpEventQueue();
     expect(seen, hasLength(3));
-    expect(seen.last.unreadOf, {'root': 2});
+    expect(seen[1].unreadOf, {'root': 2});
+    // Read by now.
+    expect(seen.last.unreadOf, isEmpty);
     expect(seen.last.threads, {'root': history});
     expect(seen.last.readUpToOf, {'root': other.id});
     expect(seen.last.readUpTo, isNull);

@@ -1549,6 +1549,33 @@ abstract final class AppIcons {
       fill: false,
     ),
   ]);
+  static final laneOnly = AppIconData('laneOnly', [
+    IconLayer(
+      Path()
+        ..moveTo(12, 3.5)
+        ..lineTo(12, 8.8)
+        ..moveTo(12, 15.2)
+        ..lineTo(12, 20.5)
+        ..moveTo(5, 6)
+        ..lineTo(5, 6.01)
+        ..moveTo(5, 12)
+        ..lineTo(5, 12.01)
+        ..moveTo(5, 18)
+        ..lineTo(5, 18.01)
+        ..moveTo(19, 6)
+        ..lineTo(19, 6.01)
+        ..moveTo(19, 12)
+        ..lineTo(19, 12.01)
+        ..moveTo(19, 18)
+        ..lineTo(19, 18.01),
+      fill: false,
+    ),
+    IconLayer(
+      Path()
+        ..addOval(Rect.fromCircle(center: const Offset(12, 12), radius: 3.2)),
+      fill: false,
+    ),
+  ]);
   static final whatsapp = AppIconData('whatsapp', [
     IconLayer(
       Path()

@@ -57,8 +57,64 @@ extension LaneTexts on AppLocalizations {
   /// All that a tab says.
   String laneSpoken(BuildContext context, LanesView lanes, LaneTab tab) => [
     laneTitle(context, lanes, tab.threadId),
-    if (tab.unread > 0) unread(tab.unread),
+    if (!tab.isShown) laneHidden,
+    ...laneNews([tab]),
   ].join(', ');
+
+  /// What waits in these.
+  List<String> laneNews(List<LaneTab> tabs) => [
+    if (tabs.fold(0, (sum, tab) => sum + tab.unread) case final count
+        when count > 0)
+      unread(count),
+    ...laneSigns(tabs),
+  ];
+
+  List<String> laneSigns(List<LaneTab> tabs) => [
+    if (tabs.any((tab) => tab.mention != null)) laneMentionsYou,
+    if (tabs.any((tab) => tab.refused != null)) laneHasRefused,
+  ];
+
+  /// What can be seen while something is hidden.
+  String shownTitle(BuildContext context, LanesView lanes) =>
+      switch (lanes.single) {
+        null => _hidden(lanes),
+        LaneTab(threadId: null) => laneOnlyMain,
+        LaneTab(:final threadId?) => switch (_words(
+          lanes.nameOf(threadId),
+          _long,
+        )) {
+          null => laneOnlyThis,
+          final words => laneOnlyNamed('\u2068$words\u2069'),
+        },
+      };
+
+  /// The rest of it: what is new there first, because the end can be cut.
+  String? hiddenDetail(LanesView lanes) {
+    final parts = [
+      ?hiddenNews(lanes),
+      if (lanes.single != null) _hidden(lanes),
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  /// What waits in the hidden lanes, or null.
+  String? hiddenNews(LanesView lanes) {
+    final parts = [
+      if (lanes.unreadHidden case final count when count > 0) laneUnread(count),
+      ...laneSigns([...lanes.hidden]),
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  String _hidden(LanesView lanes) {
+    final threads = lanes.hidden.where((tab) => tab.threadId != null).length;
+    final hasMain = lanes.hidden.any((tab) => tab.threadId == null);
+    return !hasMain
+        ? laneHiddenThreads(threads)
+        : threads == 0
+        ? laneHiddenMain
+        : laneHiddenBoth(threads);
+  }
 
   /// What stands in the empty field. Without tabs there is only one place.
   String fieldLabel(LanesView lanes) => switch (lanes.selected) {
