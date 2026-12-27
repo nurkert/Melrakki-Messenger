@@ -35,6 +35,10 @@ The chat with Jonas Weber holds a link with the preview of its sender. The quest
 
 `later.js` and `later.css`: the right button on the arrow or `Ctrl+Shift+Enter` with a text in the field opens the moments, and what waits stands above the field. Nothing is sent. Another day and time, changing one that waits and everything that can go wrong are only in the app.
 
+## Chats at the top
+
+`pins.js`: the open chat stays at the top of the list with `Alt+Shift+U`, and moves there with `Alt+Shift+↑` and `Alt+Shift+↓`. The menu, the swipe and dragging are only in the app.
+
 ## Window frame
 
 The app has no title bar; `DESIGN.md` describes the frame. Its sizes are `winband`, `winmid`, `winctl`, `winicon`, `wincapw` and `wincaph` in `tokens.json`, its symbols `minimize`, `maximize`, `restore` and `leaveFullScreen` in `icons.json`. The draft does not show it yet.

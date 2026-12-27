@@ -6,8 +6,8 @@ import 'package:flutter/widgets.dart';
 
 import '../input/app_text_input.dart' show isTouchPlatform;
 
-/// A tick that can be felt. A gesture has at most one, at the point from which
-/// it counts.
+/// A tick that can be felt. A gesture has one at each point from which
+/// something else counts.
 abstract interface class AppHaptics {
   void mark();
 

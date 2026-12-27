@@ -443,6 +443,17 @@ void main() {
     await app.waitFor(find.widgetWithText(AppRow, 'Compared'));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await app.waitFor(find.byType(AppDialog), isGone: true);
+
+    // This chat stays at the top of the list, and the group before it.
+    await app.moveChat(LogicalKeyboardKey.keyU);
+    await app.step(LogicalKeyboardKey.arrowDown);
+    await app.moveChat(LogicalKeyboardKey.keyU);
+    await app.moveChat(LogicalKeyboardKey.arrowUp);
+    final pinned = app.pinned;
+    expect(pinned, hasLength(2));
+    expect(pinned.first, '$marker group');
+    await app.step(LogicalKeyboardKey.arrowDown);
+    await app.waitFor(find.text('$marker.txt'));
     await tester.enterText(find.byType(EditableText).last, '$marker draft');
 
     // Locked, nothing is on the screen or readable on the disk.
@@ -456,6 +467,7 @@ void main() {
     await app.waitFor(find.text('$marker.txt'));
     await app.scrollTo(find.text('$marker two'), -60);
     await app.scrollTo(find.text('$marker one'), -60);
+    expect(app.pinned, pinned);
     expect(find.text('$marker draft'), findsOneWidget);
     // Also while it is open.
     _expectNothingReadable([...names, ...keys, passphrase]);
@@ -527,6 +539,9 @@ void main() {
     await app.scrollTo(find.text('$marker two'), -60);
     await app.scrollTo(find.text('$marker one'), -60);
     expect(find.text('$marker draft'), findsOneWidget);
+    // As the first run has left them.
+    expect(app.pinned, hasLength(2));
+    expect(app.pinned.first, '$marker group');
     final timeline = await app.openChat();
     for (final (name, words) in [('', 'there'), (' back', 'back')]) {
       expect(
@@ -1082,6 +1097,19 @@ final class _App {
     LogicalKeyboardKey.altLeft,
     if (Platform.isMacOS) LogicalKeyboardKey.metaLeft,
   ], key);
+
+  /// Keeps the open chat at the top, or moves it there.
+  Future<void> moveChat(LogicalKeyboardKey key) => _hold([
+    LogicalKeyboardKey.altLeft,
+    LogicalKeyboardKey.shiftLeft,
+    if (Platform.isMacOS) LogicalKeyboardKey.metaLeft,
+  ], key);
+
+  /// The names of the chats at the top, in their order.
+  List<String?> get pinned => [
+    for (final chat in (phase as Unlocked).content.read(pinnedChatsProvider))
+      chat.name,
+  ];
 
   Future<void> step(LogicalKeyboardKey key) =>
       _hold([LogicalKeyboardKey.altLeft], key);

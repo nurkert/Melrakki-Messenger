@@ -151,6 +151,9 @@ class _Palette extends ConsumerWidget {
             text,
             chats: asChats,
             commands: commands,
+            otherWords: {
+              for (final action in possible) action: ?texts.otherWords(action),
+            },
             recentChats: recent.chats,
             recentCommands: recent.commands,
             openChatId: openChatId,

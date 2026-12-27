@@ -652,6 +652,7 @@ Every command is registered once in the action layer (see 5d) with a name, a gro
 These details belong to their stage and have their own tests; they are not an afterthought.
 
 - **Nothing gets lost:** drafts per chat, even after locking and restarting. The reading position stays. Offline messages are queued and later sent in the right order.
+- **An order of one's own:** up to nine chats stay at the top of the list, in the order of the user. Each has a number of its own, so moving one changes one entry, and devices that move different chats at the same time end in the same order. The favourites of Element are neither read nor written, because the server can read them.
 - **Forgiving:** undo sending for five seconds, same for archiving and deleting. A warning when the text mentions an attachment and there is none.
 - **Keyboard:** Ctrl/Cmd+K finds chats and commands, every shortcut is configurable (see 5b), arrow up edits the last message, Esc always leads back. Everything works without a mouse.
 - **Touch:** the gestures people know from their phone work everywhere: swipe back from the edge, swipe a message to reply, swipe a chat for quick actions, long press, pull a sheet away. They follow the finger and can be caught at any time. The list is in `DESIGN.md`, section Touch; none of them is the only way.
