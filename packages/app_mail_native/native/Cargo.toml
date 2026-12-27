@@ -13,9 +13,13 @@ doctest = false
 # Exact versions, each at least 14 days old: see tool/check_crates.py.
 [dependencies]
 encoding_rs = "=0.8.44"
+hickory-proto = { version = "=0.26.4", default-features = false, features = ["std"] }
 idna = "=1.1.0"
+mail-auth = { version = "=0.17.1", default-features = false, features = ["aws-lc-rs"] }
 mail-parser = { version = "=1.0.4", features = ["full_encoding"] }
+pollster = "=1.0.3"
 psl = "=2.1.277"
+unicode-security = "=0.1.3"
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

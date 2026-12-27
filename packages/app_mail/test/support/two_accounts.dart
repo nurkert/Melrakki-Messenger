@@ -99,7 +99,7 @@ final class MarkedAccount {
         userName: _of('accounts.user_name'),
         incoming: server('accounts.in_host'),
         outgoing: server('accounts.out_host'),
-        trustedServers: [_of('accounts.trusted_servers')],
+        trustedServers: [TrustedServer(_of('accounts.trusted_servers'))],
       ),
     );
     id = account.id;

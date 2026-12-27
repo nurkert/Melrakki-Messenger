@@ -38,6 +38,32 @@ final class MailServer {
   int get hashCode => Object.hash(host, port, security);
 }
 
+/// A server whose `Authentication-Results` count for an account: that of the
+/// provider, and only if it takes the same name out of the mails that arrive.
+final class TrustedServer {
+  TrustedServer(String name, {this.receivedAbove = 0})
+    : name = nameOrRefuse(name, 255) {
+    if (receivedAbove < 0 || receivedAbove > 100) refuse();
+  }
+
+  /// As it writes itself. No other way to write it counts, but for capitals.
+  final String name;
+
+  /// How many `Received` stand above its header at most. A sender can only write
+  /// below all of those that the provider adds, so for most servers this alone
+  /// already shuts out a header that somebody has brought along.
+  final int receivedAbove;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TrustedServer &&
+      other.name == name &&
+      other.receivedAbove == receivedAbove;
+
+  @override
+  int get hashCode => Object.hash(name, receivedAbove);
+}
+
 /// A mail account as the user has set it up. It holds no password and no token:
 /// they are in the `MailSecrets` under [id].
 final class MailAccount {
@@ -50,14 +76,12 @@ final class MailAccount {
     required this.outgoing,
     this.signIn = SignInKind.password,
     this.sentCopy = SentCopy.server,
-    List<String> trustedServers = const [],
+    List<TrustedServer> trustedServers = const [],
     this.checksSenders = true,
   }) : address = nameOrRefuse(address, MailLimits.address),
        name = cleanName(name),
        userName = nameOrRefuse(userName, MailLimits.address),
-       trustedServers = List.unmodifiable([
-         for (final server in trustedServers) nameOrRefuse(server, 255),
-       ]) {
+       trustedServers = List.unmodifiable(trustedServers) {
     if (trustedServers.length > MailLimits.trustedServers) {
       refuse(RefusalReason.tooLong);
     }
@@ -73,8 +97,9 @@ final class MailAccount {
   final SignInKind signIn;
   final SentCopy sentCopy;
 
-  /// The names under which the provider writes `Authentication-Results`.
-  final List<String> trustedServers;
+  /// Those of the provider that the user has confirmed. After a change the old
+  /// verdicts have to go, see `MailChecks.forgetVerdicts`.
+  final List<TrustedServer> trustedServers;
 
   /// Whether the name server of a sender is asked for the key of a signature by
   /// itself when a mail arrives. It can learn from that that the mail did.
@@ -345,10 +370,95 @@ final class NewMail {
   final MailLinks links;
 }
 
-enum VerdictResult { verified, unverified, failed }
+enum VerdictResult {
+  /// The domain in `From` stands for this mail, and nothing else speaks against
+  /// it. That it is the person whom the user means only the address can say.
+  verified,
+
+  /// Nobody knows. Many honest mails are like this, so it is no accusation.
+  unverified,
+
+  /// The provider says that it is false, and the domain in `From` wants such
+  /// mails to be refused.
+  failed,
+}
 
 /// What a verdict rests on.
 enum VerdictBasis { providerHeader, ownCheck }
+
+/// Why a mail is not [VerdictResult.verified]. Each has a sentence of its own,
+/// and the first one of a verdict is the most important. The names are in the
+/// database.
+enum VerdictReason {
+  /// It has no sender, several, or one that programs read differently.
+  noClearSender,
+
+  /// It is written so that programs read it differently: a header twice, line
+  /// ends of several kinds, or more headers than anybody needs.
+  oddStructure,
+
+  /// Characters that nobody can see in the name of the sender or the subject.
+  hiddenCharacters,
+
+  /// The provider says that it does not come from the domain in `From`.
+  providerDenies,
+
+  /// Neither the provider nor a signature says anything about it.
+  noProof,
+
+  /// Another domain has signed it, not the one in `From`.
+  otherDomain,
+
+  /// The domain in `From` is one under which anybody can have a name.
+  sharedDomain,
+
+  /// It came through a mailing list or was passed on, which often breaks the
+  /// signature of an honest mail.
+  passedOn,
+
+  /// It is not as it was signed.
+  changed,
+
+  /// Its signature was only good until a day that is over.
+  expired,
+
+  /// The domain does not have the key of the signature, or not any more.
+  noKey,
+
+  /// The key is too weak, only for trying out, or not for mails.
+  badKey,
+
+  /// The signature cannot be read, or leaves a part of the text open.
+  badSignature,
+
+  /// The signature does not cover the sender, the subject or the date.
+  openHeaders,
+
+  /// The signature does not cover how the text is to be read, so somebody else
+  /// may have changed what it seems to say.
+  openContent,
+
+  /// The name server has not answered. It is asked again later.
+  noAnswer,
+
+  /// Too large, or too many signatures.
+  tooMuch,
+
+  /// The name of the sender holds an address, and not the one behind it.
+  addressInName,
+
+  /// The name of somebody to whom the user has written, at another address.
+  knownName,
+
+  /// A domain that looks like one to which the user has written.
+  lookalikeDomain,
+
+  /// Letters of alphabets in the domain that nobody mixes.
+  mixedDomain,
+
+  /// It says that it is from the user.
+  saysItIsYou,
+}
 
 /// Who really sent a mail, as far as that was found out.
 final class SenderVerdict {
@@ -356,21 +466,41 @@ final class SenderVerdict {
     this.result, {
     this.basis,
     String? domain,
+    Iterable<VerdictReason> reasons = const [],
+    Iterable<String> covered = const [],
     required this.checked,
     this.wasAskedFor = false,
-  }) : domain = nameOrNull(domain, 255);
+  }) : domain = nameOrNull(domain, 255),
+       reasons = List.unmodifiable({...reasons}),
+       covered = Set.unmodifiable(covered);
 
   final VerdictResult result;
 
   /// Null if there was nothing to go by.
   final VerdictBasis? basis;
 
-  /// The one that has signed.
+  /// The one that stands for the mail, or that has signed it without being that
+  /// of the sender.
   final String? domain;
+
+  /// Why it is not verified, the most important one first.
+  final List<VerdictReason> reasons;
+
+  /// The headers that a signature of the sender's domain covers, by their names
+  /// in small letters. What is not in it, such as `reply-to`, somebody else may
+  /// have written, also in a verified mail. Empty if the provider has confirmed
+  /// the mail without saying by which signature.
+  final Set<String> covered;
   final DateTime checked;
 
   /// The user has asked for the check. It did not come by itself.
   final bool wasAskedFor;
+
+  /// Whether one request may leave the list (RFC 8058): the sender is confirmed,
+  /// and has signed where the request goes.
+  bool get coversUnsubscribe =>
+      result == VerdictResult.verified &&
+      covered.containsAll(const ['list-unsubscribe', 'list-unsubscribe-post']);
 
   @override
   bool operator ==(Object other) =>
@@ -378,11 +508,28 @@ final class SenderVerdict {
       other.result == result &&
       other.basis == basis &&
       other.domain == domain &&
+      '${other.reasons}' == '$reasons' &&
+      other.covered.length == covered.length &&
+      other.covered.containsAll(covered) &&
       other.checked == checked &&
       other.wasAskedFor == wasAskedFor;
 
   @override
   int get hashCode => Object.hash(result, basis, domain, checked, wasAskedFor);
+}
+
+/// What has to stand on a mail, so that none joins a conversation in silence.
+enum SenderMark {
+  none,
+
+  /// Nobody has looked yet.
+  notChecked,
+
+  /// "Sender not confirmed".
+  notConfirmed,
+
+  /// Found to be false. It stands in no person's conversation.
+  isFalse,
 }
 
 /// A mail in the vault: what a list shows of it.
@@ -402,6 +549,7 @@ final class StoredMail {
     required this.preview,
     required this.attachments,
     required this.verdict,
+    required this.wasSent,
   });
 
   /// Only on this device. Never given again, also not after the mail is gone.
@@ -421,7 +569,22 @@ final class StoredMail {
   /// `MailBox.saveContent`.
   final String? preview;
   final int? attachments;
+
+  /// Null until somebody has looked, see `SenderCheck`.
   final SenderVerdict? verdict;
+
+  /// It was in the folder for sent mails, or was sent from here: it is known to
+  /// be from the user, and needs no verdict.
+  final bool wasSent;
+
+  SenderMark get senderMark => wasSent
+      ? SenderMark.none
+      : switch (verdict?.result) {
+          null => SenderMark.notChecked,
+          VerdictResult.verified => SenderMark.none,
+          VerdictResult.unverified => SenderMark.notConfirmed,
+          VerdictResult.failed => SenderMark.isFalse,
+        };
 }
 
 /// One place of a mail on the server.

@@ -13,6 +13,7 @@ import '../content/stored_content.dart';
 import '../talks/filing.dart';
 import '../talks/filing_rules.dart';
 import '../talks/mail_conversations.dart';
+import 'mail_checks.dart';
 import 'mail_entries.dart';
 import 'mail_limits.dart';
 import 'mail_mirror.dart';
@@ -22,6 +23,7 @@ import 'mail_rows.dart';
 import 'mail_steps.dart';
 import 'mail_values.dart';
 import 'raw_store.dart';
+import 'written_to.dart';
 
 /// Takes the addresses of one account and returns those of all of them. With
 /// [isOpen] the mails of all open accounts are filed with them before it ends.
@@ -59,6 +61,9 @@ final class MailBox {
 
   /// The mails by the people and lists they are from, instead of by folders.
   late final conversations = MailConversations(_read, _write, () => _own);
+
+  /// Which mails wait for a look at their sender, and whom the user knows.
+  late final checks = MailChecks(_read, _write, () => _own);
 
   /// On a workplace device: mails from before are neither stored nor kept.
   DateTime? _oldest;
@@ -189,10 +194,11 @@ final class MailBox {
     // Small ones: a page asks several times, and waits for one each time.
     final portion = min(Filing.portion, 50);
     for (var at = 0; at < mails.length; at += portion) {
-      await _write(
-        (t, changes) =>
-            Filing(t, changes, _own).refile(mails.skip(at).take(portion)),
-      );
+      final some = mails.skip(at).take(portion);
+      await _write((t, changes) async {
+        await WrittenTo(t, changes, _own).note(some);
+        await Filing(t, changes, _own).refile(some);
+      });
     }
   }
 
@@ -212,10 +218,12 @@ final class MailBox {
     final result = await db.transaction((t) async {
       final result = await work(t, changes);
       // In the same step, so that no list ever disagrees with the mails.
-      await Filing(t, changes, _own).refile({
+      final mails = {
         ...changes.mails,
         if (changes.hasNewFolders) ...await _noteHiding(t),
-      });
+      };
+      await WrittenTo(t, changes, _own).note(mails);
+      await Filing(t, changes, _own).refile({...mails, ...changes.mails});
       return result;
     });
     if (!changes.isEmpty) _tell(changes.of(accountId));
@@ -316,7 +324,7 @@ final class MailBox {
       ))
         row['id']! as int: (row['n']! as int, row['unread']! as int),
     };
-    final roles = _rolesOf(rows);
+    final roles = rolesIn(rows);
     return [
       for (final row in rows)
         MailFolder(
@@ -335,43 +343,24 @@ final class MailBox {
     ];
   });
 
-  /// By the number of the folder. [rows] are all folders, by their paths.
-  static Map<int, FolderRole?> _rolesOf(List<Row> rows) {
-    FolderRole? named(Object? name) => FolderRole.values.asNameMap()[name];
-    final taken = {
-      for (final row in rows)
-        if (named(row['chosen_role']) case final role?) role,
-    };
-    return {
-      for (final row in rows)
-        row['id']! as int: switch ((
-          named(row['chosen_role']),
-          named(row['role']),
-        )) {
-          (final chosen?, _) => chosen,
-          (_, final role?) when taken.add(role) => role,
-          _ => null,
-        },
-    };
-  }
-
   /// What is only in one of these stands in no conversation.
   static const _hiding = {FolderRole.junk, FolderRole.trash, FolderRole.drafts};
 
-  /// Notes for each folder whether it hides its mails, and returns the mails of
-  /// those where that is different now.
+  /// Notes for each folder whether it hides its mails and whether it holds what
+  /// the user has sent, and returns the mails of those where one is different now.
   static Future<Set<int>> _noteHiding(Transaction t) async {
     final rows = await t.query('folders', orderBy: 'path');
-    final roles = _rolesOf(rows);
+    final roles = rolesIn(rows);
     final changed = <int>[];
     for (final row in rows) {
       final id = row['id']! as int;
       final hides = _hiding.contains(roles[id]) ? 1 : 0;
-      if (row['hides'] == hides) continue;
-      await t.rawUpdate('UPDATE folders SET hides = ? WHERE id = ?', [
-        hides,
-        id,
-      ]);
+      final isSent = roles[id] == FolderRole.sent ? 1 : 0;
+      if (row['hides'] == hides && row['is_sent'] == isSent) continue;
+      await t.rawUpdate(
+        'UPDATE folders SET hides = ?, is_sent = ? WHERE id = ?',
+        [hides, isSent, id],
+      );
       changed.add(id);
     }
     if (changed.isEmpty) return const {};
@@ -618,14 +607,14 @@ final class MailBox {
     await rows.commit(noResult: true);
   });
 
-  Future<void> saveVerdict(int mailId, SenderVerdict verdict) => _write(
-    (t, changes) => _change(t, changes, mailId, {
-      'verdict': verdict.result.name,
-      'verdict_basis': verdict.basis?.name,
-      'verdict_domain': verdict.domain,
-      'verdict_at': millisOf(verdict.checked),
-      'verdict_asked_for': verdict.wasAskedFor ? 1 : 0,
-    }),
+  /// With [again] the mail is looked at once more then, see [MailChecks.due].
+  Future<void> saveVerdict(
+    int mailId,
+    SenderVerdict verdict, {
+    DateTime? again,
+  }) => _write(
+    (t, changes) =>
+        _change(t, changes, mailId, rowOfVerdict(verdict, again: again)),
   );
 
   static Future<void> _change(
@@ -672,6 +661,7 @@ final class MailBox {
       _beginsWith(head, bytes),
       isOnlyCopy: isOnlyCopy,
     );
+    await checks.lookAgain(mailId);
   });
 
   /// Stores one part of a mail that is too large to be loaded whole, as it came
@@ -1105,7 +1095,7 @@ final class MailBox {
   ) async {
     if (mails.isEmpty) return;
     await Filing(t, changes, _own).remove(mails);
-    for (final table in ['parts', 'heads', 'mails']) {
+    for (final table in ['written_to', 'parts', 'heads', 'mails']) {
       await t.rawDelete(
         'DELETE FROM $table WHERE ${table == 'mails' ? 'id' : 'mail_id'} '
         'IN (SELECT value FROM json_each(?))',

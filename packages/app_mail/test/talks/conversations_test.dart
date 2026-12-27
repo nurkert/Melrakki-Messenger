@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart';
+import 'package:app_mail/src/talks/filing_rules.dart' show isPersonalDomain;
 import 'package:test/test.dart';
 
 import '../support/invented.dart';
@@ -911,10 +912,10 @@ void main() {
         // Our own ones.
         'gmx.ch', 'sfr.fr', 'btinternet.com', 'daum.net',
       ]) {
-        expect(MailConversations.isPersonal(domain), isTrue);
+        expect(isPersonalDomain(domain), isTrue);
       }
-      expect(MailConversations.isPersonal('example.org'), isFalse);
-      expect(MailConversations.isPersonal(''), isFalse);
+      expect(isPersonalDomain('example.org'), isFalse);
+      expect(isPersonalDomain(''), isFalse);
     });
   });
 

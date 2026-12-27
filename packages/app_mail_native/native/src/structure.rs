@@ -79,6 +79,33 @@ fn head_of(mail: &[u8]) -> &[u8] {
     &mail[..end]
 }
 
+/// Where the headers are, each from its name to its value and its end, and where
+/// the text begins.
+pub fn places_of_headers(mail: &[u8]) -> Option<(Vec<(usize, usize, usize)>, usize)> {
+    let limits = Limits {
+        size: u32::MAX,
+        depth: 1,
+        parts: 1,
+        headers: u32::MAX,
+        head_only: true,
+    };
+    let message = parser(&limits).parse_headers(mail)?;
+    let root = message.root();
+    let places = root
+        .headers()
+        .iter()
+        .map(|header| {
+            (
+                header.offset_field() as usize,
+                header.offset_start() as usize,
+                header.offset_end() as usize,
+            )
+        })
+        .collect();
+    let body = root.parts().next()?.offset_body();
+    Some((places, body as usize))
+}
+
 pub fn structure(mail: &[u8], limits: &Limits) -> Result<Answer, Refusal> {
     // What is too much in the body is no reason to know nothing of the headers.
     let mail = if limits.head_only {
