@@ -229,13 +229,13 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
   Widget _overview(AppLocalizations texts, IdentityStatus status) {
     final state = status.state;
     final shownKey = switch (status.shownKey) {
-      ShownKey.none => null,
+      // The page itself says it then.
+      ShownKey.none || ShownKey.replaced => null,
       ShownKey.undecided => texts.identityShownUndecided,
       ShownKey.works => texts.identityShownWorks,
       ShownKey.worthless when status.canRenewKey =>
         texts.identityShownOldCounts,
       ShownKey.worthless => texts.identityShownWorthless,
-      ShownKey.replaced => texts.identityShownReplaced,
     };
     final lacksRecovery = status.lacksRecovery;
     // Its secrets come the same ways as a confirmation.
@@ -245,6 +245,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
         state == IdentityState.unconfirmed ||
         state == IdentityState.changed;
     final isReady = state == IdentityState.confirmed && !lacksSecrets;
+    final isReplaced = status.shownKey == ShownKey.replaced;
     final (title, text) = switch (state) {
       IdentityState.unknown => (
         texts.identityUnknownTitle,
@@ -269,6 +270,10 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
         status.keepsSecrets
             ? texts.identityChangedText
             : texts.identityLimitedChanged,
+      ),
+      IdentityState.confirmed when isReplaced && isReady => (
+        texts.identityShownReplaced,
+        texts.identityShownReplacedText,
       ),
       IdentityState.confirmed when lacksRecovery => (
         texts.identityRecoveryTitle,
@@ -337,16 +342,17 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
                   ),
               ],
             ),
-          if (const [
-            SharingState.active,
-            SharingState.waitingForDevice,
-          ].contains(ref.watch(sharingProvider)?.state)) ...[
+          if (!isReplaced &&
+              const [
+                SharingState.active,
+                SharingState.waitingForDevice,
+              ].contains(ref.watch(sharingProvider)?.state)) ...[
             const SizedBox(height: 14),
             _small(texts.sharingSentence),
           ],
           const SizedBox(height: 26),
           _primary(texts.identityDone, _page.close),
-          if (status.canRenewKey && status.shownKey != ShownKey.replaced)
+          if (status.canRenewKey && !isReplaced)
             _button(
               texts.renewTitleKey,
               () => _go(_Step.renewKey),

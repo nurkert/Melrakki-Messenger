@@ -2317,8 +2317,8 @@
   "laneMainNext": "Next message in the conversation",
   "laneMainPrevious": "Previous message in the conversation",
   "laneNoMore": "There is no other message there.",
-  "sharingTitle": "Shared between your devices",
-  "sharingText": "Drafts and the chats at the top are the same on all your devices. They are encrypted before they leave this one.",
+  "sharingTitle": "Shared between devices",
+  "sharingText": "Sharing keeps drafts and the chats at the top the same on all your devices. They are encrypted before they leave this one.",
   "sharingServer": "Your server sees when drafts or the chats at the top change and roughly how much, but not what is in them.",
   "sharingUnknown": "Not known yet",
   "sharingUnknownText": "Your server has not answered yet. Until then, what you write stays on this device.",
@@ -2415,7 +2415,7 @@
   "draftOtherEdit": "It changes a message that was sent.",
   "draftOtherThread": "It is for a thread.",
   "renewTitleKey": "New recovery key",
-  "renewKeyText": "For when somebody may have seen the old one, or a device is gone. Your identity, your devices and your messages stay. Enter the key that counts now, it opens what is moved to the new one.",
+  "renewKeyText": "For when somebody may have seen the old one, or a device is gone. Your identity, your devices and your messages stay. First enter the key that counts now.",
   "renewKeyLost": "I do not have it any more",
   "renewSheetTitle": "Write down the new key",
   "renewSheetText": "The old one still counts. Cross it out only when you are told to.",
@@ -2424,8 +2424,10 @@
   "renewUse": "Use the new key",
   "renewUnfinished": "This is not finished, and the old key still counts. Check your connection and try again.",
   "renewOvertaken": "Another device or app has changed the recovery key at the same moment. Use the one that was written down there.",
-  "identityShownReplaced": "Your new recovery key counts. Cross out the old one, it opens nothing any more. Your other devices may ask for the new one once, under “Account”.",
+  "identityShownReplaced": "Your new recovery key counts",
   "identityShownOldCounts": "The key you wrote down last does not count. Cross it out. The one from before still counts.",
   "deviceGone": "Is that device lost, or could somebody open it?",
-  "deviceGoneText": "Then make a new recovery key as well. With it, what your devices share gets a new key that the lost one does not have."
+  "deviceGoneText": "Then make a new recovery key as well. With it, what your devices share gets a new key that the lost one does not have.",
+  "identityShownReplacedText": "Cross out the old one, it opens nothing any more. Your other devices may ask for the new one once, under “Account”.",
+  "sharingUseKey": "Enter the key"
 }

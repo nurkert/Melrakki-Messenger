@@ -95,8 +95,11 @@ void main() {
     'a new recovery key opens everything, and the old one nothing',
     () async {
       final (user, phone, old) = await _phone();
-      final mac = await nextDevice(user, old);
-      await agree([phone, mac]);
+      final mac = await SharingApp.signIn(user);
+      await compareOwn(mac, phone);
+      // Nobody has said on another device that this one is the user's.
+      final tablet = await nextDevice(user, old);
+      await agree([phone, mac, tablet]);
       final server = RawUser.of(phone.client);
       final before = await opens(server, old, types: [..._secrets, _foreign]);
       expect(before, _all);
@@ -150,9 +153,16 @@ void main() {
       expect(await sharingKey.open(drafts, await server.entry(drafts)), isNull);
       await mac.account.ownIdentity.shows((s) => s.canRenewKey);
       await agree([phone, mac]);
+      await mac.shows((s) => s.state == SharingState.active && s.isRecoverable);
       mac.write(_a, 'from the Mac');
       await agree([phone, mac]);
       expect(phone.texts, {_a: 'from the Mac'});
+      // One that was never compared keeps its secrets too, and takes the new
+      // sharing key only from the recovery key.
+      await tablet.account.ownIdentity.shows((s) => s.canRenewKey);
+      await tablet.reaches(SharingState.needsKey);
+      await tablet.sharing.turnOn(recoveryKey: next);
+      await agree([phone, mac, tablet]);
 
       // A new device takes the new one alone.
       final third = await SharingApp.signIn(user);

@@ -171,7 +171,7 @@ void main() {
       expect(
         (
           has('Turn on'),
-          has('Enter recovery key'),
+          has('Enter the key'),
           has('See what to do'),
           has('Stop sharing'),
         ),
@@ -226,9 +226,9 @@ void main() {
         ),
       );
     }
-    await app.press('Enter recovery key');
+    await app.press('Enter the key');
     await tester.enterText(keyField, sharing.recoveryKey);
-    await app.press('Next');
+    await app.press('Continue');
     expect(sharing.status.isRecoverable, isTrue);
     expect(said(tester), isNot(contains('has changed')));
   });
@@ -291,10 +291,10 @@ void main() {
     sharing.failure = AccountFailure.wrongState;
     await app.press('Turn on');
     expect(find.text('Your Matrix recovery key'), findsOneWidget);
-    await app.press('Next');
+    await app.press('Continue');
     expect(sharing.status.state, SharingState.off, reason: 'empty');
     await tester.enterText(keyField, 'wrong');
-    await app.press('Next');
+    await app.press('Continue');
     expect(said(tester), contains('does not open this account'));
     await tester.enterText(keyField, sharing.recoveryKey);
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -320,7 +320,7 @@ void main() {
       prepare: (account) => account.sharing = null,
     );
     await openAccount(app);
-    expect(find.text('Shared between your devices'), findsNothing);
+    expect(find.text('Shared between devices'), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await app.settle();
     expect(find.textContaining('also share'), findsNothing);
@@ -339,7 +339,7 @@ void main() {
     await app.unlock();
     await openAccount(app);
     expect(find.byType(SharingRow), findsOneWidget);
-    expect(find.text('Shared between your devices'), findsNothing);
+    expect(find.text('Shared between devices'), findsNothing);
   });
 
   testWidgets('one sentence once the device is confirmed', (tester) async {
@@ -409,7 +409,7 @@ void main() {
       expect((account.draftOf('a'), account.otherDraftOf('a')), (here, there));
       // The keyboard stays in the field.
       expect(tester.widget<EditableText>(field()).focusNode.hasFocus, isTrue);
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     test('an answer, a thread and an edit go along', () async {
       const first = Draft('here', threadId: 'root', replyTo: 'm1');
@@ -603,13 +603,13 @@ void main() {
       expect(page, findsOneWidget);
       expect(find.byType(AccountDialog), findsNothing);
       expect(identity.calls, isEmpty);
-      await app.press('Next');
+      await app.press('Continue');
       expect(identity.calls, isEmpty, reason: 'empty is no attempt');
       identity.failure = AccountFailure.wrongRecoveryKey;
       await tester.enterText(pageField, 'old');
-      await app.press('Next');
+      await app.press('Continue');
       expect(find.textContaining('does not open this account'), findsOneWidget);
-      await app.press('Next');
+      await app.press('Continue');
       // The key for this device stays as it is.
       expect(find.text('Write down the new key'), findsOneWidget);
       expect(find.textContaining('13 groups'), findsNothing);
@@ -679,7 +679,7 @@ void main() {
       await openAccount(app);
       await app.tap(find.text('New recovery key'));
       await tester.enterText(pageField, 'old');
-      await app.press('Next');
+      await app.press('Continue');
       await app.tap(find.bySemanticsLabel('Back'));
       expect(identity.calls, ['renewKey old', 'cancel']);
     });
@@ -712,8 +712,9 @@ void main() {
       await openAccount(app);
       await app.press('Devices');
       expect(find.textContaining('Is that device lost'), findsNothing);
-      await app.press('Sign out');
-      await app.press('Sign out');
+      final signOut = find.widgetWithText(AppButton, 'Sign out');
+      await app.tap(signOut.last);
+      await app.tap(signOut.last);
       expect(find.textContaining('Is that device lost'), findsOneWidget);
       await app.press('New recovery key');
       expect(page, findsOneWidget);

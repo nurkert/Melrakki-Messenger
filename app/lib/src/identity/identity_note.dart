@@ -31,7 +31,8 @@ class IdentityNote extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
         child: AppNotice(
           icon: AppIcon(AppIcons.lock),
-          text: texts.identityShownReplaced,
+          title: texts.identityShownReplaced,
+          text: texts.identityShownReplacedText,
           actions: [
             AppButton(
               label: texts.identityDone,

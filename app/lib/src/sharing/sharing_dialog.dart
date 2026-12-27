@@ -242,7 +242,7 @@ class _SharingDialogState extends ConsumerState<SharingDialog> {
       isOffline: ref.watch(accountStateProvider) != AccountState.online,
     );
     final useKey = AppButton(
-      label: texts.identityUseKey,
+      label: texts.sharingUseKey,
       onPressed: _isBusy ? null : () => _go(_Page.key),
     );
     final appName = Brand.shortName;
@@ -260,8 +260,6 @@ class _SharingDialogState extends ConsumerState<SharingDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _words(texts.sharingText),
-          const SizedBox(height: 8),
           AppNotice(
             icon: AppIcon(switch (state) {
               SharingState.active => AppIcons.check,
@@ -322,6 +320,8 @@ class _SharingDialogState extends ConsumerState<SharingDialog> {
           if (_page == _Page.overview)
             if (_failure case final failure?) _problem(failure),
           const SizedBox(height: 14),
+          _words(texts.sharingText),
+          const SizedBox(height: 10),
           _words(texts.sharingServer),
         ],
       ),

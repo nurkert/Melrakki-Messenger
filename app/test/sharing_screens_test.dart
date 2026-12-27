@@ -6,9 +6,11 @@
 import 'package:app/src/home/account_dialog.dart';
 import 'package:app/src/identity/identity_screen.dart';
 import 'package:app/src/sharing/sharing_dialog.dart';
+import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'screens_test.dart' show looks;
@@ -103,7 +105,7 @@ void main() {
           ? await app.tap(line)
           : await app.press(t('Delete', 'Löschen'));
       await app.picture('draft-2-dialog-${look.name}', isCut: true);
-      await app.press(t('Swap', 'Tauschen'));
+      await app.tap(find.widgetWithText(AppButton, t('Swap', 'Tauschen')).last);
       await app.picture('draft-3-swapped-${look.name}', isCut: true);
     }, variant: variant);
 
@@ -133,7 +135,7 @@ void main() {
       );
       await app.settle();
       await app.picture('sharing-2-trouble-${look.name}', isCut: true);
-      await app.press(t('Enter recovery key', 'Schlüssel eingeben'));
+      await app.press(t('Enter the key', 'Schlüssel eingeben'));
       await app.picture('sharing-3-key-${look.name}', isCut: true);
       await app.tap(find.bySemanticsLabel(t('Back', 'Zurück')).last);
       await app.press(t('Stop sharing', 'Teilen beenden'));
@@ -156,7 +158,7 @@ void main() {
         matching: find.byType(EditableText),
       );
       await tester.enterText(field, 'old');
-      await app.press(t('Next', 'Weiter'));
+      await app.press(t('Continue', 'Weiter'));
       await app.picture('renew-2-sheet-${look.name}', isCut: true);
       await app.press(
         t('I have written it down', 'Ich habe ihn aufgeschrieben'),
@@ -189,7 +191,12 @@ void main() {
         ));
     await app.start(size: phone);
     await app.unlock();
-    await app.showMirrored(const SharingDialog());
+    await app.showMirrored(
+      UncontrolledProviderScope(
+        container: (app.phase as Unlocked).content,
+        child: const SharingDialog(),
+      ),
+    );
     expect(find.byType(AppNotice), findsNWidgets(2));
     await app.picture('sharing-mirrored', isCut: true);
   });

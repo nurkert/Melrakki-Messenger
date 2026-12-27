@@ -29,7 +29,7 @@ The chat with Jonas Weber holds a link with the preview of its sender. The quest
 
 ## Around the field
 
-`bars.js` and `bars.css`: of what stands above the field one bar is shown, and "+2" opens the others. `fluss.html#hinweise` starts with a new identity, an answer and somebody who cannot read along; a recording that was left joins them. The bars that become one line on a small phone are only in the app.
+`bars.js` and `bars.css`: of what stands above the field one bar is shown, and "+2" opens the others. `fluss.html#hinweise` starts with a new identity, an answer and somebody who cannot read along; a recording that was left joins them. `#fassung` starts with another version of the text, to swap or delete. The bars that become one line on a small phone are only in the app.
 
 ## Chats at the top
 

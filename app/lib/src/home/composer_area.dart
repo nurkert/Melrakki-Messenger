@@ -136,7 +136,10 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
           _chatId,
           field: widget.controller,
           onSwapped: () {
-            if (!isTouchPlatform) widget.focusNode.requestFocus();
+            // The button takes it with the press.
+            if (!isTouchPlatform) {
+              _afterwards(widget.focusNode.requestFocus);
+            }
           },
         ),
       ],

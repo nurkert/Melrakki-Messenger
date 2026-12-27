@@ -72,6 +72,8 @@ void main() {
     }
 
     // Element makes one, and this app takes it for the next.
+    // It offers that only once it was loaded again, also with a first key.
+    await element.reload();
     final third = await element.changeRecoveryKey();
     await alice.ownIdentity.shows((s) => s.canRenewKey);
     await expectLater(
