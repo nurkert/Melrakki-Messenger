@@ -321,6 +321,22 @@ void main() {
       });
     }
 
+    apiScene('every entry is preceded by a check of the bot', (s) {
+      s
+        ..start('phone')
+        ..answer({'phone': '+15550100'})
+        ..answer({'code': '12345'});
+      final paths = [for (final request in s.api.seen) request.path];
+      for (final (i, path) in paths.indexed) {
+        if (path.contains('/step/')) expect(paths[i - 1], endsWith('/whoami'));
+      }
+      expect(s.requests('/step/'), hasLength(2));
+      s.api.bot = '@otherbot:matrix.test';
+      s.answer({'password': 'right horse'});
+      expect(s.failure, FailReason.otherBridge);
+      expect(s.requests('/step/'), hasLength(2));
+    });
+
     apiScene('the access token is not used without a question', (s) {
       s.api.takesIdentity = false;
       s.pass(const Duration(minutes: 2));

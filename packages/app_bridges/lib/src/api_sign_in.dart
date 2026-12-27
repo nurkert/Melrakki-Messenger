@@ -292,6 +292,7 @@ final class ApiSignIn implements SignIn {
           version: _version,
           query: {'txn_id': ?step.turn},
           body: entry,
+          hasEntry: isEntry,
           limit: isEntry ? const Duration(minutes: 1) : _holdLimit,
           maxBytes: _maxStep,
           ended: _over.future,

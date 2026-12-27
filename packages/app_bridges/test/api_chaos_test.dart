@@ -168,10 +168,10 @@ List<String> play(int seed, ProfileBook book, ConfirmedBridge bridge) {
         unawaited(way.close());
         async.flushMicrotasks();
         expect(person.isDone, isTrue, reason: 'seed $seed');
-        final steps = api.seen.where((r) => r.path.contains('/step/')).length;
+        final steps = api.sent.where((path) => path.contains('/step/')).length;
         async.elapse(const Duration(minutes: 3));
         expect(
-          api.seen.where((r) => r.path.contains('/step/')),
+          api.sent.where((path) => path.contains('/step/')),
           hasLength(steps),
           reason: 'seed $seed: an entry after the end',
         );

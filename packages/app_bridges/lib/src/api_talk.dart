@@ -164,8 +164,9 @@ final class ApiTalk {
   /// [BridgeFailure], and never says more than these do.
   ///
   /// Most calls exist in v3 only, also at a bridge that speaks v4. Right before
-  /// it leaves, [isWanted] is asked once more. With [isLast] it may still go
-  /// out while everything is being closed.
+  /// it leaves, [isWanted] is asked once more. [hasEntry] says that [body] holds
+  /// something the user has entered. With [isLast] it may still go out while
+  /// everything is being closed.
   Future<Json> call(
     List<String> path, {
     int version = 3,
@@ -177,6 +178,7 @@ final class ApiTalk {
     bool Function()? isWanted,
     bool isLast = false,
     bool isPost = false,
+    bool hasEntry = false,
   }) => _call(
     path,
     version: version,
@@ -188,6 +190,7 @@ final class ApiTalk {
     ended: ended,
     isWanted: isWanted,
     isLast: isLast,
+    hasEntry: hasEntry,
   );
 
   Future<Json> _call(
@@ -202,6 +205,7 @@ final class ApiTalk {
     bool Function()? isWanted,
     bool isLast = false,
     bool isCheck = false,
+    bool hasEntry = false,
   }) async {
     // They would turn into another address.
     if (path.any((part) => part.isEmpty || part == '.' || part == '..')) {
@@ -210,7 +214,11 @@ final class ApiTalk {
     var isRenewed = false;
     while (true) {
       // At the very end there is no time for it.
-      if (!isCheck && !isClosed) await _check();
+      if (!isCheck && !isClosed) {
+        // An entry goes only to a bot that has just said its name.
+        if (hasEntry) _checkedAt = null;
+        await _check();
+      }
       final token = await _currentToken();
       if (_isOther) throw const BridgeFailure(FailReason.otherBridge);
       if (isClosed && !isLast) throw const ApiLineBroken(isSent: false);

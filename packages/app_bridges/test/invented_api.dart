@@ -136,6 +136,8 @@ final class InventedApi implements ApiLine {
   final accounts = <String, String>{};
   final connectedAt = <String, DateTime>{};
 
+  /// What has left the app, and what of it has arrived.
+  final sent = <String>[];
   final seen = <Seen>[];
   final _processes = <String, _Process>{};
   var _ids = 0;
@@ -213,6 +215,7 @@ final class InventedApi implements ApiLine {
       body: request.body?.use((body) => body),
       address: address,
     );
+    sent.add(one.path);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     if (isDown) throw const ApiLineBroken(isSent: false);
     if (_is(weather.lost)) throw const ApiLineBroken();
