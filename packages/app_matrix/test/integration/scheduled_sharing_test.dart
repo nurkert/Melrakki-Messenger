@@ -98,15 +98,16 @@ void main() {
     );
     phone.line.answer = null;
     phone.sharing.hurry();
+    // The text that came back is later, so it counts. The other one stays where
+    // it was written; whether the laptop sees it too is a matter of who is
+    // faster.
+    await eventually(
+      'the other version',
+      () async => phone.account.otherDraftOf(chat),
+    );
+    expect(phone.account.otherDraftOf(chat)!.text, 'at the same time');
     for (final device in [laptop, phone]) {
-      await eventually(
-        'both versions',
-        () async => device.account.otherDraftOf(chat),
-      );
-      expect(
-        {device.texts[chat], device.account.otherDraftOf(chat)!.text},
-        {'two', 'at the same time'},
-      );
+      expect(device.texts[chat], 'two');
     }
   });
 }

@@ -466,24 +466,49 @@ void main() {
       ];
       await app.settle();
       await run(app, AppAction.openScheduled);
-      // Wherever its rows are, a press at once is still the first one.
+      // The first press is in the middle of the dialog, and the second one a
+      // quarter of a second later at the same distance from its sides.
+      final x = tester.getCenter(find.widgetWithText(AppPersonRow, 'one')).dx;
+      Future<void> tapSoon(Finder target) async {
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 60));
+        }
+        await tester.tapAt(Offset(x + 100, tester.getCenter(target).dy));
+        await app.settle();
+        expect(find.byType(ScheduledDialog), findsOneWidget);
+        expect(asked(), isEmpty);
+      }
+
       await tester.tap(find.textContaining('one').last);
-      await tester.pump(const Duration(milliseconds: 60));
-      await tester.pump(const Duration(milliseconds: 60));
-      tester.widget<AppRow>(row(texts.scheduledNow)).onPressed!();
-      await app.settle();
-      expect(asked(), isEmpty);
+      await tapSoon(row(texts.scheduledNow));
       await app.tap(find.bySemanticsLabel(texts.back).last);
       await openMessage(app, 'two');
       await tester.tap(row(texts.scheduledCancel));
-      await tester.pump(const Duration(milliseconds: 60));
-      await tester.pump(const Duration(milliseconds: 60));
-      tester.widget<AppButton>(button(texts.scheduledCancel)).onPressed!();
-      await app.settle();
-      expect(asked(), isEmpty);
+      await tapSoon(button(texts.scheduledCancel));
       // A pause later it counts.
       await app.press(texts.scheduledCancel);
       expect(asked(), ['cancel 2']);
+    }, variant: _mac);
+
+    testWidgets('is not what somebody does who is fast with the keys', (
+      tester,
+    ) async {
+      final app = await open(tester);
+      await openDialog(app, 'one');
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+
+      await press(LogicalKeyboardKey.enter);
+      for (var i = 0; i < 12; i++) {
+        final focused = FocusManager.instance.primaryFocus?.context;
+        if (focused?.findAncestorWidgetOfExactType<AppButton>() != null) break;
+        await press(LogicalKeyboardKey.tab);
+      }
+      await press(LogicalKeyboardKey.enter);
+      await app.settle();
+      expect(asked(), ['add a one']);
     }, variant: _mac);
 
     testWidgets('on "send now" sends once and says so', (tester) async {
