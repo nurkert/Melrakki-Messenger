@@ -107,7 +107,8 @@ void main() {
     ]);
     // One answer for each of them would be 320 MB.
     expect(int.parse('${result.stdout}'.split('\n')[0]), lessThan(160000000));
-  });
+    // Five seconds of work for one processor, and more beside other tests.
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   /// Runs a program that reads a hostile mail with a marker in every place, and
   /// looks at all it wrote.
