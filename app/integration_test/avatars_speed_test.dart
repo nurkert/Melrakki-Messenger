@@ -20,6 +20,7 @@ import 'package:app/src/start/local_store.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_player/app_player.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/painting.dart' show HSLColor;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,7 +31,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../test/support/fake_account.dart';
 import '../test/support/fake_system_files.dart';
 
-const _seconds = int.fromEnvironment('SECONDS', defaultValue: 8);
+const _seconds = int.fromEnvironment('SECONDS', defaultValue: 3);
+const _rounds = int.fromEnvironment('ROUNDS', defaultValue: 1);
 const _chats = 500;
 
 /// Of [side] pixels, each another one, so that nothing is opened only once.
@@ -42,7 +44,12 @@ Future<Uint8List> _face(int i, int side) async {
       canvas.drawRect(
         Rect.fromLTWH(x * side / 16, y * side / 16, side / 16, side / 16),
         Paint()
-          ..color = Color(0xff000000 | (i * 7919 + x * 104729 + y * 1299709)),
+          ..color = HSLColor.fromAHSL(
+            1,
+            (i * 79 + x * 37 + y * 53) % 360,
+            0.6,
+            0.5,
+          ).toColor(),
       );
     }
   }
@@ -187,8 +194,8 @@ void main() {
 
   testWidgets('frames', (tester) async {
     final faces = [for (var i = 0; i < _chats; i++) await _face(i, 320)];
-    // Twice and in turn: the first of all runs is the slowest.
-    for (var round = 1; round <= 2; round++) {
+    // More rounds show how much of a difference is chance.
+    for (var round = 1; round <= _rounds; round++) {
       for (final kind in _Pictures.values) {
         for (final speed in [2000.0, 8000.0]) {
           await show(tester, kind, faces);

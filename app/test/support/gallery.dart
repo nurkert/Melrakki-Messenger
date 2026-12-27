@@ -3,7 +3,6 @@
 // The pictures of the app in docs/screenshots, see tool/screenshots.sh.
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/chats/session_providers.dart';
@@ -11,6 +10,8 @@ import 'package:app/src/shared/clock.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:app_vault/testing_vault.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -219,7 +220,8 @@ var _count = 0;
 /// brought the app there. [says] is one plain sentence for the gallery.
 ///
 /// [prepare] changes what is there before the app starts, and with [isLocked]
-/// it stays closed.
+/// it stays closed. With [hasFaceId] the device knows its owner and did not
+/// see them yet.
 void picture(
   String name,
   Topic topic,
@@ -229,6 +231,7 @@ void picture(
   void Function(AppTester app, Story story)? prepare,
   bool isLocked = false,
   bool hasVault = true,
+  bool hasFaceId = false,
 }) {
   final order = _count++;
   final folder = Platform.environment['GALLERY'];
@@ -241,7 +244,15 @@ void picture(
         otherClock = () => storyNow;
         addTearDown(() => otherClock = null);
         final app = await AppTester.create(tester);
-        if (hasVault) await app.createVault();
+        if (hasFaceId) {
+          app.deviceKeys = TestDeviceKeys();
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            const MethodChannel('app/biometry'),
+            (_) async => 'face',
+          );
+        }
+        if (hasVault) await app.createVault(deviceSlot: hasFaceId);
+        app.deviceKeys?.refuses = true;
         final story = (await tester.runAsync(
           () => Story.tell(isGerman: place.isGerman),
         ))!;

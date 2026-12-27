@@ -81,15 +81,24 @@ void main() {
   final files = <String, Uint8List>{};
 
   Future<Uint8List> paint(int person, int version) async {
-    final recorder = ui.PictureRecorder();
-    Canvas(recorder).drawPaint(
-      Paint()..color = Color.fromARGB(255, version * 80, person * 30, 200),
+    final done = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+      Uint8List.fromList([
+        for (var i = 0; i < 64 * 64; i++) ...[
+          version * 80,
+          person * 30,
+          200,
+          255,
+        ],
+      ]),
+      64,
+      64,
+      ui.PixelFormat.rgba8888,
+      done.complete,
     );
-    final picture = recorder.endRecording();
-    final image = await picture.toImage(64, 64);
+    final image = await done.future;
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
-    picture.dispose();
     return data!.buffer.asUint8List();
   }
 

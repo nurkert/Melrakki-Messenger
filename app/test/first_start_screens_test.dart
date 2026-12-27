@@ -240,6 +240,8 @@ void main() {
       await app.arrive();
       await app.lock();
       await app.settle();
+      await app.picture('$name-${page++}', isCut: true);
+      await app.press('Passwort verwenden');
       await app.press('Passwort vergessen');
       await app.picture('$name-${page++}', isCut: true);
     });
