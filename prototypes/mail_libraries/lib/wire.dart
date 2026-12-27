@@ -12,8 +12,6 @@ import 'dart:typed_data';
 /// that is asked in the portions of `imap.dart`.
 class Limits {
   const Limits({
-    this.line = 1 << 20,
-    this.literal = 1 << 20,
     this.answer = 2 << 20,
     this.command = 8 << 20,
     this.answers = 20000,
@@ -27,8 +25,8 @@ class Limits {
     this.taking = const Duration(minutes: 10),
   });
 
-  /// Bytes: a line, a literal, an answer with all its literals, all answers to one command.
-  final int line, literal, answer, command;
+  /// Bytes: an answer with all its literals, all answers to one command.
+  final int answer, command;
 
   /// How many answers one command may have; how deep the brackets of one may be, and how many
   /// words and brackets all of them may hold together, because each becomes an object. It is
@@ -271,7 +269,7 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
 
   // The answer that is coming in.
   final _held = BytesBuilder();
-  int _size = 0, _lineSize = 0, _literalLeft = 0, _depth = 0;
+  int _size = 0, _literalLeft = 0, _depth = 0;
   int _last = 0;
   bool _quoted = false, _escaped = false, _balanced = true;
   // How much of "{123}" or "{123+}" the last bytes of the line were, and its number.
@@ -343,9 +341,7 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
         continue;
       }
       final byte = data[i];
-      _size++;
-      _lineSize++;
-      if (_lineSize > (_protocol == MailProtocol.imap ? _limits.line : _limits.reply)) return break_(MailProblem.tooMuch);
+      if (++_size > (_protocol == MailProtocol.imap ? _limits.answer : _limits.reply)) return break_(MailProblem.tooMuch);
       if (byte == 10 && _last == 13) {
         _last = 0;
         final literal = _brace == 5 ? _number : null;
@@ -353,12 +349,11 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
         if (_quoted) _balanced = false;
         _quoted = _escaped = false;
         if (literal != null) {
-          if (literal > _limits.literal || _size + literal > _limits.answer) return break_(MailProblem.tooMuch);
+          if (_size + literal > _limits.answer) return break_(MailProblem.tooMuch);
           _cuts.add(_size);
           if (_cuts.length > 2 * _limits.literals) return break_(MailProblem.tooMuch);
           _literalLeft = literal;
           if (literal == 0) _cuts.add(_size);
-          _lineSize = 0;
           continue;
         }
         _held.add(Uint8List.sublistView(data, start, i + 1));
@@ -374,7 +369,6 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
     }
     if (start < data.length) {
       _held.add(Uint8List.sublistView(data, start));
-      if (_size > _limits.answer) return break_(MailProblem.tooMuch);
     }
   }
 
@@ -416,7 +410,7 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
     final cuts = List.of(_cuts);
     final balanced = _balanced && _depth == 0;
     _cuts.clear();
-    _size = _lineSize = _depth = 0;
+    _size = _depth = 0;
     _balanced = true;
     if (++_answers > _limits.answers) {
       break_(MailProblem.tooMuch);

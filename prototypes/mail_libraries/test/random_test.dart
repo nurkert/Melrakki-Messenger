@@ -137,7 +137,8 @@ void main() {
       };
       body = text(r);
       final reason = 'SEED=${seed + i}';
-      final session = await imap('anna@example.org', at: port, limits: limits);
+      // Nothing is silent here, so a slow computer gets its time.
+      final session = await imap('anna@example.org', at: port);
       try {
         final got = await session.run((c) => c.uidFetchMessages(MessageSequence.fromAll(), '(UID FLAGS RFC822.SIZE ENVELOPE)'));
         expect([for (final m in got.messages) '${m.uid} ${m.flags} ${m.size}'],

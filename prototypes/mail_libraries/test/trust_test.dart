@@ -77,7 +77,7 @@ void main() {
           'script': [['STARTTLS', answer], ['.', '{tag} OK done\r\n']],
         });
         expect(await fault(() => imap('$marker@example.org', at: made.port, word: marker, encryption: Encryption.startTls, limits: quick)),
-            anyOf('noEncryption', 'silent', 'lost', 'untrusted'));
+            {'silence': 'silent', 'the end': 'lost'}[name] ?? 'noEncryption');
         expect((await made.records()).single['heard'], isNot(contains(marker)));
       });
     }

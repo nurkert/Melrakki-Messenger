@@ -92,12 +92,39 @@ void main() {
     }
   });
 
+  group('left at the limit, not when the server is done', () {
+    // Each server falls silent after what is too much; who waited for more would end as "silent".
+    final much = <String, Object>{
+      'a literal of 3 MB': '* 1 FETCH (UID 1 BODY[] {3000000}\r\n',
+      '20,001 answers': [{'repeat': '* 1 EXISTS\r\n', 'times': 20001}],
+      '2,001 literals': ['* 1 FETCH (UID 1 ENVELOPE (', {'repeat': 'a {0}\r\n', 'times': 2001}],
+      '101 brackets': ['* 1 FETCH ', {'repeat': '(', 'times': 101}],
+      '300,001 words': ['* 1 FETCH (FLAGS (', {'repeat': 'a ', 'times': 300001}],
+      'a line of 2 MB': ['* OK ', {'repeat': 'a', 'times': 2100000}],
+      '9 MB in all': [{'repeat': '* OK ${'a' * 1000}\r\n', 'times': 9000}],
+    };
+    much.forEach((name, answer) => test(name, () async {
+          final session = await connect(script([[r'^\S+ UID', answer]]));
+          expect(await outcome(() => fetch(session)), 'tooMuch');
+        }));
+
+    for (final (name, answer) in [('a line of 65 KB', {'repeat': 'a', 'times': 66000}), ('20,001 lines', {'repeat': '250-a\r\n', 'times': 20001})]) {
+      test('SMTP: $name', () async {
+        final made = await server(smtpPlan('MAIL', ['250-', answer]));
+        final session = await smtp('anna@example.org', at: made.port, limits: quick);
+        final (sending, fault) = await session.send('Subject: x\r\n\r\nx', from: 'a@example.org', to: ['b@example.org']);
+        expect((sending, fault?.problem), (Sending.notSent, MailProblem.tooMuch));
+      });
+    }
+  });
+
   group('what enough_mail would read differently', () {
     for (final (name, answer) in [
       ('a space before the star', ' * VANISHED 1:16000000\r\n'),
       ('a tab before the star', '\t* 1 FETCH (UID x FLAGS (\\Seen))\r\n'),
       ('a hard space before the star', '\u00a0* 1 FETCH (UID x FLAGS (\\Seen))\r\n'),
       ('small letters', '* vanished (earlier) x\r\n'),
+      ('no SEARCH at all', ''),
       ('SEARCH with a word', '* SEARCH 1 x 3\r\n'),
       ('SEARCH too large', '* SEARCH 1 99999999999999999999 3\r\n'),
       ('OK without a space', '{tag} OK\r\n'),
@@ -105,7 +132,7 @@ void main() {
     ]) {
       test(name, () async {
         final session = await connect(script([[r'^\S+ UID', '$answer{tag} OK done\r\n']]));
-        expect(await outcome(() => session.run((c) => c.uidSearchMessages(searchCriteria: 'ALL')).then((r) => r.matchingSequence?.toList())), 'unreadable');
+        expect(await outcome(() => session.search('ALL')), 'unreadable');
       });
     }
 
@@ -118,7 +145,7 @@ void main() {
           [r'^\S+ UID', '* 1 FETCH (UID 1 ENVELOPE (NIL {1}\r\na$before{9}\r\n$short NIL NIL NIL NIL NIL NIL NIL NIL))\r\n{tag} OK done\r\n'],
         ]));
         final heard = await outcome(() => fetch(session).then((r) => [for (final m in r.messages) (m.uid, m.sequenceId, m.flags)]));
-        expect(heard, anyOf('done: [(1, 1, null)]', 'unreadable'));
+        expect(heard, 'done: [(1, 1, null)]');
       });
     }
 

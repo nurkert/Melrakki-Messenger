@@ -61,4 +61,13 @@ final Map<String, Object?> expensive = {
   ],
   'VANISHED of all numbers': ['* VANISHED (EARLIER) 1:4294967295\r\n', '* VANISHED (EARLIER) 1:16000000\r\n', '{tag} OK done\r\n'],
   'nothing but line ends': [{'repeat': '\r\n'}],
+  // These end properly, just below the limits, so enough_mail reads all of it.
+  'as many bytes as allowed': [
+    for (var i = 1; i < 8; i++) ...['* $i FETCH (UID $i BODY[] {1000000}\r\n', {'repeat': 'a', 'times': 1000000}, ')\r\n'],
+    '{tag} OK done\r\n',
+  ],
+  'as many words as allowed': ['* 1 FETCH (UID 1 FLAGS (a', {'repeat': ' a', 'times': 299000}, '))\r\n{tag} OK done\r\n'],
+  'as many envelopes as allowed': [
+    {'numbers': '* {n} FETCH (UID {n} ENVELOPE (NIL "a" ((NIL NIL "a" "b.c")) NIL NIL NIL NIL NIL NIL NIL))\r\n', 'times': 10000}, '{tag} OK done\r\n'
+  ],
 };
