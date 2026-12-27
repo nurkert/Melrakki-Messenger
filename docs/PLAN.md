@@ -349,6 +349,8 @@ The Matrix SDK has no sliding sync, so we use classic sync with lazy-loaded memb
 - Readiness comes from the sync events, not from the login call: the SDK gives its first request 10 seconds and hides a failure.
 - Repeated in the real app with the encrypted database and on an iPhone before 1a is done.
 
+**Bridge markers** do not touch this. With 1,000 bridged rooms in the encrypted database, asking for all markers takes 23 ms (22 to 26) on the thread of the database and holds up the interface for at most 6 ms, whenever somebody needs them. As important state of the SDK they would make every start read the rooms in 39 instead of 17 ms, and block the interface for 25 ms (20 to 41), more than one frame; storing the first sync takes the same time either way, about 1.3 s. Measured on the Mac as JIT code (`packages/app_matrix/benchmark/bridge_marks_test.dart`), not on a phone.
+
 ## 4. A complete email client
 
 - IMAP with IDLE, SMTP, multiple accounts, drafts, folders, archive, search, To/Cc/Bcc, forwarding, attachments.
