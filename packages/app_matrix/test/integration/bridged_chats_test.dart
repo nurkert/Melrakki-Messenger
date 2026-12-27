@@ -61,16 +61,10 @@ void main() {
     return (registry, await registry.confirm(one!, accepted: one.warnings));
   }
 
-  String path(String room) => '/rooms/${Uri.encodeComponent(room)}';
-
-  test('a private chat and a group look right, here and on a new device, '
-      'until a stranger comes', () async {
-    final storage = await accounts.newStorage();
-    final account = await open(storage);
-    final user = await register('bridged');
-    await account.signInAs(user);
-    await account.reaches(AccountState.online);
-    final me = account.identity!.userId;
+  /// Signs in at the service, with a telephone number that nobody else uses.
+  Future<(BridgeRegistry, ConfirmedBridge, BridgeConnector, LoginId)> connect(
+    MatrixAccount account,
+  ) async {
     final (registry, bridge) = await confirm(account);
     final address = ApiAddress(
       bridgeApi!,
@@ -101,6 +95,20 @@ void main() {
       Entries(DateTime.now().microsecondsSinceEpoch % 10000000),
     );
     final login = (done as SignInDone).login.id;
+    return (registry, bridge, connector, login);
+  }
+
+  String path(String room) => '/rooms/${Uri.encodeComponent(room)}';
+
+  test('a private chat and a group look right, here and on a new device, '
+      'until a stranger comes', () async {
+    final storage = await accounts.newStorage();
+    final account = await open(storage);
+    final user = await register('bridged');
+    await account.signInAs(user);
+    await account.reaches(AccountState.online);
+    final me = account.identity!.userId;
+    final (registry, bridge, connector, login) = await connect(account);
     final private = await connector.people!.startChat(login, '15550111');
     final group = (await connector.groups!.create(login, [
       _lena,
@@ -119,10 +127,10 @@ void main() {
     final inIt = (members['joined']! as Map).keys.toSet();
     expect(inIt, containsAll([me, exampleBot, _lena]));
 
-    // Which of its users the user is, the bridge says itself.
+    // Asked for the number, the bridge names a person who is called otherwise.
+    // That alone proves nothing.
     await learnOwn(registry, connector, [login]);
-    final own = '@example_${login.value}:matrix.test';
-    expect(registry.ownOf(bridge), {own});
+    expect(registry.ownOf(bridge), isEmpty);
     final now = await looks(account, private, (chat) => chat.isDirect);
     expect(now.contactId, _lena);
     expect(now.people.single, startsWith('Person'));
@@ -156,7 +164,6 @@ void main() {
     await second.reaches(AccountState.online);
     await looks(second, private, (chat) => chat.bridge == null);
     final (its, same) = await confirm(second);
-    await its.setOwn(same.id, own, isOwn: true);
     final there = await looks(second, private, (chat) => chat.isDirect);
     expect(there.contactId, _lena);
     await looks(second, group, (chat) => chat.bridge?.people.length == 2);
@@ -191,6 +198,75 @@ void main() {
     await its.remove(same.id);
     final plain = await looks(second, private, (chat) => chat.bridge == null);
     expect(plain.isDirect, isFalse);
+  });
+
+  test('without double puppeting the bridge says who the user is', () async {
+    final account = await open(await accounts.newStorage());
+    // The bridge may not act as a user of such a name, see
+    // server/config/doublepuppet.yaml.in.
+    final user = await register('alone');
+    await account.signInAs(user);
+    await account.reaches(AccountState.online);
+    final (registry, bridge, connector, login) = await connect(account);
+    final own = '@example_lid-${login.value}:matrix.test';
+    Future<void> enter(MatrixAccount account, String room) async {
+      await eventually(
+        'the invitation',
+        () async =>
+            account.directory.entries.invitations.any((i) => i.chatId == room)
+            ? true
+            : null,
+      );
+      await account.directory.accept(room);
+    }
+
+    final private = await connector.people!.startChat(login, '15550111');
+    await enter(account, private);
+    final chat = await looks(account, private, (chat) => chat.isDirect);
+    expect(chat.contactId, _lena);
+    expect(chat.bridge!.hidden.map((p) => p.id), {exampleBot, own});
+    expect(registry.ownOf(bridge), {own});
+
+    final group = (await connector.groups!.create(login, [
+      _lena,
+      _ben,
+    ], name: 'Hiking')).chat;
+    await enter(account, group);
+    final hiking = await looks(
+      account,
+      group,
+      (chat) => chat.bridge?.people.length == 2,
+    );
+    expect(hiking.bridge!.people, {_lena, _ben});
+    expect(hiking.bridge!.hidden.map((p) => p.id), {exampleBot, own});
+
+    // Another device learns it by itself.
+    final second = await open(await accounts.newStorage());
+    await second.signInAs(user);
+    await second.reaches(AccountState.online);
+    await looks(second, private, (_) => true);
+    await confirm(second);
+    await looks(second, private, (chat) => chat.contactId == _lena);
+    await looks(second, group, (chat) => chat.bridge?.people.length == 2);
+
+    // Whoever is invited into such a chat by its owner is not that owner, also
+    // once they are gone.
+    final other = await open(await accounts.newStorage());
+    await other.signInAs(await register('guest'));
+    await other.reaches(AccountState.online);
+    final (its, same) = await confirm(other);
+    final owner = RawUser.of(account.sdkClient!);
+    await owner.call('POST', '${path(private)}/invite', {
+      'user_id': other.identity!.userId,
+    });
+    await enter(other, private);
+    await owner.call('POST', '${path(private)}/leave');
+    await looks(
+      other,
+      private,
+      (chat) => chat.bridge?.people.contains(own) ?? false,
+    );
+    expect(its.ownOf(same), isEmpty);
   });
 
   test('the forgeries of a member hide nobody', () async {
