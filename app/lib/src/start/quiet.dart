@@ -4,8 +4,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'start_record.dart';
+
 /// Everything the app ever writes to the console: codes without details.
 enum AppEvent { startFailed, accountNotOpened, interfaceError, uncaughtError }
+
+/// Hears of every fault that nobody caught. It must not keep its text, see
+/// [StartRecord.note].
+void Function(Object error, StackTrace? stack)? onFault;
 
 void reportEvent(AppEvent event) => Zone.root.print('event: ${event.name}');
 
@@ -20,15 +26,22 @@ void runQuietly(void Function() main) => runZonedGuarded(
     silenceErrors();
     main();
   },
-  (_, _) => reportEvent(AppEvent.uncaughtError),
+  (error, stack) {
+    onFault?.call(error, stack);
+    reportEvent(AppEvent.uncaughtError);
+  },
   zoneSpecification: ZoneSpecification(print: (_, _, _, _) {}),
 );
 
 /// Replaces every way in which Flutter reports an error.
 void silenceErrors() {
   debugPrint = (_, {wrapWidth}) {};
-  FlutterError.onError = (_) => reportEvent(AppEvent.interfaceError);
-  PlatformDispatcher.instance.onError = (_, _) {
+  FlutterError.onError = (details) {
+    onFault?.call(details.exception, details.stack);
+    reportEvent(AppEvent.interfaceError);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    onFault?.call(error, stack);
     reportEvent(AppEvent.uncaughtError);
     return true;
   };

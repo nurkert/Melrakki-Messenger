@@ -7,8 +7,10 @@ import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/app.dart';
 import 'package:app/src/media/file_drops.dart';
 import 'package:app/src/start/app_controller.dart';
+import 'package:app/src/start/device_check.dart';
 import 'package:app/src/start/environment.dart';
 import 'package:app/src/start/local_store.dart';
+import 'package:app/src/start/start_record.dart';
 import 'package:app/src/start/system_links.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/pictures.dart' show isOpeningPicture;
@@ -79,6 +81,12 @@ final class AppTester {
   Future<void> Function()? beforeAccount;
   Object? vaultError;
   AccountFailure? accountError;
+
+  /// Null finds everything in order. The real one has a test of its own.
+  Future<void> Function(DevicePart part)? tryPart;
+
+  /// Null writes into [root].
+  StartRecord Function()? startRecord;
   // Closed at the end of the test.
   // ignore: close_sinks
   final computerLocks = StreamController<void>.broadcast();
@@ -166,6 +174,8 @@ final class AppTester {
     // What the system covers at the edges of a phone.
     EdgeInsets safe = EdgeInsets.zero,
     AppEnvironment? environment,
+    // Without it the test itself waits for the first page.
+    bool waits = true,
   }) async {
     final covered = FakeViewPadding(
       top: safe.top * pixelRatio,
@@ -199,6 +209,10 @@ final class AppTester {
           environment ??
               AppEnvironment(
                 loadLibraries: () async {},
+                startRecord: () async =>
+                    startRecord?.call() ?? StartRecord(root),
+                tryPart: (part, _) async => await tryPart?.call(part),
+                endSignals: const Stream.empty(),
                 openVault: (_) async =>
                     vaultError == null ? _vault() : throw vaultError!,
                 openAccount: (profile, _, _) async {
@@ -234,7 +248,7 @@ final class AppTester {
       ],
     );
     await _show(App(locale: locale));
-    await until(() => phase is! Starting);
+    if (waits) await until(() => phase is! Starting);
   }
 
   Future<void> _show(Widget child) => tester.pumpWidget(

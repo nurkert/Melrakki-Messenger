@@ -45,5 +45,5 @@ String vaultPath(
     _ => systemFolder,
   };
   if (!path.isAbsolute(base)) throw StateError('no folder for data');
-  return path.join(base, PermanentIds.dataDirectory, 'vault');
+  return path.join(base, StorageNames.directory, 'vault');
 }

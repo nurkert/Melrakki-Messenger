@@ -20,6 +20,8 @@ import 'package:app/src/scheduled/scheduled_dialog.dart';
 import 'package:app/src/shared/action_button.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/environment.dart';
+import 'package:app/src/start/quiet.dart';
+import 'package:app/src/start/start_record.dart';
 import 'package:app/src/workplace/kept_chats_dialog.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
@@ -1050,8 +1052,16 @@ Future<void> _runAction(_App app, AppAction action) async {
 
 /// Searches every file of the vault, in both encodings a database can use.
 void _expectNothingReadable(List<String> secrets) {
-  final files = vaultFolder.listSync(recursive: true).whereType<File>();
-  expect(files.length, greaterThan(2));
+  // Also what lies beside the vault about the last start. A fault that nobody
+  // catches can carry a message.
+  onFault!(StateError('$marker fault'), StackTrace.fromString(marker));
+  final record = File('${folder.path}/running');
+  expect(record.readAsStringSync(), contains('StateError'));
+  final files = [
+    record,
+    ...vaultFolder.listSync(recursive: true).whereType<File>(),
+  ];
+  expect(files.length, greaterThan(3));
   for (final file in files) {
     final String content;
     try {
@@ -1071,8 +1081,21 @@ void _expectNothingReadable(List<String> secrets) {
   }
 }
 
+/// Why players failed, for a message about a failure. Codes, no content.
+final _failedPlayers = <String>[];
+
+String _load() {
+  try {
+    return '${Process.runSync('uptime', []).stdout}'.trim();
+  } on ProcessException {
+    return 'unknown';
+  }
+}
+
 final class _App {
-  _App(this.tester);
+  _App(this.tester) {
+    MediaPlayer.onFailed = _failedPlayers.add;
+  }
 
   final WidgetTester tester;
   final container = ProviderContainer(
@@ -1082,6 +1105,7 @@ final class _App {
           openPlayer: () =>
               AppPlayer(microphone: GeneratedVoice.new, isSilent: true),
           openVault: (prompt) => platformVault(vaultFolder, prompt),
+          startRecord: () async => StartRecord(folder),
           openAccount: (profile, openDatabase, openSearchIndex) =>
               MatrixAccount.open(
                 profile: profile,
@@ -1119,14 +1143,22 @@ final class _App {
     await waitForValue(() => phase is Starting ? null : true);
   }
 
+  /// Somebody sits here. Without it a workplace device locks after a minute,
+  /// as it should, and on a busy computer some steps take longer.
+  void moves() {
+    if (phase is Unlocked) _controller.used();
+  }
+
   Future<T> waitForValue<T extends Object>(T? Function() probe) async {
     final end = DateTime.now().add(const Duration(seconds: 60));
     while (true) {
       final value = probe();
       if (value != null) return value;
+      moves();
       if (DateTime.now().isAfter(end)) {
         fail(
-          'waited too long, on the screen: ${[for (final text in tester.widgetList<Text>(find.byType(Text))) text.data]}',
+          'waited too long, on the screen: ${[for (final text in tester.widgetList<Text>(find.byType(Text))) text.data]}\n'
+          'players that failed: $_failedPlayers\nload: ${_load()}',
         );
       }
       await tester.pump(const Duration(milliseconds: 50));
@@ -1140,6 +1172,7 @@ final class _App {
       if (DateTime.now().isAfter(end)) {
         throw TimeoutException('waited too long');
       }
+      moves();
       await tester.pump(const Duration(milliseconds: 200));
     }
   }
@@ -1155,6 +1188,7 @@ final class _App {
     final end = DateTime.now().add(const Duration(seconds: 60));
     while (DateTime.now().isBefore(end)) {
       if (await load() case final file?) return file;
+      moves();
       await tester.pump(const Duration(milliseconds: 100));
     }
     fail('the message with the file did not come');
