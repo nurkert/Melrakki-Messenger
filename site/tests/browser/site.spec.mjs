@@ -357,10 +357,9 @@ test('the first section holds with a wide font', async ({ page }) => {
   }
 });
 
-test('one button holds everything that moves in the first section', async ({ page, browserName }) => {
+test('one button holds everything that moves in the first section', async ({ page }) => {
   await page.goto(home.de);
   const hush = page.locator('#hush');
-  test.skip(!(await page.evaluate(() => document.documentElement.classList.contains('live'))), `${browserName} draws no lights here`);
   await expect(hush).toHaveAttribute('aria-label', 'Bewegung anhalten');
   const moving = () => page.evaluate(() => document.querySelector('#devices').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length);
   await expect.poll(moving).toBeGreaterThan(0);
@@ -369,6 +368,16 @@ test('one button holds everything that moves in the first section', async ({ pag
   await expect.poll(moving).toBe(0);
   await hush.press('Enter');
   await expect.poll(moving).toBeGreaterThan(0);
+});
+
+test('without the lights the finished picture stands in, and the button still holds the devices', async ({ page }) => {
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, { apply: (get, canvas, [kind, ...more]) => (/webgl/.test(kind) ? null : Reflect.apply(get, canvas, [kind, ...more])) }); });
+  await page.goto(home.de);
+  await expect(page.locator('html')).not.toHaveClass(/live/);
+  expect(await page.locator('.picture').evaluate((e) => getComputedStyle(e).borderImageSource)).toContain('.webp');
+  await expect(page.locator('#lanes .l').first()).toBeAttached();
+  await page.locator('#hush').click();
+  await expect(page.locator('#devices')).toHaveAttribute('data-paused', '');
 });
 
 test('the story on the phone can be held', async ({ page }) => {
