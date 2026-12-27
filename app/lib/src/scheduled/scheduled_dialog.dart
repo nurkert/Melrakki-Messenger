@@ -52,7 +52,10 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
   ScheduledMessage? _open;
   _Step? _step;
   final _words = TextEditingController();
-  final _listed = ScrollController();
+
+  /// How often something was said above the list. Each time the list begins anew
+  /// at its top, or it would keep what it shows in its place.
+  int _news = 0;
 
   /// Around what is said on the page of a message.
   final _said = GlobalKey();
@@ -74,7 +77,6 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
   @override
   void dispose() {
     _words.dispose();
-    _listed.dispose();
     super.dispose();
   }
 
@@ -143,9 +145,8 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
     setState(() {
       _open = _step = _problem = null;
       _done = done;
+      _news++;
     });
-    // It stands at the top, and the list may be scrolled.
-    if (_listed.hasClients) _listed.jumpTo(0);
   }
 
   /// Whoever has pressed something further down has to see what became of it.
@@ -518,7 +519,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
       title: texts.actionOpenScheduled,
       isList: true,
       child: ListView.builder(
-        controller: _listed,
+        key: ValueKey(_news),
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
         itemCount: parts.length,

@@ -272,6 +272,10 @@ void _screens(Look look) {
       final later = account.scheduled
         ..now = (() => _now)
         ..limits = FakeScheduled.usual;
+      // The region decides with which day the week begins.
+      tester.platformDispatcher.localesTestValue = [
+        isGerman ? const Locale('de', 'DE') : const Locale('en', 'US'),
+      ];
       await app.start(
         locale: look.locale,
         size: look.size,
@@ -398,6 +402,16 @@ void _screens(Look look) {
       await app.tap(find.text(texts.scheduledCancel));
       await picture('loss');
       await close();
+      later.all = [
+        scheduled('a', words, tomorrow, state: ScheduleState.cancelling),
+      ];
+      await app.until(
+        () => find
+            .textContaining(texts.scheduledStripCancelling(''))
+            .evaluate()
+            .isNotEmpty,
+      );
+      await picture('unsure');
       later.all = const [];
       await app.settle();
     },

@@ -735,13 +735,12 @@ void main() {
       lessThan(40),
     );
     final position = tester
-        .widget<ListView>(
+        .state<ScrollableState>(
           find.descendant(
             of: find.byType(ScheduledDialog),
-            matching: find.byType(ListView),
+            matching: find.byType(Scrollable),
           ),
         )
-        .controller!
         .position;
     // How long it is shows only at its end.
     while (position.pixels < position.maxScrollExtent) {
@@ -752,6 +751,44 @@ void main() {
     await openMessage(app, 'number 499');
     expect(row(textsOf(tester).scheduledCancel), findsOneWidget);
   }, variant: _mac);
+
+  testWidgets(
+    'what became of one is seen also at the end of the list, and on a '
+    'long page',
+    (tester) async {
+      final app = await open(tester, size: _small, textScale: 1.5);
+      final texts = textsOf(tester);
+      later().all = [
+        for (var i = 0; i < 12; i++)
+          scheduled(
+            'z',
+            'number $i. ${'Many words. ' * 30}',
+            tomorrow.add(Duration(hours: i)),
+            id: '$i',
+            state: ScheduleState.notSent,
+          ),
+      ];
+      await app.settle();
+      await run(app, AppAction.openScheduled);
+      final list = find.descendant(
+        of: find.byType(ScheduledDialog),
+        matching: find.byType(ListView),
+      );
+      await tester.drag(list, const Offset(0, -500));
+      await app.settle();
+      await tester.tap(find.byType(AppPersonRow).hitTestable().first);
+      await app.settle();
+      later().failure = AccountFailure.offline;
+      await app.tap(row(texts.scheduledPutAway));
+      expect(find.text(texts.failureOffline).hitTestable(), findsOneWidget);
+      await app.tap(row(texts.scheduledPutAway));
+      expect(
+        find.text(texts.scheduledPutAwayDone).hitTestable(),
+        findsOneWidget,
+      );
+    },
+    variant: _phone,
+  );
 
   testWidgets('the shortcuts forget it once the server cannot do it', (
     tester,
