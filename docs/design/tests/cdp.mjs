@@ -17,4 +17,6 @@ async function tab(name,w,h,file,steps,media){const t=await fetch(`http://127.0.
  shot=async n=>{const r=await S('Page.captureScreenshot',{format:'png'});writeFileSync(n+'.png',Buffer.from(r.data,'base64'))};
  await steps({ev,click,shot,W,S});
  const rest=await ev(`JSON.stringify({fx:document.querySelector('#fx').children.length,thumbs:document.querySelectorAll('.thumb').length,ui:document.querySelector('#name').textContent})`);console.log(name,rest);ws.close()}
-const m=await import('./'+(process.env.ST||'tour')+'.mjs');await m.default(tab).catch(e=>errs.push(String(e)));console.log('Errors:',errs.length?errs:'none');ch.kill();await W(300);rmSync(dir+'/prof'+process.pid,{recursive:true,force:true});process.exit(errs.length?1:0)
+const m=await import('./'+(process.env.ST||'tour')+'.mjs');await m.default(tab).catch(e=>errs.push(String(e)));console.log('Errors:',errs.length?errs:'none');// Chrome goes on writing for a moment after it was told to end.
+if(ch.exitCode===null){const over=new Promise(r=>ch.once('exit',r));ch.kill();await Promise.race([over,W(5000)])}
+rmSync(dir+'/prof'+process.pid,{recursive:true,force:true,maxRetries:10,retryDelay:200});process.exit(errs.length?1:0)

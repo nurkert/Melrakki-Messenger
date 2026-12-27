@@ -32,6 +32,28 @@ abstract final class MailLimits {
   /// To whom one mail can be sent.
   static const recipients = 1000;
   static const parts = 500;
+
+  /// Message IDs of earlier mails that one mail names: the first and the last
+  /// ones. Each costs a look and a row.
+  static const references = 50;
+
+  /// Addresses of `Reply-To` that are stored.
+  static const answersTo = 10;
+
+  /// As many mails with one Message-ID are looked at when it matters which one
+  /// was meant. With more of them the ID says nothing.
+  static const sameId = 50;
+
+  /// Copies of an own mail that are shown as one.
+  static const copies = 10;
+
+  /// Mails of one thread that are shown together, and beside them those of
+  /// people who are not a part of it.
+  static const thread = 1000;
+  static const strangers = 100;
+
+  /// A name that the user gives to a conversation or a lane.
+  static const name = 100;
   static const folders = 2000;
   static const accounts = 50;
   static const identities = 100;
