@@ -1,10 +1,10 @@
 # Prototype 15: libraries for mail
 
-**Verdict: go for enough_mail**, its low-level IMAP and SMTP clients only, behind a layer of our own of about 1,000 lines. One criterion, OAUTHBEARER, fails with the version that is old enough today and is repaired in newer ones. **The checks around it** (DKIM, Public Suffix List, internationalised domains, character sets) go to established Rust libraries behind one small binding; for DKIM there is nothing for Dart. That binding ran on macOS only, and its libraries need the maintainer's approval.
+**Verdict: go for enough_mail**, its low-level IMAP and SMTP clients only, behind a layer of our own of about 1,000 lines. One criterion, OAUTHBEARER, fails with the version that is old enough today and is repaired in newer ones. **The checks around it** (DKIM, Public Suffix List, internationalised domains, character sets) go to established Rust libraries behind one small binding; for DKIM there is nothing for Dart. That binding ran on macOS and Linux, and its libraries need the maintainer's approval.
 
 **The plan has to change in one point:** our own DKIM check asks the name server of the sender, who can learn from it when a mail was read. So it may not run because a mail was opened. See "What a DKIM check tells the sender".
 
-The criteria were written on 27 December 2026, before any test, and are unchanged. Two of them turned out to be wrong or loose; that is said at the results.
+The criteria were written on 27 December 2026, before any test, and are unchanged. One of them turned out to be too strict; that is said at the results.
 
 ## Question
 
@@ -55,7 +55,7 @@ As of 27 December 2026. "Young" means less than 14 days old, so not allowed yet.
 | Settings of a provider, the high-level `MailClient`, `Discover` | **not used** | | `MailClient` (3,765 lines) keeps a state, reconnects and polls in its own way, which M4 to M6 need to control. `Discover` prints each address it tries and also asks over plain HTTP | read, not run |
 | DKIM | **[mail-auth](https://github.com/stalwartlabs/mail-auth)** through a binding of about 200 lines | 0.17.1 of 7 December 2026, Apache-2.0 or MIT | Stalwart Labs, used in their mail server. Active, [security policy](https://github.com/stalwartlabs/mail-auth/security/policy), no open issue | below |
 | Public Suffix List | **[psl](https://crates.io/crates/psl)** in the same binding: the list is compiled in | 2.1.277, MIT or Apache-2.0 | A new version every few days, following the [list](https://publicsuffix.org) | the list's own [73 vectors](https://github.com/publicsuffix/list/blob/main/tests/test_psl.txt) |
-| Internationalised domains | **[idna](https://crates.io/crates/idna)** in the same binding | 1.1.0, MIT or Apache-2.0 | The Servo project; Rust's `url` rests on it | 6,394 of 6,394 lines of the Unicode [test file](https://www.unicode.org/Public/idna/latest/IdnaTestV2.txt) |
+| Internationalised domains | **[idna](https://crates.io/crates/idna)** in the same binding | 1.1.0, MIT or Apache-2.0 | The Servo project; Rust's `url` rests on it | 6,394 of 6,394 lines of the Unicode [test file](https://www.unicode.org/Public/idna/latest/IdnaTestV2.txt), without those that hold half a character |
 | Character sets | **[encoding_rs](https://crates.io/crates/encoding_rs)** in the same binding | 0.8.44, Apache-2.0 or MIT, and BSD-3 | Written for Firefox | 41 character sets, below |
 | Addresses | enough_mail to show them; for "who really sent it" a strict rule on top, see limits | | | 40 fields, below |
 | DNS | The system's own function on each of the five, about 100 lines, no package | | | macOS and Linux run |
@@ -80,6 +80,7 @@ As of 27 December 2026. "Young" means less than 14 days old, so not allowed yet.
 ## Setup
 
 - MacBook with M1 Max, macOS 27, Dart 3.14.2, Rust 1.100. Servers in containers on the same machine: [`server/mail/`](../../server/mail/README.md).
+- The whole check, with 150 cuts for each way of asking, also ran in a Debian 13 container (arm64).
 - Code: [`prototypes/mail_libraries/`](../../prototypes/mail_libraries/README.md). The memory was measured with a compiled program, one process for each server.
 - No mail provider was contacted. The only question to a public server was for the TXT records of `example.org`.
 
@@ -158,7 +159,7 @@ Eight more kinds are in `lib/hostile.dart`; none cost more. **Two first limits w
 - **After any broken connection only the mirror counts.** What the server tells without being asked, also in IDLE, is only a reason to ask. The stored state moves on only after SELECT and everything that followed was read.
 - **A mail is `sent` only after 354 and a last 250.** From the 354 on, a lost connection means `unknown`.
 - **A From that counts** has exactly one From header with exactly one address, whose domain converts by UTS 46. mail-auth says "pass" for a mail with a second From put in front (tested; [RFC 6376, section 8.15](https://www.rfc-editor.org/rfc/rfc6376#section-8.15)). Everything else is `unverified` at best.
-- **Two accounts with one password for the same provider** share no connection; each has its own three.
+- **A dead connection in IDLE** is noticed only when IDLE is ended. M5 needs its own rule for sleep and for a change of the network; nothing of that was tried.
 
 ## Results for the others
 
@@ -234,7 +235,7 @@ Our rule is that the first request a mail causes is one a person asked for. So:
 ## Not tested
 
 - **Real providers.** Gmail and Microsoft differ from the standard in many small ways.
-- The binding on iOS, Android, Linux and Windows; on Linux only CI builds it. How it gets into the app's build is open.
+- The binding on iOS, Android and Windows. How it gets into the app's build is open.
 - enough_mail 3.0.4, because it is young.
 - A server that announces UTF8=ONLY, and addresses with an umlaut before the @ at a server that insists on SMTPUTF8: enough_mail does not announce it with DATA. Postfix took such a mail.
 - Client certificates, proxies, NTLM, POP3, COMPRESS.
