@@ -2940,7 +2940,7 @@
   "refusedPasswordBrowser": "This provider takes no password here. Sign in with the browser instead.",
   "refusedNameTaken": "This name is taken. Try another one.",
   "refusedName": "The provider does not allow this name. Try another one.",
-  "refusedWeakPassword": "The provider finds this password too weak. Take a longer one with letters, digits and signs.",
+  "refusedWeakPassword": "The provider finds this password too weak. Take a longer one with letters, digits and symbols.",
   "refusedCode": "This code does not work. It may have been used or have run out.",
   "refusedMailTaken": "This address belongs to an account already.",
   "refusedMail": "The provider cannot use this address. Check it, or take another one.",

@@ -248,15 +248,8 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    texts.signOutText,
-                    style: theme.text(AppTextSizes.body),
-                  ),
-                ),
+                // First: large words push the rest out of sight.
                 if (failure != null) ...[
-                  const SizedBox(height: 14),
                   AppNotice(
                     icon: AppIcon(AppIcons.warning),
                     tone: AppNoticeTone.warning,
@@ -266,7 +259,15 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                               : texts.signOutKeysText
                         : texts.failure(failure),
                   ),
+                  const SizedBox(height: 14),
                 ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    texts.signOutText,
+                    style: theme.text(AppTextSizes.body),
+                  ),
+                ),
               ],
             ),
           ),
