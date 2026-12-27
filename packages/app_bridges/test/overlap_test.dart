@@ -27,6 +27,7 @@ void main() {
             profile: profile,
             room: bot,
             bot: InventedBot.bot,
+            holds: () => true,
             looksLikeOwnKey: (_) => false,
             now: () => bot.time,
           );
