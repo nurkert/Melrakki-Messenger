@@ -159,7 +159,7 @@ final class MatrixClient extends Client with IdentityGuard {
   static const _margin = Duration(minutes: 2);
   static const _ignoredList = 'm.ignored_user_list';
 
-  /// Many times what an honest answer to [ask] or a small picture has.
+  /// Many times what an honest answer to [ask] has.
   static const _maxAnswer = 5 * 1000 * 1000;
 
   final MatrixStore store;
@@ -987,6 +987,56 @@ final class MatrixClient extends Client with IdentityGuard {
     }
   }
 
+  /// Whom the list needs of [room]: those that it is called after, and the user
+  /// for the own name and picture.
+  Set<String> _namedIn(Room room) => {
+    ?room.directChatMatrixID,
+    ...?room.summary.mHeroes?.take(5),
+    userID!,
+  };
+
+  /// The SDK keeps nobody of a chat in memory before that is opened, neither
+  /// after a start nor after a sync, and everybody would be called by the first
+  /// part of their ID.
+  Future<void> recallNamed(Iterable<Room> rooms) async {
+    final wanted = {
+      for (final room in rooms)
+        if (room.membership == Membership.join)
+          for (final id in _namedIn(room))
+            if (room.getState(EventTypes.RoomMember, id) == null)
+              rowKey(room.id, id),
+    };
+    for (final event in await store.membersAt([...wanted])) {
+      final room = getRoomById(RoomId('${event['room_id']}'));
+      if (room != null) _takeNamed(room, Event.fromJson(event, room));
+    }
+  }
+
+  /// The same for what [update] says, at once: the list may be shown before
+  /// anything is read.
+  void recallNamedIn(SyncUpdate update) {
+    for (final MapEntry(key: id, value: said)
+        in (update.rooms?.join ?? const <String, JoinedRoomUpdate>{}).entries) {
+      final room = getRoomById(RoomId(id));
+      if (room == null || !room.partial) continue;
+      final named = _namedIn(room);
+      final events = [...?said.state, ...?said.timeline?.events];
+      for (final event in events.reversed) {
+        if (event.type == EventTypes.RoomMember &&
+            named.contains(event.stateKey)) {
+          _takeNamed(room, Event.fromMatrixEvent(event, room));
+        }
+      }
+    }
+  }
+
+  /// What is there already is newer.
+  void _takeNamed(Room room, Event event) {
+    if (room.getState(EventTypes.RoomMember, event.stateKey!) != null) return;
+    // ignore: invalid_use_of_internal_member, as the SDK's own paging
+    room.setState(event);
+  }
+
   /// Without keys under a name or for a use that is not their own. The SDK
   /// takes both from the key itself: a device of somebody else, or a false
   /// identity that calls itself one, would pass as signed.
@@ -1161,19 +1211,6 @@ final class MatrixClient extends Client with IdentityGuard {
     if (response.statusCode != 200) unexpectedResponse(response, body);
     return body;
   }().timeout(within);
-
-  /// A small version of the picture [address], through the own server.
-  Future<Uint8List> thumbnail(Uri address, int size) async {
-    final uri = await address.getThumbnailUri(
-      this,
-      width: size,
-      height: size,
-      animated: null,
-    );
-    return _fetch(
-      Request('GET', uri)..headers['authorization'] = 'Bearer ${bearerToken!}',
-    );
-  }
 
   /// Waits until the sync shows what the server has accepted. Not for ever:
   /// it is done either way, and shows later.

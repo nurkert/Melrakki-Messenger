@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:app_core/app_core.dart';
+import 'package:app_matrix/app_matrix.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/fake_server.dart';
+import 'support/storage.dart';
+
+const bob = '@bob:example.test';
+
+/// The list goes by what it shows, however a server and other apps mark chats.
+void main() {
+  late FakeServer server;
+  late Storage storage;
+  MatrixAccount? account;
+
+  setUpAll(loadLibrary);
+  setUp(() async {
+    server = FakeServer();
+    storage = await Storage.temporary();
+  });
+  tearDown(() async {
+    await account?.close();
+    account = null;
+    storage.delete();
+  });
+
+  final today = DateTime.now().subtract(const Duration(minutes: 5));
+  final weeksAgo = today.subtract(const Duration(days: 21));
+  final longAgo = today.subtract(const Duration(days: 300));
+
+  Map<String, Object?> at(DateTime time, Map<String, Object?> event) => {
+    ...event,
+    'origin_server_ts': time.millisecondsSinceEpoch,
+  };
+
+  Map<String, Object?> chat(
+    String name,
+    List<Map<String, Object?>> timeline, {
+    String? tag,
+    bool isLimited = false,
+    DateTime? since,
+  }) => {
+    'summary': {'m.joined_member_count': 3, 'm.invited_member_count': 0},
+    'state': {
+      'events': [
+        at(longAgo, event('m.room.create', {}, stateKey: '')),
+        at(since ?? longAgo, member(userId, name: 'Alice')),
+        at(longAgo, member(bob, name: 'Bob')),
+        at(longAgo, event('m.room.name', {'name': name}, stateKey: '')),
+      ],
+    },
+    'timeline': {
+      'events': timeline,
+      'limited': isLimited,
+      'prev_batch': 'before',
+    },
+    if (tag != null)
+      'account_data': {
+        'events': [
+          {
+            'type': 'm.tag',
+            'content': {
+              'tags': {tag: <String, Object?>{}},
+            },
+          },
+        ],
+      },
+  };
+
+  Future<List<String?>> order(
+    Map<String, Object?> chats, {
+    bool Function(List<Chat> chats)? until_,
+  }) async {
+    final opened = account = await storage.openAccount(httpClient: server);
+    server.push({
+      'rooms': {'join': chats},
+    });
+    await opened.signInTo(server);
+    final all = await until(
+      opened.chatUpdates,
+      () => opened.chats,
+      until_ ?? (List<Chat> all) => all.length == chats.length,
+    );
+    return [for (final chat in all) chat.name];
+  }
+
+  for (final tag in ['m.favourite', 'm.lowpriority']) {
+    test('a mark of another app does not move a chat: $tag', () async {
+      final isFavourite = tag == 'm.favourite';
+      expect(
+        await order({
+          '!old:example.test': chat('Old', [
+            at(weeksAgo, text('long ago', sender: bob)),
+          ], tag: isFavourite ? tag : null),
+          '!new:example.test': chat('New', [
+            at(today, text('just now', sender: bob)),
+          ], tag: isFavourite ? null : tag),
+        }),
+        ['New', 'Old'],
+      );
+    });
+  }
+
+  test('something that is no message moves no chat', () async {
+    final old = at(weeksAgo, text('long ago', sender: bob));
+    expect(
+      await order({
+        '!edit:example.test': chat('Edited', [
+          old,
+          at(
+            today.add(const Duration(minutes: 1)),
+            event('m.room.message', {
+              'msgtype': 'm.text',
+              'body': '* long ago!',
+              'm.new_content': {'msgtype': 'm.text', 'body': 'long ago!'},
+              'm.relates_to': {
+                'rel_type': 'm.replace',
+                'event_id': old['event_id'],
+              },
+            }, sender: bob),
+          ),
+        ]),
+        '!new:example.test': chat('New', [
+          at(today, text('just now', sender: bob)),
+        ]),
+      }),
+      ['New', 'Edited'],
+    );
+  });
+
+  test('a chat of which only a reaction came shows its last message', () async {
+    server.overrides['/rooms/${Uri.encodeComponent('!react:example.test')}'
+        '/messages'] = (_) => (
+      200,
+      {
+        'chunk': [at(weeksAgo, text('long ago', sender: bob))],
+        'start': 'before',
+      },
+    );
+    expect(
+      await order({
+        '!react:example.test': chat('Reacted', [
+          at(
+            today.add(const Duration(minutes: 1)),
+            event('m.reaction', {
+              'm.relates_to': {
+                'rel_type': 'm.annotation',
+                'event_id': r'$older',
+                'key': '+',
+              },
+            }, sender: bob),
+          ),
+        ], isLimited: true),
+        '!new:example.test': chat('New', [
+          at(today, text('just now', sender: bob)),
+        ]),
+      }, until_: (all) => all.every((c) => c.lastMessage != null)),
+      ['New', 'Reacted'],
+    );
+  });
+
+  test('a chat without any message stands where the user came in', () async {
+    expect(
+      await order({
+        '!old:example.test': chat('Old', [
+          at(weeksAgo, text('long ago', sender: bob)),
+        ]),
+        '!joined:example.test': chat('Joined', [], since: today),
+        '!empty:example.test': chat('Empty', []),
+      }),
+      ['Joined', 'Old', 'Empty'],
+    );
+  });
+}

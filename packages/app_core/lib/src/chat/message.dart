@@ -100,12 +100,16 @@ enum Protection {
   confirmed,
 }
 
-/// Somebody in a chat, with the name they chose.
+/// Somebody in a chat, with the name and the picture they chose.
 final class Person {
-  const Person(this.id, this.name);
+  const Person(this.id, this.name, {this.pictureId});
 
   final String id;
   final String name;
+
+  /// For `ProfilePictures`. Null without a picture, for somebody the user
+  /// ignores, and where it may not be loaded, such as with an invitation.
+  final String? pictureId;
 
   /// The name on one line. Empty if there is none that could be shown, or if
   /// it poses as the ID of somebody else.
@@ -113,7 +117,10 @@ final class Person {
 
   @override
   bool operator ==(Object other) =>
-      other is Person && other.id == id && other.name == name;
+      other is Person &&
+      other.id == id &&
+      other.name == name &&
+      other.pictureId == pictureId;
 
   @override
   int get hashCode => Object.hash(id, name);
@@ -277,6 +284,7 @@ final class Message {
     required this.id,
     required this.senderId,
     required this.senderName,
+    this.senderPictureId,
     this.isNameShared = false,
     required this.time,
     required this.content,
@@ -299,6 +307,9 @@ final class Message {
   final String key;
   final String senderId;
   final String senderName;
+
+  /// See [Person.pictureId].
+  final String? senderPictureId;
 
   /// Whether somebody else in the chat has the same name. Then only
   /// [senderId] tells the two apart.
@@ -333,6 +344,8 @@ final class Message {
 
   bool get isMine => delivery != null;
 
+  Person get sender => Person(senderId, senderName, pictureId: senderPictureId);
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -341,6 +354,7 @@ final class Message {
           other.key == key &&
           other.senderId == senderId &&
           other.senderName == senderName &&
+          other.senderPictureId == senderPictureId &&
           other.isNameShared == isNameShared &&
           other.time == time &&
           other.content == content &&

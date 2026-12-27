@@ -10,6 +10,7 @@ import 'directory.dart';
 import 'draft.dart';
 import 'kept_chats.dart';
 import 'own_identity.dart';
+import 'profile_pictures.dart';
 import 'scheduled.dart';
 import 'timeline.dart';
 
@@ -167,6 +168,9 @@ abstract interface class ChatAccount {
   String? get identityKey;
 
   OwnIdentity get ownIdentity;
+
+  /// The pictures of people and chats, and the one of the user.
+  ProfilePictures get pictures;
 
   /// Which chats this device may have. Null on a device of the user's own,
   /// which has all of them.

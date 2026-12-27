@@ -173,7 +173,10 @@ final class MatrixTimeline implements ChatTimeline {
       for (final id in _typing)
         if (!_client.ignored.contains(id)) id,
     ];
-    _index.refreshIgnored();
+    _index
+      ..refreshIgnored()
+      // An ignored person shows no picture either.
+      ..refreshNames();
     _publish();
   }
 

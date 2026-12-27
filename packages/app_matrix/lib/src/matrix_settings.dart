@@ -10,6 +10,7 @@ import 'matrix_client.dart';
 import 'message_index.dart';
 import 'quiet.dart';
 import 'untrusted.dart';
+import 'whose_picture.dart';
 
 /// Draws a picture again, so that nothing hidden in the file leaves the device.
 typedef PreparePicture = Future<Uint8List> Function(Uint8List file);
@@ -65,11 +66,12 @@ const _levels = {
   ChatRole.member: PowerLevel.defaultUserLevel,
 };
 
-/// The address of a picture on a Matrix server.
-Uri? _pictureOf(Room room) =>
-    mediaAddress(room.getState(EventTypes.RoomAvatar)?.content['url']);
-
-typedef _Member = ({Object? name, MemberState state, String? reason});
+typedef _Member = ({
+  Object? name,
+  Object? picture,
+  MemberState state,
+  String? reason,
+});
 
 final class MatrixSettings implements ChatSettings {
   MatrixSettings._(
@@ -80,7 +82,6 @@ final class MatrixSettings implements ChatSettings {
   );
 
   static const _requestTimeout = Duration(seconds: 35);
-  static const _pictureSize = 320;
 
   final MatrixClient _client;
   final String chatId;
@@ -171,6 +172,7 @@ final class MatrixSettings implements ChatSettings {
     }
     _members[id!] = (
       name: event.content['displayname'],
+      picture: event.content['avatar_url'],
       state: state,
       reason: state == MemberState.asking || state == MemberState.banned
           ? cleanLines(event.content['reason'], maxReason)
@@ -210,7 +212,7 @@ final class MatrixSettings implements ChatSettings {
       name: name.isEmpty ? null : name,
       topic: cleanLines(room.topic, maxTopic),
       address: isChatAddress(alias) ? alias : null,
-      pictureId: _pictureOf(room)?.toString(),
+      pictureId: _client.pictureOfRoom(room),
       isEncrypted: _client.isEncrypted(room),
       access: _accessOf(room),
       history: _historyOf(room),
@@ -268,7 +270,11 @@ final class MatrixSettings implements ChatSettings {
     final isBelow = !isMe && level < own;
     final isBanned = member.state == MemberState.banned;
     return ChatMember(
-      person: Person(id, nameFrom(member.name, id)),
+      person: Person(
+        id,
+        nameFrom(member.name, id),
+        pictureId: _client.pictureOfFound(id, member.picture),
+      ),
       state: member.state,
       role: _roleOf(level),
       isMe: isMe,
@@ -326,12 +332,6 @@ final class MatrixSettings implements ChatSettings {
   });
 
   @override
-  Future<Uint8List?> loadPicture() => quietly(() async {
-    final picture = _pictureOf(_open());
-    return picture == null ? null : _client.thumbnail(picture, _pictureSize);
-  });
-
-  @override
   Future<void> setName(String? name) => quietly(() async {
     final room = _open((r) => r.canSetName);
     await _client.setState(room, EventTypes.RoomName, {
@@ -348,17 +348,27 @@ final class MatrixSettings implements ChatSettings {
   });
 
   @override
-  Future<void> setPicture(Uint8List? file) => quietly(() async {
+  Future<void> setPicture(
+    Uint8List? file, {
+    void Function(double share)? onProgress,
+  }) => quietly(() async {
     final room = _open((r) => r.canSetPicture);
-    Uri? address;
-    if (file != null) {
-      address = await _client
-          .uploadContent(await _preparePicture!(file), contentType: 'image/png')
-          .timeout(_requestTimeout);
-    }
-    await _client.setState(room, EventTypes.RoomAvatar, {
-      'url': ?address?.toString(),
-    });
+    final address = file == null
+        ? null
+        : await _client.files.uploadProfile(
+            await _preparePicture!(file),
+            onProgress: onProgress,
+          );
+    // Loading it up can take a while.
+    _open((r) => r.canSetPicture);
+    await _client.setState(room, EventTypes.RoomAvatar, {'url': ?address});
+  });
+
+  @override
+  Future<void> putPictureBack(String? pictureId) => quietly(() async {
+    final room = _open((r) => r.canSetPicture);
+    if (pictureId != null && mediaAddress(pictureId) == null) throw _invalid;
+    await _client.setState(room, EventTypes.RoomAvatar, {'url': ?pictureId});
   });
 
   @override
@@ -397,7 +407,8 @@ final class MatrixSettings implements ChatSettings {
     return _member(
       room,
       userId,
-      _members[userId] ?? (name: null, state: otherwise, reason: null),
+      _members[userId] ??
+          (name: null, picture: null, state: otherwise, reason: null),
     );
   }
 

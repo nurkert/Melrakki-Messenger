@@ -97,6 +97,22 @@ final class MatrixStore extends MatrixSdkDatabase {
     return store;
   }
 
+  /// The stored memberships with these [keys], see [rowKey], in few questions.
+  Future<List<Map<String, Object?>>> membersAt(List<String> keys) async => [
+    for (var at = 0; at < keys.length; at += _keysAtOnce)
+      for (final row in await _access.query(
+        'box_room_members',
+        columns: ['v'],
+        where:
+            'k IN (${[for (final _ in keys.skip(at).take(_keysAtOnce)) '?'].join(',')})',
+        whereArgs: [...keys.skip(at).take(_keysAtOnce)],
+      ))
+        jsonDecode(row['v']! as String) as Map<String, Object?>,
+  ];
+
+  /// SQLite takes no more than some hundreds everywhere.
+  static const _keysAtOnce = 500;
+
   /// The answers of the server say only who is new or has left.
   Future<void> _recallMembers() async {
     final limits = _limits;
