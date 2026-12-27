@@ -388,6 +388,14 @@ abstract final class AppSizes {
   static const double contentMaxWidth = 920;
   static const double laneStart = 27;
   static const double contentStart = 66;
+  static const double laneSelected = 3;
+  static const double laneOther = 1.5;
+  static const double laneSingle = 2;
+  static const double laneSelectedStrong = 4;
+  static const double laneOtherStrong = 2;
+  static const double laneSingleStrong = 3;
+  static const double laneGap = 24;
+  static const double laneGapNarrow = 18;
   static const double windowBand = 60;
   static const double windowControlCentre = 36;
   static const double windowControl = 28;

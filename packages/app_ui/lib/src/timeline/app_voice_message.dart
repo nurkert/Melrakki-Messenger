@@ -375,7 +375,10 @@ class AppVoiceMessage extends StatelessWidget {
                           child: Text(
                             time,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            // Beside lanes there can be a little too little room.
+                            // The place of the dot is free then.
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
                             style: countingStyle(
                               theme.text(AppTextSizes.caption, color: muted),
                             ),
