@@ -93,9 +93,9 @@ final class Drafts {
   void keep(String chatId, String text) =>
       _save(chatId, _of(chatId).withText(text));
 
-  /// Every text that waits somewhere.
+  /// Every text that waits somewhere, also other versions of the same.
   List<String> get all => [
-    for (final draft in _account.drafts.values)
+    for (final draft in [..._account.drafts.values, ..._account.otherVersions])
       for (final text in [draft.text, ?draft.behind?.text])
         if (text.isNotEmpty) text,
   ];
@@ -339,9 +339,14 @@ final class Drafts {
   /// killed now, the text must not wait in the field to be sent again.
   void onSent(String chatId, String text, DraftTarget? target) {
     _failures.remove((chatId, _edited(target)));
-    // The other version stays when a text is sent, unless it is the same one.
-    if (otherOf(chatId) case Draft(text: final other, :final editOf)
-        when other.trim() == text.trim() && editOf == _edited(target)) {
+    // The other version stays when a text is sent, unless it is the same one
+    // and nothing else waits behind it.
+    if (otherOf(chatId)
+        case Draft(text: final other, :final editOf, :final behind)
+        when other.trim() == text.trim() &&
+            editOf == _edited(target) &&
+            (behind == null ||
+                behind.text.trim() == _newIn(chatId).text.trim())) {
       dropOther(chatId);
     }
     final next = _newIn(chatId);

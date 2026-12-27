@@ -524,6 +524,10 @@ final class FakeAccount with FakeCalls implements ChatAccount {
       _isSignedIn ? otherDrafts[chatId] : null;
 
   @override
+  Iterable<Draft> get otherVersions =>
+      _state == AccountState.signedOut ? const [] : otherDrafts.values;
+
+  @override
   Future<void> swapDraft(String chatId) async {
     final other = otherDrafts.remove(chatId);
     if (other == null) return;

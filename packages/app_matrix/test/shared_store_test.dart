@@ -153,6 +153,8 @@ void main() {
     );
     const there = Draft('there', replyTo: 'x');
     expect(store.draftOf(anna, chat), const Draft('here'));
+    expect(store.otherVersionsOf(anna), [there]);
+    expect(store.otherVersionsOf(ben), isEmpty);
     expect(store.otherDraftOf(anna, chat), there);
     expect(store.otherDraftOf(ben, chat), isNull);
     final told = <SharedPlace>[];
