@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../controls/app_button.dart';
+import '../input/app_key_field.dart';
+import '../input/app_text_field.dart';
 import '../scene/moving.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
@@ -201,6 +203,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    FocusManager.instance.addListener(_seeField);
     _swipe
       ..onStart = _onStart
       ..onUpdate = _onUpdate
@@ -247,6 +250,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    FocusManager.instance.removeListener(_seeField);
     _freshness?.cancel();
     _swipe.dispose();
     if (_place != null) {
@@ -288,6 +292,8 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
         if (below?.key == next.page.key) next.page = below!;
       }
       _aim(_now);
+      // It may say now what is wrong.
+      _seeField();
       return;
     }
     final before = _now;
@@ -436,11 +442,64 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
 
   void _onHeight(_Layer layer, double height) {
     layer.height = height;
+    if (layer == _now && height != _seenAt) {
+      _seenAt = height;
+      _seeField();
+    }
     if (layer == _next) {
       _hold();
     } else {
       _aim(layer);
     }
+  }
+
+  /// The height for which the field was last brought into view.
+  double _seenAt = 0;
+
+  /// The button lies on longer text. So a field that has the keyboard moves
+  /// above it, with what stands below the field.
+  void _seeField() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _place == null) return;
+      final focus = FocusManager.instance.primaryFocus?.context;
+      final view = _now.measured.currentContext?.findRenderObject();
+      final top = _now.buttonTop;
+      final height = _now.height;
+      if (focus == null ||
+          focus.findAncestorStateOfType<_AppSheetState>() != this ||
+          view is! RenderBox ||
+          top == null ||
+          height == null ||
+          !_now.scroll.hasClients) {
+        return;
+      }
+      RenderBox? field;
+      focus.visitAncestorElements((element) {
+        if (element.widget is AppTextField || element.widget is AppKeyField) {
+          field = element.findRenderObject() as RenderBox?;
+        }
+        return field == null;
+      });
+      if (field == null) return;
+      final place =
+          field!.localToGlobal(Offset.zero, ancestor: view) & field!.size;
+      final end = math.min(top, height - _least - _buttonHeight) - 8;
+      final hidden = math.min(place.bottom - end, place.top - 16);
+      if (hidden <= 0) return;
+      final position = _now.scroll.position;
+      final to = (position.pixels + hidden).clamp(
+        0.0,
+        position.maxScrollExtent,
+      );
+      final duration = AppTheme.of(context).duration(AppDurations.fast);
+      if (duration == Duration.zero) {
+        position.jumpTo(to);
+      } else {
+        unawaited(
+          position.animateTo(to, duration: duration, curve: Curves.easeOut),
+        );
+      }
+    });
   }
 
   void _onScroll(_Layer layer) {
@@ -615,6 +674,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
     }
     _letGo();
     _comeBack();
+    setState(() => _drop((l) => l.isGoing && l.shown.value == 0));
   }
 
   void _comeBack() {
@@ -702,14 +762,18 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
                 children: [
                   ClipRRect(
                     clipper: _SheetShape(place),
-                    child: Flow(
-                      delegate: _SheetFlow(this, _motion),
-                      children: [
-                        for (final layer in _layers) _buildLayer(layer),
-                        _buildEdge(atTop: true),
-                        _buildEdge(atTop: false),
-                        _buildButton(),
-                      ],
+                    // In the order in which it is read: the button stands
+                    // between the text and the other ways.
+                    child: FocusTraversalGroup(
+                      child: Flow(
+                        delegate: _SheetFlow(this, _motion),
+                        children: [
+                          for (final layer in _layers) _buildLayer(layer),
+                          _buildEdge(atTop: true),
+                          _buildEdge(atTop: false),
+                          _buildButton(),
+                        ],
+                      ),
                     ),
                   ),
                   _buildCorner(),
@@ -856,11 +920,9 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
                   _onScroll(layer);
                   return false;
                 },
-                child: FocusTraversalGroup(
-                  child: SingleChildScrollView(
-                    controller: layer.scroll,
-                    child: content,
-                  ),
+                child: SingleChildScrollView(
+                  controller: layer.scroll,
+                  child: content,
                 ),
               ),
             ),

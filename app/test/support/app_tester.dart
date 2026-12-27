@@ -225,13 +225,6 @@ final class AppTester {
       ],
     );
     await _show(App(locale: locale));
-    // Files are not read in the time of a test.
-    await tester.runAsync(
-      () => precacheImage(
-        const AssetImage('linux/icons/app-256.png'),
-        tester.element(find.byType(App)),
-      ),
-    );
     await until(() => phase is! Starting);
   }
 
@@ -291,8 +284,34 @@ final class AppTester {
 
   /// A few frames: longer than every animation, but a spinner never ends.
   Future<void> settle() async {
-    for (var i = 0; i < 9; i++) {
+    for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  /// The keyboard of a phone, which a test never opens by itself. Null is as
+  /// high as that of an iPhone.
+  Future<void> keyboard([double? height]) async {
+    if (!isTouchPlatform) return;
+    tester.view.viewInsets = FakeViewPadding(bottom: (height ?? 291) * 2);
+    await settle();
+  }
+
+  /// Until the chats are there: straight from the first start the landscape
+  /// stands alone for a moment on a phone.
+  Future<void> arrive() async {
+    await settle();
+    await settle();
+    await settle();
+  }
+
+  /// Both pages of a new passphrase.
+  Future<void> choosePassphrase([String passphrase = testPassphrase]) async {
+    final next = AppLocalizations.of(tester.element(find.byType(AppSheet)))
+        .next;
+    for (var i = 0; i < 2; i++) {
+      await tester.enterText(find.byType(EditableText), passphrase);
+      await press(next);
     }
   }
 
@@ -312,6 +331,8 @@ final class AppTester {
 
   Future<void> tap(Finder finder) async {
     await tester.ensureVisible(finder);
+    // Where the last frame has drawn it.
+    await tester.pump();
     await tester.tap(finder);
     await settle();
   }

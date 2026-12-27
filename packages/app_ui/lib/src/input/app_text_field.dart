@@ -186,6 +186,18 @@ class _AppTextFieldState extends State<AppTextField> {
           ),
           if (widget.below case final below?)
             below
+          else if ((widget.isLabelInside, widget.hint, widget.error) case (
+            true,
+            final hint?,
+            final error?,
+          ))
+            // As high as the hint, so that a sheet does not jump.
+            Stack(
+              children: [
+                AppFieldMessage.room(context, hint),
+                AppFieldMessage(error, tone: AppFieldTone.warning),
+              ],
+            )
           else if (widget.error case final error?)
             AppFieldMessage(error, tone: AppFieldTone.warning)
           else if (widget.hint case final hint?)

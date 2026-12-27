@@ -194,6 +194,9 @@ final class ScenePainter {
     canvas.restore();
   }
 
+  /// To the right of the moon in the drawing, with some air.
+  static final double _moonEnd = lockedSky.first.path.getBounds().right + 24;
+
   /// Around both eyes, with everywhere they can look.
   static const _eyeRoom = Rect.fromLTRB(-200, -40, 200, 100);
   static const _white = Color(0xFFFFFFFF);
@@ -228,8 +231,13 @@ final class ScenePainter {
         Offset(pose.asleep.x, pose.asleep.y) & (size / pose.asleep.scale),
       );
     }
+    // On a narrow screen the moon moves in, so that no edge cuts it.
+    final right = pose.asleep.x + size.width / pose.asleep.scale;
     canvas
+      ..save()
+      ..translate(math.min(0, right - _moonEnd), 0)
       ..drawPicture(_lockedSky)
+      ..restore()
       ..drawPicture(_locked)
       ..restore();
   }
@@ -237,9 +245,9 @@ final class ScenePainter {
   // The sky.
 
   static final List<(Offset, double, double)> _stars = [
-    for (var i = 0; i < 640; i++)
+    for (var i = 0; i < 1066; i++)
       (
-        Offset((i * 197.3) % 3600 - 1200, (i * 83.7) % 1420 - 980),
+        Offset((i * 197.3) % 6000 - 2400, (i * 83.7) % 1420 - 980),
         1 + (i * 7 % 5) * 0.35,
         (0.3 + (i * 3 % 7) * 0.1) * 0.85,
       ),
@@ -258,8 +266,8 @@ final class ScenePainter {
   /// other. That is one call for the whole curtain and needs no blur.
   late final Vertices _curtain = () {
     const step = 10.4;
-    const from = -101;
-    const to = 246;
+    const from = -216;
+    const to = 361;
     final colors = [
       _sky.auroraHigh.withValues(alpha: 0),
       _sky.auroraMid.withValues(alpha: 0.55),

@@ -15,7 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TARGET = ROOT / "packages/app_ui/lib/src/scene/scenes.g.dart"
 SVG = "{http://www.w3.org/2000/svg}"
-LEFT, RIGHT, DEPTH = -1200, 2400, 2600
+TURNS = 4  # how often a hill is continued at each side, 1200 wide each time
+LEFT, RIGHT, DEPTH = -1200 * TURNS, 1200 + 1200 * TURNS, 6000
 SEEN_LANE = 900  # where the first lane ends in the drawing, before it goes on to the edge of any window
 
 
@@ -116,9 +117,13 @@ def beyond(path):
     first, last = points[0], points[-1]
     if first[0] != 0 or last[0] != 1200:
         sys.exit("a hill has to reach from edge to edge")
-    left = [[2 * first[0] - x, 2 * first[1] - y] for x, y in reversed(points)]
-    right = [[2 * last[0] - x, 2 * last[1] - y] for x, y in reversed(points)]
-    line = left + points[1:] + right[1:]
+    line = points
+    for _ in range(TURNS):
+        (x, y), (z, w) = line[0], line[-1]
+        # The part at the edge, half a turn round the end point.
+        near, far = line[:len(points)], line[-len(points):]
+        line = ([[2 * x - a, 2 * y - b] for a, b in reversed(near)] + line[1:]
+                + [[2 * z - a, 2 * w - b] for a, b in reversed(far)][1:])
     return [("M", line[0])] + [("C", line[i] + line[i + 1] + line[i + 2]) for i in range(1, len(line), 3)] + [
         ("L", [RIGHT, DEPTH]), ("L", [LEFT, DEPTH]), ("Z", [])]
 

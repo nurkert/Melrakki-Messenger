@@ -81,15 +81,17 @@ final class PlaceRoom {
 
   // The camera.
 
-  /// Lets [scale] units of the drawing be seen without an end of it: the hills
-  /// go from -1200 to 2400.
+  /// The hills go from [_left] to [_right], and nobody sees them end.
+  static const _left = -4800.0;
+  static const _right = 6000.0;
+
   SceneCamera _camera(
     double scale,
     double Function(double scale) x,
     double Function(double scale) y,
   ) {
-    final s = math.max(scale, size.width / 2600);
-    return (x: x(s).clamp(-1200, 2400 - size.width / s), y: y(s), scale: s);
+    final s = math.max(scale, size.width / (_right - _left));
+    return (x: x(s).clamp(_left, _right - size.width / s), y: y(s), scale: s);
   }
 
   /// No larger than this, or an enormous window shows an enormous fox.

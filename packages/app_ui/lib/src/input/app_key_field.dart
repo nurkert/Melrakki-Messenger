@@ -357,7 +357,19 @@ class _AppKeyFieldState extends State<AppKeyField> {
     if (!widget.enabled) return;
     widget.focusNode.requestFocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _editor?.showToolbar();
+      final editor = mounted ? _editor : null;
+      if (editor == null) return;
+      final value = editor.textEditingValue;
+      editor
+        ..userUpdateTextEditingValue(
+          value.copyWith(
+            selection: TextSelection.collapsed(offset: value.text.length),
+          ),
+          SelectionChangedCause.toolbar,
+        )
+        ..hideToolbar()
+        // Also in an empty field, where nothing is selected.
+        ..toggleToolbar();
     });
   }
 
@@ -378,30 +390,27 @@ class _AppKeyFieldState extends State<AppKeyField> {
               // drawn by the groups.
               Positioned.fill(
                 child: IgnorePointer(
-                  child: Opacity(
-                    opacity: 0,
-                    alwaysIncludeSemantics: true,
-                    child: KeyedSubtree(
-                      key: _input,
-                      child: AppTextInput(
-                        controller: widget.controller,
-                        focusNode: widget.focusNode,
-                        label: widget.label,
-                        enabled: widget.enabled,
-                        capitalization: widget.keepsCase
-                            ? TextCapitalization.none
-                            : TextCapitalization.characters,
-                        // Without this it would offer to correct the groups.
-                        keyboardType: TextInputType.visiblePassword,
-                        action: TextInputAction.done,
-                        formatters: [
-                          AppKeyFormatter(
-                            count: widget.count,
-                            keepsCase: widget.keepsCase,
-                          ),
-                        ],
-                        onSubmitted: (_) => widget.onSubmitted(),
-                      ),
+                  child: KeyedSubtree(
+                    key: _input,
+                    child: AppTextInput(
+                      isUnseen: true,
+                      controller: widget.controller,
+                      focusNode: widget.focusNode,
+                      label: widget.label,
+                      enabled: widget.enabled,
+                      capitalization: widget.keepsCase
+                          ? TextCapitalization.none
+                          : TextCapitalization.characters,
+                      // Without this it would offer to correct the groups.
+                      keyboardType: TextInputType.visiblePassword,
+                      action: TextInputAction.done,
+                      formatters: [
+                        AppKeyFormatter(
+                          count: widget.count,
+                          keepsCase: widget.keepsCase,
+                        ),
+                      ],
+                      onSubmitted: (_) => widget.onSubmitted(),
                     ),
                   ),
                 ),
@@ -514,9 +523,6 @@ class AppKeyFormatter extends TextInputFormatter {
   final bool keepsCase;
 
   static final _ignored = RegExp('[^0-9A-Za-z-]');
-  static final _gaps = RegExp(
-    r'[\s\-\u2010-\u2015]*[\s\u2010-\u2015][\s\-\u2010-\u2015]*',
-  );
 
   /// The groups in [text]. More than [count] if it holds more than a key.
   static List<String> groupsOf(String text, int count, {int letters = 4}) {
@@ -557,7 +563,7 @@ class AppKeyFormatter extends TextInputFormatter {
       }
     }
     String clean(String part) {
-      final hyphened = part.replaceAll(_gaps, '-').replaceAll(_ignored, '');
+      final hyphened = part.replaceAll(_ignored, '');
       return keepsCase ? hyphened : hyphened.toUpperCase();
     }
 
