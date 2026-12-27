@@ -8,6 +8,10 @@ final class NewRecoveryKey {
   /// To show, print or write down.
   final String text;
 
+  /// A part of a key as [confirm] reads it, to compare it with a part of
+  /// [text].
+  static String read(String typed) => RecoveryKeyText.asWritten(typed);
+
   /// The proof that the key was written down, or null if [typed] is not it.
   /// Case, spaces and hyphens do not matter.
   ConfirmedRecoveryKey? confirm(String typed) {

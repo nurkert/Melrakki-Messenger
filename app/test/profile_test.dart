@@ -32,10 +32,7 @@ Matcher keepsFor(KeptDays days) =>
 /// From the page for the passphrase into the app.
 Future<void> finishSetup(AppTester app) async {
   final tester = app.tester;
-  for (final field in [0, 1]) {
-    await tester.enterText(find.byType(EditableText).at(field), testPassphrase);
-  }
-  await app.press('Continue');
+  await app.choosePassphrase();
   final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
   await app.press('I have written it down');
   await tester.enterText(find.byType(EditableText), key);
@@ -118,7 +115,7 @@ void main() {
       await app.press(_manager);
       await app.tap(find.bySemanticsLabel('Back'));
       await app.press('Get started');
-      expect(find.byType(EditableText), findsNWidgets(2));
+      expect(find.byType(EditableText), findsOneWidget);
       await finishSetup(app);
       expect(profileOf(app), isA<PersonalProfile>());
       expect(app.accountProfiles, [isA<PersonalProfile>()]);
@@ -136,6 +133,8 @@ void main() {
         await app.settle();
       }
 
+      // The title has the keyboard, then the two ways follow.
+      await key(LogicalKeyboardKey.tab);
       await key(LogicalKeyboardKey.tab);
       await key(LogicalKeyboardKey.enter);
       expect(find.byType(AppChoices<KeptDays>), findsOneWidget);
@@ -145,22 +144,24 @@ void main() {
       // A second Enter does not go past what nobody has read.
       await key(LogicalKeyboardKey.enter);
       expect(find.byType(AppChoices<KeptDays>), findsOneWidget);
-      // The way back, then the three choices.
-      for (var i = 0; i < 4; i++) {
+      // From the title to the three choices.
+      for (var i = 0; i < 3; i++) {
         await key(LogicalKeyboardKey.tab);
       }
       await key(LogicalKeyboardKey.space);
       expect(chosen(), KeptDays.thirty);
       await key(LogicalKeyboardKey.escape);
       expect(find.byType(AppChoices<KeptDays>), findsNothing);
+      await key(LogicalKeyboardKey.tab);
+      await key(LogicalKeyboardKey.tab);
       await key(LogicalKeyboardKey.enter);
       expect(find.byType(AppChoices<KeptDays>), findsOneWidget);
       expect(chosen(), KeptDays.thirty);
-      for (var i = 0; i < 5; i++) {
+      for (var i = 0; i < 4; i++) {
         await key(LogicalKeyboardKey.tab);
       }
       await key(LogicalKeyboardKey.enter);
-      expect(find.byType(EditableText), findsNWidgets(2));
+      expect(find.byType(EditableText), findsOneWidget);
     });
 
     for (final (size, scale) in [
@@ -242,7 +243,7 @@ void main() {
       expect(mark.dx, greaterThan(tester.getCenter(find.text('1 day')).dx));
       await app.tap(find.text('1 day'));
       await app.press('Continue');
-      expect(find.byType(EditableText), findsNWidgets(2));
+      expect(find.byType(EditableText), findsOneWidget);
     });
   });
 

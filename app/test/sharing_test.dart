@@ -652,7 +652,11 @@ void main() {
       await tester.enterText(pageField, testRecoveryKey);
       await app.press('Use the new key');
       expect(find.textContaining('Keep both keys for now'), findsOneWidget);
-      expect(find.text(testRecoveryKey), findsOneWidget);
+      // What was typed stays, in the groups of the field.
+      expect(
+        tester.widget<EditableText>(pageField).controller.text,
+        testRecoveryKey.replaceAll(' ', '-'),
+      );
       await app.press('Use the new key');
       expect(
         find.textContaining('Your new recovery key counts'),

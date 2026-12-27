@@ -28,7 +28,9 @@ class AppButton extends StatelessWidget {
     this.kind = AppButtonKind.secondary,
     this.icon,
     this.autofocus = false,
+    this.focusNode,
     this.busy = false,
+    this.isWide = false,
   });
 
   final String label;
@@ -36,10 +38,48 @@ class AppButton extends StatelessWidget {
   final AppButtonKind kind;
   final Widget? icon;
   final bool autofocus;
+  final FocusNode? focusNode;
+
+  /// As wide as there is room and higher, for the one way on of a sheet. When
+  /// the [label] changes, the words fade over and the button stays.
+  final bool isWide;
 
   /// Shows that the work has begun. Presses do nothing meanwhile, but the
   /// button keeps the keyboard focus.
   final bool busy;
+
+  /// Nothing but the room that a wide button with this [label] takes.
+  static Widget wideRoom(
+    BuildContext context,
+    String label, {
+    bool hasLeading = false,
+  }) => ExcludeSemantics(
+    child: Opacity(
+      opacity: 0,
+      child: _wide(
+        RichText(
+          textAlign: TextAlign.center,
+          text: TextSpan(
+            text: label,
+            style: DefaultTextStyle.of(context).style.merge(
+              AppTheme.of(context)
+                  .text(AppTextSizes.title, weight: FontWeight.w600),
+            ),
+          ),
+          textScaler: MediaQuery.textScalerOf(context),
+        ),
+        leading: hasLeading ? AppTextSizes.title + 8 : 0,
+      ),
+    ),
+  );
+
+  static Widget _wide(Widget child, {double leading = 0}) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: AppControlSizes.wide),
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(19 + leading, 8, 19, 8),
+      child: Center(heightFactor: 1, child: child),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +89,10 @@ class AppButton extends StatelessWidget {
       AppButtonKind.primary => (colors.text, colors.window),
       AppButtonKind.secondary => (colors.tint, colors.text),
       AppButtonKind.danger => (colors.warning, colors.window),
-      AppButtonKind.quiet => (const Color(0x00000000), colors.text),
+      AppButtonKind.quiet => (
+        const Color(0x00000000),
+        isWide ? colors.textMuted : colors.text,
+      ),
     };
     final leading = busy
         ? AppSpinner(size: AppTextSizes.title, color: foreground)
@@ -57,10 +100,16 @@ class AppButton extends StatelessWidget {
     return AppPressable(
       onPressed: busy && onPressed != null ? () {} : onPressed,
       autofocus: autofocus,
+      focusNode: focusNode,
       minSize: AppControlSizes.touch,
       builder: (context, state) => AnimatedContainer(
         duration: theme.duration(AppDurations.fast),
-        constraints: const BoxConstraints(minHeight: AppControlSizes.regular),
+        width: isWide ? double.infinity : null,
+        constraints: BoxConstraints(
+          minHeight: isWide && kind != AppButtonKind.quiet
+              ? AppControlSizes.wide
+              : AppControlSizes.regular,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 19, vertical: 8),
         decoration: BoxDecoration(
           // Filled buttons already stand out; the press answers there.
@@ -87,21 +136,70 @@ class AppButton extends StatelessWidget {
               const SizedBox(width: 8),
             ],
             Flexible(
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: theme.text(
-                  AppTextSizes.body,
-                  weight: FontWeight.w600,
-                  color: foreground,
-                ),
-              ),
+              child: isWide
+                  ? _FadingWords(
+                      label,
+                      color: foreground,
+                      size: kind == AppButtonKind.quiet
+                          ? AppTextSizes.body
+                          : AppTextSizes.title,
+                    )
+                  : Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: theme.text(
+                        AppTextSizes.body,
+                        weight: FontWeight.w600,
+                        color: foreground,
+                      ),
+                    ),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+/// The words of a wide button. Old ones fade out in their place.
+class _FadingWords extends StatelessWidget {
+  const _FadingWords(this.label, {required this.color, required this.size});
+
+  final String label;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: AppDurations.base,
+    reverseDuration: AppDurations.fast,
+    switchInCurve: const Interval(0.4, 1, curve: Curves.easeOut),
+    switchOutCurve: Curves.easeIn,
+    layoutBuilder: (now, before) => Stack(
+      alignment: Alignment.center,
+      children: [
+        for (final old in before)
+          Positioned.fill(
+            child: ExcludeSemantics(
+              // Longer than the new words, it goes as it was.
+              child: OverflowBox(
+                maxWidth: double.infinity,
+                maxHeight: double.infinity,
+                child: old,
+              ),
+            ),
+          ),
+        ?now,
+      ],
+    ),
+    child: Text(
+      label,
+      key: ValueKey(label),
+      textAlign: TextAlign.center,
+      style: AppTheme.of(context)
+          .text(size, weight: FontWeight.w600, color: color),
+    ),
+  );
 }
 
 /// A round button that shows only an icon. [label] is read aloud and appears

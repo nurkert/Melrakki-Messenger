@@ -14,13 +14,24 @@ sealed class BotRoomEvent {
 
 /// The confirmed bot said something. What anybody else says never gets here.
 final class BotSaid extends BotRoomEvent {
-  const BotSaid(super.id, this.message, {this.isOutOfOrder = false});
+  const BotSaid(
+    super.id,
+    this.message, {
+    this.isOutOfOrder = false,
+    this.isUnproven = false,
+  });
 
   final BotMessage message;
 
   /// Whether it stands above a message of the bot that was handed out before,
   /// for example because its key came late. It is about something that is over.
   final bool isOutOfOrder;
+
+  /// Whether it came without encryption into an encrypted chat: a complaint of
+  /// a bot that could not read or trust what was sent, or of anybody who runs a
+  /// server on the way. It can end what was asked and do nothing else, and
+  /// nobody gets to see its words.
+  final bool isUnproven;
 }
 
 /// The bot deleted the message [id].

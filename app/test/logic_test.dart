@@ -4,7 +4,6 @@ import 'dart:async';
 import 'package:app/l10n/action_labels.dart';
 import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/chats/timeline_rows.dart';
-import 'package:app/src/setup/setup_screen.dart';
 import 'package:app/src/shared/chat_texts.dart';
 import 'package:app/src/shared/failure_text.dart';
 import 'package:app/src/sign_in/sign_in_controller.dart';
@@ -14,6 +13,7 @@ import 'package:app/src/start/local_store.dart';
 import 'package:app/src/start/quiet.dart';
 import 'package:app/src/start/system_links.dart';
 import 'package:app_core/app_core.dart';
+import 'package:app_ui/app_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -181,7 +181,7 @@ void main() {
 
   test('formats a recovery key while it is typed', () {
     TextEditingValue typed(String text, [int? at]) =>
-        RecoveryKeyFormatter().formatEditUpdate(
+        AppKeyFormatter().formatEditUpdate(
           TextEditingValue.empty,
           TextEditingValue(
             text: text,

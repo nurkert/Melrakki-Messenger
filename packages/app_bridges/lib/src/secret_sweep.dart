@@ -39,6 +39,11 @@ final class SecretSweep {
     if (body == null || _cover.isIn(withoutInvisible(body))) drop(id);
   }
 
+  /// Whether a command repeats an entry, such as the number by which a bridge
+  /// calls an account.
+  bool isIn(Secret line) =>
+      line.use((text) => _cover.isIn(withoutInvisible(text)));
+
   String clean(String text) => _cover.clean(text);
   String cleanName(String text) => _cover.cleanName(text);
 

@@ -9,9 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../shared/failure_text.dart';
+import 'comparison_session.dart';
 import 'identity_providers.dart';
-import 'identity_texts.dart';
-import 'owner_question.dart';
 
 Future<void> showComparison(
   BuildContext context,
@@ -34,46 +33,27 @@ class ComparisonDialog extends ConsumerStatefulWidget {
 }
 
 class _ComparisonDialogState extends ConsumerState<ComparisonDialog> {
-  late final StreamSubscription<void> _states;
-  bool _isBusy = false;
-  AccountFailure? _failure;
-
-  /// What the user has chosen, but not said yet.
-  bool? _isMine;
-
-  IdentityComparison get _comparison => widget.comparison;
+  late final _session = ComparisonSession(widget.comparison);
 
   @override
   void initState() {
     super.initState();
-    _states = _comparison.states.listen((_) => setState(() => _isBusy = false));
+    _session.addListener(_onChange);
   }
+
+  void _onChange() => setState(() {});
 
   @override
   void dispose() {
-    unawaited(_states.cancel());
-    // Does nothing if it is over.
-    unawaited(failureIn(_comparison.cancel));
+    _session
+      ..removeListener(_onChange)
+      ..dispose();
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() action) async {
-    setState(() {
-      _isBusy = true;
-      _failure = null;
-    });
-    final failure = await failureIn(action);
-    if (!mounted) return;
-    setState(() {
-      _failure = failure;
-      _isBusy = _isBusy && failure == null;
-    });
-  }
-
   Future<void> _setOwner(bool isMine) async {
-    await _run(() => _comparison.setOwner(isMine: isMine));
     // It may have been closed meanwhile.
-    if (!mounted || _failure != null) return;
+    if (!await _session.setOwner(isMine: isMine) || !mounted) return;
     if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.pop(context);
   }
 
@@ -81,38 +61,16 @@ class _ComparisonDialogState extends ConsumerState<ComparisonDialog> {
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final theme = AppTheme.of(context);
-    final state = _comparison.state;
-    final asksOwner =
-        state == ComparisonState.confirmed && _comparison.asksOwner;
+    final state = _session.state;
+    final asksOwner = _session.asksOwner;
+    final isBusy = _session.isBusy;
     final lacksSecrets = !ref.watch(
       identityStatusProvider.select(
         (status) => status.isComplete || !status.keepsSecrets,
       ),
     );
-    final user = foreignId(_comparison.userId);
-    final isOwn = _comparison.isOwnDevice;
-    final hasPictures = _comparison.pictures.isNotEmpty;
-    final text = switch (state) {
-      ComparisonState.asked =>
-        isOwn ? texts.compareAskedDevice : texts.compareAskedPerson(user),
-      ComparisonState.waiting => texts.compareWaiting,
-      ComparisonState.comparing =>
-        hasPictures ? texts.comparePictures : texts.compareNumbers,
-      ComparisonState.checking => texts.compareChecking,
-      ComparisonState.confirmed =>
-        !isOwn
-            ? texts.compareDonePerson(user)
-            : asksOwner
-            ? texts.ownerCompared
-            : lacksSecrets
-            ? texts.compareDoneWaiting
-            : texts.compareDoneDevice,
-      ComparisonState.cancelled => texts.compareCancelled,
-      ComparisonState.mismatch => texts.compareMismatch,
-    };
+    final text = _session.text(texts, lacksSecrets: lacksSecrets);
     void leave() => Navigator.pop(context);
-    void answer({required bool isSame}) =>
-        unawaited(_run(() => _comparison.answer(isSame: isSame)));
     return AppDialog(
       // The question begins at its top, also if the pictures were scrolled.
       key: ValueKey(asksOwner),
@@ -125,8 +83,8 @@ class _ComparisonDialogState extends ConsumerState<ComparisonDialog> {
           AppButton(
             label: texts.compareAccept,
             kind: AppButtonKind.primary,
-            busy: _isBusy,
-            onPressed: () => unawaited(_run(_comparison.accept)),
+            busy: isBusy,
+            onPressed: _session.accept,
           ),
         ],
         ComparisonState.waiting || ComparisonState.checking => [
@@ -135,13 +93,13 @@ class _ComparisonDialogState extends ConsumerState<ComparisonDialog> {
         ComparisonState.comparing => [
           AppButton(
             label: texts.compareDifferent,
-            onPressed: _isBusy ? null : () => answer(isSame: false),
+            onPressed: isBusy ? null : () => _session.answer(isSame: false),
           ),
           AppButton(
             label: texts.compareSame,
             kind: AppButtonKind.primary,
-            busy: _isBusy,
-            onPressed: () => answer(isSame: true),
+            busy: isBusy,
+            onPressed: () => _session.answer(isSame: true),
           ),
         ],
         // Nothing has the keyboard, so that Enter answers nothing.
@@ -149,8 +107,8 @@ class _ComparisonDialogState extends ConsumerState<ComparisonDialog> {
           AppButton(
             label: texts.identityDone,
             kind: AppButtonKind.primary,
-            busy: _isBusy,
-            onPressed: switch (_isMine) {
+            busy: isBusy,
+            onPressed: switch (_session.isMine) {
               null => null,
               final isMine => () => unawaited(_setOwner(isMine)),
             },
@@ -184,33 +142,18 @@ class _ComparisonDialogState extends ConsumerState<ComparisonDialog> {
             ),
           if (asksOwner) ...[
             const SizedBox(height: 14),
-            AppFact(
-              label: texts.ownerDevice,
-              value: texts.device(_comparison.deviceName, _comparison.deviceId),
-            ),
-            const SizedBox(height: 14),
-            OwnerQuestion(
-              isMine: _isMine,
-              onChanged: _isBusy
-                  ? null
-                  : (isMine) => setState(() => _isMine = isMine),
-            ),
+            ..._session.ownerQuestion(texts),
           ],
           if (state == ComparisonState.comparing) ...[
             const SizedBox(height: 16),
-            hasPictures
-                ? AppComparedPictures(texts.pictures(_comparison.pictures))
-                : AppKeySheet(
-                    text: _comparison.numbers.join('-'),
-                    label: texts.compareTitle,
-                  ),
+            _session.shown(texts),
           ],
           if (state == ComparisonState.waiting ||
               state == ComparisonState.checking) ...[
             const SizedBox(height: 18),
             const Center(child: AppSpinner()),
           ],
-          if (_failure case final failure?) ...[
+          if (_session.failure case final failure?) ...[
             const SizedBox(height: 14),
             AppNotice(
               icon: AppIcon(AppIcons.warning),
