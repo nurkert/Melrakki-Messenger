@@ -297,6 +297,23 @@ void _screens(Look look) {
         await app.tap(find.bySemanticsLabel(texts.close).last);
       }
 
+      /// The list builds only the rows in sight.
+      Future<void> openRow(String words) async {
+        final list = find.descendant(
+          of: find.byType(ScheduledDialog),
+          matching: find.byType(ListView),
+        );
+        final row = find.descendant(
+          of: list,
+          matching: find.textContaining(words),
+        );
+        for (var i = 0; i < 20 && row.evaluate().isEmpty; i++) {
+          await tester.drag(list, Offset(0, i < 10 ? -120 : 120));
+          await app.settle();
+        }
+        await app.tap(row);
+      }
+
       await app.tap(find.text('Ben Brandt'));
       final words = t(
         'Happy birthday! I will call you in the evening, once you are home.',
@@ -378,18 +395,14 @@ void _screens(Look look) {
       await picture('trouble');
       await app.tap(find.text(texts.scheduledBarGone(1)).hitTestable().first);
       await picture('list', isCut: true);
-      await app.tap(
-        find
-            .textContaining(t('Thank you for yesterday', 'Danke für gestern'))
-            .last,
-      );
+      await openRow(t('Thank you for yesterday', 'Danke für gestern'));
       await picture('unknown', isCut: true);
       await app.tap(find.bySemanticsLabel(texts.back).last);
-      await app.tap(find.textContaining(t('Is the hut', 'Ist die Hütte')).last);
+      await openRow(t('Is the hut', 'Ist die Hütte'));
       await picture('gone', isCut: true);
       await app.tap(find.text(texts.scheduledPutAway));
       await picture('away', isCut: true);
-      await app.tap(find.textContaining(t('big pan?', 'Pfanne mit?')).last);
+      await openRow(t('big pan?', 'Pfanne mit?'));
       await picture('stale', isCut: true);
       await app.tap(find.text(texts.scheduledNewText));
       await picture('words');
@@ -398,7 +411,7 @@ void _screens(Look look) {
       await picture('retime', isCut: true);
       await close();
       await app.tap(find.bySemanticsLabel(texts.back).last);
-      await app.tap(find.textContaining(texts.scheduledUnreadable).last);
+      await openRow(texts.scheduledUnreadable);
       await app.tap(find.text(texts.scheduledCancel));
       await picture('loss');
       await close();
