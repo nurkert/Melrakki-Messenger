@@ -20,18 +20,21 @@ import 'package:app_ui/src/lanes/app_lane_gutter.dart';
 import 'package:app_ui/src/lanes/lane_geometry.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
+import 'support/sample_polls.dart';
 
 const _rights = ChatRights(
   canSend: true,
   canReact: true,
   canStartThread: true,
   sendsThreads: true,
+  canVote: true,
 );
 
 final _mac = TargetPlatformVariant.only(TargetPlatform.macOS);
@@ -627,6 +630,105 @@ void main() {
     await app.tap(find.text('one'));
     expect(tester.takeException(), isNull);
   }, variant: _mac);
+
+  testWidgets(
+    'a poll in a thread takes votes and keeps its line',
+    variant: _both,
+    (tester) async {
+      final root = say('question', 0);
+      final poll = message(
+        '',
+        // Of somebody else than the one before, so that it has a node.
+        sender: mira,
+        threadId: root.id,
+        time: start.add(const Duration(minutes: 2)),
+        content: samplePoll('Lunch?', [
+          'Soup',
+          'Bread',
+        ]).counted(someVotes([2, 1])),
+      );
+      final app = await open(tester, [
+        root,
+        say('one', 1, thread: root),
+        poll,
+        say('between', 3, who: mira),
+        say('two', 4, thread: root),
+      ]);
+      final lanes = tester
+          .widget<AppTimelineView>(find.byType(AppTimelineView))
+          .lanes!;
+      final view = tester.getRect(find.byType(AppTimelineView));
+      double top() => tester
+          .getRect(
+            find.ancestor(
+              of: find.byType(AppPoll),
+              matching: find.byType(AppBubbleLook),
+            ),
+          )
+          .top;
+
+      /// The node of the thread lies beside the first line of the poll.
+      Future<void> check(String what) async {
+        final layer =
+            tester.binding.renderViews.single.debugLayer! as OffsetLayer;
+        final size = tester.view.physicalSize;
+        final (width, data) = (await tester.runAsync(() async {
+          final image = await layer.toImage(Offset.zero & size);
+          final data = (await image.toByteData())!;
+          final result = (image.width, data);
+          image.dispose();
+          return result;
+        }))!;
+        final color = AppColors.light.lane1.toARGB32();
+        final rgba = ((color << 8) | (color >> 24)) & 0xFFFFFFFF;
+        // Beside the line itself, where only the node is.
+        final x = ((view.left + lanes.start + lanes.gap + 3) * 2).round();
+        final seen = [
+          for (var y = top() * 2; y < top() * 2 + 100; y++)
+            if (data.getUint32((y.round() * width + x) * 4) == rgba) y / 2,
+        ];
+        expect(seen, isNotEmpty, reason: what);
+        expect(
+          (seen.first + seen.last) / 2 - top(),
+          closeTo(20, 1.6),
+          reason: what,
+        );
+      }
+
+      await check('at first');
+      Iterable<String> votes() =>
+          timeline.calls.where((c) => c.startsWith('vote'));
+      await tester.tap(find.text('Soup'));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        await check('frame $i after a vote');
+      }
+      await app.settle();
+      expect(votes(), hasLength(1));
+      if (defaultTargetPlatform == TargetPlatform.macOS) {
+        // The keys go to its answers, and past it to the next message.
+        tester
+            .widget<AppTimelineView>(find.byType(AppTimelineView))
+            .controller!
+            .show(poll.key, takesFocus: true);
+        await app.settle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await app.settle();
+        await check('with the keyboard at an answer');
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await app.settle();
+        expect(votes(), hasLength(2));
+        await check('after a vote by key');
+      }
+      // Nothing of an answer lies below the lanes.
+      expect(
+        tester.getRect(find.byType(AppPoll)).left,
+        greaterThan(view.left + lanes.start + lanes.gap * 1.5),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'hundreds of lanes stay quick and in their place',
