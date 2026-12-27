@@ -543,6 +543,52 @@ void main() {
     }
   });
 
+  test('the pinned bridges are who their profiles say', () {
+    final answers = jsonDecode(fileText('test/data/api.json')) as Json;
+    for (final (service, profile) in [
+      ('whatsapp', 'mautrix-whatsapp'),
+      ('telegram', 'mautrix-telegram'),
+      ('signal', 'mautrix-signal'),
+      ('linkedin', 'mautrix-linkedin'),
+      ('instagram', 'mautrix-instagram'),
+      ('meta', 'mautrix-messenger'),
+      ('simulated', 'example'),
+    ]) {
+      final by = reader(profile);
+      final answer = answers[service]! as Json;
+      final self = by.self(answer['whoami']! as Json)!;
+      final signs = by.profile.signs;
+      final name = self.bot.substring(1, self.bot.indexOf(':'));
+      expect(signs.bots, contains(name), reason: service);
+      expect(
+        signs.protocols.isEmpty ||
+            signs.protocols.intersection(self.networks).isNotEmpty,
+        isTrue,
+        reason: service,
+      );
+      expect(self.accounts.isComplete, isTrue);
+      expect(self.accounts.logins, isEmpty);
+      // The profile knows ways that the bridge has.
+      expect(
+        self.flows.keys,
+        containsAll([for (final login in by.profile.logins) login.flow]),
+        reason: service,
+      );
+      final offer = by.offer(answer['capabilities']! as Json);
+      expect(offer.actions, contains(BridgeAbility.createDm));
+      expect(offer.groupType, 'group', reason: service);
+    }
+    ApiOffer offerOf(String service) =>
+        known.offer((answers[service]! as Json)['capabilities']! as Json);
+    expect(offerOf('linkedin').actions, {
+      BridgeAbility.search,
+      BridgeAbility.createDm,
+      BridgeAbility.createGroup,
+    });
+    expect(offerOf('instagram').groupNeeds?.name, GroupName.none);
+    expect(offerOf('signal').groupNeeds?.maxName, 32);
+  });
+
   test('people have an ID of this bridge or none', () {
     BridgePerson? person(String mxid, {ApiReader? by}) =>
         (by ?? known).person({'id': '1', 'mxid': mxid});

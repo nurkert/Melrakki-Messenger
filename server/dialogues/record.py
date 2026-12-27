@@ -5,6 +5,7 @@
   record.py                  fails if a bot says something else than recorded
   record.py --write          records again
   record.py sign-in meta     only these scripts
+  record.py api              only what the bridges say in their API
 
 Starts a throwaway copy of the reference server without a way to the internet,
 so no real service is asked. Needs Docker. See README.md.
@@ -36,6 +37,10 @@ REAL = {
 }
 INVENTED = ("sign-in", "chats", "rooms", "untrusted", "unencrypted", "restart")
 SCRIPTS = {**REAL, **{name: ("simulated", "examplebot", "!ex") for name in INVENTED}}
+# What the bridges with an API say in it before anybody has an account.
+API = RECORDED.parent / "api.json"
+WITH_API = sorted({service for service, *_ in SCRIPTS.values()} - {"discord"})
+CALLS = ("whoami", "capabilities")
 # What the app reads of a message.
 KEPT = ("msgtype", "body", "m.relates_to", "m.new_content", "fi.mau.bridge_state")
 # Discord's bot says these two from different threads, in any order.
@@ -98,6 +103,14 @@ class Server:
     def compose(self, *arguments, **options):
         return subprocess.run(["docker", "compose", *arguments], cwd=self.folder,
                               env=self.environment, text=True, **options)
+
+    def ask_api(self, service):
+        config = (self.folder / f"data/{service}/config.yaml").read_text()
+        secret = re.search(r'shared_secret: "?([0-9a-f]+)', config)[1]
+        return {call: json.loads(self.compose(
+            "exec", "-T", service, "curl", "-fsS", "-H", f"Authorization: Bearer {secret}",
+            f"http://127.0.0.1:8080/_matrix/provision/v3/{call}?user_id=%40api%3Amatrix.test",
+            check=True, capture_output=True).stdout) for call in CALLS}
 
     def talk(self, name, again=False):
         _, bot, prefix = SCRIPTS[name]
@@ -216,12 +229,15 @@ def with_meanings(turns, old):
 
 def main():
     write = "--write" in sys.argv
-    names = [argument for argument in sys.argv[1:] if argument != "--write"] or list(SCRIPTS)
-    if set(names) - set(SCRIPTS):
-        sys.exit(f"Scripts: {', '.join(SCRIPTS)}")
-    services = sorted({SCRIPTS[name][0] for name in names} | {"simulated"})
+    names = [argument for argument in sys.argv[1:] if argument != "--write"] or [*SCRIPTS, "api"]
+    if set(names) - {*SCRIPTS, "api"}:
+        sys.exit(f"Scripts: {', '.join(SCRIPTS)}, api")
+    asks_api = "api" in names
+    names = [name for name in names if name != "api"]
+    services = sorted({SCRIPTS[name][0] for name in names} | {"simulated"} | set(WITH_API if asks_api else ()))
     failed = changed = False
     with Server(services) as server, ThreadPoolExecutor(6) as pool:
+        answers = {service: server.ask_api(service) for service in WITH_API} if asks_api else None
         # "restart" takes the bridge away from the others.
         together = [name for name in names if name != "restart"]
         said = dict(zip(together, pool.map(server.talk, together)))
@@ -246,6 +262,13 @@ def main():
             print("".join(difflib.unified_diff(
                 pretty(replies(old)).splitlines(True), pretty(replies(turns)).splitlines(True),
                 "recorded", "now", n=2)))
+    if asks_api and write:
+        API.write_text(pretty(answers))
+    elif asks_api and json.loads(API.read_text()) != answers:
+        changed = True
+        print("\napi: the bridges answer differently")
+        print("".join(difflib.unified_diff(
+            API.read_text().splitlines(True), pretty(answers).splitlines(True), "recorded", "now", n=2)))
     if failed:
         sys.exit("Not every dialogue came to its end.")
     if changed:

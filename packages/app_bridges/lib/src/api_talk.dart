@@ -217,7 +217,12 @@ final class ApiTalk {
       if (!isCheck && !isClosed) {
         // An entry goes only to a bot that has just said its name.
         if (hasEntry) _checkedAt = null;
-        await _check();
+        try {
+          await _check();
+        } on ApiLineBroken {
+          // That was the check. The call itself has not left.
+          throw const ApiLineBroken(isSent: false);
+        }
       }
       final token = await _currentToken();
       if (_isOther) throw const BridgeFailure(FailReason.otherBridge);

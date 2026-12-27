@@ -6,6 +6,7 @@ on:
     paths: &paths
       - server/**
       - packages/app_bridges/test/data/dialogues/**
+      - packages/app_bridges/test/data/api.json
       - packages/app_bridges/lib/src/api_*
       - packages/app_matrix/lib/src/bridge_api_*
       - packages/app_matrix/test/integration/bridge_api_test.dart

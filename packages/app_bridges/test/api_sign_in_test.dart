@@ -435,6 +435,32 @@ void main() {
       expect(s.api.taken, 0);
     });
 
+    apiScene('a bridge that swallows everything while a code is shown', (s) {
+      s.start('qr', time: const Duration(milliseconds: 200));
+      s.api.instead = (_) => Completer<ApiReply?>().future;
+      s.pass(const Duration(minutes: 8));
+      expect(s.failure, FailReason.unreachable);
+    });
+
+    apiScene('an answer about the sign-in of somebody else', (s) {
+      s.start('phone');
+      s.api.instead = (request) => request.path.contains('/step/')
+          ? InventedApi.json({
+              'login_id': 'another',
+              'type': 'user_input',
+              'step_id': 'code',
+              'txn_id': 'turn',
+              'user_input': {
+                'fields': [
+                  {'type': '2fa_code', 'id': 'code', 'name': 'Code'},
+                ],
+              },
+            })
+          : null;
+      s.answer({'phone': '+15550100'});
+      expect(s.failure, FailReason.notUnderstood);
+    });
+
     apiScene('a bridge that goes on for ever', (s) {
       var i = 0;
       s.api.instead = (request) => request.path.contains('/login/s')

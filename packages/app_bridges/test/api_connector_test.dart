@@ -208,6 +208,14 @@ void main() {
         _failsWith(FailReason.unreachable),
         reason: 'it has not happened',
       );
+      s.api
+        ..isDown = false
+        ..instead = (request) => throw const ApiLineBroken();
+      expect(
+        () => s.wait(people.startChat(_login, '15550111')),
+        _failsWith(FailReason.unreachable),
+        reason: 'only the check before it has left',
+      );
     }, accounts: _in);
   });
 
@@ -252,6 +260,18 @@ void main() {
         throw const ApiLineBroken();
       };
       s.wait(s.connector.signOut(_login));
+    }, accounts: _in);
+
+    apiScene('is uncertain if nobody can look afterwards', (s) {
+      s.api.instead = (request) {
+        if (!request.path.contains('/logout/')) return null;
+        s.api.isDown = true;
+        return InventedApi.json({});
+      };
+      expect(
+        () => s.wait(s.connector.signOut(_login)),
+        _failsWith(FailReason.noAnswer),
+      );
     }, accounts: _in);
 
     apiScene('has not worked although the bridge says so', (s) {

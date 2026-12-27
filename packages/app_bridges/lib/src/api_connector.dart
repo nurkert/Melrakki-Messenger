@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'account_list.dart';
 import 'api_address.dart';
 import 'api_consent.dart';
 import 'api_port.dart';
@@ -268,7 +269,12 @@ final class ApiConnector implements BridgeConnector {
     } on Exception catch (problem) {
       failure = _failureOf(problem, mayHaveHappened: true);
     }
-    final after = await _talk.accounts();
+    final AccountList after;
+    try {
+      after = await _talk.accounts();
+    } on ApiLineBroken {
+      throw failure ?? const BridgeFailure(FailReason.noAnswer);
+    }
     if (_listeners > 0) unawaited(_look());
     if (after.isComplete && after[login] == null) return;
     throw failure ?? const BridgeFailure(FailReason.bridgeError);

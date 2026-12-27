@@ -5,6 +5,8 @@ import 'package:test/test.dart';
 import 'api_scene.dart';
 import 'support.dart';
 
+const _login = LoginId('15550100');
+
 /// Who gets what, and that nobody gets anything by default.
 void main() {
   final book = testBook();
@@ -319,6 +321,28 @@ void main() {
         s.pass(const Duration(minutes: 10));
         expect(s.api.seen, hasLength(count));
       });
+    }
+
+    for (final (what, fails) in [('a minute', false), ('a break', true)]) {
+      apiScene('another bot after $what gets no request either', (s) {
+        final people = s.connector.people!;
+        if (fails) {
+          s.api.isDown = true;
+          expect(
+            () => s.wait(people.contacts(_login)),
+            throwsA(isA<BridgeFailure>()),
+          );
+          s.api.isDown = false;
+        } else {
+          s.pass(const Duration(seconds: 61));
+        }
+        s.api.bot = '@otherbot:matrix.test';
+        expect(
+          () => s.wait(people.startChat(_login, '15550111')),
+          throwsA(isA<BridgeFailure>()),
+        );
+        expect(s.requests('/create_dm'), isEmpty);
+      }, accounts: {'15550100': 'CONNECTED'});
     }
 
     apiScene('every entry is preceded by a check of the bot', (s) {
