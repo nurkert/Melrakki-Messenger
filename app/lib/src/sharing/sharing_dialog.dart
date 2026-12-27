@@ -12,6 +12,7 @@ import '../chats/session_providers.dart';
 import '../identity/identity_providers.dart';
 import '../identity/recovery_key_field.dart';
 import '../shared/chat_texts.dart';
+import '../shared/clock.dart';
 import '../shared/failure_text.dart';
 import 'sharing_providers.dart';
 
@@ -51,7 +52,7 @@ extension SharingTexts on AppLocalizations {
           ? sharingOffline
           : switch (status.lastDone) {
               null => sharingFirst,
-              final time => sharingSince(moment(context, time, DateTime.now())),
+              final time => sharingSince(moment(context, time, clockTime())),
             },
     ),
   };
