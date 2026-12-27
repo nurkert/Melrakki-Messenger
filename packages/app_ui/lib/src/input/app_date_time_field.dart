@@ -158,6 +158,11 @@ class _AppDateTimeFieldState extends State<AppDateTimeField>
   /// minute, and nobody wants to hear that each time.
   _Problem? _told;
 
+  /// Enter or a press on a day found that the time is impossible, and the reason
+  /// may lie below the edge. It comes into view after a pause, so that nothing
+  /// moves under the next press.
+  bool _isReasonNew = false;
+
   /// Where the keyboard is going, until the next frame.
   CalendarDay? _cursor;
   Timer? _pause;
@@ -351,23 +356,29 @@ class _AppDateTimeFieldState extends State<AppDateTimeField>
   /// that.
   void _reveal() {
     _revealing?.cancel();
-    _revealing = Timer(AppDurations.press, () {
-      final block = _block.currentContext?.findRenderObject();
-      final message = _message.currentContext?.findRenderObject();
-      if (!_time.hasFocus || block is! RenderBox || message is! RenderBox) {
-        return;
-      }
-      // Without the room that is kept below it.
-      final end = message.localToGlobal(
-        Offset(0, message.size.height),
-        ancestor: block,
-      );
-      block.showOnScreen(
-        rect: Offset.zero & Size(block.size.width, end.dy + _edge),
-        duration: AppTheme.of(context).duration(AppDurations.fast),
-        curve: Curves.easeOutCubic,
-      );
-    });
+    _revealing = Timer(
+      _isReasonNew ? AppDurations.hint : AppDurations.press,
+      () {
+        final block = _block.currentContext?.findRenderObject();
+        final message = _message.currentContext?.findRenderObject();
+        if (!_time.hasFocus && !_isReasonNew ||
+            block is! RenderBox ||
+            message is! RenderBox) {
+          return;
+        }
+        _isReasonNew = false;
+        // Without the room that is kept below it.
+        final end = message.localToGlobal(
+          Offset(0, message.size.height),
+          ancestor: block,
+        );
+        block.showOnScreen(
+          rect: Offset.zero & Size(block.size.width, end.dy + _edge),
+          duration: AppTheme.of(context).duration(AppDurations.fast),
+          curve: Curves.easeOutCubic,
+        );
+      },
+    );
   }
 
   /// A dialog fades its content over this height.
@@ -419,7 +430,12 @@ class _AppDateTimeFieldState extends State<AppDateTimeField>
   void _onSubmitted(String _) {
     _finish();
     _report();
-    if (_reported case final time?) widget.onSubmitted?.call(time);
+    if (_reported case final time?) return widget.onSubmitted?.call(time);
+    // It has to be put right here, and the reason stands below it. The field
+    // brings its mark into view first, and would take the reason out of it.
+    _time.requestFocus();
+    _isReasonNew = true;
+    _reveal();
   }
 
   void _onHalf(bool isAfternoon) {
@@ -449,7 +465,9 @@ class _AppDateTimeFieldState extends State<AppDateTimeField>
       _show(day.monthStart);
     });
     _report();
-    if (takesKeys) _moveKeys(day);
+    if (takesKeys) return _moveKeys(day);
+    _isReasonNew = _problem != null && _text.text.isNotEmpty;
+    if (_isReasonNew) _reveal();
   }
 
   void _show(CalendarDay month) {

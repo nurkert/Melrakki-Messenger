@@ -142,6 +142,7 @@ class AppNotice extends StatelessWidget {
     required this.text,
     this.title,
     this.tone = AppNoticeTone.info,
+    this.isNews = false,
     this.actions = const [],
   });
 
@@ -149,6 +150,9 @@ class AppNotice extends StatelessWidget {
   final String? title;
   final String text;
   final AppNoticeTone tone;
+
+  /// Is read aloud when it appears, as a warning always is.
+  final bool isNews;
   final List<Widget> actions;
 
   @override
@@ -157,7 +161,7 @@ class AppNotice extends StatelessWidget {
     final colors = theme.colors;
     return Semantics(
       container: true,
-      liveRegion: tone == AppNoticeTone.warning,
+      liveRegion: isNews || tone == AppNoticeTone.warning,
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
         decoration: BoxDecoration(
