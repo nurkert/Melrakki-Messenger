@@ -172,6 +172,9 @@ final class InventedApi implements ApiLine {
   int taken = 0;
   int asked = 0;
 
+  /// How often it has said that an entry was wrong.
+  int wrong = 0;
+
   int get open => _processes.length;
 
   void restart() {
@@ -476,6 +479,7 @@ final class InventedApi implements ApiLine {
   // Sign-in
 
   Map<String, Object?> _ask(String id, String text, List<String> fields) {
+    if (text.startsWith('Incorrect')) wrong++;
     const types = {
       'phone': ('phone_number', 'Phone number'),
       'code': ('2fa_code', 'Code'),

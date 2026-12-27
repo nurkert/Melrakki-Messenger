@@ -87,6 +87,7 @@ final class _Person {
 List<String> play(int seed, ProfileBook book, ConfirmedBridge bridge) {
   final random = Random(seed);
   final ends = <String>[];
+  var calledWrong = 0;
   fakeAsync((async) {
     double share(double most) =>
         random.nextBool() ? 0 : random.nextDouble() * most;
@@ -133,6 +134,7 @@ List<String> play(int seed, ProfileBook book, ConfirmedBridge bridge) {
       api
         ..nextAccount = '1555010${random.nextInt(3)}'
         ..connectTime = Duration(seconds: random.nextInt(3) * 20)
+        ..thinkingTime = Duration(seconds: random.nextInt(4) == 0 ? 75 : 0)
         ..liesAboutDone = random.nextInt(8) == 0;
       if (random.nextInt(6) == 0) {
         way.signOut(LoginId(api.nextAccount!)).ignore();
@@ -152,6 +154,7 @@ List<String> play(int seed, ProfileBook book, ConfirmedBridge bridge) {
       final person = _Person(api, random, signIn);
       var isChecked = false;
       signIn.steps.listen((step) {
+        if (step case AskStep(problem: SignInProblem())) calledWrong++;
         if (step is! SignInDone) return;
         isChecked = true;
         final id = step.login.id.value;
@@ -192,6 +195,8 @@ List<String> play(int seed, ProfileBook book, ConfirmedBridge bridge) {
       }
     }
     expect(api.misplaced, isEmpty, reason: 'seed $seed');
+    // Nothing is called wrong that the bridge still works on.
+    expect(calledWrong, lessThanOrEqualTo(api.wrong), reason: 'seed $seed');
     // One question takes one entry, however often it arrives.
     expect(api.taken, lessThanOrEqualTo(api.asked), reason: 'seed $seed');
     // Nothing that was entered stands in an address.
