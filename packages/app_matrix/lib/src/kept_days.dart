@@ -363,6 +363,8 @@ final class KeptSweep {
       final key = jsonDecode(row['v']! as String) as Map<String, Object?>;
       final chat = key['room_id']! as String;
       final note = known[id] ?? (roomId: chat, since: now, first: 0);
+      // It opens one message, which has yet to come.
+      if (_work.scheduled.keysInUse.contains(id)) continue;
       // Noted while the clock was ahead, which a server has put right since.
       final since = note.since.isAfter(now) ? now : note.since;
       final part = _MessageKey(key, owner);

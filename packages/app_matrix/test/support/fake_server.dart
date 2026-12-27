@@ -369,7 +369,15 @@ final class FakeServer extends BaseClient {
           : (200, Uint8List.fromList(file));
     }
     if (path == '/createRoom') return (200, {'room_id': roomId});
-    if (path.endsWith('/members')) return (200, {'chunk': _members});
+    if (path.endsWith('/members')) {
+      final newest = {for (final e in _members) e['state_key']: e};
+      return (
+        200,
+        {
+          'chunk': [...newest.values],
+        },
+      );
+    }
     if (path.contains('/relations/')) {
       return (200, {'chunk': <Object?>[]});
     }

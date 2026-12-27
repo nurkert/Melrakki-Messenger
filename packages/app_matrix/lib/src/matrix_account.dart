@@ -33,6 +33,7 @@ import 'oauth.dart';
 import 'own_identity.dart';
 import 'quiet.dart';
 import 'read_marks.dart';
+import 'scheduled_messages.dart';
 import 'schema_steps.dart' show deleteForGood;
 import 'secure_http.dart';
 import 'trust_store.dart';
@@ -60,6 +61,7 @@ final class MatrixAccount implements ChatAccount {
     this._filePatience,
     this._limits,
     this._firstChosen,
+    this._scheduleTiming,
     OpenSearchIndex? openSearchIndex,
   ) : search = MatrixSearch(_messages, openSearchIndex);
 
@@ -81,6 +83,8 @@ final class MatrixAccount implements ChatAccount {
   /// Null on a device of the user's own.
   final WorkplaceLimits? _limits;
 
+  final ScheduleTiming? _scheduleTiming;
+
   /// What a test has chosen for the first session.
   Set<String>? _firstChosen;
 
@@ -100,6 +104,8 @@ final class MatrixAccount implements ChatAccount {
       queue: () => _queue,
       close: _closeChat,
       draftOf: draftOf,
+      scheduledIn: (chatId) =>
+          scheduled.all.where((m) => m.isFromHere && m.chatId == chatId).length,
       publish: _publishChats,
     ),
   };
@@ -111,6 +117,15 @@ final class MatrixAccount implements ChatAccount {
     _publishChats,
   );
   final _noticeRules = NoticeRules();
+
+  @override
+  late final MatrixScheduledMessages scheduled = MatrixScheduledMessages(
+    _work.scheduled,
+    prepare: _prepareForLater,
+    isOnline: () => state == AccountState.online,
+    now: _now,
+    timing: _scheduleTiming,
+  );
 
   @override
   final MatrixSearch search;
@@ -170,6 +185,7 @@ final class MatrixAccount implements ChatAccount {
     @visibleForTesting Duration filePatience = FileTransfers.standardPatience,
     @visibleForTesting bool allowLoopbackHttp = false,
     @visibleForTesting Set<String>? chosenChats,
+    @visibleForTesting ScheduleTiming? scheduleTiming,
     DateTime Function() now = DateTime.now,
     Duration Function() uptime = _noUptime,
   }) => quietly(() async {
@@ -227,6 +243,7 @@ final class MatrixAccount implements ChatAccount {
           ),
         },
         chosenChats,
+        scheduleTiming,
         openSearchIndex,
       );
       if (account._limits case final limits?) {
@@ -374,6 +391,7 @@ final class MatrixAccount implements ChatAccount {
     await client.resumeSending();
     await queue.sendHeldVotes();
     queue.start();
+    if (_client == client) scheduled.attach(client);
   }
 
   void _onSync(SyncUpdate update) {
@@ -1033,6 +1051,7 @@ final class MatrixAccount implements ChatAccount {
       unawaited(subscription.cancel());
     }
     _subscriptions.clear();
+    await scheduled.detach();
     await search.detach();
     await _own.detach();
     final client = _client;
@@ -1109,6 +1128,27 @@ final class MatrixAccount implements ChatAccount {
     return timeline;
   });
 
+  /// What a new text is in a chat, whether that is open or not.
+  Future<Map<String, Object?>> _prepareForLater(
+    String chatId,
+    String text,
+    SendTarget target,
+  ) async {
+    final open = _timelines.where((t) => t.chatId == chatId).firstOrNull;
+    if (open != null) return open.textForLater(text, target);
+    final own = await MatrixTimeline.open(
+      _signedIn,
+      _joined(chatId),
+      queue: _queue!,
+      onClosed: (_) {},
+    );
+    try {
+      return await own.textForLater(text, target);
+    } finally {
+      await own.close();
+    }
+  }
+
   /// Not an invitation, of which nothing may be loaded.
   Room _joined(String chatId) {
     final room = _signedIn.getRoomById(RoomId(chatId));
@@ -1146,7 +1186,11 @@ final class MatrixAccount implements ChatAccount {
 
   @override
   Future<void> leave(String chatId) => quietly(() async {
-    Future<void> leave() => directory.leave(_signedIn, _joined(chatId));
+    Future<void> leave() async {
+      await directory.leave(_signedIn, _joined(chatId));
+      await scheduled.cancelIn(chatId);
+    }
+
     await (keptChats?.leaving(chatId, leave) ?? leave());
     await _closeChat(chatId);
   });

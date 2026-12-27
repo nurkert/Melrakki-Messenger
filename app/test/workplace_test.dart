@@ -181,6 +181,7 @@ void main() {
         messages: 2,
         changes: 1,
         hasDraft: true,
+        scheduled: 3,
       );
     await _choose(app);
     await app.tap(_row('Ben Brandt'));
@@ -188,6 +189,7 @@ void main() {
       '2 messages that were not sent',
       '1 change your server',
       'The text in the field',
+      '3 scheduled messages. Those your server has still go out',
     ]) {
       expect(find.textContaining(part), findsOneWidget, reason: part);
     }

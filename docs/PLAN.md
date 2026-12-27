@@ -534,7 +534,7 @@ If a bridge cannot do something, Melrakki does not show it there.
 
 - **What waits** is listed on every device of the user if the server can list it, as Synapse does; this is not in the specification yet. Otherwise only the device that scheduled a message knows it, and says so.
 - **Changing** means cancel, then schedule again, newly encrypted. It needs a connection. Nothing that waits is changed without the user, also not when people join or leave. The dialog says that devices or people who join later may not be able to read the message, and the chat offers "Update it" when that has happened.
-- **If it did not go out,** the device that scheduled it says so in the chat, above the chat list and with one neutral notice, the next time it is open. A server may drop a message without a reason, so the words claim no more than is known.
+- **If it did not go out,** the device that scheduled it says so in the chat, above the chat list and with one neutral notice, the next time it is open. A server may drop a message without a reason, so the words claim no more than is known. One that is gone from the server before its time stays there with its words as well, without a notice: another device can have cancelled it or the server can have lost it, and nobody can tell which.
 - **Not scheduled** are polls, places, edits, reactions and deletions.
 
 Scheduled **mail** waits in the vault and needs a running, unlocked Melrakki; the dialog says so. If the time has passed, Melrakki asks before sending.

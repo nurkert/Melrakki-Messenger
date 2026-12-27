@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../scheduled/scheduled_providers.dart';
 import 'identity_providers.dart';
 import 'identity_texts.dart';
 
@@ -19,7 +20,8 @@ class IdentityNote extends ConsumerWidget {
     final theme = AppTheme.of(context);
     final status = ref.watch(identityStatusProvider);
     // One thing after the other: without a session nothing can be done here.
-    if (ref.watch(accountStateProvider) == AccountState.passwordNeeded) {
+    if (ref.watch(accountStateProvider) == AccountState.passwordNeeded ||
+        ref.watch(hasScheduledNoteProvider)) {
       return const SizedBox();
     }
     final text = switch (status.state) {

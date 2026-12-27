@@ -25,6 +25,7 @@ final class UnsentWork {
     this.messages = 0,
     this.changes = 0,
     this.hasDraft = false,
+    this.scheduled = 0,
   });
 
   /// Also edits, reactions and those that could not be sent.
@@ -36,7 +37,12 @@ final class UnsentWork {
   /// Whether something is written in the field.
   final bool hasDraft;
 
-  bool get isEmpty => messages == 0 && changes == 0 && !hasDraft;
+  /// Messages from here that go out later. The server sends those that it has,
+  /// but this device cannot say any more if one did not go out.
+  final int scheduled;
+
+  bool get isEmpty =>
+      messages == 0 && changes == 0 && !hasDraft && scheduled == 0;
 }
 
 /// The chats that a workplace device may have. The others are neither fetched
