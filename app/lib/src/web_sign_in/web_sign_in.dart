@@ -116,7 +116,8 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   final WebEngine _engine;
   final DateTime Function() _now;
 
-  /// How often it looks whether the page has set a cookie by itself.
+  /// How often it looks whether the page has set a cookie by itself, and whether
+  /// the time is over.
   static const lookEvery = Duration(seconds: 1);
 
   /// How long a page that says "signed in" may take until all values are there.
@@ -167,7 +168,6 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   /// Each beginning has a number of its own, so that nothing of an earlier one
   /// counts.
   var _round = 0;
-  Timer? _expiry;
   Timer? _looking;
   Timer? _patience;
   var _fromRequests = <String, String>{};
@@ -240,9 +240,6 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     _refusedHost = null;
     _isMissing = false;
     _end = null;
-    if (expiresAt case final at?) {
-      _expiry = Timer(at.difference(_now()), () => _stop(WebSignInEnd.expired));
-    }
     final WebVisit visit;
     try {
       visit = await _engine.open(_wishes, this);
@@ -287,7 +284,6 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
 
   Future<void> _closeVisit() async {
     _round++;
-    _expiry?.cancel();
     _looking?.cancel();
     _patience?.cancel();
     _patience = null;
