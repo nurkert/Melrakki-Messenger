@@ -94,6 +94,8 @@ final class _Window {
         isOver = true;
       }),
     );
+    // What a key begins goes on outside of the time of the test.
+    await app.tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await app.tester.pump();
     expect(isOver, isTrue);
   }
