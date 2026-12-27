@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart';
 import 'package:sodium/sodium_sumo.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseException;
 
@@ -130,12 +131,17 @@ Future<void> _database(Directory folder) async {
   } on FileSystemException {
     throw const SafetyNotTried();
   } on DatabaseException catch (error) {
-    // Its text holds what was asked, and with it the key.
-    throw _cannotWrite.contains((error.getResultCode() ?? 0) & 0xFF)
-        ? const SafetyNotTried()
-        : const SafetyFailed(SafetyPart.database);
+    throw judgeDatabaseFault(error);
   }
 }
+
+/// What a fault of the database says about it. The text of [error] holds what
+/// was asked, and with it the key, so nobody gets it.
+@visibleForTesting
+Exception judgeDatabaseFault(DatabaseException error) =>
+    _cannotWrite.contains((error.getResultCode() ?? 0) & 0xFF)
+    ? const SafetyNotTried()
+    : const SafetyFailed(SafetyPart.database);
 
 /// SQLITE_READONLY, SQLITE_IOERR, SQLITE_FULL and SQLITE_CANTOPEN.
 const _cannotWrite = {8, 10, 13, 14};

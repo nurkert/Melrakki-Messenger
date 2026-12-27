@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:app_vault/app_vault.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   late Directory root;
@@ -34,4 +35,27 @@ void main() {
       throwsA(isA<SafetyNotTried>()),
     );
   });
+
+  test('only what cannot be written is taken for a full disk', () {
+    // READONLY, IOERR while writing, FULL, CANTOPEN; also with more detail.
+    for (final code in [8, 10, 778, 13, 14]) {
+      expect(judgeDatabaseFault(_Fault(code)), isA<SafetyNotTried>());
+    }
+    // ERROR, CORRUPT, NOTADB, and a fault without a number.
+    for (final code in [1, 11, 26, null]) {
+      expect(judgeDatabaseFault(_Fault(code)), isA<SafetyFailed>());
+    }
+  });
+}
+
+final class _Fault extends DatabaseException {
+  _Fault(this._code) : super('');
+
+  final int? _code;
+
+  @override
+  int? getResultCode() => _code;
+
+  @override
+  Object? get result => null;
 }
