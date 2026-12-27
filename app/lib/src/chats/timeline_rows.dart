@@ -10,6 +10,7 @@ final class MessageRow {
     required this.startsDay,
     required this.isFirst,
     required this.isLast,
+    this.silence,
   });
 
   /// Of an album the oldest one: it has the caption, and its key stays while
@@ -31,7 +32,14 @@ final class MessageRow {
   /// Whether a block of messages from one person begins or ends here.
   final bool isFirst;
   final bool isLast;
+
+  /// How long nobody had written before this, if that was [longSilence] or more.
+  /// Null above the oldest message that is loaded: there could be more.
+  final Duration? silence;
 }
+
+/// Lanes are dashed where nobody wrote in any of them for so long.
+const longSilence = Duration(hours: 6);
 
 /// Messages of one person within this time belong together.
 const _together = Duration(minutes: 5);
@@ -71,11 +79,13 @@ MessageRow _row(List<Message> messages, int i) {
   final message = messages[i];
   final older = i + 1 < messages.length ? messages[i + 1] : null;
   final newer = i > 0 ? messages[i - 1] : null;
+  final silence = older == null ? null : message.time.difference(older.time);
   return MessageRow(
     message,
     startsDay: older == null || !_isSameDay(older, message),
     isFirst: older == null || !_belong(older, message),
     isLast: newer == null || !_belong(message, newer),
+    silence: silence != null && silence >= longSilence ? silence : null,
   );
 }
 
@@ -190,6 +200,7 @@ final class TimelineRows {
           startsDay: single[i].startsDay,
           isFirst: single[i].isFirst,
           isLast: single[end].isLast,
+          silence: single[i].silence,
         );
         final row = before?._known(made) ?? made;
         rows.add(row);
@@ -212,6 +223,7 @@ final class TimelineRows {
             known.startsDay == row.startsDay &&
             known.isFirst == row.isFirst &&
             known.isLast == row.isLast &&
+            known.silence == row.silence &&
             sameItems(known.album, row.album)
         ? known
         : null;

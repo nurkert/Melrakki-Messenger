@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../controls/app_pressable.dart';
 import '../icons/app_icon.dart';
 import '../icons/icons.g.dart';
+import '../lanes/app_lane_gutter.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import 'app_bubble.dart';
@@ -54,50 +55,52 @@ class AppPlaceCard extends StatelessWidget {
     final ground = onAccent ? colors.quoteOnAccent : colors.quoteTheirs;
     const side = AppControlSizes.touch;
     final name = this.name;
+    // Beside lanes large numbers need all of the width, or they break in the
+    // middle.
+    final isTight =
+        LaneRowScope.maybeOf(context) != null &&
+        MediaQuery.textScalerOf(context).scale(AppTextSizes.body) >
+            AppTextSizes.body * 1.5;
+    final symbol = Container(
+      width: side,
+      height: side,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: ground,
+        borderRadius: theme.radius(AppRadii.m),
+      ),
+      child: AppIcon(AppIcons.place, color: color),
+    );
+    final numbers = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          coordinates,
+          style: theme
+              .text(AppTextSizes.body, weight: FontWeight.w600, color: color)
+              .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+        ),
+        Text(text, style: theme.text(AppTextSizes.small, color: muted)),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         ExcludeSemantics(
-          child: Row(
-            children: [
-              Container(
-                width: side,
-                height: side,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: ground,
-                  borderRadius: theme.radius(AppRadii.m),
-                ),
-                child: AppIcon(AppIcons.place, color: color),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
+          child: isTight
+              ? Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+                  children: [symbol, const SizedBox(height: 6), numbers],
+                )
+              : Row(
                   children: [
-                    Text(
-                      coordinates,
-                      style: theme
-                          .text(
-                            AppTextSizes.body,
-                            weight: FontWeight.w600,
-                            color: color,
-                          )
-                          .copyWith(
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                    ),
-                    Text(
-                      text,
-                      style: theme.text(AppTextSizes.small, color: muted),
-                    ),
+                    symbol,
+                    const SizedBox(width: 11),
+                    Expanded(child: numbers),
                   ],
                 ),
-              ),
-            ],
-          ),
         ),
         if (name != null)
           // Signs that pile up on a letter must not reach the numbers.

@@ -784,7 +784,16 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: _keyboard * 2);
       await app.settle();
       expect(find.textContaining('Not sent').hitTestable(), findsOneWidget);
-      expect(find.textContaining('0:12').hitTestable(), findsOneWidget);
+      // Not the time of a message, such as 10:12.
+      expect(
+        find
+            .descendant(
+              of: find.byType(AppUnsentVoice),
+              matching: find.textContaining('0:12'),
+            )
+            .hitTestable(),
+        findsOneWidget,
+      );
       expect(find.byType(AppWaveform), findsNothing);
       await replyTo(app, 'line 40');
       expect(find.byType(AppUnsentVoice), findsNothing);
