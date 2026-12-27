@@ -4,6 +4,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/bridge_book.dart';
 import 'support/bridged_world.dart';
 import 'support/fake_server.dart';
 import 'support/storage.dart';
@@ -167,6 +168,56 @@ void main() {
       expect(account.chat(_dm)!.isDirect, isTrue);
       expect(account.services.now.shown.single.bot, bot);
       expect(account.services.now.unanswered, isEmpty);
+    });
+
+    test('six bridges at once, by the profiles of the app', () async {
+      await account.close();
+      final book = appBook();
+      account = await storage.openAccount(
+        httpClient: server,
+        loadProfiles: () async => book,
+      );
+      final rooms = <String, Map<String, Object?>>{};
+      for (final (service, bot, protocol) in [
+        ('whatsapp', 'whatsappbot', 'whatsapp'),
+        ('signal', 'signalbot', 'signal'),
+        ('telegram', 'telegrambot', 'telegram'),
+        ('instagram', 'instagrambot', 'instagram'),
+        ('discord', 'discordbot', 'discordgo'),
+        ('linkedin', 'linkedinbot', 'linkedin'),
+      ]) {
+        final id = '@$bot:example.test';
+        for (final (kind, people) in [
+          ('dm', ['1']),
+          ('default', ['1', '2']),
+        ]) {
+          final room = '!$service-$kind:example.test';
+          rooms[room] = world.room(
+            room,
+            others: [
+              id,
+              for (final one in people) '@${service}_$one:example.test',
+            ],
+            marks: [markBy(id, names: id, protocol: protocol, type: kind)],
+            creator: id,
+          );
+        }
+      }
+      final found = await start(rooms);
+      expect(found, hasLength(6));
+      for (final one in found) {
+        expect(one.doubts, isEmpty, reason: one.name);
+        expect(await account.services.show(one), isNull, reason: one.name);
+      }
+      for (final id in rooms.keys) {
+        final isPrivate = id.contains('-dm');
+        final chat = await account.looks(
+          id,
+          (chat) => chat.bridge?.people.length == (isPrivate ? 1 : 2),
+        );
+        expect(chat.isDirect, isPrivate, reason: id);
+      }
+      expect(written(), isEmpty);
     });
 
     test('is taken back as easily, and can be answered again', () async {
