@@ -117,11 +117,25 @@ static void before_open(const char *path, int flags) {
   }                                      \
   REPLACE(name)
 
+// Dart gives whole paths to the functions that end in "at".
+#define OPENS_AT(name)                                               \
+  DECLARE(int, name, int folder, const char *path, int flags, ...) { \
+    va_list rest;                                                    \
+    va_start(rest, flags);                                           \
+    int mode = va_arg(rest, int);                                    \
+    va_end(rest);                                                    \
+    before_open(path, flags);                                        \
+    return REAL(name)(folder, path, flags, mode);                    \
+  }                                                                  \
+  REPLACE(name)
+
 OPENS(open)
+OPENS_AT(openat)
 WRITES_AT(pwrite, off_t)
 CUTS(ftruncate, off_t)
 #ifndef __APPLE__
 OPENS(open64)
+OPENS_AT(openat64)
 WRITES_AT(pwrite64, off64_t)
 CUTS(ftruncate64, off64_t)
 #endif
@@ -138,7 +152,7 @@ DECLARE(ssize_t, write, int file, const void *bytes, size_t count) {
 REPLACE(write)
 
 DECLARE(int, unlinkat, int folder, const char *path, int flags) {
-  before(path && path[0] == '/' ? is_under(path) : is_file_under(folder));
+  before(path[0] == '/' ? is_under(path) : is_file_under(folder));
   return REAL(unlinkat)(folder, path, flags);
 }
 REPLACE(unlinkat)
@@ -148,6 +162,18 @@ DECLARE(int, rename, const char *from, const char *to) {
   return REAL(rename)(from, to);
 }
 REPLACE(rename)
+
+DECLARE(int, renameat, int from_folder, const char *from, int to_folder, const char *to) {
+  before(is_under(to));
+  return REAL(renameat)(from_folder, from, to_folder, to);
+}
+REPLACE(renameat)
+
+DECLARE(int, mkdirat, int folder, const char *path, mode_t mode) {
+  before(is_under(path));
+  return REAL(mkdirat)(folder, path, mode);
+}
+REPLACE(mkdirat)
 
 DECLARE(int, mkdir, const char *path, mode_t mode) {
   before(is_under(path));
