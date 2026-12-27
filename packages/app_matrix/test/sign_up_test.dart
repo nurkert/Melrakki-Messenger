@@ -802,6 +802,33 @@ void main() {
     }
   });
 
+  test('a device of somebody else gets no identity and no key', () async {
+    account = await storage.openAccount(
+      httpClient: server,
+      now: () => now,
+      profile: const WorkplaceProfile(KeptDays.seven),
+      chosenChats: const {},
+    );
+    await create((await begin())!);
+    await account!.reaches(AccountState.online);
+    final own = account!.ownIdentity;
+    expect(own.status.isNewAccount, isFalse);
+    await expectLater(
+      own.setUpNew(approve: (_) async => fail('nobody is asked')),
+      throwsA(isA<AccountException>()),
+    );
+    expect(own.heldKey, isNull);
+    await close();
+    final rows = await storage.inspect(
+      'matrix_trust',
+      (db) => db.query('own_identity'),
+    );
+    expect(
+      rows.map((row) => row['name']),
+      isNot(anyElement(isIn(['origin', 'held', 'signUp']))),
+    );
+  });
+
   test('what is kept can be read by a later version', () async {
     await open();
     wants([
