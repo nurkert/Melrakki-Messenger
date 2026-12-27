@@ -81,6 +81,23 @@ void main() {
     expect((await lanes())..remove('both'), before);
   });
 
+  test('a number that went through several comes back to the first', () async {
+    for (final i in [1, 2, 3]) {
+      await arrive(Letter(references: const ['1@x'], subject: '$i'));
+    }
+    final before = await dumpOf(storage.opened['mail_1']!);
+    final entries = [await toTrash(1), await toTrash(2)];
+    expect(await lanes(), {'3': (1, null)});
+    // Both in one step.
+    await box.cancel(entries);
+    final after = await dumpOf(storage.opened['mail_1']!);
+    // The third one can have got a number of its own meanwhile.
+    expect(after['topics']!.first, before['topics']!.single);
+    for (final table in ['loans', 'filed', 'lane_counts']) {
+      expect(after[table], before[table], reason: table);
+    }
+  });
+
   test('joined lanes stay joined when the first mail of one goes', () async {
     await arrive(const Letter(id: '1@x', subject: '1'));
     final two = await arrive(const Letter(id: '2@x', subject: '2'));
@@ -105,6 +122,7 @@ void main() {
       final lane = (await lanesOf(box, one.id)).single;
       if (result == VerdictResult.failed) {
         expect((one.kind, lane.name), (ConversationKind.unclear, null));
+        expect(lane.id, isNot(1));
         // Whatever hangs on the lane still finds the mail.
         expect((await box.conversations.lane(1))!.id, lane.id);
       } else {

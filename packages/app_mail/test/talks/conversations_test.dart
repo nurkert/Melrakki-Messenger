@@ -762,6 +762,63 @@ void main() {
       );
     });
 
+    test('whoever stays is on one page, whatever happens between', () async {
+      DateTime time(int i) => switch (i % 10) {
+        0 => DateTime.utc(1970),
+        // From far ahead: it would stay at the top for ever.
+        1 => DateTime.utc(2099),
+        _ => start.add(Duration(minutes: i ~/ 4)),
+      };
+      Letter letter(int i) => Letter(
+        from: i < 40 ? _bob : 'user$i@example.net',
+        id: '$i@x',
+        subject: '$i',
+      );
+      await box.arrive(inbox, {
+        for (var i = 0; i < 80; i++)
+          ++uid: letter(i).toMail(i + 1, received: time(i)),
+      });
+      final bob = (await box.conversations.withPerson('bob@example.net'))!;
+      final mails = <String>[], people = <String>[];
+      MailCursor? older;
+      ConversationCursor? after;
+      for (var step = 0; step < 100; step++) {
+        final page = await box.conversations.mails(
+          bob.id,
+          older: older,
+          limit: 3,
+        );
+        mails.addAll(page.mails.map((one) => one.mail.subject));
+        older = page.mails.lastOrNull?.cursor ?? older;
+        if (step == 0 || after != null) {
+          final list = await box.conversations.page(after: after, limit: 3);
+          people.addAll(list.conversations.map((one) => one.key));
+          after = list.next;
+        }
+        // The mail at which the next page begins goes, another one arrives, and
+        // lanes that nobody has seen yet become one.
+        if (step < 5) {
+          await box.enqueue([
+            (page.mails.last.mail.id, MoveWork(from: inbox, to: trash)),
+          ]);
+          await box.arrive(inbox, {
+            ++uid: Letter(
+              references: ['${20 + step}@x', '${30 + step}@x'],
+              subject: 'new $step',
+            ).toMail(100 + step, received: start.add(const Duration(days: 1))),
+          });
+        }
+        if (!page.hasOlder && after == null) break;
+      }
+      expect(mails.toSet(), containsAll([for (var i = 0; i < 40; i++) '$i']));
+      expect(mails.toSet(), hasLength(mails.length));
+      expect(people.toSet(), hasLength(41));
+      expect(people, hasLength(41));
+      // What the server says about the future is not believed.
+      final first = (await box.conversations.mails(bob.id)).mails.first;
+      expect(first.mail.received.isAfter(DateTime.utc(2027, 2)), isFalse);
+    });
+
     test('every change is told', () async {
       final heard = <Set<int>>[];
       store.changes.listen((change) => heard.add(change.conversations));
