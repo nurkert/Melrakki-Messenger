@@ -504,6 +504,39 @@ void main() {
     }
   });
 
+  testWidgets('a screen reader hears how a comparison goes on', (tester) async {
+    final (app, identity) = await open(
+      tester,
+      const IdentityStatus(
+        state: IdentityState.unconfirmed,
+        hasOtherDevices: true,
+      ),
+    );
+    final said = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<Object?>(
+      SystemChannels.accessibility,
+      (message) async {
+        said.add(((message! as Map)['data'] as Map)['message'] as String);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger
+          .setMockDecodedMessageHandler<Object?>(
+            SystemChannels.accessibility,
+            null,
+          ),
+    );
+    await app.press('Compare with another device');
+    final comparison = identity.comparison;
+    expect(said, [contains('Waiting for the other side')]);
+    said.clear();
+    comparison.state = ComparisonState.cancelled;
+    await app.settle();
+    // Every state has the same title.
+    expect(said, [contains('ended without a result')]);
+  });
+
   testWidgets('a reset says what is lost and can be left', (tester) async {
     final (app, identity) = await open(
       tester,

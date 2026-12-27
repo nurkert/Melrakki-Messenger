@@ -951,7 +951,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
     return RepaintBoundary(
       key: ValueKey(layer),
       child: IgnorePointer(
-        ignoring: !isNow || _next != null,
+        ignoring: !isNow || _isFresh || _next != null,
         child: ExcludeSemantics(
           excluding: !isNow,
           child: ExcludeFocus(

@@ -190,11 +190,14 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     bool isDone = false,
     bool isReadFirst = false,
     AppFoxLook look = AppFoxLook.sheet,
+    String? news,
   }) => AppSheetPage(
     key: ValueKey(key),
-    step: widget.isFirstStart
-        ? StartPart.identity.say(AppLocalizations.of(context))
-        : null,
+    step:
+        news ??
+        (widget.isFirstStart
+            ? StartPart.identity.say(AppLocalizations.of(context))
+            : null),
     scene: startScene({
       StartPart.passphrase,
       StartPart.key,
@@ -401,6 +404,9 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
           ? null
           : text,
       isDone: state == ComparisonState.confirmed,
+      // It comes by itself, and the title does not say it. The notice about a
+      // mismatch speaks for itself.
+      news: hasPictures || state == ComparisonState.mismatch ? null : text,
       look: isComparing ? AppFoxLook.curious : AppFoxLook.sheet,
       // All of them count.
       isReadFirst: isComparing,

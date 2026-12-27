@@ -30,6 +30,7 @@ class QuestionsState extends State<Questions> {
   int backs = 0;
   int left = 0;
   int presses = 0;
+  int others = 0;
   bool isBusy = false;
 
   /// Whether a page goes when it is asked to.
@@ -75,7 +76,7 @@ class QuestionsState extends State<Questions> {
             label: 'Another way',
             kind: AppButtonKind.quiet,
             isWide: true,
-            onPressed: () {},
+            onPressed: () => others++,
           ),
         ],
       ),
@@ -292,6 +293,31 @@ void main() {
     await tester.tapAt(at);
     await tester.pumpAndSettle();
     expect((state.open, state.presses), (2, 1));
+  });
+
+  testWidgets('nor does it take another way of a page nobody has seen', (
+    tester,
+  ) async {
+    // Then everything is in its place at once, and only the words fade.
+    final state = await pump(
+      tester,
+      settings: const AppearanceSettings(reduceMotion: true),
+    );
+    for (final ms in [20, 60, 120]) {
+      state
+        ..show(2)
+        ..others = 0;
+      await tester.pumpAndSettle();
+      state.show(1);
+      await tester.pump();
+      await tester.pump(Duration(milliseconds: ms));
+      // Its words are not there yet, or have only begun to come.
+      await tester.tap(find.text('Another way'), warnIfMissed: false);
+      expect(state.others, 0, reason: '$ms');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Another way'));
+      expect(state.others, 1);
+    }
   });
 
   testWidgets('a change can be turned round at every moment', (tester) async {
