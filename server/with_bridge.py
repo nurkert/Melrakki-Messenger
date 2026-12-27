@@ -5,9 +5,11 @@
   python3 server/with_bridge.py sh -c 'cd packages/app_matrix && flutter test test/integration/bridge_api_test.dart'
 
 The command finds in HOMESERVER and BRIDGE_API where both can be reached, and in
-BRIDGE_CONTAINER the container of the bridge, for restarting it. The ports are those in HOMESERVER_PORT and BRIDGE_PORT. Needs Docker.
+BRIDGE_CONTAINER the container of the bridge, for restarting it. The ports are
+those in HOMESERVER_PORT and BRIDGE_PORT. Needs Docker.
 """
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -29,6 +31,8 @@ public_baseurl: "http://127.0.0.1:{port}/"
 def main():
     if len(sys.argv) < 2:
         sys.exit("usage: with_bridge.py <command> [arguments]")
+    # Otherwise the containers would stay, and start again with the computer.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     ports = {name: os.environ.get(name, port)
              for name, port in (("HOMESERVER_PORT", "28128"), ("BRIDGE_PORT", "28129"))}
     with Server(["simulated"], overlay=HERE / "simulated/reachable.yaml",
