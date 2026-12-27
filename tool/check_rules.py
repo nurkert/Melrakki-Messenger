@@ -158,6 +158,10 @@ def check_dart(path, text):
             (r"\bRadius\.circular\(\s*\d|\bBorderRadius\.circular\(\s*\d", "radius")):
         for m in re.finditer(pattern, text):
             fail(path, line_of(text, m.start()), f"raw {what}; use app_ui")
+    if path.startswith("app/lib/") and "package:flutter/widgets.dart" in text:
+        # The pictures in docs/screenshots stand still at one moment.
+        for m in re.finditer(r"\bDateTime\.now\(\)", text):
+            fail(path, line_of(text, m.start()), "a screen asks the system for the time; use clockTime()")
     if path.startswith("app/lib/") and "package:app_ui/" in text:
         for m in re.finditer(r"\bDuration\((?!\))", text):
             fail(path, line_of(text, m.start()), "raw duration; use AppDurations")

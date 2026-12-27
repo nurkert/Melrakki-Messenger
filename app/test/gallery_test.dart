@@ -1,0 +1,273 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// What docs/screenshots shows. `sh tool/screenshots.sh` draws the pictures;
+// AGENTS.md says how to add one.
+import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/media/chosen_files.dart';
+import 'package:app_core/app_core.dart';
+import 'package:app_ui/app_ui.dart';
+import 'package:app_vault/testing_vault.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_tester.dart';
+import 'support/gallery.dart';
+import 'support/sample_pictures.dart';
+import 'support/story.dart';
+
+void main() {
+  setUpAll(loadGalleryFonts);
+
+  picture(
+    'chats',
+    Topic.chats,
+    'All chats in one list, with the ones that matter most at the top.',
+    places: [onPhone, onPhone.dark, onPhone.german, onComputer.dark],
+  );
+
+  picture(
+    'conversation',
+    Topic.conversation,
+    'The evening before a trip, with everything a group needs in one place.',
+    places: [onComputer, onComputer.dark, onTablet, onPhone, onPhone.dark],
+    act: (at) => at.open(Story.hut),
+  );
+
+  picture(
+    'poll',
+    Topic.conversation,
+    'A poll settles when everybody leaves.',
+    places: [onPhone, onPhone.german],
+    act: (at) async {
+      await at.open(Story.hut);
+      await at.scrollTo(find.byType(AppPoll), height: 0.55);
+    },
+  );
+
+  picture(
+    'voice',
+    Topic.conversation,
+    'A voice message plays while the conversation stays in sight.',
+    places: [onPhone.dark],
+    act: (at) async {
+      at.sound.length = const Duration(seconds: 23);
+      await at.open(Story.hut);
+      final voice = find.byType(AppVoiceMessage);
+      await at.scrollTo(voice, height: 0.56);
+      // It stops by itself when it does not go on for a while.
+      await at.tester.tap(
+        find.descendant(
+          of: voice,
+          matching: find.bySemanticsLabel(at.texts.playPlay),
+        ),
+      );
+      await at.app.settle();
+      await at.sound.playTo(const Duration(seconds: 11));
+    },
+  );
+
+  picture(
+    'reactions',
+    Topic.conversation,
+    'A long press offers the quickest answer first.',
+    places: [onPhone],
+    act: (at) async {
+      await at.open(Story.hut);
+      await at.openMenu(find.textContaining('Thirty').last);
+    },
+  );
+
+  picture(
+    'large-picture',
+    Topic.conversation,
+    'A picture grows out of its place in the conversation and fills the '
+        'screen.',
+    places: [onPhone.dark],
+    act: (at) async {
+      await at.open(Story.hut);
+      final caption = find.textContaining('looked last year');
+      await at.scrollTo(caption);
+      await at.tap(
+        find
+            .descendant(
+              of: find.ancestor(of: caption, matching: find.byType(AppBubble)),
+              matching: find.byType(AppPicture),
+            )
+            .first,
+      );
+    },
+  );
+
+  picture(
+    'before-sending',
+    Topic.conversation,
+    'Pictures can be looked at, sorted and described before they leave.',
+    places: [onPhone, onComputer],
+    act: (at) async {
+      final files = (await at.tester.runAsync(
+        () async => [
+          for (final (scene, name) in <(Painted, String)>[
+            (Scene.snow, 'Snow.png'),
+            (StoryScene.hut, 'Hut.png'),
+          ])
+            ChosenFile.ofBytes(name, await paintedPng(scene, 1200, 800)),
+          ChosenFile.ofBytes('Packing list.pdf', Uint8List(240000)),
+        ],
+      ))!;
+      at.app.files.chosen = PickedFiles(files);
+      await at.open(Story.hut);
+      await at.tap(find.bySemanticsLabel(at.texts.attachButton));
+      await at.tap(find.text(at.texts.attachFilesEntry));
+    },
+  );
+
+  picture(
+    'link',
+    Topic.conversation,
+    'In open groups a link shows what is behind it.',
+    places: [onPhone],
+    act: (at) => at.open(Story.garden),
+  );
+
+  picture(
+    'threads',
+    Topic.threads,
+    'Each thread is a line of its own beside the messages, so nothing gets '
+        'lost.',
+    places: [onComputer, onPhone, onPhone.dark],
+    act: (at) async {
+      await at.open(Story.hut);
+      await at.scrollTo(
+        find.textContaining('potatoes and cheese'),
+        height: at.place.isPhone ? 0.525 : 0.515,
+      );
+    },
+  );
+
+  picture(
+    'thread-answer',
+    Topic.threads,
+    'The tabs above the field say where the next message goes.',
+    places: [onPhone, onComputer.dark],
+    act: (at) async {
+      await at.open(Story.hut);
+      at.content
+          .read(draftsProvider)
+          .setThread(Story.hut, at.story.trainThread);
+      await at.type(find.byType(AppComposer), 'I bring something to read');
+    },
+  );
+
+  picture(
+    'search',
+    Topic.finding,
+    'The search finds chats, people and every message on this device.',
+    places: [onPhone, onComputer],
+    prepare: (app, story) => story.fillSearch(),
+    act: (at) async {
+      if (!at.place.isPhone) await at.open(Story.hut);
+      await at.type(find.byType(AppSearchField), 'hut');
+    },
+  );
+
+  picture(
+    'commands',
+    Topic.finding,
+    'One shortcut leads to every chat and every command.',
+    places: [onComputer, onComputer.dark],
+    act: (at) async {
+      await at.open(Story.hut);
+      await at.run(AppAction.openPalette);
+    },
+  );
+
+  picture(
+    'new-chat',
+    Topic.people,
+    'A name is enough to find somebody.',
+    places: [onPhone, onPhone.german],
+    act: (at) async {
+      await at.run(AppAction.newConversation);
+      await at.type(find.byType(AppTextField), 'lena');
+    },
+  );
+
+  picture(
+    'chat-info',
+    Topic.people,
+    'Everything about a group, on one page.',
+    places: [onPhone],
+    act: (at) async {
+      await at.open(Story.hut);
+      await at.run(AppAction.chatDetails);
+    },
+  );
+
+  picture(
+    'first-start',
+    Topic.safety,
+    'The first start leads through one landscape, one question at a time.',
+    places: [onPhone, onComputer.dark],
+    hasVault: false,
+    isLocked: true,
+    prepare: (app, story) => app.deviceKeys = TestDeviceKeys(),
+  );
+
+  picture(
+    'passphrase',
+    Topic.safety,
+    'The fox looks away while a passphrase is typed.',
+    places: [onPhone.dark],
+    hasVault: false,
+    isLocked: true,
+    act: (at) async {
+      await at.app.press(at.texts.welcomeBegin);
+      await at.type(find.byType(AppTextField), 'four invented test words');
+    },
+  );
+
+  picture(
+    'locked',
+    Topic.safety,
+    'While it is locked, nothing can be read, not even who has written.',
+    places: [onPhone, onComputer.dark],
+    isLocked: true,
+  );
+
+  picture(
+    'compare-devices',
+    Topic.safety,
+    'A new device is confirmed by comparing seven pictures.',
+    places: [onPhone, onPhone.dark],
+    prepare: (app, story) =>
+        story.account.ownIdentity.status = const IdentityStatus(
+          state: IdentityState.unconfirmed,
+          backup: BackupState.locked,
+          takesKey: true,
+          hasOtherDevices: true,
+        ),
+    act: (at) async {
+      await at.app.press(at.texts.identityUseDevice);
+      at.story.account.ownIdentity.comparison.state = ComparisonState.comparing;
+    },
+  );
+
+  picture(
+    'shortcuts',
+    Topic.settings,
+    'Every command can have a shortcut of your own.',
+    places: [onComputer, onComputer.dark.german],
+    act: (at) => at.run(AppAction.openShortcuts),
+  );
+
+  picture(
+    'devices',
+    Topic.settings,
+    'All devices of an account, and which of them are confirmed.',
+    places: [onPhone],
+    act: (at) async {
+      await at.run(AppAction.openAccount);
+      await at.app.press(at.texts.devicesOpen);
+    },
+  );
+}

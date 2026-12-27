@@ -951,7 +951,7 @@ Merges only with green CI. Minimum coverage 90 % in `core`, `vault`, `bridges`, 
 - **Against Element Web:** a pinned Element Web with invented accounts beside the throwaway homeserver, driven by a script, on every merge to main and by hand on a branch. Element X is checked on a phone by a person.
 - **Before each release, on real devices with a checklist in the repository:** biometric unlock and changed enrolment, push while locked, frame times at 120 Hz, VoiceOver and Orca.
 - **Performance:** CI compares with the previous main build on the same runner type. The budgets of 100 ms and 8.3 ms are checked on the reference devices named in `docs/PERFORMANCE.md`.
-- **Golden tests** use fixed component renderings on one Linux image with bundled fonts. Website pictures come from a separate job and are checked for presence and size.
+- **Golden tests** use fixed component renderings on one Linux image with bundled fonts. Website pictures come from `docs/screenshots/`, see section 8.
 - **Accessibility:** labels, contrast and target size are checked for every component.
 
 ## 8. Build and releases
@@ -1011,7 +1011,7 @@ An Astro site under `site/`, deployed to GitHub Pages with GitHub Actions. It us
 
 - **Content:** home, downloads, security, bridge guides, changelog. English and German.
 - **The download page** detects the system and reads versions, sizes and checksums from the GitHub release at build time. It only lists packages that really exist.
-- **Pictures from the real app:** a CI step starts Melrakki with fixed sample data on macOS, Linux, iPhone and iPad simulators and captures every view in light and dark. They are previews for the website, not golden tests. Real user data never appears in them.
+- **Pictures from the real app:** `tool/screenshots.sh` draws a chosen set of screens as phone, tablet and computer from the real widgets with one invented story, and always gives the same bytes on the same system. They are committed in `docs/screenshots/`, so every change of a screen shows its new pictures in the same pull request. A job on `main` draws them again and says when they are out of date; it never writes. Simulators would be slower, need a server and never give the same picture twice. The pictures are for the documentation and the website, not golden tests. They use the free fonts Inter and Noto Emoji, because Apple allows its own only for drafts and on its own systems. Real user data never appears in them.
 - **Release flow:** test, build and sign packages, capture pictures, create the release, build the site, check links, deploy. If a step fails, the old site stays online.
 - **Pull requests** build the site and attach it as an artifact without publishing it.
 - **Permissions:** actions are pinned to commit hashes, every job has only the rights it needs, and only the deploy job may write to Pages.

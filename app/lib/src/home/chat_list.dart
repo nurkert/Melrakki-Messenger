@@ -19,6 +19,7 @@ import '../scheduled/scheduled_note.dart';
 import '../search/search_controller.dart';
 import '../search/search_results.dart';
 import '../shared/action_button.dart';
+import '../shared/clock.dart';
 import '../sign_in/browser_sign_in_controller.dart';
 import '../sign_in/browser_steps.dart';
 import '../workplace/kept_chats.dart';
@@ -54,7 +55,7 @@ class _ChatListState extends ConsumerState<ChatList> {
 
   /// "Today" becomes "Yesterday" without anything else happening.
   void _waitForMidnight() {
-    final now = DateTime.now();
+    final now = clockTime();
     _midnight = Timer(
       DateTime(now.year, now.month, now.day + 1, 0, 0, 1).difference(now),
       () => setState(_waitForMidnight),
@@ -361,7 +362,7 @@ class _ChatsState extends ConsumerState<_Chats> {
         if (chat.isPinned) chat,
     ];
     final rows = chats.sublist(pinned.length);
-    final now = DateTime.now();
+    final now = clockTime();
     return Semantics(
       container: true,
       explicitChildNodes: true,
