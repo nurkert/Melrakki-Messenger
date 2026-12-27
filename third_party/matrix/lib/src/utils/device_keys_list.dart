@@ -450,8 +450,21 @@ abstract class SignableKey extends MatrixSignableKey {
     return false;
   }
 
+  /// This key and the object that stands for it in the list by now: loading the
+  /// devices anew puts others there, also while somebody still holds this one.
+  List<SignableKey> get _allOfThis {
+    final now = client.userDeviceKeys[userId]?.getKey(identifier ?? '');
+    return [
+      this,
+      if (now != null && !identical(now, this) && now.ed25519Key == ed25519Key)
+        now,
+    ];
+  }
+
   Future<void> setVerified(bool newVerified, [bool sign = true]) async {
-    _verified = newVerified;
+    for (final key in _allOfThis) {
+      key._verified = newVerified;
+    }
     final encryption = client.encryption;
     if (newVerified &&
         sign &&
@@ -530,7 +543,9 @@ class CrossSigningKey extends SignableKey {
     if (!isValid) {
       throw Exception('setBlocked called on invalid key');
     }
-    _blocked = newBlocked;
+    for (final key in _allOfThis) {
+      key._blocked = newBlocked;
+    }
     await _updateInDatabase();
   }
 
@@ -633,7 +648,9 @@ class DeviceKeys extends SignableKey {
     if (!isValid) {
       throw Exception('setBlocked called on invalid key');
     }
-    _blocked = newBlocked;
+    for (final key in _allOfThis) {
+      key._blocked = newBlocked;
+    }
     await _updateInDatabase();
   }
 
