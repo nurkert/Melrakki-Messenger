@@ -473,7 +473,8 @@ html {
   .bar *,
   .hero *,
   .dusk * {
-    /* the sky sets a light --ink for itself */
+    /* the sky sets a light --ink for itself, and counts as dark */
+    color-scheme: light !important;
     color: CanvasText !important;
     text-shadow: none !important;
   }

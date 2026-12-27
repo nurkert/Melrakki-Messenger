@@ -110,7 +110,7 @@ test('at the top of a page no lane runs behind the header', async ({ page }) => 
 
 // Linux often has none of the named fonts and puts a much wider one in their place.
 test('a wide substitute font fits', async ({ page }) => {
-  for (const url of Object.values(home)) {
+  for (const url of [...Object.values(home), address.full]) {
     await page.goto(url);
     await page.addStyleTag({ content: WIDE_FONT });
     for (const width of [320, 360, 390, 600, 700, 768, 900, 1100, 1440, 1920]) {
@@ -118,7 +118,7 @@ test('a wide substitute font fits', async ({ page }) => {
       // The letters of the name are fitted again a moment after the window changed.
       await expect.poll(() => page.evaluate(() => [
         document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        ...[...document.querySelectorAll('main h2, .pill')].map((e) => e.scrollWidth - e.clientWidth - 1),
+        ...[...document.querySelectorAll('main h2, .pill, .sys h3, .files')].map((e) => e.scrollWidth - e.clientWidth - 1),
         // The letters of the name; the light around the dot of its i may reach further.
         ...[...document.querySelectorAll('main h1 > span')].map((e) => e.getBoundingClientRect().right - document.documentElement.clientWidth),
       ].filter((n) => n > 0)), `${url} at ${width} px`).toEqual([]);
@@ -200,7 +200,8 @@ test('the home page on paper is its words, also for somebody who reads by night'
   await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
   const dark = async (place) => {
     await expect(page.locator(place).first()).toBeVisible();
-    expect(Math.max(...await page.locator(place).first().evaluate((e) => getComputedStyle(e).color.match(/[\d.]+/g).slice(0, 3).map(Number))), place).toBeLessThan(80);
+    // Day comes with a transition.
+    await expect.poll(() => page.locator(place).first().evaluate((e) => Math.max(...getComputedStyle(e).color.match(/[\d.]+/g).slice(0, 3).map(Number))), place).toBeLessThan(80);
   };
   for (const place of ['h1 span', '.lede p', '#chat h2', '#download h2', '#download .about', '.dusk p', '.home']) await dark(place);
   for (const picture of ['.cl', '.land', '.fox', '#devices', '.stand']) expect(await page.locator(picture).evaluateAll((all) => all.filter((e) => e.getClientRects().length).length), picture).toBe(0);
@@ -495,10 +496,11 @@ test('the names of the systems do not run into their files, also with letters tw
   for (const width of [390, 700, 1280, 1920]) {
     await page.setViewportSize({ width, height: 850 });
     const wrong = await page.evaluate(() => [...document.querySelectorAll('#sys > li')].filter((row) => {
-      const range = document.createRange();
-      range.selectNodeContents(row.querySelector('h3'));
-      const [a, b] = [range.getBoundingClientRect(), row.querySelector('.files, h3 ~ p').getBoundingClientRect()];
-      return a.right > b.left && b.right > a.left && a.bottom > b.top + 1 && b.bottom > a.top + 1;
+      const name = row.querySelector('h3');
+      const [a, b] = [name.getBoundingClientRect(), row.querySelector('.files, h3 ~ p').getBoundingClientRect()];
+      // Letters that do not fit reach out of their box.
+      const end = Math.max(a.right, a.left + name.scrollWidth);
+      return end > b.left + 1 && b.right > a.left && a.bottom > b.top + 1 && b.bottom > a.top + 1;
     }).length);
     expect(wrong, `at ${width} px`).toBe(0);
   }
