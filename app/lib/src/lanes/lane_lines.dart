@@ -119,6 +119,8 @@ AppLaneLines? laneLines(
   required double side,
   required double top,
   required ValueChanged<String> onRoot,
+  required AppLaneLook look,
+  required void Function(LaneTab tab, Rect place) onMenu,
 }) {
   if (columns.isEmpty) return null;
   final texts = AppLocalizations.of(context);
@@ -163,14 +165,20 @@ AppLaneLines? laneLines(
       final root = controller.rootOf(lane);
       if (root != null) onRoot(root);
     },
+    look: look,
+    onMenu: (lane, place) {
+      final tab = lanes.tabs.where((tab) => tab.lane == lane).firstOrNull;
+      if (tab != null) onMenu(tab, place);
+    },
   );
 }
 
-/// The lanes that bend on their way to a tab.
+/// The lanes that bend on their way to a tab: all but the first one, if that is
+/// the one of the first tab.
 int bendsOf(LanesView lanes, List<int> columns) => {
   for (final tab in lanes.tabs)
-    if (tab.column != 0) tab.column,
-}.length.clamp(0, columns.isEmpty ? 0 : columns.length - 1);
+    if (tab.column != 0 && tab.isShown) tab.column,
+}.length.clamp(0, columns.where((column) => column != 0).length);
 
 extension SilenceTexts on AppLocalizations {
   String silence(Duration silence) => silence.inDays == 0

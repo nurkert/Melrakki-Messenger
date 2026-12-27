@@ -273,13 +273,19 @@ final class Playing extends Notifier<PlayingView> {
   }
 
   /// The voice message right after [now]. After those of others an own one is
-  /// not played: the user knows it.
+  /// not played: the user knows it. Nor is one that nobody can see, because its
+  /// lane is hidden.
   Message? _following(NowPlaying now) {
+    final hidden = ref.read(hiddenLanesProvider);
+    final isHidden = hidden?.chatId == now.chatId ? hidden!.hides : null;
+    if (isHidden?.call(now.message) ?? false) return null;
     final view = ref.read(timelineProvider(now.chatId));
     final at = view.messages.indexWhere((m) => m.key == now.key);
     for (var i = at - 1; i >= 0; i--) {
       final next = view.messages[i];
-      if (next.content is RedactedContent || view.gone.contains(next.id)) {
+      if (next.content is RedactedContent ||
+          view.gone.contains(next.id) ||
+          (isHidden?.call(next) ?? false)) {
         continue;
       }
       return isVoice(next) && next.isMine == now.message.isMine ? next : null;

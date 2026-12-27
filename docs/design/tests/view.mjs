@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// One lane alone, hidden ones, and back to the same place
+const run=(name,w,h,file,media)=>tab=>tab(name,w,h,file,async t=>{const must=(n,x)=>{if(!x)throw Error(name+': '+n)},ids=()=>t.ev("[...new Set([...document.querySelectorAll('#msgs .ln')].map(l=>l.dataset.ln))].join()"),bar=()=>t.ev("document.querySelector('#lbar').hidden?'':document.querySelector('#lbar p').textContent"),
+key=async(k,code,mod=0)=>{for(const type of['keyDown','keyUp'])await t.S('Input.dispatchKeyEvent',{type,key:k,code,modifiers:mod});await t.W(500)},top=()=>t.ev("document.querySelector('#scroll').scrollTop"),tab2='#tabs button:nth-child(2)';
+await t.W(1000);const all=await ids();must('several lanes: '+all,all.includes(','));await t.ev("document.querySelector('#scroll').scrollTop-=140");await t.W(100);const at=await top();
+await t.click(tab2);await t.W(400);must('the first press only chooses',await ids()===all&&await bar()==='');
+await t.click(tab2);await t.W(500);const one=await t.ev(`document.querySelector('${tab2}').dataset.ln`);must('the second shows one: '+await ids(),(await ids()).split(',').every(x=>x===one||all.startsWith(x)));must('and says so: '+await bar(),(await bar()).startsWith('Nur '));must('the others stay as tabs',await t.ev("document.querySelectorAll('#tabs .hid').length")>0);await t.shot(name+'1');
+await key('Escape','Escape');must('Esc shows all',await ids()===all&&await bar()==='');must('at the same place: '+at+' '+await top(),Math.abs(await top()-at)<2);
+await key('2','Digit2',1);must('a key hides',!(await ids()).split(',').includes(one));must('says how many: '+await bar(),(await bar()).includes('1 ausgeblendet'));must('the field went along',await t.ev("document.querySelector('#tabs [aria-selected=true]').dataset.ln")!==one);await t.shot(name+'2');
+await key('0','Digit0',1);must('and shows all',await ids()===all);
+await t.ev(`document.querySelector('${tab2}').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`);await t.W(200);must('the menu',await t.ev("document.querySelectorAll('#lanemenu button').length")===2);await t.shot(name+'3');await key('Escape','Escape');must('closes',await t.ev("document.querySelector('#lanemenu').hidden"));
+await t.ev(`(()=>{const b=document.querySelector('${tab2}');b.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}))})()`);await t.W(500);must('a look fades the others',await t.ev("document.querySelectorAll('.ln.off').length")>0);await t.shot(name+'4')},media);
+export default async tab=>{await run('ansicht',1300,760,'t-fluss-light-gruppe.html')(tab);await run('ansicht-dunkel',390,760,'t-fluss-dark-gruppe.html',[{name:'prefers-reduced-motion',value:'reduce'}])(tab)};

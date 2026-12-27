@@ -13,6 +13,7 @@ import '../icons/icons.g.dart';
 import '../lanes/app_lane_field.dart';
 import '../lanes/app_lane_gutter.dart';
 import '../lanes/app_lane_lines.dart';
+import '../lanes/app_lane_look.dart';
 import '../layers/app_glass.dart';
 import '../layers/app_measured.dart';
 import '../theme/app_theme.dart';
@@ -137,8 +138,38 @@ class AppTimelineController {
   /// to the middle that stays keeps its place, also while the view scrolls.
   /// [part] names what must not move inside an item whose own height can change,
   /// such as the bubble above a time.
-  void hold({RenderBox? Function(BuildContext item)? part}) =>
-      _view?._hold(part);
+  ///
+  /// With [backTo] the items go exactly to where they were then. If the ones that
+  /// come were only hidden, [hasHidden] says so: they have not arrived now. With [showsAll]
+  /// the held one gives way as far as needed if all items together fit into the
+  /// view.
+  void hold({
+    RenderBox? Function(BuildContext item)? part,
+    AppTimelinePlace? backTo,
+    bool showsAll = false,
+    bool hasHidden = false,
+  }) => _view?._hold(
+    part,
+    backTo: backTo,
+    showsAll: showsAll,
+    hasHidden: hasHidden,
+  );
+
+  /// The same, but the view shows the newest of the other items.
+  void holdNewest() => _view?._holdNewest();
+
+  /// Where the items stand now, to go [hold] back to it. Null before there are
+  /// any.
+  AppTimelinePlace? placeNow({RenderBox? Function(BuildContext item)? part}) =>
+      _view?._placeNow(part);
+
+  /// Whether nobody has scrolled since [place] was asked for, or gone to
+  /// another item.
+  bool isStillAt(AppTimelinePlace place) => _view?._moves == place._moves;
+
+  /// Asks for more items again if the top is still close: those that came last
+  /// may all be hidden.
+  void lookAgain() => _view?._checkLater();
 
   /// Whether the view rests at the newest item. Then it follows by itself, and
   /// nothing has to be held.
@@ -150,6 +181,29 @@ class AppTimelineController {
 
   /// The item, as long as it is on the screen or close to it.
   BuildContext? contextOf(String id) => _view?._items[id]?.context;
+}
+
+/// Where the items of an [AppTimelineView] stand.
+@immutable
+final class AppTimelinePlace {
+  const AppTimelinePlace._(
+    this._items,
+    this._bottom,
+    this._moves, {
+    required this.isAtNewest,
+    required this.isAtEnd,
+  });
+
+  /// Closest to the middle first: the item, the offset of the view that has its
+  /// lower edge at the lower edge of what is free, and how far its part begins
+  /// above that.
+  final List<(String, double, double)> _items;
+  final double _bottom;
+  final int _moves;
+
+  /// Whether the newest item was in view, and whether the view rested there and
+  /// followed.
+  final bool isAtNewest, isAtEnd;
 }
 
 class _AppTimelineViewState extends State<AppTimelineView> {
@@ -255,6 +309,14 @@ class _AppTimelineViewState extends State<AppTimelineView> {
   /// lower edge of the item. Only until the next frame.
   List<(String, double)>? _holdable;
   RenderBox? Function(BuildContext item)? _heldPart;
+  AppTimelinePlace? _backTo;
+  bool _showsAll = false, _hasHidden = false;
+
+  /// The next items are shown from the newest one on.
+  bool _goesToNewest = false;
+
+  /// How often somebody has scrolled or gone to an item.
+  int _moves = 0;
 
   /// What is held during this layout.
   (String, double)? _held;
@@ -358,6 +420,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
       _scroll.position.correctBy(grown);
       _glide?.move(grown);
     }
+    if (_goesToNewest) return _startAtNewest();
     if (_holdable?.isNotEmpty ?? false) return _keepPlace(old.ids);
     if (identical(old.ids, widget.ids)) return;
     final ids = widget.ids;
@@ -367,8 +430,49 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     _checkLater();
   }
 
-  void _hold(RenderBox? Function(BuildContext item)? part) {
+  void _hold(
+    RenderBox? Function(BuildContext item)? part, {
+    required AppTimelinePlace? backTo,
+    required bool showsAll,
+    required bool hasHidden,
+  }) {
     if (!_scroll.hasClients) return;
+    _heldPart = part;
+    _backTo = backTo;
+    _showsAll = showsAll;
+    _hasHidden = hasHidden;
+    _goesToNewest = false;
+    _holdable = [for (final id in _byMiddle()) (id, _partOf(id))];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _holdable = null;
+      _backTo = null;
+    });
+  }
+
+  void _holdNewest() {
+    if (!_scroll.hasClients) return;
+    _goesToNewest = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _goesToNewest = false);
+  }
+
+  AppTimelinePlace? _placeNow(RenderBox? Function(BuildContext item)? part) {
+    if (!_scroll.hasClients) return null;
+    _heldPart = part;
+    final ScrollPosition(:pixels, :minScrollExtent) = _scroll.position;
+    return AppTimelinePlace._(
+      [
+        for (final id in _byMiddle())
+          (id, pixels + _fromFixed(id), _partOf(id)),
+      ],
+      widget.bottomPadding,
+      _moves,
+      isAtNewest: pixels - minScrollExtent < _seenDistance,
+      isAtEnd: pixels - minScrollExtent < 1,
+    );
+  }
+
+  /// The items that are built, those closest to the middle first.
+  List<String> _byMiddle() {
     final height = context.size!.height;
     final middle = (widget.topPadding + height - widget.bottomPadding) / 2;
     final near = <(String, double)>[];
@@ -379,9 +483,33 @@ class _AppTimelineViewState extends State<AppTimelineView> {
       near.add((id, math.max(0, away)));
     }
     near.sort((a, b) => a.$2.compareTo(b.$2));
-    _heldPart = part;
-    _holdable = [for (final (id, _) in near) (id, _partOf(id))];
-    WidgetsBinding.instance.addPostFrameCallback((_) => _holdable = null);
+    return [for (final (id, _) in near) id];
+  }
+
+  /// What was hidden did not arrive when it is shown again.
+  void _seeAll() {
+    _seen = {..._seen, ...widget.ids};
+    // Whoever wants to know hears it again, also if it is the same.
+    _isAtNewest = null;
+  }
+
+  void _startAtNewest() {
+    _goesToNewest = false;
+    _seeAll();
+    _newer = 0;
+    _above = widget.ids.toSet();
+    _center = GlobalKey();
+    _isApart = false;
+    final moved = -_scroll.position.pixels;
+    _scroll.position.correctBy(moved);
+    _glide?.move(moved);
+    final focused = _focused;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && focused != null) {
+        _regainFocus(_items[focused] ?? _items[widget.ids.firstOrNull]);
+      }
+    });
+    _checkLater();
   }
 
   /// Makes the held item the fixed point, without moving it.
@@ -389,9 +517,22 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     final ids = widget.ids;
     final left = ids.toSet();
     final (middle, _) = _holdable!.first;
-    _held = _holdable!.where((item) => left.contains(item.$1)).firstOrNull;
+    final pixels = _scroll.position.pixels;
+    final back = _backTo?._items
+        .where((item) => left.contains(item.$1))
+        .firstOrNull;
+    final double moved;
+    if (back case (final id, final offset, final part)) {
+      _held = (id, part);
+      // What floats below has pushed the items since then.
+      moved = offset + widget.bottomPadding - _backTo!._bottom - pixels;
+    } else {
+      _held = _holdable!.where((item) => left.contains(item.$1)).firstOrNull;
+      moved = _fromFixed(_held?.$1 ?? middle);
+    }
+    _backTo = null;
+    if (_hasHidden) _seeAll();
     final id = _held?.$1 ?? _nearest(before, middle, left);
-    final moved = _fromFixed(_held?.$1 ?? middle);
     _scroll.position.correctBy(moved);
     _glide?.move(moved);
     _newer = id == null ? 0 : ids.indexOf(id);
@@ -458,6 +599,25 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     return row.height - part.localToGlobal(Offset.zero, ancestor: row).dy;
   }
 
+  /// Where the view has to be while an item is held, during a layout. All items
+  /// can be seen if there is room for them.
+  double _heldAt(double pixels) {
+    final to = pixels + _grownBelowPart();
+    final center = _center.currentContext?.findRenderObject();
+    final viewport = center?.parent;
+    if (!_showsAll || center is! RenderSliver || viewport is! RenderViewport) {
+      return to;
+    }
+    final above = center.geometry?.scrollExtent ?? 0;
+    final below = viewport.childBefore(center)?.geometry?.scrollExtent ?? 0;
+    final room =
+        viewport.size.height * (1 - viewport.anchor) - widget.topPadding;
+    if (above + below > room) return to;
+    final kept = to.clamp(above - room, -below).toDouble();
+    _glide?.move(kept - to);
+    return kept;
+  }
+
   /// Called in the layout: how much the held item grew below its part.
   double _grownBelowPart() {
     final held = _held;
@@ -505,6 +665,8 @@ class _AppTimelineViewState extends State<AppTimelineView> {
           _center = GlobalKey();
         });
         position.jumpTo(0);
+        // One that comes in the same frame is the newest then.
+        _toNewest();
       })
       ..scheduleFrame();
   }
@@ -569,8 +731,9 @@ class _AppTimelineViewState extends State<AppTimelineView> {
         if (_glide == glide) _glide = null;
         if (isArrived && mounted && !position.isScrollingNotifier.value) {
           onArrived?.call();
-          // After a hold the way there was only an estimate.
-          if (goal == _Goal.newest && glide.isMoved) _toNewest();
+          // After a hold the way there was only an estimate, and a message can
+          // have come at last, or come in this very frame.
+          if (goal == _Goal.newest) _toNewest();
         }
       },
     );
@@ -705,7 +868,15 @@ class _AppTimelineViewState extends State<AppTimelineView> {
               row: lanes.rowAt(index),
               rows: _rows,
               inset: lanes.inset,
-              child: item,
+              child: switch (lanes.look) {
+                final look? => AppLaneFade(
+                  look: look,
+                  graph: lanes.rowAt(index).graph,
+                  isShared: lanes.isShared,
+                  child: item,
+                ),
+                null => item,
+              },
             ),
             null => item,
           };
@@ -757,8 +928,9 @@ class _AppTimelineViewState extends State<AppTimelineView> {
           onNotification: (n) => _onMetrics(n.metrics),
           child: NotificationListener<ScrollNotification>(
             onNotification: (n) {
-              if (n is ScrollStartNotification && n.dragDetails != null) {
-                _isApart = false;
+              if (n is ScrollStartNotification) {
+                _moves++;
+                if (n.dragDetails != null) _isApart = false;
               }
               return n is ScrollUpdateNotification && _onMetrics(n.metrics);
             },
@@ -777,7 +949,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
                       isPlacing: () => _isPlacing,
                       isHolding: () => _isHolding,
                       isApart: () => _isApart,
-                      grownBelowPart: _grownBelowPart,
+                      heldAt: _heldAt,
                     ),
                     slivers: [
                       SliverToBoxAdapter(child: SizedBox(height: bottom)),
@@ -1176,9 +1348,10 @@ class _Glide extends ScrollActivity {
     isMoved = true;
   }
 
-  /// After a hold there may be less to scroll through, or more until the end.
+  /// After a hold there may be less to scroll through, or more until the end. A
+  /// message that comes on the way to the newest one is the newest then.
   void stayWithin(ScrollMetrics metrics) {
-    if (!isMoved) return;
+    if (!isMoved && goal != _Goal.newest) return;
     final to = switch (goal) {
       _Goal.newest => metrics.minScrollExtent,
       _Goal.oldest => metrics.maxScrollExtent,
@@ -1279,6 +1452,27 @@ class _Position extends ScrollPositionWithSingleContext {
         _ => maxScrollExtent,
       });
 
+  ScrollMetrics? _corrected;
+
+  /// A layout can ask several times until the list knows how long it is. The
+  /// change of the view is to be followed only once.
+  @override
+  bool correctForNewDimensions(
+    ScrollMetrics oldPosition,
+    ScrollMetrics newPosition,
+  ) {
+    final isAgain = identical(oldPosition, _corrected);
+    _corrected = oldPosition;
+    return super.correctForNewDimensions(
+      isAgain
+          ? oldPosition.copyWith(
+              viewportDimension: newPosition.viewportDimension,
+            )
+          : oldPosition,
+      newPosition,
+    );
+  }
+
   /// The wheel.
   @override
   void pointerScroll(double delta) {
@@ -1294,7 +1488,7 @@ class _FollowNewest extends ScrollPhysics {
     required this.isPlacing,
     required this.isHolding,
     required this.isApart,
-    required this.grownBelowPart,
+    required this.heldAt,
     super.parent,
   });
 
@@ -1304,14 +1498,14 @@ class _FollowNewest extends ScrollPhysics {
   /// While items go or come around a message that stays, and afterwards if they
   /// do not fill the view.
   final ValueGetter<bool> isHolding, isApart;
-  final ValueGetter<double> grownBelowPart;
+  final double Function(double pixels) heldAt;
 
   @override
   _FollowNewest applyTo(ScrollPhysics? ancestor) => _FollowNewest(
     isPlacing: isPlacing,
     isHolding: isHolding,
     isApart: isApart,
-    grownBelowPart: grownBelowPart,
+    heldAt: heldAt,
     parent: buildParent(ancestor),
   );
 
@@ -1340,7 +1534,7 @@ class _FollowNewest extends ScrollPhysics {
     required double velocity,
   }) {
     if (isPlacing()) return newPosition.pixels;
-    if (isHolding()) return newPosition.pixels + grownBelowPart();
+    if (isHolding()) return heldAt(newPosition.pixels);
     if (!isScrolling &&
         newPosition.minScrollExtent < oldPosition.minScrollExtent &&
         oldPosition.pixels - oldPosition.minScrollExtent < 1) {

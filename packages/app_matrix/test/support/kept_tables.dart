@@ -926,6 +926,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'notice_ids': 'numbers of shown notices and their chats',
     'issues:': 'which notes on a chat were read',
     'identity_later': 'a note that was put off',
+    'lane_hint': 'that a hint about hiding threads was shown',
     'link_previews': 'never here: this device shows none and has no switch',
     'link_previews_encrypted': 'the same',
     'thread:':
