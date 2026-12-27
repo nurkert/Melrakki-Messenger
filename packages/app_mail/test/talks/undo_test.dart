@@ -124,6 +124,16 @@ final class _World {
         await _judge(mail.id, verdicts[mail.id]!);
       }
     }
+    // From here on everything is to stay, so no lane begins with a number that
+    // belongs to a mail somewhere else.
+    final db = storage.opened['mail_1']!;
+    await db.execute('DELETE FROM loans');
+    await db.execute(
+      'DELETE FROM topics WHERE NOT EXISTS (SELECT 1 FROM filed f '
+      'WHERE f.mail_id = topics.mail_id AND f.lane_id IS NOT NULL '
+      'AND f.conversation_id = topics.conversation_id)',
+    );
+    await box.conversations.rebuildConversations();
     for (var i = 0; i < 6; i++) {
       final all = await conversationsOf(box);
       final talk = one(all);
