@@ -361,7 +361,6 @@ final class ThreadLoader {
     final before = [if (!goesOn) ...open.named];
     final seen = {for (final event in fresh) event.eventId as String};
     var from = goesOn ? open.next : null;
-    final asked = {?from};
     var text = 0;
     var isEnd = false;
     while (left > _forChanges && fresh.length < mostMessages) {
@@ -417,9 +416,9 @@ final class ThreadLoader {
       final next = answer['next_batch'];
       from = next is String && next.isNotEmpty ? next : null;
       isEnd = from == null;
-      // A page without anything new, or in a circle, says that there is no end.
+      // A page without anything new says that there is no end, such as in a
+      // circle.
       if (isEnd || isKept || page.isEmpty || text > _mostText) break;
-      if (!asked.add(from)) break;
     }
     open.named
       ..clear()
