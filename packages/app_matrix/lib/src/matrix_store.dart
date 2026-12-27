@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart';
 import 'package:meta/meta.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
+import 'bridge_marks.dart';
 import 'delayed_events.dart' show delayIdIn;
 import 'file_transfers.dart';
 import 'link_preview_event.dart';
@@ -49,6 +50,9 @@ final class MatrixStore extends MatrixSdkDatabase {
 
   /// Which thread each message is in, also a deleted one.
   late final threads = ThreadNotes(_access.require);
+
+  /// What the rooms say about the bridges that made them.
+  late final bridgeMarks = BridgeMarks(_access.require);
 
   static Future<MatrixStore> init(
     Database db,

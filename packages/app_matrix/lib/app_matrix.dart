@@ -4,4 +4,5 @@
 library;
 
 export 'src/matrix_account.dart' show MatrixAccount, OpenDatabase;
+export 'src/matrix_bridges.dart' show MatrixBridges;
 export 'src/matrix_settings.dart' show PreparePicture;

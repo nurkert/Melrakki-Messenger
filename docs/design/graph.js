@@ -12,16 +12,16 @@ width:(l,one,sel=V.sel)=>V.px(one?'--lane-one':sel===l.id?'--lane-sel':'--lane')
 bend(a,b,at){const r=Math.min(11,Math.abs(b-a)/2),d=Math.sign(b-a),y=at+7+r;return{level:y,end:y+r,from:a+d*r,to:b-d*r,path:`M${a} ${at+7}A${r} ${r} 0 0 ${d>0?0:1} ${a+d*r} ${y}H${b-d*r}A${r} ${r} 0 0 ${d>0?1:0} ${b} ${y+r}`}},
 geo(){const P=innerWidth<=760;return{...(P?{x:15,gap:V.px('--lane-gap-s'),pad:16}:{x:17,gap:V.px('--lane-gap'),pad:27}),r:11,step:10,lead:6}},
 // height the bends need above the tabs
-turn(L,ms){const E=V.geo(),C=V.cols(L,ms),n=L.filter(l=>!l.done).filter((l,i)=>i||C[l.id]).length;return n?2*E.r+E.lead+(n-1)*E.step:12},
+turn(L,ms,first){const E=V.geo(),C=V.cols(L,ms),n=L.filter(l=>!l.done).filter((l,i)=>i||C[l.id]).length+(first?1:0);return n?2*E.r+E.lead+(n-1)*E.step:12},
 graph(shown,L,anim,sel){
  const box=document.querySelector('#msgs');box.querySelectorAll('.graph').forEach(k=>k.remove());V.st=null;if(box.classList.contains('nog')||!L.length){V.edge();return}
- const R=box.getBoundingClientRect(),els=[...box.querySelectorAll('.ln')],ms=shown.filter(m=>!m.day),one=L.length<2,P=innerWidth<=760,E=V.geo(),X0=one?(P?25:27):E.x,sc=box.parentNode,y0=sc.scrollTop-90,yh=sc.clientHeight,H=box.scrollHeight,G=TOKENS.durations.grow*1000,C=V.cols(L,ms),hr=P?10:11;
+ const R=box.getBoundingClientRect(),els=[...box.querySelectorAll('.ln')],ms=shown.filter(m=>!m.day),alone=L.length<2,one=alone&&!V.part,P=innerWidth<=760,E=V.geo(),X0=one?(P?25:27):E.x,sc=box.parentNode,y0=sc.scrollTop-90,yh=sc.clientHeight,H=box.scrollHeight,G=TOKENS.durations.grow*1000,C=V.cols(L,ms),hr=P?10:11;
  const when=y=>{const p=Math.max(0,Math.min(1,(y-y0)/yh));return Math.round(G*(1-Math.cbrt(1-p)))},on=l=>anim===true||anim===l.id,dl=(l,y,e=0)=>on(l)?` style="animation-delay:${(anim===true?when(y):0)+e}ms"`:'';
  let ties='',br='',trunk='',up='',html='';const st=[];
  const N=ms.map((m,i)=>{const e=els[i],q=(e.querySelector('.mail,.alb,.b')||e).getBoundingClientRect(),h=q.height;return{m,id:m.br||m.ln||m.net,l:q.left-R.left,y:q.top-R.top+Math.min(h/2,m.subject?28:22),t:q.top-R.top,b:q.bottom-R.top,fi:e.classList.contains('fi')||!!m.subject}});
  const gaps=[...box.querySelectorAll('.gap')].map(e=>{const q=e.getBoundingClientRect();return[q.top-R.top-3,q.bottom-R.top+3]});
  const mainL=L.find(k=>k.main),mx=mainL?X0+C[mainL.id]*E.gap:X0;
- L.forEach(l=>{const c=C[l.id],x=X0+c*E.gap,p=N.filter(n=>n.id===l.id);if(!p.length)return;const root=N.find(n=>n.m.root===l.id),f=p[0].y,z=p[p.length-1].y,wd=V.width(l,one,sel),old=V.w[l.id]||wd,k=l.color,own=!root&&!l.main;V.w[l.id]=wd;
+ L.forEach(l=>{const c=C[l.id],x=X0+c*E.gap,p=N.filter(n=>n.id===l.id);if(!p.length)return;const root=N.find(n=>n.m.root===l.id),f=p[0].y,z=p[p.length-1].y,wd=V.width(l,alone,sel),old=V.w[l.id]||wd,k=l.color,own=!root&&!l.main;V.w[l.id]=wd;
   const s=root?root.y:l.main?Math.max(y0-40,-120):f,end=l.done?z:H,B=root&&V.bend(mx,x,s);
   let d=root?B.path:`M${x} ${s}`;
   const run=(a,b)=>{let o='';if(V.ox&&V.ox.id===l.id&&V.ox.b>a){o+=`V${V.ox.t}`;for(let y=V.ox.t;y<=V.ox.b;y+=4)o+=`L${(x+V.ox(y)).toFixed(2)} ${y}`}return o+`V${b}`};
@@ -43,11 +43,11 @@ foot:()=>parseFloat(document.querySelector('#app').style.getPropertyValue('--foo
 // What stays on screen while scrolling: lane symbols at the top, the ends of the open lanes at the bottom.
 // Lanes end like a metro map: straight down or with two round corners. The outermost bends first, so nothing crosses.
 edge(){const fan=document.querySelector('#fan'),pin=document.querySelector('#lpin'),box=document.querySelector('#msgs'),sc=box.parentNode;if(!V.st||!V.st.length){fan.innerHTML=pin.innerHTML='';return}
- const {r,step,lead}=V.geo(),F=fan.getBoundingClientRect(),B=box.getBoundingClientRect(),S=sc.getBoundingClientRect(),topY=S.top-B.top+84,one=V.st.length<2,css=k=>parseFloat(document.querySelector('#app').style.getPropertyValue(k))||0;
+ const {r,step,lead}=V.geo(),F=fan.getBoundingClientRect(),B=box.getBoundingClientRect(),S=sc.getBoundingClientRect(),topY=S.top-B.top+84,alone=V.st.length<2,one=alone&&!V.part,css=k=>parseFloat(document.querySelector('#app').style.getPropertyValue(k))||0;
  pin.innerHTML=one?'':V.st.filter(q=>q.s<topY-8&&q.z>topY+16).map(q=>`<i class="hd" data-ln="${q.l.id}" style="--n:${q.l.color};left:${q.x+B.left-S.left-(innerWidth<=760?8:11)}px;top:73px">${V.icon(q.l)}</i>`).join('');
  if(F.height){const ends=V.st.filter(q=>!q.l.done).map(q=>{const t=document.querySelector(`#tabs:not([hidden]) [data-ln="${q.l.id}"] i`)||document.querySelector('#via'),k=t.getBoundingClientRect(),x=B.left+q.x-F.left,tx=k.left+k.width/2-F.left;return{q,x,tx,ty:(t.closest('#tabs button')||t).getBoundingClientRect().top-F.top,d:Math.abs(tx-x)<1?0:Math.sign(tx-x)}}),top=F.height-css('--foot')-css('--turn');
   const nest=[...ends.filter(e=>e.d<0).reverse(),...ends.filter(e=>e.d>0)];
-  fan.innerHTML=ends.map(e=>{const{q,x,tx,ty,d}=e,s=Math.max(top-34,q.s+B.top-F.top),w=V.width(q.l,one);if(s>top)return'';let p=`M${x} ${s}`;
+  fan.innerHTML=ends.map(e=>{const{q,x,tx,ty,d}=e,s=Math.max(top-34,q.s+B.top-F.top),w=V.width(q.l,alone);if(s>top)return'';let p=`M${x} ${s}`;
    if(d){const c=Math.min(r,Math.abs(tx-x)/2),y=ty-lead-r-nest.indexOf(e)*step;p+=`V${y-c}A${c} ${c} 0 0 ${d>0?0:1} ${x+d*c} ${y}H${tx-d*c}A${c} ${c} 0 0 ${d>0?1:0} ${tx} ${y+c}`}
    return`<path data-ln="${q.l.id}" d="${p}V${ty+2}" stroke="${q.l.color}" stroke-width="${w}"/>`}).join('')}
  V.dim&&V.dim()}};

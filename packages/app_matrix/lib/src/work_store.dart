@@ -6,6 +6,7 @@ import 'package:app_core/app_core.dart';
 import 'package:meta/meta.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
+import 'bridge_store.dart';
 import 'scheduled_store.dart';
 import 'schema_steps.dart';
 import 'shared_store.dart';
@@ -78,6 +79,7 @@ final class WorkStore {
     this._now,
     this.shared,
     this.scheduled,
+    this.bridges,
     this.actions,
     this.asked,
     this.endings, {
@@ -92,6 +94,7 @@ final class WorkStore {
     _addLanes,
     _rememberLanes,
     ScheduledStore.create,
+    BridgeStore.create,
   ];
 
   final Database _db;
@@ -102,6 +105,9 @@ final class WorkStore {
 
   /// What this device has the server send later.
   final ScheduledStore scheduled;
+
+  /// The bridges that the user has confirmed.
+  final BridgeStore bridges;
 
   /// As they were when the store was opened, oldest first.
   final List<StoredAction> actions;
@@ -127,6 +133,7 @@ final class WorkStore {
       now,
       await SharedStore.open(db),
       await ScheduledStore.open(db, now: now),
+      BridgeStore(db, now: now),
       [
         for (final row in await db.query('actions', orderBy: 'position'))
           StoredAction(
@@ -637,6 +644,7 @@ final class WorkStore {
   Future<void> clear() async {
     await shared.clear();
     await scheduled.clear();
+    await bridges.clear();
     await clearActions();
     asked.clear();
     await _db.delete('asked_chats');

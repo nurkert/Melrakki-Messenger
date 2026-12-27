@@ -174,6 +174,7 @@ final class TimelineState {
     this.readUpTo,
     Map<String?, String> readUpToOf = const {},
     Map<String?, int> unreadOf = const {},
+    Map<String?, String> seenUpToOf = const {},
     Map<String, ThreadHistory> threads = const {},
     this.isMember = true,
   }) : messages = List.unmodifiable(messages),
@@ -183,6 +184,7 @@ final class TimelineState {
        pins = List.unmodifiable(pins),
        readUpToOf = Map.unmodifiable(readUpToOf),
        unreadOf = Map.unmodifiable(unreadOf),
+       seenUpToOf = Map.unmodifiable(seenUpToOf),
        threads = Map.unmodifiable(threads);
 
   TimelineState._next(
@@ -196,6 +198,7 @@ final class TimelineState {
     required this.readUpTo,
     required Map<String?, String> readUpToOf,
     required Map<String?, int> unreadOf,
+    required Map<String?, String> seenUpToOf,
     required Map<String, ThreadHistory> threads,
     required this.isMember,
   }) : messages = messages == null
@@ -209,6 +212,7 @@ final class TimelineState {
        pins = List.unmodifiable(pins),
        readUpToOf = Map.unmodifiable(readUpToOf),
        unreadOf = Map.unmodifiable(unreadOf),
+       seenUpToOf = Map.unmodifiable(seenUpToOf),
        threads = Map.unmodifiable(threads);
 
   /// Newest first. The same list as before if no message changed, and in a new
@@ -243,6 +247,12 @@ final class TimelineState {
   /// a chat with very many.
   final Map<String?, int> unreadOf;
 
+  /// In a chat with one other person: the last message of each lane that this
+  /// person has seen, by [Message.threadId]. Only where their app has reported
+  /// it, for that lane or for the whole chat, and never a guess. Empty in all
+  /// other chats.
+  final Map<String?, String> seenUpToOf;
+
   /// Threads that were loaded on their own, by their first message. Theirs are
   /// not among [messages].
   final Map<String, ThreadHistory> threads;
@@ -263,6 +273,7 @@ final class TimelineState {
     required String? readUpTo,
     Map<String?, String> readUpToOf = const {},
     Map<String?, int> unreadOf = const {},
+    Map<String?, String> seenUpToOf = const {},
     Map<String, ThreadHistory> threads = const {},
     bool isMember = true,
   }) => TimelineState._next(
@@ -276,6 +287,7 @@ final class TimelineState {
     readUpTo: readUpTo,
     readUpToOf: readUpToOf,
     unreadOf: unreadOf,
+    seenUpToOf: seenUpToOf,
     threads: threads,
     isMember: isMember,
   );

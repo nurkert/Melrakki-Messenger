@@ -15,7 +15,14 @@ final class LaneFilter {
 
   bool get isAll => !_isOnly && _lanes.isEmpty;
 
+  /// Whether a lane that comes later is shown.
+  bool get showsOthers => !_isOnly;
+
   bool shows(LaneId lane) => _lanes.contains(lane) == _isOnly;
+
+  /// Shows [lane] as well.
+  LaneFilter show(LaneId lane, Iterable<LaneId> all) =>
+      shows(lane) ? this : toggle(lane, all);
 
   /// Hides or shows [lane]. One of [all], the lanes with a tab, always stays:
   /// hiding the last one changes nothing.

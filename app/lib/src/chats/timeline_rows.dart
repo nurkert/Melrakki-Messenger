@@ -143,6 +143,9 @@ final class TimelineRows {
 
   final List<Message> _messages;
 
+  /// Newest first.
+  List<Message> get messages => _messages;
+
   /// Every message on its own.
   final List<MessageRow> _single;
   final List<MessageRow> rows;
@@ -230,11 +233,18 @@ final class TimelineRows {
   }
 
   /// For the state after the one these rows were made from.
-  TimelineRows next(TimelineState state) {
-    final messages = state.messages;
+  TimelineRows next(TimelineState state) =>
+      _follow(state.messages, state.changes);
+
+  /// For other [messages], such as those of the lanes that are shown.
+  TimelineRows showing(List<Message> messages) => identical(messages, _messages)
+      ? this
+      : _follow(messages, changesBetween(_messages, messages));
+
+  TimelineRows _follow(List<Message> messages, List<MessageChange> changes) {
     if (identical(messages, _messages)) return this;
     final rows = <MessageRow?>[..._single];
-    for (final change in state.changes) {
+    for (final change in changes) {
       final at = change.index;
       switch (change) {
         case MessageUpdated():

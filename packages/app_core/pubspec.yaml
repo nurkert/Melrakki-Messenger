@@ -9,9 +9,12 @@ environment:
 resolution: workspace
 
 dependencies:
+  # Only the interface of a database, for what every store does alike.
+  sqflite_common: 2.5.17
   # Folds letters for the search.
   unorm_dart: 0.3.4
 
 dev_dependencies:
   fake_async: 1.3.3
+  sqflite_common_ffi: 2.4.7
   test: any

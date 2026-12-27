@@ -23,10 +23,12 @@ class _EveryMinuteState extends ConsumerState<EveryMinute> {
   late final Timer _timer;
   late Object _drawn;
 
-  DateTime get _now => ref.read(serverClockProvider)();
+  /// Held, because the timer goes on for a moment after the app was locked: the
+  /// providers are gone then, and without a window no frame takes this away.
+  late DateTime Function() _now;
 
   Object get _minute {
-    final now = _now;
+    final now = _now();
     return (
       now.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute,
       now.toLocal().timeZoneOffset,
@@ -36,6 +38,7 @@ class _EveryMinuteState extends ConsumerState<EveryMinute> {
   @override
   void initState() {
     super.initState();
+    _now = ref.read(serverClockProvider);
     _drawn = _minute;
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_minute == _drawn) return;
@@ -50,5 +53,8 @@ class _EveryMinuteState extends ConsumerState<EveryMinute> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, _now);
+  Widget build(BuildContext context) {
+    _now = ref.watch(serverClockProvider);
+    return widget.builder(context, _now());
+  }
 }

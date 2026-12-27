@@ -636,16 +636,33 @@ void main() {
     addTearDown(() => folder.deleteSync(recursive: true));
     final [command, ...arguments] = Platform.environment['HOMESERVER_FILES']!
         .split(' ');
-    final copied = await Process.run(command, [...arguments, folder.path]);
-    expect(copied.exitCode, 0, reason: '${copied.stderr}');
+    Future<String> sealOnServer() async {
+      final entry = (await RawUser.of(phone.client)
+          .entry(types.of(SharedKind.drafts)))!;
+      final sealed = (entry['encrypted']! as Map).values.single as Map;
+      return '${sealed['mac']}';
+    }
+
+    // The server goes on working, also for other tests. Its files are copied
+    // one after the other, the database before its journal, so a copy can lack
+    // what is moved from the journal into the database meanwhile. That is in
+    // the next copy.
+    String seal;
+    do {
+      seal = await sealOnServer();
+      for (var i = 0; i < 2; i++) {
+        final copied = await Process.run(command, [
+          ...arguments,
+          folder.createTempSync().path,
+        ]);
+        expect(copied.exitCode, 0, reason: '${copied.stderr}');
+      }
+    } while (seal != await sealOnServer());
     expect(findOnDisk(folder, marks), isEmpty);
     // Control: the entries are in there, and the same search finds the user.
-    final entry = (await RawUser.of(phone.client)
-        .entry(types.of(SharedKind.drafts)))!;
-    final sealed = ((entry['encrypted']! as Map).values.single as Map);
     final there = [
       Mark('user', user),
-      Mark('entry', '${sealed['mac']}'),
+      Mark('entry', seal),
       Mark('type', types.of(SharedKind.drafts)),
     ];
     expect(missedOnDisk(folder, there), isEmpty);

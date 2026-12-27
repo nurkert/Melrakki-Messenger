@@ -467,7 +467,11 @@ final class FakeAccount with FakeCalls implements ChatAccount {
     _chat(chatId);
     if (lanes != null) {
       final timeline = timelines[chatId];
-      timeline?.readUpToOf = {...timeline.state.readUpToOf, ...lanes};
+      if (timeline == null) return;
+      final left = {...timeline.state.unreadOf}
+        ..removeWhere((thread, _) => lanes.containsKey(thread));
+      timeline.readLanes(lanes, unreadOf: left);
+      changeChat(chatId, unread: left.values.fold<int>(0, (a, b) => a + b));
       return;
     }
     final messages = timelines[chatId]?.state.messages ?? const <Message>[];
@@ -484,6 +488,7 @@ final class FakeAccount with FakeCalls implements ChatAccount {
     if (before == null || position < before) {
       timelines[chatId]?.readUpTo = messages.elementAtOrNull(position)?.id;
     }
+    if (position == 0) timelines[chatId]?.unreadOf = const {};
     final others = messages.take(position).where((m) => !m.isMine);
     changeChat(
       chatId,
