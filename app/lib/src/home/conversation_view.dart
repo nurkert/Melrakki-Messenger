@@ -47,6 +47,7 @@ import '../search/chat_finder.dart';
 import '../search/find_bar.dart';
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
+import '../shared/clock.dart';
 import '../shared/failure_text.dart';
 import '../shared/people_texts.dart';
 import '../workplace/kept_chats.dart';
@@ -990,7 +991,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ],
       );
     }
-    final now = DateTime.now();
+    final now = clockTime();
     final said = <int, RowLanes>{};
     RowLanes lanesOf(int i) =>
         said[i] ??= RowLanes.of(rows[i], _lanes.graphOf, _room.columns);

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../shared/chat_texts.dart';
+import '../shared/clock.dart';
 import '../shared/failure_text.dart';
 import 'approval_dialog.dart';
 import 'comparison_dialog.dart';
@@ -235,7 +236,7 @@ class _DevicesDialogState extends ConsumerState<DevicesDialog> {
             ? texts.deviceNewOnly
             : texts.deviceNotCompared,
       if (device.lastUse case final lastUse? when !device.isThis)
-        texts.deviceLastUse(texts.listTime(context, lastUse, DateTime.now())),
+        texts.deviceLastUse(texts.listTime(context, lastUse, clockTime())),
     ].join(' · '),
     value: texts.device(device.name, device.id),
   );

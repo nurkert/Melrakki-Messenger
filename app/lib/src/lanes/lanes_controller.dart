@@ -13,6 +13,7 @@ import '../chats/timeline_rows.dart';
 import '../media/recording.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../shared/chat_texts.dart' show saysSomething;
+import '../shared/clock.dart';
 
 /// One tab above the field: a lane that a text can go to.
 @immutable
@@ -325,7 +326,7 @@ final class LanesController extends Notifier<LanesView> {
       final lanes = _lanes ??= Lanes(
         source: _source,
         maxColumns: maxColumns,
-        openedAt: DateTime.now(),
+        openedAt: clockTime(),
         notes: notes,
       );
       if (_state == null) _begin(lanes, view);

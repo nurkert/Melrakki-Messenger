@@ -13,6 +13,7 @@ import '../identity/identity_providers.dart';
 import '../scheduled/scheduled_note.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../shared/chat_texts.dart';
+import '../shared/clock.dart';
 import '../shared/failure_text.dart';
 import '../start/local_store.dart';
 import 'system_notices.dart';
@@ -286,7 +287,7 @@ final class _NoticeIds {
   }
 
   String _newId() {
-    var time = DateTime.now().microsecondsSinceEpoch;
+    var time = clockTime().microsecondsSinceEpoch;
     while (_keys.containsKey(time.toRadixString(36))) {
       time++;
     }

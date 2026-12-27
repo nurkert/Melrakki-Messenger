@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../shared/chat_texts.dart';
+import '../shared/clock.dart';
 import 'lanes_controller.dart';
 
 /// Lanes in words. A thread has no name of its own, so it is called after a
@@ -47,7 +48,7 @@ extension LaneTexts on AppLocalizations {
       return laneTwin(
         words == null ? laneThread : laneNamed('\u2068$words\u2069'),
         sender(named),
-        moment(context, named.time, DateTime.now()),
+        moment(context, named.time, clockTime()),
       );
     }
     return words == null ? laneThread : laneNamed('\u2068$words\u2069');
