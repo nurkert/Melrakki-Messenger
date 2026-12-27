@@ -11,6 +11,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../shared/action_button.dart';
 import '../shared/sheet_parts.dart';
+import '../start/last_end.dart';
 import '../start/start_parts.dart';
 import 'erase_dialog.dart';
 import 'unlock_controller.dart';
@@ -144,6 +145,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                 ? null
                 : () => setState(() => _withKey = true),
           ),
+        const LastEndWay(),
       ],
     );
   }

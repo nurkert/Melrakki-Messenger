@@ -24,11 +24,13 @@ import '../sign_in/browser_sign_in_controller.dart';
 import '../workplace/kept_chats.dart';
 import '../workplace/kept_notes.dart';
 import 'appearance.dart';
+import 'device_check.dart';
 import 'environment.dart';
 import 'former_drafts.dart';
 import 'local_store.dart';
 import 'profile_store.dart';
 import 'quiet.dart';
+import 'start_record.dart';
 import 'system_links.dart';
 import 'waiting_picture.dart';
 
@@ -49,6 +51,17 @@ final class InUseElsewhere extends AppPhase {
 /// The vault or the encryption could not be loaded. Nothing was changed.
 final class StartFailed extends AppPhase {
   const StartFailed();
+}
+
+/// Nothing could be kept safe here, so nothing is asked for.
+final class Unsafe extends AppPhase {
+  const Unsafe(this.report, {this.isFull = false});
+
+  /// Technical, to copy.
+  final String report;
+
+  /// Only writing failed. More room may help.
+  final bool isFull;
 }
 
 /// There is no vault yet.
@@ -82,6 +95,19 @@ final class Unlocked extends AppPhase {
   final ProviderContainer content;
 }
 
+/// What is known about an end of the app that nobody chose, until the person
+/// has deleted it or the app ends.
+final lastEndProvider = NotifierProvider<LastEndNotifier, LastEnd?>(
+  LastEndNotifier.new,
+);
+
+final class LastEndNotifier extends Notifier<LastEnd?> {
+  @override
+  LastEnd? build() => null;
+
+  void say(LastEnd? end) => state = end;
+}
+
 final appControllerProvider = NotifierProvider<AppController, AppPhase>(
   AppController.new,
 );
@@ -105,6 +131,11 @@ final class AppController extends Notifier<AppPhase> {
   /// Whether the computer locks or sleeps, for the whole life of the app. While
   /// a passphrase is checked there is no session yet that could listen.
   StreamSubscription<void>? _computerLocks;
+
+  /// Null until the first start.
+  StartRecord? _record;
+  bool _hasLooked = false;
+  StreamSubscription<void>? _endSignals;
   SystemLinks? _links;
   FileDrops? _drops;
   BrowserTrips? _trips;
@@ -124,6 +155,7 @@ final class AppController extends Notifier<AppPhase> {
   AppPhase build() {
     ref.onDispose(() {
       unawaited(_computerLocks?.cancel());
+      unawaited(_endSignals?.cancel());
       unawaited(_lockSignals.close());
       _picture.dispose();
       _files.dispose();
@@ -159,16 +191,42 @@ final class AppController extends Notifier<AppPhase> {
     await ref.read(appearanceProvider.notifier).restore();
     unawaited(_forgetCopies());
     try {
-      // First, so that a broken build is noticed before there is a vault.
+      final record = _record ??= await environment.startRecord();
+      await record.claim();
+      onFault = record.note;
+      if (!_hasLooked) {
+        _hasLooked = true;
+        final last = record.takeLast();
+        if (last?.during != null) {
+          // Trying it again could end the app again, so the person decides.
+          state = Unsafe(last!.report);
+          return;
+        }
+        ref.read(lastEndProvider.notifier).say(last);
+      }
+      // First, so that a broken build is noticed before there is a vault and
+      // before anybody has typed something.
+      final trouble = await _tryDevice(record);
+      if (trouble != null && !trouble.isFull) {
+        _withdrawOld();
+        reportEvent(AppEvent.startFailed);
+        state = trouble;
+        return;
+      }
       await environment.loadLibraries();
       final vault = _vault ??= await environment.openVault(prompt);
       final isCreated = await vault.isCreated();
+      record.opened(WidgetsBinding.instance.lifecycleState);
+      _endSignals ??= (environment.endSignals ?? _signalsToEnd()).listen(
+        (_) => unawaited(_endNow()),
+      );
       _withdrawOld();
       if (isCreated) {
         _ways = await vault.waysIn();
+        // A vault that is there may still open on a full disk.
         state = Locked(_ways);
       } else {
-        state = const FirstStart();
+        state = trouble ?? const FirstStart();
       }
     } on VaultInUse {
       state = const InUseElsewhere();
@@ -178,6 +236,67 @@ final class AppController extends Notifier<AppPhase> {
       state = const StartFailed();
     }
   }
+
+  /// Null if everything works that the app needs to keep something safe.
+  Future<Unsafe?> _tryDevice(StartRecord record) async {
+    for (final part in DevicePart.values) {
+      record.begin(part);
+      try {
+        await ref
+            .read(environmentProvider)
+            .tryPart(part, record.tryFolder)
+            // Something that hangs keeps nobody before an empty page.
+            .timeout(const Duration(seconds: 20));
+      } catch (error, stack) {
+        record.passed();
+        record.note(error, stack);
+        return Unsafe(
+          record.describeFailure(part, error, stack),
+          isFull: error is ProtectionNotTried,
+        );
+      }
+    }
+    record.passed();
+    return null;
+  }
+
+  /// An end that somebody or the system has asked for. Windows and phones have
+  /// other ways, which Flutter tells about.
+  static Stream<void> _signalsToEnd() {
+    if (!Platform.isLinux && !Platform.isMacOS) return const Stream.empty();
+    // Lives as long as the program.
+    // ignore: close_sinks
+    final asked = StreamController<void>();
+    final signals = [
+      for (final signal in [
+        ProcessSignal.sigterm,
+        ProcessSignal.sigint,
+        ProcessSignal.sighup,
+      ])
+        signal.watch().listen(asked.add),
+    ];
+    asked.onCancel = () async {
+      for (final signal in signals) {
+        await signal.cancel();
+      }
+    };
+    return asked.stream;
+  }
+
+  Future<void> _endNow() async {
+    await end().timeout(const Duration(seconds: 3), onTimeout: () {});
+    exit(0);
+  }
+
+  /// Right before the program ends in order.
+  Future<void> end() async {
+    // First: closing may hang, and that end was asked for all the same.
+    _record?.ended();
+    await lock();
+  }
+
+  /// The app came to the front or left it.
+  void showed(AppLifecycleState state) => _record?.show(state);
 
   /// What was opened elsewhere is not protected there. Nobody waits for this.
   Future<void> _forgetCopies() async {

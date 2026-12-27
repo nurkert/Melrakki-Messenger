@@ -7,8 +7,10 @@ import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/app.dart';
 import 'package:app/src/media/file_drops.dart';
 import 'package:app/src/start/app_controller.dart';
+import 'package:app/src/start/device_check.dart';
 import 'package:app/src/start/environment.dart';
 import 'package:app/src/start/local_store.dart';
+import 'package:app/src/start/start_record.dart';
 import 'package:app/src/start/system_links.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/pictures.dart' show isOpeningPicture;
@@ -79,6 +81,9 @@ final class AppTester {
   Future<void> Function()? beforeAccount;
   Object? vaultError;
   AccountFailure? accountError;
+
+  /// Null finds everything in order. The real one has a test of its own.
+  Future<void> Function(DevicePart part)? tryPart;
   // Closed at the end of the test.
   // ignore: close_sinks
   final computerLocks = StreamController<void>.broadcast();
@@ -199,6 +204,12 @@ final class AppTester {
           environment ??
               AppEnvironment(
                 loadLibraries: () async {},
+                startRecord: () async => StartRecord(
+                  root,
+                  uptime: () => (uptime ?? timeSinceBoot)(),
+                ),
+                tryPart: (part, _) async => await tryPart?.call(part),
+                endSignals: const Stream.empty(),
                 openVault: (_) async =>
                     vaultError == null ? _vault() : throw vaultError!,
                 openAccount: (profile, _, _) async {

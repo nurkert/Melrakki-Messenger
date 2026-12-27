@@ -9,6 +9,7 @@ export 'src/actions/key_combo_reader.dart';
 export 'src/controls/app_button.dart';
 export 'src/controls/app_choices.dart';
 export 'src/controls/app_count_button.dart';
+export 'src/controls/app_details.dart';
 export 'src/controls/app_key_cap.dart';
 export 'src/controls/app_key_recorder.dart';
 export 'src/controls/app_pressable.dart';
