@@ -162,11 +162,20 @@ final class AppTester {
     Size size = desktop,
     double textScale = 1,
     Brightness brightness = Brightness.light,
+    double pixelRatio = 2,
+    // What the system covers at the edges of a phone.
+    EdgeInsets safe = EdgeInsets.zero,
     AppEnvironment? environment,
   }) async {
+    final covered = FakeViewPadding(
+      top: safe.top * pixelRatio,
+      bottom: safe.bottom * pixelRatio,
+    );
     tester.view
-      ..devicePixelRatio = 2
-      ..physicalSize = size * 2;
+      ..devicePixelRatio = pixelRatio
+      ..physicalSize = size * pixelRatio
+      ..padding = covered
+      ..viewPadding = covered;
     tester.platformDispatcher
       ..textScaleFactorTestValue = textScale
       ..platformBrightnessTestValue = brightness;
@@ -242,9 +251,7 @@ final class AppTester {
         container: container!,
         child: DefaultTextStyle(
           // Without a font of its own, a text in a test is drawn as boxes.
-          style: Platform.environment['PICTURES'] == null
-              ? const TextStyle()
-              : _pictureStyle,
+          style: drawsLetters ? _pictureStyle : const TextStyle(),
           child: child,
         ),
       ),
@@ -323,7 +330,7 @@ final class AppTester {
 
   /// Writes what is on the screen to the folder in PICTURES, for looking at.
   /// [isCut] says that a scrolled edge cuts through something to press.
-  Future<void> picture(String name, {bool isCut = false}) async {
+  Future<void> picture(String name, {bool isCut = false, String? into}) async {
     // A finger needs room on every screen.
     if (isTouchPlatform && !isCut) {
       await expectLater(
@@ -332,7 +339,7 @@ final class AppTester {
         reason: name,
       );
     }
-    final folder = Platform.environment['PICTURES'];
+    final folder = into ?? Platform.environment['PICTURES'];
     if (folder == null) return;
     final boundary =
         _boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
@@ -364,7 +371,9 @@ final class AppTester {
     await tester.pump();
     debugDisableShadows = true;
     await tester.runAsync(() async {
-      final image = await boundary.toImage(pixelRatio: 2);
+      final image = await boundary.toImage(
+        pixelRatio: tester.view.devicePixelRatio,
+      );
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       File('$folder/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
       image.dispose();
@@ -372,24 +381,52 @@ final class AppTester {
   }
 }
 
+/// Whether texts are written with the font for pictures.
+bool drawsLetters = Platform.environment['PICTURES'] != null;
+
 /// Real letters for [AppTester.picture]; tests otherwise draw boxes.
 Future<void> loadPictureFont() async {
   for (final (variable, family) in [
     ('PICTURE_FONT', _pictureFont),
     // For keys to compare, see AppKeySheet.
-    ('PICTURE_KEY_FONT', 'Menlo'),
+    ('PICTURE_KEY_FONT', _keyFont),
     ('PICTURE_EMOJI_FONT', _emojiFont),
   ]) {
-    final path = Platform.environment[variable];
-    if (path == null) continue;
-    final bytes = File(path).readAsBytesSync();
-    await (FontLoader(
-      family,
-    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+    if (Platform.environment[variable] case final path?) {
+      await _loadFont(path, family);
+    }
   }
 }
 
+/// The free fonts of the gallery. Two are in this repository, the one for keys
+/// comes with every copy of Flutter.
+Future<void> loadGalleryFonts() async {
+  drawsLetters = true;
+  for (final (path, families) in [
+    // The second name is the one of the boxes. Fields ask for it.
+    ('../tool/fonts/Inter.ttf', [_pictureFont, 'FlutterTest']),
+    ('../tool/fonts/Emoji.ttf', [_emojiFont]),
+    (
+      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/dart-sdk/bin/resources/devtools/assets/fonts/'
+          'Roboto_Mono/RobotoMono-Regular.ttf',
+      [_keyFont],
+    ),
+  ]) {
+    for (final family in families) {
+      await _loadFont(path, family);
+    }
+  }
+}
+
+Future<void> _loadFont(String path, String family) async {
+  final bytes = File(path).readAsBytesSync();
+  await (FontLoader(
+    family,
+  )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+}
+
 const _pictureFont = 'picture';
+const _keyFont = 'Menlo';
 const _emojiFont = 'picture emoji';
 const _pictureStyle = TextStyle(
   fontFamily: _pictureFont,
