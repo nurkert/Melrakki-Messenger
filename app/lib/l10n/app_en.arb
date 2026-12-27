@@ -2428,7 +2428,7 @@
   "identityShownOldCounts": "The key you were shown last does not count. Throw it away. The one from before counts, or a newer one that another app has shown you.",
   "deviceGone": "Is that device lost, or could somebody open it?",
   "deviceGoneText": "Then make a new recovery key as well. With it, what your devices share gets a new key that the lost one does not have. If somebody has already opened it, only a new identity helps.",
-  "identityShownReplacedText": "Throw the old one away, your account no longer takes it. Your other devices may ask for the new one once, under “Account”.",
+  "identityShownReplacedText": "Throw the old one away, your account no longer takes it. Your devices may ask for the new one once more, under “Account”.",
   "sharingUseKey": "Enter the key",
   "actionScheduleMessage": "Schedule message",
   "actionOpenScheduled": "Scheduled messages",

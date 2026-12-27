@@ -150,7 +150,7 @@ void main() {
       final identity = app.account.ownIdentity;
       await app.tap(find.bySemanticsLabel(t('Account', 'Konto')).first);
       await app.tap(
-        find.text(t('New recovery key', 'Neuer Wiederherstellungsschlüssel')),
+        find.text(t('New recovery key', 'Neuer Schlüssel für dein Konto')),
       );
       await app.picture('renew-1-old-${look.name}', isCut: true);
       final field = find.descendant(
