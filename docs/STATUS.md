@@ -14,4 +14,6 @@ Built and tested means code, tests and written results exist and CI is green. Co
 | 5 Public beta | Not started. Belongs here: the encrypted copy of a database before it is brought to a new version, as the plan asks. It is not built, because no release exists yet. Also playing video and sound on Linux in a process of its own, so that a damaged file cannot end the app | Signing keys for the package repositories: open. Waits for signing: push on a locked iPhone, TestFlight, notarized Mac download |
 | 6 Release 0.1.0 | Not started | Approval of the release notes: open |
 
+[Pictures of the app](screenshots/README.md) are drawn from the real widgets by `tool/screenshots.sh`; a job on `main` says when they are out of date.
+
 The website is built and tested in `site/`: home, imprint, privacy and the page for wrong addresses, in German and English. It is not public. It goes live with the first beta, once the maintainer sets the repository variable `SITE_LIVE`. Section 8 of the plan lists the texts to change before that.
