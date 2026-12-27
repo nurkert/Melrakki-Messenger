@@ -91,9 +91,7 @@ void main() {
     // Both in one step.
     await box.cancel(entries);
     final after = await dumpOf(storage.opened['mail_1']!);
-    // The third one can have got a number of its own meanwhile.
-    expect(after['topics']!.first, before['topics']!.single);
-    for (final table in ['loans', 'filed', 'lane_counts']) {
+    for (final table in ['topics', 'loans', 'filed', 'lane_counts']) {
       expect(after[table], before[table], reason: table);
     }
   });

@@ -204,10 +204,32 @@ final class TalkModel {
       final all = numbersIn(lane);
       if (all.isEmpty || !all.every(back.containsKey)) continue;
       final first = _first(all);
-      final home = mails[back[first]]!;
-      if (wheres[first]!.$1 != ConversationKind.unclear &&
-          lane.any((id) => mails[id]!.ids.any(home.ids.contains))) {
-        continue;
+      // Whether its mail comes into this lane, also through others that come.
+      final coming = {back[first]!};
+      if (wheres[first]!.$1 != ConversationKind.unclear) {
+        for (var before = 0; before < coming.length;) {
+          before = coming.length;
+          for (final MapEntry(key: mail, value: place) in places.entries) {
+            if (mail.place != null || place != wheres[first]) continue;
+            if (coming.any(
+              (id) =>
+                  mails[id]!.ids.any(mail.ids.contains) ||
+                  joined.any(
+                    (pair) =>
+                        back[pair.$1] == id && back[pair.$2] == mail.id ||
+                        back[pair.$2] == id && back[pair.$1] == mail.id,
+                  ),
+            )) {
+              coming.add(mail.id);
+            }
+          }
+        }
+        if (lane.any(
+          (id) =>
+              coming.any((one) => mails[one]!.ids.any(mails[id]!.ids.contains)),
+        )) {
+          continue;
+        }
       }
       lenders[first]!.remove(back.remove(first));
     }

@@ -39,6 +39,9 @@ final class Filing {
   /// yet. The numbers wait where they are until then.
   var _isRebuilding = false;
 
+  /// The numbers of lanes that this step has made.
+  final _made = <int>{};
+
   static const _in = 'IN (SELECT value FROM json_each(?))';
 
   /// Files [mails] anew, also those that were never filed. Whatever else has to
@@ -48,6 +51,31 @@ final class Filing {
     for (var at = 0; at < all.length; at += portion) {
       await _refile([...all.skip(at).take(portion)]);
     }
+    await _forgetUnseen();
+  }
+
+  /// Numbers that were made on the way through this step and that no lane has at
+  /// its end. Nobody has seen them, so they must not count later.
+  Future<void> _forgetUnseen() async {
+    if (_made.isEmpty || _isRebuilding) return;
+    const unseen =
+        'id $_in AND NOT EXISTS '
+        '(SELECT 1 FROM filed WHERE lane_id = topics.id)';
+    final list = idList(_made);
+    _made.clear();
+    final rows = await _t.rawQuery(
+      'SELECT id, conversation_id FROM topics WHERE $unseen',
+      [list],
+    );
+    if (rows.isEmpty) return;
+    final gone = [
+      idList([for (final row in rows) row['id']! as int]),
+    ];
+    await _t.rawDelete('DELETE FROM loans WHERE topic_id $_in', gone);
+    await _t.rawDelete('DELETE FROM topics WHERE id $_in', gone);
+    await _removeEmpty({
+      for (final row in rows) row['conversation_id']! as int,
+    });
   }
 
   Future<void> _refile(List<int> ids) async {
@@ -541,7 +569,7 @@ final class Filing {
   }
 
   static void _untie(Batch rows, _Mail mail) {
-    for (final ref in [?mail.messageId, ...mail.references]) {
+    for (final ref in mail.ids) {
       rows.rawDelete(
         'DELETE FROM knots WHERE ref = ? '
         'AND kind IN (${KnotKind.all.join(', ')}) '
@@ -638,7 +666,7 @@ final class Filing {
     final at = {for (final mail in gone) mail.id: groups.add()};
     final firstWith = <String, int>{};
     for (final mail in gone) {
-      for (final ref in [?mail.messageId, ...mail.references]) {
+      for (final ref in mail.ids) {
         groups.join(
           at[mail.id]!,
           firstWith.putIfAbsent(ref, () => at[mail.id]!),
@@ -688,9 +716,7 @@ final class Filing {
       [idList(gone.map((mail) => mail.id)), conversation],
     );
     if (numbers.isNotEmpty) return false;
-    final ids = {
-      for (final mail in gone) ...[?mail.messageId, ...mail.references],
-    };
+    final ids = {for (final mail in gone) ...mail.ids};
     if (ids.length > MailLimits.references + 1) return false;
     final where =
         'kind IN (${KnotKind.all.join(', ')}) AND conversation_id = ?';
@@ -772,10 +798,9 @@ final class Filing {
         [lane, idList(topics)],
       );
       final first = topics.reduce(min);
-      if (others.isNotEmpty ||
-          await _isTied(mails[back[first]!['mail_id']]!, lane)) {
-        continue;
-      }
+      if (others.isNotEmpty) continue;
+      final home = mails[back[first]!['mail_id']]!;
+      if (await _comesInto(lane, home, mails.values, back)) continue;
       final kept = back.remove(first)!;
       await _t.delete('loans', where: 'id = ?', whereArgs: [kept['id']]);
     }
@@ -797,17 +822,56 @@ final class Filing {
     }
   }
 
-  /// Whether a mail in [lane] has or names an ID that [mail] has or names.
-  Future<bool> _isTied(_Mail mail, int lane) async => (await _t.rawQuery(
-    'SELECT 1 FROM json_each(?) j JOIN knots k ON k.ref = j.value '
-    'AND k.kind IN (${KnotKind.all.join(', ')}) AND k.conversation_id = ? '
-    'JOIN filed f ON f.mail_id = k.mail_id WHERE f.lane_id = ? LIMIT 1',
-    [
-      jsonEncode([?mail.messageId, ...mail.references]),
-      mail.conversation,
-      lane,
-    ],
-  )).isNotEmpty;
+  /// Whether [mail] will be in [lane], by itself or through others of those that
+  /// are [entering]. [back] has the numbers that they get back.
+  Future<bool> _comesInto(
+    int lane,
+    _Mail mail,
+    Iterable<_Mail> entering,
+    Map<int, Row> back,
+  ) async {
+    if (mail.place == unclearPlace) return false;
+    final near = [
+      for (final one in entering)
+        if (one.conversation == mail.conversation) one,
+    ];
+    final groups = Groups();
+    final at = {for (final one in near) one.id: groups.add()};
+    final firstWith = <String, int>{};
+    for (final one in near) {
+      for (final ref in one.ids) {
+        groups.join(at[one.id]!, firstWith.putIfAbsent(ref, () => at[one.id]!));
+      }
+    }
+    for (final row in await _t.rawQuery(
+      'SELECT topic_id, other_id FROM joined '
+      'WHERE topic_id $_in AND other_id $_in',
+      [idList(back.keys), idList(back.keys)],
+    )) {
+      if ((
+            at[back[row['topic_id']]!['mail_id']],
+            at[back[row['other_id']]!['mail_id']],
+          )
+          case (final one?, final other?)) {
+        groups.join(one, other);
+      }
+    }
+    final group = groups.of(at[mail.id]!);
+    final rows = await _t.rawQuery(
+      'SELECT 1 FROM json_each(?) j JOIN knots k ON k.ref = j.value '
+      'AND k.kind IN (${KnotKind.all.join(', ')}) AND k.conversation_id = ? '
+      'JOIN filed f ON f.mail_id = k.mail_id WHERE f.lane_id = ? LIMIT 1',
+      [
+        jsonEncode([
+          for (final MapEntry(:key, :value) in firstWith.entries)
+            if (groups.of(value) == group) key,
+        ]),
+        mail.conversation,
+        lane,
+      ],
+    );
+    return rows.isNotEmpty;
+  }
 
   /// Joins two lanes, as the user wants it. That they stay joined is noted
   /// elsewhere.
@@ -883,6 +947,7 @@ final class Filing {
             'conversation_id': conversation['id'],
             'mail_id': mails.first,
           });
+      if (!ids.containsKey(group)) _made.add(id);
       if (id == lane) continue;
       await _t.rawUpdate('UPDATE filed SET lane_id = ? WHERE mail_id $_in', [
         id,
@@ -910,7 +975,7 @@ final class Filing {
     final firstWith = <(int, String), _Mail>{};
     for (final mail in mails) {
       if (mail.place == unclearPlace) continue;
-      for (final ref in [?mail.messageId, ...mail.references]) {
+      for (final ref in mail.ids) {
         final first = firstWith.putIfAbsent((
           mail.conversation,
           ref,
@@ -994,6 +1059,7 @@ final class Filing {
     if (fresh.isNotEmpty) {
       for (final (i, id) in (await topics.commit()).indexed) {
         ids[fresh[i]] = id! as int;
+        _made.add(id as int);
       }
     }
     final rows = _t.batch();
@@ -1104,6 +1170,9 @@ final class _Mail {
     for (final ref in textsIn(_row['refs']))
       if (ref != messageId) ref,
   ];
+
+  /// Those by which it belongs to a lane.
+  Iterable<String> get ids => [?messageId, ...references];
 
   bool get wasHidden => _row['is_hidden'] == 1;
   bool get wasUnread => _row['is_unread'] == 1;

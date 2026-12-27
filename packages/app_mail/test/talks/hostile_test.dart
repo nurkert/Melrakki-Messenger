@@ -189,6 +189,14 @@ void main() {
     final [entry] = await box.enqueue([(1, MoveWork(from: inbox, to: trash))]);
     await box.cancel([entry]);
     expect(await talksOf(box), right);
+    // Without the own one, only what is stored counts, at once and made anew.
+    await box.applyNews(
+      FolderNews(folderId: inbox, uidValidity: 1, gone: [(1, 1)]),
+    );
+    await box.forgetLost(DateTime(2100));
+    final left = await talksOf(box);
+    await box.conversations.rebuildConversations();
+    expect(await talksOf(box), left);
   });
 
   test('of two with one ID that ask for an answer none gets it', () async {
