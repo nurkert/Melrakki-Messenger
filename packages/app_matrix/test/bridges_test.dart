@@ -274,6 +274,9 @@ void main() {
           '@closed:example.test': (403, {'errcode': 'M_FORBIDDEN'}),
           '@busy:example.test': (429, {'errcode': 'M_LIMIT_EXCEEDED'}),
           '@broken:example.test': (200, 'no JSON'),
+          // What Synapse says of somebody who does not exist.
+          '@gone:example.test': (404, {'errcode': 'M_UNKNOWN'}),
+          '@gone:elsewhere.test': (404, {'errcode': 'M_UNKNOWN'}),
           '@strange:example.test': (404, 'nothing here'),
         },
       );
@@ -282,6 +285,8 @@ void main() {
       expect((await account.bridges.profileOf(_bot)).name, startsWith('What'));
       expect(await of('@odd:example.test'), Existence.there);
       expect(await of('@nobody:example.test'), Existence.missing);
+      expect(await of('@gone:example.test'), Existence.missing);
+      expect(await of('@gone:elsewhere.test'), Existence.unknown);
       expect(await of('@nobody:elsewhere.test'), Existence.unknown);
       expect(await of('@closed:example.test'), Existence.unknown);
       expect(await of('@busy:example.test'), Existence.limited);
@@ -299,7 +304,8 @@ void main() {
       for (final (answer, state) in [
         ((400, {'errcode': 'M_EXCLUSIVE'}), NameState.reserved),
         ((400, {'errcode': 'M_USER_IN_USE'}), NameState.ordinary),
-        ((200, {'available': true}), NameState.unknown),
+        ((200, {'available': true}), NameState.free),
+        ((200, <String, Object?>{}), NameState.unknown),
         ((400, {'errcode': 'M_INVALID_USERNAME'}), NameState.unknown),
         ((403, {'errcode': 'M_FORBIDDEN'}), NameState.refused),
         ((429, {'errcode': 'M_LIMIT_EXCEEDED'}), NameState.refused),

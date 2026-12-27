@@ -105,6 +105,19 @@ void main() {
       });
     });
 
+    test('who is there also by who could take the name', () async {
+      server.faults['profile'] = InventedServer.fail;
+      for (final name in bundled.profiles.expand((one) => one.signs.bots)) {
+        server.states[name] = NameState.free;
+      }
+      server.states['signalbot'] = NameState.ordinary;
+      final found = await find();
+      final one = found.candidates.single;
+      expect(one.bot, here('signalbot'));
+      expect(one.warnings, {CandidateWarning.ordinaryAccount});
+      expect(found.unanswered, isEmpty);
+    });
+
     test('a bot with another name by its rooms', () async {
       server
         ..addRoom([mark(here('wa'), 'whatsapp')])

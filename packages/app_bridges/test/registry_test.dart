@@ -398,6 +398,27 @@ void main() {
       expect(registry.holds(again), isTrue);
     });
 
+    test('that has changed once more is not agreed to unseen', () async {
+      final (registry, bridge) = await confirmed();
+      server.identities[bridge.bot] = 'second';
+      await registry.review();
+      final seen = registry.bridges.single.stop!;
+      expect(seen.identity, 'second');
+      for (final next in ['third', 'key', null]) {
+        server.identities[bridge.bot] = next;
+        await expectLater(
+          registry.confirmAgain(bridge.id, seen: seen),
+          _refused(NotConfirmedReason.changed),
+        );
+        expect(registry.bridges.single.stop!.identity, next);
+      }
+      final again = await registry.confirmAgain(
+        bridge.id,
+        seen: registry.bridges.single.stop!,
+      );
+      expect(registry.holds(again), isTrue);
+    });
+
     test('that nobody has seen is not agreed to', () async {
       final (registry, bridge) = await confirmed();
       says(bridge.bot, 'signal');

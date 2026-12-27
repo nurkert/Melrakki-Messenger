@@ -48,7 +48,7 @@ Future<void> _checkWork(Object store, int version) async {
     expect(one.isForNewChats, isTrue);
     expect(one.identity, 'key of the bot');
     expect(one.shown, '{"name":"Example"}');
-    expect(one.stop, '{"identity":true}');
+    expect(one.stop, '{"profile":true}');
   }
   expect(await store.bridges.of('@bob:example.test'), isEmpty);
   if (version == 0) {

@@ -83,38 +83,63 @@ final class MatrixBridges implements BridgeSources, BridgeRecords {
   Future<List<MarkedRoom>> markedRooms() => quietly(() async {
     final client = _signedIn();
     final marks = await client.store.bridgeMarks.read();
-    return [
-      for (final MapEntry(key: id, value: marks) in marks.entries)
+    final others = await _othersIn(client, [
+      for (final id in marks.keys)
         if (client.getRoomById(RoomId(id)) case final room?
             when room.membership == Membership.join)
-          MarkedRoom(id: id, marks: marks, others: _othersIn(client, room)),
+          room,
+    ]);
+    return [
+      for (final MapEntry(key: id, value: others) in others.entries)
+        MarkedRoom(id: id, marks: marks[id]!, others: others),
     ];
   });
 
   @override
   Future<Set<String>> privateContacts() => quietly(() async {
     final client = _signedIn();
-    return {
+    final others = await _othersIn(client, [
       for (final room in client.rooms)
         if (room.membership == Membership.join &&
             !room.isSpace &&
             room.summary.mJoinedMemberCount == 2)
-          if (_othersIn(client, room) case final others?
-              when others.length == 1)
-            others.single,
+          room,
+    ]);
+    return {
+      for (final others in others.values)
+        if (others?.length == 1) others!.single,
     };
   });
 
-  /// Everybody else in [room], as the server counts and names them. It names up
-  /// to five. Null if that is not all.
-  static Set<String>? _othersIn(MatrixClient client, Room room) {
-    final RoomSummary(:mJoinedMemberCount, :mInvitedMemberCount, :mHeroes) =
-        room.summary;
-    final others = {...?mHeroes}..remove(client.userID);
-    return mJoinedMemberCount != null &&
-            others.length == mJoinedMemberCount + (mInvitedMemberCount ?? 0) - 1
-        ? others
-        : null;
+  /// In larger rooms hardly ever everybody is known.
+  static const _fewPeople = 20;
+
+  /// Everybody else in each of [rooms]. Null where those who are known here are
+  /// not as many as the server counts.
+  static Future<Map<String, Set<String>?>> _othersIn(
+    MatrixClient client,
+    List<Room> rooms,
+  ) async {
+    int? count(Room room) => switch (room.summary) {
+      RoomSummary(:final mJoinedMemberCount?, :final mInvitedMemberCount) =>
+        mJoinedMemberCount + (mInvitedMemberCount ?? 0) - 1,
+      _ => null,
+    };
+    final known = await client.store.bridgeMarks.people([
+      for (final room in rooms)
+        if ((count(room) ?? _fewPeople) < _fewPeople) room.id,
+    ]);
+    return {
+      for (final room in rooms)
+        room.id: switch ({
+          // A room without a name is called after up to five of them.
+          ...?room.summary.mHeroes,
+          ...?known[room.id],
+        }..remove(client.userID)) {
+          final others when others.length == count(room) => others,
+          _ => null,
+        },
+    };
   }
 
   @override
@@ -133,23 +158,27 @@ final class MatrixBridges implements BridgeSources, BridgeRecords {
         },
       );
     } on MatrixException catch (e) {
-      return BotProfileAnswer(switch (e.error) {
-        MatrixError.M_LIMIT_EXCEEDED => Existence.limited,
-        // Another server may say no more than that it does not want to.
-        MatrixError.M_NOT_FOUND
-            when UserId(user).domain == client.userID!.domain =>
-          Existence.missing,
-        _ => Existence.unknown,
-      });
+      if (e.error == MatrixError.M_LIMIT_EXCEEDED) {
+        return const BotProfileAnswer(Existence.limited);
+      }
+      // Another server may say no more than that it does not want to.
+      final isOwn = UserId(user).domain == client.userID!.domain;
+      return BotProfileAnswer(
+        isOwn && reasonOf(e) == RefusalReason.notFound
+            ? Existence.missing
+            : Existence.unknown,
+      );
     }
   });
 
   @override
   Future<NameState> nameState(String name) => quietly(() async {
     try {
-      await _signedIn().ask('v3/register/available', query: {'username': name});
-      // It is free, or says so of a name that it does not check.
-      return NameState.unknown;
+      final answer = await _signedIn().ask(
+        'v3/register/available',
+        query: {'username': name},
+      );
+      return answer['available'] == true ? NameState.free : NameState.unknown;
     } on MatrixException catch (e) {
       return switch (e.errcode) {
         'M_EXCLUSIVE' => NameState.reserved,

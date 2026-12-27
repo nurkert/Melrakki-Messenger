@@ -195,7 +195,7 @@ const formerWork = <List<String>>[
     'INSERT INTO bridges VALUES '
         "('bridge', '@anna:example.test', 2, 1008, 'PHONE', 0, "
         "'@bot:example.test', 'example', 1500, 1, 'key of the bot', "
-        '\'{"name":"Example"}\', \'{"identity":true}\')',
+        '\'{"name":"Example"}\', \'{"profile":true}\')',
   ],
 ];
 

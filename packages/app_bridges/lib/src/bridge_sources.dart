@@ -66,8 +66,9 @@ final class MarkedRoom {
   final String id;
   final List<BridgeMark> marks;
 
-  /// Everybody else who is in it or invited. Null if that is not known for
-  /// sure without asking the server.
+  /// Everybody else who is in it or invited, as far as this device was told.
+  /// Null if it knows that somebody is missing. Good for counting, but before
+  /// anything is sent the server has to be asked.
   final Set<String>? others;
 }
 
@@ -101,6 +102,9 @@ enum NameState {
 
   /// To an account like any other.
   ordinary,
+
+  /// To nobody. Anybody who can register could take it.
+  free,
   unknown,
 
   /// The server answers no such question now, so there is no use in going on.

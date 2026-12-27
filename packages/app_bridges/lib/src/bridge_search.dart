@@ -279,6 +279,9 @@ final class _Finding {
       _askEach(names, 1, facts.askName).then((_) {
         if (names.any((bot) => !facts.isNameClear(bot))) {
           facts.unanswered.add(BridgeFinder.reservedNames);
+        } else {
+          // That also says who is there.
+          facts.unanswered.remove(BridgeFinder.usualNames);
         }
       }),
     ]);
@@ -463,7 +466,7 @@ final class _Facts {
   };
 
   bool isNameClear(String bot) => switch (_names[bot]) {
-    NameState.reserved || NameState.ordinary => true,
+    NameState.reserved || NameState.ordinary || NameState.free => true,
     _ => false,
   };
 
@@ -486,7 +489,9 @@ final class _Facts {
 
     for (final MapEntry(key: bot, value: profiles) in usualNames.entries) {
       final isThere =
-          _isSeen(bot) || _profiles[bot]?.existence == Existence.there;
+          _isSeen(bot) ||
+          _profiles[bot]?.existence == Existence.there ||
+          _names[bot] == NameState.ordinary;
       if (!isThere && _names[bot] != NameState.reserved) continue;
       for (final profile in profiles) {
         add(

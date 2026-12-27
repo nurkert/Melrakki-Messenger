@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:convert';
+
 import 'package:app_bridges/app_bridges.dart' show BridgeMark;
 import 'package:sqflite_common/sqlite_api.dart';
 
@@ -72,5 +74,30 @@ final class BridgeMarks {
       (marks['${row['room']}'] ??= []).add(mark);
     }
     return marks;
+  }
+
+  /// Who is in each of [rooms] or invited, as far as this device was told. The
+  /// server names only those who have written there, so whoever uses this has to
+  /// compare it with the number of people.
+  Future<Map<String, Set<String>>> people(List<String> rooms) async {
+    final rows = await _open().rawQuery(
+      '''
+      SELECT wanted.value AS room, substr(k, length(wanted.value) + 2) AS user
+      FROM json_each(?) AS wanted JOIN box_room_members
+        -- All keys of the room: the sign after this one is the next.
+        ON k > wanted.value || '|' AND k < wanted.value || '}'
+      WHERE CASE WHEN json_valid(v) THEN
+        json_extract(v, '\$.content.membership') IN ('join', 'invite')
+        -- As above, for what came with an invitation.
+        AND json_type(v, '\$.event_id') = 'text'
+      ELSE 0 END
+    ''',
+      [jsonEncode(rooms)],
+    );
+    final people = <String, Set<String>>{};
+    for (final row in rows) {
+      (people['${row['room']}'] ??= {}).add('${row['user']}');
+    }
+    return people;
   }
 }

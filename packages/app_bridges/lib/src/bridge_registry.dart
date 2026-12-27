@@ -115,6 +115,7 @@ final class BridgeStop {
   const BridgeStop({
     this.announced = const {},
     this.hasOtherIdentity = false,
+    this.identity,
     this.hasOtherProfile = false,
   });
 
@@ -122,7 +123,8 @@ final class BridgeStop {
     final json = jsonDecode(text) as Map<String, Object?>;
     return BridgeStop(
       announced: _words(json['announced']),
-      hasOtherIdentity: json['identity'] == true,
+      hasOtherIdentity: json['hasOtherIdentity'] == true,
+      identity: json['identity'] as String?,
       hasOtherProfile: json['profile'] == true,
     );
   }
@@ -130,8 +132,12 @@ final class BridgeStop {
   /// Other services that the bot has named as its own, in its own words.
   final Set<String> announced;
 
-  /// Its encryption identity is not the one from before, or it has none now.
+  /// Its encryption identity is not the one from before.
   final bool hasOtherIdentity;
+
+  /// With [hasOtherIdentity] the one that it has now, null if it has none. The
+  /// user agrees to this one and to no later one.
+  final String? identity;
 
   /// The added profile is gone or takes other users for people.
   final bool hasOtherProfile;
@@ -139,12 +145,14 @@ final class BridgeStop {
   BridgeStop _and(BridgeStop other) => BridgeStop(
     announced: {...announced, ...other.announced},
     hasOtherIdentity: hasOtherIdentity || other.hasOtherIdentity,
+    identity: other.hasOtherIdentity ? other.identity : identity,
     hasOtherProfile: hasOtherProfile || other.hasOtherProfile,
   );
 
   String _write() => jsonEncode({
     'announced': [...announced],
-    'identity': hasOtherIdentity,
+    'hasOtherIdentity': hasOtherIdentity,
+    'identity': identity,
     'profile': hasOtherProfile,
   });
 
@@ -152,6 +160,7 @@ final class BridgeStop {
   bool operator ==(Object other) =>
       other is BridgeStop &&
       other.hasOtherIdentity == hasOtherIdentity &&
+      other.identity == identity &&
       other.hasOtherProfile == hasOtherProfile &&
       other.announced.length == announced.length &&
       other.announced.containsAll(announced);
@@ -159,6 +168,7 @@ final class BridgeStop {
   @override
   int get hashCode => Object.hash(
     hasOtherIdentity,
+    identity,
     hasOtherProfile,
     Object.hashAllUnordered(announced),
   );
@@ -684,9 +694,11 @@ final class BridgeRegistry {
   }
 
   void _identified(KnownBridge known, BotIdentity now) {
-    if (known._identity == now.key) return;
-    if (known._identity != null || now.isChanged) {
-      _stop(known, const BridgeStop(hasOtherIdentity: true));
+    // Once stopped it stays so, but what the user agrees to is the newest.
+    final isStopped = known.stop?.hasOtherIdentity ?? false;
+    if (!isStopped && known._identity == now.key) return;
+    if (isStopped || known._identity != null || now.isChanged) {
+      _stop(known, BridgeStop(hasOtherIdentity: true, identity: now.key));
     } else {
       // The first one seen counts, as for every contact.
       _all[known.bridge.id] = known._with(identity: now.key);
