@@ -46,6 +46,10 @@ enum OwnNote {
 
   /// How often this device has written what is shared.
   sharingTimes,
+
+  /// A new recovery key for the identity as it is, on its way to the server or
+  /// there and not told yet, see `RenewalNote`.
+  renewal,
 }
 
 /// Whom this account trusts. Kept apart from the SDK, which forgets the

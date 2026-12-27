@@ -22,6 +22,7 @@ import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
+import '../sharing/other_draft.dart';
 import 'composer_bars.dart';
 import 'issue_note.dart';
 
@@ -137,7 +138,29 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
       ),
       ?scheduledTroubleBar(ref, _chatId),
       ?_threadBar(),
-      if (!view.isOpen || view.state.rights.canSend) ?_targetBar(),
+      if (!view.isOpen || view.state.rights.canSend) ...[
+        ?_targetBar(),
+        ?otherDraftBar(
+          ref,
+          _chatId,
+          field: widget.controller,
+          onSwapped: () {
+            if (!mounted) return;
+            // Its thread comes along by itself, the message that it changes
+            // does not.
+            if (_drafts.targetOf(_chatId) case (
+              use: DraftUse.edit,
+              :final messageId,
+            )) {
+              ref.read(lanesProvider(_chatId).notifier).showMessage(messageId);
+            }
+            // The button takes it with the press.
+            if (!isTouchPlatform) {
+              _afterwards(widget.focusNode.requestFocus);
+            }
+          },
+        ),
+      ],
       ?issueBar(ref, _chatId),
       ?ignoredBar(
         ref,

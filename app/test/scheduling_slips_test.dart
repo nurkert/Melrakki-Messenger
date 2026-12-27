@@ -201,6 +201,48 @@ void main() {
       expect(find.text(textsOf(tester).scheduledTooLate), findsOneWidget);
     }, variant: _mac);
 
+    testWidgets('leaves the other version of the draft on offer', (
+      tester,
+    ) async {
+      final app = await open(tester);
+      final texts = textsOf(tester);
+      await scheduleTomorrow(app, 'one');
+      // Written on another device while the field here held something else.
+      account.receiveOther('a', const Draft('there'));
+      await app.settle();
+      await app.tap(find.text(texts.undo));
+      expect(later().all, isEmpty);
+      expect(inField(tester), 'one');
+      expect(find.text(texts.draftOther), findsOneWidget);
+      expect(find.text('there'), findsOneWidget);
+      // Both are there, and changing places loses neither.
+      await app.press(texts.draftSwap);
+      expect(inField(tester), 'there');
+      expect(account.otherDraftOf('a')?.text, 'one');
+      await app.press(texts.draftSwap);
+      expect(inField(tester), 'one');
+      expect(account.otherDraftOf('a')?.text, 'there');
+    }, variant: _mac);
+
+    testWidgets('what waits stands behind the version that needs a decision', (
+      tester,
+    ) async {
+      final app = await open(tester);
+      final texts = textsOf(tester);
+      await scheduleTomorrow(app, 'one');
+      account.receiveOther('a', const Draft('there'));
+      await app.settle();
+      expect(find.text(texts.draftOther), findsOneWidget);
+      await app.tap(find.textContaining('+1'));
+      final strip = find.textContaining('Scheduled for');
+      expect(strip, findsWidgets);
+      // The first stands at the field, the others above it.
+      expect(
+        tester.getTopLeft(strip.first).dy,
+        lessThan(tester.getTopLeft(find.text(texts.draftOther)).dy),
+      );
+    }, variant: _mac);
+
     testWidgets('keeps what has just come from another device', (tester) async {
       final app = await open(tester);
       await scheduleTomorrow(app, 'one');

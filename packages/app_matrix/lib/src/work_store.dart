@@ -293,6 +293,12 @@ final class WorkStore {
         final value => Draft.fromJson(value),
       };
 
+  Iterable<Draft> otherVersionsOf(String accountId) => [
+    for (final row in shared.of(accountId, SharedKind.drafts).values)
+      for (final other in row.others)
+        if (other.value case final value?) Draft.fromJson(value),
+  ];
+
   /// Each takes the place of the other one, so doing it twice changes nothing.
   Future<void> swapDraft(String accountId, String chatId) =>
       _changeOthers(accountId, chatId, (row, other) {

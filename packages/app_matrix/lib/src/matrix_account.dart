@@ -124,7 +124,7 @@ final class MatrixAccount implements ChatAccount {
       signedIn: () => _signedIn,
       queue: () => _queue,
       close: _closeChat,
-      draftOf: draftOf,
+      draftOf: (chatId) => draftOf(chatId) ?? otherDraftOf(chatId),
       scheduledIn: (chatId) =>
           scheduled.all.where((m) => m.isFromHere && m.chatId == chatId).length,
       publish: _publishChats,
@@ -1418,6 +1418,12 @@ final class MatrixAccount implements ChatAccount {
       _identity == null || state == AccountState.ended
       ? null
       : _work.otherDraftOf(_writer, chatId);
+
+  @override
+  Iterable<Draft> get otherVersions => switch (_identity) {
+    null => const [],
+    final identity => _work.otherVersionsOf(identity.userId),
+  };
 
   @override
   Future<void> swapDraft(String chatId) =>

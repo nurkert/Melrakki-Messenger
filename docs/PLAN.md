@@ -25,6 +25,7 @@ A Dart workspace of small packages. Dependencies only point inward to `app_core`
 | `app_matrix` | Adapter around the Matrix SDK, sync, verification, rooms, attachments |
 | `app_bridges` | Finding bridges, connectors, profiles, capabilities, native sign-in |
 | `app_mail` | IMAP, SMTP, MIME, rendering, OpenPGP |
+| `app_mail_native` | The Rust libraries that read mails, behind a small C interface |
 | `app_player` | Plays video, sound and voice messages with the player of each system, records voice messages, everything in memory |
 | `app_streams` | Rules, suggestions, objects built from mails |
 | `app_ai` | Provider interface, local inference, transcription, model files. Created when stage 1b first needs it |
@@ -792,6 +793,8 @@ Everything that encrypts, signs, checks signatures, derives keys or creates rand
 
 **A library qualifies only if** it is widely used, actively maintained, has a public way to report security problems and fixes them promptly, has a licence that fits AGPL-3.0, and can be pinned to an exact version. For cryptography it also needs a published independent review or long use in well-known security products. We use its high-level functions with its safe defaults and never build our own scheme from primitives.
 
+**Not cryptography, but the first to touch every byte of a stranger's mail:** mail-parser (structure and headers), encoding_rs (character sets), idna and psl (domains), all in Rust, in one small library of our own without network, files or threads. A panic ends inside of it, every call has limits, and it runs on an isolate of its own. mail-parser has nearly one author, no published review and frequent releases, so new versions run through our corpus and random mails first.
+
 A new or replaced library in this table needs the maintainer's approval, a note on these points in the pull request, and an update of the threat model. Known test vectors run in CI, so a wrong binding is noticed.
 
 ### Secure by default
@@ -920,7 +923,7 @@ Confirmed bridges, rules, merged people, topics, groups, order-card choices, dra
 - **When it is written:** pins and shortcuts after two seconds; drafts when a chat is left, the app loses the focus or locks, or after a minute without a key, so that the server does not learn the rhythm of writing. Never more than 30 times in an hour for each kind, whatever the server or another device does, also across restarts.
 - If the same draft was changed on two devices, the later one is in the field and the other one is offered above it until the user decides. A field in which somebody is typing does not change.
 - **Only the entry of the key says which key counts.** A device that sees another entry than the one its key came from writes nothing until a full device or the recovery key has given it the new one. A device never goes back to an earlier key.
-- **A new recovery key always brings a new sharing key,** because the old recovery key opens the old one. A new identity ends the old sharing key on every device, also where no new one could be made yet. After a loss both change together: a new sharing key alone protects nothing, as the server can bring the old entry back, and a new device would take it.
+- **A new recovery key always brings a new sharing key,** because the old recovery key opens the old one. A new identity ends the old sharing key on every device, also where no new one could be made yet. After a loss both change together: a new sharing key alone protects nothing, as the server can bring the old entry back, and a new device would take it. The app makes a new recovery key for the identity as it is. That needs the present one, because the master key is on no device; without it only a new identity helps. The secrets are stored for the new key beside the old one, checked, and only then taken from the old one, so that at each moment one of the two opens all of them.
 - **As long as the neutral domain is not chosen,** nothing is shared in a release build. A development build does it only with a server on the same computer, where all accounts are invented: an entry can be emptied on a server, but its name never goes.
 - Shortcuts sync per platform family, because the defaults differ. Appearance, push, lock timeout, lane columns and confirmed cloud consents stay per device.
 - The later change wins. Conflicting edits to a rule or a merge are shown, never silently combined.
@@ -937,7 +940,7 @@ Test: two clients edit offline, reconnect and reach the same state; the server's
 - **Signing out of Matrix** checks that all message keys are backed up and warns otherwise. It ends the session, removes the pusher and deletes only that account's data. The vault stays while another account exists.
 - **Ended by the server:** a soft logout keeps the data and asks for a new sign-in. With OAuth a session that ran out and one that was ended elsewhere look the same to an app, so both are treated as a soft logout. A hard logout discards keys and tokens, hides that account's messages at once and deletes them after confirmation or seven days. Mail is untouched.
 - **Remote sign-out** takes effect once the device is online and unlocked. Until then the vault encryption protects; Melrakki says that an offline device cannot be erased remotely.
-- **Lost device:** a checklist on another device ends the session, links to the pages for revoking mail access, removes the watcher's login if needed and offers revoking PGP keys.
+- **Lost device:** a checklist on another device ends the session, offers a new recovery key, links to the pages for revoking mail access, removes the watcher's login if needed and offers revoking PGP keys.
 - **Deleting** a chat or account removes rows, attachments, search entries, thumbnails and derived objects together, with SQLite secure delete on. "Erase everything" destroys the key slots first.
 - "Delete here" and "delete for everyone" are separate. Melrakki says that bridges and recipients may keep copies.
 - Messages deleted by others also leave the search index and derived objects.
@@ -946,6 +949,7 @@ Test: two clients edit offline, reconnect and reach the same state; the server's
 
 - Exact versions with a lockfile. New versions only after 14 days, except security fixes. Today this affects `matrix` 21.0.0 (three days old).
 - OSV scan, secret scan, license check, SBOM per release, actions pinned to commit hashes.
+- The crates of our own Rust library are held at exact versions with checksums. CI looks at their age, licence and known weaknesses.
 - Threat model in `docs/THREAT_MODEL.md`, checked with every security-relevant PR.
 
 ## 7. Tests

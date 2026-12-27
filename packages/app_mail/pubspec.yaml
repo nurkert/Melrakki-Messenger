@@ -10,6 +10,7 @@ resolution: workspace
 
 dependencies:
   app_core: any
+  app_mail_native: any
   meta: any # Flutter fixes the version.
   # The databases arrive opened; this is only their interface.
   sqflite_common: 2.5.17

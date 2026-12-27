@@ -495,8 +495,9 @@ void main() {
       expect(sent().map((c) => c.path), everyElement(contains('m.room.encry')));
       final open = [
         for (final call in server.calls)
+          // Three letters alone stand in one of 200 encrypted messages by chance.
           if (RegExp(
-            'sticker|fox|old name|old caption|image/png|LEHV6n|waiting_files',
+            r'sticker|\bfox\b|old name|old caption|image/png|LEHV6n|waiting_files',
           ).hasMatch(
             '${Uri.decodeFull('${call.url}')} ${jsonEncode(call.body)} '
             '${call.headers}',

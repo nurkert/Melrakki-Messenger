@@ -9,9 +9,21 @@ import 'identity_guard.dart';
 import 'matrix_client.dart';
 import 'quiet.dart';
 
+/// What the user is busy with. There is one at a time.
+abstract interface class OpenSetup implements IdentitySetup {
+  /// Between the first change of the account and the end.
+  bool get isRunning;
+}
+
+/// Whether the user has typed [key] back. Spaces and hyphens do not matter.
+bool isTypedBack(String written, String key) {
+  String plain(String key) => key.replaceAll(RegExp(r'[\s-]'), '');
+  return plain(written) == plain(key);
+}
+
 /// Leads the SDK's [Bootstrap] through each of its questions. Its shortcut
 /// `initCryptoIdentity` would answer them all with "wipe it".
-final class MatrixIdentitySetup implements IdentitySetup {
+final class MatrixIdentitySetup implements OpenSetup {
   MatrixIdentitySetup._(
     this._client,
     this._permit,
@@ -43,7 +55,7 @@ final class MatrixIdentitySetup implements IdentitySetup {
   /// Told at the end, whatever came of it.
   final Future<void> Function() _onOver;
 
-  /// Between the first change of the account and the end.
+  @override
   bool isRunning = false;
 
   @override
@@ -87,15 +99,13 @@ final class MatrixIdentitySetup implements IdentitySetup {
         const AccountException(AccountFailure.unexpected);
   }
 
-  static String _plain(String key) => key.replaceAll(RegExp(r'[\s-]'), '');
-
   @override
   Future<void> finish(String written, {required Approve approve}) =>
       quietly(() async {
         if (isOver || isRunning) {
           throw const AccountException(AccountFailure.wrongState);
         }
-        if (_plain(written) != _plain(recoveryKey)) {
+        if (!isTypedBack(written, recoveryKey)) {
           throw const AccountException(AccountFailure.wrongRecoveryKey);
         }
         isRunning = true;
