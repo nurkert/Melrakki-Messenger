@@ -60,5 +60,5 @@ kd.addEventListener('keydown',e=>{if(!rec)return;e.preventDefault();e.stopPropag
  if(e.key==='Escape')return done('Nichts geändert.');if(e.key==='Backspace'||e.key==='Delete'){x.k='';return done(`„${x.n}“ hat kein Kürzel mehr.`)}
  const c=combo(e);if(!c)return;if(!/mod|alt/.test(c)&&!/^F\d/.test(c)){note=`Bitte mit ${plain(MAC?'mod':'mod')} oder ${plain('alt')}, sonst kollidiert es mit dem Tippen.`;return kUI()}
  const o=KEYS.find(k=>k!==x&&k.k===c);if(o)o.k=x.k;x.k=c;done(o?`Getauscht: „${o.n}“ hat jetzt ${plain(o.k)||'kein Kürzel'}.`:`„${x.n}“ liegt jetzt auf ${plain(c)}.`)});
-document.addEventListener('keydown',e=>{if(e.defaultPrevented||!$('#lock').hidden||rec)return;const c=combo(e);if(!c||!/mod|alt|^F\d/.test(c))return;const x=KEYS.find(k=>k.k===c);if(!x)return;const o=document.querySelector('dialog[open]');if(o&&!['palette','keys'].includes(x.id))return;e.preventDefault();e.stopPropagation();if(!rm.hidden)shutRx();x.run()},true);
+document.addEventListener('keydown',e=>{if(e.defaultPrevented||isLocked()||rec)return;const c=combo(e);if(!c||!/mod|alt|^F\d/.test(c))return;const x=KEYS.find(k=>k.k===c);if(!x)return;const o=document.querySelector('dialog[open]');if(o&&!['palette','keys'].includes(x.id))return;e.preventDefault();e.stopPropagation();if(!rm.hidden)shutRx();x.run()},true);
 A.keys=()=>keysUI();hint();

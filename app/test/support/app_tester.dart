@@ -234,13 +234,6 @@ final class AppTester {
       ],
     );
     await _show(App(locale: locale));
-    // Files are not read in the time of a test.
-    await tester.runAsync(
-      () => precacheImage(
-        const AssetImage('linux/icons/app-256.png'),
-        tester.element(find.byType(App)),
-      ),
-    );
     await until(() => phase is! Starting);
   }
 
@@ -303,6 +296,32 @@ final class AppTester {
     }
   }
 
+  /// The keyboard of a phone, which a test never opens by itself. Null is as
+  /// high as that of an iPhone.
+  Future<void> keyboard([double? height]) async {
+    if (!isTouchPlatform) return;
+    tester.view.viewInsets = FakeViewPadding(bottom: (height ?? 291) * 2);
+    await settle();
+  }
+
+  /// Until the chats are there: straight from the first start the landscape
+  /// stands alone for a moment on a phone.
+  Future<void> arrive() async {
+    await settle();
+    await settle();
+    await settle();
+  }
+
+  /// Both pages of a new passphrase.
+  Future<void> choosePassphrase([String passphrase = testPassphrase]) async {
+    final next = AppLocalizations.of(tester.element(find.byType(AppSheet)))
+        .next;
+    for (var i = 0; i < 2; i++) {
+      await tester.enterText(find.byType(EditableText), passphrase);
+      await press(next);
+    }
+  }
+
   Future<void> unlock() async {
     await tester.enterText(find.byType(EditableText), testPassphrase);
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -317,8 +336,40 @@ final class AppTester {
     await until(() => isClosed);
   }
 
+  /// The button of a sheet lies above its text. Where that has to be read
+  /// first, the button is at its end.
+  Future<void> _reach(Finder finder) async {
+    final target = finder.evaluate().firstOrNull;
+    if (target == null ||
+        target.findAncestorWidgetOfExactType<AppSheet>() == null ||
+        Scrollable.maybeOf(target) != null ||
+        !tester
+            .widgetList<AppSheet>(find.byType(AppSheet))
+            .last
+            .pages
+            .last
+            .isReadFirst) {
+      return;
+    }
+    for (final sheet in tester.stateList<ScrollableState>(
+      find.descendant(
+        of: find.byType(AppSheet),
+        matching: find.byType(Scrollable),
+      ),
+    )) {
+      if (sheet.widget.axis == Axis.vertical &&
+          sheet.context.findAncestorWidgetOfExactType<EditableText>() == null) {
+        sheet.position.jumpTo(sheet.position.maxScrollExtent);
+      }
+    }
+    await tester.pump();
+  }
+
   Future<void> tap(Finder finder) async {
+    await _reach(finder);
     await tester.ensureVisible(finder);
+    // Where the last frame has drawn it.
+    await tester.pump();
     await tester.tap(finder);
     await settle();
   }

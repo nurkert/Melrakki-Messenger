@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:app_ui/src/input/app_key_field.dart' show keyRows;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
@@ -1062,14 +1063,14 @@ void main() {
   });
 
   test('the groups of a key stand symmetrically in every width', () {
-    expect(AppKeySheet.rowsOf(4, fit: 4), [4]);
-    expect(AppKeySheet.rowsOf(4, fit: 3), [2, 2]);
-    expect(AppKeySheet.rowsOf(12, fit: 5), [4, 4, 4]);
-    expect(AppKeySheet.rowsOf(11, fit: 4), [4, 3, 4]);
-    expect(AppKeySheet.rowsOf(13, fit: 4), [3, 2, 3, 2, 3]);
+    expect(keyRows(4, 4), [4]);
+    expect(keyRows(4, 3), [2, 2]);
+    expect(keyRows(12, 5), [4, 4, 4]);
+    expect(keyRows(11, 4), [4, 3, 4]);
+    expect(keyRows(13, 4), [3, 2, 3, 2, 3]);
     for (var count = 1; count <= 30; count++) {
       for (var fit = 1; fit <= 8; fit++) {
-        final rows = AppKeySheet.rowsOf(count, fit: fit);
+        final rows = keyRows(count, fit);
         expect(rows.reduce((a, b) => a + b), count);
         expect(rows, rows.reversed, reason: '$count in $fit');
         expect(rows, everyElement(inInclusiveRange(1, fit)));

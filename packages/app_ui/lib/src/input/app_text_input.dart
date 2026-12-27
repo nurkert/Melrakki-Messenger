@@ -25,6 +25,7 @@ class AppTextInput extends StatefulWidget {
     this.style,
     this.obscure = false,
     this.enabled = true,
+    this.isUnseen = false,
     this.autofocus = false,
     this.minLines,
     this.maxLines = 1,
@@ -47,6 +48,10 @@ class AppTextInput extends StatefulWidget {
   final TextStyle? style;
   final bool obscure;
   final bool enabled;
+
+  /// Draws neither letters nor a cursor, where something else shows them. The
+  /// menu still knows its place, which it would not in something transparent.
+  final bool isUnseen;
   final bool autofocus;
   final int? minLines;
   final int? maxLines;
@@ -111,7 +116,9 @@ class _AppTextInputState extends State<AppTextInput>
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
-    final style = widget.style ?? theme.text(AppTextSizes.body);
+    const nothing = Color(0x00000000);
+    final given = widget.style ?? theme.text(AppTextSizes.body);
+    final style = widget.isUnseen ? given.copyWith(color: nothing) : given;
     final field = EditableText(
       key: editableTextKey,
       controller: widget.controller,
@@ -137,13 +144,13 @@ class _AppTextInputState extends State<AppTextInput>
       maxLines: widget.maxLines,
       style: style,
       strutStyle: StrutStyle.fromTextStyle(style),
-      cursorColor: theme.colors.accent,
+      cursorColor: widget.isUnseen ? nothing : theme.colors.accent,
       cursorWidth: 2,
       cursorRadius: const Radius.circular(1),
       backgroundCursorColor: theme.colors.textMuted,
-      selectionColor: theme.colors.fill,
+      selectionColor: widget.isUnseen ? nothing : theme.colors.fill,
       selectionControls: AppSelectionHandles.instance,
-      showSelectionHandles: _showsHandles,
+      showSelectionHandles: _showsHandles && !widget.isUnseen,
       rendererIgnoresPointer: true,
       onSelectionChanged: _onSelection,
       onChanged: _onChanged,
@@ -172,7 +179,9 @@ class _AppTextInputState extends State<AppTextInput>
             behavior: HitTestBehavior.translucent,
             child: RepaintBoundary(
               child: Stack(
-                alignment: AlignmentDirectional.centerStart,
+                alignment: widget.maxLines == 1
+                    ? AlignmentDirectional.centerStart
+                    : AlignmentDirectional.topStart,
                 children: [
                   if (widget.placeholder case final text?)
                     ExcludeSemantics(
