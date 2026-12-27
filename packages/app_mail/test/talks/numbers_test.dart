@@ -112,6 +112,23 @@ void main() {
     expect(await lanes(), {'1': (1, 'Work')});
   });
 
+  test('a lane that shows keeps its number when a mail comes back', () async {
+    final one = await arrive(const Letter(id: '1@x', subject: '1'));
+    final two = await arrive(
+      const Letter(id: '2@x', answers: ['1@x'], subject: '2'),
+    );
+    await arrive(const Letter(answers: ['2@x'], subject: '3'));
+    final first = await toTrash(one);
+    final second = await toTrash(two);
+    expect(await lanes(), {'3': (1, null)});
+    await box.cancel([first]);
+    final apart = await lanes();
+    expect(apart['3'], (1, null));
+    expect(apart['1']!.$1, greaterThan(1));
+    await box.cancel([second]);
+    expect(await lanes(), {'1 2 3': (1, null)});
+  });
+
   test('what the user joined holds only in that conversation', () async {
     final one = await arrive(const Letter(id: '1@x', subject: '1'));
     final two = await arrive(const Letter(id: '2@x', subject: '2'));
