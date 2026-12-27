@@ -58,14 +58,15 @@ void main() {
   group('a server', () {
     test('that gives two mails one ID hides neither', () async {
       final other = await box.folder('Other');
-      final first = inventedMail(1, subject: 'first', providerId: 'p');
-      final second = inventedMail(2, subject: 'second', providerId: 'p');
+      final first = inventedMail(1, subject: 'one', providerId: 'p');
+      final second = inventedMail(2, subject: 'two', providerId: 'p');
       final longer = inventedMail(1, size: 999, providerId: 'p');
       // At once, and one after the other.
       await box.arrive(inbox, {1: first, 2: second, 3: longer});
       await box.arrive(other, {1: second, 2: longer, 3: first});
       expect(await box.allMails(), hasLength(3));
       expect(await box.subjects(inbox), hasLength(3));
+      expect(await box.subjects(other), hasLength(3));
       // Nor when the mail is not loaded, because its ID seems known.
       expect(await box.mailsOfProvider({'p': 7}), isEmpty);
       expect(await box.mailsOfProvider({'p': first.size}), {'p': 1});
