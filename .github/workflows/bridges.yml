@@ -1,10 +1,15 @@
 name: Bridges
-# Whether the bots of the pinned bridges still say what the app understands.
+# Whether the bots of the pinned bridges still say what the app understands, and
+# whether the app can use the API of the simulated one.
 on:
   pull_request:
     paths: &paths
       - server/**
       - packages/app_bridges/test/data/dialogues/**
+      - packages/app_bridges/lib/src/api_*
+      - packages/app_matrix/lib/src/bridge_api_*
+      - packages/app_matrix/test/integration/bridge_api_test.dart
+      - packages/app_matrix/test/support/bridge.dart
       - .github/workflows/bridges.yml
   push:
     branches: [main]
@@ -24,3 +29,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 server/dialogues/record.py
+      # In the same job, because the bridge is compiled already.
+      - uses: ./.github/actions/flutter
+      - run: sh tool/fetch_vodozemac.sh
+      - run: python3 server/with_bridge.py sh -c 'cd packages/app_matrix && flutter test --no-pub test/integration/bridge_api_test.dart'
