@@ -16,6 +16,7 @@ import 'package:http/http.dart'
 import 'package:matrix/encryption.dart' show Encryption;
 import 'package:matrix/matrix.dart';
 
+import 'bot_chat_store.dart';
 import 'careful_encryption.dart';
 import 'chat_names.dart';
 import 'delayed_events.dart' show delayIdIn;
@@ -131,6 +132,7 @@ final class MatrixClient extends Client with IdentityGuard {
     required this.onEnded,
     required this.beforeSync,
     this.limits,
+    this.botChats,
   }) : super(
          'account',
          database: store,
@@ -165,6 +167,9 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// What this device may take, null on one of the user's own.
   final WorkplaceLimits? limits;
+
+  /// The chats with the bots of bridges, where fewer devices get keys.
+  final BotChatStore? botChats;
 
   final SecureHttpClient _network;
 
@@ -1052,9 +1057,10 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// The only way to a chat without encryption. The user has decided it.
   Future<RoomId> createUnencryptedRoom({
-    required String name,
+    String? name,
     required CreateRoomPreset preset,
     required List<StateEvent> initialState,
+    Map<String, Object?>? powerLevelContentOverride,
     String? topic,
     String? roomAliasName,
   }) async {
@@ -1063,6 +1069,7 @@ final class MatrixClient extends Client with IdentityGuard {
         name: name,
         preset: preset,
         initialState: initialState,
+        powerLevelContentOverride: powerLevelContentOverride,
         topic: topic,
         roomAliasName: roomAliasName,
       ),
@@ -1472,6 +1479,44 @@ final class MatrixClient extends Client with IdentityGuard {
       trust.isFullDevice(device.deviceId, device.ed25519Key) &&
       isConfirmed(device);
 
+  /// Whether [device] may read what is written here to [bot]: another full
+  /// device of the user, or a device of the bot that is confirmed or was
+  /// compared by hand.
+  bool mayReadBotChat(DeviceKeys device, String bot) =>
+      changedIdentityOf(userID!) == null &&
+      (device.userId == userID
+          ? mayHaveSecrets(device)
+          : device.userId == bot &&
+                changedIdentityOf(bot) == null &&
+                (isConfirmed(device) || isCheckedByHand(device, bot)));
+
+  bool isCheckedByHand(DeviceKeys device, String bot) =>
+      device.isValid &&
+      !device.blocked &&
+      (botChats?.isCheckedDevice(bot, device.deviceId, device.ed25519Key) ??
+          false);
+
+  /// The SDK sends a key to twenty devices at once and to the others later. In
+  /// the chat with a bot the bot has to be among the first.
+  @override
+  Future<void> sendToDeviceEncryptedChunked(
+    List<DeviceKeys> deviceKeys,
+    String eventType,
+    Map<String, dynamic> message,
+  ) {
+    final bot = botChats?.botIn(message['room_id']);
+    return super.sendToDeviceEncryptedChunked(
+      bot == null
+          ? deviceKeys
+          : [
+              for (final device in deviceKeys)
+                if (mayReadBotChat(device, bot)) device,
+            ],
+      eventType,
+      message,
+    );
+  }
+
   /// Room keys go to confirmed devices, secrets and old room keys only to those
   /// of the user that are full devices as well. A workplace device gives none
   /// and asks for none, whatever the SDK begins after a comparison.
@@ -1490,7 +1535,11 @@ final class MatrixClient extends Client with IdentityGuard {
       encryption?.ssss.pendingShareRequests.remove(message['request_id']);
       return;
     }
+    final bot = botChats?.botIn(message['room_id']);
     final allowed = switch (eventType) {
+      EventTypes.RoomKey when bot != null => deviceKeys.where(
+        (d) => mayReadBotChat(d, bot),
+      ),
       EventTypes.RoomKey => deviceKeys.where(
         (d) => isConfirmed(d) && changedIdentityOf(userID!) == null,
       ),

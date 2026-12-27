@@ -4,6 +4,7 @@
 /// and what their messages mean.
 library;
 
+export 'src/bot_chats.dart';
 export 'src/bot_command.dart';
 export 'src/bot_message.dart';
 export 'src/bot_profile.dart';
@@ -25,6 +26,7 @@ export 'src/bridge_text.dart';
 export 'src/connector.dart';
 export 'src/entry.dart';
 export 'src/fail_reason.dart';
+export 'src/first_contact.dart';
 export 'src/profile_book.dart';
 export 'src/profile_reader.dart' show ProfileException;
 export 'src/reply_reader.dart' show ReplyReader;

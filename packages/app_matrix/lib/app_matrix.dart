@@ -4,5 +4,6 @@
 library;
 
 export 'src/matrix_account.dart' show MatrixAccount, OpenDatabase;
+export 'src/matrix_bot_chats.dart' show MatrixBotChats;
 export 'src/matrix_bridges.dart' show MatrixBridges;
 export 'src/matrix_settings.dart' show PreparePicture;

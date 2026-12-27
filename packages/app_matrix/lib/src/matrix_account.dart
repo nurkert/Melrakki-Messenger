@@ -20,6 +20,7 @@ import 'fresh_tokens.dart';
 import 'kept_clock.dart';
 import 'kept_days.dart';
 import 'links.dart';
+import 'matrix_bot_chats.dart';
 import 'matrix_bridges.dart';
 import 'matrix_client.dart';
 import 'matrix_directory.dart';
@@ -138,6 +139,17 @@ final class MatrixAccount implements ChatAccount {
 
   /// For whoever looks for bridges and keeps those that the user confirms.
   late final bridges = MatrixBridges(() => _signedIn, _work.bridges);
+
+  /// The chats with their bots, which nothing else here shows.
+  late final botChats = MatrixBotChats(
+    () => _signedIn,
+    _work.botChats,
+    now: _now,
+    onHidden: (chatId) async {
+      _publishChats();
+      await search.lookAgain(chatId);
+    },
+  );
 
   @override
   late final MatrixScheduledMessages scheduled = MatrixScheduledMessages(
@@ -359,6 +371,7 @@ final class MatrixAccount implements ChatAccount {
       onEnded: _onEnded,
       beforeSync: directory.beforeSync,
       limits: _limits,
+      botChats: _work.botChats,
     );
   }
 
@@ -420,6 +433,7 @@ final class MatrixAccount implements ChatAccount {
     }
     _own.attach(client);
     bridges.attach(client);
+    await botChats.attach(client);
     _setState(AccountState.connecting);
     _publishChats();
     _look([...client.rooms]);
@@ -507,6 +521,10 @@ final class MatrixAccount implements ChatAccount {
   }) {
     final overviews = _overviews;
     if (overviews == null) return;
+    rooms = [
+      for (final room in rooms)
+        if (!botChats.hides(room)) room,
+    ];
     // As after the first sync. The list is not held up, only its counts are.
     if (rooms.length > 20) _publishChats();
     _looking = _looking.then((_) async {
@@ -588,7 +606,9 @@ final class MatrixAccount implements ChatAccount {
     chats = List.unmodifiable([
       if (client != null)
         for (final room in client.rooms)
-          if (room.membership == Membership.join && !room.isSpace)
+          if (room.membership == Membership.join &&
+              !room.isSpace &&
+              !botChats.hides(room))
             _toChat(client, room, pinOrder: pins[room.id]),
     ]);
     _chatUpdates.add(chats);
@@ -1112,6 +1132,7 @@ final class MatrixAccount implements ChatAccount {
     await search.detach();
     _sharing.detach();
     bridges.detach();
+    await botChats.detach();
     await _own.detach();
     final client = _client;
     _client = null;
@@ -1193,6 +1214,9 @@ final class MatrixAccount implements ChatAccount {
     String text,
     SendTarget target,
   ) async {
+    if (_isBotChat(chatId)) {
+      throw const AccountException(AccountFailure.wrongState);
+    }
     final open = _timelines.where((t) => t.chatId == chatId).firstOrNull;
     if (open != null) return open.textForLater(text, target);
     final own = await MatrixTimeline.open(
@@ -1321,6 +1345,7 @@ final class MatrixAccount implements ChatAccount {
       quietly(() async {
         _joined(chatId);
         if (!_mayKeep(chatId) ||
+            _isBotChat(chatId) ||
             after == chatId ||
             after != null && !_work.pinsOf(_writer).ids.contains(after)) {
           throw const AccountException(AccountFailure.wrongState);
@@ -1369,6 +1394,7 @@ final class MatrixAccount implements ChatAccount {
     if (!_mayKeep(chatId) && !(draft?.isEmpty ?? true)) {
       throw const AccountException(AccountFailure.wrongState);
     }
+    if (_isBotChat(chatId)) return;
     await _work.saveDraft(_writer, chatId, draft, isUrgent: isUrgent);
   });
 
@@ -1389,6 +1415,9 @@ final class MatrixAccount implements ChatAccount {
   /// Not on a workplace device where the chat is not chosen.
   bool _mayKeep(String chatId) => _limits?.allows(chatId) ?? true;
 
+  /// What is typed to a bot can be a secret: it is not kept and not shared.
+  bool _isBotChat(String chatId) => _work.botChats.has(chatId);
+
   @override
   Stream<String> get draftChanges => _work.shared.changes
       .where(
@@ -1406,7 +1435,7 @@ final class MatrixAccount implements ChatAccount {
     }
     await _work.moveDrafts(identity.userId, {
       for (final MapEntry(:key, :value) in drafts.entries)
-        if (_mayKeep(key)) key: value,
+        if (_mayKeep(key) && !_isBotChat(key)) key: value,
     });
   });
 

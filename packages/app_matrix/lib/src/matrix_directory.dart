@@ -260,7 +260,9 @@ final class MatrixDirectory implements ChatDirectory {
     final found = <String, FoundPerson>{};
     for (final result in results is List ? results : const <Object?>[]) {
       if (result case {'user_id': final String id}
-          when isUserId(id) && id != client.userID) {
+          when isUserId(id) &&
+              id != client.userID &&
+              !_work.botChats.isBot(id)) {
         found[id] ??= FoundPerson(
           Person(id, nameFrom(result['display_name'], id)),
         );
