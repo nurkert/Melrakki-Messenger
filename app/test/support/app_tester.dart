@@ -204,10 +204,7 @@ final class AppTester {
           environment ??
               AppEnvironment(
                 loadLibraries: () async {},
-                startRecord: () async => StartRecord(
-                  root,
-                  uptime: () => (uptime ?? timeSinceBoot)(),
-                ),
+                startRecord: () async => StartRecord(root),
                 tryPart: (part, _) async => await tryPart?.call(part),
                 endSignals: const Stream.empty(),
                 openVault: (_) async =>
