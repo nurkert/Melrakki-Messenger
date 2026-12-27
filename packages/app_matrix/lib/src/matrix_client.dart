@@ -452,6 +452,9 @@ final class MatrixClient extends Client with IdentityGuard {
       if (response.statusCode == 429) {
         throw MatrixException.fromJson({'errcode': 'M_LIMIT_EXCEEDED'});
       }
+      if (response.statusCode == 413) {
+        throw MatrixException.fromJson({'errcode': 'M_TOO_LARGE'});
+      }
       if (response.statusCode < 500) rethrow;
       throw const AccountException(AccountFailure.unreachable);
     }
@@ -1459,6 +1462,16 @@ final class MatrixClient extends Client with IdentityGuard {
           .followedBy([userID!])
           .any((id) => changedIdentityOf(id) != null);
 
+  static bool isForFullDevices(String type) =>
+      type == EventTypes.SecretSend || type == EventTypes.ForwardedRoomKey;
+
+  /// Whether [device] is another full device of the user, as of now.
+  bool mayHaveSecrets(DeviceKeys? device) =>
+      device != null &&
+      device.userId == userID &&
+      trust.isFullDevice(device.deviceId, device.ed25519Key) &&
+      isConfirmed(device);
+
   /// Room keys go to confirmed devices, secrets and old room keys only to those
   /// of the user that are full devices as well. A workplace device gives none
   /// and asks for none, whatever the SDK begins after a comparison.
@@ -1481,11 +1494,8 @@ final class MatrixClient extends Client with IdentityGuard {
       EventTypes.RoomKey => deviceKeys.where(
         (d) => isConfirmed(d) && changedIdentityOf(userID!) == null,
       ),
-      EventTypes.SecretSend || EventTypes.ForwardedRoomKey => deviceKeys.where(
-        (d) =>
-            d.userId == userID &&
-            trust.isFullDevice(d.deviceId, d.ed25519Key) &&
-            isConfirmed(d),
+      final type when isForFullDevices(type) => deviceKeys.where(
+        mayHaveSecrets,
       ),
       _ => deviceKeys,
     }.toList();

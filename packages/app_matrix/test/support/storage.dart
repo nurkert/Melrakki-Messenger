@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
+import 'package:app_matrix/src/matrix_sharing.dart' show SharingClock;
 import 'package:app_vault/testing.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -86,6 +87,8 @@ final class Storage {
     int fileBudget = 1000 * 1000 * 1000,
     Duration filePatience = const Duration(seconds: 60),
     Future<void> Function() load = loadLibrary,
+    SharedTypes? Function(Uri server) sharedTypes = SharedTypes.forServer,
+    SharingClock? sharingClock,
   }) => MatrixAccount.open(
     profile: profile,
     chosenChats: chosenChats,
@@ -99,6 +102,8 @@ final class Storage {
     fileBudget: fileBudget,
     filePatience: filePatience,
     loadLibrary: load,
+    sharedTypes: sharedTypes,
+    sharingClock: sharingClock,
   );
 
   /// Waits until the search of [account] knows every change of the messages.

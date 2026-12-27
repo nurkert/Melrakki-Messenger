@@ -2,6 +2,7 @@
 import '../lanes/lane.dart';
 import '../notices/news.dart';
 import '../search/message_search.dart';
+import '../sharing/state_sharing.dart';
 import 'browser_sign_in.dart';
 import 'chat.dart';
 import 'chat_settings.dart';
@@ -286,13 +287,14 @@ abstract interface class ChatAccount {
   Future<void> markUnread(String chatId);
 
   /// Keeps a chat at the top of the list, directly behind the pinned chat
-  /// [after], or before all others without one. Also moves it there. The server
-  /// is not told, and [Chat.pinOrder] changes at once. Completes once it is
-  /// stored.
+  /// [after], or before all others without one. Also moves it there. [Chat.pinOrder]
+  /// changes at once. The server never learns which chats these are, see
+  /// [sharing]. Completes once it is stored.
   Future<void> pin(String chatId, {required String? after});
   Future<void> unpin(String chatId);
 
-  /// What was written into a chat and not sent. It never leaves this device.
+  /// What was written into a chat and not sent. Other people never see it, and
+  /// the server cannot read it, see [sharing].
   /// Null in [AccountState.ended], where nobody writes any more.
   Draft? draftOf(String chatId);
 
@@ -306,8 +308,23 @@ abstract interface class ChatAccount {
   Future<void> saveDraft(String chatId, Draft? draft, {bool isUrgent = false});
 
   /// The chats whose draft was changed by something else than [saveDraft], such
-  /// as leaving the chat. If others remove the user, the draft stays.
+  /// as leaving the chat or another device. If others remove the user, the
+  /// draft stays. Also those whose [otherDraftOf] was changed.
   Stream<String> get draftChanges;
+
+  /// What was written into the same chat on another device, or here, without
+  /// knowing [draftOf]: the later one is that, and this one lost. It stays until
+  /// it is taken or dropped. The latest, if there are several.
+  Draft? otherDraftOf(String chatId);
+
+  /// Exchanges [draftOf] and [otherDraftOf]. Twice gives back the first state.
+  Future<void> swapDraft(String chatId);
+  Future<void> dropOtherDraft(String chatId);
+
+  /// Null where nothing is shared between the devices of the user: on a
+  /// workplace device, while nobody is signed in, and in every build but one
+  /// for development as long as the names on the server are provisional.
+  StateSharing? get sharing;
 
   /// Takes over the [drafts] that an earlier version of the app kept elsewhere.
   /// Once this has completed, they are stored and can be deleted there. It

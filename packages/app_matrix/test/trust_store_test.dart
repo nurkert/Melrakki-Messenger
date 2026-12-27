@@ -19,6 +19,30 @@ Future<void> dropKept(Database db) async {
 }
 
 void main() {
+  test(
+    'the sharing key goes with the session, also while it is stored',
+    () async {
+      final storage = await Storage.temporary();
+      addTearDown(storage.delete);
+      await storage.inspect('matrix_trust', (db) async {
+        final trust = await TrustStore.open(db);
+        final writing = trust.noteOwn(OwnNote.sharing, 'key');
+        await trust.markEnded((
+          identity: AccountIdentity(
+            userId: '@anna:example.test',
+            server: Uri.parse('https://example.test'),
+          ),
+          since: DateTime(2026),
+        ));
+        await writing;
+        expect(trust.own(OwnNote.sharing), isNull);
+        final read = await TrustStore.open(db);
+        expect(read.own(OwnNote.sharing), isNull);
+        expect(read.ended, isNotNull);
+      });
+    },
+  );
+
   test('keeps the first identity and the listed devices', () async {
     final storage = await Storage.temporary();
     addTearDown(storage.delete);

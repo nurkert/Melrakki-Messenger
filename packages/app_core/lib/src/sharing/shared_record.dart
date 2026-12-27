@@ -248,6 +248,35 @@ final class LocalRecord {
           from: [record],
         );
 
+  /// After [theirs] came, a later version, while somebody was still writing
+  /// [record] and [theirs] was made without knowing that. What is in the field
+  /// stays, as a change that was made without having seen [theirs]. That is one
+  /// of the [others] then, unless it is a deletion.
+  LocalRecord keptOver(
+    SharedRecord theirs, {
+    required String device,
+    required DateTime now,
+  }) =>
+      LocalRecord(
+        theirs,
+        shared: theirs.stamp,
+        others: [
+          for (final other in others)
+            if (!other.hasValueOf(theirs)) other,
+        ],
+        known: latestTimes([known, record.seen]),
+      )._next(
+        record.value,
+        record.unknown,
+        [
+          for (final other in others)
+            if (!other.hasValueOf(theirs)) other,
+        ],
+        device,
+        now,
+        old: theirs,
+      );
+
   /// After the user took [other], one of [others], in place of [record].
   LocalRecord swapped(
     SharedRecord other, {

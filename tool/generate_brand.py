@@ -69,7 +69,7 @@ def outputs(brand, ids):
             "Permanent IDs. They never contain the product name.", "PermanentIds",
             {"appId": app_id, "domain": ids["domain"], "dataDirectory": ids["data_directory"], "keychainGroup": ids["keychain_group"],
              "redirectScheme": ids["redirect_scheme"], "matrixTypePrefix": ids["matrix_type_prefix"],
-             "pushAppId": ids["push_app_id"]}),
+             "pushAppId": ids["push_app_id"], "isFinal": ids["status"] == "final"}),
         "app/ios/Flutter/Brand.xcconfig": xcconfig,
         "app/macos/Runner/Configs/Brand.xcconfig":
             xcconfig + f"APP_COPYRIGHT = {brand['publisher']}. AGPL-3.0-or-later\n",

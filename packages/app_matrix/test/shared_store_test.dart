@@ -140,6 +140,76 @@ void main() {
     },
   );
 
+  test('the other version of a draft is exchanged or dropped', () async {
+    await store.saveDraft(anna, chat, const Draft('here'));
+    final row = store.shared[place]!;
+    const theirs = SharedRecord(chat, Stamp(9000000000000, 'MAC'), {
+      'text': 'there',
+      'replyTo': 'x',
+    });
+    await store.shared.put(
+      place,
+      row.keptOver(theirs, device: 'PHONE', now: now),
+    );
+    const there = Draft('there', replyTo: 'x');
+    expect(store.draftOf(anna, chat), const Draft('here'));
+    expect(store.otherDraftOf(anna, chat), there);
+    expect(store.otherDraftOf(ben, chat), isNull);
+    final told = <SharedPlace>[];
+    final news = store.shared.changes.listen(told.add);
+    await store.swapDraft(anna, chat);
+    expect(store.draftOf(anna, chat), there);
+    expect(store.otherDraftOf(anna, chat), const Draft('here'));
+    await restart();
+    await store.swapDraft(anna, chat);
+    expect(store.draftOf(anna, chat), const Draft('here'));
+    expect(store.otherDraftOf(anna, chat), there);
+    await store.dropOtherDraft(anna, chat);
+    expect(store.otherDraftOf(anna, chat), isNull);
+    // Nothing is left to do.
+    await store.swapDraft(anna, chat);
+    await store.dropOtherDraft(ben, chat);
+    expect(store.draftOf(anna, chat), const Draft('here'));
+    expect(told, [place]);
+    await news.cancel();
+  });
+
+  test('what was changed here is told apart from what came', () async {
+    final edits = <SharedPlace>[];
+    store.shared.edits.listen(edits.add);
+    store.saveDraft(anna, chat, const Draft('a')).ignore();
+    expect(edits, [place], reason: 'at once');
+    await store.saveDraft(anna, chat, const Draft('a'));
+    expect(edits, [place], reason: 'nothing has changed');
+    await store.shared.put(
+      place,
+      store.shared[place]!,
+      tells: true,
+      isEdit: false,
+    );
+    expect(edits, [place]);
+  });
+
+  test(
+    'a device that shares takes nothing out and dates nothing back',
+    () async {
+      now = DateTime(2030);
+      await store.saveDraft(anna, chat, const Draft('from the future'));
+      now = DateTime(2026);
+      store.shared.isShared = true;
+      final refused = throwsA(isA<AccountException>());
+      await expectLater(store.shared.dateBack(now), refused);
+      await expectLater(store.shared.erase((_, _) => true), refused);
+      await expectLater(store.dropOld(now, now: now), refused);
+      await expectLater(store.keepOnly(const {}), refused);
+      expect(
+        store.shared[place]!.record.stamp.time,
+        DateTime(2030).millisecondsSinceEpoch,
+      );
+      expect(store.draftOf(anna, chat), const Draft('from the future'));
+    },
+  );
+
   test('a write that fails is made up for by the next one', () async {
     await db.execute('ALTER TABLE shared RENAME TO away');
     await expectLater(

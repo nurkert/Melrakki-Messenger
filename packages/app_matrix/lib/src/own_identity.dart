@@ -42,6 +42,13 @@ final class MatrixIdentity implements OwnIdentity {
   final TrustStore _trust;
   final bool Function(Uri page) _accepts;
 
+  /// Told whenever the user has given the recovery key, or made one, as long as
+  /// it is open. Never fails.
+  Future<void> Function(OpenSSSS recovery)? onRecovery;
+
+  /// Told about another device that counts as a full one from now on.
+  void Function()? onFullDevice;
+
   MatrixClient? _client;
   final _subscriptions = <StreamSubscription<void>>[];
   final _comparisons = <MatrixComparison>{};
@@ -536,6 +543,7 @@ final class MatrixIdentity implements OwnIdentity {
         // Nothing can be in a backup that does not exist yet.
         await _prove(client, _trust.own(OwnNote.pending)!);
       },
+      onDone: (recovery) async => onRecovery?.call(recovery),
       onOver: () async {
         _setup = null;
         if (_client == client) await _refresh(client).onError((_, _) {});
@@ -615,6 +623,7 @@ final class MatrixIdentity implements OwnIdentity {
       if (status.backup == BackupState.missing) {
         await _createBackup(client, handle, mayReplace: false);
       }
+      await onRecovery?.call(handle);
     } finally {
       handle.privateKey = null;
       await _refresh(client).onError((_, _) {});
@@ -637,6 +646,27 @@ final class MatrixIdentity implements OwnIdentity {
     } catch (_) {} // the server exchanged it
     if (key == null || key != _currentOf(client)) {
       throw const AccountException(AccountFailure.identityMismatch);
+    }
+  }
+
+  /// Runs [work] with the recovery key opened. Fails with `wrongState` while
+  /// this device is not confirmed.
+  Future<void> withRecovery(
+    String keyOrPassphrase,
+    Future<void> Function(OpenSSSS recovery) work,
+  ) async {
+    final client = _signedIn;
+    _requireFree(client);
+    await _refresh(client);
+    if (status.state != IdentityState.confirmed) {
+      throw const AccountException(AccountFailure.wrongState);
+    }
+    final handle = await _unlock(client, keyOrPassphrase);
+    try {
+      await _requireSameIdentity(client, handle);
+      await work(handle);
+    } finally {
+      handle.privateKey = null;
     }
   }
 
@@ -790,6 +820,7 @@ final class MatrixIdentity implements OwnIdentity {
           client.isConfirmed(device) &&
           !_trust.isRefusedDevice(id, key)) {
         await _trust.addFullDevice(id, key);
+        onFullDevice?.call();
       }
     }
     _givers.clear();
@@ -829,6 +860,7 @@ final class MatrixIdentity implements OwnIdentity {
       throw const AccountException(AccountFailure.wrongState);
     }
     await _trust.addFullDevice(id, key);
+    onFullDevice?.call();
     // It counts from now on. If this fails, the device asks again.
     unawaited(_answer(client, id).onError((_, _) {}));
   }
