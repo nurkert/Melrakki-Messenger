@@ -13,10 +13,28 @@ import '../scheduled/scheduled_providers.dart';
 /// Connections to other services, as the account knows them.
 final servicesProvider = NotifierProvider<Services, ServicesNow>(Services.new);
 
-final class Services extends Notifier<ServicesNow> {
-  /// The IDs of the bots about which the user has answered or said "later".
+/// The IDs of the bots about which the user has answered or said "later".
+final askedServicesProvider = NotifierProvider<AskedServices, Set<String>>(
+  AskedServices.new,
+);
+
+final class AskedServices extends Notifier<Set<String>> {
   static const _name = 'services_asked';
 
+  @override
+  Set<String> build() {
+    // The store belongs to one account and is empty for the next.
+    ref.watch(userIdProvider);
+    return {...?ref.watch(localStoreProvider)[_name]?.split(' ')};
+  }
+
+  void add(Iterable<String> bots) {
+    state = {...state, ...bots};
+    ref.read(localStoreProvider)[_name] = state.join(' ');
+  }
+}
+
+final class Services extends Notifier<ServicesNow> {
   /// Those that were looked at since the unlock. Whoever names himself as such
   /// a bot causes that once.
   final _seen = <String>{};
@@ -41,9 +59,6 @@ final class Services extends Notifier<ServicesNow> {
     return services.now;
   }
 
-  Set<String> get asked =>
-      ref.read(localStoreProvider)[_name]?.split(' ').toSet() ?? const {};
-
   /// Only for a question that was not asked yet, and only once: it asks the
   /// server.
   void _lookIfNew() {
@@ -51,7 +66,9 @@ final class Services extends Notifier<ServicesNow> {
         state.isLooking) {
       return;
     }
-    final fresh = state.unanswered.difference(asked).difference(_seen);
+    final fresh = state.unanswered
+        .difference(ref.read(askedServicesProvider))
+        .difference(_seen);
     if (fresh.isEmpty) return;
     _seen.addAll(fresh);
     unawaited(look());
@@ -59,15 +76,12 @@ final class Services extends Notifier<ServicesNow> {
 
   Future<void> look() => _services.look();
 
-  /// Nobody is asked again about those that are known now.
-  void answered() {
-    ref.read(localStoreProvider)[_name] = {
-      ...asked,
-      ...state.unanswered,
-      for (final one in state.found ?? const <FoundService>[]) one.bot,
-    }.join(' ');
-    ref.invalidate(servicesNoteProvider);
-  }
+  /// Nobody is asked again about those that are known now, nor about [bot].
+  void answered([String? bot]) => ref.read(askedServicesProvider.notifier).add({
+    ...state.unanswered,
+    for (final one in state.found ?? const <FoundService>[]) one.bot,
+    ?bot,
+  });
 
   Future<ServiceProblem?> show(FoundService service) => _services.show(service);
 
@@ -117,7 +131,7 @@ final servicesNoteProvider = Provider<ServicesNews?>((ref) {
   if (now.stopped.firstOrNull case final stopped?) return StoppedNews(stopped);
   if (now.signedOut.firstOrNull case final out?) return SignedOutNews(out);
   if (!ref.watch(hidesBotsProvider)) return null;
-  final asked = ref.read(servicesProvider.notifier).asked;
+  final asked = ref.watch(askedServicesProvider);
   final sure = [
     for (final one in now.found ?? const <FoundService>[])
       if (one.isSure) one,

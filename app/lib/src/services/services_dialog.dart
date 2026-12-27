@@ -536,12 +536,12 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
       _busy[line.id] = line;
       _failure = null;
     });
-    final services = ref.read(servicesProvider.notifier);
+    // Whoever decides here needs no question above the chats.
+    final services = ref.read(servicesProvider.notifier)
+      ..answered(line.shown?.bot);
     final problem = isOn
         ? await services.show(line.found!)
         : await services.stopShowing(line.shown!.id);
-    // Whoever decides here needs no question above the chats.
-    services.answered();
     if (!mounted) return;
     setState(() {
       _busy.remove(line.id);

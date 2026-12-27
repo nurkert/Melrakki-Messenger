@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
+import 'package:app_core/app_core.dart';
+
+import 'fake_timeline.dart';
+
+FoundService foundService(
+  String service,
+  String name, {
+  String? bot,
+  Set<ServiceDoubt> doubts = const {},
+  Set<String> otherNames = const {},
+  int? chats,
+  bool isAtLeast = false,
+  bool isReserved = false,
+  List<String> accounts = const [],
+}) {
+  final id = bot ?? '@${service}bot:example.org';
+  return FoundService(
+    id: '$id $service',
+    service: service,
+    name: name,
+    bot: id,
+    doubts: doubts,
+    otherNames: otherNames,
+    chats: chats,
+    isAtLeast: isAtLeast,
+    isReserved: isReserved,
+    accounts: accounts,
+  );
+}
+
+/// The bridges of an account without a server. What is there can be set, and a
+/// yes does what it does with a real one.
+final class FakeServices with FakeCalls implements ChatServices {
+  /// What looking finds.
+  List<FoundService> there = [];
+  List<FoundService>? _found;
+  List<ShownService> _shown = [];
+  List<SignedOutService> _out = [];
+  int _arriving = 0;
+  bool _isLooking = false;
+
+  /// What the next yes comes to, by the ID of the service.
+  final problems = <String, ServiceProblem>{};
+
+  /// What the chats are after each change.
+  void Function(List<ShownService> shown)? onShown;
+
+  final _changes = StreamController<ServicesNow>.broadcast();
+
+  @override
+  ServicesNow get now => ServicesNow(
+    unanswered: {for (final one in there) one.bot},
+    found: _found,
+    isLooking: _isLooking,
+    shown: _shown,
+    signedOut: _out,
+    arriving: _arriving,
+  );
+
+  @override
+  Stream<ServicesNow> get changes => _changes.stream;
+
+  void tell() => _changes.add(now);
+
+  set found(List<FoundService> value) {
+    there = value;
+    _found = null;
+    tell();
+  }
+
+  List<ShownService> get shown => _shown;
+  set shown(List<ShownService> value) {
+    _shown = value;
+    tell();
+  }
+
+  set signedOut(List<SignedOutService> value) {
+    _out = value;
+    tell();
+  }
+
+  set arriving(int value) {
+    _arriving = value;
+    tell();
+  }
+
+  @override
+  Future<void> look() async {
+    _isLooking = true;
+    await call('look');
+    _isLooking = false;
+    _found = [...there];
+    tell();
+  }
+
+  @override
+  Future<ServiceProblem?> show(FoundService service) async {
+    await call('show ${service.bot}');
+    if (problems.remove(service.id) case final problem?) return problem;
+    there = [...there]..removeWhere((one) => one.id == service.id);
+    _found = [...?_found]..removeWhere((one) => one.id == service.id);
+    shown = [
+      ..._shown,
+      ShownService(
+        id: service.id,
+        service: service.service,
+        name: service.name,
+        bot: service.bot,
+      ),
+    ];
+    onShown?.call(_shown);
+    return null;
+  }
+
+  @override
+  Future<ServiceProblem?> showAgain(ShownService service) async {
+    await call('again ${service.bot}');
+    if (problems.remove(service.id) case final problem?) return problem;
+    shown = [
+      for (final one in _shown)
+        one.id == service.id
+            ? ShownService(
+                id: one.id,
+                service: one.service,
+                name: one.name,
+                bot: one.bot,
+              )
+            : one,
+    ];
+    onShown?.call(_shown);
+    return null;
+  }
+
+  @override
+  Future<ServiceProblem?> stopShowing(String id) async {
+    await call('stop $id');
+    if (problems.remove(id) case final problem?) return problem;
+    final gone = _shown.firstWhere((one) => one.id == id);
+    _shown = [..._shown]..remove(gone);
+    there = [...there, foundService(gone.service, gone.name, bot: gone.bot)];
+    onShown?.call(_shown);
+    await look();
+    return null;
+  }
+
+  @override
+  Future<void> dismiss(SignedOutService service) async {
+    await call('dismiss ${service.login}');
+    signedOut = [..._out]..remove(service);
+  }
+
+  Future<void> close() => _changes.close();
+}

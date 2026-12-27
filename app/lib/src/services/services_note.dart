@@ -24,67 +24,14 @@ class ServicesNote extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final texts = AppLocalizations.of(context);
-    final services = ref.read(servicesProvider.notifier);
     final arriving = ref.watch(servicesProvider.select((s) => s.arriving));
-    final note = switch (ref.watch(servicesNoteProvider)) {
-      StoppedNews(:final service) => AppNotice(
-        icon: AppIcon(AppIcons.warning),
-        tone: AppNoticeTone.warning,
-        title: texts.servicesStopTitle(foreignName(service.name)),
-        text: texts.servicesStopText,
-        actions: [
-          AppButton(
-            label: texts.servicesStopOpen,
-            onPressed: () => unawaited(openStoppedService(context, service)),
-          ),
-        ],
-      ),
-      SignedOutNews(:final service) => AppNotice(
-        icon: AppIcon(AppIcons.link),
-        isNews: true,
-        title: texts.servicesOutTitle(foreignName(service.name)),
-        text: switch (service.account) {
-          null => texts.servicesOutText,
-          final account => texts.servicesOutAccount(foreignName(account)),
-        },
-        actions: [
-          AppButton(
-            label: texts.servicesOutOpen,
-            onPressed: () {
-              services.dismiss(service);
-              ref.read(openChatProvider.notifier).open(service.chatId);
-            },
-          ),
-          AppButton(
-            label: texts.issueSeen,
-            onPressed: () => services.dismiss(service),
-          ),
-        ],
-      ),
-      QuestionNews(services: final found) => AppNotice(
-        icon: AppIcon(AppIcons.link),
-        title: found.length == 1
-            ? texts.servicesAskOne(foreignName(found.single.name))
-            : texts.servicesAskMany,
-        text: found.length == 1
-            ? texts.servicesAskOneText
-            : texts.servicesAskManyText(
-                texts.serviceNames(found.map((one) => one.name)),
-              ),
-        actions: [
-          AppButton(
-            label: texts.servicesShow,
-            onPressed: () => unawaited(openServicesQuestion(context)),
-          ),
-          AppButton(label: texts.identityLater, onPressed: services.answered),
-        ],
-      ),
-      null => null,
-    };
-    if (note != null) {
+    final news = ref.watch(servicesNoteProvider);
+    if (news != null) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-        child: note,
+        child: _isLow(context)
+            ? _line(context, ref, texts, news)
+            : _card(context, ref, texts, news),
       );
     }
     if (arriving <= _fewArrive ||
@@ -98,6 +45,93 @@ class ServicesNote extends ConsumerWidget {
         texts.servicesArriving(arriving),
         style: theme.text(AppTextSizes.small, color: theme.colors.textMuted),
       ),
+    );
+  }
+
+  /// Whether a card would leave no room for the chats, as with very large text
+  /// on a small phone. One line then leads to the same.
+  static bool _isLow(BuildContext context) =>
+      MediaQuery.sizeOf(context).height /
+          MediaQuery.textScalerOf(context).scale(1) <
+      480;
+
+  static String _title(AppLocalizations texts, ServicesNews news) =>
+      switch (news) {
+        StoppedNews(:final service) => texts.servicesStopTitle(
+          foreignName(service.name),
+        ),
+        SignedOutNews(:final service) => texts.servicesOutTitle(
+          foreignName(service.name),
+        ),
+        QuestionNews(services: [final only]) => texts.servicesAskOne(
+          foreignName(only.name),
+        ),
+        QuestionNews() => texts.servicesAskMany,
+      };
+
+  static void _lead(BuildContext context, WidgetRef ref, ServicesNews news) {
+    switch (news) {
+      case StoppedNews(:final service):
+        unawaited(openStoppedService(context, service));
+      case SignedOutNews(:final service):
+        ref.read(servicesProvider.notifier).dismiss(service);
+        ref.read(openChatProvider.notifier).open(service.chatId);
+      case QuestionNews():
+        unawaited(openServicesQuestion(context));
+    }
+  }
+
+  Widget _line(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations texts,
+    ServicesNews news,
+  ) => AppNoticeLine(
+    icon: AppIcon(news is StoppedNews ? AppIcons.warning : AppIcons.link),
+    tone: news is StoppedNews ? AppNoticeTone.warning : AppNoticeTone.info,
+    text: _title(texts, news),
+    onPressed: () => _lead(context, ref, news),
+  );
+
+  Widget _card(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations texts,
+    ServicesNews news,
+  ) {
+    final services = ref.read(servicesProvider.notifier);
+    return AppNotice(
+      icon: AppIcon(news is StoppedNews ? AppIcons.warning : AppIcons.link),
+      tone: news is StoppedNews ? AppNoticeTone.warning : AppNoticeTone.info,
+      isNews: news is SignedOutNews,
+      title: _title(texts, news),
+      text: switch (news) {
+        StoppedNews() => texts.servicesStopText,
+        SignedOutNews(service: SignedOutService(:final account?)) =>
+          texts.servicesOutAccount(foreignName(account)),
+        SignedOutNews() => texts.servicesOutText,
+        QuestionNews(services: [_]) => texts.servicesAskOneText,
+        QuestionNews(services: final found) => texts.servicesAskManyText(
+          texts.serviceNames(found.map((one) => one.name)),
+        ),
+      },
+      actions: [
+        AppButton(
+          label: switch (news) {
+            StoppedNews() => texts.servicesStopOpen,
+            SignedOutNews() => texts.servicesOutOpen,
+            QuestionNews() => texts.servicesShow,
+          },
+          onPressed: () => _lead(context, ref, news),
+        ),
+        if (news case SignedOutNews(:final service))
+          AppButton(
+            label: texts.issueSeen,
+            onPressed: () => services.dismiss(service),
+          ),
+        if (news is QuestionNews)
+          AppButton(label: texts.identityLater, onPressed: services.answered),
+      ],
     );
   }
 }

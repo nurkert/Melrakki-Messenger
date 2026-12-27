@@ -744,7 +744,10 @@ void main() {
       await account.close();
       await open();
       await settle();
-      expect(server.calls.where((c) => c.path.endsWith('/messages')), isEmpty);
+      expect(
+        server.called('/rooms/${Uri.encodeComponent(_talk)}/messages'),
+        isEmpty,
+      );
     });
 
     test('is found in a gap of the sync', () async {

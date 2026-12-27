@@ -8,6 +8,7 @@ import 'fake_identity.dart';
 import 'fake_kept_chats.dart';
 import 'fake_scheduled.dart';
 import 'fake_search.dart';
+import 'fake_services.dart';
 import 'fake_settings.dart';
 import 'fake_sharing.dart';
 import 'fake_sign_up.dart';
@@ -17,6 +18,7 @@ export 'fake_directory.dart';
 export 'fake_kept_chats.dart';
 export 'fake_scheduled.dart';
 export 'fake_search.dart';
+export 'fake_services.dart';
 export 'fake_settings.dart';
 export 'fake_sharing.dart';
 export 'fake_sign_up.dart';
@@ -100,6 +102,9 @@ final class FakeAccount with FakeCalls implements ChatAccount {
 
   @override
   late final FakeDirectory directory = FakeDirectory(this);
+
+  @override
+  final FakeServices services = FakeServices();
 
   /// Null as on a device of the user's own.
   @override
@@ -699,5 +704,6 @@ final class FakeAccount with FakeCalls implements ChatAccount {
     await _ignoredUpdates.close();
     await _draftChanges.close();
     await directory.close();
+    await services.close();
   }
 }
