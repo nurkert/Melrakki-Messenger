@@ -7,7 +7,9 @@ import 'package:app/src/start/start_parts.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/testing_vault.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
@@ -104,6 +106,44 @@ void main() {
     await app.lock();
     await app.settle();
     expect(scene(tester).isAsleep, isTrue);
+  });
+
+  testWidgets('no question is answered by a press that was meant for the one '
+      'before', (tester) async {
+    final app = await AppTester.create(tester);
+    await app.start(size: const Size(1280, 1200));
+    SetupState now() => ProviderScope.containerOf(
+      tester.element(find.byType(AppSheet)),
+    ).read(setupProvider);
+    // Both arrive before a slow computer draws the next page.
+    Future<void> pressTwice(String label) async {
+      final button = find.widgetWithText(AppButton, label);
+      await tester.tap(button);
+      await tester.tap(button);
+      await app.settle();
+      expect(tester.takeException(), isNull);
+    }
+
+    Future<void> enter() =>
+        tester.testTextInput.receiveAction(TextInputAction.done);
+    await pressTwice('Somebody else manages this device');
+    expect(now().step, SetupStep.workplace);
+    await pressTwice('Continue');
+    expect(now().step, SetupStep.passphrase);
+    await tester.enterText(find.byType(EditableText), testPassphrase);
+    await enter();
+    await enter();
+    await tester.pump();
+    await tester.pump();
+    await enter();
+    await app.settle();
+    expect(now().step, SetupStep.repeat);
+    expect(now().problem, isNull, reason: 'nothing is typed here yet');
+    await tester.enterText(find.byType(EditableText), testPassphrase);
+    await pressTwice('Continue');
+    expect(now().step, SetupStep.showKey);
+    await pressTwice('I have written it down');
+    expect(now().step, SetupStep.confirmKey);
   });
 
   testWidgets('only the first arrival has its moment', (tester) async {

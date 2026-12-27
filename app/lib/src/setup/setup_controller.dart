@@ -121,36 +121,41 @@ final class SetupController extends Notifier<SetupState> {
   void beginWorkplace() => _begin(isWorkplace: true);
 
   void _begin({required bool isWorkplace}) {
+    if (state.step != SetupStep.welcome) return;
     state = SetupState(
       isWorkplace: isWorkplace,
       days: state.days,
       withDevice: offersDevice,
     );
-    _goOn();
+    _goOn(SetupStep.welcome);
   }
 
-  /// To the next question of the plan.
-  void _goOn() {
+  /// From [answered] to the next question of the plan. A second press can come
+  /// before the next question is drawn, and must not answer that one too.
+  void _goOn(SetupStep answered) {
+    if (state.step != answered) return;
     final plan = state.plan;
-    state = state._with(step: plan[plan.indexOf(state.step) + 1]);
+    state = state._with(step: plan[plan.indexOf(answered) + 1]);
   }
 
   void keepFor(KeptDays days) => state = state._with(days: days);
 
-  void daysChosen() => _goOn();
+  void daysChosen() => _goOn(SetupStep.workplace);
 
   void useDevice(bool value) => state = state._with(withDevice: value);
 
   void choosePassphrase(String passphrase) {
+    if (state.step != SetupStep.passphrase) return;
     if (passphrase.runes.length < shortestPassphrase) {
       state = state._with(problem: SetupProblem.passphraseTooShort);
       return;
     }
     _passphrase = passphrase;
-    _goOn();
+    _goOn(SetupStep.passphrase);
   }
 
   void repeatPassphrase(String passphrase) {
+    if (state.step != SetupStep.repeat) return;
     if (passphrase != _passphrase) {
       state = state._with(problem: SetupProblem.passphrasesDiffer);
       return;
@@ -163,10 +168,10 @@ final class SetupController extends Notifier<SetupState> {
       // The same one after going back: it may be on paper already.
       recoveryKey: state.recoveryKey ?? _app.vault.newRecoveryKey(),
     );
-    _goOn();
+    _goOn(SetupStep.repeat);
   }
 
-  void keyWritten() => _goOn();
+  void keyWritten() => _goOn(SetupStep.showKey);
 
   void back() {
     final path = state.path;
@@ -176,7 +181,7 @@ final class SetupController extends Notifier<SetupState> {
 
   /// Creates the vault if [typed] is the recovery key.
   Future<void> confirm(String typed) async {
-    if (state.isBusy) return;
+    if (state.isBusy || state.step != SetupStep.confirmKey) return;
     final confirmed = state.recoveryKey!.confirm(typed);
     if (confirmed == null) {
       state = state._with(problem: SetupProblem.keyDiffers);

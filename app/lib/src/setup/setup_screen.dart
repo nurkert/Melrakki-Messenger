@@ -144,7 +144,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             revealLabel: texts.reveal,
             concealLabel: texts.conceal,
             onReveal: _onReveal,
-            onSubmitted: (_) => _choose(),
+            onSubmitted: (_) {
+              if (_first.text.isNotEmpty) _choose();
+            },
           ),
         ],
         button: AppSheetButton(label: texts.next, onPressed: _choose),
@@ -168,7 +170,12 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             revealLabel: texts.reveal,
             concealLabel: texts.conceal,
             onReveal: _onReveal,
-            onSubmitted: (_) => _setup.repeatPassphrase(_second.text),
+            // Enter that is still held from the page before says nothing yet.
+            onSubmitted: (_) {
+              if (_second.text.isNotEmpty) {
+                _setup.repeatPassphrase(_second.text);
+              }
+            },
           ),
           if (_setup.offersDevice) ...[
             const SizedBox(height: 14),
