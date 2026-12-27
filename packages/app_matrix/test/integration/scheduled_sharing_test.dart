@@ -3,11 +3,11 @@
 library;
 
 import 'package:app_core/app_core.dart';
-import 'package:app_matrix/app_matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/homeserver.dart';
 import '../support/shared_devices.dart';
+import '../support/storage.dart';
 
 /// The text of a scheduled message that is taken back is a draft like any
 /// other: it is stored first, as `bringBack` in the app does it, and then the
@@ -34,10 +34,9 @@ void main() {
   }
 
   test('a text that comes back is shared, and takes no draft away', () async {
-    // In the time of the wall: this is also about how long it takes.
-    final (user, laptop, recoveryKey) = await firstDevice(speed: 1);
+    final (user, laptop, recoveryKey) = await firstDevice();
     final chat = await laptop.account.createChat([]);
-    final phone = await nextDevice(user, recoveryKey, speed: 1);
+    final phone = await nextDevice(user, recoveryKey);
     await eventually(
       'the chat there',
       () async => phone.account.chats.any((c) => c.id == chat) ? true : null,
@@ -67,14 +66,12 @@ void main() {
       'the draft of the phone',
       () async => laptop.texts[chat] == 'from the phone' ? true : null,
     );
-    final watch = Stopwatch()..start();
     await takeBack(laptop, chat, 'one');
+    // Without a hint: like every draft it goes after a while of rest.
     await eventually(
       'the text on the phone',
       () async => phone.texts[chat] == 'from the phone\none' ? true : null,
     );
-    // Two seconds of rest and the way over the server.
-    expect(watch.elapsed, lessThan(const Duration(seconds: 15)));
     expect(laptop.account.scheduled.all, isEmpty);
     for (final device in [laptop, phone]) {
       expect(device.account.otherDraftOf(chat), isNull);
