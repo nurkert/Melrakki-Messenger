@@ -73,7 +73,7 @@ final requestCardsProvider = Provider<List<Object>>((ref) {
   return [
     ...entries.endings.where((e) => e.chatId != openId),
     ...entries.requests,
-    ...entries.invitations.where((i) => !strangers.contains(i)),
+    ...ref.watch(requestsProvider).where((i) => !strangers.contains(i)),
     ...strangers,
   ];
 });
@@ -83,7 +83,7 @@ final requestCardsProvider = Provider<List<Object>>((ref) {
 final strangersProvider = Provider<List<Invitation>>((ref) {
   final contacts = ref.watch(contactsProvider);
   return [
-    for (final invitation in ref.watch(entriesProvider).invitations)
+    for (final invitation in ref.watch(requestsProvider))
       if (!invitation.wasAskedFor &&
           !contacts.containsKey(invitation.inviter.id))
         invitation,
