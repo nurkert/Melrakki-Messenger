@@ -191,6 +191,26 @@ void main() {
       }
     });
 
+    scene('a command that repeats an entry goes as well', (s) {
+      // Some bridges call an account by the number of its phone.
+      s
+        ..start('phone')
+        ..answer('+15550100')
+        ..answer('12345')
+        ..answer('right horse');
+      expect(s.step, isA<SignInDone>());
+      s
+        ..start('phone', renew: const LoginId('15550100'))
+        ..pass(const Duration(minutes: 1));
+      expect(s.count('relogin 15550100 phone'), 1);
+      expect(s.isGone('relogin 15550100'), isTrue);
+      s.result(s.signIn.cancel());
+      s.result(s.talk.signOut(const LoginId('15550100')));
+      expect(s.count('logout 15550100'), 1);
+      expect(s.isGone('logout 15550100'), isTrue);
+      expect(s.visible('15550100'), isEmpty);
+    });
+
     scene('a renewed code stays the same step', (s) {
       s.start('qr');
       final first = s.step as ShowStep;

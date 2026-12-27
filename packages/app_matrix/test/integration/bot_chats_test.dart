@@ -574,6 +574,43 @@ void main() {
     }
   });
 
+  test('a readable chat is made only after a yes, and says so', () async {
+    final account = await alice();
+    final bot = await RawUser.signUp('plainbot');
+    final opening = account.botChats.open(
+      bot.id,
+      mayBeReadable: true,
+      isComplaint: (_) => false,
+      holds: () => true,
+    );
+    var asked = 0;
+    final id = await eventually('the invitation', () async {
+      final sync = await bot.call('GET', '/sync?timeout=${asked++}');
+      final invited = (sync['rooms'] as Map?)?['invite'] as Map?;
+      return invited?.keys.firstOrNull as String?;
+    });
+    await bot.join(id);
+    await bot.send(id, 'm.room.message', {'msgtype': 'm.text', 'body': 'Hi'});
+    final opened = await opening as BotChatOpened;
+    expect(opened.greeting?.body, 'Hi');
+    final room = opened.room;
+    expect(room.secretTrail, SecretTrail.readableChat);
+    await expectLater(send(room, 'secret'), failsFor(FailReason.chatNotSafe));
+    expect(lines(), isEmpty);
+    expect(await send(room, 'secret', mayBeReadable: true), isNotNull);
+    expect(lines().single.body, {'msgtype': 'm.text', 'body': 'secret'});
+    // The bot may delete, but bring in nobody.
+    final line_ = await leftIn(account.sdkClient!, id);
+    await bot.redact(id, line_.firstWhere((l) => l.sender != bot.id).id);
+    final refused = await bot.request(
+      'POST',
+      '/_matrix/client/v3/rooms/${Uri.encodeComponent(id)}/invite',
+      {'user_id': bot.id},
+    );
+    expect(refused.statusCode, 403);
+    expect(account.chats, isEmpty);
+  });
+
   group('what the bot says', () {
     test('counts only if its own device has encrypted it', () async {
       final account = await alice();

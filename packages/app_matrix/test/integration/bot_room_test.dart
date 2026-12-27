@@ -129,6 +129,55 @@ void main() {
     expect(none.text!.value, contains('not trusted'));
   });
 
+  test('a bridge that wants encryption says so in a readable chat', () async {
+    final account = await signedIn('readable');
+    final none = await contactWith(account, mayBeReadable: true) as NoContact;
+    expect(none.problem, ContactProblem.cannotRead);
+    expect(none.text!.value, contains('not encrypted'));
+  });
+
+  test('nothing entered stays after signing in again', () async {
+    await listening((printed) async {
+      final account = await signedIn('again');
+      final here = await contact(account);
+      final entries = Entries(seed++);
+      final first = await goThrough(
+        here.talk.signIn(way(here, 'phone')),
+        entries,
+      );
+      final login = (first as SignInDone).login.id;
+      // The service ends the session, which this invented name brings about.
+      await expectLater(
+        here.talk.run('resolveIdentifier', {
+          'account': login.value,
+          'person': 'expire',
+        }),
+        throwsA(isA<BridgeFailure>()),
+      );
+      final second = await goThrough(
+        here.talk.signIn(way(here, 'phone'), renew: login),
+        entries,
+      );
+      expect(
+        second,
+        isA<SignInDone>(),
+        reason: second is SignInFailed ? '${second.reason}' : null,
+      );
+      expect((second as SignInDone).login.id, login);
+      final log = await bridgeLog();
+      await here.talk.signOut(login);
+      await here.talk.close();
+      await expectNoTrace(
+        account,
+        accounts.storages.last,
+        here.room,
+        entries.entered,
+        printed: printed,
+        log: log,
+      );
+    });
+  });
+
   for (final flow in [
     ...['phone', 'code', 'cookies', 'select', 'qr'],
     ...['qr-timeout', 'approve', 'passkey', 'late', 'fail'],
