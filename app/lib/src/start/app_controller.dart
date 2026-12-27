@@ -73,8 +73,8 @@ final class Locked extends AppPhase {
 
   final Set<Slot> ways;
 
-  /// Whether the app was in front when it locked. Whoever locked it does not
-  /// want to be let in again at once.
+  /// Whether the app was in front when it locked, or when it ended without
+  /// being asked. Whoever locked it does not want to be let in again at once.
   final bool wasOpen;
 }
 
@@ -232,7 +232,10 @@ final class AppController extends Notifier<AppPhase> {
       if (isCreated) {
         _ways = await vault.waysIn();
         // A vault that is there may still open on a full disk.
-        state = Locked(_ways);
+        // After an end that nobody chose nothing opens by itself, only once: the
+        // person would never see that it is said, and if opening is what ends
+        // the app, it would end again and again.
+        state = Locked(_ways, wasOpen: ref.read(lastEndProvider) != null);
       } else {
         state = trouble ?? const FirstStart();
       }

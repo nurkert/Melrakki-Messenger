@@ -163,6 +163,9 @@ class _LockScreenState extends ConsumerState<LockScreen> {
               texts.lockUseRecovery,
               onPressed: () => setState(() => _withKey = true),
             ),
+        // Not while the system asks: a row that comes and goes would only
+        // distract.
+        if (!state.isBusy) const LastEndWay(),
       ],
     );
   }
