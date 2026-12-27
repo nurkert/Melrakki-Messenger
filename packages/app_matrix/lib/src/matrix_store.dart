@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:app_core/app_core.dart';
 // Needed for overrides, but not exported.
@@ -97,18 +98,20 @@ final class MatrixStore extends MatrixSdkDatabase {
     return store;
   }
 
-  /// The stored memberships with these [keys], see [rowKey], in few questions.
-  Future<List<Map<String, Object?>>> membersAt(List<String> keys) async => [
+  /// The stored memberships by their [keys], see [rowKey], in few questions.
+  Future<Map<String, Map<String, Object?>>> membersAt(
+    List<String> keys,
+  ) async => {
     for (var at = 0; at < keys.length; at += _keysAtOnce)
       for (final row in await _access.query(
         'box_room_members',
-        columns: ['v'],
         where:
-            'k IN (${[for (final _ in keys.skip(at).take(_keysAtOnce)) '?'].join(',')})',
+            'k IN (${List.filled(min(_keysAtOnce, keys.length - at), '?').join(',')})',
         whereArgs: [...keys.skip(at).take(_keysAtOnce)],
       ))
-        jsonDecode(row['v']! as String) as Map<String, Object?>,
-  ];
+        row['k']! as String:
+            jsonDecode(row['v']! as String) as Map<String, Object?>,
+  };
 
   /// SQLite takes no more than some hundreds everywhere.
   static const _keysAtOnce = 500;

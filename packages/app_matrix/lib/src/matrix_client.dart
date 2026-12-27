@@ -1004,11 +1004,13 @@ final class MatrixClient extends Client with IdentityGuard {
         if (room.membership == Membership.join)
           for (final id in _namedIn(room))
             if (room.getState(EventTypes.RoomMember, id) == null)
-              rowKey(room.id, id),
+              rowKey(room.id, id): room,
     };
-    for (final event in await store.membersAt([...wanted])) {
-      final room = getRoomById(RoomId('${event['room_id']}'));
-      if (room != null) _takeNamed(room, Event.fromJson(event, room));
+    final found = await store.membersAt([...wanted.keys]);
+    for (final MapEntry(:key, value: room) in wanted.entries) {
+      if (found[key] case final event?) {
+        _takeNamed(room, Event.fromJson(event, room));
+      }
     }
   }
 

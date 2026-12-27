@@ -73,6 +73,7 @@ final class MatrixAccount implements ChatAccount {
     this._sharedTypes,
     this._sharingClock,
     this._scheduleTiming,
+    this._picturePauses,
     OpenSearchIndex? openSearchIndex,
   ) : search = MatrixSearch(_messages, openSearchIndex);
 
@@ -95,6 +96,7 @@ final class MatrixAccount implements ChatAccount {
   final WorkplaceLimits? _limits;
 
   final ScheduleTiming? _scheduleTiming;
+  final List<Duration> _picturePauses;
 
   /// What a test has chosen for the first session.
   Set<String>? _firstChosen;
@@ -138,6 +140,7 @@ final class MatrixAccount implements ChatAccount {
   late final MatrixPictures pictures = MatrixPictures(
     _files.pictures,
     _preparePicture,
+    pauses: _picturePauses,
   );
 
   @override
@@ -235,6 +238,8 @@ final class MatrixAccount implements ChatAccount {
     SharedTypes? Function(Uri server) sharedTypes = SharedTypes.forServer,
     @visibleForTesting SharingClock? sharingClock,
     @visibleForTesting ScheduleTiming? scheduleTiming,
+    @visibleForTesting
+    List<Duration> picturePauses = MatrixPictures.standardPauses,
     DateTime Function() now = DateTime.now,
     Duration Function() uptime = _noUptime,
   }) => quietly(() async {
@@ -299,6 +304,7 @@ final class MatrixAccount implements ChatAccount {
         sharedTypes,
         sharingClock,
         scheduleTiming,
+        picturePauses,
         openSearchIndex,
       );
       if (account._limits case final limits?) {
