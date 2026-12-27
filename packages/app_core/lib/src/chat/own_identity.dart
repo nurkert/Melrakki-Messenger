@@ -138,6 +138,7 @@ final class IdentityStatus {
     int restoredChats = 0,
     int chatsToRestore = 0,
     ShownKey? shownKey,
+    bool? holdsKey,
   }) => IdentityStatus(
     state: state,
     backup: backup ?? this.backup,
@@ -149,7 +150,7 @@ final class IdentityStatus {
     hasOtherDevices: hasOtherDevices,
     shownKey: shownKey ?? this.shownKey,
     isNewAccount: isNewAccount,
-    holdsKey: holdsKey,
+    holdsKey: holdsKey ?? this.holdsKey,
   );
 
   @override

@@ -251,6 +251,8 @@ final class MatrixIdentity implements OwnIdentity {
       }
       if (_setup == null) await _settleRenewal(client);
       if (_client != client) return;
+      await _settleOrigin(client, answer);
+      if (_client != client) return;
       await _keepSecrets(client, answer.backup);
       if (client.isOwnProven &&
           !_isConfirmed(client) &&
@@ -299,6 +301,54 @@ final class MatrixIdentity implements OwnIdentity {
       await _trust.noteOwn(OwnNote.pending, null);
     }
   }
+
+  Origin? get _origin => Origin.values.asNameMap()[_trust.own(OwnNote.origin)];
+
+  /// An account counts as new only while nothing speaks against it. From then
+  /// on the user is asked, as with every other one.
+  Future<void> _settleOrigin(MatrixClient client, _Answer answer) async {
+    final origin = _origin;
+    if (origin == null) return;
+    final bool isOver;
+    if (_heldId case final id? when client.recoveryKeyIds.contains(id)) {
+      // Interrupted after the key was stored, or done.
+      isOver = _isConfirmed(client);
+    } else if (!answer.isNothing) {
+      isOver = true;
+    } else {
+      isOver =
+          origin == Origin.browser &&
+          (await client.getDevices() ?? const <Device>[]).any(
+            (device) => device.deviceId != client.deviceID,
+          );
+    }
+    if (isOver) await _trust.noteOwn(OwnNote.origin, null);
+  }
+
+  (String id, String key)? get _held {
+    final note = _trust.own(OwnNote.held);
+    final split = note?.indexOf(' ') ?? -1;
+    return split < 1
+        ? null
+        : (note!.substring(0, split), note.substring(split + 1));
+  }
+
+  String? get _heldId => _held?.$1;
+
+  /// Another key counts now, and this one opens nothing any more.
+  Future<void> _dropHeld({required String unless}) async {
+    if (_heldId != unless) await _trust.noteOwn(OwnNote.held, null);
+  }
+
+  /// Only as long as it opens the identity: in between another device can have
+  /// made a new one.
+  @override
+  String? get heldKey => switch ((_client, _held)) {
+    (final client?, (final id, final key))
+        when client.recoveryKeyIds.contains(id) =>
+      key,
+    _ => null,
+  };
 
   RenewalNote? get _renewal =>
       RenewalNote.fromJson(_trust.own(OwnNote.renewal));
@@ -481,6 +531,8 @@ final class MatrixIdentity implements OwnIdentity {
             (d) => d.deviceId != client.deviceID && client.isSigned(d),
           ) ??
           false,
+      isNewAccount: _origin != null && !hasLimits,
+      holdsKey: heldKey != null && state == IdentityState.confirmed,
       shownKey: _shownKey(
         client,
         answer,
@@ -498,6 +550,8 @@ final class MatrixIdentity implements OwnIdentity {
     final id = _trust.own(OwnNote.shown);
     // The user is still busy with it.
     if (id == null || _setup != null) return ShownKey.none;
+    // Nobody has seen it.
+    if (id == _heldId) return ShownKey.none;
     if (_renewal case final renewal? when renewal.id == id) {
       return switch (renewal.state) {
         RenewalState.open => ShownKey.undecided,
@@ -636,7 +690,10 @@ final class MatrixIdentity implements OwnIdentity {
         // Nothing can be in a backup that does not exist yet.
         await _prove(client, _trust.own(OwnNote.pending)!);
       },
-      onDone: (recovery) async => onRecovery?.call(recovery),
+      onDone: (recovery) async {
+        await _dropHeld(unless: recovery.keyId);
+        await onRecovery?.call(recovery);
+      },
       onOver: () async {
         _setup = null;
         if (_client == client) await _refresh(client).onError((_, _) {});
@@ -645,6 +702,42 @@ final class MatrixIdentity implements OwnIdentity {
     // Before anybody sees it: the app can end while it is on the screen.
     await _trust.noteOwn(OwnNote.shown, setup.keyId);
     return _setup = setup;
+  });
+
+  @override
+  Future<void> setUpNew({required Approve approve}) => quietly(() async {
+    final client = _signedIn;
+    _requireFree(client);
+    await _refresh(client);
+    if (!status.isNewAccount) {
+      throw const AccountException(AccountFailure.wrongState);
+    }
+    // It was interrupted after the secrets were stored. Nothing is made anew.
+    if (heldKey case final key?) return confirmWithKey(key);
+    // Fails if there is any part of an identity by now.
+    final setup = await begin();
+    try {
+      // Before the server gets anything of it: an identity whose key nobody
+      // has could not be opened again.
+      await _trust.noteOwn(
+        OwnNote.held,
+        '${(setup as MatrixIdentitySetup).keyId} ${setup.recoveryKey}',
+      );
+      await setup.finish(setup.recoveryKey, approve: approve);
+    } finally {
+      if (!setup.isOver) setup.cancel();
+    }
+  });
+
+  @override
+  Future<void> keepKey(String written) => quietly(() async {
+    final key = heldKey;
+    if (key == null) throw const AccountException(AccountFailure.wrongState);
+    if (!isTypedBack(written, key)) {
+      throw const AccountException(AccountFailure.wrongRecoveryKey);
+    }
+    await _trust.noteOwn(OwnNote.held, null);
+    _publish(status.copyWith(holdsKey: false));
   });
 
   @override
@@ -671,8 +764,10 @@ final class MatrixIdentity implements OwnIdentity {
         client,
         old,
         note: (note) => _noteRenewal(client, note),
-        onDone: (recovery) async =>
-            onRecovery?.call(recovery, replacesOld: true),
+        onDone: (recovery) async {
+          await _dropHeld(unless: recovery.keyId);
+          await onRecovery?.call(recovery, replacesOld: true);
+        },
         onOver: () async {
           _setup = null;
           if (_client == client) await _refresh(client).onError((_, _) {});
