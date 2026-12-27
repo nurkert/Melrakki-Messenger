@@ -175,9 +175,10 @@ final class Filing {
     final mails = <int>{};
     for (final address in changed) {
       // The domain can be written in other ways, so only the part before it is
-      // looked for. LIKE takes no notice of capitals from A to Z.
+      // looked for. LIKE takes no notice of capitals from A to Z, and _ stands
+      // for any letter: it may find too many.
       final local = address.substring(0, max(address.lastIndexOf('@'), 0));
-      final pattern = RegExp(r'^[A-Za-z0-9.+=-]+$').hasMatch(local)
+      final pattern = RegExp(r'^[A-Za-z0-9.+=_-]+$').hasMatch(local)
           ? '$local@'
           : '%@';
       for (final row in await _t.rawQuery(
@@ -408,7 +409,7 @@ final class Filing {
           [mail.receivedAt, mail.isUnread ? 1 : 0, mail.ownNumber, mail.id],
         );
       }
-      if (!mail.isHidden && mail.wasTrusted != mail.isTrusted) {
+      if (!mail.isHidden && mail.oldNumber != mail.ownNumber) {
         _untie(rows, mail);
         _tie(rows, mail);
       }
@@ -826,8 +827,8 @@ final class _Mail {
   bool get wasUnread => _row['is_unread'] == 1;
   int? get oldConversation => _row['conversation_id'] as int?;
   int? get oldLane => _row['lane_id'] as int?;
-  bool get wasOwn => _row['is_own'] != null && _row['is_own'] != 0;
-  bool get wasTrusted => _row['is_own'] == 1;
+  bool get wasOwn => (oldNumber ?? 0) != 0;
+  int? get oldNumber => _row['is_own'] as int?;
 
   /// The folders in which the user sees it, and whether each hides it.
   final folders = <int, bool>{};

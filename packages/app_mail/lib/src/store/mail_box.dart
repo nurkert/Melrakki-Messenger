@@ -138,21 +138,19 @@ final class MailBox {
     return result;
   }
 
-  /// Files the mails that were stored before there were conversations. Whoever
-  /// is stopped goes on from there the next time.
+  /// Files the mails that were stored before there were conversations, in the
+  /// order of their numbers and before any new one comes. Whoever is stopped goes
+  /// on from there the next time.
   Future<void> _fileOlder() async {
-    var after = 0;
     while (true) {
       final rows = await _read(
         (db) => db.rawQuery(
           'SELECT m.id, h.bytes FROM mails m JOIN heads h ON h.mail_id = m.id '
-          'WHERE m.id > ? AND NOT EXISTS '
-          '(SELECT 1 FROM links WHERE mail_id = m.id) ORDER BY m.id LIMIT 200',
-          [after],
+          'WHERE m.id > (SELECT coalesce(max(mail_id), 0) FROM links) '
+          'ORDER BY m.id LIMIT 200',
         ),
       );
       if (rows.isEmpty) return;
-      after = rows.last['id']! as int;
       final heads = await readHeads([
         for (final row in rows) row['bytes']! as Uint8List,
       ]);
