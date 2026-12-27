@@ -52,8 +52,14 @@ final class SecretSweep {
   void check(String id, BotMessage message) {
     if (_entries.isEmpty && _numbers.isEmpty) return;
     final body = message.body;
-    if (body == null || _places(withoutInvisible(body)).isNotEmpty) drop(id);
+    if (body == null || _repeats(body)) drop(id);
   }
+
+  /// Whether a command repeats an entry, such as the number by which a bridge
+  /// calls an account.
+  bool isIn(Secret line) => line.use(_repeats);
+
+  bool _repeats(String text) => _places(withoutInvisible(text)).isNotEmpty;
 
   /// [text] without any entry, for showing it. Has to see the whole text: of
   /// one that was cut, nobody can tell what its end was.

@@ -398,7 +398,7 @@ final class BotSignIn implements SignIn {
     _limitTo(command.timeout > _startLimit ? command.timeout : _startLimit);
     final hasEntry = _values.isNotEmpty;
     void onId(String id) {
-      if (hasEntry) _onEntryId(id);
+      if (hasEntry || _desk.sweep.isIn(line)) _onEntryId(id);
     }
 
     _isAway = false;

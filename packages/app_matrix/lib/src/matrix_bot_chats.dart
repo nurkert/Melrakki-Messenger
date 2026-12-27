@@ -494,6 +494,9 @@ final class MatrixBotChats implements BotChats {
     NoticeRules().set(client, chatId, ChatNotices.none).onError((_, _) {}),
   );
 
+  /// The chat of [room], for "Open the chat with the bot".
+  String chatIdOf(BotRoom room) => (room as MatrixBotRoom).chatId;
+
   @override
   Future<List<BotDevice>> botDevices(String bot) async {
     final client = _signedIn();

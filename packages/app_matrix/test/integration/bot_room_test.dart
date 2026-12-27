@@ -6,21 +6,31 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:app_bridges/app_bridges.dart';
+import 'package:app_core/app_core.dart' show IdentityState;
 import 'package:app_matrix/app_matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/matrix.dart' show Logs;
 
 import '../support/bot_talk.dart';
 import '../support/homeserver.dart';
 import '../support/meddler.dart';
+import '../support/storage.dart';
 import '../support/test_accounts.dart';
 
+/// The chat with the bot of a real bridge, started by
+/// tool/with_simulated_bridge.sh.
 void main() {
   if (Platform.environment['SIMULATED_BRIDGE'] == null) {
-    test('the chat with a real bot', () {}, skip: 'SIMULATED_BRIDGE is not set');
+    test(
+      'the chat with a real bot',
+      () {},
+      skip: 'SIMULATED_BRIDGE is not set',
+    );
     return;
   }
   final accounts = TestAccounts();
   late Meddler line;
+  var seed = DateTime.now().millisecondsSinceEpoch % 5000000;
 
   Future<MatrixAccount> signedIn(String prefix) async {
     line = Meddler();
@@ -29,16 +39,134 @@ void main() {
     return account;
   }
 
+  Future<Contact> contact(MatrixAccount account) async {
+    final contact = await contactWith(account);
+    if (contact is NoContact) fail('no contact: ${contact.problem}');
+    return contact as Contact;
+  }
+
+  SignInMethod way(Contact contact, String flow) =>
+      contact.methods.firstWhere((method) => method.id == flow);
+
+  /// Nothing that was entered is anywhere: not in the files, neither as they
+  /// are nor opened with their key, not in a log, and in no message of either
+  /// side that is not deleted.
+  Future<void> expectNoTrace(
+    MatrixAccount account,
+    Storage storage,
+    BotRoom room,
+    Set<String> entered, {
+    required List<String> printed,
+    required String log,
+  }) async {
+    expect(entered, isNotEmpty);
+    final chatId = account.botChats.chatIdOf(room);
+    final left = await tidied(room);
+    expect(left.refused, 0);
+    for (final one in await leftIn(account.sdkClient!, chatId)) {
+      expect(one.type, 'm.room.message', reason: 'could not be read');
+      for (final secret in entered) {
+        expect(
+          holds(one.text, secret),
+          isFalse,
+          reason: '$secret: ${one.text}',
+        );
+      }
+    }
+    // What the other side has deleted comes with the next sync.
+    await account.close();
+    final dump = await storage.dump();
+    expect(dump, contains(chatId), reason: 'the control');
+    expect(log, contains('simulated'), reason: 'the control');
+    for (final secret in entered) {
+      for (final row in dump.split('\n')) {
+        expect(holds(row, secret), isFalse, reason: 'in the files: $row');
+      }
+      expect(printed.where((line) => holds(line, secret)), isEmpty);
+      expect(holds('${Logs().outputEvents}', secret), isFalse);
+      expect(holds(log, secret), isFalse, reason: 'in the log of the bridge');
+    }
+  }
+
+  /// Runs [body] and gives it everything that is printed.
+  Future<void> listening(Future<void> Function(List<String> printed) body) {
+    final printed = <String>[];
+    return runZoned(
+      () => body(printed),
+      zoneSpecification: ZoneSpecification(
+        print: (_, parent, zone, line) {
+          printed.add(line);
+          parent.print(zone, line);
+        },
+      ),
+    );
+  }
+
   test('the first contact', () async {
     final account = await signedIn('contact');
-    final watch = Stopwatch()..start();
-    final contact = await contactWith(account);
-    print('${watch.elapsedMilliseconds} ms $contact ${contact is NoContact ? contact.problem : ''}');
-    contact as Contact;
-    expect(contact.greeting!.serviceName.value, 'Example');
-    expect(contact.accounts.logins, isEmpty);
-    expect(contact.methods, hasLength(10));
+    final first = await contact(account);
+    expect(first.greeting!.serviceName.value, 'Example');
+    expect(first.accounts.logins, isEmpty);
+    expect(first.methods, hasLength(10));
+    expect(first.talk.version!.program, 'simulated');
+    expect(first.room.secretTrail, SecretTrail.encryptedChat);
     expect(account.chats, isEmpty);
-    await contact.talk.close();
+    final chatId = account.botChats.chatIdOf(first.room);
+    // One talk at a time, and the next one goes on in the same chat.
+    final second = await contactWith(account);
+    expect((second as NoContact).problem, ContactProblem.isOpen);
+    await first.talk.close();
+    final third = await contact(account);
+    expect(account.botChats.chatIdOf(third.room), chatId);
+    await third.talk.close();
   });
+
+  test('a device that nobody has confirmed is told so', () async {
+    line = Meddler();
+    final account = await accounts.signIn(await register('bare'), line: line);
+    await account.ownIdentity.reaches(IdentityState.missing);
+    final none = await contactWith(account) as NoContact;
+    expect(none.problem, ContactProblem.deviceNotTrusted);
+    expect(none.text!.value, contains('not trusted'));
+  });
+
+  for (final flow in [
+    ...['phone', 'code', 'cookies', 'select', 'qr'],
+    ...['qr-timeout', 'approve', 'passkey', 'late', 'fail'],
+  ]) {
+    test('nothing entered stays after a sign-in with $flow', () async {
+      await listening((printed) async {
+        final account = await signedIn('sign-in');
+        final here = await contact(account);
+        final entries = Entries(seed++);
+        final end = await goThrough(here.talk.signIn(way(here, flow)), entries);
+        final works = const {
+          'phone',
+          'code',
+          'cookies',
+          'select',
+          'qr',
+          'approve',
+        }.contains(flow);
+        expect(
+          end,
+          works ? isA<SignInDone>() : isA<SignInFailed>(),
+          reason: end is SignInFailed ? '${end.reason}' : null,
+        );
+        // The bridge writes down which account is signed out.
+        final log = await bridgeLog();
+        // An account belongs to one person until then.
+        if (end is SignInDone) await here.talk.signOut(end.login.id);
+        await here.talk.close();
+        await expectNoTrace(
+          account,
+          accounts.storages.last,
+          here.room,
+          entries.entered.isEmpty ? {'invented-1'} : entries.entered,
+          printed: printed,
+          log: log,
+        );
+      });
+    });
+  }
 }

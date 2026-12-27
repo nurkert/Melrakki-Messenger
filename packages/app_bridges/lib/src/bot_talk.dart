@@ -389,7 +389,10 @@ final class BotTalk {
     );
     void onId(String id) {
       exchange.event = id;
-      if (secrets.isEmpty) return;
+      if (secrets.isEmpty) {
+        if (_sweep.isIn(line)) _sweep.drop(id);
+        return;
+      }
       _sweep.add(id);
       if (exchange.isOver) _sweep.flush();
     }

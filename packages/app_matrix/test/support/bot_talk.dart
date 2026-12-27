@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:io';
 
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_matrix/app_matrix.dart';
@@ -87,4 +88,94 @@ Future<List<Left>> leftIn(Client client, String chatId) async {
     if (next is! String || next == from) return result;
     from = next;
   }
+}
+
+/// What a person enters for each question of the simulated bridge: first
+/// something wrong where it would ask again, then what is right.
+final class Entries {
+  Entries(int seed)
+    : phone = '+1555${'$seed'.padLeft(7, '0')}',
+      nickname = 'nickname-$seed';
+
+  final String phone;
+  final String nickname;
+  static const code = '12345', password = 'right horse';
+  static const wrongCode = '98765', wrongPassword = 'wrong donkey';
+  static const cookies = {'sessionid': 'invented-right', 'csrftoken': 'cs-rf'};
+
+  final _asked = <String>{};
+
+  /// What was entered until now.
+  final entered = <String>{};
+
+  Map<String, Secret> forStep(SignInStep step) {
+    final values = switch (step) {
+      AskStep(:final fields) => {
+        for (final field in fields)
+          field.id: switch (field.label.value) {
+            'Phone number' => phone,
+            'Code' => _asked.add('code') ? wrongCode : code,
+            'Password' => _asked.add('password') ? wrongPassword : password,
+            'Nickname' => nickname,
+            _ => field.options.first.value,
+          },
+      },
+      WebStep() => cookies,
+      _ => const <String, String>{},
+    };
+    entered.addAll(values.values.where((value) => value != 'sms'));
+    return {
+      for (final MapEntry(:key, :value) in values.entries) key: Secret(value),
+    };
+  }
+}
+
+/// Goes through a sign-in as a person would, until it is over. [before] is
+/// called with every step before it is answered.
+Future<SignInStep> goThrough(
+  SignIn signIn,
+  Entries entries, {
+  FutureOr<void> Function(SignInStep step)? before,
+}) async {
+  await for (final step in signIn.steps) {
+    await before?.call(step);
+    if (step is SignInDone || step is SignInFailed) return step;
+    if (step is AskStep || step is WebStep) {
+      await signIn.answer(step.id, SignInAnswer(entries.forStep(step)));
+    }
+  }
+  throw StateError('without an end');
+}
+
+/// Whether [text] holds [secret] as a word of its own. Numbers of other things
+/// can have the same digits inside.
+bool holds(String text, String secret) => RegExp(
+  '(?<![0-9A-Za-z])${RegExp.escape(secret.replaceFirst('+', ''))}'
+  '(?![0-9A-Za-z])',
+).hasMatch(text);
+
+/// Waits until nothing is left to be deleted.
+Future<Leftovers> tidied(BotRoom room) => room.leftovers
+    .firstWhere((left) => left.waiting == 0)
+    .timeout(const Duration(seconds: 40));
+
+/// The log of the simulated bridge. The starter does not tell its name.
+Future<String> bridgeLog() async {
+  final port = Uri.parse(homeserver!).port;
+  Future<String> docker(List<String> arguments) async {
+    final done = await Process.run('docker', arguments);
+    if (done.exitCode != 0) throw StateError('${done.stderr}');
+    return '${done.stdout}${done.stderr}'.trim();
+  }
+
+  const project = 'com.docker.compose.project';
+  final name = await docker([
+    ...['ps', '--filter', 'publish=$port'],
+    ...['--format', '{{.Label "$project"}}'],
+  ]);
+  final bridge = await docker([
+    ...['ps', '-q', '--filter', 'label=$project=$name'],
+    ...['--filter', 'label=com.docker.compose.service=simulated'],
+  ]);
+  return docker(['logs', bridge]);
 }
