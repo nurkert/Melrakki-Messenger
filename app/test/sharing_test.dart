@@ -243,7 +243,7 @@ void main() {
       lastDone: DateTime(now.year, now.month, now.day, 0, 1),
     );
     await app.settle();
-    expect(said(tester), contains('Last the same as on your server: 12:01'));
+    expect(said(tester), contains('Last synced: 12:01'));
     app.account.state = AccountState.offline;
     await app.settle();
     expect(find.byType(SharingDialog), findsOneWidget);
@@ -456,6 +456,34 @@ void main() {
       await account.saveDraft('a', null);
       expect(drafts.threadOf('a'), isNull);
     });
+
+    test(
+      'a sent edit takes no text along that waits behind another one',
+      () async {
+        const edit = (use: DraftUse.edit, messageId: 'm1');
+        const other = Draft(
+          'Hello',
+          editOf: 'm1',
+          behind: Draft('begun there'),
+        );
+        final account = FakeAccount()..otherDrafts['a'] = other;
+        await account.saveDraft('a', const Draft('Hello', editOf: 'm1'));
+        final drafts = Drafts(account);
+        addTearDown(drafts.close);
+        drafts.onSent('a', 'Hello', edit);
+        expect(drafts.of('a'), '');
+        expect(drafts.otherOf('a'), other);
+        // Nor is it lost where the session has ended.
+        expect(drafts.all, ['Hello', 'begun there']);
+        await account.saveDraft(
+          'a',
+          const Draft('Hello', editOf: 'm1', behind: Draft('begun there')),
+        );
+        drafts.onSent('a', 'Hello', edit);
+        expect(drafts.otherOf('a'), isNull);
+        expect(drafts.of('a'), 'begun there');
+      },
+    );
 
     testWidgets('it never goes by itself', (tester) async {
       final app = await openChat(tester);
@@ -674,7 +702,7 @@ void main() {
       );
       expect(page, findsOneWidget);
       expect(
-        find.textContaining('The one from before still counts'),
+        find.textContaining('The one from before counts, or a newer one'),
         findsOneWidget,
       );
     });

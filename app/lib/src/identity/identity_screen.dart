@@ -221,7 +221,11 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
   /// means something else.
   String _said(AppLocalizations texts, AccountFailure failure) =>
       switch (failure) {
-        AccountFailure.unreachable when _isRenewal => texts.renewUnfinished,
+        AccountFailure.unreachable ||
+        AccountFailure.tooManyAttempts ||
+        // No key opens all of it for now.
+        AccountFailure.identityMismatch when _isRenewal =>
+          texts.renewUnfinished,
         AccountFailure.identityExists when _isRenewal => texts.renewOvertaken,
         _ => texts.failure(failure),
       };
