@@ -25,6 +25,7 @@ class AppLaneBar extends StatelessWidget {
     this.detail,
     required this.actionLabel,
     this.shortcut = const [],
+    this.isWide = false,
     required this.onAction,
   });
 
@@ -38,6 +39,9 @@ class AppLaneBar extends StatelessWidget {
   final String actionLabel;
   final List<String> shortcut;
   final VoidCallback onAction;
+
+  /// Takes all of the width, where it has a line of its own.
+  final bool isWide;
 
   /// Narrower than this the action is only a symbol.
   static const _forWords = 300.0;
@@ -59,7 +63,7 @@ class AppLaneBar extends StatelessWidget {
         padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 4),
         child: LayoutBuilder(
           builder: (context, box) => Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: isWide ? MainAxisSize.max : MainAxisSize.min,
             children: [
               ExcludeSemantics(
                 child: Container(
@@ -75,6 +79,7 @@ class AppLaneBar extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Flexible(
+                fit: isWide ? FlexFit.tight : FlexFit.loose,
                 child: MergeSemantics(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

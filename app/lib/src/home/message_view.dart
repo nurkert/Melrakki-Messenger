@@ -95,6 +95,7 @@ class MessageView extends ConsumerWidget {
     required this.canReply,
     this.canStartThread = false,
     this.lane,
+    this.showsLane = true,
     this.beside,
     this.silence,
     this.seenBy,
@@ -135,6 +136,9 @@ class MessageView extends ConsumerWidget {
 
   /// The thread it stands in. Null in the main lane.
   final MessageLane? lane;
+
+  /// Whether it is written above. A screen reader always hears it.
+  final bool showsLane;
 
   /// What the lanes do beside it. Null where none are shown.
   final RowLanes? beside;
@@ -559,7 +563,7 @@ class MessageView extends ConsumerWidget {
                 ? texts.sender(message)
                 : null,
             lane: switch (lane) {
-              final lane? when isFirst => AppBubbleLane(
+              final lane? when isFirst && showsLane => AppBubbleLane(
                 text: lane.text,
                 color: lane.color,
                 onPressed: lane.onPressed,

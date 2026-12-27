@@ -756,22 +756,19 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           ),
           if (!lanes.filter.isAll && !hasBarInRow)
             Positioned(
-              top: safe.top + _belowTitle(finder),
+              top: safe.top + _barTop(safe, finder),
               left: safe.left + 14,
               right: safe.right + 14,
               child: AppMeasured(
                 onHeight: (height) {
                   if (height != _laneBar) setState(() => _laneBar = height);
                 },
-                child: Align(
-                  alignment: AlignmentDirectional.topStart,
-                  child: _laneBarOf(texts, lanes),
-                ),
+                child: _laneBarOf(texts, lanes, isWide: true),
               ),
             ),
           if (isNarrow)
             Positioned(
-              top: safe.top + _besideTop(finder),
+              top: safe.top + _besideTop(safe, finder),
               left: safe.left + 14,
               right: safe.right + 14,
               child: AppMeasured(
@@ -841,7 +838,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         media.size.height -
         media.viewInsets.bottom -
         safe.top -
-        _besideTop(f) -
+        _besideTop(safe, f) -
         _playing -
         // The bends of the lanes, unless a bar covers them.
         (_room.columns.isEmpty || _aboveTabs > 0
@@ -917,8 +914,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   }
 
   /// Where the conversation begins below what floats at the top.
-  double _besideTop(FinderView? finder) =>
-      _belowTitle(finder) + (_laneBar == 0 ? 0 : _laneBar + 8);
+  double _besideTop(EdgeInsets safe, FinderView? finder) => _laneBar == 0
+      ? _belowTitle(finder)
+      : _barTop(safe, finder) + _laneBar + 8;
+
+  /// With large text the title is higher than the room that it has.
+  double _barTop(EdgeInsets safe, FinderView? finder) =>
+      math.max(_belowTitle(finder), finder == null ? _titleEnd - safe.top : 0);
 
   double _belowTitle(FinderView? finder) =>
       finder == null ? _headerHeight : math.max(_headerHeight, _bar + 28);
@@ -1014,14 +1016,16 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           tabs: _toTabs,
           edge: 14 + (_isRtl ? safe.right : safe.left),
           side: MessageView.side,
-          top: _titleEnd + (_laneBar == 0 ? 0 : _laneBar + 8) + _playing,
+          top: _laneBar == 0
+              ? _titleEnd + _playing
+              : safe.top + _besideTop(safe, finder) + _playing,
           onRoot: (threadId) => unawaited(_show(threadId)),
           look: _look,
           onMenu: (tab, place) => openLaneMenu(tab, place),
         ),
         toNewestLabel: (arrived) =>
             arrived == 0 ? texts.toNewest : texts.arrived(arrived),
-        topPadding: safe.top + _besideTop(finder) + _playing,
+        topPadding: safe.top + _besideTop(safe, finder) + _playing,
         bottomPadding: bottom,
         // After a failure only the button tries again.
         onAtNewest: (isAtNewest) {
@@ -1132,6 +1136,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               beside: lanesOf(i),
               onPressed: (threadId) => unawaited(_show(threadId)),
             ),
+            // The bar says it once for all.
+            showsLane:
+                single?.threadId == null ||
+                single!.threadId != message.threadId,
             beside: _room.columns.isEmpty ? null : lanesOf(i),
             silence: lanes.rows == null
                 ? row.silence
@@ -1830,7 +1838,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     );
   }
 
-  Widget _laneBarOf(AppLocalizations texts, LanesView lanes) {
+  Widget _laneBarOf(
+    AppLocalizations texts,
+    LanesView lanes, {
+    bool isWide = false,
+  }) {
     final theme = AppTheme.of(context);
     final single = lanes.single;
     return AppLaneBar(
@@ -1849,6 +1861,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       shortcut: isTouchPlatform
           ? const []
           : shortcutOf(context, AppAction.showAllLanes),
+      isWide: isWide,
       onAction: _lanes.showAll,
     );
   }

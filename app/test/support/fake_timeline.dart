@@ -208,8 +208,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   set readUpTo(String? value) => _set(() => _readUpTo = value);
   set readUpToOf(Map<String?, String> value) =>
       _set(() => _readUpToOf = {...value});
-  set unreadOf(Map<String?, int> value) =>
-      _set(() => _unreadOf = {...value});
+  set unreadOf(Map<String?, int> value) => _set(() => _unreadOf = {...value});
   set seenUpToOf(Map<String?, String> value) =>
       _set(() => _seenUpToOf = {...value});
   set threads(Map<String, ThreadHistory> value) =>

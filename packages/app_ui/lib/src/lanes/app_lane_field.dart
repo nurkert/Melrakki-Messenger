@@ -157,13 +157,15 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
   /// The symbols at the upper edge as they were drawn last.
   var _pins = <(Offset, LaneId)>[];
 
+  /// Whether the pointer was on one of [_pins] last.
+  var _isOnPin = false;
+
   late final _tap = TapGestureRecognizer(debugOwner: this)
     ..onTapUp = _onTap
     ..onSecondaryTapUp = _onMenu;
 
   /// Where the lines are, for the pointer.
   LanePlan? _plan;
-  LaneId? _pointed;
 
   void update(AppLaneLines lanes, LaneLook look, double top, double bottom) {
     if (attached && lanes.look != _lanes.look) {
@@ -239,8 +241,8 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
   /// What lies below hears of it too: scrolling begins at a symbol as well.
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    _pointed = _lineAt(position);
-    if (_pointed != null || _pinAt(position) != null) {
+    _isOnPin = _pinAt(position) != null;
+    if (_isOnPin || _lineAt(position) != null) {
       result.add(BoxHitTestEntry(this, position));
     }
     return false;
@@ -249,7 +251,6 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
     if (event is PointerHoverEvent) {
-      _isOnPin = _pinAt(entry.localPosition) != null;
       _lanes.look?.rest(_lineAt(entry.localPosition));
     }
     if (event is! PointerDownEvent) return;
@@ -260,8 +261,6 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
       _tap.addPointer(event);
     }
   }
-
-  var _isOnPin = false;
 
   void _onMenu(TapUpDetails details) {
     final at = details.globalPosition;
@@ -716,7 +715,9 @@ final class _Drawing {
     // A bar above the tabs covers the bends. Then no piece of one looks out
     // below it.
     final tabsTop = found.first.$3.dy;
-    final free = tabsTop - LaneGeometry.turn(found.length - 1) - end;
+    // A lane alone can bend as well, where it is not the one of the first tab.
+    final bends = found.where((f) => (f.$3.dx - f.$2).abs() > 0.5).length;
+    final free = tabsTop - LaneGeometry.turn(bends) - end;
     final lift = free.clamp(0, LaneGeometry.step);
     final room = field.globalToLocal(tabs.visible.topLeft).dx;
     final width = tabs.visible.width;

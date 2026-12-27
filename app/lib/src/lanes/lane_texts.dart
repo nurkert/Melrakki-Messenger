@@ -65,6 +65,10 @@ extension LaneTexts on AppLocalizations {
     if (tabs.fold(0, (sum, tab) => sum + tab.unread) case final count
         when count > 0)
       unread(count),
+    ...laneSigns(tabs),
+  ];
+
+  List<String> laneSigns(List<LaneTab> tabs) => [
     if (tabs.any((tab) => tab.mention != null)) laneMentionsYou,
     if (tabs.any((tab) => tab.refused != null)) laneHasRefused,
   ];
@@ -86,7 +90,8 @@ extension LaneTexts on AppLocalizations {
   /// The rest of it: what is new there first, because the end can be cut.
   String? hiddenDetail(LanesView lanes) {
     final parts = [
-      ...laneNews([...lanes.hidden]),
+      if (lanes.unreadHidden case final count when count > 0) laneUnread(count),
+      ...laneSigns([...lanes.hidden]),
       if (lanes.single != null) _hidden(lanes),
     ];
     return parts.isEmpty ? null : parts.join(' · ');

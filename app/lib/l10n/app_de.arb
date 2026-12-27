@@ -1208,5 +1208,6 @@
   "toastPinned": "Bleibt oben",
   "toastUnpinned": "Nicht mehr oben",
   "toastPinMoved": "Platz {place} von {count}",
-  "toastPinsFull": "Höchstens {count} Unterhaltungen bleiben oben. Nimm zuerst eine heraus."
+  "toastPinsFull": "Höchstens {count} Unterhaltungen bleiben oben. Nimm zuerst eine heraus.",
+  "laneUnread": "{count} ungelesen"
 }

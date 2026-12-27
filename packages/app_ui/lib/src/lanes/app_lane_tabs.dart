@@ -811,21 +811,24 @@ class _Tab extends StatelessWidget {
   }) {
     final colors = theme.colors;
     final lane = tab.color;
+    // The field can write to a lane that is hidden where nothing can be sent
+    // into threads. Then it only has a ring.
+    final chosen = look.chosen * (1 - look.hidden);
     final quiet = Color.lerp(
       theme.laneGround(lane),
       colors.window,
       look.hidden,
     )!;
     final onLane = theme.onLane(lane);
-    final ground = Color.lerp(quiet, lane, look.chosen)!;
+    final ground = Color.lerp(quiet, lane, chosen)!;
     final ink = Color.lerp(
       Color.lerp(colors.text, colors.textMuted, look.hidden),
       onLane,
-      look.chosen,
+      chosen,
     )!;
     // What is new keeps the colour of its lane, also in a hidden one.
-    final countGround = Color.lerp(lane, onLane, look.chosen)!;
-    final onCount = Color.lerp(onLane, lane, look.chosen)!;
+    final countGround = Color.lerp(lane, onLane, chosen)!;
+    final onCount = Color.lerp(onLane, lane, chosen)!;
     final symbol = Color.lerp(countGround, colors.fill, look.hidden)!;
     final onSymbol = Color.lerp(onCount, colors.textMuted, look.hidden)!;
     final hasCount = badge > 0;
@@ -847,9 +850,13 @@ class _Tab extends StatelessWidget {
       foregroundDecoration: look.hidden == 0
           ? null
           : BoxDecoration(
-              border: Border.all(
-                color: colors.textMuted.withValues(alpha: 0.45 * look.hidden),
-              ),
+              border: isChosen
+                  ? Border.all(color: lane, width: 2)
+                  : Border.all(
+                      color: colors.textMuted.withValues(
+                        alpha: 0.45 * look.hidden,
+                      ),
+                    ),
               borderRadius: theme.radius(AppRadii.full),
             ),
       child: OverflowBox(
@@ -859,7 +866,16 @@ class _Tab extends StatelessWidget {
         maxWidth: math.max(width, least + (hasCount ? badge : 0)),
         child: Row(
           children: [
-            const SizedBox(width: _Sizes.edge),
+            // Alone it stands in the middle of its edge. No lane arrives there.
+            SizedBox(
+              width: hasCount || forName >= 12
+                  ? _Sizes.edge
+                  : lerpDouble(
+                      _Sizes.edge,
+                      math.max(_Sizes.edge, (width - sizes.symbol) / 2),
+                      look.hidden,
+                    ),
+            ),
             Container(
               width: sizes.symbol,
               height: sizes.symbol,

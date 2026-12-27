@@ -300,50 +300,45 @@ void main() {
       expect(steps, greaterThan(20));
     }, variant: _both);
 
-    testWidgets('is held during a fling', (tester) async {
-      Future<List<double>> fling({required bool hides}) async {
-        minute = 0;
-        await open(tester, talk(60));
-        await tester.drag(find.byType(AppTimelineView), const Offset(0, 2500));
+    testWidgets('is held during a fling in all ways', (tester) async {
+      await open(tester, talk(80));
+      final list = find.byType(AppTimelineView);
+
+      /// How far a message goes from frame to frame.
+      Future<List<double>> fling(Set<String?> way) async {
+        await tester.drag(list, const Offset(0, -20000));
         await app.settle();
-        await tester.fling(
-          find.byType(AppTimelineView),
-          const Offset(0, 200),
-          1200,
-        );
+        await tester.drag(list, const Offset(0, 3000));
+        await app.settle();
+        await tester.fling(list, const Offset(0, 200), 1200);
         await tester.pump(const Duration(milliseconds: 16));
-        final before = places(tester);
-        if (hides) {
-          lanes().toggle(tabOf('Train'));
-          await tester.pump();
-        } else {
-          await tester.pump();
-        }
-        final names = before.keys.where((t) => laneIn(t) != 'Train').toList();
-        // The one in the middle, as the view chooses it.
-        final middle = names.reduce(
-          (a, b) =>
-              (tester.getCenter(bubble(a).first).dy - 330).abs() <
-                  (tester.getCenter(bubble(b).first).dy - 330).abs()
-              ? a
-              : b,
-        );
-        final way = <double>[];
-        for (var i = 0; i < 5; i++) {
+        final before = {
+          for (final MapEntry(:key, :value) in places(tester).entries)
+            if (way.contains(laneIn(key))) key: value,
+        };
+        expect(before, isNotEmpty, reason: '$way');
+        String nearest(String a, String b) =>
+            (before[a]! - 330).abs() < (before[b]! - 330).abs() ? a : b;
+        final middle = before.keys.reduce(nearest);
+        show(way);
+        final steps = <double>[];
+        for (var i = 0; i < 6; i++) {
           await tester.pump(const Duration(milliseconds: 16));
-          if (bubble(middle).evaluate().isEmpty) break;
-          way.add(tester.getTopLeft(bubble(middle).first).dy);
+          steps.add(tester.getTopLeft(bubble(middle).first).dy);
         }
         await app.settle();
-        await app.lock();
-        return [for (final at in way) at - way.first];
+        lanes().showAll();
+        await app.settle();
+        return [for (final at in steps) at - steps.first];
       }
 
-      final alone = await fling(hides: false);
-      final held = await fling(hides: true);
-      expect(alone.last, greaterThan(10));
-      for (final (i, at) in held.indexed) {
-        expect(at, closeTo(alone[i], 0.01));
+      final alone = await fling({null, ..._topics});
+      expect(alone.last, greaterThan(40));
+      for (final way in ways().take(14)) {
+        final held = await fling(way);
+        for (final (i, at) in held.indexed) {
+          expect(at, closeTo(alone[i], 0.5), reason: '$way, frame $i');
+        }
       }
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
@@ -467,6 +462,13 @@ void main() {
         find.byType(AppConversationTile).first,
       );
       expect(row.unread, 1);
+      // A chat at the top is a tile, and says the same.
+      await account.pin('a', after: null);
+      await app.settle();
+      expect(
+        tester.widget<AppPinnedTile>(find.byType(AppPinnedTile)).unread,
+        1,
+      );
       // A press on it leads there.
       app.notices.click(app.notices.shown.values.single.title);
       await app.settle();
@@ -844,7 +846,7 @@ void main() {
         ..receive(say('three 6', thread: roots['Topic 6']))
         ..unreadOf = {roots['Topic 6']: 1};
       await app.settle();
-      expect(find.text('1 unread message · 7 threads hidden'), findsOneWidget);
+      expect(find.text('1 unread · 7 threads hidden'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }, variant: _phone);
 
