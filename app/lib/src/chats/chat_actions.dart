@@ -195,10 +195,17 @@ final class ChatActions extends Notifier<ChatToast?> {
     );
   }
 
-  /// A new one comes last: nothing that was put in order moves.
-  Future<void> togglePin(String chatId) async {
+  bool _isPinned(String chatId) => _pinned.any((chat) => chat.id == chatId);
+
+  Future<void> togglePin(String chatId) =>
+      setPinned(chatId, isPinned: !_isPinned(chatId));
+
+  /// A new one comes last: nothing that was put in order moves. Does nothing if
+  /// it is so already, such as through another device.
+  Future<void> setPinned(String chatId, {required bool isPinned}) async {
+    if (_isPinned(chatId) == isPinned) return;
     final pinned = _pinned;
-    if (pinned.any((chat) => chat.id == chatId)) {
+    if (!isPinned) {
       final before = _before(chatId);
       return _try(
         () => _account.unpin(chatId),
@@ -251,7 +258,10 @@ final class ChatActions extends Notifier<ChatToast?> {
           place: after == null ? 1 : others.indexOf(after) + 2,
           count: others.length + 1,
         ),
-        onAction: () => _putBack(chatId, before),
+        onAction: () async => _isPinned(chatId)
+            ? await _putBack(chatId, before)
+            // Another device has let it go meanwhile.
+            : show(const ChatToast(ChatNote.notPossible)),
       ),
     );
   }

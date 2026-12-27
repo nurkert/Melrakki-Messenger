@@ -142,7 +142,7 @@ void main() {
         final finger = await tester.startGesture(
           tester.getCenter(row) - const Offset(80, 0),
         );
-        for (var i = 0; i < 18; i++) {
+        for (var i = 0; i < 20; i++) {
           await finger.moveBy(const Offset(10, 0));
           await tester.pump(const Duration(milliseconds: 16));
         }

@@ -39,7 +39,7 @@ List<AppContextMenuEntry> _entriesFor(
     AppContextMenuEntry(
       chat.isPinned ? texts.menuUnpinChat : texts.menuPinChat,
       AppIcons.top,
-      () => unawaited(actions.togglePin(chat.id)),
+      () => unawaited(actions.setPinned(chat.id, isPinned: !chat.isPinned)),
     ),
     for (final (label, icon, by) in [
       (texts.menuPinForward, AppIcons.above, -1),
@@ -74,7 +74,8 @@ void openChatMenu(BuildContext context, WidgetRef ref, Chat chat, Rect place) {
       place: place,
       label: texts.chatName(chat),
       closeLabel: texts.close,
-      entries: _entriesFor(context, ref, chat),
+      // The row can go while the menu is open, to the top or altogether.
+      entries: _entriesFor(Navigator.of(context).context, ref, chat),
     ),
   );
 }
