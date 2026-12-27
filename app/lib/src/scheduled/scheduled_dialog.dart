@@ -176,12 +176,14 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
     String? text,
     DateTime? time,
   }) async {
+    // This dialog can be closed meanwhile.
+    final edits = ref.read(scheduledEditsProvider);
     final problem = await _run(
       message,
       () => _scheduled.change(message.id, text: text, time: time),
     );
     if (problem != null) return problem;
-    if (text != null) ref.read(scheduledEditsProvider).remove(message.id);
+    if (text != null) edits.remove(message.id);
     if (!mounted) return null;
     final texts = AppLocalizations.of(context);
     setState(() {

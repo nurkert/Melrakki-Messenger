@@ -2,7 +2,11 @@
 //
 // What stands above the chats when a scheduled message did not go out, in the
 // looks of screens_test.dart, which also says how to see the pictures.
+import 'dart:async';
+
 import 'package:app/l10n/generated/app_localizations.dart';
+import 'package:app/src/scheduled/schedule_dialog.dart';
+import 'package:app/src/scheduled/scheduled_dialog.dart';
 import 'package:app/src/scheduled/scheduled_note.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
@@ -106,6 +110,70 @@ void main() {
     );
     await app.picture('scheduled-failed-phone-mirrored');
     expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('the dialogs fit mirrored', (tester) async {
+    final app = await AppTester.create(tester);
+    await app.createVault();
+    app.clock = () => _now;
+    final account = app.account = sampleAccount();
+    account.scheduled
+      ..now = (() => _now)
+      ..limits = FakeScheduled.usual
+      ..all = [
+        scheduled('a', 'Happy birthday!', DateTime(2027, 1, 7, 9)),
+        scheduled(
+          'b',
+          'Who takes the big pan?',
+          DateTime(2027, 1, 6, 9),
+          state: ScheduleState.gone,
+        ),
+      ];
+    await app.start(size: const Size(360, 640), textScale: 1.3);
+    await app.unlock();
+    // In the text direction of the app, so all of it is seen.
+    for (final (name, dialog) in [
+      (
+        'times',
+        ScheduleDialog(
+          chatId: 'a',
+          to: (_, _) => 'To Ben Brandt',
+          onTime: (_) async => null,
+        ),
+      ),
+      ('list', const ScheduledDialog(chatId: 'a')),
+    ]) {
+      await app.showMirrored(
+        UncontrolledProviderScope(
+          container: (app.phase as Unlocked).content,
+          child: Navigator(
+            key: ValueKey(name),
+            onGenerateRoute: (_) => PageRouteBuilder<void>(
+              pageBuilder: (context, _, _) => Align(
+                child: AppButton(
+                  label: 'open',
+                  onPressed: () => unawaited(
+                    showAppDialog<void>(
+                      context,
+                      closeLabel: 'close',
+                      builder: (_) => dialog,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await app.tap(find.text('open'));
+      expect(tester.takeException(), isNull);
+      await app.picture('scheduled-$name-phone-mirrored', isCut: true);
+      if (name == 'list') {
+        await app.tap(find.textContaining('big pan'));
+        expect(tester.takeException(), isNull);
+        await app.picture('scheduled-page-phone-mirrored', isCut: true);
+      }
+    }
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('one thing at a time is said, the most important first', (

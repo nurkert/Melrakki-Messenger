@@ -685,6 +685,34 @@ void main() {
       expect(later().all, isEmpty);
     }, variant: _mac);
 
+    testWidgets('a lock while one is taken back does not lose its text', (
+      tester,
+    ) async {
+      final app = await open(tester);
+      await type(app, 'one');
+      await scheduleTomorrow(app);
+      final wait = Completer<void>();
+      final before = later()
+        ..delay = wait.future
+        ..failure = AccountFailure.wrongState;
+      before.onFailure = () => before.all = [
+        scheduled(
+          'a',
+          'one',
+          tomorrow,
+          id: before.all.single.id,
+          state: ScheduleState.cancelling,
+        ),
+      ];
+      await app.tap(find.text(texts.undo));
+      unawaited(app.controller!.lock());
+      wait.complete();
+      await app.lock();
+      await app.unlock();
+      await app.settle();
+      expect(inField(tester), 'one');
+    }, variant: _mac);
+
     testWidgets('offline it says when it goes, and takes it', (tester) async {
       final app = await open(tester);
       account.state = AccountState.offline;

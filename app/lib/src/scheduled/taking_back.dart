@@ -18,9 +18,10 @@ enum TakenBack {
 
 /// Cancels the message [id] and puts its [text] back into the field of its chat.
 ///
-/// If the server does not answer, the account returns no text, and the message
-/// goes without a word once it is cancelled. So the text comes back then as
-/// well.
+/// If that has begun and nobody knows yet how it ends, because the server does
+/// not answer or the app is being locked, the account returns no text, and the
+/// message goes without a word once it is cancelled. So the text comes back then
+/// as well.
 Future<({TakenBack end, AccountException? problem})> takeBackScheduled(
   ScheduledMessages scheduled,
   Drafts drafts,
@@ -33,8 +34,8 @@ Future<({TakenBack end, AccountException? problem})> takeBackScheduled(
   if (problem != null) {
     final now = scheduled.all.where((m) => m.id == id).firstOrNull?.state;
     final isGoingOn =
-        problem.failure == AccountFailure.unreachable &&
-        (now == null || now == ScheduleState.cancelling);
+        now == ScheduleState.cancelling ||
+        now == null && problem.failure == AccountFailure.unreachable;
     if (!isGoingOn) return (end: TakenBack.failed, problem: problem);
   }
   drafts.bringBack(chatId, text, target);
