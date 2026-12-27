@@ -54,6 +54,16 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
   /// damaged files leave it waiting for ever.
   static const patience = Duration(seconds: 4);
 
+  /// The same while the first one of the program opens. The system starts its
+  /// sound only then, and on a busy Mac it was silent for more than eight
+  /// seconds after it had every byte.
+  static const firstPatience = Duration(seconds: 15);
+  static var _wasReady = false;
+
+  /// For tests: whether a player of this program was ready before.
+  @visibleForTesting
+  static set wasReady(bool value) => _wasReady = value;
+
   /// Enough for 8K. A file of a few hundred kilobytes can hold a picture that
   /// takes gigabytes once it is unpacked.
   static const largestSide = 8192;
@@ -384,7 +394,7 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
   void _waitForNative() {
     _patience?.cancel();
     if (_phase != PlayerPhase.opening || _reads > 0) return;
-    _patience = Timer(patience, () {
+    _patience = Timer(_wasReady ? patience : firstPatience, () {
       _fail(PlayerProblem.gaveUp, 'nothing happened while it opened');
     });
   }
@@ -445,6 +455,7 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
     switch (event) {
       case 'ready' when _phase == PlayerPhase.opening:
         _patience?.cancel();
+        _wasReady = true;
         _phase = PlayerPhase.ready;
         final ms = values['ms']! as int;
         _duration = ms > 0 ? Duration(milliseconds: ms) : null;
