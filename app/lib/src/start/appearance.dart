@@ -6,15 +6,17 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'environment.dart';
+import 'start_record.dart';
 
 final appearanceProvider =
     NotifierProvider<AppearanceController, AppearanceSettings>(
       AppearanceController.new,
     );
 
-/// Light or dark, if the person chose it. One of two things that are
-/// remembered outside the vault, beside the last end of the app, because the lock screen needs it before the vault is
-/// open. See T1 in the threat model.
+/// Light or dark, if the person chose it. With the last end of the app, see
+/// [StartRecord], the only thing that is remembered outside the vault, because
+/// the lock screen needs it before the vault is open. See T1 in the threat
+/// model.
 final class AppearanceController extends Notifier<AppearanceSettings> {
   Future<void> _writing = Future.value();
 
