@@ -6,6 +6,7 @@ import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart' hide SignInMethod;
 import 'package:app_matrix/app_matrix.dart';
 import 'package:app_matrix/src/matrix_bot_room.dart';
+import 'package:app_matrix/src/matrix_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_server.dart';
@@ -245,13 +246,14 @@ void main() {
       final room = await talking();
       final order = <String>[];
       room.events.listen((event) => order.add('event'));
-      server.overrides['$_room/members'] = (_) {
-        // News that are here before the line is.
+      final client = account.sdkClient! as MatrixClient;
+      server.overrides['$_room/members'] = (_) async {
+        // News that have just arrived, but nobody has read them yet.
         server.push(update(timeline: [text('What?', sender: _bot)]));
-        return Future.delayed(
-          const Duration(milliseconds: 300),
-          () => (200, {'chunk': members}),
-        );
+        while (!client.hasUnreadNews && order.isEmpty) {
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+        return (200, {'chunk': members});
       };
       server.overrides['$_room/send/'] = (_) {
         order.add('sent');
@@ -261,14 +263,12 @@ void main() {
         room,
         isWanted: () {
           order.add('wanted');
-          // Whatever could still run before the line would do so now.
-          scheduleMicrotask(() => order.add('microtask'));
+          // The next turn already finds the line on its way.
+          Timer.run(() => order.add('turn with ${lines().length}'));
           return true;
         },
       );
-      expect(order.indexOf('event'), 0);
-      expect(order.indexOf('wanted'), 1);
-      expect(order.last, 'sent');
+      expect(order.take(3), ['event', 'wanted', 'turn with 1']);
     });
 
     test('a line that is not wanted any more does not leave', () async {
@@ -445,6 +445,22 @@ void main() {
       room.delete(r'$a');
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(deletions(), hasLength(3), reason: 'it is gone');
+    });
+
+    test('is done here as well, before the server tells of it', () async {
+      final room = await talking();
+      final code = text('hidden code', sender: _bot);
+      final said = <BotRoomEvent>[];
+      room.events.listen(said.add);
+      server.push(update(timeline: [code]));
+      await happens('it', () => said.isNotEmpty);
+      room.delete(code['event_id']! as String);
+      await tidied(room);
+      await account.close();
+      final dump = await storage.dump();
+      expect(dump, contains('Hello'));
+      expect(dump, isNot(contains('hidden code')));
+      account = await storage.openAccount(httpClient: server, now: () => now);
     });
 
     test('takes a message that the server does not have for gone', () async {

@@ -526,7 +526,7 @@ final class MatrixClient extends Client with IdentityGuard {
     int? timeout,
     bool? useStateAfter,
   }) async {
-    _isReading = false;
+    _isReading = hasUnreadNews = false;
     final arrival = !_hasSynced
         ? Arrival.first
         : _inStep
@@ -549,6 +549,7 @@ final class MatrixClient extends Client with IdentityGuard {
       filter: filter,
       isFirst: since == null,
     );
+    hasUnreadNews = true;
     final whole = await _decode(body, userID!);
     final update = limits?.cut(whole, isAnswer: true) ?? whole;
     await _prepare(update);
@@ -569,6 +570,10 @@ final class MatrixClient extends Client with IdentityGuard {
         SyncStatus.cleaningUp,
       }.contains(onSyncStatus.value?.status);
   bool _isReading = false;
+
+  /// Whether the answer to a sync has arrived and not all of it was handed on:
+  /// from its last byte on, until the next one is asked for.
+  bool hasUnreadNews = false;
 
   /// The chats that the last answer to a sync is about, on a workplace device.
   Set<String> get askedFor => _askedFor;

@@ -322,8 +322,6 @@ final class MatrixBotRoom implements BotRoom {
       if (!_isAllowed(mustVanish: mustVanish, mayBeReadable: mayBeReadable)) {
         return const _Failed(FailReason.chatNotSafe);
       }
-      // Not later than the line, or a kill in between would lose it.
-      if (mustVanish) await _sweep.written;
       final isEncrypted = _client.isEncrypted(_room);
       final readers = _readers();
       if (isEncrypted && !readers.any((key) => key.startsWith('$bot '))) {
@@ -350,6 +348,7 @@ final class MatrixBotRoom implements BotRoom {
           : null;
       _Sent? result;
       try {
+        // The guard as well: a kill after the line would lose both.
         if (mustVanish) await _sweep.written;
         // It must not have to be renewed with the line already on its way.
         final soon = DateTime.now().add(_sendLimit * 2);
@@ -464,20 +463,14 @@ final class MatrixBotRoom implements BotRoom {
   };
 
   /// Waits until everything that the server has told until now was handed on.
+  /// Fails if that takes too long.
   Future<void> _everythingRead() async {
+    final watch = Stopwatch()..start();
     // A new turn of the event loop: what was on its way in this one is there.
     await Future<void>.delayed(Duration.zero);
-    while (_client.isReadingSync && !isOver) {
-      await Future.any([
-        _client.onSyncStatus.stream.firstWhere(
-          (update) =>
-              update.status == SyncStatus.finished ||
-              update.status == SyncStatus.error,
-        ),
-        _ended.future,
-        Future<void>.delayed(askLimit),
-      ]);
-      await Future<void>.delayed(Duration.zero);
+    while (_client.hasUnreadNews && !isOver) {
+      if (watch.elapsed > askLimit) throw TimeoutException(null);
+      await Future<void>.delayed(const Duration(milliseconds: 2));
     }
   }
 

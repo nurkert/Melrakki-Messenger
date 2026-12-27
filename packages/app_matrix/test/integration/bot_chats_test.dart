@@ -538,7 +538,14 @@ void main() {
       opened.room.events.listen(said.add);
       await bot.getRoomById(RoomId(id))!.sendTextEvent('invented again');
       await eventually('it', () async => said.firstOrNull);
-      await accounts.storages.first.isIndexed(account);
+      final storage = accounts.storages.first;
+      await storage.isIndexed(account);
+      Future<int> count(String table) => storage.inspect(
+        'matrix_search',
+        (db) async => (await db.query(table)).length,
+      );
+      expect(await count('meta'), greaterThan(0), reason: 'the control');
+      expect(await count('items'), 0);
       expect(
         (await account.search.find(SearchQuery('invented'))).hits,
         isEmpty,
