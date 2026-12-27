@@ -49,7 +49,7 @@ GitHub keeps the provenance: `gh attestation verify <file> --repo <owner>/<repos
 
 | System | Now | Later |
 |---|---|---|
-| macOS | "Ad hoc", which proves nobody. macOS asks once | Developer ID and notarization, see section 8 of the [plan](PLAN.md) |
+| macOS | "Ad hoc", which proves nobody. macOS asks once. The hardened runtime is on, so that no other program loads code into the app; without a certificate that needs the right `disable-library-validation` | Developer ID and notarization, see section 8 of the [plan](PLAN.md). Then that right goes |
 | Android | A key that exists only during the build, so the next version cannot be installed over it | A key that the maintainer makes and keeps |
 | Linux | The checksum | The key of the package repository |
 

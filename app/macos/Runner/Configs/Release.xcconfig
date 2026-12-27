@@ -4,3 +4,7 @@
 // Xcode would add "get-task-allow" by itself as long as no certificate for distribution signs. With it,
 // every program of the user may read the memory of the app, and with it the keys of the vault.
 CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO
+// The same for a library that another program puts into the app while it starts (DYLD_INSERT_LIBRARIES).
+// Without a certificate this needs "disable-library-validation" in Release.entitlements, because the system
+// would refuse our own libraries too. Once a certificate signs, that right goes.
+ENABLE_HARDENED_RUNTIME = YES

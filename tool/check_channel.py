@@ -4,11 +4,14 @@
 
 Usage: check_channel.py <built app> --channel preview
 
+It also looks whether the licences of the libraries inside are there, which they ask for.
+
 The built app is a folder, such as a bundle for Linux or an .app, or an .apk. Files, keys, notices, windows
 and links back from a sign-in are all named after the permanent IDs. So a build that holds only its own can
 neither read nor change what belongs to the app beside it.
 """
 import argparse
+import gzip
 import sys
 import zipfile
 from pathlib import Path
@@ -45,8 +48,25 @@ def faults(files, channel):
         def holds(text):
             return text.encode() in data or text.encode("utf-16-le") in data
         missing -= {text for text in missing if holds(text)}
+        # On Linux this library alone decides under which name the keys lie in the keyring of the system.
+        if name.endswith("libflutter_secure_storage_linux_plugin.so") and not holds(ids["app_id"]):
+            found.append(f"{name} does not name its entry in the keyring {ids['app_id']}")
         found += [f"{name} holds {text}, which belongs to another channel" for text in sorted(foreign) if holds(text)]
     return found + [f"{text} is nowhere in it" for text in sorted(missing)]
+
+
+# One name out of each group of libraries that the app is linked with: our own, the database with its
+# encryption, the vault, the crates of the Matrix encryption and of mail, and sound.
+LICENSED = ("GNU AFFERO GENERAL PUBLIC LICENSE", "SQLCipher", "OpenSSL", "libsodium", "curve25519-dalek", "mail-parser", "opus")
+
+
+def unlicensed(files):
+    """Whose licence is missing among the notices that Flutter packs."""
+    texts = [gzip.decompress(data).decode("utf-8") for name, data in files if name.endswith("NOTICES.Z")]
+    if not texts:
+        return ["there are no licences in it (NOTICES.Z)"]
+    lines = {line.strip() for text in texts for line in text.splitlines()}
+    return [f"the licence of {name} is not in it" for name in LICENSED if name not in lines]
 
 
 def main():
@@ -54,7 +74,7 @@ def main():
     parser.add_argument("build", type=Path)
     parser.add_argument("--channel", choices=CHANNELS, required=True)
     args = parser.parse_args()
-    if found := faults(contents(args.build), args.channel):
+    if found := faults(contents(args.build), args.channel) + unlicensed(contents(args.build)):
         sys.exit(f"{args.build} is no clean build of the channel {args.channel}:\n  " + "\n  ".join(found))
     print(f"{args.build} is the app of the channel {args.channel} and holds nothing of another one.")
 

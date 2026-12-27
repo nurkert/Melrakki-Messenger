@@ -23,7 +23,7 @@ RUNTIME_PACKAGES = ["gstreamer1.0-libav", "gstreamer1.0-plugins-base", "gstreame
 # opened with the first page.
 WEB_ENGINE, WEB_PACKAGE = "libapp_web_engine.so", "libwebkit2gtk-4.1-0"
 sys.path.insert(0, str(ROOT / "tool"))
-from check_channel import contents, faults  # noqa: E402
+from check_channel import contents, faults, unlicensed  # noqa: E402
 from generate_brand import CHANNELS, settings  # noqa: E402
 
 
@@ -66,7 +66,7 @@ def main():
     parser.add_argument("--channel", choices=CHANNELS, default="stable")
     args = parser.parse_args()
     # A package under one name with the program of another would use the wrong data.
-    if found := faults(contents(args.bundle), args.channel):
+    if found := faults(contents(args.bundle), args.channel) + unlicensed(contents(args.bundle)):
         sys.exit("\n".join(found))
     brand, ids = settings(args.channel)
     package, app_id = brand["package"], ids["app_id"]

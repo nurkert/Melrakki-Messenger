@@ -22,6 +22,7 @@ on:
       - tool/generate_brand.py
       - tool/prepare_release.py
       - tool/release_files.py
+      - tool/test_release_tools.py
       - tool/write_sbom.py
       - .github/workflows/release.yml
 # Only the last job may write anything, and only for a tag.
@@ -60,6 +61,8 @@ jobs:
         run: |
           # A pull request builds the newest release that has notes.
           [ -n "$TAG" ] || TAG="v$(find docs/releases -name '*.md' -exec basename {} .md \; | sort -V | tail -n 1)"
+          # Before it is written anywhere: a line break in it would become an output of its own.
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "this is not a tag such as v0.0.1" >&2; exit 1; }
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
       # Refuses the real app as long as its permanent IDs are provisional.
       - id: release
@@ -298,7 +301,13 @@ jobs:
         with:
           name: release
           path: release
-      - run: cd release/files && sha256sum --check --strict SHA256SUMS
+      - name: Exactly the files that have a checksum
+        run: |
+          cd release/files
+          sha256sum --check --strict SHA256SUMS
+          diff <(cut -c 67- SHA256SUMS | LC_ALL=C sort) <(find . -mindepth 1 -printf '%P\n' | grep -vx SHA256SUMS | LC_ALL=C sort)
+      - name: The tag still stands where these files come from
+        run: test "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" = "$GITHUB_SHA"
       - name: Never touch what is published
         run: |
           gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == env.TAG) | "\(.id) \(.draft)"' > there.txt
@@ -313,6 +322,9 @@ jobs:
           subject-checksums: release/files/SHA256SUMS
       - name: Write the draft
         run: |
-          # One that an earlier run of the same tag has left.
-          while read -r id _; do gh api --method DELETE "repos/$GH_REPO/releases/$id"; done < there.txt
+          # One that an earlier run of the same tag has left. Asked again, because it may be public by now.
+          while read -r id _; do
+            test "$(gh api "repos/$GH_REPO/releases/$id" --jq .draft)" = true
+            gh api --method DELETE "repos/$GH_REPO/releases/$id"
+          done < there.txt
           gh release create "$TAG" --draft --prerelease --verify-tag --title "$TITLE" --notes-file release/notes.md release/files/*

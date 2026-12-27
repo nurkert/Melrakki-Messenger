@@ -26,7 +26,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tool"))
 sys.path.insert(0, str(HERE))
 import draw_window as window  # noqa: E402
-from check_channel import contents, faults  # noqa: E402
+from check_channel import contents, faults, unlicensed  # noqa: E402
 from generate_brand import CHANNELS, settings  # noqa: E402
 
 BACKGROUND = ".background.tiff"
@@ -137,6 +137,16 @@ def look(picture, app_name):
             *((name, b"Iloc", b"blob", place(point)) for name, point in hidden.items())]
 
 
+def is_hardened(about):
+    """Whether the answer of "codesign -dv" names the hardened runtime."""
+    return re.search(r"^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*\bruntime\b", about, re.M) is not None
+
+
+def is_program(path):
+    with path.open("rb") as file:
+        return file.read(4) in (b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf", b"\xcf\xfa\xed\xfe")
+
+
 def check_rights(app):
     """What the signature asks the system for has to be what stands in the repository, no more."""
     wanted = plistlib.loads((ROOT / "app/macos/Runner/Release.entitlements").read_bytes())
@@ -144,6 +154,14 @@ def check_rights(app):
     given = plistlib.loads(given.rstrip(b"\0")) if given else {}
     if given != wanted:
         sys.exit(f"the app has other rights than Release.entitlements: {sorted(set(given.items()) ^ set(wanted.items()))}")
+    about = subprocess.run(["codesign", "-dv", str(app)], capture_output=True, text=True).stderr
+    if not is_hardened(about):
+        sys.exit("the app is signed without the hardened runtime: other programs could load code into it")
+    # Rights count only on programs, so a library or a helper that asks for one is a mistake or worse.
+    for path in sorted((app / "Contents").rglob("*")):
+        if path.is_file() and not path.is_symlink() and path != app / "Contents/MacOS/app" and is_program(path):
+            if run("codesign", "-d", "--entitlements", "-", "--xml", path).strip(b"\0"):
+                sys.exit(f"{path.relative_to(app)} has rights of its own")
 
 
 def detach(device):
@@ -161,7 +179,7 @@ def main():
     parser.add_argument("--channel", choices=CHANNELS, default="stable")
     parser.add_argument("--version", default=app_version())
     args = parser.parse_args()
-    if found := faults(contents(args.app), args.channel):
+    if found := faults(contents(args.app), args.channel) + unlicensed(contents(args.app)):
         sys.exit("\n".join(found))
     run("codesign", "--verify", "--deep", "--strict", args.app)
     check_rights(args.app)

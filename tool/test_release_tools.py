@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests what a release rests on: the channels, the tags, the window of the disk image and the notes.
 Standard library only; seconds. Run it from anywhere: python3 tool/test_release_tools.py"""
+import gzip
+import plistlib
 import re
 import struct
 import subprocess
@@ -68,6 +70,86 @@ class Channels(unittest.TestCase):
         self.assertTrue(check_channel.faults([("app", (preview + stable).encode())], "preview"))
         self.assertTrue(check_channel.faults([("app", preview.encode()), ("manifest", stable.encode("utf-16-le"))], "preview"))
         self.assertTrue(check_channel.faults([], "preview"))
+
+
+    def test_the_keyring_entry_on_linux_has_the_own_id(self):
+        brand, ids = generate_brand.settings("preview")
+        app = ("app", " ".join([brand["name"], *(ids[key] for key in check_channel.USED)]).encode())
+        library = "lib/libflutter_secure_storage_linux_plugin.so"
+        self.assertEqual(check_channel.faults([app, (library, ids["app_id"].encode())], "preview"), [])
+        self.assertTrue(check_channel.faults([app, (library, b"%s.secureStorage")], "preview"))
+
+    def test_a_missing_licence_is_noticed(self):
+        def packed(names):
+            return [("flutter_assets/NOTICES.Z", gzip.compress("\n".join(names).encode()))]
+        self.assertEqual(check_channel.unlicensed(packed(check_channel.LICENSED)), [])
+        for name in check_channel.LICENSED:
+            self.assertEqual(len(check_channel.unlicensed(packed(set(check_channel.LICENSED) - {name}))), 1)
+        self.assertTrue(check_channel.unlicensed([]))
+        # Flutter packs the files with this name of all packages of the app.
+        texts = "\n".join((ROOT / f"packages/{package}/LICENSE").read_text(encoding="utf-8")
+                          for package in ("app_matrix", "app_vault", "app_player", "app_mail_native"))
+        for name in ("SQLCipher", "OpenSSL", "curve25519-dalek", "mail-parser", "opus"):
+            self.assertIn(name, texts.splitlines())
+
+
+class MacRights(unittest.TestCase):
+    def test_no_more_than_needed(self):
+        rights = plistlib.loads((ROOT / "app/macos/Runner/Release.entitlements").read_bytes())
+        self.assertEqual({name.removeprefix("com.apple.security.") for name in rights}, {
+            "app-sandbox", "cs.disable-library-validation", "device.audio-input", "files.user-selected.read-write", "network.client"})
+        config = (ROOT / "app/macos/Runner/Configs/Release.xcconfig").read_text(encoding="utf-8")
+        for line in ("CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO", "ENABLE_HARDENED_RUNTIME = YES"):
+            self.assertIn(line, config.splitlines())
+
+    def test_a_signature_without_the_hardened_runtime_is_noticed(self):
+        line = "CodeDirectory v=20500 size=2771 flags={} hashes=76+7 location=embedded\n"
+        self.assertTrue(build_dmg.is_hardened("Format=app\n" + line.format("0x10002(adhoc,runtime)")))
+        self.assertFalse(build_dmg.is_hardened("Executable=/runtime/app\n" + line.format("0x2(adhoc)")))
+
+
+class Workflow(unittest.TestCase):
+    """What nobody may loosen by the way: who can write, and which code runs beside that right."""
+
+    def setUp(self):
+        self.text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        head, jobs = self.text.split("\njobs:\n")
+        self.head = head
+        self.jobs = dict(zip(*[iter(re.split(r"^  ([a-z-]+):\n", jobs, flags=re.M)[1:])] * 2))
+
+    def test_only_the_draft_may_write_and_only_for_a_tag(self):
+        self.assertIn("\npermissions:\n  contents: read\n", self.head)
+        self.assertNotIn("pull_request_target", self.head)
+        for name, job in self.jobs.items():
+            self.assertEqual(bool(re.search(r"permissions:|: write|write-all|github\.token|secrets\.", job)), name == "draft", name)
+        self.assertIn("    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n", self.jobs["draft"])
+        self.assertIn("    needs: [prepare, checks, collect]\n", self.jobs["draft"])
+
+    def test_the_draft_runs_nothing_of_the_repository_and_stays_a_draft(self):
+        draft = self.jobs["draft"]
+        for word in ("checkout", "*", "./", "python", "tool/"):
+            self.assertNotIn(word, re.sub(r"release/files/\*|#.*", "", draft))
+        self.assertEqual(re.findall(r"gh release .*", draft), [line for line in re.findall(r"gh release .*", draft) if "--draft " in line])
+        self.assertNotRegex(draft, r"draft=false|--method (PATCH|PUT)|release edit")
+        self.assertIn('commits/tags/$TAG" --jq .sha)" = "$GITHUB_SHA"', draft)
+
+    def test_actions_are_pinned_and_no_text_from_outside_gets_into_a_script(self):
+        for used in re.findall(r"uses: (\S+)", self.text):
+            self.assertRegex(used, r"^\./|@[0-9a-f]{40}$")
+        scripts, inside = [], None
+        for line in self.text.splitlines():
+            depth = len(line) - len(line.lstrip(" "))
+            if found := re.match(r"( *(?:- )?)run: (.*)", line):
+                inside = len(found[1])
+                scripts.append(found[2])
+            elif inside is not None and (not line.strip() or depth > inside):
+                scripts[-1] += "\n" + line
+            else:
+                inside = None
+        self.assertGreater(len(scripts), 30)
+        self.assertGreater(max(script.count("\n") for script in scripts), 5)
+        for script in scripts:
+            self.assertNotIn("${{", script)
 
 
 class Tags(unittest.TestCase):
@@ -153,6 +235,15 @@ class Window(unittest.TestCase):
 
 
 class Parts(unittest.TestCase):
+    def test_libraries_inside_packages_are_listed(self):
+        dart = [{"name": "sqlite3", "version": write_sbom.SQLITE3}]
+        found = {part["name"]: part["version"] for part in write_sbom.bundled(dart, "    ffi: '1.0.22',\n")}
+        self.assertEqual(found, {"sqlcipher": "4.21.0", "openssl": "4.1.1", "libsodium": "1.0.22"})
+        self.assertTrue(refused(lambda: list(write_sbom.bundled([{"name": "sqlite3", "version": "9.9.9"}], "ffi: '1.0.22'"))))
+        self.assertTrue(refused(lambda: list(write_sbom.bundled(dart, ""))))
+        self.assertIn("\n  sqlite3:\n", lock := (ROOT / "pubspec.lock").read_text(encoding="utf-8"))
+        self.assertRegex(lock, rf'name: sqlite3\n(?:      .*\n)*    source: hosted\n    version: "{re.escape(write_sbom.SQLITE3)}"')
+
     def test_packages_for_tests_stay_out(self):
         listed = {"packages": [
             {"name": "app", "source": "root", "version": "1", "directDependencies": ["core"], "dependencies": ["core", "tester"]},

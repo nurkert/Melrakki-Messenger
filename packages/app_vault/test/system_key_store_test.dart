@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:io';
 
+import 'package:app_core/app_core.dart';
 import 'package:app_vault/app_vault.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -106,6 +107,49 @@ void main() {
         await action();
         await check();
       }
+    }
+
+    // Two channels of the app stand beside each other on one device. Nothing
+    // but this name keeps their entries apart where the system does not.
+    for (final platform in [
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+      TargetPlatform.android,
+    ]) {
+      test('${platform.name}: every entry has the permanent ID', () async {
+        debugDefaultTargetPlatformOverride = platform;
+        answer = (call) => switch (call.method) {
+          'readAll' => <String, String>{},
+          'containsKey' => false,
+          _ => null,
+        };
+        final name = platform == TargetPlatform.android
+            ? 'storageNamespace'
+            : 'accountName';
+        Future<void> check() async {
+          for (final call in calls) {
+            final options =
+                (call.arguments as Map<Object?, Object?>)['options']!
+                    as Map<Object?, Object?>;
+            expect(
+              '${options[name]}.',
+              startsWith('${PermanentIds.keychainGroup}.'),
+              reason: call.method,
+            );
+          }
+          expect(calls, isNotEmpty);
+          calls.clear();
+        }
+
+        await each(check);
+        await eachPlain(check);
+        await system.names();
+        await check();
+        await system.deleteGuarded('device.a');
+        await check();
+        await system.deleteAll();
+        await check();
+      });
     }
 
     for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {

@@ -5,7 +5,8 @@
 Usage: write_sbom.py <output file> [--channel preview]
 
 Run after "flutter pub get". It holds the Dart packages that the app uses, without those only for tests, all
-crates in the lists of the Rust libraries, the sources of the sound libraries, and Flutter. Versions and
+crates in the lists of the Rust libraries, the sources of the sound libraries, the libraries for the database
+and the vault that come inside Dart packages, and Flutter. Versions and
 checksums are those that the builds are held to. Not in it: what the build tools of Android bring themselves,
 and libraries of the systems, which the Linux package names as its dependencies.
 """
@@ -64,6 +65,25 @@ def sound_libraries(hook):
         yield component("generic", library, version, checksum, description="The checksum is of the unpacked .tar")
 
 
+# What package:sqlite3 brings as finished libraries. It does not say their versions; they were read in the files
+# with "strings". On Apple systems SQLCipher uses the encryption of the system instead of OpenSSL.
+SQLITE3 = "3.9.3"
+IN_SQLITE3 = (("sqlcipher", "4.21.0", "Inside package:sqlite3"),
+              ("openssl", "4.1.1", "Inside SQLCipher, on Linux and Android"))
+
+
+def bundled(dart, sodium_constants):
+    """The libraries inside Dart packages, which nobody would find by the names of those."""
+    has = {part["name"]: part["version"] for part in dart}
+    if has.get("sqlite3") != SQLITE3:
+        sys.exit(f"sqlite3 is {has.get('sqlite3')} now: look which SQLCipher and OpenSSL it brings and change IN_SQLITE3")
+    for name, version, text in IN_SQLITE3:
+        yield component("generic", name, version, description=text)
+    if not (found := re.search(r"ffi: '([\d.]+)'", sodium_constants)):
+        sys.exit("package:sodium writes its version of libsodium down in another way now: look at bundled()")
+    yield component("generic", "libsodium", found[1], description="Built from the sources inside package:sodium")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output", type=Path)
@@ -77,8 +97,9 @@ def main():
     listed = json.loads(said("dart", "pub", "deps", "--json"))
     parts = list(dart_packages(listed, (ROOT / "pubspec.lock").read_text(encoding="utf-8")))
     config = json.loads((ROOT / ".dart_tool/package_config.json").read_text(encoding="utf-8"))
-    root = next(p["rootUri"] for p in config["packages"] if p["name"] == "flutter_vodozemac")
-    locks = [Path(unquote(urlparse(root).path)) / "rust/Cargo.lock", *sorted(ROOT.glob("packages/*/native/Cargo.lock"))]
+    roots = {p["name"]: Path(unquote(urlparse(p["rootUri"]).path)) for p in config["packages"]}
+    parts += bundled(parts, (roots["sodium"] / "lib/src/hooks/constants.dart").read_text(encoding="utf-8"))
+    locks = [roots["flutter_vodozemac"] / "rust/Cargo.lock", *sorted(ROOT.glob("packages/*/native/Cargo.lock"))]
     for lock in locks:
         parts += crates(lock.read_text(encoding="utf-8"))
     sounds = list(sound_libraries((ROOT / "packages/app_player/hook/build.dart").read_text(encoding="utf-8")))
