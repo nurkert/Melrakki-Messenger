@@ -581,6 +581,93 @@ void main() {
     expect(thread, hasLength(8));
   });
 
+  test('what goes during a gap goes from an open thread', () async {
+    final root = begin(beside: 40);
+    final answers = [for (final e in threads.events.skip(2).take(5)) idOf(e)];
+    final liked = at(reaction(answers[3], '👍', sender: carol));
+    threads.events.add(liked);
+    final timeline = await chat();
+    await timeline.loadThread(root);
+    expect(whole(timeline, root)!.messages[1].reactions, hasLength(1));
+    // Nobody tells this device of the three that go now.
+    threads
+      ..delete(answers[1])
+      ..delete(answers[4])
+      ..delete(idOf(liked));
+    final after = inThread(root, 'after the gap');
+    threads.events.add(after);
+    server.pushRoom(timeline: [after], gapFrom: 'm1');
+    final thread = await reaches(
+      timeline,
+      root,
+      (t) => wordsOf(t.messages.first) == 'after the gap' && !t.hasOlder,
+    );
+    expect(words(timeline, root), [
+      'after the gap',
+      'deleted',
+      'answer 3',
+      'answer 2',
+      'deleted',
+      'answer 0',
+    ]);
+    expect(thread.messages[2].reactions, isEmpty);
+  });
+
+  test('a server that asks for a rest gets it', () async {
+    final root = begin(beside: 40);
+    final other = said('other root');
+    threads.events
+      ..add(other)
+      ..add(inThread(idOf(other), 'other answer'))
+      ..add(said('newest'));
+    final timeline = await chat();
+    final room = '/rooms/${Uri.encodeComponent(roomId)}/relations/';
+    final real = server.overrides[room]!;
+    server.overrides[room] = (_) =>
+        (429, {'errcode': 'M_LIMIT_EXCEEDED', 'retry_after_ms': 700});
+    await timeline.loadThread(root);
+    expect(whole(timeline, root)!.failure, AccountFailure.tooManyAttempts);
+    server.overrides[room] = real;
+    server.calls.clear();
+    // Neither a gap, nor opening it or another one again asks before.
+    final after = said('after the gap');
+    threads.events.add(after);
+    server.pushRoom(timeline: [after], gapFrom: 'm1');
+    await timeline.message('after the gap');
+    timeline.closeThread(root);
+    await timeline.loadThread(root);
+    await timeline.loadThread(idOf(other));
+    expect(whole(timeline, root)!.failure, AccountFailure.tooManyAttempts);
+    expect(server.calls.where((c) => c.path.contains('/relations/')), isEmpty);
+    await reaches(timeline, root, (t) => t.reach == ThreadReach.whole);
+    await reaches(timeline, idOf(other), (t) => t.reach == ThreadReach.whole);
+  });
+
+  test('a gap is filled although the thread was further back', () async {
+    final root = begin(answers: 950, beside: 40);
+    final timeline = await chat();
+    await timeline.loadThread(root);
+    expect(whole(timeline, root)!.reach, ThreadReach.more);
+    final room = '/rooms/${Uri.encodeComponent(roomId)}/relations/';
+    final real = server.overrides[room]!;
+    server.overrides[room] = (_) => (500, {'errcode': 'M_UNKNOWN'});
+    final missed = inThread(root, 'in the gap');
+    final after = inThread(root, 'after the gap');
+    threads.events
+      ..add(missed)
+      ..add(after);
+    server.pushRoom(timeline: [after], gapFrom: 'm1');
+    await reaches(timeline, root, (t) => t.reach == ThreadReach.stored);
+    server.overrides[room] = real;
+    await timeline.loadThread(root, further: true);
+    await reaches(timeline, root, (t) => t.reach != ThreadReach.loading);
+    expect(words(timeline, root).take(3), [
+      'after the gap',
+      'in the gap',
+      'answer 949',
+    ]);
+  });
+
   test('a server without relations: the chat is loaded that far', () async {
     final root = begin(beside: 100);
     threads.knowsRelations = false;
@@ -641,6 +728,50 @@ void main() {
       (t) => t.messages.every((m) => wordsOf(m) != 'locked'),
     );
     expect(words(timeline, id), ['two', 'one']);
+  });
+
+  test('a key that comes while the rest is loading opens it too', () async {
+    final device = FakeDevice(bob, 'DEVICE');
+    final session = device.newSession();
+    final root = said('root');
+    final id = idOf(root);
+    threads.events.add(root);
+    for (var i = 0; i < 4; i++) {
+      threads.events.add(
+        at(
+          session.hide(
+            'm.room.message',
+            {'msgtype': 'm.text', 'body': '$i'},
+            sender: bob,
+            relation: {'rel_type': 'm.thread', 'event_id': id},
+          ),
+        ),
+      );
+    }
+    for (var i = 0; i < 40; i++) {
+      threads.events.add(said('beside $i'));
+    }
+    threads.pageSize = 2;
+    final timeline = await chat(state: [encryption()]);
+    final gate = Completer<void>();
+    final room = '/rooms/${Uri.encodeComponent(roomId)}/relations/';
+    final real = server.overrides[room]!;
+    server.overrides[room] = (call) async {
+      if (call.url.queryParameters['from'] != null) await gate.future;
+      return real(call);
+    };
+    final loading = timeline.loadThread(id);
+    await reaches(timeline, id, (t) => t.messages.length == 2);
+    expect(words(timeline, id), ['locked', 'locked']);
+    device.share(session, server);
+    await reaches(
+      timeline,
+      id,
+      (t) => t.messages.every((m) => wordsOf(m) != 'locked'),
+    );
+    gate.complete();
+    await loading;
+    expect(words(timeline, id), ['3', '2', '1', '0']);
   });
 
   test('nobody who is ignored is shown', () async {

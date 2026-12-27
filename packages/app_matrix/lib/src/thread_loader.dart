@@ -20,6 +20,9 @@ final class _Open {
   /// What the server has named, in its order, newest first.
   final named = <Event>[];
 
+  /// The same of the load that is running.
+  List<Event> fresh = const [];
+
   /// What this device had, newest first. Those that are not [sure] can have been
   /// deleted meanwhile, without a word to this device.
   List<Event> stored = const [];
@@ -27,6 +30,9 @@ final class _Open {
 
   /// The first message, and edits and reactions, by their IDs.
   final others = <String, Event>{};
+
+  /// Edits and reactions that the server has not named any more.
+  final takenBack = <String>{};
 
   ThreadReach reach = ThreadReach.loading;
   AccountFailure? failure;
@@ -98,6 +104,9 @@ final class ThreadLoader {
   final _open = <String, _Open>{};
   var _isClosed = false;
 
+  /// The server has asked for a rest, whichever thread is opened meanwhile.
+  ({Stopwatch since, Duration time})? _rest;
+
   Map<String, ThreadHistory> get threads => {
     for (final open in _open.values)
       if (_index.threadOn(open.root) case final thread?)
@@ -149,6 +158,8 @@ final class ThreadLoader {
         for (final event in open.stored)
           if (event.redacted) event.eventId,
       };
+      // Also after a failure it begins at the newest message again.
+      open.next = null;
       unawaited(_load(open, isNew: false, goesOn: false));
     }
   }
@@ -174,31 +185,38 @@ final class ThreadLoader {
       ];
       if (locked.isEmpty) continue;
       try {
-        final (:opened, missing: _) = await quietly(
-          () => openHere(_client, locked),
-        );
-        if (_isClosed || _open[open.root] != open) continue;
-        final byId = {for (final event in opened) event.eventId: event};
-        List<Event> read(List<Event> events) => [
-          for (final event in events) byId[event.eventId] ?? event,
-        ];
-        final named = read(open.named);
-        open
-          ..named.clear()
-          ..named.addAll(named)
-          ..stored = read(open.stored);
-        open.others.updateAll((id, event) => byId[id] ?? event);
-        final now = _index.eventsOfThread(open.root);
-        _index.setThread(
-          open.root,
-          messages: read(now.messages),
-          others: read(now.others),
-        );
+        await quietly(() => _openAgain(open, locked));
+        if (_isClosed) return;
         _publish();
       } catch (_) {
         return; // closed meanwhile
       }
     }
+  }
+
+  /// Opens those of [locked] whose key is here by now, wherever they are kept.
+  Future<void> _openAgain(_Open open, List<Event> locked) async {
+    if (locked.isEmpty) return;
+    final (:opened, missing: _) = await openHere(_client, locked);
+    if (_isClosed || _open[open.root] != open) return;
+    final byId = {
+      for (final event in opened)
+        if (event.type != EventTypes.Encrypted) event.eventId as String: event,
+    };
+    if (byId.isEmpty) return;
+    Event now(Event event) => event.type == EventTypes.Encrypted
+        ? byId[event.eventId] ?? event
+        : event;
+    List<Event> read(List<Event> events) => [...events.map(now)];
+    final named = read(open.named);
+    open
+      ..named.clear()
+      ..named.addAll(named)
+      ..fresh = read(open.fresh)
+      ..stored = read(open.stored);
+    open.others.updateAll((_, event) => now(event));
+    final (:messages, :others) = _index.eventsOfThread(open.root);
+    _index.setThread(open.root, messages: read(messages), others: read(others));
   }
 
   Future<void> _load(
@@ -213,6 +231,7 @@ final class ThreadLoader {
       ..reach = ThreadReach.loading;
     _publish();
     Object? error;
+    final missing = <Object, Event>{};
     try {
       await quietly(() async {
         try {
@@ -223,15 +242,21 @@ final class ThreadLoader {
             return;
           }
           if (isNew) {
-            final isWhole = await _readStored(open, load);
+            final isWhole = await _readStored(open, load, missing);
             if (_isOver(open, load)) return;
             if (isWhole) open.reach = ThreadReach.whole;
             _take(open);
-            if (isWhole) return;
+            if (isWhole) return _askForKeys(missing.values);
             _publish();
           }
           if (_isOffline()) throw const _Offline();
-          await _ask(open, load, goesOn: goesOn);
+          if (_rest case (:final since, :final time)?) {
+            final left = time - since.elapsed;
+            if (left > Duration.zero) throw _Resting(left);
+            _rest = null;
+          }
+          await _ask(open, load, missing, goesOn: goesOn);
+          if (!_isOver(open, load)) _askForKeys(missing.values);
         } catch (e) {
           error = e;
           rethrow;
@@ -249,10 +274,14 @@ final class ThreadLoader {
   void _onFailure(_Open open, Object error) {
     open
       ..reach = ThreadReach.stored
-      ..failure = error is _Offline
-          ? AccountFailure.unreachable
-          : failureOf(error);
-    final limit = limitOf(error);
+      ..failure = switch (error) {
+        _Offline() => AccountFailure.unreachable,
+        _Resting() => AccountFailure.tooManyAttempts,
+        _ => failureOf(error),
+      };
+    final asked = limitOf(error);
+    if (asked != null) _rest = (since: Stopwatch()..start(), time: asked);
+    final limit = error is _Resting ? error.left : asked;
     if (error is _Offline || limit == null && _isFinal(error)) return;
     open.pause = Timer(limit ?? waitAfter(++open.failures), () {
       open.pause = null;
@@ -272,7 +301,11 @@ final class ThreadLoader {
 
   /// Whether that is all of the thread: the database has everything since its
   /// first message.
-  Future<bool> _readStored(_Open open, int load) async {
+  Future<bool> _readStored(
+    _Open open,
+    int load,
+    Map<Object, Event> missing,
+  ) async {
     final store = _client.store;
     final inThread = await store.threads.messagesIn(_room.id, open.root);
     final ids = await store.eventIds(_room);
@@ -305,7 +338,8 @@ final class ThreadLoader {
       open.root,
       for (final event in messages) event.eventId,
     });
-    final (:opened, missing: _) = await openHere(_client, messages);
+    final (:opened, missing: locked) = await openHere(_client, messages);
+    missing.addAll(locked);
     final (opened: others, missing: _) = await openHere(_client, [
       if (root != null && isShown(root)) root,
       for (final event in changes)
@@ -335,9 +369,13 @@ final class ThreadLoader {
     type,
   ].join('/');
 
-  Future<void> _ask(_Open open, int load, {required bool goesOn}) async {
+  Future<void> _ask(
+    _Open open,
+    int load,
+    Map<Object, Event> missing, {
+    required bool goesOn,
+  }) async {
     var left = mostRequests;
-    final missing = <Object, Event>{};
     var isKept = false;
     if (!open.others.containsKey(open.root) || !open.sure.contains(open.root)) {
       left--;
@@ -357,13 +395,18 @@ final class ThreadLoader {
       }
     }
     // Those from before stay in sight until the new ones are here.
-    final fresh = [if (goesOn) ...open.named];
-    final before = [if (!goesOn) ...open.named];
-    final seen = {for (final event in fresh) event.eventId as String};
+    open
+      ..fresh = [if (goesOn) ...open.named]
+      ..takenBack.clear();
+    final before = {
+      if (!goesOn)
+        for (final event in open.named) event.eventId as String,
+    };
+    final seen = {for (final event in open.fresh) event.eventId as String};
     var from = goesOn ? open.next : null;
     var text = 0;
     var isEnd = false;
-    while (left > _forChanges && fresh.length < mostMessages) {
+    while (left > _forChanges && open.fresh.length < mostMessages) {
       left--;
       final Map<String, Object?> answer;
       try {
@@ -403,14 +446,19 @@ final class ThreadLoader {
       final (opened: changes, missing: _) = await openHere(_client, edits);
       if (_isOver(open, load)) return;
       missing.addAll(locked);
-      fresh.addAll(opened);
+      open.fresh = [...open.fresh, ...opened].take(mostMessages).toList();
       for (final edit in changes) {
         open.others[edit.eventId] = edit;
       }
+      final rest = [
+        for (final event in open.named)
+          if (before.contains(event.eventId) && !seen.contains(event.eventId))
+            event,
+      ];
       open.named
         ..clear()
-        ..addAll(fresh)
-        ..addAll(before.where((event) => !seen.contains(event.eventId)));
+        ..addAll(open.fresh)
+        ..addAll(rest);
       _take(open);
       _publish();
       final next = answer['next_batch'];
@@ -420,24 +468,41 @@ final class ThreadLoader {
       // circle.
       if (isEnd || isKept || page.isEmpty || text > _mostText) break;
     }
+    // Those from before that are not named any more can be deleted by now, like
+    // stored ones.
+    open.stored = [
+      for (final event in open.named)
+        if (!seen.contains(event.eventId)) event,
+      ...open.stored,
+    ];
     open.named
       ..clear()
-      ..addAll(fresh.take(mostMessages));
+      ..addAll(open.fresh);
     open.next = from;
     left = await _askChanges(open, load, left, missing);
     if (_isOver(open, load)) return;
     await _askDoubted(open, load, left, isEnd: isEnd);
+    if (_isOver(open, load)) return;
+    // Their keys can have come after they were looked at.
+    await _openAgain(open, [
+      for (final events in [open.named, open.stored, open.others.values])
+        for (final event in events)
+          if (event.type == EventTypes.Encrypted) event,
+    ]);
     if (_isOver(open, load)) return;
     _take(open);
     open.reach = isKept
         ? ThreadReach.kept
         : isEnd
         ? ThreadReach.whole
-        : fresh.length >= mostMessages
+        : open.fresh.length >= mostMessages
         ? ThreadReach.tooLong
         : ThreadReach.more;
-    for (final event in missing.values.take(_mostKeys)) {
-      // Asks the backup, once for each key. See [onKey].
+  }
+
+  /// Asks the backup, once for each key. See [onKey].
+  void _askForKeys(Iterable<Event> locked) {
+    for (final event in locked.take(_mostKeys)) {
       unawaited(
         quietly(() async {
           await _client.encryption?.decryptRoomEvent(event);
@@ -572,6 +637,12 @@ final class ThreadLoader {
     }
     if (isAll) {
       // The others were taken back meanwhile.
+      open.takenBack.addAll([
+        for (final id in open.others.keys.followedBy(
+          _index.eventsOfThread(open.root).others.map((e) => e.eventId),
+        ))
+          if (id != open.root && !found.containsKey(id)) id,
+      ]);
       open.others.removeWhere((id, _) => id != open.root);
     }
     open.others.addAll(found);
@@ -646,6 +717,7 @@ final class ThreadLoader {
       ...open.stored,
     ];
     for (final event in now.others) {
+      if (open.takenBack.contains(event.eventId)) continue;
       open.others.putIfAbsent(event.eventId, () => event);
     }
     _index.setThread(
@@ -894,4 +966,10 @@ final class ThreadLoader {
 
 final class _Offline implements Exception {
   const _Offline();
+}
+
+final class _Resting implements Exception {
+  const _Resting(this.left);
+
+  final Duration left;
 }
