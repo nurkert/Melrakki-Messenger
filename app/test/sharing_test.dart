@@ -621,7 +621,7 @@ void main() {
       identity.failure = AccountFailure.unreachable;
       await tester.enterText(pageField, testRecoveryKey);
       await app.press('Use the new key');
-      expect(find.textContaining('the old key still counts'), findsOneWidget);
+      expect(find.textContaining('Keep both keys for now'), findsOneWidget);
       expect(find.text(testRecoveryKey), findsOneWidget);
       await app.press('Use the new key');
       expect(

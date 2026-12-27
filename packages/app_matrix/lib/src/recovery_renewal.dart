@@ -221,12 +221,24 @@ final class RecoveryRenewal implements OpenSetup {
         await _end();
       });
 
+  /// Set once the new key opens everything. A next try goes on from there: the
+  /// old one may not open all of it any more.
+  RenewalNote? _stored;
+
   Future<bool> _store() async {
+    final note = _stored ??= await _addAll();
+    if (note == null || !await settle(_client, note)) return false;
+    await _note(note.ended(isDone: true));
+    return true;
+  }
+
+  /// Steps 1 and 2. Null if somebody else has changed the recovery key.
+  Future<RenewalNote?> _addAll() async {
     final proven = _client.userDeviceKeys[_client.userID]?.masterKey?.publicKey;
     if (proven == null || await _client.identityOnServer() != proven) {
       throw const AccountException(AccountFailure.identityExists);
     }
-    if (!{_inUseBefore, keyId}.contains(await _inUse(_client))) return false;
+    if (await _inUse(_client) != _inUseBefore) return null;
     final secrets = await _secrets();
     final note = RenewalNote(
       id: keyId,
@@ -242,11 +254,9 @@ final class RecoveryRenewal implements OpenSetup {
     }
     for (final MapEntry(key: type, value: secret) in secrets.entries) {
       await _fetch(_client, type);
-      if (!await _opens(type, secret)) return false;
+      if (!await _opens(type, secret)) return null;
     }
-    if (!await settle(_client, note)) return false;
-    await _note(note.ended(isDone: true));
-    return true;
+    return note;
   }
 
   /// Everything that the old key opens, by its name on the server. Also secrets

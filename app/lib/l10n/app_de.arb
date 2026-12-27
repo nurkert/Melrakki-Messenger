@@ -1242,7 +1242,7 @@
   "renewSheetAccount": "Für dein Matrix-Konto",
   "renewTypeTitle": "Tipp den neuen Schlüssel ab",
   "renewUse": "Neuen Schlüssel verwenden",
-  "renewUnfinished": "Das ist noch nicht fertig, und der alte Schlüssel gilt noch. Prüfe deine Verbindung und versuche es noch einmal.",
+  "renewUnfinished": "Das ist noch nicht fertig. Behalte vorerst beide Schlüssel. Prüfe deine Verbindung und versuche es noch einmal.",
   "renewOvertaken": "Ein anderes Gerät oder eine andere App hat den Schlüssel im selben Moment geändert. Nimm den, der dort aufgeschrieben wurde.",
   "identityShownReplaced": "Dein neuer Schlüssel gilt",
   "identityShownOldCounts": "Der Schlüssel, den du zuletzt aufgeschrieben hast, gilt nicht. Streich ihn durch. Der von vorher gilt weiter.",

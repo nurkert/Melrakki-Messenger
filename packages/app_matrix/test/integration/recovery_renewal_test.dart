@@ -342,28 +342,36 @@ void main() {
     }
   }
 
-  test('without a connection it goes on with the same key', () async {
-    final (_, phone, old) = await _phone();
-    final server = RawUser.of(phone.client);
-    final setup = await phone.account.ownIdentity.renewKey(old);
-    final next = setup.recoveryKey;
-    var writes = 0;
-    phone.line.cutsBefore = (request) => _isWrite(request) && ++writes == 4;
-    await expectLater(
-      setup.finish(next, approve: byPassword),
-      failsWith(AccountFailure.unreachable),
-    );
-    expect(setup.isOver, isFalse);
-    expect(setup.recoveryKey, next);
-    expect(await opens(server, old), _all);
-    expect(phone.account.ownIdentity.status.shownKey, ShownKey.none);
-    phone.line
-      ..cutsBefore = ((_) => false)
-      ..isCut = false;
-    await setup.finish(next, approve: byPassword);
-    expect(await opens(server, next), _all);
-    expect(await opens(server, old), _nothing);
-  });
+  // The last secret but one, and in the middle of taking the old one out.
+  for (final last in [4, 9]) {
+    test('without a connection it goes on with the same key, $last', () async {
+      final (_, phone, old) = await _phone();
+      final server = RawUser.of(phone.client);
+      final setup = await phone.account.ownIdentity.renewKey(old);
+      final next = setup.recoveryKey;
+      var writes = 0;
+      phone.line.cutsBefore = (request) =>
+          _isWrite(request) && ++writes == last;
+      await expectLater(
+        setup.finish(next, approve: byPassword),
+        failsWith(AccountFailure.unreachable),
+      );
+      expect(setup.isOver, isFalse);
+      expect(setup.recoveryKey, next);
+      expect(await opens(server, last == 4 ? old : next), _all);
+      expect(phone.account.ownIdentity.status.shownKey, ShownKey.none);
+      phone.line
+        ..cutsBefore = ((_) => false)
+        ..isCut = false;
+      await setup.finish(next, approve: byPassword);
+      expect(await opens(server, next, types: [..._secrets, _foreign]), _all);
+      expect(
+        await opens(server, old, types: [..._secrets, _foreign]),
+        _nothing,
+      );
+      expect(phone.account.ownIdentity.status.shownKey, ShownKey.replaced);
+    });
+  }
 
   test('given up in the middle, the old one stays and the new one opens '
       'nothing', () async {

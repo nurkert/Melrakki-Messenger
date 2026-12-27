@@ -2422,7 +2422,7 @@
   "renewSheetAccount": "For your Matrix account",
   "renewTypeTitle": "Type the new key",
   "renewUse": "Use the new key",
-  "renewUnfinished": "This is not finished, and the old key still counts. Check your connection and try again.",
+  "renewUnfinished": "This is not finished. Keep both keys for now. Check your connection and try again.",
   "renewOvertaken": "Another device or app has changed the recovery key at the same moment. Use the one that was written down there.",
   "identityShownReplaced": "Your new recovery key counts",
   "identityShownOldCounts": "The key you wrote down last does not count. Cross it out. The one from before still counts.",
