@@ -2840,6 +2840,51 @@
       }
     }
   },
+  "actionOpenThreads": "Threads in this conversation",
+  "threadsEmpty": "There are no threads here yet.",
+  "threadsStored": "The server did not name the threads. These are the ones this device knows.",
+  "threadsMore": "Show more threads",
+  "threadsAnswers": "{count, plural, =1{1 reply} other{{count} replies}}",
+  "@threadsAnswers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPeopleMore": "{names} and perhaps others",
+  "@threadPeopleMore": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "threadEnded": "ended",
+  "threadLoading": "Loading the thread",
+  "threadEmpty": "Nothing of this thread is here.",
+  "threadRootMissing": "The first message of this thread is not here.",
+  "threadStored": "Messages of this thread may be missing.",
+  "threadChangesMissing": "The server does not name all reactions and earlier versions here.",
+  "threadTooLong": "This thread is too long to be shown whole.",
+  "threadFurtherUp": "This message is further up in a thread.",
+  "threadOpen": "Open the thread",
+  "hitInThread": "{name}, in a thread",
+  "@hitInThread": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeInThread": "In a thread: {text}",
+  "@noticeInThread": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
   "accountTitleOwn": "Your account",
   "accountText": "Others find you with it, and you reach them, whichever provider they use.",
   "accountCreate": "Create an account",

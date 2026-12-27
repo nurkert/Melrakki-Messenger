@@ -605,6 +605,17 @@ The merged view is the default. It must be easy to see one conversation as the o
 - **Nothing gets lost:** hidden lanes keep their tab, muted, with their unread count. A message counts as read only once it was shown. A quote or search hit from a hidden lane shows that lane again. The bar says how many lanes are hidden. A message in a hidden lane gives a notice although its chat is open. What came while a lane was hidden counts as read only once somebody has seen the first of it. Something is hidden only as long as a tab says so: when the last hidden lane ends, all are back.
 - **It is a view, not a setting:** leaving the chat shows all lanes again. Replies go to the shown lane.
 
+### A thread on its own
+
+A thread can be far above what the chat has loaded, or in a part that this device never had.
+
+- **Shown alone it is whole.** Its messages are asked from the server by their relation to the first one, then the edits of them and the reactions, each page checked as if the server lied. One load asks at most 20 times, whatever the answers say; more comes only when somebody asks for it, and never more than 5,000 messages. Of the messages that are answered there and lie elsewhere, at most 50 are asked for while the chat is open. If the server asks for a rest, no thread is asked for before that is over.
+- **It stays in memory** as long as somebody looks at it or the field has an answer to one of its messages. In the stored timeline it has no place: a chat there is one piece with one end where older messages go on, and a guess would hide a gap. So nothing changes in the chat itself, neither what is loaded nor what counts as read. A workplace device shows only what its days allow and stores none of its messages. A picture or a file that somebody opens there lies encrypted among the files like any other, and goes at the next unlock.
+- **What this device has comes first**, from the notes on every stored message. If the database has everything since the first message, no server is asked. A stored message that the server does not name any more was probably deleted: it is asked for by itself, and left out if there is no answer.
+- **Offline** the stored part is shown, and the rest is said. It is asked for as soon as the server answers again. After a gap in the sync the thread is read anew, while what was there stays.
+- **A server without these questions** (Matrix before 1.3) makes the chat load back to the first message, at most 20 pages at once. One that does not go deeper than one step (before 1.10) names the newest edit of each message, but not all reactions; that is said.
+- **The list of all threads** comes from the server, by the newest answer. Without it, from the notes of this device. Only the server says how many answers there are.
+
 Tests: every combination of up to four lanes keeps order and graph rules; no receipt is sent for a hidden message; the anchor message does not move.
 
 ### Deriving lanes

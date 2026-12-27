@@ -450,6 +450,21 @@ Behaviour: `docs/PLAN.md`, 5b. The tabs are the control, so the chat gets no ext
 
 A quote, a pin, a link, a hit or a notice shows the hidden lane it leads into, and that one stays shown. Leaving or locking the chat brings back all.
 
+### A thread on its own
+
+A thread shown alone is always the whole thread, also where the chat has not loaded it. Nothing else of the chat is loaded for it.
+
+| Part | Rule |
+|---|---|
+| Threads of a conversation | A dialog like the pins, from the details of the chat, the menu of a tab and by shortcut. Newest answer first. Each row: the first words, the time of the last answer, what is unread, how many answers, "ended" if it has no tab and is over, and who wrote in it. The names come last, because the largest text cuts the end |
+| Numbers | How many answers there are is said only if the server says it. "and perhaps others" stands behind the names if there can be more |
+| Opening | Shows only this thread, and the field writes to it. A message that is searched for or named by a notice opens its thread if the chat is not loaded that far. If the field holds something, a toast offers it instead: nothing moves a text by itself |
+| Where it begins | At its end. What is new and out of view is said by the toast for new messages |
+| How much is here | Above the oldest message: a spinner while the server is asked, "Load older messages", or in plain words what is missing and why. What this device has is shown at once |
+| Going back | As with every single lane, to where the chat was. A tab stays while the field writes to the thread |
+
+A hit of the search says "Mira, in a thread", and so does the text of a notice, but only where notices may show words.
+
 Chat bubbles of a thread carry a trace of the lane color (8 % light, 10 % dark), own ones too. Those of the main lane and of lanes that share a place stay as they are, and mail cards are neutral.
 
 A screen reader does not see the lines. The first message of a thread says "A thread starts here", the last one of an ended thread that it ends, and every message has "Next message in this thread" and "Previous message in this thread", or the same for the conversation.

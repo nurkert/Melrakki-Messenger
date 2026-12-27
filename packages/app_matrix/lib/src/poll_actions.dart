@@ -51,7 +51,11 @@ final class PollActions {
 
   Message _pollAt(String id, bool Function(Message) isPossible) {
     final now = _index.nowOf(id);
-    final message = state().messages.where((m) => m.id == now).firstOrNull;
+    final TimelineState(:messages, :threads) = state();
+    final message = messages
+        .followedBy(threads.values.expand((thread) => thread.all))
+        .where((m) => m.id == now)
+        .firstOrNull;
     if (message == null || message.content is! PollContent) throw _refused;
     if (!isPossible(message)) {
       throw const AccountException.refused(RefusalReason.notAllowed);

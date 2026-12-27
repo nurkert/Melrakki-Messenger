@@ -321,6 +321,7 @@ final class MatrixSearch implements MessageSearch {
           time: message.time,
           text: text,
           content: message.content,
+          threadId: message.threadId,
         ),
       );
     }

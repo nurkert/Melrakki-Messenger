@@ -1024,7 +1024,11 @@ final class MatrixClient extends Client with IdentityGuard {
     } on TypeError {
       return null; // not an event
     }
-    if (event.eventId != id || (limits?.isOver(event) ?? false)) return null;
+    if (event.eventId != id ||
+        event.roomId != null && event.roomId != room.id ||
+        (limits?.isOver(event) ?? false)) {
+      return null;
+    }
     _clean([event, ?edit], userID!);
     return (
       event: await _readable(Event.fromMatrixEvent(event, room)),
