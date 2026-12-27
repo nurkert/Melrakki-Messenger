@@ -5,6 +5,9 @@ import 'package:app_core/app_core.dart';
 /// knows only whole minutes.
 const leastAhead = Duration(minutes: 1);
 
+/// A server that keeps messages for less than this means it for calls.
+const leastSupport = Duration(hours: 1);
+
 /// How a moment that is offered is called.
 enum ScheduleHint { thisMorning, evening, tomorrowMorning, monday }
 

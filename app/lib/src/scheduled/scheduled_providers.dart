@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chats/session_providers.dart';
 import '../identity/identity_providers.dart';
+import 'schedule_times.dart';
 
 /// What goes out later in all chats, the next one first.
 final scheduledProvider = NotifierProvider<_Scheduled, List<ScheduledMessage>>(
@@ -37,11 +38,8 @@ final class _Limits extends Notifier<ScheduleLimits?> {
     return _usable(scheduled.limits);
   }
 
-  /// A server that keeps messages only for some minutes means it for calls.
   static ScheduleLimits? _usable(ScheduleLimits? limits) =>
-      limits == null || limits.longest < const Duration(hours: 1)
-      ? null
-      : limits;
+      limits == null || limits.longest < leastSupport ? null : limits;
 }
 
 /// Whether there is a list to look at. What waits is shown also if the server

@@ -10,9 +10,12 @@ import '../chats/session_providers.dart';
 /// "today" after midnight. It looks once a second, because a clock can be set
 /// and a device can sleep or come to another zone.
 class EveryMinute extends ConsumerStatefulWidget {
-  const EveryMinute({super.key, required this.builder});
+  const EveryMinute({super.key, this.clock, required this.builder});
 
-  /// Gets the time of the clock of this device.
+  /// Null is the one of this device.
+  final DateTime Function()? clock;
+
+  /// Gets the time of [clock].
   final Widget Function(BuildContext context, DateTime now) builder;
 
   @override
@@ -23,7 +26,7 @@ class _EveryMinuteState extends ConsumerState<EveryMinute> {
   late final Timer _timer;
   late Object _drawn;
 
-  DateTime get _now => ref.read(clockProvider)();
+  DateTime get _now => widget.clock?.call() ?? ref.read(clockProvider)();
 
   Object get _minute {
     final now = _now;

@@ -10,6 +10,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../shared/failure_text.dart';
 import '../shared/moment_field.dart';
+import 'every_minute.dart';
 import 'schedule_texts.dart';
 import 'schedule_times.dart';
 import 'scheduled_providers.dart';
@@ -56,39 +57,12 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
   };
   bool _isStoring = false;
   AccountException? _problem;
-  late final Timer _timer;
-  late (int, Duration) _drawn;
 
   ScheduledMessages get _scheduled => ref.read(accountProvider).scheduled;
 
   /// The clock of the server counts, as far as it is known.
   DateTime _now() =>
       ref.read(clockProvider)().add(_scheduled.clockError ?? Duration.zero);
-
-  (int, Duration) get _minute {
-    final now = _now();
-    return (
-      now.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute,
-      now.toLocal().timeZoneOffset,
-    );
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _drawn = _minute;
-    // Time goes on while somebody thinks, and then a moment is over, or today
-    // is another day.
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_minute != _drawn) setState(() => _drawn = _minute);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    super.dispose();
-  }
 
   DateTime _free(DateTime wish) => _scheduled.freeTimes(wish).single;
 
@@ -117,16 +91,19 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
     });
   }
 
+  /// Time goes on while somebody thinks, and then a moment is over, or today is
+  /// another day.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      EveryMinute(clock: _now, builder: _dialog);
+
+  Widget _dialog(BuildContext context, DateTime now) {
     final texts = AppLocalizations.of(context);
-    final now = _now();
     // Others can take the room in a minute.
     ref.watch(scheduledProvider);
     // Support can end while this is open. The account says so then.
     final longest =
-        (ref.watch(scheduleLimitsProvider) ?? _last)?.longest ??
-        const Duration(days: 1);
+        (ref.watch(scheduleLimitsProvider) ?? _last)?.longest ?? leastSupport;
     final offered = proposalsAt(now, longest: longest, free: _free);
     return AppDialog.pages(
       closeLabel: texts.close,
@@ -319,9 +296,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
         now: _now,
         least: leastAhead,
         most: longest,
-        limit: longest < const Duration(days: 1)
-            ? null
-            : texts.scheduleLimit(longest.inDays),
+        limit: longest.inDays < 1 ? null : texts.scheduleLimit(longest.inDays),
         // Enter leads on and never schedules.
         onSubmitted: (_) => FocusManager.instance.primaryFocus?.nextFocus(),
       ),
