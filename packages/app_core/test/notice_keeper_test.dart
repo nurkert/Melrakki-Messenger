@@ -198,6 +198,36 @@ void main() {
       expect(d.news, isEmpty);
     });
 
+    test('never tell the user what they have written there themself', () {
+      // Beside a stranger nobody is hidden, and they know their words anyway.
+      final chat = Chat(
+        id: 'a',
+        name: 'Hiking',
+        people: const ['Ben'],
+        isDirect: false,
+        isEncrypted: true,
+        unread: 1,
+        lastMessage: null,
+        bridge: ChatBridge(
+          service: 'example',
+          name: 'Example',
+          bot: const Person(bot, 'Bot'),
+          own: const {own},
+        ),
+      );
+      Message from(String sender) => Message(
+        id: '1',
+        senderId: sender,
+        senderName: 'Somebody',
+        time: _start,
+        content: const TextContent('Hi'),
+        protection: Protection.confirmed,
+      );
+      expect(chat.tellsOf(from(own)), isFalse);
+      expect(chat.tellsOf(from(bot)), isTrue);
+      expect(chat.tellsOf(from(_ben)), isTrue);
+    });
+
     check('count without the bot where many share one notice', (d) {
       for (var i = 0; i <= NoticeKeeper.mostChats; i++) {
         arrive(d, '$i', [by(d, '1', _ben), by(d, '2', bot)]);
