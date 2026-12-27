@@ -161,7 +161,7 @@ void main() {
         );
       }
       // The way back up ends where the list begins.
-      while (scroll.offset > 0) {
+      for (var i = 0; i < 100 && scroll.offset > 0; i++) {
         final before = seen(tester, ids);
         final by = math.min(150.0, scroll.offset);
         // Half of it counts.
@@ -180,6 +180,7 @@ void main() {
           reason: '$run $by\n$before\n$after',
         );
       }
+      expect(scroll.offset, 0);
       expect(seen(tester, ids).keys.first, ids.first);
       expect(seen(tester, ids).values.first, above);
     }

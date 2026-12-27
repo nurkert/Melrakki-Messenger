@@ -239,6 +239,12 @@ void main() {
     final store = account!.sharedStore;
     var lists = 0;
     final counting = account!.chatUpdates.listen((_) => lists++);
+    // Nothing of signing in may come later and stand in for what is meant.
+    for (var before = -1; before != lists;) {
+      before = lists;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    lists = 0;
     for (final (i, name) in ['b', 'c'].indexed) {
       store
           .put(
@@ -252,9 +258,11 @@ void main() {
           )
           .ignore();
     }
-    await eventually(() => shown().length == 3);
-    expect(shown(), ['c', 'b', 'a']);
+    expect(lists, 0);
+    // Without going on to anything that waits for the server.
     await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    expect(shown(), ['c', 'b', 'a']);
     expect(lists, 1);
     await counting.cancel();
   });
