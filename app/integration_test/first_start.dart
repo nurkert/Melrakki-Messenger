@@ -46,19 +46,20 @@ Future<void> main() async {
   say(isFirst ? 'begun' : 'begun again');
 
   testWidgets('first start', (tester) async {
-    final at = _At(tester, folder);
+    final at = _At(tester, folder, say);
     try {
       // This program erases the vault at the end.
       if (isFirst && (await vaultDirectory()).existsSync()) {
         throw StateError('there is a vault already, and it stays as it is');
       }
-      say(await tester.runAsync(_measure) ?? '');
+      say('tries each part');
+      say(await _measure());
       isFirst ? await _first(at, key) : await _second(at, key);
       await at.picture(isFirst ? 'check-1' : 'check-2');
       say(isFirst ? 'first start passed' : 'second start passed');
     } catch (error, stack) {
-      await at.picture('check-failed').onError((_, _) {});
       say('failed: $error\n$stack');
+      await at.picture('check-failed').onError((_, _) {});
       rethrow;
     }
     if (!isFirst) return;
@@ -134,10 +135,13 @@ Future<void> _second(_At at, File key) async {
 }
 
 final class _At {
-  _At(this.tester, this.folder);
+  _At(this.tester, this.folder, this.say);
 
   final WidgetTester tester;
   final Directory folder;
+
+  /// Where it stands, for a start that never ends.
+  final void Function(String line) say;
   final _screen = GlobalKey();
   final _container = ProviderContainer();
 
@@ -193,6 +197,7 @@ final class _At {
       tap(find.widgetWithText(AppButton, label));
 
   Future<void> tap(Finder finder) async {
+    say('presses ${finder.describeMatch(Plurality.one)}');
     await waitFor(finder);
     // Until moving things have come to rest.
     await tester.pump(const Duration(milliseconds: 800));

@@ -110,7 +110,7 @@ for part in first second; do
     if [ "$tries" -gt 150 ]; then
       echo "the $part start did not end. It said:" >&2
       cat "$out/check.txt" >&2 || echo "nothing at all: the app ended before its first line" >&2
-      [ "$kind" != android ] || "$adb" logcat -d -b crash | tail -60 >&2
+      [ "$kind" != android ] || "$adb" logcat -d -s flutter:V AndroidRuntime:E DEBUG:F | grep -v gms | tail -60 >&2
       exit 1
     fi
     sleep 2
