@@ -25,7 +25,7 @@ A Dart workspace of small packages. Dependencies only point inward to `app_core`
 | `app_matrix` | Adapter around the Matrix SDK, sync, verification, rooms, attachments |
 | `app_bridges` | Finding bridges, connectors, profiles, capabilities, native sign-in |
 | `app_mail` | IMAP, SMTP, MIME, rendering, OpenPGP |
-| `app_mail_native` | The Rust libraries that read mails, behind a C interface of two functions |
+| `app_mail_native` | The Rust libraries that read mails, behind a small C interface |
 | `app_player` | Plays video, sound and voice messages with the player of each system, records voice messages, everything in memory |
 | `app_streams` | Rules, suggestions, objects built from mails |
 | `app_ai` | Provider interface, local inference, transcription, model files. Created when stage 1b first needs it |

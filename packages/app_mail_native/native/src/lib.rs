@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Reads mails with established libraries. Bytes in, numbers and texts out.
 //!
-//! There is one function to ask and one to give the answer back, see [`ask`].
+//! There is one question at a time, see [`ask`].
 //! Nothing here opens a file, a connection or a thread, and nothing is printed.
 #![deny(unsafe_code)]
 

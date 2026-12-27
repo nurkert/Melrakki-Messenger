@@ -76,6 +76,43 @@ void main() {
       expect(content.warnings, isEmpty);
     });
 
+    test('other programs: files between texts, footers, reports', () {
+      final apple = contentOf(
+        parted('alternative', [
+          plain,
+          inner('mixed', [html, pdf, html]),
+        ]),
+      );
+      expect(apple.body, hasLength(2));
+      expect(apple.files.single.name, 'a.pdf');
+      expect(apple.warnings, isEmpty);
+
+      final list = contentOf(
+        parted('mixed', [
+          inner('alternative', [plain, html]),
+          'Content-Type: text/plain; charset="us-ascii"\n'
+              'Content-Disposition: inline\n\nFooter',
+        ]),
+      );
+      expect((htmlOf(list), textOf(list)), ('<p>Rich</p>', 'Footer'));
+      expect(list.files, isEmpty);
+      expect(list.warnings, isEmpty);
+
+      final report = contentOf(
+        parted('report', [
+          'Content-Type: text/plain\n\nNot delivered',
+          'Content-Type: message/delivery-status\n\nReporting-MTA: dns; mx.example.org\n\nAction: failed',
+          'Content-Type: message/rfc822\n\nSubject: Old\n\nText',
+        ], more: '; report-type=delivery-status'),
+      );
+      expect(textOf(report), 'Not delivered');
+      expect(report.files.map((file) => (file.type, file.kind)), [
+        ('message/delivery-status', FileKind.file),
+        ('message/rfc822', FileKind.mail),
+      ]);
+      expect(report.warnings, isEmpty);
+    });
+
     test('texts and pictures one after the other', () {
       final content = contentOf(
         parted('mixed', [plain, picture, 'Content-Type: text/plain\n\nMore']),
@@ -389,6 +426,7 @@ void main() {
         [
           plain,
           inner('mixed', [html, html]),
+          html,
         ],
       ]) {
         warns(parted('alternative', parts), MailWarning.differentTexts);

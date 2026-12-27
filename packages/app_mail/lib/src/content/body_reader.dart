@@ -224,16 +224,16 @@ final class _BodyReader {
     return !_isBlank(at, _parts.first.start);
   }
 
-  /// One plain text, then one in HTML, is what programs agree on.
+  /// One version in plain text, then one in HTML, is what programs agree on. The
+  /// HTML may have several parts: Apple Mail puts files between them.
   void _lookAtAlternative(NativePart part) {
-    final kinds = [
+    final versions = [
       for (final child in _childrenOf(part))
-        for (final text in _readableIn(child).take(2)) text.kind,
+        if (_readableIn(child).firstOrNull != null)
+          _readableIn(child).any((text) => text.kind == NativePartKind.html),
     ];
-    final html = kinds.indexOf(NativePartKind.html);
-    if (kinds.where((kind) => kind == NativePartKind.html).length > 1 ||
-        kinds.where((kind) => kind == NativePartKind.text).length > 1 ||
-        html >= 0 && html != kinds.length - 1) {
+    if (versions.length > 2 ||
+        versions.length == 2 && (versions.first || !versions.last)) {
       _warnings.add(MailWarning.differentTexts);
     }
   }
