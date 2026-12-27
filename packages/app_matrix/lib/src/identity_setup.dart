@@ -18,6 +18,7 @@ final class MatrixIdentitySetup implements IdentitySetup {
     this._accepts,
     Bootstrap this._bootstrap,
     this._onCreated,
+    this._onDone,
     this._onOver,
   ) : keyId = _bootstrap.newSsssKey!.keyId,
       _recoveryKey = _bootstrap.newSsssKey!.recoveryKey;
@@ -35,6 +36,9 @@ final class MatrixIdentitySetup implements IdentitySetup {
 
   /// Told once the identity is complete, the backup may still be missing.
   final Future<void> Function() _onCreated;
+
+  /// Told once everything is there, as long as the recovery key is open.
+  final Future<void> Function(OpenSSSS recovery) _onDone;
 
   /// Told at the end, whatever came of it.
   final Future<void> Function() _onOver;
@@ -56,6 +60,7 @@ final class MatrixIdentitySetup implements IdentitySetup {
     IdentityPermit permit, {
     required bool Function(Uri page) accepts,
     required Future<void> Function() onCreated,
+    required Future<void> Function(OpenSSSS recovery) onDone,
     required Future<void> Function() onOver,
   }) => permit.run(() async {
     final bootstrap = client.encryption!.bootstrap();
@@ -71,6 +76,7 @@ final class MatrixIdentitySetup implements IdentitySetup {
       accepts,
       bootstrap,
       onCreated,
+      onDone,
       onOver,
     );
   });
@@ -147,6 +153,7 @@ final class MatrixIdentitySetup implements IdentitySetup {
       bootstrap.wipeOnlineKeyBackup(true);
     }
     await createBackup(bootstrap);
+    await _onDone(bootstrap.newSsssKey!);
   }
 
   static Future<void> createBackup(Bootstrap bootstrap) async {

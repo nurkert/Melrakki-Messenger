@@ -11,14 +11,14 @@ import 'package:test/test.dart';
 /// newer version belong to which text. No version comes back to a device on
 /// which it was let go of.
 void main() {
-  const count = 10000;
-  const parts = 10;
+  const count = 16000;
+  const parts = 16;
   for (var part = 0; part < parts; part++) {
     final from = part * count ~/ parts;
     final to = (part + 1) * count ~/ parts;
     test('Histories $from to ${to - 1} end equal and lose no text', () {
       for (var seed = from; seed < to; seed++) {
-        final history = _History(seed)..run();
+        final history = _History(seed, isTight: seed >= 10000)..run();
         history.end();
         for (final MapEntry(:key, :value) in history.happened.entries) {
           _happened.update(key, (n) => n + value, ifAbsent: () => value);
@@ -41,9 +41,12 @@ void main() {
       'typed over news',
       'arrived',
       'edit by an older version',
+      'kept over news',
+      'left out',
     ]) {
       expect(_happened[name] ?? 0, greaterThan(1000), reason: name);
     }
+    expect(_happened['room made'] ?? 0, greaterThan(200));
   });
 }
 
@@ -70,7 +73,7 @@ final class _Device {
 }
 
 final class _History {
-  _History(this.seed) : _random = Random(seed) {
+  _History(this.seed, {required this._isTight}) : _random = Random(seed) {
     for (var i = 0; i < 2 + _random.nextInt(4); i++) {
       devices.add(_Device('DEVICE$i', _random.nextInt(3) == 0, _skew()));
     }
@@ -81,6 +84,10 @@ final class _History {
 
   final int seed;
   final Random _random;
+
+  /// Whether there is hardly ever room for deletions and new texts, until the
+  /// end.
+  final bool _isTight;
   final devices = <_Device>[];
   final happened = <String, int>{};
   var _now = DateTime.utc(2027).millisecondsSinceEpoch;
@@ -116,8 +123,8 @@ final class _History {
     for (var i = 0; i < steps; i++) {
       // Mostly seconds, so that devices meet; sometimes longer than deletions
       // are kept.
-      _now += _chance(5)
-          ? _random.nextInt(120) * _day
+      _now += _chance(_isTight ? 30 : 5)
+          ? _random.nextInt(_isTight ? 6 : 120) * _day
           : _random.nextInt(_chance(50) ? 2 : 60000);
       final device = devices[_random.nextInt(devices.length)];
       switch (_random.nextInt(100)) {
@@ -154,7 +161,7 @@ final class _History {
       _count('other taken');
       letGo(other);
       device.rows[chat] = row!.swapped(other, device: device.name, now: now);
-    } else if (field != null && _chance(35)) {
+    } else if (field != null && _chance(_isTight ? 60 : 35)) {
       // Sent or deleted: the same for the record.
       wanted.remove(field);
       letGo(row!.record);
@@ -204,8 +211,9 @@ final class _History {
   }
 
   /// Merges, twice, and returns what is to be written.
-  SharedState? _merge(_Device device, String text) {
+  SharedState? _merge(_Device device, String text, {bool isEnd = false}) {
     final remote = SharedState.fromJson(jsonDecode(text));
+    if (!isEnd) _typeOn(device, remote);
     ({List<LocalRecord> rows, SharedState? toWrite}) merge() => mergeShared(
       device.rows.values.toList()..shuffle(_random),
       remote,
@@ -245,7 +253,45 @@ final class _History {
     if (merged.toWrite case final state? when state.horizon > remote.horizon) {
       _count('deletion dropped');
     }
-    return merged.toWrite;
+    final toWrite = merged.toWrite;
+    if (toWrite == null || !_isTight || isEnd) return toWrite;
+    final (:state, :leftOut, :isNew) = fitShared(
+      toWrite,
+      remote,
+      now: _clock(device),
+      most: sizeOfShared(toWrite) - _random.nextInt(120),
+    );
+    if (leftOut.isNotEmpty) _count('left out');
+    if (state.horizon > toWrite.horizon) _count('room made');
+    return isNew ? state : null;
+  }
+
+  /// Somebody writes in an open field while news come.
+  void _typeOn(_Device device, SharedState remote) {
+    for (final row in device.rows.values.toList()) {
+      final theirs = remote.records[row.record.key];
+      if (theirs == null ||
+          row.record.isDeleted ||
+          theirs.compareTo(row.record) <= 0 ||
+          theirs.knew(row.record.stamp) ||
+          theirs.hasValueOf(row.record) ||
+          !_chance(30)) {
+        continue;
+      }
+      _count('kept over news');
+      final next = row.keptOver(
+        theirs,
+        device: device.name,
+        now: _clock(device),
+      );
+      expect(next.record.compareTo(theirs), greaterThan(0));
+      expect(next.record.value, row.record.value);
+      expect(
+        next.others.where(theirs.hasValueOf),
+        hasLength(theirs.isDeleted ? 0 : 1),
+      );
+      device.rows[row.record.key] = next;
+    }
   }
 
   Set<(String, Stamp)> _shown(_Device device) => {
@@ -305,7 +351,7 @@ final class _History {
       expect(rounds, lessThan(8), reason: 'never quiet, $seed');
       isQuiet = true;
       for (final device in devices) {
-        final toWrite = _merge(device, server.last);
+        final toWrite = _merge(device, server.last, isEnd: true);
         if (toWrite == null) continue;
         isQuiet = false;
         server.add(jsonEncode(toWrite));

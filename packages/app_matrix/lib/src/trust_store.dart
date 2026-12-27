@@ -40,6 +40,12 @@ enum OwnNote {
   /// The server may have forgotten the keys of this device together with the
   /// session that was here before.
   unlisted,
+
+  /// The key for what the devices share, see `SharingNote`.
+  sharing,
+
+  /// How often this device has written what is shared.
+  sharingTimes,
 }
 
 /// Whom this account trusts. Kept apart from the SDK, which forgets the
@@ -355,12 +361,7 @@ final class TrustStore {
   Future<void> noteOwn(OwnNote note, String? value) async {
     if (_ownIdentity[note] == value) return;
     if (value == null) {
-      await _db.delete(
-        'own_identity',
-        where: 'name = ?',
-        whereArgs: [note.name],
-      );
-      _ownIdentity.remove(note);
+      await _removeOwn(note);
     } else {
       await _db.insert('own_identity', {
         'name': note.name,
@@ -368,6 +369,11 @@ final class TrustStore {
       }, conflictAlgorithm: ConflictAlgorithm.replace);
       _ownIdentity[note] = value;
     }
+  }
+
+  Future<void> _removeOwn(OwnNote note) async {
+    await _db.delete('own_identity', where: 'name = ?', whereArgs: [note.name]);
+    _ownIdentity.remove(note);
   }
 
   /// The sign-in that waits for an answer from the browser.
@@ -384,8 +390,11 @@ final class TrustStore {
     _attempt = next;
   }
 
+  /// The key for what the devices share goes at once.
   Future<void> markEnded(EndedSession session) async {
     _ended = session;
+    // Also one that is being written now.
+    await _removeOwn(OwnNote.sharing);
     await _db.insert('ended_session', {
       'user_id': session.identity.userId,
       'server': '${session.identity.server}',

@@ -10,4 +10,5 @@ abstract final class PermanentIds {
   static const redirectScheme = 'invalid.x7f3q9.messenger';
   static const matrixTypePrefix = 'x7f3q9.messenger';
   static const pushAppId = 'x7f3q9.messenger.push';
+  static const isFinal = false;
 }
