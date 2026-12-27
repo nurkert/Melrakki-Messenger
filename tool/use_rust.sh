@@ -5,6 +5,7 @@
 # would otherwise take whatever that is on the day of the build. Replaces an
 # installed "stable", so do not run it on your own computer.
 set -eu
+sh "$(dirname "$0")/check_room.sh"
 VERSION=1.99.0
 rustup toolchain install "$VERSION" --profile minimal --no-self-update
 fixed="$(rustup run "$VERSION" rustc --print sysroot)"

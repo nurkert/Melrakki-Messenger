@@ -48,4 +48,5 @@ export 'src/sharing/shared_record.dart' hide latestTimes;
 export 'src/sharing/shared_types.dart';
 export 'src/sharing/state_sharing.dart';
 export 'src/sharing/write_times.dart';
+export 'src/storage_names.dart';
 export 'src/time/wall_time.dart';
