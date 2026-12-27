@@ -201,6 +201,79 @@ void main() {
     }
   });
 
+  for (final reduces in [false, true]) {
+    testWidgets('no word of before is in any frame after the lock or in a '
+        'covered app, whenever it comes${reduces ? ', without motion' : ''}', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          FakeAccessibilityFeatures(
+            disableAnimations: reduces,
+            reduceMotion: reduces,
+          );
+      Set<String> words() => {
+        for (final text in tester.widgetList<RichText>(find.byType(RichText)))
+          text.text.toPlainText(),
+      };
+      late Set<String> ofTheLock;
+      for (final (i, covers) in [
+        (null, false),
+        for (final frames in [0, 1, 3, 6, 11, 18, 30]) ...[
+          (frames, false),
+          (frames, true),
+        ],
+      ]) {
+        final app = await AppTester.create(tester);
+        await app.createVault();
+        app
+          ..suspendsInBackground = covers
+          ..account.ownIdentity.status = const IdentityStatus(
+            state: IdentityState.missing,
+            backup: BackupState.missing,
+          );
+        await app.start(size: phone);
+        if (i == null) {
+          await app.settle();
+          ofTheLock = words();
+        } else {
+          await app.unlock();
+          await app.press('Set up');
+          await app.press('I have written it down');
+          // Back to the page with the key, in the middle of which it comes.
+          await tester.tap(find.bySemanticsLabel('Back'));
+          for (var frame = 0; frame < i; frame++) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          if (covers) {
+            tester.binding
+              ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+              ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+            // Without a frame that somebody asks for.
+            await tester.idle();
+            expect(app.phase, isA<Covered>());
+            expect(words(), isEmpty, reason: 'covered after $i frames');
+            tester.binding
+              ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+              ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+            await app.settle();
+          } else {
+            app.controller!.lock().ignore();
+            for (var frame = 0; frame < 40; frame++) {
+              await tester.pump(const Duration(milliseconds: 16));
+              expect(
+                words().difference(ofTheLock),
+                isEmpty,
+                reason: 'frame $frame, locked after $i frames',
+              );
+            }
+          }
+          await app.lock();
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  }
+
   testWidgets('no frame is drawn while a page of the app stands still', (
     tester,
   ) async {

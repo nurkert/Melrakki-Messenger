@@ -301,8 +301,14 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
       _isLeft = isLeft;
       if (fades) _drop((layer) => layer != _now);
     });
-    // A window that is hidden draws no frames by itself.
-    SchedulerBinding.instance.scheduleWarmUpFrame();
+    // A window that is hidden draws no frames by itself. Once everybody has
+    // heard of it: the fields that go now listen as well.
+    scheduleMicrotask(() {
+      final scheduler = SchedulerBinding.instance;
+      if (scheduler.schedulerPhase == SchedulerPhase.idle) {
+        scheduler.scheduleWarmUpFrame();
+      }
+    });
   }
 
   // Pages come and go.

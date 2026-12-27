@@ -87,8 +87,12 @@ class _AppState extends ConsumerState<App> {
         ..clear()
         ..clearLiveImages();
       // A window that is hidden, as while the computer locks, draws no frames
-      // by itself and would keep its texts.
-      SchedulerBinding.instance.scheduleWarmUpFrame();
+      // by itself and would keep its texts. One that is being drawn has not
+      // built its widgets yet.
+      final scheduler = SchedulerBinding.instance;
+      if (scheduler.schedulerPhase == SchedulerPhase.idle) {
+        scheduler.scheduleWarmUpFrame();
+      }
     });
     final isUnlocked = ref.watch(
       appControllerProvider.select((p) => p is Unlocked),

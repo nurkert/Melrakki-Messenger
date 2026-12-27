@@ -537,6 +537,8 @@ void main() {
     await tester.pump(frame);
     expect(find.text('First'), findsOneWidget);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    // Without a frame that somebody asks for.
+    await tester.idle();
     expect(find.text('First'), findsNothing);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
@@ -548,19 +550,22 @@ void main() {
     (tester) async {
       await pump(tester);
       bool isSeen() => Visibility.of(tester.element(find.text('First')));
-      void go(AppLifecycleState state) =>
-          tester.binding.handleAppLifecycleStateChanged(state);
+      Future<void> go(AppLifecycleState state) async {
+        tester.binding.handleAppLifecycleStateChanged(state);
+        await tester.idle();
+      }
+
       expect(isSeen(), isTrue);
-      go(AppLifecycleState.inactive);
+      await go(AppLifecycleState.inactive);
       expect(isSeen(), isTrue, reason: 'only a notice lies over it');
-      go(AppLifecycleState.hidden);
+      await go(AppLifecycleState.hidden);
       // In a frame that nobody asked for: the app gets no others there.
       expect(isSeen(), isFalse);
-      go(AppLifecycleState.paused);
+      await go(AppLifecycleState.paused);
       expect(isSeen(), isFalse);
-      go(AppLifecycleState.hidden);
-      go(AppLifecycleState.inactive);
-      go(AppLifecycleState.resumed);
+      await go(AppLifecycleState.hidden);
+      await go(AppLifecycleState.inactive);
+      await go(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(isSeen(), isTrue);
     },
