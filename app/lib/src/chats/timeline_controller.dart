@@ -92,6 +92,15 @@ final class TimelineView {
                 ?.all ??
             messages;
 
+  /// The thread that has the message [id] while the chat has not loaded it.
+  /// Null for all others.
+  String? threadOfApart(String id) => findLoaded(id) != null
+      ? null
+      : state.threads.values
+            .where((thread) => thread.all.any((m) => m.id == id || m.key == id))
+            .firstOrNull
+            ?.rootId;
+
   /// The same only among [messages].
   Message? findLoaded(String id) =>
       messages.where((m) => m.id == id || m.key == id).firstOrNull;

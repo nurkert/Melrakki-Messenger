@@ -656,6 +656,9 @@ final class LanesController extends Notifier<LanesView> {
       final isUnread = (view.state.unreadOf[threadId] ?? 0) > 0;
       if (history == null ||
           history.reach == ThreadReach.loading ||
+          // Newer ones may be missing between those that are here.
+          history.reach == ThreadReach.stored &&
+              history.failure != AccountFailure.refused ||
           unseen.contains(_laneOf(threadId)) ||
           !isUnread && !isMarked) {
         return const {};
@@ -783,6 +786,7 @@ final class LanesController extends Notifier<LanesView> {
     }
     final left = {...unreadOf}..removeWhere((_, count) => count <= 0);
     final result = <String?, List<Message>>{};
+    final seen = <String>{};
     for (final message in [...?whole?.messages, ...messages]) {
       if (left.isEmpty) break;
       final thread = message.threadId;
@@ -793,9 +797,8 @@ final class LanesController extends Notifier<LanesView> {
           !message.content.isNews) {
         continue;
       }
-      final known = result[thread] ??= [];
-      if (whole != null && known.contains(message)) continue;
-      known.add(message);
+      if (whole != null && !seen.add(message.id)) continue;
+      (result[thread] ??= []).add(message);
       count == 1 ? left.remove(thread) : left[thread] = count - 1;
     }
     _unreadIn = whole == null ? (messages, unreadOf, result) : null;

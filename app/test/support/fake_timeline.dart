@@ -270,6 +270,11 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
     ...whole.values.expand((m) => m),
   ].where((m) => m.id == messageId).firstOrNull?.threadId;
 
+  /// The messages of the chat and of the threads that are read on their own.
+  Iterable<Message> get everywhere => state.messages.followedBy(
+    state.threads.values.expand((thread) => thread.all),
+  );
+
   Map<String, ThreadHistory> _histories(List<Message> messages) => {
     ..._threads,
     for (final MapEntry(key: rootId, value: reach) in _open.entries)
@@ -681,10 +686,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
 
   /// A message that something can be done with, as it shows now.
   Message _present(String id, [bool Function(Message)? isAllowed]) {
-    final found = state.messages
-        .followedBy(state.threads.values.expand((thread) => thread.all))
-        .where((m) => m.id == id)
-        .firstOrNull;
+    final found = everywhere.where((m) => m.id == id).firstOrNull;
     if (found == null || found.content is RedactedContent) {
       throw const AccountException(AccountFailure.refused);
     }

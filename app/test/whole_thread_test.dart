@@ -392,6 +392,88 @@ void main() {
     expect(bubble('Main 36'), findsOneWidget);
   }, variant: _mac);
 
+  testWidgets('and with it all other threads', (tester) async {
+    late Message other;
+    await open(
+      tester,
+      before: () {
+        other = message('Who drives?', sender: mira);
+        timeline
+          ..receive(other)
+          ..receive(message('Not me', threadId: other.id))
+          ..receive(message('I do', threadId: other.id));
+      },
+    );
+    lanes().openThread(root.id);
+    await app.settle();
+    expect(bubble('I do'), findsNothing);
+    final goal = timeline.state.messages[3];
+    content().read(jumpProvider.notifier).open('a', messageId: goal.id);
+    await app.settle();
+    expect(view().filter.isAll, isTrue);
+    expect(
+      view().tabs.where((tab) => tab.threadId == other.id).single.isShown,
+      isTrue,
+    );
+    expect(says('Who drives?'), findsWidgets);
+  }, variant: _mac);
+
+  testWidgets('the answered message is found again after leaving', (
+    tester,
+  ) async {
+    await open(tester);
+    lanes().openThread(root.id);
+    await app.settle();
+    drafts().reply('a', answers[4].id, threadId: root.id);
+    await app.settle();
+    for (final leave in [
+      () => app.tap(showAll),
+      // Something is hidden, but no tab knows the message.
+      () async {
+        await app.tap(showAll);
+        final other = message('Who drives?', sender: mira);
+        timeline
+          ..receive(other)
+          ..receive(message('Not me', threadId: other.id))
+          ..receive(message('I do', threadId: other.id));
+        await app.settle();
+        lanes().toggle(
+          view().tabs.firstWhere((tab) => tab.threadId == other.id),
+        );
+        await app.settle();
+        expect(view().filter.isAll, isFalse);
+      },
+    ]) {
+      await leave();
+      expect(view().wholeId, isNull);
+      expect(bubble('Answer 4'), findsNothing);
+      content().read(jumpProvider.notifier).open('a', messageId: answers[4].id);
+      await app.settle();
+      await app.settle();
+      expect(tester.takeException(), isNull);
+      expect(view().wholeId, root.id);
+      expect(bubble('Answer 4'), findsOneWidget);
+    }
+  }, variant: _mac);
+
+  testWidgets('what may be missing is not read by its end', (tester) async {
+    await open(tester, count: 3);
+    timeline
+      ..unreadOf = {root.id: 1}
+      ..threadFailure = AccountFailure.unreachable
+      ..reaches[root.id] = ThreadReach.stored;
+    account.calls.clear();
+    lanes().openThread(root.id);
+    await app.settle();
+    await app.settle();
+    expect(bubble('Answer 2'), findsOneWidget);
+    expect(account.calls.where((c) => c.startsWith('markRead')), isEmpty);
+    timeline.reachThread(root.id, ThreadReach.whole);
+    await app.settle();
+    await app.settle();
+    expect(account.calls.where((c) => c.startsWith('markRead')), hasLength(1));
+  }, variant: _mac);
+
   testWidgets('where nobody can write into threads it can be read', (
     tester,
   ) async {
@@ -466,6 +548,62 @@ void main() {
       expect(row('Third'), findsOneWidget);
       expect(row('Thread'), findsOneWidget);
       expect(find.text('Show more threads'), findsNothing);
+    }, variant: _mac);
+
+    testWidgets('keeps the keyboard where it is while it goes on', (
+      tester,
+    ) async {
+      ThreadPage page(int from, String? next) => ThreadPage([
+        for (var i = from; i < from + 20; i++)
+          ThreadSummary(
+            rootId: 'root$i',
+            root: message('Thread $i', sender: i.isEven ? mira : ben),
+            last: message('Last of $i'),
+            answers: 999999,
+          ),
+      ], next: next);
+      await open(
+        tester,
+        before: () {
+          for (var i = 0; i < 25; i++) {
+            timeline.threadPages[i == 0 ? null : 'p$i'] = page(
+              i * 20,
+              i == 24 ? null : 'p${i + 1}',
+            );
+          }
+        },
+      );
+      await openList(tester);
+      String? focused() => FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<AppPersonRow>()
+          ?.title;
+      for (var i = 0; i < 40 && focused() != 'Thread 19'; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(focused(), 'Thread 19');
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.settle();
+      expect(row('Thread 39'), findsOneWidget);
+      expect(focused(), 'Thread 20');
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(focused(), 'Thread 21');
+      while (says('Show more threads').evaluate().isNotEmpty) {
+        await app.tap(says('Show more threads'));
+      }
+      expect(row('Thread 499'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await app.settle();
+      expect(find.byType(ThreadsDialog), findsNothing);
+      expect(
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<EditableText>(),
+        isNotNull,
+      );
     }, variant: _mac);
 
     testWidgets('says that it is only what this device knows', (tester) async {

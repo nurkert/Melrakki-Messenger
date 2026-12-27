@@ -2317,6 +2317,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     if (ref.read(chatFinderProvider)?.chatId != widget.chatId) return;
     if (goal.byHand) return _show(goal.id, isHit: true);
     Message? find() => ref.read(timelineProvider(widget.chatId)).find(goal.id);
+    final apart = ref
+        .read(timelineProvider(widget.chatId))
+        .threadOfApart(goal.id);
+    if (apart != null &&
+        ref.read(lanesProvider(widget.chatId)).wholeId != apart) {
+      return _finder.setFar(goal.id);
+    }
     if (find() == null) {
       // Only what this device has: nobody asked for more yet.
       final result = await _timeline.search(goal.id, pages: 0);
@@ -2340,6 +2347,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   Future<void> _show(String id, {bool isHit = false}) async {
     final texts = AppLocalizations.of(context);
     Message? find() => ref.read(timelineProvider(widget.chatId)).find(id);
+    // The chat has no place for it, whoever still needs its thread.
+    if (ref.read(timelineProvider(widget.chatId)).threadOfApart(id)
+        case final threadId?) {
+      return _showInThread(threadId, id, isHit: isHit);
+    }
     if (find() == null) {
       say(texts.searching, isSearch: true);
       var result = await _timeline.search(id, pages: 0);

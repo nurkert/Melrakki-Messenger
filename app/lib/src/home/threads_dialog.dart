@@ -33,14 +33,29 @@ class _ThreadsDialogState extends ConsumerState<ThreadsDialog> {
   bool _isLoading = true;
   AccountFailure? _failure;
 
+  /// The button below the list goes while it loads. Whoever pressed it by the
+  /// keyboard goes on at the first thread that came.
+  final _moreFocus = FocusNode();
+  final _nextFocus = FocusNode();
+  int? _firstNew;
+
   @override
   void initState() {
     super.initState();
     unawaited(Future(_load));
   }
 
+  @override
+  void dispose() {
+    _moreFocus.dispose();
+    _nextFocus.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     if (!mounted) return;
+    final goesOn = _moreFocus.hasFocus;
+    final count = _threads.length;
     setState(() {
       _isLoading = true;
       _failure = null;
@@ -64,7 +79,9 @@ class _ThreadsDialogState extends ConsumerState<ThreadsDialog> {
         _isStored = isStored;
         _next = next;
       }
+      _firstNew = goesOn && _threads.length > count ? count : null;
     });
+    if (_firstNew != null) _nextFocus.requestFocus();
   }
 
   @override
@@ -100,8 +117,16 @@ class _ThreadsDialogState extends ConsumerState<ThreadsDialog> {
                 ],
               ),
             ),
-          for (final thread in _threads)
-            _row(context, texts, view, lanes, thread, now),
+          for (final (i, thread) in _threads.indexed)
+            _row(
+              context,
+              texts,
+              view,
+              lanes,
+              thread,
+              now,
+              focusNode: i == _firstNew ? _nextFocus : null,
+            ),
           if (_isLoading)
             Padding(
               padding: const EdgeInsets.all(24),
@@ -124,6 +149,7 @@ class _ThreadsDialogState extends ConsumerState<ThreadsDialog> {
                 alignment: AlignmentDirectional.centerStart,
                 child: AppButton(
                   label: texts.threadsMore,
+                  focusNode: _moreFocus,
                   kind: AppButtonKind.quiet,
                   onPressed: () => unawaited(_load()),
                 ),
@@ -140,8 +166,9 @@ class _ThreadsDialogState extends ConsumerState<ThreadsDialog> {
     TimelineView view,
     LanesController lanes,
     ThreadSummary thread,
-    DateTime now,
-  ) {
+    DateTime now, {
+    FocusNode? focusNode,
+  }) {
     final ownId = ref.read(userIdProvider);
     final names = [
       for (final person in thread.people)
@@ -156,6 +183,7 @@ class _ThreadsDialogState extends ConsumerState<ThreadsDialog> {
         : cleanName(texts.content(root.content), longest: 80);
     final unread = view.state.unreadOf[thread.rootId] ?? 0;
     return AppPersonRow(
+      focusNode: focusNode,
       avatar: root == null
           ? null
           : AppAvatar(id: root.senderId, name: root.senderName, size: 32),
