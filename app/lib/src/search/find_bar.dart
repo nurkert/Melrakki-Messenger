@@ -11,6 +11,7 @@ import '../../l10n/action_labels.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/timeline_controller.dart';
 import '../shared/action_button.dart';
+import '../shared/clock.dart';
 import '../shared/failure_text.dart';
 import '../workplace/kept_chats.dart';
 import 'chat_finder.dart';
@@ -122,7 +123,7 @@ class _FindBarState extends ConsumerState<FindBar> {
     );
     if (view.isLoading) {
       return (
-        texts.findLoading(day(oldest ?? DateTime.now())),
+        texts.findLoading(day(oldest ?? clockTime())),
         button(texts.searchStop, finder.stopLoading),
       );
     }
