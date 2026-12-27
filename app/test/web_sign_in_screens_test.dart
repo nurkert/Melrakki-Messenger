@@ -86,6 +86,18 @@ final class _Window {
     );
   }
 
+  Future<void> expectCancelled() async {
+    var isOver = false;
+    unawaited(
+      signIn.result.then((values) {
+        expect(values, isNull);
+        isOver = true;
+      }),
+    );
+    await app.tester.pump();
+    expect(isOver, isTrue);
+  }
+
   Future<void> goes(String address, {bool isFrame = false}) async {
     engine.visit.go(address, isFrame: isFrame);
     await app.settle();
@@ -254,7 +266,7 @@ void main() {
     expect(find.textContaining('www.foreign.test'), findsOneWidget);
     await app.press('Another way to sign in');
     expect(window.otherWays, 1);
-    expect(await window.signIn.result, isNull);
+    await window.expectCancelled();
     expect(window.engine.visit.isClosed, isTrue);
 
     final next = _Window(app);
@@ -266,7 +278,7 @@ void main() {
     await app.press('Start again');
     expect(_surface, findsOneWidget);
     await app.press('Cancel');
-    expect(await next.signIn.result, isNull);
+    await next.expectCancelled();
 
     final asks = _Window(app, page: _page(needsReview: true));
     await asks.show();
@@ -288,7 +300,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await app.settle();
     expect(asks.engine.visits, isEmpty);
-    expect(await asks.signIn.result, isNull);
+    await asks.expectCancelled();
 
     final agreed = _Window(app, page: _page(needsReview: true));
     await agreed.show();
@@ -308,7 +320,7 @@ void main() {
     expect(window.signIn.phase, WebSignInPhase.open);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await app.settle();
-    expect(await window.signIn.result, isNull);
+    await window.expectCancelled();
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('a screen reader hears whose page it is, and every change', (
