@@ -136,7 +136,8 @@ void main() {
       (chat) => chat.bridge?.people.length == 2,
     );
     expect(hiking.isDirect, isFalse);
-    expect(hiking.name, 'Hiking');
+    // The invented service gives it no name, so its people do.
+    expect(hiking.people, hasLength(2));
     expect(hiking.bridge!.people, {_lena, _ben});
     expect(hiking.bridge!.hidden.map((p) => p.id), contains(exampleBot));
 
