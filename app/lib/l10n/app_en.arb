@@ -7,7 +7,7 @@
   "actionNewConversation": "New chat",
   "actionNextLane": "Next thread",
   "actionPreviousLane": "Previous thread",
-  "actionHighlightLane": "Highlight this thread only",
+  "actionHighlightLane": "Show only the chosen thread",
   "actionFinishLane": "Finish thread",
   "actionPreviousMessage": "Previous message",
   "actionNextMessage": "Next message",
@@ -2281,5 +2281,99 @@
         "type": "int"
       }
     }
-  }
+  },
+  "actionShowAllLanes": "Show all threads",
+  "actionToggleLane": "Show or hide tab {number}",
+  "@actionToggleLane": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "laneOnlyMain": "Only the conversation",
+  "laneOnlyThis": "Only this thread",
+  "laneOnlyNamed": "Only the thread: {name}",
+  "@laneOnlyNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "laneHide": "Hide",
+  "laneShow": "Show",
+  "laneShowAll": "Show all",
+  "laneHidden": "hidden",
+  "laneHiddenThreads": "{count, plural, =1{1 thread hidden} other{{count} threads hidden}}",
+  "@laneHiddenThreads": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "laneHiddenMain": "Conversation hidden",
+  "laneHiddenBoth": "{count, plural, =1{Conversation and 1 thread hidden} other{Conversation and {count} threads hidden}}",
+  "@laneHiddenBoth": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "laneMentionsYou": "mentions you",
+  "laneHasRefused": "something was not sent",
+  "laneMention": "{lane}: you were mentioned",
+  "@laneMention": {
+    "placeholders": {
+      "lane": {
+        "type": "String"
+      }
+    }
+  },
+  "laneRefused": "{lane}: a message was not sent",
+  "@laneRefused": {
+    "placeholders": {
+      "lane": {
+        "type": "String"
+      }
+    }
+  },
+  "laneNew": "{count, plural, =1{1 new message further up} other{{count} new messages further up}}",
+  "@laneNew": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "laneAllShown": "Everything is shown again",
+  "laneLast": "The last one that is shown stays.",
+  "laneMainInUse": "There is still something in the field for the conversation. Send it or delete it first.",
+  "laneSeenBy": "{name} has read up to here",
+  "@laneSeenBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "laneHintTap": "Tap again: {lane}",
+  "@laneHintTap": {
+    "placeholders": {
+      "lane": {
+        "type": "String"
+      }
+    }
+  },
+  "laneHintClick": "Click again: {lane}",
+  "@laneHintClick": {
+    "placeholders": {
+      "lane": {
+        "type": "String"
+      }
+    }
+  },
+  "loadOlder": "Load older messages"
 }

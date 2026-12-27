@@ -301,6 +301,10 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
       chatFinderProvider.select((finder) => finder?.chatId == _chatId),
     ))
       EscapeStep.find,
+    if (ref.watch(
+      lanesProvider(_chatId).select((lanes) => !lanes.filter.isAll),
+    ))
+      EscapeStep.lane,
   });
 
   void _escape(EscapeStep step) {
@@ -312,7 +316,9 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
         widget.actions.clearTarget();
       case EscapeStep.find:
         ref.read(chatFinderProvider.notifier).close();
-      case EscapeStep.panel || EscapeStep.preview || EscapeStep.lane:
+      case EscapeStep.lane:
+        widget.actions.showAllLanes();
+      case EscapeStep.panel || EscapeStep.preview:
         // Come with their pieces.
         break;
     }

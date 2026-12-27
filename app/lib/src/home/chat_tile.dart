@@ -71,8 +71,8 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final chat = widget.chat;
     final isNarrow = widget.isNarrow;
     final last = chat.lastMessage;
-    final isWatched = ref.watch(
-      watchedChatProvider.select((id) => id == chat.id),
+    final watched = ref.watch(
+      watchedChatProvider.select((now) => now?.id == chat.id ? now : null),
     );
     final isOpen = ref.watch(openChatProvider.select((id) => id == chat.id));
     // What is recorded and not sent is said before what is typed.
@@ -88,7 +88,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
         : typed;
     final address = ref.watch(namesakesProvider.select((n) => n[chat.id]));
     final actions = ref.read(chatToastProvider.notifier);
-    final unread = isWatched ? 0 : chat.unread;
+    final unread = WatchedChat.unreadIn(chat, watched);
     final isUnread = actions.isUnread(chat);
     final isMuted = chat.notices == ChatNotices.none;
     void toggleRead() => unawaited(actions.toggleRead(chat));
@@ -127,7 +127,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
               : texts.listTimeSpoken(last.time, widget.now),
           unread: unread,
           unreadLabel: texts.unread(unread),
-          isMarked: chat.isMarkedUnread && !isWatched,
+          isMarked: chat.isMarkedUnread && watched == null,
           markedLabel: texts.markedUnread,
           muted: isMuted,
           mutedLabel: texts.noticesNone,

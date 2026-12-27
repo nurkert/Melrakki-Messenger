@@ -126,6 +126,7 @@ final class NoticeCenter {
     );
     watch(openChatProvider, (_) => _updateWatched());
     watch(identityPageProvider, (_) => _updateWatched());
+    watch(hiddenLanesProvider, (_) => _updateWatched());
     watch(noticeLevelProvider, (_) => _updateLevel());
     watch(noticePermissionProvider, (_) => _updateLevel());
     watch(scheduledTroubleProvider, (_) => _updateScheduled());
@@ -149,9 +150,15 @@ final class NoticeCenter {
       AppLifecycleState.resumed || null => true,
       _ => false,
     };
-    _keeper.watched = isInFront && !_ref.read(identityPageProvider)
+    final chatId = isInFront && !_ref.read(identityPageProvider)
         ? _ref.read(openChatProvider)
         : null;
+    // A lane that is hidden is as far away as another chat.
+    final hidden = _ref.read(hiddenLanesProvider);
+    _keeper.watch(
+      chatId,
+      hides: hidden?.chatId == chatId ? hidden?.hides : null,
+    );
   }
 
   void _updateLevel() {
@@ -196,15 +203,15 @@ final class NoticeCenter {
 
   /// What the notice with this [id] was for: the ID of a chat,
   /// [InvitationNotice.only], [ManyNotice.only], [ScheduledNotice.only], or null
-  /// if it is unknown.
-  String? open(String id) {
+  /// if it is unknown. Of a chat also the newest message it was about.
+  ({String key, String? messageId})? open(String id) {
     final key = _ids.keyOf(id);
-    if (key != null) {
-      _ids.end(key);
-      unawaited(_system.withdraw(id));
-      _keeper.dismissed(key);
-    }
-    return key;
+    if (key == null) return null;
+    final messageId = _keeper.newestIn(key);
+    _ids.end(key);
+    unawaited(_system.withdraw(id));
+    _keeper.dismissed(key);
+    return (key: key, messageId: messageId);
   }
 
   /// These chats are not on this device any more. The system may still show

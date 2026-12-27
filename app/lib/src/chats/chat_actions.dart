@@ -85,9 +85,10 @@ final class ChatActions extends Notifier<ChatToast?> {
   }
 
   /// Whether the list shows [chat] as unread now.
-  bool isUnread(Chat chat) =>
-      chat.id != ref.read(watchedChatProvider) &&
-      (chat.unread > 0 || chat.mentions > 0 || chat.isMarkedUnread);
+  bool isUnread(Chat chat) => switch (ref.read(watchedChatProvider)) {
+    (:final id, :final unread) when id == chat.id => unread > 0,
+    _ => chat.unread > 0 || chat.mentions > 0 || chat.isMarkedUnread,
+  };
 
   // Nobody is told before there is a setting for it.
   Future<void> _read(Chat chat) {

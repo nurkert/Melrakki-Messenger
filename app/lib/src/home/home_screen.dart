@@ -18,6 +18,7 @@ import '../commands/shortcuts_dialog.dart';
 import '../identity/comparison_dialog.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_screen.dart';
+import '../lanes/lanes_controller.dart';
 import '../media/playing.dart';
 import '../media/sound_views.dart';
 import '../notices/notice_center.dart';
@@ -132,12 +133,13 @@ class _ChatsState extends ConsumerState<_Chats> {
   /// Opens what a notice was about. If it is gone by now, there is only the
   /// app.
   void _openNotice(String id) {
-    final key = ref.read(noticeCenterProvider)?.open(id);
+    final notice = ref.read(noticeCenterProvider)?.open(id);
     final open = ref.read(openChatProvider.notifier);
-    switch (key) {
+    switch (notice?.key) {
       case null:
         return;
-      case InvitationNotice.only || ManyNotice.only || ScheduledNotice.only:
+      case final key &&
+          (InvitationNotice.only || ManyNotice.only || ScheduledNotice.only):
         // On a phone an open chat hides the list.
         if (AppSplit.isNarrow(context)) open.open(null);
         if (key == InvitationNotice.only &&
@@ -146,7 +148,12 @@ class _ChatsState extends ConsumerState<_Chats> {
         }
       case final chatId:
         if (ref.read(chatsProvider).any((chat) => chat.id == chatId)) {
-          open.open(chatId);
+          // In the open chat it was about a lane that is hidden.
+          ref.read(hiddenLanesProvider)?.chatId == chatId
+              ? ref
+                    .read(jumpProvider.notifier)
+                    .open(chatId, messageId: notice?.messageId)
+              : open.open(chatId);
         }
     }
   }
@@ -215,6 +222,9 @@ class _ChatsState extends ConsumerState<_Chats> {
     void chooseChats() => unawaited(_open(const KeptChatsDialog()));
     final isFinding = ref.watch(chatFinderProvider.select((f) => f != null));
     final openBars = ref.watch(openBarsProvider);
+    final hidesLanes = ref.watch(
+      hiddenLanesProvider.select((h) => h != null && h.chatId == openId),
+    );
     final target = _target();
     final actions = ref.read(chatToastProvider.notifier);
     VoidCallback? about(void Function(Chat chat) action) =>
@@ -268,6 +278,8 @@ class _ChatsState extends ConsumerState<_Chats> {
             ? () => ref.read(openBarsProvider.notifier).close(openBars)
             : isFinding
             ? ref.read(chatFinderProvider.notifier).close
+            : openId != null && hidesLanes
+            ? () => ref.read(lanesProvider(openId).notifier).showAll()
             : null,
         list: ChatList(searchFocus: _searchFocus),
         detail: openId == null

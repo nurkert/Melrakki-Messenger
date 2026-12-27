@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../chats/drafts.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
+import '../chats/timeline_rows.dart';
 import '../media/recording.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../shared/chat_texts.dart' show saysSomething;
@@ -21,6 +22,10 @@ final class LaneTab {
     required this.threadId,
     required this.column,
     required this.unread,
+    this.isLane = true,
+    this.isShown = true,
+    this.mention,
+    this.refused,
     String? key,
   }) : key = key ?? threadId ?? '';
 
@@ -36,6 +41,16 @@ final class LaneTab {
   final int? column;
   final int unread;
 
+  /// False for a thread that somebody has only begun to write into.
+  final bool isLane;
+
+  /// Whether its messages can be seen. The next ones say what waits in a hidden
+  /// one: the newest unread message that names the user, and the newest own one
+  /// that was not sent.
+  final bool isShown;
+  final String? mention;
+  final String? refused;
+
   @override
   bool operator ==(Object other) =>
       other is LaneTab &&
@@ -43,10 +58,14 @@ final class LaneTab {
       other.threadId == threadId &&
       other.column == column &&
       other.unread == unread &&
+      other.isLane == isLane &&
+      other.isShown == isShown &&
+      other.mention == mention &&
+      other.refused == refused &&
       other.key == key;
 
   @override
-  int get hashCode => Object.hash(lane, threadId, column, unread, key);
+  int get hashCode => Object.hash(lane, threadId, column, unread, isShown, key);
 }
 
 /// Why nothing can be sent to the thread of the field. It never goes to the main
@@ -73,6 +92,9 @@ final class LanesView {
     this.choice = 0,
     this.columns = const [],
     this.lines = 0,
+    this.filter = const LaneFilter.all(),
+    this.rows,
+    this.reachesFurther = true,
     this._names = const {},
     this._twins = const {},
   });
@@ -109,6 +131,31 @@ final class LanesView {
   /// Counts up when what [LanesController.graphOf] says can have changed.
   final int lines;
 
+  /// Which lanes are shown. All again whenever the chat is opened.
+  final LaneFilter filter;
+
+  /// Their messages, or null while nothing is hidden.
+  final TimelineRows? rows;
+
+  /// Whether older messages can belong to a lane that is shown.
+  final bool reachesFurther;
+
+  Iterable<LaneTab> get shown => tabs.where((tab) => tab.isShown);
+  Iterable<LaneTab> get hidden => tabs.where((tab) => !tab.isShown);
+
+  /// The only lane that is shown, or null.
+  LaneTab? get single {
+    if (filter.isAll) return null;
+    final shown = this.shown.take(2).toList();
+    return shown.length == 1 ? shown.single : null;
+  }
+
+  int get unreadHidden => hidden.fold(0, (sum, tab) => sum + tab.unread);
+
+  /// Whether there is something else that would go.
+  bool canShowOnly(LaneTab tab) =>
+      tab.isLane && tabs.where((tab) => tab.isLane).length > 1;
+
   final Map<String, Message> _names;
 
   /// The threads that are called the same as another one.
@@ -130,6 +177,17 @@ enum LaneEnd {
 
   /// Once everything in it is read and sent.
   later,
+
+  /// The field has something for it.
+  isInUse,
+}
+
+/// How the user's wish to hide a lane ended.
+enum LaneHiding {
+  done,
+
+  /// It is the last one that is shown.
+  isLast,
 
   /// The field has something for it.
   isInUse,
@@ -173,6 +231,12 @@ final class LanesController extends Notifier<LanesView> {
   (List<Message>, Map<String?, int>, String?, int)? _linesOf;
   int _finished = 0;
 
+  LaneFilter _filter = const LaneFilter.all();
+  late final HiddenLanes _hidden = ref.read(hiddenLanesProvider.notifier);
+
+  /// The unread messages by thread, newest first, and what they were read from.
+  (List<Message>, Map<String?, int>, Map<String?, List<Message>>)? _unreadIn;
+
   /// What the names were last read from, and for which chosen thread.
   (List<Message>, String?)? _namesOf;
 
@@ -182,7 +246,10 @@ final class LanesController extends Notifier<LanesView> {
     final changes = _drafts.changes
         .where((id) => id == chatId)
         .listen((_) => _update());
+    final hidden = _hidden;
     ref
+      // Nothing may change while providers go.
+      ..onDispose(() => scheduleMicrotask(() => hidden.leave(chatId)))
       ..onDispose(changes.cancel)
       ..listen(timelineProvider(chatId), (_, _) => _update())
       ..listen(scheduledProvider, (_, _) => _update())
@@ -256,25 +323,241 @@ final class LanesController extends Notifier<LanesView> {
       );
       if (_state == null) _begin(lanes, view);
       final threadId = _drafts.threadOf(chatId);
-      final state = _state = lanes.next(
-        view.state,
-        const LaneFilter.all(),
-        held: {
-          if (threadId != null) _source.laneFrom(threadId),
-          for (final message in ref.read(scheduledProvider))
-            if (message.chatId == chatId)
-              if (message.target.threadId case final id?) _source.laneFrom(id),
-        },
-      );
       final account = ref.read(accountProvider);
-      for (final note in state.changedNotes) {
-        // The next opening finds a free column without it.
-        account.saveLaneNote(chatId, note).ignore();
+      LanesState next() {
+        final state = _state = lanes.next(
+          view.state,
+          _filter,
+          held: {
+            if (threadId != null) _source.laneFrom(threadId),
+            for (final message in ref.read(scheduledProvider))
+              if (message.chatId == chatId)
+                if (message.target.threadId case final id?)
+                  _source.laneFrom(id),
+          },
+        );
+        for (final note in state.changedNotes) {
+          // The next opening finds a free column without it.
+          account.saveLaneNote(chatId, note).ignore();
+        }
+        _filter = state.filter;
+        return state;
+      }
+
+      var state = next();
+      final wanted = _checked(view, lanes, state, threadId);
+      if (wanted != _filter) {
+        _filter = wanted;
+        state = next();
       }
       _show(view, lanes, state, threadId, isLost: isLost);
     } finally {
       _isUpdating = false;
     }
+  }
+
+  LaneId _laneOf(String? threadId) => threadId == null
+      ? const LaneId.main()
+      : _lanes?.current(_source.laneFrom(threadId)) ??
+            _source.laneFrom(threadId);
+
+  /// Something is hidden only as long as a tab says so, and the lane of the
+  /// field is always there, unless nothing can be sent into threads.
+  LaneFilter _checked(
+    TimelineView view,
+    Lanes lanes,
+    LanesState now,
+    String? threadId,
+  ) {
+    if (_filter.isAll) return _filter;
+    const all = LaneFilter.all();
+    if (now.open.every((lane) => lane.isShown)) return all;
+    final chosen = _laneOf(threadId);
+    if (_filter.shows(chosen) || !view.state.rights.sendsThreads) {
+      return _filter;
+    }
+    // The only one that was shown is over.
+    return now.open.any((lane) => lane.isShown)
+        ? _filter.show(chosen, _all(now, chosen))
+        : all;
+  }
+
+  static Set<LaneId> _all(LanesState? now, LaneId chosen) => {
+    const LaneId.main(),
+    chosen,
+    for (final lane in now?.open ?? const <OpenLane>[]) lane.lane,
+  };
+
+  void _setFilter(LaneFilter filter) {
+    if (filter == _filter) return;
+    _filter = filter;
+    _update();
+  }
+
+  void showAll() => _setFilter(const LaneFilter.all());
+
+  /// Shows a lane as well. True if it was hidden.
+  bool show(String? threadId) {
+    final lane = _laneOf(threadId);
+    if (_filter.shows(lane)) return false;
+    _setFilter(_filter.show(lane, _all(_state, lane)));
+    return true;
+  }
+
+  /// Shows the lane in which a message stands as well. True if nobody could see
+  /// it before.
+  bool showMessage(String messageId) {
+    final now = _state;
+    final message = ref.read(timelineProvider(chatId)).find(messageId);
+    if (now == null || message == null || !now.hides(message)) return false;
+    final lane = now.laneOf(message.id)!;
+    _setFilter(_filter.show(lane, _all(now, lane)));
+    return true;
+  }
+
+  /// Shows only this lane, and the field writes to it.
+  void showOnly(LaneTab tab) {
+    if (!state.canShowOnly(tab)) return;
+    _filter = LaneFilter.only(tab.lane);
+    final canWrite = ref
+        .read(timelineProvider(chatId))
+        .state
+        .rights
+        .sendsThreads;
+    if (_drafts.threadOf(chatId) != tab.threadId &&
+        (tab.threadId == null || canWrite)) {
+      choose(tab.threadId);
+    }
+    _update();
+  }
+
+  /// Hides a lane or shows it again. The field goes to another one if it is
+  /// empty: nothing that was begun changes its place by that.
+  LaneHiding toggle(LaneTab tab) {
+    // It is only there because the field writes to it.
+    if (!tab.isLane) return LaneHiding.isInUse;
+    final hidden = _filter.toggle(tab.lane, [
+      for (final other in state.tabs)
+        if (other.isLane) other.lane,
+    ]);
+    if (hidden == _filter) return LaneHiding.isLast;
+    if (tab.isShown && _drafts.threadOf(chatId) == tab.threadId) {
+      final edited = _drafts.targetOf(chatId)?.use == DraftUse.edit;
+      if (_isInUse || edited) return LaneHiding.isInUse;
+      _filter = hidden;
+      final next = state.shown.firstWhere((other) => other.lane != tab.lane);
+      choose(next.threadId);
+      _update();
+    } else {
+      _setFilter(hidden);
+    }
+    return LaneHiding.done;
+  }
+
+  /// The newest message that can be seen of each lane with something unread, for
+  /// a receipt: nothing that is hidden is read by it. By the thread. With
+  /// [isMarked] of one lane at least, also if nothing in it is unread.
+  Map<String?, String> readable({bool isMarked = false}) {
+    final now = _state;
+    if (now == null || _filter.isAll) return const {};
+    final view = ref.read(timelineProvider(chatId));
+    bool canSee(Message message) => switch (now.laneOf(message.id)) {
+      // A first message that is shown alone says nothing about its lane.
+      final lane? => _filter.shows(lane),
+      null => false,
+    };
+    // Those that a receipt must not pass.
+    final hidden = <String?, int>{};
+    final open = <String?>{};
+    for (final MapEntry(key: thread, value: unread) in _unread(view).entries) {
+      final count = unread.where((m) => !canSee(m)).length;
+      hidden[thread] = count;
+      if (count < unread.length) open.add(thread);
+    }
+    final unreadIds = {
+      for (final unread in _unread(view).values)
+        for (final message in unread) message.id,
+    };
+    final result = <String?, String>{};
+    for (final message in view.messages) {
+      if (open.isEmpty) break;
+      final thread = message.threadId;
+      if (!open.contains(thread)) continue;
+      if (!canSee(message)) {
+        if (unreadIds.contains(message.id)) {
+          hidden[thread] = hidden[thread]! - 1;
+        }
+      } else if (hidden[thread] == 0 && _isSent(message)) {
+        result[thread] = message.id;
+        open.remove(thread);
+      }
+    }
+    if (result.isEmpty && isMarked) {
+      final seen = view.messages
+          .where((m) => _isSent(m) && canSee(m))
+          .firstOrNull;
+      if (seen != null) return {seen.threadId: seen.id};
+    }
+    return result;
+  }
+
+  static bool _isSent(Message message) =>
+      (message.delivery ?? Delivery.sent) == Delivery.sent;
+
+  /// The oldest unread message of these lanes that is here.
+  Message? firstUnreadIn(Set<LaneId> lanes) {
+    final now = _state;
+    final view = ref.read(timelineProvider(chatId));
+    if (now == null) return null;
+    final ids = {
+      for (final unread in _unread(view).values)
+        for (final message in unread)
+          if (lanes.contains(now.laneOf(message.id))) message.id,
+    };
+    return view.messages.where((m) => ids.contains(m.id)).lastOrNull;
+  }
+
+  /// The newest messages of others, as many as there are unread ones.
+  Map<String?, List<Message>> _unread(TimelineView view) {
+    final TimelineState(:messages, :unreadOf) = view.state;
+    if (_unreadIn case (final last, final counts, final unread)
+        when identical(last, messages) && identical(counts, unreadOf)) {
+      return unread;
+    }
+    final left = {...unreadOf}..removeWhere((_, count) => count <= 0);
+    final result = <String?, List<Message>>{};
+    for (final message in messages) {
+      if (left.isEmpty) break;
+      final thread = message.threadId;
+      final count = left[thread];
+      if (count == null || message.isMine || !message.content.isNews) continue;
+      (result[thread] ??= []).add(message);
+      count == 1 ? left.remove(thread) : left[thread] = count - 1;
+    }
+    _unreadIn = (messages, unreadOf, result);
+    return result;
+  }
+
+  /// Of each hidden lane the newest message that names the user, and the newest
+  /// one that was not sent.
+  (Map<LaneId, String>, Map<LaneId, String>) _waitingIn(
+    TimelineView view,
+    LanesState now,
+  ) {
+    if (_filter.isAll) return const ({}, {});
+    final mentions = <LaneId, String>{}, refused = <LaneId, String>{};
+    void add(Map<LaneId, String> to, Message message) {
+      if (!now.hides(message)) return;
+      to.putIfAbsent(now.laneOf(message.id)!, () => message.id);
+    }
+
+    for (final message in _unread(view).values.expand((m) => m)) {
+      if (message.mentionsMe) add(mentions, message);
+    }
+    for (final message in view.messages) {
+      if (TimelineView.failedOf(message).isNotEmpty) add(refused, message);
+    }
+    return (mentions, refused);
   }
 
   /// Somebody who comes back to a chat with an empty field writes to the main
@@ -342,6 +625,7 @@ final class LanesController extends Notifier<LanesView> {
     String? threadId, {
     required bool isLost,
   }) {
+    final (mentions, refused) = _waitingIn(view, now);
     final open = [
       for (final lane in now.open)
         LaneTab(
@@ -349,6 +633,9 @@ final class LanesController extends Notifier<LanesView> {
           threadId: lane.rootId,
           column: lane.isShared ? null : lane.column,
           unread: lane.unread,
+          isShown: lane.isShown,
+          mention: mentions[lane.lane],
+          refused: refused[lane.lane],
           key: lane.root?.key,
         ),
     ];
@@ -374,6 +661,9 @@ final class LanesController extends Notifier<LanesView> {
         threadId: null,
         column: 0,
         unread: open[0].unread - unread,
+        isShown: open[0].isShown,
+        mention: open[0].mention,
+        refused: open[0].refused,
       );
       final taken = {for (final tab in open) tab.column};
       open.add(
@@ -386,6 +676,7 @@ final class LanesController extends Notifier<LanesView> {
               if (!taken.contains(i)) i,
           ].firstOrNull,
           unread: unread,
+          isLane: false,
           key: view.find(threadId)?.key,
         ),
       );
@@ -399,6 +690,18 @@ final class LanesController extends Notifier<LanesView> {
         : view.state.rights.canSend && !view.state.rights.sendsThreads
         ? LaneBlock.notAllowed
         : null;
+    final filter = now.filter;
+    final last = state.rows;
+    final rows = filter.isAll
+        ? null
+        : last != null && filter == state.filter
+        ? last.showing(now.shown)
+        : TimelineRows(now.shown);
+    if (filter.isAll) {
+      _hidden.leave(chatId);
+    } else {
+      _hidden.hide(chatId, now.hides);
+    }
     final isOther = _shownThread != threadId;
     _shownThread = threadId;
     final linesOf = (view.messages, view.state.unreadOf, threadId, _finished);
@@ -411,6 +714,8 @@ final class LanesController extends Notifier<LanesView> {
         listEquals(open, state.tabs) &&
         selected == state.selected &&
         block == state.block &&
+        filter == state.filter &&
+        identical(rows, state.rows) &&
         identical(names, state._names) &&
         !isLost &&
         !state.isFirst) {
@@ -427,7 +732,14 @@ final class LanesController extends Notifier<LanesView> {
       columns: listEquals(now.columns, state.columns)
           ? state.columns
           : List.unmodifiable(now.columns),
-      lines: state.lines + (hasNewLines ? 1 : 0),
+      lines: state.lines + (hasNewLines || filter != state.filter ? 1 : 0),
+      filter: filter,
+      rows: rows,
+      reachesFurther:
+          filter.isAll ||
+          filter.showsOthers ||
+          filter.shows(const LaneId.main()) ||
+          now.open.any((lane) => lane.isShown && lane.root == null),
       names: names,
       twins: identical(names, state._names) ? state._twins : _twinsIn(names),
     );
@@ -553,7 +865,8 @@ final class LanesController extends Notifier<LanesView> {
   }
 
   /// The field writes to this thread from now on, or to the main lane. Its text
-  /// comes along, and what it answers only if that stands there too.
+  /// comes along, and what it answers only if that stands there too. A hidden
+  /// lane is shown, see [_checked].
   ///
   /// False where nothing can be sent into threads: then the text answers the
   /// last message of the thread instead, in the main lane.
@@ -602,12 +915,16 @@ final class LanesController extends Notifier<LanesView> {
   /// threads and it stands in one: the answer goes to the main lane then.
   bool reply(Message message) {
     final rights = ref.read(timelineProvider(chatId)).state.rights;
-    final isPlain = message.threadId != null && !rights.sendsThreads;
-    _drafts.reply(
-      chatId,
-      message.id,
-      threadId: isPlain ? null : message.threadId,
-    );
+    // The first message of the only thread that is shown: the answer goes where
+    // somebody looks.
+    final isAlone =
+        !_filter.isAll &&
+        rights.sendsThreads &&
+        _filter.shows(_laneOf(message.id)) &&
+        !_filter.shows(_laneOf(message.threadId));
+    final threadId = isAlone ? message.id : message.threadId;
+    final isPlain = threadId != null && !rights.sendsThreads;
+    _drafts.reply(chatId, message.id, threadId: isPlain ? null : threadId);
     return !isPlain;
   }
 

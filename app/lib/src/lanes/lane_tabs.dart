@@ -14,6 +14,11 @@ abstract interface class LaneActions {
   void chooseLane(LaneTab tab);
   void openLaneMenu(LaneTab tab, Rect place);
 
+  /// The pointer is on this tab, or a finger [isHeld] there. Null when it has
+  /// left.
+  void lookAtLane(LaneTab? tab, {required bool isHeld});
+  void showAllLanes();
+
   /// The lanes that share one place.
   void openOtherLanes(List<LaneTab> tabs, Rect place);
 }
@@ -30,9 +35,9 @@ AppLaneTabs laneTabs(
   final texts = AppLocalizations.of(context);
   final theme = AppTheme.of(context);
   final selected = lanes.selected;
-  bool isHidden(LaneTab tab) =>
+  bool isBehind(LaneTab tab) =>
       tab.column == null && tab.lane != selected?.lane;
-  final hidden = lanes.tabs.where(isHidden).toList();
+  final behind = lanes.tabs.where(isBehind).toList();
   final byKey = {for (final tab in lanes.tabs) tab.key: tab};
   return AppLaneTabs(
     key: key,
@@ -41,7 +46,7 @@ AppLaneTabs laneTabs(
     isStill: lanes.isFirst,
     tabs: [
       for (final tab in lanes.tabs)
-        if (!isHidden(tab))
+        if (!isBehind(tab))
           AppLaneTab(
             id: tab.key,
             name: texts.laneName(lanes, tab.threadId),
@@ -53,27 +58,38 @@ AppLaneTabs laneTabs(
               final threadId => texts.laneLetter(lanes, threadId),
             },
             count: tab.unread,
+            isHidden: !tab.isShown,
+            sign: _signOf([tab]),
           ),
     ],
     selected: lanes.tabs.isEmpty ? null : selected?.key,
     onSelected: (id) => actions.chooseLane(byKey[id]!),
     onMenu: (id, place) => actions.openLaneMenu(byKey[id]!, place),
     menuLabel: texts.actionLaneMenu,
-    rest: hidden.isEmpty
+    onLook: (id) => actions.lookAtLane(byKey[id], isHeld: false),
+    onHold: (id) => actions.lookAtLane(byKey[id], isHeld: true),
+    rest: behind.isEmpty
         ? null
         : AppLaneRest(
-            text: '+${hidden.length}',
-            count: hidden.fold(0, (sum, tab) => sum + tab.unread),
+            text: '+${behind.length}',
+            count: behind.fold(0, (sum, tab) => sum + tab.unread),
+            isHidden: behind.every((tab) => !tab.isShown),
+            sign: _signOf(behind),
             label: [
-              texts.laneMore(hidden.length),
-              if (hidden.fold(0, (sum, tab) => sum + tab.unread)
-                  case final count when count > 0)
-                texts.unread(count),
+              texts.laneMore(behind.length),
+              if (behind.every((tab) => !tab.isShown)) texts.laneHidden,
+              ...texts.laneNews(behind),
             ].join(', '),
-            onPressed: (place) => actions.openOtherLanes(hidden, place),
+            onPressed: (place) => actions.openOtherLanes(behind, place),
           ),
   );
 }
+
+AppLaneSign? _signOf(List<LaneTab> tabs) => tabs.any((t) => t.refused != null)
+    ? AppLaneSign.problem
+    : tabs.any((t) => t.mention != null)
+    ? AppLaneSign.mention
+    : null;
 
 /// What the lane of a message looks like above it.
 typedef MessageLane = ({String text, Color color, VoidCallback onPressed});

@@ -262,20 +262,46 @@ final class _CurrentEntries extends Notifier<Entries> {
   }
 }
 
-/// The chat whose newest message somebody is looking at right now. It has
-/// nothing unread, even before the server knows.
-final watchedChatProvider = NotifierProvider<WatchedChat, String?>(
-  WatchedChat.new,
-);
+/// The chat whose newest message somebody is looking at right now, with what is
+/// unread there all the same because it is hidden. Everything else counts as
+/// read, even before the server knows.
+final watchedChatProvider =
+    NotifierProvider<WatchedChat, ({String id, int unread})?>(WatchedChat.new);
 
-final class WatchedChat extends Notifier<String?> {
+final class WatchedChat extends Notifier<({String id, int unread})?> {
   @override
-  String? build() => null;
+  ({String id, int unread})? build() => null;
 
-  void watch(String chatId) => state = chatId;
+  void watch(String chatId, {int unread = 0}) =>
+      state = (id: chatId, unread: unread);
 
   void leave(String chatId) {
-    if (ref.mounted && state == chatId) state = null;
+    if (ref.mounted && state?.id == chatId) state = null;
+  }
+
+  /// What the list shows as unread in [chat] now.
+  static int unreadIn(Chat chat, ({String id, int unread})? watched) =>
+      watched?.id == chat.id ? watched!.unread : chat.unread;
+}
+
+/// Which messages of the open chat nobody can see, because their lane is hidden.
+/// Null while all are shown.
+final hiddenLanesProvider = NotifierProvider<HiddenLanes, HiddenIn?>(
+  HiddenLanes.new,
+);
+
+/// The answer of [hides] holds until the next one of these comes.
+typedef HiddenIn = ({String chatId, bool Function(Message message) hides});
+
+final class HiddenLanes extends Notifier<HiddenIn?> {
+  @override
+  HiddenIn? build() => null;
+
+  void hide(String chatId, bool Function(Message message) hides) =>
+      state = (chatId: chatId, hides: hides);
+
+  void leave(String chatId) {
+    if (ref.mounted && state?.chatId == chatId) state = null;
   }
 }
 

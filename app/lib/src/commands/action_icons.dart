@@ -24,8 +24,13 @@ AppIconData iconOf(AppAction action) => switch (action) {
   AppAction.nextLane ||
   AppAction.previousLane ||
   AppAction.laneMenu ||
-  AppAction.replyInThread ||
-  AppAction.highlightLane => AppIcons.thread,
+  AppAction.replyInThread => AppIcons.thread,
+  AppAction.highlightLane => AppIcons.laneOnly,
+  AppAction.showAllLanes ||
+  AppAction.toggleLane1 ||
+  AppAction.toggleLane2 ||
+  AppAction.toggleLane3 ||
+  AppAction.toggleLane4 => AppIcons.eye,
   AppAction.finishLane => AppIcons.check,
   AppAction.openPins || AppAction.pinMessage => AppIcons.pin,
   AppAction.markUnread => AppIcons.unread,
