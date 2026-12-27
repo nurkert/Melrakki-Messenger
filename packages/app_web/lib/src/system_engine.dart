@@ -41,7 +41,11 @@ final class SystemWebEngine implements WebEngine {
     try {
       // Ends what an earlier start of the Dart side has left.
       final reads = await _channel.invokeListMethod<String>('look');
-      if (reads == null) return const WebAbilities.none(WebLack.noEngine);
+      if (reads == null) {
+        return defaultTargetPlatform == TargetPlatform.linux
+            ? const WebAbilities.none(WebLack.noEngine)
+            : const WebAbilities.none(WebLack.systemIsTooOld);
+      }
       return WebAbilities({
         for (final reading in WebReading.values)
           if (reads.contains(reading.name)) reading,
@@ -49,7 +53,7 @@ final class SystemWebEngine implements WebEngine {
     } on MissingPluginException {
       return const WebAbilities.none(WebLack.notBuilt);
     } on PlatformException {
-      return const WebAbilities.none(WebLack.noEngine);
+      return const WebAbilities.none(WebLack.notBuilt);
     }
   }();
 

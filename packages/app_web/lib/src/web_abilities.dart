@@ -13,6 +13,10 @@ enum WebLack {
 
   /// The engine is not installed, as can be on Linux.
   noEngine,
+
+  /// iOS 15 and macOS 12 cannot keep a page from the microphone and the camera
+  /// without a question of the system.
+  systemIsTooOld,
 }
 
 /// What can be read from a page here.

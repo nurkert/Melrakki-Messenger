@@ -176,8 +176,8 @@ const button=(name,then)=>{let b=document.createElement('button');b.id=name;b.te
       '''
 document.cookie='visible=${marks.visible}; path=/; secure; max-age=99999';
 localStorage.setItem('kept','${marks.storage}');
-caches.open('kept').then(c=>c.put('/kept',new Response('${marks.answer}')));
-let r=indexedDB.open('kept');r.onupgradeneeded=()=>r.result.createObjectStore('a').put('${marks.storage}','k');
+self.caches?.open('kept').then(c=>c.put('/kept',new Response('${marks.answer}')));
+let r=self.indexedDB?.open('kept');if(r)r.onupgradeneeded=()=>r.result.createObjectStore('a').put('${marks.storage}','k');
 navigator.serviceWorker?.register('/worker.js');
 fetch('/heavy');
 document.body.insertAdjacentHTML('beforeend','<input type=password id=password value="${marks.password}">');
@@ -198,12 +198,13 @@ document.body.insertAdjacentHTML('beforeend','<input type=password id=password v
     '/look' =>
       '''
 (async()=>{report('cookies',document.cookie||'none');report('storage',localStorage.getItem('kept')||'none');
-report('databases',(await indexedDB.databases()).length);report('caches',(await caches.keys()).length);
+report('databases',(await self.indexedDB?.databases()||[]).length);report('caches',(await self.caches?.keys()||[]).length);
 report('workers',(await navigator.serviceWorker?.getRegistrations()||[]).length);
 report('agent',navigator.userAgent);report('early',window.early||'none');
 const ask=(n,p)=>(async()=>p())().then(v=>report(n,'granted'),e=>report(n,'refused'));
 ask('camera',()=>navigator.mediaDevices.getUserMedia({video:true}));
 ask('microphone',()=>navigator.mediaDevices.getUserMedia({audio:true}));
+ask('place',()=>new Promise((y,n)=>navigator.geolocation.getCurrentPosition(y,n,{timeout:2000})));
 ask('notices',async()=>{if(await Notification.requestPermission()!=='granted')throw 0});})();
 ''',
     _ when path.startsWith('/try/') => tries[path.substring(5)]!,

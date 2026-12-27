@@ -304,10 +304,12 @@ void main() {
     final next = await open(tester, service('/look', isLinked: false));
     await until(
       tester,
-      () => web.reports.containsKey('microphone'),
+      () =>
+          web.reports.containsKey('microphone') &&
+          web.reports.containsKey('notices'),
       what: 'the reports',
     );
-    await rest(tester, 500);
+    await rest(tester, 2500);
     expect(web.reports, containsPair('cookies', 'none'));
     expect(web.reports, containsPair('storage', 'none'));
     expect(web.reports, containsPair('databases', '0'));
@@ -316,6 +318,11 @@ void main() {
     expect(web.reports, containsPair('camera', 'refused'));
     expect(web.reports, containsPair('microphone', 'refused'));
     expect(web.reports, containsPair('notices', 'refused'));
+    // WebKit on a Mac says nothing at all to the page.
+    expect(
+      web.reports['place'],
+      Platform.isLinux ? 'refused' : anyOf(isNull, 'refused'),
+    );
     expect(web.reports['agent'], next.visit!.userAgent);
     expect(web.seen.map((r) => r.cookies).toSet(), {''});
   });
@@ -388,10 +395,10 @@ void main() {
     final strict = SystemWebEngine(
       invented: InventedService(port: web.port, certificate: otherCertificate),
     );
-    final signIn = await open(tester, service('/login'), by: strict);
+    final signIn = await open(tester, service('/strict'), by: strict);
     await until(tester, () => signIn.end != null, what: 'the end');
     expect(signIn.end, WebSignInEnd.notSecure);
-    expect(web.seen, isEmpty);
+    expect(web.hasSeen('/strict'), isFalse);
   });
 
   testWidgets('a server that is not there', (tester) async {

@@ -31,6 +31,8 @@ public final class WebPlugin: NSObject, FlutterPlugin {
     if call.method == "look" {
       for visit in visits.values { visit.close {} }
       visits = [:]
+      // See isLockdownModeEnabled below.
+      guard #available(iOS 16.0, macOS 13.0, *) else { return result(nil) }
       // Requests are not among them: WebKit tells only of navigations.
       return result(["cookies", "userAgent", "scripts"])
     }
@@ -80,6 +82,13 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     settings.websiteDataStore = .nonPersistent()
     settings.mediaTypesRequiringUserActionForPlayback = .all
     settings.preferences.javaScriptCanOpenWindowsAutomatically = false
+    // Otherwise a page that wants the microphone or the camera makes the system
+    // ask for the app, before the app is asked for the page. This is the only
+    // public way to a page without them. It also takes parts of the engine away
+    // that were often attacked, and some pages may miss them.
+    if #available(iOS 16.0, macOS 13.0, *) {
+      settings.defaultWebpagePreferences.isLockdownModeEnabled = true
+    }
     if arguments["desktop"] as? Bool == true {
       settings.defaultWebpagePreferences.preferredContentMode = .desktop
     }

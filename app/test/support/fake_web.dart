@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
+import 'package:app_web/app_web.dart';
+import 'package:flutter/widgets.dart';
+
+/// An engine without pages: the test says what happens.
+class FakeWebEngine implements WebEngine {
+  FakeWebEngine([this.abilities = WebAbilities.onLinux]);
+
+  WebAbilities abilities;
+
+  /// Every window that was opened, the last one at the end.
+  final visits = <FakeVisit>[];
+  var fails = false;
+
+  /// Holds the next opening back.
+  Completer<void>? holds;
+
+  FakeVisit get visit => visits.last;
+
+  @override
+  Future<WebAbilities> look() async => abilities;
+
+  @override
+  Future<WebVisit> open(WebWishes wishes, WebWatcher watcher) async {
+    await holds?.future;
+    if (fails) throw const WebUnavailable();
+    final visit = FakeVisit(wishes, watcher);
+    visits.add(visit);
+    return visit;
+  }
+}
+
+class FakeVisit implements WebVisit {
+  FakeVisit(this.wishes, this.watcher);
+
+  final WebWishes wishes;
+  final WebWatcher watcher;
+  final loaded = <String>[];
+  final jar = <PageCookie>[];
+  final scripts = <String>[];
+  Object? says;
+  Completer<void>? holdsCookies;
+  var isClosed = false;
+  var asked = 0;
+
+  @override
+  String get userAgent => 'Engine/1';
+
+  @override
+  Widget get surface => const SizedBox.expand(key: ValueKey('page'));
+
+  @override
+  void load(String address) => loaded.add(address);
+
+  @override
+  Future<List<PageCookie>> cookies() async {
+    asked++;
+    await holdsCookies?.future;
+    return [...jar];
+  }
+
+  @override
+  Future<Object?> run(String script) async {
+    scripts.add(script);
+    return says;
+  }
+
+  @override
+  Future<void> close() async => isClosed = true;
+
+  void set(String name, String value, {String domain = 'service.test'}) => jar
+    ..removeWhere((cookie) => cookie.name == name && cookie.domain == domain)
+    ..add(PageCookie(name: name, value: value, domain: domain));
+
+  /// As an engine does it: asked first, then there.
+  bool go(String address, {bool isFrame = false}) {
+    final may = watcher.mayOpen(address, isFrame: isFrame);
+    if (!may) {
+      watcher.onRefused(isFrame ? WebRefusal.frame : WebRefusal.page, address);
+    } else if (!isFrame) {
+      watcher
+        ..onLoading(isLoading: true)
+        ..onAddress(address)
+        ..onLoading(isLoading: false)
+        ..onLoaded();
+    }
+    return may;
+  }
+}

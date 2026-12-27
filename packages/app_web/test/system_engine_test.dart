@@ -103,16 +103,23 @@ void main() {
     );
   }
 
-  for (final (name, answer) in <(String, Object? Function())>[
-    ('says that there is none', () => null),
-    ('fails', () => throw PlatformException(code: 'x')),
+  for (final (platform, lack) in [
+    (TargetPlatform.linux, WebLack.noEngine),
+    (TargetPlatform.macOS, WebLack.systemIsTooOld),
+    (TargetPlatform.iOS, WebLack.systemIsTooOld),
   ]) {
-    test('an engine that $name is missing', () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-      native = (_) => answer();
-      expect((await SystemWebEngine().look()).lack, WebLack.noEngine);
+    test('${platform.name} can be without its engine', () async {
+      debugDefaultTargetPlatformOverride = platform;
+      native = (_) => null;
+      expect((await SystemWebEngine().look()).lack, lack);
     });
   }
+
+  test('an engine that fails is none', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    native = (_) => throw PlatformException(code: 'x');
+    expect((await SystemWebEngine().look()).lack, WebLack.notBuilt);
+  });
 
   test('a build without the plugin has none', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
