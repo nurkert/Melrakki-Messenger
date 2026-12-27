@@ -311,6 +311,8 @@ void _screens(Look look) {
           await tester.drag(list, Offset(0, i < 10 ? -120 : 120));
           await app.settle();
         }
+        await tester.ensureVisible(row);
+        await app.settle();
         await app.tap(row);
       }
 

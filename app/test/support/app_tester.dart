@@ -312,8 +312,6 @@ final class AppTester {
 
   Future<void> tap(Finder finder) async {
     await tester.ensureVisible(finder);
-    // A list that builds only what is seen has to do so first.
-    await tester.pump();
     await tester.tap(finder);
     await settle();
   }
