@@ -455,6 +455,37 @@ void main() {
       }
     }, variant: _mac);
 
+    testWidgets('does not reach what a new page brings below the finger', (
+      tester,
+    ) async {
+      final app = await open(tester);
+      final texts = textsOf(tester);
+      later().all = [
+        scheduled('a', 'one', tomorrow, id: '1'),
+        scheduled('gone', 'two', tomorrow, id: '2'),
+      ];
+      await app.settle();
+      await run(app, AppAction.openScheduled);
+      // Wherever its rows are, a press at once is still the first one.
+      await tester.tap(find.textContaining('one').last);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 60));
+      tester.widget<AppRow>(row(texts.scheduledNow)).onPressed!();
+      await app.settle();
+      expect(asked(), isEmpty);
+      await app.tap(find.bySemanticsLabel(texts.back).last);
+      await openMessage(app, 'two');
+      await tester.tap(row(texts.scheduledCancel));
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 60));
+      tester.widget<AppButton>(button(texts.scheduledCancel)).onPressed!();
+      await app.settle();
+      expect(asked(), isEmpty);
+      // A pause later it counts.
+      await app.press(texts.scheduledCancel);
+      expect(asked(), ['cancel 2']);
+    }, variant: _mac);
+
     testWidgets('on "send now" sends once and says so', (tester) async {
       final app = await open(tester);
       final texts = textsOf(tester);
