@@ -1,0 +1,19 @@
+name: app_mail_native
+description: Established Rust libraries for reading mail, behind a small C interface.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.2
+
+resolution: workspace
+
+dependencies:
+  # The build hook hands the library to the build with these. From the Dart
+  # team, BSD-3-Clause, and in the workspace already.
+  code_assets: 2.2.0
+  ffi: 2.2.0
+  hooks: 2.2.0
+
+dev_dependencies:
+  test: any

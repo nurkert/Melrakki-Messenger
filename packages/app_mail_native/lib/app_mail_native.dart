@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/// Reads mails with established Rust libraries: mail-parser for the structure
+/// and the headers, encoding_rs for character sets, idna and psl for domains.
+///
+/// Every call works until it is done, so call it on an isolate of its own.
+library;
+
+export 'src/mail_domain.dart';
+export 'src/mail_field.dart';
+export 'src/native_mail.dart';
+export 'src/questions.dart' show NativeRefusal, RefusalKind;

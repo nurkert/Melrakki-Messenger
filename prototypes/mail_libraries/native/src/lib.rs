@@ -246,7 +246,14 @@ fn read(mail: &[u8]) -> Value {
                 .collect()
         })
         .unwrap_or_default();
-    json!({"from": from, "subject": message.subject(), "parts": message.parts().len(), "text": message.body_text(0)})
+    // What stands in the parts, without those that only hold others or a whole mail.
+    let leaves: Vec<_> = message
+        .root()
+        .parts()
+        .filter(|part| !part.is_multipart() && !part.is_message())
+        .map(|part| json!([part.text(), part.attachment_name(), part.decoded().len()]))
+        .collect();
+    json!({"from": from, "subject": message.subject(), "parts": message.parts().len(), "text": message.body_text(0), "leaves": leaves})
 }
 
 /// What: 0 DKIM with JSON {name: [records]}, 1 a domain, 2 bytes with the name of their

@@ -48,6 +48,11 @@ for part in $parts; do
   else
     tested="$tested $part"
   fi
+  if [ -f "$dir/native/Cargo.toml" ]; then
+    # Those of rustup, which follow rust-toolchain.toml there.
+    bin="${CARGO_HOME:-$HOME/.cargo}/bin"
+    (cd "$dir/native" && RUSTC="$bin/rustc" "$bin/cargo" test --release --locked --quiet)
+  fi
   find "$dir/test" -name '*_test.dart' 2>/dev/null | grep -q . || continue
   # shellcheck disable=SC2086
   if grep -q 'sdk: flutter' "$dir/pubspec.yaml"; then
