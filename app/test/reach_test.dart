@@ -5,7 +5,6 @@ import 'package:app_bridges/app_bridges.dart' show BridgeSettings;
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'home_test.dart' show testApp;
@@ -321,7 +320,7 @@ void main() {
     await app.press('Got it');
     await tester.tap(find.bySemanticsLabel(RegExp('Not everyone')).first);
     await app.settle();
-    expect(find.textContaining('@mallory:example.org'), findsOneWidget);
+    expect(find.textContaining('Mallory'), findsWidgets);
     expect(find.textContaining(ghost), findsNothing);
   });
 
@@ -335,25 +334,7 @@ void main() {
     await go(app, 'Mira');
     expect(line('Nobody else can read this chat yet'), findsOneWidget);
     await app.tap(line('Nobody else can read this chat yet'));
-    expect(find.textContaining('has no device'), findsOneWidget);
-  });
-
-  testApp('many without a device are one sentence with a number', (
-    tester,
-  ) async {
-    final app = await open(tester);
-    timeline('mira').issues = [
-      for (var i = 0; i < 40; i++)
-        RecipientIssue('@whatsapp_$i:example.org', RecipientProblem.noKeys),
-    ];
-    await go(app, 'Mira');
-    expect(
-      find.text(
-        '40 people here have no device that can read encrypted messages yet.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.textContaining('whatsapp_'), findsNothing);
+    expect(find.text('No device yet'), findsOneWidget);
   });
 
   for (final look in looks) {

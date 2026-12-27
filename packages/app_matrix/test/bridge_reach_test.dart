@@ -313,7 +313,7 @@ void main() {
     expect(timeline.state.unreached, isNull);
     // Anybody could say that they are a bridge, so it stays named.
     expect(issues(timeline), {
-      (bot, RecipientProblem.unconfirmedDevices),
+      (bot, RecipientProblem.someDevices),
       (lena, RecipientProblem.noKeys),
     });
     await account.confirm();

@@ -238,9 +238,47 @@
   "chatUnencrypted": "Not encrypted",
   "loadingOlder": "Loading older messages",
   "toNewest": "To the newest message",
-  "issueNoKeys": "{user} has no device that can read encrypted messages yet.",
-  "issueUnconfirmed": "{user} uses a device that is not confirmed. It cannot read what you write until it is confirmed there.",
   "issueTitle": "Not everyone can read along",
+  "issueCount": "{count, plural, =1{One person cannot read along yet} other{{count} people cannot read along yet}}",
+  "@issueCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "issueCountSome": "{count, plural, =1{One person cannot read along on every device} other{{count} people cannot read along on every device}}",
+  "@issueCountSome": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "issueNamesMore": "{names} and {count} more",
+  "@issueNamesMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "issueShow": "Show",
+  "issueMeaning": "What you write now stays closed for them. Once this is solved, they can read what comes after.",
+  "issueNoDevice": "No device yet",
+  "issueNoDeviceText": "They have no device that can read encrypted messages.",
+  "issueNoDeviceWay": "For that they have to sign in with an app that can.",
+  "issueNoDeviceHint": "Hello! You cannot read my messages in our Matrix chat yet, because they are encrypted. Please sign in there with an app that can read encrypted messages.",
+  "issueNotConfirmed": "Device not confirmed",
+  "issueNotConfirmedText": "They have to confirm it themselves, in the settings of their app. They cannot read it here, so tell them some other way.",
+  "issueNotConfirmedHint": "Hello! You use a device for our Matrix chat that is not confirmed, so it cannot read my messages. Please confirm it in the settings of your app.",
+  "issueSome": "Not on every device",
+  "issueSomeText": "They can read along, but have not confirmed all of their devices.",
+  "issueCopyHint": "Copy text for them",
+  "issueAsk": "Ask",
   "identityTitle": "{user} has a new identity",
   "identityNotice": "Nothing is sent until you have checked this.",
   "identityReview": "Check",
@@ -2927,14 +2965,6 @@
     "placeholders": {
       "text": {
         "type": "String"
-      }
-    }
-  },
-  "issueNoKeysMany": "{count, plural, =1{One person here has no device that can read encrypted messages yet.} other{{count} people here have no device that can read encrypted messages yet.}}",
-  "@issueNoKeysMany": {
-    "placeholders": {
-      "count": {
-        "type": "int"
       }
     }
   },

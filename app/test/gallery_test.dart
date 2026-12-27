@@ -322,6 +322,31 @@ void main() {
   );
 
   picture(
+    'who-cannot-read',
+    Topic.safety,
+    'Who cannot read along, why, and what helps, without a word about keys.',
+    places: [onPhone.dark],
+    prepare: (app, story) =>
+        story.account.timelines[Story.hut]!.issues = const [
+          RecipientIssue(
+            mira,
+            RecipientProblem.unconfirmedDevices,
+            name: 'Mira Yılmaz',
+          ),
+          RecipientIssue(
+            '@lena:example.org',
+            RecipientProblem.noKeys,
+            name: 'Lena Fischer',
+          ),
+          RecipientIssue(ben, RecipientProblem.someDevices, name: 'Ben Brandt'),
+        ],
+    act: (at) async {
+      await at.open(Story.hut);
+      await at.app.press(at.texts.issueShow);
+    },
+  );
+
+  picture(
     'compare-devices',
     Topic.safety,
     'A new device is confirmed by comparing seven pictures.',

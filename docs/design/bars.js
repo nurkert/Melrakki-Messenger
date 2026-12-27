@@ -6,10 +6,10 @@ let bopen=false,bseen=null;const notes={};// what a chat has to say, by name: ch
 // In the order of BarRank in the app. The rest of its ranks is only there.
 const BR=[['svn0',()=>'Der Dienst ist getrennt'],['nid',()=>`${cur().name} hat eine neue Identität`],['qt',()=>$('#qt b').textContent],['recu',()=>'Sprachnachricht, noch nicht gesendet'],['odr',()=>'Von deinem Text gibt es eine zweite Fassung'],['nre',()=>'Nicht alle können mitlesen'],['sch',()=>'Geplante Nachrichten']];
 let other='';// what another device wrote into the same field
-const noteOf=(id,h)=>`<div id="${id}" class="glass bnote">${ic(id==='nid'?'warning':'lock',20)}<p role="status">${h}</p><button class="sec" data-a="bok" data-v="${id}">${id==='nid'?'Prüfen':'Verstanden'}</button></div>`;
+const noteOf=(id,h)=>`<div id="${id}" class="glass bnote">${ic(id==='nid'?'warning':'lock',20)}<p role="status">${h}</p><button class="sec" data-a="bok" data-v="${id}">${id==='nid'?'Prüfen':'Verstanden'}</button>${id==='nre'?'<button class="sec" data-a="nshow">Anzeigen</button>':''}</div>`;
 function bars(){
  if(!other||s.cur!==other.k)$('#odr')?.remove();else{if(!$('#odr'))bx.insertAdjacentHTML('beforeend',`<div id="odr" class="glass bnote">${ic('devices',20)}<p role="status"><b>Von deinem Text gibt es eine zweite Fassung</b> <span></span></p><button class="sec" data-a="osw">Tauschen</button><button class="sec" data-a="odel">Löschen</button></div>`);const e=$('#odr span');if(e.textContent!==other.t)e.textContent=other.t}
- for(const id of['nid','nre'])if(!notes[s.cur]?.includes(id))$('#'+id)?.remove();else if(!$('#'+id))bx.insertAdjacentHTML('beforeend',noteOf(id,id==='nid'?`<b>${esc(cur().name)} hat eine neue Identität</b> Bis du das geprüft hast, wird nichts gesendet.`:'<b>Nicht alle können mitlesen</b> Mira hat noch kein Gerät mit Schlüsseln.'));
+ for(const id of['nid','nre'])if(!notes[s.cur]?.includes(id))$('#'+id)?.remove();else if(!$('#'+id))bx.insertAdjacentHTML('beforeend',noteOf(id,id==='nid'?`<b>${esc(cur().name)} hat eine neue Identität</b> Bis du das geprüft hast, wird nichts gesendet.`:'<b>Eine Person kann noch nicht mitlesen</b> Mira'));
  for(const id of['svn0','qt','recu']){const e=$('#'+id);if(e&&e.parentNode!==bx)bx.append(e)}
  const L=BR.map(([id,n])=>({id,n,e:$('#'+id)})).filter(x=>x.e&&!x.e.hidden),ids=L.map(x=>x.id);
  // Nobody looks for what they have just begun.
@@ -27,6 +27,9 @@ new MutationObserver(bars).observe($('#cmp'),{childList:true,subtree:true,attrib
 A.bars=()=>{const old=[...bx.children].filter(e=>e.offsetParent);bopen=!bopen;bars();if(bopen&&!calm.matches)[...bx.children].filter(e=>!old.includes(e)).forEach(e=>an(e,[{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}]))};
 // Twice gives back the first state. In the app, Löschen shows all of the text first.
 A.osw=()=>{const f=$('#draft'),t=f.value.trim();f.value=other.t;other=t?{k:s.cur,t}:'';bars();f.dispatchEvent(new Event('input',{bubbles:true}));f.focus()};A.odel=()=>{other='';bars();$('#draft').focus()};
+// Who cannot read along, by reason. A row has a button only where it helps.
+root.insertAdjacentHTML('beforeend',`<dialog id="dnre" aria-label="Nicht alle können mitlesen"><div class="dh"><h2>Nicht alle können mitlesen</h2><button class="ib" data-a="close" aria-label="Schließen">${ic('x',20)}</button></div><p>Was du jetzt schreibst, bleibt für sie verschlossen. Ist das gelöst, können sie lesen, was danach kommt.</p><section aria-label="Noch kein Gerät"><h3>Noch kein Gerät</h3><p class="mut">Sie haben kein Gerät, das verschlüsselte Nachrichten lesen kann. Dafür müssen sie sich mit einer App anmelden, die das kann.</p><div class="per"><strong>Mira</strong></div></section></dialog>`);
+A.nshow=()=>$('#dnre').showModal();
 A.bok=b=>{notes[s.cur]=notes[s.cur].filter(id=>id!==b.dataset.v);bars();$('#draft').focus()};
 {const plain=go;go=k=>{bopen=false;bseen=null;plain(k);bseen=null;bars()}}
 document.addEventListener('keydown',e=>{if(e.key!=='Escape'||s.panel||document.querySelector('dialog[open]')||!rm.hidden||!vw.hidden||isLocked()||e.target.closest('#q,#fb'))return;

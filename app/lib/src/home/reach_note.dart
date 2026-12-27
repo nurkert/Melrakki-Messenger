@@ -16,7 +16,7 @@ import '../shared/failure_text.dart';
 import '../start/local_store.dart';
 import 'composer_bars.dart';
 import 'identity_dialog.dart' show inGroups;
-import 'issue_note.dart';
+import 'unreaders_dialog.dart';
 
 /// The bridges that the user was told about, by their bots. While one of them
 /// is still not in order, nothing is explained in full again: the same setting
@@ -37,13 +37,9 @@ String _why(AppLocalizations texts, BridgeCheck bridge) =>
 /// What is written here does not arrive. Stands there before anything is
 /// written, and goes by itself.
 ComposerBar? reachBar(WidgetRef ref, String chatId) {
-  final (:unreached, :bridge, :issues) = ref.watch(
+  final (:unreached, :bridge) = ref.watch(
     timelineProvider(chatId).select(
-      (view) => (
-        unreached: view.state.unreached,
-        bridge: view.state.bridge,
-        issues: view.issues,
-      ),
+      (view) => (unreached: view.state.unreached, bridge: view.state.bridge),
     ),
   );
   if (bridge?.trust?.getsKeys ?? false) {
@@ -59,12 +55,8 @@ ComposerBar? reachBar(WidgetRef ref, String chatId) {
       id: 'unreached ${deaf?.bot.id ?? ''}',
       name: _title(texts, deaf),
       warns: true,
-      build: (context, {required isTight}) => ReachNote(
-        chatId: chatId,
-        bridge: deaf,
-        issues: issues,
-        isTight: isTight,
-      ),
+      build: (context, {required isTight}) =>
+          ReachNote(chatId: chatId, bridge: deaf, isTight: isTight),
     ),
   );
 }
@@ -84,7 +76,6 @@ class ReachNote extends ConsumerStatefulWidget {
     super.key,
     required this.chatId,
     required this.bridge,
-    required this.issues,
     required this.isTight,
   });
 
@@ -92,7 +83,6 @@ class ReachNote extends ConsumerStatefulWidget {
 
   /// Null if there is none: then nobody here has a device that can read.
   final BridgeCheck? bridge;
-  final List<RecipientIssue> issues;
   final bool isTight;
 
   @override
@@ -118,19 +108,13 @@ class _ReachNoteState extends ConsumerState<ReachNote> {
   void _open(AppLocalizations texts) {
     _keep();
     setState(() => _isFull = false);
-    final bridge = widget.bridge;
-    if (bridge == null) {
-      return showNotice(
-        context,
-        title: _title(texts, null),
-        text: issueText(texts, widget.issues),
-      );
-    }
     unawaited(
       showAppDialog<void>(
         context,
         closeLabel: texts.close,
-        builder: (_) => ReachDialog(chatId: widget.chatId),
+        builder: (_) => widget.bridge == null
+            ? UnreadersDialog(chatId: widget.chatId)
+            : ReachDialog(chatId: widget.chatId),
       ),
     );
   }

@@ -218,7 +218,11 @@ extension BridgeReach on MatrixClient {
     }
     return devices.every(getsRoomKeys)
         ? null
-        : issue(RecipientProblem.unconfirmedDevices);
+        : issue(
+            devices.any(getsRoomKeys)
+                ? RecipientProblem.someDevices
+                : RecipientProblem.unconfirmedDevices,
+          );
   }
 }
 

@@ -14,8 +14,12 @@ enum RecipientProblem {
   /// No device with keys: this person cannot read encrypted messages.
   noKeys,
 
-  /// Devices this person has not confirmed. These get no message keys.
+  /// Devices this person has not confirmed, and no other. These get no message
+  /// keys.
   unconfirmedDevices,
+
+  /// This person reads along, but not on a device they have not confirmed.
+  someDevices,
 }
 
 /// Why somebody in an encrypted chat cannot read what is sent now.

@@ -670,14 +670,14 @@ void main() {
     final app = await open(tester, account);
     await app.tap(find.text('Ben Brandt'));
     expect(find.byType(AppNotice), findsOneWidget);
-    expect(find.textContaining('Ben\u2069 has no device'), findsOneWidget);
+    expect(find.text('One person cannot read along yet'), findsOneWidget);
     expect(find.textContaining(ben), findsNothing);
     await app.tap(find.text('Mira'));
     await app.tap(find.text('Ben Brandt'));
     expect(find.byType(AppNotice), findsNothing);
-    await app.tap(find.text('Not everyone can read along'));
+    await app.tap(find.text('One person cannot read along yet'));
     expect(find.byType(AppDialog), findsOneWidget);
-    expect(find.textContaining('Ben\u2069 has no device'), findsOneWidget);
+    expect(find.text('No device yet'), findsOneWidget);
   });
 
   testApp('the own identity can be compared', (tester) async {

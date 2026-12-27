@@ -19,6 +19,7 @@ class AppPersonRow extends StatelessWidget {
     this.isNext = false,
     this.focusNode,
     this.actions = const [],
+    this.end,
     this.onPressed,
   });
 
@@ -43,6 +44,9 @@ class AppPersonRow extends StatelessWidget {
 
   /// Below the text.
   final List<Widget> actions;
+
+  /// The one thing to do with them, beside the row.
+  final Widget? end;
   final VoidCallback? onPressed;
 
   @override
@@ -119,24 +123,32 @@ class AppPersonRow extends StatelessWidget {
       ),
       child: content,
     );
+    final row = onPressed == null
+        ? MergeSemantics(child: padded(null))
+        : AppPressable(
+            onPressed: onPressed,
+            focusNode: focusNode,
+            selected: isChosen,
+            radius: AppRadii.m,
+            shrinks: false,
+            builder: (context, state) => padded(
+              state.hovered || state.pressed || isNext ? colors.hover : null,
+            ),
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        onPressed == null
-            ? MergeSemantics(child: padded(null))
-            : AppPressable(
-                onPressed: onPressed,
-                focusNode: focusNode,
-                selected: isChosen,
-                radius: AppRadii.m,
-                shrinks: false,
-                builder: (context, state) => padded(
-                  state.hovered || state.pressed || isNext
-                      ? colors.hover
-                      : null,
-                ),
-              ),
+        if (end == null)
+          row
+        else
+          Row(
+            children: [
+              Expanded(child: row),
+              const SizedBox(width: 4),
+              end!,
+            ],
+          ),
         if (actions.isNotEmpty)
           Padding(
             padding: EdgeInsetsDirectional.only(start: avatar == null ? 4 : 46),
