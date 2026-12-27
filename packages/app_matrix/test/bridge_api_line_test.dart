@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
 
 /// Real connections to servers on this computer that behave badly.
 void main() {
@@ -171,6 +172,23 @@ void main() {
       line.send(request(method: ApiMethod.post)),
       breaks(isSent: true),
     );
+  });
+
+  test('a network that is lost on the way can have brought it there', () async {
+    // The same number is said of a new connection and of an open one.
+    for (final number in [51, 65, 101, 113, 10051, 10065]) {
+      final broken = BridgeApiLine(
+        inner: MockClient(
+          (_) => throw SocketException(
+            'No route to host',
+            osError: OSError('No route to host', number),
+          ),
+        ),
+        allowLoopback: true,
+      );
+      await expectLater(broken.send(request()), breaks(isSent: true));
+      broken.close();
+    }
   });
 
   test('silence, a trickle and a flood have an end', () async {

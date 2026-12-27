@@ -19,19 +19,23 @@ final class BridgeApiLine implements ApiLine {
   }) : _http = SecureHttpClient(inner: inner, allowLoopback: allowLoopback);
 
   final SecureHttpClient _http;
-  final _closed = Completer<void>();
+  bool _isClosed = false;
+
+  /// What is under way. Each goes with its answer, since a line can stay open
+  /// for days.
+  final _open = <Completer<void>>{};
 
   @override
   Future<ApiReply> send(ApiRequest request) async {
-    if (_closed.isCompleted) throw const ApiLineBroken(isSent: false);
+    if (_isClosed) throw const ApiLineBroken(isSent: false);
     final ended = Completer<void>();
+    _open.add(ended);
     void end() => ended.isCompleted ? null : ended.complete();
     var isTimeout = false;
     final limit = Timer(request.limit, () {
       isTimeout = true;
       end();
     });
-    unawaited(_closed.future.then((_) => end()));
     unawaited(request.ended?.then((_) => end()));
     try {
       final sent = http.AbortableRequest(
@@ -71,31 +75,36 @@ final class BridgeApiLine implements ApiLine {
       );
     } finally {
       limit.cancel();
+      _open.remove(ended);
       end();
     }
   }
 
   /// Whether the bridge can have got a request that ended with [problem]. Only
-  /// what certainly happened before the first byte counts as not sent.
+  /// what certainly happened before the first byte counts as not sent. That a
+  /// host or network cannot be reached is said of an open connection as well,
+  /// with the same words, so it does not count.
   static bool _canHaveArrived(Object problem) => switch (problem) {
     InsecureAddress() || HandshakeException() => false,
     SocketException(:final osError, :final message) =>
       !message.startsWith('Failed host lookup') &&
-          !_unreachable.contains(osError?.errorCode),
+          osError?.errorCode != _refused,
     _ => true,
   };
 
-  /// Refused, no way to the host, no way to the network.
-  static final _unreachable = switch (Platform.operatingSystem) {
-    'macos' || 'ios' => const {61, 65, 51},
-    'windows' => const {10061, 10065, 10051},
-    _ => const {111, 113, 101},
+  static final _refused = switch (Platform.operatingSystem) {
+    'macos' || 'ios' => 61,
+    'windows' => 10061,
+    _ => 111,
   };
 
   @override
   void close() {
-    if (_closed.isCompleted) return;
-    _closed.complete();
+    if (_isClosed) return;
+    _isClosed = true;
+    for (final ended in _open) {
+      if (!ended.isCompleted) ended.complete();
+    }
     _http.close();
   }
 }
