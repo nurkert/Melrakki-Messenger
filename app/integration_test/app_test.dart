@@ -240,6 +240,17 @@ void main() {
       await tester.enterText(field(i), '$marker $words');
       await tester.pump(const Duration(milliseconds: 100));
     }
+    List<String> typed() => [
+      for (final field in tester.widgetList<EditableText>(
+        find.descendant(
+          of: find.byType(PollDialog),
+          matching: find.byType(EditableText),
+        ),
+      ))
+        field.controller.text,
+    ];
+    final before = typed();
+    expect(before.take(2), ['$marker question', '$marker yes']);
     await app.shortcut(LogicalKeyboardKey.keyL, shift: true);
     expect(app.phase, isA<Locked>());
     await app.closed();
@@ -249,10 +260,7 @@ void main() {
     await app.waitFor(find.text('$marker two'));
     await app.shortcut(LogicalKeyboardKey.keyY, shift: true);
     await app.waitFor(find.byType(PollDialog));
-    expect(
-      tester.widget<EditableText>(field(0)).controller.text,
-      '$marker question',
-    );
+    expect(typed(), before);
     await tester.enterText(field(2), '$marker no');
     await app.press('Start poll');
     await app.waitFor(find.byType(PollDialog), isGone: true);
