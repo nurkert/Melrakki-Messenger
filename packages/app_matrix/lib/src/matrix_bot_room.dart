@@ -99,6 +99,7 @@ final class MatrixBotRoom implements BotRoom {
   /// Why nothing goes out any more.
   FailReason? _reason;
   bool get isOver => _reason != null;
+  bool get isUnsafe => _reason == FailReason.chatNotSafe;
 
   /// Somebody else who is in the chat or was invited.
   final strangers = <String>{};
@@ -135,6 +136,9 @@ final class MatrixBotRoom implements BotRoom {
   void onEvent(Event event, {bool isOld = false}) {
     if (isOver) return;
     if (event.type == EventTypes.RoomMember) return _onMember(event);
+    if (event.stateKey == '' && isOpen(event.type, event.content)) {
+      return _end(FailReason.chatNotSafe);
+    }
     if (event.senderId != bot || event.stateKey != null) return;
     if (event.type == EventTypes.Encrypted) {
       _locked[event.eventId] = isOld ? 0 : ++_places;
@@ -176,17 +180,25 @@ final class MatrixBotRoom implements BotRoom {
       final message = BotMessage.fromContent(event.content);
       if (!isCertain &&
           (event.originalSource != null || !_isComplaint(message))) {
-        // Whoever it is from, nobody will look at it.
-        if (event.originalSource == null) hasReadable = true;
+        // Whoever it is from, nobody will look at it. Reactions are never
+        // encrypted, so they say nothing about the bot.
+        if (event.type == EventTypes.Message) hasReadable = true;
         _sweep.onUnreadable(event.eventId);
         continue;
       }
       _sweep.onReadable(event.eventId);
-      if (!_spoken.isCompleted) _spoken.complete(message);
+      if (!_spoken.isCompleted) _spoken.complete(isCertain ? message : null);
       if (!_events.hasListener) continue;
       final isLate = place < _lastPlace;
       if (!isLate) _lastPlace = place;
-      _tell(BotSaid(event.eventId, message, isOutOfOrder: isLate));
+      _tell(
+        BotSaid(
+          event.eventId,
+          message,
+          isOutOfOrder: isLate,
+          isUnproven: !isCertain,
+        ),
+      );
     }
   }
 
@@ -236,6 +248,16 @@ final class MatrixBotRoom implements BotRoom {
   }
 
   bool _hasBot = false;
+
+  /// Whether this state of a chat lets others in or read along who were not
+  /// invited.
+  static bool isOpen(String type, Map<String, Object?> content) =>
+      switch (type) {
+        EventTypes.RoomJoinRules => content['join_rule'] != 'invite',
+        EventTypes.HistoryVisibility =>
+          content['history_visibility'] == 'world_readable',
+        _ => false,
+      };
 
   /// Whether [people] are the user and the bot, and nobody else is invited.
   bool isSafe(BotChatPeople? people) {
@@ -348,8 +370,9 @@ final class MatrixBotRoom implements BotRoom {
           : null;
       _Sent? result;
       try {
-        // The guard as well: a kill after the line would lose both.
-        if (mustVanish) await _sweep.written;
+        // The guard as well: a kill after the line would lose both. It counts
+        // for every line, since the answer to a mere command can be a code.
+        await _sweep.written;
         // It must not have to be renewed with the line already on its way.
         final soon = DateTime.now().add(_sendLimit * 2);
         if (_client.accessTokenExpiresAt?.isBefore(soon) ?? false) {
@@ -407,7 +430,7 @@ final class MatrixBotRoom implements BotRoom {
   /// Sends now. Knows of every end whether the server can have the line.
   Future<_Sent> _put(AbortableRequest request, Completer<void> ended) async {
     Future<_Sent> put() async {
-      final response = await _client.httpClient.send(request);
+      final response = await _client.sendAtOnce(request);
       final body = await response.stream.toBytes();
       final status = response.statusCode;
       if (status == 200) {

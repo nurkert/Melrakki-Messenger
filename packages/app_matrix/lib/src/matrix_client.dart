@@ -9,10 +9,12 @@ import 'package:app_core/app_core.dart';
 import 'package:http/http.dart'
     show
         AbortableRequest,
+        BaseRequest,
         BaseResponse,
         Request,
         RequestAbortedException,
-        Response;
+        Response,
+        StreamedResponse;
 import 'package:matrix/encryption.dart' show Encryption;
 import 'package:matrix/matrix.dart';
 
@@ -366,6 +368,12 @@ final class MatrixClient extends Client with IdentityGuard {
     }
     return bearerToken!;
   }
+
+  /// Sends [request] in this moment or fails, with the token that it has. All
+  /// others wait for a new one if theirs may have ended.
+  Future<StreamedResponse> sendAtOnce(BaseRequest request) => _stopped
+      ? throw const AccountException(AccountFailure.wrongState)
+      : _network.send(request);
 
   /// Ends the session on the server. If possible with tokens that are new for
   /// sure: for one that has run out or was replaced the server says yes and
@@ -1511,18 +1519,14 @@ final class MatrixClient extends Client with IdentityGuard {
     List<DeviceKeys> deviceKeys,
     String eventType,
     Map<String, dynamic> message,
-  ) {
+  ) async {
     final bot = botChats?.botIn(message['room_id']);
-    return super.sendToDeviceEncryptedChunked(
-      bot == null
-          ? deviceKeys
-          : [
-              for (final device in deviceKeys)
-                if (mayReadBotChat(device, bot)) device,
-            ],
-      eventType,
-      message,
-    );
+    Future<void> sendTo(Iterable<DeviceKeys> devices) =>
+        super.sendToDeviceEncryptedChunked([...devices], eventType, message);
+    if (bot == null) return sendTo(deviceKeys);
+    final readers = deviceKeys.where((device) => mayReadBotChat(device, bot));
+    await sendTo(readers.where((device) => device.userId == bot));
+    await sendTo(readers.where((device) => device.userId != bot));
   }
 
   /// Room keys go to confirmed devices, secrets and old room keys only to those

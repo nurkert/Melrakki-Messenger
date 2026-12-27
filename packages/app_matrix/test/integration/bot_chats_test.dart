@@ -8,6 +8,7 @@ import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart' hide SignInMethod;
 import 'package:app_matrix/app_matrix.dart';
 import 'package:app_matrix/src/matrix_bot_room.dart';
+import 'package:app_matrix/src/matrix_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
@@ -150,6 +151,30 @@ void main() {
       expect((contact as NoContact).problem, ContactProblem.silent);
     });
 
+    test('with a bot that only reacts, which nothing encrypts', () async {
+      final account = await alice();
+      final bot = await signedBot();
+      final (contact, _) = await (
+        contactWith(account, bot: bot.userID!),
+        comesIn(bot).then((room) async {
+          final raw = RawUser.of(bot);
+          final page = await raw.call(
+            'GET',
+            '/rooms/${Uri.encodeComponent(room.id)}/messages?dir=b&limit=1',
+          );
+          final newest = (page['chunk']! as List).first as Map;
+          await raw.send(room.id, 'm.reaction', {
+            'm.relates_to': {
+              'rel_type': 'm.annotation',
+              'event_id': newest['event_id'],
+              'key': '👍',
+            },
+          });
+        }),
+      ).wait;
+      expect((contact as NoContact).problem, ContactProblem.silent);
+    });
+
     test('with a bot that answers without encryption', () async {
       final account = await alice();
       final bot = await signedBot();
@@ -201,7 +226,7 @@ void main() {
     test('says when this device is not trusted', () async {
       final account = await alice();
       final bot = await signedBot();
-      final contact = contactWith(account, bot: bot.userID!);
+      final contacting = contactWith(account, bot: bot.userID!);
       final there = await comesIn(bot, greeting: 'Hello');
       await eventually(
         'the question',
@@ -214,10 +239,9 @@ void main() {
             '⚠️ Your message was not bridged: your device is not trusted '
             '(unverified)',
       });
-      expect(
-        (await contact as NoContact).problem,
-        ContactProblem.deviceNotTrusted,
-      );
+      final contact = await contacting as NoContact;
+      expect(contact.problem, ContactProblem.deviceNotTrusted);
+      expect(contact.text, isNull, reason: 'anybody could have said it');
     });
 
     test('with a bridge that is not confirmed any more', () async {
@@ -461,6 +485,185 @@ void main() {
     expect(await reads(third), isFalse);
   });
 
+  test('another new chat is not hidden for long', () async {
+    final account = await alice();
+    final bot = await signedBot();
+    final raw = RawUser.of(account.sdkClient!);
+    // While the chat with the bot is made, a second device makes another one,
+    // in which nobody is yet either.
+    Object? other;
+    line.holds = (request) {
+      if (other != null || request.path != '/createRoom') return null;
+      other = '';
+      return () async {
+        final room = await raw.call('POST', '/createRoom', {'name': 'Notes'});
+        other = room['room_id'];
+        await inside(account.sdkClient!, RoomId(other! as String));
+      }();
+    };
+    await talking(account, bot);
+    expect(account.chats.map((chat) => chat.id), [other]);
+  });
+
+  test('a workplace device cannot read what is entered, also if it is signed '
+      'and has chosen the chat', () async {
+    final name = await register('alice');
+    line = Meddler();
+    final account = await accounts.signIn(name, line: line);
+    await account.createIdentity();
+    final client = account.sdkClient!;
+    final bot = await signedBot();
+    final (room, there) = await talking(account, bot);
+    room.events.listen((_) {});
+
+    final storage = await accounts.newStorage();
+    final work = await storage.openAccount(
+      profile: const WorkplaceProfile(KeptDays.seven),
+      chosenChats: {room.chatId},
+    );
+    accounts.accounts.add(work);
+    await work.signInAs(name);
+    await work.reaches(AccountState.online);
+    final id = work.sdkClient!.deviceID!;
+    DeviceKeys? device() =>
+        client.userDeviceKeys[client.userID]?.deviceKeys[id];
+    // Another app of the user can sign it, and asks nobody whose it is.
+    await eventually('its keys', () async => device());
+    await client.encryption!.crossSigning.sign([device()!]);
+    await eventually('the signature', () async {
+      await client.updateUserDeviceKeys(additionalUsers: {client.userID!});
+      return device()!.verified ? true : null;
+    });
+    await eventually('the device at the bot', () async {
+      await bot.updateUserDeviceKeys(additionalUsers: {client.userID!});
+      return bot
+                  .userDeviceKeys[client.userID]
+                  ?.deviceKeys[id]
+                  ?.encryptToDevice ??
+              false
+          ? true
+          : null;
+    });
+
+    final line_ = await send(room, 'entered-words');
+    expect(await bodyAt(bot, there, line_!), 'entered-words');
+    final answer = await there.sendTextEvent('words-of-the-bot');
+    final chat = work.sdkClient!.getRoomById(RoomId(room.chatId))!;
+    // The control, and what the plan says cannot be withheld.
+    expect(await bodyAt(work.sdkClient!, chat, answer!), 'words-of-the-bot');
+    final event = await chat.getEventById(EventId(line_));
+    expect(event!.type, EventTypes.Encrypted);
+    await work.close();
+    final dump = await storage.dump();
+    expect(dump, contains(line_));
+    expect(dump, isNot(contains('entered-words')));
+  });
+
+  test('keys of the chat never get into the backup', () async {
+    final account = await alice();
+    final client = account.sdkClient!;
+    final bot = await signedBot();
+    final (room, there) = await talking(account, bot);
+    final said = <BotRoomEvent>[];
+    room.events.listen(said.add);
+    await send(room, 'secret');
+    await there.sendTextEvent('code');
+    await eventually('it', () async => said.firstOrNull);
+    // The control: a chat like every other.
+    final other = await account.createChat([bot.userID!]);
+    final timeline = await account.openTimeline(other);
+    await timeline.send('words');
+    final raw = RawUser.of(client);
+    Future<Set<String>> kept() async {
+      final version = await raw.call('GET', '/room_keys/version');
+      final keys = await raw.call(
+        'GET',
+        '/room_keys/keys?version=${version['version']}',
+      );
+      return {...(keys['rooms']! as Map).keys.cast<String>()};
+    }
+
+    await eventually(
+      'the other key',
+      () async => (await kept()).contains(other) ? true : null,
+    );
+    expect(await kept(), {other});
+    // With a new backup the SDK puts all keys into it once more.
+    await client.database.markInboundGroupSessionsAsNeedingUpload();
+    await client.encryption!.keyManager.uploadInboundGroupSessions();
+    expect(await kept(), {other});
+    // Nothing waits for it, so a sign-out does not warn.
+    expect(await client.database.getInboundGroupSessionsToUpload(), isEmpty);
+  });
+
+  test('with many devices the bot gets the key first, and none that is not a '
+      'full one', () async {
+    final name = await register('alice');
+    line = Meddler();
+    final account = await accounts.signIn(name, line: line);
+    await account.createIdentity();
+    final client = account.sdkClient!;
+    final devices = <String>{};
+    for (var i = 0; i < 22; i++) {
+      final other = await otherDevice(name);
+      accounts.others.add(other);
+      devices.add(other.deviceID!);
+      // They only have to be there.
+      await other.abortSync();
+    }
+    final known = await eventually('all devices', () async {
+      await client.updateUserDeviceKeys(additionalUsers: {client.userID!});
+      final keys = client.userDeviceKeys[client.userID]!.deviceKeys;
+      return keys.keys.toSet().containsAll(devices) ? keys : null;
+    });
+    await client.encryption!.crossSigning.sign([
+      for (final id in devices) known[id]!,
+    ]);
+    await eventually('the signatures', () async {
+      await client.updateUserDeviceKeys(additionalUsers: {client.userID!});
+      final keys = client.userDeviceKeys[client.userID]!.deviceKeys;
+      return devices.every((id) => keys[id]!.verified) ? true : null;
+    });
+    final bot = await signedBot();
+    final (room, there) = await talking(account, bot);
+    room.events.listen((_) {});
+    // Whom each request with keys goes to, in their order.
+    List<Map<String, Set<String>>> sent() => [
+      for (final request in line.writes('/sendToDevice/m.room.encrypted'))
+        {
+          for (final MapEntry(:key, :value)
+              in ((request.body! as Map)['messages']! as Map).entries)
+            '$key': {...(value as Map).keys.cast<String>()},
+        },
+    ];
+    line.passed.clear();
+    final first = await send(room, 'one', mustVanish: false);
+    expect(await bodyAt(bot, there, first!), 'one');
+    // The rest would go out a little later.
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(sent(), [
+      {
+        bot.userID!: {bot.deviceID!},
+      },
+    ]);
+
+    for (final id in devices) {
+      // As after a comparison with each of them.
+      await (client as MatrixClient).trust.addFullDevice(
+        id,
+        client.userDeviceKeys[client.userID]!.deviceKeys[id]!.ed25519Key!,
+      );
+    }
+    line.passed.clear();
+    final second = await send(room, 'two', mustVanish: false);
+    expect(await bodyAt(bot, there, second!), 'two');
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(sent().first, {
+      bot.userID!: {bot.deviceID!},
+    });
+    expect({for (final one in sent()) ...?one[client.userID]}, devices);
+  });
+
   group('a chat from before', () {
     Future<String> make(
       MatrixAccount account,
@@ -469,6 +672,7 @@ void main() {
       Map<String, Object?>? levels,
       String joinRule = 'invite',
       List<RawUser> others = const [],
+      (String, String, Map<String, Object?>)? state,
     }) async {
       final raw = RawUser.of(account.sdkClient!);
       final room = await raw.call('POST', '/createRoom', {
@@ -501,6 +705,18 @@ void main() {
             ? true
             : null,
       );
+      if (state case (final type, final key, final content)) {
+        await raw.call(
+          'PUT',
+          '/rooms/${Uri.encodeComponent(id)}/state/$type/$key',
+          content,
+        );
+        await eventually('the state', () async {
+          final room = account.sdkClient!.getRoomById(RoomId(id))!;
+          await room.postLoad();
+          return room.getState(type, key);
+        });
+      }
       return id;
     }
 
@@ -575,6 +791,49 @@ void main() {
         'is open to everybody',
         (MatrixAccount a, Client b) =>
             make(a, b, levels: mayDelete, joinRule: 'public'),
+      ),
+      (
+        'can be read by everybody',
+        (MatrixAccount a, Client b) => make(
+          a,
+          b,
+          levels: mayDelete,
+          state: (
+            'm.room.history_visibility',
+            '',
+            {'history_visibility': 'world_readable'},
+          ),
+        ),
+      ),
+      (
+        'was replaced by another',
+        (MatrixAccount a, Client b) => make(
+          a,
+          b,
+          levels: mayDelete,
+          state: (
+            'm.room.tombstone',
+            '',
+            {'body': 'moved', 'replacement_room': '!other:matrix.test'},
+          ),
+        ),
+      ),
+      (
+        'was made by the bridge for other people',
+        (MatrixAccount a, Client b) => make(
+          a,
+          b,
+          levels: mayDelete,
+          state: (
+            'm.bridge',
+            'example',
+            {
+              'bridgebot': b.userID,
+              'protocol': {'id': 'example', 'displayname': 'Example'},
+              'channel': {'id': 'group'},
+            },
+          ),
+        ),
       ),
       (
         'has somebody else invited',

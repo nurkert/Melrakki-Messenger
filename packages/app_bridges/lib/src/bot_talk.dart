@@ -354,12 +354,12 @@ final class BotTalk {
       _personId(action, values),
       desk,
     );
+    // Some bridges call an account by the number of its phone.
+    final repeatsEntry = secrets.isEmpty && _sweep.isIn(line);
     void onId(String id) {
       exchange.event = id;
-      if (secrets.isEmpty) {
-        if (_sweep.isIn(line)) _sweep.drop(id);
-        return;
-      }
+      if (repeatsEntry) _sweep.drop(id);
+      if (secrets.isEmpty) return;
       _sweep.add(id);
       if (exchange.isOver) _sweep.flush();
     }
@@ -373,7 +373,9 @@ final class BotTalk {
     try {
       await _send(
         withPrefix ? _withPrefix(line) : line,
-        mustVanish: secrets.isNotEmpty,
+        mustVanish: secrets.isNotEmpty || repeatsEntry,
+        // Then the entry itself has gone into this chat with a yes.
+        mayBeReadable: repeatsEntry,
         isWanted: ({required isQuiet}) => !exchange.isOver,
         onSettled: (sent) {
           if (!sent.isAway) return;
@@ -527,6 +529,15 @@ final class BotTalk {
     }
   }
 
+  /// What [said] means as an answer to [action], or by itself.
+  BotReply _read(BotSaid said, {BotAction? action}) {
+    if (!said.isUnproven) return _reader.read(said.message, action: action);
+    return switch (_reader.read(said.message)) {
+      FailedReply(:final reason) => FailedReply(reason, BridgeText('')),
+      _ => AsideReply(BridgeText('')),
+    };
+  }
+
   void _onSaid(BotSaid said) {
     final BotSaid(:id, :message) = said;
     final body = message.body ?? '';
@@ -539,7 +550,7 @@ final class BotTalk {
     if (message.replaces != null) {
       // Bots renew their codes this way. Any other new version of an old
       // message answers nothing.
-      final reply = _reader.read(message, action: signIn?.action);
+      final reply = _read(said, action: signIn?.action);
       if (reply is ShowReply && signIn != null) {
         signIn.onSaid(said, reply);
       } else {
@@ -547,7 +558,9 @@ final class BotTalk {
       }
       return;
     }
-    if (!_isSigningIn) _prefix = profile.prefixIn(body) ?? _prefix;
+    if (!_isSigningIn && !said.isUnproven) {
+      _prefix = profile.prefixIn(body) ?? _prefix;
+    }
     final exchange = _exchange;
     final answers = message.answers;
     if (answers != null &&
@@ -559,23 +572,23 @@ final class BotTalk {
           !isOwn &&
           ((exchange?.isUnnamed ?? false) || (signIn?.isUnnamed ?? false));
       if (!canBeOurs) {
-        if (isOwn || _hasUnnamed) _takesOldCode(said, _reader.read(message));
+        if (isOwn || _hasUnnamed) _takesOldCode(said, _read(said));
         return;
       }
     }
     if (exchange != null) {
-      final reply = _reader.read(message, action: exchange.action);
+      final reply = _read(said, action: exchange.action);
       if (exchange.take(reply, body)) return;
     }
     for (final late in _late.values) {
-      final reply = _reader.read(message, action: late.exchange.action);
+      final reply = _read(said, action: late.exchange.action);
       if (late.exchange.isAnsweredBy(reply)) {
         late.end();
         return;
       }
     }
     if (exchange != null) {
-      final reply = _reader.read(message, action: exchange.action);
+      final reply = _read(said, action: exchange.action);
       if (exchange.isFailedBy(reply, isAlone: !_isSigningIn)) {
         // Nobody can tell whose failure it is. The older command comes first:
         // one that failed must not count as something else.
@@ -586,7 +599,7 @@ final class BotTalk {
         return;
       }
     }
-    final reply = _reader.read(message, action: signIn?.action);
+    final reply = _read(said, action: signIn?.action);
     if (reply is AccountReply) _hint(reply.login);
     if ((signIn == null || reply is! ShowReply) && _takesOldCode(said, reply)) {
       return;
@@ -601,7 +614,7 @@ final class BotTalk {
   /// No question to answer, no code to show and no result: whatever it was
   /// about has gone on since.
   void _onOutOfOrder(BotSaid said) {
-    final reply = _reader.read(said.message, action: _signIn?.action);
+    final reply = _read(said, action: _signIn?.action);
     if (_takesOldCode(said, reply)) return;
     if (reply is DoneReply || reply is AccountReply) _hint(null);
   }
@@ -620,10 +633,7 @@ final class BotTalk {
     final isCode =
         reply is ShowReply ||
         reply is NotUnderstoodReply &&
-            _begun.any(
-              (action) =>
-                  _reader.read(said.message, action: action) is ShowReply,
-            );
+            _begun.any((action) => _read(said, action: action) is ShowReply);
     if (isCode) _onOldCode(said);
     return isCode;
   }
@@ -871,7 +881,7 @@ final class _Exchange<T extends Object> {
   void takeFailure(BotReply reply) {
     switch (reply) {
       case FailedReply(:final reason, :final text):
-        fail(BridgeFailure(reason, text));
+        fail(BridgeFailure(reason, text.isEmpty ? null : text));
       case UnsupportedReply(:final text):
         fail(BridgeFailure(FailReason.notSupported, text));
       case NotUnderstoodReply(:final text):

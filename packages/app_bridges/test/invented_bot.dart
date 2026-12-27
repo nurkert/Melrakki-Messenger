@@ -278,11 +278,15 @@ final class InventedBot implements BotRoom {
     return message.id;
   }
 
-  void forge(String text, {Duration after = Duration.zero}) {
+  void forge(
+    String text, {
+    Duration after = Duration.zero,
+    bool isUnproven = false,
+  }) {
     final message = _add(text, isMine: false);
     Timer(after, () {
       if (_asks.hasMatch(text)) hasForgedQuestion = true;
-      _deliver(_said(message));
+      _deliver(_said(message, isUnproven: isUnproven));
     });
   }
 
@@ -322,6 +326,7 @@ final class InventedBot implements BotRoom {
     bool isImage = false,
     String? replaces,
     String? answers,
+    bool isUnproven = false,
   }) {
     final shown = {
       'msgtype': isImage ? 'm.image' : 'm.notice',
@@ -340,6 +345,7 @@ final class InventedBot implements BotRoom {
             'm.in_reply_to': {'event_id': answers},
           },
       }),
+      isUnproven: isUnproven,
     );
   }
 
@@ -351,9 +357,14 @@ final class InventedBot implements BotRoom {
     message
       ..isDelivered = true
       ..isGuarded |= guardedFrom != null;
-    if (event case BotSaid(:final id, message: final said)) {
+    if (event case BotSaid(:final id, message: final said, :final isUnproven)) {
       final place = int.parse(id.substring(1));
-      event = BotSaid(id, said, isOutOfOrder: place < _last);
+      event = BotSaid(
+        id,
+        said,
+        isOutOfOrder: place < _last,
+        isUnproven: isUnproven,
+      );
       _last = max(_last, place);
     }
     _events.add(event);

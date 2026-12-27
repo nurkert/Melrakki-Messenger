@@ -93,6 +93,14 @@ final class MatrixBotChats implements BotChats {
     await Future.wait([for (final sweep in sweeps) sweep.stop()]);
   }
 
+  /// Before the user signs out: tries once more to delete what is left.
+  Future<void> finish() async {
+    for (final room in [..._rooms.values]) {
+      room.close();
+    }
+    await Future.wait([for (final sweep in _sweeps.values) sweep.finish()]);
+  }
+
   Future<BotChatSweep> _sweepOf(MatrixClient client, String chatId) async {
     // Locked while the chat was being opened.
     if (_client != client) {
@@ -130,11 +138,9 @@ final class MatrixBotChats implements BotChats {
       if (sweep == null) continue;
       // Who came in can stand here alone, if much has happened.
       for (final event in update.state ?? const <MatrixEvent>[]) {
-        if (event.type == EventTypes.RoomMember) {
-          _rooms[chatId]?.onEvent(
-            Event.fromMatrixEvent(event, client.getRoomById(RoomId(chatId))!),
-          );
-        }
+        _rooms[chatId]?.onEvent(
+          Event.fromMatrixEvent(event, client.getRoomById(RoomId(chatId))!),
+        );
       }
       final timeline = update.timeline;
       final last = sweep.newest;
@@ -241,7 +247,11 @@ final class MatrixBotChats implements BotChats {
     var chat = await _usable(client, bot, isEncrypted: !mayBeReadable);
     if (!holds()) return const BotChatNotOpened(ContactProblem.notConfirmed);
     final isNew = chat == null;
-    chat ??= await _make(client, bot, isEncrypted: !mayBeReadable);
+    if (chat == null) {
+      chat = await _make(client, bot, isEncrypted: !mayBeReadable);
+      // Shows what has arrived meanwhile and could have been this one.
+      await _onHidden(chat.id);
+    }
     final room = client.getRoomById(RoomId(chat.id));
     if (room == null) {
       return const BotChatNotOpened(ContactProblem.unreachable);
@@ -278,9 +288,7 @@ final class MatrixBotChats implements BotChats {
       }
       if (opened.isOver) {
         return BotChatNotOpened(
-          opened.strangers.isEmpty
-              ? ContactProblem.declined
-              : ContactProblem.notAlone,
+          opened.isUnsafe ? ContactProblem.notAlone : ContactProblem.declined,
         );
       }
       isKept = true;
@@ -370,7 +378,11 @@ final class MatrixBotChats implements BotChats {
       for (final id in known) ?client.getRoomById(RoomId(id)),
       ...others,
     ];
+    final marked = await client.store.bridgeMarks.read();
     for (final room in all.take(_mostChats)) {
+      // A chat that a bridge has made is one with other people, even if none of
+      // them is in it yet.
+      if (marked.containsKey(room.id)) continue;
       if (room.membership != Membership.join ||
           client.isEncrypted(room) != isEncrypted ||
           isEncrypted &&
@@ -378,6 +390,7 @@ final class MatrixBotChats implements BotChats {
         continue;
       }
       await room.postLoad();
+      if (room.isExtinct) continue;
       final people = await peopleIn(client, room.id);
       if (people == null) continue;
       final (:joined, :invited) = people;
@@ -399,8 +412,8 @@ final class MatrixBotChats implements BotChats {
       (room.summary.mJoinedMemberCount ?? 0) +
       (room.summary.mInvitedMemberCount ?? 0);
 
-  /// Whether both may delete the messages of both, and nobody can come in
-  /// without an invitation.
+  /// Whether both may delete the messages of both, and nobody can come in or
+  /// read along without an invitation.
   Future<bool> _bothMayDelete(
     MatrixClient client,
     Room room,
@@ -417,8 +430,12 @@ final class MatrixBotChats implements BotChats {
       }
     }
 
-    final rules = await state(EventTypes.RoomJoinRules);
-    if (rules['join_rule'] != 'invite') return false;
+    for (final type in [
+      EventTypes.RoomJoinRules,
+      EventTypes.HistoryVisibility,
+    ]) {
+      if (MatrixBotRoom.isOpen(type, await state(type))) return false;
+    }
     final levels = await state(EventTypes.RoomPowerLevels);
     final creator = room.getState(EventTypes.RoomCreate);
     final version = int.tryParse(room.roomVersion ?? '1') ?? 1;

@@ -3,6 +3,8 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart' show IdentityState;
@@ -17,6 +19,28 @@ import '../support/meddler.dart';
 import '../support/storage.dart';
 import '../support/test_accounts.dart';
 
+/// What the bridge writes into its log from now on.
+final class LogPart {
+  LogPart._(this._start);
+
+  static Future<LogPart> begin() async => LogPart._((await bridgeLog()).length);
+
+  final int _start;
+
+  Future<void> expectClean(Set<String> entered) async {
+    final whole = await bridgeLog();
+    expect(whole, contains('Bridge started'), reason: 'the control');
+    for (final row in whole.substring(_start).split('\n')) {
+      // It writes down which account is signed out, here a phone number. It
+      // was told that by the service, not by the entry.
+      if (row.contains('"message":"Deleting user login"')) continue;
+      for (final secret in entered) {
+        expect(holds(row, secret), isFalse, reason: '$secret in the log: $row');
+      }
+    }
+  }
+}
+
 /// The chat with the bot of a real bridge, started by
 /// server/with_bridge.py.
 void main() {
@@ -26,6 +50,17 @@ void main() {
   }
   final accounts = TestAccounts();
   late Meddler line;
+  late final Directory build;
+  setUpAll(() async {
+    build = Directory.systemTemp.createTempSync('killed-sign-in-');
+    final dart = '${Platform.environment['FLUTTER_ROOT']}/bin/dart';
+    final result = await Process.run(dart, [
+      'build', 'cli', '-t', 'test/support/killed_sign_in.dart', //
+      '-o', build.path,
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+  });
+  tearDownAll(() => build.deleteSync(recursive: true));
   var seed = DateTime.now().millisecondsSinceEpoch % 5000000;
 
   Future<MatrixAccount> signedIn(String prefix) async {
@@ -53,7 +88,7 @@ void main() {
     BotRoom room,
     Set<String> entered, {
     required List<String> printed,
-    String? log,
+    required LogPart log,
   }) async {
     final chatId = account.botChats.chatIdOf(room);
     final left = await tidied(room);
@@ -72,18 +107,13 @@ void main() {
     await account.close();
     final dump = await storage.dump();
     expect(dump, contains(chatId), reason: 'the control');
-    if (log != null) expect(log, contains('simulated'), reason: 'the control');
+    await log.expectClean(entered);
     for (final secret in entered) {
       for (final row in dump.split('\n')) {
         expect(holds(row, secret), isFalse, reason: 'in the files: $row');
       }
       expect(printed.where((line) => holds(line, secret)), isEmpty);
       expect(holds('${Logs().outputEvents}', secret), isFalse);
-      expect(
-        holds(log ?? '', secret),
-        isFalse,
-        reason: 'in the log of the bridge',
-      );
     }
   }
 
@@ -126,7 +156,8 @@ void main() {
     await account.ownIdentity.reaches(IdentityState.missing);
     final none = await contactWith(account) as NoContact;
     expect(none.problem, ContactProblem.deviceNotTrusted);
-    expect(none.text!.value, contains('not trusted'));
+    // That came without encryption, so anybody could have said it.
+    expect(none.text, isNull);
   });
 
   test('a bridge that wants encryption says so in a readable chat', () async {
@@ -141,6 +172,7 @@ void main() {
     () async {
       await listening((printed) async {
         final other = await contact(await signedIn('admin'));
+        final log = await LogPart.begin();
         final account = await signedIn('restart');
         final here = await contact(account);
         final entries = Entries(seed++);
@@ -165,14 +197,13 @@ void main() {
         expect((end as SignInFailed).reason, FailReason.lost);
         await other.talk.close();
         await here.talk.close();
-        // What the bridge does not know any more it takes for a command, and
-        // writes its first word down. That is out of reach.
         await expectNoTrace(
           account,
           accounts.storages.last,
           here.room,
           entries.entered,
           printed: printed,
+          log: log,
         );
       });
     },
@@ -180,6 +211,7 @@ void main() {
 
   test('nothing entered stays after signing in again', () async {
     await listening((printed) async {
+      final log = await LogPart.begin();
       final account = await signedIn('again');
       final here = await contact(account);
       final entries = Entries(seed++);
@@ -206,7 +238,6 @@ void main() {
         reason: second is SignInFailed ? '${second.reason}' : null,
       );
       expect((second as SignInDone).login.id, login);
-      final log = await bridgeLog();
       await here.talk.signOut(login);
       await here.talk.close();
       await expectNoTrace(
@@ -226,6 +257,7 @@ void main() {
   ]) {
     test('nothing entered stays after a sign-in with $flow', () async {
       await listening((printed) async {
+        final log = await LogPart.begin();
         final account = await signedIn('sign-in');
         final here = await contact(account);
         final entries = Entries(seed++);
@@ -243,8 +275,6 @@ void main() {
           works ? isA<SignInDone>() : isA<SignInFailed>(),
           reason: end is SignInFailed ? '${end.reason}' : null,
         );
-        // The bridge writes down which account is signed out.
-        final log = await bridgeLog();
         // An account belongs to one person until then.
         if (end is SignInDone) await here.talk.signOut(end.login.id);
         await here.talk.close();
@@ -260,68 +290,77 @@ void main() {
     });
   }
 
-  /// Ends the program at a request of a sign-in: before the server has it, or
-  /// after that and before the answer. Then the app starts anew with what was
-  /// on the disk, and nobody opens the chat.
+  /// Kills the program at a request of a sign-in: before the server has it, or
+  /// after that and before the answer. Then the app starts anew with what is on
+  /// the disk, and nobody opens the chat. False if there is no such request.
   Future<bool> killedAt(int point, {required bool isAfter}) async {
-    final account = await signedIn('killed');
-    final here = await contact(account);
-    final chatId = account.botChats.chatIdOf(here.room);
-    final entries = Entries(seed++);
-    final before = Set.of(accounts.storages);
-    var requests = 0;
-    Storage? left;
-    bool isPoint(Passing request) {
-      if (left != null ||
-          !request.path.contains('/send/') &&
-              !request.path.contains('/redact/') ||
-          requests++ < point) {
-        return false;
-      }
-      accounts.storages.add(left = accounts.storages.last.snapshot());
-      return true;
-    }
-
-    isAfter ? line.cutsAfter = isPoint : line.cutsBefore = isPoint;
-    final signIn = here.talk.signIn(way(here, 'phone'));
-    final end = goThrough(signIn, entries).then<void>((_) {}, onError: (_) {});
-    while (left == null) {
-      final isOver = await Future.any([
-        end.then((_) => true),
-        Future<bool>.delayed(const Duration(milliseconds: 20), () => false),
-      ]);
-      if (isOver) break;
-    }
-    await account.close();
-    if (left == null) {
-      expect(accounts.storages.toSet(), before);
+    final log = await LogPart.begin();
+    final storage = await accounts.newStorage();
+    final number = seed++;
+    final app = await Process.start('${build.path}/bundle/bin/killed_sign_in', [
+      Directory.current.path,
+      storage.directory.path,
+      base64Encode(storage.key.extractBytes()),
+      await register('killed'),
+      '$number',
+      '$point',
+      isAfter ? 'after' : 'before',
+    ]);
+    final errors = app.stderr.transform(utf8.decoder).join();
+    final output = await app.stdout
+        .transform(utf8.decoder)
+        .join()
+        .timeout(
+          const Duration(minutes: 1),
+          onTimeout: () {
+            app.kill(ProcessSignal.sigkill);
+            return '';
+          },
+        );
+    final code = await app.exitCode;
+    final printed = '$output${await errors}';
+    if (code == 0) {
+      expect(output, contains('over'));
       return false;
     }
+    expect(code, -ProcessSignal.sigkill.signalNumber, reason: printed);
+    final chatId = output.trim();
+    expect(chatId, startsWith('!'), reason: printed);
+
+    final entered = {
+      ...{Entries(number).phone, Entries.code, Entries.wrongCode},
+      ...{Entries.password, Entries.wrongPassword},
+    };
     line = Meddler();
-    final again = await accounts.open(left!, line);
-    await eventually('a chat without secrets, killed at $point', () async {
-      final texts = await leftIn(again.sdkClient!, chatId);
-      return texts.any(
-            (one) =>
-                one.type == 'm.room.encrypted' ||
-                entries.entered.any((secret) => holds(one.text, secret)),
-          )
-          ? null
-          : true;
-    });
-    // What the bot has still said to it goes as well.
+    final again = await accounts.open(storage, line);
+    Future<void> isClean() =>
+        eventually('a chat without secrets, killed at $point', () async {
+          final texts = await leftIn(again.sdkClient!, chatId);
+          return texts.any(
+                (one) =>
+                    one.type == 'm.room.encrypted' ||
+                    entered.any((secret) => holds(one.text, secret)),
+              )
+              ? null
+              : true;
+        });
+    await isClean();
+    // The bot can still answer what was asked last. That goes as well.
     await Future<void>.delayed(const Duration(seconds: 1));
-    final dump = StringBuffer();
+    await isClean();
+    final left = StringBuffer(printed);
     for (final one in await leftIn(again.sdkClient!, chatId)) {
-      dump.writeln(one.text);
+      left.writeln(one.text);
     }
     await again.close();
-    dump.write(await left!.dump());
-    for (final secret in entries.entered) {
-      for (final row in '$dump'.split('\n')) {
+    left.write(await storage.dump());
+    expect('$left', contains(chatId), reason: 'the control');
+    for (final secret in entered) {
+      for (final row in '$left'.split('\n')) {
         expect(holds(row, secret), isFalse, reason: 'at $point: $row');
       }
     }
+    await log.expectClean(entered);
     return true;
   }
 

@@ -363,7 +363,13 @@ final class MatrixAccount implements ChatAccount {
     final line = FreshTokens(_http);
     final files = FileTransfers(_files, line, _crypto, patience: _filePatience);
     return MatrixClient(
-      store: await MatrixStore.init(_messages, _trust, files, limits: _limits),
+      store: await MatrixStore.init(
+        _messages,
+        _trust,
+        files,
+        limits: _limits,
+        botChats: _work.botChats,
+      ),
       trust: _trust,
       files: files,
       network: _http,
@@ -1038,6 +1044,8 @@ final class MatrixAccount implements ChatAccount {
     }
     // What was written here last is for the other devices.
     await _sharing.finish();
+    // Afterwards nobody could delete what was entered there.
+    await botChats.finish();
     client.isLeaving = true;
     try {
       if (!client.isFromBrowser || !await _revoke(client)) {

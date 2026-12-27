@@ -5,9 +5,11 @@ import 'dart:io';
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart' hide SignInMethod;
 import 'package:app_matrix/app_matrix.dart';
+import 'package:app_matrix/src/fresh_tokens.dart';
 import 'package:app_matrix/src/matrix_bot_room.dart';
 import 'package:app_matrix/src/matrix_client.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/matrix.dart' show FixedTimeoutHttpClient;
 
 import 'support/fake_server.dart';
 import 'support/storage.dart';
@@ -173,6 +175,10 @@ void main() {
       ('refused', (_) => (403, {'errcode': 'M_FORBIDDEN'})),
       ('too much', (_) => (429, {'errcode': 'M_LIMIT_EXCEEDED'})),
       (
+        'the session has ended',
+        (_) => (401, {'errcode': 'M_UNKNOWN_TOKEN', 'soft_logout': true}),
+      ),
+      (
         'no connection',
         (_) => throw const SocketException("Failed host lookup: 'x'"),
       ),
@@ -276,6 +282,32 @@ void main() {
       expect(order.take(3), ['event', 'wanted', 'turn with 1']);
     });
 
+    test('no line waits for a new token once it was wanted', () async {
+      final room = await talking();
+      final client = account.sdkClient! as MatrixClient;
+      final line = (client.httpClient as FixedTimeoutHttpClient).inner;
+      final usual = (line as FreshTokens).token!;
+      final order = <String>[];
+      server.overrides['$_room/send/'] = (_) {
+        order.add('sent');
+        return (200, {'event_id': r'$line'});
+      };
+      await send(
+        room,
+        isWanted: () {
+          // The sync has just heard that the token has ended.
+          line.token = () async {
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+            order.add('new token');
+            return usual();
+          };
+          return true;
+        },
+      );
+      expect(order.first, 'sent');
+      line.token = usual;
+    });
+
     test('a line that is not wanted any more does not leave', () async {
       final room = await talking();
       expect(await send(room, isWanted: () => false), isNull);
@@ -350,6 +382,11 @@ void main() {
       await db.execute('ALTER TABLE bot_chats RENAME TO away');
       room.guard();
       await expectLater(send(room), failsFor(FailReason.unreachable));
+      // The answer to a mere command can be a code.
+      await expectLater(
+        send(room, mustVanish: false),
+        failsFor(FailReason.unreachable),
+      );
       expect(lines(), isEmpty);
       // Once it works again, all of it is written.
       await db.execute('ALTER TABLE away RENAME TO bot_chats');
@@ -357,6 +394,33 @@ void main() {
       final chat = (await db.query('bot_chats')).single;
       expect(chat['guard_since'], isNotNull);
     });
+  });
+
+  group('the talk ends if', () {
+    for (final (what, type, content) in [
+      ('others may come in', 'm.room.join_rules', {'join_rule': 'public'}),
+      ('others may knock', 'm.room.join_rules', {'join_rule': 'knock'}),
+      (
+        'everybody may read along',
+        'm.room.history_visibility',
+        {'history_visibility': 'world_readable'},
+      ),
+    ]) {
+      for (final isLimited in [false, true]) {
+        test('$what${isLimited ? ', told only as state' : ''}', () async {
+          final room = await talking();
+          final end = Completer<void>();
+          room.events.listen((_) {}, onDone: end.complete);
+          final change = [event(type, content, stateKey: '')];
+          server.push(
+            isLimited ? update(state: change) : update(timeline: change),
+          );
+          await end.future.timeout(const Duration(seconds: 10));
+          await expectLater(send(room), failsFor(FailReason.chatNotSafe));
+          expect(lines(), isEmpty);
+        });
+      }
+    }
   });
 
   group('a line of which nobody knows', () {
@@ -411,6 +475,20 @@ void main() {
       await restart();
       await happens('the deletion', () => deletions().isNotEmpty);
       expect(deleted(), [r'$mine']);
+    });
+
+    test('is not mistaken after a day for what the user has written '
+        'since', () async {
+      final room = await talking();
+      await lost(room);
+      await expectLater(send(room), isUnknown);
+      chunk = [
+        for (final id in [r'$byHand', r'$second', r'$first']) line(id),
+      ];
+      now = now.add(const Duration(days: 2));
+      await restart();
+      await happens('no note', () async => (await noted()).isEmpty);
+      expect(deleted(), unorderedEquals([r'$first', r'$second']));
     });
 
     test('is given up if it never came', () async {
@@ -511,6 +589,47 @@ void main() {
       await restart();
       await happens('both', () => deletions().length == 2);
       expect(deleted(), [r'$a', r'$b']);
+    });
+
+    test('ends with its time, also if the clock is set back', () async {
+      final room = await talking();
+      final hearing = room.events.listen((_) {});
+      room.guard();
+      await send(room, mustVanish: false);
+      now = now.add(const Duration(minutes: 29, seconds: 58));
+      await hearing.cancel();
+      await happens(
+        'the look at what was said',
+        () => server.called('$_room/messages').isNotEmpty,
+      );
+      now = now.subtract(const Duration(days: 365));
+      await Future<void>.delayed(const Duration(seconds: 3));
+      server.push(update(timeline: [text('News', sender: _bot)]));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(deletions(), isEmpty);
+    });
+
+    test('is tried once more before the user signs out', () async {
+      final room = await talking();
+      room.events.listen((_) {});
+      room.guard();
+      await send(room, mustVanish: false);
+      room.noteForDeletion(r'$entry');
+      chunk = [
+        {...text('code', sender: _bot), 'event_id': r'$code'},
+      ];
+      await account.signOut(loseKeys: true);
+      expect(deleted(), unorderedEquals([r'$entry', r'$code']));
+      expect(room.isOver, isTrue);
+    });
+
+    test('does not hold up a sign-out for ever', () async {
+      final room = await talking();
+      server.overrides['$_room/redact/'] = (_) => Completer<Never>().future;
+      room.delete(r'$a');
+      final watch = Stopwatch()..start();
+      await account.signOut(loseKeys: true);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 15)));
     });
 
     test('ends the guard of a program that was closed for long', () async {

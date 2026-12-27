@@ -400,8 +400,9 @@ final class BotSignIn implements SignIn {
     _at = _At.starting;
     _limitTo(command.timeout > _startLimit ? command.timeout : _startLimit);
     final hasEntry = _values.isNotEmpty;
+    final mustVanish = hasEntry || _desk.sweep.isIn(line);
     void onId(String id) {
-      if (hasEntry || _desk.sweep.isIn(line)) _onEntryId(id);
+      if (mustVanish) _onEntryId(id);
     }
 
     _isAway = false;
@@ -409,8 +410,9 @@ final class BotSignIn implements SignIn {
     try {
       final sending = _desk.send(
         line,
-        mustVanish: hasEntry,
-        mayBeReadable: _mayBeReadable ?? false,
+        mustVanish: mustVanish,
+        // One that only repeats an entry of before had its yes with that.
+        mayBeReadable: _mayBeReadable ?? !hasEntry,
         isWanted: ({required isQuiet}) => _at == _At.starting,
         onSettled: (sent) {
           _isAway = sent.isAway;
@@ -782,7 +784,13 @@ final class BotSignIn implements SignIn {
     _endsAtBot = isOpenAtBot && action != null;
     // What the bot calls failed is over there too.
     if (!isOpenAtBot && reason.isFromBot) _desk.setClosed();
-    _end(SignInFailed(id: _nextId(), reason: reason, text: text));
+    _end(
+      SignInFailed(
+        id: _nextId(),
+        reason: reason,
+        text: text?.isEmpty ?? true ? null : text,
+      ),
+    );
   }
 
   void _end(SignInStep step) {

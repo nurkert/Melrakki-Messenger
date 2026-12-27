@@ -56,6 +56,10 @@ final class BotChatSweep {
   String? _scanFrom;
   Timer? _formerEnd;
 
+  /// Whether its time has run out. The timer knows it too, because the clock of
+  /// the computer can be set back.
+  bool _isFormerPast = false;
+
   final _changes = StreamController<Leftovers>.broadcast(sync: true);
   Leftovers _last = const Leftovers();
   Future<void> _writing = Future.value();
@@ -127,19 +131,24 @@ final class BotChatSweep {
     _former = (since: _scanFrom!, until: until);
     _formerEnd?.cancel();
     final rest = until.difference(_now());
-    _formerEnd = Timer(rest.isNegative ? Duration.zero : rest, _endFormer);
+    _isFormerPast = false;
+    _formerEnd = Timer(rest.isNegative ? Duration.zero : rest, () {
+      _isFormerPast = true;
+      _endFormer();
+    });
   }
 
   bool _hasFormer() {
     _endFormer();
-    return _former != null;
+    return _former != null && !_isFormerPast;
   }
 
   void _endFormer() {
     final former = _former;
+    if (former == null) return;
+    _isFormerPast = _isFormerPast || !former.until.isAfter(_now());
     // What was said before has to be found first.
-    if (former == null || _scanFrom != null) return;
-    if (former.until.isAfter(_now())) return;
+    if (!_isFormerPast || _scanFrom != null) return;
     _former = null;
     _formerEnd?.cancel();
     _writeGuard();
@@ -240,6 +249,7 @@ final class BotChatSweep {
       for (final row in [..._rows]) {
         if (row.eventId == null && _isLine(row, event)) {
           _named(row, event.eventId);
+          break;
         }
       }
     }
@@ -523,12 +533,20 @@ final class BotChatSweep {
     ];
     final left = {...open};
     for (final after in {for (final row in open) row.after}) {
-      await for (final event in _after(after)) {
-        if (event.senderId != _client.userID) continue;
-        for (final row in [...left]) {
+      // The oldest first: where nothing else tells, it is the first line after
+      // the one that was the last then, not what the user has written since.
+      final own = [
+        await for (final event in _after(after))
+          if (event.senderId == _client.userID && event.content.isNotEmpty)
+            event,
+      ].reversed;
+      for (final event in own) {
+        if (_rowOf(event.eventId) != null) continue;
+        for (final row in left) {
           if (row.after == after && _isLine(row, event)) {
             _named(row, event.eventId);
             left.remove(row);
+            break;
           }
         }
       }
@@ -543,6 +561,18 @@ final class BotChatSweep {
       }
     }
     return isDone;
+  }
+
+  /// Tries once to delete everything, since nobody can do it later.
+  Future<void> finish() async {
+    takeOver();
+    for (final row in _rows) {
+      row.isDue = true;
+    }
+    if (_scanFrom == null && _rows.every((row) => row.isRefused)) return;
+    _tell();
+    _wake();
+    await _running?.timeout(const Duration(seconds: 10), onTimeout: () {});
   }
 
   Future<void> stop() async {
