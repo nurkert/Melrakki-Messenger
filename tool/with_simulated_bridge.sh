@@ -49,11 +49,12 @@ rc_room_creation: $free
 rc_invites: {per_room: $free, per_user: $free, per_issuer: $free}
 YAML
 
+# Joined, because set -e does not end what stands before "||".
 (
-  cd "$folder"
-  RUN_AS=0 POSTGRES_PASSWORD=none docker compose build -q simulated
-  python3 setup.py simulated >/dev/null
-  docker compose up -d --wait --quiet-pull
+  cd "$folder" &&
+    RUN_AS=0 POSTGRES_PASSWORD=none docker compose build -q simulated &&
+    python3 setup.py simulated >/dev/null &&
+    docker compose up -d --wait --quiet-pull
 ) || { compose logs --tail 20 >&2 || true; exit 1; }
 
 status=0
