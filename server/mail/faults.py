@@ -68,6 +68,11 @@ class Listener:
     async def send(self, writer, record, data):
         writer.write(data)
         await writer.drain()
+        # drain() may not pause at all. Without a turn for the others, an answer without an end would never learn
+        # that nobody is there any more, and nothing else would run (seen with Python 3.12.3).
+        await asyncio.sleep(0)
+        if writer.transport.is_closing():
+            raise ConnectionResetError
         record["sent"] += len(data)
 
     @staticmethod
