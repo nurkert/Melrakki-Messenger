@@ -184,7 +184,7 @@ void main() {
         }
         for (final table in [
           'conversation_counts', 'lane_counts', 'knots', 'filed', 'joined', //
-          'topics', 'conversations', 'links',
+          'loans', 'topics', 'conversations', 'links',
         ]) {
           await db.execute('DROP TABLE $table');
         }
@@ -227,6 +227,7 @@ void main() {
         break;
       } on AccountException {
         // As after a kill.
+        expect(allowed, lessThan(20000), reason: 'it never gets through');
       } finally {
         await stopped.closeAll();
       }

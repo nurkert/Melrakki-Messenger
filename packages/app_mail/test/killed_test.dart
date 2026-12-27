@@ -101,7 +101,15 @@ Future<void> _expectWhole(MailStorage storage) async {
         'SELECT id FROM mails WHERE id NOT IN (SELECT mail_id FROM links)',
         'SELECT mail_id FROM filed f WHERE lane_id IS NOT NULL AND NOT EXISTS '
             '(SELECT 1 FROM topics t JOIN filed o ON o.mail_id = t.mail_id '
-            'WHERE t.id = f.lane_id AND o.lane_id = f.lane_id)',
+            'WHERE t.id = f.lane_id AND o.lane_id = f.lane_id '
+            'AND t.conversation_id = f.conversation_id)',
+        // Lent although the mail that lent it shows there.
+        'SELECT l.id FROM loans l JOIN topics t ON t.id = l.topic_id '
+            'JOIN filed f ON f.mail_id = l.mail_id AND f.lane_id IS NOT NULL '
+            'WHERE f.conversation_id = t.conversation_id',
+        'SELECT id FROM conversations c WHERE name IS NULL AND NOT EXISTS '
+            '(SELECT 1 FROM filed WHERE conversation_id = c.id) AND NOT EXISTS '
+            '(SELECT 1 FROM topics WHERE conversation_id = c.id)',
         for (final (table, id) in [
           ('conversation_counts', 'conversation_id'),
           ('lane_counts', 'lane_id'),
