@@ -12,6 +12,7 @@ import 'dart:ui' show FramePhase, FrameTiming;
 import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/conversation_view.dart';
+import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/media/file_drops.dart';
 import 'package:app/src/start/local_store.dart';
@@ -69,7 +70,12 @@ void main() {
     ..framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
   final report = binding.reportData = <String, dynamic>{};
 
-  Future<FakeTimeline> show(WidgetTester tester, List<Message> talk) async {
+  /// With [hides] only the main lane is shown.
+  Future<FakeTimeline> show(
+    WidgetTester tester,
+    List<Message> talk, {
+    bool hides = false,
+  }) async {
     sqfliteFfiInit();
     final database = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
@@ -120,6 +126,11 @@ void main() {
       ),
     );
     await Future<void>.delayed(const Duration(seconds: 2));
+    if (hides) {
+      final lanes = container.read(lanesProvider('a').notifier);
+      lanes.showOnly(container.read(lanesProvider('a')).tabs.first);
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
     return timeline;
   }
 
@@ -213,12 +224,17 @@ void main() {
   }
 
   testWidgets('frames', (tester) async {
-    for (final (name, threads) in [
-      ('no threads', 0),
-      ('five threads at a time', 5),
-      ('300 threads at a time', 300),
+    for (final (name, threads, hides) in [
+      ('no threads', 0, false),
+      ('five threads at a time', 5, false),
+      ('five threads at a time, all hidden', 5, true),
+      ('300 threads at a time', 300, false),
     ]) {
-      final timeline = await show(tester, _talk(10000, threads: threads));
+      final timeline = await show(
+        tester,
+        _talk(10000, threads: threads),
+        hides: hides,
+      );
       final at = position(tester);
       write('scrolling, $name', await measure(scrolling(at, 3000)));
       if (threads == 300) continue;
@@ -232,14 +248,20 @@ void main() {
         await measure((seconds) {
           if ((wait += seconds) < 0.1) return;
           wait = 0;
+          final threadId = roots.isEmpty
+              ? null
+              : roots[timeline.state.messages.length % roots.length];
           timeline.receive(
-            message(
-              'new words that arrive',
-              threadId: roots.isEmpty
-                  ? null
-                  : roots[timeline.state.messages.length % roots.length],
-            ),
+            message('new words that arrive', threadId: threadId),
           );
+          // Nobody reads what is hidden.
+          if (hides && threadId != null) {
+            final unread = timeline.state.unreadOf;
+            timeline.unreadOf = {
+              ...unread,
+              threadId: (unread[threadId] ?? 0) + 1,
+            };
+          }
         }),
       );
     }

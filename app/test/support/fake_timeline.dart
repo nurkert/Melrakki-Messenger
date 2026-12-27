@@ -251,6 +251,25 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
     _replace(old, _with(old, content: next, edit: MessageEdit(at)));
   });
 
+  /// The key of a message has come. It says [text] and can name the user.
+  void unlock(String id, String text, {bool mentionsMe = false}) => _set(() {
+    final old = _stored(id)!;
+    _replace(
+      old,
+      Message(
+        id: old.id,
+        key: old.key,
+        senderId: old.senderId,
+        senderName: old.senderName,
+        time: old.time,
+        content: TextContent(text),
+        protection: old.protection,
+        threadId: old.threadId,
+        mentionsMe: mentionsMe,
+      ),
+    );
+  });
+
   /// Somebody else has deleted their message.
   void loseText(String id) => _set(() {
     final old = _stored(id)!;

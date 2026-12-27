@@ -665,6 +665,8 @@ class _AppTimelineViewState extends State<AppTimelineView> {
           _center = GlobalKey();
         });
         position.jumpTo(0);
+        // One that comes in the same frame is the newest then.
+        _toNewest();
       })
       ..scheduleFrame();
   }
@@ -730,12 +732,8 @@ class _AppTimelineViewState extends State<AppTimelineView> {
         if (isArrived && mounted && !position.isScrollingNotifier.value) {
           onArrived?.call();
           // After a hold the way there was only an estimate, and a message can
-          // have come at last.
-          if (goal == _Goal.newest &&
-              (glide.isMoved ||
-                  position.pixels - position.minScrollExtent >= 1)) {
-            _toNewest();
-          }
+          // have come at last, or come in this very frame.
+          if (goal == _Goal.newest) _toNewest();
         }
       },
     );
@@ -1453,6 +1451,27 @@ class _Position extends ScrollPositionWithSingleContext {
         final end? when end < maxScrollExtent => math.max(minScrollExtent, end),
         _ => maxScrollExtent,
       });
+
+  ScrollMetrics? _corrected;
+
+  /// A layout can ask several times until the list knows how long it is. The
+  /// change of the view is to be followed only once.
+  @override
+  bool correctForNewDimensions(
+    ScrollMetrics oldPosition,
+    ScrollMetrics newPosition,
+  ) {
+    final isAgain = identical(oldPosition, _corrected);
+    _corrected = oldPosition;
+    return super.correctForNewDimensions(
+      isAgain
+          ? oldPosition.copyWith(
+              viewportDimension: newPosition.viewportDimension,
+            )
+          : oldPosition,
+      newPosition,
+    );
+  }
 
   /// The wheel.
   @override

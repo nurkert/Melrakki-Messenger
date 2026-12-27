@@ -517,6 +517,148 @@ void main() {
       expect(tabOf('Hut').unread, 0);
     }, variant: _mac);
 
+    /// [message] comes, unread, and the list and the notices hear of it.
+    Future<void> comes(WidgetTester tester, Message message) async {
+      timeline.receive(message);
+      final counts = timeline.state.unreadOf;
+      timeline.unreadOf = {
+        ...counts,
+        message.threadId: (counts[message.threadId] ?? 0) + 1,
+      };
+      account.tell(
+        'a',
+        [
+              for (final m in timeline.state.messages)
+                if (!m.isMine &&
+                    timeline.state.unreadOf.containsKey(m.threadId))
+                  m,
+            ]
+            .take(timeline.state.unreadOf.values.fold(0, (a, b) => a + b))
+            .toList(),
+      );
+      await app.settle();
+      await tester.pump(const Duration(seconds: 2));
+      await app.settle();
+    }
+
+    int counted() => find
+        .byType(AppConversationTile)
+        .evaluate()
+        .map((e) => (e.widget as AppConversationTile).unread)
+        .first;
+
+    for (final (name, notices, isNamed, isTold) in [
+      ('of a loud chat', ChatNotices.all, false, true),
+      ('of a muted chat', ChatNotices.none, true, false),
+      ('that names nobody', ChatNotices.mentions, false, false),
+      ('that names the user', ChatNotices.mentions, true, true),
+    ]) {
+      testWidgets('counts the same everywhere, in one $name', (tester) async {
+        await open(tester, talk(6));
+        account.changeChat('a', notices: notices);
+        lanes().toggle(tabOf('Hut'));
+        await app.settle();
+        await comes(
+          tester,
+          say('behind', thread: roots['Hut'], mentionsMe: isNamed),
+        );
+        expect(app.notices.shown, hasLength(isTold ? 1 : 0));
+        expect(tabOf('Hut').unread, 1);
+        expect(counted(), 1);
+        expect(find.textContaining('1 unread'), findsOneWidget);
+        expect(tabOf('Hut').mention != null, isNamed);
+        expect(
+          find.textContaining('you were mentioned').evaluate().length,
+          isNamed ? 1 : 0,
+        );
+        // Scrolled away, and back at the end.
+        await tester.drag(find.byType(AppTimelineView), const Offset(0, 900));
+        await app.settle();
+        expect(counted(), 1);
+        await tester.drag(find.byType(AppTimelineView), const Offset(0, -2000));
+        await app.settle();
+        expect(counted(), 1);
+        expect(
+          account.calls.where(
+            (c) => c.startsWith('markRead') && c.contains(roots['Hut']!),
+          ),
+          isEmpty,
+        );
+      }, variant: _mac);
+    }
+
+    testWidgets('waits while the window is behind, and afterwards', (
+      tester,
+    ) async {
+      await open(tester, talk(6));
+      lanes().toggle(tabOf('Hut'));
+      await app.settle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      final hidden = say('behind', thread: roots['Hut']);
+      final main = say('in the main lane');
+      await comes(tester, hidden);
+      timeline
+        ..receive(main)
+        ..unreadOf = {roots['Hut']: 1, null: 1};
+      account.tell('a', [main, hidden]);
+      await tester.pump(const Duration(seconds: 2));
+      expect(app.notices.shown, hasLength(1));
+      expect(app.notices.lines.last, contains('in the main lane'));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await app.settle();
+      await tester.pump(const Duration(seconds: 2));
+      expect(tabOf(null).unread, 0);
+      expect(tabOf('Hut').unread, 1);
+      expect(counted(), 1);
+      // It still waits, with what is left.
+      expect(app.notices.shown, hasLength(1));
+      expect(app.notices.lines.last, contains('behind'));
+    }, variant: _mac);
+
+    testWidgets('and gets its key late is told then', (tester) async {
+      await open(tester, talk(6));
+      account.changeChat('a', notices: ChatNotices.mentions);
+      lanes().toggle(tabOf('Hut'));
+      await app.settle();
+      final locked = message(
+        '',
+        threadId: roots['Hut'],
+        content: const UndecryptableContent(),
+      );
+      await comes(tester, locked);
+      expect(tabOf('Hut').unread, 1);
+      expect(tabOf('Hut').mention, isNull);
+      expect(app.notices.shown, isEmpty);
+      timeline.unlock(locked.id, 'Anna, look', mentionsMe: true);
+      account.tell('a', [timeline.state.messages.first]);
+      await app.settle();
+      await tester.pump(const Duration(seconds: 2));
+      expect(tabOf('Hut').mention, isNotNull);
+      expect(find.textContaining('you were mentioned'), findsOneWidget);
+      expect(app.notices.shown, hasLength(1));
+    }, variant: _mac);
+
+    testWidgets(
+      'and begins a thread counts from the first one that is hidden',
+      (tester) async {
+        await open(tester, talk(4));
+        lanes().showOnly(tabOf(null));
+        await app.settle();
+        final root = say('Games');
+        roots['Games'] = root.id;
+        await comes(tester, root);
+        await comes(tester, say('Games 1', thread: root.id));
+        expect(counted(), 0);
+        expect(app.notices.shown, isEmpty);
+        await comes(tester, say('Games 2', thread: root.id));
+        expect(tabOf('Games').isShown, isFalse);
+        expect(tabOf('Games').unread, 1);
+        expect(counted(), 1);
+        expect(app.notices.shown, hasLength(1));
+      },
+      variant: _mac,
+    );
+
     testWidgets('and names the user is said in the chat as well', (
       tester,
     ) async {
@@ -871,6 +1013,34 @@ void main() {
       await app.tap(tab('Food'));
       expect(tabOf('Food').isShown, isTrue);
       expect(drafts.threadOf('a'), roots['Food']);
+    }, variant: _mac);
+
+    testWidgets('shows the lane that its text goes to, wherever it came from', (
+      tester,
+    ) async {
+      await open(tester, talk(6));
+      lanes().toggle(tabOf('Hut'));
+      await app.settle();
+      // Begun on another device.
+      content().read(draftsProvider)
+        ..keep('a', 'from elsewhere')
+        ..setThread('a', roots['Hut'], keepsAnswer: false);
+      await app.settle();
+      expect(tabOf('Hut').isShown, isTrue);
+      expect(view().selected!.threadId, roots['Hut']);
+      // Also beside a single one.
+      lanes().showOnly(tabOf('Hut'));
+      content()
+          .read(draftsProvider)
+          .setThread('a', roots['Food'], keepsAnswer: false);
+      await app.settle();
+      expect(tabOf('Food').isShown, isTrue);
+      expect(tabOf(null).isShown, isFalse);
+      // A thread that is over leaves the text, and it is seen where it goes.
+      lanes().finish(tabOf('Food'));
+      await app.settle();
+      expect(content().read(draftsProvider).of('a'), 'from elsewhere');
+      expect(view().selected!.isShown, isTrue);
     }, variant: _mac);
 
     testWidgets('answers the first message in the thread that is shown', (

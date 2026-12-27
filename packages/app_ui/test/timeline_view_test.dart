@@ -316,6 +316,56 @@ void main() {
     }
   });
 
+  testWidgets('reaches the newest whatever happens on the way', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (var seed = 0; seed < 150; seed++) {
+      final random = math.Random(seed);
+      var height = 600.0;
+      tester.view.physicalSize = Size(800, height);
+      await pump(tester, newestFirst(1, 60));
+      final by = [30.0, 200.0, 900.0, 2500.0][random.nextInt(4)];
+      await tester.drag(find.byType(AppTimelineView), Offset(0, by));
+      await tester.pumpAndSettle();
+      controller.toNewest();
+      final steps = <String>[];
+      for (var i = random.nextInt(6); i >= 0; i--) {
+        final wait = random.nextInt(130);
+        await tester.pump(Duration(milliseconds: wait));
+        final what = random.nextInt(5);
+        steps.add('$wait ms: $what');
+        switch (what) {
+          case 0 || 1:
+            update(() => ids = ['${ids.length + 1}', ...ids]);
+          case 2:
+            update(() => bottom = 60.0 + random.nextInt(80));
+          case 3:
+            update(
+              () => notice = notice == null
+                  ? const SizedBox(key: ValueKey('n'), height: 40)
+                  : null,
+            );
+          case 4:
+            height = 400.0 + random.nextInt(300);
+            tester.view.physicalSize = Size(800, height);
+        }
+      }
+      await tester.pumpAndSettle();
+      expect(
+        find.text(ids.first),
+        findsOneWidget,
+        reason: 'seed $seed, $by: $steps',
+      );
+      final covered = height - bottom - bottomOf(tester, ids.first);
+      // What is said on the way lies in front of the newest one for a moment.
+      expect(
+        covered,
+        notice != null && covered > 1 ? closeTo(48, 0.01) : closeTo(0, 0.01),
+        reason: 'seed $seed, $by: $steps',
+      );
+    }
+  });
+
   testWidgets('shows the newest of other items, and says so again', (
     tester,
   ) async {

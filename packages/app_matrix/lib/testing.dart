@@ -102,7 +102,12 @@ final class TestPerson {
     while (true) {
       final found = timeline.state.messages.where((m) => _says(m, text));
       if (found.isNotEmpty) return found.first;
-      await timeline.states.first.timeout(const Duration(seconds: 30));
+      await timeline.states.first.timeout(
+        const Duration(seconds: 30),
+        onTimeout: () => throw StateError(
+          'only ${[for (final m in timeline.state.messages) m.content.runtimeType]}',
+        ),
+      );
     }
   }
 
