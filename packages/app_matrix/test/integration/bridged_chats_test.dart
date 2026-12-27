@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+@Timeout(Duration(minutes: 4))
+library;
+
+import 'package:app_bridges/app_bridges.dart';
+import 'package:app_core/app_core.dart' hide Entries, SignInMethod;
+import 'package:app_matrix/app_matrix.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/bot_talk.dart' show Entries, goThrough;
+import '../support/bridge.dart';
+import '../support/bridge_book.dart';
+import '../support/homeserver.dart';
+import '../support/storage.dart';
+import '../support/test_accounts.dart';
+
+const _lena = '@example_15550111:matrix.test';
+const _ben = '@example_15550112:matrix.test';
+const _example = ServiceId('example');
+
+/// How the rooms look that a real bridge has made, started by
+/// server/with_bridge.py.
+void main() {
+  if (bridgeApi == null || homeserver == null) {
+    test('the simulated bridge', () {}, skip: 'BRIDGE_API is not set');
+    return;
+  }
+
+  final accounts = TestAccounts();
+  final book = simulatedBook();
+  BridgeConnector? way;
+  tearDown(() async {
+    await way?.close();
+    way = null;
+  });
+
+  Future<MatrixAccount> open(Storage storage) async {
+    final account = await storage.openAccount(loadProfiles: () async => book);
+    accounts.accounts.add(account);
+    return account;
+  }
+
+  Future<Chat> looks(
+    MatrixAccount account,
+    String id,
+    bool Function(Chat chat) test,
+  ) => eventually('the look of $id', () async {
+    final chat = account.chats.where((chat) => chat.id == id).firstOrNull;
+    return chat != null && test(chat) ? chat : null;
+  });
+
+  Future<(BridgeRegistry, ConfirmedBridge)> confirm(
+    MatrixAccount account,
+  ) async {
+    final registry = await account.bridgeRegistry();
+    final one = await BridgeSearch(
+      account.bridges,
+      book,
+      registry,
+    ).typed(exampleBot, _example);
+    return (registry, await registry.confirm(one!, accepted: one.warnings));
+  }
+
+  String path(String room) => '/rooms/${Uri.encodeComponent(room)}';
+
+  test('a private chat and a group look right, here and on a new device, '
+      'until a stranger comes', () async {
+    final storage = await accounts.newStorage();
+    final account = await open(storage);
+    final user = await register('bridged');
+    await account.signInAs(user);
+    await account.reaches(AccountState.online);
+    final me = account.identity!.userId;
+    final (registry, bridge) = await confirm(account);
+    final address = ApiAddress(
+      bridgeApi!,
+      isNamedByServer: true,
+      allowLoopback: true,
+    );
+    final opening = await openApi(
+      bridge: bridge,
+      address: address,
+      profile: book['example']!,
+      line: WatchedLine(),
+      tokens: account.apiTokens,
+      holds: () => registry.holds(bridge),
+      looksLikeOwnKey: (_) => false,
+      hasPasskeys: false,
+      consent: ApiConsent(
+        bridge: bridge.id,
+        bot: bridge.bot,
+        address: address.value,
+        risks: const {ApiRisk.newAddress},
+      ),
+    );
+    final connector = way = (opening as ApiOpened).connector;
+    final done = await goThrough(
+      await connector.signIn(
+        const SignInMethod(id: 'phone', kind: SignInKind.phone),
+      ),
+      Entries(DateTime.now().microsecondsSinceEpoch % 10000000),
+    );
+    final login = (done as SignInDone).login.id;
+    final private = await connector.people!.startChat(login, '15550111');
+    final group = (await connector.groups!.create(login, [
+      _lena,
+      _ben,
+    ], name: 'Hiking')).chat;
+
+    // The bridge has the user join by itself.
+    final chat = await looks(
+      account,
+      private,
+      (chat) => chat.bridge?.people.isNotEmpty ?? false,
+    );
+    expect(chat.isEncrypted, isTrue);
+    final members = await RawUser.of(account.sdkClient!)
+        .call('GET', '${path(private)}/joined_members');
+    final inIt = (members['joined']! as Map).keys.toSet();
+    expect(inIt, containsAll([me, exampleBot, _lena]));
+
+    // Which of its users the user is, the bridge says itself.
+    await learnOwn(registry, connector, [login]);
+    final own = '@example_${login.value}:matrix.test';
+    expect(registry.ownOf(bridge), {own});
+    final now = await looks(account, private, (chat) => chat.isDirect);
+    expect(now.contactId, _lena);
+    expect(now.people.single, startsWith('Person'));
+    expect(now.bridge!.name, 'Example');
+    expect({
+      for (final person in now.bridge!.hidden) person.id,
+    }, {...inIt}..removeAll([me, _lena]));
+    final hiking = await looks(
+      account,
+      group,
+      (chat) => chat.bridge?.people.length == 2,
+    );
+    expect(hiking.isDirect, isFalse);
+    expect(hiking.name, 'Hiking');
+    expect(hiking.bridge!.people, {_lena, _ben});
+    expect(hiking.bridge!.hidden.map((p) => p.id), contains(exampleBot));
+
+    // Whoever is hidden stays in the list of all members.
+    final settings = await account.openSettings(private);
+    await settings.loadMembers();
+    expect({
+      for (final member in settings.state.members)
+        if (member.state == MemberState.joined) member.person.id,
+    }, inIt);
+    await settings.close();
+
+    // A device that has just signed in was told of hardly anybody.
+    final second = await open(await accounts.newStorage());
+    await second.signInAs(user);
+    await second.reaches(AccountState.online);
+    await looks(second, private, (chat) => chat.bridge == null);
+    final (its, same) = await confirm(second);
+    await its.setOwn(same.id, own, isOwn: true);
+    final there = await looks(second, private, (chat) => chat.isDirect);
+    expect(there.contactId, _lena);
+    await looks(second, group, (chat) => chat.bridge?.people.length == 2);
+
+    // After a restart it is so at once, whatever the server says.
+    await account.close();
+    final started = await open(storage);
+    expect(
+      started.chats.firstWhere((chat) => chat.id == private).contactId,
+      _lena,
+    );
+
+    // Somebody is invited, joins and goes again.
+    final mallory = await RawUser.signUp('mallory');
+    await RawUser.of(second.sdkClient!)
+        .call('POST', '${path(group)}/invite', {'user_id': mallory.id});
+    for (final account in [started, second]) {
+      final seen = await looks(
+        account,
+        group,
+        (chat) => chat.bridge?.people.isEmpty ?? false,
+      );
+      expect(seen.bridge!.hidden, isEmpty);
+    }
+    await mallory.join(group);
+    await mallory.call('POST', '${path(group)}/leave');
+    for (final account in [started, second]) {
+      await looks(account, group, (chat) => chat.bridge?.people.length == 2);
+    }
+
+    // The bridge goes, and nothing of it is hidden any more.
+    await its.remove(same.id);
+    final plain = await looks(second, private, (chat) => chat.bridge == null);
+    expect(plain.isDirect, isFalse);
+  });
+
+  test('the forgeries of a member hide nobody', () async {
+    final account = await open(await accounts.newStorage());
+    await account.signInAs(await register('target'));
+    await account.reaches(AccountState.online);
+    await confirm(account);
+    final mallory = await RawUser.signUp('mallory');
+    final room = await mallory.createRoom(
+      invite: [account.identity!.userId, exampleBot],
+      name: 'Lena',
+      state: [
+        for (final type in ['m.bridge', 'uk.half-shot.bridge'])
+          {
+            'type': type,
+            'state_key': 'matrix.test/simulated',
+            'content': {
+              'bridgebot': exampleBot,
+              'protocol': {'id': 'example', 'displayname': 'Example'},
+              'com.beeper.room_type': 'dm',
+              'com.beeper.room_type.v2': 'dm',
+            },
+          },
+        {
+          'type': 'io.element.functional_members',
+          'state_key': '',
+          'content': {
+            'service_members': [mallory.id, exampleBot],
+          },
+        },
+      ],
+    );
+    await eventually(
+      'the invitation',
+      () async =>
+          account.directory.entries.invitations.any((i) => i.chatId == room)
+          ? true
+          : null,
+    );
+    await account.directory.accept(room);
+    await looks(account, room, (_) => true);
+    await eventually(
+      'the marks',
+      () async => (await account.bridges.markedRooms())
+          .where((one) => one.id == room)
+          .firstOrNull,
+    );
+    final chat = account.chats.firstWhere((chat) => chat.id == room);
+    expect(chat.bridge, isNull);
+    expect(chat.isDirect, isFalse);
+    // Whoever is left alone with the bot has no chat with a bot by that.
+    await mallory.call('POST', '${path(room)}/leave');
+    await Future<void>.delayed(const Duration(seconds: 4));
+    expect(account.chatsWithBots, isEmpty);
+    expect(account.chats.map((chat) => chat.id), contains(room));
+  });
+}
