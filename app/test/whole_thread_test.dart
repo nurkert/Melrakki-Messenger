@@ -820,10 +820,25 @@ void main() {
           textScale: 2,
           locale: Locale(language),
           unread: {'thread': 2},
+          before: () => timeline.threadPages[null] = ThreadPage([
+            ...timeline.threadPages[null]!.threads,
+            for (final name in ['\u202eנועה' * 30, 'W' * 300, ' \u200b'])
+              ThreadSummary(
+                rootId: name,
+                root: message(name, name: 'נועה' * 30, sender: mira),
+                last: message(name),
+                answers: 999999,
+                people: [
+                  for (var i = 0; i < 20; i++) Person('@p$i:example.org', name),
+                ],
+                hasMorePeople: true,
+              ),
+          ]),
         );
         content().read(threadsAskedProvider.notifier).ask('a');
         await app.settle();
         expect(tester.takeException(), isNull);
+        expect(find.textContaining('\u202e'), findsNothing);
         expect(row('Which hut?'), findsOneWidget);
         await app.tap(row('Which hut?'));
         expect(tester.takeException(), isNull);

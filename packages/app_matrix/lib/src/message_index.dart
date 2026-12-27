@@ -393,6 +393,10 @@ final class MessageIndex {
   /// passed to [addFetched].
   final wanted = <String>{};
 
+  /// The same for the threads that are read on their own. One of them brings
+  /// hundreds of messages at once, so not all of these are asked for.
+  final _wantedApart = <String>{};
+
   /// People whose membership the SDK has not loaded.
   final unknownPeople = <String>{};
 
@@ -487,6 +491,10 @@ final class MessageIndex {
     _hasNewApart = true;
   }
 
+  /// What is answered in these threads and is nowhere here.
+  Iterable<String> get wantedApart =>
+      _wantedApart..removeWhere(_entries.containsKey);
+
   void dropThread(String root) {
     if (_apart.remove(root) != null) _hasNewApart = true;
   }
@@ -509,6 +517,7 @@ final class MessageIndex {
   void addFetched(String id, FetchedMessage? message) {
     _fetched[id] = message;
     wanted.remove(id);
+    _wantedApart.remove(id);
     // An end that is only quoted changes with its poll too.
     if (message != null) {
       if (_endedBy(message.event) case final poll?) {
@@ -775,6 +784,8 @@ final class MessageIndex {
       final old = _entries[event.eventId];
       final entry = _take(event);
       if (old != null && old.kind != entry.kind) hasNewOrder = true;
+      // What it answers is asked for like that of all others now.
+      if (entry.isApart) _dirty.add(event.eventId);
       entry
         ..position = i
         ..isInRow = i < shownInRow
@@ -1291,7 +1302,10 @@ final class MessageIndex {
     if (known != null && !pollTypes.contains(known.type)) {
       return PollEndedContent(pollId: id);
     }
-    final poll = reference(pollId);
+    final poll = reference(
+      pollId,
+      isApart: _entries[event.eventId]?.isApart ?? false,
+    );
     return switch (poll.message) {
       Message(
         content: PollContent(:final question),
@@ -1437,7 +1451,7 @@ final class MessageIndex {
       mentionsMe: shown.mentionsMe,
       replyTo: isDeleted || answered == null || _now(answered) == id
           ? null
-          : reference(answered),
+          : reference(answered, isApart: entry.isApart),
       threadId: _laneOf(id)?.root,
       reactions: isDeleted ? const [] : _reactionsOn(id),
       readBy: entry.readBy,
@@ -1459,7 +1473,11 @@ final class MessageIndex {
   /// The message [id] for one that answers it, or as a pinned one. It names no
   /// answered message itself, and an end looks only at a poll, see [_endOf]. So
   /// there is no circle. With [isWanted] it is fetched if it is not here.
-  MessageReference reference(String id, {bool isWanted = true}) {
+  MessageReference reference(
+    String id, {
+    bool isWanted = true,
+    bool isApart = false,
+  }) {
     final now = _now(id);
     final entry = _entries[now];
     if (entry != null) {
@@ -1469,7 +1487,7 @@ final class MessageIndex {
     }
     if (!isEventId(now)) return MessageReference(now, ReferenceState.missing);
     if (!_fetched.containsKey(now)) {
-      if (isWanted) wanted.add(now);
+      if (isWanted) (isApart ? _wantedApart : wanted).add(now);
       return MessageReference(now, ReferenceState.notLoaded);
     }
     final fetched = _fetched[now];

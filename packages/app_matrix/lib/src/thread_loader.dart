@@ -121,6 +121,9 @@ final class ThreadLoader {
         ),
   };
 
+  bool get isLoading =>
+      _open.values.any((open) => open.reach == ThreadReach.loading);
+
   bool _isOver(_Open open, int load) =>
       _isClosed || _open[open.root] != open || open.load != load;
 

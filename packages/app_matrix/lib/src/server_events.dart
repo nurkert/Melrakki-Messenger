@@ -46,10 +46,12 @@ bool isTooLarge(Object? json) => sizeOf(json) > mostEventSize;
 
 /// An event that the server has named outside the timeline. Null if it cannot be
 /// shown who wrote what, if it belongs to another chat, or if it was deleted.
-/// What the server adds of its own is left out.
+/// Nor does a deletion come this way: it would take words out of the chat. What
+/// the server adds of its own is left out.
 Event? eventIn(Object? json, Room room) {
   if (json is! Map<String, Object?>) return null;
   if (json['room_id'] case final Object id when id != room.id) return null;
+  if (json['type'] == EventTypes.Redaction) return null;
   if (json['unsigned'] case {'redacted_because': _?}) return null;
   if (!isEventId(json['event_id']) || !isUserId(json['sender'])) return null;
   try {

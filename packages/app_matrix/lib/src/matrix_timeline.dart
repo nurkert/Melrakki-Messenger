@@ -83,6 +83,11 @@ final class MatrixTimeline implements ChatTimeline {
   var _isOffline = false;
   final _askedPeople = <String>{};
 
+  /// Answered messages that only a thread on its own shows, see
+  /// [ThreadLoader]. So many are asked for as long as the chat is open.
+  final _askedApart = <String>{};
+  static const _mostApart = 50;
+
   /// Unread messages that may be further up than the timeline has loaded.
   List<Message> _unread = const [];
 
@@ -396,7 +401,15 @@ final class MatrixTimeline implements ChatTimeline {
     Duration? limit;
     try {
       while (limit == null && !_states.isClosed) {
-        final ids = _index.wanted.difference(_notFetched);
+        final ids = {
+          ..._index.wanted,
+          // The rest of the thread may bring them.
+          if (!_threads.isLoading)
+            for (final id in _index.wantedApart)
+              if (_askedApart.contains(id) ||
+                  _askedApart.length < _mostApart && _askedApart.add(id))
+                id,
+        }.difference(_notFetched);
         if (ids.isEmpty) break;
         // Together, as this reads all of the chat that is stored.
         final edits = await _client.store.editsOf(_room, ids);

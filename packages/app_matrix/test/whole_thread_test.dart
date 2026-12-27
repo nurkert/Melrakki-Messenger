@@ -473,6 +473,14 @@ void main() {
         {...inThread(root, 'state'), 'state_key': ''},
         inThread(root, 'x' * 70000),
         at(reaction(root, '👍')),
+        // Would take words of the chat away.
+        {
+          ...redaction(idOf(threads.events.last), sender: carol),
+          'content': {
+            'redacts': idOf(threads.events.last),
+            'm.relates_to': {'rel_type': 'm.thread', 'event_id': root},
+          },
+        },
         {
           ...inThread(root, 'gone'),
           'unsigned': {'redacted_because': <String, Object?>{}},
@@ -494,6 +502,14 @@ void main() {
       await timeline.loadThread(root);
       expect(words(timeline, root), ['fine']);
       expectUntouched(timeline, before);
+      await timeline.send(
+        'answered',
+        target: SendTarget(replyTo: before[0].id),
+      );
+      expect(
+        (await timeline.message('answered', Delivery.sent)).replyTo?.message,
+        isNotNull,
+      );
       for (final answer in <Object>[
         {'chunk': 7},
         <String, Object?>{},
@@ -715,6 +731,55 @@ void main() {
       'answer 0',
     ]);
     expect(thread.messages[2].reactions, isEmpty);
+    // Whatever goes in the next one stays in its place.
+    threads.delete(answers[2]);
+    final later = inThread(root, 'after another gap');
+    threads.events.add(later);
+    server.pushRoom(timeline: [later], gapFrom: 'm1');
+    await reaches(
+      timeline,
+      root,
+      (t) => wordsOf(t.messages.first) == 'after another gap' && !t.hasOlder,
+    );
+    expect(words(timeline, root), [
+      'after another gap',
+      'after the gap',
+      'deleted',
+      'answer 3',
+      'deleted',
+      'deleted',
+      'answer 0',
+    ]);
+  });
+
+  test('quotes of messages that are nowhere ask only so often', () async {
+    final root = begin(answers: 1);
+    for (var i = 0; i < 120; i++) {
+      threads.events.add(
+        at(
+          event('m.room.message', {
+            'msgtype': 'm.text',
+            'body': 'quote $i',
+            'm.relates_to': {
+              'rel_type': 'm.thread',
+              'event_id': root,
+              'is_falling_back': false,
+              'm.in_reply_to': {'event_id': '\$nowhere$i'},
+            },
+          }, sender: bob),
+        ),
+      );
+    }
+    threads.events.add(said('newest'));
+    final timeline = await chat();
+    await timeline.loadThread(root);
+    for (var before = -1; before != threads.asked.length;) {
+      before = threads.asked.length;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(whole(timeline, root)!.messages, hasLength(121));
+    final asked = threads.asked.where((c) => c.path.contains('nowhere'));
+    expect(asked, hasLength(50));
   });
 
   test('a server that asks for a rest gets it', () async {
