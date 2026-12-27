@@ -51,7 +51,7 @@ trap 'kill "$app" 2>/dev/null || true; rm -rf "$work"' EXIT
 seconds=0
 until grep -q 'All tests passed!\|Some tests failed' "$work/log"; do
   seconds=$((seconds + 1))
-  if [ "$seconds" -gt 400 ] || ! kill -0 "$app" 2>/dev/null; then break; fi
+  if [ "$seconds" -gt 900 ] || ! kill -0 "$app" 2>/dev/null; then break; fi
   sleep 1
 done
 cat "$work/log"

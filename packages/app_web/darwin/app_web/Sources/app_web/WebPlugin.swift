@@ -50,7 +50,7 @@ public final class WebPlugin: NSObject, FlutterPlugin {
     switch call.method {
     case "load":
       if let url = URL(string: arguments["address"] as? String ?? "") {
-        visit.view.load(URLRequest(url: url))
+        visit.load(url)
       }
       result(nil)
     case "cookies": visit.cookies(result)
@@ -158,6 +158,12 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
       group.leave()
     }
     group.notify(queue: .main, execute: done)
+  }
+
+  func load(_ url: URL) {
+    // The view names it at once, long before it is there.
+    isBetween = true
+    view.load(URLRequest(url: url))
   }
 
   func cookies(_ result: @escaping FlutterResult) {

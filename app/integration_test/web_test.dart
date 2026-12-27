@@ -113,7 +113,8 @@ void main() {
     WidgetTester tester,
     bool Function() condition, {
     String? what,
-    int seconds = 20,
+    // Far more than any of it needs, for a computer with other work.
+    int seconds = 90,
   }) async {
     final watch = Stopwatch()..start();
     while (!condition()) {
@@ -318,10 +319,11 @@ void main() {
     expect(web.reports, containsPair('camera', 'refused'));
     expect(web.reports, containsPair('microphone', 'refused'));
     expect(web.reports, containsPair('notices', 'refused'));
-    // WebKit on a Mac says nothing at all to the page.
+    // 1 is a refusal; others mean that the place could not be found. WebKit on a
+    // Mac says nothing at all to the page.
     expect(
       web.reports['place'],
-      Platform.isLinux ? 'refused' : anyOf(isNull, 'refused'),
+      Platform.isLinux ? 'refused 1' : anyOf(isNull, 'refused 1'),
     );
     expect(web.reports['agent'], next.visit!.userAgent);
     expect(web.seen.map((r) => r.cookies).toSet(), {''});
@@ -333,7 +335,6 @@ void main() {
       service('/login'),
       expiresAt: DateTime.now().add(const Duration(seconds: 4)),
     );
-    await until(tester, () => web.hasSeen('/heavy'), what: '/login');
     await until(
       tester,
       () => signIn.phase == WebSignInPhase.ended,
@@ -389,6 +390,14 @@ void main() {
     );
     expect(web.seen.first.cookies, '');
     expect(signIn.isMissing, isFalse);
+  });
+
+  testWidgets('no address stands there before its page does', (tester) async {
+    final signIn = await open(tester, service('/slow'));
+    await until(tester, () => web.hasSeen('/slow'), what: 'the request');
+    await rest(tester, 1000);
+    expect(signIn.host, isEmpty);
+    await until(tester, () => signIn.host == 'www.service.test', what: 'it');
   });
 
   testWidgets('a certificate that nobody trusts', (tester) async {

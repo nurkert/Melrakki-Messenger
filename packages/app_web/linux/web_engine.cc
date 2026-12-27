@@ -436,6 +436,8 @@ extern "C" __attribute__((visibility("default"))) void app_web_handle(FlMethodCh
   if (method == "cookies") return get_cookies(visit, call);
   if (method == "run") return run_script(visit, call, string_in(values, "script"));
   if (method == "load") {
+    // The view names it at once, long before it is there.
+    visit->is_between = true;
     if (const char* address = string_in(values, "address")) webkit_web_view_load_uri(visit->view, address);
   } else if (method == "place") {
     set_place(visit, values);

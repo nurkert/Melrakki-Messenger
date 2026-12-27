@@ -115,6 +115,9 @@ class InventedWeb {
       how: request.method,
       cookies: request.headers.value('cookie') ?? '',
     ));
+    if (path == '/slow') {
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
     final response = request.response;
     void go(String to, [int code = 302]) => response
       ..statusCode = code
@@ -201,7 +204,7 @@ document.body.insertAdjacentHTML('beforeend','<input type=password id=password v
 report('databases',(await self.indexedDB?.databases()||[]).length);report('caches',(await self.caches?.keys()||[]).length);
 report('workers',(await navigator.serviceWorker?.getRegistrations()||[]).length);
 report('agent',navigator.userAgent);report('early',window.early||'none');
-const ask=(n,p)=>(async()=>p())().then(v=>report(n,'granted'),e=>report(n,'refused'));
+const ask=(n,p)=>(async()=>p())().then(v=>report(n,'granted'),e=>report(n,'refused'+(e.code?' '+e.code:'')));
 ask('camera',()=>navigator.mediaDevices.getUserMedia({video:true}));
 ask('microphone',()=>navigator.mediaDevices.getUserMedia({audio:true}));
 ask('place',()=>new Promise((y,n)=>navigator.geolocation.getCurrentPosition(y,n,{timeout:2000})));
