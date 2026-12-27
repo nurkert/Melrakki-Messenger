@@ -986,7 +986,9 @@ final class _App {
   /// first, the button is at its end, below a small window.
   Future<void> _reach(Finder finder) async {
     final target = finder.evaluate().single;
-    if (target.findAncestorWidgetOfExactType<AppSheet>() == null ||
+    final sheet = target.findAncestorWidgetOfExactType<AppSheet>();
+    if (sheet == null ||
+        !sheet.pages.last.isReadFirst ||
         Scrollable.maybeOf(target) != null) {
       return;
     }

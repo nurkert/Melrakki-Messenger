@@ -19,6 +19,7 @@ import '../touch/app_swipe.dart';
 import '../window/app_window_frame.dart';
 import 'app_glass.dart';
 import 'app_place.dart';
+import 'covered_below.dart';
 
 /// The one way on of a page. It stays where it is when the page changes, and
 /// only its word does.
@@ -964,9 +965,12 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
                   _onScroll(layer);
                   return false;
                 },
-                child: SingleChildScrollView(
-                  controller: layer.scroll,
-                  child: content,
+                child: CoveredBelow(
+                  height: () => page.isReadFirst ? 0 : _buttonHeight + _least,
+                  child: SingleChildScrollView(
+                    controller: layer.scroll,
+                    child: content,
+                  ),
                 ),
               ),
             ),

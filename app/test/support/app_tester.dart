@@ -335,7 +335,13 @@ final class AppTester {
     final target = finder.evaluate().firstOrNull;
     if (target == null ||
         target.findAncestorWidgetOfExactType<AppSheet>() == null ||
-        Scrollable.maybeOf(target) != null) {
+        Scrollable.maybeOf(target) != null ||
+        !tester
+            .widgetList<AppSheet>(find.byType(AppSheet))
+            .last
+            .pages
+            .last
+            .isReadFirst) {
       return;
     }
     for (final sheet in tester.stateList<ScrollableState>(

@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../layers/covered_below.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import 'app_text_field.dart';
@@ -216,9 +217,16 @@ class _AppKeyFieldState extends State<AppKeyField> {
     if (widget.error != null && widget.error != old.error) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final box = _message.currentContext?.findRenderObject();
-        if (box is RenderBox) {
-          box.showOnScreen(rect: _aboveButton(box.size, before: 0));
-        }
+        final scroll = Scrollable.maybeOf(context)?.position;
+        if (box is! RenderBox || scroll == null) return;
+        // One that is higher than the room begins at its top.
+        final room = scroll.viewportDimension - CoveredBelow.of(context) - 48;
+        box.showOnScreen(
+          rect: _seen(
+            Size(box.size.width, math.min(box.size.height, room)),
+            before: 0,
+          ),
+        );
       });
     }
     if (old.focusNode != widget.focusNode) {
@@ -343,6 +351,14 @@ class _AppKeyFieldState extends State<AppKeyField> {
     _editor?.requestKeyboard();
   }
 
+  /// With a row [before] it, and with what lies below it on the lower edge.
+  Rect _seen(Size size, {double? before}) => Rect.fromLTRB(
+    0,
+    -(before ?? size.height),
+    size.width,
+    size.height + CoveredBelow.of(context) + 18,
+  );
+
   RenderBox? _cellAt(int index) {
     RenderBox? found;
     void visit(Element element) {
@@ -416,6 +432,7 @@ class _AppKeyFieldState extends State<AppKeyField> {
                 child: IgnorePointer(
                   child: _ShownAtGroup(
                     group: () => _cellAt(math.max(0, _at)),
+                    seen: _seen,
                     child: KeyedSubtree(
                       key: _input,
                       child: AppTextInput(
@@ -540,33 +557,38 @@ class _AppKeyFieldState extends State<AppKeyField> {
   }
 }
 
-/// With a row before it, and with the room that the button of a sheet takes at
-/// the lower edge of what scrolls.
-Rect _aboveButton(Size size, {double? before}) =>
-    Rect.fromLTRB(0, -(before ?? size.height), size.width, size.height + 100);
-
 /// When the text that nobody sees wants to be in view, this shows the [group]
 /// that is typed.
 class _ShownAtGroup extends SingleChildRenderObjectWidget {
-  const _ShownAtGroup({required this.group, required super.child});
+  const _ShownAtGroup({
+    required this.group,
+    required this.seen,
+    required super.child,
+  });
 
   final ValueGetter<RenderBox?> group;
 
+  /// What has to be in view around it.
+  final Rect Function(Size size) seen;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderShownAtGroup(group);
+      _RenderShownAtGroup(group, seen);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderShownAtGroup renderObject,
-  ) => renderObject.group = group;
+  ) => renderObject
+    ..group = group
+    ..seen = seen;
 }
 
 class _RenderShownAtGroup extends RenderProxyBox {
-  _RenderShownAtGroup(this.group);
+  _RenderShownAtGroup(this.group, this.seen);
 
   ValueGetter<RenderBox?> group;
+  Rect Function(Size size) seen;
 
   @override
   void showOnScreen({
@@ -577,11 +599,7 @@ class _RenderShownAtGroup extends RenderProxyBox {
   }) {
     final cell = group();
     if (cell == null || !cell.hasSize) return;
-    cell.showOnScreen(
-      rect: _aboveButton(cell.size),
-      duration: duration,
-      curve: curve,
-    );
+    cell.showOnScreen(rect: seen(cell.size), duration: duration, curve: curve);
   }
 }
 
