@@ -7,6 +7,9 @@ on:
       - tool/with_mail_server.sh
       - tool/use_rust.sh
       - prototypes/mail_libraries/**
+      # Two parsers read these.
+      - packages/app_mail/test/corpus/**
+      - packages/app_mail/test/support/random_mails.dart
       - .github/workflows/mail.yml
   push:
     branches: [main]

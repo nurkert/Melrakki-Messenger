@@ -236,6 +236,27 @@ The few that differ are where Python and the web standard disagree. UTF-7 is unk
 
 **Structure of mails** (for M7): both parsers bear 10,000 nested parts, 200,000 parts and a million headers in under 0.5 s; mail-parser needs a tenth of the time and stops at depth 64 and at 10,000 parts. M7 should compare it with enough_mail before it decides.
 
+### Which parser reads the mails
+
+Added on 27 December 2026, when `app_mail` was built on it. **Decision: mail-parser 1.0.4**, in the library of our own `packages/app_mail_native`, with encoding_rs, idna and psl.
+
+`test/parsers_test.dart` gives both the same mails. Compared are the subject, every text, every file name and the number of parts.
+
+| Mails | mail-parser | enough_mail 3.0.0 |
+|---|---|---|
+| 3,000 at random, written as programs do, with nested parts, umlauts, Chinese and emoji | 3,000 as they were meant | 3,000 as they were meant |
+| 868 of the corpus of invented mails | the same in all | the same in all |
+| 3,000 at random, half of them damaged on purpose | 1,840 the same in both; for the rest nobody can say who is right | |
+
+So honest mails do not decide it. These do:
+
+- **One parser for one mail.** Who is in From is decided by mail-parser anyway, because enough_mail takes a comment for an address. Two parsers for one mail are what forgers look for.
+- **enough_mail prints words of a mail** when it does not know an encoding or a character set ("no decoder found for content-transfer-encoding [...]"), which our rules forbid.
+- enough_mail knows no Japanese or Korean, and reads unencoded UTF-8 in headers as Latin-1 (up to 3.0.2, by the notes of prototype 7).
+- mail-parser says what was wrong with the structure and where each part is in the bytes, has limits for depth and parts, and needs a tenth of the time.
+
+What it costs: Rust for every build, also on the Mac and for iPhones; one author with a release every one or two weeks. Before 1.0.6, which is too young until 29 December 2026, it has no limit for headers and parameters: millions of tiny ones cost many times the size of the mail. Our library counts them before it lets the parser run.
+
 ### DNS on the five systems
 
 `dart:io` reads addresses only. Nothing is chosen for the reader: each system asks whom it always asks, so a VPN or an encrypted resolver stays in charge.
@@ -281,8 +302,9 @@ Our rule is that the first request a mail causes is one a person asked for. So w
 11. SMTP: a reply such as 334 or a second 354 after the mail counts as a refusal, 150 as taken.
 12. IDLE that the server refuses is waited for without end.
 13. A comment after an address is taken for the address: `evil@example.net (bank@example.com)`.
+14. Prints the name of an encoding or a character set it does not know, which is any text the sender wrote there.
 
-10 to 13 come from the review and were not looked up in 3.0.4.
+10 to 14 come from later and were not looked up in 3.0.4.
 
 ## For the maintainer to decide
 
