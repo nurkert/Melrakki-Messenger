@@ -20,6 +20,8 @@ import 'package:app/src/scheduled/scheduled_dialog.dart';
 import 'package:app/src/shared/action_button.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/environment.dart';
+import 'package:app/src/start/quiet.dart';
+import 'package:app/src/start/start_record.dart';
 import 'package:app/src/workplace/kept_chats_dialog.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
@@ -1042,8 +1044,16 @@ Future<void> _runAction(_App app, AppAction action) async {
 
 /// Searches every file of the vault, in both encodings a database can use.
 void _expectNothingReadable(List<String> secrets) {
-  final files = vaultFolder.listSync(recursive: true).whereType<File>();
-  expect(files.length, greaterThan(2));
+  // Also what lies beside the vault about the last start. A fault that nobody
+  // catches can carry a message.
+  onFault!(StateError('$marker fault'), StackTrace.fromString(marker));
+  final record = File('${folder.path}/running');
+  expect(record.readAsStringSync(), contains('StateError'));
+  final files = [
+    record,
+    ...vaultFolder.listSync(recursive: true).whereType<File>(),
+  ];
+  expect(files.length, greaterThan(3));
   for (final file in files) {
     final String content;
     try {
@@ -1074,6 +1084,7 @@ final class _App {
           openPlayer: () =>
               AppPlayer(microphone: GeneratedVoice.new, isSilent: true),
           openVault: (prompt) => platformVault(vaultFolder, prompt),
+          startRecord: () async => StartRecord(folder),
           openAccount: (profile, openDatabase, openSearchIndex) =>
               MatrixAccount.open(
                 profile: profile,

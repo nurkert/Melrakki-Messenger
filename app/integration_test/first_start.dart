@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// The first start on a real system with nothing replaced: the vault, the key
+// store and the libraries are those of the app. From the first page through
+// passphrase and key to the sign-in. Started a second time, it finds what the
+// first one left, opens it in both ways and erases it.
+//
+// A program of its own, so that it can be a release build like the one that
+// people get, where no computer can drive a test from outside. What it says
+// lies in a file, see tool/check_device.sh.
+import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
+
+import 'package:app/src/app.dart';
+import 'package:app/src/start/app_controller.dart';
+import 'package:app/src/start/data_directory.dart';
+import 'package:app/src/start/device_check.dart';
+import 'package:app_ui/app_ui.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:path_provider/path_provider.dart';
+
+const _passphrase = 'invented words for a test';
+const _signIn = 'Server or Matrix ID';
+const _endedByItself = 'ended unexpectedly last time';
+
+/// Where the computer can read it. On Android only the external one.
+Future<Directory> _folder() async =>
+    (Platform.isAndroid ? await getExternalStorageDirectory() : null) ??
+    await getApplicationDocumentsDirectory();
+
+Future<void> main() async {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
+      LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+  final folder = await _folder();
+  final said = File('${folder.path}/check.txt');
+  final key = File('${folder.path}/check-key');
+  void say(String line) =>
+      said.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
+  final isFirst = !key.existsSync();
+  if (isFirst && said.existsSync()) said.deleteSync();
+  say(isFirst ? 'begun' : 'begun again');
+
+  testWidgets('first start', (tester) async {
+    final at = _At(tester, folder);
+    try {
+      // This program erases the vault at the end.
+      if (isFirst && (await vaultDirectory()).existsSync()) {
+        throw StateError('there is a vault already, and it stays as it is');
+      }
+      say(await tester.runAsync(_measure) ?? '');
+      isFirst ? await _first(at, key) : await _second(at, key);
+      await at.picture(isFirst ? 'check-1' : 'check-2');
+      say(isFirst ? 'first start passed' : 'second start passed');
+    } catch (error, stack) {
+      await at.picture('check-failed').onError((_, _) {});
+      say('failed: $error\n$stack');
+      rethrow;
+    }
+    if (!isFirst) return;
+    // Until it is ended from outside, in front of the person.
+    await tester.pump(const Duration(minutes: 5));
+  }, timeout: const Timeout(Duration(minutes: 8)));
+}
+
+/// How long the test before the first page takes here.
+Future<String> _measure() async {
+  final folder = Directory('${(await vaultDirectory()).parent.path}/measured');
+  final all = Stopwatch()..start();
+  final times = <String>[];
+  for (final part in DevicePart.values) {
+    final one = Stopwatch()..start();
+    await tryPart(part, folder);
+    times.add('${part.name} ${one.elapsedMilliseconds}');
+  }
+  return 'self-test: ${all.elapsedMilliseconds} ms (${times.join(', ')}), '
+      '${kReleaseMode ? 'release' : 'debug'} build';
+}
+
+Future<void> _first(_At at, File key) async {
+  await at.start();
+  expect(at.phase, isA<FirstStart>());
+  expect(find.textContaining(_endedByItself), findsNothing);
+  await at.press('Get started');
+  for (final page in ['Choose a passphrase', 'Once more, to be safe']) {
+    await at.waitFor(find.text(page));
+    await at.type(_passphrase);
+    // Whoever checks a device should not have to hold it.
+    final device = find.byType(AppSwitchRow);
+    if (device.evaluate().isNotEmpty &&
+        at.tester.widget<AppSwitchRow>(device).value) {
+      await at.tap(device);
+    }
+    await at.press('Continue');
+  }
+  await at.waitFor(find.byType(AppKeySheet));
+  final text = at.tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
+  await at.press('I have written it down');
+  await at.waitFor(find.byType(EditableText));
+  await at.type(text);
+  await at.press('Finish');
+  await at.waitFor(find.text(_signIn));
+  // Of an invented vault that is erased again.
+  key.writeAsStringSync(text, flush: true);
+}
+
+Future<void> _second(_At at, File key) async {
+  final text = key.readAsStringSync();
+  // At once, so that a third start is a first one.
+  key.deleteSync();
+  await at.start();
+  expect(at.phase, isA<Locked>());
+  // The first one was ended from outside while it was in front.
+  await at.waitFor(find.textContaining(_endedByItself));
+  await at.type(_passphrase);
+  await at.press('Unlock');
+  await at.waitFor(find.text(_signIn));
+
+  await at.lock();
+  await at.press('Passphrase forgotten');
+  await at.waitFor(find.text('Erase everything'));
+  await at.type(text);
+  await at.press('Unlock');
+  await at.waitFor(find.text(_signIn));
+
+  await at.lock();
+  await at.controller.erase();
+  await at.waitFor(find.text('Get started'));
+  expect((await vaultDirectory()).existsSync(), isFalse);
+}
+
+final class _At {
+  _At(this.tester, this.folder);
+
+  final WidgetTester tester;
+  final Directory folder;
+  final _screen = GlobalKey();
+  final _container = ProviderContainer();
+
+  AppPhase get phase => _container.read(appControllerProvider);
+  AppController get controller =>
+      _container.read(appControllerProvider.notifier);
+
+  Future<void> start() async {
+    // Otherwise the keyboard of the system answers as well.
+    tester.testTextInput.register();
+    addTearDown(tester.testTextInput.unregister);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: _screen,
+        child: UncontrolledProviderScope(
+          container: _container,
+          child: const App(locale: Locale('en')),
+        ),
+      ),
+    );
+    await _until(() => phase is! Starting);
+  }
+
+  Future<void> lock() async {
+    await controller.lock();
+    await _until(() => phase is Locked);
+    await waitFor(find.text('Passphrase forgotten'));
+  }
+
+  Future<void> _until(bool Function() isDone) async {
+    // An emulator without a graphics card is slow.
+    final end = DateTime.now().add(const Duration(seconds: 90));
+    while (!isDone()) {
+      if (DateTime.now().isAfter(end)) {
+        fail(
+          'waited too long, on the screen: ${[for (final text in tester.widgetList<Text>(find.byType(Text))) text.data]}',
+        );
+      }
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  Future<void> waitFor(Finder finder) =>
+      _until(() => finder.evaluate().isNotEmpty);
+
+  Future<void> type(String text) async {
+    await waitFor(find.byType(EditableText));
+    await tester.enterText(find.byType(EditableText).last, text);
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  Future<void> press(String label) =>
+      tap(find.widgetWithText(AppButton, label));
+
+  Future<void> tap(Finder finder) async {
+    await waitFor(finder);
+    // Until moving things have come to rest.
+    await tester.pump(const Duration(milliseconds: 800));
+    await _toTheEnd(finder.first);
+    await tester.ensureVisible(finder.first);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(finder.first);
+    await tester.pump(const Duration(milliseconds: 800));
+  }
+
+  /// Where a page has to be read first, its button is at the end of the text.
+  Future<void> _toTheEnd(Finder finder) async {
+    final target = finder.evaluate().single;
+    final sheet = target.findAncestorWidgetOfExactType<AppSheet>();
+    if (sheet == null || !sheet.pages.last.isReadFirst) return;
+    for (final part in tester.stateList<ScrollableState>(
+      find.descendant(
+        of: find.byType(AppSheet),
+        matching: find.byType(Scrollable),
+      ),
+    )) {
+      if (part.widget.axis == Axis.vertical &&
+          part.context.findAncestorWidgetOfExactType<EditableText>() == null) {
+        part.position.jumpTo(part.position.maxScrollExtent);
+      }
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  /// Drawn by the app itself: Android gives nobody else a picture of it.
+  Future<void> picture(String name) async {
+    await tester.pump(const Duration(seconds: 2));
+    final screen =
+        _screen.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await screen.toImage(pixelRatio: 1.5);
+    final bytes = await image.toByteData(format: ImageByteFormat.png);
+    image.dispose();
+    File('${folder.path}/$name.png')
+        .writeAsBytesSync(bytes!.buffer.asUint8List(), flush: true);
+  }
+}
