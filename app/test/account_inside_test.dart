@@ -6,6 +6,7 @@ import 'package:app/src/sign_in/sign_in_controller.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:app_vault/app_vault.dart' show ProfileStore;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,9 +28,14 @@ void main() {
     Set<SignInMethod> methods = const {SignInMethod.password},
     void Function(FakeAccount account)? prepare,
     Size? size,
+    DeviceProfile? profile,
   }) async {
     final app = await AppTester.create(tester);
-    await app.createVault();
+    await app.createVault(
+      fill: profile == null
+          ? null
+          : (main) => ProfileStore.write(main, profile),
+    );
     late FakeAccount account;
     account = FakeAccount(state: AccountState.signedOut)
       ..desk = desk
@@ -291,6 +297,40 @@ void main() {
         expect(finished().first, isTrue);
       },
     );
+
+    for (final (reason, profile, methods) in [
+      (
+        'a password manager keeps nothing where somebody else manages the device',
+        const WorkplaceProfile(KeptDays.seven),
+        const {SignInMethod.password},
+      ),
+      (
+        'a password manager keeps nothing that the browser has done instead',
+        const PersonalProfile(),
+        const {SignInMethod.password, SignInMethod.browser},
+      ),
+    ]) {
+      testWidgets(reason, variant: platform, (tester) async {
+        final app = await open(tester, methods: methods, profile: profile);
+        await app.press(have);
+        await tester.enterText(field(0), 'anna');
+        await tester.enterText(field(1), words);
+        tester.testTextInput.log.clear();
+        if (methods.contains(SignInMethod.browser)) {
+          await app.press('In the browser instead');
+          expect(app.browser.answer(), isTrue);
+          await app.settle();
+        } else {
+          await app.press('Sign in');
+        }
+        expect(app.account.state, AccountState.online);
+        final finished = tester.testTextInput.log
+            .where((c) => c.method == 'TextInput.finishAutofillContext')
+            .map((c) => c.arguments);
+        expect(finished, isNotEmpty);
+        expect(finished, isNot(contains(true)));
+      });
+    }
 
     testWidgets('no password outlives its page', variant: platform, (
       tester,

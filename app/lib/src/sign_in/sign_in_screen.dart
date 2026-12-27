@@ -140,10 +140,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
   }
 
-  /// A password manager may keep only what has worked.
+  /// A password manager may keep only what has worked, so nothing after the
+  /// browser has done it, and nothing on a device that somebody else manages.
   void _onAccount(AccountState? before, AccountState now) {
     if (before == AccountState.signedOut && now != AccountState.ended) {
-      TextInput.finishAutofillContext();
+      TextInput.finishAutofillContext(
+        shouldSave:
+            _password.text.isNotEmpty &&
+            ref.read(deviceProfileProvider) is PersonalProfile,
+      );
     }
   }
 
@@ -155,6 +160,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   void _openBrowser(ServerInfo server, {required bool isNew}) {
     final texts = AppLocalizations.of(context);
+    // Not needed any more, and nothing to keep: see [_onAccount].
+    _password.clear();
     unawaited(_browser.begin(server, returnPage(texts), isNewAccount: isNew));
   }
 
