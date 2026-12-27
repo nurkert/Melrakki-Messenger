@@ -196,11 +196,12 @@ void _screens(Look look, {required bool isStill}) {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await app.settle();
       // Where nobody can write into threads, the lane of the field can be hidden.
-      timeline.rights = const ChatRights(canSend: true, canReact: true);
       lanes('a')
         ..showAll()
-        ..choose(null)
-        ..toggle(tab('a', null));
+        ..choose(null);
+      timeline.rights = const ChatRights(canSend: true, canReact: true);
+      await app.settle();
+      lanes('a').toggle(tab('a', null));
       await picture('9-ring');
       timeline.rights = _rights;
       if (!isDesktop) {

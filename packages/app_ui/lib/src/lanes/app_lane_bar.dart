@@ -95,7 +95,9 @@ class AppLaneBar extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          maxLines: isLarge ? 2 : 1,
+                          maxLines: isLarge || isTight && detail == null
+                              ? 2
+                              : 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.text(
                             AppTextSizes.small,

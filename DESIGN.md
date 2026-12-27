@@ -339,7 +339,7 @@ Behaviour: `docs/PLAN.md`, 5b. The tabs are the control, so the chat gets no ext
 | One stays | The last one cannot be hidden, nor the one for which something stands in the field. An empty field goes to one that is shown |
 | Hidden tab | Keeps its place and its count. No fill, a hairline, grey symbol, `textMuted`. The count keeps the colour of the lane, with "@" where the user is named and a warning sign where something was not sent. If nothing can be sent into threads, the lane of the field may be hidden: then its tab has a ring 2 wide |
 | Single line | 2 wide, above the first tab, and it bends to its own tab. Hidden lanes leave no gap |
-| `LaneBar` | At the title, not one of the bars around the field: symbol, "Only the thread: Deposit" or "2 threads hidden", below it what is unread there, and "Show all". In the row of the title if there is room, else right below it. When it is tight, the button is only a cross. In the largest text the words above take two lines, and below them stands only what is new |
+| `LaneBar` | At the title, not one of the bars around the field: symbol, "Only the thread: Deposit" or "2 threads hidden", below it what is unread there, and "Show all". In the row of the title if there is room, else right below it. When it is tight, the button is only a cross. In the largest text, and where nothing stands below, the words take two lines; in the largest text only what is new stands below |
 | Place | The message in the middle stays; if it goes, the closest one that is left. Going back without scrolling leads to exactly the same place |
 | End of the chat | Who looks at the end sees the end of the lane, and gets back to the end |
 | Short lane | If it fits, all of it is shown, and the held message gives way as far as needed |
