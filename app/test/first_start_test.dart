@@ -2,6 +2,7 @@
 //
 // What the place of the first start shows, and what never stays in it.
 import 'package:app/src/setup/setup_controller.dart';
+import 'package:app/src/shared/sheet_parts.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/start_parts.dart';
 import 'package:app_core/app_core.dart';
@@ -85,6 +86,9 @@ void main() {
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
     await app.press('I have written it down');
     expect(lanes(scene(tester)), [1]);
+    // A group is right here exactly where the vault would take it.
+    final typed = tester.widget<WrittenKeyField>(find.byType(WrittenKeyField));
+    expect(typed.read('aobl'), 'A0B1');
     await tester.enterText(find.byType(EditableText), key);
     await app.press('Finish');
     await app.until(() => app.phase is Unlocked);
@@ -112,9 +116,9 @@ void main() {
       'before', (tester) async {
     final app = await AppTester.create(tester);
     await app.start(size: const Size(1280, 1200));
-    SetupState now() => ProviderScope.containerOf(
-      tester.element(find.byType(AppSheet)),
-    ).read(setupProvider);
+    SetupState now() =>
+        ProviderScope.containerOf(tester.element(find.byType(AppSheet)))
+            .read(setupProvider);
     // Both arrive before a slow computer draws the next page.
     Future<void> pressTwice(String label) async {
       final button = find.widgetWithText(AppButton, label);

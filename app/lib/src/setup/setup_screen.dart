@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:app_vault/app_vault.dart' show NewRecoveryKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -263,29 +264,33 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       children: [
         ListenableBuilder(
           listenable: _typedKey,
-          builder: (context, _) => WrittenKeyField(
-            controller: _typedKey,
-            focusNode: _keyFocus,
-            label: texts.recoveryKey,
-            shown: shown,
-            enabled: !state.isBusy,
-            hint: texts.keyHint,
-            error: switch (state.problem) {
-              SetupProblem.keyDiffers => switch (firstWrongGroup(
-                _typedKey.text,
-                shown,
-              )) {
-                null => null,
-                final group when isUnfinishedKey(_typedKey.text, shown) =>
-                  texts.keyMissing(group),
-                final group => texts.setupConfirmDiffers(group),
+          builder: (context, _) {
+            final typed = NewRecoveryKey.read(_typedKey.text);
+            return WrittenKeyField(
+              controller: _typedKey,
+              focusNode: _keyFocus,
+              label: texts.recoveryKey,
+              shown: shown,
+              read: NewRecoveryKey.read,
+              enabled: !state.isBusy,
+              hint: texts.keyHint,
+              error: switch (state.problem) {
+                SetupProblem.keyDiffers => switch (firstWrongGroup(
+                  typed,
+                  shown,
+                )) {
+                  null => null,
+                  final group when isUnfinishedKey(typed, shown) =>
+                    texts.keyMissing(group),
+                  final group => texts.setupConfirmDiffers(group),
+                },
+                SetupProblem.deviceUnlock => texts.setupDeviceFailed,
+                SetupProblem.creation => texts.setupCreateFailed,
+                _ => null,
               },
-              SetupProblem.deviceUnlock => texts.setupDeviceFailed,
-              SetupProblem.creation => texts.setupCreateFailed,
-              _ => null,
-            },
-            onSubmitted: confirm,
-          ),
+              onSubmitted: confirm,
+            );
+          },
         ),
       ],
       button: AppSheetButton(

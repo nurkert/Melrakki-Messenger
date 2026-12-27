@@ -70,6 +70,7 @@ class WrittenKeyField extends StatelessWidget {
     required this.label,
     required this.onSubmitted,
     this.shown,
+    this.read = _asTyped,
     this.count = 13,
     this.keepsCase = false,
     this.hint,
@@ -85,6 +86,9 @@ class WrittenKeyField extends StatelessWidget {
   /// The groups of the key that was just shown, to compare each at once. Null
   /// where the app does not know the key.
   final List<String>? shown;
+
+  /// What a typed group counts as, where letters can be mistaken for others.
+  final String Function(String typed) read;
   final int count;
   final bool keepsCase;
   final String? hint;
@@ -102,7 +106,7 @@ class WrittenKeyField extends StatelessWidget {
       keepsCase: keepsCase,
       isRight: switch (shown) {
         null => null,
-        final groups => (i, group) => groups[i] == group,
+        final groups => (i, group) => groups[i] == read(group),
       },
       describe: (number, letters, state) => switch (state) {
         AppKeyGroup.empty => texts.keyGroupEmpty(number),
@@ -118,6 +122,8 @@ class WrittenKeyField extends StatelessWidget {
     );
   }
 }
+
+String _asTyped(String group) => group;
 
 /// The first group in [typed] that is not the one in [shown], beginning with 1.
 /// Null if all are right.
