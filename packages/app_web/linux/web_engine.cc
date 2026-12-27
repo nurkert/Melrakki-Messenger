@@ -442,20 +442,25 @@ void say_abilities(FlMethodCall* call) {
 
 // Tries the sandbox with nothing in it, by the same program and with the same
 // walls as WebKitGTK. A system can lack the program, or forbid the walls to
-// those who are not root, as Ubuntu does and most containers.
+// those who are not root, as Ubuntu does and most containers. What it prints
+// counts and not how it ends: Dart collects the ends of all processes, and GLib
+// then takes a failure for a success.
 void look(FlMethodCall* call) {
   g_autoptr(GSubprocess) attempt = nullptr;
   if (g_file_test("/usr/bin/xdg-dbus-proxy", G_FILE_TEST_IS_EXECUTABLE))
     attempt = g_subprocess_new(
-        static_cast<GSubprocessFlags>(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_SILENCE), nullptr,
+        static_cast<GSubprocessFlags>(G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_SILENCE), nullptr,
         "/usr/bin/bwrap", "--die-with-parent", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts",
-        "--unshare-net", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "true", nullptr);
+        "--unshare-net", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "echo", "walls", nullptr);
   if (!attempt) return say_abilities(call);
-  g_subprocess_wait_check_async(
-      attempt, nullptr,
+  g_subprocess_communicate_utf8_async(
+      attempt, nullptr, nullptr,
       [](GObject* attempt, GAsyncResult* result, gpointer data) {
         g_autoptr(FlMethodCall) call = FL_METHOD_CALL(data);
-        has_sandbox = g_subprocess_wait_check_finish(G_SUBPROCESS(attempt), result, nullptr);
+        g_autofree char* said = nullptr;
+        has_sandbox =
+            g_subprocess_communicate_utf8_finish(G_SUBPROCESS(attempt), result, &said, nullptr, nullptr) &&
+            g_strcmp0(said, "walls\n") == 0;
         say_abilities(call);
       },
       g_object_ref(call));

@@ -165,8 +165,12 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         debugShowCheckedModeBanner: false,
         builder: (_, _) => AppTheme(
-          child: Overlay.wrap(
-            child: WebSignInPage(signIn: signIn, service: 'Service'),
+          // As a page of the app has it, so that the keys do something.
+          child: FocusScope(
+            autofocus: true,
+            child: Overlay.wrap(
+              child: WebSignInPage(signIn: signIn, service: 'Service'),
+            ),
           ),
         ),
       ),
@@ -421,6 +425,7 @@ void main() {
     expect(await plain(tester, signIn), isNull);
 
     // Also when the window goes while the page has the keyboard.
+    await tester.pumpWidget(const SizedBox());
     final next = await open(tester, service('/keys'));
     await until(
       tester,
@@ -484,16 +489,28 @@ void main() {
           '--unshare-pid --unshare-ipc --unshare-uts --unshare-net '
           '--ro-bind / / --proc /proc --dev /dev true',
     ]);
-    final filters = {
+    // The way to a network of its own is one of the walls, and easy to see.
+    String? netOf(String process) {
+      try {
+        return Link('$process/ns/net').targetSync();
+      } on FileSystemException {
+        return null;
+      }
+    }
+
+    final nets = {
       for (final folder in Directory('/proc').listSync())
-        if (int.tryParse(folder.path.split('/').last) != null)
-          if (_read('${folder.path}/status') case final status
-              when status.startsWith('Name:\tWebKitWebProces'))
-            RegExp(r'Seccomp:\s*(\d)').firstMatch(status)![1],
+        if (_read('${folder.path}/comm').startsWith('WebKitWebProces'))
+          ?netOf(folder.path),
     };
-    debugPrint('Sandbox: possible ${attempt.exitCode == 0}, $filters');
-    expect(filters, attempt.exitCode == 0 ? {'2'} : isNot(contains('2')));
-    expect(filters, isNotEmpty);
+    debugPrint('Sandbox: possible ${attempt.exitCode == 0}');
+    expect(
+      nets,
+      attempt.exitCode == 0
+          ? isNot(contains(netOf('/proc/self')))
+          : {netOf('/proc/self')},
+    );
+    expect(nets, isNotEmpty);
   });
 
   testWidgets('a file is not taken', (tester) async {
