@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
+import 'package:app_matrix/src/matrix_timeline.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_device.dart';
@@ -472,6 +473,30 @@ void main() {
       expect(wordsOf(whole(again, root)!.root), 'root');
     });
 
+    test('nobody is asked until it can be reached again', () async {
+      final root = begin();
+      final timeline = await chat();
+      server.goOffline();
+      await until(
+        account!.states,
+        () => account!.state,
+        (s) => s == AccountState.offline,
+      );
+      await pumpEventQueue();
+      server.calls.clear();
+      await timeline.loadThread(root);
+      expect(whole(timeline, root)!.reach, ThreadReach.stored);
+      expect(whole(timeline, root)!.failure, AccountFailure.unreachable);
+      expect(threads.asked, isEmpty);
+      server.isOnline = true;
+      final thread = await reaches(
+        timeline,
+        root,
+        (t) => t.reach == ThreadReach.whole,
+      );
+      expect(thread.messages, hasLength(5));
+    });
+
     test('a thread that is here in one piece needs none', () async {
       final root = begin(beside: 60);
       final timeline = await chat(last: threads.events.length);
@@ -650,6 +675,24 @@ void main() {
     expect(timeline.state.unreadOf, {null: before.unreadOf[null]! + 1});
     expect(timeline.state.readUpTo, isNull);
     expect(timeline.state.readUpToOf, isEmpty);
+  });
+
+  test('a receipt for its newest message is no place in the chat', () async {
+    final root = begin();
+    final timeline = await chat() as MatrixTimeline;
+    await timeline.loadThread(root);
+    expect(timeline.canHaveOlderUnread, isTrue);
+    server.pushEphemeral('m.receipt', {
+      whole(timeline, root)!.messages.first.id: {
+        'm.read': {
+          userId: {'ts': 1},
+        },
+      },
+    });
+    arrive(said('later'));
+    await timeline.message('later');
+    // It says nothing about what lies between.
+    expect(timeline.canHaveOlderUnread, isTrue);
   });
 
   group('on a workplace device', () {

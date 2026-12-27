@@ -252,6 +252,25 @@ void main() {
     });
   }, variant: _mac);
 
+  testWidgets('its end alone, while the rest is on its way, reads nothing', (
+    tester,
+  ) async {
+    await open(tester);
+    timeline.receive(message('Late', sender: ben, threadId: root.id));
+    await app.settle();
+    timeline.unreadOf = {root.id: 25};
+    account.calls.clear();
+    final gate = Completer<void>();
+    timeline.threadGate = gate.future;
+    lanes().openThread(root.id);
+    await app.settle();
+    expect(bubble('Late'), findsOneWidget);
+    expect(account.calls.where((c) => c.startsWith('markRead')), isEmpty);
+    gate.complete();
+    await app.settle();
+    expect(account.calls.where((c) => c.startsWith('markRead')), isEmpty);
+  }, variant: _mac);
+
   testWidgets('more new messages than fit wait for the first one', (
     tester,
   ) async {
