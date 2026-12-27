@@ -51,6 +51,7 @@ void main() {
       await tester.pump();
       tester.view.viewInsets = const FakeViewPadding(bottom: 291 * 2);
       await film(app, '$name-begin');
+      await app.press('Protect now');
       await app.choosePassphrase();
       final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
       await app.keyboard(0);

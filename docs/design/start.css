@@ -41,6 +41,11 @@
 .skey.shown{background:var(--tint);border-radius:var(--r-l);padding:12px 6px}
 .skey.typed li{background:var(--tint)}
 .skey.typed:focus-within li.at{box-shadow:inset 0 0 0 2.5px var(--acc)}
+.skey.typed li.off{background:none;color:var(--mut)}
+.srun{height:2px;overflow:hidden}
+.srun::after{content:'';display:block;height:2px;width:30%;background:var(--mut);animation:srun var(--glow) linear infinite}
+@keyframes srun{from{translate:-100%}to{translate:340%}}
+@media(prefers-reduced-motion:reduce){.srun::after{width:100%;animation:none}}
 .skey li.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
 .skey li.no{color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent);box-shadow:inset 0 0 0 1.5px var(--warn)}
 .skey input{position:absolute;inset:0;width:100%;height:100%;opacity:0}

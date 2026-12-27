@@ -31,6 +31,7 @@ final class ProtectionNews {
     this.hasRemains = false,
     this.room = 0,
     this.canRetry = false,
+    this.goesWithoutDevice = false,
   });
 
   final ProtectionOutcome outcome;
@@ -44,6 +45,9 @@ final class ProtectionNews {
 
   /// The passphrase and the key that were just chosen are still known.
   final bool canRetry;
+
+  /// The next try does not ask the device for a key of its own.
+  final bool goesWithoutDevice;
 
   static ProtectionOutcome outcomeOf(ProtectionFailure failure) =>
       switch (failure) {

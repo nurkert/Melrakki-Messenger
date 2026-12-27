@@ -2,7 +2,6 @@
 //
 // What the place of the first start shows, and what never stays in it.
 import 'package:app/src/setup/setup_controller.dart';
-import 'package:app/src/shared/sheet_parts.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/start_parts.dart';
 import 'package:app_core/app_core.dart';

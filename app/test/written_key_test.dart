@@ -5,7 +5,6 @@ import 'dart:math';
 
 import 'package:app/src/shared/key_check.dart';
 import 'package:app/src/shared/sheet_parts.dart';
-import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/app_vault.dart' show NewRecoveryKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

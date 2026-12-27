@@ -388,12 +388,7 @@ final class AppTester {
   Future<void> lock() async {
     var isClosed = false;
     // Without protection only the end of the program closes the files.
-    final isOpen = switch (phase) {
-      Unlocked(:final isProtected) => !isProtected,
-      ProtectionSaid() || Covered() || AccountNotOpened() => true,
-      _ => false,
-    };
-    unawaited(isOpen ? controller!.end() : controller!.lock());
+    unawaited(controller!.canLock ? controller!.lock() : controller!.end());
     unawaited(controller!.closed.whenComplete(() => isClosed = true));
     await until(() => isClosed);
   }

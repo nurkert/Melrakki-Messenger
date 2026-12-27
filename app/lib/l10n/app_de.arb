@@ -1589,5 +1589,6 @@
   "noticesWhenOpen": "{appName} benachrichtigt dich, solange es offen ist.",
   "shortcutsNotKeptOpen": "Das ließ sich nicht speichern. Es gilt, bis die App geschlossen wird.",
   "exportNoteOpen": "Außerhalb von {appName} ist die Datei nicht mehr geschützt. Was du woanders öffnest, ist eine Kopie, die gelöscht wird, wenn {appName} geschlossen oder neu geöffnet wird.",
-  "exportOpenedOpen": "Du siehst eine Kopie. Sie wird gelöscht, wenn die App geschlossen oder neu geöffnet wird. Sichere die Datei hier, um sie zu behalten."
+  "exportOpenedOpen": "Du siehst eine Kopie. Sie wird gelöscht, wenn die App geschlossen oder neu geöffnet wird. Sichere die Datei hier, um sie zu behalten.",
+  "protectWithoutDevice": "Der nächste Versuch kommt ohne Fingerabdruck und Gesicht aus. Dein Passwort genügt."
 }

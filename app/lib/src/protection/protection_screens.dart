@@ -72,6 +72,7 @@ class ProtectionSaidScreen extends StatelessWidget {
           text: text,
           isReadFirst: true,
           children: [
+            if (news.goesWithoutDevice) SheetNote(texts.protectWithoutDevice),
             if (news.hasRemains)
               SheetNotice(
                 news.wasAdding

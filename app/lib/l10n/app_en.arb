@@ -3427,5 +3427,6 @@
       }
     }
   },
-  "exportOpenedOpen": "You see a copy. It is deleted when the app is closed or opened again. Save the file here to keep it."
+  "exportOpenedOpen": "You see a copy. It is deleted when the app is closed or opened again. Save the file here to keep it.",
+  "protectWithoutDevice": "The next try goes without fingerprint and face. Your passphrase is enough."
 }

@@ -260,6 +260,10 @@ final class AppController extends Notifier<AppPhase> {
   @visibleForTesting
   Future<void> get closed => _locking;
 
+  /// Whether a vault that is open now can be locked.
+  @visibleForTesting
+  bool get canLock => _session?.canLock ?? true;
+
   /// Whether the system can release a key by biometrics here.
   bool get offersDeviceUnlock => _vault?.deviceKeys != null;
 
@@ -547,11 +551,18 @@ final class AppController extends Notifier<AppPhase> {
       stop: stop,
     ),
     ways: {if (deviceSlot) Slot.device, Slot.passphrase, Slot.recovery},
-    // The device may be what refused. The passphrase is enough.
-    again: (failure) => addProtection(
+    // The device may be what refused, and not every system says so. The
+    // passphrase is enough.
+    dropsDevice: (failure) =>
+        deviceSlot &&
+        const {
+          ProtectionOutcome.keyRefused,
+          ProtectionOutcome.failed,
+        }.contains(failure),
+    again: ({required withDevice}) => addProtection(
       recoveryKey: recoveryKey,
       passphrase: passphrase,
-      deviceSlot: deviceSlot && failure != ProtectionOutcome.keyRefused,
+      deviceSlot: deviceSlot && withDevice,
     ),
   );
 
@@ -576,7 +587,8 @@ final class AppController extends Notifier<AppPhase> {
     required bool isAdding,
     required Future<VaultSession> Function(Future<void> stop) change,
     required Set<Slot> ways,
-    Future<void> Function(ProtectionOutcome failure)? again,
+    bool Function(ProtectionOutcome failure)? dropsDevice,
+    Future<void> Function({required bool withDevice})? again,
   }) async {
     if (_change != null) return;
     final running = _change = _Change(isAdding: isAdding);
@@ -602,6 +614,7 @@ final class AppController extends Notifier<AppPhase> {
           return session;
         } on ProtectionNotChanged catch (error) {
           final outcome = ProtectionNews.outcomeOf(error.failure);
+          final goesWithout = dropsDevice?.call(outcome) ?? false;
           if (error.failure != ProtectionFailure.unfinished) {
             _tell(
               ProtectionNews(
@@ -609,8 +622,11 @@ final class AppController extends Notifier<AppPhase> {
                 wasAdding: isAdding,
                 room: room,
                 canRetry: again != null && error.session != null,
+                goesWithoutDevice: goesWithout,
               ),
-              again: again == null ? null : () => again(outcome),
+              again: again == null
+                  ? null
+                  : () => again(withDevice: !goesWithout),
             );
           }
           if (error.session case final session?) return session;
@@ -935,7 +951,10 @@ final class AppController extends Notifier<AppPhase> {
         when !change.hasBegun && (_session?.isClosed ?? false)) {
       // The secret was right, and from here on nothing can be used.
       change.hasBegun = true;
+      final autoLock = _autoLock;
       _letGo();
+      // Its target does nothing any more. This ends the timer.
+      if (autoLock?.canLock ?? false) unawaited(autoLock!.lock());
       _hide(ChangingProtection(isAdding: change.isAdding));
     }
     final content = _content;
