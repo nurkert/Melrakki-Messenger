@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'mail_limits.dart';
+import 'mail_news.dart';
+import 'mail_values.dart';
+
+/// What the server is to be told. The names of the kinds are in the database.
+sealed class EntryWork {
+  const EntryWork();
+}
+
+/// Marks a mail in all of its folders.
+final class FlagWork extends EntryWork {
+  const FlagWork({this.add = MailFlags.none, this.remove = MailFlags.none});
+
+  final MailFlags add;
+  final MailFlags remove;
+}
+
+/// Archiving, deleting and spam are moves too: nothing is deleted for ever.
+final class MoveWork extends EntryWork {
+  const MoveWork({required this.from, required this.to});
+
+  /// Null once the folder does not exist any more.
+  final int? from;
+  final int? to;
+}
+
+final class SendWork extends EntryWork {
+  SendWork({required String sender, required List<String> recipients})
+    : sender = nameOrRefuse(sender, MailLimits.address),
+      recipients = List.unmodifiable([
+        for (final one in recipients) nameOrRefuse(one, MailLimits.address),
+      ]) {
+    if (recipients.isEmpty || recipients.length > MailLimits.recipients) {
+      refuse();
+    }
+  }
+
+  final String sender;
+
+  /// Everybody who gets it, also those of Bcc, who stand nowhere in the mail.
+  final List<String> recipients;
+}
+
+/// Puts a mail into a folder of the server, usually the one for sent mails.
+final class UploadWork extends EntryWork {
+  const UploadWork({required this.to, this.flags = MailFlags.seen});
+
+  final int? to;
+  final MailFlags flags;
+}
+
+enum EntryState {
+  /// Nothing has reached the server.
+  waiting,
+
+  /// Was written down before the first byte left. When the vault opens again,
+  /// such an entry is [unknown].
+  onItsWay,
+
+  /// Perhaps the server has done it. A mail in this state never goes out again
+  /// unless the user says so.
+  unknown,
+
+  /// The server has not done it, and nothing tries again by itself.
+  failed,
+}
+
+/// Why something has not worked. Names in the database, never the words of a
+/// server.
+enum EntryProblem {
+  noConnection,
+  signIn,
+  refused,
+  recipientRefused,
+  tooLarge,
+  folderGone,
+
+  /// The app ended in the middle.
+  interrupted,
+}
+
+final class MailEntry {
+  const MailEntry({
+    required this.id,
+    required this.mailId,
+    required this.work,
+    required this.state,
+    required this.due,
+    required this.tries,
+    required this.problem,
+    required this.places,
+  });
+
+  final int id;
+  final int mailId;
+  final EntryWork work;
+  final EntryState state;
+
+  /// Not before: the time to undo it, or the pause after a failure.
+  final DateTime due;
+  final int tries;
+  final EntryProblem? problem;
+
+  /// Where the mail was when this began the last time.
+  final List<MailPlace> places;
+}
+
+/// What became of an entry.
+sealed class EntryEnd {
+  const EntryEnd({this.news = const []});
+
+  /// What the server said about its folders while it did it. Stored in the same
+  /// step.
+  final List<FolderNews> news;
+}
+
+/// The server has done it. [next] waits from now on.
+final class EntryDone extends EntryEnd {
+  const EntryDone({super.news, this.next = const []});
+
+  final List<EntryWork> next;
+}
+
+/// The server has certainly not done it, and it may go again from [until] on.
+final class EntryPostponed extends EntryEnd {
+  const EntryPostponed(this.until, this.problem, {super.news});
+
+  final DateTime until;
+  final EntryProblem problem;
+}
+
+/// The server has certainly not done it, and will not.
+final class EntryFailed extends EntryEnd {
+  const EntryFailed(this.problem, {super.news});
+
+  final EntryProblem problem;
+}
+
+/// Nobody knows.
+final class EntryUnknown extends EntryEnd {
+  const EntryUnknown(this.problem, {super.news});
+
+  final EntryProblem problem;
+}
