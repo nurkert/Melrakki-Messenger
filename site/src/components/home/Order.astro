@@ -3,13 +3,15 @@
 import type { Text } from '../../lib/site';
 import { home } from '../../lib/lanes';
 import Lanes from '../Lanes.astro';
+import Scenery from './Scenery.astro';
 interface Props { t: Text }
 const { t } = Astro.props;
 ---
-<section id="order"><div class="swing" id="run2"><noscript><Lanes of={home.swing()} /></noscript></div><noscript><Lanes of={home.order()} /></noscript><div class="wrap">
+<section id="order"><Scenery of="order" /><div class="swing" id="run2"><noscript><Lanes of={home.swing()} /></noscript></div><noscript><Lanes of={home.order()} /></noscript><div class="wrap">
   <div class="text">
     <h2>{t.order.title}</h2>
     <p>{t.order.text}</p>
+    <p class="note">{t.chrome.planned}</p>
   </div>
   <div class="pile stage" id="pile">
     <div class="three">

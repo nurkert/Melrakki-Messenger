@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Turns docs/design/tokens.json into CSS while the site is built. Import it as "virtual:tokens.css".
+// Turns docs/design/tokens.json into CSS while the site is built. Import it as "virtual:tokens.css"; the colours of the
+// app on the devices are "virtual:devices.css".
 import { readFileSync } from 'node:fs';
+import { devicesCss } from '../drawing/devices-style.mjs';
 
 const FILE = new URL('../../../docs/design/tokens.json', import.meta.url);
 const ID = 'virtual:tokens.css';
+const DEVICES = 'virtual:devices.css';
 
 // These fade when day turns to night. Text flips at the moment the sky is halfway.
 const FADING = ['sky', 'hill-far', 'hill-near', 'snow', 'snow-shade', 'ground', 'slope', 'moon', 'sun', 'lane-1', 'lane-2',
@@ -64,10 +67,11 @@ export const readTokens = () => JSON.parse(readFileSync(FILE, 'utf8'));
 
 export const tokensPlugin = () => ({
   name: 'design-tokens',
-  resolveId: (id) => (id === ID ? `\0${ID}` : undefined),
+  resolveId: (id) => ([ID, DEVICES].includes(id) ? `\0${id}` : undefined),
   load(id) {
-    if (id !== `\0${ID}`) return undefined;
+    const css = { [`\0${ID}`]: tokensCss, [`\0${DEVICES}`]: devicesCss }[id];
+    if (!css) return undefined;
     this.addWatchFile(FILE.pathname);
-    return tokensCss(readTokens());
+    return css(readTokens());
   },
 });

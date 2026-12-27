@@ -103,7 +103,7 @@
   text-decoration: none;
   letter-spacing: -0.012em;
 }
-/* moon by night, sun by day: the dot of the i. --dot its width. Its light falls on the letters beside it */
+/* moon by night, sun by day: the dot of the i. --disc its width. Its light falls on the letters beside it */
 .hero h1 b {
   font-weight: inherit;
   position: relative;
@@ -111,10 +111,10 @@
 .disc1 {
   position: absolute;
   left: calc(50% + 0.017em);
-  top: var(--doty, 0.1em);
-  width: var(--dot, 0.236em);
-  height: var(--dot, 0.236em);
-  margin-left: calc(var(--dot, 0.236em) / -2);
+  top: var(--disc-y, 0.1em);
+  width: var(--disc, 0.236em);
+  height: var(--disc, 0.236em);
+  margin-left: calc(var(--disc, 0.236em) / -2);
   border-radius: 50%;
   background: var(--moon);
 }

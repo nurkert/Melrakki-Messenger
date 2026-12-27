@@ -1,13 +1,25 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import Layout from '../../layouts/Page.astro';
+import { inline } from '../../lib/inline';
 import { textOf, type Lang } from '../../lib/site';
+import title from '../../scripts/home/title.js?raw';
 import noscript from '../../styles/noscript.css?raw';
 import '../../styles/home.css';
+import '../../styles/home/sky.css';
+import '../../styles/home/land.css';
+import '../../styles/home/country.css';
+import '../../styles/home/phone.css';
+import '../../styles/home/light.css';
+import '../../styles/home/stills.css';
+import '../../styles/home/devices.css';
+import 'virtual:devices.css';
+import '../../styles/home/stage.css';
 import Chat from './Chat.astro';
 import Ending from './Ending.astro';
 import Hero from './Hero.astro';
 import Order from './Order.astro';
+import Phone from './Phone.astro';
 import Security from './Security.astro';
 import Server from './Server.astro';
 import Signs from './Signs.astro';
@@ -17,18 +29,26 @@ import Systems from './Systems.astro';
 interface Props { lang: Lang }
 const { lang } = Astro.props;
 const t = textOf(lang);
+// Before anything is painted: does this browser show the lights, or the finished picture? See styles/home/stills.css.
+const live = "if(window.WebGLRenderingContext)document.documentElement.classList.add('live')";
 ---
-<Layout lang={lang} page="home" description={t.meta.home} skip="#chat">
+<Layout lang={lang} page="home" description={t.meta.home} skip="#chat" scripts={[live, inline(title)]}>
+  <script slot="head" is:inline set:html={live} />
   <noscript slot="head" set:html={`<style>${noscript.replace(/\/\*[\s\S]*?\*\/\s*/g, '')}</style>`} />
   <Signs />
+  <!-- the light of the lanes, the lanes, the gleam in them, and what hangs on them -->
+  <canvas id="aura" aria-hidden="true"></canvas>
   <svg id="lanes" aria-hidden="true"></svg>
+  <div id="sheen" aria-hidden="true"></div>
+  <svg id="nodes" aria-hidden="true"></svg>
   <main id="top">
     <Hero t={t} />
     <Chat t={t} />
     <Order t={t} />
     <Server t={t} />
     <Security t={t} />
-    <Systems t={t} />
+    <Phone t={t} />
+    <Systems t={t} lang={lang} />
     <Source t={t} />
   </main>
   <Ending slot="end" t={t} />

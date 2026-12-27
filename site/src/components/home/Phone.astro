@@ -1,0 +1,69 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The planned app on a phone. The lane of the page leads through it; scripts/home/phone.js tells the story.
+import { home } from '../../lib/lanes';
+import { brand, type Text } from '../../lib/site';
+import Lanes from '../Lanes.astro';
+import Scenery from './Scenery.astro';
+interface Props { t: Text }
+const { t } = Astro.props;
+---
+<section id="phone"><Scenery of="phone" />
+<div class="wrap"><noscript><Lanes of={home.phone()} /></noscript>
+<div class="text">
+<h2>{t.phone.title}</h2>
+<p>{t.phone.text}</p>
+<p class="sr">{t.phone.label}</p>
+</div>
+<div class="run4"></div>
+<div class="stand">
+<div class="dev" aria-hidden="true"><div><div class="turn">
+<div class="side5"></div><i class="key l" style="top:150px;height:30px"></i><i class="key l" style="top:212px;height:58px"></i><i class="key l" style="top:284px;height:58px"></i><i class="key" style="top:232px;height:94px"></i>
+<div class="front"><div class="scr">
+<div class="v list"><div class="in5">
+<div class="hd5"><svg width="42" height="42" viewBox="0 0 1024 1024"><clipPath id="tail5"><path d="M400 900H1000V190L953 128C944 112 930 105 912 113C780 170 655 290 655 460C655 500 640 535 600 570Z"/></clipPath><g transform="translate(-61 -83) scale(1.12)"><g transform="translate(40 205) scale(.88)" ><g clip-path="url(#tail5)"><path fill="var(--lane-1)" d="M596 581A137 137 0 0 0 747 395A483 483 0 0 1 814 -84L500 -94V581Z"/><path fill="var(--lane-3)" d="M578 685A243 243 0 0 0 845 355A377 377 0 0 1 898 -18A43 43 0 0 0 830 -71A463 463 0 0 0 766 387A157 157 0 0 1 593 601A43 43 0 0 0 578 685Z"/><path fill="var(--lane-4)" d="M559 790A349 349 0 0 0 944 315A271 271 0 0 1 981 47A43 43 0 0 0 914 -6A357 357 0 0 0 864 348A263 263 0 0 1 574 705A43 43 0 0 0 559 790Z"/></g></g><use href="#body"/><g transform="translate(384 312) rotate(-3) scale(.7)"><use href="#ear-a"/><use href="#ear-b"/><use href="#head"/><use href="#eyes"/></g></g></svg><span>{brand.short_name}</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M19.500 14.200A8 8 0 1 1 9.800 4.500 6.300 6.300 0 0 0 19.500 14.200z"/></svg><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><use href="#i-lock"/></svg><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12.500V18a2.5 2.5 0 0 1-2.5 2.500h-10A2.5 2.5 0 0 1 4 18V8a2.5 2.5 0 0 1 2.5-2.500H12M10 14.500l.7-3L18.400 3.800a1.6 1.6 0 0 1 2.3 2.300L13 13.800z"/></svg></div>
+<div class="sg"><span>{t.phone.all}</span><span>{t.phone.people}</span><span>{t.phone.post}</span><span>Topics</span></div>
+<div class="pn5"><div><span class="av" style="--c:#e8674f">LB<i class="sy" style="--n:var(--wa)"><svg width="13" height="13"><use href="#i-chat"/></svg></i></span>Lena</div><div><span class="av"><svg viewBox="0 0 72 72"><path fill="var(--sky)" d="M0 0h72v72H0z"/><circle cx="50" cy="25" r="7" fill="var(--sun)"/><path fill="var(--hill-far)" d="M0 40L17 24 31 38 44 28 72 48V72H0z"/><path fill="var(--hill-near)" d="M0 50C20 42 48 44 72 54V72H0z"/></svg><i class="sy" style="--n:var(--si)"><svg width="13" height="13"><use href="#i-chat"/></svg></i></span>Harz</div><div><span class="av" style="--c:#2f87b0">JW<i class="sy" style="--n:var(--te)"><svg width="13" height="13"><use href="#i-chat"/></svg></i></span>Jonas</div></div>
+<div class="ro5" id="p-shop" style="top:296px"><i class="hit"></i><span class="av sq" style="--c:#e08a1e"><svg width="24" height="24"><use href="#i-box"/></svg><i class="sy ma5"><svg width="13" height="13"><use href="#i-mail"/></svg></i></span><div class="q"><b>{t.phone.shop}</b><time>18:06</time><time class="b5">18:09</time><p>{t.phone.item}</p><p class="b5">{t.phone.arrived}</p><em>1</em></div></div>
+<div class="ro5" id="p-nora" style="top:370px"><i class="hit"></i><span class="av" style="--c:#8a5fb5">NW<i class="sy" style="--n:var(--wa)"><svg width="13" height="13"><use href="#i-chat"/></svg></i></span><div class="q"><b>Nora Winter</b><time>17:52</time><time class="b5">18:09</time><p>{t.phone.noraBefore}</p><p class="b5">{t.phone.noraVoice}</p><p class="b5">{t.phone.noraLast}</p><em>1</em></div></div>
+<div class="ro5" style="top:444px"><span class="av" style="--c:#5f9a4f">MY<i class="sy" style="--n:var(--si)"><svg width="13" height="13"><use href="#i-chat"/></svg></i></span><div class="q"><b>Mira Yılmaz</b><time>09:12</time><p>{t.phone.miraLast}</p></div></div>
+<div class="ro5" style="top:518px"><span class="av sq" style="--c:#3a69d6"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3.5" width="12" height="13" rx="3"/><path d="M6 11h12M9.500 14v.01M14.500 14v.01M8.500 16.500l-2 4M15.500 16.500l2 4"/></svg><i class="sy ma5"><svg width="13" height="13"><use href="#i-mail"/></svg></i></span><div class="q"><b>{t.phone.travel}</b><time>{t.phone.yesterday}</time><p>{t.phone.travelLast}</p></div></div>
+<div class="ro5" style="top:592px"><span class="av sq" style="--c:#c49a12"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="M13 3L5.500 13.500h5.500L10.500 21 18.500 10H13z"/></svg><i class="sy ma5"><svg width="13" height="13"><use href="#i-mail"/></svg></i></span><div class="q"><b>{t.phone.power}</b><time>{t.phone.monday}</time><p>{t.phone.powerLast}</p></div></div>
+<div class="find"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M15.500 15.500L20 20"/></svg>{t.phone.search}</div>
+</div></div>
+<div class="v chat">
+<div class="l1a"></div><b class="l1b"></b>
+<div class="area"><div class="flow">
+<div class="r me"><u></u><i></i><div class="bb">{t.phone.asked}</div></div>
+<div class="r"><u></u><i></i><div class="bb vo5"><span class="pl5"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.500v13l10.500-6.500z"/></svg><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M8.500 6v12M15.500 6v12"/></svg></span><span class="wv5"><svg viewBox="0 0 132 36" preserveAspectRatio="none"><path id="wv5" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M2 15v6M7 11v14M12 7v22M17 13v10M22 5v26M27 9v18M32 14v8M37 16v4M42 10v16M47 4v28M52 8v20M57 13v10M62 16v4M67 16v4M72 11v14M77 6v24M82 9v18M87 13v10M92 7v22M97 11v14M102 15v6M107 9v18M112 12v12M117 15v6M122 13v10M127 16v4"/></svg><span><svg viewBox="0 0 132 36" preserveAspectRatio="none"><use href="#wv5"/></svg></span></span><time>0:03</time><p>{t.phone.voice}</p></div></div>
+<div class="r ma5"><div class="l2w"><b class="l2a"></b></div><u></u><i class="hd"><svg width="13" height="13"><use href="#i-mail"/></svg></i><div class="ml"><small><svg width="14" height="14"><use href="#i-mail"/></svg><b>{t.phone.mailFrom}</b><time>18:09</time></small><strong>{t.phone.cabin}</strong><p>{t.phone.offer}</p></div></div>
+<div class="r ma5"><u></u><i></i><div class="ml"><small><svg width="14" height="14"><use href="#i-mail"/></svg><b>{t.phone.mailOwn}</b><time>18:09</time></small><strong>{t.phone.answerTitle}</strong><p>{t.phone.answer}</p></div></div>
+<div class="r"><u></u><i></i><div class="bb">{t.phone.noraLast}</div></div>
+</div></div>
+<div class="bend"><svg><path d="M45 -4V7A11 11 0 0 0 56 18H136A11 11 0 0 1 147 29V36"/></svg><svg class="fat"><path d="M45 -4V7A11 11 0 0 0 56 18H136A11 11 0 0 1 147 29V36"/></svg></div>
+<i class="drop"></i>
+<div class="fade"></div><i class="pin5 hd"><svg width="10" height="10"><use href="#i-chat"/></svg></i>
+<div class="top5"><i class="fl"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.500 5l-7 7 7 7"/></svg></i><div class="fl"><span class="av" style="--c:#8a5fb5">NW</span><span><b>Nora Winter</b><small class="two5"><span>WhatsApp</span><span>{t.phone.both}</span></small></span></div></div>
+<div class="bar5 fl"><i class="sy"><svg width="13" height="13"><use href="#i-chat"/></svg></i><b>{t.phone.only}</b><small>{t.phone.hidden}</small><em>{t.phone.showAll}</em></div>
+<div class="ft"><div class="tb"><div><span><i class="sy"><svg width="13" height="13"><use href="#i-chat"/></svg></i>WhatsApp</span><span class="on5"><i class="sy"><svg width="13" height="13"><use href="#i-chat"/></svg></i>WhatsApp</span></div><div class="ma5"><span><i class="sy"><svg width="13" height="13"><use href="#i-mail"/></svg></i>{t.phone.cabin}</span><span class="on5"><i class="sy"><svg width="13" height="13"><use href="#i-mail"/></svg></i>{t.phone.cabin}</span></div></div>
+<div class="co fl"><p>{t.phone.message}</p><p>{t.phone.mailTo}</p><p class="ty"><span>{t.phone.typed.map((word) => <u>{word}</u>)}</span></p><div class="go"><i></i><i></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5.500M6.500 11L12 5.500l5.500 5.500"/></svg></div></div></div>
+</div>
+<div class="v shop">
+<div class="top5"><i class="fl"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.500 5l-7 7 7 7"/></svg></i><div class="fl"><span class="av sq" style="--c:#e08a1e"><svg width="20" height="20"><use href="#i-box"/></svg></span><span><b>{t.phone.shop}</b><small>{t.phone.mail}</small></span></div></div>
+<div class="sho"><div class="tip5"><h3>{t.phone.three}</h3><span class="bt">{t.phone.combine}</span></div>
+<div class="trio"><b class="ln5"></b>
+<div class="r ma5"><u></u><i></i><div class="ml"><small>Mail<time>{t.phone.mondayShort} 09:14</time></small><strong>{t.phone.ordered}</strong></div></div>
+<div class="r ma5"><u></u><i></i><div class="ml"><small>Mail<time>18:06</time></small><strong>{t.phone.soon}</strong></div></div>
+<div class="r ma5"><u></u><i></i><div class="ml"><small>Mail<time>18:09</time></small><strong>{t.phone.arrived}</strong></div></div></div>
+<div class="crd"><div class="pic"><svg viewBox="0 0 200 180" preserveAspectRatio="xMidYMax slice"><path fill="var(--snow)" d="M-60 148C20 136 150 138 260 150V180H-60Z"/><use href="#cup"/><use href="#cup" x="66" y="8"/></svg></div><h3>{t.phone.delivered}</h3><p>{t.phone.when}</p><b>{t.phone.item}</b><p>{t.phone.price}</p><ol><li></li><li></li><li></li><li></li></ol><em>{t.phone.show}</em></div></div>
+<div class="no5 fl">{t.phone.noreply}</div>
+</div>
+<div class="sta"><time>18:09</time><svg width="26" height="13" viewBox="0 0 26 13"><rect x=".75" y=".75" width="21.5" height="11.5" rx="3.6" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".45"/><rect x="3" y="3" width="13" height="7" rx="1.8" fill="currentColor"/><path d="M24.200 4.500v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".45"/></svg>
+<div class="isl"><i></i><i></i><i></i><span class="av">NW</span><span class="eq"><u></u><u></u><u></u><u></u><u></u></span></div></div>
+<b class="home5"></b>
+</div></div>
+</div></div></div>
+<div class="hold"><button id="hold" type="button" aria-label={t.phone.pause} data-pause={t.phone.pause} data-play={t.phone.play}><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M8.500 6v12M15.500 6v12"/></svg><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.500v13l10.500-6.500z"/></svg></button><p>{t.phone.note}</p></div>
+</div>
+<div class="run5"></div>
+</div></section>

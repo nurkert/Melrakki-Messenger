@@ -1,0 +1,9 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Laptop, tablet and phone with the planned app on their screens. The bodies are pictures: src/pictures/devices/README.md.
+import { devices } from '../../drawing/devices.mjs';
+import { brand, type Text } from '../../lib/site';
+interface Props { t: Text }
+const { t } = Astro.props;
+---
+<div class="desk" set:html={devices(t.devices, brand.short_name)} />

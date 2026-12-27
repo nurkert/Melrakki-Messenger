@@ -476,8 +476,7 @@ export const pup = (() => {
     nose = q('.nose'),
     eyes = q('.eyes'),
     lids = all1('.eye'),
-    gleam = all1('.gleam'),
-    ears = all1('.ear1'),
+      ears = all1('.ear1'),
     pawL = q('.paw.l'),
     pawR = q('.paw.r'),
     cast = q('.under-head'),
@@ -537,11 +536,6 @@ export const pup = (() => {
         'transform',
         `translate(${f2(122 * sd - sx * 4)} ${f2(34 + 6 * b * (1 - sq * 0.4))}) rotate(${f2(sd * mix(20, -11, b))})`,
       );
-    });
-    const op = ss(0.55, 0.1, b) * (1 - 0.25 * sq);
-    gleam.forEach((e) => {
-      set(e, 'r', f2(5.5 * op));
-      set(e, 'cy', f2(21 + 7 * sq));
     });
     ears.forEach((e, i) => {
       const sd = i ? 1 : -1,

@@ -731,6 +731,16 @@
   height: calc(6 * var(--p) + 90px);
 }
 
+/* what works today and what is planned, side by side and never mixed */
+.now { display: grid; gap: 32px; margin-top: 44px; padding-right: var(--four); max-width: 1000px; }
+.now h3 { font-size: var(--t-heading); font-weight: 650; letter-spacing: -0.015em; }
+.now li { margin-top: 12px; max-width: 33em; text-wrap: pretty; }
+@media (min-width: 700px) { .now { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px 56px; margin-top: 56px; } }
+.files { display: grid; gap: 14px; }
+.files a { font-weight: 600; color: var(--ink); }
+.files small { display: block; font-size: var(--t-caption); overflow-wrap: anywhere; }
+@media (max-width: 699px) { .files { margin-top: 10px; } }
+
 /* 6 Source */
 #source {
   padding: 20px 0 150px;

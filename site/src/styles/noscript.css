@@ -69,3 +69,8 @@ noscript {
   bottom: 0;
   width: var(--w);
 }
+/* the lane that leads through the phone */
+#phone { --r5: 14px; }
+@media (min-width: 700px) { #phone { --r5: var(--rr); } }
+#phone .wrap { z-index: auto; }
+#phone .text, .run5 { z-index: 3; }

@@ -1,0 +1,12 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The name as a mark of two lines of one width. The moon or the sun is the dot of its last i, and pairs of letters that
+// would touch stand a little apart. scripts/home/title.js fits the lines, before anything is painted.
+import { brand } from '../../lib/site';
+import { inline } from '../../lib/inline';
+import title from '../../scripts/home/title.js?raw';
+const [first, ...rest] = brand.name.split(' ');
+const apart = (word: string) => word.split(/(kk|s(?=s))/).filter(Boolean);
+const dotted = first.endsWith('i');
+---
+<h1 aria-label={brand.name}><span aria-hidden="true">{apart(dotted ? first.slice(0, -1) : first).map((part) => /^(kk|s)$/.test(part) ? <u>{part}</u> : part)}{dotted && <b>ı<i class="disc1"></i></b>}</span> <span aria-hidden="true">{apart(rest.join(' ')).map((part) => /^(kk|s)$/.test(part) ? <u>{part}</u> : part)}</span></h1><script is:inline set:html={inline(title)} />

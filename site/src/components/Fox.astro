@@ -4,7 +4,7 @@ interface Props { id?: string; asleep?: boolean }
 const { id, asleep = false } = Astro.props;
 ---
 <svg class:list={['fox', { asleep }]} id={id} viewBox="150 100 520 860" aria-hidden="true">
-  <ellipse cx="445" cy="944" rx="250" ry="13" fill="var(--snow-shade)"/>
+  <ellipse cx={id === 'fox2' ? 520 : 445} cy="945" rx={id === 'fox2' ? 325 : 250} ry="14" fill="var(--snow-shade)"/>
   <use href="#body"/>
   <slot />
   <g transform="translate(384 304) rotate(-3) scale(.61)">

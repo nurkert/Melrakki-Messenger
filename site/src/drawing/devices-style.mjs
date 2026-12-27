@@ -1,29 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The style of the devices that follows from other files: the colours of the app from the design tokens, the place of
-// each body from the files that the renderer wrote. Import it as "virtual:devices.css".
+// The style of the devices that follows from other files: the colours of the app from the design tokens, the size and turn
+// of each body from the files that the renderer wrote. Import it as "virtual:devices.css".
 import { readFileSync } from 'node:fs';
 
 const read = (name) => JSON.parse(readFileSync(new URL(`../pictures/devices/${name}.json`, import.meta.url), 'utf8'));
 const NAMES = ['laptop', 'tablet', 'phone'];
 const n = (v) => +v.toFixed(4);
-/** Air around the group, in centimetres. */
-const EDGE = 1.2;
 
 export function devicesCss(tokens) {
   const geometry = read('geometry');
   const layout = read('layout');
 
-  /* Where the shown devices stand on the stage. */
-  const stage = (shown) => {
-    const rects = shown.map((d) => layout[d].rect);
-    const x0 = Math.min(...rects.map((r) => r[0])) - EDGE;
-    const x1 = Math.max(...rects.map((r) => r[2])) + EDGE;
-    const y0 = Math.min(...rects.map((r) => r[1])) - 2 * EDGE;
-    const y1 = Math.max(...rects.map((r) => r[3])) + EDGE;
-    return `.mdv .mdv-stage{--w:${n(x1 - x0)};--h:${n(y1 - y0)}}${shown
-      .map((d) => `.mdv .mdv-${d}{--x:${n(layout[d].rect[0] - x0)};--y:${n(y1 - layout[d].rect[3])}}`)
-      .join('')}`;
-  };
   const bodies = NAMES.map((d) => {
     const g = geometry[d];
     const { rect: r, shadow: s, centre, lean } = layout[d];
@@ -112,7 +99,6 @@ export function devicesCss(tokens) {
     theme(':root[data-theme=dark] .mdv', night, true),
     `@media(prefers-color-scheme:dark){${theme(':root:not([data-theme=light]) .mdv', night, true)}}`,
     ...bodies,
-    stage(NAMES),
   ].join('\n');
 }
 

@@ -45,10 +45,9 @@ export function build() {
     },
     A = (sky.snap(), fox('#fox1')),
     B = fox('#fox2');
-  const lx = parseFloat(cs.getPropertyValue('--lx')) || 0,
-    left = (i) => l + lx + w / 2 + (3 - i) * p,
+  const left = (i) => l + w / 2 + (3 - i) * p,
     right = (i) => r - w / 2 - i * p,
-    one = l + lx + w / 2,
+    one = l + w / 2,
     two = right(3);
   /* the first four lanes begin where the light has become a line */
   sky.layout({ A, X: [0, 1, 2, 3].map(left), w, p, vw, phone });
@@ -100,7 +99,6 @@ export function build() {
       w,
     ),
     last = (i) => [[two + (i - 1) * p, fork + (i - 1) * step], [[two + i * p, fork + (i - 1) * step, p]], [two + i * p, yTail]];
-  const old = lanes;
   lanes = [
     route(
       1,
@@ -255,7 +253,6 @@ export function build() {
 const hills = all('[data-depth]').map((el) => ({ el, k: +el.dataset.depth })),
   near = all('[data-near]').map((el) => ({ el, k: +el.dataset.near })),
   ends = all('[data-end]').map((el) => ({ el, k: +el.dataset.end })),
-  orbs = $('#orbs'),
   sleeper = $('#fox2'),
   trail = $('.trail');
 const bar = $('.bar');
@@ -320,7 +317,6 @@ export function update(now) {
   if (y < G.hero || !G.set) {
     const d = still ? 0 : Math.min(y, G.hero);
     hills.forEach((h) => move(h.el, d * h.k));
-    move(orbs, d * 0.42);
   }
   if (!still) {
     near.forEach((h) => move(h.el, clamp((y + G.vh - G.server) * h.k, -50, 0)));
@@ -387,4 +383,5 @@ export function start() {
     sky.calm();
     build();
   });
+  build();
 }
