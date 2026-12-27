@@ -143,6 +143,29 @@ void main() {
     expect(await lanes(), before);
   });
 
+  test('nor when both go elsewhere in one step', () async {
+    for (final i in [1, 2]) {
+      await arrive(
+        Letter(
+          from: 'work@example.com',
+          to: 'bob@example.net',
+          id: '$i@x',
+          subject: '$i',
+        ),
+      );
+    }
+    await box.conversations.joinLanes(1, 2);
+    final before = await lanes();
+    final id = await box.saveIdentity(
+      MailIdentity(address: 'work@example.com'),
+    );
+    expect(await talksOf(box), {
+      'person bob@example.net': ['1', '2'],
+    });
+    await box.removeIdentity(id);
+    expect(await lanes(), before);
+  });
+
   test('joined lanes stay joined when the first mail of one goes', () async {
     await arrive(const Letter(id: '1@x', subject: '1'));
     final two = await arrive(const Letter(id: '2@x', subject: '2'));
