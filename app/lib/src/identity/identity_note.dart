@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import 'dart:async';
-
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
@@ -29,18 +27,11 @@ class IdentityNote extends ConsumerWidget {
     if (status.shownKey == ShownKey.replaced) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-        child: AppNotice(
+        child: AppNoticeLine(
           icon: AppIcon(AppIcons.lock),
-          title: texts.identityShownReplaced,
-          text: texts.identityShownReplacedText,
-          actions: [
-            AppButton(
-              label: texts.identityDone,
-              onPressed: () => unawaited(
-                failureIn(ref.read(accountProvider).ownIdentity.forgetShownKey),
-              ),
-            ),
-          ],
+          text: texts.identityShownReplaced,
+          // That says all of it, and is done with it.
+          onPressed: ref.read(identityPageProvider.notifier).open,
         ),
       );
     }

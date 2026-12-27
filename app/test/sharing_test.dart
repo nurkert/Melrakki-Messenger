@@ -655,6 +655,9 @@ void main() {
         find.textContaining('Your new recovery key counts'),
         findsOneWidget,
       );
+      await app.tap(find.text('Your new recovery key counts'));
+      expect(page, findsOneWidget);
+      expect(find.textContaining('Cross out the old one'), findsOneWidget);
       await app.press('Done');
       expect(find.textContaining('Your new recovery key counts'), findsNothing);
       expect(app.account.ownIdentity.status.shownKey, ShownKey.none);
