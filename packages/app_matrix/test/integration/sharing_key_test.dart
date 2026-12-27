@@ -72,6 +72,35 @@ void main() {
     },
   );
 
+  test('a new identity from another app that keeps the recovery key', () async {
+    final (user, phone, recoveryKey) = await firstDevice();
+    phone.write(_a, 'before');
+    await agree([phone]);
+    final old = phone.note.key!;
+    final other = await otherDevice(user);
+    addTearDown(other.dispose);
+    await eventually(
+      'the recovery key',
+      () async => other.encryption!.ssss.defaultKeyId,
+    );
+    final bootstrap = other.encryption!.bootstrap()
+      ..wipeSsss(false)
+      ..useExistingSsss(true);
+    await bootstrap.newSsssKey!.unlock(recoveryKey: recoveryKey);
+    await bootstrap.openExistingSsss();
+    await bootstrap.wipeCrossSigning(true);
+    await bootstrap.askSetupCrossSigning(
+      setupMasterKey: true,
+      setupSelfSigningKey: true,
+      setupUserSigningKey: true,
+    );
+    await phone.reaches(SharingState.notConfirmed);
+    await phone.account.ownIdentity.confirmWithKey(recoveryKey);
+    await agree([phone]);
+    expect(phone.note.key!.bytes, isNot(old.bytes));
+    expect(phone.texts, {_a: 'before'});
+  });
+
   test(
     'a replaced key under another name, in an entry that looks new',
     () async {
@@ -277,6 +306,26 @@ void main() {
     expect(phone.line.writes(_drafts).length, inInclusiveRange(4, 7));
     expect(phone.texts, {_a: 'new'});
     expect(utf8.encode(jsonEncode(old)).length, greaterThan(4096));
+  });
+
+  test('what the server took is noted before it tells so', () async {
+    final (_, phone, _) = await firstDevice(isPlain: true);
+    await agree([phone]);
+    // No news come any more, also not of the own write.
+    phone.line.holds = (request) =>
+        request.path.endsWith('/sync') ? Completer<void>().future : null;
+    phone.write(_a, 'taken');
+    await eventually(
+      'the draft',
+      () async => (await phone.onServer(SharedKind.drafts))?.records[_a],
+    );
+    await phone.close();
+    // Otherwise it would come back as new, months after it was sent elsewhere.
+    final rows = await phone.storage.inspect(
+      'matrix_work',
+      (db) => db.query('shared'),
+    );
+    expect(rows.single['shared_at'], rows.single['changed_at']);
   });
 
   test('a message does not wait for what is shared', () async {

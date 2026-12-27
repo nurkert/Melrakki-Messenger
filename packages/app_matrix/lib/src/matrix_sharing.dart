@@ -690,14 +690,10 @@ final class MatrixSharing implements StateSharing {
     String secret,
   ) async {
     if (_client != client) return;
-    final device = _senderOf(client, event);
     final asked = _questions[event.content['request_id']];
     final entry = _entries[_types.key];
     final note = _note;
-    if (device == null ||
-        asked == null ||
-        !asked.devices.contains(device.ed25519Key) ||
-        !_isFull(client, device) ||
+    if (asked == null ||
         entry == null ||
         SharedKey.markOf(entry) != mark ||
         note.isOff ||
@@ -708,9 +704,13 @@ final class MatrixSharing implements StateSharing {
     _require(client);
     if (key == null || await note.wasReplaced(client, key)) return;
     _require(client);
-    // Again: the user may have said something else by now.
-    final sender = _senderOf(client, event);
-    if (sender == null || !_isFull(client, sender)) return;
+    // Last, because the user may have said something else by now.
+    final device = _senderOf(client, event);
+    if (device == null ||
+        !asked.devices.contains(device.ed25519Key) ||
+        !_isFull(client, device)) {
+      return;
+    }
     await _use(client, key);
     _wake();
   }
@@ -780,6 +780,8 @@ final class MatrixSharing implements StateSharing {
     required bool turnsOn,
   }) => _inTurn(() async {
     _require(client);
+    // The recovery key can be the same as before a new identity.
+    await _dropForeign(client);
     if (_note.isOff && !turnsOn) return;
     final entry = await _fetch(client, _types.key);
     final mark = SharedKey.markOf(entry);
