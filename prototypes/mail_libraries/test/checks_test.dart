@@ -5,6 +5,8 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:enough_mail/enough_mail.dart' show MimeMessage;
+import 'package:mail_libraries_prototype/addresses.dart';
 import 'package:mail_libraries_prototype/checks.dart';
 import 'package:test/test.dart';
 
@@ -234,6 +236,37 @@ void main() {
     for (final bad in ['', 'a b.test', 'x_y.test', '-a.test', 'a..test', 'xn--a.test', 'a\u202eb.test', '${'a' * 64}.test']) {
       expect(checkDomain(bad).ascii, isNull, reason: bad);
     }
+  });
+
+  test('nobody is read as another sender, but once by enough_mail', () {
+    // The domain counts from the last @ on; both parsers let more than one through.
+    String domain(String address) => address.substring(address.lastIndexOf('@') + 1).toLowerCase();
+    final right = {'enough_mail': 0, 'mail-parser': 0};
+    addressFields.forEach((field, expected) {
+      final mail = 'From: $field\r\n\r\nx';
+      final read = {
+        'enough_mail': [for (final a in MimeMessage.parseFromText(mail).from ?? const []) (a.personalName as String?, a.email as String)],
+        'mail-parser': [
+          for (final [name as String?, address as String?] in (readMail(utf8.encode(mail))!['from'] as List).cast<List<dynamic>>())
+            (name, address ?? '')
+        ],
+      };
+      read.forEach((parser, got) {
+        if ('$got' == '$expected') right[parser] = right[parser]! + 1;
+        final allowed = {
+          for (final (_, address) in expected) domain(address),
+          // Broken fields: the last domain in them, or none.
+          if (expected.isEmpty) ...['example.net', 'example.org', ''],
+        };
+        // enough_mail takes the comment for the address: it must not decide who sent a mail.
+        final fooled = parser == 'enough_mail' && field == 'evil@example.net (bank@example.com)';
+        expect([for (final (_, address) in got) domain(address)], fooled ? ['example.com)'] : everyElement(isIn(allowed)),
+            reason: '$parser: $field -> $got');
+      });
+    });
+    print('word for word, of ${addressFields.length}: $right');
+    expect(right['enough_mail'], greaterThanOrEqualTo(29));
+    expect(right['mail-parser'], greaterThanOrEqualTo(33));
   });
 
   test('character sets of old and broken mails', () {

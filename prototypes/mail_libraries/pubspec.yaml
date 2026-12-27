@@ -11,10 +11,6 @@ dependencies:
   # Not used here; newer ones were published less than 14 days before 27 December 2026.
   enough_convert: 1.7.1
   xml: 7.2.0
-  # Only for the comparison in bin/compare.dart.
-  charset: 2.0.1
-  public_suffix: 3.0.0
-  punycoder: 0.3.0
 dev_dependencies:
   lints: 6.1.0
   test: 1.32.0

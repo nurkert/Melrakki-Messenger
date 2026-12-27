@@ -14,6 +14,18 @@ import 'package:mail_libraries_prototype/hostile.dart';
 import 'package:mail_libraries_prototype/servers.dart';
 import 'package:test/test.dart';
 
+/// There is no other sign of the greeting than that a field can be read.
+Future<void> greeted(ImapClient client) async {
+  while (true) {
+    try {
+      client.serverInfo;
+      return;
+    } on Error {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+  }
+}
+
 void main() {
   Future<int> server(Map<String, Object?> plan) async {
     final made = await Fault.open(plan);
@@ -26,7 +38,7 @@ void main() {
     final socket = encrypted ? await SecureSocket.connect(host, port, context: trusted) : await Socket.connect(host, port);
     client.connect(socket, connectionInformation: ConnectionInfo(host, port, isSecure: encrypted));
     addTearDown(() => runZonedGuarded(client.disconnect, (_, _) {}));
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await greeted(client);
     if (encrypted) await client.login('anna@example.org', password);
     return client;
   }
@@ -39,7 +51,7 @@ void main() {
     final client = ImapClient();
     client.connect(await SecureSocket.connect(host, port('IMAPS'), context: trusted),
         connectionInformation: ConnectionInfo(host, port('IMAPS'), isSecure: true));
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await greeted(client);
     var told = false;
     unawaited(client.authenticateWithOAuthBearer('anna@example.org', token).then((_) => told = true, onError: (_) => told = true));
     await Future<void>.delayed(const Duration(seconds: 3));

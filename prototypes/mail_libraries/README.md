@@ -17,5 +17,5 @@ Needs Docker, Python 3, openssl, Dart and Rust.
 | `native/`, `lib/checks.dart` | A small library in Rust around mail-auth, psl, idna, encoding_rs and mail-parser, and its binding |
 | `lib/dns.dart`, `bin/txt.dart` | TXT records through the system, on macOS and Linux |
 | `lib/hostile.dart`, `bin/hostile.dart`, `bin/memory.dart` | Hostile servers and what they cost, for the library alone and with our part |
-| `bin/compare.dart` | Libraries for domains, addresses and character sets beside each other; needs three files, see its head |
+| `test/attacks_test.dart`, `test/random_test.dart` | Written by the reviewer against the layer: what stays within the limits or comes at the wrong time, and random servers with a seed |
 | `test/data/make_signed.py` | Mails signed with openssl. The keys were thrown away |
