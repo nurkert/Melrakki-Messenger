@@ -14,7 +14,6 @@ import 'package:app/src/notices/notice_center.dart';
 import 'package:app/src/polls/poll_drafts.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/local_store.dart';
-import 'package:app/src/start/profile_store.dart';
 import 'package:app/src/workplace/kept_chats.dart';
 import 'package:app/src/workplace/kept_chats_dialog.dart';
 import 'package:app/src/workplace/kept_notes.dart';

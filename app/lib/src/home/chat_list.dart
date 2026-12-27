@@ -270,7 +270,10 @@ class _ChatListState extends ConsumerState<ChatList> {
               const PlayingBar(padding: EdgeInsets.fromLTRB(12, 8, 12, 12)),
             // An open chat lies above this and has its own.
             if (isNarrow && ref.watch(openChatProvider) == null)
-              const PlayingBar(padding: EdgeInsets.fromLTRB(14, 8, 14, 0)),
+              const PlayingBar(
+                slot: PlayingBar.inList,
+                padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
+              ),
             if (isNarrow)
               // Near the thumb.
               Padding(

@@ -397,10 +397,15 @@ class _SoundViewState extends ConsumerState<SoundView> with ShowsSound {
 
 /// The bar for what plays while its message is somewhere else.
 class PlayingBar extends ConsumerWidget {
-  const PlayingBar({super.key, this.padding = EdgeInsets.zero});
+  const PlayingBar({super.key, this.padding = EdgeInsets.zero, this.slot});
 
   /// Around it while it is there.
   final EdgeInsets padding;
+
+  /// Where pages take turns, the bar floats above them, and this only keeps
+  /// its room: the ID of the open chat, or [inList].
+  final String? slot;
+  static const inList = '';
 
   /// Whether something plays that has no controls on the screen.
   static bool isNeeded(WidgetRef ref) {
@@ -411,26 +416,34 @@ class PlayingBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final texts = AppLocalizations.of(context);
-    final now = ref.watch(playingProvider.select((view) => view.now));
-    final isShown = isNeeded(ref) && now != null;
+    final isShown = isNeeded(ref);
     return AnimatedSize(
       duration: AppTheme.of(context).duration(AppDurations.fast),
       curve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
       clipBehavior: Clip.none,
       child: isShown
-          ? Padding(padding: padding, child: _bar(context, ref, texts, now))
+          ? Padding(
+              padding: padding,
+              child: switch (slot) {
+                final slot? => AppGlideSlot(id: slot),
+                null => const PlayingControls(),
+              },
+            )
           : const SizedBox(width: double.infinity),
     );
   }
+}
 
-  Widget _bar(
-    BuildContext context,
-    WidgetRef ref,
-    AppLocalizations texts,
-    NowPlaying now,
-  ) {
+/// What plays, with its buttons. Nothing while nothing plays.
+class PlayingControls extends ConsumerWidget {
+  const PlayingControls({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final texts = AppLocalizations.of(context);
+    final now = ref.watch(playingProvider.select((view) => view.now));
+    if (now == null) return const SizedBox.shrink();
     final playing = ref.read(playingProvider.notifier);
     final content = now.message.content as AttachmentContent;
     final isSound = content.kind == AttachmentKind.sound;

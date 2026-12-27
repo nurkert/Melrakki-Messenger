@@ -28,7 +28,6 @@ import 'environment.dart';
 import 'former_drafts.dart';
 import 'left_place.dart';
 import 'local_store.dart';
-import 'profile_store.dart';
 import 'quiet.dart';
 import 'system_links.dart';
 import 'waiting_picture.dart';
@@ -470,6 +469,9 @@ final class _Target implements LockTarget {
 
   final AppController _controller;
   final VaultSession _session;
+
+  @override
+  bool get canLock => _session.canLock;
 
   @override
   Future<void> lock() {
