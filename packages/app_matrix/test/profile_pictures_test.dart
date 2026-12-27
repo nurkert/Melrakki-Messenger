@@ -630,7 +630,8 @@ void main() {
       serve('mxc://odd.test/endless', endless());
       serve('mxc://odd.test/svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
       serve('mxc://odd.test/page', '<!doctype html>');
-      serve('mxc://odd.test/away', 'https://evil.test/', status: 302);
+      // Also not what comes along with a redirect.
+      serve('mxc://odd.test/away', png, status: 302);
       final got = <String>[];
       for (final name in ['endless', 'svg', 'page', 'away']) {
         final id = 'mxc://odd.test/$name';

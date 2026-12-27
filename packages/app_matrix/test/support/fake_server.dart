@@ -264,7 +264,8 @@ final class FakeServer extends BaseClient {
       request: request,
       isRedirect: status ~/ 100 == 3,
       headers: {
-        if (status ~/ 100 == 3) 'location': body as String,
+        if (status ~/ 100 == 3)
+          'location': body is String ? body : 'https://evil.test/',
         if (date case final date?) 'date': HttpDate.format(date),
       },
     );
