@@ -3,13 +3,16 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
-// Needed for an override, but not exported.
+// Needed for overrides, but not exported.
 // ignore: implementation_imports
 import 'package:matrix/encryption/utils/ssss_cache.dart';
+// ignore: implementation_imports
+import 'package:matrix/encryption/utils/stored_inbound_group_session.dart';
 import 'package:matrix/matrix.dart';
 import 'package:meta/meta.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
+import 'bot_chat_store.dart';
 import 'bridge_marks.dart';
 import 'delayed_events.dart' show delayIdIn;
 import 'file_transfers.dart';
@@ -29,8 +32,14 @@ import 'workplace.dart';
 /// device may not keep, whatever way it came. A new function of the SDK that
 /// writes something fails in `workplace_test.dart` until it is looked at.
 final class MatrixStore extends MatrixSdkDatabase {
-  MatrixStore._(this._db, this._trust, this._files, this._access, this._limits)
-    : super.buildWithoutOpen('account', database: _access);
+  MatrixStore._(
+    this._db,
+    this._trust,
+    this._files,
+    this._access,
+    this._limits,
+    this._botChats,
+  ) : super.buildWithoutOpen('account', database: _access);
 
   /// What is left of an ended session: messages and the chats they are in.
   static const _messageTables = {
@@ -47,6 +56,7 @@ final class MatrixStore extends MatrixSdkDatabase {
   final FileTransfers _files;
   final _Access _access;
   final WorkplaceLimits? _limits;
+  final BotChatStore? _botChats;
 
   /// Which thread each message is in, also a deleted one.
   late final threads = ThreadNotes(_access.require);
@@ -59,6 +69,7 @@ final class MatrixStore extends MatrixSdkDatabase {
     TrustStore trust,
     FileTransfers files, {
     WorkplaceLimits? limits,
+    BotChatStore? botChats,
   }) async {
     // The SDK would clear its cache for a newer version as for an older one.
     if ((await _tables(db)).contains('box_client')) {
@@ -72,7 +83,14 @@ final class MatrixStore extends MatrixSdkDatabase {
         throw const AccountException(AccountFailure.startFailed);
       }
     }
-    final store = MatrixStore._(db, trust, files, _Access(db), limits);
+    final store = MatrixStore._(
+      db,
+      trust,
+      files,
+      _Access(db),
+      limits,
+      botChats,
+    );
     await store.open();
     await store.threads.install();
     await store._recallMembers();
@@ -501,6 +519,28 @@ final class MatrixStore extends MatrixSdkDatabase {
       roomId,
       sessionId,
     );
+  }
+
+  /// Keys of chats with bots never get into the backup: other apps of the user
+  /// can open that, also those which are not to read what was entered there.
+  @override
+  Future<List<StoredInboundGroupSession>>
+  getInboundGroupSessionsToUpload() async {
+    while (true) {
+      final sessions = await super.getInboundGroupSessionsToUpload();
+      final kept = [
+        for (final session in sessions)
+          if (_botChats?.has(session.roomId) ?? false) session,
+      ];
+      if (kept.isEmpty) return sessions;
+      // They would fill the few places of each round.
+      for (final session in kept) {
+        await super.markInboundGroupSessionAsUploaded(
+          session.roomId,
+          session.sessionId,
+        );
+      }
+    }
   }
 
   @override
