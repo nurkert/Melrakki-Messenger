@@ -76,6 +76,13 @@ class Channels(unittest.TestCase):
         self.assertTrue(check_channel.faults([("app", (preview + stable).encode())], "preview"))
         self.assertTrue(check_channel.faults([("app", preview.encode()), ("manifest", stable.encode("utf-16-le"))], "preview"))
         self.assertTrue(check_channel.faults([], "preview"))
+        # What Linux does not need is not missed there, but what belongs to the other channel is still found.
+        brand, ids = generate_brand.settings("preview")
+        linux = " ".join([brand["name"], *(ids[key] for key in check_channel.USED_ON_LINUX)])
+        self.assertTrue(check_channel.faults([("app", linux.encode())], "preview"))
+        self.assertEqual(check_channel.faults([("app", linux.encode())], "preview", check_channel.USED_ON_LINUX), [])
+        self.assertTrue(check_channel.faults([("app", (linux + stable).encode())], "preview", check_channel.USED_ON_LINUX))
+        self.assertTrue(check_channel.faults([("app", brand["name"].encode())], "preview", check_channel.USED_ON_LINUX))
 
 
     def test_the_keyring_entry_on_linux_has_the_own_id(self):

@@ -21,6 +21,9 @@ from generate_brand import CHANNELS, settings  # noqa: E402
 
 # Used in every app. The others are for parts that do not exist yet.
 USED = ("app_id", "data_directory", "keychain_group", "redirect_scheme")
+# On Linux the entry in the keyring is named after the app ID, and the browser comes back to a port of this
+# computer. So the compiler leaves the other two out there.
+USED_ON_LINUX = ("app_id", "data_directory")
 
 
 def contents(build):
@@ -34,10 +37,10 @@ def contents(build):
                 yield name, package.read(name)
 
 
-def faults(files, channel):
-    """What is wrong with a build of [channel] that consists of [files]."""
+def faults(files, channel, used=USED):
+    """What is wrong with a build of [channel] that consists of [files] and needs the IDs [used]."""
     brand, ids = settings(channel)
-    missing = {brand["name"], *(ids[key] for key in USED)}
+    missing = {brand["name"], *(ids[key] for key in used)}
     foreign = set()
     for other in CHANNELS:
         if other != channel:

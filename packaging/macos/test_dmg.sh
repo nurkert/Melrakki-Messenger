@@ -24,7 +24,12 @@ for look in light dark; do
   if [ "$look" = dark ]; then defaults write -g AppleInterfaceStyle Dark; else defaults delete -g AppleInterfaceStyle 2>/dev/null || true; fi
   killall Finder 2>/dev/null || true
   sleep 5
-  open "$volume"
+  # It takes no orders before it has started again, which takes longer on a slow computer.
+  tries=0
+  until open "$volume" 2>/dev/null; do
+    tries=$((tries + 1)); [ "$tries" -lt 20 ] || { echo "the Finder does not come back" >&2; exit 1; }
+    sleep 3
+  done
   window="$("$work/window_of" "$(pgrep -x Finder | head -n 1)")" || { screencapture -x "$2/no-window-$look.png"; echo "no window of the Finder" >&2; exit 1; }
   sleep 5
   screencapture -x -o -l "$window" "$2/window-$look.png"
