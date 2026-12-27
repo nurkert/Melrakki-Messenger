@@ -20,4 +20,5 @@ Needs Docker, Python 3, openssl, Dart and Rust.
 | `lib/dns.dart`, `bin/txt.dart` | TXT records through the system, on macOS and Linux |
 | `lib/hostile.dart`, `bin/hostile.dart`, `bin/memory.dart` | Hostile servers and what they cost, for the library alone and with our part |
 | `test/attacks_test.dart`, `test/random_test.dart` | Written by the reviewer against the layer: what stays within the limits or comes at the wrong time, and random servers with a seed |
+| `test/parsers_test.dart` | Reads the same mails with mail-parser and enough_mail; `DETAILS=1` prints where they differ |
 | `test/data/make_signed.py` | Mails signed with openssl. The keys were thrown away |

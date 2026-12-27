@@ -92,8 +92,8 @@ final ordinary = [
   Mail.html('nested lists', '<ul><li>Fruit<ul><li>Apple</li><li>Pear</li></ul></li><li>Bread</li></ul>', shows: ['Fruit', 'Apple', 'Pear', 'Bread'], check: has<ListBlock>(2)),
 
   // Links.
-  Mail.html('web, mail and phone links', '<p><a href="https://lantern.example/a">Shop</a> <a href="mailto:help@lantern.example?subject=Hi">Mail</a> <a href="tel:+49301234567">Call</a></p>',
-      shows: ['Shop Mail Call'], check: hasLinks(['https://lantern.example/a', 'mailto:help@lantern.example?subject=Hi', 'tel:+49301234567'])),
+  Mail.html('web, mail and phone links', '<p><a href="https://lantern.example/a">Shop</a> <a href="mailto:help@lantern.example?subject=Hi">Mail</a> <a href="tel:+493023125000">Call</a></p>',
+      shows: ['Shop Mail Call'], check: hasLinks(['https://lantern.example/a', 'mailto:help@lantern.example?subject=Hi', 'tel:+493023125000'])),
   Mail.html('link text equal to its host', '<p><a href="https://www.lantern.example/x">lantern.example</a></p>', shows: ['lantern.example'],
       check: hasLinks(['https://www.lantern.example/x'])),
   Mail.html('linked picture', '<a href="https://lantern.example/"><img src="$tracker/l.png" alt="Lantern" width=200></a>', shows: ['Lantern'],

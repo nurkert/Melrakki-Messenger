@@ -27,7 +27,10 @@ jobs:
           persist-credentials: false
       - &flutter
         uses: ./.github/actions/flutter
-      # The tests of app_player compile the Opus libraries.
+      - &rust
+        name: Set up Rust
+        run: sh tool/use_rust.sh
+      # The tests of app_player compile the Opus libraries, those of app_mail the ones for mail.
       - run: sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends clang
       - run: sh tool/with_homeserver.sh sh tool/with_sign_in_server.sh sh tool/check_app.sh ${{ matrix.parts }}
         env:
@@ -55,9 +58,7 @@ jobs:
           sudo apt-get install -qq --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libwebkit2gtk-4.1-dev
       - *flutter
-      - &rust
-        name: Set up Rust
-        run: sh tool/use_rust.sh
+      - *rust
       - run: |
           sudo apt-get install -qq --no-install-recommends xvfb xauth dbus-x11 \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav strace
@@ -80,6 +81,10 @@ jobs:
       - run: ./osv-scanner scan source --lockfile pubspec.lock
       # The Matrix encryption library is compiled from its own list of packages.
       - run: ./osv-scanner scan source --config tool/osv_rust.toml --lockfile ~/.pub-cache/hosted/pub.dev/flutter_vodozemac-*/rust/Cargo.lock
+      # Our own Rust libraries.
+      - run: |
+          for lock in packages/*/native/Cargo.lock; do ./osv-scanner scan source --lockfile "$lock"; done
+      - run: python3 tool/check_crates.py
       - run: python3 tool/check_package_age.py
       - run: python3 tool/vendor.py
 
@@ -140,6 +145,8 @@ jobs:
     steps:
       - *checkout
       - *flutter
+      # For the libraries that read mails. The Matrix one is downloaded here.
+      - *rust
       - run: cd app && flutter build macos --release
       - run: sh tool/check_no_invented_web.sh app/build/macos/Build/Products/Release/app.app
       # The unit tests of the package, with the Opus libraries built for the Mac.
@@ -153,6 +160,7 @@ jobs:
     steps:
       - *checkout
       - *flutter
+      - *rust
       - run: cd app && flutter build ios --release --no-codesign
       - run: sh tool/check_no_invented_web.sh app/build/ios/iphoneos/Runner.app
 
