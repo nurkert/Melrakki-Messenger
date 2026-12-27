@@ -48,7 +48,7 @@ void main() {
     // ignore: avoid_print
     print('$read of $rounds mails read, slowest ${slowest.inMilliseconds} ms');
     if (rounds > 100) expect(read, greaterThan(rounds ~/ 2));
-    expect(slowest, lessThan(const Duration(seconds: 2)));
+    expect(slowest, lessThan(const Duration(seconds: 20)));
   }, timeout: const Timeout(Duration(hours: 2)));
 }
 

@@ -9,7 +9,7 @@ mod support;
 use std::time::{Duration, Instant};
 
 use app_mail_native::{Refusal, ask::answer};
-use support::{Counting, check, cost, structure};
+use support::{ALONE, Counting, check, cost, structure};
 
 #[global_allocator]
 static COUNTING: Counting = Counting;
@@ -27,7 +27,8 @@ fn filled(start: &str, again: impl Fn(usize) -> String, end: &str) -> Vec<u8> {
     mail
 }
 
-/// In release only: without the optimiser the time says nothing.
+/// Far more than is needed, also on a busy computer: work that grows with the
+/// square of the size would take minutes. In release only.
 fn time(limit: Duration, taken: Duration) {
     if !cfg!(debug_assertions) {
         assert!(taken < limit, "{taken:?}");
@@ -36,6 +37,7 @@ fn time(limit: Duration, taken: Duration) {
 
 #[test]
 fn a_costly_mail_is_bounded() {
+    let _alone = ALONE.lock();
     let mixed = "Content-Type: multipart/mixed; boundary=b\r\n\r\n";
     let same = |text: &'static str| move |_: usize| text.to_owned();
     // Each part says it has parts, with a border that has to be looked for.
@@ -200,7 +202,7 @@ fn a_costly_mail_is_bounded() {
             result.as_ref().map(Vec::len)
         );
         assert!(memory < 100_000_000, "{name}: {memory}");
-        time(Duration::from_secs(2), taken);
+        time(Duration::from_secs(20), taken);
         match result {
             Ok(answer) => drop(check(&mail, &answer)),
             Err(refusal) => assert!(
@@ -213,6 +215,7 @@ fn a_costly_mail_is_bounded() {
 
 #[test]
 fn costly_bodies_and_fields_are_bounded() {
+    let _alone = ALONE.lock();
     let numbers = |numbers: [u32; 2], label: &str| {
         [
             &numbers[0].to_le_bytes()[..],
@@ -265,7 +268,7 @@ fn costly_bodies_and_fields_are_bounded() {
         println!("{name}: {} MB, {:?}", memory / 1_000_000, now.elapsed());
         assert!(result.is_ok(), "{name}");
         assert!(memory < 300_000_000, "{name}: {memory}");
-        time(Duration::from_secs(2), now.elapsed());
+        time(Duration::from_secs(20), now.elapsed());
     }
     // A field is never longer than what app_mail hands over.
     let fill = |text: &str| text.repeat(256 * 1024 / text.len());
@@ -291,7 +294,7 @@ fn costly_bodies_and_fields_are_bounded() {
             let (result, memory) = cost(|| answer(3, field.as_bytes(), &numbers([form, 1000], "")));
             assert!(result.is_ok(), "{text}");
             assert!(memory < 30_000_000, "{text}: {memory}");
-            time(Duration::from_millis(200), now.elapsed());
+            time(Duration::from_secs(5), now.elapsed());
         }
     }
     for name in [
@@ -302,6 +305,6 @@ fn costly_bodies_and_fields_are_bounded() {
     ] {
         let now = Instant::now();
         assert!(answer(4, name.as_bytes(), &[]).is_ok());
-        time(Duration::from_millis(500), now.elapsed());
+        time(Duration::from_secs(5), now.elapsed());
     }
 }

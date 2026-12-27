@@ -3,13 +3,19 @@
 
 use std::{
     alloc::{GlobalAlloc, Layout, System},
-    sync::atomic::{AtomicUsize, Ordering::Relaxed},
+    sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
 };
 
 use app_mail_native::{Refusal, ask::answer};
 
 /// Counts what is in use, and the most that ever was.
 pub struct Counting;
+
+/// For tests that measure: what others need at the same time would count as well.
+pub static ALONE: Mutex<()> = Mutex::new(());
 
 static USED: AtomicUsize = AtomicUsize::new(0);
 static MOST: AtomicUsize = AtomicUsize::new(0);

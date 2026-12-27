@@ -91,8 +91,11 @@ def main():
     locks = sorted((ROOT / "packages").glob("*/native/Cargo.lock"))
     if not locks:
         sys.exit("no Cargo.lock found")
+    rust = re.search(r"^VERSION=(\S+)$", (ROOT / "tool/use_rust.sh").read_text(), re.M)[1]
     for lock in locks:
         problems += loose(lock.with_name("Cargo.toml"))
+        if f'"{rust}"' not in lock.with_name("rust-toolchain.toml").read_text():
+            problems.append(f"{lock.parent.relative_to(ROOT)} uses another Rust than tool/use_rust.sh")
         # Without a source it is our own.
         crates = [one for one in tomllib.loads(lock.read_text(encoding="utf-8"))["package"] if "source" in one]
         shown = lock.parent.parent / "LICENSE"

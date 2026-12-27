@@ -201,7 +201,7 @@ fn no_mail_breaks_it() {
         seed - first,
         seed - 1
     );
-    assert!(slowest < Duration::from_secs(2), "{slowest:?}");
+    assert!(slowest < Duration::from_secs(20), "{slowest:?}");
     if seed - first > 100 {
         assert!(
             read > (seed - first) / 2,

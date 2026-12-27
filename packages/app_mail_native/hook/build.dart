@@ -31,11 +31,10 @@ void main(List<String> args) => build(args, (input, output) async {
     _ => null,
   };
   final targetName = target.toUpperCase().replaceAll('-', '_');
-  final (program, arguments) = await _cargo(target, cargoHome);
+  final rust = await _rust(target, sources, cargoHome);
   final result = await Process.run(
-    program,
+    rust.cargo,
     [
-      ...arguments,
       'build',
       '--release',
       '--locked',
@@ -45,6 +44,8 @@ void main(List<String> args) => build(args, (input, output) async {
       '--target-dir=${work.toFilePath()}',
     ],
     environment: {
+      // Another one may come first on the PATH, such as that of Homebrew.
+      'RUSTC': ?rust.rustc,
       'CARGO_ENCODED_RUSTFLAGS': flags.join('\x1f'),
       if (compiler != null) 'CARGO_TARGET_${targetName}_LINKER': compiler,
       if (code.targetOS == OS.macOS)
@@ -73,6 +74,7 @@ void main(List<String> args) => build(args, (input, output) async {
   output.dependencies.addAll([
     sources.resolve('Cargo.toml'),
     sources.resolve('Cargo.lock'),
+    sources.resolve('rust-toolchain.toml'),
     for (final file in Directory.fromUri(sources.resolve('src/')).listSync())
       file.uri,
   ]);
@@ -124,32 +126,54 @@ String _androidClang(Architecture architecture) => switch (architecture) {
   _ => 'i686-linux-android',
 };
 
-/// The "stable" of rustup, which tool/use_rust.sh fixes in CI, with the target
-/// added if it is missing. Without rustup, whatever Cargo there is: it can build
-/// for this computer at least.
-Future<(String, List<String>)> _cargo(String target, String cargoHome) async {
+typedef _Rust = ({String cargo, String? rustc});
+
+/// The version of native/rust-toolchain.toml from rustup, which loads it and
+/// [target] once if they are missing. Without rustup, whatever Cargo there is:
+/// that can build for this computer at least.
+Future<_Rust> _rust(String target, Uri sources, String cargoHome) async {
+  final version = RegExp(r'^channel = "([\d.]+)"$', multiLine: true).firstMatch(
+    File.fromUri(sources.resolve('rust-toolchain.toml')).readAsStringSync(),
+  )![1]!;
   final suffix = Platform.isWindows ? '.exe' : '';
   for (final rustup in ['$cargoHome/bin/rustup$suffix', 'rustup']) {
-    final ProcessResult added;
+    Future<String?> ask(List<String> arguments) async {
+      final result = await Process.run(rustup, arguments);
+      return result.exitCode == 0 ? '${result.stdout}'.trim() : null;
+    }
+
+    Future<String?> which(String tool) =>
+        ask(['which', '--toolchain=$version', tool]);
     try {
-      added = await Process.run(rustup, [
+      final installed = await ask([
         'target',
-        'add',
-        '--toolchain=stable',
-        target,
+        'list',
+        '--toolchain=$version',
+        '--installed',
       ]);
+      if (!(installed?.split(RegExp(r'\s+')).contains(target) ?? false)) {
+        await ask([
+          'toolchain',
+          'install',
+          version,
+          '--profile=minimal',
+          '--no-self-update',
+          '--target=$target',
+        ]);
+      }
+      final (cargo, rustc) = (await which('cargo'), await which('rustc'));
+      if (cargo == null || rustc == null) {
+        throw InfraError(message: 'rustup could not load Rust $version');
+      }
+      return (cargo: cargo, rustc: rustc);
     } on ProcessException {
       continue;
     }
-    if (added.exitCode != 0) {
-      throw BuildError(message: 'rustup failed:\n${added.stderr}');
-    }
-    return (rustup, ['run', 'stable', 'cargo']);
   }
   try {
     await Process.run('cargo', ['--version']);
   } on ProcessException {
     throw BuildError(message: 'Rust is missing: see CONTRIBUTING.md');
   }
-  return ('cargo', <String>[]);
+  return (cargo: 'cargo', rustc: null);
 }
