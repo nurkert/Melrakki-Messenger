@@ -58,6 +58,9 @@ final class InventedBot implements BotRoom {
   static const prefix = '!ex';
 
   Weather weather;
+
+  /// What the registry says of its bridge.
+  bool isConfirmed = true;
   final Random random;
 
   /// The true state of the accounts, and when each was last connected by a
@@ -599,6 +602,7 @@ BotTalk talkWith(InventedBot bot, ProfileBook book, {String? prefix}) =>
       profile: book['example']!,
       room: bot,
       bot: InventedBot.bot,
+      holds: () => bot.isConfirmed,
       looksLikeOwnKey: (entry) => entry.startsWith('EsTx'),
       prefix: prefix,
       now: () => bot.time,

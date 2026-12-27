@@ -34,6 +34,8 @@ docker compose exec synapse register_new_matrix_user -c /data/homeserver.yaml ht
 
 `simulated/` is a bridge to an invented service called Example, built on the same framework as the real ones, so its bot (`@examplebot:matrix.test`, prefix `!ex`) says the same sentences. It needs no account anywhere and is set up only on request: `./setup.py simulated`. `simulated/bridge/main.go` lists its ways to sign in and what it accepts: the code `12345` and the password `right horse`. A person called `nobody` does not exist, `broken` fails, and `expire` ends the session.
 
+`sh tool/with_simulated_bridge.sh <command>` in the root of the repository runs a command beside a throwaway copy with only this bridge, on a port of its own.
+
 What all bots say is recorded and compared by [`dialogues/`](dialogues/README.md).
 
 The mail servers for tests are apart from all this, in [`mail/`](mail/README.md).
