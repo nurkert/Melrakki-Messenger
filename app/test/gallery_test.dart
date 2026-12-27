@@ -239,6 +239,22 @@ void main() {
   );
 
   picture(
+    'own-picture',
+    Topic.people,
+    'The part of a picture that stands for somebody is chosen with a finger.',
+    places: [onPhone],
+    act: (at) async {
+      at.app.picked = await at.tester.runAsync(
+        () => paintedPng(StoryScene.hutByDay, 1200, 800),
+      );
+      await at.run(AppAction.openAccount);
+      await at.tap(find.text(at.texts.pictureChange));
+      await at.tap(find.widgetWithText(AppButton, at.texts.pictureChoose));
+      await at.tap(find.byType(AppPictureCut));
+    },
+  );
+
+  picture(
     'chat-info',
     Topic.people,
     'Everything about a group, on one page.',

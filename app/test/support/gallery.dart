@@ -167,7 +167,11 @@ final class Gallery {
   /// Lets pictures come and every motion end. They are opened outside the time
   /// of a test.
   Future<void> settle() async {
-    for (var i = 0; i < 12; i++) {
+    bool isComing() => find
+        .byType(AppAvatar)
+        .evaluate()
+        .any((avatar) => (avatar.widget as AppAvatar).isComing);
+    for (var i = 0; i < 12 || i < 400 && isComing(); i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 15)),
       );
