@@ -258,6 +258,92 @@ void main() {
     }
   });
 
+  testWidgets('goes back to exactly where it was, whatever was shown since', (
+    tester,
+  ) async {
+    final all = newestFirst(1, 400);
+    await pump(tester, all);
+    Map<String, double> places() => {
+      for (final id in ids)
+        if (find.text(id).evaluate().isNotEmpty) id: topOf(tester, id),
+    };
+    bool lane(String id, int lanes) =>
+        lanes & (1 << (int.parse(id) * 7 % 4)) != 0;
+    for (final from in ['200', '40', '397']) {
+      controller.show(from);
+      await tester.pumpAndSettle();
+      final before = places();
+      final place = controller.placeNow()!;
+      // One after the other, so the held one is often another.
+      for (var lanes = 1; lanes < 15; lanes++) {
+        controller.hold();
+        update(() => ids = [...all.where((id) => lane(id, lanes))]);
+        await tester.pumpAndSettle();
+        expect(controller.isStillAt(place), isTrue);
+      }
+      controller.hold(backTo: place);
+      update(() => ids = all);
+      await tester.pump();
+      final after = places();
+      for (final MapEntry(:key, :value) in before.entries) {
+        expect(after[key], closeTo(value, 0.001), reason: '$from: $key');
+      }
+      await tester.pumpAndSettle();
+      expect(places(), after);
+    }
+    final place = controller.placeNow()!;
+    await tester.drag(find.byType(AppTimelineView), const Offset(0, 80));
+    await tester.pumpAndSettle();
+    expect(controller.isStillAt(place), isFalse);
+  });
+
+  testWidgets('shows the newest of other items, and says so again', (
+    tester,
+  ) async {
+    final all = newestFirst(1, 100);
+    await pump(tester, all);
+    atNewest.clear();
+    final place = controller.placeNow()!;
+    expect(place.isAtEnd, isTrue);
+    controller.holdNewest();
+    update(() => ids = [...all.skip(40)]);
+    await tester.pump();
+    expect(bottomOf(tester, '60'), 600 - 60);
+    await tester.pump();
+    expect(atNewest, [true]);
+    // What was hidden has not arrived when it is there again.
+    controller.hold();
+    update(() => ids = all);
+    await tester.pumpAndSettle();
+    expect(bottomOf(tester, '60'), 600 - 60);
+    expect(atNewest, [true, false]);
+    expect(find.textContaining(' new'), findsNothing);
+  });
+
+  testWidgets('shows all of a few items, wherever the held one was', (
+    tester,
+  ) async {
+    final all = newestFirst(1, 100);
+    for (final few in [
+      ['50', '49', '48'],
+      ['52', '51', '50'],
+      ['80', '50', '20'],
+      ['80'],
+    ]) {
+      await pump(tester, all);
+      controller.show('50');
+      await tester.pumpAndSettle();
+      controller.hold(showsAll: true);
+      update(() => ids = few);
+      await tester.pump();
+      for (final id in few) {
+        expect(topOf(tester, id), greaterThanOrEqualTo(50 - 0.001));
+        expect(bottomOf(tester, id), lessThanOrEqualTo(600 - 60 + 0.001));
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('holds a message in a fling', (tester) async {
     final all = newestFirst(1, 400);
     Future<List<double>> fling({required bool changes}) async {
