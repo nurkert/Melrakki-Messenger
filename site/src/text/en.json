@@ -15,7 +15,7 @@
     "planned": "This is the plan for version 0.1.0."
   },
   "meta": {
-    "home": "{short} brings chats and email together in one app. Open source, in development.",
+    "home": "{short} is being built to bring chats and email together in one app. Open source, in development.",
     "imprint": "Who is behind the website of {name}.",
     "privacy": "What happens when you visit the website of {name}, and what does not."
   },
@@ -33,7 +33,7 @@
     "play": "Resume motion"
   },
   "devices": {
-    "label": "Example: a laptop, a tablet and a phone show {short}. Lena sends a photo of the frozen lake, and the answer is typed on the laptop. On the tablet two emails become one order card. On the phone Lena’s voice message arrives and is played.",
+    "label": "Example: a laptop, a tablet and a phone show {short} as it is planned. Lena sends a photo of the frozen lake, and the answer is typed on the laptop. On the tablet two emails become one order card. On the phone Lena’s voice message arrives and is played.",
     "search": "Search",
     "all": "All",
     "people": "People",
@@ -237,6 +237,9 @@
     "debArm64": "Debian package for ARM",
     "dmg": "Image for the Mac",
     "apk": "APK for Android",
+    "macNote": "Apple has not checked this preview. That is why macOS refuses to open it at first.",
+    "macSteps": "How to open it",
+    "apkNote": "A newer version cannot be installed over this one. You have to remove this one first, and that deletes what it has stored on the phone.",
     "checksum": "SHA‑256",
     "notes": "What is in this version"
   },

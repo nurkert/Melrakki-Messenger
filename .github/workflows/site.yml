@@ -9,7 +9,7 @@ on:
       - app/ios/Runner/Assets.xcassets/AppIcon.appiconset/**
       - brand/**
       - brand.yaml
-      - docs/design/icons.json
+      - docs/releases/**
       - tool/check_npm_age.py
       - .github/workflows/site.yml
   push:
@@ -70,10 +70,11 @@ jobs:
   # variable SITE_LIVE to "true", the three jobs below do nothing.
   build:
     needs: check
-    # The daily run only refreshes the imprint of a site that is already on main. A new advisory
-    # or a failed browser download must not hold a corrected address back.
+    # The daily run, and one that is started by hand, only refresh the imprint and the downloads of a site that is
+    # already on main. A new advisory or a failed browser download must not hold a corrected address back, nor keep
+    # a release on the page that was withdrawn.
     if: >-
-      !cancelled() && (needs.check.result == 'success' || github.event_name == 'schedule')
+      !cancelled() && (needs.check.result == 'success' || github.event_name != 'push')
       && vars.SITE_LIVE == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

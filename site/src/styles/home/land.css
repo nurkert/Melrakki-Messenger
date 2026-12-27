@@ -536,7 +536,7 @@
     opacity: 0;
   }
 }
-.voff *,
+.vland.voff *,
 .hero:has(#hush.off5) .vland * {
   animation-play-state: paused;
 }

@@ -12,5 +12,7 @@ export const asset = (tag, name, more = {}) => ({
 export const releaseOf = (tag, names, more = {}) => ({
   tag_name: tag, draft: false, prerelease: true, published_at: '2030-01-02T10:00:00Z', assets: names.map((name) => asset(tag, name)), ...more,
 });
+/** The names of a release as tool/release_files.py writes them. */
+export const namesOf = (version) => ['amd64.deb', 'arm64.deb', 'macos.dmg', 'android.apk', 'source.tar.gz', 'sbom.cdx.json'].map((end) => `app-preview_${version}_${end}`).concat('SHA256SUMS');
 /** Everything but a file for Linux on ARM. */
-export const inventedReleases = () => [releaseOf('v0.0.9', ['app_0.0.9_amd64.deb', 'app-0.0.9.dmg', 'app-0.0.9.apk', 'SHA256SUMS'])];
+export const inventedReleases = () => [releaseOf('v0.0.9', namesOf('0.0.9').filter((name) => !name.endsWith('_arm64.deb')))];

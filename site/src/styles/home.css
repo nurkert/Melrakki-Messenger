@@ -696,7 +696,8 @@
 #download .wrap {
   padding-left: var(--one);
 }
-.sys {
+.rows {
+  position: relative;
   margin-top: 36px;
 }
 .sys li {
@@ -767,12 +768,20 @@
 }
 .files a {
   font-weight: 600;
+}
+.files a,
+.files .about {
   color: var(--ink);
 }
 .files small {
   display: block;
   font-size: var(--t-caption);
   overflow-wrap: anywhere;
+}
+.files .about {
+  font-size: var(--t-body);
+  max-width: 34em;
+  text-wrap: pretty;
 }
 @media (max-width: 699px) {
   .files {

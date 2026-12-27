@@ -1475,7 +1475,7 @@ export const sea = () =>
       ];
     },
   );
-/* the sea stands under the four rows: its horizon is the upper edge of the first one, so it hangs on their lower end */
+/* the sea stands behind the four rows: its horizon is the upper edge of the first one, however tall they are */
 export const ocean = () =>
   place('z8 c-w', 5599, [
     lay(

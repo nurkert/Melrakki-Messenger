@@ -5,7 +5,7 @@
 
 export type Kind = 'debAmd64' | 'debArm64' | 'dmg' | 'apk';
 export interface Download { kind: Kind; address: string; bytes: number; sha256: string }
-export interface Release { version: string; address: string; files: Download[] }
+export interface Release { version: string; tag: string; address: string; files: Download[] }
 
 export const LIMITS = { milliseconds: 15_000, bytes: 4 * 1024 * 1024 };
 
@@ -16,12 +16,25 @@ const KINDS: [Kind, RegExp][] = [
   ['apk', /\.apk$/],
 ];
 const VERSION = /^v?(\d+\.\d+\.\d+(?:-[\w.]+)?)$/;
+/** GitHub itself turns every other character in the name of a file into a dot. */
+const NAME = /^[\w.+-]+$/;
+
+const decoded = (address: unknown) => {
+  try {
+    return decodeURIComponent(String(address));
+  } catch {
+    return '';
+  }
+};
 
 const fail = (reason: string): never => {
   throw new Error(`Downloads: ${reason}.`);
 };
 
-/** The newest published release in an answer of the GitHub API that has at least one file for a system, or null. */
+/**
+ * The newest published release in an answer of the GitHub API, or null when it has no file for a system. An older one never
+ * stands in for it: a release is taken back by deleting its files, and what was wrong with it may be older than it is.
+ */
 export function readReleases(answer: unknown, repository: string): Release | null {
   if (!Array.isArray(answer)) return fail('the answer is not a list of releases');
   const published = answer
@@ -36,14 +49,16 @@ export function readReleases(answer: unknown, repository: string): Release | nul
       if (found.length > 1) fail(`${version} has more than one file for ${kind}`);
       if (!found.length) continue;
       const [asset] = found;
-      const address = String(asset.browser_download_url);
-      if (!address.startsWith(`${repository}/releases/download/`)) fail(`a file of ${version} does not lie in this repository`);
+      if (!NAME.test(asset.name)) fail(`a file of ${version} has an odd name`);
+      // The whole address, not its beginning: "/../" would lead out of the repository.
+      const address = `${repository}/releases/download/${encodeURIComponent(release.tag_name)}/${encodeURIComponent(asset.name)}`;
+      if (decoded(asset.browser_download_url) !== decoded(address)) fail(`a file of ${version} does not lie in this release`);
       if (!Number.isSafeInteger(asset.size) || asset.size <= 0) fail(`a file of ${version} has no size`);
       const sha256 = /^sha256:([0-9a-f]{64})$/.exec(String(asset.digest))?.[1];
       if (!sha256) return fail(`a file of ${version} has no checksum`);
       files.push({ kind, address, bytes: asset.size, sha256 });
     }
-    if (files.length) return { version, address: `${repository}/releases/tag/${encodeURIComponent(release.tag_name)}`, files };
+    return files.length ? { version, tag: String(release.tag_name), address: `${repository}/releases/tag/${encodeURIComponent(release.tag_name)}`, files } : null;
   }
   return null;
 }
@@ -71,6 +86,15 @@ export async function fetchReleases(address: string, token?: string, limits = LI
     return fail(error instanceof SyntaxError ? 'the answer is not JSON' : 'the address could not be reached');
   }
 }
+
+/** The preview has the versions 0.0.x, and the page speaks of a preview. */
+export const isPreview = ({ version }: Release) => /^0\.0\.\d/.test(version);
+
+/** The heading in docs/releases/<version>.md under which the steps for a Mac stand, in the language of the page. */
+export const MAC_STEPS = { de: 'Auf dem Mac öffnen', en: 'Opening it on a Mac' };
+/** The notes as the file of that release: only there do headings have an address of their own. */
+export const macSteps = ({ version, tag }: Release, repository: string, lang: 'de' | 'en') =>
+  `${repository}/blob/${encodeURIComponent(tag)}/docs/releases/${version}.md#${encodeURIComponent(MAC_STEPS[lang].toLowerCase().replaceAll(' ', '-'))}`;
 
 /** 24,3 MB: millions of bytes, as the systems themselves show it. */
 export const megabytes = (bytes: number, lang: string) =>

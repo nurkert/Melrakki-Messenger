@@ -408,11 +408,60 @@ test('a release lists its files, and only those', async ({ page }) => {
   await expect(page.locator('#download h2')).toHaveText('Eine frühe Vorschau');
   await expect(page.locator('#download .text')).toContainText('Version 0.0.9');
   const links = page.locator('#sys a');
-  await expect(links).toHaveText(['Debian-Paket für Intel und AMD', 'Image für den Mac', 'APK für Android']);
-  for (const href of await links.evaluateAll((all) => all.map((a) => a.href))) expect(href).toContain('/releases/download/v0.0.9/');
+  await expect(links).toHaveText(['Debian-Paket für Intel und AMD', 'Image für den Mac', 'So öffnest du sie', 'APK für Android']);
+  for (const href of await page.locator('#sys p:not(.about) a').evaluateAll((all) => all.map((a) => a.href))) expect(href).toContain('/releases/download/v0.0.9/');
   await expect(page.locator('#sys')).toContainText('24,3');
   await expect(page.locator('#sys code').first()).toHaveText('0123456789abcdef'.repeat(4));
-  await expect(page.locator('#sys li').nth(2)).toContainText('in Entwicklung');
+  await expect(page.locator('#sys > li').nth(2)).toContainText('in Entwicklung');
   await expect(page.locator('.lede')).toContainText('frühe Vorschau');
   await expect(page.locator('.lede')).not.toContainText('noch nicht erschienen');
+});
+
+test('beside the downloads stands what macOS and Android refuse', async ({ page }) => {
+  for (const [url, apple, android, steps] of [
+    [address.full, 'Apple hat diese Vorschau nicht geprüft.', 'nicht über diese installieren', '#auf-dem-mac-%C3%B6ffnen'],
+    [`${address.full}en/`, 'Apple has not checked this preview.', 'cannot be installed over this one', '#opening-it-on-a-mac'],
+  ]) {
+    await page.goto(url);
+    const mac = page.locator('#sys > li').nth(1);
+    await expect(mac.locator('.about')).toContainText(apple);
+    await expect(mac.locator('.about')).toBeVisible();
+    // Whoever jumps from link to link hears it as well.
+    await expect(mac.locator('a').first()).toHaveAccessibleDescription(new RegExp(apple));
+    expect(await mac.locator('.about a').getAttribute('href')).toMatch(new RegExp(`/blob/v0\\.0\\.9/docs/releases/0\\.0\\.9\\.md${steps}$`));
+    await expect(page.locator('#sys > li').nth(3).locator('a').first()).toHaveAccessibleDescription(new RegExp(android));
+  }
+  // Nothing to refuse without a download.
+  await page.goto(home.de);
+  await expect(page.locator('#download')).not.toContainText('Apple');
+});
+
+test('the sea begins above the first system, however tall the rows are', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const url of [home.de, address.full]) {
+    await page.goto(url);
+    for (const width of [1000, 1440, 3440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const gap = await page.evaluate(() => document.querySelector('.z8 > svg').getBoundingClientRect().top - document.querySelector('#sys').getBoundingClientRect().top);
+      expect(Math.abs(gap), `${url} at ${width} px`).toBeLessThan(2);
+    }
+  }
+});
+
+test('what is out of view stands still', async ({ page }) => {
+  await page.goto(home.de);
+  const running = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect.target.closest('.hero')).length);
+  await expect.poll(running).toBeGreaterThan(0);
+  await page.evaluate(() => document.querySelector('#security').scrollIntoView({ behavior: 'instant' }));
+  await expect.poll(running).toBe(0);
+});
+
+test('titles, descriptions and pictures for links promise nothing that is not there', async ({ page }) => {
+  for (const [url, plan] of [[home.de, 'soll'], [home.en, 'being built'], [address.full, 'soll']]) {
+    await page.goto(url);
+    for (const place of ['meta[name=description]', 'meta[property="og:description"]']) await expect(page.locator(place)).toHaveAttribute('content', new RegExp(plan));
+    await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(0);
+  }
+  await page.goto(home.en);
+  await expect(page.locator('.mdv-text')).toContainText('as it is planned');
 });

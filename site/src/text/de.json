@@ -15,7 +15,7 @@
     "planned": "So ist es für Version 0.1.0 geplant."
   },
   "meta": {
-    "home": "{short} bringt Chats und E-Mails in eine App. Quelloffen, in Entwicklung.",
+    "home": "{short} soll Chats und E-Mails in eine App bringen. Quelloffen, in Entwicklung.",
     "imprint": "Wer hinter der Webseite von {name} steht.",
     "privacy": "Was beim Besuch der Webseite von {name} passiert und was nicht."
   },
@@ -33,7 +33,7 @@
     "play": "Bewegung fortsetzen"
   },
   "devices": {
-    "label": "Beispiel: Laptop, Tablet und Telefon zeigen {short}. Lena schickt ein Foto vom gefrorenen See, die Antwort wird auf dem Laptop getippt. Auf dem Tablet wird aus zwei Mails eine Bestellkarte. Auf dem Telefon kommt Lenas Sprachnachricht an und wird abgespielt.",
+    "label": "Beispiel: Laptop, Tablet und Telefon zeigen {short}, wie es geplant ist. Lena schickt ein Foto vom gefrorenen See, die Antwort wird auf dem Laptop getippt. Auf dem Tablet wird aus zwei Mails eine Bestellkarte. Auf dem Telefon kommt Lenas Sprachnachricht an und wird abgespielt.",
     "search": "Suchen",
     "all": "Alle",
     "people": "Personen",
@@ -153,7 +153,7 @@
   "phone": {
     "title": "So soll sich {short} anfühlen",
     "text": "Nora schickt eine Sprachnachricht, das Angebot für die Hütte kommt per E‑Mail. Beides bleibt beieinander, und deine Antwort nimmt den passenden Weg. Willst du nur einer Linie folgen, blendest du die anderen aus.",
-    "label": "Animation: Ein Telefon zeigt den Entwurf der App. In der Liste kommt eine Sprachnachricht von Nora über WhatsApp an. Im Gespräch wird sie abgespielt, dann öffnet eine Mail zum selben Thema eine zweite Linie. Die Antwort geht auf der Mail-Linie hinaus, Nora antwortet über WhatsApp. Kurz ist nur WhatsApp zu sehen, danach wieder alles. Zuletzt werden drei Mails eines Ladens zu einer Bestellkarte.",
+    "label": "Animation: Ein Telefon zeigt den Entwurf der App. In der Liste kommt eine Sprachnachricht von Nora über WhatsApp an. In der Unterhaltung wird sie abgespielt, dann öffnet eine Mail zum selben Thema eine zweite Linie. Die Antwort geht auf der Mail-Linie hinaus, Nora antwortet über WhatsApp. Kurz ist nur WhatsApp zu sehen, danach wieder alles. Zuletzt werden drei Mails eines Ladens zu einer Bestellkarte.",
     "all": "Alle",
     "people": "Personen",
     "post": "Post",
@@ -216,13 +216,13 @@
       "Du legst ein Matrix-Konto an oder meldest dich mit deinem an und schreibst verschlüsselt, zu zweit oder in Gruppen.",
       "Bilder, Dateien, Sprachnachrichten, Umfragen und Orte lassen sich senden. Threads laufen als eigene Linien nebeneinander.",
       "Du durchsuchst deine Chats auf dem Gerät und schreibst auch ohne Verbindung.",
-      "Mitteilungen kommen nur, solange die App offen und entsperrt ist."
+      "Benachrichtigungen kommen nur, solange die App offen und entsperrt ist."
     ],
     "plannedTitle": "Das ist geplant",
     "planned": [
       "WhatsApp, Signal, Telegram und die anderen Dienste über Brücken",
       "E‑Mails und Bestellungen als Karte",
-      "Mitteilungen, während die App geschlossen ist"
+      "Benachrichtigungen, während die App geschlossen ist"
     ],
     "linuxName": "Linux",
     "linux": "in Entwicklung, kommt zuerst",
@@ -237,6 +237,9 @@
     "debArm64": "Debian-Paket für ARM",
     "dmg": "Image für den Mac",
     "apk": "APK für Android",
+    "macNote": "Apple hat diese Vorschau nicht geprüft. Deshalb weigert sich macOS zuerst, sie zu öffnen.",
+    "macSteps": "So öffnest du sie",
+    "apkNote": "Eine neuere Version lässt sich nicht über diese installieren. Du musst diese zuerst entfernen, und damit wird gelöscht, was sie auf dem Telefon gespeichert hat.",
     "checksum": "SHA‑256",
     "notes": "Was in dieser Version steckt"
   },

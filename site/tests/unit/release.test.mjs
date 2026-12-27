@@ -2,9 +2,10 @@
 // Every answer here is invented.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { fetchReleases, megabytes, readReleases } from '../../src/lib/releases.ts';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { fetchReleases, isPreview, MAC_STEPS, macSteps, megabytes, readReleases } from '../../src/lib/releases.ts';
 import { serve } from '../https.mjs';
-import { asset, inventedReleases, releaseOf, repository } from '../releases.mjs';
+import { asset, inventedReleases, namesOf, releaseOf, repository } from '../releases.mjs';
 
 const read = (answer) => readReleases(answer, repository);
 
@@ -32,13 +33,63 @@ test('the newest release counts, whatever the order', () => {
   assert.equal(read([...inventedReleases(), old]).version, '0.0.9');
 });
 
+test('reads every file of the pipeline, and nothing else', () => {
+  const found = read([releaseOf('v0.0.1', namesOf('0.0.1'))]);
+  assert.deepEqual(found.files.map((f) => [f.kind, f.address.split('/').at(-1)]), [
+    ['debAmd64', 'app-preview_0.0.1_amd64.deb'], ['debArm64', 'app-preview_0.0.1_arm64.deb'],
+    ['dmg', 'app-preview_0.0.1_macos.dmg'], ['apk', 'app-preview_0.0.1_android.apk'],
+  ]);
+});
+
+test('no older release stands in for one that was taken back', () => {
+  const old = releaseOf('v0.0.1', namesOf('0.0.1'), { published_at: '2029-01-01T00:00:00Z' });
+  assert.equal(read([releaseOf('v0.0.2', []), old]), null);
+  assert.equal(read([releaseOf('v0.0.2', ['SHA256SUMS']), old]), null);
+  // What is not public yet, or is no version, changes nothing.
+  assert.equal(read([releaseOf('v0.0.2', [], { draft: true }), releaseOf('nightly', []), old]).version, '0.0.1');
+});
+
+test('what is missing or empty in an answer is no file', () => {
+  for (const assets of [undefined, null, {}, [null], [{}], 'a.dmg']) assert.equal(read([{ ...releaseOf('v0.0.9', []), assets }]), null);
+  assert.equal(read([null, {}, 'v0.0.9', 7]), null);
+  assert.equal(read([releaseOf('v0.0.9', namesOf('0.0.9'), { published_at: null })]), null);
+});
+
+test('a name or an address cannot lead elsewhere', () => {
+  const one = (name, more) => () => read([{ ...releaseOf('v0.0.9', []), assets: [asset('v0.0.9', name, more)] }]);
+  const away = `${repository}/releases/download/`;
+  assert.throws(one('a.dmg', { browser_download_url: `${away}../../../../someone/else/a.dmg` }), /this release/);
+  assert.throws(one('a.dmg', { browser_download_url: `${away}v0.0.8/a.dmg` }), /this release/);
+  assert.throws(one('a.dmg', { browser_download_url: `${away}v0.0.9/b.dmg` }), /this release/);
+  assert.throws(one('a.dmg', { browser_download_url: `${away}%` }), /this release/);
+  assert.throws(one('"><script>alert(1)</script>.dmg'), /odd name/);
+  assert.throws(one('../a.dmg'), /odd name/);
+  assert.throws(one('a\u202egmd.dmg'), /odd name/);
+});
+
+test('knows a preview from the real app', () => {
+  assert.equal(isPreview({ version: '0.0.12' }), true);
+  for (const version of ['0.1.0', '1.0.0', '0.10.0', '0.1.0-beta.1']) assert.equal(isPreview({ version }), false);
+});
+
+test('the way to the steps for a Mac leads to a heading of the notes', () => {
+  const found = read(inventedReleases());
+  assert.equal(macSteps(found, repository, 'en'), `${repository}/blob/v0.0.9/docs/releases/0.0.9.md#opening-it-on-a-mac`);
+  assert.equal(macSteps(found, repository, 'de'), `${repository}/blob/v0.0.9/docs/releases/0.0.9.md#auf-dem-mac-%C3%B6ffnen`);
+  const folder = new URL('../../../docs/releases/', import.meta.url);
+  for (const file of existsSync(folder) ? readdirSync(folder) : []) {
+    const lines = readFileSync(new URL(file, folder), 'utf8').split('\n');
+    for (const heading of Object.values(MAC_STEPS)) assert.equal(lines.filter((line) => line === `### ${heading}`).length, 1, `${file}: ${heading}`);
+  }
+});
+
 test('what cannot be trusted stops the build', () => {
   const broken = (more) => () => read([{ ...releaseOf('v0.0.9', []), assets: [asset('v0.0.9', 'a.dmg', more)] }]);
   assert.throws(broken({ digest: null }), /no checksum/);
   assert.throws(broken({ digest: 'sha256:12' }), /no checksum/);
   assert.throws(broken({ size: 0 }), /no size/);
-  assert.throws(broken({ browser_download_url: 'https://example.org/a.dmg' }), /this repository/);
-  assert.throws(broken({ browser_download_url: 'javascript:alert(1)' }), /this repository/);
+  assert.throws(broken({ browser_download_url: 'https://example.org/a.dmg' }), /this release/);
+  assert.throws(broken({ browser_download_url: 'javascript:alert(1)' }), /this release/);
   assert.throws(() => read([releaseOf('v0.0.9', ['a.dmg', 'b.dmg'])]), /more than one/);
   assert.throws(() => read({ message: 'rate limit' }), /not a list/);
 });
