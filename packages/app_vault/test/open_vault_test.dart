@@ -23,12 +23,22 @@ class LockedKeyStore extends FileKeyStore {
 
   bool isLocked = false;
 
+  /// As on Android, if one of the entries cannot be read any more.
+  bool cannotList = false;
+
   void _ask() => isLocked ? throw const FormatException('invented') : null;
 
   @override
   Future<Set<String>> names() async {
+    if (cannotList) throw const FormatException('invented');
     _ask();
     return super.names();
+  }
+
+  @override
+  Future<void> deleteAll() async {
+    cannotList = false;
+    await super.deleteAll();
   }
 
   @override
@@ -807,6 +817,23 @@ void main() {
         await vault.release();
       },
     );
+
+    test('that cannot list its entries loses none of them', () async {
+      final store = LockedKeyStore(Directory('${root.path}/keychain'));
+      final vault = open(Kind.keyStore, keyStore: store);
+      final session = await createOpen(vault, Kind.keyStore);
+      await session.close();
+      folder('.next').createSync();
+      store.cannotList = true;
+      expect(await vault.isCreated(), isTrue);
+      expect(vault.hasRemains, isTrue);
+      await requireWhole(await vault.openWithoutProtection());
+      // Only erasing may take them all.
+      await vault.erase();
+      expect(store.files, isEmpty);
+      expect(await vault.isCreated(), isFalse);
+      await vault.release();
+    });
 
     test('that keeps the old key has it deleted at the next start', () async {
       final store = LockedKeyStore(Directory('${root.path}/keychain'));
