@@ -5,6 +5,7 @@ library;
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/src/identity_guard.dart';
 import 'package:app_matrix/src/recovery_renewal.dart';
+import 'package:app_matrix/src/trust_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
@@ -718,12 +719,14 @@ void main() {
       String old,
       String next,
       Map<String, Object?> self,
+      Map<String, Object?> foreign,
     })
   >
   endLate() async {
     final (_, phone, old) = await _phone();
     final server = RawUser.of(phone.client);
     final self = (await server.entry(EventTypes.CrossSigningSelfSigning))!;
+    final foreign = (await server.entry(_foreign))!;
     final setup = await phone.account.ownIdentity.renewKey(old);
     final next = setup.recoveryKey;
     Storage? left;
@@ -746,28 +749,34 @@ void main() {
       old: old,
       next: next,
       self: self,
+      foreign: foreign,
     );
   }
 
-  test('a secret that another app deletes meanwhile does not count against the '
-      'new key', () async {
-    final (:phone, :server, :left, :old, :next, self: _) = await endLate();
-    await server.setEntry(_foreign, {});
-    await phone.kill(left);
-    await phone.account.ownIdentity.shows(
-      (s) =>
-          s.canRenewKey &&
-          const [ShownKey.replaced, ShownKey.worthless].contains(s.shownKey),
-    );
-    expect(phone.account.ownIdentity.status.shownKey, ShownKey.replaced);
-    expect(await opens(server, next), _all);
-    expect(await opens(server, old), _nothing);
-  });
+  for (final isDeleted in [true, false]) {
+    final what = isDeleted ? 'deletes' : 'stores for the old key again';
+    test('what another app $what meanwhile does not count against the new '
+        'key', () async {
+      final (:phone, :server, :left, :old, :next, :foreign, self: _) =
+          await endLate();
+      await server.setEntry(_foreign, isDeleted ? {} : foreign);
+      await phone.kill(left);
+      await phone.account.ownIdentity.shows(
+        (s) =>
+            s.canRenewKey &&
+            const [ShownKey.replaced, ShownKey.worthless].contains(s.shownKey),
+      );
+      expect(phone.account.ownIdentity.status.shownKey, ShownKey.replaced);
+      expect(await opens(server, next), _all);
+      expect(await opens(server, old), _nothing);
+    });
+  }
 
   test(
     'while neither opens everything, nobody is told to throw one away',
     () async {
-      final (:phone, :server, :left, old: _, :next, :self) = await endLate();
+      final (:phone, :server, :left, old: _, :next, foreign: _, :self) =
+          await endLate();
       const type = EventTypes.CrossSigningSelfSigning;
       final right = (await server.entry(type))!;
       await server.setEntry(type, self);
@@ -776,6 +785,12 @@ void main() {
       await identity.shows((s) => s.state == IdentityState.confirmed);
       await identity.refresh();
       expect(identity.status.shownKey, ShownKey.undecided);
+      // It is known why, so not every sync tries again.
+      final note = phone.client.trust.own(OwnNote.renewal);
+      await expectLater(
+        RecoveryRenewal.settle(phone.client, RenewalNote.fromJson(note)!),
+        failsWith(AccountFailure.identityMismatch),
+      );
       // Once the server has it again, it goes on by itself.
       await server.setEntry(type, right);
       await identity.shows((s) => s.shownKey == ShownKey.replaced);
@@ -921,6 +936,15 @@ void main() {
       }, id: 'new'),
       refused,
     );
+    // Beside the old one, but not in everything: the old one has to stay.
+    Future<void> store(Map<String, Object?> content) async {
+      await put(master, content, id: 'new');
+      client.accountData[master] = BasicEvent(type: master, content: content);
+    }
+
+    await store(with_({...entries, 'new': sealed}));
+    await expectLater(put(master, with_({'new': sealed}), id: 'new'), refused);
+    await store(content);
     // Not agreed, or without a key that it is for.
     await expectLater(put(master, with_({...entries, 'new': sealed})), refused);
     await expectLater(
