@@ -1,4 +1,5 @@
 import Flutter
+import LocalAuthentication
 import UIKit
 
 class SceneDelegate: FlutterSceneDelegate {
@@ -11,6 +12,11 @@ class SceneDelegate: FlutterSceneDelegate {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
     if let controller = window?.rootViewController as? FlutterViewController {
       controls = WindowControls(controller)
+      FlutterMethodChannel(
+        name: "app/biometry", binaryMessenger: controller.binaryMessenger
+      ).setMethodCallHandler { call, result in
+        result(call.method == "kind" ? biometryKind() : FlutterMethodNotImplemented)
+      }
       SystemLinks.shared.connect(controller.binaryMessenger)
       BrowserSession.shared.connect(controller.binaryMessenger)
       SystemNotices.shared.connect(controller.binaryMessenger)
@@ -42,6 +48,20 @@ class SceneDelegate: FlutterSceneDelegate {
     super.sceneDidBecomeActive(scene)
     cover?.removeFromSuperview()
     cover = nil
+  }
+}
+
+/// What the device recognises its owner by, as `Biometry` in the app names it.
+/// Asks for nothing.
+private func biometryKind() -> String {
+  let context = LAContext()
+  // Only after this question the kind is known.
+  _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+  switch context.biometryType {
+  case .faceID: return "face"
+  case .touchID: return "touch"
+  case .opticID: return "optic"
+  default: return "other"
   }
 }
 
