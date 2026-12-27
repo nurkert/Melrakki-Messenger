@@ -310,6 +310,12 @@ void main() {
         await app.settle();
         await tester.drag(list, const Offset(0, 3000));
         await app.settle();
+        // One that stays is in view.
+        while (!places(tester).entries
+            .any((e) => way.contains(laneIn(e.key)) && e.value < 330)) {
+          await tester.drag(list, const Offset(0, 90));
+          await app.settle();
+        }
         await tester.fling(list, const Offset(0, 200), 1200);
         await tester.pump(const Duration(milliseconds: 16));
         final before = {
