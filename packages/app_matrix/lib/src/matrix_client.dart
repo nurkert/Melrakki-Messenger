@@ -1602,10 +1602,10 @@ final class MatrixClient extends Client with IdentityGuard {
   Stream<void> get compared => _compared.stream;
   final _compared = StreamController<void>.broadcast();
 
-  /// Counts from the next message on: what was written before stays closed.
+  /// Counts from the next message on, see [shareByHand]: what was written
+  /// before stays closed.
   Future<void> trustByHand(String bot, BridgeDevice device) async {
     await botChats!.addCheckedDevice(bot, device.id, device.fingerprint);
-    await renewKeysWith(bot);
     if (!_compared.isClosed) _compared.add(null);
   }
 

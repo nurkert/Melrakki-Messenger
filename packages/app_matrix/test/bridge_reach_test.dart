@@ -313,6 +313,71 @@ void main() {
     expect(issues(timeline), isEmpty);
   });
 
+  test('who is called a bridge without being confirmed', () async {
+    owner(bot).add('BRIDGE', isSigned: false);
+    owner(mallory).add('MALLORY', isSigned: false);
+    owner(abroad).add('ABROAD', isSigned: false);
+    owner(_carol).add('CAROL', isSigned: true);
+    final cases = <String, (List<String>, Map<String, Object?>, String?)>{
+      'its own word': ([bot, lena], markBy(bot), bot),
+      'the word of another': ([bot, mallory, lena], markBy(mallory), null),
+      'a member of another server': (
+        [abroad, lena],
+        markBy(abroad, names: abroad),
+        null,
+      ),
+      'one who has left': ([lena], markBy(bot), null),
+      'one among people with devices': (
+        [mallory, _carol],
+        markBy(mallory, names: mallory),
+        null,
+      ),
+      // That can be faked, and wins nothing.
+      'one with somebody who has none': (
+        [mallory, _carol, ben],
+        markBy(mallory, names: mallory),
+        mallory,
+      ),
+    };
+    server.push({
+      'rooms': {
+        'join': {
+          for (final (i, (others, mark, _)) in cases.values.indexed)
+            '!c$i:example.test': world.room(
+              '!c$i:example.test',
+              others: others,
+              marks: [mark],
+              isEncrypted: true,
+            ),
+        },
+      },
+    });
+    await account.signInTo(server);
+    for (final (i, MapEntry(key: name, value: (_, _, called)))
+        in cases.entries.indexed) {
+      final timeline = await account.openTimeline('!c$i:example.test');
+      final state = await timeline.shows((s) => s.issues.isNotEmpty);
+      expect(state.bridge?.bot.id, called, reason: name);
+      expect(state.bridge?.service, isNull, reason: name);
+      await timeline.close();
+    }
+  });
+
+  test('what another device of the user has sent', () async {
+    final timeline = await open({
+      _dm: world.room(_dm, others: [ben], marks: [], isEncrypted: true),
+    });
+    final other = owner(userId).add('PHONE', isSigned: false);
+    final session = other.shareSession(server, chat: _dm);
+    world.happens(_dm, events: [session.message('Hi', sender: userId)]);
+    final state = await timeline.shows(
+      (s) => s.messages.any((m) => m.content == const TextContent('Hi')),
+    );
+    // Only that device knows whom it gave the key.
+    expect(state.messages.first.delivery, Delivery.sent);
+    expect(state.messages.first.unreached, isNull);
+  });
+
   test('no claim makes anything look better', () async {
     final random = Random(6);
     const people = [mallory, abroad, _carol, lena, ben, bot];
