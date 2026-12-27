@@ -111,7 +111,7 @@ void main() {
             isEmpty,
             reason: 'the search has to find what is there: $table',
           );
-          if (table != 'accounts') {
+          if (kind != 'mail') {
             expect(
               [
                 for (final mark in other.marks.values)
@@ -230,6 +230,10 @@ void main() {
           'parts',
           'pieces',
           'entries',
+          'links',
+          'conversations',
+          'topics',
+          'knots',
         }.contains(key.split('.').first))
           value,
     ];
@@ -245,6 +249,16 @@ void main() {
     expect(findOnDisk(storage.directory, marks), isEmpty);
     final box = await store.box(anna.id);
     expect(await box.allMails(), isEmpty);
+    // Not even that there was somebody, and what the user called them.
+    for (final MapEntry(:key, :value) in (await dumpOf(
+      storage.opened['mail_1']!,
+    )).entries) {
+      if (const {'owner', 'identities', 'folders'}.contains(key) ||
+          key.startsWith('sqlite_')) {
+        continue;
+      }
+      expect(value, isEmpty, reason: key);
+    }
     expect(await box.identities(), hasLength(1));
   });
 

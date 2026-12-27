@@ -41,6 +41,7 @@ Future<void> prepare(MailStorage storage) async {
     preview: 'before',
     parts: [MailPart(path: '2', type: 'image/png', size: 1)],
   );
+  await box.conversations.joinLanes(4, 5);
   // The numbers of the entries are 1 to 5.
   await box.enqueue([
     (1, const FlagWork(add: MailFlags.seen)),
@@ -112,7 +113,9 @@ final mailWrites = <String, MailWrite>{
   // While it opens, see [openFor].
   'dropOldAtStart': (_, _) async {},
   'saveIdentity': (_, box) => box.saveIdentity(
-    MailIdentity(address: 'third@example.org', isDefault: true),
+    // Everything that was from him is the user's own then, which is written down
+    // in another file.
+    MailIdentity(address: 'bob@example.net', isDefault: true),
   ),
   'removeIdentity': (_, box) async =>
       box.removeIdentity((await box.identities()).first.id),
@@ -153,4 +156,9 @@ final mailWrites = <String, MailWrite>{
   'retry': (_, box) => box.retry(3),
   'cancel': (_, box) => box.cancel([1, 2]),
   'forgetLost': (_, box) => box.forgetLost(killedAt),
+  'nameConversation': (_, box) => box.conversations.nameConversation(1, 'X'),
+  'nameLane': (_, box) => box.conversations.nameLane(1, 'X'),
+  'joinLanes': (_, box) => box.conversations.joinLanes(1, 3),
+  'separateLanes': (_, box) => box.conversations.separateLanes(4),
+  'rebuildConversations': (_, box) => box.conversations.rebuildConversations(),
 };

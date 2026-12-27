@@ -763,7 +763,7 @@ void main() {
           },
         ),
       );
-      return () => set(() => isOpen = true);
+      return () => set(() => isOpen = !isOpen);
     }
 
     testWidgets('on a phone it covers everything first', (tester) async {
@@ -821,6 +821,36 @@ void main() {
       final place = tester.state<AppPlaceState>(find.byType(AppPlace));
       expect(sheet(tester), const Rect.fromLTWH(10, 10, 308, 720));
       expect(place.isCovered, isFalse);
+    });
+
+    testWidgets('coming back out of the chats it never cuts its words', (
+      tester,
+    ) async {
+      for (final size in [laptop, phone, const Size(1920, 1080)]) {
+        await tester.pumpWidget(const SizedBox());
+        final go = await open(tester, size: size);
+        go();
+        await tester.pumpAndSettle();
+        go();
+        await tester.pump();
+        final place = tester.state<AppPlaceState>(find.byType(AppPlace));
+        final button = find.widgetWithText(AppButton, 'Begin');
+        var waited = 0;
+        while (tester.binding.hasScheduledFrame) {
+          if (place.settled == 0) {
+            waited++;
+          } else {
+            final words = tester.getRect(button);
+            expect(words.right, lessThan(sheet(tester).right), reason: '$size');
+            expect(words.left, greaterThan(sheet(tester).left));
+            expect(words.bottom, lessThan(sheet(tester).bottom));
+          }
+          await tester.pump(frame);
+        }
+        expect(place.settled, 1);
+        // The way is short, so nobody waits for long.
+        expect(waited, inInclusiveRange(1, 24), reason: '$size');
+      }
     });
 
     testWidgets('after the first start the landscape stands alone for a '

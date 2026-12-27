@@ -145,6 +145,16 @@ base class MailStorage implements MailDatabases, MailSecrets {
   }
 }
 
+/// Deletes a mail that shares its lane with no other one, past all of the code.
+Future<void> deletePastStore(Database db, int mailId) async {
+  for (final table in [
+    'knots', 'filed', 'topics', 'links', 'places', 'heads', //
+  ]) {
+    await db.execute('DELETE FROM $table WHERE mail_id = $mailId');
+  }
+  await db.execute('DELETE FROM mails WHERE id = $mailId');
+}
+
 /// Every table with its rows, in a fixed order.
 Future<Map<String, List<String>>> dumpOf(Database db) async => {
   for (final table in await db.query(

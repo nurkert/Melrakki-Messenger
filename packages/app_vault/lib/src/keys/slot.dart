@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /// The independent ways to open the vault.
-enum Slot { device, passphrase, recovery }
+enum Slot {
+  device,
+  passphrase,
+  recovery,
+
+  /// Asks nobody. Only a vault without protection has it, and it has no other.
+  open,
+}
 
 enum SlotFailure {
   /// This way in was never set up here.

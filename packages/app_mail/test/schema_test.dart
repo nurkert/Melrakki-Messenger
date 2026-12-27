@@ -4,17 +4,20 @@
 // that a list reads only the rows it shows.
 library;
 
+import 'dart:typed_data';
+
 import 'package:app_core/app_core.dart';
-import 'package:app_core/stored.dart';
 import 'package:app_mail/app_mail.dart';
 import 'package:app_mail/src/store/mail_rows.dart';
 import 'package:app_mail/src/store/mail_steps.dart';
+import 'package:app_mail/src/talks/filing_rules.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 import 'package:test/test.dart';
 
 import '../../app_matrix/test/support/stepped_database.dart';
 import 'support/invented.dart';
 import 'support/mail_storage.dart';
+import 'support/talks.dart';
 
 /// Notes what is asked.
 final class _Heard extends SteppedDatabase {
@@ -130,6 +133,11 @@ void main() {
     expect(names(TransportSecurity.values), ['tls', 'startTls']);
     expect(names(SignInKind.values), ['password', 'oauth']);
     expect(names(SentCopy.values), ['server', 'app']);
+    expect(names(ConversationKind.values), [
+      'person', 'list', 'self', 'unclear', //
+    ]);
+    expect(KnotKind.all, [0, 1, 2, 3]);
+    expect([FiledState.shown, FiledState.copy, FiledState.hidden], [0, 1, 2]);
     expect(
       {for (final flag in MailFlag.values) flag.name: flag.bit},
       {
@@ -139,51 +147,101 @@ void main() {
     );
   });
 
-  test('conversations can come later without building anything anew', () async {
-    final store = await storage.openStore();
-    final box = await store.box((await store.addAccount(inventedAccount())).id);
-    final inbox = await box.folder('INBOX');
-    await box.arrive(inbox, {
-      for (var i = 1; i < 30; i++)
-        i: inventedMail(i, sender: 'user${i % 3}@example.net'),
-    });
-    final before = await box.subjects(inbox);
-    await store.close();
-    await storage.closeAll();
-    await storage.inspect('mail_1', (db) async {
-      await takeSteps(db, [
-        ...MailSteps.box,
-        (t) async {
-          await t.execute(
-            'CREATE TABLE conversations (id INTEGER PRIMARY KEY, '
-            'address TEXT NOT NULL UNIQUE)',
-          );
-          await t.execute(
-            'ALTER TABLE mails ADD COLUMN conversation_id INTEGER '
-            'REFERENCES conversations (id)',
-          );
-          await t.execute(
-            'INSERT INTO conversations (address) '
-            'SELECT DISTINCT from_address FROM mails',
-          );
-          await t.execute(
-            'UPDATE mails SET conversation_id = (SELECT id '
-            'FROM conversations WHERE address = from_address)',
-          );
-          await t.execute(
-            'CREATE INDEX mails_of_conversation '
-            'ON mails (conversation_id, received_at, id)',
-          );
+  test('mails of the first version get their conversations', () async {
+    // What is stored now and what an app before would have stored are the same
+    // but for these.
+    Future<void> fill(MailStorage storage, {required bool asBefore}) async {
+      final store = await storage.openStore(now: () => start);
+      final account = await store.addAccount(inventedAccount());
+      final box = await store.box(account.id);
+      final inbox = await box.folder('INBOX');
+      final trash = await box.folder('Trash', role: FolderRole.trash);
+      await box.arrive(inbox, {
+        for (var i = 1; i <= 450; i++)
+          i: Letter(
+            from: i % 7 == 0 ? 'anna@example.org' : 'user${i % 5}@example.net',
+            to: 'user1@example.net',
+            id: '$i@x',
+            references: ['${i ~/ 9 * 9}@x'],
+            list: i % 11 == 0 ? '<talk.example>' : null,
+            subject: '$i',
+          ).toMail(i),
+      });
+      // One whose head says nothing.
+      await box.arrive(inbox, {
+        451: NewMail(head: Uint8List(9), size: 9, received: start),
+      });
+      await box.arrive(trash, {1: const Letter().toMail(500)});
+      await store.close();
+      await storage.closeAll();
+      if (!asBefore) return;
+      await storage.inspect('mail_1', (db) async {
+        for (final row in await db.query(
+          'sqlite_master',
+          where: "type = 'trigger'",
+        )) {
+          await db.execute('DROP TRIGGER ${row['name']}');
+        }
+        for (final table in [
+          'conversation_counts', 'lane_counts', 'knots', 'filed', 'joined', //
+          'loans', 'topics', 'conversations', 'links',
+        ]) {
+          await db.execute('DROP TABLE $table');
+        }
+        for (final (table, column) in [
+          ('mails', 'is_hidden'),
+          ('mails', 'is_unread'),
+          ('folders', 'hides'),
+        ]) {
+          await db.execute('ALTER TABLE $table DROP COLUMN $column');
+        }
+        await db.execute('PRAGMA user_version = 1');
+      });
+      await storage.inspect('mail', (db) async {
+        await db.execute('DROP TABLE own_addresses');
+        await db.execute('DROP TABLE filed_with');
+        await db.execute('PRAGMA user_version = 1');
+      });
+    }
+
+    final now = await MailStorage.temporary();
+    addTearDown(now.dispose);
+    await fill(now, asBefore: false);
+    await fill(storage, asBefore: true);
+    // Stopped anywhere on the way, which has only to be tried at some points:
+    // killed_test.dart ends processes.
+    var steps = 0;
+    for (var allowed = 5; ; allowed += 23) {
+      steps = 0;
+      final stopped = MailStorage(
+        storage.directory,
+        storage.key,
+        point: () async {
+          if (++steps > allowed) throw const FormatException('stopped');
         },
-      ]);
-      expect(await db.query('conversations'), hasLength(3));
-      expect(await db.query('heads'), hasLength(29));
-      await db.execute('PRAGMA user_version = ${MailSteps.box.length}');
-    });
-    final again = await storage.openStore();
-    addTearDown(again.close);
-    final [account] = await again.accounts();
-    expect(await (await again.box(account.id)).subjects(inbox), before);
+      );
+      try {
+        final store = await stopped.openStore(now: () => start);
+        await store.box((await store.accounts()).single.id);
+        await store.close();
+        break;
+      } on AccountException {
+        // As after a kill.
+        expect(allowed, lessThan(20000), reason: 'it never gets through');
+      } finally {
+        await stopped.closeAll();
+      }
+    }
+    expect(steps, greaterThan(40));
+    Future<Map<String, List<String>>> talks(MailStorage storage) async {
+      final store = await storage.openStore(now: () => start);
+      addTearDown(store.close);
+      return talksOf(await store.box((await store.accounts()).single.id));
+    }
+
+    final wanted = await talks(now);
+    expect(wanted.keys, containsAll(['list talk.example', 'unclear']));
+    expect(await talks(storage), wanted);
   });
 
   test('a page and the numbers read an index, not every mail', () async {
@@ -198,8 +256,19 @@ void main() {
     await box.page(inbox, after: first.next, limit: 5);
     await box.folders();
     await box.readyEntries();
+    final conversations = await box.conversations.page(limit: 5);
+    final id = conversations.conversations.first.id;
+    await box.conversations.page(after: (time: 1 << 50, id: 1), limit: 5);
+    await box.conversations.lanes(id);
+    await box.conversations.lanes(id, after: (time: 1 << 50, id: 1));
+    final mails = await box.conversations.mails(id, limit: 5);
+    await box.conversations.mails(id, older: mails.mails.last.cursor);
+    await box.conversations.mails(id, newer: mails.mails.last.cursor);
+    await box.conversations.mails(id, lane: mails.mails.last.laneId);
+    await box.conversations.withPerson('bob@example.net');
+    await box.conversations.mail(1);
     final asked = [...db.asked];
-    expect(asked, hasLength(8));
+    expect(asked, hasLength(greaterThan(30)));
     for (final (sql, arguments) in asked) {
       final plan = [
         for (final row in await db.rawQuery(
@@ -211,7 +280,11 @@ void main() {
       expect(
         plan,
         everyElement(
-          isNot(matches(r'^SCAN (mails|places|heads)\b|TEMP B-TREE')),
+          isNot(
+            matches(
+              r'^SCAN (mails|places|heads|filed|f|knots|k)\b|TEMP B-TREE',
+            ),
+          ),
         ),
         reason: '$sql\n$plan',
       );
