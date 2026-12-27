@@ -369,8 +369,11 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
     }
     final actions = widget.actions;
     final isEdit = _drafts.targetOf(_chatId)?.use == DraftUse.edit;
-    final ownLast = view.messages.where(view.canEdit).firstOrNull;
     final lanes = ref.watch(lanesProvider(_chatId));
+    // Nobody means one that is hidden.
+    final ownLast = (lanes.rows?.messages ?? view.messages)
+        .where(view.canEdit)
+        .firstOrNull;
     final theme = AppTheme.of(context);
     return VoiceField(
       chatId: _chatId,

@@ -1325,7 +1325,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     if (focused == null && isPlaying) {
       return () => unawaited(playing.toggleNow());
     }
-    final message = focused ?? view.messages.where(isVoice).firstOrNull;
+    final message = focused ?? _rows.messages.where(isVoice).firstOrNull;
     return message == null || !isAudible(message)
         ? null
         : () => unawaited(playing.toggle(widget.chatId, message));
