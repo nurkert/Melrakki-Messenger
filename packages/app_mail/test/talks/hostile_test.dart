@@ -219,6 +219,28 @@ void main() {
     });
   });
 
+  test('an ID of more mails than are looked at leads nowhere', () async {
+    Letter order(String from) => Letter(
+      from: from,
+      replyTo: 'help@shop.example',
+      id: 's@x',
+      subject: 'order',
+    );
+    // The last one would not be seen, so nobody knows whether all are one.
+    await arrive([
+      for (var i = 0; i <= MailLimits.sameId; i++)
+        order('noreply@shop.example'),
+      order(_first),
+      const Letter(
+        from: 'anna@example.org',
+        to: 'help@shop.example',
+        answers: ['s@x'],
+        subject: 'mine',
+      ),
+    ]);
+    expect((await talksOf(box))['person help@shop.example'], ['mine']);
+  });
+
   test('who says to be the user is told apart by the verdict', () async {
     await arrive([
       const Letter(id: 'b@x', subject: 'bob'),
