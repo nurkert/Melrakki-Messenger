@@ -3,13 +3,14 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_matrix/src/shared_key.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/encryption.dart';
 
-import 'support/sharing.dart';
+import 'support/shared_devices.dart' show specialText;
 import 'support/storage.dart';
 
-const _text = 'Grüße aus Köln – „später“ 🦊';
+const _text = specialText;
 
 /// What the secret storage of the SDK does with our content.
 void main() {
@@ -26,26 +27,33 @@ void main() {
     expect(broken, latin1.decode(utf8.encode(_text)));
   });
 
-  test('a packed state survives it, filled up to 4 KiB', () async {
-    final state = const SharedState(
+  test('a state survives it, filled up to 4 KiB', () async {
+    const state = SharedState(
       records: {
-        '!a:example.org': SharedRecord('!a:example.org', Stamp(5, 'A'), {
+        '!ä:example.org': SharedRecord('!ä:example.org', Stamp(5, 'A'), {
           'text': _text,
         }),
       },
     );
-    final packed = packState(state);
-    expect(packed.codeUnits.every((unit) => unit < 128), isTrue);
-    expect(base64.decode(packed).length, 4096);
-    expect(utf8.encode(fill(state)).length, 4096);
+    final packed = packShared(state);
+    expect(utf8.encode(packed), hasLength(4096));
     for (final given in [
       await through(packed),
-      await through(fill(state)),
-      fill(state), // from an SDK without the fault
+      packed, // from an SDK without the fault
     ]) {
-      final opened = unpackState(given);
+      final opened = unpackShared(given);
+      expect(opened.records.keys, ['!ä:example.org']);
       expect(opened.records.values.single.value, {'text': _text});
       expect(opened.unknown, isEmpty);
+    }
+    // The size tells nothing but the number of steps.
+    for (final (length, size) in [(3900, 4096), (4100, 8192), (12000, 12288)]) {
+      final longer = SharedState(
+        records: {
+          'a': SharedRecord('a', const Stamp(5, 'A'), {'text': 'x' * length}),
+        },
+      );
+      expect(utf8.encode(packShared(longer)), hasLength(size));
     }
   });
 
@@ -69,28 +77,59 @@ void main() {
         }),
       },
     );
-    for (final text in [packState(state), fill(state)]) {
-      final sealed = await SSSS.encryptAes(text, key, 'a');
-      for (var bit = 0; bit < 128; bit++) {
-        final iv = base64.decode(sealed.iv)..[bit ~/ 8] ^= 1 << bit % 8;
-        // The check value of the SDK covers the ciphertext alone. If this fails
-        // after an update, it covers the IV too.
-        final opened = await SSSS.decryptAes(
-          EncryptedContent(
-            iv: base64.encode(iv),
-            ciphertext: sealed.ciphertext,
-            mac: sealed.mac,
-          ),
-          key,
-          'a',
-        );
-        expect(opened, isNot(text), reason: 'bit $bit');
-        expect(
-          () => unpackState(opened),
-          throwsFormatException,
-          reason: 'bit $bit',
-        );
-      }
+    final text = packShared(state);
+    final sealed = await SSSS.encryptAes(text, key, 'a');
+    for (var bit = 0; bit < 128; bit++) {
+      final iv = base64.decode(sealed.iv)..[bit ~/ 8] ^= 1 << bit % 8;
+      // The check value of the SDK covers the ciphertext alone. If this fails
+      // after an update, it covers the IV too.
+      final opened = await SSSS.decryptAes(
+        EncryptedContent(
+          iv: base64.encode(iv),
+          ciphertext: sealed.ciphertext,
+          mac: sealed.mac,
+        ),
+        key,
+        'a',
+      );
+      expect(opened, isNot(text), reason: 'bit $bit');
+      expect(
+        () => unpackShared(opened),
+        throwsFormatException,
+        reason: 'bit $bit',
+      );
+    }
+  });
+
+  test('a damaged note about the key counts as none', () {
+    final note = SharingNote(
+      key: SharedKey(
+        id: 'id',
+        bytes: key,
+        check: (iv: 'iv', mac: 'mac'),
+        entry: const {
+          'encrypted': {
+            'r': {'iv': 'a', 'ciphertext': 'b', 'mac': 'c'},
+          },
+        },
+        isStored: false,
+        replaces: '',
+      ),
+      identity: 'identity',
+      former: const [(check: (iv: 'x', mac: 'y'), mark: 'mark')],
+    );
+    final read = SharingNote.fromJson(note.toJson());
+    final SharedKey(check: key0, :mark) = note.key!;
+    expect(read.toJson(), note.toJson());
+    expect(read.key!.bytes, key);
+    expect((read.key!.isStored, read.key!.replaces), (false, ''));
+    expect(read.identity, 'identity');
+    expect(read.isFormerEntry('mark'), isTrue);
+    expect(read.replaced(null).former, contains((check: key0, mark: mark)));
+    expect(read.turnedOff().former, read.former, reason: 'it can return');
+    for (final odd in [null, '', '[]', '{"key":{"id":7}}', '{"former":3}']) {
+      final none = SharingNote.fromJson(odd);
+      expect(none.toJson(), const SharingNote().toJson(), reason: '$odd');
     }
   });
 }

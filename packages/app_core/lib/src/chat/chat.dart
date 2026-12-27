@@ -18,6 +18,7 @@ final class Chat {
     this.isMarkedUnread = false,
     this.notices = ChatNotices.all,
     this.contactId,
+    this.pinOrder,
   }) : people = List.unmodifiable(people);
 
   final String id;
@@ -45,5 +46,10 @@ final class Chat {
   /// Set by hand, until the chat is read again.
   final bool isMarkedUnread;
   final ChatNotices notices;
+
+  /// Set for a chat that the user keeps at the top of the list: a lower number
+  /// stands before a higher one, and no two are equal.
+  final int? pinOrder;
+  bool get isPinned => pinOrder != null;
   final Message? lastMessage;
 }

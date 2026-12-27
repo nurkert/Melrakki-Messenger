@@ -19,6 +19,12 @@ to 70 seconds after a comparison. Nobody caught its errors, such as those of an
 account that was closed meanwhile. Now they are logged, as those of the other
 requests for secrets. Not reported yet.
 
+SignableKey.setVerified and setBlocked also change the object that stands for
+the key in the list of devices by then. Client.updateUserDeviceKeys puts new
+objects there, and what was noted on one that somebody still held was lost: a
+comparison with the right pictures ended as if they had differed, and in the
+same way trust that was taken from a device could stay. Not reported yet.
+
 --- a/lib/encryption/key_manager.dart
 +++ b/lib/encryption/key_manager.dart
 @@ -4,6 +4,7 @@
@@ -181,5 +187,52 @@ requests for secrets. Not reported yet.
 -    _quickAccessCache.addAll(resultMap);
 -
      return list;
+   }
+ 
+--- a/lib/src/utils/device_keys_list.dart
++++ b/lib/src/utils/device_keys_list.dart
+@@ -450,8 +450,21 @@
+     return false;
+   }
+ 
++  /// This key and the object that stands for it in the list by now: loading the
++  /// devices anew puts others there, also while somebody still holds this one.
++  List<SignableKey> get _allOfThis {
++    final now = client.userDeviceKeys[userId]?.getKey(identifier ?? '');
++    return [
++      this,
++      if (now != null && !identical(now, this) && now.ed25519Key == ed25519Key)
++        now,
++    ];
++  }
++
+   Future<void> setVerified(bool newVerified, [bool sign = true]) async {
+-    _verified = newVerified;
++    for (final key in _allOfThis) {
++      key._verified = newVerified;
++    }
+     final encryption = client.encryption;
+     if (newVerified &&
+         sign &&
+@@ -530,7 +543,9 @@
+     if (!isValid) {
+       throw Exception('setBlocked called on invalid key');
+     }
+-    _blocked = newBlocked;
++    for (final key in _allOfThis) {
++      key._blocked = newBlocked;
++    }
+     await _updateInDatabase();
+   }
+ 
+@@ -633,7 +648,9 @@
+     if (!isValid) {
+       throw Exception('setBlocked called on invalid key');
+     }
+-    _blocked = newBlocked;
++    for (final key in _allOfThis) {
++      key._blocked = newBlocked;
++    }
+     await _updateInDatabase();
    }
  

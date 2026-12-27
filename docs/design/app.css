@@ -37,6 +37,7 @@ input::placeholder{color:var(--mut);opacity:1}
 #sl{overflow-y:auto;flex:1;scrollbar-width:none}
 #pins{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:8px}
 #pins button{display:grid;justify-items:center;gap:6px}
+#pins button>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pins button:hover,.row:hover{background:var(--hov)}
 #pins em{position:absolute;top:6px}
 [aria-current] :is(time,.sn){color:inherit!important}
@@ -339,7 +340,7 @@ dialog{padding:22px;width:min(480px,calc(100vw - 24px))}
 .mail{padding:17px 20px 19px;width:min(100%,480px)}
 .b{padding:9px 16px 10px}
 .order{width:min(100%,580px)}
-#pins .av{--z:58px!important}
+#pins .av{--z:52px!important}
 .pl{width:44px;height:44px}
 .vo{grid-template-columns:44px 220px 38px 50px;padding:12px 15px 13px 12px}
 #cw input{height:44px}
@@ -354,7 +355,7 @@ kbd{display:none}
 #scroll{padding-top:86px}
 .vo{grid-template-columns:48px minmax(0,1fr) 36px 48px}
 .pl{width:48px;height:48px}
-#pins .av{--z:78px!important}
+#pins .av{--z:64px!important}
 #toast{white-space:normal;width:max-content;max-width:calc(100% - 24px);height:auto;min-height:52px;padding:7px 7px 7px 18px;border-radius:var(--r-xl);line-height:1.35}
 #toast button{height:auto;min-height:44px;flex:none;max-width:45%}
 }
