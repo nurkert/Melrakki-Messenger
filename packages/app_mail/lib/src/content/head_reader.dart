@@ -188,7 +188,22 @@ final class _HeadReader {
     final id = (match?[1] ?? written).trim().toLowerCase();
     if (id.isEmpty || id.length > 255 || _notInIds.hasMatch(id)) return null;
     final name = match == null ? '' : written.substring(0, match.start);
-    return MailList(id, cleanName(name.replaceAll('"', '')));
+    return MailList(id, cleanName(name.replaceAll('"', '')), post: _post());
+  }
+
+  /// `List-Post` with one address, not the `NO` of a list to which nobody writes.
+  MailPerson? _post() {
+    final written = _inBrackets.firstMatch(_text('list-post'))?[1]?.trim();
+    if (written == null || written.length > 1000) return null;
+    final uri = Uri.tryParse(written);
+    if (uri == null || !uri.isScheme('mailto')) return null;
+    try {
+      final person = personOf('', Uri.decodeComponent(uri.path));
+      return person.isValid ? person : null;
+    } on ArgumentError {
+      // A percent sign that stands for nothing.
+      return null;
+    }
   }
 
   Unsubscribe? _unsubscribe() {

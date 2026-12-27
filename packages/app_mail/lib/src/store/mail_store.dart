@@ -47,6 +47,8 @@ final class MailStore {
   DateTime? _oldest;
 
   final _boxes = <String, Future<MailBox>>{};
+  final _open = <MailBox>{};
+  Future<void> _telling = Future.value();
   final _leaving = <String>{};
   final _removals = <String, Future<void>>{};
   Future<void> _tidying = Future.value();
@@ -133,6 +135,7 @@ final class MailStore {
       return row;
     });
     final added = accountIn(row);
+    await _tellAddresses();
     _tell(MailChange(added.id, hasNewSettings: true));
     return added;
   });
@@ -145,6 +148,7 @@ final class MailStore {
       whereArgs: [account.id],
     );
     if (count == 0) refuse(RefusalReason.notFound);
+    await _tellAddresses();
     _tell(MailChange(account.id, hasNewSettings: true));
   });
 
@@ -163,12 +167,12 @@ final class MailStore {
     }
     if (_isClosed) throw const AccountException(AccountFailure.wrongState);
     final number = rows.single['number']! as int;
-    return _boxes[accountId] ??= _open(accountId, number);
+    return _boxes[accountId] ??= _openBox(accountId, number);
   });
 
-  Future<MailBox> _open(String accountId, int number) async {
+  Future<MailBox> _openBox(String accountId, int number) async {
     try {
-      return await MailBox.open(
+      final box = await MailBox.open(
         accountId: accountId,
         box: await _databases.open(boxName(number)),
         raw: await _databases.open(rawName(number)),
@@ -176,12 +180,69 @@ final class MailStore {
         oldest: _oldest,
         tell: _tell,
         now: _now,
+        addresses: (own) => _takeAddresses(accountId, own),
       );
+      _open.add(box);
+      // Another account can have got one while this opened.
+      await _tellAddresses();
+      return box;
     } on Object {
       unawaited(_boxes.remove(accountId));
       rethrow;
     }
   }
+
+  /// The addresses of the user in all accounts. A mail from one of them is the
+  /// user's own, in whichever account it is.
+  Future<Set<String>> _allAddresses() async => {
+    for (final row in await _db.rawQuery(
+      'SELECT address FROM accounts WHERE is_leaving = 0 '
+      'UNION SELECT i.address FROM own_addresses i '
+      'JOIN accounts a ON a.id = i.account_id WHERE a.is_leaving = 0',
+    ))
+      row['address']! as String,
+  };
+
+  /// Copies the addresses [own] of an account to where the others find them
+  /// without opening its files. Each account says them again when it opens.
+  Future<Set<String>> _takeAddresses(String accountId, Set<String> own) async {
+    final known = {
+      for (final row in await _db.query(
+        'own_addresses',
+        where: 'account_id = ?',
+        whereArgs: [accountId],
+      ))
+        row['address']! as String,
+    };
+    if (known.length != own.length || !known.containsAll(own)) {
+      await _db.transaction((t) async {
+        await t.delete(
+          'own_addresses',
+          where: 'account_id = ?',
+          whereArgs: [accountId],
+        );
+        for (final address in own) {
+          await t.insert('own_addresses', {
+            'account_id': accountId,
+            'address': address,
+          });
+        }
+      });
+      await _tellAddresses();
+    }
+    return _allAddresses();
+  }
+
+  /// One after the other, so that the last one has the latest addresses.
+  Future<void> _tellAddresses() => _telling = _telling.then((_) async {
+    for (final box in [..._open]) {
+      try {
+        await box.setOwnAddresses(await _allAddresses());
+      } on Object {
+        // It is closing, or fails altogether. It asks when it opens again.
+      }
+    }
+  });
 
   /// Deletes an account with everything that is stored of it here: its secrets,
   /// its mails, also those that were not sent, and its settings. On the server
@@ -208,10 +269,14 @@ final class MailStore {
     }
     _tell(MailChange(accountId, hasNewSettings: true));
     try {
-      await (await _boxes.remove(accountId))?.close();
+      final box = await _boxes.remove(accountId);
+      _open.remove(box);
+      await box?.close();
     } on Object {
       // It could not be opened. It still goes.
     }
+    // Its addresses are not the user's any more, as far as anybody knows here.
+    await _tellAddresses();
     await _finishRemoval(accountId);
   }
 
@@ -250,6 +315,11 @@ final class MailStore {
     // One after the other: the end of one would take away the mark of the next.
     final tidying = _tidying.then(
       (_) => deleteForGood(_db, () async {
+        await _db.delete(
+          'own_addresses',
+          where: 'account_id = ?',
+          whereArgs: [accountId],
+        );
         await _db.delete('accounts', where: 'id = ?', whereArgs: [accountId]);
       }, isSmall: true),
     );

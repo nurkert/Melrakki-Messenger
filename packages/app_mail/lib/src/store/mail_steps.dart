@@ -6,10 +6,10 @@ import 'package:sqflite_common/sqlite_api.dart';
 /// and their numbers are given at the merge.
 abstract final class MailSteps {
   /// The one file that knows which accounts there are.
-  static const accounts = <SchemaStep>[_createAccounts];
+  static const accounts = <SchemaStep>[_createAccounts, _createOwnAddresses];
 
   /// A file for each account.
-  static const box = <SchemaStep>[_createBox];
+  static const box = <SchemaStep>[_createBox, _createConversations];
 
   /// The bytes of its mails, in a file of their own.
   static const raw = <SchemaStep>[_createRaw];
@@ -29,6 +29,13 @@ abstract final class MailSteps {
     'sign_in TEXT NOT NULL, sent_copy TEXT NOT NULL, '
     'trusted_servers TEXT NOT NULL, checks_senders INTEGER NOT NULL, '
     'is_leaving INTEGER NOT NULL DEFAULT 0)',
+  );
+
+  /// The addresses that the user writes from, copied out of the files of the
+  /// accounts: each account has to know those of the others.
+  static Future<void> _createOwnAddresses(Transaction t) => t.execute(
+    'CREATE TABLE own_addresses (account_id TEXT NOT NULL, '
+    'address TEXT NOT NULL, PRIMARY KEY (account_id, address)) WITHOUT ROWID',
   );
 
   static Future<void> _createBox(Transaction t) async {
@@ -113,6 +120,154 @@ abstract final class MailSteps {
       'sender TEXT, recipients TEXT, places TEXT)',
     );
     await t.execute('CREATE INDEX entries_by_mail ON entries (mail_id, id)');
+  }
+
+  /// Conversations and their lanes. The first tables hold what cannot be worked
+  /// out again: what the mails claim, the numbers of conversations and lanes, and
+  /// what the user has named or joined. The others are derived and can be made
+  /// anew at any time, see `Filing`.
+  static Future<void> _createConversations(Transaction t) async {
+    // Whether it is in spam, trash or drafts, and unread. For a mail that is in
+    // no folder at the moment these say how it was before.
+    await t.execute(
+      'ALTER TABLE mails ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0',
+    );
+    await t.execute(
+      'ALTER TABLE mails ADD COLUMN is_unread INTEGER NOT NULL DEFAULT 0',
+    );
+    // Whether conversations leave out what is in it.
+    await t.execute(
+      'ALTER TABLE folders ADD COLUMN hides INTEGER NOT NULL DEFAULT 0',
+    );
+    // Those of all accounts, as this file was filed with them.
+    await t.execute(
+      'CREATE TABLE own_addresses (address TEXT PRIMARY KEY) WITHOUT ROWID',
+    );
+    // A mail without a row here was stored before this table.
+    await t.execute(
+      'CREATE TABLE links (mail_id INTEGER PRIMARY KEY REFERENCES mails (id), '
+      'refs TEXT NOT NULL, list_id TEXT, list_name TEXT NOT NULL, '
+      'answers_to TEXT NOT NULL)',
+    );
+    await t.execute(
+      'CREATE TABLE conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'kind TEXT NOT NULL, key TEXT NOT NULL, domain TEXT, name TEXT, '
+      'UNIQUE (kind, key))',
+    );
+    await t.execute(
+      'CREATE INDEX conversations_by_domain ON conversations (domain) '
+      'WHERE domain IS NOT NULL',
+    );
+    // The number of a lane. It stays with a mail of that lane, so it finds it
+    // again wherever that goes. A lane with several has the smallest.
+    await t.execute(
+      'CREATE TABLE topics (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'mail_id INTEGER NOT NULL REFERENCES mails (id), name TEXT)',
+    );
+    await t.execute('CREATE INDEX topics_by_mail ON topics (mail_id)');
+    // What the user has joined.
+    await t.execute(
+      'CREATE TABLE joined (topic_id INTEGER NOT NULL REFERENCES topics (id), '
+      'other_id INTEGER NOT NULL REFERENCES topics (id), '
+      'PRIMARY KEY (topic_id, other_id)) WITHOUT ROWID',
+    );
+    await t.execute('CREATE INDEX joined_by_other ON joined (other_id)');
+
+    // Derived from here on.
+    await t.execute(
+      'CREATE TABLE filed (mail_id INTEGER PRIMARY KEY REFERENCES mails (id), '
+      'conversation_id INTEGER NOT NULL REFERENCES conversations (id), '
+      // Null while it is hidden.
+      'lane_id INTEGER REFERENCES topics (id), state INTEGER NOT NULL, '
+      'received_at INTEGER NOT NULL, is_unread INTEGER NOT NULL, '
+      'is_own INTEGER NOT NULL)',
+    );
+    await t.execute(
+      'CREATE INDEX filed_by_conversation '
+      'ON filed (conversation_id, state, received_at, mail_id)',
+    );
+    await t.execute(
+      'CREATE INDEX filed_by_lane '
+      'ON filed (lane_id, state, received_at, mail_id)',
+    );
+    // Every Message-ID by the mails that have or name it.
+    await t.execute(
+      'CREATE TABLE knots (ref TEXT NOT NULL, kind INTEGER NOT NULL, '
+      'conversation_id INTEGER NOT NULL REFERENCES conversations (id), '
+      'mail_id INTEGER NOT NULL REFERENCES mails (id), '
+      'PRIMARY KEY (ref, kind, conversation_id, mail_id)) WITHOUT ROWID',
+    );
+    for (final (table, id) in [
+      ('conversation_counts', 'conversation_id'),
+      ('lane_counts', 'lane_id'),
+    ]) {
+      await _createCounts(t, table, id);
+    }
+    await t.execute(
+      'CREATE INDEX conversation_counts_by_time '
+      'ON conversation_counts (newest_at, conversation_id)',
+    );
+    await t.execute(
+      'CREATE INDEX lane_counts_by_time '
+      'ON lane_counts (conversation_id, newest_at, lane_id)',
+    );
+  }
+
+  /// The numbers of each conversation, or each lane, and its newest mail. SQLite
+  /// itself keeps them right with every row that comes, changes or goes.
+  static Future<void> _createCounts(
+    Transaction t,
+    String table,
+    String id,
+  ) async {
+    final isLane = id == 'lane_id';
+    await t.execute(
+      'CREATE TABLE $table ($id INTEGER PRIMARY KEY, '
+      '${isLane ? 'conversation_id INTEGER NOT NULL, ' : ''}'
+      'mails INTEGER NOT NULL, unread INTEGER NOT NULL, '
+      'newest_at INTEGER NOT NULL, newest_id INTEGER NOT NULL)',
+    );
+    final add =
+        'INSERT INTO $table VALUES (new.$id, '
+        '${isLane ? 'new.conversation_id, ' : ''}'
+        '1, new.is_unread, new.received_at, new.mail_id) '
+        'ON CONFLICT ($id) DO UPDATE SET mails = mails + 1, '
+        'unread = unread + excluded.unread, '
+        'newest_id = CASE WHEN (excluded.newest_at, excluded.newest_id) > '
+        '(newest_at, newest_id) THEN excluded.newest_id ELSE newest_id END, '
+        'newest_at = max(newest_at, excluded.newest_at);';
+    String newest(String column) =>
+        '(SELECT $column FROM filed WHERE $id = old.$id AND state = 0 '
+        'ORDER BY received_at DESC, mail_id DESC LIMIT 1)';
+    final remove =
+        'DELETE FROM $table WHERE $id = old.$id AND mails = 1; '
+        'UPDATE $table SET mails = mails - 1, unread = unread - old.is_unread '
+        'WHERE $id = old.$id; '
+        'UPDATE $table SET newest_at = ${newest('received_at')}, '
+        'newest_id = ${newest('mail_id')} '
+        'WHERE $id = old.$id AND newest_id = old.mail_id;';
+    await t.execute(
+      'CREATE TRIGGER ${table}_added AFTER INSERT ON filed '
+      'WHEN new.state = 0 BEGIN $add END',
+    );
+    await t.execute(
+      'CREATE TRIGGER ${table}_removed AFTER DELETE ON filed '
+      'WHEN old.state = 0 BEGIN $remove END',
+    );
+    final differs =
+        '(old.$id IS NOT new.$id OR old.state <> new.state '
+        'OR old.received_at <> new.received_at '
+        'OR old.is_unread <> new.is_unread)';
+    // Two of them, because one trigger cannot do its halves by conditions. The
+    // new row is there already for both, so the order does not matter.
+    await t.execute(
+      'CREATE TRIGGER ${table}_left AFTER UPDATE ON filed '
+      'WHEN old.state = 0 AND $differs BEGIN $remove END',
+    );
+    await t.execute(
+      'CREATE TRIGGER ${table}_entered AFTER UPDATE ON filed '
+      'WHEN new.state = 0 AND $differs BEGIN $add END',
+    );
   }
 
   static Future<void> _createRaw(Transaction t) async {
