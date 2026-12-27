@@ -249,6 +249,11 @@ void main() {
       final client = account.sdkClient! as MatrixClient;
       server.overrides['$_room/members'] = (_) async {
         // News that have just arrived, but nobody has read them yet.
+        unawaited(
+          client.store.transaction(
+            () => Future.delayed(const Duration(milliseconds: 300)),
+          ),
+        );
         server.push(update(timeline: [text('What?', sender: _bot)]));
         while (!client.hasUnreadNews && order.isEmpty) {
           await Future<void>.delayed(const Duration(milliseconds: 1));
@@ -530,6 +535,36 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(deleted(), [r'$code']);
     });
+  });
+
+  test('a lock waits neither for a deletion nor for a line', () async {
+    final room = await talking();
+    room.events.listen((_) {});
+    server.overrides['$_room/redact/'] = (_) => Completer<Never>().future;
+    server.overrides['$_room/send/'] = (_) => Completer<Never>().future;
+    room.delete(r'$a');
+    final sending = expectLater(send(room), isUnknown);
+    await happens('both', () => deletions().isNotEmpty && lines().isNotEmpty);
+    final watch = Stopwatch()..start();
+    await account.close();
+    expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+    await sending;
+    // Both go on after the unlock.
+    server.overrides.remove('$_room/redact/');
+    final transaction = lines().single.path.split('/').last;
+    chunk = [
+      {
+        ...event(
+          'm.room.message',
+          {'msgtype': 'm.text', 'body': 'secret'},
+          unsigned: {'transaction_id': transaction},
+        ),
+        'event_id': r'$mine',
+      },
+    ];
+    account = await storage.openAccount(httpClient: server, now: () => now);
+    await happens('both', () => deletions().length == 3);
+    expect(deleted().skip(1), unorderedEquals([r'$a', r'$mine']));
   });
 
   test('a workplace device never writes to a bot', () async {

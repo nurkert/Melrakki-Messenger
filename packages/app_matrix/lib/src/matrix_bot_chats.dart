@@ -46,7 +46,11 @@ final class MatrixBotChats implements BotChats {
   /// were there before.
   Set<String>? _before;
 
+  /// Null while nobody is signed in.
+  MatrixClient? _client;
+
   Future<void> attach(MatrixClient client) async {
+    _client = client;
     // Heard first, so that nothing is missed while the rest is read.
     _subscriptions
       ..add(client.onTimelineEvent.stream.listen(_onEvent))
@@ -75,6 +79,7 @@ final class MatrixBotChats implements BotChats {
   }
 
   Future<void> detach() async {
+    _client = null;
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }
@@ -89,6 +94,10 @@ final class MatrixBotChats implements BotChats {
   }
 
   Future<BotChatSweep> _sweepOf(MatrixClient client, String chatId) async {
+    // Locked while the chat was being opened.
+    if (_client != client) {
+      throw const AccountException(AccountFailure.wrongState);
+    }
     if (_sweeps[chatId] case final sweep?) return sweep;
     final sweep = _sweeps[chatId] = BotChatSweep(client, _store, chatId, _now);
     await sweep.start();

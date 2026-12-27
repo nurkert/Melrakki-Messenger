@@ -549,7 +549,8 @@ final class BotChatSweep {
     _isStopped = true;
     _again?.cancel();
     _formerEnd?.cancel();
-    await _running;
+    // The lock must not wait for the server. What is not done is noted.
+    await _running?.timeout(const Duration(seconds: 1), onTimeout: () {});
     await _writing;
     unawaited(_changes.close());
   }
