@@ -467,9 +467,7 @@ final class FakeAccount with FakeCalls implements ChatAccount {
       if (timeline == null) return;
       final left = {...timeline.state.unreadOf}
         ..removeWhere((thread, _) => lanes.containsKey(thread));
-      timeline
-        ..readUpToOf = {...timeline.state.readUpToOf, ...lanes}
-        ..unreadOf = left;
+      timeline.readLanes(lanes, unreadOf: left);
       changeChat(chatId, unread: left.values.fold<int>(0, (a, b) => a + b));
       return;
     }

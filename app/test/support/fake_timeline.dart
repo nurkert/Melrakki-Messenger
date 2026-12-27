@@ -206,6 +206,13 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   set typing(List<Person> value) => _set(() => _typing = value);
   set rights(ChatRights value) => _set(() => _rights = value);
   set readUpTo(String? value) => _set(() => _readUpTo = value);
+  void readLanes(
+    Map<String?, String> lanes, {
+    required Map<String?, int> unreadOf,
+  }) => _set(() {
+    _readUpToOf = {..._readUpToOf, ...lanes};
+    _unreadOf = unreadOf;
+  });
   set readUpToOf(Map<String?, String> value) =>
       _set(() => _readUpToOf = {...value});
   set unreadOf(Map<String?, int> value) => _set(() => _unreadOf = {...value});
