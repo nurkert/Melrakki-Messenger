@@ -25,7 +25,7 @@ void main() {
     'chats',
     Topic.chats,
     'All chats in one list, with the ones that matter most at the top.',
-    places: [onPhone, onPhone.dark, onPhone.german],
+    places: [onPhone, onPhone.dark, onPhone.german, onComputer.dark],
   );
 
   picture(
@@ -252,18 +252,31 @@ void main() {
   picture(
     'first-start',
     Topic.safety,
-    'The first start explains in a few words how messages stay private.',
-    places: [onPhone],
+    'The first start leads through one landscape, one question at a time.',
+    places: [onPhone, onComputer.dark],
     hasVault: false,
     isLocked: true,
     prepare: (app, story) => app.deviceKeys = TestDeviceKeys(),
   );
 
   picture(
+    'passphrase',
+    Topic.safety,
+    'The fox looks away while a passphrase is typed.',
+    places: [onPhone.dark],
+    hasVault: false,
+    isLocked: true,
+    act: (at) async {
+      await at.app.press(at.texts.welcomeBegin);
+      await at.type(find.byType(AppTextField), 'four invented test words');
+    },
+  );
+
+  picture(
     'locked',
     Topic.safety,
     'While it is locked, nothing can be read, not even who has written.',
-    places: [onPhone],
+    places: [onPhone, onComputer.dark],
     isLocked: true,
   );
 

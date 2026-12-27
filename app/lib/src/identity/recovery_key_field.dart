@@ -13,6 +13,7 @@ class RecoveryKeyField extends StatelessWidget {
     required this.isBusy,
     required this.onSubmitted,
     this.error,
+    this.focusNode,
   });
 
   final String label;
@@ -21,12 +22,17 @@ class RecoveryKeyField extends StatelessWidget {
   final String? error;
   final VoidCallback onSubmitted;
 
+  /// On the sheet, which gives it the keyboard and says above it what is asked.
+  final FocusNode? focusNode;
+
   @override
   Widget build(BuildContext context) => AppTextField(
     label: label,
+    isLabelInside: focusNode != null,
+    focusNode: focusNode,
     controller: controller,
     maxLines: 3,
-    autofocus: true,
+    autofocus: focusNode == null,
     enabled: !isBusy,
     error: error,
     keyboardType: TextInputType.visiblePassword,

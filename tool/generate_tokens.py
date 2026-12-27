@@ -24,7 +24,7 @@ COLORS = {
     "deep": "mixDark", "lite": "mixLight", "onlight": "onLight",
     "mark": "mark", "markt": "markText",
 }
-SHADOWS = {"flo": "floatingShadow", "lift": "liftShadow", "cast": "dialogShadow", "rim": "glassRim"}
+SHADOWS = {"flo": "floatingShadow", "lift": "liftShadow", "cast": "dialogShadow", "sheetcast": "sheetShadow", "rim": "glassRim"}
 SIZES = {"mw": "contentMaxWidth", "lx": "laneStart", "cx": "contentStart",
          "lane-sel": "laneSelected", "lane": "laneOther", "lane-one": "laneSingle",
          "lane-sel-strong": "laneSelectedStrong", "lane-strong": "laneOtherStrong", "lane-one-strong": "laneSingleStrong",
@@ -108,6 +108,22 @@ def render():
     group("AppAvatarColors", "Colour pairs for people without a picture.",
           ["static const List<({Color light, Color deep})> pairs = [",
            *(f"(light: {color(a['light'], {})}, deep: {color(a['deep'], {})})," for a in t["avatars"]), "];"])
+    # Pictures in brand/scenes, and the sky above them. What is missing in dark is the same in both modes.
+    for part, name, doc in (("scene", "AppSceneColors", "Colours of the scenes, the pictures in brand/scenes."),
+                            ("sky", "AppSkyColors", "Colours of what moves in the sky of the first start.")):
+        table = {k: v for k, v in t[part]["light"].items() if not k.startswith("$")}
+        if extra := t[part]["dark"].keys() - table.keys():
+            sys.exit(f"dark {part} colours without a light value: {sorted(extra)}")
+        names = {k: re.sub(r"-(\w)", lambda m: m[1].upper(), k) for k in table}
+        out += [f"/// {doc} Not for controls or text.",
+                f"final class {name} {{", f"const {name}._({{", *(f"required this.{n}," for n in names.values()), "});"]
+        for mode, values in (("light", table), ("dark", {**table, **t[part]["dark"]})):
+            out += [f"static const {mode} = {name}._(", *(f"{n}: {color(values[k], {})}," for k, n in names.items()), ");"]
+        out.append(f"final Color {', '.join(names.values())};")
+        if part == "scene":
+            out += ["", "/// Values by the name of the CSS variable that the SVG files use.",
+                    "Map<String, Color> get byVariable => {", *(f"'--scene-{k}': {n}," for k, n in names.items()), "};"]
+        out += ["}", ""]
     return "\n".join(out)
 
 

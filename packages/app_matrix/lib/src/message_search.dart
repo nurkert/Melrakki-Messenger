@@ -95,6 +95,19 @@ final class MatrixSearch implements MessageSearch {
     await (_index ??= await open(_name)).clear();
   });
 
+  /// Looks at all messages of [chatId] once more, since the search leaves the
+  /// chat out from now on.
+  Future<void> lookAgain(String chatId) => _inTurn(() async {
+    final session = _session;
+    final room = session?.client.getRoomById(RoomId(chatId));
+    if (session == null || room == null) return;
+    await _notes.repeat([
+      for (final id in await session.client.store.eventIds(room))
+        rowKey(chatId, id),
+    ]);
+    session.feed.wake();
+  });
+
   /// Takes out what is not stored any more, and the names of places that
   /// [knows] refuses. For a workplace device, where that must not wait until
   /// the index gets to it: fails if something could stay.
@@ -257,7 +270,8 @@ final class MatrixSearch implements MessageSearch {
     final (:client, :queue, index: _, :feed) = session;
     final keys = [
       for (final (position: _, :place, :item) in matches)
-        if (client.getRoomById(RoomId(place))?.membership == Membership.join)
+        if (client.getRoomById(RoomId(place))?.membership == Membership.join &&
+            !(client.botChats?.has(place) ?? false))
           rowKey(place, item),
     ];
     if (keys.isEmpty) return const [];

@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// From the first start to the chats and through the lock: the words, the lanes, the eyes, a hasty way back, and nothing left behind
+export default async tab=>{const run=(name,w,h,file,media)=>tab(name,w,h,file,async t=>{const must=(n,x)=>{if(!x)throw Error(name+': '+n)},title=()=>t.ev("document.querySelector('#sin h2')?.textContent"),lanes=()=>t.ev("document.querySelectorAll('#lock .lane.on').length"),
+ type=async v=>{await t.S('Input.insertText',{text:v});await t.W(120)},on=async()=>{await t.click('#snext');await t.W(700)},esc=async()=>{for(const type of['rawKeyDown','keyUp'])await t.S('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27})};
+ await t.W(900);must('welcome',(await title()).startsWith('Willkommen'));await t.shot(name+'-1');await on();must('field has the keyboard',await t.ev("document.activeElement.id==='spw'"));
+ await type('kurz');must('looks away',await t.ev("document.querySelector('#lock').classList.contains('shy')"));await on();must('too short',await t.ev("!!document.querySelector('#snote.err')"));await type(' ist das nicht mehr');await on();await t.shot(name+'-2');
+ await type('kurz ist das nicht mehr');must('no lane yet',await lanes()===0);await on();must('key',(await title()).startsWith('Schreib'));must('one lane',await lanes()===1);
+ const rows=await t.ev("(()=>{const m={};document.querySelectorAll('.skey li').forEach(l=>{const y=Math.round(l.getBoundingClientRect().top);m[y]=(m[y]||0)+1});return Object.values(m).join()})()");must('4, 5 and 4 are '+rows,rows==='4,5,4');await t.shot(name+'-3');
+ // Hastily back and forth: the last wish counts.
+ await t.click('#snext');await t.W(60);await esc();await t.W(20);await esc();await t.W(900);must('back is '+await title(),(await title()).startsWith('Noch'));await type('kurz ist das nicht mehr');await on();await on();
+ await type('K7QF WRNG');must('one right, one wrong',await t.ev("document.querySelectorAll('.typed .ok').length===1&&document.querySelectorAll('.typed .no').length===1"));await t.shot(name+'-4');
+ await t.ev("document.querySelector('#sky').value=''");await type('K7QFM2XR9TBDW4HNC8PJ3LVAY6EZR5GSD1MKT9WQF2BXN7CHV4RT');await on();must('sign in',await title()==='Anmelden'&&await lanes()===2);
+ await type('example.org');await on();await type('anna');await t.ev("document.querySelector('#spw').focus()");await type('erfunden');await on();must('compare',(await title()).startsWith('Sind')&&await lanes()===3);await t.shot(name+'-5');
+ await t.click('#unlock');await t.W(250);await t.shot(name+'-6');await t.W(3000);must('the chats',await t.ev("document.querySelector('#lock').hidden"));must('nothing stays',await t.ev("document.querySelector('#sin').innerHTML===''"));await t.shot(name+'-7');
+ await t.ev("document.querySelector('[data-a=lock]').click()");await t.W(900);must('locked',(await title()).includes('gesperrt'));await t.shot(name+'-8');await t.click('#unlock');await t.W(1600);must('open again',await t.ev("document.querySelector('#lock').hidden"))},media);
+await run('erster-start',1180,740,'t-fluss-dark-start.html');await run('erster-start-handy',390,800,'t-fluss-light-start.html');await run('erster-start-ruhig',390,800,'t-fluss-dark-start.html',[{name:'prefers-reduced-motion',value:'reduce'}])};

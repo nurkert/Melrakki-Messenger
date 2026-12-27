@@ -11,6 +11,7 @@ All chats in one list, with the ones that matter most at the top.
 <a href="chats-phone.webp"><img src="small/chats-phone.webp" width="250" alt="All chats in one list, with the ones that matter most at the top. (phone)"></a>
 <a href="chats-phone-dark.webp"><img src="small/chats-phone-dark.webp" width="250" alt="All chats in one list, with the ones that matter most at the top. (phone, dark)"></a>
 <a href="chats-phone-german.webp"><img src="small/chats-phone-german.webp" width="250" alt="All chats in one list, with the ones that matter most at the top. (phone, German)"></a>
+<a href="chats-computer-dark.webp"><img src="small/chats-computer-dark.webp" width="520" alt="All chats in one list, with the ones that matter most at the top. (computer, dark)"></a>
 </p>
 
 ## A conversation
@@ -126,16 +127,24 @@ Everything about a group, on one page.
 
 ## Private by default
 
-The first start explains in a few words how messages stay private.
+The first start leads through one landscape, one question at a time.
 
 <p>
-<a href="first-start-phone.webp"><img src="small/first-start-phone.webp" width="250" alt="The first start explains in a few words how messages stay private. (phone)"></a>
+<a href="first-start-phone.webp"><img src="small/first-start-phone.webp" width="250" alt="The first start leads through one landscape, one question at a time. (phone)"></a>
+<a href="first-start-computer-dark.webp"><img src="small/first-start-computer-dark.webp" width="520" alt="The first start leads through one landscape, one question at a time. (computer, dark)"></a>
+</p>
+
+The fox looks away while a passphrase is typed.
+
+<p>
+<a href="passphrase-phone-dark.webp"><img src="small/passphrase-phone-dark.webp" width="250" alt="The fox looks away while a passphrase is typed. (phone, dark)"></a>
 </p>
 
 While it is locked, nothing can be read, not even who has written.
 
 <p>
 <a href="locked-phone.webp"><img src="small/locked-phone.webp" width="250" alt="While it is locked, nothing can be read, not even who has written. (phone)"></a>
+<a href="locked-computer-dark.webp"><img src="small/locked-computer-dark.webp" width="520" alt="While it is locked, nothing can be read, not even who has written. (computer, dark)"></a>
 </p>
 
 A new device is confirmed by comparing seven pictures.
