@@ -51,14 +51,14 @@ class Signer:
             self.records[f"s{bits}"] = f"v=DKIM1; k=rsa; p={public}"
         return str(path)
 
-    def seal(self, head, body, domain, signed=USUAL, bits=2048, digest="sha256", extra="", selector=None):
+    def seal(self, head, body, domain, signed=USUAL, bits=2048, digest="sha256", extra="", selector=None, hashed=None):
         """One DKIM-Signature with simple/simple: every byte as it is."""
         lines = {name.lower(): f"{name}: {value}\r\n" for name, value in head}
         text = ""
         for name in signed:
             # A second time there is nothing left to sign, which forbids to add one.
             text += lines.pop(name.lower(), "")
-        body_hash = base64.b64encode(hashlib.new(digest, body.encode()).digest()).decode()
+        body_hash = base64.b64encode(hashlib.new(digest, (body if hashed is None else hashed).encode()).digest()).decode()
         header = (f"DKIM-Signature: v=1; a=rsa-{digest}; c=simple/simple; d={domain}; s={selector or f's{bits}'};\r\n"
                   f" h={':'.join(signed)}; {extra}bh={body_hash};\r\n b=")
         made = openssl("dgst", f"-{digest}", "-sign", self.key(bits), data=(text + header).encode())
@@ -89,7 +89,7 @@ def main():
             "SHA-1": mail(digest="sha1"),
             "expired": mail(extra="t=1500000000; x=1500086400; "),
             "text behind l=": mail(extra=f"l={len(BODY)}; ", after="Pay here instead.\r\n"),
-            "l=0": mail(extra="l=0; "),
+            "l=0": mail(extra="l=0; ", hashed="\r\n"),
             "for another person": mail(extra="i=anna@example.net; "),
             "for another domain": mail(domain="example.net", extra="atps=example.org; atpsh=none; "),
             "capitals": mail(sender="Anna <anna@EXAMPLE.org>", domain="Example.ORG"),
@@ -123,7 +123,7 @@ def main():
             "a way out, open": mail(more=unsubscribe),
             "an answer elsewhere": mail(more=[("Reply-To", "x@example.net")]),
             "five keys": mail(seals=5),
-            "a strange selector": mail(selector="a b"),
+            "a strange selector": mail(selector="a/b"),
         }
         text = json.dumps({"keys": signer.records, "mails": mails}, indent=1)
     pathlib.Path(__file__).with_name("signed.json").write_text(text + "\n")

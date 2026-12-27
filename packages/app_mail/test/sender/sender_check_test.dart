@@ -158,7 +158,8 @@ void main() {
         received: now.subtract(const Duration(days: 8)),
       );
       final (:end, verdict: _) = await check.check(id, CheckOccasion.opening);
-      expect((end, asked), (CheckEnd.waitsForUser, isEmpty));
+      expect(end, CheckEnd.waitsForUser);
+      expect(asked, isEmpty);
       // Somebody else who claims to be the user does not open the door.
       await arrive('From: bert@example.com\r\nTo: anna@example.org\r\n\r\n');
       expect(await box.checks.hasWrittenTo('anna@example.org'), isFalse);

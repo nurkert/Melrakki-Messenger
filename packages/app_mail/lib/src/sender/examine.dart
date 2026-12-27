@@ -25,6 +25,7 @@ final class Found extends Finding {
     this.basis,
     this.domain,
     this.covered = const {},
+    this.isForNow = false,
   });
 
   final VerdictResult result;
@@ -34,6 +35,9 @@ final class Found extends Finding {
   final VerdictBasis? basis;
   final String? domain;
   final Set<String> covered;
+
+  /// Something was missing that can come: it is worth another look.
+  final bool isForNow;
 }
 
 /// The name server has to be asked for these. Nobody else could say more.
@@ -89,11 +93,13 @@ Found _unverified(
   List<VerdictReason> reasons, {
   VerdictBasis? basis,
   String? domain,
+  bool isForNow = false,
 }) => Found(
   VerdictResult.unverified,
   reasons.isEmpty ? const [VerdictReason.noProof] : reasons,
   basis: basis,
   domain: domain,
+  isForNow: isForNow,
 );
 
 /// Headers with a type, which may be there once as well.
@@ -146,8 +152,8 @@ final class _Examination {
       return _unverified([VerdictReason.noClearSender, ...reasons]);
     }
     final MailDomain(:ascii, :registrable, :unicode) = sender.domain;
-    if (Looks.of(unicode ?? ascii!).isMixed) {
-      reasons.add(VerdictReason.mixedDomain);
+    if (Looks.of(unicode ?? ascii!).isDisguised) {
+      reasons.add(VerdictReason.disguisedDomain);
     }
     if (structure.hasNul ||
         structure.hasMixedLineEnds ||
@@ -480,7 +486,7 @@ final class _Examination {
     if (asked.isNotEmpty) reasons.add(VerdictReason.tooMuch);
     // It is the only one after which the answer can still change.
     if (reasons.remove(VerdictReason.noAnswer)) {
-      return _unverified([VerdictReason.noAnswer, ...reasons]);
+      return _unverified([VerdictReason.noAnswer, ...reasons], isForNow: true);
     }
     return _unverified([...reasons]);
   }
@@ -551,7 +557,9 @@ final class _Examination {
         return false;
       }
     }
-    if (top.faults.bits != 0) return false;
+    if (top.faults.bits != 0 || !top.hasKnownEncoding || top.encoding != 0) {
+      return false;
+    }
     final lines = latin1
         .decode(Uint8List.sublistView(_raw, top.start))
         .trimRight()

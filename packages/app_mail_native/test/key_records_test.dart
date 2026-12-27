@@ -54,9 +54,9 @@ Uint8List answerOf(
 }
 
 void main() {
-  (TxtState, List<String>) read(Uint8List answer) {
+  String read(Uint8List answer) {
     final (:state, :records) = readTxtAnswer(answer);
-    return (state, [for (final one in records) utf8.decode(one)]);
+    return '${state.name} ${records.map(utf8.decode).join('|')}';
   }
 
   test('an answer of a name server is read', () {
@@ -66,7 +66,7 @@ void main() {
           ['v=DKIM1; p=AB', 'CD'],
         ]),
       ),
-      (TxtState.found, ['v=DKIM1; p=ABCD']),
+      'found v=DKIM1; p=ABCD',
     );
     expect(
       read(
@@ -75,10 +75,10 @@ void main() {
           ['b'],
         ], withAlias: true),
       ),
-      (TxtState.found, ['a', 'b']),
+      'found a|b',
     );
-    expect(read(answerOf([])), (TxtState.none, isEmpty));
-    expect(read(answerOf([], flags: 0x8183)), (TxtState.none, isEmpty));
+    expect(read(answerOf([])), 'none ');
+    expect(read(answerOf([], flags: 0x8183)), 'none ');
   });
 
   test('a refusal, a cut answer and a question are none', () {

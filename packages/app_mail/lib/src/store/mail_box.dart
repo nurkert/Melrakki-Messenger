@@ -140,6 +140,7 @@ final class MailBox {
     );
     if (oldest != null) await result.dropOld(oldest);
     await result._fileOlder();
+    await result._noteOlderFolders();
     return result;
   }
 
@@ -174,6 +175,19 @@ final class MailBox {
         changes.hasNewFolders = true;
       });
     }
+  }
+
+  /// Looks once for what the user has sent before anybody took note of it.
+  Future<void> _noteOlderFolders() async {
+    final isDone = await _read((db) async {
+      final rows = await db.query('folders', orderBy: 'path');
+      final roles = rolesIn(rows);
+      return !rows.any(
+        (row) => roles[row['id']] == FolderRole.sent && row['is_sent'] == 0,
+      );
+    });
+    if (isDone) return;
+    await _write((t, changes) async => changes.hasNewFolders = true);
   }
 
   /// The user has these addresses, in all accounts together. [changed] are those

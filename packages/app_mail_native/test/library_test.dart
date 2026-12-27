@@ -187,7 +187,13 @@ void main() {
     ]) {
       expect(alike(a, b), isFalse, reason: '$a $b');
     }
-    expect(Looks.of('ex\u0430mple.org').isMixed, isTrue);
+    for (final odd in [
+      'ex\u0430mple.org',
+      '\u0441\u043E\u043E\u0440.example',
+      'ex\u0251mple.org',
+    ]) {
+      expect(Looks.of(odd).isDisguised, isTrue, reason: odd);
+    }
     for (final honest in [
       'example.org',
       'b\u00FCcher.example',
@@ -197,7 +203,7 @@ void main() {
       '1und1.example',
       '\u0645\u062B\u0627\u0644.example',
     ]) {
-      expect(Looks.of(honest).isMixed, isFalse, reason: honest);
+      expect(Looks.of(honest).isDisguised, isFalse, reason: honest);
     }
     expect(Looks.of('').skeletons, ['']);
     expect(Looks.of('\uD800').skeletons, hasLength(1));

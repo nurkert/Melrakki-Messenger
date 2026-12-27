@@ -14,10 +14,14 @@ pub fn looks(text: &str) -> Answer {
     let mut answer = Answer::default();
     answer.text(&of(&text.to_lowercase()));
     answer.text(&of(&of(text).to_lowercase()));
-    // Letters of alphabets that nobody mixes, such as one from Cyrillic in "paypal".
-    let is_mixed = text
-        .split('.')
-        .any(|label| label.detect_restriction_level() > RestrictionLevel::HighlyRestrictive);
-    answer.number(is_mixed.into());
+    answer.number(text.split('.').any(is_disguised).into());
     answer
+}
+
+/// Of a part of a domain: it mixes alphabets that nobody mixes, such as one letter
+/// from Cyrillic in "paypal", or is a word of ASCII written in another alphabet
+/// from its first letter to its last.
+fn is_disguised(label: &str) -> bool {
+    label.detect_restriction_level() > RestrictionLevel::HighlyRestrictive
+        || !label.is_ascii() && skeleton(label).all(|letter| letter.is_ascii())
 }

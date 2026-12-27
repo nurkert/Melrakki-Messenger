@@ -8,6 +8,7 @@ import 'package:app_mail_native/app_mail_native.dart';
 import '../content/run_apart.dart';
 import '../store/mail_box.dart';
 import '../store/mail_checks.dart';
+import '../store/mail_limits.dart' show millisOf, timeOf;
 import '../store/mail_values.dart';
 import 'examine.dart';
 import 'key_records.dart';
@@ -170,9 +171,10 @@ final class SenderCheck {
       SenderLimits.time,
     );
     return answer ??
+        // The time is real time, so a device that slept can pass it.
         Found(VerdictResult.unverified, [
           isInTime ? VerdictReason.oddStructure : VerdictReason.tooMuch,
-        ]);
+        ], isForNow: !isInTime);
   }
 
   /// Apart, so that nothing of this object goes to the other isolate.
@@ -197,9 +199,8 @@ final class SenderCheck {
       NeedsKeys() || NeedsWhole() => const Found(VerdictResult.unverified, []),
     };
     final isConfirmed = found.result == VerdictResult.verified && odd.isEmpty;
-    final hasNoAnswer = found.reasons.contains(VerdictReason.noAnswer);
     // What was confirmed before does not get worse by a silent name server.
-    if (hasNoAnswer && mail.verdict?.result == VerdictResult.verified) {
+    if (found.isForNow && mail.verdict?.result == VerdictResult.verified) {
       return (end: CheckEnd.judged, verdict: mail.verdict);
     }
     final verdict = SenderVerdict(
@@ -216,14 +217,15 @@ final class SenderCheck {
           VerdictReason.saysItIsYou,
       ],
       covered: found.covered,
-      checked: now,
+      // As it is stored.
+      checked: timeOf(millisOf(now)),
       wasAskedFor: occasion == CheckOccasion.request,
     );
     try {
       await _box.saveVerdict(
         mail.id,
         verdict,
-        again: hasNoAnswer ? _again(mail, now) : null,
+        again: found.isForNow ? _again(mail, now) : null,
       );
     } on AccountException catch (error) {
       if (error.reason != RefusalReason.notFound) rethrow;

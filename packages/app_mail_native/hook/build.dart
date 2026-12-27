@@ -30,7 +30,12 @@ void main(List<String> args) => build(args, (input, output) async {
     OS.android || OS.linux => code.cCompiler?.compiler.toFilePath(),
     _ => null,
   };
-  final targetName = target.toUpperCase().replaceAll('-', '_');
+  final archiver = switch (code.targetOS) {
+    OS.android || OS.linux => code.cCompiler?.archiver.toFilePath(),
+    _ => null,
+  };
+  final cName = target.replaceAll('-', '_');
+  final targetName = cName.toUpperCase();
   final rust = await _rust(target, sources, cargoHome);
   final result = await Process.run(
     rust.cargo,
@@ -48,6 +53,15 @@ void main(List<String> args) => build(args, (input, output) async {
       'RUSTC': ?rust.rustc,
       'CARGO_ENCODED_RUSTFLAGS': flags.join('\x1f'),
       if (compiler != null) 'CARGO_TARGET_${targetName}_LINKER': compiler,
+      // AWS-LC is written in C. Never the one that some system may have: the
+      // version is part of Cargo.lock.
+      'AWS_LC_SYS_USE_SYSTEM': '0',
+      if (compiler != null) 'CC_$cName': compiler,
+      if (archiver != null) 'AR_$cName': archiver,
+      if (code.targetOS == OS.android)
+        'CFLAGS_$cName':
+            '--target=${_androidClang(code.targetArchitecture)}'
+            '${code.android.targetNdkApi}',
       if (code.targetOS == OS.macOS)
         'MACOSX_DEPLOYMENT_TARGET': _version(code.macOS.deploymentVersion),
       if (code.targetOS == OS.iOS)

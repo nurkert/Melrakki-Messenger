@@ -69,7 +69,7 @@ void main() {
         'shared domain': [Why.otherDomain],
         'of the shared domain': [Why.sharedDomain],
         'domain without owner': [Why.sharedDomain],
-        'mixed letters': [Why.mixedDomain],
+        'mixed letters': [Why.disguisedDomain],
         'an address in the name': [Why.addressInName],
         'a hidden letter': [Why.hiddenCharacters],
         'only From signed': [Why.openHeaders],
@@ -78,7 +78,7 @@ void main() {
         'type open, with a file': [Why.openContent],
         'type open, text before': [Why.openContent],
         'type open, text after': [Why.openContent],
-        'five keys': [Why.noKey],
+        'five keys': [Why.noKey, Why.tooMuch],
         'a strange selector': [Why.badSignature],
       };
       for (final MapEntry(key: name, value: reasons) in wrong.entries) {
@@ -93,13 +93,11 @@ void main() {
     });
 
     test('only a key that could confirm the mail is asked for', () {
-      const alsoAsked = {'512 bits', 'five keys'};
+      const alsoAsked = {'for another person', 'five keys'};
       signedMails.forEach((name, mail) {
         final asked = <String>[];
         final found = lookAt(mail, asked: asked);
         final isAsked = found.result == verified || alsoAsked.contains(name);
-        // A short signature shows by itself that its key is short.
-        if (name == '512 bits') return expect(asked, isEmpty);
         expect(asked.isNotEmpty, isAsked, reason: name);
         expect(asked.length, lessThanOrEqualTo(SenderLimits.keys));
       });
@@ -246,7 +244,9 @@ void main() {
           for (final mail in [
             '$line\r\n$mail',
             mail.replaceFirst('From: ', '$line\r\nFrom: '),
-            mail.replaceFirst('\r\n\r\n', '\r\n$line\r\n\r\n'),
+            // There the line would only be more of a header that is open.
+            if (!line.startsWith(' ') || name == 'good')
+              mail.replaceFirst('\r\n\r\n', '\r\n$line\r\n\r\n'),
           ]) {
             expect(lookAt(mail).result, isNot(verified));
             expect(lookAt(mail).result, isNot(failed));

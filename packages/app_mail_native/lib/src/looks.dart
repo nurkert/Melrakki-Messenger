@@ -6,7 +6,7 @@ import 'questions.dart';
 /// How a text looks to people, by the list of characters that look alike of
 /// Unicode's UTS 39.
 final class Looks {
-  const Looks._(this._skeletons, this.isMixed);
+  const Looks._(this._skeletons, this.isDisguised);
 
   factory Looks.of(String text) => askAbout(
     Question.looks,
@@ -23,8 +23,9 @@ final class Looks {
   List<String> get skeletons => [..._skeletons];
   final Set<String> _skeletons;
 
-  /// Of a domain: a part of it mixes alphabets that nobody mixes.
-  final bool isMixed;
+  /// Of a domain: a part of it mixes alphabets that nobody mixes, or is a word of
+  /// ASCII in the letters of another alphabet.
+  final bool isDisguised;
 
   bool isLike(Looks other) => _skeletons.any(other._skeletons.contains);
 }

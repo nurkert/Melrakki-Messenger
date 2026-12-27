@@ -453,8 +453,9 @@ enum VerdictReason {
   /// A domain that looks like one to which the user has written.
   lookalikeDomain,
 
-  /// Letters of alphabets in the domain that nobody mixes.
-  mixedDomain,
+  /// A domain in letters of several alphabets that nobody mixes, or in those of
+  /// another one that look like ours.
+  disguisedDomain,
 
   /// It says that it is from the user.
   saysItIsYou,
