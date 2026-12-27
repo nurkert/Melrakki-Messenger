@@ -132,6 +132,13 @@ void main() {
         ..ended();
       expect(folder.listSync(), isEmpty);
     }
+    // Also after one that was ended from outside.
+    endsWhile(DevicePart.memory);
+    start()
+      ..takeLast()
+      ..begin(DevicePart.memory)
+      ..ended();
+    expect(folder.listSync(), isEmpty);
     for (var i = 0; i < 5; i++) {
       expect(endsWhile(DevicePart.memory), isTrue);
       now = now.add(const Duration(hours: 1));
