@@ -127,7 +127,7 @@ const tracks = (p, n, s0, s1) => {
 };
 
 /* ---- light of the sky on the snow ---- */
-const HUE = ['#3ddc97', '#22c3e6', '#5b8cff', '#b07cff'];
+const HUE = ['var(--light-1)', 'var(--light-2)', 'var(--light-3)', 'var(--light-4)'];
 /* where which colour falls: over the middle lies the green hem, on the right rises the tail. The colours of the lanes are not here:
    the lanes keep to the page and not to the fox, so they have a light of their own, POOL */
 const RUN = {
@@ -159,7 +159,7 @@ const run = (id, k, v) => {
 };
 /* the light of the four lanes on ice and snow where they come down; it hangs on the lanes, see .vpool */
 const POOL = '<i class="tint pool" data-at="lanes" style="--much:.62"></i>';
-const fade = (id, y0, y1, c = '#fff', a = 1, b = 0) =>
+const fade = (id, y0, y1, c = 'white', a = 1, b = 0) =>
   `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x2="0" y1="${y0}" y2="${y1}"><stop stop-color="${c}" stop-opacity="${a}"/><stop offset="1" stop-color="${c}" stop-opacity="${b}"/></linearGradient>`;
 
 /* a picture: box in units of the drawing */
@@ -174,7 +174,7 @@ const tint = (k, box, much, y0, y1, body, less = '', g = 'soft', at = 0, side) =
   return svg(
     'tint',
     box,
-    `<defs>${side ? `<linearGradient id="le${i}" gradientUnits="userSpaceOnUse" x1="${side[0]}" x2="${side[3]}"><stop stop-color="#fff" stop-opacity="${side[1] > side[0] ? 0 : 1}"/><stop offset="${q(side[1])}" stop-color="#fff"/><stop offset="${q(side[2])}" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="${side[2] < side[3] ? 0 : 1}"/></linearGradient><mask id="ls${i}" maskUnits="userSpaceOnUse" x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}"><rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="url(#le${i})"/></mask>` : ''}${fade('lf' + i, y0, y1)}<mask id="lm${i}" maskUnits="userSpaceOnUse" x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}"><rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="url(#lf${i})"/>${less && `<use href="#${less}s" opacity=".72"/>`}</mask></defs>${side ? `<g mask="url(#ls${i})">` : ''}<g fill="url(#${g}-${k})" stroke="none" mask="url(#lm${i})">${body}</g>${side ? '</g>' : ''}`,
+    `<defs>${side ? `<linearGradient id="le${i}" gradientUnits="userSpaceOnUse" x1="${side[0]}" x2="${side[3]}"><stop stop-color="white" stop-opacity="${side[1] > side[0] ? 0 : 1}"/><stop offset="${q(side[1])}" stop-color="white"/><stop offset="${q(side[2])}" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="${side[2] < side[3] ? 0 : 1}"/></linearGradient><mask id="ls${i}" maskUnits="userSpaceOnUse" x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}"><rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="url(#le${i})"/></mask>` : ''}${fade('lf' + i, y0, y1)}<mask id="lm${i}" maskUnits="userSpaceOnUse" x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}"><rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="url(#lf${i})"/>${less && `<use href="#${less}s" opacity=".72"/>`}</mask></defs>${side ? `<g mask="url(#ls${i})">` : ''}<g fill="url(#${g}-${k})" stroke="none" mask="url(#lm${i})">${body}</g>${side ? '</g>' : ''}`,
     ';--much:' + much,
     at,
   );

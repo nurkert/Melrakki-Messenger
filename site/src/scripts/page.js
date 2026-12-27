@@ -52,6 +52,7 @@ export function findPlace() {
   if (target) scrollTo({ top: target.top + (at % 1) * target.height - 140, behavior: 'instant' });
 }
 let moved = false;
-for (const name of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(name, () => (moved = true), { once: true, passive: true });
+for (const name of ['wheel', 'touchmove', 'keydown', 'pointerdown'])
+  addEventListener(name, () => (moved = true), { once: true, passive: true });
 findPlace();
 addEventListener('load', findPlace);

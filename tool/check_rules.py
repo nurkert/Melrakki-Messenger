@@ -75,6 +75,12 @@ def read(path):
         return None
 
 
+# The devices on the website: small pictures such as a lake and a sledge on their screens, and how their bodies were rendered.
+PICTURES = ("site/src/drawing/devices.mjs", "site/src/drawing/devices-style.mjs", "site/src/pictures/")
+# The sky, the snow and the lights of the first section may be soft and glow, see "The fox" in DESIGN.md.
+SCENE = "site/src/styles/home/"
+
+
 def check_css(path, text):
     """Colours, type sizes, radii and durations must come from the tokens."""
     for m in re.finditer(r"([\w-]+)\s*:\s*([^;{}]+)", text):
@@ -82,7 +88,7 @@ def check_css(path, text):
         mask = "mask" in prop  # black in a mask means opacity, not colour
         if not mask and (raw := RAW_COLOR.search(value)):
             fail(path, line, f"raw colour {raw[0]} in {prop}; use a token")
-        if not mask and "gradient(" in value and not re.search(
+        if not mask and not path.startswith(SCENE) and "gradient(" in value and not re.search(
                 r"linear-gradient\(var\(--base\),\s*transparent\)", value):
             fail(path, line, f"gradient in {prop}; surfaces are solid")
         if prop in ("font-size", "font") and re.search(r"\d(px|rem|em|pt)\b", value):
@@ -341,7 +347,7 @@ def main():
         check_private(path, text)
         check_license(path, text)
         check_imprint(path, text)
-        if path.startswith("site/src/") and not path.endswith(".css"):
+        if path.startswith("site/src/") and not path.startswith(PICTURES) and not path.endswith(".css"):
             check_site(path, text)
         if path.endswith(".css"):
             check_css(path, text)

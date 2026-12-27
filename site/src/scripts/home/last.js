@@ -26,14 +26,14 @@ export const LAST = (() => {
       [1.35, 0.24],
       [1, 1],
     ],
-    /* in the fur the colours of the page become light */ LIT = ['#3ddc97', '#22c3e6', '#5b8cff', '#b07cff'],
+    /* in the fur the colours of the page become light */ LIT = [1, 2, 3, 4].map((n) => `var(--light-${n})`),
     f1 = (x) => x.toFixed(1);
   /* the empty picture: fur, strands, the shadow of the body. cast: a clip path in the shape of the body */
   const html = (id, cast) =>
     `<defs>${[1, 2, 3, 4].map((i) => `<linearGradient id="${id}l${i}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--lane-${i})"/><stop offset=".28" stop-color="${LIT[i - 1]}"/><stop offset=".55" stop-color="${LIT[i - 1]}" stop-opacity=".8"/><stop offset="1" stop-color="${LIT[i - 1]}" stop-opacity="0"/></linearGradient>`).join('')}</defs>` +
     ['white', 'soft', 'deep'].map((c) => `<path fill="var(--fur-${c})"/>`).join('') +
     LAYER.map(([, o]) => [1, 2, 3, 4].map((i) => `<path fill="url(#${id}l${i})" opacity="${o}"/>`).join('')).join('') +
-    `<g clip-path="url(#${cast})"><path fill="#1a264d" opacity=".2"/></g>`;
+    `<g clip-path="url(#${cast})"><path fill="var(--fur-cast)" opacity=".2"/></g>`;
   /* x: middles of the lanes, y: where they stop being straight, w: their width, fox: where the drawing of the fox lies */
   function make({ x, y, w, fox }) {
     const { k } = fox,
@@ -42,8 +42,7 @@ export const LAST = (() => {
       o = new Float32Array(4 * (N + 1)),
       p = [0, 0],
       CX = x.map(() => new Float32Array(n)),
-      CY = x.map(() => new Float32Array(n)),
-      S = new Float32Array(n);
+      CY = x.map(() => new Float32Array(n));
     const pose = (a) => {
       TAIL.sit(0, 0, 0);
       TAIL.spine(o, { speed: 0, tip: () => a * 0.5, was: (_, q) => q.fill(a) });
@@ -129,7 +128,7 @@ export const LAST = (() => {
         ),
       ).join('');
     /* way 0 to 1: how far the light has come. sag: the weight of what arrives */
-    const draw = (way, over = 0, sag = 0) => {
+    const draw = (way, sag = 0) => {
       pose(11 * (1 - ss(0.05, 0.8, way)) - Math.max(-9, Math.min(9, sag / (k / 0.42 || 1))) * 1.1);
       const d = shape(() => [-1, 1]),
         out = [d, tone(0, TAIL.SOFT), tone(1, TAIL.DEEP)];
@@ -178,7 +177,7 @@ export const LAST = (() => {
     return { draw, len, k, mid, y0: y, fade: [Y(top[1]), Y(low[1])] };
   }
   /* where the lanes stop being straight: high enough to come over to the tip in peace */
-  const startY = (fox, x, w) => {
+  const startY = (fox, x) => {
     const t = TAIL.on(TAIL.rest, 1, 0);
     return Math.round(
       fox.y + t[1] * fox.k - Math.max(Math.abs((x[0] + x[3]) / 2 - fox.x - t[0] * fox.k) * 1.5 + 40, 150 * fox.k + 50),

@@ -2,11 +2,10 @@
 // How the last lanes of the page turn into the tail of the sleeping fox. last.js draws, this says how far it has come.
 import { clamp } from './dom.js';
 
-const mix = (a, b, t) => a + (b - a) * t,
-  smooth = (t) => {
-    t = clamp(t, 0, 1);
-    return t * t * (3 - 2 * t);
-  };
+const smooth = (t) => {
+  t = clamp(t, 0, 1);
+  return t * t * (3 - 2 * t);
+};
 
 /* Motion. ONE line, in px of the page, drives both the last lanes and the tail, so they can never come apart:
    follow() returns it for the lanes, draw() turns the part below the joint into the tail. Near the end of the page the
@@ -61,12 +60,11 @@ export class Motion {
   draw() {
     const way = this.way,
       f = this.fill(),
-      over = Math.max(0, this.x - 1) * 0.55,
       sag = ((clamp((f - this.x) * -60, -9, 9) * this.m.k) / 0.42) * smooth(f * 3),
-      key = [way.toFixed(4), over.toFixed(4), sag.toFixed(2)].join();
+      key = [way.toFixed(4), sag.toFixed(2)].join();
     if (key !== this.last) {
       this.last = key;
-      this.m.draw(way, over, sag).forEach((d, i) => this.paths[i].setAttribute('d', d));
+      this.m.draw(way, sag).forEach((d, i) => this.paths[i].setAttribute('d', d));
     }
   }
   get way() {

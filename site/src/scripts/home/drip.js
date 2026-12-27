@@ -194,8 +194,7 @@ export const drip = (() => {
     Q = new Float32Array(N),
     X1 = new Float32Array(N),
     G1 = new Float32Array(N),
-    ST8 = [...Array(N)].map(() => ({ e: 0, G: -1, yb: 0, thin: 0, c: 0, R: 1, rip: 0 })),
-    HV = [0, 0, 0];
+    ST8 = [...Array(N)].map(() => ({ e: 0, G: -1, yb: 0, thin: 0, c: 0, R: 1, rip: 0 }));
   /* squared half width of a round end: u below its tip, R its size */
   const tip = (u, R) => (u < 0 ? 2 * R * u : u < R ? u * (2 * R - u) : 1e9);
   function fill(T, c, lim, LY) {
@@ -343,7 +342,7 @@ export const drip = (() => {
   const VS =
     'attribute vec2 p;attribute vec4 a0,a1,q0,q1,g0,g1;uniform vec2 R;varying vec4 A0,A1,Q0,Q1,G0,G1;void main(){A0=a0;A1=a1;Q0=q0;Q1=q1;G0=g0;G1=vec4(g1.xyz,p.x);gl_Position=vec4(p/R*vec2(2,-2)+vec2(-1,1),0,1);}';
   /* A the middles, Q the squared half widths, G the gleam of the seven strands; A1.w how much it is lane, Q1.w how far below the lip */
-  /* JOINED: D is a distance in px of the page, whatever the size of the canvas: K is px of the page for one drawn pixel. Before, a smaller canvas (slow machines, Firefox) turned the drops into blocks. */
+  /* D is a distance in px of the page, whatever the size of the canvas: K is px of the page for one drawn pixel. */
   const FS = `#extension GL_OES_standard_derivatives : enable
 precision highp float;varying vec4 A0,A1,Q0,Q1,G0,G1;uniform vec3 c0,c1,c2,c3;uniform float K,T,O,DI,L;uniform sampler2D N;
 vec4 D(vec4 x,vec4 q){vec4 f=q-x*x,a=dFdx(f),b=dFdy(f);return min(f*K/max(sqrt(a*a+b*b),vec4(.02*K)),sqrt(max(q,vec4(0.))));}

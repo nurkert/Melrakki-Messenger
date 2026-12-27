@@ -476,7 +476,7 @@ export const pup = (() => {
     nose = q('.nose'),
     eyes = q('.eyes'),
     lids = all1('.eye'),
-      ears = all1('.ear1'),
+    ears = all1('.ear1'),
     pawL = q('.paw.l'),
     pawR = q('.paw.r'),
     cast = q('.under-head'),

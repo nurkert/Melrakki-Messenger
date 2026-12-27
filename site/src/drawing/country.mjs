@@ -15,8 +15,6 @@ import {
   wave,
   path,
   grad,
-  fill,
-  col,
   use,
   birch,
   fir,
@@ -35,7 +33,6 @@ import {
   hut as HUT,
   boat as BOAT,
   cloud,
-  reset,
   rnd,
 } from './kit.mjs';
 const W0 = -560,
@@ -1323,7 +1320,7 @@ const BEAM = (x, y, l, h) => {
   return d + `<path fill="${f}" d="M${x} ${y - 2}L${x - l} ${y - h}V${y + h * 0.6}L${x} ${y + 2}z"/>`;
 };
 const SLAB = (x, y, w, t) => at(t ? 'slab2' : 'slab', x, y, +(w / 100).toFixed(2));
-const slab = (t, x = 0, y = 0, w = 100) => {
+const slab = (t) => {
   const a = 13,
     b = t ? 30 : 20;
   return (

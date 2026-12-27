@@ -31,7 +31,6 @@ export function build() {
   const vw = root.clientWidth,
     wide = vw >= 1100,
     phone = vw < 700,
-    r0 = wide ? 64 : phone ? 26 : 44,
     rs = wide ? 46 : phone ? 20 : 32;
   const mid = (q) => {
       const b = place($(q));
@@ -96,7 +95,6 @@ export function build() {
   const yTail = LAST.startY(
       B,
       [0, 1, 2, 3].map((i) => two + i * p),
-      w,
     ),
     last = (i) => [[two + (i - 1) * p, fork + (i - 1) * step], [[two + i * p, fork + (i - 1) * step, p]], [two + i * p, yTail]];
   lanes = [
@@ -238,7 +236,7 @@ export function build() {
   );
   all('#tail2 linearGradient').forEach((e) => tailend.m.fade.forEach((y, i) => e.setAttribute('y' + (i + 1), y.toFixed(1))));
   $('#t-cast use').setAttribute('transform', `translate(${f.x + 24 * f.k} ${f.y + 6 * f.k}) scale(${f.k})`);
-  aura.layout({ p, w, B, yTail, two, phone, vw });
+  aura.layout({ B, phone, vw });
   sheen.layout({ w });
   update(performance.now());
 }

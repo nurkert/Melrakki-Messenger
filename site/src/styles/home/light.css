@@ -77,7 +77,7 @@
 }
 /* the lane goes through the house: its windows are as bright as the light in the lane */
 .house.lit rect[fill='var(--sun)'] {
-  fill: color-mix(in srgb, light-dark(#ffc163, #ffe9bd) calc(var(--lit) * 100%), var(--sun));
+  fill: color-mix(in srgb, light-dark(var(--window-day), var(--window-night)) calc(var(--lit) * 100%), var(--sun));
 }
 /* the lane is brighter where the light gathers in a bend */
 .glint {

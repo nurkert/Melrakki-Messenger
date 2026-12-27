@@ -893,9 +893,6 @@
     left: 20%;
   }
 }
-.dusk {
-  background: linear-gradient(transparent 150px, var(--sky) 360px);
-}
 /* The fox falls asleep when the lanes have come home. --doze: 0 awake, 1 asleep */
 @property --doze {
   syntax: '<number>';
@@ -907,7 +904,7 @@
 }
 #fox2 {
   --doze: 0;
-  transition: --doze 0.3s ease-in-out;
+  transition: --doze var(--base-t) ease-in-out;
 }
 #fox2.asleep {
   --doze: 1;

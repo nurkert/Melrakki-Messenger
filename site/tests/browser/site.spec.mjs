@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createRequire } from 'node:module';
 import { expect, test } from '@playwright/test';
-import { address, home, imprint, pages } from './pages.mjs';
+import { address, home, imprint, name, pages } from './pages.mjs';
 
 const axe = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const all = Object.entries(pages);
@@ -130,7 +130,7 @@ test('both lines of the name end on the same edge', async ({ page }) => {
   for (const [width, height] of [[360, 780], [820, 1180], [1100, 800], [1440, 900], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
     await page.goto(home.de);
-    const name = await page.evaluate(() => {
+    const title = await page.evaluate(() => {
       const range = document.createRange();
       return { text: document.querySelector('h1 em').textContent, lines: [...document.querySelectorAll('h1 > span')].map((e) => {
         range.selectNodeContents(e);
@@ -138,11 +138,11 @@ test('both lines of the name end on the same edge', async ({ page }) => {
         return { right: b.right, height: e.getBoundingClientRect().height, size: parseFloat(getComputedStyle(e).fontSize) };
       }) };
     });
-    expect(name.text).toBe('Melrakki Messenger');
-    const [first, second] = name.lines;
+    expect(title.text).toBe(name);
+    const [first, second] = title.lines;
     // Without the white space beside the last letters, so a small difference is right.
     expect(Math.abs(first.right - second.right), `at ${width} px`).toBeLessThan(second.size * 0.12);
-    for (const line of name.lines) expect(line.height, `one line at ${width} px`).toBeLessThan(line.size * 1.3);
+    for (const line of title.lines) expect(line.height, `one line at ${width} px`).toBeLessThan(line.size * 1.3);
   }
 });
 
@@ -382,7 +382,7 @@ test('the devices are described, and their screens are silent', async ({ page })
   await page.goto(home.en);
   await expect(page.locator('.mdv-text')).toContainText('Example: a laptop');
   await expect(page.locator('.mdv-stage')).toHaveAttribute('aria-hidden', 'true');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Melrakki Messenger');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(name);
 });
 
 test('without a release nothing can be downloaded, and the page says so', async ({ page }) => {

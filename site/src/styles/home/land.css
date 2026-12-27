@@ -1,42 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The valley of the first section, drawn by drawing/land.mjs. Its colours follow --dy, the share of daylight (country.css). */
 
-:root {
-  --l-top: color-mix(in srgb, #1c2768 var(--dy), #0b1020);
-  --l-low: color-mix(in srgb, #4f569f var(--dy), #1b2747);
-  --l-glow: color-mix(in srgb, #f3b08f var(--dy), #24345a);
-  --l-sun-glow: color-mix(in srgb, #f6a98f var(--dy), #f6a98f00);
-  --l-moon-glow: color-mix(in srgb, #8ea6d800 var(--dy), #8ea6d866);
-  --l-far-a: color-mix(in srgb, #7f80bb var(--dy), #42547d);
-  --l-far-b: color-mix(in srgb, #666aaa var(--dy), #35466c);
-  --l-mist-1: color-mix(in srgb, #e2a9b2 var(--dy), #33456c);
-  --l-mid-a: color-mix(in srgb, #a698cc var(--dy), #6379a2);
-  --l-mid-b: color-mix(in srgb, #5b61a6 var(--dy), #34466d);
-  --l-mid-c: color-mix(in srgb, #d8b7cd var(--dy), #7489b0);
-  --l-mist-2: color-mix(in srgb, #d5b6d3 var(--dy), #5a7099);
-  --l-hill-a: color-mix(in srgb, #c9c8ea var(--dy), #8093b5);
-  --l-hill-b: color-mix(in srgb, #9fa5d8 var(--dy), #64789f);
-  --l-ice: color-mix(in srgb, #e3b6c1 var(--dy), #3b5079);
-  --l-lake: color-mix(in srgb, #5a64ae var(--dy), #1f2f52);
-  --l-snow: color-mix(in srgb, #c3cbee var(--dy), #c3cddc);
-  --l-shade: color-mix(in srgb, #9aa4d6 var(--dy), #a9b6ca);
-  --l-print: color-mix(in srgb, #8490cb var(--dy), #8fa0ba);
-  --l-fold: color-mix(in srgb, #dde3f6 var(--dy), #b6c1d3);
-  --l-dawn: color-mix(in srgb, #f6f9fd var(--dy), #c3cddc);
-  --l-cap: color-mix(in srgb, #fbf6fb var(--dy), #e4eaf4);
-  --l-cap-2: color-mix(in srgb, #c3cbee var(--dy), #a9b6ca);
-  --l-wood: color-mix(in srgb, #2d3163 var(--dy), #1c2440);
-  --l-bark: color-mix(in srgb, #efe9f4 var(--dy), #c9d3e4);
-  --l-bark-2: color-mix(in srgb, #a9aed8 var(--dy), #8f9dba);
-  --l-hem: color-mix(in srgb, #474e8a var(--dy), #2a3757);
-  --l-rock-a: color-mix(in srgb, #666da8 var(--dy), #53617f);
-  --l-rock-b: color-mix(in srgb, #474e8a var(--dy), #3b4765);
-  --l-warm: color-mix(in srgb, #ffd489 var(--dy), #ffc774);
-  --l-lit-1: color-mix(in srgb, #3ddc9780 var(--dy), #3ddc97);
-  --l-lit-2: color-mix(in srgb, #22c3e680 var(--dy), #22c3e6);
-  --l-lit-3: color-mix(in srgb, #5b8cff90 var(--dy), #5b8cff);
-  --l-lit-4: color-mix(in srgb, #b07cff90 var(--dy), #b07cff);
-}
 .vland {
   position: absolute;
   inset: 0;
@@ -132,7 +96,15 @@
   top: calc(var(--u) * -112);
   width: calc(15 * var(--p));
   height: calc(var(--u) * 230);
-  background: linear-gradient(90deg, #b07cff00, #b07cff 34%, #5b8cff 44%, #22c3e6 53%, #3ddc97 63%, #3ddc9700);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--light-4) 0%, transparent),
+    var(--light-4) 34%,
+    var(--light-3) 44%,
+    var(--light-2) 53%,
+    var(--light-1) 63%,
+    color-mix(in srgb, var(--light-1) 0%, transparent)
+  );
   mask: linear-gradient(#0000 2%, #000 22% 55%, #0000);
 }
 .dusk1 {
@@ -338,7 +310,7 @@
   }
 }
 .vhalo {
-  transition: transform 0.9s cubic-bezier(0.3, 0, 0.1, 1);
+  transition: transform var(--orb) cubic-bezier(0.3, 0, 0.1, 1);
 }
 .vmoon {
   transform: translateY(300px);
@@ -454,10 +426,10 @@
 .vt2,
 .vt4 {
   transform-origin: 50% 100%;
-  animation: vsway 7s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+  animation: vsway var(--loop-sway) cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
 }
 .vt2 {
-  animation-duration: 5.6s;
+  animation-duration: var(--loop-sway-near);
 }
 @keyframes vsway {
   0% {
@@ -475,7 +447,7 @@
 }
 .vsmoke {
   transform-origin: 35% 100%;
-  animation: vsmoke 11s linear infinite;
+  animation: vsmoke var(--loop-smoke) linear infinite;
 }
 .vsmoke.vtwo {
   animation-delay: -5.5s;
@@ -497,7 +469,7 @@
   }
 }
 .vwarm {
-  animation: vwarm 6s ease-in-out infinite alternate;
+  animation: vwarm var(--loop-embers) ease-in-out infinite alternate;
 }
 @keyframes vwarm {
   0% {
@@ -514,7 +486,7 @@
   }
 }
 .vshim {
-  animation: vshim 12s ease-in-out infinite alternate;
+  animation: vshim var(--loop-shimmer) ease-in-out infinite alternate;
 }
 @keyframes vshim {
   from {
@@ -540,7 +512,7 @@
       calc(var(--u) * 6) calc(var(--u) * -5) 0 -0.6px var(--l-cap),
       calc(var(--u) * -5) calc(var(--u) * -8) 0 -1px var(--l-cap);
     opacity: 0;
-    animation: vslip 37s linear 12s infinite;
+    animation: vslip var(--loop-slip) linear var(--loop-shimmer) infinite;
   }
 }
 @keyframes vslip {

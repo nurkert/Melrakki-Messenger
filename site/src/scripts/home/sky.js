@@ -15,8 +15,7 @@ import { WAVES } from './waves.js';
    can come apart, however the tail moves. m says how much of a place is light: 0 flat colour, 1 northern lights.
    A frame is a function of the time t and of the chain of the tail; after END only the breath goes on. */
 export const sky = (() => {
-  const NS = 'http://www.w3.org/2000/svg',
-    mix = (a, b, k) => a + (b - a) * k,
+  const mix = (a, b, k) => a + (b - a) * k,
     sat = (x) => (x < 0 ? 0 : x > 1 ? 1 : x),
     ss = (a, b, x) => {
       x = sat((x - a) / (b - a));
@@ -27,8 +26,7 @@ export const sky = (() => {
       return x * x * x * (x * (6 * x - 15) + 10);
     },
     out3 = (x) => 1 - (1 - sat(x)) ** 3,
-    bell = (x, c, s) => Math.exp(-(((x - c) / s) ** 2)),
-    wob = (x) => Math.sin(x) + 0.5 * Math.sin(2.17 * x + 1.3) + 0.25 * Math.sin(4.3 * x + 0.7);
+    bell = (x, c, s) => Math.exp(-(((x - c) / s) ** 2));
   const hero = $('.hero'),
     fox = $('#fox1'),
     cv = $('#glow'),
@@ -264,7 +262,6 @@ export const sky = (() => {
       Y = hemY,
       u = k / 0.4187,
       Rr = vw - root[0],
-      V0 = root[1] - Y,
       hem = X[0] + w / 2,
       out = X[3] - w / 2,
       H = (phone ? 300 : 390) * (phone ? 1 : mix(0.8, 1, sat((vw - 700) / 740))) * Math.min(1.1, Math.max(0.75, hb / 900));
@@ -294,7 +291,7 @@ export const sky = (() => {
     LX[3] = Math.max(LX[3], -30);
     G.LX = LX;
     G.TX = TX;
-    const pts = PTS.make({ phone, A, k, u, root, Rr, V0, Y, H, hem, out, vw, hb, hard, sc, lede, h1, T, gp, p, LX });
+    const pts = PTS.make({ phone, u, root, Rr, Y, H, hem, out, vw, hard, sc, lede, LX });
     let C = curve(pts);
     const L = [0];
     for (let j = 1; j < C.length; j++) {
@@ -352,7 +349,7 @@ export const sky = (() => {
       below: 1e6,
     });
     /* light: it begins in the middle of the tail and is full where the ribbon lies across the sky; the same way down */
-    const up = PTS.light(phone, RB, G);
+    const up = PTS.light(G);
     for (let j = 0; j <= P; j++) {
       const s = RB.S[j];
       RB.M[j] = up(s);
@@ -424,7 +421,7 @@ export const sky = (() => {
       [212, -300, 104, -70],
     ],
     /* the corner points [hem x y, outer edge x y] */
-    make({ phone, A, k, u, root, Rr, V0, Y, H, hem, out, vw, hb, hard, sc, lede, LX }) {
+    make({ phone, u, root, Rr, Y, H, hem, out, vw, hard, sc, lede, LX }) {
       const v = (x, y, a, b) => [x, y, x + a, y + b],
         [fx, fy, fw] = phone ? [Math.min(1, (Rr - 4) / (290 * u)), 1, 1] : [Math.min(1, (Rr - 20) / (300 * u)), 1, 1];
       const tail = [...PTS.brush, ...(phone ? PTS.overP : PTS.over)].map(([x, y, w, h]) => {
@@ -447,8 +444,7 @@ export const sky = (() => {
       }
       const n = tail.length - 1,
         hx = tail[n][0],
-        hy = tail[n][1],
-        up = (f, g) => [hx + f, mix(hy, Y, g)];
+        hy = tail[n][1];
       /* the lip: the light bends down a little and ends; from there an unseen way leads down to the lanes */
       const w = hem - out,
         D = hard - Y,
@@ -504,7 +500,7 @@ export const sky = (() => {
         ...down,
       ];
     },
-    light: (phone, R, { sm }) => {
+    light: ({ sm }) => {
       const a = RB.tl * 0.72,
         b = sm;
       return (s) => io((s - a) / (b - a));
@@ -994,7 +990,6 @@ void main(){float e=D.x,a=abs(e),i=E.x,q=E.y,f=E.z;vec3 C=i<.5?c0:i<1.5?c1:i<2.5
     UL = {};
   const HD = [0, 0, 0, 0],
     pa = [0, 0],
-    pb2 = [0, 0],
     CX = new Float32Array((JL + 1) * 4),
     CY = new Float32Array((JL + 1) * 4),
     CW = new Float32Array((JL + 1) * 4),
@@ -1023,9 +1018,7 @@ void main(){float e=D.x,a=abs(e),i=E.x,q=E.y,f=E.z;vec3 C=i<.5?c0:i<1.5?c1:i<2.5
         p = 4 * Math.max(0, j - 1),
         r = 4 * Math.min(N, j + 1),
         sl = (NOW[r + 3] - NOW[p + 3]) / (Math.hypot(NOW[r] - NOW[p], NOW[r + 1] - NOW[p + 1]) || 1),
-        g = 1 / Math.hypot(1, sl),
-        tx = -ny * -1,
-        ty = -nx;
+        g = 1 / Math.hypot(1, sl);
       const fx = Math.cos(h),
         fy = Math.sin(h),
         q = TAIL.Q[j],
@@ -1455,7 +1448,7 @@ void main(){float e=D.x,a=abs(e),i=E.x,q=E.y,f=E.z;vec3 C=i<.5?c0:i<1.5?c1:i<2.5
     S: 0,
   }));
   function places() {
-    const { A, vw, k } = G,
+    const { vw, k } = G,
       m = fox.getBoundingClientRect(),
       x0 = (m.left + m.right) / 2,
       j0 = RB.S.findIndex((s) => s >= G.sm),

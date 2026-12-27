@@ -32,7 +32,6 @@ export const sheen = (() => {
     born = 0,
     oy = 0,
     push = 0,
-    turn = 0,
     seed = 11,
     way = 1,
     lastC = -1;
@@ -41,7 +40,7 @@ export const sheen = (() => {
   /* the two layers: colour, strength in the middle */
   const LAY = (c) => [
     [`var(--nb-${c})`, 0.85],
-    [`color-mix(in srgb,var(--lane-${c}) 22%,#fff)`, 0.92],
+    [`color-mix(in srgb,var(--lane-${c}) 22%,var(--on))`, 0.92],
   ];
   const ramp = (col, a, at) =>
     [...Array(13)]
@@ -58,10 +57,10 @@ export const sheen = (() => {
   const weave = (unit) => {
     let u = 0;
     return FOLD.map((f, i) => {
-      const o = `rgb(0 0 0/${HEIGHT[i]}) ${(u * unit).toFixed(2)}`;
+      const o = `color-mix(in srgb,black ${100 * HEIGHT[i]}%,transparent) ${(u * unit).toFixed(2)}`;
       u += f;
       return o;
-    }).concat(`rgb(0 0 0/${HEIGHT[0]}) ${(SUM * unit).toFixed(2)}`);
+    }).concat(`color-mix(in srgb,black ${100 * HEIGHT[0]}%,transparent) ${(SUM * unit).toFixed(2)}`);
   };
   function win(to) {
     const q = document.createElement('div');
@@ -79,7 +78,7 @@ export const sheen = (() => {
     const q = o.q.style,
       b = o.b.style,
       i = o.i.style,
-      cross = k ? '#0000,#000 46% 54%,#0000' : '#000,#000';
+      cross = k ? 'transparent,black 46% 54%,transparent' : 'black,black';
     let x, y, W, H, bw, bh;
     if (!p.r) {
       W = p.down ? w : p.len;
@@ -117,8 +116,8 @@ export const sheen = (() => {
           ? `color-mix(in srgb,${col} ${a * 100}%,transparent)`
           : `conic-gradient(${ramp(col, a, (x) => (180 + (((x * h) / p.r) * 180) / Math.PI).toFixed(1) + 'deg')})`;
       i.webkitMask = i.mask = k
-        ? `radial-gradient(circle,#0000 ${r0}px,#000 ${m - 0.3}px ${m + 0.3}px,#0000 ${R}px)`
-        : `radial-gradient(circle,#0000 ${r0 - 0.4}px,#000 ${r0 + 0.4}px ${R - 0.4}px,#0000 ${R + 0.4}px)`;
+        ? `radial-gradient(circle,transparent ${r0}px,black ${m - 0.3}px ${m + 0.3}px,transparent ${R}px)`
+        : `radial-gradient(circle,transparent ${r0 - 0.4}px,black ${r0 + 0.4}px ${R - 0.4}px,transparent ${R + 0.4}px)`;
     }
     /* each lane has folds of another length; in a bend they stand like spokes */
     const sc = [1.45, 1.2, 1.65, 1.3][c - 1];
@@ -268,7 +267,7 @@ export const sheen = (() => {
         continue;
       }
       /* it left the screen, or the lane is drawn back under it */ if (g.t > 0.6) {
-        const [x, y] = pointAt(g.L, g.s);
+        const [, y] = pointAt(g.L, g.s);
         if (y < scrollY - 160 || y > scrollY + G.vh + 160) {
           drop(g);
           continue;

@@ -17,7 +17,7 @@ export const SILK = {
                   a = core
                     ? 0.17 + 0.12 * Math.sin(q * 1.3 + i * 2.4) + 0.05 * Math.sin(q * 3.1 + i)
                     : 0.22 + 0.26 * Math.sin(q * 0.83 + i * 1.9) + 0.12 * Math.sin(q * 2.2 - i);
-                return `<stop offset="${(d / S).toFixed(4)}" stop-color="${core ? `light-dark(color-mix(in srgb,var(--lane-${i + 1}) 68%,#fff),color-mix(in srgb,var(--lane-${i + 1}) 40%,#fff))` : `var(--${i && j % 14 > 6 ? `lane-${i}` : `nb-${i + 1}`})`}" stop-opacity="${j ? Math.max(0, a).toFixed(2) : 0}"/>`;
+                return `<stop offset="${(d / S).toFixed(4)}" stop-color="${core ? `light-dark(color-mix(in srgb,var(--lane-${i + 1}) 68%,var(--on)),color-mix(in srgb,var(--lane-${i + 1}) 40%,var(--on)))` : `var(--${i && j % 14 > 6 ? `lane-${i}` : `nb-${i + 1}`})`}" stop-opacity="${j ? Math.max(0, a).toFixed(2) : 0}"/>`;
               };
             return `<linearGradient id="${core ? 'core' : 'silk'}${i + 1}" gradientUnits="userSpaceOnUse" x1="0" y1="${y1}" x2="${k * 0.3}" y2="${y1 + k}">${[...Array(N)].map((_, j) => stop(j)).join('')}</linearGradient>`;
           })

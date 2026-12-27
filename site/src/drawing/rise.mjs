@@ -12,8 +12,8 @@ const one = (k) => {
     d = `${CREST[k]}V120H-300z`;
   return `<svg class="rise1 r${k}" aria-hidden="true" viewBox="-60 0 160 120"><defs>
 <linearGradient id="r${k}1" x1="0" x2="0" y1="${a}" y2="${b}" gradientUnits="userSpaceOnUse"><stop stop-color="var(--l-fold)"/><stop offset=".3" stop-color="var(--l-snow)"/><stop offset=".8" stop-color="var(--l-dawn)"/></linearGradient>
-<linearGradient id="r${k}2" x1="${l}" x2="${r}" y1="0" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#b07cff" stop-opacity="0"/><stop offset=".2" stop-color="#b07cff"/><stop offset=".3" stop-color="#5b8cff"/><stop offset=".45" stop-color="#22c3e6"/><stop offset=".7" stop-color="#3ddc97"/><stop offset="1" stop-color="#3ddc97" stop-opacity="0"/></linearGradient>
-<linearGradient id="r${k}3" x1="0" x2="0" y1="${a}" y2="${b - 4}" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="r${k}4" maskUnits="userSpaceOnUse" x="-300" y="0" width="600" height="120"><path fill="url(#r${k}3)" d="M-300 0H300V120H-300z"/></mask></defs>
+<linearGradient id="r${k}2" x1="${l}" x2="${r}" y1="0" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="var(--light-4)" stop-opacity="0"/><stop offset=".2" stop-color="var(--light-4)"/><stop offset=".3" stop-color="var(--light-3)"/><stop offset=".45" stop-color="var(--light-2)"/><stop offset=".7" stop-color="var(--light-1)"/><stop offset="1" stop-color="var(--light-1)" stop-opacity="0"/></linearGradient>
+<linearGradient id="r${k}3" x1="0" x2="0" y1="${a}" y2="${b - 4}" gradientUnits="userSpaceOnUse"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient><mask id="r${k}4" maskUnits="userSpaceOnUse" x="-300" y="0" width="600" height="120"><path fill="url(#r${k}3)" d="M-300 0H300V120H-300z"/></mask></defs>
 <path fill="url(#r${k}1)" d="${d}"/><g class="tint" data-at="lanes" style="--much:.62"><path mask="url(#r${k}4)" fill="url(#r${k}2)" d="${d}"/></g>${NEAR[k]}</svg>`;
 };
 /* what lies on it: soft folds, the way the fox has come, some grass */

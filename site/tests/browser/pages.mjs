@@ -4,6 +4,7 @@ import { parseBrand } from '../../src/lib/brand.mjs';
 
 const brand = parseBrand(readFileSync(new URL('../../../brand.yaml', import.meta.url), 'utf8'));
 const base = new URL(process.env.SITE_ADDRESS || brand.website).pathname;
+export const { name } = brand;
 export const address = { plain: `http://localhost:4391${base}`, full: `http://localhost:4392${base}`, long: `http://localhost:4393${base}` };
 
 export const home = { de: address.plain, en: `${address.plain}en/` };

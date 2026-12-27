@@ -29,10 +29,10 @@ const lanes = [1, 2, 3, 4].map((n) =>
     </div>
   </div>
   <svg class="fox" id="fox1" viewBox="150 100 520 860" aria-hidden="true">
-    <ellipse cx="445" cy="945" rx="250" ry="14" fill="#0f1a3d" opacity=".17"/><Fragment set:html={SHADOW} />
+    <ellipse cx="445" cy="945" rx="250" ry="14" fill="var(--fur-cast-ground)" opacity=".17"/><Fragment set:html={SHADOW} />
     <defs><clipPath id="cast1"><use href="#torso" transform="translate(24 6)"/></clipPath></defs>
     <!-- the tail for the first picture; from then on the canvas draws the same one, moving -->
-    <g class="rest1"><Fragment set:html={TAIL.svg()} /><path clip-path="url(#cast1)" fill="#1a264d" opacity=".2" d={TAIL.outline(TAIL.rest)}/></g>
+    <g class="rest1"><Fragment set:html={TAIL.svg()} /><path clip-path="url(#cast1)" fill="var(--fur-cast)" opacity=".2" d={TAIL.outline(TAIL.rest)}/></g>
     <Fragment set:html={alive()} />
   </svg>
   <div class="picture" aria-hidden="true"></div>

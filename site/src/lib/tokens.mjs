@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Turns docs/design/tokens.json into CSS while the site is built. Import it as "virtual:tokens.css"; the colours of the
-// app on the devices are "virtual:devices.css".
+// app on the devices are "virtual:devices.css", those of the scene and the landscapes of the home page "virtual:scene.css".
 import { readFileSync } from 'node:fs';
 import { devicesCss } from '../drawing/devices-style.mjs';
 
 const FILE = new URL('../../../docs/design/tokens.json', import.meta.url);
 const ID = 'virtual:tokens.css';
 const DEVICES = 'virtual:devices.css';
+const SCENE = 'virtual:scene.css';
 
 // These fade when day turns to night. Text flips at the moment the sky is halfway.
 const FADING = ['sky', 'hill-far', 'hill-near', 'snow', 'snow-shade', 'ground', 'slope', 'moon', 'sun', 'lane-1', 'lane-2',
@@ -63,13 +64,24 @@ export function tokensCss(t) {
   ].join('\n');
 }
 
+/** The scene of the home page. --dy is the share of daylight, 100% by day; it fades, and every colour of the landscapes with it. */
+export function sceneCss({ site: { dusk, valley, drawn } }) {
+  const colours = (group, make) => Object.keys(group.light).map((k) => `--${make === dusky ? 'h-' : ''}${k}:${make(group.light[k], group.dark[k])}`);
+  const dusky = (day, night) => `light-dark(${day},${night})`;
+  const mixed = (day, night) => `color-mix(in srgb,${day} var(--dy),${night})`;
+  return [
+    ...Object.entries(dusk.light).map(([k, day]) => `@property --h-${k}{syntax:"<color>";inherits:true;initial-value:${day}}`),
+    `:root{${[...colours(dusk, dusky), ...colours(valley, mixed), ...Object.entries(drawn).filter(([k]) => k !== '$note').map(([k, v]) => `--${k}:${v}`)].join(';')}}`,
+  ].join('\n');
+}
+
 export const readTokens = () => JSON.parse(readFileSync(FILE, 'utf8'));
 
 export const tokensPlugin = () => ({
   name: 'design-tokens',
-  resolveId: (id) => ([ID, DEVICES].includes(id) ? `\0${id}` : undefined),
+  resolveId: (id) => ([ID, DEVICES, SCENE].includes(id) ? `\0${id}` : undefined),
   load(id) {
-    const css = { [`\0${ID}`]: tokensCss, [`\0${DEVICES}`]: devicesCss }[id];
+    const css = { [`\0${ID}`]: tokensCss, [`\0${DEVICES}`]: devicesCss, [`\0${SCENE}`]: sceneCss }[id];
     if (!css) return undefined;
     this.addWatchFile(FILE.pathname);
     return css(readTokens());

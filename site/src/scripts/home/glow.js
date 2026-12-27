@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { $, all, calm, clamp, night, place, root } from './dom.js';
+import { $, all, calm, clamp, lights, night, place, root } from './dom.js';
 import { asked, G, lanes, tailend } from './lanes.js';
 import { pointAt } from './route.js';
 import { sky } from './sky.js';
@@ -22,22 +22,17 @@ export const aura = (() => {
     },
     BIN = 24;
   /* by night the light shines, by day it colours the snow */
-  const NIGHT = ['#3ddc97', '#22c3e6', '#5b8cff', '#b07cff'],
-    DAY = ['#1fd18c', '#12b4dc', '#4d7dff', '#a566ff'],
-    hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255),
-    CN = NIGHT.map(hex),
-    CD = DAY.map(hex);
+  const CN = lights('--light-'),
+    CD = lights('--day-light-');
   let C = CN.map((c) => c.slice());
   let gl = null,
     lost = false,
     pr,
     buf,
     U = {},
-    A = [],
     W = 0,
     Ht = 0,
     top = -1e6,
-    z = 1,
     level = 0,
     beat = 16.7,
     n = 0,
@@ -58,7 +53,6 @@ export const aura = (() => {
     speed = 0,
     hold = false,
     house = null,
-    tailWay = -1,
     frames = 0;
 
   const VS =
@@ -182,7 +176,7 @@ void main(){float k=K.x,v=A.z,s=A.w,I=0.;vec3 C=B.rgb;
     R = o;
     /* made ready with the page, before the fox begins: later it would cost a frame */ if (!gl && root.classList.contains('live'))
       start();
-    const { p, w, B, yTail, two, phone, vw } = o,
+    const { B, phone, vw } = o,
       sc = phone ? 0.62 : mix(0.8, 1, sat((vw - 700) / 740));
     R.sc = sc;
     masks = all(TEXT)
@@ -423,7 +417,7 @@ void main(){float k=K.x,v=A.z,s=A.w,I=0.;vec3 C=B.rgb;
         const L = q.q.L,
           a = pointAt(L, q.b.s - f.lead),
           b = pointAt(L, q.b.s + q.b.len + f.trail);
-        return `<linearGradient id="gl${n}-${j}" gradientUnits="userSpaceOnUse" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}">${[0, 0.05, 0.25, 0.42, 0.25, 0.05, 0].map((o, i) => `<stop offset="${[0.02, 0.2, 0.36, 0.5, 0.64, 0.8, 0.98][i]}" style="stop-color:light-dark(${NIGHT[L.c - 1]},#fff)" stop-opacity="${o}"/>`).join('')}</linearGradient><path stroke="url(#gl${n}-${j})" d="M${a}L${q.b.x} ${q.b.y}A${q.b.r} ${q.b.r} 0 0 ${q.b.sweep} ${q.b.x1} ${q.b.y1}L${b}" stroke-dasharray="9999"/>`;
+        return `<linearGradient id="gl${n}-${j}" gradientUnits="userSpaceOnUse" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}">${[0, 0.05, 0.25, 0.42, 0.25, 0.05, 0].map((o, i) => `<stop offset="${[0.02, 0.2, 0.36, 0.5, 0.64, 0.8, 0.98][i]}" style="stop-color:light-dark(var(--light-${L.c}),var(--on))" stop-opacity="${o}"/>`).join('')}</linearGradient><path stroke="url(#gl${n}-${j})" d="M${a}L${q.b.x} ${q.b.y}A${q.b.r} ${q.b.r} 0 0 ${q.b.sweep} ${q.b.x1} ${q.b.y1}L${b}" stroke-dasharray="9999"/>`;
       })
       .join('');
     f.paths = [...e.querySelectorAll('path')];
@@ -833,7 +827,7 @@ void main(){float k=K.x,v=A.z,s=A.w,I=0.;vec3 C=B.rgb;
       const m = Math.ceil(Math.hypot(x - lx, y - ly) / 34);
       for (let i = 0; i < m; i++) dot(mix(lx, x, i / m), mix(ly, y, i / m), nx, ny);
     };
-    K.forEach(([x, y, r, a], i) => {
+    K.forEach(([x, y, r, a]) => {
       const v = (j) => [Math.cos(((a + j * 15) * Math.PI) / 180), Math.sin(((a + j * 15) * Math.PI) / 180)],
         f = v(0);
       line(x + f[0] * r, y + f[1] * r, f[0], f[1]);

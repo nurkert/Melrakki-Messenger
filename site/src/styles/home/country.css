@@ -16,36 +16,6 @@
   }
 }
 :root {
-  --c-f: color-mix(in srgb, #dde7f5 var(--dy), #19233f);
-  --c-fs: color-mix(in srgb, #cbd9ee var(--dy), #131a32);
-  --c-m: color-mix(in srgb, #d0ddf0 var(--dy), #25304f);
-  --c-ms: color-mix(in srgb, #b9cbe7 var(--dy), #1b2442);
-  --c-n: color-mix(in srgb, #e6eef9 var(--dy), #34405f);
-  --c-F: color-mix(in srgb, #c9d7ed var(--dy), #37425f);
-  --c-Fs: color-mix(in srgb, #b5c8e5 var(--dy), #2e3857);
-  --c-Fc: color-mix(in srgb, #eef3fb var(--dy), #4a5675);
-  --c-M: color-mix(in srgb, #d3dff1 var(--dy), #465271);
-  --c-Ms: color-mix(in srgb, #abc0e0 var(--dy), #394563);
-  --c-N: color-mix(in srgb, #edf3fb var(--dy), #5b6884);
-  --c-Ns: color-mix(in srgb, #c4d4eb var(--dy), #465270);
-  --c-c: color-mix(in srgb, #fff var(--dy), #8c9bb8);
-  --c-cs: color-mix(in srgb, #d3dff0 var(--dy), #5b6884);
-  --c-k: color-mix(in srgb, #566a9c var(--dy), #0a101f);
-  --c-kk: color-mix(in srgb, #8297c2 var(--dy), #161f38);
-  --c-b: color-mix(in srgb, #fff var(--dy), #aebacf);
-  --c-o: color-mix(in srgb, #ffb85c var(--dy), #ffc774);
-  --c-t: color-mix(in srgb, #a3b6d8 var(--dy), #141c33);
-  --c-r: color-mix(in srgb, #a9bcdc var(--dy), #25304f);
-  --c-rs: color-mix(in srgb, #8298c4 var(--dy), #10172e);
-  --c-pr: color-mix(in srgb, #b4c5e0 var(--dy), #8194b0);
-  --c-w: color-mix(in srgb, #d9e4f3 var(--dy), #141e3a);
-  --c-W: color-mix(in srgb, #bfd1ea var(--dy), #33405f);
-  --c-l: color-mix(in srgb, #f0f6fd var(--dy), #4b5c82);
-  --c-i: color-mix(in srgb, #5fc6d6 var(--dy), #2a8ea6);
-  --c-i2: color-mix(in srgb, #3a9db4 var(--dy), #17566e);
-  --c-i3: color-mix(in srgb, #c4f0f2 var(--dy), #7fdbe6);
-  --c-moss: color-mix(in srgb, #9db8b4 var(--dy), #22384a);
-  --c-hi: color-mix(in srgb, #9aa1d6 var(--dy), #728bb5);
   --c-hk: var(--l-wood);
   --c-hd: var(--l-snow);
   --c-end: var(--sky);
@@ -78,8 +48,6 @@
   overflow: visible;
 }
 .z2 {
-  --c-f: color-mix(in srgb, #e6edf8 var(--dy), #19233f);
-  --c-fs: color-mix(in srgb, #dce6f3 var(--dy), #131a32);
 }
 .c-w,
 .c-f {
@@ -393,7 +361,7 @@
 }
 .zst {
   transform-origin: 45% 100%;
-  animation: zsteam 13s linear infinite;
+  animation: zsteam var(--loop-steam) linear infinite;
 }
 .zs2 {
   animation-delay: -6.5s;
@@ -415,7 +383,7 @@
   }
 }
 .zbeam {
-  animation: zbeam 9s ease-in-out infinite alternate;
+  animation: zbeam var(--loop-beam) ease-in-out infinite alternate;
 }
 @keyframes zbeam {
   0% {
@@ -439,4 +407,8 @@
   .zs2 {
     display: none;
   }
+}
+/* the sky of the last place begins below the hill above it */
+.dusk {
+  background: linear-gradient(transparent 150px, var(--sky) 360px);
 }
