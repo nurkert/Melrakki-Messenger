@@ -115,13 +115,13 @@ test('a wide substitute font fits', async ({ page }) => {
     await page.addStyleTag({ content: WIDE_FONT });
     for (const width of [320, 360, 390, 600, 700, 768, 900, 1100, 1440, 1920]) {
       await page.setViewportSize({ width, height: 850 });
-      const over = await page.evaluate(() => [
+      // The letters of the name are fitted again a moment after the window changed.
+      await expect.poll(() => page.evaluate(() => [
         document.documentElement.scrollWidth - document.documentElement.clientWidth,
         ...[...document.querySelectorAll('main h2, .pill')].map((e) => e.scrollWidth - e.clientWidth - 1),
         // The letters of the name; the light around the dot of its i may reach further.
         ...[...document.querySelectorAll('main h1 > span')].map((e) => e.getBoundingClientRect().right - document.documentElement.clientWidth),
-      ].filter((n) => n > 0));
-      expect(over, `${url} at ${width} px`).toEqual([]);
+      ].filter((n) => n > 0)), `${url} at ${width} px`).toEqual([]);
     }
   }
 });
@@ -331,6 +331,7 @@ const overlaps = (page) => page.evaluate(() => {
 const SIZES = [[3440, 1440], [2560, 1300], [1920, 1080], [1920, 700], [1440, 900], [1366, 1024], [1280, 720], [1100, 800], [1024, 768], [1024, 1366], [900, 700], [844, 390], [820, 1180], [768, 600], [700, 1000], [699, 1000], [600, 900], [430, 932], [390, 844], [360, 640]];
 for (const javaScriptEnabled of [true, false]) {
   test(`the first section holds at every size, ${javaScriptEnabled ? 'with' : 'without'} script`, async ({ browser }) => {
+    test.setTimeout(120_000); // many windows, and the lights without a graphics card
     for (const [width, height] of SIZES) {
       const context = await browser.newContext({ viewport: { width, height }, javaScriptEnabled, reducedMotion: 'reduce' });
       const page = await context.newPage();
@@ -343,6 +344,7 @@ for (const javaScriptEnabled of [true, false]) {
 
 // Another system puts another font in the place of the one the layout is drawn for.
 test('the first section holds with a wide font', async ({ page }) => {
+  test.setTimeout(120_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const url of Object.values(home)) {
     await page.goto(url);
@@ -350,7 +352,7 @@ test('the first section holds with a wide font', async ({ page }) => {
     for (const [width, height] of SIZES) {
       await page.setViewportSize({ width: width - 1, height });
       await page.setViewportSize({ width, height });
-      expect(await overlaps(page), `${url} at ${width} x ${height}`).toEqual([]);
+      await expect.poll(() => overlaps(page), `${url} at ${width} x ${height}`).toEqual([]);
     }
   }
 });

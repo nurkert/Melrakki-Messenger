@@ -67,7 +67,7 @@ export function devicesCss(tokens) {
   const night = {
     ...pick({ ...light, ...dark }),
     ...lanes(site.dark),
-    waf: dark.wa,
+    waf: light.wa,
     maf: '#177c89',
     sif: dark.si,
     tef: dark.l1,
