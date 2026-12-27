@@ -39,7 +39,8 @@ final class Watcher implements WebWatcher {
   void onWindow(String address) => heard.add('window $address');
 }
 
-const _around = Color.from(alpha: 1, red: 0, green: 0, blue: 1);
+/// Any colour will do.
+final _around = const BoxShadow().color;
 
 void main() {
   const channel = MethodChannel('app/web');
