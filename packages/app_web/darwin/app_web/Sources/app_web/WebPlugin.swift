@@ -211,11 +211,16 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     _ view: WKWebView, decidePolicyFor response: WKNavigationResponse,
     decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void
   ) {
-    let disposition =
-      (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? ""
+    let answer = response.response as? HTTPURLResponse
+    let disposition = answer?.value(forHTTPHeaderField: "Content-Disposition") ?? ""
     let isFile = disposition.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("attachment")
     if response.canShowMIMEType && !isFile { return decisionHandler(.allow) }
-    tell("download", ["address": response.response.url?.absoluteString ?? ""])
+    // An error without a page, such as that of a proxy.
+    if !isFile, response.isForMainFrame, let answer, answer.statusCode >= 400 {
+      tell("problem", ["value": "unreachable"])
+    } else {
+      tell("download", ["address": response.response.url?.absoluteString ?? ""])
+    }
     decisionHandler(.cancel)
   }
 

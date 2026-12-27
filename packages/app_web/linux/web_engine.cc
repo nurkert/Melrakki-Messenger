@@ -5,6 +5,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 
 // Hands the calls of lib/src/system_engine.dart to WebKitGTK. Decides nothing:
 // whatever wants to open is asked for there, and without a yes it is refused.
@@ -21,6 +22,8 @@ struct Visit {
   std::set<std::string> headers;
   // Until then the address is that of a page that is not there yet.
   bool is_between = false;
+  // Of a page that failed. WebKitGTK goes on naming it although it never came.
+  std::string never_came;
   int cookies_left = 0;
   FlMethodCall* opening = nullptr;
 };
@@ -43,7 +46,7 @@ FlValue* text(const char* value) { return fl_value_new_string(value ? value : ""
 
 void tell_address(Visit* visit) {
   const char* address = webkit_web_view_get_uri(visit->view);
-  if (!visit->is_between && address) tell(visit, "address", "address", text(address));
+  if (!visit->is_between && address && visit->never_came != address) tell(visit, "address", "address", text(address));
 }
 
 const char* string_in(FlValue* values, const char* name) {
@@ -75,7 +78,12 @@ gboolean on_response(Visit* visit, WebKitResponsePolicyDecision* decision) {
     webkit_policy_decision_use(WEBKIT_POLICY_DECISION(decision));
   } else {
     webkit_policy_decision_ignore(WEBKIT_POLICY_DECISION(decision));
-    tell(visit, "download", "address", text(webkit_uri_response_get_uri(response)));
+    // An error without a page, such as that of a proxy.
+    if (!is_file && webkit_uri_response_get_status_code(response) >= 400 &&
+        webkit_response_policy_decision_is_main_frame_main_resource(decision))
+      tell(visit, "problem", "value", text("unreachable"));
+    else
+      tell(visit, "download", "address", text(webkit_uri_response_get_uri(response)));
   }
   return TRUE;
 }
@@ -157,11 +165,14 @@ void on_load(WebKitWebView*, WebKitLoadEvent event, gpointer data) {
     case WEBKIT_LOAD_REDIRECTED: break;
     case WEBKIT_LOAD_COMMITTED:
       visit->is_between = false;
+      visit->never_came.clear();
       tell_address(visit);
       break;
     case WEBKIT_LOAD_FINISHED: {
       // Also after a failure, and then there is no new document.
       bool is_there = !visit->is_between;
+      const char* address = webkit_web_view_get_uri(visit->view);
+      if (!is_there) visit->never_came = address ? address : "";
       visit->is_between = false;
       tell(visit, "loading", "value", fl_value_new_bool(false));
       if (is_there) tell(visit, "loaded");
