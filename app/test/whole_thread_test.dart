@@ -164,7 +164,7 @@ void main() {
     await openList(tester);
     expect(row('Which hut?'), findsOneWidget);
     expect(
-      row('Ben, Mira and perhaps others · 30 replies · ended'),
+      row('30 replies · ended · Ben, Mira and perhaps others'),
       findsOneWidget,
     );
     await app.tap(row('Which hut?'));
@@ -456,7 +456,7 @@ void main() {
       timeline.unreadOf = {root.id: 2};
       await openList(tester);
       // With something unread it never ends.
-      expect(row('Ben, Mira and perhaps others · 2 unread'), findsOneWidget);
+      expect(row('2 unread · Ben, Mira and perhaps others'), findsOneWidget);
       expect(find.textContaining('repl'), findsNothing);
       timeline.failure = AccountFailure.unreachable;
       await app.tap(says('Show more threads'));

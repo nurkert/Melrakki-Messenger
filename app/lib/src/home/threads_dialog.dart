@@ -160,13 +160,14 @@ class _ThreadsDialogState extends ConsumerState<ThreadsDialog> {
           ? null
           : AppAvatar(id: root.senderId, name: root.senderName, size: 32),
       title: words.isEmpty ? texts.laneThread : words,
+      // Large text cuts the end, so the names come last.
       text: [
-        if (names.isNotEmpty)
-          thread.hasMorePeople ? texts.threadPeopleMore(names) : names,
+        if (unread > 0) texts.laneUnread(unread),
         // Only what the server says: nobody here counts in its place.
         if (thread.answers case final count?) texts.threadsAnswers(count),
-        if (unread > 0) texts.laneUnread(unread),
         if (lanes.isEnded(thread)) texts.threadEnded,
+        if (names.isNotEmpty)
+          thread.hasMorePeople ? texts.threadPeopleMore(names) : names,
       ].join(' · '),
       note: thread.last == null
           ? null

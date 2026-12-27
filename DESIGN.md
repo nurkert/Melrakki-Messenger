@@ -384,7 +384,7 @@ A thread shown alone is always the whole thread, also where the chat has not loa
 
 | Part | Rule |
 |---|---|
-| Threads of a conversation | A dialog like the pins, from the details of the chat, the menu of a tab and by shortcut. Newest answer first. Each row: the first words, who wrote in it, how many answers, what is unread, "ended" if it has no tab and is over, and the time of the last answer |
+| Threads of a conversation | A dialog like the pins, from the details of the chat, the menu of a tab and by shortcut. Newest answer first. Each row: the first words, the time of the last answer, what is unread, how many answers, "ended" if it has no tab and is over, and who wrote in it. The names come last, because the largest text cuts the end |
 | Numbers | How many answers there are is said only if the server says it. "and perhaps others" stands behind the names if there can be more |
 | Opening | Shows only this thread, and the field writes to it. A message that is searched for or named by a notice opens its thread if the chat is not loaded that far. If the field holds something, a toast offers it instead: nothing moves a text by itself |
 | Where it begins | At its end. What is new and out of view is said by the toast for new messages |
