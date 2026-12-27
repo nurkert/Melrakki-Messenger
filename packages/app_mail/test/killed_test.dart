@@ -16,6 +16,7 @@ import 'package:test/test.dart';
 import 'support/invented.dart';
 import 'support/mail_storage.dart';
 import 'support/mail_writes.dart';
+import 'support/talks.dart';
 
 /// All that a user of the store can see. Random IDs and times of looking are
 /// left out, and what nothing leads to.
@@ -42,6 +43,19 @@ Future<List<String>> _seen(MailStorage storage, MailStore store) async {
         'entry ${e.id} ${e.mailId} ${e.work.runtimeType} ${e.state} '
         '${e.tries} ${e.problem} ${e.places.length}',
       );
+    }
+    for (final one in await conversationsOf(box)) {
+      result.add(
+        'conversation ${one.kind.name} ${one.key} ${one.name} ${one.count} '
+        '${one.unread} ${one.newest?.id}',
+      );
+      for (final lane in await lanesOf(box, one.id)) {
+        final mails = await filedIn(box, one.id, lane: lane.id);
+        result.add(
+          'lane ${lane.id} ${lane.name} ${lane.count} ${lane.unread} '
+          '${[for (final filed in mails) filed.mail.id]}',
+        );
+      }
     }
     for (final mail in await box.allMails()) {
       final places = await box.placesOf(mail.id);
@@ -83,6 +97,28 @@ Future<void> _expectWhole(MailStorage storage) async {
         'SELECT mail_id FROM places p WHERE received_at <> '
             '(SELECT received_at FROM mails WHERE id = p.mail_id)',
         "SELECT id FROM entries WHERE state = 'onItsWay'",
+        'SELECT id FROM mails WHERE id NOT IN (SELECT mail_id FROM filed)',
+        'SELECT id FROM mails WHERE id NOT IN (SELECT mail_id FROM links)',
+        'SELECT mail_id FROM filed f WHERE lane_id IS NOT NULL AND NOT EXISTS '
+            '(SELECT 1 FROM topics t JOIN filed o ON o.mail_id = t.mail_id '
+            'WHERE t.id = f.lane_id AND o.lane_id = f.lane_id '
+            'AND t.conversation_id = f.conversation_id)',
+        // Lent although the mail that lent it shows there.
+        'SELECT l.id FROM loans l JOIN topics t ON t.id = l.topic_id '
+            'JOIN filed f ON f.mail_id = l.mail_id AND f.lane_id IS NOT NULL '
+            'WHERE f.conversation_id = t.conversation_id',
+        'SELECT id FROM conversations c WHERE name IS NULL AND NOT EXISTS '
+            '(SELECT 1 FROM filed WHERE conversation_id = c.id) AND NOT EXISTS '
+            '(SELECT 1 FROM topics WHERE conversation_id = c.id)',
+        for (final (table, id) in [
+          ('conversation_counts', 'conversation_id'),
+          ('lane_counts', 'lane_id'),
+        ])
+          'SELECT * FROM (SELECT $id, count(*) AS n, sum(is_unread) AS u, '
+              'max(received_at) AS t FROM filed WHERE state = 0 '
+              'GROUP BY $id) f FULL JOIN $table c ON c.$id = f.$id '
+              'WHERE f.n IS NOT c.mails OR f.u IS NOT c.unread '
+              'OR f.t IS NOT c.newest_at',
       ]) {
         expect(await ask(wrong), isEmpty, reason: wrong);
       }
@@ -164,17 +200,25 @@ void main() {
 
   test('every method that writes is among them', () {
     final methods = {
-      for (final file in ['mail_box', 'mail_store'])
+      for (final file in [
+        'store/mail_box',
+        'store/mail_store',
+        'talks/mail_conversations',
+      ])
         for (final match in RegExp(
           r'^  Future<(?:[^()\n]|\(\{[^()\n]*\}\))*?> ([a-z]\w*)\(',
           multiLine: true,
-        ).allMatches(File('lib/src/store/$file.dart').readAsStringSync()))
+        ).allMatches(File('lib/src/$file.dart').readAsStringSync()))
           match[1]!,
     };
     const reading = {
       'identities', 'folders', 'knownUids', 'mailsOfProvider', 'page', //
       'allMails', 'mail', 'placesOf', 'head', 'partsOf', 'raw', 'part',
       'entries', 'readyEntries', 'accounts', 'box', 'close', 'read',
+      'conversation', 'withPerson', 'lanes', 'lane', 'mails', 'thread',
+      'suggestions',
+      // Only a part of what saveIdentity does.
+      'setOwnAddresses',
     };
     expect(methods.length, greaterThan(30));
     expect(methods.difference(reading), {
@@ -208,7 +252,11 @@ void main() {
       }
       // The last one was confirmed and killed right after.
       final after = results.last.$2;
-      if (write != 'dropOldAtStart') expect(after, isNot(before));
+      expect(after, switch (write) {
+        'dropOldAtStart' => anything,
+        'rebuildConversations' => before,
+        _ => isNot(before),
+      });
       for (final (point, (_, seen)) in results.indexed) {
         // A mail of which not all was here when it ended leads to nothing.
         final real = write == 'send' && seen.length == before.length + 1
