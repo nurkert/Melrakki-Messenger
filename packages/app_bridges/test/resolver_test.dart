@@ -24,11 +24,13 @@ BridgeMark _mark({
   String protocol = 'whatsapp',
   Object? type,
   Object? older,
+  Object? account,
 }) => BridgeMark.read(by ?? _bot, {
   'bridgebot': bot ?? _bot,
   'protocol': {'id': protocol, 'displayname': 'WhatsApp'},
   'com.beeper.room_type.v2': ?type,
   'com.beeper.room_type': ?older,
+  if (account != null) 'channel': {'id': 'x', 'fi.mau.receiver': account},
 })!;
 
 void main() {
@@ -238,6 +240,142 @@ void main() {
         await learnOwn(registry, _Connector(bridge, null), [login]);
         expect(registry.ownOf(bridge), isEmpty);
       });
+    });
+  });
+
+  group('the user themself, by the word of the bridge in a private chat', () {
+    // An account of WhatsApp is a number, and the person is called otherwise.
+    final own = here('whatsapp_lid-100');
+    BridgeMark real({Object? type = 'dm', Object? account = '4915550100'}) =>
+        _mark(type: type, older: 'dm', account: account);
+
+    String? ownIn({
+      List<BridgeMark>? marks,
+      Set<String>? others,
+      bool isWhole = true,
+      Set<String> former = const {},
+      String? creator,
+      String? by,
+      List<String>? users,
+    }) {
+      final told = resolver.ownIn(
+        RoomFacts(
+          marks: marks ?? [real()],
+          others: isWhole ? others ?? {_bot, _lena, own} : null,
+          former: former,
+          creator: creator ?? _bot,
+          service: ServiceMembers(by ?? _bot, users ?? [own, _bot]),
+        ),
+      );
+      if (told != null) expect(told.$1, bridge);
+      return told?.$2;
+    }
+
+    test('is the one before the bot', () {
+      expect(ownIn(), own);
+      expect(ownIn(former: {_ben}), own);
+      // An assistant of the service that writes there comes behind the bot.
+      expect(ownIn(users: [own, _bot, _ben]), own);
+      expect(ownIn(users: [_bot, _ben], others: {_bot, _lena, _ben}), isNull);
+    });
+
+    test('is nobody if anything is missing or odd', () {
+      for (final (what, told) in [
+        ('written by a stranger', ownIn(by: _mallory)),
+        ('written by a person of the bridge', ownIn(by: _lena)),
+        ('written by the user', ownIn(by: alice)),
+        ('the bot from elsewhere', ownIn(by: '@whatsappbot:elsewhere.test')),
+        ('alone', ownIn(users: [own])),
+        ('nobody', ownIn(users: [])),
+        ('two before the bot', ownIn(users: [own, _ben, _bot])),
+        ('a stranger', ownIn(users: [_mallory, _bot])),
+        ('the bot itself', ownIn(users: [_bot, _bot])),
+        ('from another server', ownIn(users: [_abroad, _bot])),
+        ('not there', ownIn(others: {_bot, _lena})),
+        ('gone', ownIn(others: {_bot, _lena}, former: {own})),
+        ('beside a stranger', ownIn(others: {_bot, _lena, own, _mallory})),
+        // Somebody with the same bridge has invited the user and has left.
+        ('in the chat of somebody else', ownIn(former: {_mallory})),
+        ('made by somebody else', ownIn(creator: _mallory)),
+        ('not everybody is known', ownIn(isWhole: false)),
+        ('no mark', ownIn(marks: [])),
+        ('a group', ownIn(marks: [real(type: 'default')])),
+        ('a group of two', ownIn(marks: [real(type: 'group_dm')])),
+        ('only the older word', ownIn(marks: [real(type: null)])),
+        ('no account', ownIn(marks: [real(account: null)])),
+        ('an odd account', ownIn(marks: [real(account: 7)])),
+        ('an endless account', ownIn(marks: [real(account: 'x' * 201)])),
+        ('an empty account', ownIn(marks: [real(account: '')])),
+        (
+          'a mark of a person',
+          ownIn(
+            marks: [_mark(by: _lena, type: 'dm', account: '1')],
+          ),
+        ),
+        (
+          'one of two marks',
+          ownIn(
+            marks: [
+              real(),
+              real(type: 'default'),
+            ],
+          ),
+        ),
+      ]) {
+        expect(told, isNull, reason: what);
+      }
+      expect(
+        resolver.ownIn(
+          RoomFacts(marks: [real()], others: {_bot, _lena, own}, creator: _bot),
+        ),
+        isNull,
+      );
+    });
+
+    test('is not learned while the bridge has stopped', () {
+      server.newsOf.add(BridgeNews([mark(_bot, 'signal')]));
+      expect(ownIn(), isNull);
+    });
+
+    test('is kept, unless the user says no', () async {
+      await registry.learnOwn(bridge.id, {own, _mallory, _bot});
+      expect(registry.ownOf(bridge), {own});
+      await registry.setOwn(bridge.id, own, isOwn: false);
+      for (var i = 0; i < 2; i++) {
+        await registry.learnOwn(bridge.id, {own});
+        expect(registry.ownOf(bridge), isEmpty);
+        registry.close();
+        await open();
+        bridge = registry.bridges.single.bridge;
+      }
+      // Confirming the bridge again does not make it forget that.
+      bridge = await confirm('whatsappbot', whatsapp);
+      await registry.learnOwn(bridge.id, {own});
+      expect(registry.ownOf(bridge), isEmpty);
+      await registry.setOwn(bridge.id, own, isOwn: true);
+      expect(registry.ownOf(bridge), {own});
+      await registry.setOwn(bridge.id, own, isOwn: false);
+      await registry.setOwn(bridge.id, own, isOwn: true);
+      expect(registry.ownOf(bridge), {own});
+    });
+
+    test('is told only once, and never in endless numbers', () async {
+      var changes = 0;
+      final all = registry.changes.listen((_) => changes++);
+      await Future.wait([
+        for (var i = 0; i < 3; i++) registry.learnOwn(bridge.id, {own}),
+      ]);
+      await registry.learnOwn(bridge.id, {own, _mallory});
+      await registry.learnOwn(const BridgeId('other'), {own});
+      await Future<void>.delayed(Duration.zero);
+      expect(changes, 1);
+      await registry.learnOwn(bridge.id, {
+        for (var i = 0; i < 100; i++) here('whatsapp_$i'),
+      });
+      expect(registry.ownOf(bridge), hasLength(50));
+      registry.close();
+      await registry.learnOwn(bridge.id, {_self});
+      await all.cancel();
     });
   });
 

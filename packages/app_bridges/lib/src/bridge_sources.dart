@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'bridge_text.dart';
+import 'conversation_resolver.dart';
 
 /// What a room says about the bridge that made it. A claim of [sender]: anybody
 /// who may change a room can write one, also with the name of a real bot in it.
@@ -10,6 +11,7 @@ final class BridgeMark {
     this.protocol,
     this.name, {
     required this.isDirect,
+    this.account,
   });
 
   /// The user who wrote it, by the word of the server.
@@ -28,6 +30,10 @@ final class BridgeMark {
   /// also stands at groups, so whoever uses this has to count the people.
   final bool isDirect;
 
+  /// At a private chat, to which account at the service it belongs. Null where
+  /// only the older word calls it private.
+  final String? account;
+
   /// Null if a part that is needed is missing or could hide something.
   static BridgeMark? of({
     required Object? sender,
@@ -36,6 +42,7 @@ final class BridgeMark {
     Object? name,
     Object? type,
     Object? olderType,
+    Object? account,
   }) {
     if (sender is! String ||
         bot is! String ||
@@ -53,6 +60,13 @@ final class BridgeMark {
       text == null || text.isEmpty ? null : text,
       // The older word counts only where the newer one is missing altogether.
       isDirect: (type ?? olderType) == 'dm',
+      account:
+          type == 'dm' &&
+              account is String &&
+              account.isNotEmpty &&
+              account.length <= maxAccount
+          ? account
+          : null,
     );
   }
 
@@ -67,6 +81,10 @@ final class BridgeMark {
             name: of['displayname'],
             type: content[typeKey],
             olderType: content[olderTypeKey],
+            account: switch (content['channel']) {
+              final Map<Object?, Object?> channel => channel[accountKey],
+              _ => null,
+            },
           ),
         _ => null,
       };
@@ -74,7 +92,25 @@ final class BridgeMark {
   static const types = {'m.bridge', 'uk.half-shot.bridge'};
   static const typeKey = 'com.beeper.room_type.v2';
   static const olderTypeKey = 'com.beeper.room_type';
+
+  /// Stands in the part about the chat, `channel`.
+  static const accountKey = 'fi.mau.receiver';
   static const maxProtocol = 100;
+  static const maxAccount = 200;
+}
+
+/// Whom a room calls its service members: a claim of [sender] as well. Alone it
+/// hides nobody. See [ConversationResolver.ownIn].
+final class ServiceMembers {
+  const ServiceMembers(this.sender, this.users);
+
+  final String sender;
+
+  /// In the order in which they stand there. The first two are enough.
+  final List<String> users;
+
+  static const type = 'io.element.functional_members';
+  static const usersKey = 'service_members';
 }
 
 /// A room that the user is in and that has a mark.
