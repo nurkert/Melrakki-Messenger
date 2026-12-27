@@ -38,7 +38,12 @@ const _more = <Look>[
 
 const _own = 'https://accounts.a-very-long-name-for-a-service.service.test';
 
-WebPage _page({bool needsReview = false, WebSource? from}) => WebPage(
+WebPage _page({
+  bool needsReview = false,
+  WebSource? from,
+  WebScripts? scripts,
+}) => WebPage(
+  scripts: scripts,
   start: Uri.parse('$_own/sign-in/with/a/long/way?next=home'),
   domains: const {'service.test', 'another-part.test'},
   values: [
@@ -71,6 +76,7 @@ final class _Window {
     Locale locale = const Locale('en'),
     TextDirection direction = TextDirection.ltr,
     bool hasOther = true,
+    bool isChecked = true,
   }) async {
     addTearDown(signIn.dispose);
     await signIn.start();
@@ -79,6 +85,7 @@ final class _Window {
         key: ObjectKey(signIn),
         signIn: signIn,
         service: 'Service',
+        isChecked: isChecked,
         onOtherWay: hasOther ? () => otherWays++ : null,
       ),
       locale: locale,
@@ -105,6 +112,11 @@ final class _Window {
     await app.settle();
   }
 }
+
+/// A button that shows only a symbol.
+Finder _icon(String label) => find.byWidgetPredicate(
+  (widget) => widget is AppIconButton && widget.label == label,
+);
 
 Finder get _surface => find.byKey(const ValueKey('page'));
 
@@ -143,15 +155,20 @@ void main() {
 
         await open('1-loading');
         await open('2-open', act: (it) => it.goes('$_own/sign-in'));
-        final host = Uri.parse(_own).host;
         final shown = tester.renderObject<RenderParagraph>(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is RichText &&
-                widget.text.toPlainText().replaceAll('\u200B', '') == host,
+          find.descendant(
+            of: find.byType(AppServicePage),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is RichText &&
+                  widget.text
+                      .toPlainText()
+                      .replaceAll('\u200B', '')
+                      .endsWith('.service.test'),
+            ),
           ),
         );
-        expect(shown.didExceedMaxLines, isFalse, reason: 'never cut');
+        expect(shown.didExceedMaxLines, isFalse, reason: 'its end is seen');
         expect(shown.overflow, isNot(TextOverflow.ellipsis));
         final page = tester.getSize(_surface);
         expect(
@@ -174,6 +191,14 @@ void main() {
           },
         );
         expect(find.text(texts.webAgain), findsOneWidget);
+        await open(
+          '4b-more',
+          act: (it) async {
+            await it.goes('$_own/sign-in');
+            await app.tap(_icon(texts.webInfo));
+          },
+        );
+        expect(find.text(texts.webOtherWay), findsOneWidget);
         await open('5-review', page: _page(needsReview: true));
         for (final (name, engine, wanted) in [
           (
@@ -226,13 +251,7 @@ void main() {
         find.text('www\u200B.service\u200B.test'),
       );
       expect(text.textDirection, TextDirection.ltr);
-      final lock = tester.getCenter(
-        find.descendant(
-          of: find.byType(AppServicePage),
-          matching: find.byType(AppIcon),
-        ),
-      );
-      expect(lock.dx, greaterThan(300));
+      expect(tester.getCenter(_icon('Cancel')).dx, greaterThan(300));
       expect(tester.takeException(), isNull);
     },
   );
@@ -251,9 +270,9 @@ void main() {
       await app.settle();
       final inset = 300 * 3 / tester.view.devicePixelRatio;
       final end = 667 - inset;
-      expect(tester.getBottomLeft(find.text('Cancel')).dy, lessThan(end));
+      expect(tester.getBottomLeft(_icon('Cancel')).dy, lessThan(end));
       expect(tester.getSize(_surface).height, greaterThan(end * 0.3));
-      expect(find.textContaining('read by the app'), findsNothing);
+      expect(find.textContaining('does not read'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -265,7 +284,9 @@ void main() {
     await window.show();
     await window.goes('$_own/sign-in');
     await window.goes('https://www.foreign.test/');
-    expect(find.textContaining('www.foreign.test'), findsOneWidget);
+    expect(find.text('Another way to sign in'), findsNothing);
+    await app.tap(find.text('www.foreign.test was not opened'));
+    expect(find.textContaining('wanted to open www.foreign'), findsOneWidget);
     await app.press('Another way to sign in');
     expect(window.otherWays, 1);
     await window.expectCancelled();
@@ -279,8 +300,18 @@ void main() {
     expect(find.text('Another way to sign in'), findsNothing);
     await app.press('Start again');
     expect(_surface, findsOneWidget);
-    await app.press('Cancel');
+    await app.tap(_icon('Cancel'));
     await next.expectCancelled();
+
+    // Esc closes it too, once the page does not have the keyboard.
+    final left = _Window(app);
+    await left.show();
+    await left.goes('$_own/sign-in');
+    left.engine.visit.watcher.onLeave();
+    await app.settle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await app.settle();
+    await left.expectCancelled();
 
     final asks = _Window(app, page: _page(needsReview: true));
     await asks.show();
@@ -347,6 +378,77 @@ void main() {
       isSemantics(isLiveRegion: true),
     );
     handle.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('it promises only what is true', (tester) async {
+    final app = await AppTester.create(tester);
+    await app.start(size: desktop);
+    const safe =
+        'You are on the page of Service. The app does not read your password.';
+    const scripts = WebScripts(collect: '({})');
+    Future<void> shows(
+      String line, {
+      bool isChecked = true,
+      WebScripts? scripts,
+      bool needsReview = false,
+    }) async {
+      final window = _Window(
+        app,
+        page: _page(scripts: scripts, needsReview: needsReview),
+      );
+      await window.show(isChecked: isChecked);
+      if (needsReview) {
+        expect(
+          find.textContaining('runs a script of its own'),
+          scripts == null ? findsNothing : findsOneWidget,
+        );
+        await app.press('Open the page');
+      }
+      await window.goes('$_own/sign-in');
+      expect(find.text(line), findsOneWidget);
+      if (line != safe) {
+        expect(find.textContaining('does not read'), findsNothing);
+      }
+      if (!isChecked || needsReview) {
+        expect(find.textContaining('page of Service'), findsNothing);
+      }
+      await app.tap(_icon('About this page'));
+      expect(find.text(Uri.parse(_own).host), findsOneWidget);
+      expect(find.text('another-part.test'), findsOneWidget);
+      expect(find.text('token'), findsOneWidget);
+      expect(
+        find.textContaining('runs a script of its own'),
+        scripts == null ? findsNothing : findsOneWidget,
+      );
+      await window.signIn.cancel();
+    }
+
+    const unknown =
+        'Your server has chosen this page. Enter a password only if you know '
+        'the address.';
+    await shows(safe);
+    await shows(
+      'You are on the page of Service. Your server runs a script there and '
+      'could read what you type.',
+      scripts: scripts,
+    );
+    await shows(unknown, isChecked: false);
+    await shows(unknown, needsReview: true);
+    await shows(unknown, needsReview: true, scripts: scripts);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('the page is asked to be as dark as the app', (tester) async {
+    final app = await AppTester.create(tester);
+    await app.start(size: desktop, brightness: Brightness.dark);
+    final window = _Window(app);
+    await window.show();
+    expect(window.engine.visit.isDark, isTrue);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    await app.settle();
+    expect(window.engine.visit.isDark, isFalse);
+    await window.signIn.again();
+    await app.settle();
+    expect(window.engine.visit.wishes.isDark, isFalse);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('leaving the screen erases the page', (tester) async {

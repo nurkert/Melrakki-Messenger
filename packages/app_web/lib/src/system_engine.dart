@@ -76,6 +76,7 @@ final class SystemWebEngine implements WebEngine {
             'id': id,
             'agent': wishes.userAgent,
             'desktop': wishes.asDesktop,
+            'dark': wishes.isDark,
             'script': wishes.scriptAtStart,
             'headers': [for (final name in wishes.headers) name.toLowerCase()],
             'cookies': [
@@ -133,11 +134,17 @@ final class SystemWebVisit implements WebVisit {
   String get userAgent => _userAgent;
 
   @override
-  late final Widget surface = WebSurface(
+  Widget surface({double radius = 0}) => WebSurface(
     key: GlobalObjectKey(this),
     id: id,
+    radius: radius,
     onPlace: _place,
   );
+
+  @override
+  void setDark({required bool isDark}) {
+    if (_closing == null) unawaited(_call<void>('dark', {'value': isDark}));
+  }
 
   Future<T?> _call<T>(String method, [Map<String, Object?> more = const {}]) =>
       SystemWebEngine._channel.invokeMethod<T>(method, {'id': id, ...more});
@@ -192,7 +199,7 @@ final class SystemWebVisit implements WebVisit {
       '${script.trim().replaceFirst(RegExp(r'[;\s]+$'), '')}\n'
       ')) ?? null';
 
-  void _place(Rect? place) {
+  void _place(Rect? place, double radius) {
     if (_closing != null) return;
     unawaited(
       _call<void>('place', {
@@ -201,6 +208,7 @@ final class SystemWebVisit implements WebVisit {
           'top': place.top,
           'width': place.width,
           'height': place.height,
+          'radius': radius,
         },
       }),
     );

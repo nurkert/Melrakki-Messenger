@@ -4,121 +4,169 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../controls/app_pressable.dart';
-import '../controls/app_spinner.dart';
+import '../controls/app_progress_line.dart';
 import '../icons/app_icon.dart';
 import '../icons/icons.g.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 
-/// The frame around a page of somebody else. The address above it is drawn by
-/// the app and always there in full, because only it says whose page this is.
+/// A page of somebody else and its address, as one surface with round corners.
+/// The address is drawn by the app, in the middle above the page, because only
+/// it says whose page this is.
 class AppServicePage extends StatelessWidget {
   const AppServicePage({
     super.key,
     required this.host,
     required this.hostLabel,
     required this.child,
+    required this.leading,
+    required this.trailing,
     this.loadingLabel,
   });
 
-  /// The whole host. It is never cut and nothing in it is stressed: which part
-  /// belongs to whom cannot be told from the name alone.
+  /// The whole host. Nothing in it is stressed: which part belongs to whom
+  /// cannot be told from the name alone. See [shownHost] for a long one.
   final String host;
 
-  /// Read out in place of [host], such as "Page of www.example.org".
+  /// Read out in place of [host], such as "Page of www.example.org", with the
+  /// whole of it.
   final String hostLabel;
 
   /// Something is on its way. Read out, and shown while there is no [host] yet.
   final String? loadingLabel;
 
+  /// The way out.
+  final Widget leading;
+
+  /// What else there is to know.
+  final Widget trailing;
+
+  /// Fills the rest, down to the round corners.
   final Widget child;
+
+  /// How round the corners are. The view of an engine that lies above Flutter
+  /// has to round its own.
+  static double radiusOf(BuildContext context) =>
+      AppTheme.of(context).radius(AppRadii.l).topLeft.x;
+
+  /// As much of the end of [host] as [fits], cut between two names. The last
+  /// three names always stay, because they say whose it is. The dot after the
+  /// dots shows that a whole name begins there.
+  static String shownHost(String host, bool Function(String text) fits) {
+    final names = host.split('.');
+    var shown = host;
+    for (var from = 1; !fits(shown) && names.length - from >= 3; from++) {
+      shown = '\u2026.${names.skip(from).join('.')}';
+    }
+    return shown;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
-    // Square below: the view of an engine has no round corners everywhere.
-    final radius = BorderRadius.vertical(top: theme.radius(AppRadii.l).topLeft);
+    final radius = theme.radius(AppRadii.l);
     return DecoratedBox(
-      position: DecorationPosition.foreground,
       decoration: BoxDecoration(
-        border: Border.all(color: colors.separator),
         borderRadius: radius,
+        boxShadow: theme.shadow(colors.liftShadow),
       ),
       child: ClipRRect(
         borderRadius: radius,
-        child: LayoutBuilder(
-          builder: (context, box) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                // One that somebody made endless scrolls, and shows its end: there
-                // stands whose it is.
-                constraints: BoxConstraints(
-                  minHeight: AppControlSizes.touch,
-                  maxHeight: math.max(AppControlSizes.touch, box.maxHeight / 2),
-                ),
-                padding: EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: theme.space(8),
-                ),
-                color: colors.card,
-                child: Row(
-                  children: [
-                    IconTheme(
-                      data: IconThemeData(
-                        size: AppTextSizes.title,
-                        color: colors.textMuted,
+        child: ColoredBox(
+          // Also what is seen until the page has something to show.
+          color: colors.dialog,
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Row(
+                    children: [
+                      leading,
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: AppControlSizes.touch,
+                            maxHeight: math.max(
+                              AppControlSizes.touch,
+                              box.maxHeight / 2 - 14,
+                            ),
+                          ),
+                          child: Center(
+                            heightFactor: 1,
+                            child: _address(theme),
+                          ),
+                        ),
                       ),
-                      child: ExcludeSemantics(child: AppIcon(AppIcons.lock)),
-                    ),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Semantics(
-                        liveRegion: true,
-                        container: true,
-                        label: host.isEmpty ? loadingLabel : hostLabel,
-                        excludeSemantics: true,
-                        // An address runs from left to right everywhere.
-                        child: host.isEmpty
-                            ? Text(
-                                loadingLabel ?? '',
-                                style: theme.text(
-                                  AppTextSizes.body,
-                                  color: colors.textMuted,
-                                ),
-                              )
-                            : SingleChildScrollView(
-                                reverse: true,
-                                child: Text(
-                                  // A break only between two names.
-                                  host.replaceAll('.', '\u200B.'),
-                                  textDirection: TextDirection.ltr,
-                                  style: theme.text(
-                                    AppTextSizes.body,
-                                    weight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                      ),
-                    ),
-                    if (loadingLabel != null) ...[
-                      const SizedBox(width: 9),
-                      const AppLateSpinner(),
+                      const SizedBox(width: 6),
+                      trailing,
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              Container(height: 1, color: colors.separator),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(1, 0, 1, 1),
-                  child: child,
-                ),
-              ),
-            ],
+                AppProgressLine(isRunning: loadingLabel != null),
+                Expanded(child: child),
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _address(AppThemeData theme) => Semantics(
+    liveRegion: true,
+    container: true,
+    label: host.isEmpty ? loadingLabel : hostLabel,
+    excludeSemantics: true,
+    child: host.isEmpty
+        ? Text(
+            loadingLabel ?? '',
+            textAlign: TextAlign.center,
+            style: theme.text(AppTextSizes.body, color: theme.colors.textMuted),
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon(
+                AppIcons.lock,
+                size: AppTextSizes.title,
+                color: theme.colors.textMuted,
+              ),
+              const SizedBox(width: 7),
+              Flexible(child: LayoutBuilder(builder: _host)),
+            ],
+          ),
+  );
+
+  Widget _host(BuildContext context, BoxConstraints box) {
+    final style = AppTheme.of(context)
+        .text(AppTextSizes.body, weight: FontWeight.w600);
+    // An address runs from left to right everywhere.
+    const direction = TextDirection.ltr;
+    bool fits(String text) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: direction,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width <= box.maxWidth;
+    }
+
+    // Three endless names need several lines, and scroll with their end in view.
+    return SingleChildScrollView(
+      reverse: true,
+      child: Text(
+        // A break only between two names.
+        shownHost(host, fits).replaceAll('.', '\u200B.'),
+        textDirection: direction,
+        textAlign: TextAlign.center,
+        style: style,
       ),
     );
   }

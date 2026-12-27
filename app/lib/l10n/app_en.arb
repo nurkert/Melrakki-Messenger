@@ -2771,22 +2771,6 @@
       }
     }
   },
-  "webTitle": "Sign in to {service}",
-  "@webTitle": {
-    "placeholders": {
-      "service": {
-        "type": "String"
-      }
-    }
-  },
-  "webNote": "This is the page of {service}. The password you type there is not read by the app. The window closes as soon as you are signed in.",
-  "@webNote": {
-    "placeholders": {
-      "service": {
-        "type": "String"
-      }
-    }
-  },
   "webHost": "Page of {host}",
   "@webHost": {
     "placeholders": {
@@ -2795,34 +2779,47 @@
       }
     }
   },
+  "webLineChecked": "You are on the page of {service}. The app does not read your password.",
+  "@webLineChecked": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webLineScript": "You are on the page of {service}. Your server runs a script there and could read what you type.",
+  "@webLineScript": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webLineUnknown": "Your server has chosen this page. Enter a password only if you know the address.",
+  "webNotOpened": "{host} was not opened",
+  "@webNotOpened": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "webNotAllowed": "Something was not allowed",
+  "webInfo": "About this page",
+  "webInfoAddress": "Address of the page",
+  "webInfoEnd": "The window closes as soon as you are signed in. What the page has stored here is erased then.",
+  "webInfoScript": "Your server also runs a script of its own in this page. It could read everything there, and what you type too.",
   "webLoading": "Loading the page",
-  "webRefused": "The page wanted to open {host}. Only pages of {service} open here, so that nobody else can catch your password.",
+  "webRefused": "The page wanted to open {host}. That is none of its allowed addresses, so it was not opened. This way nobody else can catch your password.",
   "@webRefused": {
     "placeholders": {
       "host": {
         "type": "String"
-      },
-      "service": {
-        "type": "String"
       }
     }
   },
-  "webRefusedOther": "The page wanted to do something that is not allowed here. Only pages of {service} open in this window.",
-  "@webRefusedOther": {
-    "placeholders": {
-      "service": {
-        "type": "String"
-      }
-    }
-  },
-  "webMissing": "{service} says that you are signed in, but something is missing that your server needs. Nothing was connected yet.",
-  "@webMissing": {
-    "placeholders": {
-      "service": {
-        "type": "String"
-      }
-    }
-  },
+  "webRefusedOther": "The page wanted to do something that is not allowed here. It did not happen.",
+  "webMissing": "The page says that you are signed in, but something is missing that your server needs. Nothing was connected yet.",
   "webAgain": "Start again",
   "webOtherWay": "Another way to sign in",
   "webElsewhereTitle": "This does not work on this device",
@@ -2855,23 +2852,9 @@
   "webNowhere": "The app cannot do that on any other device yet either.",
   "webEndedTitle": "You were not signed in",
   "webExpired": "It took too long, and your server no longer waits for it. Nothing was connected.",
-  "webUnreachable": "The page of {service} could not be reached. Nothing was connected.",
-  "@webUnreachable": {
-    "placeholders": {
-      "service": {
-        "type": "String"
-      }
-    }
-  },
+  "webUnreachable": "The page could not be reached. Nothing was connected.",
   "webNotSecure": "This computer or phone does not trust the certificate of the page. Somebody could be reading along, so it was not opened.",
-  "webLedOut": "The page has left {service}, so the window was closed. Nothing was connected.",
-  "@webLedOut": {
-    "placeholders": {
-      "service": {
-        "type": "String"
-      }
-    }
-  },
+  "webLedOut": "The page has left its allowed addresses, so the window was closed. Nothing was connected.",
   "webCrashed": "The page has ended unexpectedly. Nothing was connected.",
   "webReviewTitle": "Open this page?",
   "webReviewText": "Your server has chosen this page. The app does not know the service and cannot check it.",

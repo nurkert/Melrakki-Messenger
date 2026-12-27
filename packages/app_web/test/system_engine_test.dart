@@ -172,6 +172,7 @@ void main() {
         'id': visit.id,
         'agent': 'Mine',
         'desktop': true,
+        'dark': false,
         'script': 'early()',
         'headers': ['authorization'],
         'cookies': [
@@ -318,6 +319,18 @@ void main() {
       expect(calls, isEmpty);
     });
 
+    test('is told when the app turns dark', () async {
+      final visit = await open(const WebWishes(isDark: true));
+      expect((calls.last.arguments as Map)['dark'], isTrue);
+      visit.setDark(isDark: false);
+      expect(calls.last.method, 'dark');
+      expect((calls.last.arguments as Map)['value'], isFalse);
+      await visit.close();
+      calls.clear();
+      visit.setDark(isDark: true);
+      expect(calls, isEmpty);
+    });
+
     test('is closed once, however often it is asked', () async {
       final visit = await open();
       visit.load('https://a.test/');
@@ -336,8 +349,13 @@ void main() {
         (_) async => null,
       );
       final visit = await open();
+      final scope = FocusScopeNode();
+      addTearDown(scope.dispose);
       await tester.pumpWidget(
-        Directionality(textDirection: TextDirection.ltr, child: visit.surface),
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: FocusScope(node: scope, child: visit.surface()),
+        ),
       );
       expect(
         find.byType(
@@ -350,7 +368,7 @@ void main() {
       if (defaultTargetPlatform != TargetPlatform.macOS) return;
       // The key Tab leads into it, which Flutter does not do there by itself.
       await tester.pump();
-      tester.binding.focusManager.rootScope.nextFocus();
+      scope.nextFocus();
       await tester.pump();
       expect(calls.last.method, 'focus');
     },
@@ -381,7 +399,7 @@ void main() {
             _Plain(
               child: Padding(
                 padding: EdgeInsets.only(left: left, bottom: 100),
-                child: visit.surface,
+                child: visit.surface(radius: 18),
               ),
             ),
           ],
@@ -391,11 +409,11 @@ void main() {
     await tester.pumpWidget(app(10));
     await tester.pump();
     expect(places(), [
-      [10.0, 0.0, 790.0, 500.0],
+      [10.0, 0.0, 790.0, 500.0, 18.0],
     ]);
     await tester.pumpWidget(app(20));
     await tester.pump();
-    expect(places().last, [20.0, 0.0, 780.0, 500.0]);
+    expect(places().last, [20.0, 0.0, 780.0, 500.0, 18.0]);
     await tester.pump();
     expect(places(), hasLength(2), reason: 'only what is new');
 
@@ -413,7 +431,7 @@ void main() {
     navigator.currentState!.pop();
     await tester.pump();
     await tester.pump();
-    expect(places().last, [20.0, 0.0, 780.0, 500.0]);
+    expect(places().last, [20.0, 0.0, 780.0, 500.0, 18.0]);
 
     // The key Tab leads into it.
     tester.binding.focusManager.primaryFocus!.nextFocus();

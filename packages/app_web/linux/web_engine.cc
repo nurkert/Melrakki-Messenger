@@ -19,6 +19,8 @@ struct Visit {
   GtkOverlay* overlay;
   FlView* flutter;
   GdkRectangle place{0, 0, 1, 1};
+  // Of the two lower corners.
+  double radius = 0;
   std::set<std::string> headers;
   // Until then the address is that of a page that is not there yet.
   bool is_between = false;
@@ -169,6 +171,29 @@ gboolean on_menu(WebKitWebView*, WebKitContextMenu* menu, GdkEvent*, WebKitHitTe
 
 // What happens.
 
+// The engine is white until a page has drawn something, in the dark too. So what
+// lies below is seen until then.
+void show_page(Visit* visit) { gtk_widget_set_opacity(GTK_WIDGET(visit->view), 1); }
+
+gboolean on_draw(GtkWidget* view, cairo_t* cairo, gpointer data) {
+  double radius = static_cast<Visit*>(data)->radius;
+  double width = gtk_widget_get_allocated_width(view), height = gtk_widget_get_allocated_height(view);
+  if (radius <= 0) return FALSE;
+  cairo_new_path(cairo);
+  cairo_move_to(cairo, 0, 0);
+  cairo_line_to(cairo, width, 0);
+  cairo_arc(cairo, width - radius, height - radius, radius, 0, G_PI_2);
+  cairo_arc(cairo, radius, height - radius, radius, G_PI_2, G_PI);
+  cairo_close_path(cairo);
+  cairo_clip(cairo);
+  return FALSE;
+}
+
+// For the pages, and with them for what else GTK would draw in this app.
+void set_dark(bool is_dark) {
+  g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", is_dark, nullptr);
+}
+
 void on_load(WebKitWebView*, WebKitLoadEvent event, gpointer data) {
   auto* visit = static_cast<Visit*>(data);
   switch (event) {
@@ -181,6 +206,15 @@ void on_load(WebKitWebView*, WebKitLoadEvent event, gpointer data) {
       visit->is_between = false;
       visit->never_came.clear();
       tell_address(visit);
+      // Long enough for a page to draw something, also if a part never comes.
+      g_timeout_add(
+          1000,
+          [](gpointer data) -> gboolean {
+            auto found = visits.find(GPOINTER_TO_INT(data));
+            if (found != visits.end()) show_page(found->second);
+            return G_SOURCE_REMOVE;
+          },
+          GINT_TO_POINTER(static_cast<int>(visit->id)));
       break;
     case WEBKIT_LOAD_FINISHED: {
       // Also after a failure, and then there is no new document.
@@ -189,7 +223,10 @@ void on_load(WebKitWebView*, WebKitLoadEvent event, gpointer data) {
       if (!is_there) visit->never_came = address ? address : "";
       visit->is_between = false;
       tell(visit, "loading", "value", fl_value_new_bool(false));
-      if (is_there) tell(visit, "loaded");
+      if (is_there) {
+        show_page(visit);
+        tell(visit, "loaded");
+      }
       break;
     }
   }
@@ -323,6 +360,7 @@ void open_visit(FlMethodChannel* channel, FlView* flutter, FlMethodCall* call, i
   }
 #endif
 
+  set_dark(is_true(values, "dark"));
   visit->view = WEBKIT_WEB_VIEW(webkit_web_view_new_with_context(visit->context));
   g_object_ref_sink(visit->view);
   WebKitSettings* settings = webkit_web_view_get_settings(visit->view);
@@ -339,6 +377,8 @@ void open_visit(FlMethodChannel* channel, FlView* flutter, FlMethodCall* call, i
     webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(visit->view), script);
     webkit_user_script_unref(script);
   }
+  gtk_widget_set_opacity(GTK_WIDGET(visit->view), 0);
+  g_signal_connect(visit->view, "draw", G_CALLBACK(on_draw), visit);
   g_signal_connect(visit->view, "decide-policy", G_CALLBACK(on_decide), visit);
   g_signal_connect(visit->view, "create", G_CALLBACK(on_create), visit);
   g_signal_connect(visit->view, "permission-request", G_CALLBACK(on_permission), visit);
@@ -430,7 +470,9 @@ void set_place(Visit* visit, FlValue* values) {
   visit->place = {static_cast<int>(number_in(values, "left") + 0.5), static_cast<int>(number_in(values, "top") + 0.5),
                   MAX(1, static_cast<int>(number_in(values, "width") + 0.5)),
                   MAX(1, static_cast<int>(number_in(values, "height") + 0.5))};
+  visit->radius = number_in(values, "radius");
   gtk_widget_show(GTK_WIDGET(visit->view));
+  gtk_widget_queue_draw(GTK_WIDGET(visit->view));
   gtk_widget_queue_resize(GTK_WIDGET(visit->overlay));
 }
 
@@ -490,6 +532,8 @@ extern "C" __attribute__((visibility("default"))) void app_web_handle(FlMethodCh
     if (const char* address = string_in(values, "address")) webkit_web_view_load_uri(visit->view, address);
   } else if (method == "place") {
     set_place(visit, values);
+  } else if (method == "dark") {
+    set_dark(is_true(values, "value"));
   } else if (method == "focus") {
     gtk_widget_grab_focus(GTK_WIDGET(visit->view));
   } else if (method == "close") {

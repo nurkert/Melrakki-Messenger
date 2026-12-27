@@ -169,7 +169,11 @@ void main() {
           child: FocusScope(
             autofocus: true,
             child: Overlay.wrap(
-              child: WebSignInPage(signIn: signIn, service: 'Service'),
+              child: WebSignInPage(
+                signIn: signIn,
+                service: 'Invented Service',
+                isChecked: true,
+              ),
             ),
           ),
         ),
@@ -296,7 +300,7 @@ void main() {
       what: 'both frames',
     );
     expect(signIn.refusedHost, 'www.foreign.test');
-    expect(find.textContaining('www.foreign.test'), findsOneWidget);
+    expect(find.text('www.foreign.test was not opened'), findsOneWidget);
     await press(tester, signIn, '/check');
     expect(await plain(tester, signIn), {'session': marks.session});
     expect(web.seen.where((r) => r.host.contains('foreign')), isEmpty);
@@ -312,7 +316,7 @@ void main() {
     // Also while it is open nothing lies there.
     await rest(tester, 1500);
     expect(left(), isEmpty);
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.bySemanticsLabel('Cancel'));
     expect(await plain(tester, signIn), isNull);
     expect(left(), isEmpty);
 
@@ -419,7 +423,10 @@ void main() {
     }
 
     enter();
-    await tap(RealKey.tab);
+    // Past the way out and the information.
+    for (var i = 0; i < 3; i++) {
+      await tap(RealKey.tab);
+    }
     await tap(RealKey.a);
     await until(tester, () => web.reports['key'] == 'a', what: 'the key');
     await tap(RealKey.escape);
@@ -439,7 +446,10 @@ void main() {
       what: 'the page',
     );
     enter();
-    await tap(RealKey.tab);
+    // Past the way out and the information.
+    for (var i = 0; i < 3; i++) {
+      await tap(RealKey.tab);
+    }
     await tap(RealKey.a);
     await until(tester, () => web.reports['key'] == 'a', what: 'the key');
     await next.cancel();

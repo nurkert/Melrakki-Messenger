@@ -178,20 +178,50 @@ class InventedWeb {
       default:
         response.headers.contentType = ContentType.html;
         response.write(
-          '<!doctype html><meta name=viewport content="width=device-width">'
-          '<title>$path</title><style>body{font:18px sans-serif;padding:24px}'
-          '</style><body><h1>Invented service</h1><p>$path</p>'
+          '<!doctype html><html lang=en>'
+          '<meta name=viewport content="width=device-width">'
+          '<meta name=color-scheme content="light dark">'
+          '<title>Invented Service</title><style>$_look</style><body><main>'
+          '<svg viewBox="0 0 40 40"><rect width=40 height=40 rx=11 />'
+          '<path d="M11 14l9 7 9-7M11 14v13h18V14z"/></svg>'
+          '<h1>Invented Service</h1>${_form(path)}'
           '<script>$_help${_scripts(path, isSignedIn: isSignedIn)}</script>',
         );
     }
     await response.close();
   }
 
+  /// A service that never was, in a look of its own, light and dark.
+  static const _look = '''
+:root{color-scheme:light dark;--ground:#eef1f7;--text:#1a2030;--quiet:#5c667c;--field:#fff;--line:#c7cfdd;--mark:#3553c8;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--ground:#151a26;--text:#eef1f8;--quiet:#a3adc2;--field:#1f2636;--line:#3a4459;--mark:#8ea4ff;--on:#141a2b}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:var(--ground);color:var(--text);font:16px/1.4 system-ui,sans-serif}
+main{width:100%;max-width:320px}
+svg{width:44px;display:block;margin:0 auto 14px;fill:var(--mark)}path{fill:none;stroke:var(--on);stroke-width:2.4;stroke-linejoin:round}
+h1{font-size:23px;text-align:center;margin:0}p{text-align:center;color:var(--quiet);margin:4px 0 24px}
+label{display:block;font-size:14px;font-weight:600;margin:0 0 14px}
+input{display:block;width:100%;margin-top:6px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--field);color:inherit;font:inherit}
+button{width:100%;padding:12px;margin-top:6px;border:0;border-radius:9px;background:var(--mark);color:var(--on);font:inherit;font-weight:600}
+''';
+
+  String _form(String path) => switch (path) {
+    '/login' =>
+      '<p>Sign in to go on</p><label>Email<input value="robin@service.test">'
+          '</label><label>Password<input type=password id=password '
+          'value="${marks.password}"></label>',
+    '/factor' =>
+      '<p>Enter the code from your other device</p>'
+          '<label>Code<input inputmode=numeric value="204 816"></label>',
+    '/check' => '<p>A short check before you go on</p>',
+    _ => '<p>$path</p>',
+  };
+
   static const _help = '''
 const post=(to,target)=>{let f=document.createElement('form');f.method='POST';f.action=to;if(target)f.target=target;document.body.append(f);f.submit()};
 const frame=(to,name)=>{let i=document.createElement('iframe');if(name)i.name=name;i.src=to;document.body.append(i);return i};
 const report=(what,value)=>fetch('/report?'+new URLSearchParams({[what]:String(value)}));
-const button=(name,then)=>{let b=document.createElement('button');b.id=name;b.textContent=name;b.onclick=then;document.body.append(b)};
+const button=(name,then,text)=>{let b=document.createElement('button');b.id=name;b.textContent=text;b.onclick=then;document.querySelector('main').append(b)};
 ''';
 
   /// Leaves something in every place that a page has.
@@ -203,18 +233,17 @@ self.caches?.open('kept').then(c=>c.put('/kept',new Response('${marks.answer}'))
 let r=self.indexedDB?.open('kept');if(r)r.onupgradeneeded=()=>r.result.createObjectStore('a').put('${marks.storage}','k');
 navigator.serviceWorker?.register('/worker.js');
 fetch('/heavy');
-document.body.insertAdjacentHTML('beforeend','<input type=password id=password value="${marks.password}">');
 ''';
 
   String _scripts(String path, {required bool isSignedIn}) => switch (path) {
     '/login' =>
       '$_leaving'
-          "button('next',()=>post('/login?next='+(location.hash.slice(1)||'enter')));",
-    '/factor' => "button('next',()=>post('/enter'));",
+          "button('next',()=>post('/login?next='+(location.hash.slice(1)||'enter')),'Sign in');",
+    '/factor' => "button('next',()=>post('/enter'),'Go on');",
     // A check in a frame of the service, and one that comes from elsewhere.
     '/check' =>
       "frame('https://check.service.test/inner');frame('$out/hit/check');"
-          "button('next',()=>post('/enter'));",
+          "button('next',()=>post('/enter'),'Go on');",
     '/inner' => "fetch('https://check.service.test/report?inner=there');",
     '/home' =>
       "fetch('/api/me',{headers:{'Authorization':'${marks.header}','X-Not-Asked':'other'}});",

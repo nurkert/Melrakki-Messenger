@@ -15,6 +15,7 @@ class WebSignInPage extends StatefulWidget {
     super.key,
     required this.signIn,
     required this.service,
+    required this.isChecked,
     this.onOtherWay,
   });
 
@@ -25,6 +26,10 @@ class WebSignInPage extends StatefulWidget {
   /// The name of the service.
   final String service;
 
+  /// Whether a profile of the app itself names the service. One that somebody
+  /// added can name any, so nothing here vouches for it.
+  final bool isChecked;
+
   /// Leads to the other ways of signing in. Null if there are none, and then
   /// nothing speaks of them.
   final VoidCallback? onOtherWay;
@@ -34,7 +39,12 @@ class WebSignInPage extends StatefulWidget {
 }
 
 class _WebSignInPageState extends State<WebSignInPage> {
-  final _ways = FocusScopeNode(debugLabel: 'ways out of the page');
+  final _close = FocusNode(
+    debugLabel: 'the way out of the page',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+  var _tellsMore = false;
 
   WebSignIn get _signIn => widget.signIn;
 
@@ -45,17 +55,22 @@ class _WebSignInPageState extends State<WebSignInPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _signIn.isDark = AppTheme.of(context).isDark;
+  }
+
+  @override
   void dispose() {
     _signIn.onLeavePage = null;
-    _ways.dispose();
+    _close.dispose();
     super.dispose();
   }
 
-  /// The keyboard comes back out of the page, to the way that ends it.
+  /// Esc in the page brings the keyboard back, to the button that closes the
+  /// window. Another one closes it.
   void _leavePage() {
-    if (!mounted) return;
-    _ways.requestFocus();
-    if (_ways.focusedChild == null) _ways.nextFocus();
+    if (mounted) _close.traversalDescendants.firstOrNull?.requestFocus();
   }
 
   void _cancel() => unawaited(_signIn.cancel());
@@ -96,9 +111,9 @@ class _WebSignInPageState extends State<WebSignInPage> {
         title: _texts.webEndedTitle,
         text: switch (_signIn.end!) {
           WebSignInEnd.expired => _texts.webExpired,
-          WebSignInEnd.unreachable => _texts.webUnreachable(widget.service),
+          WebSignInEnd.unreachable => _texts.webUnreachable,
           WebSignInEnd.notSecure => _texts.webNotSecure,
-          WebSignInEnd.ledOut => _texts.webLedOut(widget.service),
+          WebSignInEnd.ledOut => _texts.webLedOut,
           WebSignInEnd.crashed => _texts.webCrashed,
         },
         canRepeat: _signIn.end != WebSignInEnd.expired,
@@ -113,7 +128,7 @@ class _WebSignInPageState extends State<WebSignInPage> {
       AppButton(
         label: _texts.webAgain,
         kind: AppButtonKind.primary,
-        autofocus: true,
+        autofocus: _signIn.phase == WebSignInPhase.ended,
         onPressed: _again,
       ),
     if (widget.onOtherWay != null)
@@ -150,65 +165,80 @@ class _WebSignInPageState extends State<WebSignInPage> {
     ),
   );
 
-  Widget _review(BuildContext context) {
-    final theme = AppTheme.of(context);
-    final page = _signIn.page;
-    final domains = [...page.domains]..sort();
-    Widget part(String label, List<String> lines) => Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AppSectionLabel(label),
-          for (final line in lines)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              child: Text(
-                line,
-                textDirection: TextDirection.ltr,
-                style: theme.text(AppTextSizes.body, weight: FontWeight.w600),
-              ),
-            ),
-        ],
-      ),
-    );
-    return AppPage(
-      title: _texts.webReviewTitle,
-      text: _texts.webReviewText,
-      children: [
-        part(_texts.webReviewStart, ['${page.start}']),
-        part(_texts.webReviewDomains, domains),
-        part(_texts.webReviewValues, [
-          for (final value in page.values) _plain(value.id),
-        ]),
-        AppNotice(
+  /// Whether the server alone has chosen the page, or somebody else than the
+  /// app has said which service it is.
+  bool get _isUnknown => _signIn.page.needsReview || !widget.isChecked;
+
+  bool get _hasScripts => _signIn.page.scripts != null;
+
+  /// What the page can do, for its question and for the information.
+  List<Widget> get _facts => [
+    _part(_texts.webReviewDomains, [..._signIn.page.domains]..sort()),
+    _part(_texts.webReviewValues, [
+      for (final value in _signIn.page.values) _plain(value.id),
+    ]),
+    if (_hasScripts)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 18),
+        child: AppNotice(
           icon: AppIcon(AppIcons.warning),
           tone: AppNoticeTone.warning,
-          text: _texts.webReviewWarning,
+          text: _texts.webInfoScript,
         ),
-        const SizedBox(height: 18),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            AppButton(
-              label: _texts.cancel,
-              autofocus: true,
-              onPressed: _cancel,
+      ),
+  ];
+
+  Widget _part(String label, List<String> lines) => Padding(
+    padding: const EdgeInsets.only(bottom: 18),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AppSectionLabel(label),
+        for (final line in lines)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            child: Text(
+              line,
+              textDirection: TextDirection.ltr,
+              style: AppTheme.of(context)
+                  .text(AppTextSizes.body, weight: FontWeight.w600),
             ),
-            AppButton(
-              label: _texts.webReviewOpen,
-              onPressed: () => unawaited(_signIn.agree()),
-            ),
-          ],
-        ),
+          ),
       ],
-    );
-  }
+    ),
+  );
+
+  Widget _review(BuildContext context) => AppPage(
+    title: _texts.webReviewTitle,
+    text: _texts.webReviewText,
+    children: [
+      _part(_texts.webReviewStart, ['${_signIn.page.start}']),
+      ..._facts,
+      AppNotice(
+        icon: AppIcon(AppIcons.warning),
+        tone: AppNoticeTone.warning,
+        text: _texts.webReviewWarning,
+      ),
+      const SizedBox(height: 18),
+      Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          AppButton(label: _texts.cancel, autofocus: true, onPressed: _cancel),
+          AppButton(
+            label: _texts.webReviewOpen,
+            onPressed: () => unawaited(_signIn.agree()),
+          ),
+        ],
+      ),
+    ],
+  );
 
   /// The bridge chose these names.
   static String _plain(String text) => BridgeText(text, max: 200).value;
+
+  void _tellMore() => setState(() => _tellsMore = !_tellsMore);
 
   Widget _page(BuildContext context) {
     final theme = AppTheme.of(context);
@@ -216,58 +246,22 @@ class _WebSignInPageState extends State<WebSignInPage> {
     final visit = _signIn.visit;
     // The page needs the room while somebody types on a phone.
     final isTyping = media.viewInsets.bottom > 0;
-    final refused = _signIn.refusedHost;
-    final note = _signIn.isMissing
-        ? AppNotice(
-            icon: AppIcon(AppIcons.warning),
-            tone: AppNoticeTone.warning,
-            text: _texts.webMissing(widget.service),
-          )
-        : refused != null
-        ? AppNotice(
-            icon: AppIcon(AppIcons.warning),
-            tone: AppNoticeTone.warning,
-            text: refused.isEmpty
-                ? _texts.webRefusedOther(widget.service)
-                : _texts.webRefused(_plain(refused), widget.service),
-          )
-        : AppNotice(
-            icon: AppIcon(AppIcons.eyeOff),
-            text: _texts.webNote(widget.service),
-          );
-    return ColoredBox(
-      color: theme.colors.window,
-      child: Padding(
-        padding:
-            media.padding +
-            media.viewInsets +
-            const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            // A small phone with large text: the address and the page come
-            // first, and what else there is scrolls below them.
-            final isTight = box.maxHeight < 480 * media.textScaler.scale(1);
-            final other = widget.onOtherWay == null
-                ? null
-                : AppButton(label: _texts.webOtherWay, onPressed: _otherWay);
-            return Column(
+    return Actions(
+      actions: {
+        // Esc outside of the page, by the shortcuts of the app.
+        DismissIntent: CallbackAction<DismissIntent>(
+          onInvoke: (_) => _cancel(),
+        ),
+      },
+      child: ColoredBox(
+        // Of another tone than the surface, in the dark below it.
+        color: theme.isDark ? theme.colors.window : theme.colors.pane,
+        child: Padding(
+          padding: media.padding + media.viewInsets + const EdgeInsets.all(12),
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!isTyping && !isTight)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        _texts.webTitle(widget.service),
-                        textAlign: TextAlign.center,
-                        style: theme.text(
-                          AppTextSizes.title,
-                          weight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
                 Expanded(
                   child: AppServicePage(
                     host: _signIn.host,
@@ -275,45 +269,124 @@ class _WebSignInPageState extends State<WebSignInPage> {
                     loadingLabel: _signIn.isLoading || visit == null
                         ? _texts.webLoading
                         : null,
-                    child: visit?.surface ?? const SizedBox.expand(),
+                    leading: Focus(
+                      focusNode: _close,
+                      child: AppIconButton(
+                        icon: AppIcon(AppIcons.close),
+                        label: _texts.cancel,
+                        touch: isTouchPlatform,
+                        onPressed: _cancel,
+                      ),
+                    ),
+                    trailing: Semantics(
+                      expanded: _tellsMore,
+                      child: AppIconButton(
+                        icon: AppIcon(AppIcons.info),
+                        label: _texts.webInfo,
+                        touch: isTouchPlatform,
+                        onPressed: _tellMore,
+                      ),
+                    ),
+                    child:
+                        visit?.surface(
+                          radius: AppServicePage.radiusOf(context),
+                        ) ??
+                        const SizedBox.expand(),
                   ),
                 ),
                 if (!isTyping || _signIn.isMissing)
                   ConstrainedBox(
+                    // The address and the page come first.
                     constraints: BoxConstraints(
-                      maxHeight: box.maxHeight * (isTight ? 0.25 : 0.4),
+                      maxHeight: box.maxHeight * (_tellsMore ? 0.45 : 0.3),
                     ),
                     child: SingleChildScrollView(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 8,
-                          children: [note, if (isTight && !isTyping) ?other],
-                        ),
-                      ),
+                      padding: const EdgeInsets.only(top: 12),
+                      child: _below(theme),
                     ),
                   ),
-                const SizedBox(height: 10),
-                FocusScope(
-                  node: _ways,
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      AppButton(label: _texts.cancel, onPressed: _cancel),
-                      if (_signIn.isMissing)
-                        AppButton(label: _texts.webAgain, onPressed: _again),
-                      if (!isTyping && !isTight) ?other,
-                    ],
-                  ),
-                ),
               ],
-            );
-          },
+            ),
+          ),
         ),
       ),
     );
   }
+
+  /// One quiet line, or what has to be known now.
+  Widget _below(AppThemeData theme) {
+    final refused = _signIn.refusedHost;
+    if (_tellsMore) return _more(refused);
+    if (_signIn.isMissing) {
+      return AppNotice(
+        icon: AppIcon(AppIcons.warning),
+        tone: AppNoticeTone.warning,
+        text: _texts.webMissing,
+        actions: _exits(canRepeat: true),
+      );
+    }
+    if (refused != null) {
+      return Center(
+        // One thing for a screen reader, which reads it out at once.
+        child: MergeSemantics(
+          child: AppNoticeLine(
+            icon: AppIcon(AppIcons.warning),
+            tone: AppNoticeTone.warning,
+            text: refused.isEmpty
+                ? _texts.webNotAllowed
+                : _texts.webNotOpened(_plain(refused)),
+            onPressed: _tellMore,
+          ),
+        ),
+      );
+    }
+    return Visibility.maintain(
+      // Not true before the page is there. The room stays, so nothing jumps.
+      visible: _isUnknown || _signIn.host.isNotEmpty,
+      child: Text(
+        _isUnknown
+            ? _texts.webLineUnknown
+            : _hasScripts
+            ? _texts.webLineScript(widget.service)
+            : _texts.webLineChecked(widget.service),
+        textAlign: TextAlign.center,
+        style: theme.text(AppTextSizes.small, color: theme.colors.textMuted),
+      ),
+    );
+  }
+
+  Widget _more(String? refused) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: _texts.webInfo,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (refused != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 18),
+                child: AppNotice(
+                  icon: AppIcon(AppIcons.warning),
+                  tone: AppNoticeTone.warning,
+                  text: refused.isEmpty
+                      ? _texts.webRefusedOther
+                      : _texts.webRefused(_plain(refused)),
+                ),
+              ),
+            if (_signIn.host.isNotEmpty)
+              _part(_texts.webInfoAddress, [_signIn.host]),
+            ..._facts,
+            AppNotice(
+              icon: AppIcon(AppIcons.info),
+              text: _texts.webInfoEnd,
+              actions: _exits(),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

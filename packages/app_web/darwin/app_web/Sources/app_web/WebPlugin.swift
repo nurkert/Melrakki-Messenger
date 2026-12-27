@@ -63,6 +63,9 @@ public final class WebPlugin: NSObject, FlutterPlugin {
     case "focus":
       visit.view.enter()
       result(nil)
+    case "dark":
+      visit.view.isDark = arguments["value"] as? Bool == true
+      result(nil)
     case "cookies": visit.cookies(result)
     case "run": visit.run(arguments["script"] as? String ?? "", result)
     case "close":
@@ -120,6 +123,8 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     #endif
     view = PageView(frame: .zero, configuration: settings)
     super.init()
+    view.isDark = arguments["dark"] as? Bool == true
+    view.isShown = false
     view.customUserAgent = arguments["agent"] as? String
     view.allowsBackForwardNavigationGestures = false
     view.allowsLinkPreview = false
@@ -329,9 +334,12 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   func webView(_ view: WKWebView, didCommit navigation: WKNavigation!) {
     isBetween = false
     tellAddress()
+    // Long enough for a page to draw something, also if a part of it never comes.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.view.isShown = true }
   }
 
   func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+    self.view.isShown = true
     tell("loading", ["value": false])
     tell("loaded")
   }
@@ -361,6 +369,28 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
 /// The view of the engine, without what leads out of it.
 private final class PageView: WKWebView {
   var onLeave: (() -> Void)?
+
+  /// The engine is white until a page has drawn something, in the dark too. So
+  /// what lies below is seen until then.
+  var isShown = false {
+    didSet {
+      #if os(macOS)
+        alphaValue = isShown ? 1 : 0
+      #else
+        alpha = isShown ? 1 : 0
+      #endif
+    }
+  }
+
+  var isDark = false {
+    didSet {
+      #if os(macOS)
+        appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+      #else
+        overrideUserInterfaceStyle = isDark ? .dark : .light
+      #endif
+    }
+  }
 
   #if os(macOS)
     /// The view of Flutter. The keyboard has to go back there by itself.

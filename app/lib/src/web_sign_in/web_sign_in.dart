@@ -139,6 +139,15 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   WebVisit? get visit => _phase == WebSignInPhase.open ? _visit : null;
   WebVisit? _visit;
 
+  /// Whether the app is dark. The page is asked to be so too.
+  bool get isDark => _isDark;
+  var _isDark = false;
+  set isDark(bool isDark) {
+    if (isDark == _isDark) return;
+    _isDark = isDark;
+    _visit?.setDark(isDark: isDark);
+  }
+
   /// Where the page is: the whole host, since nobody but the user knows
   /// whether it is the right one. Empty until the first page is there.
   String get host => _hostOf(_address);
@@ -256,6 +265,8 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     // Cancelled or expired meanwhile.
     if (round != _round || _isOver) return visit.close();
     _visit = visit;
+    // It may have changed while the window opened.
+    visit.setDark(isDark: _isDark);
     _go(WebSignInPhase.open);
     if (mayOpen('${page.start}', isFrame: false)) {
       visit.load('${page.start}');
@@ -268,6 +279,7 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     // A service that turns away a browser with another name gets none.
     userAgent: page.asItself ? null : page.userAgent,
     asDesktop: page.asDesktop && !page.asItself,
+    isDark: _isDark,
     scriptAtStart: page.scripts?.atStart,
     headers: {
       for (final value in page.values)

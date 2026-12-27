@@ -52,6 +52,7 @@ final class WebWishes {
   const WebWishes({
     this.userAgent,
     this.asDesktop = false,
+    this.isDark = false,
     this.cookies = const [],
     this.scriptAtStart,
     this.headers = const {},
@@ -60,6 +61,9 @@ final class WebWishes {
   /// Null leaves it to the engine.
   final String? userAgent;
   final bool asDesktop;
+
+  /// Whether the page is asked to be dark, as `prefers-color-scheme` says it.
+  final bool isDark;
 
   /// Are there before the first page. For encrypted pages only.
   final List<PageCookie> cookies;
@@ -130,8 +134,14 @@ abstract interface class WebVisit {
   /// How it names itself to servers.
   String get userAgent;
 
-  /// Where the page is seen. Only once at a time.
-  Widget get surface;
+  /// Where the page is seen. Only once at a time. Nothing is drawn there until
+  /// the page has something to show, so what lies below is seen. [radius] is
+  /// that of the two lower corners. An engine whose view lies between the
+  /// layers of Flutter does not need it, whoever shows it clips it.
+  Widget surface({double radius = 0});
+
+  /// See [WebWishes.isDark].
+  void setDark({required bool isDark});
 
   void load(String address);
 
