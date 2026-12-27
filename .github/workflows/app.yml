@@ -3,10 +3,13 @@ on:
   pull_request:
   push:
     branches: [main]
+  # release.yml runs all of it for a tag.
+  workflow_call:
 permissions:
   contents: read
 concurrency:
-  group: app-${{ github.ref }}
+  # Called by another workflow it must not end its own runs, nor the other way round.
+  group: app-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 defaults:
   run:

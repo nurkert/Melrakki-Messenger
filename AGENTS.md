@@ -36,7 +36,7 @@ After a visible change, look at it: desktop and phone width, light and dark. If 
 - Dependencies point inward to `app_core`.
 - New source files start with `SPDX-License-Identifier: AGPL-3.0-or-later`. Dependencies must have a licence that fits; see section 9 of the plan.
 - Tests come with the change. Never weaken or skip a test to make it pass.
-- Everything in the repository is in English. Exceptions are translation files, the German sample content in the draft and the invented imprint for tests.
+- Everything in the repository is in English. Exceptions are translation files, the release notes, which are in English and German, the German sample content in the draft and the invented imprint for tests.
 
 ## Security
 
@@ -59,6 +59,7 @@ sh tool/check_draft.sh         # clicks through the draft in Chrome; about a min
 (cd site && npm ci && npm test) # website: imprint rules, links, HTML, three browsers; about a minute
 python3 tool/check_npm_age.py  # after a change to the website's packages
 python3 tool/check_crates.py   # after a change to the crates of our own Rust library
+python3 tool/test_release_tools.py # after a change to packages, channels or release notes; seconds
 sh tool/screenshots.sh         # after a visible change: draws docs/screenshots; two to three minutes
 ```
 
@@ -108,4 +109,4 @@ picture(
 - One task, one branch, one worktree beside the repository. Never commit straight to `main`.
 - Small commits with a clear English subject in the imperative.
 - Open a pull request that says what changed and how it was checked. Merge once the checks pass, then remove the branch and worktree.
-- Never force-push `main`. Releases, store uploads and repository settings need the maintainer's approval.
+- Never force-push `main`. Releases, tags, store uploads and repository settings need the maintainer's approval. `docs/RELEASE.md` says how a release is made.
