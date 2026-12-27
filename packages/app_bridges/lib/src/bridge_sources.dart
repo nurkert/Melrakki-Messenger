@@ -4,7 +4,13 @@ import 'bridge_text.dart';
 /// What a room says about the bridge that made it. A claim of [sender]: anybody
 /// who may change a room can write one, also with the name of a real bot in it.
 final class BridgeMark {
-  const BridgeMark._(this.sender, this.bot, this.protocol, this.name);
+  const BridgeMark._(
+    this.sender,
+    this.bot,
+    this.protocol,
+    this.name, {
+    required this.isDirect,
+  });
 
   /// The user who wrote it, by the word of the server.
   final String sender;
@@ -18,12 +24,18 @@ final class BridgeMark {
   /// The same for people, from whoever wrote it.
   final BridgeText? name;
 
+  /// Whether it calls the room a chat with one person. The older word for that
+  /// also stands at groups, so whoever uses this has to count the people.
+  final bool isDirect;
+
   /// Null if a part that is needed is missing or could hide something.
   static BridgeMark? of({
     required Object? sender,
     required Object? bot,
     required Object? protocol,
     Object? name,
+    Object? type,
+    Object? olderType,
   }) {
     if (sender is! String ||
         bot is! String ||
@@ -39,6 +51,8 @@ final class BridgeMark {
       bot,
       protocol,
       text == null || text.isEmpty ? null : text,
+      // The older word counts only where the newer one is missing altogether.
+      isDirect: (type ?? olderType) == 'dm',
     );
   }
 
@@ -51,11 +65,15 @@ final class BridgeMark {
             bot: bot,
             protocol: of['id'],
             name: of['displayname'],
+            type: content[typeKey],
+            olderType: content[olderTypeKey],
           ),
         _ => null,
       };
 
   static const types = {'m.bridge', 'uk.half-shot.bridge'};
+  static const typeKey = 'com.beeper.room_type.v2';
+  static const olderTypeKey = 'com.beeper.room_type';
   static const maxProtocol = 100;
 }
 

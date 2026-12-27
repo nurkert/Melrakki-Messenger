@@ -102,7 +102,8 @@ final class ShownBridge {
     source: source,
   );
 
-  String _write() => jsonEncode({
+  /// With what the user has said since, see [KnownBridge.own].
+  String _write(Set<String> own) => jsonEncode({
     'name': serviceName.value,
     'evidence': [for (final one in evidence) one.name],
     'warnings': [for (final one in warnings) one.name],
@@ -111,6 +112,7 @@ final class ShownBridge {
     'isAdded': isAdded,
     'ghosts': ghosts,
     'source': source,
+    if (own.isNotEmpty) 'own': [...own],
   });
 }
 
@@ -189,6 +191,7 @@ final class KnownBridge {
     this.bridge,
     this.shown, {
     required this.isForNewChats,
+    this.own = const {},
     this._identity,
     this.stop,
   });
@@ -199,6 +202,10 @@ final class KnownBridge {
   /// Whether new chats of its service go through it. See
   /// [BridgeRegistry.forNewChats].
   final bool isForNewChats;
+
+  /// The users that stand for the user themself at the service, see
+  /// [BridgeRegistry.setOwn].
+  final Set<String> own;
 
   /// Null as long as nothing of it was seen.
   final String? _identity;
@@ -216,12 +223,14 @@ final class KnownBridge {
     ConfirmedBridge? bridge,
     ShownBridge? shown,
     bool? isForNewChats,
+    Set<String>? own,
     String? identity,
     BridgeStop? stop,
   }) => KnownBridge._(
     bridge ?? this.bridge,
     shown ?? this.shown,
     isForNewChats: isForNewChats ?? this.isForNewChats,
+    own: own ?? this.own,
     identity: identity ?? _identity,
     stop: stop ?? this.stop,
   );
@@ -233,7 +242,7 @@ final class KnownBridge {
     confirmedAt: bridge.confirmedAt,
     isForNewChats: isForNewChats,
     identity: _identity,
-    shown: shown._write(),
+    shown: shown._write(own),
     stop: stop?._write(),
   );
 }
@@ -297,6 +306,9 @@ final class BridgeRegistry {
   /// How long the server may take to name an identity.
   static const patience = Duration(seconds: 10);
 
+  /// Far more accounts than somebody has at one service.
+  static const _mostOwn = 50;
+
   /// Many times the number of names that an honest bot has.
   static const _mostNames = 16;
 
@@ -333,6 +345,7 @@ final class BridgeRegistry {
         ),
         ShownBridge._read(row.shown),
         isForNewChats: row.isForNewChats,
+        own: _words((jsonDecode(row.shown) as Map)['own']),
         identity: row.identity,
         stop: switch (row.stop) {
           null => null,
@@ -417,6 +430,33 @@ final class BridgeRegistry {
       user != bridge.bot &&
       user != bridge.account &&
       isGhostOf(profileOf(bridge), bridge.bot, user);
+
+  /// The users of [bridge] that stand for the user themself. A profile that has
+  /// changed since can describe others.
+  Set<String> ownOf(ConfirmedBridge bridge) => {
+    for (final user in _all[bridge.id]?.own ?? const <String>{})
+      if (isGhost(bridge, user)) user,
+  };
+
+  /// Notes that [user] stands for the user themself at the service of the
+  /// bridge [id], or takes that back. Only because the bridge has said so when
+  /// it was asked for the own account, see [learnOwn], or because the user has:
+  /// a name proves nothing. Throws [NotConfirmed].
+  Future<void> setOwn(BridgeId id, String user, {required bool isOwn}) =>
+      _inTurn(() async {
+        final known = _all[id];
+        if (known == null) throw const NotConfirmed(NotConfirmedReason.gone);
+        if (known.own.contains(user) == isOwn) return;
+        if (isOwn &&
+            (!holds(known.bridge) ||
+                !isGhost(known.bridge, user) ||
+                known.own.length >= _mostOwn)) {
+          throw const NotConfirmed(NotConfirmedReason.changed);
+        }
+        final own = {...known.own};
+        isOwn ? own.add(user) : own.remove(user);
+        await _store([(known, known._with(own: own))]);
+      });
 
   /// The bridge that made a room with [mark]. Null if it is nobody's word that
   /// counts, or if the bridge has stopped.
@@ -603,6 +643,7 @@ final class BridgeRegistry {
       ),
       shown,
       isForNewChats: before?.isForNewChats ?? others.isEmpty,
+      own: before?.own ?? const {},
       identity: identity,
     );
     await _store([(before, known)]);
