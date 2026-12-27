@@ -1120,7 +1120,9 @@ void main() {
           final list = tester.widget<AppTimelineView>(
             find.byType(AppTimelineView),
           );
-          final header = list.topPadding;
+          // Its lowest edge with the usual gap. Below it the messages already
+          // show, while the layer runs out.
+          final header = list.topPadding - AppTopEdge.reach + 12;
           const keyboard = 640 - _keyboard;
           final area = tester.getRect(find.byType(AppComposerArea));
           expect(area.bottom, lessThanOrEqualTo(keyboard), reason: what);
