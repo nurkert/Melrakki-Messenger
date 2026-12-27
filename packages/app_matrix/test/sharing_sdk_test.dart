@@ -106,6 +106,7 @@ void main() {
       key: SharedKey(
         id: 'id',
         bytes: key,
+        check: (iv: 'iv', mac: 'mac'),
         entry: const {
           'encrypted': {
             'r': {'iv': 'a', 'ciphertext': 'b', 'mac': 'c'},
@@ -114,15 +115,18 @@ void main() {
         isStored: false,
         replaces: '',
       ),
-      former: const [(id: 'old', mark: 'mark')],
+      identity: 'identity',
+      former: const [(check: (iv: 'x', mac: 'y'), mark: 'mark')],
     );
     final read = SharingNote.fromJson(note.toJson());
+    final SharedKey(check: key0, :mark) = note.key!;
     expect(read.toJson(), note.toJson());
     expect(read.key!.bytes, key);
     expect((read.key!.isStored, read.key!.replaces), (false, ''));
-    expect(read.isFormer('old') && read.isFormerEntry('mark'), isTrue);
-    expect(read.replaced(null).isFormer('id'), isTrue);
-    expect(read.turnedOff().isFormer('id'), isFalse, reason: 'it can return');
+    expect(read.identity, 'identity');
+    expect(read.isFormerEntry('mark'), isTrue);
+    expect(read.replaced(null).former, contains((check: key0, mark: mark)));
+    expect(read.turnedOff().former, read.former, reason: 'it can return');
     for (final odd in [null, '', '[]', '{"key":{"id":7}}', '{"former":3}']) {
       final none = SharingNote.fromJson(odd);
       expect(none.toJson(), const SharingNote().toJson(), reason: '$odd');

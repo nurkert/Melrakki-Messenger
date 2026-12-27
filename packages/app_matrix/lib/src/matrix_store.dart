@@ -14,6 +14,7 @@ import 'file_transfers.dart';
 import 'link_preview_event.dart';
 import 'message_index.dart';
 import 'search_notes.dart';
+import 'shared_key.dart';
 import 'thread_notes.dart';
 import 'trust_store.dart';
 import 'untrusted.dart';
@@ -566,11 +567,28 @@ final class MatrixStore extends MatrixSdkDatabase {
     DeviceId deviceId,
   ) async {
     if (_refusesPerson(userId)) return;
+    // It would lie here also after sharing has ended. A device that could not
+    // read the answer asks again.
+    if (lastSentMessage.contains(EventTypes.SecretSend)) {
+      final key = SharingNote.fromJson(_trust.own(OwnNote.sharing)).key;
+      if (key != null && lastSentMessage.contains(key.secret)) {
+        return super.removeLastSentMessageUserDeviceKey(userId, deviceId);
+      }
+    }
     await super.setLastSentMessageUserDeviceKey(
       lastSentMessage,
       userId,
       deviceId,
     );
+  }
+
+  /// Takes back what waits to be sent to devices under the name [transaction].
+  Future<void> dropFromToDeviceQueue(String transaction) async {
+    for (final waiting in await getToDeviceEventQueue()) {
+      if (waiting.txnId == transaction) {
+        await deleteFromToDeviceQueue(waiting.id);
+      }
+    }
   }
 
   /// The keys of the device that was noted last. The next function does not say

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
 import 'package:matrix/encryption.dart';
@@ -22,6 +23,10 @@ final class SharingClock {
   final _watch = Stopwatch()..start();
 
   Duration get elapsed => _watch.elapsed * _speed;
+
+  /// What passes here while [time] passes on the wall, and the other way.
+  Duration of(Duration time) => time * _speed;
+  Duration onWall(Duration time) => time ~/ _speed;
   Timer timer(Duration after, void Function() run) =>
       Timer(after <= Duration.zero ? Duration.zero : after ~/ _speed, run);
 }
@@ -146,6 +151,9 @@ final class MatrixSharing implements StateSharing {
   Duration? _askAgain;
   var _timesAsked = 0;
 
+  /// The server can show another entry every moment, and each is a question.
+  var _asking = WriteTimes(quiet: Duration.zero);
+
   /// What others have asked, by the device.
   final _requests = <String, ({String id, String mark, String key})>{};
 
@@ -204,6 +212,35 @@ final class MatrixSharing implements StateSharing {
       )
       ..add(_own.statuses.listen((_) => _wake()))
       ..add(_shared.edits.listen(_onEdit));
+    _readTimes();
+  }
+
+  /// How often it may write counts on from the last session, or a program that
+  /// is opened often would write more often.
+  void _readTimes() {
+    try {
+      final all = jsonDecode(_trust.own(OwnNote.sharingTimes) ?? '{}') as Map;
+      final now = _now().millisecondsSinceEpoch;
+      for (final lane in _lanes) {
+        if (all[lane.kind.name] case final int time) {
+          lane.times.goOn(
+            _clock.elapsed,
+            _clock.of(Duration(milliseconds: time - now)),
+          );
+        }
+      }
+    } catch (_) {} // damaged: as if nothing had been written
+  }
+
+  void _noteTimes() {
+    final now = _now();
+    final all = {
+      for (final lane in _lanes)
+        lane.kind.name: now
+            .add(_clock.onWall(lane.times.restAt(_clock.elapsed)))
+            .millisecondsSinceEpoch,
+    };
+    _trust.noteOwn(OwnNote.sharingTimes, jsonEncode(all)).ignore();
   }
 
   /// Forgets everything but what is stored. What is on its way to the server
@@ -227,6 +264,7 @@ final class MatrixSharing implements StateSharing {
     _isLoaded = _hasSynced = _isOffline = _hasPutBack = false;
     _askAgain = _retry = null;
     _timesAsked = _failures = 0;
+    _asking = WriteTimes(quiet: Duration.zero);
     _lastDone = null;
     _publish(const SharingStatus());
   }
@@ -431,12 +469,14 @@ final class MatrixSharing implements StateSharing {
       );
     }
     if (!_hasSynced) return;
+    await _dropForeign(client);
     if (!await _hasKey(client)) return _publish(_as(await _missing(client)));
     final key = _note.key!;
+    final mark = SharedKey.markOf(_entries[_types.key]);
     await _answerAll(client, key);
     _publishActive(client, key);
     for (final lane in _lanes) {
-      await _exchange(client, lane, key);
+      await _exchange(client, lane, key, mark);
       _require(client);
     }
     _publishActive(client, key);
@@ -463,6 +503,25 @@ final class MatrixSharing implements StateSharing {
             SharedKey.recoveryKeysOf(key.entry).any(inUse.contains),
       ),
     );
+  }
+
+  /// A new identity ends the key, whatever became of the attempt to make a new
+  /// one: a server that delays that must not get the old one used on. Until
+  /// there is another one, this device waits.
+  Future<void> _dropForeign(MatrixClient client) async {
+    final note = _note;
+    if (note.key == null || note.identity == _trust.own(OwnNote.proven)) return;
+    await _takeOver(client);
+    await _noteDown(client, _note.replaced(null));
+    _forgetState();
+  }
+
+  void _forgetState() {
+    _questions.clear();
+    _hasPutBack = false;
+    for (final lane in _lanes) {
+      lane.readAgain();
+    }
   }
 
   /// Whether this device has the key that counts. Brings the entry of the key
@@ -539,6 +598,11 @@ final class MatrixSharing implements StateSharing {
       _nextQuestion = now;
     }
     if (_nextQuestion <= now) {
+      _asking.soon(now);
+      if (!_asking.isDue(now)) _nextQuestion = _asking.due!;
+    }
+    if (_nextQuestion <= now) {
+      _asking.begin(now);
       final id = client.generateUniqueTransactionId();
       await client.sendToDeviceEncrypted(devices, EventTypes.SecretRequest, {
         'action': 'request',
@@ -641,7 +705,8 @@ final class MatrixSharing implements StateSharing {
     }
     final key = await SharedKey.find(client, _types, secret, entry);
     _require(client);
-    if (key == null || note.isFormer(key.id)) return;
+    if (key == null || await note.wasReplaced(client, key)) return;
+    _require(client);
     await _use(client, key);
     _wake();
   }
@@ -658,11 +723,20 @@ final class MatrixSharing implements StateSharing {
           !_isFull(client, device)) {
         continue;
       }
-      await client.sendToDeviceEncrypted(
-        [device],
-        EventTypes.SecretSend,
-        {'request_id': request.id, 'secret': key.secret},
-      );
+      final message = client.generateUniqueTransactionId();
+      try {
+        await client.sendToDeviceEncrypted(
+          [device],
+          EventTypes.SecretSend,
+          {'request_id': request.id, 'secret': key.secret},
+          messageId: message,
+        );
+      } catch (_) {
+        // The SDK would send it later, whatever the user has said of the device
+        // by then. The next turn asks again who may have it.
+        await client.store.dropFromToDeviceQueue(message);
+        rethrow;
+      }
       _require(client);
       if (_requests[id] == request) _requests.remove(id);
     }
@@ -672,12 +746,11 @@ final class MatrixSharing implements StateSharing {
   /// over first, as nobody else may have it.
   Future<void> _use(MatrixClient client, SharedKey key) async {
     await _takeOver(client);
-    await _noteDown(client, _note.replaced(key));
-    _questions.clear();
-    _hasPutBack = false;
-    for (final lane in _lanes) {
-      lane.readAgain();
-    }
+    await _noteDown(
+      client,
+      _note.replaced(key, identity: _trust.own(OwnNote.proven)),
+    );
+    _forgetState();
   }
 
   Future<void> _takeOver(MatrixClient client) async {
@@ -712,7 +785,8 @@ final class MatrixSharing implements StateSharing {
       if (_note.key?.mark == mark) return _wake();
       final key = await SharedKey.read(client, _types, entry, recovery);
       _require(client);
-      if (key != null && !_note.isFormer(key.id)) {
+      if (key != null && !await _note.wasReplaced(client, key)) {
+        _require(client);
         await _use(client, key);
         return _wake();
       }
@@ -847,7 +921,13 @@ final class MatrixSharing implements StateSharing {
   SharedPlace _placeOf(SharedKind kind, String key) =>
       (accountId: _account, kind: kind, key: key);
 
-  Future<void> _exchange(MatrixClient client, _Lane lane, SharedKey key) async {
+  /// [keyMark] is the entry of the key for which [key] counts.
+  Future<void> _exchange(
+    MatrixClient client,
+    _Lane lane,
+    SharedKey key,
+    String? keyMark,
+  ) async {
     // Somebody may type all the time. The next turn comes soon.
     for (var tries = 0; tries < 5; tries++) {
       await _read(client, lane, key);
@@ -864,7 +944,7 @@ final class MatrixSharing implements StateSharing {
         lane.isFull = false;
         times.settled();
         lane.isFirst = false;
-        _lastDone = _now();
+        if (!_isOffline) _lastDone = _now();
         return;
       }
       final fitting = fitShared(
@@ -889,10 +969,14 @@ final class MatrixSharing implements StateSharing {
       if (!times.isDue(now)) return;
       final content = await key.seal(lane.type, fitting.state);
       _require(client);
+      // Replaced or turned off meanwhile. Whoever lost the key must not get
+      // what is new, so the next turn looks again.
+      if (SharedKey.markOf(_entries[_types.key]) != keyMark) return _wake();
       // News, or somebody has typed.
       if (SharedKey.markOf(_entries[lane.type]) != lane.mark) continue;
       if (!_isSame(rows, _shared.of(_account, lane.kind))) continue;
       times.begin(now);
+      _noteTimes();
       try {
         final before = _tellings[lane.type];
         await _put(client, lane.type, content);
@@ -976,11 +1060,7 @@ final class MatrixSharing implements StateSharing {
       _require(client);
       if (!everywhere) {
         await _noteDown(client, _note.turnedOff());
-        _questions.clear();
-        for (final lane in _lanes) {
-          lane.readAgain();
-        }
-        return;
+        return _forgetState();
       }
       if (_own.status.state != IdentityState.confirmed) {
         throw const AccountException(AccountFailure.wrongState);

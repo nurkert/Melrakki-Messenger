@@ -11,6 +11,13 @@ import 'identity_guard.dart';
 /// The content of an entry on the server, null if there is none.
 typedef Entry = Map<String, Object?>;
 
+/// What the description of a key says to tell it from others.
+typedef KeyCheck = ({String iv, String mac});
+
+/// A key that another one has replaced: how to know it again, and the
+/// [SharedKey.markOf] of its entry.
+typedef FormerKey = ({KeyCheck check, String mark});
+
 /// The key that encrypts what the devices of an account share: a second key of
 /// the secret storage. It is a secret itself, stored for the recovery key, and
 /// full devices give it to each other. Everything cryptographic is done by the
@@ -19,6 +26,7 @@ final class SharedKey {
   const SharedKey({
     required this.id,
     required this.bytes,
+    required this.check,
     required this.entry,
     this.isStored = true,
     this.replaces,
@@ -26,6 +34,9 @@ final class SharedKey {
 
   final String id;
   final Uint8List bytes;
+
+  /// The part of its public description that shows whether a key is this one.
+  final KeyCheck check;
 
   /// The entry in which it lies on the server. That shows whether it is the one
   /// that counts, also to a device that has no recovery key to open the entry.
@@ -63,10 +74,8 @@ final class SharedKey {
     if (content?['encrypted'] case final Map<String, Object?> all) ...all.keys,
   };
 
-  SharedKey _with({required bool isStored}) =>
-      SharedKey(id: id, bytes: bytes, entry: entry, isStored: isStored);
-
-  SharedKey stored() => _with(isStored: true);
+  SharedKey stored() =>
+      SharedKey(id: id, bytes: bytes, check: check, entry: entry);
 
   /// Makes a new key for the recovery key that [recovery] has opened. Its
   /// public description goes to the server, but nothing refers to it yet.
@@ -85,6 +94,7 @@ final class SharedKey {
       return SharedKey(
         id: made.keyId,
         bytes: bytes,
+        check: (iv: made.keyData.iv!, mac: made.keyData.mac!),
         entry: await _seal(
           base64.encode(bytes),
           recovery.privateKey!,
@@ -146,8 +156,14 @@ final class SharedKey {
     for (final id in ids) {
       if (!ssss.isKeyValid(id)) continue;
       try {
-        if (await ssss.checkKey(bytes, ssss.getKey(id)!)) {
-          return SharedKey(id: id, bytes: bytes, entry: entry);
+        final described = ssss.getKey(id)!;
+        if (await ssss.checkKey(bytes, described)) {
+          return SharedKey(
+            id: id,
+            bytes: bytes,
+            check: (iv: described.iv!, mac: described.mac!),
+            entry: entry,
+          );
         }
       } catch (_) {} // a description that is none
     }
@@ -248,7 +264,12 @@ String _repaired(String text) {
 /// What a device knows about the sharing key. Kept as one value, so that all of
 /// it changes at once.
 final class SharingNote {
-  const SharingNote({this.key, this.former = const [], this.isOff = false});
+  const SharingNote({
+    this.key,
+    this.identity,
+    this.former = const [],
+    this.isOff = false,
+  });
 
   factory SharingNote.fromJson(String? json) {
     if (json == null) return const SharingNote();
@@ -259,22 +280,30 @@ final class SharingNote {
           {
                 'id': final String id,
                 'secret': final String secret,
+                'iv': final String iv,
+                'mac': final String mac,
                 'entry': final Map<String, Object?> entry,
               } &&
               final Map<Object?, Object?> key =>
             SharedKey(
               id: id,
               bytes: base64.decode(secret),
+              check: (iv: iv, mac: mac),
               entry: entry,
               isStored: key['open'] != 1,
               replaces: key['replaces'] as String?,
             ),
           _ => null,
         },
+        identity: all['identity'] as String?,
         former: [
           for (final one in all['former'] as List? ?? const [])
-            if (one case {'id': final String id, 'mark': final String mark})
-              (id: id, mark: mark),
+            if (one case {
+              'iv': final String iv,
+              'mac': final String mac,
+              'mark': final String mark,
+            })
+              (check: (iv: iv, mac: mac), mark: mark),
         ],
         isOff: all['off'] == 1,
       );
@@ -286,44 +315,68 @@ final class SharingNote {
   /// Null while there is none here.
   final SharedKey? key;
 
+  /// The identity of the user for which [key] was made or given. With another
+  /// one the key ends: its loss can be the reason for the new identity.
+  final String? identity;
+
   /// Keys that another one has replaced, and their entries. They never count
   /// again, whatever the server shows: whoever has a lost device, or an old
   /// recovery key, could read on.
-  final List<({String id, String mark})> former;
+  final List<FormerKey> former;
 
   /// Whether the user has stopped it on this device.
   final bool isOff;
 
-  bool isFormer(String id) => former.any((one) => one.id == id);
+  /// Not by the ID, under which the server can describe any key.
+  Future<bool> wasReplaced(Client client, SharedKey key) async {
+    for (final (:check, mark: _) in former) {
+      final description = SecretStorageKeyContent()
+        ..algorithm = AlgorithmTypes.secretStorageV1AesHmcSha2
+        ..iv = check.iv
+        ..mac = check.mac;
+      if (await client.encryption!.ssss.checkKey(key.bytes, description)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   bool isFormerEntry(String? mark) => former.any((one) => one.mark == mark);
 
   /// With [next] in the place of the key, which never comes back.
-  SharingNote replaced(SharedKey? next) => SharingNote(
+  SharingNote replaced(SharedKey? next, {String? identity}) => SharingNote(
     key: next,
+    identity: identity,
     former: [
       ...former,
-      if (key case final old? when old.id != next?.id)
-        (id: old.id, mark: old.mark),
+      if (key case final old? when old.secret != next?.secret)
+        (check: old.check, mark: old.mark),
     ],
   );
 
   /// The same key can come back.
   SharingNote turnedOff() => SharingNote(former: former, isOff: true);
-  SharingNote turnedOn() => SharingNote(key: key, former: former);
-  SharingNote stored() => SharingNote(key: key?.stored(), former: former);
+  SharingNote turnedOn() =>
+      SharingNote(key: key, identity: identity, former: former);
+  SharingNote stored() =>
+      SharingNote(key: key?.stored(), identity: identity, former: former);
 
   String toJson() => jsonEncode({
     if (key case final key?)
       'key': {
         'id': key.id,
         'secret': key.secret,
+        'iv': key.check.iv,
+        'mac': key.check.mac,
         'entry': key.entry,
         if (!key.isStored) 'open': 1,
         if (!key.isStored) 'replaces': ?key.replaces,
       },
+    'identity': ?identity,
     if (former.isNotEmpty)
       'former': [
-        for (final (:id, :mark) in former) {'id': id, 'mark': mark},
+        for (final (:check, :mark) in former)
+          {'iv': check.iv, 'mac': check.mac, 'mark': mark},
       ],
     if (isOff) 'off': 1,
   });

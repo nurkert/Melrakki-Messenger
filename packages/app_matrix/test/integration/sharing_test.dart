@@ -134,7 +134,8 @@ void main() {
     await phone.shows((s) => s.state == SharingState.active && s.isRecoverable);
     final key = phone.note.key!;
     expect(key.id, isNot(old.id));
-    expect(phone.note.isFormer(old.id), isTrue);
+    expect(await phone.note.wasReplaced(phone.client, old), isTrue);
+    expect(await phone.note.wasReplaced(phone.client, key), isFalse);
     phone.write(_b, 'after');
     await eventually(
       'the new state',

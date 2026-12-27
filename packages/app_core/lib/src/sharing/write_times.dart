@@ -93,6 +93,14 @@ final class WriteTimes {
     _again = now + _lastWait;
   }
 
+  /// How long it takes from [now] on until there was enough rest.
+  Duration restAt(Duration now) => _most(_fullAt - now, Duration.zero);
+
+  /// Goes on from an earlier session, which still had [rest] to wait. More than
+  /// there can be is due to a clock that was set.
+  void goOn(Duration now, Duration rest) =>
+      _fullAt = now + _least(_most(rest, Duration.zero), _refill * _burst);
+
   /// The server has everything, or nothing of the rest has room there.
   void settled() => _changed = _again = null;
 

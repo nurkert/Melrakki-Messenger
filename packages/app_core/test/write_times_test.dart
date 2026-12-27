@@ -72,6 +72,32 @@ void main() {
     expect(times.due, isNull);
   });
 
+  test('a new session goes on counting', () {
+    final random = Random(7);
+    var now = Duration.zero;
+    var rest = Duration.zero;
+    final writes = <Duration>[];
+    // A new one every few seconds, and each has something to write.
+    while (now < const Duration(hours: 3)) {
+      final times = WriteTimes(quiet: _second)..goOn(now, rest);
+      times.soon(now);
+      if (times.isDue(now)) {
+        times.begin(now);
+        writes.add(now);
+      }
+      rest = times.restAt(now);
+      final pause = _second * (1 + random.nextInt(30));
+      now += pause;
+      rest -= pause;
+    }
+    expect(_mostInAnHour(writes), inInclusiveRange(20, WriteTimes.most));
+    // A clock that was set does not stop it for long.
+    final times = WriteTimes(quiet: _second)
+      ..goOn(now, const Duration(days: 3000))
+      ..soon(now);
+    expect(times.due! - now, lessThan(_minute * 15));
+  });
+
   test('nothing is due once the server has everything', () {
     final times = WriteTimes(quiet: _minute)
       ..changed(_second)
