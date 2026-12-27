@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:app/src/brand.g.dart';
 import 'package:app/src/lock/lock_screen.dart';
 import 'package:app/src/setup/setup_screen.dart';
 import 'package:app/src/start/app_controller.dart';
@@ -121,9 +122,10 @@ void main() {
       ..opened(null)
       ..note(StateError(marker), StackTrace.current);
     await app.start(size: phone);
-    final way = find.text('Melrakki ended unexpectedly last time');
+    const says = '${Brand.shortName} ended unexpectedly last time';
+    final way = find.text(says);
     expect(way, findsOneWidget);
-    await app.press('Melrakki ended unexpectedly last time');
+    await app.press(says);
     final report = tester.widget<AppDetails>(find.byType(AppDetails)).text;
     expect(report, contains('Fault: StateError'));
     expect(report, isNot(contains(marker)));

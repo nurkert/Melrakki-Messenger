@@ -133,7 +133,7 @@ void main() {
 
   test('a fault leaves its kind and its places, never its text', () {
     final record = start()..opened(null);
-    void fail() => throw FormatException('$marker one', '$marker two');
+    void fail() => throw const FormatException('$marker one', '$marker two');
     try {
       fail();
     } on FormatException catch (error, stack) {
