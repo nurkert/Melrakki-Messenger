@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:ffi';
+import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
+
+import 'questions.dart';
+
+/// Where a header is in the mail, from its name to its line end.
+typedef NativeHeader = ({String name, int start, int valueStart, int end});
+
+/// The value of `Content-Type` or `Content-Disposition`.
+final class NativeType {
+  const NativeType(this.type, this.subtype, this.parameters);
+
+  factory NativeType._read(AnswerReader reader) {
+    final (type, subtype) = (reader.text(), reader.text());
+    final parameters = <String, String>{};
+    for (var i = reader.number(); i > 0; i--) {
+      final (name, value) = (reader.text(), reader.text());
+      // The first one counts, as in most programs.
+      parameters.putIfAbsent(name.toLowerCase(), () => value);
+    }
+    return NativeType(type.toLowerCase(), subtype.toLowerCase(), parameters);
+  }
+
+  /// In small letters. Empty without the header.
+  final String type;
+  final String subtype;
+
+  /// Decoded and put together, by their names in small letters.
+  final Map<String, String> parameters;
+}
+
+enum NativePartKind { text, html, other, multipart, message }
+
+/// What was wrong with a part. The bits are those of mail-parser.
+extension type const NativeFaults(int bits) {
+  /// The border that should end it never came.
+  bool get hasNoEnd => bits & 1 != 0;
+
+  /// Its border stood in the middle of a line.
+  bool get hasBorderInLine => bits & 2 != 0;
+
+  /// No empty line after the headers.
+  bool get hasNoEmptyLine => bits & 4 != 0;
+  bool get isUnterminated => bits & 8 != 0;
+
+  /// There is more in it than was read.
+  bool get isAtLimit => bits & 48 != 0;
+}
+
+final class NativePart {
+  NativePart._read(AnswerReader reader)
+    : id = reader.number(),
+      parent = switch (reader.number()) {
+        0xFFFFFFFF => null,
+        final id => id,
+      },
+      kind = NativePartKind.values[reader.number()],
+      encoding = reader.number(),
+      faults = NativeFaults(reader.number()),
+      _roles = reader.number(),
+      headerStart = reader.number(),
+      start = reader.number(),
+      end = reader.number(),
+      typeCount = reader.number(),
+      dispositionCount = reader.number(),
+      encodingCount = reader.number(),
+      contentId = reader.maybe(),
+      type = NativeType._read(reader),
+      disposition = NativeType._read(reader);
+
+  final int id;
+  final int? parent;
+  final NativePartKind kind;
+
+  /// 0 as it is, 1 quoted-printable, 2 base64.
+  final int encoding;
+  final NativeFaults faults;
+  final int _roles;
+
+  /// The place of the headers, and of the body from [start] to [end].
+  final int headerStart;
+  final int start;
+  final int end;
+
+  /// How often the header stands there. More than once is an old trick.
+  final int typeCount;
+  final int dispositionCount;
+  final int encodingCount;
+
+  final String? contentId;
+  final NativeType type;
+
+  /// `type` is `inline` or `attachment`.
+  final NativeType disposition;
+
+  /// What a program shows that prefers plain text, by RFC 8621.
+  bool get isInText => _roles & 1 != 0;
+
+  /// What a program shows that prefers HTML.
+  bool get isInHtml => _roles & 2 != 0;
+  bool get isAttachment => _roles & 4 != 0;
+  bool get hasKnownEncoding => _roles & 8 != 0;
+}
+
+final class NativeStructure {
+  NativeStructure._read(AnswerReader reader)
+    : _marks = reader.number(),
+      headerCount = reader.number(),
+      headers = [
+        for (var i = reader.number(); i > 0; i--)
+          (
+            name: reader.text(),
+            start: reader.number(),
+            valueStart: reader.number(),
+            end: reader.number(),
+          ),
+      ],
+      parts = [
+        for (var i = reader.number(); i > 0; i--) NativePart._read(reader),
+      ];
+
+  final int _marks;
+  bool get hasNul => _marks & 1 != 0;
+  bool get hasMixedLineEnds => _marks & 2 != 0;
+
+  /// Of the mail itself. [headers] holds at most as many as were asked for.
+  final int headerCount;
+  final List<NativeHeader> headers;
+
+  /// In the order of the mail, the first one is the whole mail. Those of mails
+  /// within it are left out.
+  final List<NativePart> parts;
+}
+
+typedef NativeText = ({
+  String text,
+  bool hasBadEncoding,
+  bool hasBadLetters,
+  bool hasUnknownCharset,
+  bool isCut,
+});
+
+/// The bytes of a mail, copied once to where the library can read them.
+final class MailBytes implements Finalizable {
+  MailBytes(Uint8List bytes)
+    : length = bytes.length,
+      _data = malloc<Uint8>(bytes.length + 1) {
+    // Also when the isolate is ended in the middle of its work.
+    _finalizer.attach(this, _data.cast(), detach: this, externalSize: length);
+    _data.asTypedList(length).setAll(0, bytes);
+  }
+
+  static final _finalizer = NativeFinalizer(malloc.nativeFree);
+
+  final int length;
+  final Pointer<Uint8> _data;
+  var _isFreed = false;
+
+  void free() {
+    if (_isFreed) return;
+    _isFreed = true;
+    _finalizer.detach(this);
+    malloc.free(_data);
+  }
+
+  T _ask<T>(
+    Question question,
+    int start,
+    int end,
+    Uint8List extra,
+    T Function(Uint8List) read,
+  ) {
+    if (_isFreed) throw StateError('these bytes are gone');
+    RangeError.checkValidRange(start, end, length);
+    return askNative(question, _data + start, end - start, extra, read);
+  }
+
+  /// Throws a [NativeRefusal] if it is no mail, or more than one of the limits.
+  NativeStructure structure({
+    required int size,
+    required int depth,
+    required int parts,
+    required int headers,
+    bool headOnly = false,
+  }) => _ask(
+    Question.structure,
+    0,
+    length,
+    extraOf([size, depth, parts, headers, headOnly ? 1 : 0]),
+    (answer) => NativeStructure._read(AnswerReader(answer)),
+  );
+
+  /// The body between two places as text, at most [longest] bytes of UTF-8.
+  NativeText text(
+    int start,
+    int end, {
+    required int encoding,
+    required String charset,
+    required int longest,
+  }) => _ask(Question.text, start, end, extraOf([encoding, longest], charset), (
+    answer,
+  ) {
+    final reader = AnswerReader(answer);
+    final marks = reader.number();
+    return (
+      text: reader.text(),
+      hasBadEncoding: marks & 1 != 0,
+      hasBadLetters: marks & 2 != 0,
+      hasUnknownCharset: marks & 4 != 0,
+      isCut: marks & 8 != 0,
+    );
+  });
+
+  /// The body between two places without its base64 or quoted-printable.
+  Uint8List decoded(int start, int end, {required int encoding}) =>
+      _ask(Question.bytes, start, end, extraOf([encoding]), Uint8List.fromList);
+}
