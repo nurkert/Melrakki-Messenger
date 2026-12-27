@@ -251,6 +251,12 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
     _replace(old, _with(old, content: next, edit: MessageEdit(at)));
   });
 
+  /// Somebody else has deleted their message.
+  void loseText(String id) => _set(() {
+    final old = _stored(id)!;
+    _replace(old, _deleted(old, null));
+  });
+
   /// Of a file only the caption changes.
   static MessageContent _reworded(Message m, String text) =>
       switch (m.content) {

@@ -150,7 +150,14 @@ final class LanesView {
     return shown.length == 1 ? shown.single : null;
   }
 
-  int get unreadHidden => hidden.fold(0, (sum, tab) => sum + tab.unread);
+  int get unreadHidden => unreadBeside(const {});
+
+  /// What is unread in the hidden lanes and in [others].
+  int unreadBeside(Set<LaneId> others) => tabs.fold(
+    0,
+    (sum, tab) =>
+        tab.isShown && !others.contains(tab.lane) ? sum : sum + tab.unread,
+  );
 
   /// Whether there is something else that would go.
   bool canShowOnly(LaneTab tab) =>
@@ -455,15 +462,19 @@ final class LanesController extends Notifier<LanesView> {
   }
 
   /// The newest message that can be seen of each lane with something unread, for
-  /// a receipt: nothing that is hidden is read by it. By the thread. With
-  /// [isMarked] of one lane at least, also if nothing in it is unread.
-  Map<String?, String> readable({bool isMarked = false}) {
+  /// a receipt: nothing that is hidden, or that stands in one of the [unseen]
+  /// lanes, is read by it. By the thread. With [isMarked] of one lane at least,
+  /// also if nothing in it is unread.
+  Map<String?, String> readable({
+    Set<LaneId> unseen = const {},
+    bool isMarked = false,
+  }) {
     final now = _state;
-    if (now == null || _filter.isAll) return const {};
+    if (now == null) return const {};
     final view = ref.read(timelineProvider(chatId));
     bool canSee(Message message) => switch (now.laneOf(message.id)) {
       // A first message that is shown alone says nothing about its lane.
-      final lane? => _filter.shows(lane),
+      final lane? => _filter.shows(lane) && !unseen.contains(lane),
       null => false,
     };
     // Those that a receipt must not pass.
@@ -504,17 +515,58 @@ final class LanesController extends Notifier<LanesView> {
   static bool _isSent(Message message) =>
       (message.delivery ?? Delivery.sent) == Delivery.sent;
 
-  /// The oldest unread message of these lanes that is here.
-  Message? firstUnreadIn(Set<LaneId> lanes) {
+  /// The keys of the oldest unread message that is here of each of [lanes].
+  Iterable<String> firstUnreadIn(Set<LaneId> lanes) {
     final now = _state;
+    if (now == null || lanes.isEmpty) return const [];
     final view = ref.read(timelineProvider(chatId));
-    if (now == null) return null;
-    final ids = {
-      for (final unread in _unread(view).values)
-        for (final message in unread)
-          if (lanes.contains(now.laneOf(message.id))) message.id,
+    final unread = {
+      for (final messages in _unread(view).values)
+        for (final message in messages) message.id,
     };
-    return view.messages.where((m) => ids.contains(m.id)).lastOrNull;
+    final first = <LaneId, String>{};
+    // A lane can hold messages of several threads: single answers.
+    for (final message in view.messages) {
+      if (!unread.contains(message.id)) continue;
+      final lane = now.laneOf(message.id);
+      if (lane != null && lanes.contains(lane)) first[lane] = message.key;
+    }
+    return first.values;
+  }
+
+  /// Those of these messages that are still unread. The next one of its lane
+  /// takes the place of one that was deleted.
+  List<String> stillUnread(List<String> keys) {
+    final view = ref.read(timelineProvider(chatId));
+    final unread = {
+      for (final messages in _unread(view).values)
+        for (final message in messages) message.key,
+    };
+    return [
+      for (final key in keys)
+        if (unread.contains(key))
+          key
+        else if (view.find(key)?.content is RedactedContent)
+          ...firstUnreadIn(lanesOf([key])),
+    ];
+  }
+
+  /// The lanes in which these messages stand.
+  Set<LaneId> lanesOf(List<String> keys) {
+    final view = ref.read(timelineProvider(chatId));
+    return {
+      for (final key in keys)
+        if (view.find(key)?.id case final id?) ?_state?.laneOf(id),
+    };
+  }
+
+  /// Those of these messages that are not in the lane of this thread.
+  List<String> outside(String? threadId, List<String> keys) {
+    final lane = _laneOf(threadId);
+    return [
+      for (final key in keys)
+        if (!lanesOf([key]).contains(lane)) key,
+    ];
   }
 
   /// The newest messages of others, as many as there are unread ones.
@@ -530,7 +582,12 @@ final class LanesController extends Notifier<LanesView> {
       if (left.isEmpty) break;
       final thread = message.threadId;
       final count = left[thread];
-      if (count == null || message.isMine || !message.content.isNews) continue;
+      if (count == null ||
+          message.isMine ||
+          message.content is RedactedContent ||
+          !message.content.isNews) {
+        continue;
+      }
       (result[thread] ??= []).add(message);
       count == 1 ? left.remove(thread) : left[thread] = count - 1;
     }

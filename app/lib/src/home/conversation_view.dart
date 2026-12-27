@@ -102,9 +102,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// Where the messages stood before the first lane was hidden.
   AppTimelinePlace? _home;
 
-  /// The oldest message of a lane that is shown again, while nobody has seen
-  /// it: until then the end of the chat says nothing about it.
-  String? _unseen;
+  /// The oldest unread message of each lane that is shown again, oldest first,
+  /// while nobody has seen it: until then the end of the chat says nothing about
+  /// these lanes.
+  List<String> _unseen = const [];
 
   /// Up to where the server was told that single lanes are read.
   Map<String?, String> _readLanes = const {};
@@ -254,21 +255,20 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     }
     final isLeft = ref.read(openChatProvider) != widget.chatId;
     // Read on another device, or taken back.
-    if (view.state.unreadOf.values.every((count) => count == 0)) _unseen = null;
-    if (!_isInFront ||
-        !_isAtNewest ||
-        !view.isOpen ||
-        isHeld ||
-        isLeft ||
-        _unseen != null) {
+    if (_unseen.isNotEmpty) _unseen = _lanes.stillUnread(_unseen);
+    if (!_isInFront || !_isAtNewest || !view.isOpen || isHeld || isLeft) {
       return _watched.leave(widget.chatId);
     }
-    _hasSeenAll = true;
+    _hasSeenAll = _unseen.isEmpty;
     final chat = _chatIn(ref.read(chatsProvider));
     final lanes = ref.read(lanesProvider(widget.chatId));
-    _watched.watch(widget.chatId, unread: lanes.unreadHidden);
-    if (!lanes.filter.isAll) {
-      final read = _lanes.readable(isMarked: chat?.isMarkedUnread ?? false);
+    final unseen = _lanes.lanesOf(_unseen);
+    _watched.watch(widget.chatId, unread: lanes.unreadBeside(unseen));
+    if (!lanes.filter.isAll || _unseen.isNotEmpty) {
+      final read = _lanes.readable(
+        unseen: unseen,
+        isMarked: chat?.isMarkedUnread ?? false,
+      );
       if (mapEquals(read, _readLanes)) return;
       _readLanes = read;
       if (read.isNotEmpty) unawaited(_markLanesRead(read));
@@ -1163,8 +1163,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             arriving: row.contains(_arriving?.key) ? _arriving!.symbol : null,
             actions: this,
           );
-          return built[i] = row.contains(_unseen)
-              ? AppSight(onChanged: _onSight, child: item)
+          return built[i] = _unseen.any(row.contains)
+              ? AppSight(
+                  onChanged: (isSeen) => _onSight(row, isSeen: isSeen),
+                  child: item,
+                )
               : item;
         },
       ),
@@ -1551,7 +1554,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     onTyped();
     // Nobody sends something that they cannot see afterwards.
     _lanes.show(ref.read(lanesProvider(widget.chatId)).selected?.threadId);
-    setState(() => _firstNew = _unseen = null);
+    // What is new in other lanes is still unseen.
+    final sentTo = ref.read(lanesProvider(widget.chatId)).selected?.threadId;
+    setState(() {
+      _unseen = _lanes.outside(sentTo, _unseen);
+      _firstNew = _unseen.firstOrNull;
+    });
     _scroll.toNewest();
   }
 
@@ -1723,10 +1731,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     _readUpTo = null;
     _readLanes = const {};
     _emptyPages = 0;
-    if (view.find(_unseen) case final message?
-        when !_rows.messages.contains(message)) {
-      _unseen = null;
-    }
+    // Hidden again. It is found anew when it comes back.
+    final shown = {for (final message in _rows.messages) message.key};
+    _unseen = [..._unseen.where(shown.contains)];
     setState(() => _room.take(next));
     _markUnseen(last, next);
     _sayShown(next);
@@ -1741,20 +1748,26 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           tab.lane,
     };
     if (isBack.isEmpty) return;
-    final first = _lanes.firstUnreadIn(isBack);
-    if (first == null) return;
     final messages = ref.read(timelineProvider(widget.chatId)).messages;
-    final before = messages.indexWhere((m) => m.key == (_unseen ?? _firstNew));
-    final at = messages.indexOf(first);
-    if (_unseen == null || at > before) _unseen = first.key;
-    if (_firstNew == null || at > before) _firstNew = first.key;
+    final wanted = {..._unseen, ..._lanes.firstUnreadIn(isBack)};
+    // Oldest first.
+    _unseen = [
+      for (final message in messages.reversed)
+        if (wanted.contains(message.key)) message.key,
+    ];
+    final first = _unseen.firstOrNull;
+    if (first == null) return;
+    int placeOf(String? key) => messages.indexWhere((m) => m.key == key);
+    if (placeOf(first) > placeOf(_firstNew)) {
+      _firstNew = first;
+    }
     final count = [
       for (final tab in next.shown)
         if (isBack.contains(tab.lane)) tab.unread,
     ].fold(0, (a, b) => a + b);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // They may lie in front of whoever asked for them.
-      if (!mounted || _unseen == null || _said?.undo != null) return;
+      if (!mounted || _unseen.isEmpty || _said?.undo != null) return;
       final texts = AppLocalizations.of(context);
       say(
         texts.laneNew(count),
@@ -1762,17 +1775,23 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           label: texts.forwardShow,
           go: () {
             say(null);
-            if (_unseen ?? _firstNew case final key?) unawaited(_show(key));
+            if (_unseen.firstOrNull ?? _firstNew case final key?)
+              unawaited(_show(key));
           },
         ),
       );
     });
   }
 
-  /// Somebody sees the oldest one that is new.
-  void _onSight(bool isSeen) {
-    if (!isSeen || !mounted || _unseen == null) return;
-    setState(() => _unseen = null);
+  /// Somebody sees the first one that is new in a lane. From the oldest of all
+  /// the way to the newest leads past the others.
+  void _onSight(MessageRow row, {required bool isSeen}) {
+    if (!isSeen || !mounted || !_unseen.any(row.contains)) return;
+    setState(
+      () => _unseen = row.contains(_unseen.first)
+          ? const []
+          : [..._unseen.where((key) => !row.contains(key))],
+    );
   }
 
   /// The line above what is new, in a lane that is shown.

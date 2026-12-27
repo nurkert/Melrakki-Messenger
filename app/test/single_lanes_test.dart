@@ -597,6 +597,127 @@ void main() {
       expect(tabOf('Hut').unread, 0);
     }, variant: _mac);
 
+    /// Hides the lanes of [topics], and one message comes into each, followed by
+    /// more of the main lane than fits on the screen.
+    Future<void> missIn(List<String> topics) async {
+      for (final topic in topics) {
+        lanes().toggle(tabOf(topic));
+      }
+      await app.settle();
+      for (final topic in topics) {
+        timeline.receive(say('$topic new', thread: roots[topic]));
+      }
+      for (var i = 0; i < 20; i++) {
+        timeline.receive(say('Main late $i'));
+      }
+      timeline.unreadOf = {for (final topic in topics) roots[topic]: 1};
+      account.changeChat('a', unread: topics.length);
+      await app.settle();
+      account.calls.clear();
+    }
+
+    Iterable<String> receipts() =>
+        account.calls.where((c) => c.startsWith('markRead'));
+
+    testWidgets('and came meanwhile is not read by sending elsewhere', (
+      tester,
+    ) async {
+      await open(tester, talk(20));
+      await missIn(['Hut']);
+      lanes().showAll();
+      await app.settle();
+      await tester.enterText(find.byType(EditableText).last, 'to all');
+      await app.settle();
+      await app.tap(button('Send to the conversation'));
+      expect(bubble('to all'), findsOneWidget);
+      expect(receipts().join(), isNot(contains(roots['Hut']!)));
+      expect(receipts().where((c) => !c.contains('{')), isEmpty);
+      expect(tabOf('Hut').unread, 1);
+    }, variant: _mac);
+
+    testWidgets('and came meanwhile is not read when another lane is hidden '
+        'again', (tester) async {
+      await open(tester, talk(20));
+      await missIn(['Train', 'Hut']);
+      lanes().showAll();
+      await app.settle();
+      expect(find.text('2 new messages further up'), findsOneWidget);
+      lanes().toggle(tabOf('Train'));
+      await app.settle();
+      expect(receipts(), isEmpty);
+      expect(tabOf('Hut').unread, 1);
+      expect(tabOf('Train').unread, 1);
+    }, variant: _mac);
+
+    testWidgets('and came meanwhile keeps nothing else unread', (tester) async {
+      await open(tester, talk(20));
+      await missIn(['Hut']);
+      lanes().showAll();
+      await app.settle();
+      final next = say('in front of me');
+      timeline
+        ..receive(next)
+        ..unreadOf = {roots['Hut']: 1, null: 1};
+      account.changeChat('a', unread: 2);
+      await app.settle();
+      expect(bubble('in front of me'), findsOneWidget);
+      expect(receipts().single, contains('null: ${next.id}'));
+      expect(receipts().single, isNot(contains(roots['Hut']!)));
+      expect(tabOf(null).unread, 0);
+      expect(tabOf('Hut').unread, 1);
+      expect(
+        tester
+            .widget<AppConversationTile>(find.byType(AppConversationTile).first)
+            .unread,
+        1,
+      );
+    }, variant: _mac);
+
+    testWidgets('and came meanwhile stays unread if its first one is deleted', (
+      tester,
+    ) async {
+      await open(tester, talk(20));
+      lanes().toggle(tabOf('Hut'));
+      await app.settle();
+      final first = say('Hut new', thread: roots['Hut']);
+      final second = say('Hut newer', thread: roots['Hut'], mentionsMe: true);
+      timeline
+        ..receive(first)
+        ..receive(second);
+      for (var i = 0; i < 20; i++) {
+        timeline.receive(say('Main late $i'));
+      }
+      timeline.unreadOf = {roots['Hut']: 2};
+      account.changeChat('a', unread: 2);
+      await app.settle();
+      lanes().showAll();
+      await app.settle();
+      account.calls.clear();
+      timeline
+        ..loseText(first.id)
+        ..unreadOf = {roots['Hut']: 1};
+      account.changeChat('a', unread: 1);
+      await app.settle();
+      expect(receipts(), isEmpty);
+      expect(tabOf('Hut').unread, 1);
+    }, variant: _mac);
+
+    testWidgets('and names the user is said beside a deleted one', (
+      tester,
+    ) async {
+      await open(tester, talk(6));
+      lanes().toggle(tabOf('Hut'));
+      await app.settle();
+      final gone = say('oops', thread: roots['Hut']);
+      timeline
+        ..receive(say('Anna, look', thread: roots['Hut'], mentionsMe: true))
+        ..receive(gone)
+        ..loseText(gone.id)
+        ..unreadOf = {roots['Hut']: 1};
+      await app.settle();
+      expect(tabOf('Hut').mention, isNotNull);
+    }, variant: _mac);
+
     testWidgets('is all there again after a lock or another chat', (
       tester,
     ) async {
