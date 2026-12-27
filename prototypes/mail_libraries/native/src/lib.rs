@@ -78,6 +78,62 @@ impl DnsCache for Keys {
     }
 }
 
+/// The headers that a reader sees or that decide how the body is read.
+const SHOWN: [&str; 14] = [
+    "from",
+    "sender",
+    "reply-to",
+    "to",
+    "cc",
+    "subject",
+    "date",
+    "message-id",
+    "in-reply-to",
+    "references",
+    "mime-version",
+    "content-type",
+    "content-transfer-encoding",
+    "list-unsubscribe",
+];
+
+/// Those of them that stand in the mail more often than the signature names them. Whoever
+/// passed the mail on can have written them, and the signature is good all the same.
+fn uncovered(message: &AuthenticatedMessage, signed: &[String]) -> Vec<&'static str> {
+    SHOWN
+        .into_iter()
+        .filter(|name| {
+            let here = message
+                .headers()
+                .iter()
+                .filter(|(n, _)| n.trim_ascii().eq_ignore_ascii_case(name.as_bytes()))
+                .count();
+            here > signed
+                .iter()
+                .filter(|s| s.trim().eq_ignore_ascii_case(name))
+                .count()
+        })
+        .collect()
+}
+
+/// Whether the list in one tag of a key record holds one of these words; `None` without the tag.
+fn lists(record: &str, tag: &str, words: &[&str]) -> Option<bool> {
+    record
+        .split(';')
+        .filter_map(|part| part.split_once('='))
+        .find(|(name, _)| name.trim() == tag)
+        .map(|(_, list)| {
+            list.split(':')
+                .any(|word| words.iter().any(|w| word.trim().eq_ignore_ascii_case(w)))
+        })
+}
+
+/// RFC 6376 (3.6.1 and 6.1.2) says to ignore a key that is not for mail, such as those for
+/// reports about TLS, or not for SHA-256. mail-auth 0.17.1 reads both tags and does not mind.
+fn for_mail(record: &str) -> bool {
+    lists(record, "s", &["*", "email"]) != Some(false)
+        && lists(record, "h", &["sha256"]) != Some(false)
+}
+
 fn dkim(mail: &[u8], keys: &Value) -> Value {
     let Some(message) = AuthenticatedMessage::parse_with_opts(mail, None, true) else {
         return json!({"signatures": []});
@@ -88,12 +144,24 @@ fn dkim(mail: &[u8], keys: &Value) -> Value {
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(Value::as_str);
+            .filter_map(Value::as_str)
+            .filter(|record| for_mail(record));
         known.insert(
             name.clone(),
             records.map(|r| r.as_bytes().to_vec()).collect(),
         );
     }
+    // A domain that only tries DKIM out asks to be treated as if the mail were not signed.
+    let testing: Vec<_> = keys
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, records)| {
+            let mut all = records.as_array().into_iter().flatten();
+            all.any(|r| lists(r.as_str().unwrap_or(""), "t", &["y"]) == Some(true))
+        })
+        .map(|(name, _)| name.clone())
+        .collect();
     let keys = Keys {
         known,
         missing: Mutex::new(vec![]),
@@ -116,12 +184,12 @@ fn dkim(mail: &[u8], keys: &Value) -> Value {
             // RFC 8301: a shorter RSA key counts as none. mail-auth checks this only when it is
             // built with aws-lc. The signature is as long as the key.
             let short = signature.is_some_and(|s| s.a == Algorithm::RsaSha256 && s.b.len() < 128);
-            let result = if short && result == "pass" {
-                "short key"
-            } else {
-                result
-            };
             let name = signature.map(|s| format!("{}._domainkey.{}.", s.s, s.d));
+            let result = match result {
+                "pass" if short => "short key",
+                "pass" if name.as_ref().is_some_and(|n| testing.contains(n)) => "testing",
+                other => other,
+            };
             if result == "no key" {
                 keys.missing.lock().unwrap().extend(name);
             }
@@ -133,6 +201,7 @@ fn dkim(mail: &[u8], keys: &Value) -> Value {
                 }),
                 "domain": signature.map(|s| &s.d),
                 "headers": signature.map(|s| &s.h),
+                "uncovered": signature.map(|s| uncovered(&message, &s.h)),
                 "simple": signature.map(|s| s.cb == Canonicalization::Simple),
                 "atps": output.is_atps(),
             })

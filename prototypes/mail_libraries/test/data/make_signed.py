@@ -52,5 +52,8 @@ if __name__ == "__main__":
             "another person": sign(folder, extra="i=anna@other.test; "),
             "testing": sign(folder, key_extra="t=y; "),
             "reports wanted": sign(folder, extra="r=y; "),
+            "only From signed": sign(folder, signed=("From",)),
+            "a subdomain": sign(folder, extra="i=anna@mail.example.org; "),
+            "a subdomain that the key forbids": sign(folder, extra="i=anna@mail.example.org; ", key_extra="t=s; "),
         }
     pathlib.Path(__file__).with_name("signed.json").write_text(json.dumps(made, indent=1) + "\n")

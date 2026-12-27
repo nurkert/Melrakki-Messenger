@@ -29,7 +29,9 @@ Object? _call(int what, List<int> data, List<int> more) {
   }
 }
 
-typedef DkimSignature = ({String result, String? why, String? domain, List<String> headers});
+/// A pass speaks for the body and the signed headers only. [uncovered] names those a reader sees,
+/// or that say how to read the body, which anybody on the way can have added or changed.
+typedef DkimSignature = ({String result, String? why, String? domain, List<String> headers, List<String> uncovered});
 
 /// Checks every signature with the given keys. The names of missing keys come back.
 ///
@@ -44,6 +46,7 @@ typedef DkimSignature = ({String result, String? why, String? domain, List<Strin
           why: one['why'] as String?,
           domain: one['domain'] as String?,
           headers: ((one['headers'] as List?) ?? const []).cast<String>(),
+          uncovered: ((one['uncovered'] as List?) ?? const []).cast<String>(),
         )
     ],
     fromHeaders: (answer['from headers'] as int?) ?? 0,

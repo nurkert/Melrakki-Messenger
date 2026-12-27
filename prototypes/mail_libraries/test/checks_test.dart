@@ -106,9 +106,10 @@ void main() {
       };
       found.forEach((name, signature) => print('$name: ${signature.result}, ${signature.why}'));
       expect({for (final MapEntry(:key, :value) in found.entries) if (value.result == 'pass') key},
-          {'good', '4096 bits', '1024 bits', 'testing', 'reports wanted'});
+          {'good', '4096 bits', '1024 bits', 'reports wanted', 'only From signed', 'a subdomain'});
       // Anybody can compute the secret half of such a key.
       expect(found['512 bits']!.result, 'short key');
+      expect(found['testing']!.result, 'testing');
       expect(found['good']!.headers, containsAll(['List-Unsubscribe', 'List-Unsubscribe-Post']));
     });
 
@@ -145,7 +146,35 @@ void main() {
         final checked = checkDkim(utf8.encode('$from\r\n${good['mail']}'), keys);
         expect((checked.signatures.single.result, checked.fromHeaders), ('pass', 2));
       }
-      expect(results('Subject: Evil\r\n${good['mail']}', keys), ['pass']);
+      // Nor is a second subject, and everything that is not signed can be another one.
+      List<String> open(String mail) {
+        final signature = checkDkim(utf8.encode(mail), keys).signatures.single;
+        expect(signature.result, 'pass');
+        return signature.uncovered;
+      }
+
+      expect(open(good['mail'] as String), isEmpty);
+      expect(open('Subject: Evil\r\n${good['mail']}'), ['subject']);
+      expect(open('Content-Type: text/html\r\nREPLY-TO : evil@example.net\r\n${good['mail']}'), ['reply-to', 'content-type']);
+      final only = (all['only From signed'] as Map<String, dynamic>)['mail'] as String;
+      expect(open(only.replaceFirst('Subject: Signed', 'Subject: Pay here')), containsAll(['subject', 'to', 'date']));
+    });
+
+    test('a key that must not count', () {
+      final all = jsonDecode(File('test/data/signed.json').readAsStringSync()) as Map<String, dynamic>;
+      final good = all['good'] as Map<String, dynamic>;
+      final MapEntry(key: name, :value) = (good['keys'] as Map<String, dynamic>).entries.single;
+      final record = (value as List).single as String;
+      List<String> withKey(List<String> records) => results(good['mail'] as String, {name: records});
+      expect(withKey([record]), ['pass']);
+      expect(withKey([record.replaceFirst(RegExp('p=.*'), 'p=')]), isNot(contains('pass')), reason: 'taken back');
+      expect(withKey([record.replaceFirst('k=rsa', 'k=ed25519')]), isNot(contains('pass')));
+      expect(withKey([record.replaceFirst('v=DKIM1', 'v=DKIM2')]), isNot(contains('pass')));
+      expect(withKey(['h=sha1; ${record.replaceFirst('v=DKIM1; ', '')}']), isNot(contains('pass')), reason: 'only for SHA-1');
+      expect(withKey(['s=other; ${record.replaceFirst('v=DKIM1; ', '')}']), isNot(contains('pass')), reason: 'not for mail');
+      expect(withKey(['h=sha1 : sha256 ; s = email:x; ${record.replaceFirst('v=DKIM1; ', '')}']), ['pass']);
+      expect(withKey(['nonsense']), isNot(contains('pass')));
+      expect(withKey([]), isNot(contains('pass')));
     });
 
     test('hostile mails take little time', () {
