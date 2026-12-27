@@ -42,7 +42,8 @@ const _seconds = int.fromEnvironment('SECONDS', defaultValue: 8);
 /// at the same time. The newest first.
 List<Message> _talk(int count, {required int threads}) {
   final random = math.Random(3);
-  final start = DateTime.now().subtract(const Duration(days: 60));
+  // Until now, so that the last threads still go on.
+  final start = DateTime.now().subtract(Duration(minutes: 8 * count));
   final roots = <String>[];
   final all = <Message>[];
   for (var i = 0; i < count; i++) {
@@ -178,7 +179,13 @@ void main() {
     List<double> of(double Function(FrameTiming t) value) =>
         [for (final t in timings) value(t)]..sort();
     Map<String, double> parts(List<double> sorted) => {
-      for (final (name, share) in [('half', 0.5), ('99%', 0.99), ('most', 1.0)])
+      // A message in every twelfth frame: half of those take longer than 96 %.
+      for (final (name, share) in [
+        ('half', 0.5),
+        ('96%', 0.96),
+        ('99%', 0.99),
+        ('most', 1.0),
+      ])
         name: sorted[((sorted.length - 1) * share).round()],
     };
     const budget = 1000 / 120;

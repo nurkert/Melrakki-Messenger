@@ -612,6 +612,9 @@ final class LanesController extends Notifier<LanesView> {
       if (message.mentionsMe) add(mentions, message);
     }
     for (final message in view.messages) {
+      if (message.delivery != Delivery.failed && message.pending.isEmpty) {
+        continue;
+      }
       if (TimelineView.failedOf(message).isNotEmpty) add(refused, message);
     }
     return (mentions, refused);
