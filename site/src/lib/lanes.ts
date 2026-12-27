@@ -104,16 +104,16 @@ export const leaf = {
     box(1, { left: 'var(--door) - var(--rr)', width: 'var(--rr) + var(--w)/2', bottom: 'var(--path)', height: 'var(--walk)' }, ['right', 'bottom'],
       { 'bottom-right': 'var(--rr)' }),
   ],
-  /** All four end in the tail of the fox. */
+  /** All four end under the tail of the fox. */
   tail: () => four.map((i) =>
-    box(i + 1, { left: L(i), right: 'var(--tail)', top: '0', bottom: `var(--tb3) + ${p(1.5 - i)} - var(--w)/2` }, ['left', 'bottom'],
+    box(i + 1, { left: L(i), right: 'var(--tail) + .37*var(--fox3)', top: '0', bottom: `var(--tb3) + ${p(1.5 - i)} - var(--w)/2` }, ['left', 'bottom'],
       { 'bottom-left': bend(i) })),
   /** All four stop in the snow, short of the fox. */
   stop: () => four.map((i) =>
     box(i + 1, { left: L(i), right: short(i), top: '0', bottom: `var(--tb3) + ${p(1.5 - i)} - var(--w)/2` }, ['left', 'bottom'], { 'bottom-left': bend(i) })),
 };
 
-const short = (i: number) => `var(--tail) + .17*var(--fox3) + ${[0.8, 2.8, 1.8, 3.8][i]}*var(--gap)`;
+const short = (i: number) => `var(--tail) + .61*var(--fox3) + ${[0.8, 2.8, 1.8, 3.8][i]}*var(--gap)`;
 
 /** The white stops at which lanes end: in the door, or in the snow. */
 export const ends = {
