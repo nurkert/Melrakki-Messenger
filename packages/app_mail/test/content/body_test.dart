@@ -311,6 +311,17 @@ void main() {
       expect(content.files.single.place, FilePlace.attached);
     });
 
+    test('without a signature nothing is said to be signed', () {
+      final content = contentOf(
+        parted('signed', [
+          plain,
+          html,
+        ], more: '; protocol="application/pkcs7-signature"'),
+      );
+      expect(content.seal, isNull);
+      expect((textOf(content), htmlOf(content)), ('Plain', '<p>Rich</p>'));
+    });
+
     test('within a mail it is a file and seals nothing', () {
       final content = contentOf(
         parted('mixed', [

@@ -7,7 +7,6 @@ import 'dart:typed_data';
 
 import 'package:app_mail/app_mail.dart';
 import 'package:app_mail/src/content/mail_reader.dart' show readApart;
-import 'package:app_mail_native/app_mail_native.dart' show NativeMail;
 import 'package:test/test.dart';
 
 import '../support/reading.dart';
@@ -100,20 +99,14 @@ void main() {
     expect((await readMail(large) as SourceOnly).reason, SourceReason.tooMuch);
   });
 
+  /// In a process of its own: other tests need memory as well.
   test('an isolate that is ended leaves nothing behind', () async {
-    final raw = Uint8List(8000000)..fillRange(0, 8000000, 65);
-    Future<int> after(int times) async {
-      for (var i = 0; i < times; i++) {
-        // Ended while it holds the mail, or an answer of the same size.
-        await readApart(raw, _readAgain, Duration(milliseconds: 40 + i % 23));
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-      return ProcessInfo.currentRss;
-    }
-
-    final before = await after(5);
-    // One for each of them would be 320 MB.
-    expect(await after(40) - before, lessThan(160000000));
+    final result = await Process.run(Platform.resolvedExecutable, [
+      'run',
+      'test/support/ended_reader.dart',
+    ]);
+    // One answer for each of them would be 320 MB.
+    expect(int.parse('${result.stdout}'.split('\n')[0]), lessThan(160000000));
   });
 
   /// Runs a program that reads a hostile mail with a marker in every place, and
@@ -137,13 +130,6 @@ ReadMail Function(Uint8List) _tellWhere(SendPort port) => (raw) {
 ReadMail _sleep(Uint8List raw) {
   sleep(const Duration(seconds: 1));
   return const SourceOnly(SourceReason.failed);
-}
-
-ReadMail _readAgain(Uint8List raw) {
-  final bytes = NativeMail(raw);
-  while (true) {
-    bytes.text(0, raw.length, encoding: 0, charset: '', longest: raw.length);
-  }
 }
 
 ReadMail _fail(Uint8List raw) => throw FormatException(utf8.decode(raw));

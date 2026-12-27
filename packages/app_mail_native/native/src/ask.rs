@@ -141,6 +141,23 @@ pub unsafe extern "C" fn app_mail_give_back(given: *mut Given) {
 mod tests {
     use super::*;
 
+    /// The way Dart goes, for the address sanitizer. One place, asked three times.
+    #[test]
+    fn a_place_can_be_asked_again_and_is_given_back() {
+        let text = b"example.org";
+        let given = app_mail_new();
+        // SAFETY: `given` is used here only, and `text` lives longer than the calls.
+        unsafe {
+            for (question, size, state) in [(DOMAIN, 11, 0), (99, 11, 2), (DOMAIN, 0, 0)] {
+                let said = app_mail_ask(question, text.as_ptr(), size, ptr::null(), 0, given);
+                assert_eq!(said, state);
+                assert_eq!((*given).size == 0, state != 0);
+                assert_eq!(slice((*given).data, (*given).size), (*given).answer);
+            }
+            app_mail_give_back(given);
+        }
+    }
+
     fn panics() {
         let result = guarded(|| panic!("ZEBRA"));
         assert_eq!(result, Err(Refusal::Crashed));
