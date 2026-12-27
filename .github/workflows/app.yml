@@ -98,6 +98,7 @@ jobs:
       - *linux-packages
       - *flutter
       - *rust
+      - run: sh tool/test_check_room.sh linux
       - run: cd app && flutter build linux --release
       # A build can succeed and still hold a library that ends the app.
       - run: python3 tool/check_native.py app/build/linux/*/release/bundle
@@ -148,6 +149,7 @@ jobs:
       - *flutter
       # For the libraries that read mails. The Matrix one is downloaded here.
       - *rust
+      - run: sh tool/test_check_room.sh macos
       - run: cd app && flutter build macos --release
       # A build can succeed and still hold a library that ends the app.
       - run: python3 tool/check_native.py app/build/macos/Build/Products/Release/app.app
@@ -163,6 +165,7 @@ jobs:
       - *checkout
       - *flutter
       - *rust
+      - run: sh tool/test_check_room.sh ios --no-codesign
       - run: cd app && flutter build ios --release --no-codesign
       # A build can succeed and still hold a library that ends the app.
       - run: python3 tool/check_native.py app/build/ios/iphoneos/Runner.app
@@ -175,6 +178,7 @@ jobs:
       - *checkout
       - *flutter
       - *rust
+      - run: sh tool/test_check_room.sh windows
       - run: cd app && flutter build windows --release
       # A build can succeed and still hold a library that ends the app.
       - run: python tool/check_native.py app/build/windows/x64/runner/Release
@@ -204,6 +208,7 @@ jobs:
       - run: mkdir -p ~/.gradle/init.d && cp tool/maven-mirror.gradle ~/.gradle/init.d/
       - *flutter
       - *rust
+      - run: sh tool/test_check_room.sh apk
       - run: cd app && flutter build apk --release
       # A build can succeed and still hold a library that ends the app.
       - run: python3 tool/check_native.py app/build/app/outputs/flutter-apk/app-release.apk
