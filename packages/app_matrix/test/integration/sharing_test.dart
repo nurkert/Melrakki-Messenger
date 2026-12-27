@@ -88,6 +88,92 @@ void main() {
     expect(phone.texts[_b], 'Käthe');
   });
 
+  test(
+    'chats at the top have one order, also after both have moved some',
+    () async {
+      final (user, phone, recoveryKey) = await firstDevice();
+      final mac = await nextDevice(
+        user,
+        recoveryKey,
+        now: () => DateTime.now().add(const Duration(minutes: 1)),
+      );
+      final names = <String, String>{};
+      for (final name in ['a', 'b', 'c', 'd', 'e']) {
+        names[await phone.account.createChat(const [], name: name)] = name;
+      }
+      String id(String name) =>
+          names.entries.firstWhere((e) => e.value == name).key;
+      final devices = [phone, mac];
+      for (final device in devices) {
+        await until(
+          device.account.chatUpdates,
+          () => device.account.chats,
+          (chats) => names.keys.every((id) => chats.any((c) => c.id == id)),
+        );
+      }
+
+      /// The chats at the top as the list gets them.
+      String order(SharingApp device) {
+        final pinned = [
+          for (final chat in device.account.chats)
+            if (chat.pinOrder != null) chat,
+        ]..sort((a, b) => a.pinOrder!.compareTo(b.pinOrder!));
+        return [for (final chat in pinned) names[chat.id]].join();
+      }
+
+      Future<void> shows(String expected) async {
+        await agree(devices);
+        await eventually(
+          expected,
+          () async => devices.every((d) => order(d) == expected) ? true : null,
+        );
+      }
+
+      String? before;
+      for (final name in ['a', 'b', 'c', 'd']) {
+        await phone.account.pin(
+          id(name),
+          after: before == null ? null : id(before),
+        );
+        before = name;
+      }
+      await shows('abcd');
+      await mac.account.pin(id('d'), after: null);
+      await shows('dabc');
+      await phone.account.unpin(id('b'));
+      await shows('dac');
+
+      // Apart, each moves another chat, and one more is new. Both get what they
+      // wanted.
+      for (final device in devices) {
+        device.line.answer = (_) => (502, 'nothing');
+      }
+      await phone.account.pin(id('d'), after: id('c'));
+      await phone.account.pin(id('e'), after: id('d'));
+      await mac.account.pin(id('c'), after: null);
+      expect([order(phone), order(mac)], ['acde', 'cda']);
+      for (final device in devices) {
+        device.line.answer = null;
+      }
+      await shows('cade');
+
+      // The same chat: the later one counts. And the order outlasts a restart.
+      for (final device in devices) {
+        device.line.answer = (_) => (502, 'nothing');
+      }
+      await phone.account.pin(id('a'), after: null);
+      await mac.account.pin(id('a'), after: id('e'));
+      for (final device in devices) {
+        device.line.answer = null;
+      }
+      await shows('cdea');
+      await phone.close();
+      await phone.open();
+      await phone.reaches(SharingState.active);
+      await shows('cdea');
+    },
+  );
+
   test('one joins with the recovery key, one by comparing while the others are '
       'away', () async {
     final (user, phone, recoveryKey) = await firstDevice();
