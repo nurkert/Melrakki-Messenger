@@ -134,6 +134,8 @@ void main() {
     expect(find.textContaining(':example.org'), findsNothing);
     expect(find.textContaining('whatsapp_'), findsNothing);
     expect(find.byType(IssueNote), findsNothing);
+    // Nor behind another bar.
+    expect(find.bySemanticsLabel(RegExp('Not everyone')), findsNothing);
   }
 
   testApp('one notice for all bridges, and a mark in each chat', (
@@ -282,6 +284,25 @@ void main() {
     expect(timeline('lena').calls, contains('trustBridge INVENTEDID'));
     expect(find.byType(ReachDialog), findsNothing);
     expect(find.byType(ReachNote), findsNothing);
+  });
+
+  testApp('what is compared cannot change below the finger', (tester) async {
+    final app = await open(tester);
+    await go(app, 'Lena');
+    await app.press('What to do');
+    await app.tap(find.widgetWithText(AppRow, 'Compare the key by hand'));
+    timeline('lena').bridge = _check(
+      unsigned: [BridgeDevice(_device.id, 'Z' * 43)],
+    );
+    await app.settle();
+    expect(
+      tester
+          .widget<AppButton>(
+            find.widgetWithText(AppButton, 'They are the same'),
+          )
+          .onPressed,
+      isNull,
+    );
   });
 
   testApp('a stranger who cannot read along stays named', (tester) async {

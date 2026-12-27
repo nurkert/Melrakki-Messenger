@@ -53,6 +53,9 @@ void main() {
   /// How many of the next keys are lost on their way.
   late int broken;
 
+  /// Whether what is sent comes back.
+  late bool echoes;
+
   setUpAll(loadLibrary);
   setUp(() async {
     storage = await Storage.temporary();
@@ -60,6 +63,7 @@ void main() {
     owners = {};
     exhausted = {};
     broken = 0;
+    echoes = true;
     server.overrides['/profile/'] = (_) => (200, <String, Object?>{});
     world = BridgedWorld(server);
     // Whatever is sent comes back with the next sync.
@@ -68,6 +72,7 @@ void main() {
       final parts = call.path.split('/');
       if (parts.length < 6 || parts[3] != 'send') return members(call);
       final id = '\$sent-${parts.last}';
+      if (!echoes) return (200, {'event_id': id});
       Timer(
         const Duration(milliseconds: 20),
         () => world.happens(
@@ -216,6 +221,9 @@ void main() {
     final message = await say(timeline, 'Hello');
     expect(message.delivery, Delivery.sent);
     expect(message.unreached, Unreached.everybody);
+    // Also while there is only our own copy, which says nothing of its key.
+    echoes = false;
+    expect((await say(timeline, 'Again')).unreached, Unreached.everybody);
     // It is not said of what others write.
     world.happens(_dm, events: [text('Hi', sender: ben)]);
     final theirs = await timeline.shows(
@@ -470,6 +478,16 @@ void main() {
       final other = await account.openTimeline(_other);
       expect((await say(other, 'There')).unreached, isNull);
       expect(given(before), [(bot, 'BRIDGE')]);
+
+      // The first two share a key, and the device got it only for the second.
+      await account.close();
+      account = await storage.openAccount(
+        httpClient: server,
+        loadProfiles: loadBook,
+      );
+      timeline = await account.openTimeline(_dm);
+      expect(said(timeline, 'One').unreached, Unreached.everybody);
+      expect(said(timeline, 'Two').unreached, isNull);
     });
 
     test('only what is there now, with this very key', () async {
