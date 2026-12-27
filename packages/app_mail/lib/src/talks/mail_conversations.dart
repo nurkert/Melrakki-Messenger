@@ -724,7 +724,8 @@ final class MailConversations {
 
   /// Works all conversations and lanes out again from the stored mails. They
   /// keep their numbers. For the case that a rule has changed or something is
-  /// wrong; nothing else happens meanwhile.
+  /// wrong; nothing else happens meanwhile, half a minute with 100,000 mails.
+  @internal
   Future<void> rebuildConversations() => _write((t, changes) async {
     await Filing(t, changes, _own()).rebuild();
   });
