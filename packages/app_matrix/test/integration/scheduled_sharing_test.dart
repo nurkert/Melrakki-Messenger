@@ -77,37 +77,50 @@ void main() {
       expect(device.account.otherDraftOf(chat), isNull);
     }
 
-    // What the phone writes in the same moment is not lost either.
-    phone.write(chat, null);
-    await eventually(
-      'the empty field',
-      () async => laptop.texts[chat] == null ? true : null,
-    );
-    await schedule('two');
-    phone.line.answer = (_) => (502, 'nothing');
-    phone.write(chat, 'at the same time');
-    await takeBack(laptop, chat, 'two');
-    await eventually(
-      'the text at the server',
-      () async => switch (await laptop.onServer(SharedKind.drafts)) {
-        final state?
-            when state.records.values.any((r) => r.value?['text'] == 'two') =>
-          true,
-        _ => null,
-      },
-    );
-    phone.line.answer = null;
-    phone.sharing.hurry();
-    // The text that came back is later, so it counts. The other one stays where
-    // it was written; whether the laptop sees it too is a matter of who is
-    // faster.
-    await eventually(
-      'the other version',
-      () async => phone.account.otherDraftOf(chat),
-    );
-    expect(phone.account.otherDraftOf(chat)!.text, 'at the same time');
-    for (final device in [laptop, phone]) {
-      expect(device.texts[chat], 'two');
+    // What the phone writes in the same moment is not lost either. The later one
+    // counts. Of two in the same millisecond that is a matter of chance, so
+    // both cases come: together, and with a pause.
+    const words = 'at the same time';
+    for (final pause in const [Duration.zero, Duration(milliseconds: 20)]) {
+      phone.write(chat, null);
+      await eventually(
+        'the empty field',
+        () async => laptop.texts[chat] == null ? true : null,
+      );
+      await schedule('two');
+      phone.line.answer = (_) => (502, 'nothing');
+      phone.write(chat, words);
+      await Future<void>.delayed(pause);
+      await takeBack(laptop, chat, 'two');
+      await eventually(
+        'the text at the server',
+        () async => switch (await laptop.onServer(SharedKind.drafts)) {
+          final state?
+              when state.records.values.any((r) => r.value?['text'] == 'two') =>
+            true,
+          _ => null,
+        },
+      );
+      phone.line.answer = null;
+      phone.sharing.hurry();
+      // The phone sees both. The laptop is only sure to keep its own.
+      await eventually(
+        'the other version',
+        () async => phone.account.otherDraftOf(chat),
+      );
+      expect(
+        {phone.texts[chat], phone.account.otherDraftOf(chat)!.text},
+        {'two', words},
+      );
+      if (pause > Duration.zero) expect(phone.texts[chat], 'two');
+      await agree([laptop, phone]);
+      expect([
+        laptop.texts[chat],
+        laptop.account.otherDraftOf(chat)?.text,
+      ], contains('two'));
+      for (final device in [laptop, phone]) {
+        await device.account.dropOtherDraft(chat);
+      }
     }
   });
 }
