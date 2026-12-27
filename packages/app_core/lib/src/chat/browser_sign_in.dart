@@ -27,6 +27,7 @@ final class BrowserSignIn {
     required this.state,
     required this.until,
     required this.isRenewal,
+    this.isNewAccount = false,
   });
 
   final Uri server;
@@ -42,4 +43,7 @@ final class BrowserSignIn {
 
   /// Whether it continues the session that is here.
   final bool isRenewal;
+
+  /// Whether the page was opened to make an account.
+  final bool isNewAccount;
 }

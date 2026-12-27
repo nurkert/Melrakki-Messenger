@@ -38,6 +38,8 @@ def validate(brand, ids):
         errors.append("package must be a valid Debian package name")
     if len(brand["description"]) > 120:
         errors.append("description must have at most 120 characters")
+    if not re.fullmatch(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}", brand["provider"]):
+        errors.append("provider must be a plain lower-case host name")
     if ids["status"] not in ("provisional", "final"):
         errors.append("status must be provisional or final")
     for key, value in ids.items():
@@ -64,7 +66,8 @@ def outputs(brand, ids):
     return {
         "app/lib/src/brand.g.dart": dart(
             "Name and addresses shown to people.", "Brand",
-            {"name": name, "shortName": short, "website": brand["website"], "repository": brand["repository"]}),
+            {"name": name, "shortName": short, "website": brand["website"], "repository": brand["repository"],
+             "provider": brand["provider"]}),
         "packages/app_core/lib/src/ids.g.dart": dart(
             "Permanent IDs. They never contain the product name.", "PermanentIds",
             {"appId": app_id, "domain": ids["domain"], "dataDirectory": ids["data_directory"], "keychainGroup": ids["keychain_group"],
