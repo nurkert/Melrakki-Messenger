@@ -258,29 +258,46 @@ final class _Examination {
     if (dmarc.firstOrNull case final said?
         when said.result == 'pass' &&
             _domainIn(said.properties['header.from']) == _domain) {
-      if (_isFromOwnServer(word)) {
+      final server = _handedInBy(word);
+      final isByServer = _ownerOf(server) == _owner;
+      final hasSaid = word.of('spf').isNotEmpty;
+      // Whether one of the signatures was good for certain.
+      final isSigned =
+          hasSaid && !isByServer ||
+          dkim.any(
+            (one) => one.result == 'pass' && _ownerOf(_signerIn(one)) == _owner,
+          );
+      // Then nobody was in between who could have changed what no signature
+      // covers.
+      if (server != null && _standsForSender(server)) {
         return Found(
           VerdictResult.verified,
           const [],
           basis: VerdictBasis.providerHeader,
           domain: _domain,
-          covered: dkim.isNotEmpty && dkim.every((one) => one.result == 'pass')
-              ? _coveredAnyway()
-              : const {},
+          covered: isSigned ? _coveredAnyway() : const {},
         );
       }
-      return _confirmed(_ofOwner, isEnough: word.of('spf').isEmpty);
+      return _confirmed(
+        _ofOwner,
+        // DMARC takes any server of the same owner.
+        isEnough: isByServer || !hasSaid,
+        isSigned: isSigned,
+      );
     }
     final passed = {
       for (final one in dkim)
-        if (one.result == 'pass')
-          _domainIn(one.properties['header.d'] ?? one.properties['header.i']),
+        if (one.result == 'pass') _signerIn(one),
     };
     if (passed.any((domain) => domain != null && _standsForSender(domain))) {
-      return _confirmed([
-        for (final one in _signatures.signatures)
-          if (_standsForSender(one.domain)) one,
-      ], isEnough: false);
+      return _confirmed(
+        [
+          for (final one in _signatures.signatures)
+            if (_standsForSender(one.domain)) one,
+        ],
+        isEnough: false,
+        isSigned: true,
+      );
     }
     // It has looked, and a second look could only be fooled more easily.
     final hasLooked = dkim.any((one) => one.result != 'temperror');
@@ -298,6 +315,9 @@ final class _Examination {
       domain: passed.nonNulls.firstOrNull,
     );
   }
+
+  static String? _signerIn(MethodResult dkim) =>
+      _domainIn(dkim.properties['header.d'] ?? dkim.properties['header.i']);
 
   /// "Failed" is an accusation, and whoever passes on a mail breaks what proves
   /// it. So it needs three things: the provider says no, the domain in `From`
@@ -331,27 +351,28 @@ final class _Examination {
         dmarc.comments.any(written.hasMatch);
   }
 
-  /// Whether the server of the sender's domain has handed the mail in itself.
-  /// Then nobody was in between who could have changed what no signature covers.
-  bool _isFromOwnServer(ProviderWord word) {
+  /// The domain whose own server has handed the mail in, by SPF. Null if nobody
+  /// can say.
+  String? _handedInBy(ProviderWord word) {
     final checks = [
       for (final one in word.of('spf'))
         if (one.properties['smtp.mailfrom'] case final from?) (one, from),
     ];
-    if (checks case [(final spf, final from)] when spf.result == 'pass') {
-      return _ownerOf(_domainIn(from)) == _owner;
-    }
-    return false;
+    return switch (checks) {
+      [(final spf, final from)] when spf.result == 'pass' => _domainIn(from),
+      _ => null,
+    };
   }
 
   /// The provider has confirmed the domain by a signature, but does not say what
   /// that covers. Somebody else can have sent the mail once more with another
   /// subject. As nobody knows which of [signatures] was good, all have to do.
-  /// Without any the provider can only have gone by the server, which [isEnough]
-  /// if it does not say something else about that.
+  /// Without any the provider can only have gone by the server that handed it in,
+  /// and that [isEnough] if it does not say something else about it.
   Finding _confirmed(
     List<NativeSignature> signatures, {
     required bool isEnough,
+    required bool isSigned,
   }) {
     const basis = VerdictBasis.providerHeader;
     if (_named('dkim-signature').isEmpty ||
@@ -384,7 +405,7 @@ final class _Examination {
       const [],
       basis: basis,
       domain: _domain,
-      covered: _coveredByAll(signatures),
+      covered: isSigned ? _coveredByAll(signatures) : const {},
     );
   }
 

@@ -403,6 +403,9 @@ void main() {
         'dmarc=(pass) none header.from=example.org',
         'xdmarc=pass header.from=example.org',
         'spf=pass smtp.mailfrom=example.org',
+        'spf=pass smtp.mailfrom=example.net; $sure',
+        'spf=fail smtp.mailfrom=example.org; $sure',
+        'spf=pass smtp.mailfrom=example.org; spf=fail smtp.mailfrom=a.net; $sure',
         'spf=pass smtp.mailfrom=anna@example.org; dkim=none',
         'dkim=pass header.d=example.net',
         'dkim=pass header.d=pages.example.org',
@@ -478,7 +481,13 @@ void main() {
       // The provider has checked it in time.
       expect(by(signedMails['expired']!, '$elsewhere; $sure'), says(verified));
       // Straight from the domain nobody was in between.
-      expect(by(signedMails['only From signed']!, direct).result, verified);
+      final open = signedMails['only From signed']!;
+      expect(
+        by(open, 'spf=pass smtp.mailfrom=bounce@example.org; $sure'),
+        says(verified),
+      );
+      // A domain below can be in other hands.
+      expect(by(open, direct), says(unverified, [Why.openHeaders]));
       // And with the headers alone it cannot be told.
       expect(
         examine(
