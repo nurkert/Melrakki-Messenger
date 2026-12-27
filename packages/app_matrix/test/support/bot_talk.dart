@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
-import 'dart:io';
 
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:matrix/matrix.dart';
 
+import 'bridge.dart';
 import 'bridge_book.dart';
 import 'homeserver.dart';
-
-const simulatedBot = '@examplebot:matrix.test';
 
 /// The bot at [bot] as the user confirms it, whatever speaks against it.
 Future<(BridgeRegistry, ConfirmedBridge)> confirmBot(
   MatrixAccount account, {
-  String bot = simulatedBot,
+  String bot = exampleBot,
 }) async {
   final book = simulatedBook();
   final registry = await BridgeRegistry.open(
@@ -36,7 +34,7 @@ Future<(BridgeRegistry, ConfirmedBridge)> confirmBot(
 /// The first contact after the choice.
 Future<FirstContact> contactWith(
   MatrixAccount account, {
-  String bot = simulatedBot,
+  String bot = exampleBot,
   bool mayBeReadable = false,
 }) async {
   final (registry, bridge) = await confirmBot(account, bot: bot);
@@ -160,24 +158,3 @@ bool holds(String text, String secret) => RegExp(
 Future<Leftovers> tidied(BotRoom room) => room.leftovers
     .firstWhere((left) => left.waiting == 0)
     .timeout(const Duration(seconds: 40));
-
-/// The log of the simulated bridge. The starter does not tell its name.
-Future<String> bridgeLog() async {
-  final port = Uri.parse(homeserver!).port;
-  Future<String> docker(List<String> arguments) async {
-    final done = await Process.run('docker', arguments);
-    if (done.exitCode != 0) throw StateError('${done.stderr}');
-    return '${done.stdout}${done.stderr}'.trim();
-  }
-
-  const project = 'com.docker.compose.project';
-  final name = await docker([
-    ...['ps', '--filter', 'publish=$port'],
-    ...['--format', '{{.Label "$project"}}'],
-  ]);
-  final bridge = await docker([
-    ...['ps', '-q', '--filter', 'label=$project=$name'],
-    ...['--filter', 'label=com.docker.compose.service=simulated'],
-  ]);
-  return docker(['logs', bridge]);
-}

@@ -3,7 +3,6 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart' show IdentityState;
@@ -12,20 +11,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart' show Logs;
 
 import '../support/bot_talk.dart';
+import '../support/bridge.dart';
 import '../support/homeserver.dart';
 import '../support/meddler.dart';
 import '../support/storage.dart';
 import '../support/test_accounts.dart';
 
 /// The chat with the bot of a real bridge, started by
-/// tool/with_simulated_bridge.sh.
+/// server/with_bridge.py.
 void main() {
-  if (Platform.environment['SIMULATED_BRIDGE'] == null) {
-    test(
-      'the chat with a real bot',
-      () {},
-      skip: 'SIMULATED_BRIDGE is not set',
-    );
+  if (bridgeApi == null) {
+    test('the chat with a real bot', () {}, skip: 'BRIDGE_API is not set');
     return;
   }
   final accounts = TestAccounts();

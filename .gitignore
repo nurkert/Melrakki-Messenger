@@ -16,4 +16,3 @@ app/lib/l10n/generated/
 packages/*/tool_test/build/
 __pycache__/
 server/recording-*/
-server/throwaway-*/

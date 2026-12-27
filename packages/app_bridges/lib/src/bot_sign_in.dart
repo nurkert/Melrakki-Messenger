@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'account_list.dart';
 import 'bot_command.dart';
 import 'bot_profile.dart';
 import 'bot_reply.dart';
@@ -274,7 +275,9 @@ final class BotSignIn implements SignIn {
     if (!(field.pattern?.matches(value) ?? true)) {
       refuse(EntryProblem.wrongForm);
     }
-    if (field.options.isEmpty) _desk.sweep.remember(Secret(value));
+    if (field.options.isEmpty) {
+      _desk.sweep.remember(Secret(value), isName: field.kind.isName);
+    }
     if (!question.isOfBot) _values[field.id] = value;
     return Secret(value);
   }
@@ -730,8 +733,9 @@ final class BotSignIn implements SignIn {
     if (!_canCheck) return false;
     try {
       final now = await _desk.accounts(isWanted: () => _canCheck);
-      final login = _newIn(now);
-      _isComing = login == null && _isComingIn(now);
+      final proof = AccountProof(_before!, renew: renew);
+      final login = proof.newIn(now, isClaimed: _isClaimed);
+      _isComing = login == null && proof.isComingIn(now);
       if (login == null || !_canCheck) return false;
       _desk.setClosed();
       _end(SignInDone(id: _nextId(), login: login));
@@ -740,38 +744,6 @@ final class BotSignIn implements SignIn {
       return false;
     }
   }
-
-  BridgeLogin? _newIn(AccountList now) {
-    BridgeLogin? again;
-    for (final login in now.logins) {
-      if (login.state != LoginState.connected) continue;
-      final before = _before![login.id];
-      if (before == null) return login;
-      final wasOut = switch (before.state) {
-        LoginState.signInAgain || LoginState.signedOut => true,
-        // These come back by themselves, so only together with a word of the
-        // bot.
-        LoginState.interrupted || LoginState.unknown => _isClaimed,
-        LoginState.connected ||
-        LoginState.connecting ||
-        LoginState.importing => false,
-      };
-      if (wasOut && (again == null || login.id == renew)) again = login;
-    }
-    return again;
-  }
-
-  /// Whether [now] shows a new account that still has to connect.
-  bool _isComingIn(AccountList now) => now.logins.any((login) {
-    final isOnItsWay =
-        login.state == LoginState.connecting ||
-        login.state == LoginState.importing;
-    final before = _before![login.id]?.state;
-    return isOnItsWay &&
-        (before == null ||
-            before == LoginState.signInAgain ||
-            before == LoginState.signedOut);
-  });
 
   Future<void> _onLimit({bool isWhole = false}) async {
     // Its words can have been missed, the list not.

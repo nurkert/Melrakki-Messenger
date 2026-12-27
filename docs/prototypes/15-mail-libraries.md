@@ -286,6 +286,8 @@ Our rule is that the first request a mail causes is one a person asked for. So w
 
 ## For the maintainer to decide
 
+**Decided on 27 December 2026:** mail-auth may be used (2). Point 3 was too hard: the key is asked for when a mail arrives, and the plan holds the whole rule. Faults are reported after the maintainer has seen the texts (4).
+
 1. **enough_mail 3.0.x**, MPL-2.0, with five more packages, although our layer is larger than the criterion allowed and one person maintains it. Recommended, with the border that keeps a change possible. Move to 3.0.4 or later from 8 January 2027 and run this again, before M4.
 2. **A Rust library of our own** with mail-auth, mail-parser, psl, idna and encoding_rs. Recommended. mail-auth belongs into the table "Trusted libraries"; it lacks a review of its own, so it would come in with that note.
 3. **No DKIM question on its own**, as above, with its price: more mails without a confirmed sender. Recommended.
@@ -293,7 +295,7 @@ Our rule is that the first request a mail causes is one a person asked for. So w
 
 ### Proposed changes to `docs/PLAN.md`
 
-**Open: none of them is in the plan.**
+**In the plan since 27 December 2026,** the first one with another rule, the last one still open.
 
 | Place | Proposed text |
 |---|---|

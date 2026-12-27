@@ -348,6 +348,9 @@ final class MatrixClient extends Client with IdentityGuard {
       await OAuthServer.describedBy(_network, homeserver!) ??
       (throw const NoOAuth());
 
+  /// The token of the session, renewed first if it is about to end.
+  Future<String> freshAccessToken() => _usableToken();
+
   /// Requests that would be refused do not go out.
   Future<String> _usableToken() async {
     if (_endsWithin(const Duration(seconds: 5)) ||
