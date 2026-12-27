@@ -354,11 +354,14 @@ void main() {
     });
 
     test('end with a token that is still good', () async {
-      renews(const Duration(seconds: 7));
+      renews(const Duration(seconds: 6));
+      final renew = server.overrides['/refresh']!;
+      // The app cannot renew it in time.
+      server.overrides['/refresh'] = (_) => (502, 'nobody there');
       await signIn('alice');
       await account!.reaches(AccountState.online);
-      // Only the token that is asked for last may count.
-      await Future<void>.delayed(const Duration(seconds: 3));
+      await Future<void>.delayed(const Duration(seconds: 7));
+      server.overrides['/refresh'] = renew;
       String? ended;
       server.overrides['/logout'] = (call) {
         ended = call.headers['authorization'];

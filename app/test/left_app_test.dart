@@ -6,7 +6,7 @@ import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/left_place.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
-import 'package:app_vault/app_vault.dart' show timeSinceBoot;
+import 'package:app_vault/app_vault.dart' show LockPolicy, timeSinceBoot;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -78,6 +78,7 @@ void main() {
     FakeSignUp? desk,
     Set<SignInMethod> methods = const {SignInMethod.password},
     void Function(FakeAccount account)? prepare,
+    LockPolicy? policy,
   }) async {
     final app = await AppTester.create(tester);
     _useClock(app);
@@ -89,6 +90,7 @@ void main() {
     prepare?.call(account);
     app
       ..suspendsInBackground = true
+      ..policy = policy
       ..account = account
       ..newAccount = () => account = FakeAccount(state: account.state)
         ..desk = account.desk
@@ -187,6 +189,21 @@ void main() {
     await app.lock();
     await app.unlock();
     expectNothing();
+  }, variant: onPhone);
+
+  testWidgets('not for ever, also where the app locks late', (tester) async {
+    final app = await open(
+      tester,
+      policy: const LockPolicy(Duration(hours: 1), countsSystemUse: false),
+    );
+    await app.signInAt('example.org');
+    await leave(app, later: LeftPlace.patience - const Duration(minutes: 1));
+    expect(app.phase, isA<Unlocked>());
+    expect(find.text('Welcome back'), findsOneWidget);
+    await leave(app, later: LeftPlace.patience);
+    expect(app.phase, isA<Unlocked>());
+    expect(find.text('Your account'), findsOneWidget);
+    expect(find.textContaining('example.org'), findsNothing);
   }, variant: onPhone);
 
   testWidgets('a page in the browser goes on, whatever covers it', (
