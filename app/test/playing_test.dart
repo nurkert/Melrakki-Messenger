@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'package:app/src/chats/timeline_controller.dart';
+import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/media/playing.dart';
 import 'package:app/src/media/recording.dart';
@@ -184,6 +185,52 @@ void main() {
         reason: 'the next one is their own',
       );
       expect(labelled('Pause'), findsNothing);
+    });
+
+    testWidgets('is not followed by one of a hidden lane', variant: _mac, (
+      tester,
+    ) async {
+      MediaMessage inThread(int second) {
+        final voice = spoken(const Duration(seconds: 6), time: _at(second));
+        return (
+          message: message(
+            '',
+            time: _at(second),
+            threadId: 'root',
+            content: voice.message.content,
+          ),
+          files: voice.files,
+          states: voice.states,
+        );
+      }
+
+      final app = await open(tester, [
+        spoken(const Duration(seconds: 7), time: _at(4)),
+        inThread(3),
+        inThread(2),
+        spoken(const Duration(seconds: 5), time: _at(1)),
+      ]);
+      final chatId = media.account.chats.first.id;
+      final lanes = _container(app).read(lanesProvider(chatId).notifier);
+      lanes.showOnly(_container(app).read(lanesProvider(chatId)).tabs.first);
+      await app.settle();
+      await app.tap(labelled('Play').last);
+      await sound.end();
+      await app.settle();
+      expect(sound.calls.where((c) => c == 'open'), hasLength(2));
+      final now = _container(app).read(playingProvider).now!.message;
+      expect(now.threadId, isNull);
+      // One that somebody has hidden since is not followed by others.
+      await sound.end();
+      await app.settle();
+      lanes.showAll();
+      await app.settle();
+      await app.tap(labelled('Play').at(1));
+      lanes.toggle(_container(app).read(lanesProvider(chatId)).tabs[1]);
+      await app.settle();
+      await sound.end();
+      await app.settle();
+      expect(sound.calls.where((c) => c == 'open'), hasLength(3));
     });
 
     testWidgets('has no mark if it is older than this device', variant: _mac, (

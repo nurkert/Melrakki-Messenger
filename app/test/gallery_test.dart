@@ -3,6 +3,7 @@
 // What docs/screenshots shows. `sh tool/screenshots.sh` draws the pictures;
 // AGENTS.md says how to add one.
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -155,6 +156,26 @@ void main() {
           .read(draftsProvider)
           .setThread(Story.hut, at.story.trainThread);
       await at.type(find.byType(AppComposer), 'I bring something to read');
+    },
+  );
+
+  picture(
+    'single-thread',
+    Topic.threads,
+    'One thread by itself. The others wait behind their tabs.',
+    places: [onPhone, onComputer],
+    act: (at) async {
+      await at.open(Story.hut);
+      final lanes = lanesProvider(Story.hut);
+      at.content
+          .read(lanes.notifier)
+          .showOnly(
+            at.content
+                .read(lanes)
+                .tabs
+                .firstWhere((tab) => tab.threadId == at.story.trainThread),
+          );
+      await at.settle();
     },
   );
 

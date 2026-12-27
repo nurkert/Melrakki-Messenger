@@ -95,6 +95,7 @@ void main() {
       List<Message>? messages,
       Map<String?, String> readUpToOf = const {},
       Map<String, int> unreadOf = const {},
+      Map<String?, String> seenUpToOf = const {},
       Map<String, ThreadHistory> threads = const {},
     }) => first.next(
       messages: messages,
@@ -106,11 +107,13 @@ void main() {
       readUpTo: null,
       readUpToOf: readUpToOf,
       unreadOf: unreadOf,
+      seenUpToOf: seenUpToOf,
       threads: threads,
     );
     for (final state in [first, next()]) {
       expect(state.readUpToOf, isEmpty);
       expect(state.unreadOf, isEmpty);
+      expect(state.seenUpToOf, isEmpty);
       expect(state.threads, isEmpty);
       expect(state.rights.canStartThread, isFalse);
       expect(state.rights.sendsThreads, isFalse);
@@ -120,11 +123,13 @@ void main() {
       messages: [message('a', threadId: 'r')],
       readUpToOf: {null: 'a', 'r': 'b'},
       unreadOf: {'r': 2},
+      seenUpToOf: {'r': 'a'},
       threads: {'r': history()},
     );
     expect(told.changes, const [MessageUpdated(0)]);
     expect(told.readUpToOf, {null: 'a', 'r': 'b'});
     expect(told.unreadOf, {'r': 2});
+    expect(told.seenUpToOf, {'r': 'a'});
     expect(told.threads['r'], history());
     expect(told.readUpToOf.clear, throwsUnsupportedError);
     expect(told.unreadOf.clear, throwsUnsupportedError);

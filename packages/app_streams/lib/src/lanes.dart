@@ -83,6 +83,27 @@ final class LanesState {
   /// To be stored, each only once.
   final List<LaneNote> changedNotes;
 
+  /// The lane that a message stands in, or null if it is not here. One of a
+  /// thread that is no lane stands in the main one.
+  LaneId? laneOf(String messageId) {
+    assert(identical(_lanes._newest, this), 'A newer state is there.');
+    final row = _lanes._byId[messageId];
+    return row == null ? null : _lanes._standing(row).id;
+  }
+
+  /// Whether nobody can see [message] because of the [filter]. Of one that is
+  /// not here yet: whether that is possible.
+  bool hides(Message message) {
+    if (filter.isAll) return false;
+    if (laneOf(message.id) case final lane?) {
+      return !filter.shows(lane) && !_lanes._alone.contains(message.id);
+    }
+    final lane = _lanes.current(_lanes.source.laneOf(message));
+    return !filter.shows(lane) ||
+        !(_lanes._lanes[lane]?.isLane ?? false) &&
+            !filter.shows(const LaneId.main());
+  }
+
   /// What the row of a shown message draws. Null in a chat without lanes. Only
   /// the newest state can be asked: keep the answer to compare it later.
   RowGraph? graphOf(String messageId) {
@@ -172,6 +193,10 @@ final class Lanes {
   final _noted = <_Lane>{};
 
   List<_Row> _shownRows = const [];
+
+  /// The IDs of first messages that are shown although their own lane is
+  /// hidden.
+  Set<String> _alone = const {};
   List<Message> _shown = const [];
   LanesState? _newest;
 
@@ -694,6 +719,7 @@ final class Lanes {
     for (final lane in [_main, ..._lanes.values]) {
       lane.isShown = filter.shows(lane.id);
     }
+    _alone = const {};
     if (filter.isAll) {
       _shownRows = _rows;
       _shown = state.messages;
@@ -702,6 +728,10 @@ final class Lanes {
       for (final row in roots) {
         row.isShownAlone = true;
       }
+      _alone = {
+        for (final row in roots)
+          if (!_standing(row).isShown) row.message.id,
+      };
       _shownRows = [
         for (final row in _rows)
           if (row.isShownAlone || _standing(row).isShown) row,

@@ -22,6 +22,11 @@ class AppSplit extends StatefulWidget {
   /// Below this width the two take turns.
   static const breakpoint = 760.0;
 
+  /// So much of a wide window belongs to the list.
+  static const listWidth = _edge + _pane;
+  static const _edge = 10.0;
+  static const _pane = 308.0;
+
   static bool isNarrow(BuildContext context) =>
       MediaQuery.sizeOf(context).width <= breakpoint;
 
@@ -79,9 +84,14 @@ class _AppSplitState extends State<AppSplit> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(10, 10, 0, 10),
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  AppSplit._edge,
+                  10,
+                  0,
+                  10,
+                ),
                 child: Container(
-                  width: 308,
+                  width: AppSplit._pane,
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     color: colors.pane,

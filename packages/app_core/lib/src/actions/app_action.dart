@@ -30,6 +30,11 @@ enum AppAction {
   highlightLane(ActionGroup.conversation, 'alt+S', apple: 'primary+alt+S'),
   finishLane(ActionGroup.conversation, 'alt+Enter'),
   laneMenu(ActionGroup.conversation, 'alt+L', apple: 'primary+alt+Y'),
+  showAllLanes(ActionGroup.conversation, 'alt+0', apple: 'primary+alt+0'),
+  toggleLane1(ActionGroup.conversation, 'alt+1', apple: 'primary+alt+1'),
+  toggleLane2(ActionGroup.conversation, 'alt+2', apple: 'primary+alt+2'),
+  toggleLane3(ActionGroup.conversation, 'alt+3', apple: 'primary+alt+3'),
+  toggleLane4(ActionGroup.conversation, 'alt+4', apple: 'primary+alt+4'),
 
   scrollUp(ActionGroup.conversation, 'PageUp'),
   scrollDown(ActionGroup.conversation, 'PageDown'),
@@ -140,7 +145,7 @@ enum AppAction {
 
   /// Not built yet. Such an action keeps its keys, but nobody is shown it:
   /// a command that never works would be a promise nobody keeps.
-  static const _planned = {highlightLane, openLastMail, openAppearance};
+  static const _planned = {openLastMail, openAppearance};
 
   /// Whether some screen has this action.
   bool get isOffered => !_planned.contains(this);
@@ -148,6 +153,14 @@ enum AppAction {
   /// About the window, so there is nothing to do on a phone.
   bool get isForWindow =>
       this == closeWindow || this == minimizeWindow || this == toggleFullScreen;
+
+  /// Those that hide or show a lane, by the place of its tab.
+  static const toggleLanes = [
+    toggleLane1,
+    toggleLane2,
+    toggleLane3,
+    toggleLane4,
+  ];
 
   /// Only on a device that somebody else manages.
   bool get isForWorkplace => this == openWorkplaceChats || this == eraseDevice;

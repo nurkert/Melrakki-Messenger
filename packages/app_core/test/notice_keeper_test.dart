@@ -254,19 +254,55 @@ void main() {
     });
 
     check('is not in the chat somebody looks at', (d) {
-      d.keeper.watched = 'a';
+      d.keeper.watch('a');
       d
         ..arrive('a', [d.message('1')])
         ..arrive('b', [d.message('2')])
         ..wait();
       expect(d.news, ['loud b 1']);
-      d.keeper.watched = null;
+      d.keeper.watch(null);
       d.wait();
       expect(d.news, isEmpty);
       d
         ..arrive('a', [d.message('3')])
         ..wait();
       expect(d.news, ['loud a 1']);
+    });
+
+    check('is what an open chat hides, until that is shown', (d) {
+      final hidden = {'1', '3'};
+      bool hides(Message message) => hidden.contains(message.id);
+      d.keeper.watch('a', hides: hides);
+      d
+        ..arrive('a', [d.message('1'), d.message('2')])
+        ..wait();
+      expect(d.news, ['loud a 1']);
+      expect(d.keeper.newestIn('a'), '1');
+      hidden.remove('1');
+      d.keeper.watch('a', hides: hides);
+      expect(d.news, ['gone a']);
+      // What was seen once is no news when it is hidden afterwards.
+      hidden.addAll({'1', '2'});
+      d.keeper.watch('a', hides: hides);
+      d.wait();
+      expect(d.news, isEmpty);
+      d
+        ..arrive('a', [d.message('3')])
+        ..wait();
+      expect(d.news, ['quiet a 1']);
+    });
+
+    check('is not what only seemed to be hidden when it came', (d) {
+      var isHidden = true;
+      d.keeper.watch('a', hides: (_) => isHidden);
+      d.arrive('a', [d.message('1')]);
+      isHidden = false;
+      d.wait();
+      expect(d.news, isEmpty);
+      isHidden = true;
+      d.keeper.watch('a', hides: (_) => isHidden);
+      d.wait();
+      expect(d.news, isEmpty);
     });
 
     check('is not what the server does not count, as for bots', (d) {
@@ -370,7 +406,7 @@ void main() {
       d
         ..arrive('a', [d.message('1')])
         ..wait();
-      d.keeper.watched = 'a';
+      d.keeper.watch('a');
       expect(d.news, ['loud a 1', 'gone a']);
     });
 

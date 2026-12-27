@@ -95,7 +95,11 @@ class MessageView extends ConsumerWidget {
     required this.canReply,
     this.canStartThread = false,
     this.lane,
+    this.showsLane = true,
     this.beside,
+    this.silence,
+    this.seenBy,
+    this.showsReaders = true,
     required this.canReact,
     this.poll,
     required this.arriving,
@@ -133,8 +137,20 @@ class MessageView extends ConsumerWidget {
   /// The thread it stands in. Null in the main lane.
   final MessageLane? lane;
 
+  /// Whether it is written above. A screen reader always hears it.
+  final bool showsLane;
+
   /// What the lanes do beside it. Null where none are shown.
   final RowLanes? beside;
+
+  /// How long nobody had written before it, in any lane.
+  final Duration? silence;
+
+  /// Who has seen everything up to here, while only one lane is shown.
+  final String? seenBy;
+
+  /// Whether the pictures of those who have read up to here stand below it.
+  final bool showsReaders;
   final bool canReact;
 
   /// Only of a poll.
@@ -349,9 +365,9 @@ class MessageView extends ConsumerWidget {
           ),
       ],
     );
-    final silence = beside == null || row.silence == null
+    final silence = beside == null || this.silence == null
         ? null
-        : texts.silence(row.silence!);
+        : texts.silence(this.silence!);
     final own = beside?.own;
     final isInThread = !(own?.lane?.isMain ?? message.threadId == null);
     return Padding(
@@ -547,7 +563,7 @@ class MessageView extends ConsumerWidget {
                 ? texts.sender(message)
                 : null,
             lane: switch (lane) {
-              final lane? when isFirst => AppBubbleLane(
+              final lane? when isFirst && showsLane => AppBubbleLane(
                 text: lane.text,
                 color: lane.color,
                 onPressed: lane.onPressed,
@@ -593,7 +609,7 @@ class MessageView extends ConsumerWidget {
                     ? _again(texts, [change.id], texts.changeDrop)
                     : const [],
               ),
-          if (readers.isEmpty || isGone)
+          if (readers.isEmpty || isGone || !showsReaders)
             Align(
               alignment: isMine
                   ? AlignmentDirectional.centerEnd
@@ -624,6 +640,12 @@ class MessageView extends ConsumerWidget {
                   ),
                 ],
               ),
+            ),
+          if (seenBy case final name?)
+            AppMessageNote(
+              text: texts.laneSeenBy(name),
+              icon: AppIcons.eye,
+              atEnd: isMine,
             ),
         ],
       ),

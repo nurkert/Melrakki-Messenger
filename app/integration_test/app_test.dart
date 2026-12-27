@@ -12,6 +12,7 @@ import 'package:app/src/app.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/home/conversation_view.dart';
+import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/media/send_dialog.dart';
 import 'package:app/src/polls/poll_dialog.dart';
 import 'package:app/src/scheduled/schedule_dialog.dart';
@@ -745,6 +746,77 @@ void main() {
         '$marker $name draft',
       );
     }
+    // A lane that is hidden is read by nobody: not on the server, not on the
+    // other device, and nobody else learns that it is hidden.
+    final kept = chats['kept']!;
+    final root = '$marker about the hut';
+    await ben.sendTo(kept, root);
+    for (final i in [1, 2]) {
+      await ben.sendTo(kept, '$marker hut $i', inThreadOf: root);
+    }
+    LanesView lanes() =>
+        (app.phase as Unlocked).content.read(lanesProvider(kept));
+    LaneTab? hut() => lanes().tabs.elementAtOrNull(1);
+    await app.waitFor(find.text('$marker hut 2'));
+    await app.waitForValue(() => hut()?.unread == 0 ? true : null);
+    Future<void> isUnread({required int main, required int thread}) async {
+      Object? here, there;
+      await app
+          .waitForLater(() async {
+            here = await anna.unreadIn(kept, root);
+            there = await _unreadOn(token, kept);
+            final wanted = (main: main, thread: thread);
+            return here == wanted && there == wanted;
+          })
+          .onError<TimeoutException>(
+            (_, _) => fail(
+              'wanted main: $main, thread: $thread; '
+              'the other device: $here, the server: $there',
+            ),
+          );
+    }
+
+    await isUnread(main: 0, thread: 0);
+    await app.act(LogicalKeyboardKey.digit2);
+    await app.waitFor(find.byType(AppLaneBar));
+    expect(find.text('$marker hut 2'), findsNothing);
+    for (final i in [3, 4]) {
+      await ben.sendTo(kept, '$marker hut $i', inThreadOf: root);
+    }
+    await ben.sendTo(kept, '$marker beside it');
+    await app.waitFor(find.text('$marker beside it'));
+    await app.waitForValue(() => hut()?.unread == 2 ? true : null);
+    await isUnread(main: 0, thread: 2);
+    await app.send('$marker written meanwhile');
+    await app.waitFor(find.text('Waiting to be sent'), isGone: true);
+    await app.scrollTo(find.text(root), -60);
+    // More than fits into the window.
+    for (var i = 0; i < 30; i++) {
+      await ben.sendTo(kept, '$marker much later $i');
+    }
+    await app.waitFor(find.byType(AppLaneBar));
+    await app.scrollTo(find.text('$marker much later 29'), 600);
+    await isUnread(main: 0, thread: 2);
+    // Back, but nobody has seen it yet.
+    await app.act(LogicalKeyboardKey.digit0);
+    await app.waitFor(find.byType(AppLaneBar), isGone: true);
+    await ben.sendTo(kept, '$marker at the very end');
+    await app.waitFor(find.text('$marker at the very end'));
+    await isUnread(main: 0, thread: 2);
+    expect(hut()!.unread, 2);
+    expect(await ben.readersOf(kept, '$marker hut 4'), isEmpty);
+    expect(await ben.readersOf(kept, '$marker much later 29'), isEmpty);
+    await app.scrollTo(find.text('$marker hut 3'), -600);
+    // Behind the title, which depends on the window, nobody has seen it.
+    await app.toMiddle(find.text('$marker hut 3'));
+    await app.toNewest();
+    expect(find.text('$marker at the very end'), findsOneWidget);
+    await isUnread(main: 0, thread: 0);
+    await tester.enterText(
+      find.byType(EditableText).last,
+      '$marker kept draft',
+    );
+
     expectNothingReadable('while it is used');
     await app.lock();
     expect(await inVault(), {'kept', 'out'});
@@ -904,6 +976,35 @@ Future<String> _tokenOf(String name) async =>
         }))['access_token']!
         as String;
 
+/// What the server counts as unread in a chat with one thread.
+Future<({int main, int thread})> _unreadOn(String token, String chat) async {
+  final filter = jsonEncode({
+    'room': {
+      'rooms': [chat],
+      // It gives its old answer to the same question for minutes.
+      'timeline': {
+        'limit': 1 + _questions++ % 100,
+        'unread_thread_notifications': true,
+      },
+    },
+  });
+  final sync = await _call(
+    'GET',
+    '/sync?filter=${Uri.encodeQueryComponent(filter)}',
+    token,
+  );
+  final counts = ((sync['rooms']! as Map)['join'] as Map)[chat] as Map;
+  int of(Object? counts) =>
+      (counts as Map?)?['notification_count'] as int? ?? 0;
+  final threads = counts['unread_thread_notifications'] as Map? ?? const {};
+  return (
+    main: of(counts['unread_notifications']),
+    thread: threads.values.fold<int>(0, (sum, n) => sum + of(n)),
+  );
+}
+
+var _questions = 0;
+
 /// Every value in every database of the locked vault, opened as the app does.
 Future<String> _rowsOf(_App app) async {
   final session = await app.vault.unlockWithPassphrase(passphrase);
@@ -940,7 +1041,14 @@ void _expectNothingReadable(List<String> secrets) {
   final files = vaultFolder.listSync(recursive: true).whereType<File>();
   expect(files.length, greaterThan(2));
   for (final file in files) {
-    final content = latin1.decode(file.readAsBytesSync());
+    final String content;
+    try {
+      content = latin1.decode(file.readAsBytesSync());
+    } on PathNotFoundException {
+      // A busy computer can take longer to close a database than the lock
+      // waits. Its helper files go only then.
+      continue;
+    }
     for (final secret in [marker, homeserver, password, ...secrets]) {
       final wide = String.fromCharCodes([
         for (final unit in secret.codeUnits) ...[unit, 0],
@@ -1013,6 +1121,17 @@ final class _App {
     }
   }
 
+  /// The same for what others say, such as the server.
+  Future<void> waitForLater(Future<bool> Function() probe) async {
+    final end = DateTime.now().add(const Duration(seconds: 60));
+    while (!await probe()) {
+      if (DateTime.now().isAfter(end)) {
+        throw TimeoutException('waited too long');
+      }
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+  }
+
   /// The chat of the two, beside the one on the screen.
   Future<ChatTimeline> openChat() {
     final account = (phase as Unlocked).content.read(accountProvider);
@@ -1032,6 +1151,28 @@ final class _App {
   /// Turns the wheel until a message of the open chat is there.
   Future<void> scrollTo(Finder message, double by) => waitForValue(() {
     if (message.evaluate().isNotEmpty) return true;
+    _turnWheel(by);
+    return null;
+  });
+
+  /// Turns the wheel until a message that is there stands in the middle.
+  Future<void> toMiddle(Finder message) => waitForValue(() {
+    final middle = tester.getCenter(find.byType(AppTimelineView)).dy;
+    final way = tester.getCenter(message).dy - middle;
+    if (way.abs() < 60) return true;
+    _turnWheel(way);
+    return null;
+  });
+
+  /// Turns the wheel to the end of the chat, where it counts as read.
+  Future<void> toNewest() => waitForValue(() {
+    final view = tester.widget<AppTimelineView>(find.byType(AppTimelineView));
+    if (view.controller!.isAtNewest) return true;
+    _turnWheel(600);
+    return null;
+  });
+
+  void _turnWheel(double by) {
     final center = tester.getCenter(find.byType(AppTimelineView));
     // Without the source it counts as a mouse of the system, which a test does
     // not let through.
@@ -1039,8 +1180,7 @@ final class _App {
       PointerScrollEvent(position: center, scrollDelta: Offset(0, by)),
       source: TestBindingEventSource.test,
     );
-    return null;
-  });
+  }
 
   Future<void> waitFor(Finder finder, {bool isGone = false}) =>
       waitForValue(() => finder.evaluate().isEmpty == isGone ? true : null);
