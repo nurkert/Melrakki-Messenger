@@ -51,6 +51,22 @@ Future<void> _checkWork(Object store, int version) async {
     expect(one.stop, '{"profile":true}');
   }
   expect(await store.bridges.of('@bob:example.test'), isEmpty);
+  final chats = store.botChats;
+  expect(chats.chatIds, [if (version > 6) '!bot:example.test']);
+  if (version > 6) {
+    expect(chats.botIn('!bot:example.test'), '@bot:example.test');
+    final guard = chats.guardOf('!bot:example.test')!;
+    expect(guard.since, 'last');
+    expect(guard.until.millisecondsSinceEpoch, 1700);
+    final line = (await chats.deletions('!bot:example.test')).single;
+    expect((line.row, line.eventId, line.transactionId), (3, null, 'line'));
+    expect((line.seal, line.after, line.isDue), ('AwgA', 'last', true));
+    expect(line.notedAt.millisecondsSinceEpoch, 1600);
+    expect(
+      chats.isCheckedDevice('@bot:example.test', 'BOT', 'its key'),
+      isTrue,
+    );
+  }
   if (version == 0) {
     expect(store.actions, isEmpty);
     return;

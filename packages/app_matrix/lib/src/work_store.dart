@@ -6,6 +6,7 @@ import 'package:app_core/app_core.dart';
 import 'package:meta/meta.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
+import 'bot_chat_store.dart';
 import 'bridge_store.dart';
 import 'scheduled_store.dart';
 import 'schema_steps.dart';
@@ -80,6 +81,7 @@ final class WorkStore {
     this.shared,
     this.scheduled,
     this.bridges,
+    this.botChats,
     this.actions,
     this.asked,
     this.endings, {
@@ -95,6 +97,7 @@ final class WorkStore {
     _rememberLanes,
     ScheduledStore.create,
     BridgeStore.create,
+    BotChatStore.create,
   ];
 
   final Database _db;
@@ -108,6 +111,9 @@ final class WorkStore {
 
   /// The bridges that the user has confirmed.
   final BridgeStore bridges;
+
+  /// The chats with their bots, and what has to be deleted there.
+  final BotChatStore botChats;
 
   /// As they were when the store was opened, oldest first.
   final List<StoredAction> actions;
@@ -134,6 +140,7 @@ final class WorkStore {
       await SharedStore.open(db),
       await ScheduledStore.open(db, now: now),
       BridgeStore(db, now: now),
+      await BotChatStore.open(db),
       [
         for (final row in await db.query('actions', orderBy: 'position'))
           StoredAction(
@@ -559,6 +566,7 @@ final class WorkStore {
         ]) {
           await t.delete(table, where: 'chat_id = ?', whereArgs: [chatId]);
         }
+        await botChats.removeChat(t, chatId);
       },
     );
   }
@@ -580,6 +588,7 @@ final class WorkStore {
     actions.removeWhere((action) => goes(action.chatId));
     asked.removeWhere((chatId, _) => goes(chatId));
     await _db.transaction((t) async {
+      final json = jsonEncode([...chosen]);
       for (final table in const [
         'actions',
         'asked_chats',
@@ -589,11 +598,10 @@ final class WorkStore {
         await t.delete(
           table,
           where: 'chat_id NOT IN (SELECT value FROM json_each(?))',
-          whereArgs: [
-            jsonEncode([...chosen]),
-          ],
+          whereArgs: [json],
         );
       }
+      await botChats.keepOnly(t, chosen, json);
     });
   });
 
@@ -645,6 +653,7 @@ final class WorkStore {
     await shared.clear();
     await scheduled.clear();
     await bridges.clear();
+    await botChats.clear();
     await clearActions();
     asked.clear();
     await _db.delete('asked_chats');

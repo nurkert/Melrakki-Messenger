@@ -137,6 +137,12 @@ const List<Kept> keptOnWorkplaceDevice = [
     goes: 'when the user removes one, or at sign-out',
   ),
   (
+    feature: 'Chats with the bots of bridges',
+    offered: 'no: they are refused there',
+    stored: 'nothing; bot_chats, bot_deletions and bot_devices stay empty',
+    goes: '',
+  ),
+  (
     feature: 'GIF from the keyboard',
     offered: 'yes',
     stored: 'as files',
@@ -635,6 +641,40 @@ const Map<String, Map<String, KeptTable>> keptTables = {
         'identity': 'the public key of the bot',
         'shown': 'what spoke for and against it then, without a chat',
         'stop': 'what has changed since then',
+      },
+    ),
+    'bot_chats': (
+      why: 'never here: this device writes to no bot',
+      goes: 'with the chat, or at sign-out',
+      columns: {
+        'chat_id': 'the chat',
+        'bot': 'ID of the bot, which is no person',
+        'is_used': 'yes or no',
+        'guard_since': 'ID of the message after which secrets can stand',
+        'guard_until': 'until when they can still come',
+      },
+    ),
+    'bot_deletions': (
+      why: 'never here: this device writes to no bot',
+      goes: 'once deleted there, with the chat, or at sign-out',
+      columns: {
+        'position': 'of this row',
+        'chat_id': 'the chat',
+        'event_id': 'the message to be deleted',
+        'transaction_id': 'how it was sent, before the server has named it',
+        'seal': 'how its encrypted text begins, for the same',
+        'after': 'ID of the message before it',
+        'noted_at': 'when',
+        'is_refused': 'whether the server does not allow it',
+      },
+    ),
+    'bot_devices': (
+      why: 'never here: devices of bots are compared only to write to them',
+      goes: 'at sign-out',
+      columns: {
+        'bot': 'ID of the bot, which is no person',
+        'device_id': 'its device',
+        'ed25519_key': 'the public key of that',
       },
     ),
     'lanes': (
