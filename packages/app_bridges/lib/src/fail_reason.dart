@@ -40,6 +40,10 @@ enum FailReason {
 
   /// Somebody else is in the chat with the bot, or it is not safe otherwise.
   chatNotSafe(isFromBot: false),
+
+  /// The address of the bridge belongs to another bot or service than the user
+  /// has confirmed. Nothing is sent there any more.
+  otherBridge(isFromBot: false),
   notUnderstood(isFromBot: false);
 
   const FailReason({this.isFromBot = true});

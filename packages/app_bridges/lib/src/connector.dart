@@ -214,8 +214,22 @@ final class GroupNeeds {
 abstract interface class GroupCreation {
   GroupNeeds get needs;
 
-  /// The ID of the chat. [people] are Matrix IDs of this bridge.
-  Future<String> create(LoginId login, List<String> people, {String? name});
+  /// [people] are Matrix IDs of this bridge.
+  Future<CreatedGroup> create(
+    LoginId login,
+    List<String> people, {
+    String? name,
+  });
+}
+
+final class CreatedGroup {
+  const CreatedGroup(this.chat, {this.notAdded = const {}});
+
+  /// The ID of the chat.
+  final String chat;
+
+  /// Those of the chosen people who are not in it.
+  final Set<String> notAdded;
 }
 
 abstract interface class LinkJoining {

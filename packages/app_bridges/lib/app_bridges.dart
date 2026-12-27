@@ -5,6 +5,10 @@
 library;
 
 export 'src/account_list.dart' show AccountList;
+export 'src/api_address.dart';
+export 'src/api_connector.dart' hide ApiConnector;
+export 'src/api_consent.dart';
+export 'src/api_port.dart';
 export 'src/bot_command.dart';
 export 'src/bot_message.dart';
 export 'src/bot_profile.dart';
@@ -12,6 +16,7 @@ export 'src/bot_reply.dart';
 export 'src/bot_room.dart';
 export 'src/bot_talk.dart' show BotTalk;
 export 'src/bridge_text.dart';
+export 'src/changing_connector.dart';
 export 'src/connector.dart';
 export 'src/entry.dart';
 export 'src/fail_reason.dart';
@@ -20,4 +25,5 @@ export 'src/profile_reader.dart' show ProfileException;
 export 'src/reply_reader.dart' show ReplyReader;
 export 'src/safe_pattern.dart';
 export 'src/sign_in.dart';
-export 'src/web_page.dart' show WebPage, WebSource, WebValue;
+export 'src/web_page.dart'
+    show WebCookie, WebPage, WebPlace, WebScripts, WebSource, WebValue;

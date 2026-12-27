@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
+import 'connector.dart';
+import 'fail_reason.dart';
+import 'sign_in.dart';
+
+/// A bridge whose way of talking can change, from the chat to the API and back.
+/// Nobody has to sign in again: bot and accounts are the same. A sign-in that
+/// runs stays with the way on which it has begun.
+final class ChangingConnector implements BridgeConnector {
+  ChangingConnector(this._way) {
+    _follow();
+  }
+
+  BridgeConnector _way;
+  SignIn? _signIn;
+  Future<void> _signInOver = Future.value();
+  final _status = StreamController<BridgeStatus>.broadcast(sync: true);
+  StreamSubscription<BridgeStatus>? _source;
+  BridgeStatus? _last;
+  int _listeners = 0;
+  bool _isClosed = false;
+
+  /// Ways that are only there until their sign-in is over.
+  final _leaving = <BridgeConnector, Future<void>>{};
+
+  /// From now on [next] is used for everything new. The way before it is closed
+  /// as soon as no sign-in needs it.
+  void change(BridgeConnector next) {
+    final old = _way;
+    if (identical(old, next)) return;
+    if (_isClosed ||
+        next.bridge.id != old.bridge.id ||
+        next.bridge.bot != old.bridge.bot) {
+      throw ArgumentError('Not the same bridge');
+    }
+    _way = next;
+    _leaving[old] = _signInOver
+        .then((_) => old.close())
+        .whenComplete(() => _leaving.remove(old));
+    unawaited(_leaving[old]);
+    _follow();
+  }
+
+  @override
+  ConfirmedBridge get bridge => _way.bridge;
+
+  @override
+  SecretTrail get secretTrail => _way.secretTrail;
+
+  void _follow() {
+    if (_listeners == 0) return;
+    unawaited(_source?.cancel());
+    _source = _way.status.listen((status) {
+      _last = status;
+      _status.add(status);
+    });
+  }
+
+  @override
+  Stream<BridgeStatus> get status => Stream.multi((listener) {
+    if (_isClosed) {
+      unawaited(listener.close());
+      return;
+    }
+    final isFirst = _listeners++ == 0;
+    if (!isFirst && _last != null) listener.add(_last!);
+    final news = _status.stream.listen(listener.add, onDone: listener.close);
+    if (isFirst) _follow();
+    listener.onCancel = () {
+      if (--_listeners == 0) {
+        unawaited(_source?.cancel());
+        _source = null;
+        _last = null;
+      }
+      return news.cancel();
+    };
+  });
+
+  @override
+  Future<BridgeAbilities> abilities() => _way.abilities();
+
+  @override
+  Future<SignIn> signIn(
+    SignInMethod method, {
+    LoginId? renew,
+    bool takeOver = false,
+  }) async {
+    final running = _signIn;
+    if (running != null) {
+      if (!takeOver) throw const BridgeFailure(FailReason.busy);
+      await running.cancel();
+      await _signInOver;
+    }
+    final started = _way.signIn(method, renew: renew, takeOver: takeOver);
+    // Also while it is only about to begin.
+    final over = started.then((signIn) {
+      _signIn = signIn;
+      return signIn.steps.drain<void>();
+    });
+    _signInOver = over
+        .then((_) {}, onError: (Object _) {})
+        .whenComplete(() => _signIn = null);
+    return started;
+  }
+
+  @override
+  Future<void> signOut(LoginId login) => _way.signOut(login);
+
+  @override
+  PeopleSearch? get people => _way.people;
+  @override
+  GroupCreation? get groups => _way.groups;
+  @override
+  LinkJoining? get links => _way.links;
+  @override
+  Communities? get communities => _way.communities;
+
+  @override
+  Future<void> close() async {
+    if (_isClosed) return;
+    _isClosed = true;
+    unawaited(_source?.cancel());
+    unawaited(_status.close());
+    // Closing ends their sign-in as well.
+    await Future.wait([
+      _way.close(),
+      for (final old in [..._leaving.keys]) old.close(),
+    ]);
+  }
+}

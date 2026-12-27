@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'bridge_text.dart';
 import 'safe_pattern.dart';
 
 /// Where a value of a web sign-in is taken from.
@@ -65,6 +66,44 @@ final class WebValue {
       value.isNotEmpty && (pattern?.matches(value) ?? true);
 }
 
+/// A cookie that has to be there before the page opens, so that a sign-in goes
+/// on which the bridge has begun.
+final class WebCookie {
+  const WebCookie({
+    required this.name,
+    required this.value,
+    required this.domain,
+    this.path = '/',
+    this.isHttpOnly = false,
+  });
+
+  final String name;
+  final Secret value;
+
+  /// Lies within [WebPage.domains]. It is set for encrypted pages only, even if
+  /// the bridge does not ask for that.
+  final String domain;
+  final String path;
+  final bool isHttpOnly;
+}
+
+/// What a bridge wants to run in the page. Comes only from the API of a
+/// confirmed bridge. Runs only in the window of this sign-in, and only in a
+/// main frame for which [WebPage.allows] says yes, asked anew for each.
+final class WebScripts {
+  const WebScripts({this.atStart, this.collect, this.isNeeded = false});
+
+  /// Runs before the scripts of the page. Its result means nothing.
+  final String? atStart;
+
+  /// Runs once the document is there and ends with an object that holds some of
+  /// the values by their IDs. The others are taken from their places.
+  final String? collect;
+
+  /// Whether the sign-in cannot work without [collect].
+  final bool isNeeded;
+}
+
 /// The page of a service on which somebody signs in, and all it may lead to.
 final class WebPage {
   const WebPage({
@@ -73,6 +112,12 @@ final class WebPage {
     required this.values,
     this.finishedAt,
     this.asDesktop = false,
+    this.asItself = false,
+    this.userAgent,
+    this.cookies = const [],
+    this.scripts,
+    this.isBackground = false,
+    this.needsReview = false,
   });
 
   final Uri start;
@@ -84,6 +129,24 @@ final class WebPage {
 
   /// Whether the service shows the page only to a browser on a computer.
   final bool asDesktop;
+
+  /// Whether the service turns away a browser that names itself differently.
+  /// Counts more than [asDesktop].
+  final bool asItself;
+
+  /// How the browser should name itself. A wish that may be ignored.
+  final String? userAgent;
+
+  final List<WebCookie> cookies;
+  final WebScripts? scripts;
+
+  /// Whether the bridge says that nobody has to do anything on the page.
+  final bool isBackground;
+
+  /// Whether no profile limits this page: the bridge alone has chosen it. The
+  /// user has to see [start], [domains] and the names of [values] and agree
+  /// before anything of it opens.
+  final bool needsReview;
 
   /// Whether [address] may open in the window of this sign-in.
   bool allows(String address) {
