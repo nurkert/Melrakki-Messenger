@@ -117,6 +117,8 @@ jobs:
           python3 packaging/linux/build_deb.py "$bundle" out --channel "$CHANNEL"
           python3 packaging/linux/build_deb.py "$bundle" newer --channel "$CHANNEL" --version 999.0.0
           test "$(ls out)" = "${PACKAGE}_${VERSION}_$(dpkg --print-architecture).deb"
+      # As it is packed, not only as it was built.
+      - run: python3 tool/check_native.py out/*.deb
       - name: Install, start, update and remove it on every supported system
         run: |
           for image in debian:13 ubuntu:24.04 ubuntu:26.04; do

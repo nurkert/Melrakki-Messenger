@@ -30,12 +30,17 @@ def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     channel, version, number = release_of(sys.argv[1])
-    subprocess.run([sys.executable, str(ROOT / "tool/generate_brand.py"), "--release", "--channel", channel], check=True)
     pubspec = ROOT / "app/pubspec.yaml"
-    text, count = re.subn(r"^version: .*$", f"version: {version}+{number}", pubspec.read_text(encoding="utf-8"), flags=re.M)
+    before = pubspec.read_text(encoding="utf-8")
+    after, count = re.subn(r"^version: .*$", f"version: {version}+{number}", before, flags=re.M)
     if count != 1:
         sys.exit("app/pubspec.yaml has no version, or more than one")
-    pubspec.write_text(text, encoding="utf-8")
+    # First, because the app may be told its version by the generated files.
+    pubspec.write_text(after, encoding="utf-8")
+    done = subprocess.run([sys.executable, str(ROOT / "tool/generate_brand.py"), "--release", "--channel", channel])
+    if done.returncode:
+        pubspec.write_text(before, encoding="utf-8")
+        sys.exit(done.returncode)
     brand, ids = settings(channel)
     for key, value in {"channel": channel, "version": version, "name": brand["name"], "package": brand["package"],
                        "app_id": ids["app_id"], "data_directory": ids["data_directory"]}.items():
@@ -43,7 +48,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except subprocess.CalledProcessError as failed:
-        sys.exit(failed.returncode)
+    main()
