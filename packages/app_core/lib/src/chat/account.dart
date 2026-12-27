@@ -5,6 +5,7 @@ import '../search/message_search.dart';
 import '../sharing/state_sharing.dart';
 import 'browser_sign_in.dart';
 import 'chat.dart';
+import 'chat_services.dart';
 import 'chat_settings.dart';
 import 'directory.dart';
 import 'draft.dart';
@@ -245,6 +246,9 @@ abstract interface class ChatAccount {
     String userId, {
     required bool isOwn,
   });
+
+  /// The services to which the server is connected.
+  ChatServices get services;
 
   /// What comes from the server, for notices.
   Stream<AccountNews> get news;

@@ -16,6 +16,7 @@ export 'src/bot_profile.dart';
 export 'src/bot_reply.dart';
 export 'src/bot_room.dart';
 export 'src/bot_talk.dart' show BotTalk;
+export 'src/bridge_question.dart';
 export 'src/bridge_registry.dart'
     show
         BridgeRegistry,
