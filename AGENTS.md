@@ -58,6 +58,7 @@ sh tool/check_app.sh changed   # generated files, format, analysis, tests, cover
 sh tool/check_draft.sh         # clicks through the draft in Chrome; about a minute
 (cd site && npm ci && npm test) # website: imprint rules, links, HTML, three browsers; about a minute
 python3 tool/check_npm_age.py  # after a change to the website's packages
+sh tool/screenshots.sh         # after a visible change: draws docs/screenshots; two to three minutes
 ```
 
 `sh tool/with_homeserver.sh sh tool/check_app.sh` adds the tests against a real Matrix server; it needs Docker. `sh tool/with_homeserver.sh sh tool/with_sign_in_server.sh sh tool/check_app.sh` also adds a server on which people sign in in the browser. Use it after changes in `app_matrix`; CI always does.
@@ -71,6 +72,31 @@ While you work, `sh tool/check_app.sh changed` runs only what the changes since 
 Run the first two before every commit, the second with `changed`, the third after any change in `docs/design/`, and the fourth after any change in `site/`, `tokens.json`, `brand/` or `brand.yaml`. The website tests need `npx playwright install` once. CI runs them on every pull request they concern, and builds every platform.
 
 Generated files are never edited by hand: `tool/generate_tokens.py` writes the design tokens, `tool/generate_icons.py` the icons, `tool/generate_brand.py` the name and permanent IDs, `tool/generate_headers.py` the section banners. Add new rules to the script where a script can check them.
+
+## Screenshots
+
+`docs/screenshots/` shows the real app, drawn by `sh tool/screenshots.sh` without a server or a screen. Every piece that changes a screen runs it and commits what changed; a job on `main` draws them again and says when they are out of date. If two branches changed the same picture, take either side of the conflict and run the script again.
+
+To add one, write a few lines into `app/test/gallery_test.dart`:
+
+```dart
+picture(
+  'poll', // the file name, never the product name
+  Topic.conversation,
+  'A poll settles when everybody leaves.', // one plain sentence
+  places: [onPhone, onPhone.german, onComputer.dark],
+  act: (at) async {
+    await at.open(Story.hut);
+    await at.scrollTo(find.byType(AppPoll));
+  },
+);
+```
+
+- `sh tool/screenshots.sh try poll` draws only this one, into `build/screenshots`. Look at it in full size.
+- All pictures tell one story, in `app/test/support/story.dart`, at one moment that never changes. Put new people, chats and messages there, in English and German. Everything is invented.
+- Screens ask `clockTime()` for the time, not the system; otherwise the pictures would change every day.
+- An emoji that the gallery does not know yet is added in `tool/generate_emoji_font.py`.
+- Choose what a newcomer should see, not every state. All files together stay below 8 MB.
 
 ## Git
 

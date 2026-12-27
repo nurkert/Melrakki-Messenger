@@ -15,6 +15,7 @@ import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
+import '../shared/clock.dart';
 import 'attachment_dialog.dart';
 import 'attachment_picture.dart';
 import 'attachment_status.dart';
@@ -308,7 +309,7 @@ class _PictureViewerState extends ConsumerState<PictureViewer> {
         },
         placeOf: _places.of,
         title: texts.author(message),
-        subtitle: texts.moment(context, message.time, DateTime.now()),
+        subtitle: texts.moment(context, message.time, clockTime()),
         warning: content.cameUnencrypted
             ? (
                 text: texts.attachmentUnencrypted,

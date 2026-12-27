@@ -16,6 +16,9 @@ ALLOWED = [
     r"/mesa_shader_cache", r"/orcexec\.\w+$",  # the same, and GStreamer's machine code
     r"/gstreamer-1\.0/registry\.",  # the list of its parts
     r"/fontconfig/", r"/dconf/user$",
+    # macOS 27 writes the settings of its cache for films, also when it is not to be used. What it
+    # would keep of a film lies in files beside it, and those are not allowed.
+    r"/MediaCache/diskcacherepository\.plist$",
 ]
 
 log, calls = Path(sys.argv[1]), Path(sys.argv[2])

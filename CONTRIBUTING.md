@@ -21,7 +21,7 @@ sh tool/with_homeserver.sh sh tool/test_real_app.sh
 
 On a Mac this also reads the app as VoiceOver would, if the terminal is allowed to control the computer (System Settings, Privacy & Security, Accessibility). Otherwise it says that it did not.
 
-To look at every screen without starting the app, run this in `app/`:
+[docs/screenshots](docs/screenshots/README.md) shows the app; `sh tool/screenshots.sh` draws these pictures anew. To look at every screen in every look without starting the app, run this in `app/`:
 
 ```sh
 PICTURES=<folder> PICTURE_FONT=<file.ttf> PICTURE_KEY_FONT=<monospace.ttf> flutter test test/screens_test.dart

@@ -13,6 +13,7 @@ import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../home/chat_tile.dart';
 import '../shared/chat_texts.dart';
+import '../shared/clock.dart';
 import '../shared/failure_text.dart';
 import 'hit_text.dart';
 import 'search_controller.dart';
@@ -117,7 +118,7 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
       for (final hit in view.hits)
         if (hit.chatId != openId || !gone.contains(hit.messageId)) hit,
     ];
-    final now = DateTime.now();
+    final now = clockTime();
     final isLong = !SearchQuery(typed).isTooShort;
     final shown = _showsAllFor == typed
         ? chats.length
