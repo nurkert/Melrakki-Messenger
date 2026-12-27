@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:app_core/app_core.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chats/session_providers.dart';
@@ -18,6 +19,13 @@ final class _IdentityStatus extends Notifier<IdentityStatus> {
     ref.onDispose(updates.cancel);
     return identity.status;
   }
+}
+
+/// Closes what is open above the chats and begins with a new recovery key.
+void openKeyRenewal(BuildContext context, WidgetRef ref) {
+  final page = ref.read(identityPageProvider.notifier);
+  Navigator.of(context).popUntil((route) => route.isFirst);
+  page.open(forNewKey: true);
 }
 
 /// Whether the page about the user's identity stands before the chats. It
@@ -56,7 +64,19 @@ final class IdentityPage extends Notifier<bool> {
     IdentityState.confirmed => false,
   };
 
-  void open() => state = true;
+  /// Whether it was opened to make a new recovery key. True only once.
+  bool takeRenewal() {
+    final wanted = _wantsNewKey;
+    _wantsNewKey = false;
+    return wanted;
+  }
+
+  var _wantsNewKey = false;
+
+  void open({bool forNewKey = false}) {
+    _wantsNewKey = forNewKey;
+    state = true;
+  }
 
   void close() {
     final now = ref.read(identityStatusProvider).state;

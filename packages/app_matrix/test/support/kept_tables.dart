@@ -801,6 +801,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'unlisted': 'whether the server knows this device',
     'sharing': 'never here: the key for what the devices share',
     'sharingTimes': 'never here: how often something was shared',
+    'renewal': 'never here: a new recovery key',
   },
   'matrix_work.actions': {
     'delete': 'a message',

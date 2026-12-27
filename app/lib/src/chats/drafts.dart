@@ -290,6 +290,11 @@ final class Drafts {
   /// killed now, the text must not wait in the field to be sent again.
   void onSent(String chatId, String text, DraftTarget? target) {
     _failures.remove((chatId, _edited(target)));
+    // The other version stays when a text is sent, unless it is the same one.
+    if (otherOf(chatId) case Draft(text: final other, :final editOf)
+        when other.trim() == text.trim() && editOf == _edited(target)) {
+      dropOther(chatId);
+    }
     final next = _newIn(chatId);
     if (target?.use == DraftUse.edit) {
       if (targetOf(chatId) == target) _save(chatId, next, isUrgent: true);
@@ -307,6 +312,26 @@ final class Drafts {
     }
     _tell(chatId);
   }
+
+  /// What another device has written into the same field, see
+  /// [ChatAccount.otherDraftOf].
+  Draft? otherOf(String chatId) => _account.otherDraftOf(chatId);
+
+  /// Exchanges it with what is in the field, and with what that answers or
+  /// changes.
+  void swap(String chatId) {
+    final other = otherOf(chatId);
+    if (other == null) return;
+    // It is about the text that leaves the field.
+    _failures.remove((chatId, _edited(targetOf(chatId))));
+    _keepThread(
+      chatId,
+      other.editOf == null ? other.threadId : other.behind?.threadId,
+    );
+    _account.swapDraft(chatId).ignore();
+  }
+
+  void dropOther(String chatId) => _account.dropOtherDraft(chatId).ignore();
 
   Future<void> close() async {
     await _others.cancel();

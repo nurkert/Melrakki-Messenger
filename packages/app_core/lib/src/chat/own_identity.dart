@@ -55,6 +55,10 @@ enum ShownKey {
 
   /// It opens nothing and never will.
   worthless,
+
+  /// It counts in place of the one before, which opens nothing any more. After
+  /// [OwnIdentity.renewKey], until the user knows it.
+  replaced,
 }
 
 final class IdentityStatus {
@@ -97,6 +101,13 @@ final class IdentityStatus {
 
   /// This device is confirmed and can confirm others.
   bool get isComplete => state == IdentityState.confirmed && hasSecrets;
+
+  /// Whether [OwnIdentity.renewKey] can work. A backup that the present key does
+  /// not open comes first.
+  bool get canRenewKey =>
+      isComplete &&
+      takesKey &&
+      const [BackupState.active, BackupState.restoring].contains(backup);
 
   /// Whether this device is confirmed and still waits for the secrets.
   bool get lacksSecrets =>
@@ -184,7 +195,8 @@ final class ApprovalRequest {
 /// Null if the user does not want to.
 typedef Approve = Future<String?> Function(ApprovalRequest request);
 
-/// An identity about to be created. Nothing of the account has changed yet.
+/// An identity about to be created, or a new recovery key for the one that is
+/// there. Nothing of the account has changed yet.
 abstract interface class IdentitySetup {
   /// Opens the identity on other devices. Not kept anywhere once this [isOver].
   String get recoveryKey;
@@ -330,7 +342,22 @@ abstract interface class OwnIdentity {
   /// not on this device can never be read again.
   Future<IdentitySetup> begin({bool replace = false});
 
-  /// The user knows by now that the key is [ShownKey.worthless].
+  /// Prepares a new recovery key for the identity as it is: devices and people
+  /// confirm nothing again, and no message is lost. [keyOrPassphrase] is the
+  /// one in use. It is needed because one part of the identity is on no device.
+  ///
+  /// The one in use counts until [IdentitySetup.finish] has stored everything
+  /// for the new one, and opens nothing after that. If that is interrupted at
+  /// any moment, one of the two opens everything, and
+  /// [IdentityStatus.shownKey] tells which. Without a connection it can be
+  /// tried again. What the devices share gets a new key too.
+  ///
+  /// Fails with `wrongRecoveryKey`, and with `wrongState` unless
+  /// [IdentityStatus.canRenewKey].
+  Future<IdentitySetup> renewKey(String keyOrPassphrase);
+
+  /// The user knows by now that the key is [ShownKey.worthless] or
+  /// [ShownKey.replaced].
   Future<void> forgetShownKey();
 
   /// Confirms this device with the recovery key or passphrase of the account.

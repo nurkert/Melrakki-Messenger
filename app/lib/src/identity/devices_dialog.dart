@@ -34,6 +34,9 @@ class _DevicesDialogState extends ConsumerState<DevicesDialog> {
   /// The page above the list, and the device it is about.
   (_Page, OwnDevice)? _page;
 
+  /// Whether one was signed out here just now. It may be a lost one.
+  bool _hasSignedOut = false;
+
   /// Chosen on [_Page.owner], but not said yet.
   bool? _isMine;
 
@@ -89,6 +92,7 @@ class _DevicesDialogState extends ConsumerState<DevicesDialog> {
     });
     if (!mounted) return;
     if (isDone) {
+      _hasSignedOut = true;
       _show(null);
       return _load();
     }
@@ -209,6 +213,23 @@ class _DevicesDialogState extends ConsumerState<DevicesDialog> {
               text: texts.failure(failure),
             ),
           ],
+          if (page == null &&
+              _hasSignedOut &&
+              ref.watch(identityStatusProvider.select((s) => s.canRenewKey)))
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: AppNotice(
+                icon: AppIcon(AppIcons.lock),
+                title: texts.deviceGone,
+                text: texts.deviceGoneText,
+                actions: [
+                  AppButton(
+                    label: texts.renewTitleKey,
+                    onPressed: () => openKeyRenewal(context, ref),
+                  ),
+                ],
+              ),
+            ),
           if (page == null)
             if (_devices case final devices?)
               for (final device in devices) ...[

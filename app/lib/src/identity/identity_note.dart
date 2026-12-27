@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
@@ -23,6 +25,23 @@ class IdentityNote extends ConsumerWidget {
     if (ref.watch(accountStateProvider) == AccountState.passwordNeeded ||
         ref.watch(hasScheduledNoteProvider)) {
       return const SizedBox();
+    }
+    if (status.shownKey == ShownKey.replaced) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        child: AppNotice(
+          icon: AppIcon(AppIcons.lock),
+          text: texts.identityShownReplaced,
+          actions: [
+            AppButton(
+              label: texts.identityDone,
+              onPressed: () => unawaited(
+                failureIn(ref.read(accountProvider).ownIdentity.forgetShownKey),
+              ),
+            ),
+          ],
+        ),
+      );
     }
     final text = switch (status.state) {
       IdentityState.unknown => null,

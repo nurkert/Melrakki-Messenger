@@ -143,11 +143,16 @@ class AppNotice extends StatelessWidget {
     this.title,
     this.tone = AppNoticeTone.info,
     this.actions = const [],
+    this.textLines,
   });
 
   final Widget icon;
   final String? title;
   final String text;
+
+  /// Of [text] at most, where it is only the beginning of something longer that
+  /// can be seen elsewhere.
+  final int? textLines;
   final AppNoticeTone tone;
   final List<Widget> actions;
 
@@ -195,6 +200,8 @@ class AppNotice extends StatelessWidget {
                     ),
                   Text(
                     text,
+                    maxLines: textLines,
+                    overflow: textLines == null ? null : TextOverflow.ellipsis,
                     style: theme.text(
                       AppTextSizes.small,
                       color: colors.textMuted,

@@ -1,37 +1,47 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
 
 import 'trust_store.dart';
 
+enum _Purpose { identity, backup, sharing, recovery }
+
 /// What the user agreed to. It belongs to the zone the work runs in: the SDK
 /// cannot be told to stop, but what goes on after [end] is refused.
 final class IdentityPermit {
   /// For a new identity in place of [replaces], which is null for the first.
   IdentityPermit.identity({required this.replaces, required this.mayReplace})
-    : _isForIdentity = true,
-      _isForSharing = false;
+    : _purpose = _Purpose.identity;
 
   /// For a new backup of an identity that stays.
   IdentityPermit.backup({required this.mayReplace})
     : replaces = null,
-      _isForIdentity = false,
-      _isForSharing = false;
+      _purpose = _Purpose.backup;
 
   /// For the sharing key, its description and what it encrypts, and for nothing
   /// else: see [IdentityGuard._checkShared]. No secret of the identity.
   IdentityPermit.sharing()
     : replaces = null,
       mayReplace = false,
-      _isForIdentity = false,
-      _isForSharing = true;
+      _purpose = _Purpose.sharing;
+
+  /// For a new recovery key of an identity that stays, see
+  /// [IdentityGuard._checkRecovery]. [recoveryKey] is the ID of the new one if
+  /// it was made already.
+  IdentityPermit.recovery({this.recoveryKey})
+    : replaces = null,
+      mayReplace = false,
+      _purpose = _Purpose.recovery;
 
   final String? replaces;
   final bool mayReplace;
-  final bool _isForIdentity;
-  final bool _isForSharing;
+  final _Purpose _purpose;
+
+  /// The ID of the only recovery key that a [IdentityPermit.recovery] is for.
+  String? recoveryKey;
 
   /// Until then only the description of a new recovery key may be stored.
   var isAgreed = false;
@@ -138,7 +148,8 @@ mixin IdentityGuard on Client {
   /// nobody but `MatrixSharing`, which knows whether anything may be shared.
   void _checkShared(String type, Map<String, Object?> body) {
     final permit = _require(agreed: false);
-    if (!permit._isForSharing || SharedTypes.forServer(homeserver!) == null) {
+    if (permit._purpose != _Purpose.sharing ||
+        SharedTypes.forServer(homeserver!) == null) {
       throw _wrongState;
     }
     final isAllowed = type.startsWith(_keyDescription)
@@ -147,6 +158,64 @@ mixin IdentityGuard on Client {
               !accountData.containsKey(type)
         : SharedTypes.standard.isOurs(type) &&
               (body.isEmpty || _isSealed(body));
+    if (!isAllowed) throw _wrongState;
+  }
+
+  /// Secrets move to a new recovery key without a moment in which none opens
+  /// them all: the new one is added beside what is there, and only once it
+  /// opens everything and is the one in use may the others go. If it does not
+  /// get that far, it is taken out again and the others stay.
+  void _checkRecovery(
+    IdentityPermit permit,
+    String type,
+    Map<String, Object?> body,
+  ) {
+    if (type.startsWith(_keyDescription)) {
+      // One, and never over another.
+      if (permit.recoveryKey != null || accountData.containsKey(type)) {
+        throw _wrongState;
+      }
+      permit.recoveryKey = type.substring(_keyDescription.length);
+      return;
+    }
+    final id = permit.recoveryKey;
+    if (id == null) throw _wrongState;
+    final opensAll = _recoveryKeyIds.intersection(
+      encryption!.ssss.keyIdsFromType(EventTypes.MegolmBackup) ?? const {},
+    );
+    final isStored = opensAll.contains(id);
+    if (type == EventTypes.SecretStorageDefaultKey) {
+      if (body.length != 1 || body['key'] != id || !isStored) throw _wrongState;
+      return;
+    }
+    final now = accountData[type]?.content;
+    final (before, after) = (now?['encrypted'], body['encrypted']);
+    if (before is! Map || after is! Map) throw _wrongState;
+    bool isSame(Object? a, Object? b) => jsonEncode(a) == jsonEncode(b);
+    final keepsTheRest = {
+      ...now!.keys,
+      ...body.keys,
+    }.every((key) => key == 'encrypted' || isSame(now[key], body[key]));
+    final keepsOthers = before.keys.every(
+      (key) => key == id || isSame(before[key], after[key]),
+    );
+    final addsNoOther = after.keys.every(
+      (key) => key == id || before.containsKey(key),
+    );
+    final isAllowed =
+        keepsTheRest &&
+        addsNoOther &&
+        (after.containsKey(id)
+            ? _isSealed({
+                    'encrypted': {id: after[id]},
+                  }) &&
+                  (keepsOthers ||
+                      // All others go, and nothing else changes.
+                      isStored &&
+                          encryption!.ssss.defaultKeyId == id &&
+                          after.length == 1 &&
+                          isSame(before[id], after[id]))
+            : keepsOthers && opensAll.any((other) => other != id));
     if (!isAllowed) throw _wrongState;
   }
 
@@ -173,12 +242,20 @@ mixin IdentityGuard on Client {
     String type,
     Map<String, Object?> body,
   ) async {
-    if (SharedTypes.standard.isOurs(type) ||
-        _isSecret(type) && (IdentityPermit._current?._isForSharing ?? false)) {
+    final permit = IdentityPermit._current;
+    if (permit?._purpose == _Purpose.recovery) {
+      _checkRecovery(
+        _require(agreed: !type.startsWith(_keyDescription)),
+        type,
+        body,
+      );
+    } else if (SharedTypes.standard.isOurs(type) ||
+        _isSecret(type) && permit?._purpose == _Purpose.sharing) {
       _checkShared(type, body);
     } else if (_isSecret(type)) {
       final permit = _require(agreed: !type.startsWith(_keyDescription));
-      if (!permit._isForIdentity && type != EventTypes.MegolmBackup) {
+      if (permit._purpose != _Purpose.identity &&
+          type != EventTypes.MegolmBackup) {
         throw _wrongState;
       }
     }
@@ -194,7 +271,7 @@ mixin IdentityGuard on Client {
   }) async {
     final permit = _require();
     final key = masterKey?.publicKey;
-    if (!permit._isForIdentity || key == null) throw _wrongState;
+    if (permit._purpose != _Purpose.identity || key == null) throw _wrongState;
 
     /// Another device can have been faster, also while the user was asked.
     Future<void> requireUnchanged() async {
@@ -236,6 +313,7 @@ mixin IdentityGuard on Client {
     Map<String, Object?> authData,
   ) async {
     final permit = _require();
+    if (permit._purpose == _Purpose.recovery) throw _wrongState;
     // The secret tells of a backup that the server does not show.
     if (!permit.mayReplace &&
         (hasBackupSecret || await backupOnServer() != null)) {

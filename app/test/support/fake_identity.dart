@@ -73,8 +73,19 @@ final class FakeIdentity implements OwnIdentity {
   }
 
   @override
+  Future<IdentitySetup> renewKey(String keyOrPassphrase) async {
+    _call('renewKey $keyOrPassphrase');
+    return FakeSetup(this, isRenewal: true);
+  }
+
+  @override
   Future<void> forgetShownKey() async {
-    if (status.shownKey != ShownKey.worthless) return;
+    if (!const [
+      ShownKey.worthless,
+      ShownKey.replaced,
+    ].contains(status.shownKey)) {
+      return;
+    }
     calls.add('forgetShownKey');
     status = status.copyWith(shownKey: ShownKey.none);
   }
@@ -156,9 +167,12 @@ final class FakeIdentity implements OwnIdentity {
 }
 
 final class FakeSetup implements IdentitySetup {
-  FakeSetup(this._identity);
+  FakeSetup(this._identity, {this.isRenewal = false});
 
   final FakeIdentity _identity;
+
+  /// A new recovery key can be finished later, if there was no connection.
+  final bool isRenewal;
 
   @override
   bool isOver = false;
@@ -172,6 +186,11 @@ final class FakeSetup implements IdentitySetup {
   Future<void> finish(String written, {required Approve approve}) async {
     // What fails here has changed nothing, as offline.
     _identity._call('finish $written');
+    if (isRenewal) {
+      _identity.status = _identity.status.copyWith(shownKey: ShownKey.replaced);
+      isOver = true;
+      return;
+    }
     try {
       await _identity._approve(approve);
       if (_identity.interruption case (final failure, final left)?) {

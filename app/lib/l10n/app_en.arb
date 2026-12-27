@@ -936,7 +936,7 @@
   "backupRenewWithheld": "The server does not show the backup that exists. A new one replaces it: older messages that are only there can then never be read again.",
   "identityRecoveryTitle": "Set up recovery",
   "identityRecoveryText": "This device is confirmed, but your account has no recovery key. To confirm others and to read older messages, set up recovery in your other app. Then check again here.",
-  "identityShownUndecided": "The set-up was interrupted. Keep the key you wrote down last. Whether it counts shows once the server answers.",
+  "identityShownUndecided": "This was interrupted. Keep every recovery key you have written down. Which one counts shows once the server answers.",
   "identityShownWorks": "The set-up was interrupted, but the key you wrote down last counts. Enter it to go on.",
   "identityShownWorthless": "The key you wrote down last does not count. Cross it out. Next time you get a new one.",
   "noticeMessages": "{count, plural, =1{New message} other{{count} new messages}}",
@@ -2316,5 +2316,116 @@
   "threadPrevious": "Previous message in this thread",
   "laneMainNext": "Next message in the conversation",
   "laneMainPrevious": "Previous message in the conversation",
-  "laneNoMore": "There is no other message there."
+  "laneNoMore": "There is no other message there.",
+  "sharingTitle": "Shared between your devices",
+  "sharingText": "Drafts and the chats at the top are the same on all your devices. They are encrypted before they leave this one.",
+  "sharingServer": "Your server sees when drafts or the chats at the top change and roughly how much, but not what is in them.",
+  "sharingUnknown": "Not known yet",
+  "sharingUnknownText": "Your server has not answered yet. Until then, what you write stays on this device.",
+  "sharingUnconfirmed": "This device is not confirmed",
+  "sharingUnconfirmedText": "Only confirmed devices share. What you write stays here until this one is confirmed.",
+  "sharingOff": "Off on this device",
+  "sharingOffText": "What you write here stays here. Your other devices go on sharing with each other.",
+  "sharingOffEverywhere": "Off on all your devices",
+  "sharingOffEverywhereText": "Each device keeps what it has. To begin again, enter the recovery key of your account.",
+  "sharingNeedsKey": "Your recovery key is needed",
+  "sharingNeedsKeyText": "Sharing begins once you enter it. Did it work before? Then your server no longer shows what belongs to it. Your texts are not lost, they are still on this device.",
+  "sharingWaiting": "Waiting for one of your other devices",
+  "sharingWaitingText": "Open {appName} there. If you do not have it at hand, the recovery key of your account does the same.",
+  "@sharingWaitingText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "sharingOn": "On",
+  "sharingSince": "Last the same as on your server: {time}",
+  "@sharingSince": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sharingFirst": "Your devices are being brought together.",
+  "sharingOffline": "Without a connection, what you write stays here. It goes out as soon as there is one.",
+  "sharingFull": "No room for more",
+  "sharingFullText": "{kinds}: what is new stays on this device. It is shared as soon as there is room again, for example after you have sent a long draft.",
+  "@sharingFullText": {
+    "placeholders": {
+      "kinds": {
+        "type": "String"
+      }
+    }
+  },
+  "sharingNewer": "Another device has a newer version",
+  "sharingNewerText": "{kinds}: not shared on this device until you update {appName} here. Nothing is lost.",
+  "@sharingNewerText": {
+    "placeholders": {
+      "kinds": {
+        "type": "String"
+      },
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "sharingUnreadable": "Something cannot be read",
+  "sharingUnreadableText": "{kinds}: what your server shows is damaged. One of your other devices puts it right as soon as it is online. What is on this device stays.",
+  "@sharingUnreadableText": {
+    "placeholders": {
+      "kinds": {
+        "type": "String"
+      }
+    }
+  },
+  "sharingNewKey": "Your recovery key has changed",
+  "sharingNewKeyText": "Your devices go on sharing. Enter the new key once, so that a new device gets all of it too.",
+  "sharingKinds": "{first} and {second}",
+  "@sharingKinds": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "sharedDrafts": "Drafts",
+  "sharedShortcuts": "Shortcuts",
+  "sharingShortWaiting": "Waiting",
+  "sharingShortKey": "Key needed",
+  "sharingTurnOn": "Turn on",
+  "sharingStop": "Stop sharing",
+  "sharingStopQuestion": "Where should it stop?",
+  "sharingStopHere": "Only on this device",
+  "sharingStopHereText": "Nothing is deleted. What you write here from now on stays here. Your other devices go on.",
+  "sharingStopAll": "On all your devices",
+  "sharingStopAllText": "Each device keeps what it has. The copy on your server is emptied, but old backups of the server may still hold it, encrypted. To begin again you need your recovery key.",
+  "sharingSentence": "Your devices also share drafts and the chats at the top, encrypted. You can change that under “Account”.",
+  "draftOther": "There is another version of your text",
+  "draftOtherLine": "Other version",
+  "draftOtherTitle": "The other version",
+  "draftOtherWhy": "Two of your devices have changed the draft. The later text is in the field, and this one waits until you decide.",
+  "draftSwap": "Swap",
+  "draftTake": "Put in the field",
+  "draftOtherReply": "It answers a message.",
+  "draftOtherEdit": "It changes a message that was sent.",
+  "draftOtherThread": "It is for a thread.",
+  "renewTitleKey": "New recovery key",
+  "renewKeyText": "For when somebody may have seen the old one, or a device is gone. Your identity, your devices and your messages stay. Enter the key that counts now, it opens what is moved to the new one.",
+  "renewKeyLost": "I do not have it any more",
+  "renewSheetTitle": "Write down the new key",
+  "renewSheetText": "The old one still counts. Cross it out only when you are told to.",
+  "renewSheetAccount": "For your Matrix account",
+  "renewTypeTitle": "Type the new key",
+  "renewUse": "Use the new key",
+  "renewUnfinished": "This is not finished, and the old key still counts. Check your connection and try again.",
+  "renewOvertaken": "Another device or app has changed the recovery key at the same moment. Use the one that was written down there.",
+  "identityShownReplaced": "Your new recovery key counts. Cross out the old one, it opens nothing any more. Your other devices may ask for the new one once, under “Account”.",
+  "identityShownOldCounts": "The key you wrote down last does not count. Cross it out. The one from before still counts.",
+  "deviceGone": "Is that device lost, or could somebody open it?",
+  "deviceGoneText": "Then make a new recovery key as well. With it, what your devices share gets a new key that the lost one does not have."
 }

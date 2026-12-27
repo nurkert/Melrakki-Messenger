@@ -20,6 +20,7 @@ import '../media/voice_field.dart';
 import '../search/chat_finder.dart';
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
+import '../sharing/other_draft.dart';
 import 'composer_bars.dart';
 import 'issue_note.dart';
 
@@ -128,7 +129,17 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
         onAgain: _canSend(view) ? widget.actions.send : null,
       ),
       ?_threadBar(),
-      if (!view.isOpen || view.state.rights.canSend) ?_targetBar(),
+      if (!view.isOpen || view.state.rights.canSend) ...[
+        ?_targetBar(),
+        ?otherDraftBar(
+          ref,
+          _chatId,
+          field: widget.controller,
+          onSwapped: () {
+            if (!isTouchPlatform) widget.focusNode.requestFocus();
+          },
+        ),
+      ],
       ?issueBar(ref, _chatId),
       ?ignoredBar(
         ref,
