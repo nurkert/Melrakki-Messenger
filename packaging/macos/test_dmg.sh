@@ -27,7 +27,9 @@ for look in light dark; do
   # It takes no orders before it has started again, which takes longer on a slow computer.
   tries=0
   until open "$volume" 2>/dev/null; do
-    tries=$((tries + 1)); [ "$tries" -lt 20 ] || { echo "the Finder does not come back" >&2; exit 1; }
+    tries=$((tries + 1)); [ "$tries" -lt 30 ] || { echo "the Finder does not come back" >&2; exit 1; }
+    # The system starts it again by itself, but not always when that happens twice in a short time.
+    pgrep -x Finder >/dev/null || launchctl kickstart "gui/$(id -u)/com.apple.Finder" 2>/dev/null || true
     sleep 3
   done
   window="$("$work/window_of" "$(pgrep -x Finder | head -n 1)")" || { screencapture -x "$2/no-window-$look.png"; echo "no window of the Finder" >&2; exit 1; }
