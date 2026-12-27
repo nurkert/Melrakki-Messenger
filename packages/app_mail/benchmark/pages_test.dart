@@ -148,9 +148,14 @@ void main() {
     await _measure('a new UIDVALIDITY', 1, (_) async {
       await box.openFolder(inbox, 2);
     });
+    // Nothing is forgotten before the folder was read to its end.
+    await box.applyNews(
+      FolderNews(folderId: inbox, uidValidity: 2, uidNext: 1),
+    );
     await _measure('forgetting what is in no folder', 1, (_) async {
       await box.forgetLost(DateTime(2100));
     });
+    expect(await box.allMails(), hasLength(lessThan(200)));
     await _measure('removing the account', 1, (_) => store.removeAccount(id));
     await store.close();
   });
