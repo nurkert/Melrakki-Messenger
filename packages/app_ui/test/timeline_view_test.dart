@@ -297,6 +297,25 @@ void main() {
     expect(controller.isStillAt(place), isFalse);
   });
 
+  testWidgets('goes on to a message that comes on the way to the newest', (
+    tester,
+  ) async {
+    await pump(tester, newestFirst(1, 60));
+    await tester.drag(find.byType(AppTimelineView), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    for (final wait in [0, 60, 250]) {
+      controller.toNewest();
+      await tester.pump();
+      await tester.pump(Duration(milliseconds: wait));
+      final next = '${ids.length + 1}';
+      update(() => ids = [next, ...ids]);
+      await tester.pumpAndSettle();
+      expect(bottomOf(tester, next), closeTo(600 - 60, 0.01), reason: '$wait');
+      await tester.drag(find.byType(AppTimelineView), const Offset(0, 400));
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('shows the newest of other items, and says so again', (
     tester,
   ) async {
@@ -312,7 +331,7 @@ void main() {
     await tester.pump();
     expect(atNewest, [true]);
     // What was hidden has not arrived when it is there again.
-    controller.hold();
+    controller.hold(hasHidden: true);
     update(() => ids = all);
     await tester.pumpAndSettle();
     expect(bottomOf(tester, '60'), 600 - 60);

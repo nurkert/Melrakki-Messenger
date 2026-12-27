@@ -1707,12 +1707,16 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           last.rows?.messages.firstOrNull == view.messages.firstOrNull;
       isStill && home.isAtEnd || !isStill && isEnd
           ? _scroll.holdNewest()
-          : _scroll.hold(part: part, backTo: isStill ? home : null);
+          : _scroll.hold(
+              part: part,
+              backTo: isStill ? home : null,
+              hasHidden: true,
+            );
     } else if (isStill ? home.isAtNewest : _isAtNewest) {
       // Who looks at the end of the chat sees the end of the lane.
       _scroll.holdNewest();
     } else {
-      _scroll.hold(part: part, showsAll: true);
+      _scroll.hold(part: part, showsAll: true, hasHidden: true);
     }
     // The view says it again once it stands.
     _isAtNewest = false;

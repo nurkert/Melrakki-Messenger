@@ -139,14 +139,21 @@ class AppTimelineController {
   /// [part] names what must not move inside an item whose own height can change,
   /// such as the bubble above a time.
   ///
-  /// With [backTo] the items go exactly to where they were then. With [showsAll]
+  /// With [backTo] the items go exactly to where they were then. If the ones that
+  /// come were only hidden, [hasHidden] says so: they have not arrived now. With [showsAll]
   /// the held one gives way as far as needed if all items together fit into the
   /// view.
   void hold({
     RenderBox? Function(BuildContext item)? part,
     AppTimelinePlace? backTo,
     bool showsAll = false,
-  }) => _view?._hold(part, backTo: backTo, showsAll: showsAll);
+    bool hasHidden = false,
+  }) => _view?._hold(
+    part,
+    backTo: backTo,
+    showsAll: showsAll,
+    hasHidden: hasHidden,
+  );
 
   /// The same, but the view shows the newest of the other items.
   void holdNewest() => _view?._holdNewest();
@@ -303,7 +310,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
   List<(String, double)>? _holdable;
   RenderBox? Function(BuildContext item)? _heldPart;
   AppTimelinePlace? _backTo;
-  bool _showsAll = false;
+  bool _showsAll = false, _hasHidden = false;
 
   /// The next items are shown from the newest one on.
   bool _goesToNewest = false;
@@ -427,11 +434,13 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     RenderBox? Function(BuildContext item)? part, {
     required AppTimelinePlace? backTo,
     required bool showsAll,
+    required bool hasHidden,
   }) {
     if (!_scroll.hasClients) return;
     _heldPart = part;
     _backTo = backTo;
     _showsAll = showsAll;
+    _hasHidden = hasHidden;
     _goesToNewest = false;
     _holdable = [for (final id in _byMiddle()) (id, _partOf(id))];
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -522,7 +531,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
       moved = _fromFixed(_held?.$1 ?? middle);
     }
     _backTo = null;
-    if (!identical(before, ids)) _seeAll();
+    if (_hasHidden) _seeAll();
     final id = _held?.$1 ?? _nearest(before, middle, left);
     _scroll.position.correctBy(moved);
     _glide?.move(moved);
@@ -720,8 +729,13 @@ class _AppTimelineViewState extends State<AppTimelineView> {
         if (_glide == glide) _glide = null;
         if (isArrived && mounted && !position.isScrollingNotifier.value) {
           onArrived?.call();
-          // After a hold the way there was only an estimate.
-          if (goal == _Goal.newest && glide.isMoved) _toNewest();
+          // After a hold the way there was only an estimate, and a message can
+          // have come at last.
+          if (goal == _Goal.newest &&
+              (glide.isMoved ||
+                  position.pixels - position.minScrollExtent >= 1)) {
+            _toNewest();
+          }
         }
       },
     );
@@ -1336,9 +1350,10 @@ class _Glide extends ScrollActivity {
     isMoved = true;
   }
 
-  /// After a hold there may be less to scroll through, or more until the end.
+  /// After a hold there may be less to scroll through, or more until the end. A
+  /// message that comes on the way to the newest one is the newest then.
   void stayWithin(ScrollMetrics metrics) {
-    if (!isMoved) return;
+    if (!isMoved && goal != _Goal.newest) return;
     final to = switch (goal) {
       _Goal.newest => metrics.minScrollExtent,
       _Goal.oldest => metrics.maxScrollExtent,
