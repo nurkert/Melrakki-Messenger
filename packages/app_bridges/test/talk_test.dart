@@ -551,6 +551,45 @@ void main() {
     });
   });
 
+  group('a bridge that stops', () {
+    test('gets no entry of a sign-in that has begun', () {
+      fakeAsync((async) {
+        final bot = InventedBot();
+        final s = Scene(async, bot, talkWith(bot, book))..start('phone');
+        s.answer('+15550100');
+        expect(s.step, isA<AskStep>());
+        final before = bot.sent.length;
+        bot.isConfirmed = false;
+        s.answer('12345');
+        s.pass(const Duration(minutes: 20));
+        expect(bot.sent.skip(before), isEmpty, reason: 'no cancel either');
+        expect((s.step as SignInFailed).reason, FailReason.notConfirmed);
+      });
+    });
+
+    test('gets no command, and holding again lets the next one go', () {
+      fakeAsync((async) {
+        final bot = InventedBot()..isConfirmed = false;
+        final talk = talkWith(bot, book);
+        Object? problem;
+        unawaited(
+          talk.signInMethods().then<void>(
+            (_) {},
+            onError: (Object error) => problem = error,
+          ),
+        );
+        async.elapse(const Duration(seconds: 1));
+        expect((problem! as BridgeFailure).reason, FailReason.notConfirmed);
+        expect(bot.sent, isEmpty);
+        bot.isConfirmed = true;
+        List<SignInMethod>? methods;
+        unawaited(talk.signInMethods().then((all) => methods = all));
+        async.elapse(const Duration(seconds: 1));
+        expect(methods, isNotEmpty);
+      });
+    });
+  });
+
   test('a token that goes into the command', () {
     fakeAsync((async) {
       // It speaks another language, so it only says what stands below.
@@ -559,6 +598,7 @@ void main() {
         profile: book['mautrix-discord-legacy']!,
         room: bot,
         bot: InventedBot.bot,
+        holds: () => true,
         looksLikeOwnKey: (_) => false,
         prefix: InventedBot.prefix,
       );
