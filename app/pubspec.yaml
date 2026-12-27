@@ -61,8 +61,6 @@ dev_dependencies:
 flutter:
   generate: true
   assets:
-    # Until the scenes of the fox arrive. Written by tool/generate_app_icon.sh.
-    - linux/icons/app-256.png
     # Names and search words of the emoji, from the Unicode Consortium under the
     # Unicode License v3. Written by tool/generate_emoji.py.
     - assets/emoji/

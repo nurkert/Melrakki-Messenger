@@ -19,6 +19,10 @@ List<AppIconData> signs(WidgetTester tester) => [
     (notice.icon as AppIcon).icon,
 ];
 
+/// What stands in the only field.
+String typed(WidgetTester tester) =>
+    tester.widget<EditableText>(find.byType(EditableText)).controller.text;
+
 void main() {
   Future<(AppTester, FakeIdentity)> open(
     WidgetTester tester,
@@ -77,7 +81,7 @@ void main() {
     await app.tap(find.bySemanticsLabel('Back'));
     expect(find.byType(AppKeySheet), findsOneWidget);
     await app.press('I have written it down');
-    expect(find.text('estc'), findsOneWidget);
+    expect(typed(tester), 'estc');
 
     await tester.enterText(find.byType(EditableText), testRecoveryKey);
     await app.press('Set up');
@@ -100,7 +104,7 @@ void main() {
     await tester.enterText(find.byType(EditableText), testRecoveryKey);
     identity.failure = AccountFailure.unreachable;
     await app.press('Set up');
-    expect(find.text(testRecoveryKey), findsOneWidget);
+    expect(typed(tester), testRecoveryKey.replaceAll(' ', '-'));
     expect(identity.calls, isNot(contains('cancel')));
     await app.press('Set up');
     expect(find.text('This device is confirmed'), findsOneWidget);
@@ -498,6 +502,39 @@ void main() {
         expect(identity.calls, ['refresh']);
       });
     }
+  });
+
+  testWidgets('a screen reader hears how a comparison goes on', (tester) async {
+    final (app, identity) = await open(
+      tester,
+      const IdentityStatus(
+        state: IdentityState.unconfirmed,
+        hasOtherDevices: true,
+      ),
+    );
+    final said = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<Object?>(
+      SystemChannels.accessibility,
+      (message) async {
+        said.add(((message! as Map)['data'] as Map)['message'] as String);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger
+          .setMockDecodedMessageHandler<Object?>(
+            SystemChannels.accessibility,
+            null,
+          ),
+    );
+    await app.press('Compare with another device');
+    final comparison = identity.comparison;
+    expect(said, [contains('Waiting for the other side')]);
+    said.clear();
+    comparison.state = ComparisonState.cancelled;
+    await app.settle();
+    // Every state has the same title.
+    expect(said, [contains('ended without a result')]);
   });
 
   testWidgets('a reset says what is lost and can be left', (tester) async {

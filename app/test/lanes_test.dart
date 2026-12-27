@@ -1271,6 +1271,8 @@ void main() {
     final said = announcements(tester);
     final root = thread('Who drives?', 1);
     final app = await open(tester);
+    // The lock has said its page.
+    said.clear();
     // Tabs that come change nothing for the field.
     timeline.receive(say('Me', thread: root.id));
     await app.settle();

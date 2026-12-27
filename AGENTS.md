@@ -26,7 +26,7 @@ Do not reopen decisions in section 12 of the plan. A feature that is not in the 
 7. **Motion explains something** or it goes. Every motion has a reduced version.
 8. **Keyboard:** every command is in the action registry, so it can be found and rebound. Components never bind keys themselves.
 9. **Text** goes into the translation files, English and German together. Layouts survive text that is 40 % longer.
-10. **The logo** is used only from `brand/`, not redrawn or recoloured. Section banners in the README and main documents come from `tool/generate_headers.py`, which also prints their headings; never write either by hand.
+10. **The logo and the scenes** are used only from `brand/` and `brand/scenes/`, not redrawn or recoloured. Scenes follow "First start and lock" in `DESIGN.md`; their colours are the `scene` tokens. Section banners in the README and main documents come from `tool/generate_headers.py`, which also prints their headings; never write either by hand.
 
 After a visible change, look at it: desktop and phone width, light and dark. If the look changes on purpose, update `DESIGN.md`, `tokens.json` and the draft in the same pull request.
 
@@ -76,7 +76,7 @@ While you work, `sh tool/check_app.sh changed` runs only what the changes since 
 
 Run the first two before every commit, the second with `changed`, the third after any change in `docs/design/`, and the fourth after any change in `site/`, `tokens.json`, `brand/` or `brand.yaml`. The website tests need `npx playwright install` once. CI runs them on every pull request they concern, and builds every platform.
 
-Generated files are never edited by hand: `tool/generate_tokens.py` writes the design tokens, `tool/generate_icons.py` the icons, `tool/generate_brand.py` the name and permanent IDs, `tool/generate_headers.py` the section banners. Add new rules to the script where a script can check them.
+Generated files are never edited by hand: `tool/generate_tokens.py` writes the design tokens, `tool/generate_icons.py` the icons, `tool/generate_scenes.py` the landscapes of the first start and the lock, `tool/generate_brand.py` the name and permanent IDs, `tool/generate_headers.py` the section banners. Add new rules to the script where a script can check them.
 
 ## Screenshots
 
