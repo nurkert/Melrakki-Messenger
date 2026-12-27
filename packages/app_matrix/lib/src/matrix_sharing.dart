@@ -199,10 +199,11 @@ final class MatrixSharing implements StateSharing {
         ),
     ];
     _own
-      ..onRecovery = ((handle) => _ensure(
+      ..onRecovery = ((handle, {replacesOld = false}) => _ensure(
         client,
         handle,
         turnsOn: false,
+        replacesOld: replacesOld,
       ).timeout(_patience).onError((_, _) {}))
       ..onFullDevice = _wake;
     _subscriptions
@@ -778,6 +779,7 @@ final class MatrixSharing implements StateSharing {
     MatrixClient client,
     OpenSSSS recovery, {
     required bool turnsOn,
+    bool replacesOld = false,
   }) => _inTurn(() async {
     _require(client);
     // The recovery key can be the same as before a new identity.
@@ -796,7 +798,7 @@ final class MatrixSharing implements StateSharing {
         await _use(client, key);
         return _wake();
       }
-    } else if (ids.any(client.recoveryKeyIds.contains)) {
+    } else if (!replacesOld && ids.any(client.recoveryKeyIds.contains)) {
       // For another recovery key that is in use. This one may be the old one,
       // which somebody else has seen.
       if (turnsOn) {
