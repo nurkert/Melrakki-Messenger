@@ -98,6 +98,36 @@ void main() {
     }
   });
 
+  test('a mail that is deleted for good gives back what was lent', () async {
+    final one = await arrive(const Letter(id: '1@x', subject: '1'));
+    await arrive(const Letter(answers: ['1@x'], subject: '2'));
+    await box.conversations.nameLane(1, 'Work');
+    final entry = await toTrash(one);
+    await box.applyNews(
+      FolderNews(folderId: inbox, uidValidity: 1, gone: [(2, 2)]),
+    );
+    await box.forgetLost(DateTime(2100));
+    expect(await lanes(), isEmpty);
+    await box.cancel([entry]);
+    expect(await lanes(), {'1': (1, 'Work')});
+  });
+
+  test('what the user joined holds only in that conversation', () async {
+    final one = await arrive(const Letter(id: '1@x', subject: '1'));
+    final two = await arrive(const Letter(id: '2@x', subject: '2'));
+    await box.conversations.joinLanes(1, 2);
+    final before = await lanes();
+    for (final result in [VerdictResult.failed, VerdictResult.verified]) {
+      for (final mail in [one, two]) {
+        await box.saveVerdict(mail, SenderVerdict(result, checked: start));
+      }
+      if (result == VerdictResult.failed) {
+        expect((await lanes()).keys, {'1', '2'});
+      }
+    }
+    expect(await lanes(), before);
+  });
+
   test('joined lanes stay joined when the first mail of one goes', () async {
     await arrive(const Letter(id: '1@x', subject: '1'));
     final two = await arrive(const Letter(id: '2@x', subject: '2'));
