@@ -731,6 +731,26 @@ void main() {
       // Nobody opens the old one any more, and a lock waits for its end.
       final next = await session.openDatabase('gone');
       expect(await next.query('sqlite_master'), isEmpty);
+      // Neither may a phone sleep while the file is still open.
+      final kept = await session.openDatabase('kept');
+      await kept.execute('CREATE TABLE numbers (n INTEGER)');
+      final writing = kept
+          .transaction((t) async {
+            await t.rawInsert(
+              'INSERT INTO numbers WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL '
+              'SELECT n + 1 FROM c WHERE n < 300000) SELECT n FROM c',
+            );
+          })
+          .onError((_, _) {});
+      final removing = session.deleteDatabase('kept');
+      await session.suspend();
+      expect(kept.isOpen, isFalse);
+      expect(File('${root.path}/vault/kept').existsSync(), isFalse);
+      await removing;
+      await writing;
+      await session.resume();
+      final last = await session.openDatabase('gone');
+      expect(last.isOpen, isTrue);
       final deleting = session.deleteDatabase('gone');
       await session.lock();
       await session.released;
@@ -830,9 +850,16 @@ void main() {
             text: marker,
           ),
       ], []);
-      writing.ignore();
+      // On a slow computer it pauses before it reaches the file, and then finds
+      // the vault closed.
+      final written = expectLater(
+        writing.onError<SearchIndexException>((error, _) {
+          if (error.failure != SearchIndexFailure.closed) throw error;
+        }),
+        completes,
+      );
       await vault.erase();
-      await writing.onError((_, _) {});
+      await written;
       expect(
         root.listSync(recursive: true).where((f) => f.path.contains('search')),
         isEmpty,

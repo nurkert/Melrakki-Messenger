@@ -120,7 +120,10 @@ final class VaultSession implements LockTarget {
     if (name == mainDatabase) throw ArgumentError('the vault needs it');
     final old = _databases.remove(name);
     // A lock waits for the file to be closed, as it waits for a copy of the key.
-    return _withKey((_) => _deleteFiles(name, old));
+    final deleted = _withKey((_) => _deleteFiles(name, old));
+    // So does a suspension, which no longer finds it among the open ones.
+    _filesClosed = Future.wait([_filesClosed, _ignoring(deleted)]);
+    return deleted;
   }
 
   Future<void> _deleteFiles(String name, Future<Database>? open) async {
