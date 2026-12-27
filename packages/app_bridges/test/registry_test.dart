@@ -323,6 +323,14 @@ void main() {
       expect(registry.holds(bridge), isFalse);
     });
 
+    test('that was named before the last end stops the next start', () async {
+      final (registry, bridge) = await confirmed();
+      registry.close();
+      server.addRoom([mark(bridge.bot, 'signal')]);
+      final next = await open();
+      expect(next.holds(next.bridges.single.bridge), isFalse);
+    });
+
     test('that was named since the page was shown is not confirmed', () async {
       server.add('whatsappbot');
       final registry = await open();
@@ -473,6 +481,100 @@ void main() {
         _refused(NotConfirmedReason.changed),
       );
       expect(registry.bridges.single.stop!.hasOtherIdentity, isTrue);
+    });
+
+    test('is said again when the bot is looked for', () async {
+      // Nobody else on this device knew the bot, only its record.
+      for (final isStopped in [false, true]) {
+        server = InventedServer();
+        records = MemoryRecords();
+        final (registry, bridge) = await confirmed();
+        server.identities[bridge.bot] = 'other';
+        if (isStopped) await registry.review();
+        final one = await look(registry, bridge.bot);
+        expect(one.warnings, {CandidateWarning.identityChanged});
+        await expectLater(
+          registry.confirm(one),
+          _refused(NotConfirmedReason.warned),
+        );
+        // Also for another service that the same bot speaks for.
+        final second = await look(registry, bridge.bot, signal);
+        expect(second.warnings, contains(CandidateWarning.identityChanged));
+        server.seen[bridge.bot] = 'other';
+        final again = await registry.confirm(one, accepted: one.warnings);
+        expect(again.id, bridge.id);
+        expect(registry.holds(again), isTrue);
+      }
+    });
+
+    test('that came after the page was made is not agreed to', () async {
+      final (registry, bridge) = await confirmed();
+      final one = await look(registry, bridge.bot);
+      server.identities[bridge.bot] = 'other';
+      server.seen[bridge.bot] = 'other';
+      expect(registry.holds(bridge), isFalse);
+      server.faults['identities'] = InventedServer.fail;
+      await expectLater(
+        registry.confirm(one),
+        _refused(NotConfirmedReason.changed),
+      );
+      server.faults.clear();
+      final now = await look(registry, bridge.bot);
+      server.faults['identities'] = InventedServer.fail;
+      await expectLater(
+        registry.confirm(now, accepted: now.warnings),
+        _refused(NotConfirmedReason.noAnswer),
+      );
+      expect(registry.holds(bridge), isFalse);
+    });
+
+    test('in the place of none is not agreed to with that', () async {
+      server
+        ..add('whatsappbot')
+        ..identities[here('whatsappbot')] = null
+        ..known[here('whatsappbot')] = 'key';
+      final registry = await open();
+      final one = await look(registry, here('whatsappbot'));
+      expect(one.warnings, {CandidateWarning.identityChanged});
+      server.identities[here('whatsappbot')] = 'other';
+      await expectLater(
+        registry.confirm(one, accepted: one.warnings),
+        _refused(NotConfirmedReason.changed),
+      );
+      expect(server.accepted, isEmpty);
+    });
+
+    test('is not forgotten by a new yes without an answer', () async {
+      final (registry, bridge) = await confirmed();
+      server.faults['identities'] = InventedServer.fail;
+      final again = await registry.confirm(await look(registry, bridge.bot));
+      expect(registry.holds(again), isTrue);
+      expect(records.rows.values.single.identity, 'key');
+      server.seen[bridge.bot] = 'other';
+      expect(registry.holds(again), isFalse);
+    });
+
+    test('the first one that comes during a write is kept', () async {
+      server.add('whatsappbot');
+      final registry = await open();
+      final bridge = await registry.confirm(
+        await look(registry, here('whatsappbot')),
+      );
+      await pumpEventQueue();
+      server.add('wa');
+      final other = await registry.confirm(await look(registry, here('wa')));
+      await pumpEventQueue();
+      records.during = () {
+        records.during = null;
+        server.seen[bridge.bot] = 'key';
+        expect(registry.holds(bridge), isTrue);
+        server.seen.remove(bridge.bot);
+      };
+      await registry.useForNewChats(other.id);
+      await pumpEventQueue();
+      expect(records.rows[bridge.id.value]!.identity, 'key');
+      server.seen[bridge.bot] = 'other';
+      expect(registry.holds(bridge), isFalse);
     });
 
     test('since the page was shown is not confirmed', () async {
@@ -647,6 +749,61 @@ void main() {
       expect(third.holds(without), isTrue);
       expect(third.isGhost(without, here('x_1')), isFalse);
     });
+  });
+
+  test('an added profile that opens other pages stops the bridge', () async {
+    const service = ServiceId('x');
+    ProfileBook added(String domain, {bool isSpaced = false}) {
+      final json = {
+        'schema': 1,
+        'id': 'x',
+        'extends': 'mautrix-bridgev2',
+        'service': {'id': 'x', 'name': 'X'},
+        'identify': {
+          'bots': ['xbot'],
+          'ghosts': 'x_.+',
+        },
+        'prefix': {'default': '!x'},
+        'web': {
+          'cookies': {
+            'url': 'https://$domain/login',
+            'domains': [domain],
+            'values': [
+              {'name': 'session', 'from': 'cookie', 'key': 'session'},
+            ],
+          },
+        },
+      };
+      final text = isSpaced
+          ? const JsonEncoder.withIndent('  ').convert(json)
+          : jsonEncode(json);
+      final book = ProfileBook.read(bundledProfiles(), added: {'x.json': text});
+      expect(book.problems, isEmpty);
+      return book;
+    }
+
+    book = added('x.example');
+    final (first, bridge) = await confirmed('xbot', service);
+    first.close();
+    book = added('x.example', isSpaced: true);
+    final same = await open();
+    expect(same.holds(same.bridges.single.bridge), isTrue);
+    same.close();
+
+    book = added('bank.example');
+    final second = await open();
+    expect(second.holds(second.bridges.single.bridge), isFalse);
+    expect(second.bridges.single.stop!.hasOtherProfile, isTrue);
+    // The page of a candidate does not say what has changed.
+    await expectLater(
+      second.confirm(await look(second, bridge.bot, service)),
+      _refused(NotConfirmedReason.changed),
+    );
+    final again = await second.confirmAgain(
+      bridge.id,
+      seen: second.bridges.single.stop!,
+    );
+    expect(second.holds(again), isTrue);
   });
 
   test('other tests get theirs from a registry too', () async {

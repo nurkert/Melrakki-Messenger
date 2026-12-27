@@ -46,6 +46,7 @@ final class ShownBridge {
     this.profile,
     this.isAdded = false,
     this.ghosts,
+    this.source,
   });
 
   factory ShownBridge._read(String text) {
@@ -61,6 +62,7 @@ final class ShownBridge {
       profile: json['profile'] as String?,
       isAdded: json['isAdded'] == true,
       ghosts: json['ghosts'] as String?,
+      source: json['source'] as String?,
     );
   }
 
@@ -81,9 +83,14 @@ final class ShownBridge {
   /// Which users it takes for people of the service, as a pattern.
   final String? ghosts;
 
+  /// All of an added profile, see [ProfileBook.sourceOf]. It names pages and
+  /// commands, so another text under the same name is another profile.
+  final String? source;
+
   ShownBridge _with({
     required Set<String> announced,
     required BotProfile? profile,
+    required String? source,
   }) => ShownBridge(
     serviceName: serviceName,
     evidence: evidence,
@@ -92,6 +99,7 @@ final class ShownBridge {
     profile: profile?.id,
     isAdded: profile?.isAdded ?? false,
     ghosts: profile?.signs.ghosts?.source,
+    source: source,
   );
 
   String _write() => jsonEncode({
@@ -102,6 +110,7 @@ final class ShownBridge {
     'profile': profile,
     'isAdded': isAdded,
     'ghosts': ghosts,
+    'source': source,
   });
 }
 
@@ -139,7 +148,7 @@ final class BridgeStop {
   /// user agrees to this one and to no later one.
   final String? identity;
 
-  /// The added profile is gone or takes other users for people.
+  /// The added profile is gone or not the one from before.
   final bool hasOtherProfile;
 
   BridgeStop _and(BridgeStop other) => BridgeStop(
@@ -196,6 +205,12 @@ final class KnownBridge {
 
   /// Null while it holds.
   final BridgeStop? stop;
+
+  /// Whether the user agreed to another identity than [now], which is null if
+  /// nobody said, or has not agreed to a changed one yet.
+  bool knewOther(BotIdentity? now) =>
+      (stop?.hasOtherIdentity ?? false) ||
+      now != null && _identity != null && _identity != now.key;
 
   KnownBridge _with({
     ConfirmedBridge? bridge,
@@ -274,6 +289,8 @@ final class BridgeRegistry {
       onDone: registry.close,
     );
     registry._look();
+    // What came before the last end can be missing in the records.
+    if (registry._all.isNotEmpty) await registry._readMarks();
     return registry;
   }
 
@@ -391,6 +408,9 @@ final class BridgeRegistry {
               .firstOrNull;
   }
 
+  String? _sourceOf(BotProfile? profile) =>
+      profile == null ? null : _book.sourceOf(profile);
+
   /// Whether [user] stands for somebody at the service of [bridge]. Only on the
   /// server of its bot, and nobody if the profile does not tell.
   bool isGhost(ConfirmedBridge bridge, String user) =>
@@ -450,18 +470,6 @@ final class BridgeRegistry {
       throw const NotConfirmed(NotConfirmedReason.warned);
     }
     final now = await _askFor(candidate.bot);
-    if (now != null &&
-        (candidate.identity != null && candidate.identity != now.key ||
-            now.isChanged &&
-                !candidate.warnings.contains(
-                  CandidateWarning.identityChanged,
-                ))) {
-      throw const NotConfirmed(NotConfirmedReason.changed);
-    }
-    final names = {
-      for (final mark in await _marks())
-        if (mark.bot == candidate.bot && mark.sender == mark.bot) mark.protocol,
-    };
     final before = _all.values
         .where(
           (known) =>
@@ -469,6 +477,31 @@ final class BridgeRegistry {
               known.bridge.service == candidate.service,
         )
         .firstOrNull;
+    final isWarned = candidate.warnings.contains(
+      CandidateWarning.identityChanged,
+    );
+    final isOther =
+        (now?.isChanged ?? false) ||
+        _all.values.any(
+          (known) => known.bridge.bot == candidate.bot && known.knewOther(now),
+        );
+    if (isOther && !isWarned ||
+        now != null &&
+            now.key != candidate.identity &&
+            (isOther || candidate.identity != null)) {
+      throw const NotConfirmed(NotConfirmedReason.changed);
+    }
+    if (before?.stop?.hasOtherProfile ?? false) {
+      // The page of a candidate does not say that, see [confirmAgain].
+      throw const NotConfirmed(NotConfirmedReason.changed);
+    }
+    if (isWarned && now == null) {
+      throw const NotConfirmed(NotConfirmedReason.noAnswer);
+    }
+    final names = {
+      for (final mark in await _marks())
+        if (mark.bot == candidate.bot && mark.sender == mark.bot) mark.protocol,
+    };
     if ({...names, ...?before?.stop?.announced}.any(
       (name) =>
           !candidate.otherNames.contains(name) &&
@@ -481,7 +514,7 @@ final class BridgeRegistry {
       before: before,
       bot: candidate.bot,
       service: candidate.service,
-      identity: now == null ? candidate.identity : now.key,
+      identity: now == null ? candidate.identity ?? before?._identity : now.key,
       isChanged: now?.isChanged ?? false,
       shown: ShownBridge(
         serviceName: candidate.serviceName,
@@ -491,6 +524,7 @@ final class BridgeRegistry {
         profile: candidate.profile?.id,
         isAdded: candidate.isAdded,
         ghosts: candidate.profile?.signs.ghosts?.source,
+        source: _sourceOf(candidate.profile),
       ),
     );
   });
@@ -515,6 +549,7 @@ final class BridgeRegistry {
       throw const NotConfirmed(NotConfirmedReason.noAnswer);
     }
     final bridge = known.bridge;
+    final profile = _profileOf(bridge.service, known.shown);
     return _confirm(
       before: known,
       bot: bridge.bot,
@@ -523,7 +558,8 @@ final class BridgeRegistry {
       isChanged: now?.isChanged ?? false,
       shown: known.shown._with(
         announced: {...known.shown.announced, ...seen.announced},
-        profile: _profileOf(bridge.service, known.shown),
+        profile: profile,
+        source: _sourceOf(profile),
       ),
     );
   });
@@ -545,6 +581,7 @@ final class BridgeRegistry {
     required bool isChanged,
     required ShownBridge shown,
   }) async {
+    if (_isClosed) throw const NotConfirmed(NotConfirmedReason.gone);
     if (isChanged && identity != null) {
       try {
         await _sources.acceptIdentity(bot, identity).timeout(patience);
@@ -624,10 +661,12 @@ final class BridgeRegistry {
     if (_isClosed) throw const NotConfirmed(NotConfirmedReason.gone);
     for (final (before, known) in saved) {
       final now = _all[known.bridge.id];
-      _all[known.bridge.id] = known;
+      _all[known.bridge.id] = known._identity == null
+          ? known._with(identity: now?._identity)
+          : known;
       // What came while it was written was not seen by anybody.
       if (now?.stop case final stop? when stop != before?.stop) {
-        _stop(known, stop);
+        _stop(_all[known.bridge.id]!, stop);
       }
     }
     _all.remove(removed);
@@ -698,7 +737,8 @@ final class BridgeRegistry {
     if (known.shown.isAdded) {
       final profile = _profileOf(known.bridge.service, known.shown);
       if (profile == null ||
-          profile.signs.ghosts?.source != known.shown.ghosts) {
+          profile.signs.ghosts?.source != known.shown.ghosts ||
+          _sourceOf(profile) != known.shown.source) {
         _stop(_all[id]!, const BridgeStop(hasOtherProfile: true));
       }
     }

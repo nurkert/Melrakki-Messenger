@@ -281,6 +281,19 @@ void main() {
       expect((await find()).candidates.single.serviceName.value, 'x-net');
     });
 
+    test('a strange service differs from a known one by a trifle', () async {
+      for (final name in ['whatsApp', 'whats-app', 'whats\u200Capp']) {
+        server.addRoom([mark(here('xbot'), name, name: 'X')]);
+      }
+      expect((await find()).candidates, isEmpty);
+      for (final name in ['Whats App', 'WhatsApp\u200C', 'WhatsApp\u3164']) {
+        server.rooms.clear();
+        server.addRoom([mark(here('xbot'), 'x-net', name: name)]);
+        final one = (await find()).candidates.single;
+        expect(one.serviceName.value, 'x-net', reason: name);
+      }
+    });
+
     test('a name turns the text around it', () async {
       server
         ..add('signalbot', called: '\u202Etob\u202C egdirb \u200B${'a' * 500}')

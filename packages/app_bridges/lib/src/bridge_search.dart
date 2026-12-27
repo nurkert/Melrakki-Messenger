@@ -41,7 +41,8 @@ enum CandidateWarning {
   /// see [BridgeCandidate.otherNames].
   otherService,
 
-  /// This device knew another encryption identity of it.
+  /// This device knew another encryption identity of it, or the user has
+  /// confirmed it with another one.
   identityChanged,
 
   /// Its own server says that there is nobody of that name.
@@ -510,6 +511,8 @@ final class _Facts {
       )) {
         final profiles = _profilesFor(name);
         if (profiles.isEmpty) {
+          // Not even by capitals or a sign that nobody sees.
+          if (_isLikeKnown(name)) continue;
           add(
             bot,
             ServiceId(name),
@@ -584,17 +587,32 @@ final class _Facts {
 
   /// For a service that no profile knows. Nobody gets the name of a known one
   /// by calling it so.
-  BridgeText _strangeName(String name, BridgeText? text) {
-    final wanted = text?.value.toLowerCase();
-    final isTaken = _book.profiles.any(
-      (profile) => {
+  BridgeText _strangeName(String name, BridgeText? text) =>
+      text == null || _isLikeKnown(text.value)
+      ? BridgeText(name, max: 40)
+      : text;
+
+  bool _isLikeKnown(String name) => _knownNames.contains(_folded(name));
+
+  late final _knownNames = {
+    for (final profile in _book.profiles)
+      for (final name in [
         profile.service?.value,
         profile.serviceName,
         ...profile.signs.called,
-      }.any((known) => known?.toLowerCase() == wanted),
-    );
-    return text == null || isTaken ? BridgeText(name, max: 40) : text;
-  }
+        ...profile.signs.protocols,
+      ])
+        if (name != null) _folded(name),
+  };
+
+  /// Only its letters and digits, without the letters that show nothing.
+  static String _folded(String name) =>
+      name.toLowerCase().replaceAll(_noLetter, '');
+
+  static final _noLetter = RegExp(
+    r'[^\p{L}\p{N}]|[\u115F\u1160\u3164\uFFA0]',
+    unicode: true,
+  );
 
   BridgeCandidate _candidate(
     String bot,
@@ -644,7 +662,8 @@ final class _Facts {
         if (!isHere(bot)) CandidateWarning.otherServer,
         if (_names[bot] == NameState.ordinary) CandidateWarning.ordinaryAccount,
         if (others.isNotEmpty) CandidateWarning.otherService,
-        if (_identities[bot]?.isChanged ?? false)
+        if ((_identities[bot]?.isChanged ?? false) ||
+            known.any((one) => one.knewOther(_identities[bot])))
           CandidateWarning.identityChanged,
         if (answer?.existence == Existence.missing) CandidateWarning.notFound,
         if (!isOne) CandidateWarning.severalForService,
