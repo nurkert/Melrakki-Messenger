@@ -284,6 +284,23 @@ void main() {
       await single(account, (chat) => chat.pictureId == face);
     });
 
+    test('somebody who asks to be let in shows none', () async {
+      final asking = event(
+        'm.room.member',
+        {'membership': 'knock', 'displayname': 'Eve', 'avatar_url': face},
+        sender: '@eve:x.test',
+        stateKey: '@eve:x.test',
+      );
+      await withRoom(room(ofBob: face, more: [asking]));
+      final settings = await opened!.openSettings(roomId);
+      final members = {
+        for (final m in settings.state.members) m.person.id: m.person.pictureId,
+      };
+      expect(members['@eve:x.test'], isNull);
+      expect(members, contains('@eve:x.test'));
+      expect(members[bob], face);
+    });
+
     test('a stranger who invites shows none, somebody known theirs', () async {
       await withRoom(room(ofBob: face));
       final account = opened!;

@@ -60,19 +60,13 @@ Future<Uint8List> facePng(Face face, {int side = 256}) async {
   if (face.hasBun) oval(50, 17, 22, 20, hair);
   if (face.hasLongHair) {
     canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTRB(26, 24, 74, 84),
-        const Radius.circular(24),
-      ),
+      RRect.fromRectXY(const Rect.fromLTRB(26, 24, 74, 84), 24, 24),
       Paint()..color = hair,
     );
   }
   oval(50, 104, 78, 52, _hsl(face.shirt, 0.42, 0.46));
   canvas.drawRRect(
-    RRect.fromRectAndRadius(
-      const Rect.fromLTRB(42, 60, 58, 84),
-      const Radius.circular(8),
-    ),
+    RRect.fromRectXY(const Rect.fromLTRB(42, 60, 58, 84), 8, 8),
     Paint()..color = shade,
   );
   oval(50, 40, 46, 42, hair);

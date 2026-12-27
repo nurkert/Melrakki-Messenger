@@ -273,7 +273,12 @@ final class MatrixSettings implements ChatSettings {
       person: Person(
         id,
         nameFrom(member.name, id),
-        pictureId: _client.pictureOfFound(id, member.picture),
+        // Whoever asks to be let in is a stranger still.
+        pictureId: switch (member.state) {
+          MemberState.joined ||
+          MemberState.invited => _client.pictureOfFound(id, member.picture),
+          MemberState.asking || MemberState.banned => null,
+        },
       ),
       state: member.state,
       role: _roleOf(level),

@@ -169,7 +169,7 @@ final class AvatarStore {
   /// whatever happens.
   Future<void> prepareFirst(
     List<Chat> chats, {
-    Duration within = const Duration(milliseconds: 200),
+    Duration within = AppDurations.look,
   }) async {
     final view = WidgetsBinding.instance.platformDispatcher.implicitView;
     if (view == null) return;
