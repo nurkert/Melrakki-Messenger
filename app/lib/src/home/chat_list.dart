@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
+import '../chats/chat_actions.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_note.dart';
 import '../media/sound_views.dart';
@@ -287,95 +288,204 @@ class _ChatListState extends ConsumerState<ChatList> {
   }
 }
 
-class _Chats extends ConsumerWidget {
+class _Chats extends ConsumerStatefulWidget {
   const _Chats({required this.isNarrow, required this.scroll});
 
   final bool isNarrow;
   final ScrollController scroll;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Chats> createState() => _ChatsState();
+}
+
+class _ChatsState extends ConsumerState<_Chats> {
+  final _nodes = <String, FocusNode>{};
+
+  /// A chat that has the keyboard keeps it, whether it goes to the top, leaves
+  /// it or moves there, and the list goes along.
+  void _follow(List<Chat>? last, List<Chat> next) {
+    final id = ref.read(focusedChatProvider);
+    if (id == null || last == null) return;
+    int? placeIn(List<Chat> chats) =>
+        chats.where((chat) => chat.id == id).firstOrNull?.pinOrder;
+    if (placeIn(last) == placeIn(next)) return;
+    unawaited(_reveal(id));
+  }
+
+  Future<void> _reveal(String id) async {
+    for (var tries = 0; tries < 4; tries++) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !widget.scroll.hasClients) return;
+      if (_nodes[id] case final node? when node.context != null) {
+        node.requestFocus();
+        return _bringIntoView(node);
+      }
+      // Rows are only built near the screen.
+      final chats = ref.read(listedChatsProvider);
+      final at = chats.indexWhere((chat) => chat.id == id);
+      if (at < 0) return;
+      final position = widget.scroll.position;
+      final all = position.maxScrollExtent + position.viewportDimension;
+      widget.scroll.jumpTo(
+        (all * (at + 0.5) / chats.length - position.viewportDimension / 2)
+            .clamp(0, position.maxScrollExtent),
+      );
+    }
+  }
+
+  void _bringIntoView(FocusNode node) {
+    final list = context.findRenderObject()! as RenderBox;
+    final top = list.globalToLocal(node.rect.topLeft).dy;
+    final bottom = list.globalToLocal(node.rect.bottomLeft).dy;
+    if (top >= 0 && bottom <= list.size.height) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        node.context!,
+        duration: AppTheme.of(context).duration(AppDurations.base),
+        curve: Curves.easeOutCubic,
+        alignmentPolicy: top < 0
+            ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+            : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    final theme = AppTheme.of(context);
-    final chats = ref.watch(chatsProvider);
+    final isNarrow = widget.isNarrow;
+    ref.listen(listedChatsProvider, _follow);
+    final chats = ref.watch(listedChatsProvider);
+    final pinned = [
+      for (final chat in chats)
+        if (chat.isPinned) chat,
+    ];
+    final rows = chats.sublist(pinned.length);
     final now = DateTime.now();
     return Semantics(
       container: true,
       explicitChildNodes: true,
       label: texts.chats,
-      child: ListView.separated(
-        controller: scroll,
-        padding: EdgeInsets.fromLTRB(8, 0, 8, isNarrow ? 28 : 12),
-        // What waits for an answer is the first one.
-        itemCount: chats.isEmpty ? 2 : chats.length + 1,
-        findItemIndexCallback: (key) {
-          final i = chats.indexWhere((c) => ValueKey(c.id) == key);
-          return i < 0 ? null : i + 1;
-        },
-        separatorBuilder: (_, _) => const SizedBox(height: 2),
-        itemBuilder: (context, i) {
-          if (i == 0) {
-            return const Requests();
-          }
-          if (chats.isNotEmpty) {
-            final chat = chats[i - 1];
-            return ChatTile(
-              key: ValueKey(chat.id),
-              chat: chat,
-              isNarrow: isNarrow,
-              now: now,
-            );
-          }
-          // Where it is wide, the page beside it has the button.
-          if (isNarrow && ref.watch(keptChatsProvider) != null) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-              child: Column(
-                children: [
-                  Text(
-                    texts.keptNoneTitle,
-                    textAlign: TextAlign.center,
-                    style: theme.text(
-                      AppTextSizes.title,
-                      weight: FontWeight.w600,
+      child: _ListOfChats(
+        controller: widget.scroll,
+        slivers: [
+          // What waits for an answer is the first one.
+          const SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            sliver: SliverToBoxAdapter(child: Requests()),
+          ),
+          if (chats.isEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              sliver: SliverToBoxAdapter(child: _NoChats(isNarrow: isNarrow)),
+            ),
+          if (pinned.isNotEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+              sliver: SliverToBoxAdapter(
+                child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  label: texts.pinnedChats,
+                  child: AppPinnedGrid(
+                    touch: isNarrow,
+                    onMove: (id, {required after}) => unawaited(
+                      ref
+                          .read(chatToastProvider.notifier)
+                          .placePin(id, after: after),
                     ),
+                    items: [
+                      for (final chat in pinned)
+                        AppPinnedItem(
+                          chat.id,
+                          onMenu: (place) =>
+                              openChatMenu(context, ref, chat, place),
+                          child: ChatTile.pinned(
+                            chat: chat,
+                            isNarrow: isNarrow,
+                            now: now,
+                            nodes: _nodes,
+                          ),
+                        ),
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    texts.keptNoneText,
-                    textAlign: TextAlign.center,
-                    style: theme.text(
-                      AppTextSizes.body,
-                      color: theme.colors.textMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  AppButton(
-                    label: texts.actionOpenWorkplaceChats,
-                    kind: AppButtonKind.primary,
-                    onPressed: () =>
-                        ActionScope.registryOf(context)
-                            .run(AppAction.openWorkplaceChats),
-                  ),
-                ],
-              ),
-            );
-          }
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-            child: Text(
-              ref.watch(keptChatsProvider) == null
-                  ? texts.listEmpty
-                  : texts.keptNoneTitle,
-              textAlign: TextAlign.center,
-              style: theme.text(
-                AppTextSizes.small,
-                color: theme.colors.textMuted,
+                ),
               ),
             ),
-          );
-        },
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(8, 0, 8, isNarrow ? 28 : 12),
+            sliver: SliverKeepPlace(
+              ids: [for (final chat in rows) chat.id],
+              sliver: SliverList.builder(
+                itemCount: rows.length,
+                findChildIndexCallback: (key) {
+                  final i = rows.indexWhere((c) => ValueKey(c.id) == key);
+                  return i < 0 ? null : i;
+                },
+                itemBuilder: (context, i) => Padding(
+                  key: ValueKey(rows[i].id),
+                  padding: const EdgeInsets.only(top: 2),
+                  child: ChatTile(
+                    chat: rows[i],
+                    isNarrow: isNarrow,
+                    now: now,
+                    nodes: _nodes,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+}
+
+/// A type of its own: beside it, an open chat scrolls its messages.
+class _ListOfChats extends CustomScrollView {
+  const _ListOfChats({super.controller, super.slivers});
+}
+
+class _NoChats extends ConsumerWidget {
+  const _NoChats({required this.isNarrow});
+
+  final bool isNarrow;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final texts = AppLocalizations.of(context);
+    final theme = AppTheme.of(context);
+    final isWorkplace = ref.watch(keptChatsProvider) != null;
+    // Where it is wide, the page beside it has the button.
+    if (isNarrow && isWorkplace) {
+      return Column(
+        children: [
+          Text(
+            texts.keptNoneTitle,
+            textAlign: TextAlign.center,
+            style: theme.text(AppTextSizes.title, weight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            texts.keptNoneText,
+            textAlign: TextAlign.center,
+            style: theme.text(AppTextSizes.body, color: theme.colors.textMuted),
+          ),
+          const SizedBox(height: 18),
+          AppButton(
+            label: texts.actionOpenWorkplaceChats,
+            kind: AppButtonKind.primary,
+            onPressed: () =>
+                ActionScope.registryOf(context)
+                    .run(AppAction.openWorkplaceChats),
+          ),
+        ],
+      );
+    }
+    return Text(
+      isWorkplace ? texts.keptNoneTitle : texts.listEmpty,
+      textAlign: TextAlign.center,
+      style: theme.text(AppTextSizes.small, color: theme.colors.textMuted),
     );
   }
 }

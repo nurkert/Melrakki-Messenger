@@ -264,6 +264,14 @@ class _ChatsState extends ConsumerState<_Chats> {
         ),
         AppAction.markUnread: about((c) => unawaited(actions.toggleRead(c))),
         AppAction.muteChat: about((c) => unawaited(actions.toggleMute(c))),
+        AppAction.pinChat: about((c) => unawaited(actions.togglePin(c.id))),
+        for (final (action, by) in const [
+          (AppAction.pinnedChatForward, -1),
+          (AppAction.pinnedChatBack, 1),
+        ])
+          action: target != null && actions.canMovePin(target.id, by)
+              ? unlessDialog(() => unawaited(actions.movePin(target.id, by)))
+              : null,
         AppAction.chatDetails: about(
           (c) => unawaited(_open(ChatDialog(chatId: c.id))),
         ),

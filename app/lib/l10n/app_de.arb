@@ -1193,5 +1193,20 @@
   "laneSeenBy": "{name} hat bis hier gelesen",
   "laneHintTap": "Noch einmal tippen: {lane}",
   "laneHintClick": "Noch einmal klicken: {lane}",
-  "loadOlder": "Ältere Nachrichten laden"
+  "loadOlder": "Ältere Nachrichten laden",
+  "actionPinChat": "Unterhaltung oben halten oder nicht",
+  "actionPinnedChatForward": "Oben gehaltene Unterhaltung nach vorn",
+  "actionPinnedChatBack": "Oben gehaltene Unterhaltung nach hinten",
+  "otherWordsPinChat": "anheften angeheftet anpinnen angepinnt lösen Favorit",
+  "pinnedChats": "Oben gehaltene Unterhaltungen",
+  "menuPinChat": "Oben halten",
+  "menuUnpinChat": "Nicht mehr oben halten",
+  "menuPinForward": "Nach vorn",
+  "menuPinBack": "Nach hinten",
+  "swipePinChat": "Nach oben",
+  "swipeUnpinChat": "Nicht oben",
+  "toastPinned": "Bleibt oben",
+  "toastUnpinned": "Nicht mehr oben",
+  "toastPinMoved": "Platz {place} von {count}",
+  "toastPinsFull": "Höchstens {count} Unterhaltungen bleiben oben. Nimm zuerst eine heraus."
 }

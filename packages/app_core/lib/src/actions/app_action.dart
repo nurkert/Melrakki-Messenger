@@ -47,6 +47,21 @@ enum AppAction {
   ),
   markUnread(ActionGroup.conversation, 'alt+U', apple: 'primary+alt+U'),
   muteChat(ActionGroup.conversation, 'alt+N', apple: 'primary+alt+N'),
+  pinChat(
+    ActionGroup.conversation,
+    'alt+shift+U',
+    apple: 'primary+alt+shift+U',
+  ),
+  pinnedChatForward(
+    ActionGroup.conversation,
+    'alt+shift+ArrowUp',
+    apple: 'primary+alt+shift+ArrowUp',
+  ),
+  pinnedChatBack(
+    ActionGroup.conversation,
+    'alt+shift+ArrowDown',
+    apple: 'primary+alt+shift+ArrowDown',
+  ),
   chatDetails(ActionGroup.conversation, 'primary+shift+I'),
   showBars(
     ActionGroup.conversation,

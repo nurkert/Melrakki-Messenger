@@ -93,6 +93,23 @@ final class _Chats extends Notifier<List<Chat>> {
   }
 }
 
+/// The chats that the user keeps at the top, in the order of the user.
+final pinnedChatsProvider = Provider<List<Chat>>(
+  (ref) => [
+    for (final chat in ref.watch(chatsProvider))
+      if (chat.isPinned) chat,
+  ]..sort((a, b) => a.pinOrder!.compareTo(b.pinOrder!)),
+);
+
+/// As the list shows them: first the pinned ones.
+final listedChatsProvider = Provider<List<Chat>>(
+  (ref) => [
+    ...ref.watch(pinnedChatsProvider),
+    for (final chat in ref.watch(chatsProvider))
+      if (!chat.isPinned) chat,
+  ],
+);
+
 /// What was typed into the search field above the list.
 final chatSearchProvider = NotifierProvider<ChatSearch, String>(ChatSearch.new);
 
@@ -107,7 +124,8 @@ final class ChatSearch extends Notifier<String> {
 }
 
 /// The chats whose name or people match the search, with or without the points
-/// and accents of their letters.
+/// and accents of their letters. They come by their activity, pinned or not:
+/// without a search all of them, as the list shows them.
 final shownChatsProvider = Provider<List<Chat>>((ref) {
   final text = ref.watch(chatSearchProvider);
   final query = SearchQuery(text);
@@ -115,10 +133,9 @@ final shownChatsProvider = Provider<List<Chat>>((ref) {
       .split(RegExp(r'\s+'))
       .where((word) => word.isNotEmpty)
       .toList();
-  final chats = ref.watch(chatsProvider);
-  if (words.isEmpty) return chats;
+  if (words.isEmpty) return ref.watch(listedChatsProvider);
   return [
-    for (final chat in chats)
+    for (final chat in ref.watch(chatsProvider))
       if ([?chat.name, ...chat.people].join(' ') case final names
           when words.every(SearchText.fold(names).contains) ||
               query.matches(names))

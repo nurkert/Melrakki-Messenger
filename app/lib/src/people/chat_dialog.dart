@@ -495,6 +495,17 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
               },
             ),
             AppRow(
+              icon: AppIcons.top,
+              title: chat.isPinned ? texts.menuUnpinChat : texts.menuPinChat,
+              leads: false,
+              onPressed: () {
+                unawaited(
+                  ref.read(chatToastProvider.notifier).togglePin(chat.id),
+                );
+                Navigator.pop(context);
+              },
+            ),
+            AppRow(
               icon: AppIcons.group,
               title: texts.membersTitle,
               value: state.memberCount == null ? null : '${state.memberCount}',

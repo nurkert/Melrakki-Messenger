@@ -2,6 +2,7 @@
 //
 // Everything around people and rooms, in the looks of screens_test.dart, which
 // also says how to see the pictures.
+import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/people/requests.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -192,7 +193,7 @@ void _pictures(Look look) {
       ),
     );
     await app.picture('list ${look.name}');
-    await tester.drag(find.byType(ListView), const Offset(0, -200));
+    await tester.drag(find.byType(ChatList), const Offset(0, -200));
     await app.settle();
     await app.tap(find.text(t('Show 2 more', '2 weitere zeigen')));
     await app.picture('list all ${look.name}');
