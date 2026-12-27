@@ -36,7 +36,9 @@ class SmtpSession {
         trusted: trusted,
         limits: limits,
         onBroken: session._breakWith);
-    socket.onAnswer = session._see;
+    socket
+      ..onAnswer = session._see
+      ..onWrite = () => session._open++;
     session._zone.run(() => session._client.connect(socket, connectionInformation: ConnectionInfo(host, port, isSecure: true)));
     try {
       await Future.any([session._greeted.future, session._broken.future]).timeout(limits.connect);
@@ -59,6 +61,9 @@ class SmtpSession {
   final _greeted = Completer<void>(), _broken = Completer<void>();
   MailFault? _problem;
   bool _busy = false, _handedOver = false;
+
+  /// Questions without an answer. Each write of enough_mail is one.
+  int _open = 0;
   String? _code;
 
   late final Zone _zone = Zone.current.fork(
@@ -88,7 +93,7 @@ class SmtpSession {
       return true;
     }
     // A reply that nobody asked for would be taken for the answer to the next question.
-    if (!_busy && _greeted.isCompleted) {
+    if (_open == 0 && _greeted.isCompleted) {
       _socket.break_(found[1] == '421' ? MailProblem.lost : MailProblem.unreadable);
       return true;
     }
@@ -96,7 +101,9 @@ class SmtpSession {
     if (!_greeted.isCompleted) {
       if (found[1] != '220') _socket.break_(MailProblem.refused);
       _greeted.complete();
+      return false;
     }
+    _open--;
     _code = found[1];
     // From here on the server may have the whole mail.
     if (found[1] == '354') _handedOver = true;
@@ -141,6 +148,8 @@ class SmtpSession {
       await _run(
           (client) => client.sendMessageText(mail, MailAddress('', from), [for (final one in to) MailAddress('', one)]),
           MailProblem.refused);
+      // enough_mail calls it sent when DATA is answered with 250, and the mail never went out.
+      if (!_handedOver) return (Sending.notSent, const MailFault(MailProblem.unreadable));
       return (Sending.sent, null);
     } on MailFault catch (fault) {
       final answered = fault.problem == MailProblem.refused;

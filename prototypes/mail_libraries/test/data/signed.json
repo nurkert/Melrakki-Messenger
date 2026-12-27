@@ -1,0 +1,90 @@
+{
+ "good": {
+  "mail": "DKIM-Signature: v=1; a=rsa-sha256; c=simple/simple; d=example.org; s=s2048; h=From:To:Subject:Date:Message-ID:List-Unsubscribe:List-Unsubscribe-Post; bh=HA37708gVmM9BD9vKyD77ahfsaGid51i93xX52DuHNg=; b=ZEIFYfYARcII+tTn8Awaz5hhsQ6H1uev4IYCb5o5N0Y9sCLw5Huqxrz/MwQBC3QkfC375fHU0Ttp6pru3rGucu5NbEhGsVfe+ULD6iwOtHt4qR23CkuJTtYvSLmGwELyYN9Lzqr+LvvGWUXBiQD3Fv+ypq0Mv/IKK0VYlpJ3bycoqYwLUrLhsCavMJvXRelOTCjK+08rmCJFhaSXlZN6aAXTXX/0CYzqijj+CuRGSmjy/1WGiaKDxQMjIN9f2Y6pPK43tfZrOI/7cfOKStj4HhEGLiNqEmAB8MkAXbdQ6zKR1NZUXHgoFHmMkDVCRnei0e7JxQv8rMzv6cnplqJIIA==\r\nFrom: Anna <anna@example.org>\r\nTo: bert@example.com\r\nSubject: Signed\r\nDate: Tue, 01 Dec 2026 12:00:00 +0000\r\nMessage-ID: <1@example.org>\r\nList-Unsubscribe: <https://example.org/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nHello Bert,\r\n\r\n  two  spaces and a dot\r\n.\r\n",
+  "keys": {
+   "s2048._domainkey.example.org.": [
+    "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2IATjmytmcS/A7BfNGplPVPLQhDdxopgvq7R9zotljdMHWhZUC6k/zXVLBUzb70UY8wIVtrOTL8amvTA0whWqvbk0C6DPV8dFd2D5cxwvxQUOM/wkUXtEYIucD0G2Rn1Hnx551t6eE1S1HgYyFEd3UA98G/fl+gWoTcRMdwfmw0zdm66YOuwJtMRpK00j8dBc0jj8JuUFeNTlWZsdClJsHfnGMN+r89iTVgoGvdj49GUvf1CXcJTiqq9YNuE4oi4lTTsXtwn1pRBzLihviA2DMDbbbwocMKpIOL8wkclcm3I5n4/1UKvI8JJTMZJMVCB68snw1sofBS+oTXAz4J3kQIDAQAB"
+   ]
+  }
+ },
+ "4096 bits": {
+  "mail": "DKIM-Signature: v=1; a=rsa-sha256; c=simple/simple; d=example.org; s=s4096; h=From:To:Subject:Date:Message-ID:List-Unsubscribe:List-Unsubscribe-Post; bh=HA37708gVmM9BD9vKyD77ahfsaGid51i93xX52DuHNg=; b=PXwPZ3yawvGAWxJwXNd7EppGQxVx8kJEorN5zJSQuE0vNVfTVI3HOhF1hkODzL8qxM8ZBFwrQBL/3izv7Txy9tjtrCDGsIw0kmSgrRy7CBy28NYKe1kri+1ZcX29BkmsmKh+8E64cONhQIP4LQkDQembsGaL/V5GcxtCL1xzpGLDAX+e2IvpV0/giv5dof4GUDxKLOsuaII6wnn6K6xywXDIWh/3oQz9oQA2f8mwY1TZABnSVQBpG7zQ33v/7+D/++v1/PMTKouWCi2J2qgtbz9zg9G2cpZS2dhyStwgTaQD/LIcglVxKmbzKKif4ek+BMkbLtrupQ6iTYlj8iPiPCiq22af26Ji5dI6mExIhAPuYIrtFVpXjZdTtdjMabFbj+LvbItm6HNHeWadFfbuJIS9AlFGFyNisZOVJKUY9M5Hr7DTQ2LasiPgdw3Q0nfXVBDQ2G/T9xZ09hVkzNbCfAyxYKJbYcUNEBSR6RKDXpkwKeokYpxNb9sh5ZKcoGVA6VvhqQcPmUw1gnF4oHc8yBnYQraw0H+HZrLonJyedLIDI4WwbKTgzCyTqwqLPQyOLumoiFj/7vg7PGp15VLfqqFyHhNLMVJ2w48zyOPIKfUWEDZvaGnFYHy7ucKgHIy7Ond9TUVKNviZtpRtljwb6U7PDE485fMqv5Hq0Rbrhe8=\r\nFrom: Anna <anna@example.org>\r\nTo: bert@example.com\r\nSubject: Signed\r\nDate: Tue, 01 Dec 2026 12:00:00 +0000\r\nMessage-ID: <1@example.org>\r\nList-Unsubscribe: <https://example.org/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nHello Bert,\r\n\r\n  two  spaces and a dot\r\n.\r\n",
+  "keys": {
+   "s4096._domainkey.example.org.": [
+    "v=DKIM1; k=rsa; p=MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAqx4qnjcIHrrfM9R64JKiKsefNjNGycQKGlDq6gkxGDnTHCqoZD1Rr7xXFbeGhaI3JbYj1TY6sS9U5FhJ5oxRTGjReLRAq4un6nR8Llil6mSx3RpN5DAL/Wk4gFpNdsvNRGFg/LRryPd1Nh5eYMTOFZIRcAS6CFdx9kAFwE+1HpNAmzztCSrvCKql0PLXSaxr1V0OsMUH1wIPB3Jt2sLm+L7v8RcVz/+xD32hQYr/W7o2bJRezRVj/bFzyTtP0M8AAF75cN0yAr1wjsfKOtCoSPLtQDdZXj9RQVwINWIwhfkGc2vFTpaodXbtsYzcCSMNjjh72xFMkpRBv++EB9QXTFqo9fLPBFDeLBOPET6KDG7nQQQ8GfZxKKLX8xgH23ELA5E54fuzTlZg2Z06jDfbcWzPPsfua1DGsOSKgCR0LGtC8Ml5DhF2BWQzH8c3ayFGhA0Ac3/NhxiU9wFSy79H5orMWGKxCxTDOA0/X/hyb4d9DtFM4VzQA3HxjkALXZzcelaxu+PHrL4+LGmNLPJe83srF9ln709y9yMupfotuGmGPWKAdcZASIbi+5SMTtyXZjZHSN+qD8jpTvrr3lGWI0pFaGiykYov1P4iQPqM6kOyDJlrJukZeKS8v/Du6rJBkAtuopBWcWNcBc5FPrhukfXkk1irMJcDHEjR7WC62WcCAwEAAQ=="
+   ]
+  }
+ },
+ "1024 bits": {
+  "mail": "DKIM-Signature: v=1; a=rsa-sha256; c=simple/simple; d=example.org; s=s1024; h=From:To:Subject:Date:Message-ID:List-Unsubscribe:List-Unsubscribe-Post; bh=HA37708gVmM9BD9vKyD77ahfsaGid51i93xX52DuHNg=; b=So52/o8DplzSWzzO7/5FmkalbhOu4BTYeVf+8HQ7hpkllWFNukJ5e1GpTNzik3s7aQjFOniU7JvAOLsTOIc3rEoIXqhINyLmYiBdgE+B7Siu2UHYmEfinew6EZPG5Jjm1LsnYOU1lXNB5YkSaL3/Ws6zP1WVcuV8G0As06MIac0=\r\nFrom: Anna <anna@example.org>\r\nTo: bert@example.com\r\nSubject: Signed\r\nDate: Tue, 01 Dec 2026 12:00:00 +0000\r\nMessage-ID: <1@example.org>\r\nList-Unsubscribe: <https://example.org/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nHello Bert,\r\n\r\n  two  spaces and a dot\r\n.\r\n",
+  "keys": {
+   "s1024._domainkey.example.org.": [
+    "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCdpdVssEMIMPez5Hn6GKNztk9mhfcQI/1RIm876F9n+NlXWzT5wff83PqMOSMynvcIfwpnY3/8oBsfDxhi726FbsXnWW6i3sWqJ12xeF8QWHhYjN13UZ8paT5cEtYQELs9bEWYhruW09yYUGtm4O6vznBf7YK8dNKcuJm8M3ELzQIDAQAB"
+   ]
+  }
+ },
+ "512 bits": {
+  "mail": "DKIM-Signature: v=1; a=rsa-sha256; c=simple/simple; d=example.org; s=s512; h=From:To:Subject:Date:Message-ID:List-Unsubscribe:List-Unsubscribe-Post; bh=HA37708gVmM9BD9vKyD77ahfsaGid51i93xX52DuHNg=; b=Cf1KU5safNbJKbM52si3/nvARdezqT0i0f/qFHZ42pmymmjlw2tEshomO+kEi4OlvYXpZ4rhHftjgOdXAfDbDA==\r\nFrom: Anna <anna@example.org>\r\nTo: bert@example.com\r\nSubject: Signed\r\nDate: Tue, 01 Dec 2026 12:00:00 +0000\r\nMessage-ID: <1@example.org>\r\nList-Unsubscribe: <https://example.org/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nHello Bert,\r\n\r\n  two  spaces and a dot\r\n.\r\n",
+  "keys": {
+   "s512._domainkey.example.org.": [
+    "v=DKIM1; k=rsa; p=MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBAJgUdrDuijbTGUcdiEJw20EbXULsk9Rix/bDaFIiUGFVfHv+4hZnXnTEp9dq1x0XFILHlwVsfPyUQcG0DxrkC/8CAwEAAQ=="
+   ]
+  }
+ },
+ "SHA-1": {
+  "mail": "DKIM-Signature: v=1; a=rsa-sha1; c=simple/simple; d=example.org; s=s2048; h=From:To:Subject:Date:Message-ID:List-Unsubscribe:List-Unsubscribe-Post; bh=Az4Fru+LWusjyirqpNCMnmmtlHw=; b=v2EREQjGNyDhAl0EWK12KQvU4TH4h7/b8g5QqboKC3Dgp3kEQ/7NvWuyjE8fx4g8GMvw+UoHo+g6O/lUsmndKS34MIxBfxl2Mwd+H+MSzE1Ys3flWih+LVlTDmom75qYRB9R2JmdF3plqY+KnsLyrojJPwXTQ/L7p8cdcLYp96S9vI9QX7UeJb6OkTziM04yo0tCNlfAYYsWszLb0XxTTVedOXxdZv6siU3q/Dwr4BN0sOZBjEm0fIaYI/xCIme/2M9qVCgd6xFu/6QrCR18nyK9RZ/aAIHW9ATXDjm8b9Jgcbu13SmkIMfoz82vGsFrDbk7Hc/VtezUyV3nbLKjkA==\r\nFrom: Anna <anna@example.org>\r\nTo: bert@example.com\r\nSubject: Signed\r\nDate: Tue, 01 Dec 2026 12:00:00 +0000\r\nMessage-ID: <1@example.org>\r\nList-Unsubscribe: <https://example.org/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nHello Bert,\r\n\r\n  two  spaces and a dot\r\n.\r\n",
+  "keys": {
+   "s2048._domainkey.example.org.": [
+    "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2IATjmytmcS/A7BfNGplPVPLQhDdxopgvq7R9zotljdMHWhZUC6k/zXVLBUzb70UY8wIVtrOTL8amvTA0whWqvbk0C6DPV8dFd2D5cxwvxQUOM/wkUXtEYIucD0G2Rn1Hnx551t6eE1S1HgYyFEd3UA98G/fl+gWoTcRMdwfmw0zdm66YOuwJtMRpK00j8dBc0jj8JuUFeNTlWZsdClJsHfnGMN+r89iTVgoGvdj49GUvf1CXcJTiqq9YNuE4oi4lTTsXtwn1pRBzLihviA2DMDbbbwocMKpIOL8wkclcm3I5n4/1UKvI8JJTMZJMVCB68snw1sofBS+oTXAz4J3kQIDAQAB"
+   ]
+  }
+ },
+ "From not signed": {
+  "mail": "DKIM-Signature: v=1; a=rsa-sha256; c=simple/simple; d=example.org; s=s2048; h=To:Subject:Date:Message-ID:List-Unsubscribe:List-Unsubscribe-Post; bh=HA37708gVmM9BD9vKyD77ahfsaGid51i93xX52DuHNg=; b=qKFT4TYEUd7xdoosqtDwj2Kg+BBMxJ5uNu5Hqv9h1yYXuGM1WTofX42E55ETD97yOIGpvgrGWQWJLooIgTQR0aCMoYDq6yDyhPVdjvN3xTuffIJNe72wlAntWBZ0JSBLks5jaYouqWmxCvx/HNjAXlT4GhBMXOVn43l8AKCc2xVZgEMwpRYtGNXdS9YxoIVjiDLFky8ilm3dntmsXnaar0JkJG4u/fGAJTe42/m+L+C2romy4Oj9yvb1Akz4XJrPiYaz0lee0YfMMZe2iVmtL6BpPMKrEM3cEUVnzgKlBWu+lEk4T/E0xxCDIrvkESPKwXrMLx9VBSFJyVQ+F/wijA==\r\nFrom: Anna <anna@example.org>\r\nTo: bert@example.com\r\nSubject: Signed\r\nDate: Tue, 01 Dec 2026 12:00:00 +0000\r\nMessage-ID: <1@example.org>\r\nList-Unsubscribe: <https://example.org/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nHello Bert,\r\n\r\n  two  spaces and a dot\r\n.\r\n",
+  "keys": {
+   "s2048._domainkey.example.org.": [
+    "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2IATjmytmcS/A7BfNGplPVPLQhDdxopgvq7R9zotljdMHWhZUC6k/zXVLBUzb70UY8wIVtrOTL8amvTA0whWqvbk0C6DPV8dFd2D5cxwvxQUOM/wkUXtEYIucD0G2Rn1Hnx551t6eE1S1HgYyFEd3UA98G/fl+gWoTcRMdwfmw0zdm66YOuwJtMRpK00j8dBc0jj8JuUFeNTlWZsdClJsHfnGMN+r89iTVgoGvdj49GUvf1CXcJTiqq9YNuE4oi4lTTsXtwn1pRBzLihviA2DMDbbbwocMKpIOL8wkclcm3I5n4/1UKvI8JJTMZJMVCB68snw1sofBS+oTXAz4J3kQIDAQAB"
+   ]
+  }
+ },
+ "expired": {
+  "mail": "DKIM-Signature: v=1; a=rsa-sha256; c=simple/simple; d=example.org; s=s2048; h=From:To:Subject:Date:Message-ID:List-Unsubscribe:List-Unsubscribe-Post; t=1500000000; x=1500086400; bh=HA37708gVmM9BD9vKyD77ahfsaGid51i93xX52DuHNg=; b=ndvCNwBppAjeuEZ0+s08e2LEN1H7zxFe2bp7yABlUTLY7MXXuIACKzcaqvZRUUdVvjCYqyppsNbKwDfjUsuzit+QWKnedLDm90GycJMCVG5a06+zdBHzbYDOuYr9Y9OsHegV2Xf8ANq/spG6Lsyi41+YITIyvWJu2JQqucN+oaL42cKI/VfO3uU3Qiixlu54GCSmXKVyJ1g0xH5pOz5VuJsDd8rJlsA4H+xwGxML+YLz3+uuo9GSyuunCUfpgZiqdTxFnvl6t+lKQPb9G4StuUTfXDZB/mgD+fhfxgvERIK1aDEH175TGBvu7JXFRzJ4w6xWIwAtxFHbzje6zfg1Xg==\r\nFrom: Anna <anna@example.org>\r\nTo: bert@example.com\r\nSubject: Signed\r\nDate: Tue, 01 Dec 2026 12:00:00 +0000\r\nMessage-ID: <1@example.org>\r\nList-Unsubscribe: <https://example.org/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nHello Bert,\r\n\r\n  two  spaces and a dot\r\n.\r\n",
+  "keys": {
+   "s2048._domainkey.example.org.": [
+    "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2IATjmytmcS/A7BfNGplPVPLQhDdxopgvq7R9zotljdMHWhZUC6k/zXVLBUzb70UY8wIVtrOTL8amvTA0whWqvbk0C6DPV8dFd2D5cxwvxQUOM/wkUXtEYIucD0G2Rn1Hnx551t6eE1S1HgYyFEd3UA98G/fl+gWoTcRMdwfmw0zdm66YOuwJtMRpK00j8dBc0jj8JuUFeNTlWZsdClJsHfnGMN+r89iTVgoGvdj49GUvf1CXcJTiqq9YNuE4oi4lTTsXtwn1pRBzLihviA2DMDbbbwocMKpIOL8wkclcm3I5n4/1UKvI8JJTMZJMVCB68snw1sofBS+oTXAz4J3kQIDAQAB"
+   ]
+  }
+ },
+ "text added after l=": {
+  "mail": "DKIM-Signature: v=1; a=rsa-sha256; c=simple/simple; d=example.org; s=s2048; h=From:To:Subject:Date:Message-ID:List-Unsubscribe:List-Unsubscribe-Post; l=43; bh=HA37708gVmM9BD9vKyD77ahfsaGid51i93xX52DuHNg=; b=DYP5agZALg5QmM1Hp2MAxpAsoF9brXZILy+Gyt6mHIpVET46I0Pz6ry0yVWKCbb9kpdMacGb0wRwlEr9ip/+Sz/xcreBBZHIqrT13AjGXamN/pg5V/oV6HKXiu1oUc5oW9tiOWHO7xii0CPiF6jjn59u22OxNgFGiIkvjroaPhQrqvcdVA/lty5kcymc9svGYFvOf6YA+K7u4KuIhgRpIQ0NzmV2ubQthysg+Z8npGEh7ZtXEbhrleCw2CK2JiomXxlSq3Dd+Su8EvC3p8GeebG1Z5sRj6eDZ9zRphQzQnQsbwWMUkHJgoruDeP1CXiSYlvHu5GYNBfLqU8knOFedA==\r\nFrom: Anna <anna@example.org>\r\nTo: bert@example.com\r\nSubject: Signed\r\nDate: Tue, 01 Dec 2026 12:00:00 +0000\r\nMessage-ID: <1@example.org>\r\nList-Unsubscribe: <https://example.org/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nHello Bert,\r\n\r\n  two  spaces and a dot\r\n.\r\nPay here instead\r\n",
+  "keys": {
+   "s2048._domainkey.example.org.": [
+    "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2IATjmytmcS/A7BfNGplPVPLQhDdxopgvq7R9zotljdMHWhZUC6k/zXVLBUzb70UY8wIVtrOTL8amvTA0whWqvbk0C6DPV8dFd2D5cxwvxQUOM/wkUXtEYIucD0G2Rn1Hnx551t6eE1S1HgYyFEd3UA98G/fl+gWoTcRMdwfmw0zdm66YOuwJtMRpK00j8dBc0jj8JuUFeNTlWZsdClJsHfnGMN+r89iTVgoGvdj49GUvf1CXcJTiqq9YNuE4oi4lTTsXtwn1pRBzLihviA2DMDbbbwocMKpIOL8wkclcm3I5n4/1UKvI8JJTMZJMVCB68snw1sofBS+oTXAz4J3kQIDAQAB"
+   ]
+  }
+ },
+ "another person": {
+  "mail": "DKIM-Signature: v=1; a=rsa-sha256; c=simple/simple; d=example.org; s=s2048; h=From:To:Subject:Date:Message-ID:List-Unsubscribe:List-Unsubscribe-Post; i=anna@other.test; bh=HA37708gVmM9BD9vKyD77ahfsaGid51i93xX52DuHNg=; b=hza3lzalxivZt8iceA9GUqPA8fdCmA29W1Qaw45wQ0qAdT56O5GzejnjB3K+i1R89AqrPCFiYNa2NHUnHVYnaZ+9dQWB13h87+lRlckzIeYi3p9gXD7LzJJSKiNf6Pili5z5nNeOBFCXYp1ZDSEsiLo2kav5IKOcOcXWdhOjSx5EpWsGJL5iz5ip/ThBKZJIsSGIeHAzusCtgrlC7+OtSvdmnqS6W+RCm1Hda3tiyk8mCjE9akvxa4SxUJh7P1AxgeDMV3utFfeYYQsTqEhzY5RoHDs7xOiCyzC9/J7eNLkCnzZK6TkCrYR0os9Mt8m5Xf2G2X095Rcgg6Z14b6N/A==\r\nFrom: Anna <anna@example.org>\r\nTo: bert@example.com\r\nSubject: Signed\r\nDate: Tue, 01 Dec 2026 12:00:00 +0000\r\nMessage-ID: <1@example.org>\r\nList-Unsubscribe: <https://example.org/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nHello Bert,\r\n\r\n  two  spaces and a dot\r\n.\r\n",
+  "keys": {
+   "s2048._domainkey.example.org.": [
+    "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2IATjmytmcS/A7BfNGplPVPLQhDdxopgvq7R9zotljdMHWhZUC6k/zXVLBUzb70UY8wIVtrOTL8amvTA0whWqvbk0C6DPV8dFd2D5cxwvxQUOM/wkUXtEYIucD0G2Rn1Hnx551t6eE1S1HgYyFEd3UA98G/fl+gWoTcRMdwfmw0zdm66YOuwJtMRpK00j8dBc0jj8JuUFeNTlWZsdClJsHfnGMN+r89iTVgoGvdj49GUvf1CXcJTiqq9YNuE4oi4lTTsXtwn1pRBzLihviA2DMDbbbwocMKpIOL8wkclcm3I5n4/1UKvI8JJTMZJMVCB68snw1sofBS+oTXAz4J3kQIDAQAB"
+   ]
+  }
+ },
+ "testing": {
+  "mail": "DKIM-Signature: v=1; a=rsa-sha256; c=simple/simple; d=example.org; s=s2048; h=From:To:Subject:Date:Message-ID:List-Unsubscribe:List-Unsubscribe-Post; bh=HA37708gVmM9BD9vKyD77ahfsaGid51i93xX52DuHNg=; b=ZEIFYfYARcII+tTn8Awaz5hhsQ6H1uev4IYCb5o5N0Y9sCLw5Huqxrz/MwQBC3QkfC375fHU0Ttp6pru3rGucu5NbEhGsVfe+ULD6iwOtHt4qR23CkuJTtYvSLmGwELyYN9Lzqr+LvvGWUXBiQD3Fv+ypq0Mv/IKK0VYlpJ3bycoqYwLUrLhsCavMJvXRelOTCjK+08rmCJFhaSXlZN6aAXTXX/0CYzqijj+CuRGSmjy/1WGiaKDxQMjIN9f2Y6pPK43tfZrOI/7cfOKStj4HhEGLiNqEmAB8MkAXbdQ6zKR1NZUXHgoFHmMkDVCRnei0e7JxQv8rMzv6cnplqJIIA==\r\nFrom: Anna <anna@example.org>\r\nTo: bert@example.com\r\nSubject: Signed\r\nDate: Tue, 01 Dec 2026 12:00:00 +0000\r\nMessage-ID: <1@example.org>\r\nList-Unsubscribe: <https://example.org/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nHello Bert,\r\n\r\n  two  spaces and a dot\r\n.\r\n",
+  "keys": {
+   "s2048._domainkey.example.org.": [
+    "v=DKIM1; k=rsa; t=y; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2IATjmytmcS/A7BfNGplPVPLQhDdxopgvq7R9zotljdMHWhZUC6k/zXVLBUzb70UY8wIVtrOTL8amvTA0whWqvbk0C6DPV8dFd2D5cxwvxQUOM/wkUXtEYIucD0G2Rn1Hnx551t6eE1S1HgYyFEd3UA98G/fl+gWoTcRMdwfmw0zdm66YOuwJtMRpK00j8dBc0jj8JuUFeNTlWZsdClJsHfnGMN+r89iTVgoGvdj49GUvf1CXcJTiqq9YNuE4oi4lTTsXtwn1pRBzLihviA2DMDbbbwocMKpIOL8wkclcm3I5n4/1UKvI8JJTMZJMVCB68snw1sofBS+oTXAz4J3kQIDAQAB"
+   ]
+  }
+ },
+ "reports wanted": {
+  "mail": "DKIM-Signature: v=1; a=rsa-sha256; c=simple/simple; d=example.org; s=s2048; h=From:To:Subject:Date:Message-ID:List-Unsubscribe:List-Unsubscribe-Post; r=y; bh=HA37708gVmM9BD9vKyD77ahfsaGid51i93xX52DuHNg=; b=juA2fT0YE1WGd5Gxk5IIKRiuB86KcLT/OOqZyk6nGFHdaKEMklWB7wtJMVGGxNJPmkB6OCwZmoT1yiq7T/SbOsAp9AdxZN39XGyVhdwWbc9E4UKoUOG/ejUb7Z9CZU3mo/7/INLEiv1CLRf90EDXChuqtRlPGIw/USBP9pJtBzkzD1DXTrPHWwFCuff2UyKAO93diqaSIrSyLGnhbt7NLFnCV1yY+3N3udDEaVOT6rVuHHHuquNB+ImdWc/+yAP8eOWlVkcJht/aKKLodrn1uVc6GK2lYCdGErpQt0hcHTvR+8Tx+dKV8peIAm+7PgesUTXVKw7wgUr9CX5MiKfkTg==\r\nFrom: Anna <anna@example.org>\r\nTo: bert@example.com\r\nSubject: Signed\r\nDate: Tue, 01 Dec 2026 12:00:00 +0000\r\nMessage-ID: <1@example.org>\r\nList-Unsubscribe: <https://example.org/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nHello Bert,\r\n\r\n  two  spaces and a dot\r\n.\r\n",
+  "keys": {
+   "s2048._domainkey.example.org.": [
+    "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2IATjmytmcS/A7BfNGplPVPLQhDdxopgvq7R9zotljdMHWhZUC6k/zXVLBUzb70UY8wIVtrOTL8amvTA0whWqvbk0C6DPV8dFd2D5cxwvxQUOM/wkUXtEYIucD0G2Rn1Hnx551t6eE1S1HgYyFEd3UA98G/fl+gWoTcRMdwfmw0zdm66YOuwJtMRpK00j8dBc0jj8JuUFeNTlWZsdClJsHfnGMN+r89iTVgoGvdj49GUvf1CXcJTiqq9YNuE4oi4lTTsXtwn1pRBzLihviA2DMDbbbwocMKpIOL8wkclcm3I5n4/1UKvI8JJTMZJMVCB68snw1sofBS+oTXAz4J3kQIDAQAB"
+   ]
+  }
+ }
+}

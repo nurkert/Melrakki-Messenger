@@ -19,6 +19,7 @@ import http.server
 import imaplib
 import io
 import json
+import logging
 import os
 import pathlib
 import random
@@ -213,6 +214,8 @@ class Control:
         self.contexts = certificates.contexts()
         self.trusted = ssl.create_default_context(cafile=certificates.folder / "ca.crt")
         self.targets = {name: ("127.0.0.1", port, name.lower().endswith("s")) for name, port in ports.items() if name != "control"}
+        # A connection that ends badly is the purpose here.
+        logging.getLogger("asyncio").setLevel(logging.CRITICAL)
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
 

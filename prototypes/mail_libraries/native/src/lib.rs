@@ -6,16 +6,15 @@ use std::{
     collections::BTreeMap,
     ffi::{CString, c_char},
     hash::Hash,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr},
     sync::Mutex,
     time::Instant,
 };
 
 use mail_auth::{
-    AuthenticatedMessage, DkimResult, DnsError, Error, MessageAuthenticator, Mx, Parameters,
-    RecordSet,
+    AuthenticatedMessage, DkimResult, DnsError, Error, MessageAuthenticator, Parameters,
+    crypto::Algorithm,
     dkim::{Canonicalization, DkimError, DomainKey},
-    dns::{DnsCache, Negative, NoCache, ResolverCache, TxtRecord, TxtRecordParser},
+    dns::{DnsCache, NoCache, ResolverCache, TxtRecord, TxtRecordParser},
 };
 use serde_json::{Value, json};
 
@@ -42,7 +41,9 @@ impl ResolverCache<Box<str>, TxtRecord> for Keys {
             }
         }
         // Without this answer the library would go and ask.
-        Some(TxtRecord::Error(Error::Dns(DnsError::Resolver("not handed in".into()))))
+        Some(TxtRecord::Error(Error::Dns(DnsError::Resolver(
+            "not handed in".into(),
+        ))))
     }
     fn remove<Q>(&self, _: &Q) -> Option<TxtRecord>
     where
@@ -64,7 +65,7 @@ impl DnsCache for Keys {
         Some(self)
     }
     fn mx(&self) -> Option<&NoCache> {
-        None::<&NoCache>
+        None
     }
     fn ipv4(&self) -> Option<&NoCache> {
         None
@@ -77,22 +78,29 @@ impl DnsCache for Keys {
     }
 }
 
-/// Only so that the compiler knows the types are used.
-#[allow(dead_code)]
-type Unused = (Mx, RecordSet<Ipv4Addr>, RecordSet<Ipv6Addr>, IpAddr, Negative);
-
 fn dkim(mail: &[u8], keys: &Value) -> Value {
     let Some(message) = AuthenticatedMessage::parse_with_opts(mail, None, true) else {
         return json!({"signatures": []});
     };
     let mut known = BTreeMap::new();
     for (name, records) in keys.as_object().into_iter().flatten() {
-        let records = records.as_array().into_iter().flatten().filter_map(Value::as_str);
-        known.insert(name.clone(), records.map(|r| r.as_bytes().to_vec()).collect());
+        let records = records
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
+        known.insert(
+            name.clone(),
+            records.map(|r| r.as_bytes().to_vec()).collect(),
+        );
     }
-    let keys = Keys { known, missing: Mutex::new(vec![]) };
+    let keys = Keys {
+        known,
+        missing: Mutex::new(vec![]),
+    };
     let nowhere = MessageAuthenticator::new(Default::default(), Default::default()).unwrap();
-    let results = pollster::block_on(nowhere.verify_dkim(Parameters::new(&message).with_cache(&keys)));
+    let results =
+        pollster::block_on(nowhere.verify_dkim(Parameters::new(&message).with_cache(&keys)));
     let signatures: Vec<_> = results
         .iter()
         .map(|output| {
@@ -105,6 +113,14 @@ fn dkim(mail: &[u8], keys: &Value) -> Value {
                 DkimResult::None => ("none", None),
             };
             let signature = output.signature();
+            // RFC 8301: a shorter RSA key counts as none. mail-auth checks this only when it is
+            // built with aws-lc. The signature is as long as the key.
+            let short = signature.is_some_and(|s| s.a == Algorithm::RsaSha256 && s.b.len() < 128);
+            let result = if short && result == "pass" {
+                "short key"
+            } else {
+                result
+            };
             let name = signature.map(|s| format!("{}._domainkey.{}.", s.s, s.d));
             if result == "no key" {
                 keys.missing.lock().unwrap().extend(name);
@@ -122,7 +138,7 @@ fn dkim(mail: &[u8], keys: &Value) -> Value {
             })
         })
         .collect();
-    json!({"signatures": signatures, "missing": *keys.missing.lock().unwrap(), "from": message.from_addresses()})
+    json!({"signatures": signatures, "missing": *keys.missing.lock().unwrap(), "from headers": message.headers().iter().filter(|(name, _)| name.trim_ascii().eq_ignore_ascii_case(b"from")).count()})
 }
 
 fn domain(name: &str) -> Value {
@@ -148,20 +164,51 @@ fn decode(label: &str, bytes: &[u8]) -> Value {
     }
 }
 
+/// Only to compare how mails are read: mail-parser comes along with mail-auth.
+fn read(mail: &[u8]) -> Value {
+    let Some(message) = mail_parser::MessageParser::default().parse(mail) else {
+        return Value::Null;
+    };
+    let from: Vec<_> = message
+        .from()
+        .map(|all| {
+            all.mailboxes()
+                .map(|a| json!([a.name(), a.address()]))
+                .collect()
+        })
+        .unwrap_or_default();
+    json!({"from": from, "subject": message.subject(), "parts": message.parts().len(), "text": message.body_text(0)})
+}
+
 /// What: 0 DKIM with JSON {name: [records]}, 1 a domain, 2 bytes with the name of their
-/// character set. The answer goes back through [`mail_checks_free`]; null means a crash was caught.
+/// character set, 3 a mail. The answer goes back through [`mail_checks_free`]; null means a crash was caught.
 ///
 /// # Safety
 /// Both pointers must hold the given number of bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mail_checks_ask(what: u32, data: *const u8, size: usize, more: *const u8, more_size: usize) -> *mut c_char {
-    let (data, more) = unsafe { (std::slice::from_raw_parts(data, size), std::slice::from_raw_parts(more, more_size)) };
+pub unsafe extern "C" fn mail_checks_ask(
+    what: u32,
+    data: *const u8,
+    size: usize,
+    more: *const u8,
+    more_size: usize,
+) -> *mut c_char {
+    let (data, more) = unsafe {
+        (
+            std::slice::from_raw_parts(data, size),
+            std::slice::from_raw_parts(more, more_size),
+        )
+    };
     let answer = std::panic::catch_unwind(|| match what {
         0 => dkim(data, &serde_json::from_slice(more).unwrap_or(Value::Null)),
         1 => domain(&String::from_utf8_lossy(data)),
+        3 => read(data),
         _ => decode(&String::from_utf8_lossy(more), data),
     });
-    match answer.ok().and_then(|value| CString::new(value.to_string()).ok()) {
+    match answer
+        .ok()
+        .and_then(|value| CString::new(value.to_string()).ok())
+    {
         Some(text) => text.into_raw(),
         None => std::ptr::null_mut(),
     }

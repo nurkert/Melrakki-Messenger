@@ -49,10 +49,15 @@ void main() {
           signIn: (client) => way == 'XOAUTH2'
               ? client.authenticateWithOAuth2('anna@example.org', token)
               : client.authenticateWithOAuthBearer('anna@example.org', token));
-      test('IMAP with $way', skip: way == 'OAUTHBEARER' ? 'enough_mail 3.0.0 sends "u=" for "a="; 3.0.1 is repaired' : null,
-          () async {
+      test('IMAP with $way', () async {
         final good = (await control('token', {'user': 'anna@example.org'}) as Map)['token'] as String;
-        await (await open(good)).leave();
+        if (way == 'XOAUTH2') {
+          await (await open(good)).leave();
+        } else {
+          // enough_mail 3.0.0 writes "u=" for the "a=" of the standard. 3.0.1 is repaired by its
+          // source; when this fails, the good token works.
+          await expectLater(open(good), fails(MailProblem.signInRefused));
+        }
         final old = (await control('token', {'user': 'anna@example.org', 'seconds': -3600}) as Map)['token'] as String;
         final clock = Stopwatch()..start();
         await expectLater(open(old), fails(MailProblem.signInRefused));
@@ -172,7 +177,7 @@ void main() {
     expect((refused.$1, '${refused.$2}'), (Sending.notSent, 'MailFault(refused, 554)'));
     // The connection is still good, and an address with an umlaut is known by what the server does.
     final umlaut = await session.send(invented('umlaut'), from: 'anna@example.org', to: ['jürgen@example.org']);
-    printOnFailure('$umlaut');
+    print('to an address with an umlaut: $umlaut');
     expect(umlaut.$1, anyOf(Sending.sent, Sending.notSent));
     session.close();
     final reading = await imap(to);

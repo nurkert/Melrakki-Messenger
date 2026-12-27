@@ -853,6 +853,7 @@ dependencies = [
  "hickory-resolver",
  "idna",
  "mail-auth",
+ "mail-parser",
  "pollster",
  "psl",
  "serde_json",

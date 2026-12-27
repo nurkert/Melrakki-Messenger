@@ -149,6 +149,38 @@ void main() {
       });
     }
 
+    test('SMTP, and the words before the encryption, are bounded too', () async {
+      for (final at in ['greeting', 'EHLO', 'AUTH', 'MAIL', r'\.$']) {
+        for (final endless in ['a', '250-more\r\n', '250 done\r\n']) {
+          final made = await Fault.open(smtpPlan(at, [{'repeat': endless}]));
+          final heard = await fault(() async {
+            final session = await smtp('anna@example.org', at: made.port, limits: quick);
+            final (sending, problem) = await session.send(invented('x'), from: 'a@example.org', to: ['b@example.org']);
+            // One answer to the whole mail is fair, whatever comes after it.
+            expect(sending == Sending.sent, at == r'\.$' && endless == '250 done\r\n');
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+            throw problem ?? (await session.send(invented('y'), from: 'a@example.org', to: ['b@example.org'])).$2!;
+          });
+          expect(heard, anyOf('tooMuch', 'unreadable', 'refused'), reason: '$at, $endless');
+          expect((await made.records()).single['sent'], lessThan(20000000));
+          await made.shut();
+        }
+      }
+      final before = await server({'tls': null, 'greeting': [{'repeat': 'a'}], 'script': <Object>[]});
+      expect(await fault(() => imap('anna@example.org', at: before.port, encryption: Encryption.startTls)), 'tooMuch');
+    });
+
+    test('250 for DATA does not mean that the mail was sent', () async {
+      final made = await server({
+        'greeting': '220 hello\r\n',
+        'script': [...smtpStart, ['.', '250 fine\r\n']],
+      });
+      final session = await smtp('anna@example.org', at: made.port);
+      expect((await session.send(invented('x'), from: 'a@example.org', to: ['b@example.org'])).$1, Sending.notSent);
+      expect((await made.records()).single['heard'], isNot(contains('Hello')));
+      session.close();
+    });
+
     test('giving up takes less than a second, and the next connection works', () async {
       final made = await server(imapPlan(<Object>[]));
       final session = await imap('anna@example.org', at: made.port);

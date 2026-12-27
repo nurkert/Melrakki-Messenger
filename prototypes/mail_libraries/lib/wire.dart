@@ -212,6 +212,9 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
   /// Called with every answer before enough_mail gets it. With true it does not get it.
   bool Function(RawAnswer answer)? onAnswer;
 
+  /// Called before anything is sent.
+  void Function()? onWrite;
+
   /// When the last byte came.
   final Stopwatch sinceLast = Stopwatch()..start();
   bool _broken = false;
@@ -393,7 +396,9 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
   void write(Object? object) => add(utf8.encode('$object'));
   @override
   void add(List<int> data) {
-    if (!_broken) _inner.add(data);
+    if (_broken) return;
+    onWrite?.call();
+    _inner.add(data);
   }
 
   @override
