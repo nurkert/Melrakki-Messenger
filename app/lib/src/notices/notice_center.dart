@@ -336,8 +336,10 @@ extension NoticeTexts on AppLocalizations {
     final text = cleanName(content(message.content), longest: 200);
     // Nothing of it could be seen.
     if (text.isEmpty) return noticeMessages(1);
-    return namesSender(chat, message)
+    final said = namesSender(chat, message)
         ? previewFrom(sender(message), text)
         : text;
+    // Only here, where also the words are allowed.
+    return message.threadId == null ? said : noticeInThread(said);
   }
 }

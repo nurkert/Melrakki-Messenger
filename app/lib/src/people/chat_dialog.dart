@@ -487,6 +487,15 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
               },
             ),
             AppRow(
+              icon: AppIcons.thread,
+              title: texts.actionOpenThreads,
+              leads: false,
+              onPressed: () {
+                Navigator.pop(context);
+                ref.read(threadsAskedProvider.notifier).ask(chat.id);
+              },
+            ),
+            AppRow(
               icon: chat.notices == ChatNotices.none
                   ? AppIcons.bellOff
                   : AppIcons.bell,
