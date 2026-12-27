@@ -31,7 +31,22 @@ void main() {
     target = RecordingTarget();
     lock = AutoLock(target, policy: LockPolicy.personal);
   });
-  tearDown(() => lock.lock());
+  tearDown(() {
+    target.canLock = true;
+    return lock.lock();
+  });
+
+  test('a signal of the computer does nothing without protection', () async {
+    target.canLock = false;
+    final signals = StreamController<void>();
+    final events = SystemLockEvents(lock, computerLocks: signals.stream);
+    signals.add(null);
+    await pumpEventQueue();
+    expect(target.calls, isEmpty);
+    expect(lock.isLocked, isFalse);
+    await events.dispose();
+    await signals.close();
+  });
 
   test('a signal of the computer locks; an error does not', () async {
     final signals = StreamController<void>();

@@ -52,6 +52,6 @@ final class ProtectionNotChanged implements Exception {
   String toString() => 'ProtectionNotChanged(${failure.name})';
 }
 
-/// How far the databases are, in bytes. Each counts twice: it is copied, and
-/// the copy is checked.
+/// How far the databases are, in bytes. Each counts three times: it is checked,
+/// it is copied, and the copy is checked.
 typedef ProtectionProgress = ({int done, int total});

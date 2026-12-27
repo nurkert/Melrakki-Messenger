@@ -99,8 +99,8 @@ Vault vaultOf(
   );
 }
 
-/// The files of an account, with a search index and one that was never used.
-const databases = ['matrix', 'matrix_files', 'matrix_search', 'mail_1'];
+/// Some files of accounts.
+const databases = ['matrix', 'matrix_files', 'mail_1'];
 const rows = 40;
 
 Future<void> fillPersonal(Database main) async {

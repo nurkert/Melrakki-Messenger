@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
 
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
@@ -29,6 +30,10 @@ final class KeyNotChanged implements Exception {
 /// it reads with one key and writes with the other, and everything else stays:
 /// row numbers, versions, the search index. The old files stay as they are, so
 /// it can end at any moment.
+///
+/// It does not notice a damaged page: it writes an empty one with a valid
+/// checksum in its place and reports success. So every page of the old file is
+/// checked before.
 final class KeyChange {
   KeyChange(this._sodium);
 
@@ -99,7 +104,7 @@ final class KeyChange {
       for (final name in task.names)
         name: File(p.join(task.from, name)).lengthSync(),
     };
-    final total = sizes.values.fold(0, (sum, size) => sum + size) * 2;
+    final total = sizes.values.fold(0, (sum, size) => sum + size) * 3;
     var done = 0;
     task.port.send((done, total));
     for (final MapEntry(key: name, value: size) in sizes.entries) {
@@ -109,6 +114,10 @@ final class KeyChange {
       // written the copy.
       try {
         source = _open(p.join(task.from, name), oldKey, OpenMode.readWrite);
+        if (!_isWhole(source)) return (ProtectionFailure.damaged, name);
+        done += size;
+        task.port.send((done, total));
+        if (stop.value != 0) return (ProtectionFailure.stopped, null);
         copy = _open(p.join(task.to, name), newKey, OpenMode.readWriteCreate)
           ..execute('PRAGMA journal_mode = MEMORY')
           ..execute('PRAGMA synchronous = FULL')
@@ -119,11 +128,11 @@ final class KeyChange {
         });
         if (!isWhole) return (ProtectionFailure.stopped, null);
         done += size;
-        final pages = _pages(source);
+        // SQLite gives the copy of an empty file its first page.
+        final pages = max(1, _pages(source));
         copy.close();
         copy = _open(p.join(task.to, name), newKey, OpenMode.readWrite);
-        if (_pages(copy) != pages ||
-            copy.select('PRAGMA cipher_integrity_check').isNotEmpty) {
+        if (_pages(copy) != pages || !_isWhole(copy)) {
           return (ProtectionFailure.failed, null);
         }
         done += size;
@@ -169,6 +178,10 @@ final class KeyChange {
       rethrow;
     }
   }
+
+  /// Whether the checksum of every page is right.
+  static bool _isWhole(Database db) =>
+      db.select('PRAGMA cipher_integrity_check').isEmpty;
 
   static int _pages(Database db) =>
       db.select('PRAGMA page_count').first.values.first! as int;
