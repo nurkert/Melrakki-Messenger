@@ -212,12 +212,7 @@ void main() {
       );
       if (isLate) {
         // Past the store of the bytes, as if both came at the same moment.
-        await storage.opened['mail_1']!.execute(
-          'DELETE FROM heads WHERE mail_id = 2',
-        );
-        await storage.opened['mail_1']!.execute(
-          'DELETE FROM mails WHERE id = 2',
-        );
+        await deletePastStore(storage.opened['mail_1']!, 2);
       } else {
         await box.forgetLost(now);
       }
@@ -236,13 +231,7 @@ void main() {
     await box.saveRaw(2, Stream.value(bytesOf(2, 900)));
     // As if the app had ended between the two files.
     final db = storage.opened['mail_1']!;
-    for (final (table, column) in [
-      ('places', 'mail_id'),
-      ('heads', 'mail_id'),
-      ('mails', 'id'),
-    ]) {
-      await db.execute('DELETE FROM $table WHERE $column = 1');
-    }
+    await deletePastStore(db, 1);
     await store.close();
     await storage.closeAll();
     await open();
