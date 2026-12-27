@@ -33,6 +33,12 @@ A poll settles when everybody leaves.
 <a href="poll-phone-german.webp"><img src="small/poll-phone-german.webp" width="250" alt="A poll settles when everybody leaves. (phone, German)"></a>
 </p>
 
+If two devices changed the same draft, neither text is lost.
+
+<p>
+<a href="other-version-phone.webp"><img src="small/other-version-phone.webp" width="250" alt="If two devices changed the same draft, neither text is lost. (phone)"></a>
+</p>
+
 A voice message plays while the conversation stays in sight.
 
 <p>
@@ -155,6 +161,12 @@ Every command can have a shortcut of your own.
 <p>
 <a href="shortcuts-computer.webp"><img src="small/shortcuts-computer.webp" width="520" alt="Every command can have a shortcut of your own. (computer)"></a>
 <a href="shortcuts-computer-dark-german.webp"><img src="small/shortcuts-computer-dark-german.webp" width="520" alt="Every command can have a shortcut of your own. (computer, dark, German)"></a>
+</p>
+
+A new recovery key takes the place of the old one, and everything else stays.
+
+<p>
+<a href="recovery-key-phone-dark.webp"><img src="small/recovery-key-phone-dark.webp" width="250" alt="A new recovery key takes the place of the old one, and everything else stays. (phone, dark)"></a>
 </p>
 
 All devices of an account, and which of them are confirmed.

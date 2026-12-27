@@ -10,7 +10,7 @@ environment:
 resolution: workspace
 
 dependencies:
-  # Its two interfaces for finding and keeping bridges are implemented here.
+  # Its interfaces are implemented here.
   app_bridges: any
   app_core: any
   # Comes with the SDK as well. MIT.

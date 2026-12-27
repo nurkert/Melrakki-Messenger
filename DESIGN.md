@@ -114,7 +114,7 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 | 4 | What the text answers or changes | It rules what the field does |
 | 5 | A preview of what the text brings along | It goes out with the text |
 | 6 | A voice message that is not sent yet, or one that has reached its end | It was begun, and it waits without harm |
-| 7 | Another version of the draft | Can be looked at any time |
+| 7 | Another version of the draft | Somebody has to choose between the two, but whenever they like. So it comes before what only waits |
 | 8 | Who cannot read along, and who is ignored | Good to know, and stays true |
 | 9 | What goes out later | Goes on by itself |
 
@@ -126,6 +126,7 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 - **Esc lets go of one thing at a time:** a menu or dialog, the panel, the open bars, the preview, the answer or edit, the search, the single lane. The step back of a phone closes the open bars in the same way. In a recording Esc still discards, except that with all bars open it closes them first.
 - At least 40 % of the height between the header and the keyboard belongs to the messages. If a bar does not fit, it becomes one line, and a press on that line leads to all of it. A bar is measured before that is decided. The line says the one thing that matters: "Sending is blocked", "Not sent". A warning is as dark as the text on it. A recording gives up its waveform first, and never that it is not sent. The open bars scroll, and so does a long text; the first bar stays, and a cut one is seen by half, never as an empty edge. Only where there is less room than one line for the field and one for a bar, and the words of another while all are open, do the messages give way.
 - Bars grow up from the field in `base` with 14 px of rise. What takes the place of another bar is there at once, so there is never nothing in between. The field, its text and the keyboard never move. The end of the chat goes along, and whoever reads further up is not moved by a pixel. With reduced motion everything is in its place at once.
+- **The other version of a draft** shows its first two lines with "Swap" and "Delete". Swapping twice changes nothing. It goes only when somebody decides: not after a time, not by sending, not by a lock. Only a text that is the same as the one just sent goes with it. With an empty field the button says "Put in the field". Delete first shows all of the text, because it cannot be undone. A field in which somebody types never changes by itself.
 - **Outside this order:** what plays elsewhere. It is not about this field and often not about this chat, so it stays at the list, or under the title on a phone, where it counts as part of the header. The bar of a single lane is at the header too. A recording that runs is no bar, it is the field itself. Where nobody can write, a sentence takes the place of the field.
 
 ## Sending later
@@ -285,6 +286,9 @@ Everything between the first start and the chats happens in one place, and so do
 - What the user has to do for it stands on the sheet of the first start before the chats, one question at a time, also comparing with another device. "Later" is always there, with what does not work until then. Afterwards one notice above the chats leads back.
 - A page never takes the screen from somebody who writes because the identity changed. That is a notice in `warning`.
 - Whoever wrote a recovery key down is told what it is worth when the set-up did not end: keep it, enter it, or cross it out. This stays until it was read.
+- **A new recovery key** begins with the present one, and its sheet names only the new one: the key for this device stays as it is. The words hold wherever somebody keeps a key, on paper or in a password manager. The old one is not to be thrown away until the last page says so; without a connection in the middle both are to be kept. If the app was closed in between, a quiet line above the chats says it, leads to the page with the rest, and stays until that was read. The list of devices offers it after a sign-out, for the case that the device is lost.
+- The groups of a key stand symmetrically in every width: four are two and two or four in a row, never three and one. An odd number has its odd row in the middle.
+- If no key opens everything, for example because the server lost something, the app tells nobody to throw one away: both are to be kept.
 - The two recovery keys are never called just "recovery key" on the same page: one is for this device, the other for the Matrix account.
 - Creating a new identity over an old one is the least visible way and lists its consequences. The keyboard is on "Cancel", which also stands where the way on was.
 - The identity of the other person is a line in the details of the chat: compared or not. A changed one is a warning there too, and is accepted before it can be compared.
@@ -292,6 +296,15 @@ Everything between the first start and the chats happens in one place, and so do
 - A comparison shows every picture with its name. Requests from others are never accepted by Enter.
 - After a comparison with an own device, the side that has the secrets asks whose the other device is, and shows its name and ID above the answers. No answer is chosen, Enter takes none, and the button that goes on works only once one is chosen. Closing it means that somebody else manages it. Each answer says what the device gets, a yes also that it can confirm others.
 - The list of devices says after "Confirmed" whether a device is yours, gets only new messages from here, or was not compared here. "From here", because other devices and apps decide for themselves. The question can be asked again there, and a yes taken back, with what that cannot undo.
+
+## Shared between devices
+
+- One line in the account, with one word for how it stands. Its dialog begins with the state in a sentence, then what is shared and what the server can still see. No badge anywhere, and no warning colour: no text is ever lost by it, so nothing is an alarm.
+- Each state names what follows and has at most one button. Waiting for another device also offers the recovery key, because that device may never answer.
+- What is wrong with a part, such as no room or a newer version elsewhere, names the part and stands below the state.
+- Stopping asks where, with what follows from each. Nothing is chosen beforehand, and the keyboard is on "Cancel".
+- After an identity was set up or a device confirmed, one sentence says that drafts and the chats at the top are shared, and where to change it.
+- They are called "chats at the top", never pinned. Where nothing is shared, as on a workplace device, nothing of all this appears.
 
 ## Connecting a service
 

@@ -20,11 +20,16 @@ class AppNotice extends StatelessWidget {
     this.tone = AppNoticeTone.info,
     this.isNews = false,
     this.actions = const [],
+    this.textLines,
   });
 
   final Widget icon;
   final String? title;
   final String text;
+
+  /// Of [text] at most, where it is only the beginning of something longer that
+  /// can be seen elsewhere.
+  final int? textLines;
   final AppNoticeTone tone;
 
   /// Is read aloud when it appears, as a warning always is.
@@ -75,6 +80,8 @@ class AppNotice extends StatelessWidget {
                     ),
                   Text(
                     text,
+                    maxLines: textLines,
+                    overflow: textLines == null ? null : TextOverflow.ellipsis,
                     style: theme.text(
                       AppTextSizes.small,
                       color: colors.textMuted,

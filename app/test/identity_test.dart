@@ -205,7 +205,7 @@ void main() {
       // Also over an identity that is complete and would show no page.
       await leaveAndReturn(app, allDone.copyWith(shownKey: ShownKey.worthless));
       expect(page, findsOneWidget);
-      expect(find.textContaining('Cross it out'), findsOneWidget);
+      expect(find.textContaining('Throw it away'), findsOneWidget);
       await app.press('Done');
       expect(page, findsNothing);
     });

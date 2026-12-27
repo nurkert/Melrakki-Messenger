@@ -21,9 +21,27 @@ List<int> keyRows(int count, int fit) => switch (count) {
   12 when fit >= 4 => const [4, 4, 4],
   12 when fit >= 3 => const [3, 3, 3, 3],
   12 when fit >= 2 => const [2, 2, 2, 2, 2, 2],
-  _ when fit >= count => [count],
-  _ => List.filled(count, 1),
+  13 => List.filled(count, 1),
+  _ => _symmetrical(count, math.max(fit, 1)),
 };
+
+/// The same from above and from below, and never one row longer than another by
+/// more than one group: four are two and two, not three and one.
+List<int> _symmetrical(int count, int fit) {
+  var rows = (count / fit).ceil();
+  // An odd rest needs a row in the middle.
+  while (rows.isEven && (count % rows).isOdd) {
+    rows++;
+  }
+  final rest = count % rows;
+  return [
+    for (var i = 0; i < rows; i++)
+      count ~/ rows +
+          (rest.isOdd && i == rows ~/ 2 || math.min(i, rows - 1 - i) < rest ~/ 2
+              ? 1
+              : 0),
+  ];
+}
 
 /// The letters of a key. A fixed width tells I, l and 1 apart.
 TextStyle keyLetters(AppThemeData theme, {Color? color}) => theme

@@ -15,6 +15,15 @@ final class FakeSharing implements StateSharing {
   String recoveryKey = 'recovery key';
   var hurries = 0;
 
+  /// What the next call fails with.
+  AccountFailure? failure;
+
+  void _call() {
+    final now = failure;
+    failure = null;
+    if (now != null) throw AccountException(now);
+  }
+
   @override
   SharingStatus get status => _status;
   set status(SharingStatus next) {
@@ -27,6 +36,7 @@ final class FakeSharing implements StateSharing {
 
   @override
   Future<void> turnOn({String? recoveryKey}) async {
+    _call();
     if (recoveryKey != null && recoveryKey != this.recoveryKey) {
       throw const AccountException(AccountFailure.wrongRecoveryKey);
     }
@@ -38,10 +48,12 @@ final class FakeSharing implements StateSharing {
   }
 
   @override
-  Future<void> turnOff({required bool everywhere}) async =>
-      status = SharingStatus(
-        state: everywhere ? SharingState.offEverywhere : SharingState.off,
-      );
+  Future<void> turnOff({required bool everywhere}) async {
+    _call();
+    status = SharingStatus(
+      state: everywhere ? SharingState.offEverywhere : SharingState.off,
+    );
+  }
 
   @override
   void hurry() => hurries++;
