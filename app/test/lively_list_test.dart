@@ -178,6 +178,18 @@ void main() {
     expect(button(AppAction.toggleBrightness), findsNothing);
   }, platform: TargetPlatform.iOS);
 
+  testApp('what stands on the lights has the colours made for them', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    AppColors colors(Finder at) => AppTheme.of(tester.element(at)).colors;
+    expect(colors(row('Chat 0')), same(AppColors.lightOver));
+    expect(colors(inList(AppSearchField)), same(AppColors.lightOver));
+    await app.tap(find.text('Chat 0'));
+    // There are no lights here.
+    expect(colors(inChat(AppTitlePill)), same(AppColors.light));
+  }, platform: TargetPlatform.iOS);
+
   testApp('light and dark still have a key', (tester) async {
     await open(tester, size: desktop);
     bool isDark() => AppTheme.of(tester.element(find.byType(ChatList))).isDark;
