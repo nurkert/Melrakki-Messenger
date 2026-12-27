@@ -35,13 +35,14 @@ abstract final class RecoveryKeyText {
     return out.toString();
   }
 
+  /// [text] in the letters that a key is written with.
+  static String asWritten(String text) =>
+      text.toUpperCase().replaceAll('O', '0').replaceAll(RegExp('[IL]'), '1');
+
   /// The key, or null if [text] cannot be one. The caller overwrites it.
   static Uint8List? tryDecode(String text) {
-    final clean = text
-        .toUpperCase()
-        .replaceAll(RegExp(r'[\s\-\u2010-\u2015]'), '')
-        .replaceAll('O', '0')
-        .replaceAll(RegExp('[IL]'), '1');
+    final clean = asWritten(text)
+        .replaceAll(RegExp(r'[\s\-\u2010-\u2015]'), '');
     if (clean.length != _characters) return null;
     final key = Uint8List(_bytes);
     var buffer = 0;

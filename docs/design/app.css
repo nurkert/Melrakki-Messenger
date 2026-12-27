@@ -146,10 +146,6 @@ dialog{border:0;color:var(--ink);font:inherit}
 .gr{overflow:hidden}
 .gr button{display:flex;gap:10px;align-items:center;width:100%;font-weight:550}
 .gr button+button{border-top:.5px solid var(--sep)}
-#lock{position:absolute;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;text-align:center;background:var(--veil);padding:24px}
-#lock h2{margin:20px 0 4px}
-#lock p{color:var(--mut);margin-bottom:22px}
-#lock .pri{margin:0}
 @media(max-width:1180px){
 #panel{position:absolute;z-index:3}
 }
@@ -191,7 +187,6 @@ dialog{border:0;color:var(--ink);font:inherit}
 .chip{height:44px;border-radius:var(--r-full);font-size:var(--t-body);padding:0 15px 0 12px}
 #find{height:48px;font-size:var(--t-title)}
 .gr button{height:50px}
-#lock .pri{height:50px;border-radius:var(--r-full);font-size:var(--t-title)}
 }
 @media(prefers-reduced-motion:reduce){
 *{transition:none!important}
@@ -302,9 +297,6 @@ dialog{padding:22px;width:min(480px,calc(100vw - 24px))}
 .gr{border-radius:var(--r-xl);background:var(--tint)}
 .gr button{height:52px;padding:0 18px}
 .gr svg{color:var(--ink)}
-#lock h2{margin-top:30px}
-#lock p{font-size:var(--t-title);max-width:320px}
-#lock .pri{border-radius:var(--r-xxl);padding:0 32px}
 @keyframes in{from{transform:translateY(34px) scale(.96);filter:blur(8px)}}
 .nocall .cap .ib:nth-child(-n+2){display:none}
 .grp{display:flex;gap:6px;margin:0 0 14px 78px}
@@ -431,9 +423,6 @@ em{background:var(--ma);color:var(--on)}
 dl{background:var(--sel);border-radius:var(--r-l)}
 dialog{border-radius:var(--r-xxl)}
 .dh h2{font-size:var(--t-heading);font-weight:700;letter-spacing:-.018em}
-#lock{--lk:var(--glass)!important}
-#lock h2{font-size:var(--t-display);font-weight:700;letter-spacing:-.022em}
-#lock .pri{height:48px;font-size:var(--t-body)}
 #toast{color:var(--ink);bottom:calc(var(--foot) + 12px)}
 #toast button{background:var(--tint)}
 @media(max-width:1180px){
@@ -539,9 +528,7 @@ button:active,.row:active,.mail:active{scale:none;opacity:.7}
 }
 #side,#main,#panel{transition:filter var(--slow) cubic-bezier(.3,0,.1,1),scale var(--slow) cubic-bezier(.3,0,.1,1)}
 #app:has(>dialog[open]) :is(#side,#main,#panel){filter:blur(9px);scale:.975}
-#app:has(#win>#lock:not([hidden])) :is(#side,#main,#panel){filter:blur(26px) saturate(1.3);scale:.94}
 dialog::backdrop{background:var(--back)!important;backdrop-filter:none!important}
-#lock{backdrop-filter:none!important}
 dialog{background:color-mix(in srgb,var(--dlg) 82%,transparent)!important;backdrop-filter:blur(40px) saturate(170%);box-shadow:var(--rim),var(--cast)!important}
 #main::before,#main::after{content:"";position:absolute;left:0;right:0;top:0;pointer-events:none;z-index:1}
 #main::before{height:96px;backdrop-filter:blur(2.5px);mask:linear-gradient(#000 60%,transparent)}
@@ -552,7 +539,7 @@ dialog{background:color-mix(in srgb,var(--dlg) 82%,transparent)!important;backdr
 #app :is(#side,#main,#panel){scale:none!important;transition:none}
 }
 @media(prefers-reduced-transparency:reduce){
-#lock,dialog{background:var(--dlg)!important}
+dialog{background:var(--dlg)!important}
 #main::before{display:none}
 }
 .graph.draw .stem{animation:stem var(--grow) cubic-bezier(.33,1,.68,1) both}

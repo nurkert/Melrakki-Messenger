@@ -226,21 +226,25 @@ void main() {
         );
         await app.picture('setup-1-${look.name}');
         await app.press(t('Get started', 'Los geht’s'));
-        await tester.enterText(find.byType(EditableText).first, 'short');
-        await app.press(t('Continue', 'Weiter'));
+        await app.keyboard();
         await app.picture('setup-2-${look.name}');
-        for (final field in [0, 1]) {
-          await tester.enterText(
-            find.byType(EditableText).at(field),
-            testPassphrase,
-          );
-        }
+        await tester.enterText(find.byType(EditableText), 'short');
         await app.press(t('Continue', 'Weiter'));
+        await app.picture('setup-2-short-${look.name}');
+        await tester.enterText(find.byType(EditableText), testPassphrase);
+        await app.press(t('Continue', 'Weiter'));
+        await tester.enterText(find.byType(EditableText), 'another one');
+        await app.press(t('Continue', 'Weiter'));
+        await app.picture('setup-2-repeat-${look.name}');
+        await tester.enterText(find.byType(EditableText), testPassphrase);
+        await app.press(t('Continue', 'Weiter'));
+        await app.keyboard(0);
         await app.picture('setup-3-${look.name}');
         await app.press(
           t('I have written it down', 'Ich habe ihn aufgeschrieben'),
         );
-        await tester.enterText(find.byType(EditableText), 'abcd efgh 1234');
+        await app.keyboard();
+        await tester.enterText(find.byType(EditableText), 'abcd efgh 12');
         await app.press(t('Finish', 'Fertigstellen'));
         await app.picture('setup-4-${look.name}');
       });
@@ -371,7 +375,11 @@ void main() {
       testWidgets('locked', variant: platform, (tester) async {
         final app = await open(tester);
         await app.picture('lock-1-${look.name}');
+        await app.keyboard();
+        await app.picture('lock-1-typing-${look.name}');
         await app.press(t('Passphrase forgotten', 'Passwort vergessen'));
+        await app.picture('lock-2-typing-${look.name}');
+        await app.keyboard(0);
         await app.picture('lock-2-${look.name}');
         await app.press(t('Erase everything', 'Alles löschen'));
         expect(find.byType(AppDialog), findsOneWidget);
@@ -446,7 +454,7 @@ void main() {
           ..methods = {SignInMethod.browser};
         await app.press(t('Cancel', 'Abbrechen'));
         app.account.state = AccountState.passwordNeeded;
-        await app.settle();
+        await app.arrive();
         await app.press(t('Sign in again', 'Erneut anmelden'));
         await app.picture('browser-4-${look.name}');
         app.browser.opens = true;

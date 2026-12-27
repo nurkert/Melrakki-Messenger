@@ -79,9 +79,7 @@ void main() {
     // First start.
     expect(app.phase, isA<FirstStart>());
     await app.press('Get started');
-    await tester.enterText(find.byType(EditableText).first, passphrase);
-    await tester.enterText(find.byType(EditableText).last, passphrase);
-    await app.press('Continue');
+    await app.choosePassphrase();
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
     await app.press('I have written it down');
     expect(vaultFolder.existsSync(), isFalse);
@@ -242,6 +240,17 @@ void main() {
       await tester.enterText(field(i), '$marker $words');
       await tester.pump(const Duration(milliseconds: 100));
     }
+    List<String> typed() => [
+      for (final field in tester.widgetList<EditableText>(
+        find.descendant(
+          of: find.byType(PollDialog),
+          matching: find.byType(EditableText),
+        ),
+      ))
+        field.controller.text,
+    ];
+    final before = typed();
+    expect(before.take(2), ['$marker question', '$marker yes']);
     await app.shortcut(LogicalKeyboardKey.keyL, shift: true);
     expect(app.phase, isA<Locked>());
     await app.closed();
@@ -251,10 +260,7 @@ void main() {
     await app.waitFor(find.text('$marker two'));
     await app.shortcut(LogicalKeyboardKey.keyY, shift: true);
     await app.waitFor(find.byType(PollDialog));
-    expect(
-      tester.widget<EditableText>(field(0)).controller.text,
-      '$marker question',
-    );
+    expect(typed(), before);
     await tester.enterText(field(2), '$marker no');
     await app.press('Start poll');
     await app.waitFor(find.byType(PollDialog), isGone: true);
@@ -647,9 +653,7 @@ void main() {
     expect(app.phase, isA<FirstStart>());
     await app.press('Somebody else manages this device');
     await app.press('Continue');
-    await tester.enterText(find.byType(EditableText).first, passphrase);
-    await tester.enterText(find.byType(EditableText).last, passphrase);
-    await app.press('Continue');
+    await app.choosePassphrase();
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
     await app.press('I have written it down');
     await tester.enterText(find.byType(EditableText), key);
@@ -1185,10 +1189,44 @@ final class _App {
   Future<void> waitFor(Finder finder, {bool isGone = false}) =>
       waitForValue(() => finder.evaluate().isEmpty == isGone ? true : null);
 
+  /// The button of a sheet lies above its text. Where that has to be read
+  /// first, the button is at its end, below a small window.
+  Future<void> _reach(Finder finder) async {
+    final target = finder.evaluate().single;
+    final sheet = target.findAncestorWidgetOfExactType<AppSheet>();
+    if (sheet == null ||
+        !sheet.pages.last.isReadFirst ||
+        Scrollable.maybeOf(target) != null) {
+      return;
+    }
+    for (final part in tester.stateList<ScrollableState>(
+      find.descendant(
+        of: find.byType(AppSheet),
+        matching: find.byType(Scrollable),
+      ),
+    )) {
+      if (part.widget.axis == Axis.vertical &&
+          part.context.findAncestorWidgetOfExactType<EditableText>() == null) {
+        part.position.jumpTo(part.position.maxScrollExtent);
+      }
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  /// Both pages of a new passphrase.
+  Future<void> choosePassphrase() async {
+    for (final page in ['Choose a passphrase', 'Once more, to be safe']) {
+      await waitFor(find.text(page));
+      await tester.enterText(find.byType(EditableText).last, passphrase);
+      await press('Continue');
+    }
+  }
+
   Future<void> tap(Finder finder) async {
     await waitFor(finder);
     // Until moving things have come to rest.
     await tester.pump(const Duration(milliseconds: 600));
+    await _reach(finder.first);
     await tester.ensureVisible(finder.first);
     await tester.tap(finder.first);
     await tester.pump(const Duration(milliseconds: 600));

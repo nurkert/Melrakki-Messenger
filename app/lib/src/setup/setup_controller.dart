@@ -5,15 +5,24 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../start/app_controller.dart';
+import '../start/start_parts.dart';
 
+/// The questions in their order. Which of them are asked, [SetupState.plan]
+/// says.
 enum SetupStep {
-  welcome,
+  welcome(null),
 
   /// Only for a device that somebody else manages.
-  workplace,
-  passphrase,
-  showKey,
-  confirmKey,
+  workplace(null),
+  passphrase(StartPart.passphrase),
+  repeat(StartPart.passphrase),
+  showKey(StartPart.key),
+  confirmKey(StartPart.key);
+
+  const SetupStep(this.part);
+
+  /// What is done once every question of the same part was answered.
+  final StartPart? part;
 }
 
 enum SetupProblem {
@@ -45,11 +54,21 @@ final class SetupState {
   /// Counts only for a workplace device.
   final KeptDays days;
 
-  /// The pages up to [step], the first one first.
-  List<SetupStep> get path => [
-    for (final other in SetupStep.values.take(step.index + 1))
+  /// Every question that is asked here. Any of them can be left out: the way
+  /// there and back, and what counts as done, follow from this list.
+  List<SetupStep> get plan => [
+    for (final other in SetupStep.values)
       if (isWorkplace || other != SetupStep.workplace) other,
   ];
+
+  /// The questions up to [step], the first one first.
+  List<SetupStep> get path => plan.take(plan.indexOf(step) + 1).toList();
+
+  /// What is done before [step], as soon as it is asked.
+  static Set<StartPart> doneBefore(List<SetupStep> plan, SetupStep step) => {
+    for (final other in plan.take(plan.indexOf(step)))
+      if (other.part case final part? when part != step.part) part,
+  };
 
   /// Exists only here until the vault is created.
   final NewRecoveryKey? recoveryKey;
@@ -97,46 +116,62 @@ final class SetupController extends Notifier<SetupState> {
     return const SetupState();
   }
 
-  void begin() => _begin(SetupStep.passphrase, isWorkplace: false);
+  void begin() => _begin(isWorkplace: false);
 
-  void beginWorkplace() => _begin(SetupStep.workplace, isWorkplace: true);
+  void beginWorkplace() => _begin(isWorkplace: true);
 
-  void _begin(SetupStep step, {required bool isWorkplace}) =>
-      state = SetupState(
-        step: step,
-        isWorkplace: isWorkplace,
-        days: state.days,
-        withDevice: offersDevice,
-      );
+  void _begin({required bool isWorkplace}) {
+    if (state.step != SetupStep.welcome) return;
+    state = SetupState(
+      isWorkplace: isWorkplace,
+      days: state.days,
+      withDevice: offersDevice,
+    );
+    _goOn(SetupStep.welcome);
+  }
+
+  /// From [answered] to the next question of the plan. A second press can come
+  /// before the next question is drawn, and must not answer that one too.
+  void _goOn(SetupStep answered) {
+    if (state.step != answered) return;
+    final plan = state.plan;
+    state = state._with(step: plan[plan.indexOf(answered) + 1]);
+  }
 
   void keepFor(KeptDays days) => state = state._with(days: days);
 
-  void daysChosen() => state = state._with(step: SetupStep.passphrase);
+  void daysChosen() => _goOn(SetupStep.workplace);
 
   void useDevice(bool value) => state = state._with(withDevice: value);
 
-  void choosePassphrase(String first, String second) {
-    final problem = first.runes.length < shortestPassphrase
-        ? SetupProblem.passphraseTooShort
-        : first != second
-        ? SetupProblem.passphrasesDiffer
-        : null;
-    if (problem != null) {
-      state = state._with(problem: problem);
+  void choosePassphrase(String passphrase) {
+    if (state.step != SetupStep.passphrase) return;
+    if (passphrase.runes.length < shortestPassphrase) {
+      state = state._with(problem: SetupProblem.passphraseTooShort);
       return;
     }
-    _passphrase = first;
+    _passphrase = passphrase;
+    _goOn(SetupStep.passphrase);
+  }
+
+  void repeatPassphrase(String passphrase) {
+    if (state.step != SetupStep.repeat) return;
+    if (passphrase != _passphrase) {
+      state = state._with(problem: SetupProblem.passphrasesDiffer);
+      return;
+    }
     state = SetupState(
-      step: SetupStep.showKey,
+      step: state.step,
       isWorkplace: state.isWorkplace,
       days: state.days,
       withDevice: state.withDevice,
       // The same one after going back: it may be on paper already.
       recoveryKey: state.recoveryKey ?? _app.vault.newRecoveryKey(),
     );
+    _goOn(SetupStep.repeat);
   }
 
-  void keyWritten() => state = state._with(step: SetupStep.confirmKey);
+  void keyWritten() => _goOn(SetupStep.showKey);
 
   void back() {
     final path = state.path;
@@ -146,7 +181,7 @@ final class SetupController extends Notifier<SetupState> {
 
   /// Creates the vault if [typed] is the recovery key.
   Future<void> confirm(String typed) async {
-    if (state.isBusy) return;
+    if (state.isBusy || state.step != SetupStep.confirmKey) return;
     final confirmed = state.recoveryKey!.confirm(typed);
     if (confirmed == null) {
       state = state._with(problem: SetupProblem.keyDiffers);

@@ -87,8 +87,12 @@ class _AppState extends ConsumerState<App> {
         ..clear()
         ..clearLiveImages();
       // A window that is hidden, as while the computer locks, draws no frames
-      // by itself and would keep its texts.
-      SchedulerBinding.instance.scheduleWarmUpFrame();
+      // by itself and would keep its texts. One that is being drawn has not
+      // built its widgets yet.
+      final scheduler = SchedulerBinding.instance;
+      if (scheduler.schedulerPhase == SchedulerPhase.idle) {
+        scheduler.scheduleWarmUpFrame();
+      }
     });
     final isUnlocked = ref.watch(
       appControllerProvider.select((p) => p is Unlocked),
@@ -183,41 +187,45 @@ class _PhasesState extends ConsumerState<_Phases> {
         AppAction.lock: () => unawaited(controller.lock()),
         AppAction.toggleBrightness: _toggleBrightness,
       },
-      // A new key for every phase: dialogs, focus and scroll positions end
-      // with it.
-      child: switch (phase) {
-        Starting() || Covered() => const CoverScreen(),
-        InUseElsewhere() => AppStage(
-          key: const ValueKey('in use'),
-          child: InUseScreen(onRetry: _start),
-        ),
-        StartFailed() => AppStage(
-          key: const ValueKey('failed'),
-          child: StartFailedScreen(onRetry: _start),
-        ),
-        FirstStart() => const AppStage(
-          key: ValueKey('first start'),
-          child: SetupScreen(),
-        ),
-        Locked() => AppStage(
-          // A new one for each lock, or a passphrase would stay in the field.
-          key: ObjectKey(phase),
-          child: LockScreen(ways: phase.ways),
-        ),
-        AccountNotOpened() => AppStage(
-          key: const ValueKey('not opened'),
-          child: AccountNotOpenedScreen(
-            failure: phase.failure,
-            onRetry: controller.openAgain,
-            onLock: controller.lock,
+      // The place stays in every phase, so that nothing jumps between them. It
+      // knows only shapes.
+      child: AppPlace(
+        // A new key for every phase: dialogs, focus, scroll positions and every
+        // word on the sheet end with it.
+        child: switch (phase) {
+          Starting() || Covered() => const AppPlaceAlone(),
+          InUseElsewhere() => AppStage(
+            key: const ValueKey('in use'),
+            child: InUseScreen(onRetry: _start),
           ),
-        ),
-        Unlocked(:final content) => UncontrolledProviderScope(
-          key: ObjectKey(content),
-          container: content,
-          child: const _Session(),
-        ),
-      },
+          StartFailed() => AppStage(
+            key: const ValueKey('failed'),
+            child: StartFailedScreen(onRetry: _start),
+          ),
+          FirstStart() => const AppStage(
+            key: ValueKey('first start'),
+            child: SetupScreen(),
+          ),
+          Locked() => AppStage(
+            // A new one for each lock, or a passphrase would stay in the field.
+            key: ObjectKey(phase),
+            child: LockScreen(ways: phase.ways),
+          ),
+          AccountNotOpened() => AppStage(
+            key: const ValueKey('not opened'),
+            child: AccountNotOpenedScreen(
+              failure: phase.failure,
+              onRetry: controller.openAgain,
+              onLock: controller.lock,
+            ),
+          ),
+          Unlocked(:final content) => UncontrolledProviderScope(
+            key: ObjectKey(content),
+            container: content,
+            child: const _Session(),
+          ),
+        },
+      ),
     );
   }
 }

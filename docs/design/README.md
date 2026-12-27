@@ -5,6 +5,10 @@ Clickable draft of Melrakki with German sample content. `tokens.json` is the sin
 - Build: `python3 build.py <output folder>`
 - Click tests: `sh tool/check_draft.sh` from the repository root. A single suite: copy `tests/` into the output folder, then `ST=tour node cdp.mjs`
 
+## First start and lock
+
+`start.js`, `start.css` and `scenes.py`: `fluss.html#start` begins with the first page, `fluss.html#sperre` with the lock. The words `K7QF M2XR 9TBD W4HN C8PJ 3LVA Y6EZ R5GS D1MK T9WQ F2BX N7CH V4RT` are the key. The landscape comes from `brand/scenes`. Going back with a finger, the page for a device that somebody else manages, the switch for fingerprint or face, the browser and every trouble are only in the app.
+
 ## Connecting a service
 
 `services.js`, `services.css` and `services-text.js` (German and English) are an addition of their own; the rest of the draft only loads them. The bridge is simulated. Nothing is sent, and the two codes to scan hold an invented address.
@@ -53,7 +57,7 @@ The app has no title bar; `DESIGN.md` describes the frame. Its sizes are `winban
 
 ## Workplace device
 
-Choosing chats and taking them out is only in the app, like the first start and the account page around it. `DESIGN.md` describes it.
+Choosing chats and taking them out is only in the app, like the page about such a device at the first start and the account page. `DESIGN.md` describes it.
 
 ## Website
 

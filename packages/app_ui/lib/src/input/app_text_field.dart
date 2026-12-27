@@ -34,6 +34,8 @@ class AppTextField extends StatefulWidget {
     this.formatters,
     this.beside,
     this.below,
+    this.isLabelInside = false,
+    this.onReveal,
     this.onChanged,
     this.onSubmitted,
   }) : assert((revealLabel == null) == (concealLabel == null));
@@ -71,6 +73,13 @@ class AppTextField extends StatefulWidget {
   /// In place of [hint] and [error], where they need more than one line of
   /// text. The frame still shows that there is an [error].
   final Widget? below;
+
+  /// Shows the [label] in the empty field instead of above it, where the title
+  /// of a sheet says already what is asked for. The field is higher then.
+  final bool isLabelInside;
+
+  /// Called when what is typed becomes visible, or hidden again.
+  final ValueChanged<bool>? onReveal;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
 
@@ -102,20 +111,29 @@ class _AppTextFieldState extends State<AppTextField> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
-            // The field itself carries the label for screen readers.
-            child: ExcludeSemantics(
-              child: Text(
-                widget.label,
-                style: theme.text(AppTextSizes.small, weight: FontWeight.w600),
+          if (!widget.isLabelInside)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
+              // The field itself carries the label for screen readers.
+              child: ExcludeSemantics(
+                child: Text(
+                  widget.label,
+                  style: theme.text(
+                    AppTextSizes.small,
+                    weight: FontWeight.w600,
+                  ),
+                ),
               ),
             ),
-          ),
           _line(
             AppFieldFrame(
               warns: widget.error != null,
-              radius: widget.maxLines == 1 ? AppRadii.full : AppRadii.xl,
+              radius: widget.isLabelInside
+                  ? AppRadii.m
+                  : widget.maxLines == 1
+                  ? AppRadii.full
+                  : AppRadii.xl,
+              minHeight: widget.isLabelInside ? AppControlSizes.wide : 48,
               child: Row(
                 children: [
                   Expanded(
@@ -125,7 +143,12 @@ class _AppTextFieldState extends State<AppTextField> {
                         controller: widget.controller,
                         focusNode: widget.focusNode,
                         label: widget.label,
-                        placeholder: widget.placeholder,
+                        placeholder: widget.isLabelInside
+                            ? widget.label
+                            : widget.placeholder,
+                        style: widget.isLabelInside
+                            ? theme.text(AppTextSizes.title)
+                            : null,
                         enabled: widget.enabled,
                         autofocus: widget.autofocus,
                         obscure: reveal != null && !_isRevealed,
@@ -151,7 +174,10 @@ class _AppTextFieldState extends State<AppTextField> {
                       label: _isRevealed ? widget.concealLabel! : reveal,
                       touch: isTouchPlatform,
                       onPressed: widget.enabled
-                          ? () => setState(() => _isRevealed = !_isRevealed)
+                          ? () {
+                              setState(() => _isRevealed = !_isRevealed);
+                              widget.onReveal?.call(_isRevealed);
+                            }
                           : null,
                     ),
                 ],
@@ -160,6 +186,18 @@ class _AppTextFieldState extends State<AppTextField> {
           ),
           if (widget.below case final below?)
             below
+          else if ((widget.isLabelInside, widget.hint, widget.error) case (
+            true,
+            final hint?,
+            final error?,
+          ))
+            // As high as the hint, so that a sheet does not jump.
+            Stack(
+              children: [
+                AppFieldMessage.room(context, hint),
+                AppFieldMessage(error, tone: AppFieldTone.warning),
+              ],
+            )
           else if (widget.error case final error?)
             AppFieldMessage(error, tone: AppFieldTone.warning)
           else if (widget.hint case final hint?)
