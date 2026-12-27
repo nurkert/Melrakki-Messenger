@@ -290,11 +290,13 @@ The Matrix SDK does not evaluate the necessary markers, so our own `Conversation
 - Ghosts are known by the Matrix IDs the bridge returns, or by the ghost ID pattern on the bridge's own homeserver, which comes from the profile and is confirmed together with the bot. A member from another homeserver is never a ghost. If the pattern is unknown, everybody is shown.
 - `io.element.functional_members` alone never hides anyone.
 - A private chat needs `com.beeper.room_type.v2` = `dm`. The older `com.beeper.room_type` is also `dm` for groups and counts only when exactly one ghost remains.
-- The user's own ghost comes from the bridge's reply for the user's own identifier or is confirmed once, never guessed from the name.
-- Hide management rooms and the bot's join messages.
+- The user's own ghost comes from the bridge's reply for the user's own identifier or is confirmed once, never guessed from the name. Until then it is shown. What it writes is called "You".
+- Hide management rooms and the bot's join messages. A management room is one without a marker in which nobody but the user and the bot has ever been, and which one of the two has made; whoever invites the bot into a chat and leaves must not hide it.
+- Hiding makes nothing look safer: the encryption is called "up to the bridge" in the chat info as soon as a confirmed bridge made the room, warnings about devices go on naming everybody, and a chat with a hidden bot offers no identity to compare. Receipts of a hidden bot say nothing about the person.
+- **"Every other member" needs the whole list,** and the server names only those who write. So `app_matrix` asks once for the people of all rooms of a bridge, with one request for all of them, and notes for which rooms it knows everybody. A gap in the sync takes the note back before the sync is stored. The room keeps its look for three seconds at most, until the server has said who is there now; anybody else who joins, is invited or writes ends it at once. Groups of more than 100 people are asked for when they are opened and show everybody until then.
 - The bot stays visible in the chat info under "Technical", and "Open the chat with the bot" is there and under "Services". An invisible participant would be a security problem.
 
-Tests: a stranger forges `m.bridge`, `functional_members` and the room type, also with the ID of the real bot in it; nobody may be hidden.
+Tests: a stranger forges `m.bridge`, `functional_members` and the room type, also with the ID of the real bot in it; nobody may be hidden. The rules are plain Dart (`resolver_test.dart` in `app_bridges`); `bridged_chats_test.dart` in `app_matrix` feeds them from a server in any order, and once more from the simulated bridge.
 
 ### Bridges of our own (prepared, not built)
 
