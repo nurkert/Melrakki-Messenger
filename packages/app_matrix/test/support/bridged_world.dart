@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:convert';
+
+import 'package:app_bridges/app_bridges.dart';
+import 'package:app_core/app_core.dart';
+import 'package:app_matrix/app_matrix.dart';
+
+import 'fake_server.dart';
+import 'storage.dart';
+
+const bot = '@whatsappbot:example.test';
+const lena = '@whatsapp_1:example.test';
+const ben = '@whatsapp_2:example.test';
+
+/// The user, at the service.
+const self = '@whatsapp_9:example.test';
+const mallory = '@mallory:example.test';
+
+/// Looks like one of the bridge, but is from another server.
+const abroad = '@whatsapp_1:elsewhere.test';
+const whatsapp = ServiceId('whatsapp');
+
+const names = {
+  bot: 'WhatsApp bridge bot',
+  lena: 'Lena',
+  ben: 'Ben',
+  self: 'Alice (WA)',
+  mallory: 'Mallory',
+  abroad: 'Lena',
+};
+
+String _profile(String id, String name) => jsonEncode({
+  'schema': 1,
+  'id': id,
+  'service': {'id': id, 'name': name},
+  'identify': {
+    'bots': ['${id}bot'],
+    'protocols': [id],
+    'ghosts': '${id}_.+',
+  },
+  'prefix': {'default': '!x'},
+});
+
+final book = ProfileBook.read({
+  'whatsapp.json': _profile('whatsapp', 'WhatsApp'),
+  'signal.json': _profile('signal', 'Signal'),
+});
+
+Future<ProfileBook> loadBook() async => book;
+
+/// What a bridge writes into a room, or somebody who wants to be one.
+Map<String, Object?> markBy(
+  String sender, {
+  String names = bot,
+  String protocol = 'whatsapp',
+  Object? type = 'dm',
+  Object? older,
+  String event_ = 'm.bridge',
+  String key = 'example.test/whatsapp',
+}) => event(
+  event_,
+  {
+    'bridgebot': names,
+    'protocol': {'id': protocol, 'displayname': 'WhatsApp'},
+    'com.beeper.room_type.v2': ?type,
+    'com.beeper.room_type': ?older,
+  },
+  sender: sender,
+  stateKey: key,
+);
+
+Map<String, Object?> being(String id, [String membership = 'join']) => event(
+  'm.room.member',
+  {'membership': membership, 'displayname': ?names[id]},
+  sender: id,
+  stateKey: id,
+);
+
+/// Rooms as a server keeps them, which loads members late: in a sync it names
+/// only those who write.
+final class BridgedWorld {
+  BridgedWorld(this.server) {
+    server.overrides['/rooms/'] = (call) {
+      if (!call.path.endsWith('/members')) return null;
+      questions.add(call);
+      if (!answers) return (500, {'errcode': 'M_UNKNOWN'});
+      final id = Uri.decodeComponent(call.path.split('/')[2]);
+      return (200, {'chunk': _members(id)});
+    };
+    server.overrides['/user/'] = (call) {
+      if (!call.path.endsWith('/filter')) return null;
+      final room = call.body['room'] as Map<String, Object?>?;
+      if (room?['rooms'] == null) return null;
+      _asked = (room!['rooms']! as List).cast();
+      return (200, {'filter_id': 'people'});
+    };
+    server.overrides['/sync'] = (call) {
+      if (call.url.queryParameters['filter'] != 'people') return null;
+      questions.add(call);
+      if (!answers) return (500, {'errcode': 'M_UNKNOWN'});
+      return (
+        200,
+        {
+          'next_batch': 'aside',
+          'rooms': {
+            'join': {
+              for (final id in _asked)
+                id: {
+                  'state': {'events': _members(id)},
+                  'timeline': {'events': <Object?>[], 'limited': true},
+                },
+            },
+          },
+        },
+      );
+    };
+  }
+
+  final FakeServer server;
+  final people = <String, Map<String, String>>{};
+  var _asked = const <String>[];
+
+  /// The questions about who is in a room.
+  final questions = <Call>[];
+
+  /// Whether it answers them.
+  var answers = true;
+
+  List<Map<String, Object?>> _members(String id) => [
+    for (final MapEntry(key: user, value: membership) in people[id]!.entries)
+      being(user, membership),
+  ];
+
+  Map<String, Object?> _summary(String id, {required bool isNamed}) {
+    int count(String membership) =>
+        people[id]!.values.where((value) => value == membership).length;
+    return {
+      'm.joined_member_count': count('join'),
+      'm.invited_member_count': count('invite'),
+      if (!isNamed)
+        'm.heroes': [
+          for (final MapEntry(key: user, value: membership)
+              in people[id]!.entries)
+            if (user != userId && const {'join', 'invite'}.contains(membership))
+              user,
+        ].take(5).toList(),
+    };
+  }
+
+  /// What the first sync says of a room with [others].
+  Map<String, Object?> room(
+    String id, {
+    List<String> others = const [bot, lena],
+    List<String> former = const [],
+    List<Map<String, Object?>>? marks,
+    List<Map<String, Object?>> timeline = const [],
+    String? name = 'Lena',
+    String creator = bot,
+    bool isEncrypted = false,
+  }) {
+    people[id] = {
+      userId: 'join',
+      for (final other in others) other: 'join',
+      for (final other in former) other: 'leave',
+    };
+    return {
+      'summary': _summary(id, isNamed: name != null),
+      'state': {
+        'events': [
+          event(
+            'm.room.create',
+            {'room_version': '10'},
+            sender: creator,
+            stateKey: '',
+          ),
+          being(userId),
+          if (name != null)
+            event('m.room.name', {'name': name}, sender: bot, stateKey: ''),
+          if (isEncrypted) encryption(),
+          ...marks ?? [markBy(bot)],
+        ],
+      },
+      'timeline': {'events': timeline, 'limited': true, 'prev_batch': 'before'},
+    };
+  }
+
+  void push(Map<String, Map<String, Object?>> rooms) => server.push({
+    'rooms': {'join': rooms},
+  });
+
+  /// Something happens in [id]. With [hasGap] the sync says nothing of who
+  /// came and went meanwhile, as [changes] did.
+  void happens(
+    String id, {
+    Map<String, String> changes = const {},
+    List<Map<String, Object?>> events = const [],
+    bool hasGap = false,
+    bool isNamed = true,
+  }) {
+    people[id]!.addAll(changes);
+    push({
+      id: {
+        if (changes.isNotEmpty) 'summary': _summary(id, isNamed: isNamed),
+        'timeline': {
+          'events': [
+            if (!hasGap)
+              for (final MapEntry(key: user, value: membership)
+                  in changes.entries)
+                being(user, membership),
+            ...events,
+          ],
+          'limited': hasGap,
+          'prev_batch': 'gap',
+        },
+      },
+    });
+  }
+}
+
+extension BridgedAccount on MatrixAccount {
+  Chat? chat(String id) => chats.where((chat) => chat.id == id).firstOrNull;
+
+  Chat? botChat(String id) =>
+      chatsWithBots.where((chat) => chat.id == id).firstOrNull;
+
+  /// Waits until the chat [id] of the list is as [test] wants it.
+  Future<Chat> looks(String id, bool Function(Chat chat) test) async =>
+      (await until<Object?>(
+            chatUpdates.map((_) => chat(id)),
+            () => chat(id),
+            (chat) => chat is Chat && test(chat),
+          ))!
+          as Chat;
+
+  /// The bridge of [bot], as if the user had said yes to it.
+  Future<ConfirmedBridge> confirm({
+    String bot = bot,
+    ServiceId service = whatsapp,
+  }) async {
+    final registry = await bridgeRegistry();
+    final one = await BridgeSearch(bridges, book, registry).typed(bot, service);
+    return registry.confirm(one!, accepted: one.warnings);
+  }
+}

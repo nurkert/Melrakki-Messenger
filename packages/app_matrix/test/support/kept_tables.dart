@@ -133,7 +133,9 @@ const List<Kept> keptOnWorkplaceDevice = [
   (
     feature: 'Confirmed bridges',
     offered: 'yes, so that their chats look native; nothing goes to a bot',
-    stored: 'bridges: bot, service and what was shown; no chat, no person',
+    stored:
+        'bridges: bot, service, what was shown and who the user is there; '
+        'known_people: IDs of chats',
     goes: 'when the user removes one, or at sign-out',
   ),
   (
@@ -428,6 +430,11 @@ const Map<String, Map<String, KeptTable>> keptTables = {
       goes: 'at sign-out',
       columns: {'position': 'a number'},
     ),
+    'known_people': (
+      why: 'of which chats all people are known, so that a bot can be hidden',
+      goes: 'after a gap in the sync, with the chat, or at sign-out',
+      columns: {'room': 'the chat'},
+    ),
     'sqlite_sequence': (
       why: 'numbers that are never given twice',
       goes: 'stays: it says how much there was, not what',
@@ -639,7 +646,9 @@ const Map<String, Map<String, KeptTable>> keptTables = {
         'confirmed_at': 'when the user said yes',
         'is_for_new_chats': 'yes or no',
         'identity': 'the public key of the bot',
-        'shown': 'what spoke for and against it then, without a chat',
+        'shown':
+            'what spoke for and against it then, without a chat, and which of '
+            'its users the user is',
         'stop': 'what has changed since then',
       },
     ),

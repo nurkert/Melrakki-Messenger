@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 
 import 'action_queue.dart';
 import 'attachment_event.dart';
+import 'bridged_chats.dart';
 import 'link_preview_event.dart';
 import 'matrix_client.dart';
 import 'message_index.dart';
@@ -154,6 +155,7 @@ final class MatrixTimeline implements ChatTimeline {
       .._isOpen = true
       .._publish();
     if (room.encrypted) unawaited(result._loadRecipients());
+    client.bridged?.onOpened(room.id);
     return result;
   }
 
@@ -203,12 +205,10 @@ final class MatrixTimeline implements ChatTimeline {
     return result;
   }
 
-  Map<String?, String> get _seenUpToOf {
-    final contact = _room.directChatMatrixID;
-    return contact != null && _client.isOnlyWith(_room, contact)
-        ? _index.seenBy(contact)
-        : const {};
-  }
+  Map<String?, String> get _seenUpToOf => switch (_client.contactIn(_room)) {
+    null => const {},
+    final contact => _index.seenBy(contact),
+  };
 
   void _onInStep() {
     _issues = _findIssues();
