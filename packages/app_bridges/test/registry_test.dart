@@ -649,6 +649,16 @@ void main() {
     });
   });
 
+  test('other tests get theirs from a registry too', () async {
+    final (registry, bridge) = await confirmedForTest(
+      bot: '@bot:elsewhere.test',
+    );
+    expect(registry.holds(bridge), isTrue);
+    expect(bridge.isElsewhere, isTrue);
+    await registry.review();
+    expect(registry.holds(bridge), isTrue);
+  });
+
   test('orders of everything never confirm without a yes', () async {
     for (var seed = 0; seed < 300; seed++) {
       final random = Random(seed);
