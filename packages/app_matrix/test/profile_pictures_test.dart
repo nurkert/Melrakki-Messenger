@@ -6,7 +6,10 @@ import 'dart:typed_data';
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:app_matrix/src/file_store.dart';
+import 'package:app_matrix/src/matrix_client.dart';
+import 'package:app_matrix/src/whose_picture.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/matrix.dart' show RoomId;
 
 import 'support/fake_server.dart';
 import 'support/matchers.dart';
@@ -156,6 +159,13 @@ void main() {
       expect(asked(face), isEmpty);
     });
 
+    test('whatever the two are called', () async {
+      const first = 'mxc://other.test/a';
+      const last = 'mxc://other.test/z';
+      final chat = await withRoom(room(ofBob: last, ofRoom: first));
+      expect(chat.pictureId, last);
+    });
+
     test('some bridges give it to the room and not to the person', () async {
       expect((await withRoom(room(ofRoom: door))).pictureId, door);
     });
@@ -270,6 +280,11 @@ void main() {
         'ignored_users': {bob: <String, Object?>{}},
       });
       await single(account, (chat) => chat.pictureId == null);
+      final client = account.sdkClient! as MatrixClient;
+      final sdkRoom = client.getRoomById(const RoomId(roomId))!;
+      expect(client.pictureIn(sdkRoom, bob), isNull);
+      expect(client.pictureOfKnown(bob), isNull);
+      expect(client.pictureOfFound(bob, face), isNull);
       final settings = await account.openSettings(roomId);
       expect(
         settings.state.members

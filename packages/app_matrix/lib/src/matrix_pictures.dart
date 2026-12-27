@@ -265,7 +265,11 @@ final class MatrixPictures implements ProfilePictures {
       if (size == ProfileSize.large) return;
       for (final chat in chats) {
         if (_client != client) return;
-        await _shelf.add(id, size.pixels, bytes, chatId: chat);
+        // Whoever waited has it already. Not being kept is no reason to ask
+        // again.
+        await _shelf
+            .add(id, size.pixels, bytes, chatId: chat)
+            .onError((_, _) {});
       }
     } catch (error) {
       if (wish.isStopped || _client != client) return;

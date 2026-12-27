@@ -248,6 +248,67 @@ void main() {
     expect(pictures.asked.length, lessThan(120));
   });
 
+  testApp('a stored one further down is there without a fade', (tester) async {
+    final app = await open(
+      tester,
+      size: phone,
+      chats: [
+        for (var i = 0; i < 60; i++)
+          chat('c$i', name: 'Chat $i', isDirect: false, pictureId: 'p$i'),
+      ],
+      prepare: (a) =>
+          a.pictures.here.addAll({for (var i = 0; i < 60; i++) 'p$i': face}),
+    );
+    await tester.dragUntilVisible(
+      find.text('Chat 40'),
+      find.byType(Scrollable).first,
+      const Offset(0, -200),
+    );
+    await app.until(() => avatarIn(tester, tile('Chat 40')).picture != null);
+    expect(avatarIn(tester, tile('Chat 40')).fadesIn, isFalse);
+    expect(app.account.pictures.asked, isEmpty);
+  });
+
+  testApp('of many members only those in sight are asked for', (tester) async {
+    final app = await open(tester);
+    final settings = await app.account.openSettings('g') as FakeSettings;
+    settings.show(
+      ChatSettingsState(
+        name: 'Harz',
+        rights: settings.state.rights,
+        hasAllMembers: true,
+        memberCount: 40,
+        members: [
+          for (var i = 0; i < 40; i++)
+            ChatMember(
+              person: Person('@m$i:example.org', 'M$i', pictureId: 'm$i'),
+              state: MemberState.joined,
+              role: ChatRole.member,
+            ),
+        ],
+      ),
+    );
+    await app.tap(tile('Harz'));
+    await app.tap(find.byType(AppTitlePill));
+    await app.tap(find.text('People'));
+    Iterable<String> asked() =>
+        app.account.pictures.asked.where((id) => id.startsWith('m'));
+    expect(asked(), contains('m0'));
+    expect(asked(), isNot(contains('m39')));
+    await tester.scrollUntilVisible(
+      find.text('M39'),
+      300,
+      scrollable: find
+          .descendant(
+            of: find.byType(AppDialog),
+            matching: find.byType(Scrollable),
+          )
+          .last,
+    );
+    await app.settle();
+    expect(asked(), contains('m39'));
+  });
+
   testApp('a notice has it only where names are shown, and loads none', (
     tester,
   ) async {

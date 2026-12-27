@@ -651,36 +651,35 @@ final class MatrixAccount implements ChatAccount {
       if (_identity case final identity?)
         for (final (i, id) in _work.pinsOf(identity.userId).ids.indexed) id: i,
     };
-    chats = List.unmodifiable([
+    final all = <({Chat chat, DateTime time, int place})>[
       if (client != null)
-        for (final room in _byNews(client))
+        for (final (place, room) in client.rooms.indexed)
           if (room.membership == Membership.join &&
               !room.isSpace &&
               !botChats.hides(room))
-            _toChat(client, room, pinOrder: pins[room.id]),
+            if (_toChat(client, room, pinOrder: pins[room.id]) case final chat)
+              (
+                chat: chat,
+                time: chat.lastMessage?.time ?? _beginOf(client, room),
+                place: place,
+              ),
+    ];
+    // The newest activity first: that of the message which the list shows. The
+    // order of the SDK also goes by marks of other apps, such as a favourite, by
+    // edits and by whatever else has come last.
+    all.sort((a, b) {
+      final byTime = b.time.compareTo(a.time);
+      return byTime != 0 ? byTime : a.place.compareTo(b.place);
+    });
+    chats = List.unmodifiable([
+      for (final (:chat, time: _, place: _) in all) chat,
     ]);
     _chatUpdates.add(chats);
     directory.refresh(client);
   }
 
-  /// The newest activity first: that of the message which the list shows. The
-  /// order of the SDK also goes by marks of other apps, such as a favourite, by
-  /// edits and by whatever else has come last.
-  List<Room> _byNews(MatrixClient client) {
-    final times = {
-      for (final room in client.rooms) room: _newsIn(client, room),
-    };
-    final places = {for (final (i, room) in client.rooms.indexed) room: i};
-    return [...client.rooms]..sort((a, b) {
-      final byTime = times[b]!.compareTo(times[a]!);
-      return byTime != 0 ? byTime : places[a]!.compareTo(places[b]!);
-    });
-  }
-
-  /// Where there is no message yet, when the user came in, or when the chat was
-  /// made.
-  DateTime _newsIn(MatrixClient client, Room room) {
-    if (_overviews?.lastMessage(room) case final last?) return last.time;
+  /// For a chat without a message: when the user came in, or when it was made.
+  static DateTime _beginOf(MatrixClient client, Room room) {
     final known = room.latestEventReceivedTime;
     final own = room.getState(EventTypes.RoomMember, client.userID!);
     // Not when only the own name or picture has changed.
