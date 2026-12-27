@@ -7,6 +7,7 @@
 # Needs a screen. On Linux without one, put xvfb-run before it.
 set -eu
 cd "$(dirname "$0")/../app"
+sh ../tool/check_room.sh
 case "$(uname -s)" in Darwin) device=macos ;; *) device=linux ;; esac
 log="$(mktemp)"
 names="$(mktemp -d)"

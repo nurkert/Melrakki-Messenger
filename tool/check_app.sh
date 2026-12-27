@@ -10,6 +10,7 @@
 # TEST_JOBS is how many test files run at once; without it, Flutter and Dart choose.
 set -eu
 cd "$(dirname "$0")/.."
+sh tool/check_room.sh
 all="$(ls packages) app"
 [ $# -gt 0 ] || set -- static $all
 parts=
