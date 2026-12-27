@@ -2,12 +2,14 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:app_core/app_core.dart' show Protection;
+import 'package:app_core/app_core.dart'
+    show AccountException, AccountFailure, Protection;
 import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import 'delayed_events.dart' show WaitingMessage;
 import 'link_preview_event.dart';
+import 'matrix_bot_room.dart' show dropWritingKey;
 import 'matrix_client.dart';
 
 /// The SDK's encryption, which does not believe every kind of event.
@@ -39,8 +41,25 @@ final class CarefulEncryption extends Encryption {
       payload = await _client.files.complete(room, payload, isEncrypted: true);
       if (type == EventTypes.Message) payload = withPreviewChoice(payload);
     }
-    return super.encryptGroupMessagePayload(roomId, payload, type: type);
+    if (room == null || !room.encrypted) {
+      return super.encryptGroupMessagePayload(roomId, payload, type: type);
+    }
+    for (var tries = 1; ; tries++) {
+      _client.takeUnshared(roomId);
+      await _client.shareByHand(room);
+      final sealed = await super.encryptGroupMessagePayload(roomId, {
+        ...payload,
+      }, type: type);
+      // Somebody was to get the key and did not, because the line broke.
+      if (!_client.takeUnshared(roomId)) return sealed;
+      await dropWritingKey(_client, roomId);
+      if (tries == _mostTries) {
+        throw const AccountException(AccountFailure.unreachable);
+      }
+    }
   }
+
+  static const _mostTries = 3;
 
   /// The last step before a secret is sent to devices. It can have waited for
   /// long, for the server or for other messages, so each device is looked up
@@ -63,6 +82,12 @@ final class CarefulEncryption extends Encryption {
           sealed[userId]?.remove(deviceId);
         }
       }
+    } else if (type == EventTypes.RoomKey) {
+      // One that the server has no key for is left out by the SDK.
+      await _client.forgetReaders(
+        payload,
+        deviceKeys.where((d) => sealed[d.userId]?[d.deviceId] == null),
+      );
     }
     return sealed;
   }

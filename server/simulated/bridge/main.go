@@ -23,6 +23,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/matrix/mxmain"
 	"maunium.net/go/mautrix/bridgev2/networkid"
+	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -301,8 +302,32 @@ func (a *account) GetUserInfo(_ context.Context, ghost *bridgev2.Ghost) (*bridge
 func (a *account) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFeatures {
 	return &event.RoomFeatures{}
 }
-func (a *account) HandleMatrixMessage(context.Context, *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
-	return nil, errors.New("not in this simulation")
+
+// Whoever is written to repeats it, so a test sees what the bridge could read,
+// and has a message that somebody at the service has written.
+func (a *account) HandleMatrixMessage(_ context.Context, msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+	now := time.Now()
+	number := networkid.MessageID(fmt.Sprint(now.UnixNano()))
+	other := msg.Portal.OtherUserID
+	if other != "" {
+		go func() {
+			time.Sleep(pause / 5)
+			a.ul.QueueRemoteEvent(&simplevent.PreConvertedMessage{
+				EventMeta: simplevent.EventMeta{
+					Type: bridgev2.RemoteEventMessage, PortalKey: msg.Portal.PortalKey,
+					Sender: bridgev2.EventSender{Sender: other}, Timestamp: time.Now(),
+				},
+				ID: number + "-answer",
+				Data: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{
+					Type:    event.EventMessage,
+					Content: &event.MessageEventContent{MsgType: event.MsgText, Body: "Got: " + msg.Content.Body},
+				}}},
+			})
+		}()
+	}
+	return &bridgev2.MatrixMessageResponse{DB: &database.Message{
+		ID: number, SenderID: networkid.UserID(a.ul.ID), Timestamp: now,
+	}}, nil
 }
 
 func (a *account) chat(kind database.RoomType, people ...networkid.UserID) *bridgev2.ChatInfo {

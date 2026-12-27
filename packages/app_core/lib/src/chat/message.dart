@@ -22,6 +22,17 @@ enum Delivery {
   failed,
 }
 
+/// Whom an own message in an encrypted chat has not reached, although the
+/// server has it: they did not get its key, and cannot get it later either.
+enum Unreached {
+  /// Nobody but the user can read it.
+  everybody,
+
+  /// The bridge of the chat cannot, so it is not at the service. Somebody else
+  /// in the chat can read it.
+  service,
+}
+
 sealed class MessageContent {
   const MessageContent();
 
@@ -290,6 +301,7 @@ final class Message {
     this.reactions = const [],
     this.readBy = const [],
     this.pending = const [],
+    this.unreached,
   }) : key = key ?? id;
 
   /// Changes once when the server accepts an own message.
@@ -331,6 +343,10 @@ final class Message {
 
   final List<PendingChange> pending;
 
+  /// Null if it reached somebody, and where this device does not know: only the
+  /// one that has sent a message knows who got its key.
+  final Unreached? unreached;
+
   bool get isMine => delivery != null;
 
   @override
@@ -352,7 +368,8 @@ final class Message {
           other.mentionsMe == mentionsMe &&
           sameItems(other.reactions, reactions) &&
           sameItems(other.readBy, readBy) &&
-          sameItems(other.pending, pending);
+          sameItems(other.pending, pending) &&
+          other.unreached == unreached;
 
   @override
   int get hashCode => Object.hash(id, content, protection, delivery);

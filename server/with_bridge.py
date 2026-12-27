@@ -6,7 +6,8 @@
 
 The command finds in HOMESERVER and BRIDGE_API where both can be reached, and in
 BRIDGE_CONTAINER the container of the bridge, for restarting it. The ports are
-those in HOMESERVER_PORT and BRIDGE_PORT. Needs Docker.
+those in HOMESERVER_PORT and BRIDGE_PORT. With BRIDGE_SELF_SIGN=false the bridge does
+not sign its device, like many that somebody runs. Needs Docker.
 """
 import os
 import signal
@@ -35,7 +36,9 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     ports = {name: os.environ.get(name, port)
              for name, port in (("HOMESERVER_PORT", "28128"), ("BRIDGE_PORT", "28129"))}
+    signs = os.environ.get("BRIDGE_SELF_SIGN", "true")
     with Server(["simulated"], overlay=HERE / "simulated/reachable.yaml",
+                bridges={"  self_sign: true\n": f"  self_sign: {signs}\n"},
                 settings=OPEN.format(port=ports["HOMESERVER_PORT"]), **ports) as server:
         done = subprocess.run(sys.argv[1:], check=False, env={
             **os.environ,

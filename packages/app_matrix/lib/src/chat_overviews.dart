@@ -53,6 +53,9 @@ final class ChatOverviews {
     for (final room in rooms) {
       final server = _serverNow(room);
       final last = room.lastEvent;
+      if (last != null && last.senderId == _client.userID) {
+        await _client.loadKeyOf(last);
+      }
       if (last == null || !open.contains(room.id) && !_needsLook(room, last)) {
         _overviews.remove(room.id);
         _server[room.id] = server;

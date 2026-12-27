@@ -207,6 +207,9 @@ final class BotChatStore {
   bool isCheckedDevice(String bot, String? deviceId, String? ed25519Key) =>
       _devices.contains((bot, deviceId, ed25519Key));
 
+  /// Whose devices the user has compared.
+  Set<String> get checkedBots => {for (final (bot, _, _) in _devices) bot};
+
   Future<void> addCheckedDevice(
     String bot,
     String deviceId,

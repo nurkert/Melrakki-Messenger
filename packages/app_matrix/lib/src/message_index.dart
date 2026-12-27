@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 
 import 'action_queue.dart';
 import 'attachment_event.dart';
+import 'bridge_reach.dart';
 import 'delayed_events.dart' show delayIdOf;
 import 'link_preview_event.dart';
 import 'matrix_client.dart';
@@ -1265,6 +1266,7 @@ final class MessageIndex {
       reactions: isDeleted ? const [] : _reactionsOn(id),
       readBy: entry.readBy,
       pending: isDeleted ? entry.actions : _pendingOn(id, entry),
+      unreached: isDeleted ? null : _client.unreachedOf(event),
     );
   }
 
