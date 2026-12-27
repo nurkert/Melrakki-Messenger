@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:app_core/app_core.dart';
+
+/// How much of what comes from a server or a sender is stored. What is only
+/// shown is cut. What names something is never cut, because the rest could name
+/// something else: it is left out, or refused.
+abstract final class MailLimits {
+  /// Of the header block of one mail. Of a longer one the beginning is stored,
+  /// and the mail is never taken for a copy of another one by it.
+  static const head = 256 * 1024;
+
+  /// Of a whole mail, or one part of it. Providers take 25 to 150 MB.
+  static const bytes = 100 * 1000 * 1000;
+
+  static const subject = 1000;
+  static const preview = 300;
+  static const signature = 10000;
+
+  /// 64 letters, @ and a domain of 255. RFC 5321 allows no longer ones.
+  static const address = 320;
+
+  /// A line of a mail has at most 998 characters (RFC 5322).
+  static const messageId = 998;
+  static const providerId = 255;
+  static const folderPath = 1000;
+  static const contentType = 127;
+
+  /// People of To and of Cc that are stored to be shown. The header block has
+  /// all of them.
+  static const people = 100;
+
+  /// To whom one mail can be sent.
+  static const recipients = 1000;
+  static const parts = 500;
+  static const folders = 2000;
+  static const accounts = 50;
+  static const identities = 100;
+  static const trustedServers = 20;
+
+  /// Rows in one page of a list.
+  static const page = 200;
+
+  /// How many mails that could be the same one are compared byte by byte. A
+  /// sender can make any number of them. After that the mail counts as new.
+  static const candidates = 50;
+
+  /// UIDs, UIDVALIDITY and UIDNEXT have 32 bits.
+  static const uid = 0xFFFFFFFF;
+
+  /// The longest time from the server that is believed, beyond the own clock.
+  static const ahead = Duration(days: 1);
+}
+
+/// Whatever a caller gives that cannot be right. Never says what it was.
+Never refuse([RefusalReason reason = RefusalReason.invalidInput]) =>
+    throw AccountException.refused(reason);
+
+final _control = RegExp('[\u0000-\u001F\u007F-\u009F\u2028\u2029]');
+
+/// Half of a pair changes on its way through the database.
+final _broken = RegExp(
+  '[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]',
+);
+
+/// A text that names something, or null if it cannot: it is empty, too long,
+/// or has characters that no name of a server or a mail has.
+String? nameOrNull(String? text, int longest) =>
+    text == null ||
+        text.isEmpty ||
+        text.length > longest ||
+        _control.hasMatch(text) ||
+        _broken.hasMatch(text)
+    ? null
+    : text;
+
+String nameOrRefuse(String? text, int longest) =>
+    nameOrNull(text, longest) ??
+    refuse(
+      (text?.length ?? 0) > longest
+          ? RefusalReason.tooLong
+          : RefusalReason.invalidInput,
+    );
+
+/// Milliseconds since 1970, within what a [DateTime] and other programs know.
+int millisOf(DateTime time) =>
+    time.millisecondsSinceEpoch.clamp(0, 253402300799999);
+
+DateTime timeOf(int millis) => DateTime.fromMillisecondsSinceEpoch(millis);

@@ -711,6 +711,35 @@ void main() {
       expect(() => session.replaceDatabase('index'), throwsStateError);
     });
 
+    test('is deleted with its journals', () async {
+      final session = await createIn(open());
+      List<String> files() => [
+        for (final file in Directory('${root.path}/vault').listSync())
+          if (file.path.contains('gone')) file.path,
+      ];
+      final old = await session.openDatabase('gone');
+      await old.execute('CREATE TABLE notes (text TEXT)');
+      expect(files(), hasLength(greaterThan(1)));
+      await session.deleteDatabase('gone');
+      expect(old.isOpen, isFalse);
+      expect(files(), isEmpty);
+      await session.deleteDatabase('gone');
+      expect(
+        () => session.deleteDatabase(VaultSession.mainDatabase),
+        throwsArgumentError,
+      );
+      // Nobody opens the old one any more, and a lock waits for its end.
+      final next = await session.openDatabase('gone');
+      expect(await next.query('sqlite_master'), isEmpty);
+      final deleting = session.deleteDatabase('gone');
+      await session.lock();
+      await session.released;
+      expect(next.isOpen, isFalse);
+      await deleting;
+      expect(files(), isEmpty);
+      expect(() => session.deleteDatabase('gone'), throwsStateError);
+    });
+
     test('is closed by a lock that comes meanwhile', () async {
       final session = await createIn(open());
       await session.openDatabase('index');

@@ -1,0 +1,436 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:typed_data';
+
+import 'package:app_core/app_core.dart';
+
+import 'mail_limits.dart';
+
+/// How the connection is encrypted. There is deliberately no way without.
+enum TransportSecurity { tls, startTls }
+
+enum SignInKind { password, oauth }
+
+/// Who puts a copy of a sent mail into the folder for sent ones.
+enum SentCopy { server, app }
+
+final _host = RegExp(
+  r'^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9.:-]*[A-Za-z0-9])?$',
+);
+
+/// Where a server of an account is reached.
+final class MailServer {
+  MailServer({required this.host, required this.port, required this.security}) {
+    if (!_host.hasMatch(host) || port < 1 || port > 65535) refuse();
+  }
+
+  final String host;
+  final int port;
+  final TransportSecurity security;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MailServer &&
+      other.host == host &&
+      other.port == port &&
+      other.security == security;
+
+  @override
+  int get hashCode => Object.hash(host, port, security);
+}
+
+/// A mail account as the user has set it up. It holds no password and no token:
+/// they are in the `MailSecrets` under [id].
+final class MailAccount {
+  MailAccount({
+    this.id = '',
+    required String address,
+    String name = '',
+    required String userName,
+    required this.incoming,
+    required this.outgoing,
+    this.signIn = SignInKind.password,
+    this.sentCopy = SentCopy.server,
+    List<String> trustedServers = const [],
+  }) : address = nameOrRefuse(address, MailLimits.address),
+       name = cleanName(name),
+       userName = nameOrRefuse(userName, MailLimits.address),
+       trustedServers = List.unmodifiable([
+         for (final server in trustedServers) nameOrRefuse(server, 255),
+       ]) {
+    if (trustedServers.length > MailLimits.trustedServers) {
+      refuse(RefusalReason.tooLong);
+    }
+  }
+
+  /// Random, for good, and never given again. Empty before it is stored.
+  final String id;
+  final String address;
+  final String name;
+  final String userName;
+  final MailServer incoming;
+  final MailServer outgoing;
+  final SignInKind signIn;
+  final SentCopy sentCopy;
+
+  /// The names under which the provider writes `Authentication-Results`.
+  final List<String> trustedServers;
+}
+
+/// An address the user writes from.
+final class MailIdentity {
+  MailIdentity({
+    this.id = '',
+    required String address,
+    String name = '',
+    String? replyTo,
+    this.signature = '',
+    this.isDefault = false,
+  }) : address = nameOrRefuse(address, MailLimits.address),
+       name = cleanName(name),
+       replyTo = replyTo == null
+           ? null
+           : nameOrRefuse(replyTo, MailLimits.address) {
+    if (signature.length > MailLimits.signature) refuse(RefusalReason.tooLong);
+  }
+
+  /// Random. Empty before it is stored.
+  final String id;
+  final String address;
+  final String name;
+  final String? replyTo;
+  final String signature;
+
+  /// One of each account is.
+  final bool isDefault;
+}
+
+/// What a folder is for. The names are in the database.
+enum FolderRole { inbox, drafts, sent, archive, junk, trash, all, flagged }
+
+/// A folder as the server lists it.
+final class ListedFolder {
+  ListedFolder({
+    required String path,
+    String? delimiter,
+    this.role,
+    String? serverId,
+    this.canOpen = true,
+  }) : path = nameOrRefuse(path, MailLimits.folderPath),
+       delimiter = nameOrNull(delimiter, 1),
+       serverId = nameOrNull(serverId, MailLimits.providerId);
+
+  /// The whole name, as the server wants to hear it.
+  final String path;
+  final String? delimiter;
+
+  /// From SPECIAL-USE.
+  final FolderRole? role;
+
+  /// MAILBOXID of RFC 8474: with it a folder that was renamed stays the same.
+  final String? serverId;
+
+  /// Not with `\Noselect`.
+  final bool canOpen;
+}
+
+final class MailFolder {
+  const MailFolder({
+    required this.id,
+    required this.path,
+    required this.delimiter,
+    required this.role,
+    required this.isRoleChosen,
+    required this.canOpen,
+    required this.uidValidity,
+    required this.uidNext,
+    required this.modSeq,
+    required this.count,
+    required this.unread,
+  });
+
+  /// Only on this device.
+  final int id;
+  final String path;
+  final String? delimiter;
+
+  /// What the user chose, otherwise what the server says. No two folders of an
+  /// account have the same one.
+  final FolderRole? role;
+  final bool isRoleChosen;
+  final bool canOpen;
+
+  /// Null until the folder was opened for the first time.
+  final int? uidValidity;
+
+  /// How far this folder is known. Null means that nobody knows: everything has
+  /// to be compared.
+  final int? uidNext;
+  final int? modSeq;
+
+  /// What a list shows, so without what is about to be moved away.
+  final int count;
+  final int unread;
+}
+
+/// Marks of a mail in one folder. Their numbers are in the database and never
+/// change.
+enum MailFlag {
+  seen(1),
+  answered(2),
+  flagged(4),
+  draft(8),
+  deleted(16),
+  forwarded(32),
+  junk(64),
+  notJunk(128);
+
+  const MailFlag(this.bit);
+
+  final int bit;
+}
+
+/// A set of [MailFlag]s.
+extension type const MailFlags._(int bits) {
+  const MailFlags.fromBits(int bits) : this._(bits & 0xFF);
+
+  factory MailFlags(Iterable<MailFlag> flags) =>
+      MailFlags._(flags.fold(0, (all, flag) => all | flag.bit));
+
+  static const none = MailFlags._(0);
+  static const seen = MailFlags._(1);
+
+  bool has(MailFlag flag) => bits & flag.bit != 0;
+  MailFlags operator +(MailFlags other) => MailFlags._(bits | other.bits);
+  MailFlags operator -(MailFlags other) => MailFlags._(bits & ~other.bits);
+}
+
+final class MailAddress {
+  const MailAddress._(this.address, this.name);
+
+  /// Null if [address] cannot be stored whole. It is never cut: the rest could
+  /// be the address of somebody else.
+  static MailAddress? of(String address, [String name = '']) =>
+      switch (nameOrNull(address, MailLimits.address)) {
+        null => null,
+        final address => MailAddress._(address, cleanName(name)),
+      };
+
+  final String address;
+
+  /// Only a label, which the sender has chosen.
+  final String name;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MailAddress && other.address == address && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(address, name);
+}
+
+/// A mail that is not stored yet, with what its header block says. Texts are
+/// cleaned and cut here, see [MailLimits].
+final class NewMail {
+  NewMail({
+    required Uint8List head,
+    required int size,
+    required this.received,
+    this.written,
+    String? messageId,
+    String? providerId,
+    this.from,
+    List<MailAddress> to = const [],
+    List<MailAddress> cc = const [],
+    String subject = '',
+  }) : headSize = head.length,
+       head = head.length > MailLimits.head
+           ? Uint8List.sublistView(head, 0, MailLimits.head)
+           : head,
+       size = size.clamp(0, 1 << 52),
+       messageId = nameOrNull(messageId, MailLimits.messageId),
+       providerId = nameOrNull(providerId, MailLimits.providerId),
+       to = List.unmodifiable(to.take(MailLimits.people)),
+       cc = List.unmodifiable(cc.take(MailLimits.people)),
+       peopleCount = to.length + cc.length,
+       subject = cleanName(subject, longest: MailLimits.subject) {
+    if (head.isEmpty) refuse();
+  }
+
+  /// Everything before the text, byte for byte as the server gave it, with the
+  /// empty line at its end.
+  final Uint8List head;
+
+  /// How long the whole one was.
+  final int headSize;
+
+  /// Of the whole mail, as the server says (RFC822.SIZE).
+  final int size;
+
+  /// When the server got it (INTERNALDATE). Lists are ordered by it.
+  final DateTime received;
+
+  /// What the sender claims in `Date`, or null. It orders nothing.
+  final DateTime? written;
+
+  /// What the sender claims. Any number of mails can have the same one.
+  final String? messageId;
+
+  /// How the provider names this mail in all folders: `X-GM-MSGID`, or EMAILID
+  /// of RFC 8474. No sender can choose it.
+  final String? providerId;
+
+  /// Null unless there is exactly one, see "Who really sent it" in the plan.
+  final MailAddress? from;
+  final List<MailAddress> to;
+  final List<MailAddress> cc;
+  final int peopleCount;
+  final String subject;
+}
+
+enum VerdictResult { verified, unverified, failed }
+
+/// What a verdict rests on.
+enum VerdictBasis { providerHeader, ownCheck }
+
+/// Who really sent a mail, as far as that was found out.
+final class SenderVerdict {
+  SenderVerdict(
+    this.result, {
+    this.basis,
+    String? domain,
+    required this.checked,
+  }) : domain = nameOrNull(domain, 255);
+
+  final VerdictResult result;
+
+  /// Null if there was nothing to go by.
+  final VerdictBasis? basis;
+
+  /// The one that has signed.
+  final String? domain;
+  final DateTime checked;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SenderVerdict &&
+      other.result == result &&
+      other.basis == basis &&
+      other.domain == domain &&
+      other.checked == checked;
+
+  @override
+  int get hashCode => Object.hash(result, basis, domain, checked);
+}
+
+/// A mail in the vault: what a list shows of it.
+final class StoredMail {
+  const StoredMail({
+    required this.id,
+    required this.received,
+    required this.written,
+    required this.size,
+    required this.messageId,
+    required this.providerId,
+    required this.from,
+    required this.to,
+    required this.cc,
+    required this.peopleCount,
+    required this.subject,
+    required this.preview,
+    required this.attachments,
+    required this.verdict,
+  });
+
+  /// Only on this device. Never given again, also not after the mail is gone.
+  final int id;
+  final DateTime received;
+  final DateTime? written;
+  final int size;
+  final String? messageId;
+  final String? providerId;
+  final MailAddress? from;
+  final List<MailAddress> to;
+  final List<MailAddress> cc;
+  final int peopleCount;
+  final String subject;
+
+  /// The first words. Null until the mail was read, see
+  /// `MailBox.saveContent`.
+  final String? preview;
+  final int? attachments;
+  final SenderVerdict? verdict;
+}
+
+/// One place of a mail on the server.
+final class MailPlace {
+  const MailPlace({
+    required this.folderId,
+    required this.uidValidity,
+    required this.uid,
+    required this.flags,
+    required this.shownFlags,
+    required this.isLeaving,
+  });
+
+  final int folderId;
+  final int uidValidity;
+  final int uid;
+
+  /// As the server says.
+  final MailFlags flags;
+
+  /// With what the user has changed and the server does not know yet.
+  final MailFlags shownFlags;
+
+  /// A move away from here waits, so no list shows it here.
+  final bool isLeaving;
+}
+
+/// Behind which mail a page begins. It holds wherever mails come and go,
+/// because a mail never changes its place in the order.
+typedef MailCursor = ({int time, int id});
+
+typedef ListedMail = ({StoredMail mail, MailFlags flags});
+
+/// [next] is null if there is nothing more in the vault.
+typedef MailPage = ({List<ListedMail> mails, MailCursor? next});
+
+final _path = RegExp(r'^[1-9]\d{0,4}(\.[1-9]\d{0,4}){0,63}$');
+final _contentType = RegExp(r"^[a-z0-9!#$&^_.+'*-]+/[a-z0-9!#$&^_.+'*-]+$");
+
+/// One part of a mail that is a file, or a picture within the text.
+final class MailPart {
+  MailPart({
+    required this.path,
+    required String type,
+    String name = '',
+    required int size,
+    String? contentId,
+    this.isInline = false,
+  }) : type = _typeOf(type),
+       name = cleanFileName(name),
+       size = size.clamp(0, 1 << 52),
+       contentId = nameOrNull(contentId, MailLimits.messageId) {
+    if (!_path.hasMatch(path)) refuse();
+  }
+
+  static String _typeOf(String type) {
+    final small = type.toLowerCase();
+    return small.length <= MailLimits.contentType &&
+            _contentType.hasMatch(small)
+        ? small
+        : 'application/octet-stream';
+  }
+
+  /// The place in the mail, as IMAP counts: `2.1`.
+  final String path;
+
+  /// What the sender claims.
+  final String type;
+  final String name;
+
+  /// As it is in the mail, usually in base64.
+  final int size;
+  final String? contentId;
+  final bool isInline;
+}

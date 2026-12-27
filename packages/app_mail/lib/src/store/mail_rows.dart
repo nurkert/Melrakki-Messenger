@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:convert';
+
+import 'mail_entries.dart';
+import 'mail_limits.dart';
+import 'mail_values.dart';
+
+typedef Row = Map<String, Object?>;
+
+/// For `IN (SELECT value FROM json_each(?))`, whose length has no limit.
+String idList(Iterable<int> ids) => jsonEncode([...ids]);
+
+String _people(List<MailAddress> people) => jsonEncode([
+  for (final one in people) [one.address, one.name],
+]);
+
+List<MailAddress> _peopleIn(Object? text) => [
+  for (final one in jsonDecode(text! as String) as List<Object?>)
+    if (one case [final String address, final String name])
+      ?MailAddress.of(address, name),
+];
+
+DateTime? _timeIn(Object? millis) =>
+    millis == null ? null : timeOf(millis as int);
+
+Row rowOfMail(NewMail mail, int received) => {
+  'received_at': received,
+  'written_at': mail.written == null ? null : millisOf(mail.written!),
+  'size': mail.size,
+  'message_id': mail.messageId,
+  'provider_id': mail.providerId,
+  'from_address': mail.from?.address,
+  'from_name': mail.from?.name,
+  'to_people': _people(mail.to),
+  'cc_people': _people(mail.cc),
+  'people_count': mail.peopleCount,
+  'subject': mail.subject,
+};
+
+StoredMail mailIn(Row row) => StoredMail(
+  id: row['id']! as int,
+  received: timeOf(row['received_at']! as int),
+  written: _timeIn(row['written_at']),
+  size: row['size']! as int,
+  messageId: row['message_id'] as String?,
+  providerId: row['provider_id'] as String?,
+  from: switch (row['from_address']) {
+    final String address => MailAddress.of(
+      address,
+      row['from_name'] as String? ?? '',
+    ),
+    _ => null,
+  },
+  to: _peopleIn(row['to_people']),
+  cc: _peopleIn(row['cc_people']),
+  peopleCount: row['people_count']! as int,
+  subject: row['subject']! as String,
+  preview: row['preview'] as String?,
+  attachments: row['attachments'] as int?,
+  verdict: switch (row['verdict']) {
+    final String result => SenderVerdict(
+      VerdictResult.values.byName(result),
+      basis: VerdictBasis.values.asNameMap()[row['verdict_basis']],
+      domain: row['verdict_domain'] as String?,
+      checked: timeOf(row['verdict_at']! as int),
+    ),
+    _ => null,
+  },
+);
+
+MailPlace placeIn(Row row) => MailPlace(
+  folderId: row['folder_id']! as int,
+  uidValidity: row['uid_validity']! as int,
+  uid: row['uid']! as int,
+  flags: MailFlags.fromBits(row['flags']! as int),
+  shownFlags: MailFlags.fromBits(row['shown_flags']! as int),
+  isLeaving: row['is_leaving'] == 1,
+);
+
+Row rowOfPart(int mailId, int position, MailPart part) => {
+  'mail_id': mailId,
+  'position': position,
+  'path': part.path,
+  'type': part.type,
+  'name': part.name,
+  'size': part.size,
+  'content_id': part.contentId,
+  'is_inline': part.isInline ? 1 : 0,
+};
+
+MailPart partIn(Row row) => MailPart(
+  path: row['path']! as String,
+  type: row['type']! as String,
+  name: row['name']! as String,
+  size: row['size']! as int,
+  contentId: row['content_id'] as String?,
+  isInline: row['is_inline'] == 1,
+);
+
+Row rowOfIdentity(MailIdentity identity) => {
+  'address': identity.address,
+  'name': identity.name,
+  'reply_to': identity.replyTo,
+  'signature': identity.signature,
+};
+
+MailIdentity identityIn(Row row) => MailIdentity(
+  id: row['id']! as String,
+  address: row['address']! as String,
+  name: row['name']! as String,
+  replyTo: row['reply_to'] as String?,
+  signature: row['signature']! as String,
+  isDefault: row['is_default'] == 1,
+);
+
+Row rowOfAccount(MailAccount account) => {
+  'address': account.address,
+  'name': account.name,
+  'user_name': account.userName,
+  for (final (place, server) in [
+    ('in', account.incoming),
+    ('out', account.outgoing),
+  ]) ...{
+    '${place}_host': server.host,
+    '${place}_port': server.port,
+    '${place}_security': server.security.name,
+  },
+  'sign_in': account.signIn.name,
+  'sent_copy': account.sentCopy.name,
+  'trusted_servers': jsonEncode(account.trustedServers),
+};
+
+MailAccount accountIn(Row row) {
+  MailServer server(String place) => MailServer(
+    host: row['${place}_host']! as String,
+    port: row['${place}_port']! as int,
+    security: TransportSecurity.values.byName(
+      row['${place}_security']! as String,
+    ),
+  );
+  return MailAccount(
+    id: row['id']! as String,
+    address: row['address']! as String,
+    name: row['name']! as String,
+    userName: row['user_name']! as String,
+    incoming: server('in'),
+    outgoing: server('out'),
+    signIn: SignInKind.values.byName(row['sign_in']! as String),
+    sentCopy: SentCopy.values.byName(row['sent_copy']! as String),
+    trustedServers: [
+      for (final name
+          in jsonDecode(row['trusted_servers']! as String) as List<Object?>)
+        name! as String,
+    ],
+  );
+}
+
+/// The names of the kinds of work in the database.
+abstract final class EntryKind {
+  static const flags = 'flags';
+  static const move = 'move';
+  static const send = 'send';
+  static const upload = 'upload';
+
+  static const all = {flags, move, send, upload};
+}
+
+Row rowOfWork(EntryWork work) => switch (work) {
+  FlagWork(:final add, :final remove) => {
+    'kind': EntryKind.flags,
+    'add_flags': add.bits,
+    'remove_flags': remove.bits,
+  },
+  MoveWork(:final from, :final to) => {
+    'kind': EntryKind.move,
+    'from_folder': from,
+    'to_folder': to,
+    'add_flags': 0,
+    'remove_flags': 0,
+  },
+  SendWork(:final sender, :final recipients) => {
+    'kind': EntryKind.send,
+    'sender': sender,
+    'recipients': jsonEncode(recipients),
+    'add_flags': 0,
+    'remove_flags': 0,
+  },
+  UploadWork(:final to, :final flags) => {
+    'kind': EntryKind.upload,
+    'to_folder': to,
+    'add_flags': flags.bits,
+    'remove_flags': 0,
+  },
+};
+
+MailEntry entryIn(Row row) {
+  final add = MailFlags.fromBits(row['add_flags']! as int);
+  final to = row['to_folder'] as int?;
+  return MailEntry(
+    id: row['id']! as int,
+    mailId: row['mail_id']! as int,
+    work: switch (row['kind']) {
+      EntryKind.flags => FlagWork(
+        add: add,
+        remove: MailFlags.fromBits(row['remove_flags']! as int),
+      ),
+      EntryKind.move => MoveWork(from: row['from_folder'] as int?, to: to),
+      EntryKind.send => SendWork(
+        sender: row['sender']! as String,
+        recipients: [
+          for (final one
+              in jsonDecode(row['recipients']! as String) as List<Object?>)
+            one! as String,
+        ],
+      ),
+      EntryKind.upload => UploadWork(to: to, flags: add),
+      // Of a newer version of the app, which the steps refuse before.
+      _ => throw StateError('an unknown kind of entry'),
+    },
+    state: EntryState.values.byName(row['state']! as String),
+    due: timeOf(row['due_at']! as int),
+    tries: row['tries']! as int,
+    problem: EntryProblem.values.asNameMap()[row['problem']],
+    places: [
+      if (row['places'] case final String text)
+        for (final place in jsonDecode(text) as List<Object?>)
+          if (place case [
+            final int folderId,
+            final int uidValidity,
+            final int uid,
+            final int flags,
+          ])
+            MailPlace(
+              folderId: folderId,
+              uidValidity: uidValidity,
+              uid: uid,
+              flags: MailFlags.fromBits(flags),
+              shownFlags: MailFlags.fromBits(flags),
+              isLeaving: false,
+            ),
+    ],
+  );
+}
+
+String placesText(List<MailPlace> places) => jsonEncode([
+  for (final place in places)
+    [place.folderId, place.uidValidity, place.uid, place.flags.bits],
+]);

@@ -1,0 +1,985 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:app_core/app_core.dart';
+import 'package:app_core/stored.dart';
+import 'package:meta/meta.dart';
+import 'package:sqflite_common/sqlite_api.dart';
+
+import 'mail_entries.dart';
+import 'mail_limits.dart';
+import 'mail_mirror.dart';
+import 'mail_news.dart';
+import 'mail_ports.dart';
+import 'mail_rows.dart';
+import 'mail_steps.dart';
+import 'mail_values.dart';
+import 'raw_store.dart';
+
+/// All that the vault holds of one mail account. It lies in database files of
+/// its own, so nothing here can reach the mails of another account.
+///
+/// Every method that writes does so in one transaction: whoever is stopped has
+/// all of it or nothing. Methods throw only [AccountException].
+final class MailBox {
+  MailBox._(
+    this.accountId,
+    this._db,
+    this._raw,
+    this._composed,
+    this._tell,
+    this._now,
+  );
+
+  final String accountId;
+  final Database _db;
+  final RawStore _raw;
+  final void Function(MailChange change) _tell;
+  final DateTime Function() _now;
+
+  /// On a workplace device: mails from before are neither stored nor kept.
+  DateTime? _oldest;
+
+  /// Mails that are being put together to be sent. Their entry comes last.
+  final Set<int> _composed;
+
+  var _isClosed = false;
+
+  /// Only for `MailStore`, which hands in the databases.
+  @internal
+  static Future<MailBox> open({
+    required String accountId,
+    required Database box,
+    required Database raw,
+    required int budget,
+    required DateTime? oldest,
+    required void Function(MailChange change) tell,
+    required DateTime Function() now,
+  }) async {
+    // These hold for this connection and cannot be set within a transaction.
+    await box.execute('PRAGMA foreign_keys = ON');
+    // Apple's disks otherwise only promise to write. After a power cut a mail
+    // that was on its way would wait again and go out a second time.
+    await box.execute('PRAGMA fullfsync = ON');
+    await takeSteps(box, MailSteps.box);
+    await checkOwner(box, accountId);
+    // The app ended while the server was told: nobody knows what it has done.
+    await box.rawUpdate(
+      "UPDATE entries SET state = 'unknown', problem = 'interrupted' "
+      "WHERE state = 'onItsWay'",
+    );
+    final composed = <int>{};
+    final files = await RawStore.open(
+      raw,
+      accountId: accountId,
+      budget: budget,
+      heldMails: () async => {
+        ...composed,
+        for (final row in await box.rawQuery(
+          'SELECT DISTINCT mail_id FROM entries '
+          "WHERE kind IN ('${EntryKind.send}', '${EntryKind.upload}')",
+        ))
+          row['mail_id']! as int,
+      },
+    );
+    // Whoever was stopped between the two files leaves bytes without a mail.
+    final stored = await files.mailIds();
+    if (stored.isNotEmpty) {
+      final known = {
+        for (final row in await box.rawQuery(
+          'SELECT id FROM mails WHERE id IN (SELECT value FROM json_each(?))',
+          [idList(stored)],
+        ))
+          row['id']! as int,
+      };
+      final orphans = stored.difference(known);
+      await (oldest == null
+          ? files.removeMails(orphans)
+          : files.removeForGood(orphans));
+    }
+    final result = MailBox._(accountId, box, files, composed, tell, now);
+    if (oldest != null) await result.dropOld(oldest);
+    return result;
+  }
+
+  Future<T> _read<T>(Future<T> Function(Database db) work) => guarded(() {
+    if (_isClosed) throw const AccountException(AccountFailure.wrongState);
+    return work(_db);
+  });
+
+  Future<T> _write<T>(
+    Future<T> Function(Transaction t, Changes changes) work,
+  ) => _read((db) async {
+    final changes = Changes();
+    final result = await db.transaction((t) => work(t, changes));
+    if (!changes.isEmpty) _tell(changes.of(accountId));
+    return result;
+  });
+
+  MailMirror _mirror(Transaction t, Changes changes) =>
+      MailMirror(t, changes, _now(), oldest: _oldest);
+
+  // Identities
+
+  Future<List<MailIdentity>> identities() => _read(
+    (db) async => [
+      for (final row in await db.query('identities', orderBy: 'rowid'))
+        identityIn(row),
+    ],
+  );
+
+  /// Adds one without an ID, otherwise changes the one with it. The first one
+  /// is the default until another one is saved as it.
+  Future<String> saveIdentity(MailIdentity identity) => _write((
+    t,
+    changes,
+  ) async {
+    final values = rowOfIdentity(identity);
+    final String id;
+    if (identity.id.isEmpty) {
+      final [row] = await t.rawQuery('SELECT count(*) AS n FROM identities');
+      final count = row['n']! as int;
+      if (count >= MailLimits.identities) refuse(RefusalReason.tooLong);
+      final number = await t.insert('identities', {
+        ...values,
+        'is_default': count == 0 ? 1 : 0,
+      });
+      final [added] = await t.query(
+        'identities',
+        columns: ['id'],
+        where: 'rowid = ?',
+        whereArgs: [number],
+      );
+      id = added['id']! as String;
+    } else {
+      id = identity.id;
+      final count = await t.update(
+        'identities',
+        values,
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (count == 0) refuse(RefusalReason.notFound);
+    }
+    if (identity.isDefault) {
+      await t.rawUpdate('UPDATE identities SET is_default = (id = ?)', [id]);
+    }
+    changes.hasNewSettings = true;
+    return id;
+  });
+
+  Future<void> removeIdentity(String id) => _write((t, changes) async {
+    final count = await t.delete(
+      'identities',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (count == 0) return;
+    await t.rawUpdate(
+      'UPDATE identities SET is_default = 1 '
+      'WHERE rowid = (SELECT min(rowid) FROM identities) '
+      'AND NOT EXISTS (SELECT 1 FROM identities WHERE is_default = 1)',
+    );
+    changes.hasNewSettings = true;
+  });
+
+  // Folders
+
+  /// By their paths.
+  Future<List<MailFolder>> folders() => _read((db) async {
+    final rows = await db.query('folders', orderBy: 'path');
+    final counts = {
+      for (final row in await db.rawQuery(
+        'SELECT f.id, count(DISTINCT p.mail_id) AS n, '
+        'count(DISTINCT CASE WHEN p.shown_flags & 1 = 0 THEN p.mail_id END) '
+        'AS unread FROM folders f JOIN places p ON p.folder_id = f.id '
+        'AND p.is_leaving = 0 GROUP BY f.id',
+      ))
+        row['id']! as int: (row['n']! as int, row['unread']! as int),
+    };
+    FolderRole? named(Object? name) => FolderRole.values.asNameMap()[name];
+    final taken = {
+      for (final row in rows)
+        if (named(row['chosen_role']) case final role?) role,
+    };
+    return [
+      for (final row in rows)
+        MailFolder(
+          id: row['id']! as int,
+          path: row['path']! as String,
+          delimiter: row['delimiter'] as String?,
+          role: switch ((named(row['chosen_role']), named(row['role']))) {
+            (final chosen?, _) => chosen,
+            (_, final role?) when taken.add(role) => role,
+            _ => null,
+          },
+          isRoleChosen: row['chosen_role'] != null,
+          canOpen: row['can_open'] == 1,
+          uidValidity: row['uid_validity'] as int?,
+          uidNext: row['uid_next'] as int?,
+          modSeq: row['mod_seq'] as int?,
+          count: counts[row['id']]?.$1 ?? 0,
+          unread: counts[row['id']]?.$2 ?? 0,
+        ),
+    ];
+  });
+
+  /// The whole list of the server. Folders that are not in it go, with their
+  /// places.
+  Future<void> setFolders(List<ListedFolder> listed) =>
+      _write((t, changes) => _mirror(t, changes).setFolders(listed));
+
+  /// What the user says a folder is for; null leaves it to the server again.
+  /// Another folder loses the role.
+  Future<void> chooseRole(int folderId, FolderRole? role) =>
+      _write((t, changes) async {
+        await t.rawUpdate(
+          'UPDATE folders SET chosen_role = NULL WHERE chosen_role = ?',
+          [role?.name],
+        );
+        final count = await t.update(
+          'folders',
+          {'chosen_role': role?.name},
+          where: 'id = ?',
+          whereArgs: [folderId],
+        );
+        if (count == 0) refuse(RefusalReason.notFound);
+        changes.hasNewFolders = true;
+      });
+
+  /// Has to be called with what the server says when a folder is opened, before
+  /// any [FolderNews]. With another UIDVALIDITY than before all UIDs of the
+  /// folder are void, and this is true: it has to be read again from the
+  /// beginning. The mails stay meanwhile, and are recognised when they come.
+  Future<bool> openFolder(int folderId, int uidValidity) =>
+      _write((t, changes) async {
+        checkUid(uidValidity);
+        final rows = await t.query(
+          'folders',
+          columns: ['uid_validity'],
+          where: 'id = ?',
+          whereArgs: [folderId],
+        );
+        if (rows.isEmpty) refuse(RefusalReason.notFound);
+        if (rows.single['uid_validity'] == uidValidity) return false;
+        await _mirror(t, changes).forgetPlaces(folderId);
+        await t.update(
+          'folders',
+          {'uid_validity': uidValidity, 'uid_next': null, 'mod_seq': null},
+          where: 'id = ?',
+          whereArgs: [folderId],
+        );
+        return true;
+      });
+
+  /// Fails with [AccountFailure.wrongState] if the folder has another
+  /// UIDVALIDITY by now, see [openFolder].
+  Future<void> applyNews(FolderNews news) =>
+      _write((t, changes) => _mirror(t, changes).apply(news));
+
+  /// What is known of the server, by UID.
+  Future<Map<int, MailFlags>> knownUids(int folderId) => _read(
+    (db) async => {
+      for (final row in await db.query(
+        'places',
+        columns: ['uid', 'flags'],
+        where: 'folder_id = ?',
+        whereArgs: [folderId],
+        orderBy: 'uid',
+      ))
+        row['uid']! as int: MailFlags.fromBits(row['flags']! as int),
+    },
+  );
+
+  /// Which of these mails are stored, by the IDs that the provider gives them.
+  /// They come as [ArrivedCopy], and nothing of them has to be loaded.
+  Future<Map<String, int>> mailsOfProvider(Iterable<String> providerIds) =>
+      _read((db) async {
+        final asked = [...providerIds];
+        final lookups = db.batch();
+        for (final id in asked) {
+          lookups.rawQuery(
+            'SELECT id FROM mails WHERE provider_id = ? ORDER BY id LIMIT 1',
+            [id],
+          );
+        }
+        final rows = asked.isEmpty ? const <Object?>[] : await lookups.commit();
+        return {
+          for (final (i, found) in rows.indexed)
+            if (found case [final Map<Object?, Object?> row])
+              asked[i]: row['id']! as int,
+        };
+      });
+
+  // Mails
+
+  /// The newest mails of a folder, or those [after] the last one of the page
+  /// before. Ordered by the time at which the server got them, because a sender
+  /// can write any date.
+  Future<MailPage> page(int folderId, {MailCursor? after, int limit = 50}) =>
+      _read((db) async {
+        final count = limit.clamp(1, MailLimits.page);
+        final found = await db.rawQuery(
+          'SELECT DISTINCT received_at, mail_id FROM places '
+          'WHERE folder_id = ? AND is_leaving = 0 '
+          '${after == null ? '' : 'AND (received_at, mail_id) < (?, ?) '}'
+          'ORDER BY received_at DESC, mail_id DESC LIMIT ?',
+          [
+            folderId,
+            if (after != null) ...[after.time, after.id],
+            count + 1,
+          ],
+        );
+        final shown = found.take(count).toList();
+        final ids = idList(shown.map((row) => row['mail_id']! as int));
+        final mails = {
+          for (final row in await db.rawQuery(
+            'SELECT * FROM mails WHERE id IN (SELECT value FROM json_each(?))',
+            [ids],
+          ))
+            row['id']! as int: mailIn(row),
+        };
+        // Usually one for each. Of two in the same folder an unread one counts.
+        final flags = <int, MailFlags>{};
+        for (final row in await db.rawQuery(
+          'SELECT mail_id, shown_flags FROM places '
+          'WHERE mail_id IN (SELECT value FROM json_each(?)) '
+          'AND folder_id = ? AND is_leaving = 0',
+          [ids, folderId],
+        )) {
+          final id = row['mail_id']! as int;
+          final one = MailFlags.fromBits(row['shown_flags']! as int);
+          flags[id] = switch (flags[id]) {
+            null => one,
+            final other =>
+              (other + one) -
+                  MailFlags.fromBits(
+                    ~(other.bits & one.bits) & MailFlags.seen.bits,
+                  ),
+          };
+        }
+        return (
+          mails: [
+            for (final row in shown)
+              // A sync can have been faster than the second question.
+              if ((mails[row['mail_id']], flags[row['mail_id']]) case (
+                final mail?,
+                final flags?,
+              ))
+                (mail: mail, flags: flags),
+          ],
+          next: found.length > count
+              ? (
+                  time: shown.last['received_at']! as int,
+                  id: shown.last['mail_id']! as int,
+                )
+              : null,
+        );
+      });
+
+  /// Every mail in the order in which they were stored, also those in no
+  /// folder, for whoever derives something from all of them. Begins behind the
+  /// mail with the ID [after].
+  Future<List<StoredMail>> allMails({int after = 0, int limit = 200}) => _read(
+    (db) async => [
+      for (final row in await db.query(
+        'mails',
+        where: 'id > ?',
+        whereArgs: [after],
+        orderBy: 'id',
+        limit: limit.clamp(1, MailLimits.page),
+      ))
+        mailIn(row),
+    ],
+  );
+
+  /// Null if it is gone.
+  Future<StoredMail?> mail(int id) => _read((db) async {
+    final rows = await db.query('mails', where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : mailIn(rows.single);
+  });
+
+  Future<List<MailPlace>> placesOf(int mailId) =>
+      _read((db) => _placesOf(db, mailId));
+
+  static Future<List<MailPlace>> _placesOf(
+    DatabaseExecutor db,
+    int mailId,
+  ) async => [
+    for (final row in await db.query(
+      'places',
+      where: 'mail_id = ?',
+      whereArgs: [mailId],
+      orderBy: 'folder_id, uid',
+    ))
+      placeIn(row),
+  ];
+
+  /// The header block as it came, or its beginning if it was longer than
+  /// [MailLimits.head].
+  Future<Uint8List?> head(int mailId) => _read((db) async {
+    final rows = await db.query(
+      'heads',
+      columns: ['bytes'],
+      where: 'mail_id = ?',
+      whereArgs: [mailId],
+    );
+    return rows.isEmpty ? null : rows.single['bytes']! as Uint8List;
+  });
+
+  Future<List<MailPart>> partsOf(int mailId) => _read(
+    (db) async => [
+      for (final row in await db.query(
+        'parts',
+        where: 'mail_id = ?',
+        whereArgs: [mailId],
+        orderBy: 'position',
+      ))
+        partIn(row),
+    ],
+  );
+
+  /// What reading the mail has shown: its first words and its files.
+  Future<void> saveContent(
+    int mailId, {
+    required String preview,
+    List<MailPart> parts = const [],
+  }) => _write((t, changes) async {
+    await _change(t, changes, mailId, {
+      'preview': cleanName(preview, longest: MailLimits.preview),
+      'attachments': parts.where((part) => !part.isInline).length,
+    });
+    await t.delete('parts', where: 'mail_id = ?', whereArgs: [mailId]);
+    final rows = t.batch();
+    for (final (i, part) in parts.take(MailLimits.parts).indexed) {
+      rows.insert('parts', rowOfPart(mailId, i, part));
+    }
+    await rows.commit(noResult: true);
+  });
+
+  Future<void> saveVerdict(int mailId, SenderVerdict verdict) => _write(
+    (t, changes) => _change(t, changes, mailId, {
+      'verdict': verdict.result.name,
+      'verdict_basis': verdict.basis?.name,
+      'verdict_domain': verdict.domain,
+      'verdict_at': millisOf(verdict.checked),
+    }),
+  );
+
+  static Future<void> _change(
+    Transaction t,
+    Changes changes,
+    int mailId,
+    Row values,
+  ) async {
+    final count = await t.update(
+      'mails',
+      values,
+      where: 'id = ?',
+      whereArgs: [mailId],
+    );
+    if (count == 0) refuse(RefusalReason.notFound);
+    changes.mails.add(mailId);
+    for (final place in await _placesOf(t, mailId)) {
+      changes.folders.add(place.folderId);
+    }
+  }
+
+  // Bytes
+
+  /// Stores the whole mail as it came. Fails if it does not begin with the
+  /// header block that is stored: then these are the bytes of another mail.
+  Future<void> saveRaw(int mailId, Stream<List<int>> bytes) =>
+      _read((db) async {
+        final rows = await db.query(
+          'heads',
+          where: 'mail_id = ?',
+          whereArgs: [mailId],
+        );
+        if (rows.isEmpty) refuse(RefusalReason.notFound);
+        final head = rows.single['bytes']! as Uint8List;
+        await _saveBytes(mailId, RawStore.wholeMail, _beginsWith(head, bytes));
+      });
+
+  /// Stores one part of a mail that is too large to be loaded whole, as it came
+  /// from the server.
+  Future<void> savePart(int mailId, String path, Stream<List<int>> bytes) =>
+      _read((db) async {
+        if (nameOrRefuse(path, 400) == RawStore.wholeMail) refuse();
+        await _requireMail(db, mailId);
+        await _saveBytes(mailId, path, bytes);
+      });
+
+  Future<void> _saveBytes(
+    int mailId,
+    String part,
+    Stream<List<int>> bytes,
+  ) async {
+    await _raw.add(mailId, part, bytes, now: _now());
+    // It can have gone meanwhile, before its bytes could be found.
+    if (_isClosed) return;
+    final rows = await _db.query(
+      'mails',
+      columns: ['id'],
+      where: 'id = ?',
+      whereArgs: [mailId],
+    );
+    if (rows.isNotEmpty) return;
+    await _raw.removeMails({mailId});
+    refuse(RefusalReason.notFound);
+  }
+
+  static Stream<List<int>> _beginsWith(
+    Uint8List head,
+    Stream<List<int>> bytes,
+  ) async* {
+    var seen = 0;
+    await for (final chunk in bytes) {
+      final end = min(chunk.length, head.length - seen);
+      for (var i = 0; i < end; i++) {
+        if (chunk[i] != head[seen + i]) refuse();
+      }
+      if (end > 0) seen += end;
+      yield chunk;
+    }
+    if (seen < head.length) refuse();
+  }
+
+  static Future<void> _requireMail(DatabaseExecutor db, int mailId) async {
+    final rows = await db.query(
+      'mails',
+      columns: ['id'],
+      where: 'id = ?',
+      whereArgs: [mailId],
+    );
+    if (rows.isEmpty) refuse(RefusalReason.notFound);
+  }
+
+  /// The mail as it came, or null: then it has to be loaded from the server.
+  Future<MailBytes?> raw(int mailId) => _bytes(mailId, RawStore.wholeMail);
+
+  Future<MailBytes?> part(int mailId, String path) => _bytes(mailId, path);
+
+  Future<MailBytes?> _bytes(int mailId, String part) => _read((_) async {
+    final file = await _raw.find(mailId, part);
+    if (file == null) return null;
+    await _raw.markUsed(file, _now());
+    return MailBytes._(this, file);
+  });
+
+  // The queue
+
+  /// The whole queue, the oldest first.
+  Future<List<MailEntry>> entries({int? mailId}) => _read(
+    (db) async => [
+      for (final row in await db.query(
+        'entries',
+        where: mailId == null ? null : 'mail_id = ?',
+        whereArgs: mailId == null ? null : [mailId],
+        orderBy: 'id',
+      ))
+        entryIn(row),
+    ],
+  );
+
+  /// As long as something earlier about the same mail is open, nothing later
+  /// may overtake it.
+  static const _isFree =
+      'NOT EXISTS (SELECT 1 FROM entries e WHERE e.mail_id = entries.mail_id '
+      "AND e.id < entries.id AND e.state <> 'failed')";
+
+  /// What can be done now, the oldest first.
+  Future<List<MailEntry>> readyEntries({int limit = 100}) => _read(
+    (db) async => [
+      for (final row in await db.rawQuery(
+        "SELECT * FROM entries WHERE state = 'waiting' AND due_at <= ? "
+        'AND $_isFree ORDER BY id LIMIT ?',
+        [millisOf(_now()), limit.clamp(1, MailLimits.page)],
+      ))
+        entryIn(row),
+    ],
+  );
+
+  /// Adds changes to mails, all or none. They show at once. Until [due] they
+  /// can be taken back without a trace, see [cancel].
+  Future<List<int>> enqueue(
+    List<(int mailId, EntryWork work)> changes, {
+    DateTime? due,
+  }) => _write((t, told) async {
+    final ids = <int>[];
+    for (final (mailId, work) in changes) {
+      switch (work) {
+        case FlagWork(:final add, :final remove):
+          if ((add.bits | remove.bits) == 0) refuse();
+        case MoveWork(:final from, :final to):
+          if (from == null || to == null || from == to) refuse();
+        // These need the bytes of the mail, see [send].
+        case SendWork() || UploadWork():
+          refuse();
+      }
+      await _requireMail(t, mailId);
+      ids.add(await _addEntry(t, mailId, work, due ?? _now()));
+    }
+    told.entries.addAll(ids);
+    await _mirror(t, told).showWithEntries({
+      for (final (mailId, _) in changes) mailId,
+    }, wasChanged: true);
+    return ids;
+  });
+
+  static Future<int> _addEntry(
+    Transaction t,
+    int mailId,
+    EntryWork work,
+    DateTime due,
+  ) async {
+    final row = rowOfWork(work);
+    final folders = {?row['from_folder'], ?row['to_folder']};
+    final [found] = await t.rawQuery(
+      'SELECT count(*) AS n FROM folders '
+      'WHERE id IN (SELECT value FROM json_each(?))',
+      [idList(folders.cast<int>())],
+    );
+    if (found['n'] != folders.length) refuse(RefusalReason.notFound);
+    return t.insert('entries', {
+      'mail_id': mailId,
+      ...row,
+      'state': EntryState.waiting.name,
+      'due_at': millisOf(due),
+      'tries': 0,
+    });
+  }
+
+  /// Stores a mail of the user and has it sent. It waits only once all of it is
+  /// in the vault; whoever is stopped before has nothing to send.
+  Future<({int mailId, int entryId})> send(
+    NewMail mail,
+    Stream<List<int>> bytes,
+    SendWork work, {
+    DateTime? due,
+  }) async {
+    final mailId = await _write((t, changes) async {
+      final [id] = await _mirror(t, changes).addMails([mail]);
+      _composed.add(id);
+      changes.mails.add(id);
+      return id;
+    });
+    try {
+      await saveRaw(mailId, bytes);
+      // By its size too the copy in the sent folder will be recognised.
+      if ((await raw(mailId))?.length != mail.size) refuse();
+      final entryId = await _write((t, changes) async {
+        final id = await _addEntry(t, mailId, work, due ?? _now());
+        changes
+          ..entries.add(id)
+          ..mails.add(mailId);
+        return id;
+      });
+      return (mailId: mailId, entryId: entryId);
+    } on Object {
+      _composed.remove(mailId);
+      if (!_isClosed) await _forgetMails({mailId});
+      rethrow;
+    } finally {
+      _composed.remove(mailId);
+    }
+  }
+
+  /// Writes down that the server is about to be told. Only after this may the
+  /// first byte leave. All of [ids] or none: fails with
+  /// [AccountFailure.wrongState] if one of them does not wait, is not due, or
+  /// has to stand behind another one.
+  Future<List<MailEntry>> begin(List<int> ids) => _write((t, changes) async {
+    final begun = <MailEntry>[];
+    for (final id in ids) {
+      final count = await t.rawUpdate(
+        "UPDATE entries SET state = 'onItsWay', tries = tries + 1, "
+        'problem = NULL WHERE id = ? AND '
+        "state = 'waiting' AND due_at <= ? AND $_isFree",
+        [id, millisOf(_now())],
+      );
+      if (count == 0) await _refuseEntry(t, id);
+      final [row] = await t.query('entries', where: 'id = ?', whereArgs: [id]);
+      final places = await _placesOf(t, row['mail_id']! as int);
+      final text = placesText(places);
+      await t.update(
+        'entries',
+        {'places': text},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      begun.add(entryIn({...row, 'places': text}));
+    }
+    changes.entries.addAll(ids);
+    return begun;
+  });
+
+  static Future<Never> _refuseEntry(Transaction t, int id) async {
+    final rows = await t.query('entries', where: 'id = ?', whereArgs: [id]);
+    if (rows.isEmpty) refuse(RefusalReason.notFound);
+    throw const AccountException(AccountFailure.wrongState);
+  }
+
+  /// Writes down what became of an entry that was begun, also of one that was
+  /// unknown until now. A mail that may have been sent never waits again by
+  /// this, see [retry].
+  Future<void> settle(int id, EntryEnd end) => _write((t, changes) async {
+    final rows = await t.query('entries', where: 'id = ?', whereArgs: [id]);
+    if (rows.isEmpty) refuse(RefusalReason.notFound);
+    final row = rows.single;
+    final mailId = row['mail_id']! as int;
+    final isUnknown = row['state'] == EntryState.unknown.name;
+    if (!isUnknown && row['state'] != EntryState.onItsWay.name ||
+        isUnknown && row['kind'] == EntryKind.send && end is EntryPostponed) {
+      throw const AccountException(AccountFailure.wrongState);
+    }
+    changes.entries.add(id);
+    switch (end) {
+      case EntryDone(:final next):
+        for (final work in next) {
+          // Nothing leads to a second time.
+          if (work is SendWork) refuse();
+          changes.entries.add(await _addEntry(t, mailId, work, _now()));
+        }
+        await _removeEntries(t, [id], {mailId});
+      case EntryPostponed(:final until, :final problem):
+        await _setState(t, id, EntryState.waiting, problem, until);
+      case EntryFailed(:final problem):
+        await _setState(t, id, EntryState.failed, problem);
+      case EntryUnknown(:final problem):
+        await _setState(t, id, EntryState.unknown, problem);
+    }
+    final mirror = _mirror(t, changes);
+    for (final news in end.news) {
+      await mirror.apply(news);
+    }
+    await mirror.showWithEntries({mailId}, wasChanged: true);
+  });
+
+  static Future<void> _setState(
+    Transaction t,
+    int id,
+    EntryState state,
+    EntryProblem? problem, [
+    DateTime? due,
+  ]) => t.update(
+    'entries',
+    {
+      'state': state.name,
+      'problem': problem?.name,
+      if (due != null) 'due_at': millisOf(due),
+    },
+    where: 'id = ?',
+    whereArgs: [id],
+  );
+
+  /// The mails stay for a while: the sent folder has not been read yet.
+  Future<void> _removeEntries(
+    Transaction t,
+    List<int> ids,
+    Set<int> mails,
+  ) async {
+    await t.rawDelete(
+      'DELETE FROM entries WHERE id IN (SELECT value FROM json_each(?))',
+      [idList(ids)],
+    );
+    await t.rawUpdate(
+      'UPDATE mails SET lost_at = ? '
+      'WHERE id IN (SELECT value FROM json_each(?)) AND lost_at IS NOT NULL',
+      [millisOf(_now()), idList(mails)],
+    );
+  }
+
+  /// Tries again what has failed. What is unknown may happen twice then, which
+  /// the user has to be told before: only with [mayRepeat].
+  Future<void> retry(int id, {bool mayRepeat = false}) => _write((
+    t,
+    changes,
+  ) async {
+    final count = await t.rawUpdate(
+      "UPDATE entries SET state = 'waiting', due_at = ? WHERE id = ? "
+      "AND (state = 'failed'${mayRepeat ? " OR state = 'unknown'" : ''}) "
+      // Its folder is gone.
+      "AND (kind <> '${EntryKind.move}' OR from_folder IS NOT NULL) "
+      "AND (kind NOT IN ('${EntryKind.move}', '${EntryKind.upload}') "
+      'OR to_folder IS NOT NULL)',
+      [millisOf(_now()), id],
+    );
+    if (count == 0) await _refuseEntry(t, id);
+    changes.entries.add(id);
+    final [row] = await t.query('entries', where: 'id = ?', whereArgs: [id]);
+    await _mirror(
+      t,
+      changes,
+    ).showWithEntries({row['mail_id']! as int}, wasChanged: true);
+  });
+
+  /// Takes entries out of the queue, all of [ids] or none. What had not begun
+  /// has never happened. Not possible while one is on its way.
+  Future<void> cancel(List<int> ids) => _write((t, changes) async {
+    final mails = <int>{};
+    for (final id in ids) {
+      final rows = await t.query('entries', where: 'id = ?', whereArgs: [id]);
+      if (rows.isEmpty || rows.single['state'] == EntryState.onItsWay.name) {
+        await _refuseEntry(t, id);
+      }
+      mails.add(rows.single['mail_id']! as int);
+    }
+    await _removeEntries(t, ids, mails);
+    changes.entries.addAll(ids);
+    await _mirror(t, changes).showWithEntries(mails, wasChanged: true);
+  });
+
+  // Deleting
+
+  /// Deletes the mails that have been in no folder since [before]. To be called
+  /// after all folders were compared: until then a mail that was moved
+  /// elsewhere is only on its way. What is in the queue stays.
+  Future<void> forgetLost(DateTime before) => _read((db) async {
+    final lost = {
+      for (final row in await db.query(
+        'mails',
+        columns: ['id'],
+        where: 'lost_at IS NOT NULL AND lost_at <= ?',
+        whereArgs: [millisOf(before)],
+      ))
+        row['id']! as int,
+    };
+    await _forgetMails(lost);
+  });
+
+  /// Deletes those of [mails] that are in no folder and not in the queue.
+  Future<void> _forgetMails(Set<int> mails) async {
+    final all = [...mails.difference(_composed)];
+    for (var at = 0; at < all.length; at += _atOnce) {
+      final gone = await _write((t, changes) async {
+        final free = {
+          for (final row in await t.rawQuery(
+            'SELECT id FROM mails WHERE id IN (SELECT value FROM json_each(?)) '
+            'AND NOT EXISTS (SELECT 1 FROM places WHERE mail_id = mails.id) '
+            'AND NOT EXISTS (SELECT 1 FROM entries WHERE mail_id = mails.id)',
+            [idList(all.skip(at).take(_atOnce))],
+          ))
+            row['id']! as int,
+        };
+        await _deleteMails(t, changes, free);
+        return free;
+      });
+      await _raw.removeMails(gone);
+    }
+  }
+
+  /// Mails in one transaction when many go.
+  static const _atOnce = 1000;
+
+  static Future<void> _deleteMails(
+    Transaction t,
+    Changes changes,
+    Set<int> mails,
+  ) async {
+    if (mails.isEmpty) return;
+    for (final table in ['parts', 'heads', 'mails']) {
+      await t.rawDelete(
+        'DELETE FROM $table WHERE ${table == 'mails' ? 'id' : 'mail_id'} '
+        'IN (SELECT value FROM json_each(?))',
+        [idList(mails)],
+      );
+    }
+    changes.mails.addAll(mails);
+  }
+
+  /// For a workplace device: deletes every mail that the server got before
+  /// [oldest], for good, and takes none any more. What waits in the queue
+  /// stays with its mail.
+  Future<void> dropOld(DateTime oldest) => _read((db) async {
+    _oldest = oldest;
+    final time = millisOf(oldest);
+    final changes = Changes();
+    final gone = <int>{};
+    await deleteForGood(db, () async {
+      while (true) {
+        final some = await db.transaction((t) async {
+          final rows = await t.rawQuery(
+            'SELECT id FROM mails WHERE received_at < ? AND NOT EXISTS '
+            '(SELECT 1 FROM entries WHERE mail_id = mails.id) LIMIT $_atOnce',
+            [time],
+          );
+          final mails = {for (final row in rows) row['id']! as int}
+            ..removeAll(_composed);
+          for (final row in await t.rawQuery(
+            'SELECT DISTINCT folder_id FROM places '
+            'WHERE mail_id IN (SELECT value FROM json_each(?))',
+            [idList(mails)],
+          )) {
+            changes.folders.add(row['folder_id']! as int);
+          }
+          await t.rawDelete(
+            'DELETE FROM places '
+            'WHERE mail_id IN (SELECT value FROM json_each(?))',
+            [idList(mails)],
+          );
+          await _deleteMails(t, changes, mails);
+          return mails;
+        });
+        if (some.isEmpty) break;
+        gone.addAll(some);
+      }
+      // Written while the clock was ahead. From here on they grow old.
+      final now = millisOf(_now());
+      final latest = now + MailLimits.ahead.inMilliseconds;
+      await db.transaction((t) async {
+        for (final row in await t.rawQuery(
+          'SELECT DISTINCT folder_id FROM places WHERE received_at > ?',
+          [latest],
+        )) {
+          changes.folders.add(row['folder_id']! as int);
+        }
+        for (final table in ['mails', 'places']) {
+          await t.rawUpdate(
+            'UPDATE $table SET received_at = ? WHERE received_at > ?',
+            [now, latest],
+          );
+        }
+      });
+    });
+    await _raw.removeForGood(gone);
+    if (!changes.isEmpty) _tell(changes.of(accountId));
+  });
+
+  /// Nothing more is read or written. The databases are closed by their owner.
+  @internal
+  Future<void> close() {
+    _isClosed = true;
+    return _raw.close();
+  }
+
+  @visibleForTesting
+  RawStore get rawStore => _raw;
+}
+
+/// The bytes of a mail or of one part. They can go at any time to make room;
+/// then reading fails with [RefusalReason.notFound].
+final class MailBytes {
+  const MailBytes._(this._box, this._file);
+
+  final MailBox _box;
+  final StoredBytes _file;
+
+  int get length => _file.size;
+
+  /// Fewer bytes at the end.
+  Future<Uint8List> read(int start, int length) => _box._read(
+    (_) async =>
+        await _box._raw.read(_file, start, length) ??
+        refuse(RefusalReason.notFound),
+  );
+
+  /// All of them, piece by piece.
+  Stream<Uint8List> pieces() async* {
+    for (var at = 0; at < length; at += RawStore.pieceSize) {
+      yield await read(at, RawStore.pieceSize);
+    }
+  }
+}
