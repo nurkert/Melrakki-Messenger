@@ -246,7 +246,7 @@ class _WebSignInPageState extends State<WebSignInPage> {
           builder: (context, box) {
             // A small phone with large text: the address and the page come
             // first, and what else there is scrolls below them.
-            final isTight = box.maxHeight < 420 * media.textScaler.scale(1);
+            final isTight = box.maxHeight < 480 * media.textScaler.scale(1);
             final other = widget.onOtherWay == null
                 ? null
                 : AppButton(label: _texts.webOtherWay, onPressed: _otherWay);

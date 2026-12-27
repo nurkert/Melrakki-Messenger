@@ -4,6 +4,8 @@
 
 **Headers of requests** can be read on Linux and not on Apple systems. So the web sign-ins of LinkedIn and Discord work in the window on Linux alone. Both services have another way to sign in, which comes first.
 
+**Corrected on the same day, while the window was built:** criterion 8 did not pass on macOS as it was tried here. In a program that may ask for the microphone, such as the app, WebKit lets the *system* ask first when a page wants it, before anybody is asked for the page. The small program of the prototype had no such right. The app now switches on the engine's lockdown mode for these pages, which has neither microphone nor camera; iOS 15 and macOS 12 do not have it and get no window. The mode also takes other parts away, see the proposals. The prototype's code is left as it was.
+
 The criteria below were written on 27 December 2026, before any test, and are in a commit of their own. They are unchanged.
 
 ## Question
@@ -55,7 +57,7 @@ Everything runs against an invented service on this computer (`prototypes/web/se
 | 5 Name of the browser | Yes | Yes | Yes | As macOS | Yes |
 | 6 Navigations | Yes, all 13 refused before a request left | Yes, all 13 | **No.** A form that is led on with 307 reaches the foreign server, with its content | As macOS | `NavigationStarting`, also for an answer that leads on |
 | 7 Frames | Yes, all 8 | Yes, all 8 | **No.** A frame that is led on is not asked about: 3 of 8 left | As macOS | `FrameNavigationStarting`, the same |
-| 8 Windows, downloads, permissions | Yes | Yes | Yes | As macOS | Events for each |
+| 8 Windows, downloads, permissions | Yes with lockdown mode, see the correction | Yes | Yes | As macOS | Events for each |
 | 9 Certificates | Yes | Yes | Not tried with an unknown one; the documented default is to cancel | As macOS | Not looked at |
 | 10 Scripts | Yes, both | Yes for the early one; the later one was tried with the window itself | Early ones need `androidx.webkit` | As macOS | Both |
 | 11 In the window of the app | A platform view | No platform views in Flutter for Linux: the engine's widget lies over Flutter's | A platform view | A platform view | Needs composition into a texture |
@@ -99,6 +101,8 @@ None of this is built. Each needs a yes.
 2. **Android.** Either it stays with another device, or two exceptions are accepted: no frames at all, which breaks some security checks, and one request that can leave when a form is led on with 307. It would also need `androidx.webkit` (Apache-2.0, Google) for profiles that can be deleted. Another way is an engine of our own such as GeckoView, which is large and has to be kept up to date by us.
 3. **Windows.** WebView2 keeps the rules by its documentation. It needs Microsoft's SDK with its loader, a new package, and a computer with Windows to try it on.
 4. **Security checks from elsewhere.** Services often show a check in a frame of another company. The window refuses it and says which address it was. A list of its own for such frames in the profile would allow it.
+
+5. **Lockdown mode on Apple systems.** It keeps the microphone away, and with it go fast scripts, WebGL and some storage. A service that needs these would not work in the window. The only other public way is to let the system ask, which breaks criterion 8.
 
 ## Not tested
 

@@ -35,7 +35,7 @@ Names in this list leave out the `App` prefix that the classes carry, such as `A
 - **Timeline:** `TimelineView`, `Bubble`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`, the lanes beside them all (`LaneLines`) and the look at one (`LaneLook`), `LaneBar` (not all lanes are shown); later `MailCard`, `OrderCard`, `JoiningLane`
 - **Pictures and files:** `Picture` with `PictureRoom`, `PictureTag`, `PictureButton` and `PictureProblem`, `Album`, `FileRow`, `Viewer` (one picture or film in large), `PlayerBar` (the controls of a film), `PlayingBar` (what plays elsewhere), `DropTarget`
 - **Reactions:** `Reactions`, `MessageMenu` with the row of symbols, `EmojiPicker`
-- **Connecting:** later `ScanCode`, `PairingCode`, `StepList`, `ServicePage`, `ChoiceRow`
+- **Connecting:** `ServicePage` (the frame around a page of somebody else, with its address); later `ScanCode`, `PairingCode`, `StepList`, `ChoiceRow`
 - **Input:** `TextField`, `SearchField`, `Composer`, `VoiceButton` and `VoiceRecorder` in it, `UnsentVoice` and `ReplyBar` above it, `ComposerArea` (the field with everything around it), `DateTimeField` (a moment ahead), `TextMenu`, `LaneTabs` (where the text goes); later `ChannelButton`
 - **Layers:** `Page` (one question on an empty screen, with a place for a picture), `Dialog` (its title gets smaller rather than break within a word), `ContextMenu` (beside a row or the pointer), `Notice` and its short form `NoticeLine`, `Toast` with one action such as undo, `KeySheet`, `Fact`, `PageStack` (screens lying on one another, with every way back), `Palette`, `FindBar`, `Stage` (one part of the app at a time, such as set-up or lock); later `Panel`, `Assistant`
 - **Touch:** `SwipeRecognizer`, `SwipeToReply`, `SwipeActions`, `KeyboardSpace` with `KeyboardHandle`, `Haptics`
@@ -280,11 +280,18 @@ People want their chats, not a bridge. The main path therefore never says bridge
 | Signing in again | Names the account and has one button. "Another number" says that it replaces this account |
 | A question Melrakki does not know | Marked as one of the server, with the sentence that Melrakki never asks for its own keys there |
 | Code to scan | On a light ground in both modes, with its quiet zone. It renews in place; the ring shows when. Beside it three steps with the names the service itself uses |
-| Page of the service | In a frame that always shows the real domain, with the sentence that Melrakki does not read the password |
+| Page of the service | In a frame that always shows the real domain, with the sentence that Melrakki does not read the password. See below |
 | Servers | Where a service has them: nothing is chosen in advance |
 | Service | Its accounts, which one starts new chats, the connection in use, "Sign out" |
 
 **A code on a phone.** A phone cannot scan itself. The code appears on another device with Melrakki; else three pictures explain how any second screen helps for a moment, and the code comes only when that device is ready, with the seconds left; else a reminder for the computer. Where a way without a code exists, it comes first, and it stays one tap away on these pages. A reminder shows in the list of services and can be taken back there.
+
+**The page of a service.** The app draws the address above the page, in full and with nothing stressed, because the name alone does not tell which part belongs to whom. One that is endless scrolls within half of the frame and shows its end. It runs from left to right everywhere.
+
+- What the page wanted and did not get is said below it with the address, and the page stays where it was. "Signed in, but something is missing" is said there too, with "Start again"; it is never a success.
+- An unknown page is a question first: where it begins, which addresses can open, and what the server gets from it. The keyboard is on "Cancel".
+- Where it cannot work, nothing opens. One page says why and on which devices it does, and offers the other ways. A new beginning is offered only where it can help.
+- Esc in the page leads the keyboard to "Cancel" and ends nothing. While somebody types on a phone, only the address, the page and "Cancel" stay. On a small phone with large text the sentences below scroll, and the page keeps its room.
 
 **The picture** shows lanes and nothing else: those that are there run through it, the service stands beside them.
 

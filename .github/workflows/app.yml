@@ -53,7 +53,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -qq --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libwebkit2gtk-4.1-dev
       - *flutter
       - &rust
         name: Set up Rust
@@ -63,6 +63,7 @@ jobs:
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav strace
       - run: sh tool/with_homeserver.sh dbus-run-session -- xvfb-run -a sh tool/test_real_app.sh
       - run: dbus-run-session -- xvfb-run -a sh tool/test_player.sh
+      - run: dbus-run-session -- xvfb-run -a sh tool/test_web.sh
 
   dependencies:
     runs-on: ubuntu-24.04
@@ -142,6 +143,7 @@ jobs:
       # The unit tests of the package, with the Opus libraries built for the Mac.
       - run: cd packages/app_player && flutter test --no-pub
       - run: sh tool/test_player.sh
+      - run: sh tool/test_web.sh
 
   ios:
     runs-on: macos-26
