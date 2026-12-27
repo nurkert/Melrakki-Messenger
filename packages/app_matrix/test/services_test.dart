@@ -872,6 +872,20 @@ void main() {
       await account.looks(chat('one'), (chat) => chat.isDirect);
       await isOut();
       world.happens(chat('two'), events: [text('Hi', sender: ben)]);
+      // One that was on its way when the session ended.
+      world.happens(
+        chat('one'),
+        events: [
+          {
+            ...text('Late', sender: lena),
+            'origin_server_ts': before
+                .add(const Duration(seconds: 10))
+                .millisecondsSinceEpoch,
+          },
+        ],
+      );
+      await settle();
+      expect(account.services.now.signedOut, hasLength(1));
       world.happens(chat('one'), events: [text('Hi', sender: bot)]);
       await settle();
       expect(account.services.now.signedOut, hasLength(1));
