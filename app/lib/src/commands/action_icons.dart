@@ -53,7 +53,9 @@ AppIconData iconOf(AppAction action) => switch (action) {
   AppAction.shareLocation => AppIcons.place,
   AppAction.newPoll => AppIcons.poll,
   AppAction.playVoiceMessage => AppIcons.play,
-  AppAction.playbackSpeed => AppIcons.clock,
+  AppAction.playbackSpeed ||
+  AppAction.scheduleMessage ||
+  AppAction.openScheduled => AppIcons.clock,
   AppAction.showPlaying => AppIcons.sound,
   AppAction.stopPlaying => AppIcons.soundOff,
   AppAction.openLastMail => AppIcons.mail,
