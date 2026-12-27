@@ -193,6 +193,20 @@ void main() {
       });
     });
 
+    test('is never one that did not leave this device', () async {
+      final timeline = await direct();
+      server.overrides['/rooms/'] = (call) => call.path.contains('/send/')
+          ? (403, {'errcode': 'M_FORBIDDEN'})
+          : (404, {'errcode': 'M_NOT_FOUND', 'chunk': <Object?>[]});
+      await timeline.send('lost', target: SendTarget(threadId: root));
+      await timeline.shows(
+        (s) => s.messages.any((m) => m.delivery == Delivery.failed),
+      );
+      server.pushRoom(timeline: [say('m5')], unread: 1);
+      await timeline.shows((s) => s.messages.any((m) => m.id == idOf('m5')));
+      await sees(timeline, his('m5'), {null: idOf('m5'), root: idOf('t-bob')});
+    });
+
     test('says nothing in a chat with more people', () async {
       final timeline = await direct(others: 1);
       server.pushEphemeral('m.receipt', his('m4'));

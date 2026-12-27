@@ -1692,6 +1692,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// the first one unless they scrolled.
   void _followShown(LanesView last, LanesView next) {
     final view = ref.read(timelineProvider(widget.chatId));
+    // The pointer says nothing when its tab goes.
+    final looked = _look.lane;
+    if (looked != null && next.shown.every((tab) => tab.lane != looked)) {
+      _look.end();
+    }
     const part = AppBubble.boxBelow;
     if (last.filter == next.filter) {
       _tellHidden(last, next);
@@ -1765,8 +1770,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       for (final tab in next.shown)
         if (isBack.contains(tab.lane)) tab.unread,
     ].fold(0, (a, b) => a + b);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      // They may lie in front of whoever asked for them.
+    void tell() {
       if (!mounted || _unseen.isEmpty || _said?.undo != null) return;
       final texts = AppLocalizations.of(context);
       say(
@@ -1775,12 +1779,18 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           label: texts.forwardShow,
           go: () {
             say(null);
-            if (_unseen.firstOrNull ?? _firstNew case final key?)
-              unawaited(_show(key));
+            final key = _unseen.firstOrNull ?? _firstNew;
+            if (key != null) unawaited(_show(key));
           },
         ),
       );
-    });
+    }
+
+    // They may lie in front of whoever asked for them. What is in view says so
+    // after the same frame.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => scheduleMicrotask(tell),
+    );
   }
 
   /// Somebody sees the first one that is new in a lane. From the oldest of all
@@ -1880,6 +1890,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       color: theme.laneColor(single?.column),
       title: texts.shownTitle(context, lanes),
       detail: texts.hiddenDetail(lanes),
+      news: texts.hiddenNews(lanes),
       actionLabel: texts.laneShowAll,
       shortcut: isTouchPlatform
           ? const []

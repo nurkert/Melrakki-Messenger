@@ -23,6 +23,7 @@ class AppLaneBar extends StatelessWidget {
     required this.color,
     required this.title,
     this.detail,
+    this.news,
     required this.actionLabel,
     this.shortcut = const [],
     this.isWide = false,
@@ -36,6 +37,10 @@ class AppLaneBar extends StatelessWidget {
 
   /// What is hidden, and what is new in there.
   final String? detail;
+
+  /// Only the part of [detail] that is new. Large text on a narrow screen has no
+  /// room for more: there the whole [title] is said, on two lines if needed.
+  final String? news;
   final String actionLabel;
   final List<String> shortcut;
   final VoidCallback onAction;
@@ -62,92 +67,96 @@ class AppLaneBar extends StatelessWidget {
         radius: AppRadii.xxl,
         padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 4),
         child: LayoutBuilder(
-          builder: (context, box) => Row(
-            mainAxisSize: isWide ? MainAxisSize.max : MainAxisSize.min,
-            children: [
-              ExcludeSemantics(
-                child: Container(
-                  width: size,
-                  height: size,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
+          builder: (context, box) {
+            final isTight = box.maxWidth < _forWords * scale;
+            final isLarge = isTight && scale > 1.5;
+            return Row(
+              mainAxisSize: isWide ? MainAxisSize.max : MainAxisSize.min,
+              children: [
+                ExcludeSemantics(
+                  child: Container(
+                    width: size,
+                    height: size,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                    child: _sign(theme, size),
                   ),
-                  child: _sign(theme, size),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Flexible(
-                fit: isWide ? FlexFit.tight : FlexFit.loose,
-                child: MergeSemantics(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.text(
-                          AppTextSizes.small,
-                          weight: FontWeight.w600,
-                        ),
-                      ),
-                      if (detail case final detail?)
+                const SizedBox(width: 10),
+                Flexible(
+                  fit: isWide ? FlexFit.tight : FlexFit.loose,
+                  child: MergeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                         Text(
-                          detail,
-                          maxLines: 1,
+                          title,
+                          maxLines: isLarge ? 2 : 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.text(
-                            AppTextSizes.caption,
-                            color: colors.textMuted,
+                            AppTextSizes.small,
+                            weight: FontWeight.w600,
                           ),
                         ),
-                    ],
+                        if (isLarge ? news : detail case final detail?)
+                          Text(
+                            detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.text(
+                              AppTextSizes.caption,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              if (box.maxWidth < _forWords * scale)
-                AppIconButton(
-                  icon: AppIcon(AppIcons.close),
-                  label: actionLabel,
-                  shortcut: shortcut,
-                  touch: isTouchPlatform,
-                  onPressed: onAction,
-                )
-              else
-                AppTooltip(
-                  text: actionLabel,
-                  shortcut: shortcut,
-                  child: AppPressable(
+                const SizedBox(width: 8),
+                if (isTight)
+                  AppIconButton(
+                    icon: AppIcon(AppIcons.close),
+                    label: actionLabel,
+                    shortcut: shortcut,
+                    touch: isTouchPlatform,
                     onPressed: onAction,
-                    minSize: AppControlSizes.touch,
-                    builder: (context, state) => Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: state.hovered
-                            ? Color.alphaBlend(colors.hover, colors.fill)
-                            : colors.fill,
-                        borderRadius: theme.radius(AppRadii.full),
-                      ),
-                      child: Text(
-                        actionLabel,
-                        maxLines: 1,
-                        style: theme.text(
-                          AppTextSizes.small,
-                          weight: FontWeight.w600,
+                  )
+                else
+                  AppTooltip(
+                    text: actionLabel,
+                    shortcut: shortcut,
+                    child: AppPressable(
+                      onPressed: onAction,
+                      minSize: AppControlSizes.touch,
+                      builder: (context, state) => Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: state.hovered
+                              ? Color.alphaBlend(colors.hover, colors.fill)
+                              : colors.fill,
+                          borderRadius: theme.radius(AppRadii.full),
+                        ),
+                        child: Text(
+                          actionLabel,
+                          maxLines: 1,
+                          style: theme.text(
+                            AppTextSizes.small,
+                            weight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            );
+          },
         ),
       ),
     );

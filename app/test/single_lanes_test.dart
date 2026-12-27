@@ -619,6 +619,24 @@ void main() {
     Iterable<String> receipts() =>
         account.calls.where((c) => c.startsWith('markRead'));
 
+    testWidgets('and came meanwhile is only pointed out where it is out of '
+        'view', (tester) async {
+      await open(tester, talk(20));
+      lanes().toggle(tabOf('Hut'));
+      await app.settle();
+      timeline
+        ..receive(say('Hut new', thread: roots['Hut']))
+        ..unreadOf = {roots['Hut']: 1};
+      account.changeChat('a', unread: 1);
+      await app.settle();
+      lanes().showAll();
+      await app.settle();
+      expect(bubble('Hut new'), findsOneWidget);
+      expect(find.byType(AppNewLabel), findsOneWidget);
+      expect(find.textContaining('further up'), findsNothing);
+      expect(tabOf('Hut').unread, 0);
+    }, variant: _mac);
+
     testWidgets('and came meanwhile is not read by sending elsewhere', (
       tester,
     ) async {
@@ -881,6 +899,37 @@ void main() {
       expect(bubble('yes'), findsOneWidget);
     }, variant: _mac);
 
+    testWidgets(
+      'that cannot write into threads has a ring where it is hidden',
+      (tester) async {
+        await open(
+          tester,
+          talk(4),
+          rights: const ChatRights(canSend: true, canReact: true),
+        );
+        lanes().toggle(tabOf(null));
+        await app.settle();
+        expect(tabOf(null).isShown, isFalse);
+        expect(view().selected!.threadId, isNull);
+        BoxDecoration edge(String? topic) =>
+            tester
+                    .widgetList<Container>(
+                      find.descendant(
+                        of: tab(topic),
+                        matching: find.byType(Container),
+                      ),
+                    )
+                    .first
+                    .foregroundDecoration!
+                as BoxDecoration;
+        expect(edge(null).border!.top.width, 2);
+        lanes().toggle(tabOf('Hut'));
+        await app.settle();
+        expect(edge('Hut').border!.top.width, 1);
+      },
+      variant: _mac,
+    );
+
     testWidgets('that cannot write into threads shows where its text went', (
       tester,
     ) async {
@@ -1129,6 +1178,16 @@ void main() {
     await mouse.moveTo(Offset.zero);
     await app.settle();
     expect(opacityOf(food), 1);
+    // A thread that ends below the pointer leaves nothing faded.
+    final last = view().tabs.last;
+    final topic = roots.entries.firstWhere((e) => e.value == last.threadId).key;
+    await mouse.moveTo(tester.getCenter(tab(topic)));
+    await tester.pump(const Duration(milliseconds: 300));
+    await app.settle();
+    expect(opacityOf(hut), AppLaneLook.faded);
+    lanes().finish(last);
+    await app.settle();
+    expect(opacityOf(hut), 1);
   }, variant: _mac);
 
   testWidgets('a finger looks, opens the menu and shows one', (tester) async {
@@ -1183,6 +1242,18 @@ void main() {
     expect(view().filter.isAll, isTrue);
     await key(tester, LogicalKeyboardKey.digit3, command);
     await app.tap(showAll);
+    expect(view().filter.isAll, isTrue);
+  }, variant: _mac);
+
+  testWidgets('where nobody may write, what is hidden comes back by a key', (
+    tester,
+  ) async {
+    await open(tester, talk(5), rights: const ChatRights());
+    lanes().toggle(tabOf('Hut'));
+    await app.settle();
+    expect(find.byType(AppLaneTabs), findsNothing);
+    expect(find.text('1 thread hidden'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.digit0, command);
     expect(view().filter.isAll, isTrue);
   }, variant: _mac);
 

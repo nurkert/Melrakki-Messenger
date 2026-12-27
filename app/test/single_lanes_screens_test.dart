@@ -195,6 +195,14 @@ void _screens(Look look, {required bool isStill}) {
       await picture('5-menu');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await app.settle();
+      // Where nobody can write into threads, the lane of the field can be hidden.
+      timeline.rights = const ChatRights(canSend: true, canReact: true);
+      lanes('a')
+        ..showAll()
+        ..choose(null)
+        ..toggle(tab('a', null));
+      await picture('9-ring');
+      timeline.rights = _rights;
       if (!isDesktop) {
         content.read(openChatProvider.notifier).open(null);
         await picture('6-list');

@@ -90,9 +90,17 @@ extension LaneTexts on AppLocalizations {
   /// The rest of it: what is new there first, because the end can be cut.
   String? hiddenDetail(LanesView lanes) {
     final parts = [
+      ?hiddenNews(lanes),
+      if (lanes.single != null) _hidden(lanes),
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  /// What waits in the hidden lanes, or null.
+  String? hiddenNews(LanesView lanes) {
+    final parts = [
       if (lanes.unreadHidden case final count when count > 0) laneUnread(count),
       ...laneSigns([...lanes.hidden]),
-      if (lanes.single != null) _hidden(lanes),
     ];
     return parts.isEmpty ? null : parts.join(' · ');
   }
