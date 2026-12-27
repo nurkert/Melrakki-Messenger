@@ -625,6 +625,27 @@ void main() {
     expect(account!.begunSignUp!.name, 'anna');
   });
 
+  test('goes on with another account behind it, and asks nobody', () async {
+    await open();
+    wants([
+      ['m.login.registration_token'],
+    ]);
+    final before = (await begin())!;
+    await before.takeCode('friend-of-anna');
+    // A phone closes the vault when the app is left, and opens it again.
+    await close();
+    await open();
+    final asked = server.calls.length;
+    final signUp = account!.continueSignUp(before)!;
+    expect(server.calls, hasLength(asked));
+    expect(signUp.code, 'friend-of-anna');
+    await create(signUp);
+    expect(account!.identity!.userId, '@anna:example.test');
+    // The one from before is of no use any more.
+    await expectLater(create(before), throwsA(isA<AccountException>()));
+    expect(account!.continueSignUp(before), isNull);
+  });
+
   test('a server that signs nobody in is asked with the password', () async {
     await open();
     desk.signsIn = false;

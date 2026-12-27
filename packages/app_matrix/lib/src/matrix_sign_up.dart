@@ -149,8 +149,13 @@ final class MatrixSignUp implements SignUp {
         user: isSame ? before.user : null,
       ),
     );
-    // Whoever leaves the app to read something finds the way back.
-    if (signUp.needs.isNotEmpty) await signUp._change();
+    // Whoever leaves the app to read something finds the way back. What was
+    // begun at another server is worth more than a look at this one.
+    final keepsOther =
+        before != null &&
+        !isSame &&
+        (before.mail != null || before.user != null);
+    if (signUp.needs.isNotEmpty && !keepsOther) await signUp._change();
     return signUp;
   }
 
