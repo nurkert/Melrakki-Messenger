@@ -21,6 +21,7 @@ import '../notices/system_notices.dart';
 import '../shared/clock.dart';
 import 'data_directory.dart';
 import 'system_links.dart';
+import 'system_power.dart';
 
 /// What the app gets from the system it runs on. Tests replace parts of it.
 final class AppEnvironment {
@@ -37,6 +38,7 @@ final class AppEnvironment {
     this.files = const SystemFiles(),
     this.drops,
     this.notices,
+    this.power,
     this.uptime = timeSinceBoot,
     this.newStopwatch = Stopwatch.new,
     this.now = clockTime,
@@ -67,6 +69,9 @@ final class AppEnvironment {
   /// Null listens to the system.
   final FileDrops? drops;
   final SystemNotices? notices;
+
+  /// Null listens to the system.
+  final SystemPower? power;
 
   /// Null is the way of the system.
   final BrowserGate? browserGate;

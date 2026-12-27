@@ -6,6 +6,7 @@ import '../controls/app_button.dart';
 import '../controls/app_pressable.dart';
 import '../icons/app_icon.dart';
 import '../icons/icons.g.dart';
+import '../layers/app_glass.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import 'app_secret.dart';
@@ -324,6 +325,7 @@ class AppFieldFrame extends StatefulWidget {
     this.warns = false,
     this.minHeight = 48,
     this.padding = const EdgeInsetsDirectional.only(start: 18, end: 8),
+    this.place = AppFieldPlace.inPage,
     required this.child,
   });
 
@@ -331,6 +333,7 @@ class AppFieldFrame extends StatefulWidget {
   final bool warns;
   final double minHeight;
   final EdgeInsetsGeometry padding;
+  final AppFieldPlace place;
   final Widget child;
 
   @override
@@ -367,12 +370,13 @@ class _AppFieldFrameState extends State<AppFieldFrame> {
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
-    return AnimatedContainer(
+    final isGlass = widget.place != AppFieldPlace.inPage;
+    final field = AnimatedContainer(
       duration: theme.duration(AppDurations.fast),
       constraints: BoxConstraints(minHeight: widget.minHeight),
       padding: widget.padding,
       decoration: BoxDecoration(
-        color: colors.tint,
+        color: isGlass ? null : colors.tint,
         borderRadius: theme.radius(widget.radius),
       ),
       foregroundDecoration: BoxDecoration(
@@ -389,8 +393,19 @@ class _AppFieldFrameState extends State<AppFieldFrame> {
       alignment: AlignmentDirectional.centerStart,
       child: widget.child,
     );
+    return isGlass
+        ? AppGlass(
+            radius: widget.radius,
+            isOnEdge: widget.place == AppFieldPlace.onEdge,
+            child: field,
+          )
+        : field;
   }
 }
+
+/// Where a field is: in a page, floating above what scrolls, or on the layer
+/// behind the fixed elements at the top.
+enum AppFieldPlace { inPage, floating, onEdge }
 
 /// Filters a list while typing.
 class AppSearchField extends StatelessWidget {
@@ -402,6 +417,7 @@ class AppSearchField extends StatelessWidget {
     this.focusNode,
     this.trailing,
     this.touch = false,
+    this.place = AppFieldPlace.inPage,
     this.autofocus = false,
     this.onChanged,
     this.onSubmitted,
@@ -416,6 +432,7 @@ class AppSearchField extends StatelessWidget {
   /// Shown while the field is empty, such as the shortcut.
   final Widget? trailing;
   final bool touch;
+  final AppFieldPlace place;
   final bool autofocus;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -444,6 +461,7 @@ class AppSearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     return AppFieldFrame(
+      place: place,
       minHeight: touch ? 50 : 38,
       padding: EdgeInsetsDirectional.only(start: touch ? 18 : 14, end: 5),
       child: Row(

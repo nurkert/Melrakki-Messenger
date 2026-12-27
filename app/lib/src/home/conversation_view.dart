@@ -84,7 +84,10 @@ typedef _Said = ({
 class _ConversationViewState extends ConsumerState<ConversationView>
     with FileSending, PollHandling, Scheduling
     implements MessageActions, ComposerActions {
-  static const _headerHeight = 74.0;
+  /// From below the safe area to where the messages begin: the title with the
+  /// room that the layer behind it needs to run out.
+  double _headerHeight = 0;
+  static const _belowHeader = 12.0;
 
   @override
   String get chatId => widget.chatId;
@@ -498,6 +501,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final isNarrow = AppSplit.isNarrow(context);
     final media = MediaQuery.of(context);
     final space = AppWindowSpace.of(context);
+    final floatHeight = AppFloat.heightOf(context);
+    _headerHeight = AppWindowRow.endOf(context, floatHeight) + _belowHeader;
     // The title stands beside the controls of the window, not below them.
     final safe = media.padding.copyWith(top: space.top);
     // On its own line the title needs no company from the server's side.
@@ -646,7 +651,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final title = Row(
       children: [
         if (isNarrow) ...[
-          const AppGlass(isSolid: true, child: BackCorner()),
+          AppGlass(isOnEdge: true, child: BackCorner(size: floatHeight)),
           const SizedBox(width: 8),
         ],
         Flexible(
@@ -655,7 +660,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             avatar: ChatAvatar(
               chat: chat,
               id: widget.chatId,
-              size: space.isTight ? 32 : 42,
+              size: AppTitlePill.avatarSize,
             ),
             title: chat == null && ending != null
                 ? texts.endedName(ending)
@@ -712,22 +717,6 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 toast: toast,
                 built: built,
               ),
-            ),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: AppScrollEdge(covered: media.padding.top),
-          ),
-          // Ends behind the field, so that no letters show below it.
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: AppScrollEdge(
-              atTop: false,
-              covered: 12 + media.viewInsets.bottom + safe.bottom,
             ),
           ),
           Positioned(
@@ -932,8 +921,17 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   double _barTop(EdgeInsets safe, FinderView? finder) =>
       math.max(_belowTitle(finder), finder == null ? _titleEnd - safe.top : 0);
 
-  double _belowTitle(FinderView? finder) =>
-      finder == null ? _headerHeight : math.max(_headerHeight, _bar + 28);
+  double _belowTitle(FinderView? finder) => finder == null
+      ? _headerHeight
+      : _headerHeight + math.max(0, _bar - AppFloat.heightOf(context));
+
+  /// The lowest edge of what floats at the top.
+  double _coveredTop(EdgeInsets safe, FinderView? finder) =>
+      safe.top +
+      _besideTop(safe, finder) +
+      _playing -
+      // A bar has another gap below it than the title.
+      (_playing > 0 || _laneBar > 0 ? 8 : _belowHeader);
 
   /// Called again when only [bottom] has changed. Then the messages in [built]
   /// are the same.
@@ -1035,7 +1033,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ),
         toNewestLabel: (arrived) =>
             arrived == 0 ? texts.toNewest : texts.arrived(arrived),
-        topPadding: safe.top + _besideTop(safe, finder) + _playing,
+        topPadding: _coveredTop(safe, finder) + AppTopEdge.reach,
+        topEdge: AppTopEdge(covered: _coveredTop(safe, finder)),
         bottomPadding: bottom,
         // After a failure only the button tries again.
         onAtNewest: (isAtNewest) {

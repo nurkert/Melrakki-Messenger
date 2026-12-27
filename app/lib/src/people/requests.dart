@@ -17,7 +17,10 @@ import '../shared/people_texts.dart';
 /// Above the chats: what others have ended, what the user waits for, and who
 /// wants to write. Nothing from a stranger is loaded for it.
 class Requests extends ConsumerWidget {
-  const Requests({super.key});
+  const Requests({super.key, this.top = 0});
+
+  /// Room above the first one.
+  final double top;
 
   /// More would push the chats off the screen, which a stranger could do.
   static const _few = 2;
@@ -35,6 +38,7 @@ class Requests extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          SizedBox(height: top),
           for (final card in cards.take(_few)) ...[
             _Card(card, key: ValueKey(card)),
             const SizedBox(height: 6),

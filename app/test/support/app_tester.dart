@@ -10,6 +10,7 @@ import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/environment.dart';
 import 'package:app/src/start/local_store.dart';
 import 'package:app/src/start/system_links.dart';
+import 'package:app/src/start/system_power.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/pictures.dart' show isOpeningPicture;
 import 'package:app_player/app_player.dart';
@@ -100,6 +101,10 @@ final class AppTester {
   /// Files from the system and to it.
   final files = FakeSystemFiles();
   final drops = FileDrops.silent();
+
+  /// Nothing wanders in a test unless it says so: a screen that never rests
+  /// cannot be waited for.
+  final power = SystemPower.silent();
 
   /// Plays and records without a sound. Null is the real one, which has no
   /// system here.
@@ -222,6 +227,7 @@ final class AppTester {
                 notices: notices,
                 files: files,
                 drops: drops,
+                power: power,
                 openPlayer: sound?.open ?? AppPlayer.new,
                 uptime: () => (uptime ?? timeSinceBoot)(),
                 now: () => (clock ?? DateTime.now)(),

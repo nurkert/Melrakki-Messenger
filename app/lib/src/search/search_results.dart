@@ -27,6 +27,7 @@ class SearchResultsView extends ConsumerStatefulWidget {
     required this.isNarrow,
     required this.scroll,
     required this.results,
+    required this.covered,
     required this.onLeave,
     required this.onType,
   });
@@ -36,6 +37,9 @@ class SearchResultsView extends ConsumerStatefulWidget {
 
   /// Around the results. The arrow keys go through what is in it.
   final FocusNode results;
+
+  /// By what floats above the results at the top and at the bottom.
+  final EdgeInsets covered;
 
   /// The keyboard goes back to the field.
   final VoidCallback onLeave;
@@ -211,9 +215,15 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
             }
             return false;
           },
-          child: ListView.separated(
+          child: AppCoveredList(
             controller: widget.scroll,
-            padding: EdgeInsets.fromLTRB(8, 0, 8, widget.isNarrow ? 28 : 12),
+            covered: widget.covered,
+            padding: EdgeInsets.fromLTRB(
+              8,
+              widget.covered.top + AppTopEdge.reach - 12,
+              8,
+              widget.covered.bottom + 12,
+            ),
             itemCount: items.length,
             findItemIndexCallback: (key) {
               final i = items.indexWhere((item) => ValueKey(item.$1) == key);

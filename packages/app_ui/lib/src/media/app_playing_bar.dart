@@ -66,7 +66,6 @@ class AppPlayingBar extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       child: AppGlass(
-        isSolid: true,
         radius: AppRadii.xxl,
         padding: const EdgeInsets.all(4),
         child: Row(
@@ -93,6 +92,7 @@ class AppPlayingBar extends StatelessWidget {
                         color: colors.text,
                       ),
                       AppIcon(
+                        inCircle: true,
                         isPlaying ? AppIcons.pause : AppIcons.play,
                         size: AppTextSizes.title,
                         color: colors.text,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter/widgets.dart';
 
+import '../icons/app_icon.dart' show AppIconCircle;
 import '../input/app_text_input.dart' show isTouchPlatform;
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
@@ -211,6 +212,7 @@ class AppIconButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.touch = false,
+    this.size,
     this.shortcut = const [],
   });
 
@@ -224,10 +226,14 @@ class AppIconButton extends StatelessWidget {
   /// Whether fingers use it. The reacting area grows, the circle too.
   final bool touch;
 
+  /// Another diameter, for one that floats beside something as high.
+  final double? size;
+
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
-    final size = touch ? AppControlSizes.touch : AppControlSizes.compact;
+    final size =
+        this.size ?? (touch ? AppControlSizes.touch : AppControlSizes.compact);
     return AppTooltip(
       text: label,
       shortcut: shortcut,
@@ -250,7 +256,7 @@ class AppIconButton extends StatelessWidget {
               color: theme.colors.text,
               size: AppTextSizes.heading,
             ),
-            child: icon,
+            child: AppIconCircle(child: icon),
           ),
         ),
       ),

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math' as math;
+
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
@@ -6,6 +8,7 @@ import '../controls/app_pressable.dart';
 import '../icons/app_icon.dart';
 import '../icons/icons.g.dart';
 import '../input/app_text_input.dart' show isTouchPlatform;
+import '../layers/app_overlap.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
@@ -76,7 +79,18 @@ class AppConversationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
-    final quiet = theme.text(AppTextSizes.small, color: colors.textMuted);
+    // Never by colour alone: a number or a point, heavier words, and the text
+    // for a screen reader say it too.
+    final isNew = unread > 0 || isMarked;
+    final isCalling = isNew && !muted;
+    final line = theme.text(AppTextSizes.small);
+    final beyond = math.max(
+      0.0,
+      (AppUnreadMark.sizeOf(context) -
+              MediaQuery.textScalerOf(context).scale(line.fontSize!) *
+                  line.height!) /
+          2,
+    );
     final tile = AppPressable(
       onPressed: onPressed,
       selected: selected,
@@ -120,7 +134,7 @@ class AppConversationTile extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: theme.text(
                               AppTextSizes.body,
-                              weight: FontWeight.w600,
+                              weight: isNew ? FontWeight.w800 : FontWeight.w600,
                             ),
                           ),
                         ),
@@ -144,7 +158,10 @@ class AppConversationTile extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: theme.text(
                               AppTextSizes.caption,
-                              color: colors.textMuted,
+                              weight: isCalling ? FontWeight.w600 : null,
+                              color: isCalling
+                                  ? colors.newsText
+                                  : colors.textMuted,
                             ),
                           ),
                         ),
@@ -168,12 +185,22 @@ class AppConversationTile extends StatelessWidget {
                           preview,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: quiet,
+                          style: theme.text(
+                            AppTextSizes.small,
+                            weight: isNew ? FontWeight.w500 : null,
+                            color: isNew ? colors.text : colors.textMuted,
+                          ),
                         ),
                       ),
-                      if (unread > 0 || isMarked) ...[
+                      if (isNew) ...[
                         const SizedBox(width: 8),
-                        AppUnreadMark(unread, muted: muted),
+                        // No row is higher because of it, or the chats would
+                        // move when one is read.
+                        AppOverlap(
+                          above: beyond,
+                          below: beyond,
+                          child: AppUnreadMark(unread, muted: muted),
+                        ),
                       ],
                     ],
                   ),
