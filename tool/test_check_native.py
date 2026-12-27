@@ -5,6 +5,7 @@ sees that it is noticed. Nothing on the disk changes.
 
 Usage: test_check_native.py <built app>, after check_native.py has passed it.
 """
+import struct
 import sys
 import tempfile
 from pathlib import Path
@@ -77,6 +78,37 @@ def main():
         broken("pages of 4 KB", "sodium", lambda data: data + b"\0", "pages of 4 KB")
         check_native.elf = real
 
+    def other_processor(data):
+        """The same library, said to be for another processor."""
+        data = bytearray(data)
+        if data[:4] == b"\x7fELF":
+            data[18] = 243
+        elif data[:2] == b"MZ":
+            struct.pack_into("<H", data, struct.unpack_from("<I", data, 0x3C)[0] + 4, 0xAA64)
+        elif data[0] == 0xCA:
+            struct.pack_into(">I", data, 8, 7)
+            struct.pack_into("<I", data, struct.unpack_from(">I", data, 16)[0] + 4, 7)
+        else:
+            struct.pack_into("<I", data, 4, 0x01000007)
+        return bytes(data)
+    broken("a library for another processor", "voice", other_processor,
+           {"android": "looks", "windows": "is for arm64", "linux": "missing for"}.get(system, "is not built for"))
+    broken("SQLite within another library", "app_mail_native", lambda data: data + b"SQLite format 3\0", "plain SQLite")
+    real = check_native.images
+
+    def with_system_sqlite(data):
+        for image in (found := real(data)):
+            image.needs.append({"windows": "winsqlite3.dll"}.get(system, "/usr/lib/libsqlite3.dylib" if apple else
+                                                                 "libsqlite3.so.0"))
+        return found
+    check_native.images = with_system_sqlite
+    broken("the SQLite of the system", "voice", lambda data: data + b"\0", "the plain SQLite of the system")
+    check_native.images = real
+    if system != "simulator":
+        build.libraries, build.is_debug = good, True
+        assert "it is a debug build" in check(build, processors or None), "a debug build"
+        build.is_debug = False
+
     build.libraries = [*good, ("libstranger.so", "stranger", good[0][2])]
     assert any("nobody expects this" in fault for fault in check(build, processors or None)), "a stranger"
     build.libraries = good
@@ -95,7 +127,7 @@ def main():
             assert answer in "".join(check_answers(Path(work))[0]), answer
         log.write_text("")
         assert check_answers(Path(work))[0], "no answers at all"
-    print(f"{system}: {noticed + 9 if apple else noticed + 8} broken builds were noticed")
+    print(f"{system}: {noticed + 10 if apple else noticed + 9} broken builds were noticed")
 
 
 if __name__ == "__main__":

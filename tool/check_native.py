@@ -98,6 +98,8 @@ ANSWERS_OF = {"darwin": {"ARC4RANDOM", "ARC4RANDOM_BUF", "MEMSET_S"},
               "android": {"SYS_RANDOM_H", "GETAUXVAL"}}
 ANSWERS_FOR = {"aarch64": {"ARMCRYPTO"}, "x86_64": {"AVX2INTRIN_H", "WMMINTRIN_H", "TMMINTRIN_H", "CPUID"}}
 
+# The folder of a package for Android and the processor whose libraries are in it.
+ANDROID_FOLDERS = {"arm64-v8a": "arm64", "armeabi-v7a": "arm", "x86_64": "x86_64", "x86": "x86"}
 ANDROID_SINCE = 24  # flutter.minSdkVersion
 # Ubuntu 24.04, the oldest system that packaging/linux/test_deb.sh installs it on.
 LINUX_SINCE = {"GLIBC": (2, 39), "GLIBCXX": (3, 4, 33), "CXXABI": (1, 3, 15)}
@@ -111,6 +113,9 @@ C_LIBRARIES = {
     "windows": r"(kernel32|advapi32|bcrypt|bcryptprimitives|ntdll|user32|ws2_32|userenv|crypt32|vcruntime140(_1)?"
                r"|msvcp140|ucrtbase|api-ms-win-.*)\.dll",
 }
+# SQLite of the system, and what only a debug build of Windows needs.
+PLAIN_SQLITE = r"(.*/)?(lib|win)?sqlite3?\.(so|dylib|dll)(\.\d+)*"
+DEBUG_NEEDS = r"(vcruntime\d+(_1)?|msvcp\d+(_\d)?|ucrtbase)d\.dll"
 
 
 class Broken(Exception):
@@ -301,6 +306,7 @@ class Build:
 
     def __init__(self, path):
         self.faults, self.libraries, self.since, self.app = [], [], None, path
+        self.is_debug = False
         if path.suffix == ".apk":
             self.system = "android"
             self._apk(path)
@@ -325,6 +331,10 @@ class Build:
         else:
             raise SystemExit(f"{path} is no built app that this script knows")
 
+    def _look_for_debug(self, names):
+        """Only a debug build carries the app as code that is compiled while it runs."""
+        self.is_debug = any(str(name).endswith("kernel_blob.bin") for name in names)
+
     def _add(self, place, data, name=None):
         self.libraries.append((place, name or short(place), data))
 
@@ -337,6 +347,7 @@ class Build:
             self.faults.append("the app does not say which system it needs at least")
         else:
             self.since = tuple(int(n) for n in f"{since}.0".split(".")[:2])
+        self._look_for_debug(app.rglob("*.bin"))
         self.system = "ios" if phone else "macos"
         if about.get("DTPlatformName") == "iphonesimulator":
             self.system = "simulator"
@@ -353,6 +364,7 @@ class Build:
                 self.faults.append(f"{part.name}: there is no library in it")
 
     def _folder(self, folder, pattern):
+        self._look_for_debug(folder.rglob("*.bin"))
         lib = folder / "lib" if self.system == "linux" else folder
         for path in sorted(lib.glob(pattern)):
             self._add(path.name, path.read_bytes())
@@ -364,6 +376,7 @@ class Build:
 
     def _apk(self, path):
         with zipfile.ZipFile(path) as package, path.open("rb") as raw:
+            self._look_for_debug(package.namelist())
             for entry in package.infolist():
                 if not re.fullmatch(r"lib/[^/]+/[^/]+\.so", entry.filename):
                     continue
@@ -385,6 +398,9 @@ def check(build, processors=None):
     system = build.system
     apple = system in ("ios", "macos", "simulator")
     wanted = processors or PROCESSORS[system]
+    # There are only debug builds for a simulator.
+    if build.is_debug and system != "simulator":
+        faults.append("it is a debug build")
     found, at_all = {}, set()
     bundled = {place.split("/")[-1].lower() for place, _, _ in build.libraries}
     for place, name, data in build.libraries:
@@ -404,7 +420,12 @@ def check(build, processors=None):
             found.setdefault(name, set()).add(image.processor)
         if apple and (missing := wanted - {i.processor for i in parts}):
             fault(f"is not built for {', '.join(sorted(missing))}")
+        folder = ANDROID_FOLDERS.get(place.split("/")[0]) if system == "android" else None
         for image in parts:
+            if folder and image.processor != folder:
+                fault(f"is for {image.processor}, but lies where {folder} looks")
+            if system == "windows" and image.processor not in wanted:
+                fault(f"is for {image.processor}")
             if apple and image.system != system:
                 fault(f"is built for {image.system}, not for {system}")
             if image.since and image.since > (build.since if apple else (ANDROID_SINCE,)):
@@ -425,6 +446,10 @@ def check(build, processors=None):
                 if not (path.startswith(APPLE_PATHS) if apple else path.startswith("$ORIGIN")):
                     fault(f"looks for libraries in {path}, a place of the computer that built it")
             for need in image.needs:
+                if re.fullmatch(PLAIN_SQLITE, need, re.I) and need.split("/")[-1].lower() not in bundled:
+                    fault(f"uses {need}, the plain SQLite of the system, which writes everything readable")
+                if system == "windows" and re.fullmatch(DEBUG_NEEDS, need, re.I):
+                    fault(f"needs {need}: it is a debug library")
                 if apple and not need.startswith(APPLE_PATHS) or not apple and "/" in need:
                     fault(f"needs {need}, a place of the computer that built it")
                 elif apple and need.startswith("@rpath/") and not need.startswith("@rpath/libswift") \
@@ -443,7 +468,8 @@ def check(build, processors=None):
                     if not image.imports & {symbol, f"__{symbol}_chk"}:
                         fault(f"does not use {symbol} for {image.processor}: {means}. It was probably built "
                               "on a full disk")
-            if "sqlite3_open_v2" in image.exports and b"cipher_version" not in data:
+            # Also one that hides within another library.
+            if ("sqlite3_open_v2" in image.exports or b"SQLite format 3\0" in data) and b"cipher_version" not in data:
                 fault("is plain SQLite, which writes everything readable. It has to be SQLCipher")
     # A package with several processors has them in folders; on the others the
     # first one found is the one the build is for.
