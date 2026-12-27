@@ -352,7 +352,12 @@ void main() {
       web.seen.clear();
       final signIn = await open(tester, service('/try/$name'));
       await until(tester, () => web.hasSeen('/try/$name'), what: name);
-      await rest(tester, 1200);
+      // The engine itself blocks what a script opens without a press, and pages
+      // written into their address. Everything else is refused by us.
+      if (!const {'window', 'link', 'data', 'blob'}.contains(name)) {
+        await until(tester, () => signIn.refusedHost != null, what: name);
+      }
+      await rest(tester, 1000);
       expect(
         web.seen.where((r) => '${r.host}${r.path}'.contains('hit')),
         isEmpty,
@@ -360,11 +365,8 @@ void main() {
       );
       expect(signIn.phase, WebSignInPhase.open, reason: name);
       expect(signIn.host, 'www.service.test', reason: name);
-      // The engine itself blocks what a script opens without a press, and pages
-      // written into their address. Everything else was refused by us.
-      if (!const {'window', 'link', 'data', 'blob'}.contains(name)) {
-        expect(signIn.refusedHost, isNotNull, reason: name);
-      }
+      // One at a time, as in the app: each window has processes of its own.
+      await signIn.cancel();
       await tester.pumpWidget(const SizedBox());
     }
   });
@@ -443,8 +445,7 @@ void main() {
         scripts: WebScripts(
           atStart: "window.early='before'",
           collect:
-              "new Promise(done=>setTimeout(()=>done({code:'${marks.collected}',"
-              "other:'x'}),200)); ",
+              "window.told.then(()=>({code:'${marks.collected}',other:'x'})); ",
           isNeeded: true,
         ),
         values: const [WebValue(id: 'code', places: [])],

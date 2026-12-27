@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 /// What a request to the invented service was.
 typedef Seen = ({String host, String path, String how, String cookies});
 
@@ -26,17 +28,35 @@ class InventedWeb {
     required String certificate,
     required String key,
     required Marks marks,
-  }) async => InventedWeb._(
-    await HttpServer.bindSecure(
-      InternetAddress.loopbackIPv4,
-      0,
-      SecurityContext(withTrustedRoots: false)
-        ..useCertificateChainBytes(utf8.encode(certificate))
-        ..usePrivateKeyBytes(utf8.encode(key)),
-    ),
-    await ServerSocket.bind(InternetAddress.loopbackIPv4, port),
-    marks,
-  );
+  }) {
+    final started = Completer<InventedWeb>();
+    // A browser that is closed breaks its connections off, in the middle of a
+    // request too. That is no fault, and would otherwise fail any test.
+    unawaited(
+      runZonedGuarded(
+        () async => started.complete(
+          InventedWeb._(
+            await HttpServer.bindSecure(
+              InternetAddress.loopbackIPv4,
+              0,
+              SecurityContext(withTrustedRoots: false)
+                ..useCertificateChainBytes(utf8.encode(certificate))
+                ..usePrivateKeyBytes(utf8.encode(key)),
+            ),
+            await ServerSocket.bind(InternetAddress.loopbackIPv4, port),
+            marks,
+          ),
+        ),
+        (error, stack) {
+          if (error is IOException && started.isCompleted) {
+            return debugPrint('A connection broke off: ${error.runtimeType}');
+          }
+          Error.throwWithStackTrace(error, stack);
+        },
+      ),
+    );
+    return started.future;
+  }
 
   final HttpServer _pages;
   final ServerSocket _proxy;
@@ -200,15 +220,17 @@ document.body.insertAdjacentHTML('beforeend','<input type=password id=password v
       "fetch('/api/me',{headers:{'Authorization':'${marks.header}','X-Not-Asked':'other'}});",
     '/look' =>
       '''
-(async()=>{report('cookies',document.cookie||'none');report('storage',localStorage.getItem('kept')||'none');
-report('databases',(await self.indexedDB?.databases()||[]).length);report('caches',(await self.caches?.keys()||[]).length);
-report('workers',(await navigator.serviceWorker?.getRegistrations()||[]).length);
-report('agent',navigator.userAgent);report('early',window.early||'none');
+window.told=(async()=>Promise.all([report('cookies',document.cookie||'none'),
+report('storage',localStorage.getItem('kept')||'none'),
+report('databases',(await self.indexedDB?.databases()||[]).length),
+report('caches',(await self.caches?.keys()||[]).length),
+report('workers',(await navigator.serviceWorker?.getRegistrations()||[]).length),
+report('agent',navigator.userAgent),report('early',window.early||'none')]))();
 const ask=(n,p)=>(async()=>p())().then(v=>report(n,'granted'),e=>report(n,'refused'+(e.code?' '+e.code:'')));
 ask('camera',()=>navigator.mediaDevices.getUserMedia({video:true}));
 ask('microphone',()=>navigator.mediaDevices.getUserMedia({audio:true}));
 ask('place',()=>new Promise((y,n)=>navigator.geolocation.getCurrentPosition(y,n,{timeout:2000})));
-ask('notices',async()=>{if(await Notification.requestPermission()!=='granted')throw 0});})();
+ask('notices',async()=>{if(await Notification.requestPermission()!=='granted')throw 0});
 ''',
     _ when path.startsWith('/try/') => tries[path.substring(5)]!,
     _ => '',

@@ -55,4 +55,9 @@ until grep -q 'All tests passed!\|Some tests failed' "$work/log"; do
   sleep 1
 done
 cat "$work/log"
+if ! kill -0 "$app" 2>/dev/null; then
+  status=0
+  wait "$app" || status=$?
+  echo "the app is gone: status $status" >&2
+fi
 grep -q 'All tests passed!' "$work/log" || { echo "no result, or a bad one, after $seconds seconds" >&2; exit 1; }
