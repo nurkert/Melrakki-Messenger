@@ -16,10 +16,12 @@ import base64
 import hashlib
 import hmac
 import http.server
+import imaplib
 import io
 import json
 import os
 import pathlib
+import random
 import re
 import secrets
 import ssl
@@ -92,7 +94,10 @@ class Certificates:
     def key(self, name):
         run("openssl", "genrsa", "-out", self.folder / f"{name}.key", "2048")
 
-    def make(self, name, subjects, start="20250101000000Z", end="20450101000000Z", authority="ca"):
+    def make(self, name, subjects, start=None, end=None, authority="ca"):
+        # Apple's systems refuse a certificate for more than 825 days.
+        day = lambda ahead: time.strftime("%Y%m%d%H%M%SZ", time.gmtime(time.time() + ahead * 86400))
+        start, end = start or day(-1), end or day(90)
         self.key(name)
         extra = self.folder / f"{name}.ext"
         extra.write_text(f"subjectAltName = {subjects}\nextendedKeyUsage = serverAuth\nbasicConstraints = CA:false\n"
@@ -177,6 +182,12 @@ class Servers:
         run("docker", "exec", "-i", f"{self.name}-{server}", "tar", "-x", "-C", folder, input=mailbox.archive(count, seed))
         self.doveadm(server, "force-resync", "-u", user, "INBOX")
 
+    def state(self, server, user, folder):
+        found = run("docker", "exec", f"{self.name}-{server}", "doveadm", "-f", "json", "fetch", "-u", user, "uid flags text",
+                    "mailbox", folder, "all")
+        return {mail["uid"]: [sorted(f for f in mail["flags"].split() if f != "\\Recent"),
+                              hashlib.sha256(mail["text"].replace("\r\n", "\n").rstrip().encode()).hexdigest()] for mail in json.loads(found)}
+
     def token(self, user, seconds):
         """A signed token for signing in without a password, already over if "seconds" is negative."""
         now = int(time.time())
@@ -192,6 +203,9 @@ class Control:
     open {plan, see faults.py} -> {port}    change {port, plan}    records {port} -> [...]    shut {port}
     fill {user, count, seed, server}        uidvalidity {user, folder, value, server}
     token {user, seconds} -> {token}        logs {server} -> {text}
+    stir {user, count, seed, server}        changes an INBOX at random, as another program would
+    state {user, folder, server} -> {uid: [flags, SHA-256 of the mail]}, not over IMAP;
+                                            the mail with \\n for a line end and no space at its end
     """
 
     def __init__(self, servers, certificates, ports, spare):
@@ -235,6 +249,41 @@ class Control:
 
     def do_token(self, asked):
         return {"token": self.servers.token(self.known(asked), int(asked.get("seconds", 3600)))}
+
+    def do_stir(self, asked):
+        chosen = random.Random(int(asked["seed"]))
+        port = self.targets["oldImaps" if asked.get("server") == "old" else "imaps"][1]
+        done = dict.fromkeys(["added", "marked", "removed", "moved"], 0)
+        with imaplib.IMAP4_SSL("localhost", port, ssl_context=self.trusted) as other:
+            other.authenticate("PLAIN", lambda _: f"\0{self.known(asked)}\0{PASSWORD}".encode())
+            other.select()
+            uids = [int(u) for u in other.uid("SEARCH", "ALL")[1][0].split()]
+            for number in range(int(asked["count"])):
+                what = chosen.choices(["added", "marked", "removed", "moved"], [3, 6, 1, 1])[0]
+                if what == "added" or not uids:
+                    what = "added"
+                    _, content, _ = mailbox.mail(chosen, chosen.randrange(10 ** 6), [])
+                    answer = other.append("INBOX", None, None, content)
+                    uids.append(int(re.search(rb"APPENDUID \d+ (\d+)", answer[1][0])[1]))
+                else:
+                    uid = chosen.choice(uids)
+                    if what == "marked":
+                        flags = " ".join(chosen.sample(["\\Seen", "\\Flagged", "\\Answered", "$Forwarded", "invented"], 2))
+                        answer = other.uid("STORE", str(uid), chosen.choice(["+FLAGS", "-FLAGS", "FLAGS"]), f"({flags})")
+                    elif what == "moved":
+                        answer = other.uid("MOVE", str(uid), "Archive")
+                    else:
+                        other.uid("STORE", str(uid), "+FLAGS", "(\\Deleted)")
+                        answer = other.uid("EXPUNGE", str(uid))
+                    if what != "marked":
+                        uids.remove(uid)
+                if answer[0] != "OK":
+                    raise ValueError(f"{what}: {answer}")
+                done[what] += 1
+        return done
+
+    def do_state(self, asked):
+        return self.servers.state(asked.get("server", "dovecot"), self.known(asked), asked.get("folder", "INBOX"))
 
     def do_logs(self, asked):
         return {"text": self.servers.logs(asked.get("server", "dovecot"))}

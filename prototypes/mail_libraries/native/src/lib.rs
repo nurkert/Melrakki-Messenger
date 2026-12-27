@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! Three questions from Dart: bytes in, JSON out. Established libraries do the work.
+//! Nothing here can reach the network: a key that was not handed in is only named.
+use std::{
+    borrow::Borrow,
+    collections::BTreeMap,
+    ffi::{CString, c_char},
+    hash::Hash,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    sync::Mutex,
+    time::Instant,
+};
+
+use mail_auth::{
+    AuthenticatedMessage, DkimResult, DnsError, Error, MessageAuthenticator, Mx, Parameters,
+    RecordSet,
+    dkim::{Canonicalization, DkimError, DomainKey},
+    dns::{DnsCache, Negative, NoCache, ResolverCache, TxtRecord, TxtRecordParser},
+};
+use serde_json::{Value, json};
+
+/// The keys that were handed in, and the names that were asked for without one.
+struct Keys {
+    known: BTreeMap<String, Vec<Vec<u8>>>,
+    missing: Mutex<Vec<String>>,
+}
+
+impl ResolverCache<Box<str>, TxtRecord> for Keys {
+    fn get<Q>(&self, name: &Q) -> Option<TxtRecord>
+    where
+        Box<str>: Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
+    {
+        // The name itself cannot be read from Q, but it can be compared.
+        for (known, records) in &self.known {
+            let boxed: Box<str> = known.as_str().into();
+            if boxed.borrow() == name {
+                return Some(match DomainKey::parse_records(records) {
+                    Ok(key) => key.into(),
+                    Err(error) => TxtRecord::Error(error),
+                });
+            }
+        }
+        // Without this answer the library would go and ask.
+        Some(TxtRecord::Error(Error::Dns(DnsError::Resolver("not handed in".into()))))
+    }
+    fn remove<Q>(&self, _: &Q) -> Option<TxtRecord>
+    where
+        Box<str>: Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
+    {
+        None
+    }
+    fn insert(&self, _: Box<str>, _: TxtRecord, _: Instant) {}
+}
+
+impl DnsCache for Keys {
+    type Txt = Keys;
+    type Mx = NoCache;
+    type Ipv4 = NoCache;
+    type Ipv6 = NoCache;
+    type Ptr = NoCache;
+    fn txt(&self) -> Option<&Keys> {
+        Some(self)
+    }
+    fn mx(&self) -> Option<&NoCache> {
+        None::<&NoCache>
+    }
+    fn ipv4(&self) -> Option<&NoCache> {
+        None
+    }
+    fn ipv6(&self) -> Option<&NoCache> {
+        None
+    }
+    fn ptr(&self) -> Option<&NoCache> {
+        None
+    }
+}
+
+/// Only so that the compiler knows the types are used.
+#[allow(dead_code)]
+type Unused = (Mx, RecordSet<Ipv4Addr>, RecordSet<Ipv6Addr>, IpAddr, Negative);
+
+fn dkim(mail: &[u8], keys: &Value) -> Value {
+    let Some(message) = AuthenticatedMessage::parse_with_opts(mail, None, true) else {
+        return json!({"signatures": []});
+    };
+    let mut known = BTreeMap::new();
+    for (name, records) in keys.as_object().into_iter().flatten() {
+        let records = records.as_array().into_iter().flatten().filter_map(Value::as_str);
+        known.insert(name.clone(), records.map(|r| r.as_bytes().to_vec()).collect());
+    }
+    let keys = Keys { known, missing: Mutex::new(vec![]) };
+    let nowhere = MessageAuthenticator::new(Default::default(), Default::default()).unwrap();
+    let results = pollster::block_on(nowhere.verify_dkim(Parameters::new(&message).with_cache(&keys)));
+    let signatures: Vec<_> = results
+        .iter()
+        .map(|output| {
+            let (result, why) = match output.result() {
+                DkimResult::Pass => ("pass", None),
+                DkimResult::Fail(e) => ("fail", Some(e)),
+                DkimResult::Neutral(e) => ("neutral", Some(e)),
+                DkimResult::PermError(e) => ("permanent error", Some(e)),
+                DkimResult::TempError(e) => ("no key", Some(e)),
+                DkimResult::None => ("none", None),
+            };
+            let signature = output.signature();
+            let name = signature.map(|s| format!("{}._domainkey.{}.", s.s, s.d));
+            if result == "no key" {
+                keys.missing.lock().unwrap().extend(name);
+            }
+            json!({
+                "result": result,
+                "why": why.map(|e| match e {
+                    Error::Dkim(DkimError::BodyHashMismatch) => "body changed".into(),
+                    other => format!("{other:?}").chars().take(60).collect::<String>(),
+                }),
+                "domain": signature.map(|s| &s.d),
+                "headers": signature.map(|s| &s.h),
+                "simple": signature.map(|s| s.cb == Canonicalization::Simple),
+                "atps": output.is_atps(),
+            })
+        })
+        .collect();
+    json!({"signatures": signatures, "missing": *keys.missing.lock().unwrap(), "from": message.from_addresses()})
+}
+
+fn domain(name: &str) -> Value {
+    // As browsers do it; an address with a name that fails is shown, but not converted.
+    let ascii = idna::domain_to_ascii_strict(name).ok();
+    let own = ascii.as_deref().and_then(|a| psl::domain_str(a));
+    json!({
+        "ascii": ascii,
+        "unicode": idna::domain_to_unicode(name).0,
+        "registrable": own,
+        // Without a rule in the list the last word counts as one, which says nothing.
+        "listed": ascii.as_deref().and_then(|a| psl::suffix(a.as_bytes())).map(|s| s.is_known()),
+    })
+}
+
+fn decode(label: &str, bytes: &[u8]) -> Value {
+    match encoding_rs::Encoding::for_label(label.as_bytes()) {
+        None => Value::Null,
+        Some(encoding) => {
+            let (text, used, broken) = encoding.decode(bytes);
+            json!({"text": text, "encoding": used.name(), "broken": broken})
+        }
+    }
+}
+
+/// What: 0 DKIM with JSON {name: [records]}, 1 a domain, 2 bytes with the name of their
+/// character set. The answer goes back through [`mail_checks_free`]; null means a crash was caught.
+///
+/// # Safety
+/// Both pointers must hold the given number of bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mail_checks_ask(what: u32, data: *const u8, size: usize, more: *const u8, more_size: usize) -> *mut c_char {
+    let (data, more) = unsafe { (std::slice::from_raw_parts(data, size), std::slice::from_raw_parts(more, more_size)) };
+    let answer = std::panic::catch_unwind(|| match what {
+        0 => dkim(data, &serde_json::from_slice(more).unwrap_or(Value::Null)),
+        1 => domain(&String::from_utf8_lossy(data)),
+        _ => decode(&String::from_utf8_lossy(more), data),
+    });
+    match answer.ok().and_then(|value| CString::new(value.to_string()).ok()) {
+        Some(text) => text.into_raw(),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// # Safety
+/// Only for answers of [`mail_checks_ask`], once each.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mail_checks_free(answer: *mut c_char) {
+    if !answer.is_null() {
+        drop(unsafe { CString::from_raw(answer) });
+    }
+}
