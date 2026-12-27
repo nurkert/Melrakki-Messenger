@@ -259,6 +259,7 @@ void main() {
     await client.updateUserDeviceKeys(additionalUsers: {bot, lena});
     keys[bot] = 'two';
     server.pushDevicesChanged(bot);
+    await settle();
     final now = await services((now) => now.stopped.isNotEmpty);
     final stop = now.stopped.single;
     expect(stop.stop!.hasOtherIdentity, isTrue);
@@ -509,6 +510,7 @@ void main() {
       await services((now) => now.arriving > 0);
       keys[bot] = 'two';
       server.pushDevicesChanged(bot);
+      await settle();
       await services((now) => now.stopped.isNotEmpty);
       refuses = null;
       for (var i = 0; i < 5; i++) {
@@ -728,10 +730,16 @@ void main() {
       await settle();
       await isOut();
       expect(
-        server.calls.where((c) => c.path.endsWith('/messages')),
+        server.called('/rooms/${Uri.encodeComponent(_talk)}/messages'),
         isNotEmpty,
       );
       // Nothing more is asked as long as nothing is missing.
+      Future<Object?> readTo() async =>
+          (await storage.opened['matrix_work']!.query('bot_logins'))
+              .single['read_to'];
+      while (await readTo() == null) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
       server.calls.clear();
       await account.close();
       await open();

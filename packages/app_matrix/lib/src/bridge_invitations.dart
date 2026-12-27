@@ -195,7 +195,7 @@ final class BridgeInvitations {
               look();
             },
           );
-          return;
+          return _onChanged();
         }
       }
       _onChanged();

@@ -67,6 +67,13 @@ Future<void> _checkWork(Object store, int version) async {
       isTrue,
     );
   }
+  final said = await store.botLogins.of('!bot:example.test');
+  expect(said?.readTo, version > 7 ? 'last' : null);
+  if (version > 7) {
+    final one = said!.notes.all['1555']!;
+    expect((one.name, one.isOut, one.isTold), ('+1 555', true, false));
+    expect(one.time.millisecondsSinceEpoch, 1800);
+  }
   if (version == 0) {
     expect(store.actions, isEmpty);
     return;

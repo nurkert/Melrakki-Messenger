@@ -18,6 +18,7 @@ import '../people/requests.dart';
 import '../scheduled/scheduled_note.dart';
 import '../search/search_controller.dart';
 import '../search/search_results.dart';
+import '../services/services_note.dart';
 import '../shared/action_button.dart';
 import '../shared/clock.dart';
 import '../sign_in/browser_sign_in_controller.dart';
@@ -226,6 +227,7 @@ class _ChatListState extends ConsumerState<ChatList> {
             const _ConnectionNote(),
             if (!isSearching) const ScheduledNote(),
             if (!isSearching) const IdentityNote(),
+            if (!isSearching) const ServicesNote(),
             if (!isSearching) const NoticesNote(),
             Expanded(
               child: Stack(

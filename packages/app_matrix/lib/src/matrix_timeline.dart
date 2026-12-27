@@ -169,6 +169,12 @@ final class MatrixTimeline implements ChatTimeline {
 
   String get chatId => _room.id;
 
+  /// The user has said yes to the identity of somebody, wherever that was.
+  void refreshIssues() {
+    _issues = _findIssues();
+    _publish();
+  }
+
   /// The user ignores other people than before.
   void refreshIgnored() {
     _typing = [

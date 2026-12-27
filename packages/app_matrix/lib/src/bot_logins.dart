@@ -194,6 +194,7 @@ final class BotLogins {
     }
   }
 
+  /// [events] come as the server lists them, the newest first.
   bool _take(
     MatrixClient client,
     ConfirmedBridge bridge,
@@ -203,7 +204,7 @@ final class BotLogins {
     final registry = _bridged.openRegistry;
     if (registry == null) return false;
     var hasChanged = false;
-    for (final event in events) {
+    for (final event in events.reversed) {
       if (event.senderId != bridge.bot || event.type != EventTypes.Message) {
         continue;
       }

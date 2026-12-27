@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
-import '../chats/bridge_bots.dart';
 import '../chats/session_providers.dart';
 import '../commands/run_action.dart';
 import '../commands/shortcuts.dart';
@@ -21,6 +20,7 @@ import '../messages/link_previews.dart';
 import '../notices/notices_dialog.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
+import '../services/services_dialog.dart';
 import '../shared/failure_text.dart';
 import '../sharing/sharing_dialog.dart';
 import '../sign_in/browser_sign_in_controller.dart';
@@ -175,7 +175,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                 ),
               const NoticesRow(),
               const LinkPreviewsRow(),
-              const BridgeBotsRow(),
+              const ServicesRow(),
               // The only way to them without a keyboard.
               AppRow(
                 icon: AppIcons.search,

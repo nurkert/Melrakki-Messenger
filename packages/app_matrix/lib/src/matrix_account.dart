@@ -175,6 +175,9 @@ final class MatrixAccount implements ChatAccount {
     onBridges: () {
       _arriving.look();
       _logins?.review();
+      for (final timeline in _timelines) {
+        timeline.refreshIssues();
+      }
       // What was brought by itself can be a request again.
       _publishChats();
     },

@@ -85,10 +85,11 @@ final class LoginNotes {
   });
 
   /// Takes in what a message from [time] says. It can come in any order: only
-  /// the newest counts. False if nothing has changed.
+  /// the newest counts, and of two at the same time the later call. False if
+  /// nothing has changed.
   bool take(AccountNotice notice, LoginState state, DateTime time) {
     final before = _all[notice.login];
-    if (before != null && !time.isAfter(before.time)) return false;
+    if (before != null && time.isBefore(before.time)) return false;
     final name = switch (BridgeText(notice.name ?? '', max: 60).value) {
       '' => before?.name,
       final name => name,
