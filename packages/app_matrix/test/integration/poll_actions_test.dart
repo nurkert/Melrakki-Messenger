@@ -169,7 +169,13 @@ void main() {
       for (final timeline in [atAlice, atBob]) {
         await timeline.shows((_) => poll(timeline)!.options[2].text == 'Pasta');
       }
-      expect(poll(atBob)!.options, poll(atAlice)!.options);
+      // While a sync is read, nobody knows yet whether a change was in time, and
+      // the first version is there for a moment.
+      for (final timeline in [atAlice, atBob]) {
+        await timeline.shows(
+          (_) => sameItems(poll(atBob)!.options, poll(atAlice)!.options),
+        );
+      }
 
       // Several presses within a second are one vote.
       final presses = [
@@ -309,8 +315,12 @@ void main() {
       for (final timeline in [atAlice, atBob]) {
         timeline.polls.loadVotes(id);
         await timeline.shows((_) => poll(timeline)!.tally!.isFinal);
+        List<int> counts() => [
+          for (final id in ids) poll(timeline)!.tally!.countOf(id),
+        ];
+        // The end can be here before the vote that the other one has just sent.
+        await timeline.shows((_) => sameItems(counts(), const [1, 1, 2]));
         final tally = poll(timeline)!.tally!;
-        expect([for (final id in ids) tally.countOf(id)], [1, 1, 2]);
         expect(tally.isWinner(ids[2]), isTrue);
       }
       expect(poll(atAlice)!.tally!.voters, poll(atBob)!.tally!.voters);
