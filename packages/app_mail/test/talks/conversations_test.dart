@@ -427,6 +427,39 @@ void main() {
       });
     });
 
+    test('a question that turns out to be the own one holds nothing', () async {
+      await arrive(
+        const Letter(
+          from: 'anna.work@example.com',
+          replyTo: 'help@shop.example',
+          id: 'q@x',
+          subject: 'question',
+        ),
+      );
+      await arrive(
+        const Letter(
+          from: _anna,
+          to: 'help@shop.example',
+          answers: ['q@x'],
+          subject: 'answer',
+        ),
+      );
+      expect(await talksOf(box), {
+        'person anna.work@example.com': ['question answer'],
+      });
+      final id = await box.saveIdentity(
+        MailIdentity(address: 'anna.work@example.com'),
+      );
+      expect(await talksOf(box), {
+        'self': ['question'],
+        'person help@shop.example': ['answer'],
+      });
+      await box.removeIdentity(id);
+      expect(await talksOf(box), {
+        'person anna.work@example.com': ['question answer'],
+      });
+    });
+
     test('an account that is removed takes its addresses along', () async {
       await arrive(
         const Letter(from: 'ben@example.org', to: _bob, subject: '1'),
@@ -829,6 +862,21 @@ void main() {
           '4': false,
         });
       }
+    });
+
+    test('marks a stranger on a list too', () async {
+      Letter onList(String from, String subject, {String? cc}) => Letter(
+        from: from,
+        to: 'talk@lists.example',
+        cc: cc,
+        list: '<talk.example>',
+        references: const ['1@x'],
+        subject: subject,
+      );
+      final first = await arrive(onList(_bob, '1', cc: _carol));
+      await arrive(onList(_carol, '2'));
+      await arrive(onList('Bob <mallory@example.com>', '3'));
+      expect(await threadOf(first), {'1': false, '2': false, '3': true});
     });
 
     test('marks whoever hangs on without being asked', () async {

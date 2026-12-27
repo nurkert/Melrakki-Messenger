@@ -79,8 +79,8 @@ final class Filing {
 
   /// Takes [mails] out before they are deleted, with everything that only they
   /// have led to. A conversation without a mail goes too, unless the user has
-  /// named it. [forGood] takes the named ones as well.
-  Future<void> remove(Set<int> mails, {bool forGood = false}) async {
+  /// named it.
+  Future<void> remove(Set<int> mails) async {
     if (mails.isEmpty) return;
     final gone = await _placed([...mails]);
     await _leave([
@@ -105,9 +105,7 @@ final class Filing {
           })
           ..removeAll(mails);
     await refile(waiting);
-    await _removeEmpty({
-      for (final mail in gone) ?mail.oldConversation,
-    }, forGood: forGood);
+    await _removeEmpty({for (final mail in gone) ?mail.oldConversation});
   }
 
   Future<void> _removeEmpty(

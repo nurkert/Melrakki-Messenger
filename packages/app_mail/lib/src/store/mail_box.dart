@@ -1093,11 +1093,10 @@ final class MailBox {
   Future<void> _deleteMails(
     Transaction t,
     Changes changes,
-    Set<int> mails, {
-    bool forGood = false,
-  }) async {
+    Set<int> mails,
+  ) async {
     if (mails.isEmpty) return;
-    await Filing(t, changes, _own).remove(mails, forGood: forGood);
+    await Filing(t, changes, _own).remove(mails);
     for (final table in ['parts', 'heads', 'mails']) {
       await t.rawDelete(
         'DELETE FROM $table WHERE ${table == 'mails' ? 'id' : 'mail_id'} '
@@ -1153,7 +1152,7 @@ final class MailBox {
             'WHERE mail_id IN (SELECT value FROM json_each(?))',
             [idList(mails)],
           );
-          await _deleteMails(t, changes, mails, forGood: true);
+          await _deleteMails(t, changes, mails);
           return mails;
         });
         if (some.isEmpty) break;
