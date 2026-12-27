@@ -2237,5 +2237,49 @@
   "pollSpokenOwnWaits": "your vote, not sent yet",
   "pollChangeNote": "Some apps go on showing the words from before. A vote for words that are gone does not count.",
   "pollNoStart": "You are not allowed to start polls here.",
-  "pollEndNotNow": "This poll cannot be ended any more."
+  "pollEndNotNow": "This poll cannot be ended any more.",
+  "failureOffline": "This needs a connection. Nothing has changed.",
+  "refusedTimeTaken": "Your server takes only a few messages in one minute. Choose another one.",
+  "refusedTooManyWaiting": "Too many messages are waiting. Your server allows no more.",
+  "scheduledFailed": "{count, plural, =1{A scheduled message did not go out} other{{count} scheduled messages did not go out}}",
+  "@scheduledFailed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledEarly": "{count, plural, =1{A scheduled message went out too early} other{{count} scheduled messages went out too early}}",
+  "@scheduledEarly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledGone": "{count, plural, =1{A scheduled message is gone. Cancelled on another device?} other{{count} scheduled messages are gone. Cancelled on another device?}}",
+  "@scheduledGone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledPlain": "{count, plural, =1{A scheduled message waits unencrypted. The chat is encrypted by now} other{{count} scheduled messages wait unencrypted. Their chats are encrypted by now}}",
+  "@scheduledPlain": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledOpenChat": "Go to the chat",
+  "removeChatScheduled": "{count, plural, =1{1 scheduled message. If your server has it, it still goes out} other{{count} scheduled messages. Those your server has still go out}}",
+  "@removeChatScheduled": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

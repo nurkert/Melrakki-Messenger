@@ -9,6 +9,7 @@ import 'directory.dart';
 import 'draft.dart';
 import 'kept_chats.dart';
 import 'own_identity.dart';
+import 'scheduled.dart';
 import 'timeline.dart';
 
 enum SignInMethod { password, browser }
@@ -57,7 +58,13 @@ enum AccountFailure {
 
   /// Plain HTTP or a certificate that does not hold.
   insecureConnection,
+
+  /// The server did not answer. What was asked may have happened all the same.
   unreachable,
+
+  /// Needs a connection, and there is none. Nothing was asked and nothing has
+  /// changed.
+  offline,
   wrongCredentials,
   tooManyAttempts,
 
@@ -115,6 +122,12 @@ enum RefusalReason {
 
   /// The time that was chosen for it is over.
   timePassed,
+
+  /// Too many messages go out in the same minute.
+  timeTaken,
+
+  /// The server keeps no more messages for later.
+  tooManyWaiting,
   addressTaken,
 
   /// The server left out the encryption of a new chat. It exists, and nothing
@@ -222,6 +235,9 @@ abstract interface class ChatAccount {
 
   /// Finds messages that are on this device.
   MessageSearch get search;
+
+  /// What goes out later, in all chats.
+  ScheduledMessages get scheduled;
 
   /// Finds people and chats, and holds the invitations.
   ChatDirectory get directory;

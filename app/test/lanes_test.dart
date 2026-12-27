@@ -1146,6 +1146,28 @@ void main() {
       expect(selected(tester), 'Conversation');
     }, variant: _mac);
 
+    testWidgets('waits for what goes out there later', (tester) async {
+      final root = thread('Who drives?', 2);
+      final app = await open(tester);
+      await app.tap(tab(_tab('Who drives?')));
+      await app.tap(tab('Conversation'));
+      account.scheduled.all = [
+        scheduled(
+          'a',
+          'I do',
+          DateTime.now().add(const Duration(days: 1)),
+          target: SendTarget(threadId: root.id),
+        ),
+      ];
+      await app.settle();
+      await finish(app, 'Who drives?');
+      expect(find.textContaining('closes once'), findsOneWidget);
+      expect(tabs(tester), hasLength(2));
+      account.scheduled.all = const [];
+      await app.settle();
+      expect(tabs(tester), isEmpty);
+    }, variant: _mac);
+
     testWidgets('waits for what is unread, and refuses while the field has '
         'something for it', (tester) async {
       final root = thread('Who drives?', 2);

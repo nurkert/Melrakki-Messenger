@@ -44,6 +44,7 @@ Names in this list leave out the `App` prefix that the classes carry, such as `A
 ## Conversation
 
 - Time and state stand once below a block of messages from one person. A block ends after five minutes, at midnight, and where something has to be explained.
+- What goes out later is not in the timeline, because it has no time and place there yet. If it was sent, it stands where it arrived.
 - Protection is mentioned only when something is wrong, in `warning` with a symbol and words.
 - Messages from the key backup say so without a warning: it does not prove who wrote them.
 - Somebody who reads older messages keeps their place when others arrive. At the bottom the view follows. A solid pill centered above the composer leads back and says how many are new.
@@ -200,6 +201,7 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 - The settings have one line with what is chosen, and a crossed-out bell if the system blocks it. Behind it are three choices in this order: off, without content, with name and text. The last one says that others can read along, and shows a warning about the history of the system while it is chosen.
 - A refusal is a warning with the way to the settings of the system. Nothing asks again by itself.
 - A notice says "New message" or how many, never what the app is called: the system does that. With content its title is the chat and its text the message on one line, with the sender only in a group.
+- That a scheduled message did not go out is told once, in one notice for all of them and without the chat or a word of it, whatever was chosen about content. Then a notice in `warning` stands above the chats until the user has decided, also after a restart. It leads to the chat. That one did go out is told by nothing: it is in the chat. One that is gone from the server before its time makes no notice of the system, because most often another device of the user has cancelled it; the notice above the chats asks whether that was so, as nobody can tell it from a loss. The same place names one that waits unencrypted although its chat is encrypted by now. Only one of these is said at a time: first what did not go out, then what is unencrypted, then what is gone. Only one notice stands above the chats beside the one about the connection: a changed identity comes first, then this one, then everything else.
 - A click leads to the chat, to the invitations, or to the list if it stood for many chats. It takes nobody away from an open dialog.
 
 ## Set-up

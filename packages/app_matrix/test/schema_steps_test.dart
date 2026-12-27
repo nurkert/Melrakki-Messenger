@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_matrix/src/scheduled_store.dart';
 import 'package:app_matrix/src/schema_steps.dart';
 import 'package:app_matrix/src/trust_store.dart';
 import 'package:app_matrix/src/work_store.dart';
@@ -38,6 +39,7 @@ Future<void> _checkWork(Object store, int version) async {
   expect(await store.laneNotes('@anna:example.test', '!a:example.test'), [
     if (version > 3) const LaneNote(lane, column: 2, finishedAfter: 'last'),
   ]);
+  _checkScheduled(store.scheduled, version);
   if (version == 0) {
     expect(store.actions, isEmpty);
     return;
@@ -75,6 +77,48 @@ Future<void> _checkWork(Object store, int version) async {
   expect(store.actions.map((a) => a.lane), [null, version < 3 ? null : 'root']);
   expect(store.asked, {'!d:example.test': 'Choir'});
   expect(store.endings['!e:example.test']!.reason, 'closed');
+}
+
+void _checkScheduled(ScheduledStore store, int version) {
+  if (version < 5) {
+    expect(store.rows, isEmpty);
+    expect(store.limits, isNull);
+    return;
+  }
+  expect(
+    store.limits,
+    const ScheduleLimits(
+      longest: Duration(days: 90),
+      most: 100,
+      isListed: true,
+    ),
+  );
+  expect(store.rows.map((row) => row.id), ['failed', 'waits']);
+  final waits = store['waits']!, failed = store['failed']!;
+  expect(waits.state, RowState.cancelling);
+  expect(waits.chatId, '!a:example.test');
+  expect(waits.due.millisecondsSinceEpoch, 5000);
+  expect(waits.offset, const Duration(hours: 1));
+  expect(waits.content['body'], 'Before');
+  expect(waits.target, const SendTarget(replyTo: 'answered', threadId: 'root'));
+  expect(waits.transaction, 'request');
+  expect(waits.delayId, 'syd_one');
+  expect(waits.sealed!.type, 'm.room.encrypted');
+  expect(waits.leftAt!.millisecondsSinceEpoch, 1500);
+  expect(waits.recipients!['@bob:example.test']!.identity, 'key of bob');
+  expect(waits.recipients!['@bob:example.test']!.devices, {'TAB'});
+  final next = waits.next! as Replace;
+  expect(next.content['body'], 'After');
+  expect(next.due.millisecondsSinceEpoch, 6000);
+  expect(next.offset, const Duration(hours: 2));
+  expect(store.keysInUse, {'key'});
+  expect(failed.state, RowState.notSent);
+  expect(failed.target, SendTarget.main);
+  expect(failed.next, isNull);
+  expect(failed.problem?.failure, AccountFailure.refused);
+  expect(failed.problem?.reason, RefusalReason.notAllowed);
+  expect(failed.isChangeLost, isTrue);
+  expect(failed.isTold, isTrue);
 }
 
 Future<void> _checkTrust(Object store, int version) async {

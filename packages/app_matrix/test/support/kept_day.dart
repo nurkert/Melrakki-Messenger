@@ -404,6 +404,63 @@ final class KeptDay {
     };
   }
 
+  /// What waits at the server for later, also from other devices.
+  final _planned = <Map<String, Object?>>[];
+
+  void _answerLater() {
+    const name = 'org.matrix.msc4140';
+    final answers = server.overrides;
+    answers['/_matrix/client/versions'] = (_) => (
+      200,
+      {
+        'versions': ['v1.11'],
+        'unstable_features': {name: true},
+      },
+    );
+    answers['/capabilities'] = (_) => (
+      200,
+      {
+        'capabilities': {
+          '$name.delayed_events': {
+            'max_delay_ms': 7776000000,
+            'max_scheduled': 100,
+          },
+        },
+      },
+    );
+    Map<String, Object?> plan(Word word, String chat, Object? content) => {
+      'delay_id': '${word.plain}delay',
+      'room_id': chat,
+      'type': 'm.room.message',
+      'delay': const Duration(days: 20).inMilliseconds,
+      'running_since': now.millisecondsSinceEpoch,
+      'content': content,
+    };
+    if (saysAll && isWorkplace) {
+      _planned.add(
+        plan(Word.never, neverRoom, {
+          'msgtype': 'm.text',
+          'body': '${Word.never.plain}elsewhere',
+        }),
+      );
+    }
+    answers['/_matrix/client/unstable/$name/delayed_events'] = (_) =>
+        (200, {'delayed_events': _planned});
+    for (final (word, chat) in [
+      (Word.fresh, roomId),
+      (Word.out, outRoom),
+      (Word.never, neverRoom),
+    ]) {
+      answers['/_matrix/client/unstable/$name/rooms/'
+          '${Uri.encodeComponent(chat)}/'] = (call) {
+        final event = plan(word, chat, call.body['content']);
+        event['type'] = call.path.split('/').reversed.elementAt(1);
+        _planned.add(event);
+        return (200, {'delay_id': event['delay_id']!});
+      };
+    }
+  }
+
   Map<String, Object?>? _filterOf(Call call) =>
       switch (call.url.queryParameters['filter']) {
         final String filter when filter.startsWith('{') =>
@@ -559,6 +616,7 @@ final class KeptDay {
       }
     }
     _answer();
+    _answerLater();
     if (saysAll) server.push(_all());
     await account.signInTo(server);
     _sayKeys();
@@ -667,6 +725,24 @@ final class KeptDay {
     ]);
     await account.saveDraft(chat, Draft(of('draft')));
     await account.saveLaneNote(chat, _lane(of('lane'), of('finished')));
+    // And what goes out only in some weeks.
+    of('delay');
+    final scheduled = account.scheduled;
+    await until(
+      scheduled.updates,
+      () => scheduled.limits,
+      (_) => scheduled.limits != null,
+    );
+    final id = await scheduled.add(
+      chat,
+      now.add(const Duration(days: 20)),
+      of('planned'),
+    );
+    await until(
+      scheduled.updates,
+      () => scheduled.all,
+      (all) => all.any((m) => m.id == id && m.state == ScheduleState.scheduled),
+    );
     await timeline.setTyping(true);
     await account.markRead(chat, tellOthers: true);
     await timeline.close();
