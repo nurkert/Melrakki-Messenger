@@ -15,7 +15,13 @@ abstract interface class SlotStore {
   /// either the old or the new content, never a mixture.
   Future<void> write(Slot slot, Uint8List content);
 
-  Future<void> delete(Slot slot);
+  /// With [orAll] a key store that cannot even list its entries loses all of
+  /// them, also those of other slots. Only for erasing the vault.
+  Future<void> delete(Slot slot, {bool orAll = false});
+
+  /// The same store for a vault in [directory]. What does not lie in a file is
+  /// shared by both.
+  SlotStore at(Directory directory);
 }
 
 /// One file per slot, so damage to one never reaches another.
@@ -23,6 +29,9 @@ final class FileSlotStore implements SlotStore {
   FileSlotStore(this.directory);
 
   final Directory directory;
+
+  @override
+  FileSlotStore at(Directory directory) => FileSlotStore(directory);
 
   File _file(Slot slot) => File(p.join(directory.path, '${slot.name}.slot'));
   File _temporary(Slot slot) => File('${_file(slot).path}.new');
@@ -45,7 +54,7 @@ final class FileSlotStore implements SlotStore {
 
   /// Also removes what an interrupted [write] left, which would still open.
   @override
-  Future<void> delete(Slot slot) async {
+  Future<void> delete(Slot slot, {bool orAll = false}) async {
     for (final file in [_temporary(slot), _file(slot)]) {
       try {
         await file.delete();
@@ -85,7 +94,11 @@ final class RevocableSlotStore implements SlotStore {
   }
 
   @override
-  Future<void> delete(Slot slot) => _store.delete(slot);
+  Future<void> delete(Slot slot, {bool orAll = false}) =>
+      _store.delete(slot, orAll: orAll);
+
+  @override
+  SlotStore at(Directory directory) => _store.at(directory);
 }
 
 /// Keeps the passphrase slot in [system], for example the Keychain, and the
@@ -99,6 +112,10 @@ final class SplitSlotStore implements SlotStore {
 
   final SlotStore files;
   final SlotStore system;
+
+  @override
+  SplitSlotStore at(Directory directory) =>
+      SplitSlotStore(files: files.at(directory), system: system.at(directory));
 
   @override
   Future<Uint8List?> read(Slot slot) async {
@@ -118,8 +135,8 @@ final class SplitSlotStore implements SlotStore {
   }
 
   @override
-  Future<void> delete(Slot slot) async {
+  Future<void> delete(Slot slot, {bool orAll = false}) async {
     await files.delete(slot);
-    if (slot == Slot.passphrase) await system.delete(slot);
+    if (slot == Slot.passphrase) await system.delete(slot, orAll: orAll);
   }
 }

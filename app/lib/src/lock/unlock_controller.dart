@@ -88,7 +88,8 @@ final class UnlockController extends Notifier<UnlockState> {
           UnlockProblem.slotUnusable,
         SlotNotOpened(slot: Slot.passphrase) => UnlockProblem.wrongPassphrase,
         SlotNotOpened(slot: Slot.recovery) => UnlockProblem.wrongRecoveryKey,
-        SlotNotOpened(slot: Slot.device) => UnlockProblem.deviceRefused,
+        SlotNotOpened(slot: Slot.device || Slot.open) =>
+          UnlockProblem.deviceRefused,
       };
     } catch (_) {
       problem = UnlockProblem.unexpected;

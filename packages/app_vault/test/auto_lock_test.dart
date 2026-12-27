@@ -7,6 +7,9 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class FakeTarget implements LockTarget {
+  @override
+  bool canLock = true;
+
   final calls = <String>[];
 
   /// Set to make [suspend] take until it completes.

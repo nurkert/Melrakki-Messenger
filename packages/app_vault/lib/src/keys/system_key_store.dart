@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:sodium/sodium_sumo.dart';
@@ -16,6 +17,10 @@ abstract interface class SystemKeyStore {
   Future<void> write(String name, String value);
   Future<void> delete(String name);
 
+  /// Completes when a [write] of [name] outlasts the end of this process.
+  /// Throws if that cannot be said.
+  Future<void> settled(String name);
+
   /// Deletes every entry that is not guarded, even if none can be read.
   Future<void> deleteAll();
 
@@ -28,6 +33,16 @@ abstract interface class SystemKeyStore {
   Future<void> deleteGuarded(String name);
 }
 
+/// How a key is written into an entry.
+String keyToText(SecureKey key) => key.runUnlockedSync(base64.encode);
+
+SecureKey keyFromText(SodiumSumo sodium, String text) {
+  final bytes = base64.decode(text);
+  final key = sodium.secureCopy(bytes);
+  bytes.fillRange(0, bytes.length, 0);
+  return key;
+}
+
 /// Keeps slots in the key store of the system.
 ///
 /// An entry there cannot be replaced safely in place. Each content therefore
@@ -37,6 +52,9 @@ final class SystemSlotStore implements SlotStore {
   const SystemSlotStore(this._store);
 
   final SystemKeyStore _store;
+
+  @override
+  SystemSlotStore at(Directory directory) => this;
 
   @override
   Future<Uint8List?> read(Slot slot) async {
@@ -65,15 +83,16 @@ final class SystemSlotStore implements SlotStore {
   }
 
   /// If the entries cannot even be listed, for example because their key is
-  /// lost, all of them go. Otherwise nobody could ever erase the vault and
+  /// lost, all of them go with [orAll]. Otherwise nobody could ever erase the vault and
   /// set up a new one. Guarded entries nobody remembers then stay behind; they
   /// open nothing.
   @override
-  Future<void> delete(Slot slot) async {
+  Future<void> delete(Slot slot, {bool orAll = false}) async {
     final List<int> numbers;
     try {
       numbers = await _numbers(slot);
     } on Exception {
+      if (!orAll) rethrow;
       return _store.deleteAll();
     }
     for (final number in numbers.reversed) {
@@ -107,20 +126,13 @@ final class SystemDeviceKeys implements DeviceKeyHolder {
   @override
   Future<void> store(String id, SecureKey key) async {
     await _store.write('$_prefix$id', '');
-    await _store.writeGuarded(
-      '$_prefix$id',
-      key.runUnlockedSync(base64.encode),
-    );
+    await _store.writeGuarded('$_prefix$id', keyToText(key));
   }
 
   @override
   Future<SecureKey?> release(String id) async {
     final value = await _store.readGuarded('$_prefix$id');
-    if (value == null) return null;
-    final bytes = base64.decode(value);
-    final key = _sodium.secureCopy(bytes);
-    bytes.fillRange(0, bytes.length, 0);
-    return key;
+    return value == null ? null : keyFromText(_sodium, value);
   }
 
   @override

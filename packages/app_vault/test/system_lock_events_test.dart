@@ -8,6 +8,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class RecordingTarget implements LockTarget {
+  @override
+  bool canLock = true;
+
   final calls = <String>[];
 
   @override

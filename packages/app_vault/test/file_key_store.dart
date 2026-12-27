@@ -63,6 +63,9 @@ class FileKeyStore implements SystemKeyStore {
   Future<void> write(String name, String value) => _write(_plain(name), value);
 
   @override
+  Future<void> settled(String name) async {}
+
+  @override
   Future<void> delete(String name) => _delete(_plain(name));
 
   @override
@@ -92,6 +95,10 @@ class SteppedSlotStore implements SlotStore {
   final Step _step;
 
   @override
+  SlotStore at(Directory directory) =>
+      SteppedSlotStore(_store.at(directory), _step);
+
+  @override
   Future<Uint8List?> read(Slot slot) => _store.read(slot);
 
   @override
@@ -102,9 +109,9 @@ class SteppedSlotStore implements SlotStore {
   }
 
   @override
-  Future<void> delete(Slot slot) async {
+  Future<void> delete(Slot slot, {bool orAll = false}) async {
     await _step();
-    await _store.delete(slot);
+    await _store.delete(slot, orAll: orAll);
     await _step();
   }
 }
@@ -124,6 +131,14 @@ class ObservedSlotStore implements SlotStore {
   final void Function(Slot slot)? onDelete;
 
   @override
+  SlotStore at(Directory directory) => ObservedSlotStore(
+    _store.at(directory),
+    onRead: onRead,
+    onWrite: onWrite,
+    onDelete: onDelete,
+  );
+
+  @override
   Future<Uint8List?> read(Slot slot) {
     onRead?.call(slot);
     return _store.read(slot);
@@ -136,8 +151,8 @@ class ObservedSlotStore implements SlotStore {
   }
 
   @override
-  Future<void> delete(Slot slot) {
+  Future<void> delete(Slot slot, {bool orAll = false}) {
     onDelete?.call(slot);
-    return _store.delete(slot);
+    return _store.delete(slot, orAll: orAll);
   }
 }

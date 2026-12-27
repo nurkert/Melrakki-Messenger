@@ -2,16 +2,25 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:app_core/app_core.dart';
+import 'package:path/path.dart' as p;
 import 'package:sodium/sodium_sumo.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../database/encrypted_database.dart';
+import '../database/key_change.dart';
 import '../keys/attempt_limiter.dart';
 import '../keys/device_key_holder.dart';
 import '../keys/key_slots.dart';
 import '../keys/new_recovery_key.dart';
+import '../keys/open_keys.dart';
 import '../keys/slot.dart';
 import '../keys/slot_store.dart';
+import '../lock/auto_lock.dart';
 import 'backup_exclusion.dart';
+import 'file_system.dart';
+import 'profile_store.dart';
+import 'protection.dart';
 import 'vault_claim.dart';
 import 'vault_session.dart';
 
@@ -31,6 +40,19 @@ final class TooManyAttempts implements Exception {
 /// While it exists there is no vault, only remains to clean up. Deleting it is
 /// the last step of both, so an interruption leaves no half-finished vault.
 ///
+/// A vault may have no protection: its key lies in one of [openKeys], and it
+/// opens without a question. [addProtection] and [removeProtection] change
+/// that. Both give the vault a new key and build a second folder beside the
+/// first one:
+///
+/// 1. `.next` is filled: slots, and a copy of every database with the new key.
+///    Everything in it is opened once. An interruption leaves the old vault,
+///    and the next start deletes `.next`.
+/// 2. It is renamed to `.ready`. This one step decides.
+/// 3. The old folder becomes `.previous` and `.ready` takes its place. Then the
+///    old key is deleted, and then `.previous`. The next start goes on where
+///    this was interrupted.
+///
 /// Use one object per directory: it keeps creating, erasing and cleaning up
 /// from running into each other. Other processes are kept out from the first
 /// use on: every way in throws [VaultInUse] while another one has the vault.
@@ -40,6 +62,7 @@ final class Vault {
     required this.directory,
     required SlotStore slots,
     this.deviceKeys,
+    this.openKeys,
     this.cost = PassphraseCost.standard,
     DateTime Function()? now,
   }) : _allSlots = slots,
@@ -51,6 +74,10 @@ final class Vault {
   /// Null where the system cannot release a key by strong biometrics. The
   /// passphrase is mandatory there.
   final DeviceKeyHolder? deviceKeys;
+
+  /// Where the key of a vault without protection lies. Null if there may be no
+  /// such vault.
+  final OpenKeys? openKeys;
 
   final PassphraseCost cost;
   final SodiumSumo _sodium;
@@ -66,9 +93,20 @@ final class Vault {
   late KeySlots _slots = KeySlots(_sodium, _store);
 
   File get _unfinished => File('${directory.path}.unfinished');
+  Directory get _next => Directory('${directory.path}.next');
+  Directory get _ready => Directory('${directory.path}.ready');
+  Directory get _previous => Directory('${directory.path}.previous');
+
+  /// Whether an old copy of the vault or its key is still there, because it
+  /// could not be deleted. [isCreated] tries again.
+  bool get hasRemains => _hasRemains;
+  bool _hasRemains = false;
 
   /// Whether there is a vault to open. Also cleans up after an interrupted
-  /// creation or erasure, and waits for one that is running.
+  /// creation or erasure, finishes or takes back an interrupted change of the
+  /// protection, and waits for one that is running.
+  ///
+  /// If it throws there may be a vault, and nothing may be created.
   Future<bool> isCreated() => _inTurn(_isCreated);
 
   Future<bool> _isCreated() async {
@@ -80,18 +118,79 @@ final class Vault {
       }
       return false;
     }
+    await _settle();
     return directory.exists();
   }
 
   /// The ways in that are set up here. Asks for nothing and opens nothing.
-  Future<Set<Slot>> waysIn() => _inTurn(
-    () async => {
+  /// Without protection it is [Slot.open] alone.
+  Future<Set<Slot>> waysIn() => _inTurn(() async {
+    if (!await _isProtected()) return {Slot.open};
+    return {
       for (final slot in Slot.values)
-        if ((slot != Slot.device || deviceKeys != null) &&
+        if (slot != Slot.open &&
+            (slot != Slot.device || deviceKeys != null) &&
             await _slots.has(slot))
           slot,
-    },
+    };
+  });
+
+  /// Whether the vault here asks for a secret. If in doubt it does.
+  Future<bool> isProtected() => _inTurn(_isProtected);
+
+  /// What the files say is not enough: a stranger may have written them. An
+  /// open slot whose key is in the key store of the system opens only if this
+  /// app has put the key there, so that one proves itself. For a key in a file
+  /// the key store is asked whether the vault should be protected.
+  Future<bool> _isProtected() async {
+    final keys = openKeys;
+    if (keys == null || !await _hasOnlyOpenSlot(directory)) return true;
+    return await _slots.openSlotPlace() == KeyPlace.file &&
+        await keys.saysProtected();
+  }
+
+  static Future<bool> _hasOnlyOpenSlot(Directory folder) async {
+    final files = FileSlotStore(folder);
+    for (final slot in Slot.values) {
+      if ((await files.read(slot) != null) != (slot == Slot.open)) return false;
+    }
+    return true;
+  }
+
+  /// Where the key of the vault lies that has no protection. Null for one that
+  /// has.
+  Future<KeyPlace?> keyPlace() => _inTurn(
+    () async => await _isProtected() ? null : await _slots.openSlotPlace(),
   );
+
+  /// Where the key would lie without protection, to say it before
+  /// [createWithoutProtection] and [removeProtection]. Asks the key store,
+  /// which on Linux may ask for the password of the keyring.
+  ///
+  /// Throws [KeyStoreUnavailable] if it held something about this vault and
+  /// does not answer now.
+  Future<KeyPlace> newKeyPlace() => _inTurn(() => _openKeys.newPlace());
+
+  OpenKeys get _openKeys =>
+      openKeys ?? (throw StateError('every vault is protected here'));
+
+  /// The place for a new key. What the person has read about it must not be
+  /// better than what is true now.
+  Future<KeyPlace> _agreedPlace(KeyPlace shown) async {
+    final place = await _openKeys.newPlace();
+    if (place.index > shown.index) throw const KeyStoreUnavailable();
+    return place;
+  }
+
+  /// How many bytes [addProtection] and [removeProtection] copy. As much has to
+  /// be free on the disk.
+  Future<int> sizeToCopy() => _inTurn(() async {
+    var size = 0;
+    for (final name in await _databases()) {
+      size += await File(p.join(directory.path, name)).length();
+    }
+    return size;
+  });
 
   /// How long [unlockWithPassphrase] still refuses, also after a restart.
   Future<Duration> passphraseWait() => _limiter.remaining;
@@ -120,21 +219,59 @@ final class Vault {
     if (deviceSlot && deviceKeys == null) {
       throw ArgumentError('no device slot on this system');
     }
-    return _inTurn(() => _create(recoveryKey, passphrase, deviceSlot, fill));
+    return _inTurn(() async {
+      final session = await _create(fill, isProtected: true, (key) async {
+        await _slots.writeRecoverySlot(key, recoveryKey.text);
+        if (passphrase != null) {
+          await _slots.writePassphraseSlot(key, passphrase, cost: cost);
+        }
+        if (deviceSlot) await _slots.writeDeviceSlot(key, deviceKeys!);
+      });
+      await openKeys?.mark();
+      return session;
+    });
+  }
+
+  /// Creates a vault that opens without a question, and leaves it open.
+  ///
+  /// [shown] is what the person was told about the place of the key. If it is
+  /// worse now, this throws [KeyStoreUnavailable]. [fill] has to store a
+  /// [PersonalProfile]; otherwise this throws [ProtectionRequired]. In both
+  /// cases there is no vault.
+  Future<VaultSession> createWithoutProtection({
+    required KeyPlace shown,
+    required Future<void> Function(Database main) fill,
+  }) => _inTurn(() async {
+    // After what an earlier vault left in the key store.
+    if (await _isCreated()) throw StateError('there is a vault already');
+    await _erase();
+    final place = await _agreedPlace(shown);
+    return _create(isProtected: false, (main) async {
+      await fill(main);
+      await _requirePersonal(main);
+    }, (key) => _slots.writeOpenSlot(key, _openKeys.holder(place)!, place));
+  });
+
+  static Future<void> _requirePersonal(Database main) async {
+    try {
+      if (await ProfileStore.read(main) is PersonalProfile) return;
+    } on Exception {
+      // It does not say whose device this is.
+    }
+    throw const ProtectionRequired();
   }
 
   Future<VaultSession> _create(
-    ConfirmedRecoveryKey recoveryKey,
-    String? passphrase,
-    bool deviceSlot,
     Future<void> Function(Database main)? fill,
-  ) async {
+    Future<void> Function(SecureKey key) writeSlots, {
+    required bool isProtected,
+  }) async {
     if (await _isCreated()) throw StateError('there is a vault already');
     // Entries in the system's key store can outlive the files of the app.
     await _erase();
     await _unfinished.create(recursive: true);
     final key = _slots.createVaultKey();
-    final session = _open(key);
+    final session = _open(key, isProtected: isProtected);
     try {
       await directory.create();
       excludeFromBackup(directory);
@@ -144,9 +281,7 @@ final class Vault {
       // Into the file itself, so that it is not lost with the log beside it.
       final [log] = await main.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
       if (log['busy'] != 0) throw StateError('the log was not written back');
-      await _slots.writeRecoverySlot(key, recoveryKey.text);
-      if (passphrase != null) await session.changePassphrase(passphrase);
-      if (deviceSlot) await session.renewDeviceSlot();
+      await writeSlots(key);
       await _unfinished.delete();
       return session;
     } catch (_) {
@@ -172,16 +307,412 @@ final class Vault {
 
   /// Throws [TooManyAttempts] after repeated failures.
   Future<VaultSession> unlockWithPassphrase(String passphrase) =>
-      _unlock(Slot.passphrase, () async {
-        final wait = await _limiter.remaining;
-        if (wait > Duration.zero) throw TooManyAttempts(wait);
-        // Counted before the try, so ending the app in between gains nothing.
-        await _limiter.recordFailure();
-        return _slots.openPassphraseSlot(passphrase);
-      });
+      _unlock(Slot.passphrase, () => _tryPassphrase(passphrase));
+
+  Future<SecureKey> _tryPassphrase(String passphrase) async {
+    final wait = await _limiter.remaining;
+    if (wait > Duration.zero) throw TooManyAttempts(wait);
+    // Counted before the try, so ending the app in between gains nothing.
+    await _limiter.recordFailure();
+    return _slots.openPassphraseSlot(passphrase);
+  }
 
   Future<VaultSession> unlockWithRecoveryKey(String recoveryKey) =>
       _unlock(Slot.recovery, () => _slots.openRecoverySlot(recoveryKey));
+
+  /// Opens a vault without protection. Asks nobody.
+  ///
+  /// [SlotFailure.unavailable] means that the system does not release the key:
+  /// the device or the keyring is locked, and trying again may help, or the key
+  /// is gone. [SlotFailure.missing] means that the vault is protected.
+  Future<VaultSession> openWithoutProtection() async {
+    const missing = SlotNotOpened(Slot.open, SlotFailure.missing);
+    final session = await _unlock(Slot.open, () async {
+      final holder = openKeys?.holder(await _slots.openSlotPlace());
+      if (holder == null) throw missing;
+      return _slots.openOpenSlot(holder);
+    });
+    try {
+      // Never an empty one in place of one that is gone.
+      final main = File(p.join(directory.path, VaultSession.mainDatabase));
+      if (!main.existsSync() || main.lengthSync() == 0) {
+        throw const DatabaseNotOpened(DatabaseFailure.rejected);
+      }
+      await _requirePersonal(
+        await session.openDatabase(VaultSession.mainDatabase),
+      );
+      return session;
+    } catch (_) {
+      await session.close();
+      rethrow;
+    }
+  }
+
+  /// Gives a vault without protection a passphrase, a device slot or both, and
+  /// a [recoveryKey]. All databases are encrypted anew with a new key, because
+  /// the old one lay open.
+  ///
+  /// The open session closes, and nothing can be used until this completes with
+  /// a new one. [onProgress] says how far it is. The end of the process at any
+  /// moment leaves a vault that opens, the old or the new one.
+  ///
+  /// Throws [ProtectionNotChanged] with the session of the old vault if it
+  /// cannot be done or [stop] completes before the last step.
+  Future<VaultSession> addProtection({
+    required ConfirmedRecoveryKey recoveryKey,
+    String? passphrase,
+    bool deviceSlot = false,
+    void Function(ProtectionProgress progress)? onProgress,
+    Future<void>? stop,
+  }) async {
+    if (passphrase == null && !deviceSlot) {
+      throw ArgumentError('needs a passphrase or a device slot');
+    }
+    if (passphrase?.isEmpty ?? false) {
+      throw ArgumentError('the passphrase is empty');
+    }
+    if (deviceSlot && deviceKeys == null) {
+      throw ArgumentError('no device slot on this system');
+    }
+    return _inTurn(() async {
+      final session = _openSession();
+      if (session.isProtected) throw StateError('it is protected already');
+      return _change(
+        session,
+        session.copyKey(),
+        onProgress: onProgress,
+        stop: stop,
+        prepare: (key) => _moveOpenKey(key),
+        writeSlots: (slots, key) async {
+          await slots.writeRecoverySlot(key, recoveryKey.text);
+          if (passphrase != null) {
+            await slots.writePassphraseSlot(key, passphrase, cost: cost);
+          }
+          // Opens it once, too.
+          if (deviceSlot) await slots.writeDeviceSlot(key, deviceKeys!);
+          for (final opened in [
+            await slots.openRecoverySlot(recoveryKey.text),
+            if (passphrase != null) await slots.openPassphraseSlot(passphrase),
+          ]) {
+            final isRight = opened == key;
+            opened.dispose();
+            if (!isRight) throw StateError('a slot holds another key');
+          }
+        },
+      );
+    });
+  }
+
+  /// Takes the protection away: afterwards the vault opens without a question.
+  /// Needs the [passphrase] or the [recoveryKey], also while the vault is open.
+  /// [shown] is as for [createWithoutProtection].
+  ///
+  /// The vault gets a new key here as well. So whoever finds the key that lies
+  /// open from now on cannot open a copy of the vault from before.
+  ///
+  /// Throws like an unlocking if the secret is wrong, and [ProtectionRequired]
+  /// on a device of somebody else; the session stays open then. Otherwise it
+  /// works like [addProtection], but a [stop] is a lock: it leaves no session.
+  Future<VaultSession> removeProtection({
+    required KeyPlace shown,
+    String? passphrase,
+    String? recoveryKey,
+    void Function(ProtectionProgress progress)? onProgress,
+    Future<void>? stop,
+  }) async {
+    if ((passphrase == null) == (recoveryKey == null)) {
+      throw ArgumentError('needs the passphrase or the recovery key');
+    }
+    return _inTurn(() async {
+      final session = _openSession();
+      if (!session.isProtected) throw const NotProtected();
+      await _requirePersonal(
+        await session.openDatabase(VaultSession.mainDatabase),
+      );
+      final place = await _agreedPlace(shown);
+      final key = passphrase != null
+          ? await _tryPassphrase(passphrase)
+          : await _slots.openRecoverySlot(recoveryKey!);
+      try {
+        final own = session.copyKey(); // Throws if it was locked meanwhile.
+        final isSame = own == key;
+        own.dispose();
+        if (!isSame) {
+          throw SlotNotOpened(
+            passphrase != null ? Slot.passphrase : Slot.recovery,
+            SlotFailure.rejected,
+          );
+        }
+        await _resetLimiter();
+      } catch (_) {
+        key.dispose();
+        rethrow;
+      }
+      return _change(
+        session,
+        key,
+        onProgress: onProgress,
+        stop: stop,
+        // Opens it once, too.
+        writeSlots: (slots, key) =>
+            slots.writeOpenSlot(key, _openKeys.holder(place)!, place),
+      );
+    });
+  }
+
+  VaultSession _openSession() {
+    final session = _session;
+    if (session == null || !session.isOpen) {
+      throw StateError('the vault is closed');
+    }
+    return session;
+  }
+
+  /// A key in a file proves nothing where there is a key store: as soon as that
+  /// one holds a slot for a passphrase, the vault counts as protected. So the
+  /// key goes there first, and the end of the process in between does no harm.
+  Future<void> _moveOpenKey(SecureKey key) async {
+    if (await _slots.openSlotPlace() != KeyPlace.file) return;
+    final KeyPlace place;
+    try {
+      place = await _openKeys.newPlace();
+    } on KeyStoreUnavailable {
+      return;
+    }
+    if (place == KeyPlace.file) return;
+    await _slots.writeOpenSlot(key, _openKeys.holder(place)!, place);
+  }
+
+  /// Takes over [oldKey].
+  Future<VaultSession> _change(
+    VaultSession session,
+    SecureKey oldKey, {
+    required Future<void> Function(KeySlots slots, SecureKey key) writeSlots,
+    Future<void> Function(SecureKey oldKey)? prepare,
+    void Function(ProtectionProgress progress)? onProgress,
+    Future<void>? stop,
+  }) async {
+    final wasProtected = session.isProtected;
+    final newKey = _slots.createVaultKey();
+    final change = KeyChange(_sodium);
+    var isOver = false;
+    unawaited(
+      stop?.then((_) {
+        if (!isOver) change.stop();
+      }, onError: (_) {}),
+    );
+    VaultSession? changed;
+    var isInPlace = false;
+    try {
+      await session.close();
+      await session.released.timeout(
+        const Duration(seconds: 30),
+        onTimeout: () => throw const KeyNotChanged(ProtectionFailure.busy),
+      );
+      await _dropNext();
+      await _dropPrevious();
+      await prepare?.call(oldKey);
+      await _next.create();
+      excludeFromBackup(_next);
+      await writeSlots(KeySlots(_sodium, _allSlots.at(_next)), newKey);
+      final names = await _databases();
+      await change.copy(
+        from: directory,
+        to: _next,
+        names: names,
+        oldKey: oldKey,
+        newKey: newKey,
+        onProgress: onProgress,
+      );
+      for (final name in names) {
+        // As the app will do it.
+        await EncryptedDatabase.close(
+          await EncryptedDatabase.open(p.join(_next.path, name), newKey),
+        );
+      }
+      flushFolder(_next);
+      if (change.isStopped) {
+        throw const KeyNotChanged(ProtectionFailure.stopped);
+      }
+      await _next.rename(_ready.path);
+      flushFolder(directory.parent);
+      try {
+        await _putReadyInPlace();
+      } on FileSystemException {
+        throw const ProtectionNotChanged(ProtectionFailure.unfinished);
+      }
+      isInPlace = true;
+      changed = _open(newKey.copy(), isProtected: !wasProtected);
+      await changed.openDatabase(VaultSession.mainDatabase);
+    } on ProtectionNotChanged {
+      oldKey.dispose();
+      rethrow;
+    } catch (error) {
+      await changed?.close();
+      await changed?.released;
+      if (!await _takeBack(isInPlace: isInPlace)) {
+        // The next start brings the new vault. Whatever were written into the
+        // old one until then would be lost.
+        oldKey.dispose();
+        throw const ProtectionNotChanged(ProtectionFailure.unfinished);
+      }
+      final (failure, database) = _reason(error);
+      final staysClosed = wasProtected && change.isStopped;
+      final before = staysClosed
+          ? null
+          : _open(oldKey.copy(), isProtected: wasProtected);
+      oldKey.dispose();
+      throw ProtectionNotChanged(failure, database: database, session: before);
+    } finally {
+      isOver = true;
+      change.dispose();
+      newKey.dispose();
+    }
+    oldKey.dispose();
+    await _dropPreviousIfPossible();
+    return changed;
+  }
+
+  static (ProtectionFailure, String?) _reason(Object error) => switch (error) {
+    KeyNotChanged(:final failure, :final database) => (failure, database),
+    SlotNotOpened() ||
+    KeyStoreUnavailable() => (ProtectionFailure.keyRefused, null),
+    // ENOSPC and EDQUOT, ERROR_HANDLE_DISK_FULL and ERROR_DISK_FULL.
+    FileSystemException(:final osError?)
+        when (Platform.isWindows ? const {39, 112} : const {28, 69, 122})
+            .contains(osError.errorCode) =>
+      (ProtectionFailure.diskFull, null),
+    _ => (ProtectionFailure.failed, null),
+  };
+
+  /// Every file in the folder that is not from the vault itself has to be a
+  /// database. One that is not stops the change, because nothing may get lost.
+  Future<List<String>> _databases() async {
+    final names = [
+      await for (final entry in directory.list()) p.basename(entry.path),
+    ]..sort();
+    return [
+      for (final name in names)
+        if (!name.startsWith('.') && // .DS_Store
+            !name.endsWith('.slot') &&
+            !name.endsWith('.slot.new') &&
+            name != AttemptLimiter.fileName &&
+            !_journal.hasMatch(name))
+          name,
+    ];
+  }
+
+  static final _journal = RegExp(r'-(wal|shm|journal)$');
+
+  /// Finishes a change that was decided, and takes back one that was not.
+  /// Needs no secret.
+  Future<void> _settle() async {
+    await _putReadyInPlace();
+    if (!await directory.exists() && await _previous.exists()) {
+      await _previous.rename(directory.path);
+    }
+    await _dropPreviousIfPossible();
+    try {
+      await _dropNext();
+    } on Exception {
+      _hasRemains = true;
+    }
+  }
+
+  Future<void> _putReadyInPlace() async {
+    if (!await _ready.exists()) return;
+    if (await directory.exists()) {
+      // It would be from an earlier change that has long been finished.
+      if (await _previous.exists()) await _previous.delete(recursive: true);
+      await _patiently(() => directory.rename(_previous.path));
+    }
+    await _patiently(() => _ready.rename(directory.path));
+    flushFolder(directory.parent);
+  }
+
+  /// Windows refuses while a scanner looks into the folder.
+  static Future<void> _patiently(Future<void> Function() step) async {
+    for (var tries = Platform.isWindows ? 20 : 1; ; tries--) {
+      try {
+        return await step();
+      } on FileSystemException {
+        if (tries <= 1) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    }
+  }
+
+  /// After a failure in [_change]. True if the old vault is the one that counts.
+  /// [isInPlace] says that the folders have changed places already; without it
+  /// a `.previous` is older than the old vault.
+  Future<bool> _takeBack({required bool isInPlace}) async {
+    try {
+      if (isInPlace) {
+        await directory.rename(_next.path);
+        await _previous.rename(directory.path);
+      } else if (await _ready.exists()) {
+        await _ready.rename(_next.path);
+      }
+    } on FileSystemException {
+      return false;
+    }
+    try {
+      await _dropNext();
+    } on Exception {
+      _hasRemains = true;
+    }
+    return true;
+  }
+
+  Future<void> _dropPreviousIfPossible() async {
+    _hasRemains = false;
+    try {
+      await _dropPrevious();
+    } on Exception {
+      _hasRemains = true;
+    }
+  }
+
+  /// Deletes the key of the vault before the last change, and then its files.
+  Future<void> _dropPrevious() async {
+    if (!await _previous.exists()) return;
+    final isOpen = await _hasOnlyOpenSlot(directory);
+    if (isOpen) {
+      await _deleteProtection();
+      await openKeys?.unmark();
+    } else {
+      final before = KeySlots(_sodium, _allSlots.at(_previous));
+      if (await before.openSlotPlace() == KeyPlace.system) {
+        await openKeys?.system?.keepOnly(null);
+      }
+      await openKeys?.file?.keepOnly(null);
+      await openKeys?.mark();
+    }
+    await _previous.delete(recursive: true);
+  }
+
+  /// Deletes what an unfinished change has prepared: first its keys.
+  Future<void> _dropNext() async {
+    if (!await _next.exists()) return;
+    if (await _hasOnlyOpenSlot(directory)) {
+      await _deleteProtection();
+    } else {
+      try {
+        await openKeys?.file?.keepOnly(null);
+        await openKeys?.system?.keepOnly(null);
+      } on Exception {
+        if (!(openKeys?.mayLackSystem ?? true)) rethrow;
+        // It opens nothing without the folder that goes now.
+      }
+    }
+    await _next.delete(recursive: true);
+  }
+
+  /// What the key store holds of a protected vault beside its files.
+  Future<void> _deleteProtection() async {
+    await _allSlots.delete(Slot.passphrase);
+    await deviceKeys?.keepOnly(null);
+  }
 
   /// Destroys the key slots first, then everything else. Tries every step even
   /// if one fails, and throws the first failure at the end.
@@ -197,10 +728,12 @@ final class Vault {
       before.revoke,
       for (final slot in Slot.values) () => _slots.remove(slot),
       () async => deviceKeys?.keepOnly(null),
-      () async => _session?.lock(),
-      () async {
-        if (await directory.exists()) await directory.delete(recursive: true);
-      },
+      () async => openKeys?.clear(),
+      () async => _session?.close(),
+      for (final folder in [directory, _next, _ready, _previous])
+        () async {
+          if (await folder.exists()) await folder.delete(recursive: true);
+        },
     ]) {
       try {
         await step();
@@ -221,22 +754,37 @@ final class Vault {
     final missing = SlotNotOpened(slot, SlotFailure.missing);
     final store = _store;
     if (!await isCreated()) throw missing;
+    final protected = await isProtected();
+    if (protected == (slot == Slot.open)) throw missing;
     final key = await open();
+    if (protected) await _resetLimiter();
+    if (_store != store) {
+      key.dispose();
+      throw missing; // Erased meanwhile.
+    }
+    final session = _open(key, isProtected: protected);
+    // A vault from before there was a mark, or one whose keyring was closed.
+    // Nobody waits for the key store.
+    if (protected && !_triedToMark) {
+      _triedToMark = true;
+      unawaited(_inTurn(() async => openKeys?.mark()));
+    }
+    return session;
+  }
+
+  bool _triedToMark = false;
+
+  Future<void> _resetLimiter() async {
     try {
       await _limiter.reset();
     } on FileSystemException {
       // The secret was right. At worst the next typing error waits longer.
     }
-    if (_store != store) {
-      key.dispose();
-      throw missing; // Erased meanwhile.
-    }
-    return _open(key);
   }
 
   /// Lets another process use the vault. The end of this one does the same.
   Future<void> release() => _inTurn(() async {
-    await _session?.lock();
+    await _session?.close();
     await _claim.release();
   });
 
@@ -247,8 +795,8 @@ final class Vault {
     return result;
   }
 
-  VaultSession _open(SecureKey key) {
-    if (_session?.isLocked == false) {
+  VaultSession _open(SecureKey key, {required bool isProtected}) {
+    if (_session?.isClosed == false) {
       key.dispose();
       throw StateError('the vault is open already');
     }
@@ -258,6 +806,7 @@ final class Vault {
       slots: _slots,
       deviceKeys: deviceKeys,
       cost: cost,
+      isProtected: isProtected,
     );
   }
 }

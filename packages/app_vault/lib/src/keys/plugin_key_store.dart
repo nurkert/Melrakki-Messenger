@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:io';
+
 import 'package:app_core/app_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -19,7 +21,8 @@ final class BiometricPromptText {
   final String cancel;
 }
 
-/// Keychain on Apple, Keystore on Android, through `flutter_secure_storage`.
+/// Keychain on Apple, Keystore on Android and the Secret Service on Linux,
+/// through `flutter_secure_storage`.
 ///
 /// Read in its source, versions 11.2.0 and 0.4.3 (Apple):
 /// - Apple: the flags become a `SecAccessControl`, on macOS in the data
@@ -32,8 +35,14 @@ final class BiometricPromptText {
 ///   lost when the enrolment changes. The encrypted entry itself lies in the
 ///   app's private preferences, which are useless without the Keystore.
 ///   Biometrics need Android 9; before that, writing fails.
+/// - Linux, 3.0.3: one entry of the keyring holds all of ours. The keyring may
+///   be missing, or closed until the person gives its password; then every
+///   call fails. It has no biometrics, so nothing guarded is kept there.
+///
+/// The entries can be read only while the device is unlocked. Nothing of the
+/// app runs while it is locked, so it never needs them earlier.
 final class PluginKeyStore implements SystemKeyStore {
-  const PluginKeyStore(this._prompt);
+  const PluginKeyStore(this._prompt, {this.androidEntries});
 
   static const _storage = FlutterSecureStorage();
   static const _plain = PermanentIds.keychainGroup;
@@ -76,6 +85,9 @@ final class PluginKeyStore implements SystemKeyStore {
   );
 
   final BiometricPromptText _prompt;
+
+  /// The folder in which Android keeps the entries of the plugin.
+  final Directory? androidEntries;
 
   /// One namespace per entry: Android ties its key to the namespace, and a
   /// key made before new biometrics were enrolled is lost.
@@ -131,6 +143,27 @@ final class PluginKeyStore implements SystemKeyStore {
     iOptions: _plainIos,
     aOptions: _plainAndroid,
   );
+
+  /// On Android the plugin only says that it will write an entry. Read in its
+  /// source: it uses `apply()`, which writes the file later, and the entry is
+  /// lost if the process is killed before. So this looks into that file.
+  /// The others answer when it is done.
+  @override
+  Future<void> settled(String name) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    final file = File('${androidEntries?.path}/$_plain.xml');
+    for (var i = 0; i < 100; i++) {
+      // The old file has this name while the new one is written, and counts.
+      final old = File('${file.path}.bak');
+      if (!old.existsSync() &&
+          file.existsSync() &&
+          (await file.readAsString()).contains(name)) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw StateError('the key store did not write the entry');
+  }
 
   @override
   Future<void> deleteAll() async {

@@ -5,12 +5,26 @@ import 'time_since_boot.dart';
 
 /// What [AutoLock] acts on: the open vault.
 abstract interface class LockTarget {
+  /// False for a vault without protection. It opens by itself, so locking it
+  /// would only pretend.
+  bool get canLock;
+
   /// Closes files but keeps the key, before the system suspends the app.
   Future<void> suspend();
   Future<void> resume();
 
-  /// Closes everything and destroys the key.
+  /// Closes everything and destroys the key. Throws [NotProtected] unless
+  /// [canLock].
   Future<void> lock();
+}
+
+/// The vault has no protection, so there is nothing to lock and no secret to
+/// change. `Vault.addProtection` changes that.
+final class NotProtected implements Exception {
+  const NotProtected();
+
+  @override
+  String toString() => 'NotProtected';
 }
 
 /// After how long without use the vault locks.
@@ -39,6 +53,10 @@ final class LockPolicy {
 /// Time comes from two clocks. [uptime] cannot be set by anyone and runs on
 /// while the computer sleeps; the clock of the system can be set. The longer
 /// time counts, and a clock that was set back locks at once.
+///
+/// A vault that cannot be locked stays open whatever the time is, and [lock]
+/// throws. It is still covered and closes its files while a phone has the app
+/// in the background.
 final class AutoLock {
   AutoLock(
     this._target, {
@@ -48,7 +66,7 @@ final class AutoLock {
     this.uptime = timeSinceBoot,
   }) : _now = now ?? DateTime.now {
     _used = _checked = _mark();
-    _wait(policy.limit);
+    if (canLock) _wait(policy.limit);
   }
 
   /// Small corrections by the network time are not a clock set back.
@@ -75,6 +93,9 @@ final class AutoLock {
 
   bool get isLocked => _locking != null;
 
+  /// False if the vault has no protection. Then no screen may speak of a lock.
+  bool get canLock => _target.canLock;
+
   /// Whether content may be on the screen. False from the moment the app goes
   /// to the background until [foreground] has checked the time.
   bool get mayShow => _mayShow;
@@ -85,7 +106,7 @@ final class AutoLock {
 
   /// The person used the app.
   void used() {
-    if (!_mayShow) return;
+    if (!_mayShow || !canLock) return;
     // The click that wakes a computer must not hide how long it slept.
     if (_remaining() == null) {
       unawaited(lock());
@@ -96,6 +117,7 @@ final class AutoLock {
 
   /// Locks at once: on request, or because the computer locks or sleeps.
   Future<void> lock() {
+    if (!canLock) return Future.error(const NotProtected());
     _timer?.cancel();
     _mayShow = false;
     return _locking ??= _target.lock();
@@ -114,7 +136,7 @@ final class AutoLock {
     _foreground = true;
     await _next(() async {
       if (isLocked || !_foreground) return;
-      if (_remaining() == null) return lock();
+      if (canLock && _remaining() == null) return lock();
       await _target.resume();
       if (isLocked || !_foreground) return;
       _mayShow = true;

@@ -20,7 +20,9 @@ final class SystemLockEvents {
     bool? suspendsInBackground,
   }) {
     _computer = (computerLocks ?? signalsOf(Platform.operatingSystem)).listen(
-      (_) => unawaited(_lock.lock()),
+      (_) {
+        if (_lock.canLock) unawaited(_lock.lock());
+      },
       // Without the signal the time limit still holds.
       onError: (_) {},
     );
