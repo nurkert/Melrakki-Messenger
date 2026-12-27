@@ -188,6 +188,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     List<Widget> below = const [],
     FocusNode? focus,
     bool isDone = false,
+    bool isReadFirst = false,
     AppFoxLook look = AppFoxLook.sheet,
   }) => AppSheetPage(
     key: ValueKey(key),
@@ -203,6 +204,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     title: title,
     text: text,
     focus: focus,
+    isReadFirst: isReadFirst,
     button: button,
     below: below,
     children: children,
@@ -400,6 +402,8 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
           : text,
       isDone: state == ComparisonState.confirmed,
       look: isComparing ? AppFoxLook.curious : AppFoxLook.sheet,
+      // All of them count.
+      isReadFirst: isComparing,
       button: switch (state) {
         ComparisonState.asked ||
         ComparisonState.waiting ||
@@ -471,6 +475,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
       'sheet',
       title: texts.identitySheetTitle,
       text: texts.identitySheetText,
+      isReadFirst: true,
       button: _primary(texts.setupKeyWritten, () => _go(_Step.type)),
       children: [
         part(

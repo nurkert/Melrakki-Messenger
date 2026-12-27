@@ -50,7 +50,11 @@ void main() {
     final app = await atServer(tester);
     expect(find.textContaining('never sees your password'), findsOneWidget);
     expect(find.text('With user name and password'), findsNothing);
-    // By keyboard, without having to look for the button.
+    // By keyboard. An Enter from the page before leads nowhere.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await app.settle();
+    expect(app.browser.opened, isEmpty);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await app.settle();
     expect(app.browser.opened.single.host, 'login.example.org');

@@ -19,6 +19,10 @@ List<AppIconData> signs(WidgetTester tester) => [
     (notice.icon as AppIcon).icon,
 ];
 
+/// What stands in the only field.
+String typed(WidgetTester tester) =>
+    tester.widget<EditableText>(find.byType(EditableText)).controller.text;
+
 void main() {
   Future<(AppTester, FakeIdentity)> open(
     WidgetTester tester,
@@ -77,7 +81,7 @@ void main() {
     await app.tap(find.bySemanticsLabel('Back'));
     expect(find.byType(AppKeySheet), findsOneWidget);
     await app.press('I have written it down');
-    expect(find.text('estc'), findsOneWidget);
+    expect(typed(tester), 'estc');
 
     await tester.enterText(find.byType(EditableText), testRecoveryKey);
     await app.press('Set up');
@@ -100,7 +104,7 @@ void main() {
     await tester.enterText(find.byType(EditableText), testRecoveryKey);
     identity.failure = AccountFailure.unreachable;
     await app.press('Set up');
-    expect(find.text(testRecoveryKey), findsOneWidget);
+    expect(typed(tester), testRecoveryKey.replaceAll(' ', '-'));
     expect(identity.calls, isNot(contains('cancel')));
     await app.press('Set up');
     expect(find.text('This device is confirmed'), findsOneWidget);

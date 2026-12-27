@@ -32,22 +32,26 @@ void main() {
     await app.press('Get started');
     expect(find.byType(AppSwitchRow), findsNothing);
 
-    Future<void> choose(String first, String second) async {
-      await tester.enterText(find.byType(EditableText).first, first);
-      await tester.enterText(find.byType(EditableText).last, second);
+    Future<void> type(String passphrase) async {
+      await tester.enterText(find.byType(EditableText), passphrase);
       await app.press('Continue');
     }
 
-    await choose('1234567', '1234567');
+    await type('1234567');
     expect(find.textContaining('Too short'), findsOneWidget);
-    await choose(testPassphrase, 'another one');
+    await type(testPassphrase);
+    expect(find.text('Once more, to be safe'), findsOneWidget);
+    await type('another one');
     expect(find.text('The two do not match.'), findsOneWidget);
-    await choose(testPassphrase, testPassphrase);
+    await type(testPassphrase);
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
     await app.press('I have written it down');
+    await tester.enterText(find.byType(EditableText), key.substring(0, 12));
+    await app.press('Finish');
+    expect(find.textContaining('Go on with group 3'), findsOneWidget);
     await tester.enterText(find.byType(EditableText), key.substring(5));
     await app.press('Finish');
-    expect(find.textContaining('not the key that was shown'), findsOneWidget);
+    expect(find.textContaining('Compare group 1'), findsOneWidget);
     // Going back shows the same key, because it is on paper already.
     await app.tap(find.bySemanticsLabel('Back'));
     expect(tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text, key);
@@ -77,13 +81,7 @@ void main() {
     app.deviceKeys = TestDeviceKeys()..refuses = true;
     await app.start();
     await app.press('Get started');
-    for (final field in [0, 1]) {
-      await tester.enterText(
-        find.byType(EditableText).at(field),
-        testPassphrase,
-      );
-    }
-    await app.press('Continue');
+    await app.choosePassphrase();
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
     await app.press('I have written it down');
     await tester.enterText(find.byType(EditableText), key);
@@ -301,7 +299,7 @@ void main() {
     await app.start();
     await app.unlock();
     await app.tap(find.bySemanticsLabel('Dark'));
-    bool isDark() => AppTheme.of(tester.element(find.byType(AppPage))).isDark;
+    bool isDark() => AppTheme.of(tester.element(find.byType(AppSheet))).isDark;
     await app.lock();
     expect(isDark(), isTrue);
 

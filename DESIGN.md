@@ -8,7 +8,7 @@
 2. Screens only assemble components from `app_ui`. A missing component is built there and gets a catalog entry.
 3. Every component covers normal, pressed, keyboard focus, disabled, light, dark, 130 % text and reduced motion. Tests run every component and screen through these. They compare no stored pictures, because macOS and Linux draw edges and text differently; `app/test/screens_test.dart` writes pictures to look at instead.
 4. Color carries meaning: service, warning, selection. It is never the only cue.
-5. Glass is for floating controls only. Content sits on solid surfaces without gradients. The only fade is at a scroll edge, into the background.
+5. Glass is for floating controls only. Content sits on solid surfaces without gradients. The only fade is at a scroll edge, into the background. The sky of the first start, with its northern lights and its morning, is a picture and not a surface.
 6. Layouts survive text that is 40 % longer, so translations fit.
 7. Section banners in `brand/headers/` announce the README's sections and the titles of main documents: letters of the wordmark, four lanes, one small motif, no background. Headings inside long documents stay plain text.
 
@@ -18,8 +18,8 @@
 |---|---|
 | Type | caption 12, small 13, body 15, title 17, heading 20, large 24, display 28, hero 34 |
 | Radii | xs 6, s 10, m 14, l 18, xl 22, xxl 28, full |
-| Durations | press 80 ms, fast 160 ms, base 300 ms, slow 450 ms, grow 520 ms, late 400 ms, hint 500 ms, spin 900 ms, glow 1600 ms, linger 2600 ms, undo 5000 ms, typing 80 ms, wait 8000 ms |
-| Springs | soft (damping 1, response 0.38 s) for everything; pop (0.78 / 0.36 s) only for momentum or delight |
+| Durations | press 80 ms, fast 160 ms, base 300 ms, slow 450 ms, grow 520 ms, wake 700 ms, draw 1050 ms, moment 1450 ms, late 400 ms, hint 500 ms, spin 900 ms, glow 1600 ms, linger 2600 ms, undo 5000 ms, typing 80 ms, wait 8000 ms |
+| Springs | soft (damping 1, response 0.38 s) for everything; drift (1 / 0.62 s) for the landscape behind a sheet; pop (0.78 / 0.36 s) only for momentum or delight |
 
 ## Global controls
 
@@ -30,14 +30,14 @@ Text size, roundness, density, glass and motion are factors on top of all tokens
 Names in this list leave out the `App` prefix that the classes carry, such as `AppButton`.
 
 - **Surface:** `Glass` (frosted, solid; refracting follows; solid where text has to be read on it), `ScrollEdge`, `Split` (list beside or before what is open)
-- **Controls:** `Button` (primary, secondary, danger, quiet, icon), `TextLink`, `Segmented`, `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `Tooltip` with the shortcut (never for what comes up below a resting pointer; also for a name that is cut), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
+- **Controls:** `Button` (primary, secondary, danger, quiet, icon; wide on a sheet, where its words fade over when they change), `TextLink`, `Segmented`, `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `Tooltip` with the shortcut (never for what comes up below a resting pointer; also for a name that is cut), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
 - **People:** `Avatar`, `ServiceBadge`, `ServiceMark`, `ConversationTile`, `SearchHit` (a found message in the list), `TitlePill` (opens everything about the chat), `ComparedPictures`, `Readers`, `PersonRow` and `SectionLabel` for dialogs, `PersonChip` (somebody who was chosen), `Request` (somebody waits for an answer), `PinnedGrid` with `PinnedTile` (what stays at the top of the list)
 - **Timeline:** `TimelineView`, `Bubble`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`, and the lanes beside them all (`LaneLines`); later `MailCard`, `OrderCard`, `JoiningLane`
 - **Pictures and files:** `Picture` with `PictureRoom`, `PictureTag`, `PictureButton` and `PictureProblem`, `Album`, `FileRow`, `Viewer` (one picture or film in large), `PlayerBar` (the controls of a film), `PlayingBar` (what plays elsewhere), `DropTarget`
 - **Reactions:** `Reactions`, `MessageMenu` with the row of symbols, `EmojiPicker`
 - **Connecting:** later `ScanCode`, `PairingCode`, `StepList`, `ServicePage`, `ChoiceRow`
-- **Input:** `TextField`, `SearchField`, `Composer`, `VoiceButton` and `VoiceRecorder` in it, `UnsentVoice` and `ReplyBar` above it, `ComposerArea` (the field with everything around it), `DateTimeField` (a moment ahead), `TextMenu`, `LaneTabs` (where the text goes); later `ChannelButton`
-- **Layers:** `Page` (one question on an empty screen, with a place for a picture), `Dialog`, `ContextMenu` (beside a row or the pointer), `Notice` and its short form `NoticeLine`, `Toast` with one action such as undo, `KeySheet`, `Fact`, `PageStack` (screens lying on one another, with every way back), `Palette`, `FindBar`, `Stage` (one part of the app at a time, such as set-up or lock); later `Panel`, `Assistant`
+- **Input:** `TextField` (with its label inside where the title of a sheet asks already), `KeyField` (a key from paper, each group in its place), `SearchField`, `Composer`, `VoiceButton` and `VoiceRecorder` in it, `UnsentVoice` and `ReplyBar` above it, `ComposerArea` (the field with everything around it), `DateTimeField` (a moment ahead), `TextMenu`, `LaneTabs` (where the text goes); later `ChannelButton`
+- **Layers:** `Place` (the one landscape and the one sheet of the first start and the lock), `Sheet` (one question after the other on it), `PlaceAlone` (no sheet: nothing is open), `SheetOpened` (the chats, which the sheet becomes), `SceneCard` (what can be done while no chat is open), `Page` (one question on an empty screen, for what is not part of the first start), `Dialog`, `ContextMenu` (beside a row or the pointer), `Notice` and its short form `NoticeLine`, `Toast` with one action such as undo, `KeySheet`, `Fact`, `PageStack` (screens lying on one another, with every way back), `Palette`, `FindBar`, `Stage` (one part of the app at a time, such as set-up or lock); later `Panel`, `Assistant`
 - **Touch:** `SwipeRecognizer`, `SwipeToReply`, `SwipeActions`, `KeyboardSpace` with `KeyboardHandle`, `Haptics`
 - **Window:** `WindowFrame`, `WindowColumn`, `WindowRow`, `WindowSpace`
 
@@ -215,10 +215,43 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 - That a scheduled message did not go out is told once, in one notice for all of them and without the chat or a word of it, whatever was chosen about content. Then a notice in `warning` stands above the chats until the user has decided, also after a restart. It leads to the chat. That one did go out is told by nothing: it is in the chat. One that is gone from the server before its time makes no notice of the system, because most often another device of the user has cancelled it; the notice above the chats asks whether that was so, as nobody can tell it from a loss. The same place names one that waits unencrypted although its chat is encrypted by now. Only one of these is said at a time: first what did not go out, then what is unencrypted, then what is gone. Only one notice stands above the chats beside the one about the connection: a changed identity comes first, then this one, then everything else.
 - A click leads to the chat, to the invitations, or to the list if it stood for many chats. It takes nobody away from an open dialog.
 
-## Set-up
+## First start and lock
 
-- The first page has one button for most people. Below it, quietly, stands the way for a device that somebody else manages; it leads to one page more, before the passphrase.
-- That page says once what holds on such a device and where its limit is, and asks for the days. Seven are chosen. That the days can only be shortened later stands directly below the question. The keyboard starts on no button, so that nobody goes past what lies below the window. Afterwards nothing warns or marks it again.
+Everything between the first start and the chats happens in one place, and so does the lock: one landscape with the white fox, and one sheet. `AppPlace` lies below the whole app and draws both. The words on the sheet belong to the part of the app that wrote them.
+
+**Changing the page.** Nothing slides in from a side.
+
+| Part | What it does |
+|---|---|
+| Words | The old ones fade at once (`fast`). Only then the new ones come, one after the other, each in its place |
+| Sheet | Gets the height of the new page on the `soft` spring. On a phone it stands on the lower edge or on the keyboard, on a computer beside the fox |
+| Button | Stays, and its words fade over. It is always at the same place, so a second press within `base` does nothing |
+| Landscape | Follows the room that the sheet leaves, on the `drift` spring: the whole fox, its face, or its eyes above the edge |
+| Tail | Each of its four lanes stands for one part: passphrase, recovery key, account, confirmed device. It gets its colour (`draw`) when that part is done, whichever others are |
+| Fox | Blinks when the page changes, looks at the sheet, puts its head on one side while something is compared, and shuts its eyes as long as a hidden passphrase stands in the field |
+| Sky | At night the northern lights grow with each part. By day the sun comes up at the end |
+
+- Every change starts from what can be seen and can be turned round at any moment.
+- The steps are a list. The way there and back, and what counts as done, follow from it, so a step can be left out.
+- A page asks one thing. Below its button stand other ways, quietly. What is dangerous never stands where the way on was before.
+- The keyboard starts in the field, or on the title if there is none. So Enter passes nothing that nobody has read. A screen reader hears "Step 2 of 4" once.
+- Longer text scrolls on the sheet and the button stays in reach. Where the text has to be read first, such as a key to write down or what a device at work cannot do, the button stands at its end instead.
+- With little room the landscape gives way first, then the text scrolls. The way back always stands above the sheet or beside it.
+- **The end.** On a phone the sheet goes away and the landscape stands alone for a `moment`; a touch ends that. Then the sheet comes back and is the list. On a computer it moves to the side and is the list there. While no chat is open, the landscape is the empty pane, with one card at the feet of the fox. Later openings have no moment.
+- **Lock.** The fox sleeps, and wakes when the app opens. In the background and while the app starts it sleeps without a sheet.
+- **Secrets.** When the app locks or is covered, everything on the sheet is gone in the same frame, also words that were still fading. No words are drawn into a picture.
+- **Still.** No frame is drawn while nothing changes. There is no spinner while somebody is busy elsewhere, such as in the browser.
+- **Reduced motion.** What is seen fades over to what comes (`fast`): no way, no blink, no moment. **High contrast** gives the sheet an edge. From right to left the sheet stands at the other side; the landscape is never mirrored.
+- The landscape is decoration. It is never read aloud, and the text says everything.
+
+**Recovery keys.** The 13 groups of the key for this device stand as 4, 5 and 4, the 12 of the Matrix key as 4, 4 and 4, the same when shown and when typed: a place on the screen is a place on the paper. Where five do not fit they stand as 3, 2, 3, 2, 3, then one below the other. While a key is typed that was just shown, each group says when it is complete whether it is right: by its ground, a wrong one also by a frame, and to a screen reader. On the lock screen nobody can know that yet. A touch on a group replaces it, a longer one offers to paste.
+
+**Pictures.** `brand/scenes/` is the single source, and `tool/generate_scenes.py` turns the two that move into paths. Their colours are the group `scene` in `tokens.json`; the group `sky` holds the quiet lanes, the stars, the northern lights and the sun. The hills go on beyond both edges of the drawing, so that no window shows their end. The scenes are not redrawn or recoloured, and they never stand in a list, a conversation or a warning.
+
+**What the first page says.**
+
+- It has one button for most people. Below it, quietly, stands the way for a device that somebody else manages; it leads to one page more, before the passphrase.
+- That page says once what holds on such a device and where its limit is, and asks for the days. Seven are chosen. That the days can only be shortened later stands directly below the question. Afterwards nothing warns or marks it again.
 - A page never promises what is not built, and says what it cannot do in the same quiet voice as the rest.
 
 ## A device that somebody else manages
@@ -234,11 +267,11 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 
 ## Identity
 
-- What the user has to do for it stands on a page of its own before the chats, one question at a time. "Later" is always there, with what does not work until then. Afterwards one notice above the chats leads back.
+- What the user has to do for it stands on the sheet of the first start before the chats, one question at a time, also comparing with another device. "Later" is always there, with what does not work until then. Afterwards one notice above the chats leads back.
 - A page never takes the screen from somebody who writes because the identity changed. That is a notice in `warning`.
 - Whoever wrote a recovery key down is told what it is worth when the set-up did not end: keep it, enter it, or cross it out. This stays until it was read.
 - The two recovery keys are never called just "recovery key" on the same page: one is for this device, the other for the Matrix account.
-- Creating a new identity over an old one is the least visible way and lists its consequences. The keyboard is on "Cancel".
+- Creating a new identity over an old one is the least visible way and lists its consequences. The keyboard is on "Cancel", which also stands where the way on was.
 - The identity of the other person is a line in the details of the chat: compared or not. A changed one is a warning there too, and is accepted before it can be compared.
 - A check mark stands only on what is confirmed: an identity that was compared, a device or a backup that is in order. Everything else gets the shield without one, and what has changed the warning sign.
 - A comparison shows every picture with its name. Requests from others are never accepted by Enter.
@@ -400,10 +433,11 @@ A gesture is a shortcut, never the only way: each has a visible control or a men
 - Nothing is deleted or sent by a swipe alone. Unsaved input is kept, not asked about.
 - On the lock screen, and while the vault closes, no swipe leads back to content.
 - Haptics mark the point from which a gesture counts, and a second one where a longer swipe does something else, and follow the system's setting.
+- On the sheet of the first start and the lock no page moves aside. There the finger drives the change itself backwards: the words, the sheet, the landscape and the lanes go as far as the finger does, stay when it rests, and can be caught again.
 - Reduced motion: the page still follows the finger, the rest is a short cross-fade.
 - Touch targets are at least 44 x 44, also where the picture is smaller.
 - On touch screens of Linux and Windows the same gestures work; a trackpad goes back with two fingers.
-- `PageStack` is the only place that knows how to go back: the swipe, the back button, `Alt+G` (`Command+Option+G` on a Mac), Esc, the mouse's back button, two fingers and the system's step all end there. A screen says which pages lie on one another and what back means, or that it is not possible now.
+- `PageStack`, and `Sheet` for the first start and the lock, are the only places that know how to go back: the swipe, the back button, `Alt+G` (`Command+Option+G` on a Mac), Esc, the mouse's back button, two fingers and the system's step all end there. A screen says which pages lie on one another and what back means, or that it is not possible now.
 - What lies on a page, such as the search in a chat, goes first: a step back closes only that. The swipe still takes the whole page, because the page follows the finger.
 - The edge is 24 wide, plus the safe area. Where the system keeps the edge for itself, its own step is used instead.
 - Letting go counts if the movement would come to rest beyond half of the way. The page changes only once it is out of sight; until then a swipe can be taken back. Another step back, or a touch on what is uncovered below, finishes it at once, so that nothing is lost by being quick.

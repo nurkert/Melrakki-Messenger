@@ -498,11 +498,11 @@ class AppPlaceState extends State<AppPlace>
     );
   }
 
-  /// See [fit].
-  static PlaceRoom roomAround(BuildContext context, Size size) {
+  /// See [fit]. The place always fills the window.
+  static PlaceRoom roomAround(BuildContext context) {
     final media = MediaQuery.of(context);
     return PlaceRoom(
-      size: size,
+      size: media.size,
       top: math.max(media.padding.top, AppWindowSpace.of(context).top),
       bottom: media.viewPadding.bottom,
       keyboard: media.viewInsets.bottom,

@@ -52,6 +52,7 @@ final class AppSheetPage {
     this.scene = const AppPlaceScene(),
     this.step,
     this.focus,
+    this.isReadFirst = false,
   });
 
   /// Says which question it is. With the same key the page only changes.
@@ -73,6 +74,11 @@ final class AppSheetPage {
   /// What gets the keyboard. Null is the title, so that Enter does nothing
   /// that nobody has read.
   final FocusNode? focus;
+
+  /// The button stands at the end of the text, also where that has to be
+  /// scrolled for it. So nobody goes past what they have not seen. Otherwise it
+  /// stays in reach.
+  final bool isReadFirst;
 }
 
 /// Writes one of several questions on the sheet of the [AppPlace] around it.
@@ -430,7 +436,8 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
     final top = layer.buttonTop;
     final height = layer.height;
     if (top == null || height == null) return null;
-    return math.max(height - top - _buttonHeight, _least);
+    final foot = height - top - _buttonHeight;
+    return layer.page.isReadFirst ? foot : math.max(foot, _least);
   }
 
   /// The least below the button.
@@ -473,6 +480,12 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
           !_now.scroll.hasClients) {
         return;
       }
+      final position = _now.scroll.position;
+      if (_now.page.isReadFirst &&
+          _button.currentContext != null &&
+          focus.findAncestorWidgetOfExactType<_MeasuredBox>()?.key == _button) {
+        return position.jumpTo(position.maxScrollExtent);
+      }
       RenderBox? field;
       focus.visitAncestorElements((element) {
         if (element.widget is AppTextField || element.widget is AppKeyField) {
@@ -483,10 +496,11 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
       if (field == null) return;
       final place =
           field!.localToGlobal(Offset.zero, ancestor: view) & field!.size;
-      final end = math.min(top, height - _least - _buttonHeight) - 8;
+      final end = _now.page.isReadFirst
+          ? height
+          : math.min(top, height - _least - _buttonHeight) - 8;
       final hidden = math.min(place.bottom - end, place.top - 16);
       if (hidden <= 0) return;
-      final position = _now.scroll.position;
       final to = (position.pixels + hidden).clamp(
         0.0,
         position.maxScrollExtent,
@@ -730,6 +744,15 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
         ),
       );
     }
+    final place = _place!;
+    _isAtOnce =
+        place.fit(AppPlaceState.roomAround(context)) &&
+        place.guest == PlaceGuest.sheet &&
+        _now.height != null;
+    if (_isAtOnce) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _isAtOnce = false);
+    }
+    _aim(_now);
     final hasWayBack =
         _canGoBack || widget.pages.length == 1 && widget.onLeave != null;
     return PopScope(
@@ -739,59 +762,44 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
       },
       child: Actions(
         actions: {if (hasWayBack) DismissIntent: _BackAction(_back)},
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final place = _place!;
-            _isAtOnce =
-                place.fit(AppPlaceState.roomAround(context, box.biggest)) &&
-                place.guest == PlaceGuest.sheet &&
-                _now.height != null;
-            if (_isAtOnce) {
-              WidgetsBinding.instance.addPostFrameCallback(
-                (_) => _isAtOnce = false,
-              );
-            }
-            _aim(_now);
-            return Listener(
-              // Two fingers count beside the sheet too.
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: _onDown,
-              onPointerPanZoomStart: _onTrackpad,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ClipRRect(
-                    clipper: _SheetShape(place),
-                    // In the order in which it is read: the button stands
-                    // between the text and the other ways.
-                    child: FocusTraversalGroup(
-                      child: Flow(
-                        delegate: _SheetFlow(this, _motion),
-                        children: [
-                          for (final layer in _layers) _buildLayer(layer),
-                          _buildEdge(atTop: true),
-                          _buildEdge(atTop: false),
-                          _buildButton(),
-                        ],
-                      ),
-                    ),
+        child: Listener(
+          // Two fingers count beside the sheet too.
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: _onDown,
+          onPointerPanZoomStart: _onTrackpad,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ClipRRect(
+                clipper: _SheetShape(place),
+                // In the order in which it is read: the button stands
+                // between the text and the other ways.
+                child: FocusTraversalGroup(
+                  child: Flow(
+                    delegate: _SheetFlow(this, _motion),
+                    children: [
+                      for (final layer in _layers) _buildLayer(layer),
+                      _buildEdge(atTop: true),
+                      _buildEdge(atTop: false),
+                      _buildButton(),
+                    ],
                   ),
-                  _buildCorner(),
-                  if (_canGoBack)
-                    PositionedDirectional(
-                      start: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: _edgeWidth,
-                      child: Listener(
-                        behavior: HitTestBehavior.translucent,
-                        onPointerDown: _onDown,
-                      ),
-                    ),
-                ],
+                ),
               ),
-            );
-          },
+              _buildCorner(),
+              if (_canGoBack)
+                PositionedDirectional(
+                  start: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: _edgeWidth,
+                  child: Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: _onDown,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -938,7 +946,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
     return AppScrollEdge(
       atTop: atTop,
       covered: atTop ? 8 : _buttonHeight + _least + 6,
-      fade: 18,
+      fade: _SheetFlow.fade,
       ground: ground,
     );
   }
@@ -997,6 +1005,9 @@ class _SheetFlow extends FlowDelegate {
 
   final _AppSheetState state;
 
+  /// Of an edge at which text goes on.
+  static const fade = 18.0;
+
   @override
   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) {
     final room = state._place!.room;
@@ -1030,8 +1041,18 @@ class _SheetFlow extends FlowDelegate {
     final foot = state._foot!.value;
     final shown = state._buttonShown!.value;
     final button = context.getChildSize(layers.length + 2)!.height;
+    if (now.page.isReadFirst) {
+      if (now.scroll.hasClients && now.scroll.position.hasContentDimensions) {
+        paint(
+          layers.length + 1,
+          // Only the part that fades.
+          sheet.height - fade,
+          opacity: now.scroll.position.extentAfter / 16,
+        );
+      }
+    }
     // How much text lies below the button.
-    if (now.height case final height?) {
+    else if (now.height case final height?) {
       if (now.buttonTop case final top?) {
         final hidden = top + button - (height - state._least);
         if (hidden > 0) {
@@ -1150,18 +1171,13 @@ class _AppPlaceAloneState extends State<AppPlaceAlone> {
   Widget build(BuildContext context) {
     final place = AppPlace.maybeOf(context);
     if (place == null) return const SizedBox.expand();
-    return LayoutBuilder(
-      builder: (context, box) {
-        if (place.fit(AppPlaceState.roomAround(context, box.biggest)) ||
-            _isNew) {
-          _isNew = false;
-          place
-            ..guest = PlaceGuest.nobody
-            ..clear();
-        }
-        return const SizedBox.expand();
-      },
-    );
+    if (place.fit(AppPlaceState.roomAround(context)) || _isNew) {
+      _isNew = false;
+      place
+        ..guest = PlaceGuest.nobody
+        ..clear();
+    }
+    return const SizedBox.expand();
   }
 }
 
@@ -1271,30 +1287,28 @@ class _AppSheetOpenedState extends State<AppSheetOpened> {
   Widget build(BuildContext context) {
     final place = _place;
     if (place == null) return widget.child;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final isNew = place.fit(AppPlaceState.roomAround(context, box.biggest));
-        if (_moment!.isStill) {
-          _open(atOnce: isNew || _isUsable && _content!.value == 1);
-        } else {
-          place.standBack(widget.scene);
-        }
-        _cover();
-        return Listener(
-          behavior: _isUsable
-              ? HitTestBehavior.deferToChild
-              : HitTestBehavior.opaque,
-          onPointerDown: (_) => _skip(),
-          child: IgnorePointer(
-            ignoring: !_isUsable,
-            child: FadeTransition(
-              opacity: _ContentFade(place.motion, _content!),
-              alwaysIncludeSemantics: true,
-              child: widget.child,
-            ),
-          ),
-        );
-      },
+    // Not by a [LayoutBuilder]: the chats below measure themselves and have to
+    // be built before anything is laid out.
+    final isNew = place.fit(AppPlaceState.roomAround(context));
+    if (_moment!.isStill) {
+      _open(atOnce: isNew || _isUsable && _content!.value == 1);
+    } else {
+      place.standBack(widget.scene);
+    }
+    _cover();
+    return Listener(
+      behavior: _isUsable
+          ? HitTestBehavior.deferToChild
+          : HitTestBehavior.opaque,
+      onPointerDown: (_) => _skip(),
+      child: IgnorePointer(
+        ignoring: !_isUsable,
+        child: FadeTransition(
+          opacity: _ContentFade(place.motion, _content!),
+          alwaysIncludeSemantics: true,
+          child: widget.child,
+        ),
+      ),
     );
   }
 }

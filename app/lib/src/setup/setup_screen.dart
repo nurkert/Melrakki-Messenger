@@ -120,6 +120,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         scene: scene,
         title: texts.workplaceTitle,
         text: texts.workplaceText(Brand.shortName),
+        isReadFirst: true,
         children: _workplace(texts, state),
         button: AppSheetButton(label: texts.next, onPressed: _setup.daysChosen),
       ),
@@ -190,6 +191,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         step: said,
         title: texts.setupKeyTitle,
         text: texts.setupKeyText(Brand.shortName),
+        isReadFirst: true,
         children: [
           AppKeySheet(text: state.recoveryKey!.text, label: texts.recoveryKey),
           const SizedBox(height: 12),

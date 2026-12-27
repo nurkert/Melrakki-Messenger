@@ -284,7 +284,7 @@ final class AppTester {
 
   /// A few frames: longer than every animation, but a spinner never ends.
   Future<void> settle() async {
-    for (var i = 0; i < 12; i++) {
+    for (var i = 0; i < 9; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
@@ -329,7 +329,31 @@ final class AppTester {
     await until(() => isClosed);
   }
 
+  /// The button of a sheet lies above its text. Where that has to be read
+  /// first, the button is at its end.
+  Future<void> _reach(Finder finder) async {
+    final target = finder.evaluate().firstOrNull;
+    if (target == null ||
+        target.findAncestorWidgetOfExactType<AppSheet>() == null ||
+        Scrollable.maybeOf(target) != null) {
+      return;
+    }
+    for (final sheet in tester.stateList<ScrollableState>(
+      find.descendant(
+        of: find.byType(AppSheet),
+        matching: find.byType(Scrollable),
+      ),
+    )) {
+      if (sheet.widget.axis == Axis.vertical &&
+          sheet.context.findAncestorWidgetOfExactType<EditableText>() == null) {
+        sheet.position.jumpTo(sheet.position.maxScrollExtent);
+      }
+    }
+    await tester.pump();
+  }
+
   Future<void> tap(Finder finder) async {
+    await _reach(finder);
     await tester.ensureVisible(finder);
     // Where the last frame has drawn it.
     await tester.pump();
