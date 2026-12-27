@@ -1,0 +1,35 @@
+name: Mail
+# The mail servers for tests, and the proof that the chosen libraries hold against them.
+on:
+  pull_request:
+    paths: &paths
+      - server/mail/**
+      - tool/with_mail_server.sh
+      - tool/use_rust.sh
+      - prototypes/mail_libraries/**
+      - .github/workflows/mail.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mail-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  libraries:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - name: Set up Rust
+        run: sh tool/use_rust.sh
+      - run: sh tool/with_mail_server.sh python3 server/mail/test_servers.py
+      # Fewer cuts than the 1,000 of the written result, which take about ten minutes.
+      - run: sh tool/with_mail_server.sh sh prototypes/mail_libraries/check.sh
+        env:
+          CUTS: 150
