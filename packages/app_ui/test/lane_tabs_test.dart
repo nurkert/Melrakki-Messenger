@@ -20,6 +20,7 @@ void main() {
   AppLaneRest? rest;
   final chosen = <Object>[];
   final menus = <Object>[];
+  final looked = <Object?>[], held = <Object?>[];
 
   const names = {
     'main': 'Conversation',
@@ -28,7 +29,13 @@ void main() {
     'c': 'Train on Friday or later',
   };
 
-  AppLaneTab tab(String id, {String? name, int count = 0}) {
+  AppLaneTab tab(
+    String id, {
+    String? name,
+    int count = 0,
+    bool isHidden = false,
+    AppLaneSign? sign,
+  }) {
     final column = names.keys.toList().indexOf(id);
     final shown = name ?? names[id] ?? id;
     return AppLaneTab(
@@ -39,6 +46,8 @@ void main() {
       icon: column == 0 ? AppIcons.chat : AppIcons.thread,
       letter: column == 0 ? null : shown[0].toUpperCase(),
       count: count,
+      isHidden: isHidden,
+      sign: sign,
     );
   }
 
@@ -51,6 +60,8 @@ void main() {
     rest = null;
     chosen.clear();
     menus.clear();
+    looked.clear();
+    held.clear();
   });
 
   Future<void> pump(WidgetTester tester) => tester.pumpWidget(
@@ -77,6 +88,8 @@ void main() {
                   onSelected: chosen.add,
                   onMenu: (id, _) => menus.add(id),
                   menuLabel: 'Menu of the lane',
+                  onLook: looked.add,
+                  onHold: held.add,
                   rest: rest,
                 ),
                 AppButton(label: 'after', onPressed: () {}),
@@ -289,10 +302,69 @@ void main() {
     expect(chosen, ['a']);
     await tester.tap(of('b'), buttons: kSecondaryButton);
     expect(menus, ['b']);
-    await tester.longPress(of('a'));
+    // First it is a look, then the menu.
+    final finger = await tester.startGesture(tester.getCenter(of('a')));
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(held, ['a']);
+    expect(menus, ['b']);
+    await tester.pump(const Duration(milliseconds: 560));
+    expect(held, ['a', null]);
     expect(menus, ['b', 'a']);
+    await finger.up();
+    expect(held, ['a', null]);
     // Holding it was no choice.
     expect(chosen, ['a']);
+  });
+
+  testWidgets('a finger that leaves early only looked', (tester) async {
+    await pump(tester);
+    final finger = await tester.startGesture(tester.getCenter(of('a')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await finger.up();
+    await tester.pump(const Duration(seconds: 2));
+    expect(held, ['a', null]);
+    expect(menus, isEmpty);
+    expect(chosen, isEmpty);
+  });
+
+  testWidgets('a pointer says where it is', (tester) async {
+    await pump(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(of('a')));
+    await tester.pump();
+    expect(looked, ['a']);
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    expect(looked, ['a', null]);
+  });
+
+  testWidgets('a hidden one has no fill, and says what is new', (tester) async {
+    tabs = [
+      tab('main'),
+      tab('a', count: 3, isHidden: true),
+      tab('b', count: 1, isHidden: true, sign: AppLaneSign.mention),
+      tab('c', isHidden: true, sign: AppLaneSign.problem),
+    ];
+    await pump(tester);
+    BoxDecoration ground(String id) =>
+        tester
+                .widgetList<Container>(
+                  find.descendant(of: of(id), matching: find.byType(Container)),
+                )
+                .first
+                .decoration!
+            as BoxDecoration;
+    const colors = AppColors.light;
+    expect(ground('a').color, colors.window);
+    expect(ground('main').color, isNot(colors.window));
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('@ 1'), findsOneWidget);
+    expect(
+      find.descendant(of: of('c'), matching: find.byType(AppIcon)),
+      findsOneWidget,
+    );
   });
 
   Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
