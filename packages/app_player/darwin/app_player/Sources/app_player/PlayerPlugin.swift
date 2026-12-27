@@ -200,6 +200,8 @@ private final class Player: NSObject {
   /// Nil until the size is known and allowed.
   private var output: AVPlayerItemVideoOutput?
   private var speed: Float = 1
+  /// When we paused it last.
+  private var pausedAt = -Double.infinity
   private var isOver = false
   private var isReady = false
   private var hasPicture = false
@@ -270,6 +272,7 @@ private final class Player: NSObject {
 
   func pause() {
     isWanted = false
+    pausedAt = CACurrentMediaTime()
     player.pause()
   }
 
@@ -447,6 +450,13 @@ private final class Player: NSObject {
       guard let self, !self.isOver, self.isWanted, self.player.rate == 0,
         self.player.timeControlStatus == .paused
       else { return }
+      // On a slow Mac our own pause can last longer than that. So soon after it
+      // nobody else is taken for the reason: it is told to play once more, and
+      // a pause that comes back then is looked at again.
+      if CACurrentMediaTime() - self.pausedAt < 3 {
+        self.player.rate = self.speed
+        return self.lookForPause()
+      }
       self.pause()
       self.send("paused")
     }
