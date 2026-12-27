@@ -40,6 +40,10 @@ enum FailReason {
 
   /// Somebody else is in the chat with the bot, or it is not safe otherwise.
   chatNotSafe(isFromBot: false),
+
+  /// The bridge is not what the user has confirmed any more, so nothing goes to
+  /// it until they have confirmed it again.
+  notConfirmed(isFromBot: false),
   notUnderstood(isFromBot: false);
 
   const FailReason({this.isFromBot = true});

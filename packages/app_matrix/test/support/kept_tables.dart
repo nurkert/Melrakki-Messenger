@@ -131,6 +131,12 @@ const List<Kept> keptOnWorkplaceDevice = [
     goes: 'with the chat, also if others end it, or at sign-out',
   ),
   (
+    feature: 'Confirmed bridges',
+    offered: 'yes, so that their chats look native; nothing goes to a bot',
+    stored: 'bridges: bot, service and what was shown; no chat, no person',
+    goes: 'when the user removes one, or at sign-out',
+  ),
+  (
     feature: 'GIF from the keyboard',
     offered: 'yes',
     stored: 'as files',
@@ -610,6 +616,25 @@ const Map<String, Map<String, KeptTable>> keptTables = {
         'longest': 'how far ahead',
         'most': 'how many',
         'is_listed': 'whether the server names them',
+      },
+    ),
+    'bridges': (
+      why: 'the bots that the user has confirmed here as bridges of a service',
+      goes: 'when the user removes one, or at sign-out',
+      columns: {
+        'id': 'of this row, random',
+        'account_id': 'the account',
+        'version': 'how often it was changed',
+        'changed_at': 'when',
+        'device_id': 'where',
+        'is_deleted': 'never yes: a removed one is gone',
+        'bot': 'ID of the bot, which is no person',
+        'service': 'the name of the service',
+        'confirmed_at': 'when the user said yes',
+        'is_for_new_chats': 'yes or no',
+        'identity': 'the public key of the bot',
+        'shown': 'what spoke for and against it then, without a chat',
+        'stop': 'what has changed since then',
       },
     ),
     'lanes': (

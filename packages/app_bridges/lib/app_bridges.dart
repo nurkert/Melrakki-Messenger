@@ -10,6 +10,17 @@ export 'src/bot_profile.dart';
 export 'src/bot_reply.dart';
 export 'src/bot_room.dart';
 export 'src/bot_talk.dart' show AccountList, BotTalk;
+export 'src/bridge_registry.dart'
+    show
+        BridgeRegistry,
+        BridgeStop,
+        ConfirmedBridge,
+        KnownBridge,
+        NotConfirmed,
+        NotConfirmedReason,
+        ShownBridge;
+export 'src/bridge_search.dart';
+export 'src/bridge_sources.dart';
 export 'src/bridge_text.dart';
 export 'src/connector.dart';
 export 'src/entry.dart';
