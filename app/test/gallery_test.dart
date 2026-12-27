@@ -207,7 +207,7 @@ void main() {
     'first-start',
     Topic.safety,
     'The first start explains in a few words how messages stay private.',
-    places: [onPhone, onPhone.german],
+    places: [onPhone],
     hasVault: false,
     isLocked: true,
     prepare: (app, story) => app.deviceKeys = TestDeviceKeys(),
@@ -217,7 +217,7 @@ void main() {
     'locked',
     Topic.safety,
     'While it is locked, nothing can be read, not even who has written.',
-    places: [onPhone, onPhone.dark, onComputer],
+    places: [onPhone],
     isLocked: true,
   );
 

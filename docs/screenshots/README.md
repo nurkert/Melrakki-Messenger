@@ -117,15 +117,12 @@ The first start explains in a few words how messages stay private.
 
 <p>
 <a href="first-start-phone.webp"><img src="small/first-start-phone.webp" width="250" alt="The first start explains in a few words how messages stay private. (phone)"></a>
-<a href="first-start-phone-german.webp"><img src="small/first-start-phone-german.webp" width="250" alt="The first start explains in a few words how messages stay private. (phone, German)"></a>
 </p>
 
 While it is locked, nothing can be read, not even who has written.
 
 <p>
 <a href="locked-phone.webp"><img src="small/locked-phone.webp" width="250" alt="While it is locked, nothing can be read, not even who has written. (phone)"></a>
-<a href="locked-phone-dark.webp"><img src="small/locked-phone-dark.webp" width="250" alt="While it is locked, nothing can be read, not even who has written. (phone, dark)"></a>
-<a href="locked-computer.webp"><img src="small/locked-computer.webp" width="520" alt="While it is locked, nothing can be read, not even who has written. (computer)"></a>
 </p>
 
 A new device is confirmed by comparing seven pictures.
