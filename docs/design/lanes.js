@@ -2,8 +2,8 @@
 
 /* Showing single lanes: look at one, show only one, hide some. A view of the open chat, not a setting.
    s.hide: ids of the hidden lanes. s.home: where the messages stood before the first one was hidden. */
-const lbar=document.createElement('section'),lmenu=document.createElement('div');
-lbar.id='lbar';lbar.hidden=true;$('#who').after(lbar);lmenu.id='lmenu';lmenu.hidden=true;lmenu.setAttribute('role','menu');root.append(lmenu);
+const lbar=document.createElement('section'),lanemenu=document.createElement('div');
+lbar.id='lbar';lbar.hidden=true;$('#who').after(lbar);lanemenu.id='lanemenu';lanemenu.hidden=true;lanemenu.setAttribute('role','menu');root.append(lanemenu);
 const realLanes=()=>targets().filter(t=>!t.empty),only=()=>{const S=realLanes().filter(t=>!s.hide.has(t.id));return s.hide.size&&S.length===1?S[0]:null};
 // Where the messages stand, by what is written in them.
 const spots=()=>{const L=[...document.querySelectorAll('#msgs>.ln')];return new Map(shown.filter(m=>!m.day).map((m,i)=>[m,body(L[i]).getBoundingClientRect()]))};
@@ -25,7 +25,7 @@ function flip(id){const h=new Set(s.hide),T=targets();if(!h.delete(id)){h.add(id
   if(tgt().id===id){if($('#draft').value.trim())return toast('Im Feld steht noch etwas dafür. Sende es oder lösche es zuerst.');s.via=Math.max(0,T.findIndex(t=>!h.has(t.id)))}}
  hide(h)}
 // A tab was chosen: the selected one again shows only its lane, and once more all of them.
-function chosen(T,i){const one=only(),again=i===(s.via||0)&&!T.empty;s.via=i;
+function chosenLane(T,i){const one=only(),again=i===(s.via||0)&&!T.empty;s.via=i;
  if(again)hide(s.hide.size&&one?new Set():lanes().length>1?alone(T.id):new Set());
  else if(T.empty)thread(1);
  else if(one)hide(alone(T.id));
@@ -33,11 +33,11 @@ function chosen(T,i){const one=only(),again=i===(s.via||0)&&!T.empty;s.via=i;
 A.lall=()=>hide(new Set());
 A.lwrite=b=>pick(+b.dataset.v);A.lonly=b=>{s.via=+b.dataset.v;hide(alone(targets()[s.via].id))};A.lflip=b=>flip(targets()[+b.dataset.v].id);
 function openMenu(b){const i=+b.dataset.v,T=targets()[i];if(!T||T.empty||realLanes().length<2)return;const one=only(),off=s.hide.has(T.id),e=(a,n,k)=>`<button role="menuitem" data-a="${a}" data-v="${i}">${n}${ic(k,17)}</button>`;
- lmenu.innerHTML=(one?.id===T.id?'':e('lonly','Nur das zeigen','laneonly')+e('lflip',off?'Einblenden':'Ausblenden',off?'eye':'eyeoff'))+(s.hide.size?e('lall','Alle zeigen','eye'):'');
- lmenu.hidden=false;const r=b.getBoundingClientRect(),w=root.getBoundingClientRect();lmenu.style.left=Math.max(8,Math.min(r.left-w.left,w.width-lmenu.offsetWidth-8))+'px';lmenu.style.top=r.top-w.top-lmenu.offsetHeight-8+'px';lmenu.querySelector('button').focus()}
-const shutMenu=()=>{lmenu.hidden=true};
-document.addEventListener('click',shutMenu);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!lmenu.hidden){shutMenu();e.preventDefault();e.stopPropagation()}},true);
+ lanemenu.innerHTML=(one?.id===T.id?'':e('lonly','Nur das zeigen','laneonly')+e('lflip',off?'Einblenden':'Ausblenden',off?'eye':'eyeoff'))+(s.hide.size?e('lall','Alle zeigen','eye'):'');
+ lanemenu.hidden=false;const r=b.getBoundingClientRect(),w=root.getBoundingClientRect();lanemenu.style.left=Math.max(8,Math.min(r.left-w.left,w.width-lanemenu.offsetWidth-8))+'px';lanemenu.style.top=r.top-w.top-lanemenu.offsetHeight-8+'px';lanemenu.querySelector('button').focus()}
+const shutLaneMenu=()=>{lanemenu.hidden=true};
+document.addEventListener('click',shutLaneMenu);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!lanemenu.hidden){shutLaneMenu();e.preventDefault();e.stopPropagation()}},true);
 // The look: a pointer that rests, or a finger that stays. After longer it is the menu.
 let lookT=0,heldT=0;
 const looking=id=>{if(s.look===id)return;s.look=id;V.dim()},tabOf=e=>e.target.closest?.('#tabs button[data-ln]'),canLook=b=>b&&LN.length>1&&!s.hide.has(b.dataset.ln);
