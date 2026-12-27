@@ -528,6 +528,12 @@ final class FakeAccount with FakeCalls implements ChatAccount {
     if (otherDrafts.remove(chatId) != null) _draftChanges.add(chatId);
   }
 
+  /// Another device has written something else, or has decided about it.
+  void receiveOther(String chatId, Draft? other) {
+    other == null ? otherDrafts.remove(chatId) : otherDrafts[chatId] = other;
+    _draftChanges.add(chatId);
+  }
+
   /// Null as in a release.
   @override
   FakeSharing? sharing;

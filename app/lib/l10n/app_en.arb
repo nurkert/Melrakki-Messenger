@@ -936,7 +936,7 @@
   "backupRenewWithheld": "The server does not show the backup that exists. A new one replaces it: older messages that are only there can then never be read again.",
   "identityRecoveryTitle": "Set up recovery",
   "identityRecoveryText": "This device is confirmed, but your account has no recovery key. To confirm others and to read older messages, set up recovery in your other app. Then check again here.",
-  "identityShownUndecided": "This was interrupted. Keep every recovery key you have written down. Which one counts shows once the server answers.",
+  "identityShownUndecided": "This was interrupted. Keep the key you wrote down last, and any from before. Which one counts shows once the server answers.",
   "identityShownWorks": "The set-up was interrupted, but the key you wrote down last counts. Enter it to go on.",
   "identityShownWorthless": "The key you wrote down last does not count. Cross it out. Next time you get a new one.",
   "noticeMessages": "{count, plural, =1{New message} other{{count} new messages}}",

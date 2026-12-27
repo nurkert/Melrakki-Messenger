@@ -174,6 +174,43 @@ void main() {
     await news.cancel();
   });
 
+  test('the other version waits for ever, whatever is sent', () async {
+    const there = Draft('there', replyTo: 'x', threadId: 'root');
+    await store.shared.put(
+      place,
+      LocalRecord(
+        const SharedRecord(chat, Stamp(2000, 'MAC'), {'text': 'here'}),
+        shared: const Stamp(2000, 'MAC'),
+        others: [
+          SharedRecord(chat, const Stamp(1200, 'PHONE'), there.toJson()),
+        ],
+      ),
+    );
+    // Sent, months pass, more is written and sent, and the app starts anew.
+    for (final days in [31, 100]) {
+      now = now.add(Duration(days: days));
+      await restart();
+      expect(store.otherDraftOf(anna, chat), there);
+      await store.saveDraft(anna, chat, null, isUrgent: true);
+      expect(store.otherDraftOf(anna, chat), there);
+      await store.saveDraft(anna, chat, Draft('after $days'));
+      expect(store.otherDraftOf(anna, chat), there);
+    }
+    // Also when the server has nothing of it any more.
+    final (:rows, toWrite: _) = mergeShared(
+      [store.shared[place]!],
+      const SharedState(horizon: Stamp.latest),
+      device: 'PHONE',
+      now: now,
+    );
+    expect(rows.single.others, isNotEmpty);
+    // Into an empty field: then there is nothing left to offer.
+    await store.saveDraft(anna, chat, null);
+    await store.swapDraft(anna, chat);
+    expect(store.draftOf(anna, chat), there);
+    expect(store.otherDraftOf(anna, chat), isNull);
+  });
+
   test('what was changed here is told apart from what came', () async {
     final edits = <SharedPlace>[];
     store.shared.edits.listen(edits.add);

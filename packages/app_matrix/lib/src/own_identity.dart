@@ -303,12 +303,12 @@ final class MatrixIdentity implements OwnIdentity {
   RenewalNote? get _renewal =>
       RenewalNote.fromJson(_trust.own(OwnNote.renewal));
 
-  Future<void> _noteRenewal(MatrixClient client, RenewalNote? note) {
+  Future<void> _noteRenewal(MatrixClient client, RenewalNote note) {
     // Or it would lie there for the next account.
     if (_client != client) {
       throw const AccountException(AccountFailure.wrongState);
     }
-    return _trust.noteOwn(OwnNote.renewal, note?.toJson());
+    return _trust.noteOwn(OwnNote.renewal, note.toJson());
   }
 
   /// Goes on with a new recovery key that was interrupted on its way to the
@@ -316,10 +316,10 @@ final class MatrixIdentity implements OwnIdentity {
   /// counts.
   Future<void> _settleRenewal(MatrixClient client) async {
     final note = _renewal;
-    if (note == null || note.isDone) return;
+    if (note == null || note.state != RenewalState.open) return;
     try {
       final isDone = await RecoveryRenewal.settle(client, note);
-      await _noteRenewal(client, isDone ? note.done() : null);
+      await _noteRenewal(client, note.ended(isDone: isDone));
     } catch (e) {
       // Until then the user is told that nobody knows. The next sync tries
       // again, unless the server does not want it.
@@ -486,7 +486,11 @@ final class MatrixIdentity implements OwnIdentity {
     // The user is still busy with it.
     if (id == null || _setup != null) return ShownKey.none;
     if (_renewal case final renewal? when renewal.id == id) {
-      return renewal.isDone ? ShownKey.replaced : ShownKey.undecided;
+      return switch (renewal.state) {
+        RenewalState.open => ShownKey.undecided,
+        RenewalState.done => ShownKey.replaced,
+        RenewalState.givenUp => ShownKey.worthless,
+      };
     }
     if (client.recoveryKeyIds.contains(id)) {
       return isNeeded ? ShownKey.works : ShownKey.none;

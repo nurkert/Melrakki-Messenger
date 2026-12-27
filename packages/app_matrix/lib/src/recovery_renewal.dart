@@ -13,6 +13,17 @@ import 'quiet.dart';
 
 const _wrongState = AccountException(AccountFailure.wrongState);
 
+enum RenewalState {
+  /// Only the server can tell.
+  open,
+
+  /// The new key alone opens everything.
+  done,
+
+  /// The new key opens nothing.
+  givenUp,
+}
+
 /// What must outlast the end of the program while a new recovery key is on its
 /// way to the server. Nothing in it is secret.
 final class RenewalNote {
@@ -21,7 +32,7 @@ final class RenewalNote {
     this.old = '',
     this.inUse,
     this.types = const [],
-    this.isDone = false,
+    this.state = RenewalState.open,
   });
 
   /// Null for what is none.
@@ -32,6 +43,7 @@ final class RenewalNote {
               'id': final String id,
               'old': final String old,
               'types': final List<Object?> types,
+              'state': final String state,
             } &&
             final all =>
           RenewalNote(
@@ -39,7 +51,7 @@ final class RenewalNote {
             old: old,
             inUse: all['inUse'] as String?,
             types: types.cast<String>().toList(),
-            isDone: all['done'] == 1,
+            state: RenewalState.values.byName(state),
           ),
         _ => null,
       };
@@ -58,17 +70,20 @@ final class RenewalNote {
   /// Everything that [old] opened, in the order in which it is stored.
   final List<String> types;
 
-  /// Whether [id] alone opens everything.
-  final bool isDone;
+  /// Once it is not [RenewalState.open], it stays until the user knows it.
+  final RenewalState state;
 
-  RenewalNote done() => RenewalNote(id: id, isDone: true);
+  RenewalNote ended({required bool isDone}) => RenewalNote(
+    id: id,
+    state: isDone ? RenewalState.done : RenewalState.givenUp,
+  );
 
   String toJson() => jsonEncode({
     'id': id,
     'old': old,
     'inUse': ?inUse,
     'types': types,
-    if (isDone) 'done': 1,
+    'state': state.name,
   });
 }
 
@@ -93,6 +108,7 @@ final class RecoveryRenewal implements OpenSetup {
     this._permit,
     this._old,
     this._new, {
+    required this._inUseBefore,
     required this._note,
     required this._onDone,
     required this._onOver,
@@ -109,6 +125,8 @@ final class RecoveryRenewal implements OpenSetup {
     _master,
   ];
 
+  static const _look = Duration(seconds: 2);
+
   /// How long two devices that do this at once have to see each other.
   static const _pause = Duration(seconds: 2);
 
@@ -117,8 +135,11 @@ final class RecoveryRenewal implements OpenSetup {
   final OpenSSSS _old;
   final OpenSSSS _new;
 
+  /// The key that the account named as the one in use at the beginning.
+  final String? _inUseBefore;
+
   /// Writes the note down, as long as the session is the same.
-  final Future<void> Function(RenewalNote? note) _note;
+  final Future<void> Function(RenewalNote note) _note;
 
   /// Told once the new key alone opens everything, as long as it is open.
   final Future<void> Function(OpenSSSS recovery) _onDone;
@@ -144,17 +165,19 @@ final class RecoveryRenewal implements OpenSetup {
   static Future<RecoveryRenewal> prepare(
     MatrixClient client,
     OpenSSSS old, {
-    required Future<void> Function(RenewalNote? note) note,
+    required Future<void> Function(RenewalNote note) note,
     required Future<void> Function(OpenSSSS recovery) onDone,
     required Future<void> Function() onOver,
   }) async {
     final permit = IdentityPermit.recovery();
     try {
+      final inUse = await _inUse(client);
       return RecoveryRenewal._(
         client,
         permit,
         old,
         await permit.run(client.encryption!.ssss.createKey),
+        inUseBefore: inUse,
         note: note,
         onDone: onDone,
         onOver: onOver,
@@ -203,11 +226,12 @@ final class RecoveryRenewal implements OpenSetup {
     if (proven == null || await _client.identityOnServer() != proven) {
       throw const AccountException(AccountFailure.identityExists);
     }
+    if (!{_inUseBefore, keyId}.contains(await _inUse(_client))) return false;
     final secrets = await _secrets();
     final note = RenewalNote(
       id: keyId,
       old: _old.keyId,
-      inUse: _client.encryption!.ssss.defaultKeyId,
+      inUse: _inUseBefore,
       types: [...secrets.keys],
     );
     // Before the server has anything of it: from then on it can be finished or
@@ -221,7 +245,7 @@ final class RecoveryRenewal implements OpenSetup {
       if (!await _opens(type, secret)) return false;
     }
     if (!await settle(_client, note)) return false;
-    await _note(note.done());
+    await _note(note.ended(isDone: true));
     return true;
   }
 
@@ -239,7 +263,9 @@ final class RecoveryRenewal implements OpenSetup {
       final isNeeded = _needed.contains(type);
       final ids = _idsIn(await _fetch(_client, type));
       if (!ids.contains(_old.keyId)) {
-        if (isNeeded) throw _wrongState;
+        if (isNeeded) {
+          throw const AccountException(AccountFailure.identityExists);
+        }
         continue;
       }
       try {
@@ -266,16 +292,18 @@ final class RecoveryRenewal implements OpenSetup {
   Future<void> _add(String type, String secret) async {
     await _fetch(_client, type);
     if (await _opens(type, secret)) return; // from an earlier try
+    // It waits for the sync, from which some servers leave this out. So the
+    // server is asked too.
+    final isStored = _client.encryption!.ssss
+        .store(type, secret, _new.keyId, _new.privateKey!, add: true)
+        .then((_) => true);
     try {
-      await _client.encryption!.ssss.store(
-        type,
-        secret,
-        _new.keyId,
-        _new.privateKey!,
-        add: true,
-      );
+      while (!await isStored.timeout(_look, onTimeout: () => false)) {
+        await _fetch(_client, type);
+        if (await _opens(type, secret)) return;
+      }
     } on TimeoutException {
-      // It waits for the sync, from which some servers leave this out.
+      // Nobody knows whether it has arrived.
     }
     await _fetch(_client, type);
     if (!await _opens(type, secret)) {
@@ -346,9 +374,11 @@ final class RecoveryRenewal implements OpenSetup {
 
   /// The user is told that the new key opens nothing. That has to be true.
   static Future<void> _takeOut(MatrixClient client, RenewalNote note) async {
+    var hasOld = true;
     for (final type in note.types) {
-      if (!_idsIn(await _fetch(client, type)).contains(note.old)) return;
+      hasOld &= _idsIn(await _fetch(client, type)).contains(note.old);
     }
+    if (!hasOld) return;
     // The master key first: without it the new one does not count.
     for (final type in note.types.reversed) {
       final content = client.accountData[type]!.content;
@@ -362,8 +392,13 @@ final class RecoveryRenewal implements OpenSetup {
     }
   }
 
-  static Future<Object?> _inUse(MatrixClient client) async =>
-      (await _fetch(client, EventTypes.SecretStorageDefaultKey))?['key'];
+  static Future<String?> _inUse(MatrixClient client) async {
+    final content = await _fetch(client, EventTypes.SecretStorageDefaultKey);
+    return switch (content?['key']) {
+      final String id => id,
+      _ => null,
+    };
+  }
 
   static Set<String> _idsIn(Map<String, Object?>? content) => {
     if (content?['encrypted'] case final Map<String, Object?> all) ...all.keys,

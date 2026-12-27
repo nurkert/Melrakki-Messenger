@@ -460,10 +460,22 @@ void main() {
     final keys = [for (final setup in setups) setup.recoveryKey];
     final results = await Future.wait([
       for (final (i, setup) in setups.indexed)
-        setup
-            .finish(keys[i], approve: byPassword)
-            .then((_) => true, onError: (_) => false),
+        () async {
+          // One can overwrite what the other has just stored. That looks like a
+          // bad connection, and is tried again.
+          for (var tries = 0; tries < 3 && !setup.isOver; tries++) {
+            try {
+              await setup.finish(keys[i], approve: byPassword);
+              return 'done';
+            } on AccountException catch (e) {
+              if (setup.isOver) return e.failure.name;
+            }
+          }
+          return 'open';
+        }(),
     ]);
+    expect(results, unorderedEquals(['done', 'identityExists']));
+
     for (final device in [phone, mac]) {
       await device.account.ownIdentity.shows(
         (s) => s.canRenewKey && s.shownKey != ShownKey.undecided,
@@ -600,10 +612,13 @@ void main() {
     const note = RenewalNote(id: 'b', old: 'a', inUse: 'c', types: ['x']);
     final read = RenewalNote.fromJson(note.toJson())!;
     expect(
-      (read.id, read.old, read.inUse, read.isDone),
-      ('b', 'a', 'c', false),
+      (read.id, read.old, read.inUse, read.state),
+      ('b', 'a', 'c', RenewalState.open),
     );
     expect(read.types, ['x']);
-    expect(RenewalNote.fromJson(note.done().toJson())!.isDone, isTrue);
+    for (final isDone in [true, false]) {
+      final ended = RenewalNote.fromJson(note.ended(isDone: isDone).toJson())!;
+      expect(ended.state == RenewalState.done, isDone);
+    }
   });
 }
