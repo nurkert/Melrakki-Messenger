@@ -441,6 +441,88 @@ void main() {
     expect(await opens(server, old, types: [..._secrets, _foreign]), _all);
   });
 
+  test('a key that another app has made meanwhile is left alone', () async {
+    final (_, phone, old) = await _phone();
+    final server = RawUser.of(phone.client);
+    final setup = await phone.account.ownIdentity.renewKey(old);
+    final next = setup.recoveryKey;
+    // While this device stores the last secret.
+    var isTold = false;
+    phone.line.holds = (request) {
+      if (isTold ||
+          !_isWrite(request) ||
+          !request.path.endsWith(EventTypes.CrossSigningMasterKey)) {
+        return null;
+      }
+      isTold = true;
+      return server.setEntry(EventTypes.SecretStorageDefaultKey, {
+        'key': 'theirs',
+      });
+    };
+    await expectLater(
+      setup.finish(next, approve: byPassword),
+      failsWith(AccountFailure.identityExists),
+    );
+    expect(isTold, isTrue);
+    expect(await _inUse(server), 'theirs');
+    expect(await opens(server, old, types: [..._secrets, _foreign]), _all);
+    expect(await opens(server, next, types: [..._secrets, _foreign]), _nothing);
+  });
+
+  test('a sync that is late does not keep the old sharing key', () async {
+    final (_, phone, old) = await _phone(hasForeign: false);
+    final before = phone.note.key!;
+    final setup = await phone.account.ownIdentity.renewKey(old);
+    final next = setup.recoveryKey;
+    // The state in which both keys still open everything.
+    final both = <Map<String, Object?>>[];
+    var isLate = false;
+    int? shownLate;
+    phone.line
+      ..holds = (request) {
+        if (!request.path.endsWith(types.key) || isLate || both.length < 3) {
+          return null;
+        }
+        // Everything is moved, and the new sharing key is about to be made.
+        isLate = true;
+        final told = phone.client.onSync.stream.firstWhere(
+          (sync) => (sync.accountData?.length ?? 0) >= both.length,
+        );
+        return Future(() async {
+          await RawUser.of(phone.client)
+              .setEntry('org.example.anything', {'now': 1});
+          await told;
+          shownLate = phone.client.recoveryKeyIds.length;
+        });
+      }
+      ..change = (request, json) {
+        final answer = json! as Map<String, Object?>;
+        if (request.method == 'GET' &&
+            request.path.contains('/account_data/m.cross_signing.') &&
+            (answer['encrypted'] as Map?)?.length == 2) {
+          final type = request.path.split('/').last;
+          both
+            ..removeWhere((event) => event['type'] == type)
+            ..add({'type': type, 'content': answer});
+        }
+        if (isLate && request.path.endsWith('/sync')) {
+          final data = answer['account_data'] as Map<String, Object?>?;
+          answer['account_data'] = {
+            'events': [...?data?['events'] as List?, ...both],
+          };
+        }
+        return answer;
+      };
+    await setup.finish(next, approve: byPassword);
+    expect(isLate, isTrue);
+    expect(shownLate, 2, reason: 'control: this is what the late sync says');
+    expect(phone.note.key!.bytes, isNot(before.bytes));
+    expect(
+      await opens(RawUser.of(phone.client), next, types: [types.key]),
+      _all,
+    );
+  });
+
   test('sharing that is off here stays off, and is not broken', () async {
     final (user, phone, old) = await _phone();
     final mac = await nextDevice(user, old);

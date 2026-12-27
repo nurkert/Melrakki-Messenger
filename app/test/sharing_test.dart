@@ -448,6 +448,9 @@ void main() {
 
       // What is sent next goes where the text in the field went.
       await account.dropOtherDraft('a');
+      drafts
+        ..clearTarget('a')
+        ..setThread('a', 'root');
       account.receiveOther('a', const Draft('in the conversation'));
       drafts.swap('a');
       await account.saveDraft('a', null);

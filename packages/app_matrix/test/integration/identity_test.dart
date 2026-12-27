@@ -11,6 +11,7 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import '../support/homeserver.dart';
+import '../support/homeserver.dart' as support show compare;
 import '../support/matchers.dart';
 import '../support/meddler.dart';
 import '../support/storage.dart';
@@ -704,6 +705,53 @@ void main() {
     await alice.ownIdentity.shows(
       (s) => s.isComplete && s.backup == BackupState.active,
     );
+  });
+
+  test('the secrets of a replaced identity are not kept', () async {
+    final name = await register('alice');
+    final other = await otherOf(name);
+    other.verificationMethods = {KeyVerificationMethod.emoji};
+    final key = await other.initCryptoIdentity();
+    final alice = await signIn(name);
+    await alice.ownIdentity.reaches(IdentityState.unconfirmed);
+    await alice.ownIdentity.confirmWithKey(key);
+    await alice.ownIdentity.shows((s) => s.isComplete);
+    final client = alice.sdkClient!;
+    String? signer() =>
+        client.userDeviceKeys[client.userID]?.selfSigningKey?.publicKey;
+    final before = signer();
+    final ssss = client.encryption!.ssss;
+    final old = {
+      for (final type in cacheTypes) type: (await ssss.getCached(type))!,
+    };
+
+    // The other app makes a new identity, with the same recovery key.
+    final bootstrap = other.encryption!.bootstrap()
+      ..wipeSsss(false)
+      ..useExistingSsss(true);
+    await bootstrap.newSsssKey!.unlock(recoveryKey: key);
+    await bootstrap.openExistingSsss();
+    await bootstrap.wipeCrossSigning(true);
+    await bootstrap.askSetupCrossSigning(
+      setupMasterKey: true,
+      setupSelfSigningKey: true,
+      setupUserSigningKey: true,
+    );
+    await alice.ownIdentity.reaches(IdentityState.changed);
+    await support.compare(alice, other);
+    await alice.ownIdentity.shows((s) => s.isComplete);
+    expect(signer(), isNot(before));
+
+    // As if the new ones had not arrived yet, and the old ones still lay there.
+    await ssss.clearCache();
+    for (final MapEntry(key: type, value: secret) in old.entries) {
+      await client.database.storeSSSSCache(type, 'before', 'before', secret);
+    }
+    await alice.ownIdentity.refresh();
+    expect(alice.ownIdentity.status.hasSecrets, isFalse);
+    // The right ones come with the recovery key.
+    await alice.ownIdentity.confirmWithKey(key);
+    expect(alice.ownIdentity.status.isComplete, isTrue);
   });
 
   test('a device is signed out from another one', () async {
