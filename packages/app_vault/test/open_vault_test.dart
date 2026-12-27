@@ -945,6 +945,96 @@ void main() {
       await again.release();
     });
 
+    test('is shared by two vaults that leave each other alone', () async {
+      final keyring = Keyring(Directory('${root.path}/keychain'));
+      Vault at(String name) => vaultOf(
+        sodium,
+        Directory('${root.path}/$name')..createSync(),
+        Kind.keyring,
+        keyStore: keyring,
+      );
+      final one = at('one'), other = at('other');
+      await createOpen(one, Kind.keyring);
+      await one.release();
+      // Creating erases what is left of an earlier vault.
+      await createOpen(other, Kind.keyring);
+      await requireWhole(await one.openWithoutProtection());
+      await requireWhole(await protect(other, Kind.keyring));
+      await one.release();
+      await requireWhole(await one.openWithoutProtection());
+      await other.erase();
+      await one.release();
+      await requireWhole(await one.openWithoutProtection());
+      await one.release();
+
+      // One whose key lies in a file does not take the other for its own mark.
+      keyring.answers = false;
+      final third = at('third');
+      await createOpen(third, Kind.files);
+      await third.release();
+      keyring.answers = true;
+      await createProtected(other, Kind.keyring);
+      expect(await third.isProtected(), isFalse);
+      await requireWhole(await third.openWithoutProtection());
+      await third.release();
+      await other.release();
+    });
+
+    test('still opens a vault whose folder has moved', () async {
+      final vault = open(Kind.keyring);
+      await createOpen(vault, Kind.keyring);
+      await vault.release();
+      final moved = Directory('${root.path}/moved')..createSync();
+      folder().renameSync('${moved.path}/vault');
+      final again = vaultOf(
+        sodium,
+        moved,
+        Kind.keyring,
+        keyStore: keyStoreIn(root),
+      );
+      await requireWhole(await again.openWithoutProtection());
+      // And its key goes with the protection, as anywhere.
+      await requireWhole(await protect(again, Kind.keyring));
+      expect(names().where((n) => n.contains('/open.')), isEmpty);
+      await again.release();
+    });
+
+    test('is not asked for a vault with a passphrase while closed', () async {
+      final keyring = Keyring(Directory('${root.path}/keychain'))
+        ..isReady = false;
+      final vault = open(Kind.keyring, keyStore: keyring);
+      final session = await createProtected(vault, Kind.keyring);
+      await session.lock();
+      await vault.unlockWithPassphrase(oldPassphrase);
+      await vault.release();
+      final again = open(Kind.keyring, keyStore: keyring);
+      expect(await again.isCreated(), isTrue);
+      await again.unlockWithPassphrase(oldPassphrase);
+      await again.erase();
+      expect(await again.isCreated(), isFalse);
+      expect(keyring.asked, 0);
+
+      // As soon as it is open, the mark goes there without a question.
+      await createProtected(again, Kind.keyring);
+      await again.release();
+      expect(keyring.files, isEmpty);
+      keyring.isReady = true;
+      final third = open(Kind.keyring, keyStore: keyring);
+      await third.unlockWithPassphrase(oldPassphrase);
+      await third.release();
+      expect(keyring.files.single, startsWith('protected'));
+    });
+
+    test('is asked to erase a vault whose key it holds', () async {
+      final keyring = Keyring(Directory('${root.path}/keychain'));
+      final vault = open(Kind.keyring, keyStore: keyring);
+      await createOpen(vault, Kind.keyring);
+      keyring.isReady = false;
+      await vault.erase();
+      expect(keyring.files, isEmpty);
+      await vault.release();
+    });
+
     test('is closed: what it may hold is not forgotten', () async {
       final keyring = Keyring(Directory('${root.path}/keychain'));
       final vault = open(Kind.keyring, keyStore: keyring);

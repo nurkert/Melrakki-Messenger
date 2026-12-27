@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:sodium/sodium_sumo.dart';
 
 import '../keys/keychain_access.dart';
+import '../keys/keyring_state.dart';
 import '../keys/open_keys.dart';
 import '../keys/plugin_key_store.dart';
 import '../keys/slot_store.dart';
@@ -33,7 +34,10 @@ Future<Vault> platformVault(
     prompt,
     androidEntries: _androidEntries(directory),
   );
-  final systemKeys = SystemOpenKeys(sodium, system);
+  // Every app of the user reaches the keyring, so also a second one of ours
+  // with a vault of its own. Elsewhere each has its own key store.
+  final owner = Platform.isLinux ? directory.absolute.path : '';
+  final systemKeys = SystemOpenKeys(sodium, system, owner: owner);
   final keyFiles = FileOpenKeys(sodium, keys);
   final note = File('${keys.path}/marked');
   if (!hasKeyStore) {
@@ -52,6 +56,8 @@ Future<Vault> platformVault(
               marks: system,
               note: note,
               mayLackSystem: true,
+              owner: owner,
+              isReady: isKeyringOpen,
             )
           : OpenKeys(file: keyFiles),
     );

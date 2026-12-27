@@ -37,7 +37,16 @@ class Keyring extends FileKeyStore {
 
   bool answers = true;
 
-  void _ask() => answers ? null : throw const FileSystemException('invented');
+  /// False while it would first ask the person for its password.
+  bool isReady = true;
+
+  /// How often that would have happened.
+  int asked = 0;
+
+  void _ask() {
+    if (!isReady) asked++;
+    if (!answers) throw const FileSystemException('invented');
+  }
 
   @override
   Future<Set<String>> names() async {
@@ -76,7 +85,11 @@ Vault vaultOf(
   final system = keyStore ?? keyStoreIn(root);
   final files = FileSlotStore(directory);
   final inFiles = FileOpenKeys(sodium, keys);
-  final inSystem = SystemOpenKeys(sodium, system);
+  // As on Linux: a path is no name of a file, and entries are files here.
+  final owner = kind == Kind.keyring
+      ? directory.path.replaceAll(RegExp('[^A-Za-z0-9]'), '-')
+      : '';
+  final inSystem = SystemOpenKeys(sodium, system, owner: owner);
   final isKeyStore = kind == Kind.keyStore;
   return Vault(
     sodium: sodium,
@@ -93,6 +106,8 @@ Vault vaultOf(
             marks: system,
             note: File('${keys.path}/marked'),
             mayLackSystem: kind == Kind.keyring,
+            owner: owner,
+            isReady: system is Keyring ? () async => system.isReady : null,
           ),
     cost: PassphraseCost.minimum,
     now: now,

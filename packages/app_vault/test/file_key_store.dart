@@ -63,7 +63,7 @@ class FileKeyStore implements SystemKeyStore {
   Future<void> write(String name, String value) => _write(_plain(name), value);
 
   @override
-  Future<void> settled(String name) async {}
+  Future<void> settle() async {}
 
   @override
   Future<void> delete(String name) => _delete(_plain(name));

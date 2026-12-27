@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'open_keys.dart';
 import 'system_key_store.dart';
 
 /// What Android shows while it asks for biometrics. Apple uses its own text.
@@ -144,26 +145,49 @@ final class PluginKeyStore implements SystemKeyStore {
     aOptions: _plainAndroid,
   );
 
-  /// On Android the plugin only says that it will write an entry. Read in its
-  /// source: it uses `apply()`, which writes the file later, and the entry is
-  /// lost if the process is killed before. So this looks into that file.
+  /// On Android the plugin only says that it will change its file. Read in its
+  /// source: it uses `apply()`, which writes the file later, and the change is
+  /// lost if the process is killed before. So this looks into that file until
+  /// it has the entries that there are now, no less and no more.
   /// The others answer when it is done.
   @override
-  Future<void> settled(String name) async {
+  Future<void> settle() async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
+    final expected = await names();
     final file = File('${androidEntries?.path}/$_plain.xml');
+    // While it is written the old one has this name, and counts after a kill.
+    final old = File('${file.path}.bak');
     for (var i = 0; i < 100; i++) {
-      // The old file has this name while the new one is written, and counts.
-      final old = File('${file.path}.bak');
-      if (!old.existsSync() &&
-          file.existsSync() &&
-          (await file.readAsString()).contains(name)) {
-        return;
-      }
+      final kept = await _entriesIn(file);
+      // Only now: the writing may have begun while the file was read.
+      if (setEquals(kept, expected) && !old.existsSync()) return;
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    throw StateError('the key store did not write the entry');
+    throw const KeyStoreUnavailable();
   }
+
+  /// The names in the file, or null if it is not written to its end.
+  static Future<Set<String>?> _entriesIn(File file) async {
+    final String text;
+    try {
+      text = await file.readAsString();
+    } on PathNotFoundException {
+      return {};
+    } on FileSystemException {
+      return null; // Cut off within a character.
+    }
+    if (!text.trimRight().endsWith('</map>') && !text.contains('<map />')) {
+      return null;
+    }
+    return {
+      for (final match in _androidEntry.allMatches(text)) match.group(1)!,
+    };
+  }
+
+  /// The plugin puts this before every name.
+  static final _androidEntry = RegExp(
+    'name="VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIHNlY3VyZSBzdG9yYWdlCg_([^"]*)"',
+  );
 
   @override
   Future<void> deleteAll() async {

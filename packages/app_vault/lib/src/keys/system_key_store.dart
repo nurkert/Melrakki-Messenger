@@ -17,9 +17,9 @@ abstract interface class SystemKeyStore {
   Future<void> write(String name, String value);
   Future<void> delete(String name);
 
-  /// Completes when a [write] of [name] outlasts the end of this process.
-  /// Throws if that cannot be said.
-  Future<void> settled(String name);
+  /// Completes when every [write] and [delete] so far outlasts the end of this
+  /// process. Throws if that cannot be said.
+  Future<void> settle();
 
   /// Deletes every entry that is not guarded, even if none can be read.
   Future<void> deleteAll();

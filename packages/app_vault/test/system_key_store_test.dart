@@ -197,29 +197,55 @@ void main() {
       expect(await keys.release('a'), isNull);
     });
 
-    test('android: an entry counts once it is in the file', () async {
+    test('android: a change counts once the file has it', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       final store = PluginKeyStore(
         const BiometricPromptText(title: 'T', subtitle: 'S', cancel: 'C'),
         androidEntries: directory,
       );
-      await store.write('open.a', 'v');
+      const prefix = 'VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIHNlY3VyZSBzdG9yYWdlCg';
+      String entry(String name) => '<string name="${prefix}_$name">v</string>';
+      answer = (_) => {'open.a': 'v'};
+      await store.names();
       final name = options()['storageNamespace']! as String;
-      final file = File('${directory.path}/$name.xml')
-        ..writeAsStringSync('<map><string name="x_open.other">v</string>');
-      final old = File('${file.path}.bak')..createSync();
-      var isSettled = false;
-      final settled = store.settled('open.a').then((_) => isSettled = true);
+      final file = File('${directory.path}/$name.xml');
+      final old = File('${file.path}.bak');
       Future<void> wait() =>
           Future<void>.delayed(const Duration(milliseconds: 250));
-      await wait();
-      expect(isSettled, isFalse);
-      file.writeAsStringSync('<map><string name="x_open.a">v</string></map>');
-      await wait();
-      // While the old file is still there, Android would take that one.
-      expect(isSettled, isFalse);
-      old.deleteSync();
-      await settled;
+
+      Future<void> expectWaiting(List<void Function()> states) async {
+        var isSettled = false;
+        final settled = store.settle().then((_) => isSettled = true);
+        for (final state in states) {
+          state();
+          await wait();
+          expect(isSettled, isFalse);
+        }
+        file.writeAsStringSync('<map>${entry('open.a')}</map>\n');
+        if (old.existsSync()) old.deleteSync();
+        await settled;
+      }
+
+      await expectWaiting([
+        () => file.writeAsStringSync('<map>${entry('open.other')}</map>'),
+        // The first writing keeps no old file: it is only cut off.
+        () => file.writeAsStringSync('<map>${entry('open.a')}'),
+        // While the old file is still there, Android would take that one.
+        () {
+          old.createSync();
+          file.writeAsStringSync('<map>${entry('open.a')}</map>');
+        },
+        // A deletion is not written yet.
+        () {
+          old.deleteSync();
+          file.writeAsStringSync(
+            '<map>${entry('open.a')}${entry('open.old')}</map>',
+          );
+        },
+      ]);
+      answer = (_) => <String, String>{};
+      file.writeAsStringSync('<map />\n');
+      await store.settle();
     });
 
     test('names come from the entries without biometrics', () async {

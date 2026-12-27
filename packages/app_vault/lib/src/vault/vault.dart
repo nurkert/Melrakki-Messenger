@@ -578,6 +578,7 @@ final class Vault {
       if (change.isStopped) {
         throw const KeyNotChanged(ProtectionFailure.stopped);
       }
+      await openKeys?.settle();
       await _next.rename(_ready.path);
       flushFolder(directory.parent);
       try {
@@ -773,6 +774,8 @@ final class Vault {
       await openKeys?.file?.keepOnly(null);
       await openKeys?.mark();
     }
+    // Once the folder is gone, nobody would look for the key again.
+    await openKeys?.settle();
     await _previous.delete(recursive: true);
   }
 
@@ -806,13 +809,22 @@ final class Vault {
 
   Future<void> _erase() async {
     final revoked = _revokeSlots();
+    // Asked before the slots are gone.
+    var holdsKey = false;
+    for (final folder in [directory, _next, _ready, _previous]) {
+      try {
+        holdsKey |= await FileSlotStore(folder).read(Slot.open) != null;
+      } on Exception {
+        holdsKey = true; // It may.
+      }
+    }
     (Object, StackTrace)? failure;
     for (final step in [
       () => _unfinished.create(recursive: true),
       () => revoked,
       for (final slot in Slot.values) () => _slots.remove(slot),
       () async => deviceKeys?.keepOnly(null),
-      () async => openKeys?.clear(),
+      () async => openKeys?.clear(holds: holdsKey),
       () async => _session?.close(),
       for (final folder in [directory, _next, _ready, _previous])
         () async {

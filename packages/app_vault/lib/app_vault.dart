@@ -8,6 +8,7 @@ export 'src/keys/attempt_limiter.dart';
 export 'src/keys/device_key_holder.dart';
 export 'src/keys/key_slots.dart';
 export 'src/keys/keychain_access.dart';
+export 'src/keys/keyring_state.dart';
 export 'src/keys/new_recovery_key.dart';
 export 'src/keys/open_keys.dart';
 export 'src/keys/plugin_key_store.dart';

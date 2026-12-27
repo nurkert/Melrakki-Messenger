@@ -44,6 +44,8 @@ final class OpenKeys {
     this.marks,
     this.note,
     this.mayLackSystem = false,
+    this.owner = '',
+    this.isReady,
   }) : assert(system != null || file != null),
        assert((marks == null) == (note == null), 'both or none');
 
@@ -67,6 +69,16 @@ final class OpenKeys {
 
   /// Whether the key store can be missing or closed, as on Linux.
   final bool mayLackSystem;
+
+  /// The path of the vault where several vaults can share one key store, as on
+  /// Linux: one from a package and one from a Flatpak. Otherwise empty.
+  final String owner;
+
+  /// Whether the key store answers without asking the person for a password.
+  /// Null if it never asks.
+  final Future<bool> Function()? isReady;
+
+  String get _markName => owner.isEmpty ? _mark : '$_mark@$owner';
 
   DeviceKeyHolder? holder(KeyPlace? place) => switch (place) {
     KeyPlace.system => system,
@@ -104,7 +116,7 @@ final class OpenKeys {
     try {
       return (await store.names()).any(
         (name) =>
-            name == _mark ||
+            name == _markName ||
             // From before there was a mark.
             name.startsWith('passphrase.') ||
             name.startsWith('device.'),
@@ -114,34 +126,45 @@ final class OpenKeys {
     }
   }
 
-  /// What fails is tried again with the next opening.
+  /// Never asks the person for anything: a vault with a passphrase does not
+  /// need the key store. What fails is tried again with the next opening.
   Future<void> mark() async {
     final store = marks;
     if (store == null) return;
     try {
-      if ((await store.names()).contains(_mark)) return;
-      if (note case final note?) {
+      if (!await _answersAtOnce()) return;
+      if (note case final note? when !note.existsSync()) {
         createPrivateFolder(note.parent);
         await note.writeAsString('', flush: true);
+        flushFolder(note.parent);
       }
-      await store.write(_mark, _mark);
+      if ((await store.names()).contains(_markName)) return;
+      await store.write(_markName, _mark);
     } on Exception {
       return;
     }
   }
 
+  /// Completes when what the key store was told outlasts the end of the process.
+  Future<void> settle() async => marks?.settle();
+
   Future<void> unmark() async {
     if (note case final note? when note.existsSync()) {
-      await marks?.delete(_mark);
+      await marks?.delete(_markName);
       await note.delete();
     }
   }
 
+  Future<bool> _answersAtOnce() async => await isReady?.call() ?? true;
+
   /// Deletes every key and the mark. A keyring that may be missing cannot stop
   /// this: its entries open nothing without the files, and the next vault
-  /// tries again.
-  Future<void> clear() async {
+  /// tries again. It is asked for its password only if it [holds] something.
+  Future<void> clear({required bool holds}) async {
     await file?.keepOnly(null);
+    if (!holds && !(note?.existsSync() ?? false) && !await _answersAtOnce()) {
+      return;
+    }
     try {
       await system?.keepOnly(null);
       await unmark();
@@ -154,34 +177,57 @@ final class OpenKeys {
 /// Keeps keys in the key store of the system, which releases them without a
 /// question as long as the device is unlocked.
 final class SystemOpenKeys implements DeviceKeyHolder {
-  const SystemOpenKeys(this._sodium, this._store);
+  const SystemOpenKeys(this._sodium, this._store, {this.owner = ''});
 
   static const _prefix = 'open.';
 
   final SodiumSumo _sodium;
   final SystemKeyStore _store;
 
+  /// See [OpenKeys.owner]. Only entries with it are deleted here, because
+  /// another vault may have no other copy of its key.
+  final String owner;
+
+  String get _end => owner.isEmpty ? '' : '@$owner';
+
   @override
   Future<void> store(String id, SecureKey key) async {
-    await _store.write('$_prefix$id', keyToText(key));
+    await _store.write('$_prefix$id$_end', keyToText(key));
     // It opens the vault alone, so it must not be lost with this process.
-    await _store.settled('$_prefix$id');
+    await _store.settle();
   }
 
   @override
   Future<SecureKey?> release(String id) async {
     try {
-      final text = await _store.read('$_prefix$id');
+      final own = '$_prefix$id$_end';
+      final text = await _store.read(own) ?? await _adopt(id, own);
       return text == null ? null : keyFromText(_sodium, text);
     } on Exception {
       return null; // Locked, or it does not answer.
     }
   }
 
+  /// The folder of the vault has moved, for example with the user's name.
+  Future<String?> _adopt(String id, String own) async {
+    if (owner.isEmpty) return null;
+    for (final name in await _store.names()) {
+      if (!name.startsWith('$_prefix$id@')) continue;
+      final text = await _store.read(name);
+      if (text == null) continue;
+      await _store.write(own, text);
+      await _store.delete(name);
+      return text;
+    }
+    return null;
+  }
+
   @override
   Future<void> keepOnly(String? id) async {
     for (final name in await _store.names()) {
-      if (name.startsWith(_prefix) && name != '$_prefix$id') {
+      if (name.startsWith(_prefix) &&
+          name.endsWith(_end) &&
+          name != '$_prefix$id$_end') {
         await _store.delete(name);
       }
     }
