@@ -323,6 +323,10 @@ final class AppTester {
   }
 
   Future<void> unlock() async {
+    // With a device that knows its owner the field comes after a press.
+    if (find.byType(EditableText).evaluate().isEmpty) {
+      await press('Use the passphrase');
+    }
     await tester.enterText(find.byType(EditableText), testPassphrase);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await until(() => phase is Unlocked || phase is AccountNotOpened);

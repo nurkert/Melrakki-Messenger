@@ -281,6 +281,16 @@ void main() {
   );
 
   picture(
+    'face-id',
+    Topic.safety,
+    'Face ID opens the app by itself; the other ways come only when they are '
+        'needed.',
+    places: [onPhone, onPhone.dark],
+    isLocked: true,
+    hasFaceId: true,
+  );
+
+  picture(
     'compare-devices',
     Topic.safety,
     'A new device is confirmed by comparing seven pictures.',

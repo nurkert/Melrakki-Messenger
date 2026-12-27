@@ -68,7 +68,14 @@
   "setupPassAdvice": "Best are four or more random words that have nothing to do with you. Do not reuse one from elsewhere.",
   "setupPassShort": "Too short: use at least {count} characters.",
   "setupPassDiffer": "The two do not match.",
-  "setupDevice": "Open with fingerprint or face",
+  "setupDevice": "{kind, select, face{Open with Face ID} touch{Open with Touch ID} optic{Open with Optic ID} other{Open with biometrics}}",
+  "@setupDevice": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
   "setupDeviceHint": "The passphrase keeps working as well.",
   "setupKeyTitle": "Write down your recovery key",
   "setupKeyText": "It opens {appName} if you forget the passphrase. It is shown only now. Without either, nobody can open your messages, not even we can.",
@@ -141,14 +148,22 @@
   "lockTitle": "{appName} is locked",
   "lockText": "Your messages are encrypted on this device.",
   "lockOpen": "Unlock",
-  "lockOpenDevice": "Use fingerprint or face",
+  "lockOpenDevice": "{kind, select, face{Open with Face ID} touch{Open with Touch ID} optic{Open with Optic ID} other{Open with biometrics}}",
+  "@lockOpenDevice": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "lockUseRecovery": "Use the recovery key",
   "lockUseKey": "Passphrase forgotten",
   "lockUsePassphrase": "Use the passphrase",
   "lockKeyText": "Type the 13 groups you wrote down during setup.",
   "lockWrongPassphrase": "That passphrase is not right.",
   "lockWrongKey": "That is not the right key. Compare each group with your paper.",
   "lockWait": "Too many attempts. Go on in {time}.",
-  "lockDeviceRefused": "The device did not confirm it was you. Use the passphrase.",
+  "lockDeviceRefused": "The device did not confirm it was you. Try again, or use another way.",
   "lockSlotUnusable": "This way in is damaged. Use another one.",
   "lockUnexpected": "That did not work. Nothing was changed. Try again.",
   "lockErase": "Erase everything",
