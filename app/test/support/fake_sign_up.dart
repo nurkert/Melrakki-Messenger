@@ -75,5 +75,7 @@ final class FakeSignUp implements SignUp {
       ..begunSignUp = null
       ..ownIdentity.status = const IdentityStatus(isNewAccount: true)
       ..state = AccountState.online;
+    // The chats are there before the last step is done, as with a real one.
+    await Future<void>.delayed(const Duration(milliseconds: 40));
   }
 }

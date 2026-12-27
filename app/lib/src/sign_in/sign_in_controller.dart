@@ -432,8 +432,9 @@ final class SignInController extends Notifier<SignInState> {
         deviceName: deviceName(),
       ),
     );
+    if (isDone || !ref.mounted) return;
     final problem = state.problem;
-    if (isDone || !ref.mounted || problem == null) return;
+    if (problem == null) return;
     final perhapsIsThere =
         _account.begunSignUp?.name != null &&
         problem.reason != RefusalReason.awaitsApproval;
