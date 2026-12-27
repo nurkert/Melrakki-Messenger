@@ -96,8 +96,8 @@ As of 27 December 2026. "Young" means less than 14 days old, so not allowed yet.
 | 7 | SMTP | Says "sent" when DATA is answered with 250, though the mail never went out; also in 3.0.4 | **pass** |
 | 8 | Silence | Waits without end unless a time is given; after that time the late answer is taken for that of the next command | **pass** |
 | 9 | Cancelling | Only by closing the connection | **pass**, by closing the connection |
-| 10 | A fixed amount of memory | **fails**, below | **pass**: at most 40 MB |
-| 11 | TLS cannot be weakened | Checks names and certificates; STARTTLS is not verified by the low-level client itself | **pass**: 23 cases; the server never heard a name or a password |
+| 10 | A fixed amount of memory | **fails**, below | **pass**: at most 42 MB |
+| 11 | TLS cannot be weakened | Checks names and certificates; STARTTLS is not verified by the low-level client itself | **pass**: 18 tests; the server never heard a name or a password |
 | 12 | No secrets outside | **fails**: prints lines of the server with its log switched off, and puts the server's words into exceptions | **pass** |
 | 13 | A wrong answer is not taken for a right one | **fails**: a UID, a MODSEQ or flags that cannot be read are left out in silence | **pass** |
 
@@ -125,16 +125,17 @@ What a hostile answer to one FETCH costs. The library alone was stopped at 1,500
 
 | Answer of the server | enough_mail alone | with our layer |
 |---|---|---|
-| Endless line | 24 MB in 30 s, but reading the whole line again for every piece | 4 MB, left after 26 ms |
-| Brackets 1,000,000 deep | 171 MB | 0 MB, left after 5 ms |
-| A literal of 100 MB | 588 MB | 0 MB, left after 5 ms |
-| Literals of 1 MB without end | 991 MB in 30 s, with 4 MB each | 5 MB, left after 18 ms |
-| Empty literals without end | over 1,500 MB in 14 s | 4 MB, left after 9 ms |
-| Short answers without end | 1,194 MB in 30 s | 12 MB, left after 87 ms |
-| Envelopes without end | over 1,500 MB in 15 s | 40 MB, left after 142 ms |
-| `VANISHED 1:16000000`, 30 bytes | 269 MB | 0 MB, left after 5 ms |
+| Endless line | 20 MB in 30 s, but reading the whole line again for every piece | 4 MB, left after 24 ms |
+| Brackets 1,000,000 deep | 170 MB | 0 MB, left after 5 ms |
+| A literal of 100 MB | 555 MB | 0 MB, left after 5 ms |
+| Literals of 1 MB without end | 970 MB in 30 s | 42 MB, left after 111 ms |
+| Lists of 190,000 flags without end | 202 MB in 30 s | 28 MB, left after 27 ms |
+| Empty literals without end | over 1,500 MB in 5 s | 4 MB, left after 9 ms |
+| Short answers without end | over 1,500 MB in 17 s | 12 MB, left after 63 ms |
+| Envelopes without end | over 1,500 MB in 11 s | 29 MB, left after 70 ms |
+| `VANISHED 1:16000000`, 30 bytes | 269 MB | 0 MB, left after 4 ms |
 
-Five more kinds are in `lib/hostile.dart`; none cost more. The layer first allowed 32 MB for each command, and that cost 216 MB: enough_mail holds the bytes several times. Hence the 8 MB below.
+Eight more kinds are in `lib/hostile.dart`; none cost more. **Two first limits were too wide** and the measurement showed it: 32 MB for each command cost 216 MB, because enough_mail holds the bytes several times, and 200,000 words for each answer cost 187 MB, because there can be many answers. Now it is 8 MB and 300,000 words for all answers to a command together. Other runs differed by up to 12 MB.
 
 ## Limits that later pieces must set
 
@@ -142,8 +143,8 @@ Five more kinds are in `lib/hostile.dart`; none cost more. The layer first allow
 |---|---|---|
 | Line of an IMAP server | 1 MB | the connection ends; so do all the others |
 | Literal | 1 MB; mails are fetched in portions of 512 KB | |
-| One answer with its literals | 2 MB, brackets 100 deep, 200,000 words | |
-| All answers to one command | 8 MB and 20,000 answers | |
+| One answer with its literals | 2 MB, brackets 100 deep | |
+| All answers to one command | 8 MB, 20,000 answers, 300,000 words | |
 | Mails asked about in one command | 5,000 for flags, 200 for envelopes; reckoned from the two limits above, not tried at this size | |
 | Reply of an SMTP server | 64 KB | |
 | Connecting, encrypting and greeting | 20 s together | |

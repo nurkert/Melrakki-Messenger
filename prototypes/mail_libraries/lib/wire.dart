@@ -16,7 +16,7 @@ class Limits {
     this.command = 8 << 20,
     this.answers = 20000,
     this.depth = 100,
-    this.words = 200000,
+    this.words = 300000,
     this.reply = 64 << 10,
     this.connect = const Duration(seconds: 20),
     this.silence = const Duration(seconds: 30),
@@ -26,8 +26,8 @@ class Limits {
   /// Bytes: a line, a literal, an answer with all its literals, all answers to one command.
   final int line, literal, answer, command;
 
-  /// How many answers one command may have; how deep the brackets of one may be, and how
-  /// many words and brackets it may hold, because each of them becomes an object.
+  /// How many answers one command may have; how deep the brackets of one may be, and how many
+  /// words and brackets all of them may hold together, because each becomes an object.
   final int answers, depth, words;
 
   /// Bytes in one reply of an SMTP server.
@@ -220,19 +220,19 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
   bool _broken = false;
 
   // What one command has cost so far.
-  int _bytes = 0, _answers = 0;
+  int _bytes = 0, _answers = 0, _words = 0;
 
   // The answer that is coming in.
   final _held = <Uint8List>[];
   int _size = 0, _lineSize = 0, _literalLeft = 0, _depth = 0;
-  int _last = 0, _words = 0;
+  int _last = 0;
   bool _quoted = false, _escaped = false, _balanced = true;
   // How much of "{123}" or "{123+}" the last bytes of the line were, and its number.
   int _brace = 0, _number = 0;
   final _cuts = <int>[];
 
   void newCommand() {
-    _bytes = _answers = 0;
+    _bytes = _answers = _words = 0;
     sinceLast.reset();
   }
 
@@ -348,7 +348,7 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
     final balanced = _balanced && _depth == 0;
     _held.clear();
     _cuts.clear();
-    _size = _lineSize = _depth = _words = 0;
+    _size = _lineSize = _depth = 0;
     _balanced = true;
     if (++_answers > _limits.answers) {
       break_(MailProblem.tooMuch);

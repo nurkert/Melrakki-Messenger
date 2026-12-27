@@ -42,10 +42,16 @@ final Map<String, Object?> expensive = {
   'literal of 4 GB': ['* 1 FETCH (UID 1 BODY[] {4294967296}\r\n', {'repeat': 'aaaaaaaa'}],
   'literal of 100 MB': ['* 1 FETCH (UID 1 BODY[] {100000000}\r\n', {'repeat': 'a', 'times': 100000000}, ')\r\n{tag} OK done\r\n'],
   'literals of 4 MB without end': [
-    for (var i = 0; i < 200; i++) ...['* $i FETCH (UID $i BODY[] {4000000}\r\n', {'repeat': 'a', 'times': 4000000}, ')\r\n'],
+    for (var i = 1; i < 200; i++) ...['* $i FETCH (UID $i BODY[] {4000000}\r\n', {'repeat': 'a', 'times': 4000000}, ')\r\n'],
   ],
   'literals of 1 MB without end': [
-    for (var i = 0; i < 800; i++) ...['* $i FETCH (UID $i BODY[] {1000000}\r\n', {'repeat': 'a', 'times': 1000000}, ')\r\n'],
+    for (var i = 1; i < 800; i++) ...['* $i FETCH (UID $i BODY[] {1000000}\r\n', {'repeat': 'a', 'times': 1000000}, ')\r\n'],
+  ],
+  'lists of 190,000 flags without end': [
+    for (var i = 1; i < 200; i++) ...['* $i FETCH (UID $i FLAGS (a', {'repeat': ' a', 'times': 190000}, '))\r\n'],
+  ],
+  'quotes of two letters without end': [
+    for (var i = 1; i < 800; i++) ...['* $i FETCH (UID $i ENVELOPE ("a"', {'repeat': ' "a"', 'times': 90000}, '))\r\n'],
   ],
   'empty literals without end': ['* 1 FETCH (FLAGS (', {'repeat': 'a {0}\r\n'}],
   'short answers without end': [{'numbers': '* {n} FETCH (UID {n} FLAGS (\\Seen))\r\n'}],
