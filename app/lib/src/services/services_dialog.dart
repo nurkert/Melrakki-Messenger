@@ -25,10 +25,17 @@ Future<void> _open(BuildContext context, Widget dialog) => showAppDialog<void>(
   builder: (_) => dialog,
 );
 
-Widget _words(BuildContext context, String text, {bool isQuiet = false}) {
+Widget _words(
+  BuildContext context,
+  String text, {
+  bool isQuiet = false,
+
+  /// As far in as the rows of a list. Beside facts it is less.
+  double inset = 8,
+}) {
   final theme = AppTheme.of(context);
   return Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 8),
+    padding: EdgeInsets.symmetric(horizontal: inset),
     child: Text(
       text,
       style: isQuiet
@@ -275,7 +282,9 @@ AppDialogPage aboutService(
   return AppDialogPage(
     key: ValueKey('about ${service.id}'),
     title: cleanName(service.name),
-    foot: service.isSure ? null : _words(context, texts.servicesReads),
+    foot: service.isSure
+        ? null
+        : _words(context, texts.servicesReads, inset: 4),
     actions: [
       if (!service.isSure) _ShowAnyway(service: service, onDone: onDone),
     ],
@@ -374,6 +383,13 @@ class _ShowAnywayState extends ConsumerState<_ShowAnyway> {
   }
 }
 
+/// The connection for which [bot] speaks, if its identity is the question.
+ShownService? stoppedServiceOf(WidgetRef ref, String bot) => ref
+    .read(servicesProvider)
+    .stopped
+    .where((one) => one.bot == bot && one.stop!.hasOtherIdentity)
+    .firstOrNull;
+
 /// What has changed about a connection that the user has said yes to, and the
 /// yes to it as it is now. It counts for all of its chats.
 class StoppedServiceDialog extends ConsumerStatefulWidget {
@@ -440,21 +456,19 @@ class _StoppedServiceDialogState extends ConsumerState<StoppedServiceDialog> {
         children: [
           for (final line
               in stop == null ? const <String>[] : texts.serviceStop(stop)) ...[
-            _words(context, line),
+            _words(context, line, inset: 4),
             const SizedBox(height: 12),
           ],
           _words(
             context,
             texts.servicesStopOnce(foreignName(widget.service.name)),
             isQuiet: true,
+            inset: 4,
           ),
           const SizedBox(height: 14),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: AppFact(
-              label: texts.servicesAddress,
-              value: foreignId(widget.service.bot),
-            ),
+          AppFact(
+            label: texts.servicesAddress,
+            value: foreignId(widget.service.bot),
           ),
           if (_failure case final failure?) ...[
             const SizedBox(height: 14),

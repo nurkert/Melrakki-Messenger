@@ -10,6 +10,7 @@ import '../chats/drafts.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../identity/identity_providers.dart';
+import '../services/services_dialog.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import 'identity_dialog.dart';
@@ -210,8 +211,15 @@ ComposerBar? identityBar(WidgetRef ref, String chatId) {
                 showAppDialog<void>(
                   ref.context,
                   closeLabel: texts.close,
+                  // One yes for the bot of a bridge counts in all its chats.
                   builder: (_) =>
-                      IdentityDialog(chatId: chatId, userId: changed.userId),
+                      switch (stoppedServiceOf(ref, changed.userId)) {
+                        null => IdentityDialog(
+                          chatId: chatId,
+                          userId: changed.userId,
+                        ),
+                        final service => StoppedServiceDialog(service: service),
+                      },
                 ),
               ),
       ),

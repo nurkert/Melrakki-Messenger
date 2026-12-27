@@ -389,6 +389,27 @@ void main() {
     );
   });
 
+  testApp('in a chat the same question leads to the same page', (tester) async {
+    final account = _account()
+      ..services.shown = [_shown(stop: ServiceStop(hasOtherIdentity: true))];
+    account.timelines['lena'] = FakeTimeline([message('See you')])
+      ..issues = [
+        RecipientIssue(
+          _bot.id,
+          RecipientProblem.identityChanged,
+          name: _bot.name,
+          identity: 'new',
+        ),
+      ];
+    final app = await open(tester, account);
+    await app.tap(find.widgetWithText(AppConversationTile, 'Lena'));
+    await app.press('Check');
+    expect(inDialog(find.textContaining('It has a new key')), findsOneWidget);
+    await say(app, 'Show them again');
+    expect(account.services.calls, ['again ${_bot.id}']);
+    expect(account.calls.where((c) => c.startsWith('confirm')), isEmpty);
+  });
+
   testApp('signed out is said once, with a way to the bot', (tester) async {
     final account = _account()
       ..services.shown = [_shown()]
