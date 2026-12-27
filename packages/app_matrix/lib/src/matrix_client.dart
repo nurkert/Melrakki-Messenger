@@ -36,6 +36,7 @@ import 'oauth.dart';
 import 'scheduled_store.dart' show Recipients;
 import 'search_notes.dart' show rowKey;
 import 'secure_http.dart';
+import 'server_talk.dart';
 import 'trust_store.dart';
 import 'untrusted.dart';
 import 'workplace.dart';
@@ -261,6 +262,9 @@ final class MatrixClient extends Client with IdentityGuard {
   /// what the server wants confirmed happens on its own page.
   bool get isFromBrowser => _clientId != null;
 
+  /// Whether new tokens can be had without the user, in either way.
+  bool _isRenewable = false;
+
   @override
   DateTime? get accessTokenExpiresAt =>
       _renewed == null ? super.accessTokenExpiresAt : _renewed!.end;
@@ -269,8 +273,11 @@ final class MatrixClient extends Client with IdentityGuard {
       accessTokenExpiresAt?.isBefore(DateTime.now().add(time)) ?? false;
 
   /// `init` does not tell it.
-  Future<void> readAccess() async =>
-      _clientId = (await store.sessionAccess()).clientId;
+  Future<void> readAccess() async {
+    final (:refresh, :clientId) = await store.sessionAccess();
+    _clientId = clientId;
+    _isRenewable = refresh != null || clientId != null;
+  }
 
   /// The session goes on with what a new sign-in brought.
   Future<void> continueWith(
@@ -288,6 +295,7 @@ final class MatrixClient extends Client with IdentityGuard {
       clientId: clientId,
     );
     _clientId = clientId;
+    _isRenewable = refresh != null || clientId != null;
     _use(token, expiresAt);
   }
 
@@ -303,13 +311,17 @@ final class MatrixClient extends Client with IdentityGuard {
     final before = accessToken;
     // The first sync can be faster than what follows on `init`.
     await readAccess();
-    if (isFromBrowser) {
+    if (_isRenewable) {
       try {
         return await refreshAccessToken();
-      } on OAuthRefusal {
+      } on OAuthRefusal catch (e) {
         if (isLeaving) rethrow;
         // Somebody has signed in again meanwhile.
         if (accessToken != before) return;
+        if (e.isOver && !isFromBrowser && await _isEndedForGood(before)) {
+          // The SDK then ends the session here too.
+          throw MatrixException.fromJson({'errcode': 'M_UNKNOWN_TOKEN'});
+        }
       } on NoOAuth {
         // Until the token has ended for sure this may be a passing fault.
         if (isLeaving || _endsWithin(_margin) && !_endsWithin(Duration.zero)) {
@@ -326,6 +338,30 @@ final class MatrixClient extends Client with IdentityGuard {
     await _waitForSignIn();
   }
 
+  /// A token that has run out can be signed in again for, one that was taken
+  /// away cannot. The refusal to renew it does not tell them apart, the server
+  /// itself does.
+  Future<bool> _isEndedForGood(String? token) async {
+    final request = Request(
+      'GET',
+      homeserver!.resolve('/_matrix/client/v3/account/whoami'),
+    )..headers['authorization'] = 'Bearer $token';
+    try {
+      final response = await _network.brief
+          .send(request)
+          .then(Response.fromStream)
+          .timeout(_requestTimeout);
+      return response.statusCode == 401 &&
+          switch (jsonDecode(utf8.decode(response.bodyBytes))) {
+            {'errcode': 'M_UNKNOWN_TOKEN', 'soft_logout': true} => false,
+            {'errcode': 'M_UNKNOWN_TOKEN'} => true,
+            _ => false,
+          };
+    } on Exception {
+      return false; // the user is asked, and nothing is lost
+    }
+  }
+
   /// All who need a new token at the same time get the same one: the server
   /// takes a second use of the old refresh token for a theft.
   ///
@@ -338,9 +374,10 @@ final class MatrixClient extends Client with IdentityGuard {
 
   Future<void> _refresh() async {
     final (:refresh, :clientId) = await store.sessionAccess();
-    if (refresh == null || clientId == null) throw const OAuthRefusal();
-    final server = await _authServer();
-    final tokens = await server.refresh(clientId, refresh);
+    if (refresh == null) throw const OAuthRefusal();
+    final tokens = clientId == null
+        ? await _refreshHere(refresh)
+        : await (await _authServer()).refresh(clientId, refresh);
     final isStored = await store.renewAccess(
       token: tokens.access,
       expiresAt: tokens.expiresAt,
@@ -350,6 +387,49 @@ final class MatrixClient extends Client with IdentityGuard {
       replaces: refresh,
     );
     if (isStored) _use(tokens.access, tokens.expiresAt);
+  }
+
+  /// For a session that began with a password. Until the new token is used, the
+  /// server also takes the old [refresh] again.
+  Future<OAuthTokens> _refreshHere(String refresh) async {
+    final answer = await ServerTalk(
+      _network,
+      homeserver!,
+    ).post('v3/refresh', {'refresh_token': refresh});
+    if (answer.json case {'access_token': final String token}
+        when answer.isYes && token.isNotEmpty) {
+      return OAuthTokens(
+        access: token,
+        refresh: switch (answer.json['refresh_token']) {
+          final String next when next.isNotEmpty => next,
+          _ => null,
+        },
+        lifetime: switch (answer.json['expires_in_ms']) {
+          final num ms => Duration(milliseconds: ms.clamp(0, 1 << 41).toInt()),
+          _ => null,
+        },
+      );
+    }
+    if (answer.isUnknown) throw const OAuthRefusal();
+    if (const {'M_UNKNOWN_TOKEN', 'M_FORBIDDEN'}.contains(answer.code)) {
+      throw const OAuthRefusal(isOver: true);
+    }
+    throw answer.isYes
+        ? const AccountException(AccountFailure.unreachable)
+        : answer.refusal;
+  }
+
+  /// A token with which the session can be ended, renewed first if it has run
+  /// out. Null if the server has ended the session itself.
+  Future<String?> lastToken() async {
+    if (_isRenewable && _endsWithin(const Duration(seconds: 5))) {
+      try {
+        await refreshAccessToken();
+      } on OAuthRefusal catch (e) {
+        if (e.isOver) return null;
+      }
+    }
+    return accessToken;
   }
 
   Future<OAuthServer> _authServer() async =>
@@ -706,6 +786,12 @@ final class MatrixClient extends Client with IdentityGuard {
     return readChatNames(body, userID!);
   }
 
+  final _aboutPeople = Expando<bool>();
+
+  /// Whether [update] is part of an answer to [fetchPeople], which says nothing
+  /// but who is where.
+  bool isAboutPeople(SyncUpdate update) => _aboutPeople[update] ?? false;
+
   /// Up to so many rooms are asked for one by one. The other way makes the
   /// server go through all rooms of the account.
   static const _fewRooms = 3;
@@ -763,12 +849,12 @@ final class MatrixClient extends Client with IdentityGuard {
               ),
         };
         if (_stopped || rooms.isEmpty) return;
-        await handleSync(
-          SyncUpdate(
-            nextBatch: '',
-            rooms: RoomsUpdate(join: rooms),
-          ),
+        final update = SyncUpdate(
+          nextBatch: '',
+          rooms: RoomsUpdate(join: rooms),
         );
+        _aboutPeople[update] = true;
+        await handleSync(update);
         for (final id in rooms.keys) {
           store.notePeople(RoomId(id));
         }
@@ -1023,7 +1109,11 @@ final class MatrixClient extends Client with IdentityGuard {
     } on TypeError {
       return null; // not an event
     }
-    if (event.eventId != id || (limits?.isOver(event) ?? false)) return null;
+    if (event.eventId != id ||
+        event.roomId != null && event.roomId != room.id ||
+        (limits?.isOver(event) ?? false)) {
+      return null;
+    }
     _clean([event, ?edit], userID!);
     return (
       event: await _readable(Event.fromMatrixEvent(event, room)),
@@ -2340,7 +2430,10 @@ final class MatrixClient extends Client with IdentityGuard {
   }
 
   void _countNews(SyncUpdate sync) => sync.rooms?.join?.forEach((id, update) {
-    if (update.timeline?.events?.isNotEmpty ?? false) {
+    // Also a gap in which nothing can be shown: who is there can have changed.
+    if ((update.timeline?.limited ?? false) ||
+        (update.timeline?.events?.isNotEmpty ?? false) ||
+        (update.state?.isNotEmpty ?? false)) {
       _news[id] = (_news[id] ?? 0) + 1;
     }
   });

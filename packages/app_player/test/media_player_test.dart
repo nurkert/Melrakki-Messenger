@@ -18,6 +18,7 @@ import 'support/sounds.dart';
 final class FakeSystem {
   FakeSystem({this.readsOgg = true}) {
     PlayerChannel.forget();
+    MediaPlayer.wasReady = true;
     _messenger.setMockMethodCallHandler(_channel, _handle);
   }
 
@@ -305,6 +306,25 @@ void main() {
       expect(heard.last, problem);
       expect(player.isPlaying, isFalse);
     }
+  });
+
+  test('the first sound of the program may take longer to begin', () {
+    fakeAsync((async) {
+      MediaPlayer.wasReady = false;
+      final first = app.open(memory());
+      pass(async, 14.5);
+      expect(first.phase, PlayerPhase.opening);
+      pass(async, 1);
+      expect(first.problem, PlayerProblem.gaveUp);
+      final second = app.open(memory());
+      pass(async, 14);
+      unawaited(system.ready(idOf(second)));
+      pass(async, 0.1);
+      expect(second.phase, PlayerPhase.ready);
+      final third = app.open(memory());
+      pass(async, 4.5);
+      expect(third.problem, PlayerProblem.gaveUp);
+    });
   });
 
   test('gives up on a file that never loads, but not on a slow source', () {

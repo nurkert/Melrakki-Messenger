@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="brand/title.svg" alt="Melrakki Messenger" width="830">
+  <img src="brand/banner.svg" alt="Melrakki Messenger" width="830">
 </p>
 
 <p align="center">
@@ -12,7 +12,7 @@
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="brand/headers/idea-dark.svg"><img src="brand/headers/idea-light.svg" alt="The idea" width="830"></picture><rp>The idea</rp>
 
 - **One entry per person.** Messages from Matrix, WhatsApp, Telegram, Signal, Instagram, Discord, LinkedIn and Messenger appear in one conversation. The bridges run on your own server.
-- **Email that reads like chat.** Mails are grouped by sender, and related mails, such as those about one order, become a single card. A full mail client with OpenPGP is part of the plan.
+- **Email that reads like chat.** Mails are grouped by sender, and related mails, such as those about one order, become a single card. A full mail client is part of the plan; OpenPGP follows after the first release.
 - **Lanes show where a message came from.** Each service has its own coloured line. Lines branch and run side by side, like a git graph.
 - **Private by default.** New chats are encrypted, and local data is encrypted and locked.
 - **Made for the keyboard, too.** Every command can have its own shortcut.

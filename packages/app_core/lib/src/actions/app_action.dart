@@ -31,6 +31,11 @@ enum AppAction {
   finishLane(ActionGroup.conversation, 'alt+Enter'),
   laneMenu(ActionGroup.conversation, 'alt+L', apple: 'primary+alt+Y'),
   showAllLanes(ActionGroup.conversation, 'alt+0', apple: 'primary+alt+0'),
+  openThreads(
+    ActionGroup.conversation,
+    'alt+shift+L',
+    apple: 'primary+alt+shift+L',
+  ),
   toggleLane1(ActionGroup.conversation, 'alt+1', apple: 'primary+alt+1'),
   toggleLane2(ActionGroup.conversation, 'alt+2', apple: 'primary+alt+2'),
   toggleLane3(ActionGroup.conversation, 'alt+3', apple: 'primary+alt+3'),

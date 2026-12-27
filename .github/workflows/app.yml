@@ -19,7 +19,8 @@ jobs:
       matrix:
         parts: [static rest, app_matrix, app]
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # app_matrix takes 21 to 24 minutes, and its coverage is counted as a whole.
+    timeout-minutes: 40
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,7 +33,7 @@ jobs:
         run: sh tool/use_rust.sh
       # The tests of app_player compile the Opus libraries, those of app_mail the ones for mail.
       - run: sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends clang
-      - run: sh tool/with_homeserver.sh sh tool/with_sign_in_server.sh sh tool/check_app.sh ${{ matrix.parts }}
+      - run: sh tool/with_homeserver.sh sh tool/with_sign_in_server.sh sh tool/with_sign_up_servers.sh sh tool/check_app.sh ${{ matrix.parts }}
         env:
           # With eight at once, 2 of 18 runs of app_matrix failed.
           TEST_JOBS: 4
@@ -99,7 +100,11 @@ jobs:
       - *linux-packages
       - *flutter
       - *rust
+      - run: sh tool/test_check_room.sh linux
       - run: cd app && flutter build linux --release
+      # A build can succeed and still hold a library that ends the app.
+      - run: python3 tool/check_native.py app/build/linux/*/release/bundle
+      - run: python3 tool/test_check_native.py app/build/linux/*/release/bundle
       - run: sh tool/check_no_invented_web.sh app/build/linux/*/release/bundle
       - name: Build the package twice, as this version and as a newer one
         run: |
@@ -147,7 +152,11 @@ jobs:
       - *flutter
       # For the libraries that read mails. The Matrix one is downloaded here.
       - *rust
+      - run: sh tool/test_check_room.sh macos
       - run: cd app && flutter build macos --release
+      # A build can succeed and still hold a library that ends the app.
+      - run: python3 tool/check_native.py app/build/macos/Build/Products/Release/app.app
+      - run: python3 tool/test_check_native.py app/build/macos/Build/Products/Release/app.app
       - run: sh tool/check_no_invented_web.sh app/build/macos/Build/Products/Release/app.app
       # The unit tests of the package, with the Opus libraries built for the Mac.
       - run: cd packages/app_player && flutter test --no-pub
@@ -161,7 +170,11 @@ jobs:
       - *checkout
       - *flutter
       - *rust
+      - run: sh tool/test_check_room.sh ios --no-codesign
       - run: cd app && flutter build ios --release --no-codesign
+      # A build can succeed and still hold a library that ends the app.
+      - run: python3 tool/check_native.py app/build/ios/iphoneos/Runner.app
+      - run: python3 tool/test_check_native.py app/build/ios/iphoneos/Runner.app
       - run: sh tool/check_no_invented_web.sh app/build/ios/iphoneos/Runner.app
 
   windows:
@@ -171,9 +184,13 @@ jobs:
       - *checkout
       - *flutter
       - *rust
+      - run: sh tool/test_check_room.sh windows
       - run: cd app && flutter build windows --release
+      # A build can succeed and still hold a library that ends the app.
+      - run: python tool/check_native.py app/build/windows/x64/runner/Release
+      - run: python tool/test_check_native.py app/build/windows/x64/runner/Release
       # The one place where Windows itself seals the key of a vault.
-      - run: cd packages/app_vault && flutter test test/windows_seal_test.dart
+      - run: cd packages/app_vault && flutter test test/windows_seal_test.dart test/sign_in_to_computer_test.dart
 
   android:
     runs-on: ubuntu-24.04
@@ -197,7 +214,11 @@ jobs:
       - run: mkdir -p ~/.gradle/init.d && cp tool/maven-mirror.gradle ~/.gradle/init.d/
       - *flutter
       - *rust
-      - run: cd app && flutter build apk --debug
+      - run: sh tool/test_check_room.sh apk
+      - run: cd app && flutter build apk --release
+      # A build can succeed and still hold a library that ends the app.
+      - run: python3 tool/check_native.py app/build/app/outputs/flutter-apk/app-release.apk
+      - run: python3 tool/test_check_native.py app/build/app/outputs/flutter-apk/app-release.apk
       - *scanner
       # Its build tool resolves some of its own packages during the build.
       - run: |

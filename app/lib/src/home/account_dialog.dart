@@ -26,6 +26,7 @@ import '../sharing/sharing_dialog.dart';
 import '../sign_in/browser_sign_in_controller.dart';
 import '../sign_in/browser_steps.dart';
 import '../sign_in/sign_in_controller.dart';
+import '../start/left_place.dart';
 import '../workplace/fewer_days.dart';
 import '../workplace/kept_chats.dart';
 import '../workplace/kept_chats_dialog.dart';
@@ -56,8 +57,11 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
     final texts = AppLocalizations.of(context);
     final theme = AppTheme.of(context);
     final identity = ref.read(accountProvider).identity;
-    final (:isBusy, :failure) = ref.watch(sessionRenewalProvider);
+    final (:isBusy, :failure, problem: _) = ref.watch(sessionRenewalProvider);
     final losesKeys = failure == AccountFailure.keysNotBackedUp;
+    final holdsKey = ref.watch(
+      identityStatusProvider.select((s) => s.holdsKey),
+    );
     final state = switch (ref.watch(accountStateProvider)) {
       AccountState.online => texts.stateOnline,
       AccountState.offline => texts.stateOffline,
@@ -225,6 +229,17 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                 autofocus: true,
                 onPressed: isBusy ? null : () => Navigator.pop(context),
               ),
+              if (losesKeys && holdsKey)
+                AppButton(
+                  label: texts.signOutKeep,
+                  kind: AppButtonKind.primary,
+                  onPressed: isBusy
+                      ? null
+                      : () {
+                          Navigator.pop(context);
+                          ref.read(identityPageProvider.notifier).open();
+                        },
+                ),
               AppButton(
                 label: losesKeys ? texts.signOutAnyway : texts.signOut,
                 kind: AppButtonKind.danger,
@@ -235,6 +250,19 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // First: large words push the rest out of sight.
+                if (failure != null) ...[
+                  AppNotice(
+                    icon: AppIcon(AppIcons.warning),
+                    tone: AppNoticeTone.warning,
+                    text: losesKeys
+                        ? holdsKey
+                              ? texts.signOutHeldText
+                              : texts.signOutKeysText
+                        : texts.failure(failure),
+                  ),
+                  const SizedBox(height: 14),
+                ],
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Text(
@@ -242,22 +270,25 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                     style: theme.text(AppTextSizes.body),
                   ),
                 ),
-                if (failure != null) ...[
-                  const SizedBox(height: 14),
-                  AppNotice(
-                    icon: AppIcon(AppIcons.warning),
-                    tone: AppNoticeTone.warning,
-                    text: losesKeys
-                        ? texts.signOutKeysText
-                        : texts.failure(failure),
-                  ),
-                ],
               ],
             ),
           ),
       ],
     );
   }
+}
+
+/// Opens the [RenewDialog]. On a phone it comes back after somebody has left the
+/// app for their password.
+Future<void> openRenewal(BuildContext context, WidgetRef ref) async {
+  final place = ref.read(leftPlaceProvider)..isRenewing = true;
+  await showAppDialog<void>(
+    context,
+    closeLabel: AppLocalizations.of(context).close,
+    builder: (_) => const RenewDialog(),
+  );
+  // Only if somebody closes it. When the app is left, this never comes.
+  place.isRenewing = false;
 }
 
 /// Signs in again in the way the server offers now. The session and its messages
@@ -273,9 +304,6 @@ class _RenewDialogState extends ConsumerState<RenewDialog> {
   final _password = TextEditingController();
   ServerInfo? _server;
   AccountFailure? _failure;
-
-  /// Chosen where the server also offers the browser.
-  bool _wantsPassword = false;
 
   @override
   void initState() {
@@ -327,13 +355,12 @@ class _RenewDialogState extends ConsumerState<RenewDialog> {
       }
     });
     final theme = AppTheme.of(context);
-    final (:isBusy, :failure) = ref.watch(sessionRenewalProvider);
+    final (:isBusy, :failure, :problem) = ref.watch(sessionRenewalProvider);
     final browser = ref.watch(browserSignInProvider);
     final user = ref.read(accountProvider).identity?.userId ?? '';
     final methods = _server?.methods ?? const <SignInMethod>{};
     final offersPassword = methods.contains(SignInMethod.password);
     final offersBrowser = methods.contains(SignInMethod.browser);
-    final asksPassword = offersPassword && (_wantsPassword || !offersBrowser);
     final waiting = browser.waiting;
     return AppDialog(
       title: waiting == null ? texts.renewTitle : texts.browserTitle,
@@ -350,20 +377,15 @@ class _RenewDialogState extends ConsumerState<RenewDialog> {
                 unawaited(_ask());
               },
             ),
-          if (offersPassword && !asksPassword)
-            AppButton(
-              label: texts.signInPasswordInstead,
-              onPressed: browser.isBusy
-                  ? null
-                  : () => setState(() => _wantsPassword = true),
-            ),
           if (offersBrowser)
             AppButton(
-              label: texts.signInBrowser,
-              kind: asksPassword
+              label: offersPassword
+                  ? texts.browserInstead
+                  : texts.signInBrowser,
+              kind: offersPassword
                   ? AppButtonKind.secondary
                   : AppButtonKind.primary,
-              autofocus: !asksPassword,
+              autofocus: !offersPassword,
               busy: browser.isBusy,
               onPressed: () => unawaited(
                 ref
@@ -371,7 +393,7 @@ class _RenewDialogState extends ConsumerState<RenewDialog> {
                     .begin(_server!, returnPage(texts)),
               ),
             ),
-          if (asksPassword)
+          if (offersPassword)
             AppButton(
               label: texts.next,
               kind: AppButtonKind.primary,
@@ -407,18 +429,26 @@ class _RenewDialogState extends ConsumerState<RenewDialog> {
               )
             else if (_server == null)
               const Center(child: AppSpinner())
-            else if (asksPassword)
-              AppTextField(
-                label: texts.password,
-                controller: _password,
-                hint: texts.signInPasswordHint(Brand.shortName),
-                error: failure == null ? null : texts.failure(failure),
-                revealLabel: texts.reveal,
-                concealLabel: texts.conceal,
-                autofocus: true,
-                action: TextInputAction.done,
-                autofillHints: const [AutofillHints.password],
-                onSubmitted: (_) => unawaited(_renew()),
+            else if (offersPassword)
+              AppSecretGroup(
+                account: user,
+                child: AppTextField(
+                  label: texts.password,
+                  controller: _password,
+                  hint: texts.signInPasswordHint(Brand.shortName),
+                  error: problem == null
+                      ? null
+                      : texts.signInProblem(
+                          problem,
+                          offersBrowser: offersBrowser,
+                        ),
+                  revealLabel: texts.reveal,
+                  concealLabel: texts.conceal,
+                  autofocus: true,
+                  action: TextInputAction.done,
+                  autofillHints: const [AutofillHints.password],
+                  onSubmitted: (_) => unawaited(_renew()),
+                ),
               )
             else
               AppNotice(

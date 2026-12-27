@@ -20,6 +20,8 @@ import 'package:app/src/scheduled/scheduled_dialog.dart';
 import 'package:app/src/shared/action_button.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/environment.dart';
+import 'package:app/src/start/quiet.dart';
+import 'package:app/src/start/start_record.dart';
 import 'package:app/src/workplace/kept_chats_dialog.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
@@ -70,8 +72,10 @@ void main() {
   });
 
   _testApp('first run', skip: isSecondRun, (tester) async {
+    // The first one is made by the app.
     final names = [
-      for (final n in ['anna', 'ben']) await _register(n),
+      'anna-${DateTime.now().microsecondsSinceEpoch}',
+      await _register('ben'),
     ];
     final app = _App(tester);
     await app.start();
@@ -86,42 +90,45 @@ void main() {
     await tester.enterText(find.byType(EditableText), key);
     await app.press('Finish');
 
-    // Sign-in.
-    await app.waitFor(find.text('Server or Matrix ID'));
-    await tester.enterText(find.byType(EditableText), homeserver);
-    await app.press('Continue');
+    // Somebody who has an account, and one slip.
+    await app.useProvider(homeserver);
+    await app.press('I have one');
     await app.waitFor(find.text('User name'));
-    await tester.enterText(find.byType(EditableText).first, names.first);
+    await tester.enterText(find.byType(EditableText).first, names.last);
     await tester.enterText(find.byType(EditableText).last, 'wrong');
     await app.press('Sign in');
     await app.waitFor(find.textContaining('is not right'));
-    await tester.enterText(find.byType(EditableText).last, password);
-    await app.press('Sign in');
+    await app.tap(find.byType(BackCorner));
 
-    // The identity of the new account, with a key of its own.
-    await app.press('Set up');
-    await app.waitFor(find.byType(AppKeySheet));
+    // A new account, made here. A name that somebody has shows while it is typed.
+    await app.press('Create an account');
+    await app.waitFor(find.text('New account'));
+    await tester.enterText(find.byType(EditableText).first, names.last);
+    await app.waitFor(find.textContaining('This name is taken'));
+    await tester.enterText(find.byType(EditableText).first, names.first);
+    await app.waitFor(find.textContaining('is free'));
+    await tester.enterText(find.byType(EditableText).last, password);
+    await app.press('Create an account');
+
+    // Its identity comes without a question. The key is put off, and then kept.
+    await app.waitFor(find.text('So that you lose nothing'));
     final accountKey = tester
         .widget<AppKeySheet>(find.byType(AppKeySheet))
         .text;
     expect(accountKey, isNot(key));
+    await app.press('Later');
+    final reminder = find.text('Write down the key of your account');
+    await app.tap(reminder);
+    await app.waitFor(find.byType(AppKeySheet));
+    expect(
+      tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text,
+      accountKey,
+    );
     await app.press('I have written it down');
     await tester.enterText(find.byType(EditableText), accountKey);
-    await app.press('Set up');
-    final ready = find.text('This device is confirmed');
-    await app.waitForValue(
-      () => [ready, find.byType(AppDialog)].any((f) => f.evaluate().isNotEmpty)
-          ? true
-          : null,
-    );
-    // Whether the server asks for the password again is up to its version.
-    if (find.byType(AppDialog).evaluate().isNotEmpty) {
-      await tester.enterText(find.byType(EditableText).last, password);
-      await app.press('Continue');
-    }
-    await app.waitFor(ready);
-    await app.waitFor(find.textContaining('Encrypted on your server'));
     await app.press('Done');
+    await app.waitFor(find.byType(AppSheetOpened));
+    await app.waitFor(reminder, isGone: true);
     final keys = [
       key,
       for (final between in ['-', ' ', '']) accountKey.split('-').join(between),
@@ -600,12 +607,12 @@ void main() {
     await app.waitForValue(
       () =>
           lose.evaluate().isNotEmpty ||
-              find.text('Server or Matrix ID').evaluate().isNotEmpty
+              find.text('Your account').evaluate().isNotEmpty
           ? true
           : null,
     );
     if (lose.evaluate().isNotEmpty) await app.tap(lose);
-    await app.waitFor(find.text('Server or Matrix ID'));
+    await app.waitFor(find.text('Your account'));
     _expectNothingReadable([passphrase]);
     await app.end();
     folder.deleteSync(recursive: true);
@@ -658,9 +665,8 @@ void main() {
     await app.press('I have written it down');
     await tester.enterText(find.byType(EditableText), key);
     await app.press('Finish');
-    await app.waitFor(find.text('Server or Matrix ID'));
-    await tester.enterText(find.byType(EditableText), homeserver);
-    await app.press('Continue');
+    await app.useProvider(homeserver);
+    await app.press('I have one');
     await app.waitFor(find.text('User name'));
     await tester.enterText(find.byType(EditableText).first, names.first);
     await tester.enterText(find.byType(EditableText).last, password);
@@ -795,9 +801,13 @@ void main() {
     await app.waitFor(find.text('Waiting to be sent'), isGone: true);
     await app.scrollTo(find.text(root), -60);
     // More than fits into the window.
+    final sending = Stopwatch()..start();
     for (var i = 0; i < 30; i++) {
       await ben.sendTo(kept, '$marker much later $i');
+      // Somebody is there: without a key such a device locks after a minute.
+      await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
     }
+    debugPrint('sent in ${sending.elapsed.inSeconds} s');
     await app.waitFor(find.byType(AppLaneBar));
     await app.scrollTo(find.text('$marker much later 29'), 600);
     await isUnread(main: 0, thread: 2);
@@ -1042,8 +1052,16 @@ Future<void> _runAction(_App app, AppAction action) async {
 
 /// Searches every file of the vault, in both encodings a database can use.
 void _expectNothingReadable(List<String> secrets) {
-  final files = vaultFolder.listSync(recursive: true).whereType<File>();
-  expect(files.length, greaterThan(2));
+  // Also what lies beside the vault about the last start. A fault that nobody
+  // catches can carry a message.
+  onFault!(StateError('$marker fault'), StackTrace.fromString(marker));
+  final record = File('${folder.path}/running');
+  expect(record.readAsStringSync(), contains('StateError'));
+  final files = [
+    record,
+    ...vaultFolder.listSync(recursive: true).whereType<File>(),
+  ];
+  expect(files.length, greaterThan(3));
   for (final file in files) {
     final String content;
     try {
@@ -1063,8 +1081,21 @@ void _expectNothingReadable(List<String> secrets) {
   }
 }
 
+/// Why players failed, for a message about a failure. Codes, no content.
+final _failedPlayers = <String>[];
+
+String _load() {
+  try {
+    return '${Process.runSync('uptime', []).stdout}'.trim();
+  } on ProcessException {
+    return 'unknown';
+  }
+}
+
 final class _App {
-  _App(this.tester);
+  _App(this.tester) {
+    MediaPlayer.onFailed = _failedPlayers.add;
+  }
 
   final WidgetTester tester;
   final container = ProviderContainer(
@@ -1074,6 +1105,7 @@ final class _App {
           openPlayer: () =>
               AppPlayer(microphone: GeneratedVoice.new, isSilent: true),
           openVault: (prompt) => platformVault(vaultFolder, prompt),
+          startRecord: () async => StartRecord(folder),
           openAccount: (profile, openDatabase, openSearchIndex) =>
               MatrixAccount.open(
                 profile: profile,
@@ -1111,14 +1143,22 @@ final class _App {
     await waitForValue(() => phase is Starting ? null : true);
   }
 
+  /// Somebody sits here. Without it a workplace device locks after a minute,
+  /// as it should, and on a busy computer some steps take longer.
+  void moves() {
+    if (phase is Unlocked) _controller.used();
+  }
+
   Future<T> waitForValue<T extends Object>(T? Function() probe) async {
     final end = DateTime.now().add(const Duration(seconds: 60));
     while (true) {
       final value = probe();
       if (value != null) return value;
+      moves();
       if (DateTime.now().isAfter(end)) {
         fail(
-          'waited too long, on the screen: ${[for (final text in tester.widgetList<Text>(find.byType(Text))) text.data]}',
+          'waited too long, on the screen: ${[for (final text in tester.widgetList<Text>(find.byType(Text))) text.data]}\n'
+          'players that failed: $_failedPlayers\nload: ${_load()}',
         );
       }
       await tester.pump(const Duration(milliseconds: 50));
@@ -1132,6 +1172,7 @@ final class _App {
       if (DateTime.now().isAfter(end)) {
         throw TimeoutException('waited too long');
       }
+      moves();
       await tester.pump(const Duration(milliseconds: 200));
     }
   }
@@ -1147,6 +1188,7 @@ final class _App {
     final end = DateTime.now().add(const Duration(seconds: 60));
     while (DateTime.now().isBefore(end)) {
       if (await load() case final file?) return file;
+      moves();
       await tester.pump(const Duration(milliseconds: 100));
     }
     fail('the message with the file did not come');
@@ -1211,6 +1253,20 @@ final class _App {
       }
     }
     await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  /// On the first page about the account.
+  Future<void> useProvider(String address) async {
+    await tap(
+      find.descendant(
+        of: find.byType(AppCornerSetting),
+        matching: find.byType(AppPressable),
+      ),
+    );
+    await waitFor(find.text('Another provider'));
+    await tester.enterText(find.byType(EditableText), address);
+    await press('Use this one');
+    await waitFor(find.text('Your account'));
   }
 
   /// Both pages of a new passphrase.

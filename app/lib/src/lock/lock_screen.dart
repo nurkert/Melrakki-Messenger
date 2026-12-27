@@ -11,6 +11,10 @@ import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../shared/action_button.dart';
 import '../shared/sheet_parts.dart';
+import '../start/app_controller.dart';
+import '../start/environment.dart';
+import '../start/last_end.dart';
+import '../start/left_place.dart';
 import '../start/start_parts.dart';
 import 'biometry.dart';
 import 'erase_dialog.dart';
@@ -102,20 +106,32 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final state = ref.watch(unlockProvider);
-    return AppSheet(
-      onBack: state.isBusy
-          ? null
-          : () => setState(
-              () => _withKey ? _withKey = false : _withPassphrase = false,
-            ),
-      backCorner: (back) => BackCorner(onPressed: back),
-      pages: [
-        if (_hasDevice) _devicePage(texts, state),
-        if (_hasPassphrase && (_withPassphrase || !_hasDevice))
-          _passphrasePage(texts, state),
-        if (_withKey || !_hasPassphrase && !_hasDevice) _keyPage(texts, state),
-      ],
+    return LongAway(
+      uptime: ref.read(environmentProvider).uptime,
+      onLongAway: _onLongAway,
+      child: AppSheet(
+        onBack: state.isBusy
+            ? null
+            : () => setState(
+                () => _withKey ? _withKey = false : _withPassphrase = false,
+              ),
+        backCorner: (back) => BackCorner(onPressed: back),
+        pages: [
+          if (_hasDevice) _devicePage(texts, state),
+          if (_hasPassphrase && (_withPassphrase || !_hasDevice))
+            _passphrasePage(texts, state),
+          if (_withKey || !_hasPassphrase && !_hasDevice)
+            _keyPage(texts, state),
+        ],
+      ),
     );
+  }
+
+  /// On a phone nobody finds a passphrase that somebody typed long ago.
+  void _onLongAway() {
+    if (!ref.read(appControllerProvider.notifier).closesWhenLeft) return;
+    _passphrase.clear();
+    _recoveryKey.clear();
   }
 
   String? _problem(AppLocalizations texts, UnlockProblem? problem) =>
@@ -162,6 +178,9 @@ class _LockScreenState extends ConsumerState<LockScreen> {
               texts.lockUseRecovery,
               onPressed: () => setState(() => _withKey = true),
             ),
+        // Not while the system asks: a row that comes and goes would only
+        // distract.
+        if (!state.isBusy) const LastEndWay(),
       ],
     );
   }
@@ -186,20 +205,26 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       text: texts.lockText,
       focus: _passphraseFocus,
       children: [
-        AppTextField(
-          label: texts.passphrase,
-          isLabelInside: true,
-          controller: _passphrase,
-          focusNode: _passphraseFocus,
-          error: mustWait
-              ? texts.lockWait(time)
-              : _problem(texts, state.problem),
-          revealLabel: texts.reveal,
-          concealLabel: texts.conceal,
-          action: TextInputAction.done,
-          onSubmitted: (_) {
-            if (!mustWait) unawaited(_tryPassphrase());
-          },
+        // Never offered for keeping: nobody knows yet whether this device is one
+        // that somebody else manages.
+        AppSecretGroup(
+          account: deviceName(),
+          child: AppTextField(
+            autofillHints: const [AutofillHints.password],
+            label: texts.passphrase,
+            isLabelInside: true,
+            controller: _passphrase,
+            focusNode: _passphraseFocus,
+            error: mustWait
+                ? texts.lockWait(time)
+                : _problem(texts, state.problem),
+            revealLabel: texts.reveal,
+            concealLabel: texts.conceal,
+            action: TextInputAction.done,
+            onSubmitted: (_) {
+              if (!mustWait) unawaited(_tryPassphrase());
+            },
+          ),
         ),
         ..._eraseTrouble(texts, state),
       ],
@@ -216,6 +241,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                 ? null
                 : () => setState(() => _withKey = true),
           ),
+        const LastEndWay(),
       ],
     );
   }
@@ -233,6 +259,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
           controller: _recoveryKey,
           focusNode: _keyFocus,
           label: texts.recoveryKey,
+          account: keyAccount(texts),
           // What was wrong with the passphrase was said there.
           error: state.problem == UnlockProblem.wrongPassphrase
               ? null

@@ -11,6 +11,7 @@ final class RoomFacts {
     required this.others,
     this.former = const {},
     this.creator,
+    this.service,
   });
 
   final List<BridgeMark> marks;
@@ -24,6 +25,8 @@ final class RoomFacts {
 
   /// Who has made it.
   final String? creator;
+
+  final ServiceMembers? service;
 }
 
 /// How a room of a confirmed bridge looks.
@@ -91,16 +94,9 @@ final class ConversationResolver {
 
   /// Null for a room that has nothing to do with a bridge that holds.
   ResolvedRoom? resolve(RoomFacts room) {
-    final counting = <BridgeMark>[];
-    ConfirmedBridge? bridge;
-    for (final mark in room.marks) {
-      final by = _registry.madeBy(mark);
-      if (by == null) continue;
-      // Two bridges in one room: neither of them can speak for it.
-      if (bridge != null && !identical(bridge, by)) return null;
-      bridge = by;
-      counting.add(mark);
-    }
+    final counting = _counting(room);
+    if (counting == null) return null;
+    final (bridge, marks) = counting;
     if (bridge == null) return _botChat(room);
     final plain = ResolvedRoom._(bridge);
     final others = room.others;
@@ -121,10 +117,64 @@ final class ConversationResolver {
       bridge,
       hidden: {if (others.contains(bot)) bot, ...own},
       people: {...shown},
-      contact: shown.length == 1 && counting.every((mark) => mark.isDirect)
+      contact: shown.length == 1 && marks.every((mark) => mark.isDirect)
           ? shown.single
           : null,
     );
+  }
+
+  /// The bridge that made [room], without one if none did, and its marks. Null
+  /// where two of them meet: neither can speak for the room.
+  (ConfirmedBridge?, List<BridgeMark>)? _counting(RoomFacts room) {
+    final marks = <BridgeMark>[];
+    ConfirmedBridge? bridge;
+    for (final mark in room.marks) {
+      final by = _registry.madeBy(mark);
+      if (by == null) continue;
+      if (bridge != null && !identical(bridge, by)) return null;
+      bridge = by;
+      marks.add(mark);
+    }
+    return (bridge, marks);
+  }
+
+  /// Who in [room] is the user themself at the service, by the word of the
+  /// bridge. Null if it does not say so beyond doubt.
+  ///
+  /// The framework of the mautrix bridges makes a private chat for one account
+  /// with the service members "the user at the service, then the bot". Later it
+  /// adds others behind these, such as the assistant of a service that writes
+  /// there, who is not the user. And nobody else may ever have been in the
+  /// room: whoever uses the same bridge could invite somebody into a chat of
+  /// their own and leave, and would be taken for them.
+  (ConfirmedBridge, String)? ownIn(RoomFacts room) {
+    final (bridge, marks) = _counting(room) ?? (null, const <BridgeMark>[]);
+    if (bridge == null) return null;
+    final bot = bridge.bot;
+    final profile = _registry.profileOf(bridge);
+    bool isOfBridge(String user) =>
+        user == bot || isGhostOf(profile, bot, user);
+    return switch (room) {
+      RoomFacts(
+        :final others?,
+        :final former,
+        :final creator,
+        service: ServiceMembers(
+          :final sender,
+          users: [final own, final second, ...],
+        ),
+      )
+          when sender == bot &&
+              second == bot &&
+              creator == bot &&
+              others.contains(own) &&
+              isGhostOf(profile, bot, own) &&
+              marks.every((m) => m.sender == bot && m.account != null) &&
+              others.every(isOfBridge) &&
+              former.every(isOfBridge) =>
+        (bridge, own),
+      _ => null,
+    };
   }
 
   /// A chat in which there has never been anybody but the user and the bot. One
@@ -150,9 +200,11 @@ final class ConversationResolver {
 }
 
 /// Asks the bridge which of its users stand for the accounts of the user
-/// themself, and notes them. What it says of anybody else is not taken. Called
-/// after a sign-in, where the bridge can look for people. Fails with
-/// [BridgeFailure] if the bridge does not answer.
+/// themself, and notes them. What it says of anybody else is not taken, and so
+/// nothing where the account has another ID than the person, as at WhatsApp:
+/// there [ConversationResolver.ownIn] tells it. Called after a sign-in, where
+/// the bridge can look for people. Fails with [BridgeFailure] if the bridge
+/// does not answer.
 Future<void> learnOwn(
   BridgeRegistry registry,
   BridgeConnector connector,
@@ -164,10 +216,6 @@ Future<void> learnOwn(
     final person = await people.resolve(login, login.value);
     final user = person?.user;
     if (user == null || person!.id != login.value) continue;
-    try {
-      await registry.setOwn(connector.bridge.id, user, isOwn: true);
-    } on NotConfirmed {
-      // It is none of its users, or the bridge has stopped meanwhile.
-    }
+    await registry.learnOwn(connector.bridge.id, {user});
   }
 }

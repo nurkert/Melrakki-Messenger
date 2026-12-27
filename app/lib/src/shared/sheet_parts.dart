@@ -3,6 +3,7 @@ import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../start/environment.dart' show deviceName;
 
 /// Quiet words on a sheet.
 class SheetNote extends StatelessWidget {
@@ -76,8 +77,11 @@ class WrittenKeyField extends StatelessWidget {
     this.hint,
     this.error,
     this.enabled = true,
+    this.account,
   });
 
+  /// What a password manager files the key under. Null keeps managers out.
+  final String? account;
   final TextEditingController controller;
   final FocusNode focusNode;
   final String label;
@@ -98,7 +102,8 @@ class WrittenKeyField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    return AppKeyField(
+    final field = AppKeyField(
+      autofillHints: account == null ? null : const [AutofillHints.password],
       controller: controller,
       focusNode: focusNode,
       label: label,
@@ -120,8 +125,16 @@ class WrittenKeyField extends StatelessWidget {
       enabled: enabled,
       onSubmitted: onSubmitted,
     );
+    return account == null
+        ? field
+        : AppSecretGroup(account: account, child: field);
   }
 }
+
+/// Under which name a password manager finds the key that opens the app here.
+/// The passphrase stands under [deviceName] alone.
+String keyAccount(AppLocalizations texts) =>
+    '${deviceName()}, ${texts.recoveryKey}';
 
 String _asTyped(String group) => group;
 

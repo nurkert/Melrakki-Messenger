@@ -7,6 +7,7 @@ import 'bridge_search.dart';
 import 'bridge_sources.dart';
 import 'bridge_text.dart';
 import 'connector.dart';
+import 'conversation_resolver.dart';
 import 'profile_book.dart';
 import 'user_id.dart';
 
@@ -103,7 +104,7 @@ final class ShownBridge {
   );
 
   /// With what the user has said since, see [KnownBridge.own].
-  String _write(Set<String> own) => jsonEncode({
+  String _write(Set<String> own, Set<String> notOwn) => jsonEncode({
     'name': serviceName.value,
     'evidence': [for (final one in evidence) one.name],
     'warnings': [for (final one in warnings) one.name],
@@ -113,6 +114,7 @@ final class ShownBridge {
     'ghosts': ghosts,
     'source': source,
     if (own.isNotEmpty) 'own': [...own],
+    if (notOwn.isNotEmpty) 'notOwn': [...notOwn],
   });
 }
 
@@ -192,6 +194,7 @@ final class KnownBridge {
     this.shown, {
     required this.isForNewChats,
     this.own = const {},
+    this._notOwn = const {},
     this._identity,
     this.stop,
   });
@@ -206,6 +209,9 @@ final class KnownBridge {
   /// The users that stand for the user themself at the service, see
   /// [BridgeRegistry.setOwn].
   final Set<String> own;
+
+  /// Of whom the user has said that they are somebody else.
+  final Set<String> _notOwn;
 
   /// Null as long as nothing of it was seen.
   final String? _identity;
@@ -224,6 +230,7 @@ final class KnownBridge {
     ShownBridge? shown,
     bool? isForNewChats,
     Set<String>? own,
+    Set<String>? notOwn,
     String? identity,
     BridgeStop? stop,
   }) => KnownBridge._(
@@ -231,6 +238,7 @@ final class KnownBridge {
     shown ?? this.shown,
     isForNewChats: isForNewChats ?? this.isForNewChats,
     own: own ?? this.own,
+    notOwn: notOwn ?? _notOwn,
     identity: identity ?? _identity,
     stop: stop ?? this.stop,
   );
@@ -242,7 +250,7 @@ final class KnownBridge {
     confirmedAt: bridge.confirmedAt,
     isForNewChats: isForNewChats,
     identity: _identity,
-    shown: shown._write(own),
+    shown: shown._write(own, _notOwn),
     stop: stop?._write(),
   );
 }
@@ -346,6 +354,7 @@ final class BridgeRegistry {
         ShownBridge._read(row.shown),
         isForNewChats: row.isForNewChats,
         own: _words((jsonDecode(row.shown) as Map)['own']),
+        notOwn: _words((jsonDecode(row.shown) as Map)['notOwn']),
         identity: row.identity,
         stop: switch (row.stop) {
           null => null,
@@ -439,24 +448,55 @@ final class BridgeRegistry {
   };
 
   /// Notes that [user] stands for the user themself at the service of the
-  /// bridge [id], or takes that back. Only because the bridge has said so when
-  /// it was asked for the own account, see [learnOwn], or because the user has:
-  /// a name proves nothing. Throws [NotConfirmed].
+  /// bridge [id], or takes that back, because the user has said so. Throws
+  /// [NotConfirmed].
   Future<void> setOwn(BridgeId id, String user, {required bool isOwn}) =>
       _inTurn(() async {
         final known = _all[id];
         if (known == null) throw const NotConfirmed(NotConfirmedReason.gone);
         if (known.own.contains(user) == isOwn) return;
-        if (isOwn &&
-            (!holds(known.bridge) ||
-                !isGhost(known.bridge, user) ||
-                known.own.length >= _mostOwn)) {
+        if (isOwn && !_canBeOwn(known, user)) {
           throw const NotConfirmed(NotConfirmedReason.changed);
         }
-        final own = {...known.own};
+        final (own, notOwn) = ({...known.own}, {...known._notOwn});
         isOwn ? own.add(user) : own.remove(user);
-        await _store([(known, known._with(own: own))]);
+        isOwn ? notOwn.remove(user) : notOwn.add(user);
+        if (notOwn.length > _mostOwn) notOwn.remove(notOwn.first);
+        await _store([(known, known._with(own: own, notOwn: notOwn))]);
       });
+
+  /// The same for all of [users] because the bridge itself has said so, see
+  /// [ConversationResolver.ownIn] and [learnOwn]: a name proves nothing. The
+  /// word of the user stands above it. Whoever cannot be meant is left out.
+  Future<void> learnOwn(BridgeId id, Set<String> users) async {
+    bool isNew(KnownBridge? known, String user) =>
+        known != null &&
+        !known.own.contains(user) &&
+        !known._notOwn.contains(user) &&
+        _canBeOwn(known, user);
+    if (_isClosed || !users.any((user) => isNew(_all[id], user))) return;
+    try {
+      await _inTurn(() async {
+        final known = _all[id];
+        final own = {
+          ...?known?.own,
+          for (final user in users)
+            if (isNew(known, user)) user,
+        };
+        if (known == null || own.length == known.own.length) return;
+        await _store([
+          (known, known._with(own: {...own.take(_mostOwn)})),
+        ]);
+      });
+    } on NotConfirmed {
+      // The session has ended meanwhile.
+    }
+  }
+
+  bool _canBeOwn(KnownBridge known, String user) =>
+      known.own.length < _mostOwn &&
+      holds(known.bridge) &&
+      isGhost(known.bridge, user);
 
   /// The bridge that made a room with [mark]. Null if it is nobody's word that
   /// counts, or if the bridge has stopped.
@@ -644,6 +684,7 @@ final class BridgeRegistry {
       shown,
       isForNewChats: before?.isForNewChats ?? others.isEmpty,
       own: before?.own ?? const {},
+      notOwn: before?._notOwn ?? const {},
       identity: identity,
     );
     await _store([(before, known)]);

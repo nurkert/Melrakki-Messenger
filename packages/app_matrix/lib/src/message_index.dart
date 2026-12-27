@@ -198,6 +198,10 @@ final class _Entry {
   /// Whether everything that came after it is here too, up to the newest event.
   bool isInRow = false;
 
+  /// Whether it came with a thread that is read on its own. Then it has no place
+  /// among the events, and says nothing about what is read.
+  bool isApart = false;
+
   /// The first message of its thread. Edits and reactions name none that
   /// counts: they are where their message is.
   final String? thread;
@@ -239,6 +243,20 @@ typedef _Ballot = ({
 
 /// A lane of a chat, by the first message of its thread. Null in the main lane.
 typedef _Lane = ({String? root});
+
+/// A thread that is read on its own.
+final class _Apart {
+  _Apart(this.messages, this.others);
+
+  /// Newest first, without the first message of the thread.
+  List<Event> messages;
+
+  /// The first message, and what changes or reacts to one of them, newest first.
+  List<Event> others;
+
+  Message? root;
+  List<Message> shown = const [];
+}
 
 /// Who has read how far, by the place among the events.
 typedef _Read = ({int position, DateTime time});
@@ -368,9 +386,17 @@ final class MessageIndex {
   /// Newest first. A new list if something has changed.
   List<Message> messages = const [];
 
+  /// The threads that are read on their own, by their first message.
+  final _apart = <String, _Apart>{};
+  var _hasNewApart = false;
+
   /// Messages that are answered or pinned and neither among the events nor
   /// passed to [addFetched].
   final wanted = <String>{};
+
+  /// The same for the threads that are read on their own. One of them brings
+  /// hundreds of messages at once, so not all of these are asked for.
+  final _wantedApart = <String>{};
 
   /// People whose membership the SDK has not loaded.
   final unknownPeople = <String>{};
@@ -449,9 +475,50 @@ final class MessageIndex {
     }
   }
 
+  /// Reads the thread [root] on its own from now on, with these events beside
+  /// those that are here. They never get among [messages]. Both newest first.
+  void setThread(
+    String root, {
+    List<Event> messages = const [],
+    List<Event> others = const [],
+  }) {
+    if (_apart[root] case final apart?) {
+      apart
+        ..messages = [...messages]
+        ..others = [...others];
+    } else {
+      _apart[root] = _Apart([...messages], [...others]);
+    }
+    _hasNewApart = true;
+  }
+
+  /// What is answered in these threads and is nowhere here.
+  Iterable<String> get wantedApart =>
+      _wantedApart..removeWhere(_entries.containsKey);
+
+  void dropThread(String root) {
+    if (_apart.remove(root) != null) _hasNewApart = true;
+  }
+
+  /// The thread [root] as of the last [update]: its messages newest first,
+  /// without the first one.
+  ({Message? root, List<Message> messages})? threadOn(String root) =>
+      switch (_apart[root]) {
+        null => null,
+        final apart => (root: apart.root, messages: apart.shown),
+      };
+
+  /// What was given to [setThread], and what the timeline has dropped since.
+  ({List<Event> messages, List<Event> others}) eventsOfThread(String root) =>
+      switch (_apart[root]) {
+        null => (messages: const [], others: const []),
+        final apart => (messages: apart.messages, others: apart.others),
+      };
+
   void addFetched(String id, FetchedMessage? message) {
     _fetched[id] = message;
     wanted.remove(id);
+    _wantedApart.remove(id);
     // An end that is only quoted changes with its poll too.
     if (message != null) {
       if (_endedBy(message.event) case final poll?) {
@@ -620,24 +687,67 @@ final class MessageIndex {
       _touchShowing(poll);
     }
     _dirtyPolls.clear();
-    if (_dirty.isEmpty && !hasNewOrder) return;
+    if (_dirty.isEmpty && !hasNewOrder && !_hasNewApart) return;
     _ballots.clear();
     // Both steps for all of them, because messages show each other.
     for (final id in _dirty) {
       _entries[id]?.shown = null;
     }
     var hasChanged = hasNewOrder;
+    var hasChangedApart = _hasNewApart || hasNewOrder;
+    _hasNewApart = false;
     for (final id in _dirty) {
       final entry = _entries[id];
       if (entry == null || entry.kind != _Kind.message) continue;
       final next = _build(id, entry);
       if (next == entry.message) continue;
       entry.message = next;
-      hasChanged = true;
+      hasChangedApart = true;
+      if (!entry.isApart) hasChanged = true;
     }
     _dirty.clear();
-    if (!hasChanged) return;
-    messages = [for (final event in _events) ?_entries[event.eventId]?.message];
+    if (hasChanged) {
+      messages = [
+        for (final event in _events) ?_entries[event.eventId]?.message,
+      ];
+    }
+    if (hasChangedApart) _apart.forEach(_showThread);
+  }
+
+  /// The events have the order of the server from now on back to a gap. What was
+  /// read apart is older, or so new that no sync has brought it yet: then it
+  /// stands before the next older one that is here.
+  void _showThread(String root, _Apart apart) {
+    final now = _now(root);
+    final first = _entries[now];
+    apart.root = first == null || first.thread != null ? null : first.message;
+    final newer = <String, List<Message>>{};
+    var waiting = <Message>[];
+    for (final event in apart.messages) {
+      final entry = _entries[event.eventId];
+      if (entry == null) continue;
+      if (entry.isApart) {
+        if (entry.message case final message?) waiting.add(message);
+      } else if (waiting.isNotEmpty) {
+        newer[event.eventId] = waiting;
+        waiting = [];
+      }
+    }
+    final shown = [
+      for (final message in messages)
+        if (message.threadId == now && message.id != now) ...[
+          ...?newer.remove(message.id),
+          message,
+        ],
+      // Their neighbour is not shown any more.
+      for (final left in newer.values) ...left,
+      ...waiting,
+    ];
+    if (shown.length == apart.shown.length &&
+        shown.indexed.every((m) => identical(m.$2, apart.shown[m.$1]))) {
+      return;
+    }
+    apart.shown = List.unmodifiable(shown);
   }
 
   /// What an ignored moderator deletes stays deleted.
@@ -672,35 +782,19 @@ final class MessageIndex {
     var hasNewOrder = before.length != _events.length;
     for (final (i, event) in _events.indexed) {
       hasNewOrder = hasNewOrder || before[i].eventId != event.eventId;
-      var entry = _entries[event.eventId];
-      if (entry == null || !entry.isStill(event)) {
-        final old = entry;
-        if (old != null) _unlink(old);
-        if (const {_Kind.edit, _Kind.other}.contains(old?.kind) &&
-            event.redacted) {
-          _deletedOthers.add(event.eventId);
-        }
-        entry = _entries[event.eventId] = _Entry(
-          event,
-          kind: _deletedOthers.contains(event.eventId) ? _Kind.other : null,
-          wasIn: event.redacted ? old?.thread ?? _threadOfDeleted(event) : null,
-        );
-        if (old != null) {
-          entry
-            ..readBy = old.readBy
-            ..actions = old.actions
-            // Kept, so that an equal one is not a new object.
-            ..message = entry.kind == _Kind.message ? old.message : null;
-          hasNewOrder = hasNewOrder || old.kind != entry.kind;
-        }
-        _link(entry);
-      }
+      final old = _entries[event.eventId];
+      final entry = _take(event);
+      if (old != null && old.kind != entry.kind) hasNewOrder = true;
+      // What it answers is asked for like that of all others now.
+      if (entry.isApart) _dirty.add(event.eventId);
       entry
         ..position = i
         ..isInRow = i < shownInRow
+        ..isApart = false
         ..round = _round;
     }
-    if (_entries.length > _events.length) {
+    final apart = _readApart();
+    if (_entries.length > _events.length + apart) {
       _entries.removeWhere((id, entry) {
         if (entry.round == _round) return false;
         _unlink(entry);
@@ -708,6 +802,97 @@ final class MessageIndex {
       });
     }
     return hasNewOrder;
+  }
+
+  _Entry _take(Event event, {String? thread}) {
+    final old = _entries[event.eventId];
+    if (old != null && old.isStill(event)) return old;
+    if (old != null) _unlink(old);
+    if (const {_Kind.edit, _Kind.other}.contains(old?.kind) && event.redacted) {
+      _deletedOthers.add(event.eventId);
+    }
+    final entry = _entries[event.eventId] = _Entry(
+      event,
+      kind: _deletedOthers.contains(event.eventId) ? _Kind.other : null,
+      wasIn: event.redacted
+          ? old?.thread ?? thread ?? _threadOfDeleted(event)
+          : null,
+    );
+    if (old != null) {
+      entry
+        ..readBy = old.readBy
+        ..actions = old.actions
+        // Kept, so that an equal one is not a new object.
+        ..message = entry.kind == _Kind.message ? old.message : null;
+    }
+    _link(entry);
+    return entry;
+  }
+
+  /// The events of the threads that are read on their own, as far as they are
+  /// not among the others. Returns how many.
+  int _readApart() {
+    var count = 0;
+    for (final MapEntry(key: root, value: apart) in _apart.entries) {
+      _keepDropped(root, apart);
+      for (final (isOther, events) in [
+        (false, apart.messages),
+        (true, apart.others),
+      ]) {
+        for (final event in events) {
+          final id = event.eventId as String;
+          if (_entries[id]?.round == _round ||
+              _client.isCancelled(event) ||
+              _isIgnored(event)) {
+            continue;
+          }
+          if (_deleted[id] case final deletion? when !event.redacted) {
+            // Nothing is left of what was no message.
+            if (_kindOf(event) != _Kind.message) continue;
+            // ignore: invalid_use_of_internal_member, as the SDK's own timeline
+            event.setRedactionEvent(deletion);
+          }
+          _take(event, thread: isOther ? null : root)
+            ..position = _events.length + count
+            ..isInRow = false
+            ..isApart = true
+            ..round = _round;
+          count++;
+        }
+      }
+    }
+    return count;
+  }
+
+  /// After a gap the timeline begins anew. What it had of the thread stays.
+  void _keepDropped(String root, _Apart apart) {
+    final now = _now(root);
+    bool isIn(String? id) =>
+        id != null &&
+        (_now(id) == now || _nowThread(_entries[_now(id)]?.thread) == now);
+    final dropped = [
+      for (final entry in _entries.values)
+        if (entry.round != _round && !entry.isApart && entry.status.isSent)
+          entry,
+    ]..sort((a, b) => a.position.compareTo(b.position));
+    if (dropped.isEmpty) return;
+    final known = {
+      for (final event in apart.messages.followedBy(apart.others))
+        event.eventId as String,
+    };
+    final messages = <Event>[], others = <Event>[];
+    for (final entry in dropped) {
+      final id = entry.event.eventId as String;
+      if (known.contains(id)) continue;
+      if (id == now || entry.kind != _Kind.message && isIn(entry.target)) {
+        others.add(entry.event);
+      } else if (entry.kind == _Kind.message &&
+          _nowThread(entry.thread) == now) {
+        messages.add(entry.event);
+      }
+    }
+    if (messages.isNotEmpty) apart.messages = [...messages, ...apart.messages];
+    if (others.isNotEmpty) apart.others = [...others, ...apart.others];
   }
 
   void _link(_Entry entry) {
@@ -795,7 +980,10 @@ final class MessageIndex {
 
   /// Where the event [id] is or, if it is not shown, the next older one. Null
   /// if it is not here.
-  int? _placeOf(String id) => _entries[id]?.position ?? _hidden[id];
+  int? _placeOf(String id) => switch (_entries[id]) {
+    final entry? when !entry.isApart => entry.position,
+    _ => _hidden[id],
+  };
 
   /// Whether the sender of [entry] has read what is above it in its lane. Only
   /// who writes there has: old messages are changed, deleted and reacted to
@@ -1115,7 +1303,10 @@ final class MessageIndex {
     if (known != null && !pollTypes.contains(known.type)) {
       return PollEndedContent(pollId: id);
     }
-    final poll = reference(pollId);
+    final poll = reference(
+      pollId,
+      isApart: _entries[event.eventId]?.isApart ?? false,
+    );
     return switch (poll.message) {
       Message(
         content: PollContent(:final question),
@@ -1261,7 +1452,7 @@ final class MessageIndex {
       mentionsMe: shown.mentionsMe,
       replyTo: isDeleted || answered == null || _now(answered) == id
           ? null
-          : reference(answered),
+          : reference(answered, isApart: entry.isApart),
       threadId: _laneOf(id)?.root,
       reactions: isDeleted ? const [] : _reactionsOn(id),
       readBy: entry.readBy,
@@ -1304,7 +1495,11 @@ final class MessageIndex {
   /// The message [id] for one that answers it, or as a pinned one. It names no
   /// answered message itself, and an end looks only at a poll, see [_endOf]. So
   /// there is no circle. With [isWanted] it is fetched if it is not here.
-  MessageReference reference(String id, {bool isWanted = true}) {
+  MessageReference reference(
+    String id, {
+    bool isWanted = true,
+    bool isApart = false,
+  }) {
     final now = _now(id);
     final entry = _entries[now];
     if (entry != null) {
@@ -1314,7 +1509,7 @@ final class MessageIndex {
     }
     if (!isEventId(now)) return MessageReference(now, ReferenceState.missing);
     if (!_fetched.containsKey(now)) {
-      if (isWanted) wanted.add(now);
+      if (isWanted) (isApart ? _wantedApart : wanted).add(now);
       return MessageReference(now, ReferenceState.notLoaded);
     }
     final fetched = _fetched[now];
@@ -1767,7 +1962,10 @@ final class MessageIndex {
   }
 
   /// Whether the event [id] is among the events.
-  bool has(String id) => _entries.containsKey(_now(id));
+  bool has(String id) => switch (_entries[_now(id)]) {
+    null => false,
+    final entry => !entry.isApart,
+  };
 
   /// The ID that the server gave to an own message, which has had another one
   /// before.
@@ -1784,7 +1982,7 @@ final class MessageIndex {
   /// also the edits and reactions that follow it.
   String readTarget(String messageId) {
     final entry = _entries[_now(messageId)];
-    if (entry == null) return messageId;
+    if (entry == null || entry.isApart) return messageId;
     var i = entry.position;
     while (i > 0 &&
         _events[i - 1].status.isSent &&

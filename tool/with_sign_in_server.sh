@@ -48,6 +48,8 @@ http:
 database: {uri: "postgresql://postgres:only-in-this-network@$name-postgres/postgres"}
 matrix: {kind: synapse, homeserver: localhost, secret: only-in-this-network, endpoint: "http://$name-synapse:8008"}
 email: {from: "nobody@example.test", reply_to: "nobody@example.test", transport: blackhole}
+# So that it has a page for new accounts, and says so.
+account: {password_registration_enabled: true, password_registration_email_required: false}
 passwords: {enabled: true, schemes: [{version: 1, algorithm: argon2id}], minimum_complexity: 0}
 rate_limiting:
   login: {per_ip: {burst: 1000, per_second: 1000}, per_account: {burst: 1000, per_second: 1000}}
@@ -63,10 +65,32 @@ pid_file: /tmp/homeserver.pid
 trusted_key_servers: []
 database: {name: sqlite3, args: {database: /tmp/homeserver.db}}
 listeners:
-  - {port: 8008, type: http, bind_addresses: ["0.0.0.0"], resources: [{names: [client]}]}
+  - {port: 8009, type: http, bind_addresses: ["127.0.0.1"], resources: [{names: [client]}]}
 matrix_authentication_service: {enabled: true, endpoint: "http://$name-service:8080", secret: only-in-this-network}
 rc_message: $limit
 YAML
+# Signing in the older way belongs to the service, as the web server in front of a
+# real one has it.
+cat >"$folder/front.py" <<PYTHON
+from twisted.internet import reactor
+from twisted.web.proxy import ReverseProxyResource
+from twisted.web.resource import Resource
+from twisted.web.server import Site
+
+
+class Front(Resource):
+    isLeaf = True
+
+    def render(self, request):
+        ends = request.path.rsplit(b"/", 1)[-1]
+        isService = ends in (b"login", b"logout", b"refresh")
+        to = ("$name-service", 8080) if isService else ("127.0.0.1", 8009)
+        return ReverseProxyResource(*to, request.path).render(request)
+
+
+reactor.listenTCP(8008, Site(Front()))
+reactor.run()
+PYTHON
 chmod -R a+rX "$folder"
 
 docker network create "$name" >/dev/null
@@ -84,9 +108,11 @@ docker create --name "$name-service" --network "$name" -p "127.0.0.1:$SERVICE_PO
   -e MAS_CONFIG=/config.yaml "$SERVICE" server >/dev/null
 docker cp -q "$folder/config.yaml" "$name-service:/config.yaml"
 docker create --name "$name-synapse" --network "$name" -p "127.0.0.1:$PORT:8008" --entrypoint sh "$SYNAPSE" -c \
-  'python -m synapse.app.homeserver --generate-keys -c /homeserver.yaml
+  'python /front.py &
+   python -m synapse.app.homeserver --generate-keys -c /homeserver.yaml
    exec python -m synapse.app.homeserver -c /homeserver.yaml' >/dev/null
 docker cp -q "$folder/homeserver.yaml" "$name-synapse:/homeserver.yaml"
+docker cp -q "$folder/front.py" "$name-synapse:/front.py"
 docker start "$name-service" "$name-synapse" >/dev/null
 
 tries=0

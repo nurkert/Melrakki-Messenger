@@ -106,6 +106,17 @@ void main() {
     return app;
   }
 
+  /// The chat that was open comes back from the files of the vault, which take
+  /// as long as they take. A number of frames is not enough on a busy computer.
+  Future<void> unlockChat(AppTester app) async {
+    await app.unlock();
+    await app.until(
+      () =>
+          find.byType(AppComposer).evaluate().isNotEmpty &&
+          find.byType(AppLaneTabs).evaluate().isNotEmpty,
+    );
+  }
+
   ProviderContainer content(AppTester app) => (app.phase as Unlocked).content;
   Drafts drafts(AppTester app) => content(app).read(draftsProvider);
   Finder field() => find.descendant(
@@ -801,7 +812,7 @@ void main() {
         final next = before();
         return next..readingLaneNotes = waits.future;
       };
-      await app.unlock();
+      await unlockChat(app);
       final composer = tester.widget<AppComposer>(find.byType(AppComposer));
       expect(composer.label, isNot('Message'));
       if (composer.onSend case final send?) {
@@ -917,7 +928,7 @@ void main() {
       final app = await open(tester);
       await choose(app, 'Who drives?', 'Reply in thread');
       await app.lock();
-      await app.unlock();
+      await unlockChat(app);
       expect(label(tester), _in('Who drives?'));
       expect(tabs(tester), ['Conversation', _tab('Who drives?')]);
       await send(app, 'I');
@@ -925,7 +936,7 @@ void main() {
       // And the main one is remembered as well.
       await app.tap(tab('Conversation'));
       await app.lock();
-      await app.unlock();
+      await unlockChat(app);
       expect(label(tester), 'Message');
       await send(app, 'all');
       expect(timeline.calls.last, 'send all');
@@ -999,7 +1010,7 @@ void main() {
         ..setThread('a', 'far')
         ..keep('a', 'half a thought');
       await app.lock();
-      await app.unlock();
+      await unlockChat(app);
       expect(label(tester), 'Reply in the thread');
       expect(selected(tester), 'Thread');
       await send(app);
@@ -1138,7 +1149,7 @@ void main() {
       expect(label(tester), 'Message');
       expect(tabs(tester), isEmpty);
       await app.lock();
-      await app.unlock();
+      await unlockChat(app);
       expect(tabs(tester), isEmpty);
       timeline.receive(say('Wait', thread: root.id));
       await app.settle();

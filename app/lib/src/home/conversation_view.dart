@@ -56,6 +56,7 @@ import 'composer_area.dart';
 import 'link_dialog.dart';
 import 'message_dialogs.dart';
 import 'message_view.dart';
+import 'threads_dialog.dart';
 
 /// One open chat.
 class ConversationView extends ConsumerStatefulWidget {
@@ -414,10 +415,20 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   Future<void> _findTarget(DraftTarget target) async {
     setState(() => _isFinding = true);
-    final found = await _timeline.search(
-      target.messageId,
-      pages: _pagesForDraft,
-    );
+    var found = await _timeline.search(target.messageId, pages: 0);
+    if (!mounted) return;
+    if (found == Search.tooFar) {
+      // Its thread is a shorter way than the whole chat.
+      await _lanes.loadThreadOfField();
+      if (!mounted) return;
+      await Future<void>.delayed(Duration.zero);
+      if (!mounted) return;
+      found = await _timeline.search(
+        target.messageId,
+        pages: _pagesForDraft,
+        isGoingOn: true,
+      );
+    }
     if (!mounted) return;
     setState(() => _isFinding = false);
     if (found == Search.missing && drafts.targetOf(widget.chatId) == target) {
@@ -481,6 +492,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       ..listen(accountStateProvider, (_, _) => _checkRead())
       ..listen(heldUnreadProvider, (_, _) => _checkRead())
       ..listen(jumpProvider, (_, _) => _jump())
+      ..listen(threadsAskedProvider, (_, _) => _jump())
       ..listen(shownResultsProvider, (_, _) {
         if (!_isAtNewest) setState(_holdPlace);
       })
@@ -608,6 +620,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         _report,
       ),
       AppAction.openPins: pins > 0 ? _openPins : null,
+      AppAction.openThreads: view.isOpen ? _openThreads : null,
       AppAction.attachFiles: canAttach(view)
           ? () => attach(fieldPlace())
           : null,
@@ -971,23 +984,35 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final ownId = ref.read(accountProvider).identity?.userId;
     final hasOlder = view.hasOlder && lanes.reachesFurther;
     final canLoad = hasOlder && view.loadFailure == null;
-    if (rows.isEmpty && !view.hasOlder) {
+    final isWhole = lanes.wholeId != null;
+    final reach = lanes.whole?.reach ?? ThreadReach.loading;
+    if (rows.isEmpty && isWhole && reach == ThreadReach.loading) {
+      return Center(
+        child: Semantics(
+          label: texts.threadLoading,
+          child: const AppLateSpinner(),
+        ),
+      );
+    }
+    if (rows.isEmpty && (!view.hasOlder || isWhole)) {
       return Stack(
         fit: StackFit.expand,
         children: [
           Center(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Text(
-                ref.read(keptChatsProvider) == null
-                    ? texts.conversationEmpty
-                    : texts.olderElsewhere,
-                textAlign: TextAlign.center,
-                style: theme.text(
-                  AppTextSizes.small,
-                  color: theme.colors.textMuted,
-                ),
-              ),
+              child: isWhole
+                  ? _aboveThread(texts, lanes.whole!, isEmpty: true)
+                  : Text(
+                      ref.read(keptChatsProvider) == null
+                          ? texts.conversationEmpty
+                          : texts.olderElsewhere,
+                      textAlign: TextAlign.center,
+                      style: theme.text(
+                        AppTextSizes.small,
+                        color: theme.colors.textMuted,
+                      ),
+                    ),
             ),
           ),
           Positioned(
@@ -1094,7 +1119,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         header: Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
           child: Center(
-            child: view.loadFailure != null
+            child: isWhole
+                ? _aboveThread(texts, lanes.whole)
+                : view.loadFailure != null
                 ? _failure(texts, view.loadFailure!, _timeline.loadOlder)
                 : view.isLoadingOlder
                 ? Semantics(
@@ -1185,6 +1212,61 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               : item;
         },
       ),
+    );
+  }
+
+  /// What stands above a thread that is read on its own: how much of it is here.
+  Widget _aboveThread(
+    AppLocalizations texts,
+    ThreadHistory? thread, {
+    bool isEmpty = false,
+  }) {
+    final theme = AppTheme.of(context);
+    if (thread == null || thread.reach == ThreadReach.loading) {
+      return Semantics(label: texts.threadLoading, child: const AppSpinner());
+    }
+    final failure = thread.failure;
+    final notes = [
+      if (isEmpty) texts.threadEmpty,
+      if (failure != null) texts.failure(failure),
+      ...switch (thread.reach) {
+        ThreadReach.stored => [if (!isEmpty) texts.threadStored],
+        ThreadReach.kept => [texts.olderElsewhere],
+        ThreadReach.tooLong => [texts.threadTooLong],
+        ThreadReach.whole when thread.root == null && !isEmpty => [
+          texts.threadRootMissing,
+        ],
+        _ => const <String>[],
+      },
+      if (!thread.hasAllChanges && !isEmpty && failure == null)
+        texts.threadChangesMissing,
+    ];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final note in notes)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              note,
+              textAlign: TextAlign.center,
+              style: theme.text(
+                AppTextSizes.small,
+                color: theme.colors.textMuted,
+              ),
+            ),
+          ),
+        if (thread.reach == ThreadReach.more ||
+            thread.reach == ThreadReach.stored)
+          AppTextLink(
+            label: thread.reach == ThreadReach.more
+                ? texts.loadOlder
+                : texts.tryAgain,
+            onPressed: _lanes.loadFurther,
+          )
+        else if (notes.isEmpty)
+          const SizedBox(height: 20),
+      ],
     );
   }
 
@@ -1583,6 +1665,16 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     MessageDetailsDialog(chatId: widget.chatId, messageKey: message.key),
   );
 
+  void _openThreads() =>
+      _open(ThreadsDialog(chatId: widget.chatId, onShow: _openThread));
+
+  /// All of a thread, wherever it is. The field writes to it from now on.
+  void _openThread(String threadId) {
+    _look.end();
+    _leaveEdit(() => _lanes.openThread(threadId));
+    if (!isTouchPlatform) composerFocus.requestFocus();
+  }
+
   void _openPins() =>
       _open(PinsDialog(chatId: widget.chatId, onShow: (id) => _show(id)));
 
@@ -1715,6 +1807,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     const part = AppBubble.boxBelow;
     if (last.filter == next.filter) {
       _tellHidden(last, next);
+      final reach = next.whole?.reach;
+      if (_awaitsWhole && reach != null && reach != ThreadReach.loading) {
+        _awaitsWhole = false;
+        _markUnseen(last, next);
+        _checkLater();
+      }
       if (_scroll.isAtNewest || identical(last.rows, next.rows)) return;
       final left = {...?next.rows?.keys};
       final isGone =
@@ -1727,8 +1825,15 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     }
     if (last.filter.isAll) _home = _scroll.placeNow(part: part);
     final home = _home;
-    final isStill = home != null && _scroll.isStillAt(home);
-    if (next.filter.isAll) {
+    final isApart = last.wholeId != null || next.wholeId != null;
+    _awaitsWhole = next.wholeId != null;
+    final isStill =
+        home != null &&
+        (_scroll.isStillAt(home) || last.wholeId != null && !_isInView(next));
+    if (next.wholeId != null && !_isInView(next)) {
+      // Nothing of what is read now belongs to it.
+      _scroll.holdNewest();
+    } else if (next.filter.isAll) {
       _home = null;
       final isEnd =
           _scroll.isAtNewest &&
@@ -1744,7 +1849,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       // Who looks at the end of the chat sees the end of the lane.
       _scroll.holdNewest();
     } else {
-      _scroll.hold(part: part, showsAll: true, hasHidden: true);
+      _scroll.hold(part: part, showsAll: !isApart, hasHidden: true);
     }
     // The view says it again once it stands.
     _isAtNewest = false;
@@ -1759,16 +1864,33 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     _sayShown(next);
   }
 
+  /// Whether a thread is read on its own whose messages are on their way.
+  bool _awaitsWhole = false;
+
+  /// Whether something that is on the screen is among the messages of [next].
+  bool _isInView(LanesView next) {
+    final rows = next.rows ?? ref.read(timelineProvider(widget.chatId)).rows;
+    return rows.keys.any((key) => _scroll.contextOf(key) != null);
+  }
+
+  void _checkLater() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _checkRead());
+
   /// What came into a lane while it was hidden is new now.
   void _markUnseen(LanesView last, LanesView next) {
     final isBack = {
       for (final tab in next.shown)
         if (tab.unread > 0 &&
-            last.tabs.any((old) => old.lane == tab.lane && !old.isShown))
+            // What the chat had not loaded was seen by nobody.
+            (tab.threadId != null && tab.threadId == next.wholeId
+                ? !_awaitsWhole
+                : last.tabs.any((old) => old.lane == tab.lane && !old.isShown)))
           tab.lane,
     };
     if (isBack.isEmpty) return;
-    final messages = ref.read(timelineProvider(widget.chatId)).messages;
+    final messages = next.wholeId != null
+        ? next.rows!.messages
+        : ref.read(timelineProvider(widget.chatId)).messages;
     final wanted = {..._unseen, ..._lanes.firstUnreadIn(isBack)};
     // Oldest first.
     _unseen = [
@@ -1824,6 +1946,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final first = _firstNew;
     final rows = lanes.rows;
     if (first == null || rows == null) return first;
+    if (lanes.wholeId != null && rows.messages.any((m) => m.key == first)) {
+      return first;
+    }
     final from = view.messages.indexWhere((m) => m.key == first);
     if (from < 0) return null;
     final newer = {for (final m in view.messages.take(from + 1)) m.key};
@@ -1966,11 +2091,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 AppIcons.laneOnly,
                 () => _showOnly(tab),
               ),
-              AppContextMenuEntry(
-                tab.isShown ? texts.laneHide : texts.laneShow,
-                tab.isShown ? AppIcons.eyeOff : AppIcons.eye,
-                () => _toggleLane(tab),
-              ),
+              if (tab.isLane)
+                AppContextMenuEntry(
+                  tab.isShown ? texts.laneHide : texts.laneShow,
+                  tab.isShown ? AppIcons.eyeOff : AppIcons.eye,
+                  () => _toggleLane(tab),
+                ),
             ],
             if (!lanes.filter.isAll)
               AppContextMenuEntry(
@@ -1996,6 +2122,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               AppIcons.below,
               _scroll.toNewest,
             ),
+          AppContextMenuEntry(
+            texts.actionOpenThreads,
+            AppIcons.thread,
+            _openThreads,
+          ),
         ],
       ),
     );
@@ -2170,6 +2301,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     if (!mounted || !ref.read(timelineProvider(widget.chatId)).isOpen) return;
     final id = ref.read(jumpProvider.notifier).take(widget.chatId);
     if (id != null) unawaited(_show(id));
+    if (ref.read(threadsAskedProvider.notifier).take(widget.chatId)) {
+      _openThreads();
+    }
   }
 
   void _openFinder() {
@@ -2199,6 +2333,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     if (ref.read(chatFinderProvider)?.chatId != widget.chatId) return;
     if (goal.byHand) return _show(goal.id, isHit: true);
     Message? find() => ref.read(timelineProvider(widget.chatId)).find(goal.id);
+    final apart = ref
+        .read(timelineProvider(widget.chatId))
+        .threadOfApart(goal.id);
+    if (apart != null &&
+        ref.read(lanesProvider(widget.chatId)).wholeId != apart) {
+      return _finder.setFar(goal.id);
+    }
     if (find() == null) {
       // Only what this device has: nobody asked for more yet.
       final result = await _timeline.search(goal.id, pages: 0);
@@ -2222,10 +2363,25 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   Future<void> _show(String id, {bool isHit = false}) async {
     final texts = AppLocalizations.of(context);
     Message? find() => ref.read(timelineProvider(widget.chatId)).find(id);
+    // The chat has no place for it, whoever still needs its thread.
+    if (ref.read(timelineProvider(widget.chatId)).threadOfApart(id)
+        case final threadId?) {
+      return _showInThread(threadId, id, isHit: isHit);
+    }
     if (find() == null) {
       say(texts.searching, isSearch: true);
-      final result = await _timeline.search(id);
+      var result = await _timeline.search(id, pages: 0);
       if (!mounted) return;
+      if (result == Search.tooFar || result == Search.missing) {
+        // Its thread is a shorter way than the whole chat.
+        final threadId = await _timeline.threadOf(id);
+        if (!mounted) return;
+        if (threadId != null) return _showInThread(threadId, id, isHit: isHit);
+      }
+      if (result == Search.tooFar) {
+        result = await _timeline.search(id, isGoingOn: true);
+        if (!mounted) return;
+      }
       say(switch (result) {
         Search.missing || Search.tooFar => texts.jumpMissing,
         Search.failed => texts.jumpFailed,
@@ -2246,6 +2402,61 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     }
     if (isHit) await _barSettles();
     if (mounted && key != null) {
+      _scroll.show(_rowOf(key), takesFocus: !isHit && !isTouchPlatform);
+    }
+  }
+
+  /// To a message that is not in one piece with what the chat has loaded, in its
+  /// thread. If the field holds something, nobody moves it: then somebody has to
+  /// ask for the thread.
+  Future<void> _showInThread(
+    String threadId,
+    String id, {
+    required bool isHit,
+  }) async {
+    final texts = AppLocalizations.of(context);
+    if (!_lanes.canFollowTo(threadId)) {
+      return say(
+        texts.threadFurtherUp,
+        way: (
+          label: texts.threadOpen,
+          go: () {
+            say(null);
+            _openThread(threadId);
+            unawaited(_goInThread(threadId, id, isHit: isHit));
+          },
+        ),
+      );
+    }
+    _lanes.openThread(threadId);
+    await _goInThread(threadId, id, isHit: isHit);
+  }
+
+  Future<void> _goInThread(
+    String threadId,
+    String id, {
+    required bool isHit,
+  }) async {
+    final lanes = lanesProvider(widget.chatId);
+    final texts = AppLocalizations.of(context);
+    String? key;
+    // As long as the server is asked and nobody goes elsewhere.
+    while (mounted && ref.read(lanes).wholeId == threadId) {
+      key = ref.read(timelineProvider(widget.chatId)).find(id)?.key;
+      final reach = ref.read(lanes).whole?.reach;
+      if (key != null || reach != null && reach != ThreadReach.loading) break;
+      await Future<void>.delayed(AppDurations.fast);
+    }
+    if (!mounted || ref.read(lanes).wholeId != threadId) return;
+    if (key == null) {
+      say(texts.jumpMissing);
+      return isHit ? _finder.skip(id) : null;
+    }
+    // The way here can have ended an edit, which can still be brought back.
+    if (_said?.isSearch ?? false) say(null);
+    await WidgetsBinding.instance.endOfFrame;
+    if (isHit) await _barSettles();
+    if (mounted) {
       _scroll.show(_rowOf(key), takesFocus: !isHit && !isTouchPlatform);
     }
   }

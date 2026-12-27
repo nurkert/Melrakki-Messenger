@@ -201,6 +201,15 @@ void main() {
     await app.tap(row('Also here: the connection to WhatsApp'));
     expect(inDialog(find.textContaining(_bot.id)), findsNWidgets(2));
     expect(inDialog(find.textContaining('read along')), findsOneWidget);
+    // It does not, while it gets no keys.
+    app.account.timelines['lena']!.bridge = BridgeCheck(
+      bot: _bot,
+      service: 'WhatsApp',
+      trust: BridgeTrust.unsigned,
+    );
+    await app.settle();
+    expect(inDialog(find.textContaining('read along')), findsNothing);
+    expect(inDialog(find.textContaining('gets no keys now')), findsOneWidget);
     await app.tap(row('Open the chat with the bot'));
     expect(find.byType(ChatDialog), findsNothing);
     expect(find.text('Hello, I am a bot'), findsOneWidget);
@@ -488,6 +497,47 @@ void main() {
       expect(next.hidesBots, isFalse, reason: 'before the list is seen');
       await flip();
       expect(next.hidesBots, isTrue);
+    });
+
+    testApp('is followed by what is open', (tester) async {
+      final account = _account([seen(hides: true)], members: [_bot, _lena]);
+      final bots = account.chatsWithBots;
+      account.onHidesBots = ({required hides}) {
+        account.chatsWithBots = hides ? bots : [];
+        return [
+          seen(hides: hides),
+          if (!hides) chat('talk', people: [_bot.name], isWithBot: true),
+        ];
+      };
+      final app = await open(tester, account);
+      Future<void> set({required bool hides}) async {
+        account.hidesBots = hides;
+        await app.settle();
+      }
+
+      // The people of the chat info.
+      await openDetails(app, 'Lena');
+      expect(tester.widget<AppRow>(row('People')).value, '2');
+      await app.tap(row('People'));
+      expect(inDialog(find.text(_bot.name)), findsNothing);
+      await set(hides: false);
+      expect(inDialog(find.text(_bot.name)), findsOneWidget);
+      expect(row('Also here: the connection to WhatsApp'), findsNothing);
+      await set(hides: true);
+      expect(inDialog(find.text(_bot.name)), findsNothing);
+
+      // The chat with the bot stays open, and only there are its words.
+      await app.tap(row('Also here: the connection to WhatsApp'));
+      await app.tap(row('Open the chat with the bot'));
+      for (final hides in [false, true]) {
+        await set(hides: hides);
+        expect(find.widgetWithText(AppTitlePill, _bot.name), findsOneWidget);
+        expect(find.text('Hello, I am a bot'), findsOneWidget);
+        expect(
+          find.text('Only for the connection to a service'),
+          hides ? findsNothing : findsOneWidget,
+        );
+      }
     });
 
     testApp('is not offered to whoever has no such chat', (tester) async {

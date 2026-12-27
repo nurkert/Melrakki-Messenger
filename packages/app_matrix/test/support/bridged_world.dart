@@ -57,6 +57,7 @@ Map<String, Object?> markBy(
   Object? older,
   String event_ = 'm.bridge',
   String key = 'example.test/whatsapp',
+  String? account,
 }) => event(
   event_,
   {
@@ -64,9 +65,18 @@ Map<String, Object?> markBy(
     'protocol': {'id': protocol, 'displayname': 'WhatsApp'},
     'com.beeper.room_type.v2': ?type,
     'com.beeper.room_type': ?older,
+    'channel': {'id': 'x', 'fi.mau.receiver': ?account},
   },
   sender: sender,
   stateKey: key,
+);
+
+/// Whom a room calls its service members.
+Map<String, Object?> serviceBy(String sender, List<Object?> users) => event(
+  'io.element.functional_members',
+  {'service_members': users},
+  sender: sender,
+  stateKey: '',
 );
 
 Map<String, Object?> being(String id, [String membership = 'join']) => event(

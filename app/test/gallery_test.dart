@@ -5,6 +5,7 @@
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/media/chosen_files.dart';
+import 'package:app/src/start/start_record.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/testing_vault.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
 import 'support/fake_identity.dart';
+import 'support/fake_sign_up.dart';
 import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
 import 'support/sample_pictures.dart';
@@ -205,6 +207,19 @@ void main() {
   );
 
   picture(
+    'thread-list',
+    Topic.threads,
+    'All threads of a chat in one place. Old ones open whole, without loading '
+        'the chat.',
+    places: [onPhone, onComputer.dark, onPhone.german],
+    act: (at) async {
+      await at.open(Story.hut);
+      at.content.read(threadsAskedProvider.notifier).ask(Story.hut);
+      await at.settle();
+    },
+  );
+
+  picture(
     'search',
     Topic.finding,
     'The search finds chats, people and every message on this device.',
@@ -286,6 +301,24 @@ void main() {
   );
 
   picture(
+    'new-account',
+    Topic.safety,
+    'An account is made in the app, and a name says at once whether it is free.',
+    places: [onPhone, onComputer.dark.german],
+    prepare: (app, story) => story.account
+      ..desk = FakeSignUp()
+      ..state = AccountState.signedOut,
+    act: (at) async {
+      // The one of the story belongs to the time before the test.
+      at.story.account.delay = Future.value();
+      await at.app.press(at.texts.accountCreate);
+      await at.type(find.byType(AppTextField).first, 'anna.berg');
+      await at.type(find.byType(AppTextField).last, 'four invented test words');
+      await at.tester.pump(const Duration(seconds: 1));
+    },
+  );
+
+  picture(
     'locked',
     Topic.safety,
     'While it is locked, nothing can be read, not even who has written.',
@@ -344,6 +377,16 @@ void main() {
       await at.open(Story.hut);
       await at.app.press(at.texts.issueShow);
     },
+  );
+
+  picture(
+    'last-end',
+    Topic.safety,
+    'After an end that nobody chose, the next start says so once.',
+    places: [onPhone],
+    isLocked: true,
+    prepare: (app, story) =>
+        StartRecord(app.root, now: () => storyNow, process: '1').opened(null),
   );
 
   picture(

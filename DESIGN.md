@@ -30,13 +30,13 @@ Text size, roundness, density, glass and motion are factors on top of all tokens
 Names in this list leave out the `App` prefix that the classes carry, such as `AppButton`.
 
 - **Surface:** `Glass` (frosted, solid; refracting follows; solid where text has to be read on it), `ScrollEdge`, `Split` (list beside or before what is open)
-- **Controls:** `Button` (primary, secondary, danger, quiet, icon; wide on a sheet, where its words fade over when they change), `TextLink`, `Segmented`, `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `ProgressLine` along an edge, `Tooltip` with the shortcut (never for what comes up below a resting pointer; also for a name that is cut), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
+- **Controls:** `Button` (primary, secondary, danger, quiet, icon; wide on a sheet, where its words fade over when they change), `TextLink`, `Segmented`, `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `ProgressLine` along an edge, `Tooltip` with the shortcut (never for what comes up below a resting pointer; also for a name that is cut), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `CheckRow` (something to agree to), `CornerSetting` (what is set now, small in the corner of a sheet, and the way to change it), `PasteButton`, `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
 - **People:** `Avatar`, `ServiceBadge`, `ServiceMark`, `ConversationTile`, `SearchHit` (a found message in the list), `TitlePill` (opens everything about the chat), `ComparedPictures`, `Readers`, `PersonRow`, `PersonGroup` (people of whom the same is true) and `SectionLabel` for dialogs, `PersonChip` (somebody who was chosen), `Request` (somebody waits for an answer), `PinnedGrid` with `PinnedTile` (what stays at the top of the list)
 - **Timeline:** `TimelineView`, `Bubble`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`, the lanes beside them all (`LaneLines`) and the look at one (`LaneLook`), `LaneBar` (not all lanes are shown); later `MailCard`, `OrderCard`, `JoiningLane`
 - **Pictures and files:** `Picture` with `PictureRoom`, `PictureTag`, `PictureButton` and `PictureProblem`, `Album`, `FileRow`, `Viewer` (one picture or film in large), `PlayerBar` (the controls of a film), `PlayingBar` (what plays elsewhere), `DropTarget`
 - **Reactions:** `Reactions`, `MessageMenu` with the row of symbols, `EmojiPicker`
 - **Connecting:** `ServicePage` (a page of somebody else and its address); later `ScanCode`, `PairingCode`, `StepList`, `ChoiceRow`
-- **Input:** `TextField` (with its label inside where the title of a sheet asks already), `KeyField` (a key from paper, each group in its place), `SearchField`, `Composer`, `VoiceButton` and `VoiceRecorder` in it, `UnsentVoice` and `ReplyBar` above it, `ComposerArea` (the field with everything around it), `DateTimeField` (a moment ahead), `TextMenu`, `LaneTabs` (where the text goes); later `ChannelButton`
+- **Input:** `TextField` (with its label inside where the title of a sheet asks already), `KeyField` (a key from paper or a password manager, each group in its place), `SecretGroup` (what a password manager fills at once), `SearchField`, `Composer`, `VoiceButton` and `VoiceRecorder` in it, `UnsentVoice` and `ReplyBar` above it, `ComposerArea` (the field with everything around it), `DateTimeField` (a moment ahead), `TextMenu`, `LaneTabs` (where the text goes); later `ChannelButton`
 - **Layers:** `Place` (the one landscape and the one sheet of the first start and the lock), `Sheet` (one question after the other on it), `PlaceAlone` (no sheet: nothing is open), `SheetOpened` (the chats, which the sheet becomes), `SceneCard` (what can be done while no chat is open), `Dialog` (its title gets smaller rather than break within a word), `ContextMenu` (beside a row or the pointer), `Notice` and its short form `NoticeLine`, `Toast` with one action such as undo, `KeySheet`, `Fact`, `PageStack` (screens lying on one another, with every way back), `Palette`, `FindBar`, `Stage` (one part of the app at a time, such as set-up or lock); later `Panel`, `Assistant`
 - **Touch:** `SwipeRecognizer`, `SwipeToReply`, `SwipeActions`, `KeyboardSpace` with `KeyboardHandle`, `Haptics`
 - **Window:** `WindowFrame`, `WindowColumn`, `WindowRow`, `WindowSpace`
@@ -267,6 +267,17 @@ Everything between the first start and the chats happens in one place, and so do
 
 **Recovery keys.** The 13 groups of the key for this device stand as 4, 5 and 4, the 12 of the Matrix key as 4, 4 and 4, the same when shown and when typed: a place on the screen is a place on the paper. Where five do not fit they stand as 3, 2, 3, 2, 3, then one below the other. While a key is typed that was just shown, each group says when it is complete whether it is right: by its ground, a wrong one also by a frame, and to a screen reader. On the lock screen nobody can know that yet. A touch on a group replaces it, a longer one offers to paste.
 
+**The account.**
+
+- One page asks for one of two things: "Create an account" or "I have one". Both are large, the first one is the usual one.
+- The provider stands small in the lower corner, with "Change" beside it. Nobody has to know what it is, and it is never hidden: every page from which something goes there names it in its first sentence. The word is "provider", never "homeserver".
+- In the app first. The browser stands quietly below, or opens by itself where a provider has nothing else.
+- A new account asks one thing after the other: a code, what applies there, an address, and at the end the name and the password. Only what the provider wants is asked. Rules for a name stand at the field at once; whether it is free is said after a pause, never while somebody types.
+- When it is not clear whether an account was made, its name and password cannot be changed, and the words say that pressing again makes no second one.
+- The identity of a new account comes without a question. Then one page shows its key, "So that you lose nothing", with "Later" below. Whoever puts it off gets one quiet line above the chats, and nothing that comes by itself.
+
+**Secrets from elsewhere.** Every field for a secret can be filled by a password manager, the clipboard and a program that types. While it is empty, a button to paste stands where the eye comes later; below a key it is a line of its own whose room stays. A passphrase that came in one piece is not typed again: the field for the repeat is filled already, and only its button goes on. Whoever leaves the app on a phone to fetch something comes back to the same page, and only a password has to come again. After ten minutes everything begins anew and says so.
+
 **Pictures.** `brand/scenes/` is the single source, and `tool/generate_scenes.py` turns the two that move into paths. Their colours are the group `scene` in `tokens.json`; the group `sky` holds the quiet lanes, the stars, the northern lights and the sun. The hills go on beyond both edges of the drawing, so that no window shows their end. The scenes are not redrawn or recoloured, and they never stand in a list, a conversation or a warning.
 
 **What the first page says.**
@@ -285,6 +296,24 @@ Everything between the first start and the chats happens in one place, and so do
 - The account page says how many chats and days are stored, and holds the ways to shorten the days and to erase everything. Choosing chats and erasing are commands, listed only there. They have no keys until the user gives them some.
 - Erasing is the usual way to leave such a device, so its dialog does not speak of a lost passphrase. It says what goes and what stays, signs out and erases in one step, and keeps the word to type. Without a server it says that the account goes on listing the device, and the next press erases.
 - When the server ends the session, every dialog and menu closes with it, on every device.
+
+## The fox
+
+`brand/app-icon.svg` is the model for every picture of the fox: its face, its amount of detail and its way of shading. The maintainer chose it on 2026-12-27. A new picture is held beside it before it is merged.
+
+| Part | Rule |
+|---|---|
+| Head | The shapes of `brand/logo.svg`: a wide round skull, a white mask that dips between the eyes, a short muzzle. No long muzzle, no pointed skull, no narrow eyes; that was tried and turned down |
+| Eyes | Two plain dark ovals, 42 by 56 on a head 624 wide, each leaning 20 degrees outwards. No glint, no lid, no brow, and no shading around them. Closed eyes, where the fox sleeps, are one curved line |
+| Shading | Flat areas with hard edges, two or three steps of grey blue. No blur, no gradient and no soft shadow on the face or the ears |
+| Light | One hard crescent on the side of the northern lights, in their green, that runs out at both ends. Where there are none, there is no crescent |
+| Detail | Two tufts of hair in each ear, one shaded plane on the cheek away from the light, one small gleam on the nose. Not more: no whiskers, no mouth, no single hairs, no tufts at the cheeks |
+| Around it | The sky may be soft and glow. Mountains and snow are flat and calm, in few blues. No rainbow of colours behind the head |
+| Small sizes | At 32 pixels and below, details may go. The eyes, the nose and the white mask stay |
+
+`brand/banner.svg`, the picture at the top of the README, is the whole scene, and the app icon is exactly a square cut out of it. Whoever changes one changes the other. `tool/generate_app_icon.sh` makes the icons of all platforms from the square.
+
+The pictures in `brand/scenes/`, `brand/logo.svg` and `brand/title.svg` are older. Their head and eyes are right already; tufts, the shaded cheek and the gleam are still to come there.
 
 ## Identity
 
@@ -429,6 +458,21 @@ Behaviour: `docs/PLAN.md`, 5b. The tabs are the control, so the chat gets no ext
 | Voice messages | One that is hidden does not follow by itself |
 
 A quote, a pin, a link, a hit or a notice shows the hidden lane it leads into, and that one stays shown. Leaving or locking the chat brings back all.
+
+### A thread on its own
+
+A thread shown alone is always the whole thread, also where the chat has not loaded it. Nothing else of the chat is loaded for it.
+
+| Part | Rule |
+|---|---|
+| Threads of a conversation | A dialog like the pins, from the details of the chat, the menu of a tab and by shortcut. Newest answer first. Each row: the first words, the time of the last answer, what is unread, how many answers, "ended" if it has no tab and is over, and who wrote in it. The names come last, because the largest text cuts the end |
+| Numbers | How many answers there are is said only if the server says it. "and perhaps others" stands behind the names if there can be more |
+| Opening | Shows only this thread, and the field writes to it. A message that is searched for or named by a notice opens its thread if the chat is not loaded that far. If the field holds something, a toast offers it instead: nothing moves a text by itself |
+| Where it begins | At its end. What is new and out of view is said by the toast for new messages |
+| How much is here | Above the oldest message: a spinner while the server is asked, "Load older messages", or in plain words what is missing and why. What this device has is shown at once |
+| Going back | As with every single lane, to where the chat was. A tab stays while the field writes to the thread |
+
+A hit of the search says "Mira, in a thread", and so does the text of a notice, but only where notices may show words.
 
 Chat bubbles of a thread carry a trace of the lane color (8 % light, 10 % dark), own ones too. Those of the main lane and of lanes that share a place stay as they are, and mail cards are neutral.
 

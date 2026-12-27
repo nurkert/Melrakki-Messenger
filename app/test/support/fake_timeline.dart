@@ -67,6 +67,9 @@ mixin FakeCalls {
   /// With [AccountFailure.refused].
   RefusalReason? reason;
 
+  /// With [AccountFailure.tooManyAttempts].
+  Duration? wait;
+
   /// Calls wait for this.
   Future<void> delay = Future.value();
 
@@ -75,8 +78,9 @@ mixin FakeCalls {
     await delay;
     final now = failure;
     final why = reason;
-    failure = reason = null;
-    if (now != null) throw AccountException(now, why);
+    final pause = wait;
+    if (now != null) failure = reason = wait = null;
+    if (now != null) throw AccountException(now, why, pause);
   }
 }
 
@@ -222,8 +226,93 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   set unreadOf(Map<String?, int> value) => _set(() => _unreadOf = {...value});
   set seenUpToOf(Map<String?, String> value) =>
       _set(() => _seenUpToOf = {...value});
-  set threads(Map<String, ThreadHistory> value) =>
+  set histories(Map<String, ThreadHistory> value) =>
       _set(() => _threads = {...value});
+
+  /// All of a thread as the server has it, by its first message, newest first
+  /// and with that one at the end. What the chat has loaded may be missing.
+  final whole = <String, List<Message>>{};
+
+  /// How much of it [loadThread] finds, and why not more.
+  final reaches = <String, ThreadReach>{};
+  AccountFailure? threadFailure;
+  bool hasAllChanges = true;
+
+  /// The answer to [loadThread] waits for this.
+  Future<void>? threadGate;
+  final _open = <String, ThreadReach>{};
+
+  /// The pages of [threads], by what comes before them.
+  final threadPages = <String?, ThreadPage>{};
+
+  /// Something was found out about the thread while it is open.
+  void reachThread(String rootId, ThreadReach reach) =>
+      _set(() => _open[rootId] = reach);
+
+  @override
+  Future<void> loadThread(String rootId, {bool further = false}) async {
+    calls.add('loadThread $rootId${further ? ' further' : ''}');
+    _set(() => _open[rootId] = ThreadReach.loading);
+    await threadGate;
+    if (_open.containsKey(rootId)) {
+      reachThread(rootId, reaches[rootId] ?? ThreadReach.whole);
+    }
+  }
+
+  @override
+  void closeThread(String rootId) {
+    calls.add('closeThread $rootId');
+    _set(() => _open.remove(rootId));
+  }
+
+  @override
+  Future<ThreadPage> threads({String? after}) async {
+    await call('threads ${after ?? 'first'}');
+    return threadPages[after] ?? ThreadPage(const []);
+  }
+
+  @override
+  Future<String?> threadOf(String messageId) async => [
+    ...stored,
+    ..._messages,
+    ...whole.values.expand((m) => m),
+  ].where((m) => m.id == messageId).firstOrNull?.threadId;
+
+  /// The messages of the chat and of the threads that are read on their own.
+  Iterable<Message> get everywhere => state.messages.followedBy(
+    state.threads.values.expand((thread) => thread.all),
+  );
+
+  Map<String, ThreadHistory> _histories(List<Message> messages) => {
+    ..._threads,
+    for (final MapEntry(key: rootId, value: reach) in _open.entries)
+      rootId: () {
+        final here = [
+          for (final m in messages)
+            if (m.threadId == rootId || m.id == rootId) m,
+        ];
+        final all = [
+          ...here,
+          if (reach != ThreadReach.loading)
+            for (final m in whole[rootId] ?? const <Message>[])
+              if (here.every((other) => other.id != m.id) &&
+                  !_ignored.contains(m.senderId))
+                _shown(m),
+        ];
+        return ThreadHistory(
+          rootId: rootId,
+          root: all.where((m) => m.id == rootId).firstOrNull,
+          messages: [
+            for (final m in all)
+              if (m.id != rootId) m,
+          ],
+          hasOlder: reach != ThreadReach.whole,
+          reach: reach,
+          hasAllChanges: hasAllChanges,
+          failure: reach == ThreadReach.stored ? threadFailure : null,
+        );
+      }(),
+  };
   set isMember(bool value) => _set(() => _isMember = value);
   set bridge(BridgeCheck? value) => _set(() => _bridge = value);
   set unreached(Unreached? value) => _set(() => _unreached = value);
@@ -289,10 +378,17 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
         _ => TextContent(text),
       };
 
-  Message? _stored(String id) => _messages.where((m) => m.id == id).firstOrNull;
+  Message? _stored(String id) =>
+      _messages.where((m) => m.id == id).firstOrNull ??
+      whole.values.expand((m) => m).where((m) => m.id == id).firstOrNull;
 
-  void _replace(Message old, Message next) =>
-      _messages = [for (final m in _messages) identical(m, old) ? next : m];
+  void _replace(Message old, Message next) {
+    List<Message> replaced(List<Message> messages) => [
+      for (final m in messages) identical(m, old) ? next : m,
+    ];
+    _messages = replaced(_messages);
+    whole.updateAll((_, messages) => replaced(messages));
+  }
 
   static Message _with(
     Message m, {
@@ -445,7 +541,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
       readUpToOf: _readUpToOf,
       unreadOf: _unreadOf,
       seenUpToOf: _seenUpToOf,
-      threads: _threads,
+      threads: _histories(messages),
       isMember: _isMember,
       bridge: _bridge,
       unreached: _unreached,
@@ -605,7 +701,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
 
   /// A message that something can be done with, as it shows now.
   Message _present(String id, [bool Function(Message)? isAllowed]) {
-    final found = state.messages.where((m) => m.id == id).firstOrNull;
+    final found = everywhere.where((m) => m.id == id).firstOrNull;
     if (found == null || found.content is RedactedContent) {
       throw const AccountException(AccountFailure.refused);
     }
@@ -633,7 +729,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
     // It only reads what is here, so no server can fail.
     calls.add('loadUntil $messageId');
     await delay;
-    if (_stored(messageId) != null) return true;
+    if (_messages.any((m) => m.id == messageId)) return true;
     final end = stored.indexWhere((m) => m.id == messageId) + 1;
     if (end == 0 || (isStopped?.call() ?? false)) return false;
     _set(() => _messages = [..._messages, ...stored.take(end)]);

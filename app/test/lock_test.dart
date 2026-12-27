@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 import 'dart:io';
 
 import 'package:app/src/chats/drafts.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/start/app_controller.dart';
+import 'package:app/src/start/device_check.dart';
+import 'package:app/src/start/start_record.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/app_vault.dart';
@@ -64,7 +67,7 @@ void main() {
     );
     await app.press('Finish');
     await app.until(() => app.phase is Unlocked);
-    expect(find.text('Server or Matrix ID'), findsOneWidget);
+    expect(find.text('Your account'), findsOneWidget);
 
     await app.lock();
     await app.settle();
@@ -190,6 +193,42 @@ void main() {
       await app.until(() => app.phase is Unlocked);
       await app.lock();
       await app.press('Open with biometrics');
+      await app.until(() => app.phase is Unlocked);
+    });
+
+    testWidgets('after an end that nobody chose it waits once, so that the row '
+        'about it is seen', (tester) async {
+      final app = await AppTester.create(tester);
+      app.deviceKeys = TestDeviceKeys();
+      await app.createVault(deviceSlot: true);
+      StartRecord(app.root, process: '1').opened(null);
+      await app.start(size: phone);
+      await app.settle();
+      expect(app.phase, isA<Locked>(), reason: 'opening could end it again');
+      expect(find.textContaining('ended unexpectedly'), findsOneWidget);
+      // Whoever comes back later is let in as always.
+      go(tester, away);
+      await tester.pump();
+      go(tester, back);
+      await app.until(() => app.phase is Unlocked);
+    });
+
+    testWidgets('asks as soon as every part was tried, not before', (
+      tester,
+    ) async {
+      final app = await AppTester.create(tester);
+      app.deviceKeys = TestDeviceKeys();
+      await app.createVault(deviceSlot: true);
+      final last = Completer<void>();
+      final tried = <DevicePart>[];
+      app.tryPart = (part) {
+        tried.add(part);
+        return part == DevicePart.values.last ? last.future : Future.value();
+      };
+      await app.start(waits: false);
+      await app.until(() => tried.length == DevicePart.values.length);
+      expect(app.phase, isA<Starting>());
+      last.complete();
       await app.until(() => app.phase is Unlocked);
     });
 

@@ -60,6 +60,9 @@ final class TimelineView {
   Set<String> get sharedNames => {
     for (final message in messages)
       if (message.isNameShared) comparableName(message.senderName),
+    for (final thread in state.threads.values)
+      for (final message in thread.all)
+        if (message.isNameShared) comparableName(message.senderName),
   };
 
   /// People whose identity has changed. Nothing is sent until it is confirmed.
@@ -69,10 +72,38 @@ final class TimelineView {
   bool get canSend =>
       isOpen && state.rights.canSend && changedIdentities.isEmpty;
 
-  /// By its ID, or by the key it keeps.
+  /// By its ID, or by the key it keeps. Also in a thread that is read on its
+  /// own.
   Message? find(String? id) => id == null
       ? null
-      : messages.where((m) => m.id == id || m.key == id).firstOrNull;
+      : findLoaded(id) ??
+            state.threads.values
+                .expand((thread) => thread.all)
+                .where((m) => m.id == id || m.key == id)
+                .firstOrNull;
+
+  /// The messages among which one stands, newest first: those of the chat, or
+  /// the thread that is read on its own if only that has it.
+  List<Message> around(String key) => findLoaded(key) != null
+      ? messages
+      : state.threads.values
+                .where((thread) => thread.all.any((m) => m.key == key))
+                .firstOrNull
+                ?.all ??
+            messages;
+
+  /// The thread that has the message [id] while the chat has not loaded it.
+  /// Null for all others.
+  String? threadOfApart(String id) => findLoaded(id) != null
+      ? null
+      : state.threads.values
+            .where((thread) => thread.all.any((m) => m.id == id || m.key == id))
+            .firstOrNull
+            ?.rootId;
+
+  /// The same only among [messages].
+  Message? findLoaded(String id) =>
+      messages.where((m) => m.id == id || m.key == id).firstOrNull;
 
   bool canReply(Message m) => !gone.contains(m.id) && state.canReply(m);
   bool canReplyInThread(Message m) =>
@@ -101,6 +132,10 @@ final class TimelineView {
 
   /// Messages and changes that were refused, the oldest first.
   List<String> get failed => [
+    for (final thread in state.threads.values)
+      for (final m in thread.all.reversed)
+        // The others stand below as well.
+        if (m.pending.isNotEmpty && findLoaded(m.id) == null) ...failedOf(m),
     for (final m in messages.reversed) ...failedOf(m),
   ];
 
@@ -222,10 +257,31 @@ final class TimelineController extends Notifier<TimelineView> {
   /// Loads up to a message that this device has, without a word if it has not.
   Future<void> loadStored(String messageId) async {
     final timeline = _timeline;
-    if (timeline == null || state.find(messageId) != null) return;
+    if (timeline == null || state.findLoaded(messageId) != null) return;
     await failureIn(
       () => timeline.loadUntil(messageId, isStopped: () => !ref.mounted),
     );
+  }
+
+  /// Reads a thread whole and on its own, see [ThreadHistory]. Never fails.
+  Future<void> loadThread(String rootId, {bool further = false}) async {
+    await failureIn(
+      () async => _timeline?.loadThread(rootId, further: further),
+    );
+  }
+
+  void closeThread(String rootId) => _timeline?.closeThread(rootId);
+
+  /// The threads of the chat. Fails with an [AccountException].
+  Future<ThreadPage> threads({String? after}) =>
+      _timeline?.threads(after: after) ??
+      Future.error(const AccountException(AccountFailure.wrongState));
+
+  /// The thread of a message that need not be loaded, or null.
+  Future<String?> threadOf(String messageId) async {
+    String? thread;
+    await failureIn(() async => thread = await _timeline?.threadOf(messageId));
+    return thread;
   }
 
   /// The files of the chat. Null until it is open.
@@ -307,12 +363,18 @@ final class TimelineController extends Notifier<TimelineView> {
 
   /// Loads older messages until [messageId] is among them, at once if this
   /// device has it. Otherwise only the server says when there are none left, so
-  /// a search that nobody watches and can stop needs a limit of [pages].
-  Future<Search> search(String messageId, {int? pages}) async {
+  /// a search that nobody watches and can stop needs a limit of [pages]. A
+  /// second search for the same message says with [isGoingOn] that this device
+  /// has been looked through.
+  Future<Search> search(
+    String messageId, {
+    int? pages,
+    bool isGoingOn = false,
+  }) async {
     final search = ++_search;
     var loaded = 0;
     final timeline = _timeline;
-    if (timeline != null && state.find(messageId) == null) {
+    if (!isGoingOn && timeline != null && state.find(messageId) == null) {
       // If this fails, the pages below say why.
       await failureIn(
         () => timeline.loadUntil(

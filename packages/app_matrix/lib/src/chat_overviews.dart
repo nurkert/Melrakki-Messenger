@@ -26,7 +26,7 @@ typedef _Look = ({Message? last, Reading reading, bool isAll});
 /// know who is named in one. The SDK shows an edit of the last message as a
 /// message, also by somebody else. So the newest events are looked at here.
 final class ChatOverviews {
-  ChatOverviews(this._client, this._queue);
+  ChatOverviews(this._client, this._queue, this._isOwn);
 
   /// Read again on every news of an unread chat, so not too many.
   static const _maxEvents = 100;
@@ -37,6 +37,10 @@ final class ChatOverviews {
 
   final MatrixClient _client;
   final ActionQueue _queue;
+
+  /// Whether somebody in a chat is the user themself at a service. The server
+  /// counts what they write there like the words of others.
+  final bool Function(String chatId, String userId) _isOwn;
   final _overviews = <String, _Overview>{};
 
   /// What the server counted when a chat was looked at. A sync changes its
@@ -69,11 +73,14 @@ final class ChatOverviews {
         () async => look = await _look(room, index, server),
       );
       final (last: newest, :reading, :isAll) = look;
-      final messages = reading.unread;
+      final messages = [
+        for (final message in reading.unread)
+          if (!_isOwn(room.id, message.senderId)) message,
+      ];
       _overviews[room.id] = (
         last: newest,
         unread: messages,
-        others: reading.others,
+        others: reading.others + reading.unread.length - messages.length,
         counts: isAll
             ? (
                 messages: messages.length,

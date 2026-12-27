@@ -94,6 +94,14 @@ One thread by itself. The others wait behind their tabs.
 <a href="single-thread-computer.webp"><img src="small/single-thread-computer.webp" width="520" alt="One thread by itself. The others wait behind their tabs. (computer)"></a>
 </p>
 
+All threads of a chat in one place. Old ones open whole, without loading the chat.
+
+<p>
+<a href="thread-list-phone.webp"><img src="small/thread-list-phone.webp" width="250" alt="All threads of a chat in one place. Old ones open whole, without loading the chat. (phone)"></a>
+<a href="thread-list-computer-dark.webp"><img src="small/thread-list-computer-dark.webp" width="520" alt="All threads of a chat in one place. Old ones open whole, without loading the chat. (computer, dark)"></a>
+<a href="thread-list-phone-german.webp"><img src="small/thread-list-phone-german.webp" width="250" alt="All threads of a chat in one place. Old ones open whole, without loading the chat. (phone, German)"></a>
+</p>
+
 ## Finding things
 
 The search finds chats, people and every message on this device.
@@ -146,6 +154,13 @@ The fox looks away while a passphrase is typed.
 <a href="passphrase-phone-dark.webp"><img src="small/passphrase-phone-dark.webp" width="250" alt="The fox looks away while a passphrase is typed. (phone, dark)"></a>
 </p>
 
+An account is made in the app, and a name says at once whether it is free.
+
+<p>
+<a href="new-account-phone.webp"><img src="small/new-account-phone.webp" width="250" alt="An account is made in the app, and a name says at once whether it is free. (phone)"></a>
+<a href="new-account-computer-dark-german.webp"><img src="small/new-account-computer-dark-german.webp" width="520" alt="An account is made in the app, and a name says at once whether it is free. (computer, dark, German)"></a>
+</p>
+
 While it is locked, nothing can be read, not even who has written.
 
 <p>
@@ -165,6 +180,12 @@ Who cannot read along, why, and what helps, without a word about keys.
 
 <p>
 <a href="who-cannot-read-phone-dark.webp"><img src="small/who-cannot-read-phone-dark.webp" width="250" alt="Who cannot read along, why, and what helps, without a word about keys. (phone, dark)"></a>
+</p>
+
+After an end that nobody chose, the next start says so once.
+
+<p>
+<a href="last-end-phone.webp"><img src="small/last-end-phone.webp" width="250" alt="After an end that nobody chose, the next start says so once. (phone)"></a>
 </p>
 
 Face ID opens the app by itself; the other ways come only when they are needed.

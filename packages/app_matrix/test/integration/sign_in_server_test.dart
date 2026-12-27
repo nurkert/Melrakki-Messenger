@@ -87,7 +87,8 @@ void main() {
   test('signs in, renews its tokens and goes on after a restart', () async {
     final account = await open();
     final server = await account.findServer(address);
-    expect(server.methods, {SignInMethod.browser});
+    expect(server.methods, SignInMethod.values.toSet());
+    expect(server.usesOAuth, isTrue);
     await goThrough(account, browserOf('anna'));
     expect(account.hasAccountPage, isTrue);
     final page = await account.accountPage();

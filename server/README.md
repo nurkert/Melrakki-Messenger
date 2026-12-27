@@ -30,9 +30,37 @@ The server name is `matrix.test`. Create a user:
 docker compose exec synapse register_new_matrix_user -c /data/homeserver.yaml http://127.0.0.1:8008
 ```
 
+## Accounts made in the app
+
+Melrakki makes accounts by itself where a server lets apps register and asks for nothing but a name and a password, an invitation code, accepted terms or a confirmed email address, in any combination. The reference server above allows none of it. For a server of your own on the internet, invitation codes are the way:
+
+```yaml
+# homeserver.yaml of Synapse
+enable_registration: true
+registration_requires_token: true
+```
+
+Never set `enable_registration_without_verification` there: everybody could make accounts, and strangers would soon use the server for spam. Terms alone keep nobody out either.
+
+An administrator makes a code with the [admin API](https://element-hq.github.io/synapse/latest/usage/administration/admin_api/registration_tokens.html). This one is for one person and seven days; the answer holds the code as `token`:
+
+```sh
+curl -X POST https://matrix.example.org/_synapse/admin/v1/registration_tokens/new \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -d "{\"uses_allowed\": 1, \"expiry_time\": $(( ($(date +%s) + 604800) * 1000 ))}"
+```
+
+`GET /_synapse/admin/v1/registration_tokens` lists the codes, `DELETE …/registration_tokens/<code>` takes one back. Leave the paths under `/_synapse/admin` closed to the internet and run this on the server itself.
+
+To ask for a confirmed address instead, set `registrations_require_3pid: [email]` and the `email` section. To ask for accepted terms, use `user_consent` with `require_at_registration: true`; `public_baseurl` has to be HTTPS, because Melrakki opens no other terms. A captcha leads out of the app.
+
+**With the Matrix Authentication Service** in front of Synapse no app can register: accounts are made on its own page, which Melrakki opens in the browser. Invitation codes are a setting of the service there (`account.registration_token_required`), made with `mas-cli manage issue-user-registration-token`. Signing in with a password in the app works as long as `passwords.enabled` is on.
+
+`sh tool/with_sign_up_servers.sh <command>` starts a throwaway server for each of these ways.
+
 ## Simulated bridge
 
-`simulated/` is a bridge to an invented service called Example, built on the same framework as the real ones, so its bot (`@examplebot:matrix.test`, prefix `!ex`) says the same sentences. It needs no account anywhere and is set up only on request: `./setup.py simulated`. `simulated/bridge/main.go` lists its ways to sign in and what it accepts: the code `12345` and the password `right horse`. A person called `nobody` does not exist, `broken` fails, and `expire` ends the session.
+`simulated/` is a bridge to an invented service called Example, built on the same framework as the real ones, so its bot (`@examplebot:matrix.test`, prefix `!ex`) says the same sentences. It needs no account anywhere and is set up only on request: `./setup.py simulated`. `simulated/bridge/main.go` lists its ways to sign in and what it accepts: the code `12345` and the password `right horse`. A person called `nobody` does not exist, `broken` fails, and `expire` ends the session. The person who stands for an account is called `lid-` and its number, as at WhatsApp. The bridges do not act for users whose name begins with `alone`, so a chat of theirs has a person of the bridge for the user too.
 
 `with_bridge.py` runs a command beside a throwaway copy with this bridge, on ports of its own; the tests of `app_matrix` that need a real bot use it:
 

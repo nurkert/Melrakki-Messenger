@@ -286,7 +286,15 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
         ].join('\n'),
       ),
       const SizedBox(height: 4),
-      _Quiet(texts.technicalHiddenText(bridge.name), padding: 4),
+      _Quiet(
+        ref.watch(
+              timelineProvider(widget.chatId)
+                  .select((view) => view.state.bridge?.isDeaf ?? false),
+            )
+            ? texts.technicalHiddenDeaf(bridge.name)
+            : texts.technicalHiddenText(bridge.name),
+        padding: 4,
+      ),
     ],
     for (final person in bridge.hidden)
       if (bridge.own.contains(person.id))
@@ -616,6 +624,15 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                   ref.read(openChatProvider.notifier).open(chat.id);
                 }
                 ref.read(chatFinderProvider.notifier).open(chat.id);
+              },
+            ),
+            AppRow(
+              icon: AppIcons.thread,
+              title: texts.actionOpenThreads,
+              leads: false,
+              onPressed: () {
+                Navigator.pop(context);
+                ref.read(threadsAskedProvider.notifier).ask(chat.id);
               },
             ),
             AppRow(
