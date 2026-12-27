@@ -1,10 +1,11 @@
 # Dialogues with the bots
 
-`record.py` starts a throwaway copy of the reference server, talks to every bot after the scripts in `scripts/` and compares the answers with those in `packages/app_bridges/test/data/dialogues`. The copy has no way to the internet and holds invented data only, so no real service is ever asked. It needs Docker and runs beside a reference server that is already there.
+`record.py` starts a throwaway copy of the reference server, talks to every bot after the scripts in `scripts/` and compares the answers with those in `packages/app_bridges/test/data/dialogues`. It also asks each bridge in its API who it is and what it can do, and compares that with `packages/app_bridges/test/data/api.json`. The copy has no way to the internet and holds invented data only, so no real service is ever asked. It needs Docker and runs beside a reference server that is already there.
 
 ```sh
 python3 server/dialogues/record.py            # fails if a bot says something else
 python3 server/dialogues/record.py sign-in    # only some scripts
+python3 server/dialogues/record.py api        # only what the bridges say in their API
 python3 server/dialogues/record.py --write    # records again
 ```
 

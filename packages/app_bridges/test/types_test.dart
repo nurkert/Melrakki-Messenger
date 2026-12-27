@@ -17,6 +17,7 @@ void main() {
       FailReason.noAnswer,
       FailReason.unreachable,
       FailReason.chatNotSafe,
+      FailReason.otherBridge,
       FailReason.notConfirmed,
       FailReason.notUnderstood,
     });

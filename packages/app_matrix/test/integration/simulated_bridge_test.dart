@@ -17,10 +17,10 @@ const _bot = '@examplebot:matrix.test';
 const _example = ServiceId('example');
 const _whatsapp = ServiceId('whatsapp');
 
-/// Finding the bot of a real bridge, started by tool/with_simulated_bridge.sh.
+/// Finding the bot of a real bridge, started by server/with_bridge.py.
 void main() {
-  if (Platform.environment['SIMULATED_BRIDGE'] == null) {
-    test('simulated bridge', () {}, skip: 'SIMULATED_BRIDGE is not set');
+  if (Platform.environment['BRIDGE_API'] == null) {
+    test('simulated bridge', () {}, skip: 'BRIDGE_API is not set');
     return;
   }
 

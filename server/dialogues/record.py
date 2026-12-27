@@ -5,6 +5,7 @@
   record.py                  fails if a bot says something else than recorded
   record.py --write          records again
   record.py sign-in meta     only these scripts
+  record.py api              only what the bridges say in their API
 
 Starts a throwaway copy of the reference server without a way to the internet,
 so no real service is asked. Needs Docker. See README.md.
@@ -36,6 +37,10 @@ REAL = {
 }
 INVENTED = ("sign-in", "chats", "rooms", "untrusted", "unencrypted", "restart")
 SCRIPTS = {**REAL, **{name: ("simulated", "examplebot", "!ex") for name in INVENTED}}
+# What the bridges with an API say in it before anybody has an account.
+API = RECORDED.parent / "api.json"
+WITH_API = sorted({service for service, *_ in SCRIPTS.values()} - {"discord"})
+CALLS = ("whoami", "capabilities")
 # What the app reads of a message.
 KEPT = ("msgtype", "body", "m.relates_to", "m.new_content", "fi.mau.bridge_state")
 # Discord's bot says these two from different threads, in any order.
@@ -53,28 +58,33 @@ rc_room_creation: {FREE}
 
 
 class Server:
-    def __init__(self, services):
+    """A throwaway copy of the reference server with [services]. [overlay] is added
+    to its compose.yaml and [settings] to the configuration of Synapse."""
+
+    def __init__(self, services, overlay=HERE / "offline.yaml", settings="", **environment):
         self.folder = Path(tempfile.mkdtemp(prefix="recording-", dir=SERVER))
         # Not the name of the folder: Docker refuses some of the signs in it.
         self.project = f"recording-{secrets.token_hex(4)}"
         self.environment = {
-            **os.environ, "COMPOSE_PROJECT_NAME": self.project,
-            "COMPOSE_FILE": f"compose.yaml{os.pathsep}offline.yaml",
+            **os.environ, **environment, "COMPOSE_PROJECT_NAME": self.project,
+            "COMPOSE_FILE": f"compose.yaml{os.pathsep}{overlay.name}",
         }
         self.services = services
+        self.overlay = overlay
+        self.settings = settings
 
     def __enter__(self):
         for name in ("compose.yaml", "setup.py", "config", "simulated"):
             source = SERVER / name
             (shutil.copytree if source.is_dir() else shutil.copy)(source, self.folder / name)
-        shutil.copy(HERE / "offline.yaml", self.folder)
+        shutil.copy(self.overlay, self.folder)
         with (self.folder / "config/homeserver.yaml.in").open("a") as file:
-            file.write(FAST)
+            file.write(FAST + self.settings)
         try:
             # The talking program comes from the image of the simulated bridge.
             self.run("docker", "compose", "build", "-q", "simulated", RUN_AS="0", POSTGRES_PASSWORD="none")
             self.run(sys.executable, "setup.py", *self.services)
-            self.compose("up", "-d", "--wait", "--quiet-pull")
+            self.compose("up", "-d", "--wait", "--quiet-pull", check=True)
         except BaseException:
             subprocess.run(["docker", "compose", "logs", "--tail", "15"], cwd=self.folder,
                            env=self.environment, check=False)
@@ -93,6 +103,14 @@ class Server:
     def compose(self, *arguments, **options):
         return subprocess.run(["docker", "compose", *arguments], cwd=self.folder,
                               env=self.environment, text=True, **options)
+
+    def ask_api(self, service):
+        config = (self.folder / f"data/{service}/config.yaml").read_text()
+        secret = re.search(r'shared_secret: "?([0-9a-f]+)', config)[1]
+        return {call: json.loads(self.compose(
+            "exec", "-T", service, "curl", "-fsS", "-H", f"Authorization: Bearer {secret}",
+            f"http://127.0.0.1:8080/_matrix/provision/v3/{call}?user_id=%40api%3Amatrix.test",
+            check=True, capture_output=True).stdout) for call in CALLS}
 
     def talk(self, name, again=False):
         _, bot, prefix = SCRIPTS[name]
@@ -211,12 +229,15 @@ def with_meanings(turns, old):
 
 def main():
     write = "--write" in sys.argv
-    names = [argument for argument in sys.argv[1:] if argument != "--write"] or list(SCRIPTS)
-    if set(names) - set(SCRIPTS):
-        sys.exit(f"Scripts: {', '.join(SCRIPTS)}")
-    services = sorted({SCRIPTS[name][0] for name in names} | {"simulated"})
+    names = [argument for argument in sys.argv[1:] if argument != "--write"] or [*SCRIPTS, "api"]
+    if set(names) - {*SCRIPTS, "api"}:
+        sys.exit(f"Scripts: {', '.join(SCRIPTS)}, api")
+    asks_api = "api" in names
+    names = [name for name in names if name != "api"]
+    services = sorted({SCRIPTS[name][0] for name in names} | {"simulated"} | set(WITH_API if asks_api else ()))
     failed = changed = False
     with Server(services) as server, ThreadPoolExecutor(6) as pool:
+        answers = {service: server.ask_api(service) for service in WITH_API} if asks_api else None
         # "restart" takes the bridge away from the others.
         together = [name for name in names if name != "restart"]
         said = dict(zip(together, pool.map(server.talk, together)))
@@ -241,6 +262,13 @@ def main():
             print("".join(difflib.unified_diff(
                 pretty(replies(old)).splitlines(True), pretty(replies(turns)).splitlines(True),
                 "recorded", "now", n=2)))
+    if asks_api and write:
+        API.write_text(pretty(answers))
+    elif asks_api and json.loads(API.read_text()) != answers:
+        changed = True
+        print("\napi: the bridges answer differently")
+        print("".join(difflib.unified_diff(
+            API.read_text().splitlines(True), pretty(answers).splitlines(True), "recorded", "now", n=2)))
     if failed:
         sys.exit("Not every dialogue came to its end.")
     if changed:
