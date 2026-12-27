@@ -27,7 +27,8 @@ abstract final class MailSteps {
     'in_security TEXT NOT NULL, out_host TEXT NOT NULL, '
     'out_port INTEGER NOT NULL, out_security TEXT NOT NULL, '
     'sign_in TEXT NOT NULL, sent_copy TEXT NOT NULL, '
-    'trusted_servers TEXT NOT NULL, is_leaving INTEGER NOT NULL DEFAULT 0)',
+    'trusted_servers TEXT NOT NULL, checks_senders INTEGER NOT NULL, '
+    'is_leaving INTEGER NOT NULL DEFAULT 0)',
   );
 
   static Future<void> _createBox(Transaction t) async {
@@ -54,7 +55,7 @@ abstract final class MailSteps {
       'cc_people TEXT NOT NULL, people_count INTEGER NOT NULL, '
       'subject TEXT NOT NULL, preview TEXT, attachments INTEGER, '
       'verdict TEXT, verdict_basis TEXT, verdict_domain TEXT, '
-      'verdict_at INTEGER, '
+      'verdict_at INTEGER, verdict_asked_for INTEGER, '
       // Since when it is in no folder.
       'lost_at INTEGER)',
     );

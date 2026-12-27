@@ -63,6 +63,7 @@ StoredMail mailIn(Row row) => StoredMail(
       basis: VerdictBasis.values.asNameMap()[row['verdict_basis']],
       domain: row['verdict_domain'] as String?,
       checked: timeOf(row['verdict_at']! as int),
+      wasAskedFor: row['verdict_asked_for'] == 1,
     ),
     _ => null,
   },
@@ -128,6 +129,7 @@ Row rowOfAccount(MailAccount account) => {
   'sign_in': account.signIn.name,
   'sent_copy': account.sentCopy.name,
   'trusted_servers': jsonEncode(account.trustedServers),
+  'checks_senders': account.checksSenders ? 1 : 0,
 };
 
 MailAccount accountIn(Row row) {
@@ -152,6 +154,7 @@ MailAccount accountIn(Row row) {
           in jsonDecode(row['trusted_servers']! as String) as List<Object?>)
         name! as String,
     ],
+    checksSenders: row['checks_senders'] == 1,
   );
 }
 

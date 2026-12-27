@@ -51,6 +51,7 @@ final class MailAccount {
     this.signIn = SignInKind.password,
     this.sentCopy = SentCopy.server,
     List<String> trustedServers = const [],
+    this.checksSenders = true,
   }) : address = nameOrRefuse(address, MailLimits.address),
        name = cleanName(name),
        userName = nameOrRefuse(userName, MailLimits.address),
@@ -74,6 +75,10 @@ final class MailAccount {
 
   /// The names under which the provider writes `Authentication-Results`.
   final List<String> trustedServers;
+
+  /// Whether the name server of a sender is asked for the key of a signature by
+  /// itself when a mail arrives. It can learn from that that the mail did.
+  final bool checksSenders;
 }
 
 /// An address the user writes from.
@@ -301,6 +306,7 @@ final class SenderVerdict {
     this.basis,
     String? domain,
     required this.checked,
+    this.wasAskedFor = false,
   }) : domain = nameOrNull(domain, 255);
 
   final VerdictResult result;
@@ -312,16 +318,20 @@ final class SenderVerdict {
   final String? domain;
   final DateTime checked;
 
+  /// The user has asked for the check. It did not come by itself.
+  final bool wasAskedFor;
+
   @override
   bool operator ==(Object other) =>
       other is SenderVerdict &&
       other.result == result &&
       other.basis == basis &&
       other.domain == domain &&
-      other.checked == checked;
+      other.checked == checked &&
+      other.wasAskedFor == wasAskedFor;
 
   @override
-  int get hashCode => Object.hash(result, basis, domain, checked);
+  int get hashCode => Object.hash(result, basis, domain, checked, wasAskedFor);
 }
 
 /// A mail in the vault: what a list shows of it.

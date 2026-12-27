@@ -467,6 +467,7 @@ final class MailBox {
       'verdict_basis': verdict.basis?.name,
       'verdict_domain': verdict.domain,
       'verdict_at': millisOf(verdict.checked),
+      'verdict_asked_for': verdict.wasAskedFor ? 1 : 0,
     }),
   );
 

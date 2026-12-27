@@ -43,6 +43,7 @@ void main() {
   test('an account comes back as it was', () async {
     final store = await open();
     final added = await store.addAccount(inventedAccount());
+    expect(added.checksSenders, isTrue);
     expect(added.id, matches(RegExp(r'^[0-9a-f]{32}$')));
     await store.saveAccount(
       MailAccount(
@@ -55,6 +56,7 @@ void main() {
         signIn: SignInKind.oauth,
         sentCopy: SentCopy.app,
         trustedServers: ['mx.example.org', 'mx2.example.org'],
+        checksSenders: false,
       ),
     );
     await store.close();
@@ -68,6 +70,7 @@ void main() {
     expect(read.incoming.hashCode, inventedAccount().incoming.hashCode);
     expect(read.outgoing.security, TransportSecurity.startTls);
     expect((read.signIn, read.sentCopy), (SignInKind.oauth, SentCopy.app));
+    expect(read.checksSenders, isFalse);
     expect(read.trustedServers, ['mx.example.org', 'mx2.example.org']);
   });
 

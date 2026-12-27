@@ -496,6 +496,7 @@ void main() {
       basis: VerdictBasis.providerHeader,
       domain: 'example.net',
       checked: DateTime(2026, 12, 2),
+      wasAskedFor: true,
     );
     await box.saveVerdict(mail.id, verdict);
     final read = (await box.mail(mail.id))!;
