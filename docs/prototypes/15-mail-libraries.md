@@ -4,7 +4,7 @@
 
 **Open: a change to the plan.** Our own DKIM check asks the name server of the sender, who can learn from it when a mail was checked. We propose that it never runs because a mail was opened. See "What a DKIM check tells the sender" and the proposals at the end; `docs/PLAN.md` is unchanged.
 
-The criteria were written on 27 December 2026 and are in a commit of their own before the tests. They are unchanged. One of them turned out to be too strict; that is said at the results. A second person then attacked the layer; what that found is under "Found in the review".
+The criteria were written on 27 December 2026 and are in a commit of their own before the tests. They are unchanged. One of them turned out to be too strict; that is said at the results. A separate review then attacked the layer; what that found is under "Found in the review".
 
 ## Question
 
