@@ -233,12 +233,7 @@ final class Vault {
     bool deviceSlot = false,
     Future<void> Function(Database main)? fill,
   }) async {
-    if (passphrase == null && !deviceSlot) {
-      throw ArgumentError('needs a passphrase or a device slot');
-    }
-    if (deviceSlot && deviceKeys == null) {
-      throw ArgumentError('no device slot on this system');
-    }
+    _requireWay(passphrase, deviceSlot);
     return _inTurn(() async {
       final session = await _create(fill, isProtected: true, (key) async {
         await _slots.writeRecoverySlot(key, recoveryKey.text);
@@ -271,6 +266,18 @@ final class Vault {
       await _requirePersonal(main);
     }, (key) => _slots.writeOpenSlot(key, _openKeys.holder(place)!, place));
   });
+
+  void _requireWay(String? passphrase, bool deviceSlot) {
+    if (passphrase == null && !deviceSlot) {
+      throw ArgumentError('needs a passphrase or a device slot');
+    }
+    if (passphrase?.isEmpty ?? false) {
+      throw ArgumentError('the passphrase is empty');
+    }
+    if (deviceSlot && deviceKeys == null) {
+      throw ArgumentError('no device slot on this system');
+    }
+  }
 
   static Future<void> _requirePersonal(Database main) async {
     try {
@@ -385,15 +392,7 @@ final class Vault {
     void Function(ProtectionProgress progress)? onProgress,
     Future<void>? stop,
   }) async {
-    if (passphrase == null && !deviceSlot) {
-      throw ArgumentError('needs a passphrase or a device slot');
-    }
-    if (passphrase?.isEmpty ?? false) {
-      throw ArgumentError('the passphrase is empty');
-    }
-    if (deviceSlot && deviceKeys == null) {
-      throw ArgumentError('no device slot on this system');
-    }
+    _requireWay(passphrase, deviceSlot);
     return _inTurn(() async {
       final session = _openSession();
       if (session.isProtected) throw StateError('it is protected already');

@@ -167,15 +167,15 @@ void main() {
 
   /// Ends [task] at every change, each time on a copy of [model], and several
   /// at a time. [half] says whether that is in the middle of the change.
-  /// [check] says whether the new state has come. Gives the number of the
-  /// change that brings it and of the last one.
-  Future<({int decided, int last})> atEveryChange(
+  /// [check] says whether the new state has come. Those with [skip] are left out.
+  Future<void> atEveryChange(
     Directory model,
     Kind kind,
     String task,
     Future<bool> Function(Directory folder) check, {
     required int atLeast,
     bool Function(int at) half = _never,
+    bool Function(int at) skip = _never,
   }) async {
     var next = 1;
     int? last;
@@ -183,6 +183,7 @@ void main() {
     Future<void> work() async {
       while (last == null) {
         final at = next++;
+        if (skip(at)) continue;
         final folder = Directory('${root.path}/$at');
         copy(model, folder);
         final ended = await endedAt(folder, kind, task, at, half: half(at));
@@ -203,7 +204,6 @@ void main() {
     final turn = order.indexOf(true);
     expect(turn, isNot(-1));
     expect(order.sublist(turn), everyElement(isTrue));
-    return (decided: turn + 1, last: last! - 1);
   }
 
   Future<bool> checkAdding(Directory folder, Kind kind) =>
@@ -244,7 +244,11 @@ void main() {
         'remove',
         (folder) => checkRemoving(folder, kind),
         half: half,
-        atLeast: 100,
+        // While databases are copied, all kinds do the same.
+        skip: kind == Kind.keyStore
+            ? _never
+            : (at) => at > 40 && at < 160 && at % 7 != 0,
+        atLeast: 160,
       );
     }, timeout: const Timeout(Duration(minutes: 10)));
   }
@@ -440,13 +444,19 @@ void main() {
 
 bool _never(int _) => false;
 
-/// `keychain.partial` is an entry that a real key store would not have written.
+/// `keychain.partial` is an entry that a real key store would not have written,
+/// and `probe` holds nothing.
 void expectNoVault(Directory folder) {
   expect(
     {
       for (final entry in folder.listSync(recursive: true))
         if (entry is File) entry.uri.pathSegments.last,
-    }.difference({'vault.lock', 'count-from-here', 'keychain.partial'}),
+    }.difference({
+      'vault.lock',
+      'count-from-here',
+      'keychain.partial',
+      'probe',
+    }),
     isEmpty,
   );
 }
