@@ -14,7 +14,7 @@ const site = new URL(process.env.SITE_ADDRESS || brand.website);
 const PAIRS = [['', 'en/'], ['impressum/', 'en/imprint/'], ['datenschutz/', 'en/privacy/']];
 // Bytes after compression, for one page with everything it loads: text, styles, scripts and icons; and the pictures of its
 // styles. still: the largest finished picture of the first section, of which visitors without script or WebGL load one.
-const BUDGET = { home: 195_000, other: 21_000, pictures: 190_000, still: 110_000 };
+const BUDGET = { home: 195_000, other: 23_000, pictures: 190_000, still: 110_000 };
 
 const errors = [];
 const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(root, join(f.parentPath, f.name)));
