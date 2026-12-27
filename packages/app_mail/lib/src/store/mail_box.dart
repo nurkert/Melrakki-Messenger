@@ -11,6 +11,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 import '../content/mail_reader.dart';
 import '../content/stored_content.dart';
 import '../talks/filing.dart';
+import '../talks/filing_rules.dart';
 import '../talks/mail_conversations.dart';
 import 'mail_entries.dart';
 import 'mail_limits.dart';
@@ -21,6 +22,13 @@ import 'mail_rows.dart';
 import 'mail_steps.dart';
 import 'mail_values.dart';
 import 'raw_store.dart';
+
+/// Takes the addresses of one account and returns those of all of them. With
+/// [isOpen] the mails of all open accounts are filed with them before it ends.
+typedef TakeAddresses = Future<Set<String>> Function(
+  Set<String> own, {
+  required bool isOpen,
+});
 
 /// All that the vault holds of one mail account. It lies in database files of
 /// its own, so nothing here can reach the mails of another account.
@@ -35,7 +43,7 @@ final class MailBox {
     this._composed,
     this._tell,
     this._now,
-    this._addresses,
+    this._takeAddresses,
   );
 
   final String accountId;
@@ -44,11 +52,13 @@ final class MailBox {
   final void Function(MailChange change) _tell;
   final DateTime Function() _now;
 
-  /// Hands over the addresses of this account and returns those of all.
-  final Future<Set<String>> Function(Set<String> own) _addresses;
+  final TakeAddresses _takeAddresses;
+
+  /// The addresses of the user in all accounts, see [ownIn].
+  Set<String> _own = const {};
 
   /// The mails by the people and lists they are from, instead of by folders.
-  late final conversations = MailConversations(_read, _write);
+  late final conversations = MailConversations(_read, _write, () => _own);
 
   /// On a workplace device: mails from before are neither stored nor kept.
   DateTime? _oldest;
@@ -68,7 +78,7 @@ final class MailBox {
     required DateTime? oldest,
     required void Function(MailChange change) tell,
     required DateTime Function() now,
-    required Future<Set<String>> Function(Set<String> own) addresses,
+    required TakeAddresses takeAddresses,
   }) async {
     // These hold for this connection and cannot be set within a transaction.
     await box.execute('PRAGMA foreign_keys = ON');
@@ -118,10 +128,12 @@ final class MailBox {
       composed,
       tell,
       now,
-      addresses,
+      takeAddresses,
+    );
+    result._own = ownIn(
+      await takeAddresses(await result._addresses(), isOpen: false),
     );
     if (oldest != null) await result.dropOld(oldest);
-    await result._shareAddresses();
     await result._fileOlder();
     return result;
   }
@@ -161,16 +173,26 @@ final class MailBox {
     }
   }
 
-  /// The user has these addresses, in all accounts together. Mails from and to
-  /// them are filed anew.
+  /// The user has these addresses, in all accounts together. [changed] are those
+  /// that came or went since the mails were filed.
   @internal
-  Future<void> setOwnAddresses(Set<String> addresses) =>
-      _write((t, changes) => Filing(t, changes).setOwn(addresses));
+  Future<void> setOwnAddresses(Set<String> addresses, Set<String> changed) =>
+      _write((t, changes) async {
+        final before = _own;
+        // From here on, because the next step can begin before this one is told
+        // that it is done.
+        _own = ownIn(addresses);
+        try {
+          await Filing(t, changes, _own).followOwn(changed);
+        } on Object {
+          _own = before;
+          rethrow;
+        }
+      });
 
-  Future<void> _shareAddresses() async {
-    final own = {for (final one in await identities()) one.address};
-    await setOwnAddresses(await _addresses(own));
-  }
+  Future<Set<String>> _addresses() async => {
+    for (final one in await identities()) one.address,
+  };
 
   Future<T> _read<T>(Future<T> Function(Database db) work) => guarded(() {
     if (_isClosed) throw const AccountException(AccountFailure.wrongState);
@@ -184,7 +206,7 @@ final class MailBox {
     final result = await db.transaction((t) async {
       final result = await work(t, changes);
       // In the same step, so that no list ever disagrees with the mails.
-      await Filing(t, changes).refile({
+      await Filing(t, changes, _own).refile({
         ...changes.mails,
         if (changes.hasNewFolders) ...await _noteHiding(t),
       });
@@ -210,7 +232,7 @@ final class MailBox {
   /// is the default until another one is saved as it.
   Future<String> saveIdentity(MailIdentity identity) async {
     final id = await _saveIdentity(identity);
-    await _shareAddresses();
+    await _takeAddresses(await _addresses(), isOpen: true);
     return id;
   }
 
@@ -254,7 +276,7 @@ final class MailBox {
 
   Future<void> removeIdentity(String id) async {
     await _removeIdentity(id);
-    await _shareAddresses();
+    await _takeAddresses(await _addresses(), isOpen: true);
   }
 
   Future<void> _removeIdentity(String id) => _write((t, changes) async {
@@ -1070,14 +1092,14 @@ final class MailBox {
   /// Mails in one transaction when many go.
   static const _atOnce = 1000;
 
-  static Future<void> _deleteMails(
+  Future<void> _deleteMails(
     Transaction t,
     Changes changes,
     Set<int> mails, {
     bool forGood = false,
   }) async {
     if (mails.isEmpty) return;
-    await Filing(t, changes).remove(mails, forGood: forGood);
+    await Filing(t, changes, _own).remove(mails, forGood: forGood);
     for (final table in ['parts', 'heads', 'mails']) {
       await t.rawDelete(
         'DELETE FROM $table WHERE ${table == 'mails' ? 'id' : 'mail_id'} '
@@ -1143,7 +1165,7 @@ final class MailBox {
       final now = millisOf(_now());
       final latest = now + MailLimits.ahead.inMilliseconds;
       await db.transaction((t) async {
-        await Filing(t, changes).removeEmptyForGood();
+        await Filing(t, changes, _own).removeEmptyForGood();
         final early = {
           for (final row in await t.rawQuery(
             'SELECT id FROM mails WHERE received_at > ?',
@@ -1163,7 +1185,7 @@ final class MailBox {
             [now, latest],
           );
         }
-        await Filing(t, changes).refile(early);
+        await Filing(t, changes, _own).refile(early);
       });
     });
     await _raw.removeForGood(gone);

@@ -63,6 +63,16 @@ final class Identities {
       _known[address] ??= personOf('', address).identity;
 }
 
+/// The addresses of the user as they are compared: without capitals, because the
+/// user has said that they are the own ones.
+Set<String> ownIn(Iterable<String> addresses) {
+  final identities = Identities();
+  return {
+    for (final address in addresses)
+      if (identities.of(address) case final identity?) folded(identity),
+  };
+}
+
 /// The part of a domain that belongs to somebody, or null.
 String? ownerOf(String address) => personOf('', address).domain.registrable;
 

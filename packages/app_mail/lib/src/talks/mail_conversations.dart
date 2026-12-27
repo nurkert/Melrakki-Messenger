@@ -25,10 +25,13 @@ typedef BoxWrite = Future<T> Function<T>(
 /// All methods throw only [AccountException].
 final class MailConversations {
   @internal
-  MailConversations(this._read, this._write);
+  MailConversations(this._read, this._write, this._own);
 
   final BoxRead _read;
   final BoxWrite _write;
+
+  /// The addresses of the user in all accounts, see [ownIn].
+  final Set<String> Function() _own;
 
   static const _in = 'IN (SELECT value FROM json_each(?))';
 
@@ -335,7 +338,7 @@ final class MailConversations {
     );
   }
 
-  static Future<List<FiledMail>> _filed(Database db, Iterable<Row> rows) async {
+  Future<List<FiledMail>> _filed(Database db, Iterable<Row> rows) async {
     if (rows.isEmpty) return const [];
     final ids = [for (final row in rows) row['mail_id']! as int];
     final list = idList(ids);
@@ -368,7 +371,7 @@ final class MailConversations {
     )) {
       (copies[row['id']! as int] ??= []).add(row['mail_id']! as int);
     }
-    final own = await _ownAddresses(db);
+    final own = _own();
     final identities = Identities();
     return [
       for (final row in rows)
@@ -383,11 +386,6 @@ final class MailConversations {
           ),
     ];
   }
-
-  static Future<Set<String>> _ownAddresses(Database db) async => {
-    for (final row in await db.query('own_addresses'))
-      row['address']! as String,
-  };
 
   static bool _isOwn(StoredMail mail, Set<String> own, Identities identities) =>
       mail.verdict?.result != VerdictResult.failed &&
@@ -413,7 +411,7 @@ final class MailConversations {
     final start = (await _filed(db, await _shownFor(db, mailId))).firstOrNull;
     if (start == null) refuse(RefusalReason.notFound);
     final identities = Identities();
-    final own = await _ownAddresses(db);
+    final own = _own();
     final people = {...own};
 
     /// Whether [mail] is from one of [people].
@@ -546,9 +544,7 @@ final class MailConversations {
     db,
   ) async {
     final count = limit.clamp(1, MailLimits.page);
-    final own = {
-      for (final address in await _ownAddresses(db)) ?ownerOf(address),
-    };
+    final own = {for (final address in _own()) ?ownerOf(address)};
     List<int> numbers(Object? json) => [
       for (final id in jsonDecode(json! as String) as List<Object?>) id! as int,
     ]..sort();
@@ -652,7 +648,7 @@ final class MailConversations {
       refuse();
     }
     await t.insert('joined', {'topic_id': one.id, 'other_id': other.id});
-    await Filing(t, changes).joinLanes(one.id, other.id);
+    await Filing(t, changes, _own()).joinLanes(one.id, other.id);
     changes.conversations.add(one.conversationId);
   });
 
@@ -667,7 +663,7 @@ final class MailConversations {
       'JOIN filed f ON f.mail_id = t.mail_id WHERE f.lane_id = ?1)',
       [lane.id],
     );
-    await Filing(t, changes).divide(lane.id);
+    await Filing(t, changes, _own()).divide(lane.id);
     changes.conversations.add(lane.conversationId);
   });
 
@@ -675,6 +671,6 @@ final class MailConversations {
   /// keep their numbers. For the case that a rule has changed or something is
   /// wrong; nothing else happens meanwhile.
   Future<void> rebuildConversations() => _write((t, changes) async {
-    await Filing(t, changes).rebuild();
+    await Filing(t, changes, _own()).rebuild();
   });
 }

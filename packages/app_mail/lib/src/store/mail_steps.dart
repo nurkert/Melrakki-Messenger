@@ -33,10 +33,20 @@ abstract final class MailSteps {
 
   /// The addresses that the user writes from, copied out of the files of the
   /// accounts: each account has to know those of the others.
-  static Future<void> _createOwnAddresses(Transaction t) => t.execute(
-    'CREATE TABLE own_addresses (account_id TEXT NOT NULL, '
-    'address TEXT NOT NULL, PRIMARY KEY (account_id, address)) WITHOUT ROWID',
-  );
+  static Future<void> _createOwnAddresses(Transaction t) async {
+    await t.execute(
+      'CREATE TABLE own_addresses (account_id TEXT NOT NULL, '
+      'address TEXT NOT NULL, PRIMARY KEY (account_id, address)) WITHOUT ROWID',
+    );
+    // With which addresses the mails of an account were filed. It stands here,
+    // so that no file of an account has the addresses of another one. One that
+    // is not certain was about to come or to go when something stopped it.
+    await t.execute(
+      'CREATE TABLE filed_with (account_id TEXT NOT NULL, '
+      'address TEXT NOT NULL, is_certain INTEGER NOT NULL, '
+      'PRIMARY KEY (account_id, address)) WITHOUT ROWID',
+    );
+  }
 
   static Future<void> _createBox(Transaction t) async {
     // Whose file this is. Another account never opens it.
@@ -138,10 +148,6 @@ abstract final class MailSteps {
     // Whether conversations leave out what is in it.
     await t.execute(
       'ALTER TABLE folders ADD COLUMN hides INTEGER NOT NULL DEFAULT 0',
-    );
-    // Those of all accounts, as this file was filed with them.
-    await t.execute(
-      'CREATE TABLE own_addresses (address TEXT PRIMARY KEY) WITHOUT ROWID',
     );
     // A mail without a row here was stored before this table.
     await t.execute(

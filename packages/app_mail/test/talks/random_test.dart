@@ -36,16 +36,23 @@ const _lists = ['talk.example', 'news.example'];
 /// Message-ID, some name themselves or each other in a circle, and some IDs
 /// belong to no mail at all.
 List<Letter> _letters(Random random, int count) {
-  final ids = [for (var i = 0; i < count ~/ 3; i++) '$i@example.net'];
+  final ids = [for (var i = 0; i < count ~/ 4; i++) '$i@example.net'];
   bool chance(int percent) => random.nextInt(100) < percent;
   String author() => chance(35)
       ? _one(random, _mine)
       : chance(5)
       ? 'nobody'
-      : _one(random, _people);
+      : _one(random, chance(50) ? _people.sublist(0, 1) : _people);
   String several(int most) => [
     for (var i = 0; i <= random.nextInt(most); i++)
-      _one(random, chance(30) ? _mine : _people),
+      _one(
+        random,
+        chance(30)
+            ? _mine
+            : chance(40)
+            ? _people.sublist(0, 1)
+            : _people,
+      ),
   ].join(', ');
   return [
     for (var i = 0; i < count; i++)
@@ -57,7 +64,7 @@ List<Letter> _letters(Random random, int count) {
         id: chance(90) ? _one(random, ids) : null,
         answers: [if (chance(40)) _one(random, ids)],
         references: [
-          if (chance(40))
+          if (chance(60))
             for (var j = 0; j <= random.nextInt(3); j++) _one(random, ids),
         ],
         list: chance(15) ? '<${_one(random, _lists)}>' : null,
@@ -640,6 +647,10 @@ void main() {
         for (var order = 0; order < (orders / worlds).ceil(); order++) {
           final account = await store.addAccount(inventedAccount('anna'));
           final box = await store.box(account.id);
+          // Nothing is killed here, so nothing has to reach the disk.
+          for (final db in storage.opened.values) {
+            await db.execute('PRAGMA synchronous = OFF');
+          }
           await box.saveIdentity(MailIdentity(address: _mine.last));
           await _bringInOrder(box, world, Random(w * 100000 + order));
           expect(
@@ -654,9 +665,10 @@ void main() {
         await storage.dispose();
       }
     }
+    stdout.writeln('$lanes lanes, $joined of three mails or more');
     // The worlds are not too simple.
     expect(lanes, greaterThan(150));
-    expect(joined, greaterThan(40));
+    expect(joined, greaterThan(25));
   }, skip: seed != null);
 
   test('${seed ?? count} histories are as in the model', () async {

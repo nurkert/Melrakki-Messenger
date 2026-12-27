@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:sqflite_common/sqlite_api.dart';
 
@@ -22,19 +23,17 @@ import 'filing_rules.dart';
 /// one conversation into another: whoever names a mail of somebody else stays in
 /// the own conversation.
 final class Filing {
-  Filing(this._t, this._changes);
+  Filing(this._t, this._changes, this._own);
 
   final Transaction _t;
   final Changes _changes;
   final _identities = Identities();
 
+  /// The addresses of the user in all accounts, see [ownIn].
+  final Set<String> _own;
+
   static const _portion = 500;
   static const _in = 'IN (SELECT value FROM json_each(?))';
-
-  late final Future<Set<String>> _own = () async {
-    final rows = await _t.query('own_addresses');
-    return {for (final row in rows) row['address']! as String};
-  }();
 
   /// Files [mails] anew, also those that were never filed. Whatever else has to
   /// follow them does. Mails that do not exist are left out.
@@ -74,10 +73,7 @@ final class Filing {
 
   Future<List<_Mail>> _placed(List<int> ids) async {
     final mails = await _load(ids);
-    final own = await _own;
-    for (final mail in mails) {
-      _placeOf(mail, own);
-    }
+    mails.forEach(_placeOf);
     return mails;
   }
 
@@ -172,29 +168,16 @@ final class Filing {
     await _removeEmpty({for (final row in rows) row['id']! as int});
   }
 
-  /// Notes the addresses of the user, those of all accounts, and files anew what
-  /// they decide about.
-  Future<void> setOwn(Set<String> addresses) async {
-    final before = await _own;
-    final after = {
-      for (final address in addresses)
-        if (_identities.of(address) case final identity?) folded(identity),
-    };
-    final changed = {...after.difference(before), ...before.difference(after)};
-    if (changed.isEmpty) return;
-    await _t.delete('own_addresses');
-    for (final address in after) {
-      await _t.insert('own_addresses', {'address': address});
-    }
-    before
-      ..clear()
-      ..addAll(after);
+  /// The user has got or lost the addresses [changed]. Files anew what they
+  /// decide about: mails from them, and own mails to them. An empty one stands
+  /// for any address.
+  Future<void> followOwn(Set<String> changed) async {
     final mails = <int>{};
     for (final address in changed) {
       // The domain can be written in other ways, so only the part before it is
       // looked for. LIKE takes no notice of capitals from A to Z.
-      final local = address.substring(0, address.lastIndexOf('@'));
-      final pattern = RegExp(r'^[a-z0-9.+=-]+$').hasMatch(local)
+      final local = address.substring(0, max(address.lastIndexOf('@'), 0));
+      final pattern = RegExp(r'^[A-Za-z0-9.+=-]+$').hasMatch(local)
           ? '$local@'
           : '%@';
       for (final row in await _t.rawQuery(
@@ -275,12 +258,12 @@ final class Filing {
   }
 
   /// Decides about everything but what the user has answered.
-  void _placeOf(_Mail mail, Set<String> own) {
+  void _placeOf(_Mail mail) {
     final author = switch (mail.from) {
       null => null,
       final from => _identities.of(from),
     };
-    mail.isOwn = author != null && own.contains(folded(author));
+    mail.isOwn = author != null && _own.contains(folded(author));
     if (author == null) {
       mail.place = unclearPlace;
     } else if (mail.listId case final list?) {
@@ -295,7 +278,7 @@ final class Filing {
       mail.recipients = {
         for (final person in peopleIn(mail.to).followedBy(peopleIn(mail.cc)))
           if (_identities.of(person.address) case final identity?
-              when !own.contains(folded(identity)))
+              when !_own.contains(folded(identity)))
             identity,
       };
       mail.place = switch (mail.recipients.firstOrNull) {
@@ -329,7 +312,6 @@ final class Filing {
         [ref],
       );
     }
-    final own = await _own;
     final answered = <String, List<(TalkPlace, Set<String>)>>{};
     for (final (i, rows) in (await lookups.commit()).indexed) {
       final found = rows! as List<Object?>;
@@ -339,7 +321,7 @@ final class Filing {
           if (_placeIn(row) case final place
               when place != unclearPlace &&
                   (place.kind == ConversationKind.list ||
-                      !own.contains(
+                      !_own.contains(
                         folded(_identities.of(row['from_address']! as String)!),
                       )))
             (
