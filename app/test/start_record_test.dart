@@ -32,12 +32,13 @@ void main() {
   }
 
   /// Another process of the app.
-  StartRecord start({bool isPhone = false}) => StartRecord(
+  StartRecord start({bool isPhone = false, String login = '1'}) => StartRecord(
     folder,
     isPhone: isPhone,
     now: () => now,
     uptime: () => uptime,
     processId: ++process,
+    login: login,
   );
 
   test('an end in order is not mentioned', () {
@@ -116,6 +117,11 @@ void main() {
     }
   });
 
+  test('nor does the end of the session of the computer', () {
+    start().opened(null);
+    expect(start(login: '2').takeLast(), isNull);
+  });
+
   test('the same program is no other start', () {
     final record = start()..opened(null);
     expect(
@@ -125,6 +131,7 @@ void main() {
         now: () => now,
         uptime: () => uptime,
         processId: process,
+        login: '1',
       ).takeLast(),
       isNull,
     );
@@ -192,6 +199,7 @@ void main() {
       'at': now.millisecondsSinceEpoch ~/ 1000,
       'uptime': uptime.inSeconds,
       'part': marker,
+      'login': '1',
       'errors': errors,
     };
     file.writeAsStringSync(

@@ -39,15 +39,21 @@ final class StartRecord {
     this._now = clockTime,
     this._uptime = timeSinceBoot,
     int? processId,
+    String? login,
   }) : _claim = VaultClaim(File('${folder.path}/running.lock')),
        _isPhone = isPhone ?? (Platform.isAndroid || Platform.isIOS),
-       _process = processId ?? pid;
+       _process = processId ?? pid,
+       _login = login ?? Platform.environment['XDG_SESSION_ID'];
 
   final Directory folder;
   final bool _isPhone;
   final DateTime Function() _now;
   final Duration Function() _uptime;
   final int _process;
+
+  /// On Linux a number for each time that somebody signs in to the computer.
+  /// Signing out can take the screen from the app before it hears of the end.
+  final String? _login;
   final VaultClaim _claim;
 
   static const _mostErrors = 5;
@@ -88,7 +94,7 @@ final class StartRecord {
       final running = _uptime().inSeconds - uptime;
       // The interface was started again within the same program, as while
       // somebody works on it.
-      if (process == _process) return null;
+      if (process == _process || content['login'] != _login) return null;
       if (running < 0 || passed - running > 120) return null;
       final during = DevicePart.values.asNameMap()[content['part']];
       return LastEnd(
@@ -161,6 +167,7 @@ final class StartRecord {
           'process': _process,
           'at': _now().millisecondsSinceEpoch ~/ 1000,
           'uptime': _uptime().inSeconds,
+          'login': ?_login,
           'part': ?_part?.name,
           'errors': _errors,
         }),
