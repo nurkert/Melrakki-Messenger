@@ -46,4 +46,6 @@ A plan either passes everything on to a real server and cuts, delays or trickles
 ## Good to know
 
 - Apple's systems refuse a certificate that is valid for more than 825 days, also from an authority of one's own.
+- The servers go away with the command, after Ctrl-C, a closed terminal and `kill`. Only `kill -9` leaves them: `docker ps --filter name=mail-` shows them.
+- The containers ask for no name outside of their own network, and Postfix delivers to Dovecot only.
 - Dovecot keeps connections only as long as its limits allow; they are raised here. Do not copy these settings to a real server.

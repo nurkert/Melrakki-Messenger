@@ -187,8 +187,6 @@ class ImapSession {
       return true;
     }
 
-    // enough_mail cuts off spaces of every kind, and would see another answer than we do.
-    if (line.trimLeft().length != line.length) return wrong();
     if (!_greeted.isCompleted) {
       if (!line.startsWith('* OK')) _socket.break_(MailProblem.refused);
       _greeted.complete();
@@ -199,7 +197,8 @@ class ImapSession {
       return false;
     }
     if (!line.startsWith('* ') && !line.startsWith('+ ')) {
-      // The last answer. enough_mail takes everything but "OK " for a refusal.
+      // The last answer. enough_mail takes everything but "OK " for a refusal, and does not see a
+      // space at the beginning, so nothing else may pass here.
       final found = _last.firstMatch(line);
       if (found == null || found[1] != _tag) return wrong();
       _tag = null;

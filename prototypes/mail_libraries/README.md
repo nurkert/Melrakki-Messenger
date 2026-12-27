@@ -7,6 +7,8 @@ sh tool/with_mail_server.sh sh prototypes/mail_libraries/check.sh            # e
 CUTS=100 sh tool/with_mail_server.sh sh prototypes/mail_libraries/check.sh   # with fewer cut connections
 ```
 
+`ROUNDS` and `SEED` set how many random servers `random_test.dart` plays, 500 each without them.
+
 Needs Docker, Python 3, openssl, Dart and Rust.
 
 | Part | What it is |

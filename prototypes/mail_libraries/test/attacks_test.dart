@@ -120,10 +120,10 @@ void main() {
 
   group('what enough_mail would read differently', () {
     for (final (name, answer) in [
-      ('a space before the star', ' * VANISHED 1:16000000\r\n'),
-      ('a tab before the star', '\t* 1 FETCH (UID x FLAGS (\\Seen))\r\n'),
-      ('a hard space before the star', '\u00a0* 1 FETCH (UID x FLAGS (\\Seen))\r\n'),
-      ('small letters', '* vanished (earlier) x\r\n'),
+      ('a space before the star', ' * VANISHED 1:16000000\r\n* SEARCH 1\r\n'),
+      ('a tab before the star', '\t* 1 FETCH (UID x FLAGS (\\Seen))\r\n* SEARCH 1\r\n'),
+      ('a hard space before the star', '\u00a0* 1 FETCH (UID x FLAGS (\\Seen))\r\n* SEARCH 1\r\n'),
+      ('small letters', '* 1 fetch (UID 1 FLAGS (\\Seen))\r\n* SEARCH 1\r\n'),
       ('no SEARCH at all', ''),
       ('SEARCH with a word', '* SEARCH 1 x 3\r\n'),
       ('SEARCH too large', '* SEARCH 1 99999999999999999999 3\r\n'),
@@ -139,13 +139,12 @@ void main() {
     // The text of a literal belongs to a sender. Read as a line it would be an answer of the server.
     for (final before in ['', ' ', '  ', '\t', '\u00a0']) {
       test('a literal after ${before.length} spaces (${utf8.encode(before)})', () async {
-        const inside = 'x)\r\n* 7 EXPUNGE\r\n* 3 FETCH (UID 9 FLAGS (x))\r\n';
-        final short = inside.substring(0, 9);
+        const text = ')\r\n* BYE ';
         final session = await connect(script([
-          [r'^\S+ UID', '* 1 FETCH (UID 1 ENVELOPE (NIL {1}\r\na$before{9}\r\n$short NIL NIL NIL NIL NIL NIL NIL NIL))\r\n{tag} OK done\r\n'],
+          [r'^\S+ UID', '* 1 FETCH (UID 1 ENVELOPE ({1}\r\na$before{9}\r\n$text NIL NIL NIL NIL NIL NIL NIL NIL))\r\n{tag} OK done\r\n'],
         ]));
-        final heard = await outcome(() => fetch(session).then((r) => [for (final m in r.messages) (m.uid, m.sequenceId, m.flags)]));
-        expect(heard, 'done: [(1, 1, null)]');
+        final heard = await outcome(() => fetch(session).then((r) => [for (final m in r.messages) (m.uid, m.envelope?.subject)]));
+        expect(heard, 'done: [(1, $text)]');
       });
     }
 
@@ -260,6 +259,16 @@ void main() {
     print('$sending, $fault after ${clock.elapsed}');
     expect(clock.elapsed, greaterThan(const Duration(seconds: 4)), reason: 'too fast to show anything');
     expect(sending, Sending.sent);
+  });
+
+  test('a reply nobody asked for is not kept for the next question', () async {
+    for (final (more, expected) in [('250 fine\r\n', 'unreadable'), ('421 closing\r\n', 'lost')]) {
+      final made = await server({
+        'greeting': '220 hello\r\n',
+        'script': [['^EHLO', '250 AUTH PLAIN\r\n$more'], ['.', '235 fine\r\n']],
+      });
+      expect(await outcome(() => smtp('anna@example.org', at: made.port, limits: quick)), expected);
+    }
   });
 
   group('what became of a mail', () {

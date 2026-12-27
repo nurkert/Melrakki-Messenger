@@ -154,7 +154,7 @@ void main() {
   });
 
   test('whatever a server says, every call ends and nothing breaks', () async {
-    late Random r;
+    late int number;
     const good = [
       '* 3 EXISTS\r\n', '* OK [UIDVALIDITY 1] x\r\n', '* OK [UIDNEXT 9] x\r\n', '* 1 FETCH (UID 1 FLAGS (\\Seen) MODSEQ (5))\r\n',
       '* 2 FETCH (UID 2 ENVELOPE (NIL {3}\r\nabc NIL NIL NIL NIL NIL NIL NIL "<x>") BODYSTRUCTURE ("text" "plain" NIL NIL NIL "7bit" 5 1))\r\n',
@@ -165,6 +165,8 @@ void main() {
     ];
     const words = ['(', ')', '"', '\\', '{', '}', '{3}\r\n', '{+}', '\r\n', '\r', '\n', ' ', '0', '-1', '99999999999999999999', ':', '*', ',', 'NIL', '[', ']', '\u0000', '\u00ff', '1:4294967295', 'FETCH', 'UID'];
     final port = await serve((lines, say) async {
+      // Its own, so that a seed gives the same server however fast the client is.
+      final r = Random(number);
       say(ascii.encode('* OK hello\r\n'));
       var signedIn = 0;
       await for (final line in lines) {
@@ -193,7 +195,8 @@ void main() {
     var slowest = Duration.zero;
     await runZoned(() async {
       for (var i = 0; i < rounds; i++) {
-        r = Random(seed + i);
+        number = seed + i;
+        final r = Random(-number);
         ImapSession? session;
         for (var j = 0; j < 4; j++) {
           final clock = Stopwatch()..start();
@@ -234,14 +237,14 @@ void main() {
   });
 
   test('whatever an SMTP server says, a mail is only sent or not sent when that is so', () async {
-    late Random r;
-    late bool whole;
-    String? last;
+    // What one server heard and said. An old connection can still be busy when the next begins.
+    late ({Random random, List<String> last}) round;
     const replies = [
       '250 fine\r\n', '250 fine\r\n', '250 fine\r\n', '354 go on\r\n', '250-a\r\n250 b\r\n', '451 later\r\n', '554 no\r\n', '421 bye\r\n', '334 \r\n', '150 x\r\n',
       '250-a\r\n554 b\r\n', '554-a\r\n250 b\r\n', 'what\r\n', '250\r\n', '250 fi', '250 a\r\n250 b\r\n', '', '\r\n', '999 x\r\n', //
     ];
     final port = await serve((lines, say) async {
+      final (random: r, :last) = round;
       say(ascii.encode('220 hello\r\n'));
       var inData = false;
       await for (final line in lines) {
@@ -249,10 +252,7 @@ void main() {
         var reply = line.startsWith('EHLO') || line.startsWith('AUTH') ? '250 fine\r\n' : replies[r.nextInt(replies.length)];
         if (!inData && line == 'DATA' && r.nextInt(4) > 0) reply = '354 go on\r\n';
         if (!inData && (line.startsWith('MAIL') || line.startsWith('RCPT')) && r.nextInt(4) > 0) reply = '250 fine\r\n';
-        if (inData) {
-          whole = true;
-          last = reply;
-        }
+        if (inData) last.add(reply);
         inData = line == 'DATA' && reply == '354 go on\r\n';
         for (final byte in ascii.encode(reply)) {
           say([byte]);
@@ -262,9 +262,8 @@ void main() {
     });
     final ends = <String, int>{};
     for (var i = 0; i < rounds; i++) {
-      r = Random(seed + i);
-      whole = false;
-      last = null;
+      final last = <String>[];
+      round = (random: Random(seed + i), last: last);
       final SmtpSession session;
       try {
         session = await smtp('anna@example.org', at: port, limits: limits);
@@ -273,9 +272,11 @@ void main() {
       }
       final (sending, _) = await session.send('Subject: x\r\n\r\nHello\r\n.\r\n', from: 'a@example.org', to: ['b@example.org', 'c@example.org']);
       session.close();
-      final accepted = whole && const {'250 fine\r\n', '250-a\r\n250 b\r\n', '250\r\n', '250 a\r\n250 b\r\n'}.contains(last);
-      final refused = !whole || const {'451 later\r\n', '554 no\r\n', '421 bye\r\n'}.contains(last);
-      final reason = 'SEED=${seed + i}: $sending, whole: $whole, last: ${jsonEncode(last)}';
+      const yes = {'250 fine\r\n', '250-a\r\n250 b\r\n', '250\r\n', '250 a\r\n250 b\r\n'};
+      const no = {'451 later\r\n', '554 no\r\n', '421 bye\r\n'};
+      final accepted = last.isNotEmpty && yes.contains(last.single);
+      final refused = last.isEmpty || no.contains(last.single);
+      final reason = 'SEED=${seed + i}: $sending, last: ${jsonEncode(last)}';
       if (sending == Sending.sent) expect(accepted, isTrue, reason: reason);
       if (sending == Sending.notSent) expect(refused, isTrue, reason: reason);
       if (accepted) expect(sending, anyOf(Sending.sent, Sending.unknown), reason: reason);

@@ -131,7 +131,7 @@ void main() {
         expect(await fault(() async {
           final session = await imap('anna@example.org', at: made.port, limits: quick);
           await session.run((c) => c.uidFetchMessages(MessageSequence.fromAll(), '(UID FLAGS)'));
-        }), name == 'the wrong name of the command' ? 'unreadable' : anyOf('silent', 'untrusted', 'lost'));
+        }), {'the wrong name of the command': 'unreadable', 'a farewell': 'lost'}[name] ?? 'silent');
       });
     }
     for (final at in ['greeting', 'EHLO', 'AUTH', 'MAIL', 'RCPT', 'DATA', r'\.$']) {
