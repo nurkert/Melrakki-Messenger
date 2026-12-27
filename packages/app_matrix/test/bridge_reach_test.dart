@@ -654,24 +654,34 @@ void main() {
     }
     owner(bot).add('BRIDGE', isSigned: true);
     final everyone = {'BRIDGE', for (var i = 0; i < 45; i++) 'CAROL$i'};
-    final asked = <Set<String>>[];
+    Set<String>? lost;
+    var tries = 0;
     final got = <String>{};
     var isBroken = true;
-    server.overrides['/sendToDevice/m.room.encrypted'] = (call) {
+    final claim = server.overrides['/keys/claim']!;
+    server.overrides['/keys/claim'] = (call) {
       final devices = {
-        for (final some in (call.body['messages']! as Map).values)
+        for (final some in (call.body['one_time_keys']! as Map).values)
           ...(some as Map).keys.cast<String>(),
       };
-      asked.add(devices);
-      // The second part, as often as it is tried.
-      if (isBroken && asked.length > 1 && devices.containsAll(asked[1])) {
-        return (500, {'errcode': 'M_UNKNOWN'});
+      // The line breaks at the second part, as often as it is tried. The bridge
+      // is in the first one. This device writes to itself too.
+      if (!isBroken || devices.contains('BRIDGE') || devices.length < 2) {
+        return claim(call);
       }
-      got.addAll(devices);
+      lost ??= devices;
+      if (!devices.containsAll(lost!)) return claim(call);
+      tries++;
+      return (500, {'errcode': 'M_UNKNOWN'});
+    };
+    server.overrides['/sendToDevice/m.room.encrypted'] = (call) {
+      for (final some in (call.body['messages']! as Map).values) {
+        got.addAll((some as Map).keys.cast<String>());
+      }
       return (200, <String, Object?>{});
     };
-    Future<void> arrivesAt(Set<String> devices) async {
-      while (!got.containsAll(devices)) {
+    Future<void> until(bool Function() isDone) async {
+      while (!isDone()) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
     }
@@ -680,15 +690,17 @@ void main() {
       _dm: world.room(_dm, others: [bot, lena, _carol], isEncrypted: true),
     });
     await say(timeline, 'One');
-    expect(asked.first, contains('BRIDGE'));
-    // The third part does not suffer for the second.
-    await arrivesAt(everyone.difference(asked[1]));
-    expect(got.intersection(asked[1]), isEmpty);
+    expect(got, allOf(contains('BRIDGE'), hasLength(20)));
+    await until(() => lost != null);
+    // The third part does not suffer for the second, which is tried again.
+    await until(() => got.containsAll(everyone.difference(lost!)));
+    expect(got.intersection(lost!), isEmpty);
+    expect(tries, 3);
     // Whoever was in the lost part gets the next key.
     isBroken = false;
     got.clear();
     await say(timeline, 'Two');
-    await arrivesAt(everyone);
+    await until(() => got.containsAll(everyone));
   });
 
   test('new words that did not arrive', () async {
