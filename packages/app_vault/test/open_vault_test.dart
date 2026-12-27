@@ -620,6 +620,44 @@ void main() {
         await vault.release();
       });
 
+      test('nor have the app do it for him: ${kind.name}', () async {
+        final forged = await forge();
+        final vault = open(kind);
+        await createProtected(vault, kind);
+        await vault.release();
+        final own = Directory('${root.path}/own');
+        copy(folder(), own);
+
+        // As if a removal had only to be finished.
+        copy(Directory('${forged.path}/vault'), folder('.ready'));
+        copy(Directory('${forged.path}/vault.keys'), folder('.keys'));
+        expect(await vault.isCreated(), isTrue);
+        expect(await vault.isProtected(), isTrue);
+        await requireWhole(await vault.unlockWithPassphrase(oldPassphrase));
+        await vault.release();
+
+        // As if only the remains of one had to be deleted.
+        for (final part in ['.previous', '.next']) {
+          replace(forged);
+          folder(part).createSync();
+          expect(await vault.isCreated(), isTrue);
+          expect(await vault.isProtected(), isTrue, reason: part);
+          await expectLater(
+            vault.openWithoutProtection(),
+            notOpened(Slot.open, SlotFailure.missing),
+          );
+        }
+        // Nothing the vault needs was deleted.
+        for (final part in ['', '.previous', '.next']) {
+          if (folder(part).existsSync()) {
+            folder(part).deleteSync(recursive: true);
+          }
+        }
+        copy(own, folder());
+        await requireWhole(await vault.unlockWithPassphrase(oldPassphrase));
+        await vault.release();
+      });
+
       test('nor bring back the vault from before: ${kind.name}', () async {
         final vault = open(kind);
         await createOpen(vault, kind);
@@ -632,9 +670,10 @@ void main() {
         folder().deleteSync(recursive: true);
         copy(kept, folder());
         final again = open(kind);
+        expect(await again.isProtected(), isTrue);
         await expectLater(
           again.openWithoutProtection(),
-          notOpened(Slot.open, SlotFailure.unavailable),
+          notOpened(Slot.open, SlotFailure.missing),
         );
         await again.release();
       });
@@ -714,6 +753,39 @@ void main() {
       await requireWhole(await vault.openWithoutProtection());
       await vault.release();
     });
+
+    test(
+      'that does not answer takes back a removal that was decided',
+      () async {
+        final store = LockedKeyStore(Directory('${root.path}/keychain'));
+        final vault = open(Kind.keyStore, keyStore: store);
+        await createProtected(vault, Kind.keyStore);
+        await vault.release();
+        final own = Directory('${root.path}/own');
+        copy(folder(), own);
+        await vault.unlockWithPassphrase(oldPassphrase);
+        await vault.removeProtection(
+          shown: KeyPlace.system,
+          passphrase: oldPassphrase,
+        );
+        await vault.release();
+        // As after an end of the process between the two folders.
+        folder().renameSync(folder('.ready').path);
+        own.renameSync(folder('.previous').path);
+        store.isLocked = true;
+        expect(await vault.isCreated(), isTrue);
+        expect(
+          await vault.waysIn().then((w) => w, onError: (_) => null),
+          isNull,
+        );
+        store.isLocked = false;
+        expect(await vault.isCreated(), isTrue);
+        expect(await vault.isProtected(), isTrue);
+        expect(names().where((n) => n.contains('/open.')), isEmpty);
+        await requireWhole(await vault.unlockWithRecoveryKey(oldRecoveryKey));
+        await vault.release();
+      },
+    );
 
     test('that keeps the old key has it deleted at the next start', () async {
       final store = LockedKeyStore(Directory('${root.path}/keychain'));
@@ -844,10 +916,10 @@ void main() {
       final session = await createOpen(vault, Kind.files);
       final db = await session.openDatabase('matrix_files');
       await db.execute('CREATE TABLE large (part BLOB)');
-      for (var i = 0; i < 30; i++) {
+      for (var i = 0; i < 40; i++) {
         await db.insert('large', {'part': Uint8List(65536)});
+        await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
       }
-      await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
       try {
         await protect(vault, Kind.files);
         fail('it had room');

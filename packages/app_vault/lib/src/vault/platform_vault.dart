@@ -69,7 +69,7 @@ Future<Vault> platformVault(
             marks: system,
             note: note,
           )
-        : OpenKeys(system: systemKeys),
+        : OpenKeys(system: systemKeys, marks: system, note: note),
   );
 }
 

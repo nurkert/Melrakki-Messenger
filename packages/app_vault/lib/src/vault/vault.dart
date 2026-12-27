@@ -138,15 +138,35 @@ final class Vault {
   /// Whether the vault here asks for a secret. If in doubt it does.
   Future<bool> isProtected() => _inTurn(_isProtected);
 
-  /// What the files say is not enough: a stranger may have written them. An
-  /// open slot whose key is in the key store of the system opens only if this
-  /// app has put the key there, so that one proves itself. For a key in a file
-  /// the key store is asked whether the vault should be protected.
   Future<bool> _isProtected() async {
     final keys = openKeys;
     if (keys == null || !await _hasOnlyOpenSlot(directory)) return true;
-    return await _slots.openSlotPlace() == KeyPlace.file &&
-        await keys.saysProtected();
+    if (await _provesOpen(directory)) return false;
+    // Its key is not released: the device is locked, or it is a forgery.
+    return await keys.saysProtected() ??
+        (await _slots.openSlotPlace() == KeyPlace.file);
+  }
+
+  /// Whether this app has made the vault in [folder] one without protection.
+  ///
+  /// What the files say is not enough: a stranger may have written them. A key
+  /// from the key store proves it, because only this app puts one there. A key
+  /// in a file proves nothing, so the key store must not say otherwise. One
+  /// that has to be there, but does not answer, never leads to weaker storage.
+  Future<bool> _provesOpen(Directory folder) async {
+    final keys = openKeys;
+    if (keys == null || !await _hasOnlyOpenSlot(folder)) return false;
+    final slots = KeySlots(_sodium, _allSlots.at(folder));
+    final place = await slots.openSlotPlace();
+    final holder = keys.holder(place);
+    if (holder == null) return false;
+    try {
+      (await slots.openOpenSlot(holder)).dispose();
+    } on SlotNotOpened {
+      return false;
+    }
+    return place == KeyPlace.system ||
+        !(await keys.saysProtected() ?? !keys.mayLackSystem);
   }
 
   static Future<bool> _hasOnlyOpenSlot(Directory folder) async {
@@ -607,6 +627,15 @@ final class Vault {
   /// Finishes a change that was decided, and takes back one that was not.
   /// Needs no secret.
   Future<void> _settle() async {
+    if ((await directory.exists() || await _previous.exists()) &&
+        await _hasOnlyOpenSlot(_ready) &&
+        !await _provesOpen(_ready)) {
+      // A stranger may have put it there, to have the protection taken away.
+      // Or the key store does not answer. The old vault is whole until the new
+      // one is in place, so this only takes the change back.
+      if (await _next.exists()) await _next.delete(recursive: true);
+      await _ready.rename(_next.path);
+    }
     await _putReadyInPlace();
     if (!await directory.exists() && await _previous.exists()) {
       await _previous.rename(directory.path);
@@ -678,6 +707,7 @@ final class Vault {
     if (!await _previous.exists()) return;
     final isOpen = await _hasOnlyOpenSlot(directory);
     if (isOpen) {
+      if (!await _provesOpen(directory)) throw const KeyStoreUnavailable();
       await _deleteProtection();
       await openKeys?.unmark();
     } else {
@@ -695,6 +725,7 @@ final class Vault {
   Future<void> _dropNext() async {
     if (!await _next.exists()) return;
     if (await _hasOnlyOpenSlot(directory)) {
+      if (!await _provesOpen(directory)) throw const KeyStoreUnavailable();
       await _deleteProtection();
     } else {
       try {

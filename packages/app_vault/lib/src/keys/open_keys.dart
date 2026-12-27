@@ -57,7 +57,7 @@ final class OpenKeys {
   /// only be a forgery.
   final DeviceKeyHolder? file;
 
-  /// The key store that holds the mark. Only needed where [file] is allowed.
+  /// The key store that holds the mark. Null where there is none.
   final SystemKeyStore? marks;
 
   /// Exists from before the mark is set until after it is gone. While the key
@@ -96,8 +96,9 @@ final class OpenKeys {
     }
   }
 
-  /// Whether the key store says that the vault here is protected.
-  Future<bool> saysProtected() async {
+  /// Whether the key store says that the vault here is protected. Null if it
+  /// does not answer.
+  Future<bool?> saysProtected() async {
     final store = marks;
     if (store == null) return false;
     try {
@@ -109,8 +110,7 @@ final class OpenKeys {
             name.startsWith('device.'),
       );
     } on Exception {
-      // A key store that has to be there never leads to weaker storage.
-      return !mayLackSystem;
+      return null;
     }
   }
 

@@ -780,7 +780,7 @@ Everything that encrypts, signs, checks signatures, derives keys or creates rand
 | Matrix encryption, device verification, key backup | vodozemac, through the Matrix SDK |
 | Encrypted database and attachments | SQLCipher |
 | Passphrase to key (Argon2id), wrapping the vault key, random keys, encrypted export file | libsodium, through the Dart package `sodium`. Its binding has a single maintainer, so the version is pinned and known test vectors run in CI |
-| Releasing the device key | The system: Keychain and Secure Enclave, Android Keystore, Windows Hello |
+| Releasing the device key, and the key of a vault without protection | The system: Keychain and Secure Enclave, Android Keystore, Windows Hello; without protection also the Data Protection API of Windows and the Secret Service of Linux |
 | OpenPGP | Sequoia-PGP with OpenSSL |
 | DKIM signatures | mail-auth, through a small Rust library of our own. It has no published review of its own; the mail server it belongs to has two. Weak keys and other gaps found in [prototype 15](prototypes/15-mail-libraries.md) have to be refused by our own code around it |
 | TLS | Dart's built-in library with the system's trusted certificates |
@@ -851,8 +851,10 @@ A random 256-bit vault key encrypts the database files. It is stored only in wra
 
 **Protection can wait.** The first start offers "Protect now", which is recommended and takes a few minutes, or "Later". A device that somebody else manages always needs it.
 - Without it the databases are encrypted all the same, but their key lies in the key store of the system and the app opens by itself. Where there is no such store (an unsigned Mac build, Linux without a keyring) the key can only lie in a file of the user. Both pages say plainly what this means: whoever has the unlocked device, and on a computer every program of the user, can read along. Without protection Melrakki never says "locked".
-- One row above the chats and one in the account lead back to it at any time. The vault then gets a new key and every database is encrypted anew, because the old key lay open. The old one is deleted only after the vault has opened with the new one. An end of the program at any point leaves a vault that opens.
-- Turning protection off again asks for the passphrase and says what follows.
+- One row above the chats and one in the account lead back to it at any time. The vault then gets a new key and every database is encrypted anew, because the old key lay open. The app makes a second copy of all databases beside the first, checks every page of both, and one renaming decides which one counts. The old key and copy are deleted only after everything has opened with the new key. An end of the program at any point leaves a vault that opens. This needs as much free space as the databases take, and nothing can be used meanwhile: about half a minute for 2 GB on a fast computer.
+- Turning protection off again asks for the passphrase or the recovery key and says what follows. The vault gets a new key here as well, so the key that lies open from then on opens no copy from before.
+- The key is readable while the device is unlocked, not earlier: nothing runs while it is locked.
+- `app_vault` itself refuses a vault without protection on a device that somebody else manages.
 
 Changed biometrics invalidate only slot 1; passphrase or recovery key opens the vault and creates it again. Wrong passphrases are delayed progressively; the vault is never wiped automatically.
 

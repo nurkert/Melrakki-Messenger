@@ -4,6 +4,7 @@
 // makes to a file while protection is added or removed.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:app_vault/app_vault.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,10 +61,11 @@ void main() {
     String task,
     int at, {
     bool half = false,
+    String? passphrase,
   }) async {
     final process = await Process.start(
       '${build.path}/bundle/bin/protection_child',
-      [folder.path, kind.name, task],
+      [folder.path, kind.name, task, ?passphrase],
       environment: {
         'KILL_AT': '$at',
         'KILL_UNDER': folder.path,
@@ -157,18 +159,24 @@ void main() {
     return isProtected;
   }
 
-  /// Ends [task] at every change, each time on a copy of the same vault, and
-  /// several at a time.
-  Future<void> atEveryChange(
-    Kind kind,
-    String first,
-    String task,
-    Future<bool> Function(Directory folder, {required bool finished}) check, {
-    required int atLeast,
-    bool half = false,
-  }) async {
+  Future<Directory> model(Kind kind, String task) async {
     final model = Directory('${root.path}/model')..createSync();
-    expect(await endedAt(model, kind, first, 0), isFalse);
+    expect(await endedAt(model, kind, task, 0), isFalse);
+    return model;
+  }
+
+  /// Ends [task] at every change, each time on a copy of [model], and several
+  /// at a time. [half] says whether that is in the middle of the change.
+  /// [check] says whether the new state has come. Gives the number of the
+  /// change that brings it and of the last one.
+  Future<({int decided, int last})> atEveryChange(
+    Directory model,
+    Kind kind,
+    String task,
+    Future<bool> Function(Directory folder) check, {
+    required int atLeast,
+    bool Function(int at) half = _never,
+  }) async {
     var next = 1;
     int? last;
     final after = <int, bool>{};
@@ -177,15 +185,13 @@ void main() {
         final at = next++;
         final folder = Directory('${root.path}/$at');
         copy(model, folder);
-        final ended = await endedAt(folder, kind, task, at, half: half);
+        final ended = await endedAt(folder, kind, task, at, half: half(at));
         try {
-          after[at] = await check(folder, finished: !ended);
-        } catch (_) {
-          fail(
-            '${kind.name}, $task, change $at: ${folder.listSync(recursive: true).map((e) => e.path)}',
-          );
+          after[at] = await check(folder);
+        } catch (error, trace) {
+          fail('${kind.name}, $task, change $at: $error\n$trace');
         }
-        if (!ended) last ??= at;
+        if (!ended) last = min(last ?? at, at);
         folder.deleteSync(recursive: true);
       }
     }
@@ -195,60 +201,251 @@ void main() {
     // One change decides. Before it there is the old vault, after it the new.
     final order = [for (final at in after.keys.toList()..sort()) after[at]!];
     final turn = order.indexOf(true);
-    expect(turn, greaterThan(0));
+    expect(turn, isNot(-1));
     expect(order.sublist(turn), everyElement(isTrue));
-    // ignore: avoid_print
-    print(
-      '${kind.name}, $task: ended at ${last! - 1} changes, decided by $turn',
+    return (decided: turn + 1, last: last! - 1);
+  }
+
+  Future<bool> checkAdding(Directory folder, Kind kind) =>
+      check(folder, kind, passphrase: newPassphrase, recovery: newRecoveryKey);
+  Future<bool> checkRemoving(Directory folder, Kind kind) async => !await check(
+    folder,
+    kind,
+    passphrase: oldPassphrase,
+    recovery: oldRecoveryKey,
+  );
+
+  for (final (kind, how, half) in [
+    (Kind.keyStore, 'before', _never),
+    (Kind.keyStore, 'in the middle of', (int _) => true),
+    // The files are the same, only the keys lie elsewhere.
+    (Kind.files, 'before or in the middle of', (int at) => at.isOdd),
+    (Kind.keyring, 'before or in the middle of', (int at) => at.isEven),
+  ]) {
+    test(
+      '${kind.name}: protection is added, ended $how every change',
+      () async {
+        await atEveryChange(
+          await model(kind, 'make-open'),
+          kind,
+          'add',
+          (folder) => checkAdding(folder, kind),
+          half: half,
+          atLeast: 100,
+        );
+      },
+      timeout: const Timeout(Duration(minutes: 10)),
     );
+
+    test('${kind.name}: it is removed, ended $how every change', () async {
+      await atEveryChange(
+        await model(kind, 'make-protected'),
+        kind,
+        'remove',
+        (folder) => checkRemoving(folder, kind),
+        half: half,
+        atLeast: 100,
+      );
+    }, timeout: const Timeout(Duration(minutes: 10)));
+  }
+
+  for (final (task, make, check) in [
+    ('add', 'make-open', checkAdding),
+    ('remove', 'make-protected', checkRemoving),
+  ]) {
+    test('the start after an interrupted "$task" can end as well', () async {
+      const kind = Kind.keyStore;
+      final whole = await model(kind, make);
+      // Where it is decided, found with the fewest tries.
+      var before = 1, after = 1000;
+      Future<Directory> interrupted(int at) async {
+        final folder = Directory('${root.path}/interrupted');
+        if (folder.existsSync()) folder.deleteSync(recursive: true);
+        copy(whole, folder);
+        await endedAt(folder, kind, task, at);
+        return folder;
+      }
+
+      while (after - before > 1) {
+        final at = (before + after) ~/ 2;
+        final folder = await interrupted(at);
+        await check(folder, kind) ? after = at : before = at;
+      }
+      for (final (at, isNew) in [(before, false), (after, true)]) {
+        final folder = await interrupted(at);
+        await atEveryChange(folder, kind, 'settle', (folder) async {
+          expect(await check(folder, kind), isNew);
+          return true;
+        }, atLeast: 5);
+      }
+    }, timeout: const Timeout(Duration(minutes: 10)));
   }
 
   for (final kind in Kind.values) {
-    for (final half in [false, true]) {
-      final how = half ? 'in the middle of' : 'before';
-      test(
-        '${kind.name}: adding protection, ended $how every change',
-        () async {
-          await atEveryChange(
-            kind,
-            'make-open',
-            'add',
-            half: half,
-            atLeast: 100,
-            (folder, {required finished}) async {
-              final isProtected = await check(
-                folder,
-                kind,
-                passphrase: newPassphrase,
-                recovery: newRecoveryKey,
-              );
-              if (finished) expect(isProtected, isTrue);
-              return isProtected;
-            },
-          );
-        },
-        timeout: const Timeout(Duration(minutes: 10)),
-      );
+    test('${kind.name}: created without protection, or not at all', () async {
+      final empty = Directory('${root.path}/empty')..createSync();
+      await atEveryChange(empty, kind, 'create', (folder) async {
+        final vault = vaultOf(sodium, folder, kind);
+        final isCreated = await vault.isCreated();
+        if (isCreated) {
+          final session = await vault.openWithoutProtection();
+          final main = await session.openDatabase(VaultSession.mainDatabase);
+          expect((await main.query('filled')).single['kind'], 'invented');
+        } else {
+          expectNoVault(folder);
+        }
+        await vault.release();
+        return isCreated;
+      }, atLeast: 10);
+    }, timeout: const Timeout(Duration(minutes: 5)));
 
-      test('${kind.name}: removing it, ended $how every change', () async {
-        await atEveryChange(
-          kind,
-          'make-protected',
-          'remove',
-          half: half,
-          atLeast: 100,
-          (folder, {required finished}) async {
-            final isProtected = await check(
-              folder,
-              kind,
-              passphrase: oldPassphrase,
-              recovery: oldRecoveryKey,
-            );
-            if (finished) expect(isProtected, isFalse);
-            return !isProtected;
-          },
-        );
-      }, timeout: const Timeout(Duration(minutes: 10)));
-    }
+    test('${kind.name}: erased without protection, nothing remains', () async {
+      final made = await model(kind, 'make-open');
+      await atEveryChange(made, kind, 'erase', (folder) async {
+        final vault = vaultOf(sodium, folder, kind);
+        final isCreated = await vault.isCreated();
+        isCreated ? await vault.openWithoutProtection() : expectNoVault(folder);
+        await vault.release();
+        return !isCreated;
+      }, atLeast: 10);
+    }, timeout: const Timeout(Duration(minutes: 5)));
   }
+
+  test('any order of changes, locks and ends of the process', () async {
+    for (final kind in Kind.values) {
+      for (var seed = 0; seed < 4; seed++) {
+        final random = Random(seed);
+        final done = <String>[];
+        final folder = Directory('${root.path}/${kind.name}-$seed')
+          ..createSync();
+        var vault = vaultOf(sodium, folder, kind);
+        var session = await createOpen(vault, kind);
+        // The passphrase, or null without protection.
+        String? passphrase;
+        Future<void> openAgain() async => session = passphrase == null
+            ? await vault.openWithoutProtection()
+            : await vault.unlockWithPassphrase(passphrase!);
+        try {
+          for (var i = 0; i < 14; i++) {
+            final isOpen = passphrase == null;
+            switch (random.nextInt(5)) {
+              case 0:
+                done.add('close');
+                await (isOpen ? session.close() : session.lock());
+                await openAgain();
+              case 1 when isOpen:
+                done.add('add');
+                passphrase = 'invented $i';
+                session = await protect(vault, kind, passphrase: passphrase);
+              case 1:
+                done.add('remove');
+                session = await vault.removeProtection(
+                  shown: kind.place,
+                  passphrase: passphrase,
+                );
+                passphrase = null;
+              case 2 when !isOpen:
+                done.add('passphrase');
+                await session.changePassphrase(passphrase = 'invented $i');
+              case 3:
+                final task = isOpen ? 'add' : 'remove';
+                final at = random.nextInt(260) + 1;
+                done.add('$task, ended at $at');
+                await vault.release();
+                final next = 'invented $i';
+                await endedAt(
+                  folder,
+                  kind,
+                  task,
+                  at,
+                  half: random.nextBool(),
+                  passphrase: isOpen ? next : passphrase!,
+                );
+                vault = vaultOf(sodium, folder, kind);
+                expect(await vault.isCreated(), isTrue);
+                passphrase = await vault.isProtected()
+                    ? (isOpen ? next : passphrase)
+                    : null;
+                await openAgain();
+              case _:
+                done.add('stop');
+                final stop = Future<void>.delayed(
+                  Duration(milliseconds: random.nextInt(60)),
+                );
+                try {
+                  if (isOpen) {
+                    session = await protect(
+                      vault,
+                      kind,
+                      passphrase: 'invented $i',
+                      stop: stop,
+                    );
+                    passphrase = 'invented $i';
+                  } else {
+                    session = await vault.removeProtection(
+                      shown: kind.place,
+                      passphrase: passphrase,
+                      stop: stop,
+                    );
+                    passphrase = null;
+                  }
+                } on ProtectionNotChanged catch (e) {
+                  expect(e.failure, ProtectionFailure.stopped);
+                  if (isOpen) {
+                    session = e.session!;
+                  } else {
+                    expect(e.session, isNull);
+                    await openAgain();
+                  }
+                }
+            }
+            expect(session.isProtected, passphrase != null);
+            expect(await vault.isProtected(), passphrase != null);
+            await requireWhole(session);
+            expectNothingLeft(folder, kind, isProtected: passphrase != null);
+          }
+        } catch (error, trace) {
+          fail('${kind.name}, seed $seed, after $done: $error\n$trace');
+        }
+        await vault.release();
+      }
+    }
+  }, timeout: const Timeout(Duration(minutes: 10)));
+
+  test('a sleep in the middle does no harm, a second start waits', () async {
+    const kind = Kind.files;
+    final folder = await model(kind, 'make-open');
+    final process = await Process.start(
+      '${build.path}/bundle/bin/protection_child',
+      [folder.path, kind.name, 'add'],
+    );
+    process.stderr.drain<void>().ignore();
+    process.stdout.drain<void>().ignore();
+    while (!Directory('${folder.path}/vault.next').existsSync()) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    process.kill(ProcessSignal.sigstop);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    final second = vaultOf(sodium, folder, kind);
+    await expectLater(second.isCreated(), throwsA(isA<VaultInUse>()));
+    await expectLater(
+      second.openWithoutProtection(),
+      throwsA(isA<VaultInUse>()),
+    );
+    process.kill(ProcessSignal.sigcont);
+    expect(await process.exitCode, 0);
+    expect(await checkAdding(folder, kind), isTrue);
+  });
+}
+
+bool _never(int _) => false;
+
+void expectNoVault(Directory folder) {
+  expect(
+    [
+      for (final entry in folder.listSync(recursive: true))
+        if (entry is File) entry.uri.pathSegments.last,
+    ].toSet().difference({'vault.lock', 'count-from-here'}),
+    isEmpty,
+  );
 }

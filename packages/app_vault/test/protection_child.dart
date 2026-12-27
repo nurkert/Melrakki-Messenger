@@ -2,15 +2,16 @@
 //
 // Changes the protection of a vault. protection_kill_test.dart starts it with
 // kill_at_write.c, as: protection_child <directory> <kind> <task>
+// and the passphrase to set or to give
 import 'dart:io';
 
 import 'package:sodium/sodium_sumo.dart';
 
 import 'protection_support.dart';
-import 'vault_child.dart' show oldPassphrase;
+import 'vault_child.dart' show newPassphrase, oldPassphrase;
 
 Future<void> main(List<String> arguments) async {
-  final [path, kindName, task] = arguments;
+  final [path, kindName, task, ...rest] = arguments;
   final kind = Kind.values.byName(kindName);
   final vault = vaultOf(await SodiumSumoInit.init(), Directory(path), kind);
   // From here on kill_at_write.c counts.
@@ -29,14 +30,12 @@ Future<void> main(List<String> arguments) async {
     case 'add':
       await vault.openWithoutProtection();
       count();
-      await protect(vault, kind);
+      await protect(vault, kind, passphrase: rest.firstOrNull ?? newPassphrase);
     case 'remove':
-      await vault.unlockWithPassphrase(oldPassphrase);
+      final passphrase = rest.firstOrNull ?? oldPassphrase;
+      await vault.unlockWithPassphrase(passphrase);
       count();
-      await vault.removeProtection(
-        shown: kind.place,
-        passphrase: oldPassphrase,
-      );
+      await vault.removeProtection(shown: kind.place, passphrase: passphrase);
     case 'settle':
       count();
       await vault.isCreated();
