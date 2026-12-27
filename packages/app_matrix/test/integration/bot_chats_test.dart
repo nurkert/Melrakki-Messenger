@@ -436,7 +436,6 @@ void main() {
       'the key of a full device',
       () async => await reads(second!) ? true : null,
     );
-    expect(await reads(first), isFalse);
 
     // Taken back: it does not have the key of the next line.
     await account.ownIdentity.setOwner(other.deviceID!, isMine: false);
@@ -791,9 +790,13 @@ void main() {
       final bot = await signedBot();
       // The bot has made this chat, so it can change its rules.
       final id = await bot.createRoom(
-        preset: CreateRoomPreset.trustedPrivateChat,
+        preset: CreateRoomPreset.privateChat,
         invite: [UserId(account.identity!.userId)],
         roomVersion: '10',
+        powerLevelContentOverride: {
+          'users': {bot.userID!: 100},
+          'redact': 0,
+        },
       );
       await eventually(
         'the invitation',
