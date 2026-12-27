@@ -63,7 +63,7 @@ abstract final class MailSteps {
       'CREATE INDEX mails_alike ON mails (size, message_id, received_at)',
     );
     await t.execute(
-      'CREATE INDEX mails_by_provider ON mails (provider_id) '
+      'CREATE INDEX mails_by_provider ON mails (provider_id, size) '
       'WHERE provider_id IS NOT NULL',
     );
     await t.execute(

@@ -152,7 +152,9 @@ const Map<String, Map<String, MailTable>> mailTables = {
     'entries': (
       why: 'what the server is to be told, also mails to be sent',
       goes: 'when it is done or taken back',
-      goesAtWork: 'as elsewhere: a mail that was not sent is never dropped',
+      goesAtWork:
+          'as elsewhere: a mail that was not sent is never dropped. A mark or '
+          'a move that was refused goes with its mail',
       columns: {
         'id': 'of this row',
         'mail_id': '',

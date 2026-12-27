@@ -269,6 +269,27 @@ void main() {
       expect(await store.accounts(), isEmpty);
     });
 
+    test('removes two accounts at once, each to its end', () async {
+      await store.addAccount(inventedAccount('ben'));
+      await store.close();
+      await storage.closeAll();
+      final noted = _Noted(storage.directory, storage.key, of: 'mail');
+      addTearDown(noted.closeAll);
+      store = await noted.openStore(now: () => now);
+      final accounts = await store.accounts();
+      noted.log.clear();
+      await Future.wait([
+        for (final account in accounts) store.removeAccount(account.id),
+      ]);
+      // The mark of an unfinished one is never taken away by the other.
+      const steps = [
+        'PRAGMA application_id = 1',
+        'VACUUM',
+        'PRAGMA application_id = 0',
+      ];
+      expect(noted.log, [...steps, ...steps]);
+    });
+
     test('opens on a workplace device beside a broken account', () async {
       final other = await store.addAccount(inventedAccount('ben'));
       await store.box(other.id);
@@ -320,16 +341,18 @@ void main() {
   });
 }
 
-/// Notes the switch for the disk and the transactions of the file for bytes.
+/// Notes the settings and the transactions of one file.
 final class _Noted extends MailStorage {
-  _Noted(super.directory, super.key);
+  _Noted(super.directory, super.key, {this.of = '_raw'});
 
+  /// How the name of the file ends.
+  final String of;
   final log = <String>[];
 
   @override
   Future<Database> open(String name) async {
     final db = await openFile('${directory.path}/$name.db');
-    return opened[name] = name.endsWith('_raw') ? _NotedDatabase(db, log) : db;
+    return opened[name] = name.endsWith(of) ? _NotedDatabase(db, log) : db;
   }
 }
 
