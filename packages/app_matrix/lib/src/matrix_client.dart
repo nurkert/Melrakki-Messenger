@@ -176,6 +176,11 @@ final class MatrixClient extends Client with IdentityGuard {
 
   final _cancelled = <EventId>{};
 
+  /// What the server has of the reactions, edits and votes sent here, by the ID
+  /// that they had before. Until that is stored they still look unsent, so one
+  /// can be taken back when it is too late for [sendMessage] to notice.
+  final _arrived = <String, EventId>{};
+
   /// What the server called the events sent from here, by their transaction.
   final _sentIds = <String, EventId>{};
 
@@ -513,6 +518,7 @@ final class MatrixClient extends Client with IdentityGuard {
     int? timeout,
     bool? useStateAfter,
   }) async {
+    _isReading = false;
     final arrival = !_hasSynced
         ? Arrival.first
         : _inStep
@@ -541,8 +547,20 @@ final class MatrixClient extends Client with IdentityGuard {
     _arrivals[update] = arrival;
     _inStep = _hasSynced = true;
     _askedFor = chosen ?? const {};
+    _isReading = true;
     return update;
   }
+
+  /// Whether the answer to a sync is being read. The status of the SDK alone
+  /// does not tell: it stays at that also after a message was stored here, until
+  /// the next answer.
+  bool get isReadingSync =>
+      _isReading &&
+      const {
+        SyncStatus.processing,
+        SyncStatus.cleaningUp,
+      }.contains(onSyncStatus.value?.status);
+  bool _isReading = false;
 
   /// The chats that the last answer to a sync is about, on a workplace device.
   Set<String> get askedFor => _askedFor;
@@ -1550,9 +1568,12 @@ final class MatrixClient extends Client with IdentityGuard {
       if (eventType != EventTypes.Reaction) {
         await files.markSent(roomId, txnId, id).onError((_, _) {});
       }
-      if (_cancelled.contains(txnId) &&
-          (related['m.relates_to'] as Map?)?['rel_type'] != null) {
-        onArrivedAnyway?.call(roomId, id);
+      if ((related['m.relates_to'] as Map?)?['rel_type'] != null) {
+        if (_cancelled.contains(txnId)) {
+          onArrivedAnyway?.call(roomId, id);
+        } else {
+          _arrived[txnId] = id;
+        }
       }
       return id;
     } catch (e) {
@@ -1878,6 +1899,9 @@ final class MatrixClient extends Client with IdentityGuard {
   Future<void> cancel(Room room, EventId id) async {
     _cancelled.add(id);
     _cancellations.add(null);
+    if (_arrived.remove(id) case final arrived?) {
+      onArrivedAnyway?.call(RoomId(room.id), arrived);
+    }
     await store.transaction(() async {
       await store.removeEvent(id, room.id);
       if (room.lastEvent?.eventId != id) return;
