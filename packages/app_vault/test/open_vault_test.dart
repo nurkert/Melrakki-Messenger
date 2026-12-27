@@ -439,6 +439,31 @@ void main() {
         await vault.release();
       });
 
+      test('a new vault that does not open makes way for the old', () async {
+        final vault = open(kind);
+        await createOpen(vault, kind);
+        vault.onceInPlace = () async {
+          final main = File('${folder().path}/${VaultSession.mainDatabase}');
+          main.writeAsBytesSync(Uint8List(main.lengthSync()));
+        };
+        try {
+          await protect(vault, kind);
+          fail('it opened');
+        } on ProtectionNotChanged catch (e) {
+          expect(e.failure, ProtectionFailure.failed);
+          expect(e.session!.isProtected, isFalse);
+          await requireWhole(e.session!);
+        }
+        expect(await vault.isProtected(), isFalse);
+        expect(
+          names().where((n) => n.contains(RegExp('next|ready|prev'))),
+          isEmpty,
+        );
+        vault.onceInPlace = null;
+        await requireWhole(await protect(vault, kind));
+        await vault.release();
+      });
+
       test('a file that is no database stops the change', () async {
         final vault = open(kind);
         await createOpen(vault, kind);

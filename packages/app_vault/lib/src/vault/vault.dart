@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:app_core/app_core.dart';
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:sodium/sodium_sumo.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -85,6 +86,11 @@ final class Vault {
   final VaultClaim _claim;
   final AttemptLimiter _limiter;
   VaultSession? _session;
+
+  /// Called in a change of the protection when the new vault is in its place
+  /// and before it opens there.
+  @visibleForTesting
+  Future<void> Function()? onceInPlace;
   Future<void> _turn = Future.value();
 
   /// Replaced when the vault is erased, so that nothing started before can
@@ -561,6 +567,7 @@ final class Vault {
         throw const ProtectionNotChanged(ProtectionFailure.unfinished);
       }
       isInPlace = true;
+      await onceInPlace?.call();
       changed = _open(newKey.copy(), isProtected: !wasProtected);
       await changed.openDatabase(VaultSession.mainDatabase);
     } on ProtectionNotChanged {
