@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../home/composer_bars.dart';
+import '../lanes/lanes_controller.dart';
 import 'every_minute.dart';
 import 'schedule_texts.dart';
 import 'scheduled_dialog.dart';
@@ -25,6 +26,7 @@ ComposerBar? scheduledTroubleBar(WidgetRef ref, String chatId) {
     isShort: true,
   );
   if (said == null) return null;
+  final isWide = _isAboveTabs(ref, chatId);
   return (
     rank: BarRank.notSent,
     bar: AppComposerBar(
@@ -36,6 +38,7 @@ ComposerBar? scheduledTroubleBar(WidgetRef ref, String chatId) {
         icon: AppIcon(AppIcons.warning),
         tone: AppNoticeTone.warning,
         isTight: isTight,
+        isWide: isWide,
         text: isTight ? texts.scheduledBarLine : said,
         onPressed: () => unawaited(openScheduled(context, chatId: chatId)),
       ),
@@ -51,6 +54,7 @@ ComposerBar? scheduledBar(WidgetRef ref, String chatId) {
   ];
   if (waiting.isEmpty) return null;
   final isOnline = ref.watch(accountStateProvider) == AccountState.online;
+  final isWide = _isAboveTabs(ref, chatId);
   return (
     rank: BarRank.scheduled,
     bar: AppComposerBar(
@@ -61,6 +65,7 @@ ComposerBar? scheduledBar(WidgetRef ref, String chatId) {
         builder: (context, now) => AppNoticeLine(
           icon: AppIcon(AppIcons.clock),
           isTight: isTight,
+          isWide: isWide,
           text: isTight
               // Beside the clock that is enough.
               ? AppLocalizations.of(context)
@@ -72,6 +77,9 @@ ComposerBar? scheduledBar(WidgetRef ref, String chatId) {
     ),
   );
 }
+
+bool _isAboveTabs(WidgetRef ref, String chatId) =>
+    ref.watch(lanesProvider(chatId).select((lanes) => lanes.tabs.isNotEmpty));
 
 List<ScheduledMessage> _here(List<ScheduledMessage> all, String chatId) => [
   for (final message in all)

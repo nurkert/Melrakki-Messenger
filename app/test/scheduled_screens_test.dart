@@ -39,6 +39,7 @@ void main() {
     ),
   ]) {
     _screens(look);
+    _besideLanes(look);
   }
 
   testWidgets('the note is there only with a reason, and mirrored', (
@@ -399,6 +400,118 @@ void _screens(Look look) {
       await close();
       later.all = const [];
       await app.settle();
+    },
+  );
+}
+
+/// Two threads whose lanes bend into their tabs, with what this puts above them.
+void _besideLanes(Look look) {
+  final texts = lookupAppLocalizations(look.locale);
+  testWidgets(
+    'scheduling beside lanes, ${look.name}',
+    variant: TargetPlatformVariant.only(
+      look.size == desktop ? TargetPlatform.macOS : TargetPlatform.iOS,
+    ),
+    (tester) async {
+      final app = await AppTester.create(tester);
+      await app.createVault();
+      app.clock = () => _now;
+      var minutes = 200;
+      Message say(String text, {String? thread, String who = mira}) => message(
+        text,
+        sender: who,
+        threadId: thread,
+        time: DateTime.now().subtract(Duration(minutes: minutes -= 7)),
+      );
+      final train = say('Who takes the train?');
+      final deposit = say('Deposit for the hut', who: ben);
+      final talk = [
+        train,
+        deposit,
+        for (var i = 0; i < 3; i++) ...[
+          say('I do', thread: train.id, who: i.isEven ? anna : ben),
+          say('Eighty for each', thread: deposit.id),
+          say('See you there'),
+        ],
+      ];
+      final account = app.account = FakeAccount(
+        chats: [chat('a', name: 'Harz', isDirect: false, last: talk.last)],
+      );
+      final timeline = account.timelines['a'] = FakeTimeline(
+        talk.reversed.toList(),
+      );
+      timeline.rights = const ChatRights(
+        canSend: true,
+        canStartThread: true,
+        sendsThreads: true,
+      );
+      final later = account.scheduled
+        ..now = (() => _now)
+        ..limits = FakeScheduled.usual;
+      await app.start(
+        locale: look.locale,
+        size: look.size,
+        textScale: look.scale,
+        brightness: look.brightness,
+      );
+      await app.unlock();
+      await app.tap(find.text('Harz'));
+      await tester.enterText(find.byType(EditableText).last, 'Hello');
+      await app.settle();
+      await tester.tap(
+        find.bySemanticsLabel(texts.laneMainSend),
+        buttons: kSecondaryButton,
+      );
+      await app.settle();
+      await app.picture('lanes-1-menu-${look.name}');
+      await app.tap(find.text(texts.actionScheduleMessage));
+      await app.tap(find.text(texts.scheduleTomorrowMorning));
+      await app.tap(find.byType(AppButton).last);
+
+      /// Nothing that floats lies on something else that floats.
+      void expectApart(String when) {
+        expect(tester.takeException(), isNull, reason: when);
+        final line = tester.getRect(find.byType(AppNoticeLine));
+        final tabs = tester.getRect(find.byType(AppLaneTabs));
+        expect(line.bottom, lessThanOrEqualTo(tabs.top + 0.5), reason: when);
+        // The lanes bend behind it, and none seems to come out of its side.
+        final ground = find
+            .descendant(
+              of: find.byType(AppNoticeLine),
+              matching: find.byType(Container),
+            )
+            .first;
+        expect(
+          tester.getSize(ground).width,
+          tester.getSize(find.byType(AppComposer)).width,
+          reason: when,
+        );
+        final toast = find.byType(AppToast);
+        if (toast.evaluate().isNotEmpty) {
+          expect(
+            tester.getRect(toast).bottom,
+            lessThanOrEqualTo(line.top + 0.5),
+            reason: when,
+          );
+        }
+      }
+
+      expectApart('toast');
+      await app.picture('lanes-2-toast-${look.name}', isCut: true);
+      await app.until(() => find.byType(AppToast).evaluate().isEmpty);
+      expectApart('line');
+      await app.picture('lanes-3-line-${look.name}', isCut: true);
+      later.all = [
+        scheduled(
+          'a',
+          'Hello',
+          DateTime(2027, 1, 6, 9),
+          state: ScheduleState.notSent,
+        ),
+      ];
+      await app.settle();
+      expectApart('warning');
+      await app.picture('lanes-4-warning-${look.name}', isCut: true);
     },
   );
 }

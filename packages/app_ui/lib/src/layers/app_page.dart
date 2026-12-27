@@ -225,6 +225,7 @@ class AppNoticeLine extends StatelessWidget {
     required this.onPressed,
     this.tone = AppNoticeTone.info,
     this.isTight = false,
+    this.isWide = false,
   });
 
   final Widget icon;
@@ -236,6 +237,10 @@ class AppNoticeLine extends StatelessWidget {
 
   /// Never more than one line, however long the text is.
   final bool isTight;
+
+  /// Takes all of the width. Above the tabs of lanes, whose bends would seem to
+  /// come out of a short one.
+  final bool isWide;
 
   @override
   Widget build(BuildContext context) {
@@ -256,7 +261,9 @@ class AppNoticeLine extends StatelessWidget {
         borderRadius: theme.radius(AppRadii.full),
       ),
       child: Row(
-        mainAxisSize: warns && isTight ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisSize: isWide || warns && isTight
+            ? MainAxisSize.max
+            : MainAxisSize.min,
         children: [
           IconTheme(
             data: IconThemeData(
