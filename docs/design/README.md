@@ -35,6 +35,10 @@ The chat with Jonas Weber holds a link with the preview of its sender. The quest
 
 `lanes.js` and `lanes.css`: in `fluss.html#gruppe` the pointer rests on a tab to look at its lane, choosing the selected tab again shows only that one, and a right click or holding it opens the menu. `Alt+S`, `Alt+0` and `Alt+1` to `Alt+4` do the same. Notices, the signs in hidden tabs and what is unread after coming back are only in the app.
 
+## Sending later
+
+`later.js` and `later.css`: the right button on the arrow or `Ctrl+Shift+Enter` with a text in the field opens the moments, and what waits stands above the field. Nothing is sent. Another day and time, changing one that waits and everything that can go wrong are only in the app.
+
 ## Chats at the top
 
 `pins.js`: the open chat stays at the top of the list with `Alt+Shift+U`, and moves there with `Alt+Shift+↑` and `Alt+Shift+↓`. The menu, the swipe and dragging are only in the app.

@@ -57,6 +57,8 @@ const _conversation = [
     AppAction.recordVoiceMessage,
     AppAction.shareLocation,
     AppAction.newPoll,
+    AppAction.scheduleMessage,
+    AppAction.openScheduled,
     AppAction.showBars,
     AppAction.scrollUp,
     AppAction.scrollDown,
@@ -161,6 +163,9 @@ class _AppMenuState extends State<AppMenu> {
     });
   }
 
+  /// Without a server that can do it the menu does not speak of it.
+  bool get _canSchedule => _possible.any((action) => action.isForScheduling);
+
   @override
   Widget build(BuildContext context) =>
       defaultTargetPlatform != TargetPlatform.macOS
@@ -181,15 +186,16 @@ class _AppMenuState extends State<AppMenu> {
         PlatformMenuItemGroup(
           members: [
             for (final action in group)
-              PlatformMenuItem(
-                label: texts.action(action),
-                shortcut: hasKeys
-                    ? menuShortcut(keymap.comboFor(action))
-                    : null,
-                onSelected: _possible.contains(action)
-                    ? () => _registry!.run(action)
-                    : null,
-              ),
+              if (!action.isForScheduling || _canSchedule)
+                PlatformMenuItem(
+                  label: texts.action(action),
+                  shortcut: hasKeys
+                      ? menuShortcut(keymap.comboFor(action))
+                      : null,
+                  onSelected: _possible.contains(action)
+                      ? () => _registry!.run(action)
+                      : null,
+                ),
           ],
         ),
     ];

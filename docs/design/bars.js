@@ -4,7 +4,7 @@ const bx=document.createElement('div');bx.id='bars';$('#cmp').prepend(bx);
 const bmore=document.createElement('button');bmore.id='bmore';bmore.className='glass';bmore.dataset.a='bars';
 let bopen=false,bseen=null;const notes={};// what a chat has to say, by name: changed identity, not everyone reads along
 // In the order of BarRank in the app. The rest of its ranks is only there.
-const BR=[['svn0',()=>'Der Dienst ist getrennt'],['nid',()=>`${cur().name} hat eine neue Identität`],['qt',()=>$('#qt b').textContent],['recu',()=>'Sprachnachricht, noch nicht gesendet'],['nre',()=>'Nicht alle können mitlesen']];
+const BR=[['svn0',()=>'Der Dienst ist getrennt'],['nid',()=>`${cur().name} hat eine neue Identität`],['qt',()=>$('#qt b').textContent],['recu',()=>'Sprachnachricht, noch nicht gesendet'],['nre',()=>'Nicht alle können mitlesen'],['sch',()=>'Geplante Nachrichten']];
 const noteOf=(id,h)=>`<div id="${id}" class="glass bnote">${ic(id==='nid'?'warning':'lock',20)}<p role="status">${h}</p><button class="sec" data-a="bok" data-v="${id}">${id==='nid'?'Prüfen':'Verstanden'}</button></div>`;
 function bars(){
  for(const id of['nid','nre'])if(!notes[s.cur]?.includes(id))$('#'+id)?.remove();else if(!$('#'+id))bx.insertAdjacentHTML('beforeend',noteOf(id,id==='nid'?`<b>${esc(cur().name)} hat eine neue Identität</b> Bis du das geprüft hast, wird nichts gesendet.`:'<b>Nicht alle können mitlesen</b> Mira hat noch kein Gerät mit Schlüsseln.'));

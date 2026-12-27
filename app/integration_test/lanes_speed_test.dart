@@ -92,6 +92,7 @@ void main() {
       overrides: [
         accountProvider.overrideWithValue(account),
         localStoreProvider.overrideWithValue(await LocalStore.open(database)),
+        clockProvider.overrideWithValue(DateTime.now),
         deviceProfileProvider.overrideWithValue(const PersonalProfile()),
         waitingFilesProvider.overrideWithValue(WaitingFiles()),
         playerProvider.overrideWithValue(AppPlayer()),

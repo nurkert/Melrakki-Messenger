@@ -46,9 +46,10 @@ final _both = const TargetPlatformVariant({
 
 void main() {
   late FakeTimeline timeline;
-  // From noon on, so that no midnight and no label of a day lies in between.
+  // In the morning of the day before yesterday. A talk of some hours must not
+  // reach midnight: a new day has a line of its own, which takes room.
   final today = DateTime.now();
-  final start = DateTime(today.year, today.month, today.day - 2, 12);
+  final start = DateTime(today.year, today.month, today.day - 2, 8);
 
   Message say(String text, int minute, {String who = ben, Message? thread}) =>
       message(

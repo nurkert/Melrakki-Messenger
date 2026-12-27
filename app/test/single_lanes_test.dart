@@ -2,10 +2,13 @@
 //
 // Showing single lanes: nothing moves, nothing hidden counts as read, and what
 // is hidden still reaches the user.
+import 'dart:async';
+
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/message_view.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/notices/notice_center.dart';
+import 'package:app/src/scheduled/scheduled_dialog.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_streams/app_streams.dart';
@@ -951,6 +954,44 @@ void main() {
       content().read(jumpProvider.notifier).open('a', messageId: quoted.id);
       await app.settle();
       isBack(tester);
+    }, variant: _mac);
+
+    testWidgets('a message for later that went into it', (tester) async {
+      await hideHut(tester);
+      account.scheduled
+        ..limits = FakeScheduled.usual
+        ..all = [
+          scheduled(
+            'a',
+            'see you there',
+            DateTime.now().add(const Duration(days: 1)),
+            target: SendTarget(threadId: roots['Hut']),
+          ),
+        ];
+      await app.settle();
+      // What waits is said above the field, and hides nothing itself.
+      expect(tabOf('Hut').isShown, isFalse);
+      await key(tester, LogicalKeyboardKey.escape);
+      lanes().toggle(tabOf('Hut'));
+      await app.settle();
+      unawaited(
+        openScheduled(
+          tester.element(find.byType(AppTimelineView)),
+          chatId: 'a',
+        ),
+      );
+      await app.settle();
+      await app.tap(
+        find.descendant(
+          of: find.byType(AppDialog),
+          matching: find.textContaining('see you there'),
+        ),
+      );
+      await app.tap(find.text('Send now').last);
+      expect(tabOf('Hut').isShown, isFalse);
+      await app.tap(find.text('Go to the chat').last);
+      expect(find.byType(AppDialog), findsNothing);
+      expect(tabOf('Hut').isShown, isTrue);
     }, variant: _mac);
 
     testWidgets('a hit in this chat', (tester) async {
