@@ -147,8 +147,12 @@ final class BridgedChats {
     return registry;
   }
 
+  /// Whether anybody is hidden at all, as the user has chosen it.
+  var hides = true;
+
   /// How the chat looks. Null for one without a bridge that holds.
-  ResolvedRoom? operator [](String chatId) => _looks[chatId];
+  ResolvedRoom? operator [](String chatId) =>
+      hides ? _looks[chatId] : _looks[chatId]?.inFull;
 
   /// Whether the chat [room] is only for talking to a bot.
   bool isBotChat(String chatId) => _looks[chatId]?.isBotChat ?? false;
@@ -165,6 +169,10 @@ final class BridgedChats {
   bool isBot(String user) =>
       _registry?.bridges.any((known) => known.bridge.bot == user) ?? false;
 
+  /// Whether [user] is a bot that nobody has to find.
+  bool isHiddenBot(String user) =>
+      hides && (isBot(user) || _botChats.isBot(user));
+
   /// The private chat with [user], who stands for somebody at a service.
   String? chatWith(String user) => _byContact[user];
 
@@ -176,7 +184,7 @@ final class BridgedChats {
   KnownBridge? knownOf(ResolvedRoom room) => _registry?[room.bridge.id];
 
   Set<String> ownOf(ResolvedRoom room) =>
-      _registry?.ownOf(room.bridge) ?? const {};
+      hides ? _registry?.ownOf(room.bridge) ?? const {} : const {};
 
   /// The names that people of [chatId] chose, as they came.
   Object? nameIn(String chatId, String user) => _people[chatId]?.present[user];

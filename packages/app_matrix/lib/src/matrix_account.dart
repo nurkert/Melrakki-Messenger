@@ -592,13 +592,7 @@ final class MatrixAccount implements ChatAccount {
               if (byId[room.id] case final chat?)
                 ChatNews(
                   chat,
-                  unread: [
-                    for (final message in overviews.unreadMessages(room))
-                      // Written by the user themself, at the service.
-                      if (!(chat.bridge?.own.contains(message.senderId) ??
-                          false))
-                        message,
-                  ],
+                  unread: overviews.unreadMessages(room),
                   arrived: arrived[room.id] ?? const {},
                 ),
           ],
@@ -656,14 +650,31 @@ final class MatrixAccount implements ChatAccount {
         for (final room in client.rooms)
           if (room.membership == Membership.join &&
               !room.isSpace &&
-              !_isBotRoom(room))
+              !_isUnlisted(room))
             _toChat(client, room, pinOrder: pins[room.id]),
     ]);
     _chatUpdates.add(chats);
     directory.refresh(client);
   }
 
-  /// Whether nobody but a bot is there to talk to. Such a chat is in no list.
+  bool _isUnlisted(Room room) => _bridged.hides && _isBotRoom(room);
+
+  @override
+  bool get hidesBots => _bridged.hides;
+
+  @override
+  set hidesBots(bool value) {
+    if (value == _bridged.hides) return;
+    _bridged.hides = value;
+    _connections.clear();
+    for (final timeline in _timelines) {
+      timeline.refreshIgnored();
+    }
+    _publishChats();
+  }
+
+  /// Whether nobody but a bot is there to talk to. What is said there is told
+  /// nowhere else, whatever the user has chosen.
   bool _isBotRoom(Room room) =>
       botChats.hides(room) && !_bridged.isLeftOver(room.id) ||
       _bridged.isBotChat(room.id);
@@ -673,7 +684,7 @@ final class MatrixAccount implements ChatAccount {
     null => const [],
     final client => [
       for (final room in client.rooms)
-        if (room.membership == Membership.join && _isBotRoom(room))
+        if (room.membership == Membership.join && _isUnlisted(room))
           _toChat(client, room, pinOrder: null),
     ],
   };
@@ -701,6 +712,7 @@ final class MatrixAccount implements ChatAccount {
     final name = cleanName(room.name);
     final contact = client.contactIn(room);
     final look = _bridged[room.id];
+    final isWithBot = _isBotRoom(room);
     final shown = look != null && look.isResolved
         ? look.people.take(_mostNamed)
         : {?room.directChatMatrixID, ...?room.summary.mHeroes};
@@ -714,12 +726,13 @@ final class MatrixAccount implements ChatAccount {
       isDirect: contact != null,
       contactId: contact,
       isEncrypted: client.isEncrypted(room),
-      unread: _overviews!.unread(room),
-      mentions: _overviews!.mentions(room),
-      isMarkedUnread: _queue!.isMarkedUnread(room),
+      unread: isWithBot ? 0 : _overviews!.unread(room),
+      mentions: isWithBot ? 0 : _overviews!.mentions(room),
+      isMarkedUnread: !isWithBot && _queue!.isMarkedUnread(room),
       notices: _noticeRules.of(client, room.id),
       pinOrder: pinOrder,
-      lastMessage: _overviews!.lastMessage(room),
+      lastMessage: isWithBot ? null : _overviews!.lastMessage(room),
+      isWithBot: isWithBot,
       bridge: look == null
           ? null
           : _connections[room.id] ??= _bridgeOf(room, look),

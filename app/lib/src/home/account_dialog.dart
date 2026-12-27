@@ -16,6 +16,7 @@ import '../commands/shortcuts_dialog.dart';
 import '../identity/devices_dialog.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_texts.dart';
+import '../chats/bridge_bots.dart';
 import '../messages/link_previews.dart';
 import '../notices/notices_dialog.dart';
 import '../scheduled/scheduled_dialog.dart';
@@ -170,6 +171,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                 ),
               const NoticesRow(),
               const LinkPreviewsRow(),
+              const BridgeBotsRow(),
               // The only way to them without a keyboard.
               AppRow(
                 icon: AppIcons.search,

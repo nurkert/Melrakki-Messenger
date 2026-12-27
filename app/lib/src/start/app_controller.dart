@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../browser/browser_trips.dart';
 import '../browser/system_gate.dart';
+import '../chats/bridge_bots.dart';
 import '../chats/session_providers.dart';
 import '../commands/shortcuts.dart';
 import '../lock/unlock_controller.dart';
@@ -534,6 +535,12 @@ final class _Content {
     _states = _account.states.listen((_) => _belong());
     // An answer from the browser counts whatever is on the screen.
     container.listen(browserSignInProvider, (_, _) {});
+    // How chats look counts before the list is seen for the first time.
+    container.listen(
+      hidesBotsProvider,
+      (_, hides) => _account.hidesBots = hides,
+      fireImmediately: true,
+    );
     // So does a chat that goes, on a workplace device.
     container.listen(chosenChatsProvider, (_, _) {});
     // Whoever looks away may go on writing on another device.

@@ -80,9 +80,7 @@ extension ChatTexts on AppLocalizations {
 
   /// Whether a message needs the name of its sender. In a chat with one person
   /// it does not, unless somebody else wrote it, who has left since.
-  bool namesSender(Chat chat, Message message) =>
-      !chat.isDirect ||
-      chat.contactId != null && message.senderId != chat.contactId;
+  bool namesSender(Chat chat, Message message) => chat.namesSenderOf(message);
 
   /// A message on a line anywhere: in the list, a quote, a notice. Where
   /// somebody is belongs only into the conversation, see [contentInFull].
@@ -273,6 +271,7 @@ extension ChatTexts on AppLocalizations {
   /// The last message for the list, on one line.
   String preview(Chat chat) {
     final message = chat.lastMessage;
+    if (chat.isWithBot) return bridgeBotChat;
     if (message == null) return conversationEmpty;
     if (message.delivery == Delivery.failed) return sendFailed;
     final text = content(message.content).replaceAll(RegExp(r'\s+'), ' ');
@@ -368,7 +367,13 @@ class ChatAvatar extends StatelessWidget {
     // Without the marks around each name, which are no initials.
     name: AppLocalizations.of(context)
         .chatName(chat)
-        .replaceAll(RegExp('[\u2068\u2069]'), ''),
+        .replaceAll(RegExp('[\u2068\u2069]'), '')
+        // Bridges often add a word such as "(WA)", which is no letter of a
+        // name. The sign of the service says it already.
+        .replaceFirst(
+          RegExp(r'(?<=\S)\s*\([^()]*\)$'),
+          chat?.bridge == null ? r'$&' : '',
+        ),
     size: size,
     service: switch (chat?.bridge) {
       null => ServiceLook.matrix,

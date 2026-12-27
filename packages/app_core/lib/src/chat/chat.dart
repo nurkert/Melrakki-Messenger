@@ -20,6 +20,7 @@ final class Chat {
     this.contactId,
     this.pinOrder,
     this.bridge,
+    this.isWithBot = false,
   }) : people = List.unmodifiable(people);
 
   final String id;
@@ -56,6 +57,26 @@ final class Chat {
 
   /// Set if a bridge that the user has confirmed made this chat.
   final ChatBridge? bridge;
+
+  /// A chat that is only for talking to the bot of a bridge. What is written
+  /// there can be a secret, so [lastMessage] is null and nothing counts.
+  final bool isWithBot;
+
+  /// Whether a message needs the name of its sender. In a chat with one person
+  /// it does not, unless somebody else wrote it, who has left since, or a bot.
+  bool namesSenderOf(Message message) =>
+      !isDirect || contactId != null && message.senderId != contactId;
+
+  /// Whether the user is told of [message] outside the app, here and by push.
+  /// Not of what the hidden bot says, and not of what they have written at the
+  /// service themself. Where nobody is hidden, everybody counts.
+  bool tellsOf(Message message) {
+    final bridge = this.bridge;
+    return !isWithBot &&
+        (bridge == null ||
+            !bridge.own.contains(message.senderId) &&
+                !bridge.hidden.any((p) => p.id == message.senderId));
+  }
 }
 
 /// The way of a chat to its service, and who of it is not shown among the

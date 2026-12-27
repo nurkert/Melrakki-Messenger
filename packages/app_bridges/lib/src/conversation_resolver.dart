@@ -58,6 +58,9 @@ final class ResolvedRoom {
   /// Whether this says who is shown. Otherwise it is a room like any other.
   bool get isResolved => people.isNotEmpty;
 
+  /// The same with everybody in sight, as Matrix has it.
+  ResolvedRoom get inFull => ResolvedRoom._(bridge, isBotChat: isBotChat);
+
   @override
   bool operator ==(Object other) =>
       other is ResolvedRoom &&

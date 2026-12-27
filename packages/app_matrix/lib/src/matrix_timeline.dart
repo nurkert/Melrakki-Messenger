@@ -286,7 +286,11 @@ final class MatrixTimeline implements ChatTimeline {
           (_hasStored || _room.prev_batch != null) &&
           _timeline.events.lastOrNull?.type != EventTypes.RoomCreate,
       issues: _issues,
-      typing: [for (final id in _typing) _index.person(id)],
+      typing: [
+        for (final id in _typing)
+          if (!(_client.bridged?[_room.id]?.hidden.contains(id) ?? false))
+            _index.person(id),
+      ],
       pins: _pins(),
       rights: _rights,
       readUpTo: reading.upTo,

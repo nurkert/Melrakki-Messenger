@@ -34,6 +34,7 @@ Chat chat(
   int? pinOrder,
   Message? last,
   ChatBridge? bridge,
+  bool isWithBot = false,
 }) => Chat(
   id: id,
   name: name,
@@ -48,6 +49,7 @@ Chat chat(
   pinOrder: pinOrder,
   lastMessage: last,
   bridge: bridge,
+  isWithBot: isWithBot,
 );
 
 /// An account without a server. Everything it answers can be set, and what is
@@ -165,7 +167,20 @@ final class FakeAccount with FakeCalls implements ChatAccount {
     pinOrder: pinOrder,
     last: c.lastMessage,
     bridge: c.bridge,
+    isWithBot: c.isWithBot,
   );
+
+  /// What the chats are once somebody has changed [hidesBots].
+  List<Chat> Function({required bool hides})? onHidesBots;
+  var _hidesBots = true;
+  @override
+  bool get hidesBots => _hidesBots;
+  @override
+  set hidesBots(bool value) {
+    if (value == _hidesBots) return;
+    _hidesBots = value;
+    chats = onHidesBots?.call(hides: value) ?? _chats;
+  }
 
   /// In no list, see [ChatAccount.chatsWithBots].
   @override
