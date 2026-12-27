@@ -47,7 +47,9 @@ final _both = const TargetPlatformVariant({
 void main() {
   late FakeTimeline timeline;
   // Never at midnight of a short night: only the distances count.
-  final start = DateTime.now().subtract(const Duration(hours: 40));
+  // In the morning, so that no silence of some hours has a midnight in it.
+  final today = DateTime.now();
+  final start = DateTime(today.year, today.month, today.day - 2, 8);
 
   Message say(String text, int minute, {String who = ben, Message? thread}) =>
       message(
