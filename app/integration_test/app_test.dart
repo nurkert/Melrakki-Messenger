@@ -797,6 +797,10 @@ void main() {
     // More than fits into the window.
     for (var i = 0; i < 30; i++) {
       await ben.sendTo(kept, '$marker much later $i');
+      // Whoever reads touches the app now and then. On a busy computer this
+      // takes longer than the minute after which a workplace device locks. This
+      // key alone does nothing, so what is on the screen stays there.
+      if (i % 3 == 0) await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
     }
     await app.waitFor(find.byType(AppLaneBar));
     await app.scrollTo(find.text('$marker much later 29'), 600);
