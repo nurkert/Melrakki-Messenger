@@ -18,7 +18,7 @@
 |---|---|
 | Type | caption 12, small 13, body 15, title 17, heading 20, large 24, display 28, hero 34 |
 | Radii | xs 6, s 10, m 14, l 18, xl 22, xxl 28, full |
-| Durations | press 80 ms, fast 160 ms, base 300 ms, slow 450 ms, grow 520 ms, late 400 ms, hint 500 ms, spin 900 ms, glow 1600 ms, linger 2600 ms, undo 5000 ms, typing 80 ms, wait 8000 ms |
+| Durations | press 80 ms, fast 160 ms, base 300 ms, slow 450 ms, grow 520 ms, late 400 ms, look 250 ms, hint 500 ms, held 800 ms, spin 900 ms, glow 1600 ms, linger 2600 ms, undo 5000 ms, typing 80 ms, wait 8000 ms |
 | Springs | soft (damping 1, response 0.38 s) for everything; pop (0.78 / 0.36 s) only for momentum or delight |
 
 ## Global controls

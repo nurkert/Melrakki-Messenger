@@ -397,7 +397,8 @@ void main() {
   group('what is hidden', () {
     testWidgets('gets no receipt in any of the ways', (tester) async {
       final all = talk(12);
-      final unreadIds = {for (final m in all.skip(8)) m.id};
+      // Also the first messages of the threads.
+      final unreadIds = {for (final m in all.skip(1)) m.id};
       Map<String?, int> counts() => {
         for (final topic in [null, ..._topics])
           roots[topic]: all
@@ -436,6 +437,37 @@ void main() {
         timeline.unreadOf = const {};
         await app.settle();
       }
+    }, variant: _mac);
+
+    testWidgets('is not passed by the receipt of a later message', (
+      tester,
+    ) async {
+      final all = talk(4);
+      final older = [
+        message('Late', time: start.subtract(const Duration(minutes: 20))),
+        message(
+          'Late 1',
+          threadId: 'late',
+          time: start.subtract(const Duration(minutes: 10)),
+        ),
+      ];
+      // One answer alone stands in the main lane, and stays there when another
+      // one is found further up.
+      final second = say('Late 2', thread: 'late');
+      await open(tester, [...all, second], older: older);
+      lanes().showOnly(tabOf(null));
+      await app.settle();
+      account.calls.clear();
+      await timeline.loadOlder();
+      timeline.unreadOf = {'late': 2};
+      account.changeChat('a', unread: 2);
+      await app.settle();
+      expect(bubble('Late 2'), findsOneWidget);
+      expect(view().hidden.any((tab) => tab.threadId == 'late'), isTrue);
+      expect(
+        account.calls.where((c) => c.contains('late: ${second.id}')),
+        isEmpty,
+      );
     }, variant: _mac);
 
     testWidgets('is told by a notice while the chat is open, until it is '
@@ -860,24 +892,33 @@ void main() {
       tester,
     ) async {
       final all = talk(3);
-      final older = [
-        for (var i = 0; i < 400; i++)
-          message(
-            'old $i',
-            threadId: 'far',
-            time: start.subtract(Duration(minutes: 500 - i)),
-          ),
-      ];
-      await open(tester, all, older: older);
-      lanes().showOnly(tabOf(null));
+      await open(tester, all);
+      lanes().toggle(tabOf('Hut'));
+      await app.settle();
+      var pages = 0;
+      timeline
+        ..endless = () {
+          pages++;
+          return [
+            for (var i = 0; i < 20; i++)
+              message(
+                'old $pages $i',
+                threadId: roots['Hut'],
+                time: start.subtract(Duration(minutes: 20 * pages + i)),
+              ),
+          ];
+        }
+        ..older = [message('older', threadId: roots['Hut'], time: start)];
+      await tester.drag(find.byType(AppTimelineView), const Offset(0, 5000));
       for (var i = 0; i < 12; i++) {
         await app.settle();
       }
-      final pages = timeline.calls.where((c) => c == 'loadOlder').length;
-      expect(pages, lessThanOrEqualTo(6));
-      if (timeline.state.hasOlder) {
-        expect(find.text('Load older messages'), findsOneWidget);
-      }
+      expect(pages, inInclusiveRange(1, 5));
+      final before = pages;
+      await app.tap(find.text('Load older messages'));
+      await app.settle();
+      expect(pages, greaterThan(before));
+      expect(pages, lessThan(before + 6));
     }, variant: _mac);
   });
 
@@ -910,7 +951,9 @@ void main() {
     testWidgets('is not said in a group', (tester) async {
       final all = talk(4);
       await open(tester, all);
-      timeline.seenUpToOf = {roots['Hut']: all.last.id};
+      timeline.seenUpToOf = {
+        roots['Hut']: all.lastWhere((m) => m.threadId == roots['Hut']).id,
+      };
       lanes().showOnly(tabOf('Hut'));
       await app.settle();
       expect(find.textContaining('has read up to here'), findsNothing);

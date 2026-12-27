@@ -333,6 +333,9 @@ void main() {
       await pump(tester, all);
       controller.show('50');
       await tester.pumpAndSettle();
+      // Close to the upper edge, where the others have no room above it.
+      await tester.drag(find.byType(AppTimelineView), const Offset(0, -190));
+      await tester.pumpAndSettle();
       controller.hold(showsAll: true);
       update(() => ids = few);
       await tester.pump();
