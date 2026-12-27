@@ -146,6 +146,8 @@ final class MatrixAccount implements ChatAccount {
     _work.botChats,
     now: _now,
     onHidden: (chatId) async {
+      await _work.saveDraft(_writer, chatId, null);
+      await _work.unpin(_writer, chatId);
       _publishChats();
       await search.lookAgain(chatId);
     },

@@ -182,21 +182,40 @@ const formerWork = <List<String>>[
         "'!a:example.test root', 2, 1005)",
   ],
   _fifthWork,
+  _sixthWork,
   [
-    ..._fifthWork,
-    'CREATE TABLE bridges ('
-        'id TEXT PRIMARY KEY, account_id TEXT NOT NULL, '
-        'version INTEGER NOT NULL, changed_at INTEGER NOT NULL, '
-        'device_id TEXT NOT NULL, is_deleted INTEGER NOT NULL, '
-        'bot TEXT NOT NULL, service TEXT NOT NULL, '
-        'confirmed_at INTEGER NOT NULL, is_for_new_chats INTEGER NOT NULL, '
-        'identity TEXT, shown TEXT NOT NULL, stop TEXT, '
-        'UNIQUE (account_id, bot, service))',
-    'INSERT INTO bridges VALUES '
-        "('bridge', '@anna:example.test', 2, 1008, 'PHONE', 0, "
-        "'@bot:example.test', 'example', 1500, 1, 'key of the bot', "
-        '\'{"name":"Example"}\', \'{"profile":true}\')',
+    ..._sixthWork,
+    'CREATE TABLE bot_chats (chat_id TEXT PRIMARY KEY, bot TEXT NOT NULL, '
+        'is_used INTEGER NOT NULL, guard_since TEXT, guard_until INTEGER)',
+    'CREATE TABLE bot_deletions (position INTEGER PRIMARY KEY AUTOINCREMENT, '
+        'chat_id TEXT NOT NULL, event_id TEXT, transaction_id TEXT, '
+        'seal TEXT, after TEXT NOT NULL, noted_at INTEGER NOT NULL, '
+        'is_refused INTEGER NOT NULL)',
+    'CREATE TABLE bot_devices (bot TEXT NOT NULL, device_id TEXT NOT NULL, '
+        'ed25519_key TEXT NOT NULL, '
+        'PRIMARY KEY (bot, device_id, ed25519_key))',
+    "INSERT INTO bot_chats VALUES ('!bot:example.test', '@bot:example.test', "
+        "1, 'last', 1700)",
+    "INSERT INTO bot_deletions VALUES (3, '!bot:example.test', NULL, 'line', "
+        "'AwgA', 'last', 1600, 0)",
+    "INSERT INTO bot_devices VALUES ('@bot:example.test', 'BOT', 'its key')",
   ],
+];
+
+const _sixthWork = [
+  ..._fifthWork,
+  'CREATE TABLE bridges ('
+      'id TEXT PRIMARY KEY, account_id TEXT NOT NULL, '
+      'version INTEGER NOT NULL, changed_at INTEGER NOT NULL, '
+      'device_id TEXT NOT NULL, is_deleted INTEGER NOT NULL, '
+      'bot TEXT NOT NULL, service TEXT NOT NULL, '
+      'confirmed_at INTEGER NOT NULL, is_for_new_chats INTEGER NOT NULL, '
+      'identity TEXT, shown TEXT NOT NULL, stop TEXT, '
+      'UNIQUE (account_id, bot, service))',
+  'INSERT INTO bridges VALUES '
+      "('bridge', '@anna:example.test', 2, 1008, 'PHONE', 0, "
+      "'@bot:example.test', 'example', 1500, 1, 'key of the bot', "
+      '\'{"name":"Example"}\', \'{"profile":true}\')',
 ];
 
 const _fifthWork = [
