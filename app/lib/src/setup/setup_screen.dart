@@ -3,14 +3,14 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../shared/action_button.dart';
-import '../shared/picture.dart';
+import '../shared/sheet_parts.dart';
+import '../start/start_parts.dart';
 import 'setup_controller.dart';
 
 /// From the first start to a vault, one question at a time.
@@ -26,286 +26,264 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   final _first = TextEditingController();
   final _second = TextEditingController();
   final _typedKey = TextEditingController();
+  final _firstFocus = FocusNode();
   final _secondFocus = FocusNode();
+  final _keyFocus = FocusNode();
+
+  /// The passphrase can be read on the screen.
+  bool _isRevealed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final field in [_first, _second]) {
+      field.addListener(_onTyped);
+    }
+  }
 
   @override
   void dispose() {
+    for (final field in [_first, _second]) {
+      field.removeListener(_onTyped);
+    }
     for (final field in [_first, _second, _typedKey]) {
       field
         ..clear()
         ..dispose();
     }
-    _secondFocus.dispose();
+    for (final focus in [_firstFocus, _secondFocus, _keyFocus]) {
+      focus.dispose();
+    }
     super.dispose();
   }
 
   SetupController get _setup => ref.read(setupProvider.notifier);
 
+  var _isTyped = (false, false);
+
+  /// The fox looks away from the first letter on.
+  void _onTyped() {
+    final isTyped = (_first.text.isNotEmpty, _second.text.isNotEmpty);
+    if (isTyped != _isTyped) setState(() => _isTyped = isTyped);
+  }
+
+  void _choose() {
+    _setup.choosePassphrase(_first.text);
+    if (_second.text != _first.text) _second.clear();
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Every page begins with what is typed hidden.
+    ref.listen(setupProvider.select((s) => s.step), (_, _) {
+      setState(() => _isRevealed = false);
+    });
     final state = ref.watch(setupProvider);
     final texts = AppLocalizations.of(context);
-    AppPage page(SetupStep step) => switch (step) {
-      SetupStep.welcome => AppPage(
-        key: ValueKey(step),
-        picture: pictureFor(AppScene.welcome),
+    return AppSheet(
+      onBack: state.isBusy ? null : _setup.back,
+      backCorner: (back) => BackCorner(onPressed: back),
+      pages: [for (final step in state.path) _page(step, texts, state)],
+    );
+  }
+
+  AppSheetPage _page(SetupStep step, AppLocalizations texts, SetupState state) {
+    final scene = startScene(
+      SetupState.doneBefore(state.plan, step),
+      look: step == SetupStep.welcome ? AppFoxLook.ahead : AppFoxLook.sheet,
+      isShy:
+          !_isRevealed &&
+          switch (step) {
+            SetupStep.passphrase => _first.text.isNotEmpty,
+            SetupStep.repeat => _second.text.isNotEmpty,
+            _ => false,
+          },
+    );
+    final key = ValueKey(step);
+    final said = step.part?.say(texts);
+    return switch (step) {
+      SetupStep.welcome => AppSheetPage(
+        key: key,
+        scene: scene,
         title: texts.welcomeTitle(Brand.shortName),
         text: texts.welcomeText,
-        children: [
-          Center(
-            child: AppButton(
-              label: texts.welcomeBegin,
-              kind: AppButtonKind.primary,
-              autofocus: true,
-              onPressed: _setup.begin,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Center(
-            child: AppButton(
-              label: texts.workplaceBegin,
-              kind: AppButtonKind.quiet,
-              onPressed: _setup.beginWorkplace,
-            ),
-          ),
+        button: AppSheetButton(
+          label: texts.welcomeBegin,
+          onPressed: _setup.begin,
+        ),
+        below: [
+          SheetWay(texts.workplaceBegin, onPressed: _setup.beginWorkplace),
         ],
       ),
-      SetupStep.workplace => _workplace(texts, state),
-      SetupStep.passphrase => _passphrase(texts, state),
-      SetupStep.showKey => AppPage(
-        key: ValueKey(step),
-        leading: const BackCorner(),
-        width: 460,
+      SetupStep.workplace => AppSheetPage(
+        key: key,
+        scene: scene,
+        title: texts.workplaceTitle,
+        text: texts.workplaceText(Brand.shortName),
+        children: _workplace(texts, state),
+        button: AppSheetButton(label: texts.next, onPressed: _setup.daysChosen),
+      ),
+      SetupStep.passphrase => AppSheetPage(
+        key: key,
+        scene: scene,
+        step: said,
+        focus: _firstFocus,
+        title: texts.setupPassTitle,
+        text: texts.setupPassText(Brand.shortName),
+        children: [
+          AppTextField(
+            label: texts.passphrase,
+            isLabelInside: true,
+            controller: _first,
+            focusNode: _firstFocus,
+            hint: texts.setupPassAdvice,
+            error: state.problem == SetupProblem.passphraseTooShort
+                ? texts.setupPassShort(SetupController.shortestPassphrase)
+                : null,
+            revealLabel: texts.reveal,
+            concealLabel: texts.conceal,
+            onReveal: _onReveal,
+            onSubmitted: (_) => _choose(),
+          ),
+        ],
+        button: AppSheetButton(label: texts.next, onPressed: _choose),
+      ),
+      SetupStep.repeat => AppSheetPage(
+        key: key,
+        scene: scene,
+        step: said,
+        focus: _secondFocus,
+        title: texts.setupRepeatTitle,
+        text: texts.setupRepeatText,
+        children: [
+          AppTextField(
+            label: texts.setupPassRepeat,
+            isLabelInside: true,
+            controller: _second,
+            focusNode: _secondFocus,
+            error: state.problem == SetupProblem.passphrasesDiffer
+                ? texts.setupPassDiffer
+                : null,
+            revealLabel: texts.reveal,
+            concealLabel: texts.conceal,
+            onReveal: _onReveal,
+            onSubmitted: (_) => _setup.repeatPassphrase(_second.text),
+          ),
+          if (_setup.offersDevice) ...[
+            const SizedBox(height: 14),
+            AppSwitchRow(
+              label: texts.setupDevice,
+              hint: texts.setupDeviceHint,
+              value: state.withDevice,
+              onChanged: _setup.useDevice,
+            ),
+          ],
+        ],
+        button: AppSheetButton(
+          label: texts.next,
+          onPressed: () => _setup.repeatPassphrase(_second.text),
+        ),
+      ),
+      SetupStep.showKey => AppSheetPage(
+        key: key,
+        scene: scene,
+        step: said,
         title: texts.setupKeyTitle,
         text: texts.setupKeyText(Brand.shortName),
         children: [
           AppKeySheet(text: state.recoveryKey!.text, label: texts.recoveryKey),
-          const SizedBox(height: 14),
-          Text(
-            texts.setupKeyKeep,
-            textAlign: TextAlign.center,
-            style: AppTheme.of(context).text(
-              AppTextSizes.small,
-              color: AppTheme.of(context).colors.textMuted,
-            ),
-          ),
-          const SizedBox(height: 22),
-          Center(
-            child: AppButton(
-              label: texts.setupKeyWritten,
-              kind: AppButtonKind.primary,
-              autofocus: true,
-              onPressed: _setup.keyWritten,
-            ),
-          ),
+          const SizedBox(height: 12),
+          SheetNote(texts.setupKeyKeep),
         ],
+        button: AppSheetButton(
+          label: texts.setupKeyWritten,
+          onPressed: _setup.keyWritten,
+        ),
       ),
-      SetupStep.confirmKey => _confirm(texts, state),
+      SetupStep.confirmKey => _confirm(key, scene, said, texts, state),
     };
-    return AppPageStack(
-      onBack: state.isBusy ? null : _setup.back,
-      pages: [for (final step in state.path) page(step)],
-    );
   }
 
-  AppPage _workplace(AppLocalizations texts, SetupState state) {
-    final theme = AppTheme.of(context);
-    Widget note(String text) => Text(
-      text,
-      style: theme.text(AppTextSizes.small, color: theme.colors.textMuted),
-    );
-    return AppPage(
-      key: const ValueKey(SetupStep.workplace),
-      leading: const BackCorner(),
-      width: 460,
-      title: texts.workplaceTitle,
-      text: texts.workplaceText(Brand.shortName),
-      children: [
-        // Read aloud as the name of the choices.
-        ExcludeSemantics(
-          child: Text(
-            texts.workplaceDays,
-            style: theme.text(AppTextSizes.body, weight: FontWeight.w600),
-          ),
-        ),
-        const SizedBox(height: 4),
-        note(texts.workplaceFixed),
-        const SizedBox(height: 8),
-        AppChoices<KeptDays>(
-          label: texts.workplaceDays,
-          value: state.days,
-          onChanged: _setup.keepFor,
-          choices: [
-            for (final kept in KeptDays.values)
-              (value: kept, title: texts.workplaceKept(kept.days), text: null),
-          ],
-        ),
-        const SizedBox(height: 14),
-        note(texts.workplaceSweep(Brand.shortName)),
-        const SizedBox(height: 10),
-        note(texts.workplaceLimit(Brand.shortName)),
-        const SizedBox(height: 10),
-        note(texts.workplaceElsewhere),
-        const SizedBox(height: 26),
-        Center(
-          child: AppButton(
-            // Without the keyboard: in a small window it lies below, and Enter
-            // would go past what nobody has seen.
-            label: texts.next,
-            kind: AppButtonKind.primary,
-            onPressed: _setup.daysChosen,
-          ),
-        ),
+  void _onReveal(bool isRevealed) => setState(() => _isRevealed = isRevealed);
+
+  List<Widget> _workplace(AppLocalizations texts, SetupState state) => [
+    // Read aloud as the name of the choices.
+    ExcludeSemantics(
+      child: Text(
+        texts.workplaceDays,
+        style: AppTheme.of(context)
+            .text(AppTextSizes.body, weight: FontWeight.w600),
+      ),
+    ),
+    const SizedBox(height: 4),
+    SheetNote(texts.workplaceFixed),
+    const SizedBox(height: 8),
+    AppChoices<KeptDays>(
+      label: texts.workplaceDays,
+      value: state.days,
+      onChanged: _setup.keepFor,
+      choices: [
+        for (final kept in KeptDays.values)
+          (value: kept, title: texts.workplaceKept(kept.days), text: null),
       ],
-    );
-  }
+    ),
+    const SizedBox(height: 14),
+    SheetNote(texts.workplaceSweep(Brand.shortName)),
+    const SizedBox(height: 10),
+    SheetNote(texts.workplaceLimit(Brand.shortName)),
+    const SizedBox(height: 10),
+    SheetNote(texts.workplaceElsewhere),
+  ];
 
-  AppPage _passphrase(AppLocalizations texts, SetupState state) {
-    void choose() => _setup.choosePassphrase(_first.text, _second.text);
-    return AppPage(
-      key: const ValueKey(SetupStep.passphrase),
-      leading: const BackCorner(),
-      title: texts.setupPassTitle,
-      text: texts.setupPassText(Brand.shortName),
-      children: [
-        AppTextField(
-          label: texts.passphrase,
-          controller: _first,
-          hint: texts.setupPassAdvice,
-          error: state.problem == SetupProblem.passphraseTooShort
-              ? texts.setupPassShort(SetupController.shortestPassphrase)
-              : null,
-          revealLabel: texts.reveal,
-          concealLabel: texts.conceal,
-          autofocus: true,
-          onSubmitted: (_) => _secondFocus.requestFocus(),
-        ),
-        const SizedBox(height: 18),
-        AppTextField(
-          label: texts.setupPassRepeat,
-          controller: _second,
-          focusNode: _secondFocus,
-          error: state.problem == SetupProblem.passphrasesDiffer
-              ? texts.setupPassDiffer
-              : null,
-          revealLabel: texts.reveal,
-          concealLabel: texts.conceal,
-          action: TextInputAction.done,
-          onSubmitted: (_) => choose(),
-        ),
-        if (_setup.offersDevice) ...[
-          const SizedBox(height: 18),
-          AppSwitchRow(
-            label: texts.setupDevice,
-            hint: texts.setupDeviceHint,
-            value: state.withDevice,
-            onChanged: _setup.useDevice,
-          ),
-        ],
-        const SizedBox(height: 26),
-        Center(
-          child: AppButton(
-            label: texts.next,
-            kind: AppButtonKind.primary,
-            onPressed: choose,
-          ),
-        ),
-      ],
-    );
-  }
-
-  AppPage _confirm(AppLocalizations texts, SetupState state) {
+  AppSheetPage _confirm(
+    LocalKey key,
+    AppPlaceScene scene,
+    String? said,
+    AppLocalizations texts,
+    SetupState state,
+  ) {
+    final shown = state.recoveryKey!.text.split('-');
     void confirm() => unawaited(_setup.confirm(_typedKey.text));
-    return AppPage(
-      key: const ValueKey(SetupStep.confirmKey),
-      leading: const BackCorner(),
-      width: 460,
+    return AppSheetPage(
+      key: key,
+      scene: scene,
+      step: said,
+      focus: _keyFocus,
       title: texts.setupConfirmTitle,
       text: texts.setupConfirmText,
       children: [
-        RecoveryKeyField(
-          controller: _typedKey,
-          enabled: !state.isBusy,
-          error: switch (state.problem) {
-            SetupProblem.keyDiffers => texts.setupConfirmDiffers,
-            SetupProblem.deviceUnlock => texts.setupDeviceFailed,
-            SetupProblem.creation => texts.setupCreateFailed,
-            _ => null,
-          },
-          onSubmitted: confirm,
-        ),
-        const SizedBox(height: 26),
-        Center(
-          child: AppButton(
-            label: texts.setupCreate,
-            kind: AppButtonKind.primary,
-            busy: state.isBusy,
-            onPressed: confirm,
+        ListenableBuilder(
+          listenable: _typedKey,
+          builder: (context, _) => WrittenKeyField(
+            controller: _typedKey,
+            focusNode: _keyFocus,
+            label: texts.recoveryKey,
+            shown: shown,
+            enabled: !state.isBusy,
+            hint: texts.keyHint,
+            error: switch (state.problem) {
+              SetupProblem.keyDiffers => switch (firstWrongGroup(
+                _typedKey.text,
+                shown,
+              )) {
+                null => null,
+                final group when isUnfinishedKey(_typedKey.text, shown) =>
+                  texts.keyMissing(group),
+                final group => texts.setupConfirmDiffers(group),
+              },
+              SetupProblem.deviceUnlock => texts.setupDeviceFailed,
+              SetupProblem.creation => texts.setupCreateFailed,
+              _ => null,
+            },
+            onSubmitted: confirm,
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Where somebody types a recovery key from paper.
-class RecoveryKeyField extends StatelessWidget {
-  const RecoveryKeyField({
-    super.key,
-    required this.controller,
-    required this.onSubmitted,
-    this.enabled = true,
-    this.error,
-  });
-
-  final TextEditingController controller;
-  final VoidCallback onSubmitted;
-  final bool enabled;
-  final String? error;
-
-  @override
-  Widget build(BuildContext context) => AppTextField(
-    label: AppLocalizations.of(context).recoveryKey,
-    controller: controller,
-    maxLines: 3,
-    autofocus: true,
-    enabled: enabled,
-    error: error,
-    capitalization: TextCapitalization.characters,
-    // Without this it would offer to correct the groups.
-    keyboardType: TextInputType.visiblePassword,
-    action: TextInputAction.done,
-    formatters: [RecoveryKeyFormatter()],
-    onSubmitted: (_) => onSubmitted(),
-  );
-}
-
-/// Shows what is typed as on the paper: capitals in groups of four.
-class RecoveryKeyFormatter extends TextInputFormatter {
-  static const _characters = 52;
-  static final _ignored = RegExp(r'[^0-9A-Za-z]');
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue old,
-    TextEditingValue now,
-  ) {
-    if (now.composing.isValid && !now.composing.isCollapsed) return now;
-    String clean(String text) => text.replaceAll(_ignored, '').toUpperCase();
-    final all = clean(now.text);
-    // More than a key is left as it is, so that the error is visible.
-    if (all.length > _characters) return now;
-    String grouped(String text) => [
-      for (var i = 0; i < text.length; i += 4)
-        text.substring(i, (i + 4).clamp(0, text.length)),
-    ].join('-');
-    final before = clean(
-      now.text.substring(0, now.selection.end.clamp(0, now.text.length)),
-    ).length;
-    final hyphens = before == 0 ? 0 : (before - 1) ~/ 4;
-    return TextEditingValue(
-      text: grouped(all),
-      selection: TextSelection.collapsed(offset: before + hyphens),
+      button: AppSheetButton(
+        label: texts.setupCreate,
+        busy: state.isBusy,
+        onPressed: confirm,
+      ),
     );
   }
 }

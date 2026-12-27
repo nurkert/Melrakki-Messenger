@@ -214,6 +214,35 @@ def check_tokens():
             fail("docs/design", 0, f"--{name} is not a token")
 
 
+def check_scenes():
+    """Scenes are flat, take every colour from the tokens and fall back to the light value."""
+    scene = json.loads(read("docs/design/tokens.json"))["scene"]
+    used = set()
+    for path in tracked():
+        if not (path.startswith("brand/scenes/") and path.endswith(".svg")):
+            continue
+        text, name = read(path), Path(path).stem
+        for m in re.finditer(r"\b(?:fill|stroke)=\"([^\"]*)\"", text):
+            line = line_of(text, m.start())
+            if m[1] == "none":
+                continue
+            if not (var := re.fullmatch(r"var\(--scene-([\w-]+),(#[0-9a-f]{6})\)", m[1])):
+                fail(path, line, f"raw colour {m[1]}; use a scene token")
+                continue
+            used.add(var[1])
+            if scene["light"].get(var[1]) != var[2]:
+                fail(path, line, f"--scene-{var[1]} is not a token, or its fallback is not the light value")
+        for m in re.finditer(r"<(linearGradient|radialGradient|filter|pattern|image|text|script|style|animate\w*)\b", text):
+            fail(path, line_of(text, m.start()), f"{m[1]} in a scene; scenes are flat and still")
+        for m in re.finditer(r"\bid=\"([^\"]+)\"", text):
+            if not m[1].startswith(name + "-"):
+                fail(path, line_of(text, m.start()), f"id {m[1]} must start with {name}-, so ids stay unique in a page")
+        if 'aria-hidden="true"' not in text or f'<view id="{name}-close"' not in text:
+            fail(path, 1, f"needs aria-hidden and a view {name}-close")
+    for name in scene["light"].keys() - used:
+        fail("docs/design/tokens.json", 0, f"scene token {name} is not used")
+
+
 def check_name(path, text):
     if PRODUCT_NAMES.search(path):
         fail(path, 0, "product name in a file or folder name")
@@ -319,6 +348,7 @@ def main():
         elif path.endswith(".pbxproj"):
             check_xcode(path, text)
     check_tokens()
+    check_scenes()
     print("\n".join(errors) if errors else "All rules hold.")
     return 1 if errors else 0
 

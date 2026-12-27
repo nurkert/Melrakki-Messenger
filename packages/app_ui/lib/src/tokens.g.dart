@@ -71,6 +71,7 @@ final class AppColors {
     required this.floatingShadow,
     required this.liftShadow,
     required this.dialogShadow,
+    required this.sheetShadow,
     required this.glassRim,
   });
   static const light = AppColors._(
@@ -164,6 +165,16 @@ final class AppColors {
         x: 0,
         y: 30,
         blur: 90,
+        spread: 0,
+        inset: false,
+      ),
+    ],
+    sheetShadow: [
+      TokenShadow(
+        Color(0x2B0F1E46),
+        x: 0,
+        y: 0,
+        blur: 36,
         spread: 0,
         inset: false,
       ),
@@ -290,6 +301,16 @@ final class AppColors {
         inset: false,
       ),
     ],
+    sheetShadow: [
+      TokenShadow(
+        Color(0x2B0F1E46),
+        x: 0,
+        y: 0,
+        blur: 36,
+        spread: 0,
+        inset: false,
+      ),
+    ],
     glassRim: [
       TokenShadow(
         Color(0x29FFFFFF),
@@ -357,7 +378,11 @@ final class AppColors {
       onLight,
       mark,
       markText;
-  final List<TokenShadow> floatingShadow, liftShadow, dialogShadow, glassRim;
+  final List<TokenShadow> floatingShadow,
+      liftShadow,
+      dialogShadow,
+      sheetShadow,
+      glassRim;
 }
 
 /// Type sizes before the user's text scale.
@@ -411,6 +436,9 @@ abstract final class AppDurations {
   static const base = Duration(milliseconds: 300);
   static const slow = Duration(milliseconds: 450);
   static const grow = Duration(milliseconds: 520);
+  static const wake = Duration(milliseconds: 700);
+  static const draw = Duration(milliseconds: 1050);
+  static const moment = Duration(milliseconds: 1450);
   static const late = Duration(milliseconds: 400);
   static const hint = Duration(milliseconds: 500);
   static const spin = Duration(milliseconds: 900);
@@ -423,6 +451,7 @@ abstract final class AppDurations {
 
 /// Springs as damping ratio and response in seconds.
 abstract final class AppSprings {
+  static const drift = (damping: 1.0, response: 0.62);
   static const soft = (damping: 1.0, response: 0.38);
   static const pop = (damping: 0.78, response: 0.36);
 }
@@ -439,4 +468,156 @@ abstract final class AppAvatarColors {
     (light: Color(0xFFF2D75C), deep: Color(0xFFC49A12)),
     (light: Color(0xFFB9BDC7), deep: Color(0xFF777D8A)),
   ];
+}
+
+/// Colours of the scenes, the pictures in brand/scenes. Not for controls or text.
+final class AppSceneColors {
+  const AppSceneColors._({
+    required this.sky,
+    required this.moon,
+    required this.sun,
+    required this.hillFar,
+    required this.hillNear,
+    required this.snow,
+    required this.snowShade,
+    required this.track,
+    required this.flake,
+    required this.lane1,
+    required this.lane2,
+    required this.lane3,
+    required this.lane4,
+    required this.furWhite,
+    required this.furLight,
+    required this.furSoft,
+    required this.furDim,
+    required this.furShade,
+    required this.furDeep,
+    required this.ink,
+  });
+  static const light = AppSceneColors._(
+    sky: Color(0xFFE4ECF7),
+    moon: Color(0xFFFFFFFF),
+    sun: Color(0xFFFFE6BD),
+    hillFar: Color(0xFF9AB4DB),
+    hillNear: Color(0xFFADC4E4),
+    snow: Color(0xFFF6F9FD),
+    snowShade: Color(0xFFDBE5F2),
+    track: Color(0xFF9FB7DA),
+    flake: Color(0xFFFFFFFF),
+    lane1: Color(0xFF0B8A55),
+    lane2: Color(0xFF0C7C8A),
+    lane3: Color(0xFF2F62E8),
+    lane4: Color(0xFF7A4BD1),
+    furWhite: Color(0xFFFFFFFF),
+    furLight: Color(0xFFE6EDF6),
+    furSoft: Color(0xFFD5DFEC),
+    furDim: Color(0xFFC6D2E2),
+    furShade: Color(0xFFB4C3D6),
+    furDeep: Color(0xFFA9B9CE),
+    ink: Color(0xFF111827),
+  );
+  static const dark = AppSceneColors._(
+    sky: Color(0xFF0B1020),
+    moon: Color(0xFFDFE7F3),
+    sun: Color(0xFFE6B490),
+    hillFar: Color(0xFF27314F),
+    hillNear: Color(0xFF5B6884),
+    snow: Color(0xFFC3CDDC),
+    snowShade: Color(0xFFA9B6CA),
+    track: Color(0xFF6F7D99),
+    flake: Color(0xFF7C89A6),
+    lane1: Color(0xFF3DDC97),
+    lane2: Color(0xFF22C3E6),
+    lane3: Color(0xFF5B8CFF),
+    lane4: Color(0xFFB07CFF),
+    furWhite: Color(0xFFFFFFFF),
+    furLight: Color(0xFFE6EDF6),
+    furSoft: Color(0xFFD5DFEC),
+    furDim: Color(0xFFC6D2E2),
+    furShade: Color(0xFFB4C3D6),
+    furDeep: Color(0xFFA9B9CE),
+    ink: Color(0xFF111827),
+  );
+  final Color sky,
+      moon,
+      sun,
+      hillFar,
+      hillNear,
+      snow,
+      snowShade,
+      track,
+      flake,
+      lane1,
+      lane2,
+      lane3,
+      lane4,
+      furWhite,
+      furLight,
+      furSoft,
+      furDim,
+      furShade,
+      furDeep,
+      ink;
+
+  /// Values by the name of the CSS variable that the SVG files use.
+  Map<String, Color> get byVariable => {
+    '--scene-sky': sky,
+    '--scene-moon': moon,
+    '--scene-sun': sun,
+    '--scene-hill-far': hillFar,
+    '--scene-hill-near': hillNear,
+    '--scene-snow': snow,
+    '--scene-snow-shade': snowShade,
+    '--scene-track': track,
+    '--scene-flake': flake,
+    '--scene-lane-1': lane1,
+    '--scene-lane-2': lane2,
+    '--scene-lane-3': lane3,
+    '--scene-lane-4': lane4,
+    '--scene-fur-white': furWhite,
+    '--scene-fur-light': furLight,
+    '--scene-fur-soft': furSoft,
+    '--scene-fur-dim': furDim,
+    '--scene-fur-shade': furShade,
+    '--scene-fur-deep': furDeep,
+    '--scene-ink': ink,
+  };
+}
+
+/// Colours of what moves in the sky of the first start. Not for controls or text.
+final class AppSkyColors {
+  const AppSkyColors._({
+    required this.laneRest,
+    required this.star,
+    required this.sunDisc,
+    required this.auroraHigh,
+    required this.auroraMid,
+    required this.auroraLow,
+    required this.auroraFoot,
+  });
+  static const light = AppSkyColors._(
+    laneRest: Color(0xFFD5DFEC),
+    star: Color(0xFFFFFFFF),
+    sunDisc: Color(0xFFFFF6E2),
+    auroraHigh: Color(0xFF7A4BD1),
+    auroraMid: Color(0xFF5B7BFF),
+    auroraLow: Color(0xFF22C3E8),
+    auroraFoot: Color(0xFF3DDC97),
+  );
+  static const dark = AppSkyColors._(
+    laneRest: Color(0xFF7F8DA6),
+    star: Color(0xFFFFFFFF),
+    sunDisc: Color(0xFFFFF6E2),
+    auroraHigh: Color(0xFF7A4BD1),
+    auroraMid: Color(0xFF5B7BFF),
+    auroraLow: Color(0xFF22C3E8),
+    auroraFoot: Color(0xFF3DDC97),
+  );
+  final Color laneRest,
+      star,
+      sunDisc,
+      auroraHigh,
+      auroraMid,
+      auroraLow,
+      auroraFoot;
 }

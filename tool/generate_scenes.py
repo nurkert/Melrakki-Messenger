@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Writes the scenes of the first start and the lock, brand/scenes/{welcome,locked}.svg, as Dart paths for app_ui.
+
+The files stay the single source: nothing is drawn here. What moves in the app keeps a list of its own: the four
+lanes, the head, the near ear and the eyes. The hills go on beyond both edges, so that no window shows an end.
+With --check, only compares."""
+import math
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TARGET = ROOT / "packages/app_ui/lib/src/scene/scenes.g.dart"
+SVG = "{http://www.w3.org/2000/svg}"
+LEFT, RIGHT, DEPTH = -1200, 2400, 2600
+SEEN_LANE = 900  # where the first lane ends in the drawing, before it goes on to the edge of any window
+
+
+def mul(m, n):
+    a, b, c, d, e, f = m
+    g, h, i, j, k, l = n
+    return (a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f)
+
+
+def matrix(text):
+    m = (1, 0, 0, 1, 0, 0)
+    for name, args in re.findall(r"(\w+)\(([^)]*)\)", text or ""):
+        v = [float(x) for x in re.split(r"[\s,]+", args.strip())]
+        if name == "translate":
+            m = mul(m, (1, 0, 0, 1, v[0], v[1] if len(v) > 1 else 0))
+        elif name == "scale":
+            m = mul(m, (v[0], 0, 0, v[1] if len(v) > 1 else v[0], 0, 0))
+        elif name == "rotate":
+            a = math.radians(v[0])
+            turn = (math.cos(a), math.sin(a), -math.sin(a), math.cos(a), 0, 0)
+            if len(v) == 3:
+                turn = mul(mul((1, 0, 0, 1, v[1], v[2]), turn), (1, 0, 0, 1, -v[1], -v[2]))
+            m = mul(m, turn)
+        else:
+            sys.exit(f"unknown transform {name}")
+    return m
+
+
+def arc(x1, y1, r, large, sweep, x2, y2):
+    """A part of a circle as cubic curves."""
+    dx, dy = (x1 - x2) / 2, (y1 - y2) / 2
+    half = math.hypot(dx, dy)
+    r = max(r, half)
+    k = math.sqrt(max(0, r * r - half * half)) / half
+    if large == sweep:
+        k = -k
+    cx, cy = k * dy + (x1 + x2) / 2, -k * dx + (y1 + y2) / 2
+    start, end = math.atan2(y1 - cy, x1 - cx), math.atan2(y2 - cy, x2 - cx)
+    turn = end - start
+    if sweep and turn < 0:
+        turn += 2 * math.pi
+    if not sweep and turn > 0:
+        turn -= 2 * math.pi
+    steps = max(1, math.ceil(abs(turn) / (math.pi / 4) - 1e-9))
+    part = turn / steps
+    h = 4 / 3 * math.tan(part / 4) * r
+    out = []
+    for i in range(steps):
+        a, b = start + i * part, start + (i + 1) * part
+        ax, ay, bx, by = cx + r * math.cos(a), cy + r * math.sin(a), cx + r * math.cos(b), cy + r * math.sin(b)
+        out.append(("C", [ax - h * math.sin(a), ay + h * math.cos(a), bx + h * math.sin(b), by - h * math.cos(b), bx, by]))
+    return out
+
+
+def commands(d):
+    """Absolute M, L, C and Z only."""
+    out, x, y, begin = [], 0, 0, (0, 0)
+    for op, args in re.findall(r"([A-Za-z])([^A-Za-z]*)", d):
+        v = [float(n) for n in re.findall(r"-?\d*\.?\d+", args)]
+        size = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "A": 7, "Z": 0}.get(op)
+        if size is None:
+            sys.exit(f"unknown command {op} in {d[:40]}")
+        for i in range(0, len(v), size) if size else [0]:
+            p = v[i:i + size]
+            if op == "Z":
+                out.append(("Z", []))
+                x, y = begin
+                continue
+            if op == "A":
+                out += arc(x, y, p[0], p[3], p[4], p[5], p[6])
+            elif op in "HV":
+                out.append(("L", [p[0], y] if op == "H" else [x, p[0]]))
+            else:
+                out.append((op, p))
+            x, y = out[-1][1][-2:]
+            if op == "M":
+                begin = (x, y)
+    return out
+
+
+def moved(path, m):
+    a, b, c, d, e, f = m
+    return [(op, [v for i in range(0, len(p), 2) for v in
+                  (a * p[i] + c * p[i + 1] + e, b * p[i] + d * p[i + 1] + f)]) for op, p in path]
+
+
+def ellipse(e):
+    cx, cy = float(e.get("cx")), float(e.get("cy"))
+    rx, ry = (float(e.get("r")),) * 2 if e.tag == SVG + "circle" else (float(e.get("rx")), float(e.get("ry")))
+    ring = commands("M1 0A1 1 0 0 1 0 1A1 1 0 0 1 -1 0A1 1 0 0 1 0 -1A1 1 0 0 1 1 0Z")
+    return moved(ring, (rx, 0, 0, ry, cx, cy))
+
+
+def beyond(path):
+    """A hill from edge to edge, continued beyond both by turning its own line round the end point."""
+    line = [path[0][1]] + [p for op, p in path if op == "C"]
+    points = [line[0]] + [seg[i:i + 2] for seg in line[1:] for i in (0, 2, 4)]
+    first, last = points[0], points[-1]
+    if first[0] != 0 or last[0] != 1200:
+        sys.exit("a hill has to reach from edge to edge")
+    left = [[2 * first[0] - x, 2 * first[1] - y] for x, y in reversed(points)]
+    right = [[2 * last[0] - x, 2 * last[1] - y] for x, y in reversed(points)]
+    line = left + points[1:] + right[1:]
+    return [("M", line[0])] + [("C", line[i] + line[i + 1] + line[i + 2]) for i in range(1, len(line), 3)] + [
+        ("L", [RIGHT, DEPTH]), ("L", [LEFT, DEPTH]), ("Z", [])]
+
+
+class Shape:
+    def __init__(self, path, tone, width=None, alpha=1.0, clips=()):
+        self.path, self.tone, self.width, self.alpha, self.clips = path, tone, width, alpha, clips
+
+
+def read(name):
+    root = ET.parse(ROOT / f"brand/scenes/{name}.svg").getroot()
+    ids = {e.get("id"): e for e in root.iter() if e.get("id")}
+    return root, ids
+
+
+def tone(value):
+    m = re.fullmatch(r"var\((--scene-[\w-]+),#[0-9a-f]{6}\)", value)
+    return m[1] if m else sys.exit(f"{value} is no scene colour")
+
+
+def scale_of(m):
+    return math.sqrt(abs(m[0] * m[3] - m[1] * m[2]))
+
+
+def shapes(e, ids, m, style, clips, skip=()):
+    """What [e] draws, in the order in which it is drawn, with every transform worked in."""
+    if e in skip or e.tag in (SVG + "defs", SVG + "clipPath", SVG + "view"):
+        return []
+    style = {**style, **{k: v for k, v in e.attrib.items() if k in (
+        "fill", "stroke", "stroke-width", "fill-opacity", "stroke-opacity", "stroke-linecap")}}
+    if clip := e.get("clip-path"):
+        inner = mul(m, matrix(e.get("transform")))
+        area = ids[re.fullmatch(r"url\(#([\w-]+)\)", clip)[1]]
+        (p,) = list(area)
+        clips = (*clips, moved(commands(p.get("d")), mul(inner, matrix(p.get("transform")))))
+    m = mul(m, matrix(e.get("transform")))
+    if e.tag in (SVG + "g", SVG + "svg"):
+        return [s for child in e for s in shapes(child, ids, m, style, clips, skip)]
+    source = ids[e.get("href")[1:]] if e.tag == SVG + "use" else e
+    if source.tag == SVG + "path":
+        path = commands(source.get("d"))
+    elif source.tag in (SVG + "ellipse", SVG + "circle"):
+        path = ellipse(source)
+    elif source.tag == SVG + "rect":
+        return []  # The sky fills whatever there is.
+    else:
+        sys.exit(f"unknown element {source.tag}")
+    out = []
+    if style.get("fill", "none") != "none":
+        out.append(Shape(moved(path, m), tone(style["fill"]), alpha=float(style.get("fill-opacity", 1)), clips=clips))
+    if style.get("stroke", "none") != "none":
+        out.append(Shape(moved(path, m), tone(style["stroke"]), float(style["stroke-width"]) * scale_of(m),
+                         float(style.get("stroke-opacity", 1)), clips))
+    return out
+
+
+def one(found, what):
+    return found[0] if len(found) == 1 else sys.exit(f"expected one {what}, found {len(found)}")
+
+
+def welcome():
+    root, ids = read("welcome")
+    start = (1, 0, 0, 1, 0, 0)
+    hills = [Shape(beyond(s.path), s.tone) for e in root if e.tag == SVG + "path"
+             for s in shapes(e, ids, start, {}, ())]
+    fox = one([e for e in root if e.tag == SVG + "g"], "fox")
+    place = matrix(fox.get("transform"))
+    strokes = one([e for e in fox if e.get("stroke-width")], "group of lanes")
+    lanes = []
+    for n in (1, 2, 3, 4):
+        path = commands(ids[f"welcome-lane-{n}"].get("d"))
+        if n == 1:
+            if path[-1][1][0] != SEEN_LANE:
+                sys.exit("the first lane ends elsewhere now")
+            path.append(("L", [RIGHT - place[4], path[-1][1][1]]))
+        lanes.append(Shape(moved(path, place), f"--scene-lane-{n}", float(strokes.get("stroke-width"))))
+    cast = one([e for e in strokes if e.get("clip-path")], "shadow on the lanes")
+    shade = shapes(cast, ids, place, {k: strokes.get(k) for k in ("fill", "stroke-width")}, ())
+    # The head is the last group of the body and holds the eyes.
+    body = [e for e in fox if e.tag == SVG + "g" and e is not strokes]
+    head = one([g for b in body for g in b if g.tag == SVG + "g" and not g.get("clip-path")], "head")
+    rest = [s for e in fox if e is not strokes for s in shapes(e, ids, place, {}, (), skip=(head,))]
+    frame = mul(mul(place, matrix(one([b for b in body if head in list(b)], "body").get("transform"))),
+                matrix(head.get("transform")))
+    face = one([e for e in head if e.tag == SVG + "g"], "face")
+    ink = {"fill": face.get("fill")}
+    parts = [e for e in head if e.tag == SVG + "path"]
+    ear = [s for e in parts[:2] for s in shapes(e, ids, start, {}, ())]
+    skull = [s for e in parts[2:] for s in shapes(e, ids, start, {}, ())]
+    eyes = [s for e in face if e.tag == SVG + "ellipse" for s in shapes(e, ids, start, ink, ())]
+    nose = [s for e in face if e.tag == SVG + "path" for s in shapes(e, ids, start, ink, ())]
+    if (len(eyes), len(nose), len(ear), len(skull)) != (2, 1, 2, 5):
+        sys.exit("the head in welcome.svg is made of other parts now")
+    return {"welcomeHills": hills, "welcomeLanes": lanes, "welcomeShade": shade, "welcomeBody": rest,
+            "welcomeEar": ear, "welcomeHead": skull + nose, "welcomeEyes": eyes}, frame
+
+
+def locked():
+    root, ids = read("locked")
+    start = (1, 0, 0, 1, 0, 0)
+    hills = [Shape(beyond(s.path), s.tone) for e in root if e.tag == SVG + "path"
+             for s in shapes(e, ids, start, {}, ())]
+    sky = [s for e in root if e.tag == SVG + "circle" for s in shapes(e, ids, start, {}, ())]
+    fox = [s for e in root if e.tag in (SVG + "ellipse", SVG + "g") for s in shapes(e, ids, start, {}, ())]
+    # The closed eyes of the same head, for the fox that is awake and looks away.
+    lids = one([e for e in root.iter() if e.get("stroke-linecap") and e.get("fill") == "none"], "pair of lids")
+    return {"lockedSky": sky, "lockedHills": hills, "lockedFox": fox,
+            "closedEyes": shapes(lids, ids, start, {}, ())}
+
+
+def number(v):
+    return f"{v:.2f}".rstrip("0").rstrip(".").replace("-0", "0") if abs(v) < 0.005 else f"{v:.2f}".rstrip("0").rstrip(".")
+
+
+def dart(path):
+    names = {"M": "moveTo", "L": "lineTo", "C": "cubicTo", "Z": "close"}
+    return "Path()" + "".join(f"..{names[op]}({', '.join(map(number, p))})" for op, p in path)
+
+
+def render():
+    parts, frame = welcome()
+    parts |= locked()
+    areas = []
+    for group in parts.values():
+        for s in group:
+            for c in s.clips:
+                if c not in areas:
+                    areas.append(c)
+    out = ["// SPDX-License-Identifier: AGPL-3.0-or-later",
+           "// Generated by tool/generate_scenes.py from brand/scenes. Do not edit.",
+           "import 'dart:ui';", "", "import 'scene_shape.dart';", ""]
+    out += [f"final _area{i} = {dart(c)};" for i, c in enumerate(areas)]
+    for name, group in parts.items():
+        out += ["", f"final {name} = <SceneShape>["]
+        for s in group:
+            extra = ""
+            if s.width:
+                extra += f", width: {number(s.width)}"
+            if s.alpha != 1:
+                extra += f", alpha: {s.alpha}"
+            if s.clips:
+                extra += f", clips: [{', '.join(f'_area{areas.index(c)}' for c in s.clips)}]"
+            out.append(f"SceneShape({dart(s.path)}, '{s.tone}'{extra}),")
+        out.append("];")
+    a, b, c, d, e, f = frame
+    out += ["", "/// From the head of the fox, in which it turns, to the scene.",
+            f"const headFrame = (x: {e:.3f}, y: {f:.3f}, scale: {scale_of(frame):.5f}, turn: {math.atan2(b, a):.5f});",
+            "", "/// How far the first lane is drawn before it goes on beyond the edge.",
+            f"const seenLaneEnd = {SEEN_LANE + 336}.0;"]
+    return "\n".join(out) + "\n"
+
+
+def main():
+    code = subprocess.run(["dart", "format", "-o", "show", "--summary=none", "--language-version=3.12"],
+                          input=render(), capture_output=True, text=True, check=True).stdout
+    if "--check" in sys.argv:
+        if not TARGET.exists() or TARGET.read_text(encoding="utf-8") != code:
+            sys.exit("the scenes in app_ui are out of date; run python3 tool/generate_scenes.py")
+        return
+    TARGET.parent.mkdir(parents=True, exist_ok=True)
+    TARGET.write_text(code, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

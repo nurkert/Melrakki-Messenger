@@ -8,16 +8,39 @@ import 'package:flutter/widgets.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../shared/failure_text.dart';
-import '../shared/picture.dart';
+import '../shared/sheet_parts.dart';
+import 'start_parts.dart';
 
-/// While the app starts, and over everything while it is in the background.
-class CoverScreen extends StatelessWidget {
-  const CoverScreen({super.key});
+/// Something keeps the app from opening. There is one way on.
+class _Trouble extends StatelessWidget {
+  const _Trouble({
+    required this.title,
+    required this.text,
+    required this.onRetry,
+    this.below = const [],
+  });
+
+  final String title;
+  final String text;
+  final VoidCallback onRetry;
+  final List<Widget> below;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: AppTheme.of(context).colors.window,
-    child: Center(child: pictureFor(AppScene.locked)),
+  Widget build(BuildContext context) => AppSheet(
+    onBack: null,
+    pages: [
+      AppSheetPage(
+        key: ValueKey(title),
+        scene: asleep,
+        title: title,
+        text: text,
+        button: AppSheetButton(
+          label: AppLocalizations.of(context).tryAgain,
+          onPressed: onRetry,
+        ),
+        below: below,
+      ),
+    ],
   );
 }
 
@@ -29,20 +52,10 @@ class InUseScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    return AppPage(
-      picture: pictureFor(AppScene.locked),
+    return _Trouble(
       title: texts.inUseTitle(Brand.shortName),
       text: texts.inUseText,
-      children: [
-        Center(
-          child: AppButton(
-            label: texts.tryAgain,
-            kind: AppButtonKind.primary,
-            autofocus: true,
-            onPressed: onRetry,
-          ),
-        ),
-      ],
+      onRetry: onRetry,
     );
   }
 }
@@ -55,20 +68,10 @@ class StartFailedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    return AppPage(
-      picture: pictureFor(AppScene.locked),
+    return _Trouble(
       title: texts.startFailedTitle(Brand.shortName),
       text: texts.startFailedText(Brand.shortName),
-      children: [
-        Center(
-          child: AppButton(
-            label: texts.tryAgain,
-            kind: AppButtonKind.primary,
-            autofocus: true,
-            onPressed: onRetry,
-          ),
-        ),
-      ],
+      onRetry: onRetry,
     );
   }
 }
@@ -88,27 +91,11 @@ class AccountNotOpenedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
-    return AppPage(
-      picture: pictureFor(AppScene.locked),
+    return _Trouble(
       title: texts.accountFailedTitle,
       text: texts.failure(failure),
-      children: [
-        Center(
-          child: AppButton(
-            label: texts.tryAgain,
-            kind: AppButtonKind.primary,
-            autofocus: true,
-            onPressed: () => unawaited(onRetry()),
-          ),
-        ),
-        Center(
-          child: AppButton(
-            label: texts.actionLock,
-            kind: AppButtonKind.quiet,
-            onPressed: () => unawaited(onLock()),
-          ),
-        ),
-      ],
+      onRetry: () => unawaited(onRetry()),
+      below: [SheetWay(texts.actionLock, onPressed: () => unawaited(onLock()))],
     );
   }
 }

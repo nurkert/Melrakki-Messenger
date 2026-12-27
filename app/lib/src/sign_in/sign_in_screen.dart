@@ -12,7 +12,8 @@ import '../brand.g.dart';
 import '../chats/session_providers.dart';
 import '../shared/action_button.dart';
 import '../shared/failure_text.dart';
-import '../shared/picture.dart';
+import '../shared/sheet_parts.dart';
+import '../start/start_parts.dart';
 import '../workplace/kept_chats.dart';
 import 'browser_sign_in_controller.dart';
 import 'browser_steps.dart';
@@ -30,15 +31,36 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _address = TextEditingController();
   final _user = TextEditingController();
   final _password = TextEditingController();
+  final _addressFocus = FocusNode();
+  final _userFocus = FocusNode();
   final _passwordFocus = FocusNode();
+
+  /// The password can be read on the screen, or there is none.
+  bool _isRevealed = false;
+  bool _isTyped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _password.addListener(_onTyped);
+  }
+
+  void _onTyped() {
+    if (_password.text.isNotEmpty == _isTyped) return;
+    setState(() => _isTyped = !_isTyped);
+  }
 
   @override
   void dispose() {
-    _password.clear();
+    _password
+      ..removeListener(_onTyped)
+      ..clear();
     for (final field in [_address, _user, _password]) {
       field.dispose();
     }
-    _passwordFocus.dispose();
+    for (final focus in [_addressFocus, _userFocus, _passwordFocus]) {
+      focus.dispose();
+    }
     super.dispose();
   }
 
@@ -89,160 +111,178 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     final at = server == null
         ? ''
         : texts.signInAt(foreignName(server.address.authority));
-    return AppPageStack(
+    AppSheetPage page(
+      String key, {
+      required String title,
+      required String? text,
+      required List<Widget> children,
+      AppSheetButton? button,
+      List<Widget> below = const [],
+      FocusNode? focus,
+      bool isShy = false,
+    }) => AppSheetPage(
+      key: ValueKey(key),
+      step: StartPart.account.say(texts),
+      scene: startScene(const {
+        StartPart.passphrase,
+        StartPart.key,
+      }, isShy: isShy),
+      title: title,
+      text: text,
+      focus: focus,
+      button: button,
+      below: below,
+      children: children,
+    );
+    AppSheetPage password(String key) => page(
+      key,
+      title: texts.signInTitle,
+      text: at,
+      focus: state.user.isEmpty ? _userFocus : _passwordFocus,
+      isShy: _isTyped && !_isRevealed,
+      button: AppSheetButton(
+        label: texts.signInTitle,
+        busy: state.isBusy,
+        onPressed: _submit,
+      ),
+      children: _passwordForm(texts, error),
+    );
+    return AppSheet(
       // Using an answer cannot be taken back, everything before it can.
       onBack: state.isBusy || browser.isBusy && browser.waiting != null
           ? null
           : _back,
+      backCorner: (back) => BackCorner(onPressed: back),
       pages: [
-        AppPage(
-          key: const ValueKey('server'),
+        page(
+          'server',
           title: texts.signInTitle,
           text: texts.signInText,
+          focus: _addressFocus,
+          button: AppSheetButton(
+            label: texts.next,
+            busy: state.isBusy,
+            onPressed: () => unawaited(_findServer()),
+          ),
           children: [
             // After a lock or a restart there is no page above this one.
             if (server == null) const BrowserProblem(),
             AppTextField(
               label: texts.signInAddress,
+              isLabelInside: true,
               controller: _address,
+              focusNode: _addressFocus,
               hint: texts.signInAddressHint,
               error: serverError,
-              autofocus: true,
               enabled: !state.isBusy,
               keyboardType: TextInputType.url,
               action: TextInputAction.done,
               onSubmitted: (_) => unawaited(_findServer()),
             ),
-            const SizedBox(height: 26),
-            Center(
-              child: AppButton(
-                label: texts.next,
-                kind: AppButtonKind.primary,
-                busy: state.isBusy,
-                onPressed: () => unawaited(_findServer()),
-              ),
-            ),
           ],
         ),
         if (server != null)
-          AppPage(
-            key: const ValueKey('ways'),
-            leading: const BackCorner(),
-            title: texts.signInTitle,
-            text: at,
-            children: state.offersBrowser
-                ? _browser(texts, state, browser)
-                : state.offersPassword
-                ? _passwordForm(texts, state, error)
-                : [
-                    AppNotice(
-                      icon: AppIcon(AppIcons.info),
-                      text: texts.signInNoWay(Brand.shortName),
-                    ),
-                    const SizedBox(height: 26),
-                    Center(
-                      child: AppButton(
-                        label: texts.signInOther,
-                        autofocus: true,
-                        onPressed: _back,
-                      ),
-                    ),
-                  ],
-          ),
+          if (state.offersBrowser)
+            page(
+              'ways',
+              title: texts.signInTitle,
+              text: at,
+              button: AppSheetButton(
+                label: texts.signInBrowser,
+                busy: browser.isBusy,
+                onPressed: () => _openBrowser(server),
+              ),
+              below: [
+                if (state.offersPassword)
+                  SheetWay(
+                    texts.signInPasswordInstead,
+                    onPressed: browser.isBusy ? null : _signIn.usePassword,
+                  ),
+              ],
+              children: [
+                const BrowserProblem(),
+                SheetNote(texts.signInBrowserText(Brand.shortName)),
+              ],
+            )
+          else if (state.offersPassword)
+            password('only password')
+          else
+            page(
+              'no way',
+              title: texts.signInTitle,
+              text: at,
+              button: AppSheetButton(
+                label: texts.signInOther,
+                kind: AppButtonKind.secondary,
+                onPressed: _back,
+              ),
+              children: [
+                SheetNotice(texts.signInNoWay(Brand.shortName), warns: false),
+              ],
+            ),
         if (server != null && state.offersBrowser && state.wantsPassword)
-          AppPage(
-            key: const ValueKey('password'),
-            leading: const BackCorner(),
-            title: texts.signInTitle,
-            text: at,
-            children: _passwordForm(texts, state, error),
-          ),
+          password('password'),
         if (browser.waiting case final waiting?)
-          AppPage(
-            key: const ValueKey('browser'),
-            leading: browser.isBusy ? null : const BackCorner(),
+          page(
+            'browser',
             title: texts.browserTitle,
             text: texts.browserText(
               Brand.shortName,
               foreignName(waiting.page.host),
             ),
-            children: const [BrowserWait()],
+            button: AppSheetButton(
+              label: browser.isBusy
+                  ? texts.browserFinishing
+                  : texts.browserAgain,
+              kind: AppButtonKind.secondary,
+              busy: browser.isBusy,
+              onPressed: () => unawaited(
+                ref.read(browserSignInProvider.notifier).openAgain(),
+              ),
+            ),
+            below: [
+              if (!browser.isBusy) SheetWay(texts.cancel, onPressed: _back),
+            ],
+            children: [
+              if (browser.isBusy)
+                Semantics(liveRegion: true, label: texts.browserFinishing)
+              else
+                const BrowserProblem(),
+            ],
           ),
       ],
     );
   }
 
-  List<Widget> _browser(
-    AppLocalizations texts,
-    SignInState state,
-    BrowserSignInState browser,
-  ) => [
-    const BrowserProblem(),
-    AppNotice(
-      icon: AppIcon(AppIcons.info),
-      text: texts.signInBrowserText(Brand.shortName),
-    ),
-    const SizedBox(height: 26),
-    Center(
-      child: AppButton(
-        label: texts.signInBrowser,
-        kind: AppButtonKind.primary,
-        autofocus: true,
-        busy: browser.isBusy,
-        onPressed: () => _openBrowser(state.server!),
-      ),
-    ),
-    if (state.offersPassword) ...[
-      const SizedBox(height: 14),
-      Center(
-        child: AppButton(
-          label: texts.signInPasswordInstead,
-          onPressed: browser.isBusy ? null : _signIn.usePassword,
-        ),
-      ),
-    ],
-  ];
-
-  List<Widget> _passwordForm(
-    AppLocalizations texts,
-    SignInState state,
-    String? error,
-  ) => [
+  List<Widget> _passwordForm(AppLocalizations texts, String? error) => [
     AutofillGroup(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppTextField(
             label: texts.signInUser,
+            isLabelInside: true,
             controller: _user,
-            autofocus: state.user.isEmpty,
+            focusNode: _userFocus,
             autofillHints: const [AutofillHints.username],
             onSubmitted: (_) => _passwordFocus.requestFocus(),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 10),
           AppTextField(
             label: texts.password,
+            isLabelInside: true,
             controller: _password,
             focusNode: _passwordFocus,
             hint: texts.signInPasswordHint(Brand.shortName),
             error: error,
-            autofocus: state.user.isNotEmpty,
             revealLabel: texts.reveal,
             concealLabel: texts.conceal,
+            onReveal: (isRevealed) => setState(() => _isRevealed = isRevealed),
             action: TextInputAction.done,
             autofillHints: const [AutofillHints.password],
             onSubmitted: (_) => _submit(),
           ),
         ],
-      ),
-    ),
-    const SizedBox(height: 26),
-    Center(
-      child: AppButton(
-        label: texts.signInTitle,
-        kind: AppButtonKind.primary,
-        busy: state.isBusy,
-        onPressed: _submit,
       ),
     ),
   ];
@@ -260,50 +300,19 @@ class SessionEndedScreen extends ConsumerWidget {
     final user = ref.read(accountProvider).identity?.userId ?? '';
     // On a workplace device everything is gone already.
     final isKept = ref.read(keptChatsProvider) == null;
-    return AppPage(
-      picture: pictureFor(AppScene.locked),
-      title: texts.endedTitle,
-      text: isKept
-          ? texts.endedText(foreignId(user))
-          : texts.endedGone(foreignId(user)),
-      children: [
-        if (failure != null) ...[
-          AppNotice(
-            icon: AppIcon(AppIcons.warning),
-            tone: AppNoticeTone.warning,
-            text: texts.failure(failure),
-          ),
-          const SizedBox(height: 20),
-        ],
-        if (drafts.isNotEmpty) ...[
-          Semantics(
-            header: true,
-            child: Text(
-              texts.endedDrafts,
-              style: AppTheme.of(context)
-                  .text(AppTextSizes.body, weight: FontWeight.w600),
-            ),
-          ),
-          const SizedBox(height: 8),
-          for (final draft in drafts) ...[
-            AppNotice(
-              icon: AppIcon(AppIcons.edit),
-              text: draft,
-              actions: [
-                AppButton(
-                  label: texts.copy,
-                  onPressed: () =>
-                      unawaited(Clipboard.setData(ClipboardData(text: draft))),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-          ],
-          const SizedBox(height: 18),
-        ],
-        Center(
-          child: AppButton(
+    return AppSheet(
+      onBack: null,
+      pages: [
+        AppSheetPage(
+          key: const ValueKey('ended'),
+          scene: asleep,
+          title: texts.endedTitle,
+          text: isKept
+              ? texts.endedText(foreignId(user))
+              : texts.endedGone(foreignId(user)),
+          button: AppSheetButton(
             label: isKept ? texts.endedDelete : texts.endedAgain,
+            kind: AppButtonKind.secondary,
             busy: isBusy,
             onPressed: () => unawaited(
               isKept
@@ -311,6 +320,35 @@ class SessionEndedScreen extends ConsumerWidget {
                   : ref.read(sessionRenewalProvider.notifier).deleteEnded(),
             ),
           ),
+          children: [
+            if (failure != null) SheetNotice(texts.failure(failure)),
+            if (drafts.isNotEmpty) ...[
+              Semantics(
+                header: true,
+                child: Text(
+                  texts.endedDrafts,
+                  style: AppTheme.of(context)
+                      .text(AppTextSizes.body, weight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final draft in drafts) ...[
+                AppNotice(
+                  icon: AppIcon(AppIcons.edit),
+                  text: draft,
+                  actions: [
+                    AppButton(
+                      label: texts.copy,
+                      onPressed: () => unawaited(
+                        Clipboard.setData(ClipboardData(text: draft)),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
+            ],
+          ],
         ),
       ],
     );

@@ -9,8 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
-import '../setup/setup_screen.dart';
-import '../shared/picture.dart';
+import '../shared/action_button.dart';
+import '../shared/sheet_parts.dart';
+import '../start/start_parts.dart';
 import 'erase_dialog.dart';
 import 'unlock_controller.dart';
 
@@ -27,7 +28,10 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   final _passphrase = TextEditingController();
   final _passphraseFocus = FocusNode();
   final _recoveryKey = TextEditingController();
-  late bool _withKey = !widget.ways.contains(Slot.passphrase);
+  final _keyFocus = FocusNode();
+  bool _withKey = false;
+
+  bool get _hasPassphrase => widget.ways.contains(Slot.passphrase);
 
   @override
   void dispose() {
@@ -38,6 +42,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       ..clear()
       ..dispose();
     _passphraseFocus.dispose();
+    _keyFocus.dispose();
     super.dispose();
   }
 
@@ -58,59 +63,12 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final state = ref.watch(unlockProvider);
-    final theme = AppTheme.of(context);
-    return AppPage(
-      picture: pictureFor(AppScene.locked),
-      width: _withKey ? 460 : 360,
-      title: texts.lockTitle(Brand.shortName),
-      text: _withKey ? texts.lockKeyText : texts.lockText,
-      children: [
-        ..._withKey ? _keyForm(texts, state) : _passphraseForm(texts, state),
-        const SizedBox(height: 12),
-        if (widget.ways.contains(Slot.device))
-          Center(
-            child: AppButton(
-              label: texts.lockOpenDevice,
-              icon: AppIcon(AppIcons.fingerprint),
-              onPressed: state.isBusy
-                  ? null
-                  : () => unawaited(_unlock.withDevice()),
-            ),
-          ),
-        if (_withKey
-            ? widget.ways.contains(Slot.passphrase)
-            : widget.ways.contains(Slot.recovery))
-          Center(
-            child: AppButton(
-              label: _withKey ? texts.lockUsePassphrase : texts.lockUseKey,
-              kind: AppButtonKind.quiet,
-              onPressed: state.isBusy
-                  ? null
-                  : () => setState(() => _withKey = !_withKey),
-            ),
-          ),
-        if (_withKey)
-          Center(
-            child: AppButton(
-              label: texts.lockErase,
-              kind: AppButtonKind.quiet,
-              onPressed: state.isBusy
-                  ? null
-                  : () => unawaited(_askToErase(context, texts)),
-            ),
-          ),
-        if (state.problem case UnlockProblem.eraseFailed)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              texts.eraseFailed,
-              textAlign: TextAlign.center,
-              style: theme.text(
-                AppTextSizes.small,
-                color: theme.colors.warning,
-              ),
-            ),
-          ),
+    return AppSheet(
+      onBack: state.isBusy ? null : () => setState(() => _withKey = false),
+      backCorner: (back) => BackCorner(onPressed: back),
+      pages: [
+        if (_hasPassphrase) _passphrasePage(texts, state),
+        if (_withKey || !_hasPassphrase) _keyPage(texts, state),
       ],
     );
   }
@@ -125,57 +83,114 @@ class _LockScreenState extends ConsumerState<LockScreen> {
         UnlockProblem.eraseFailed || null => null,
       };
 
-  List<Widget> _passphraseForm(AppLocalizations texts, UnlockState state) {
+  /// Possible on both pages.
+  List<Widget> _device(AppLocalizations texts, UnlockState state) => [
+    if (widget.ways.contains(Slot.device))
+      SheetWay(
+        texts.lockOpenDevice,
+        icon: AppIcon(AppIcons.fingerprint),
+        onPressed: state.isBusy ? null : () => unawaited(_unlock.withDevice()),
+      ),
+  ];
+
+  List<Widget> _eraseTrouble(AppLocalizations texts, UnlockState state) => [
+    if (state.problem == UnlockProblem.eraseFailed)
+      Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: SheetNotice(texts.eraseFailed),
+      ),
+  ];
+
+  AppSheetPage _passphrasePage(AppLocalizations texts, UnlockState state) {
     final mustWait = state.wait > Duration.zero;
     // Rounded up: at "0:00" it goes on.
     final seconds = (state.wait.inMilliseconds / 1000).ceil();
     final time = '${seconds ~/ 60}:${'${seconds % 60}'.padLeft(2, '0')}';
-    return [
-      AppTextField(
-        key: const ValueKey('passphrase'),
-        label: texts.passphrase,
-        controller: _passphrase,
-        focusNode: _passphraseFocus,
-        autofocus: true,
-        error: mustWait ? texts.lockWait(time) : _problem(texts, state.problem),
-        revealLabel: texts.reveal,
-        concealLabel: texts.conceal,
-        action: TextInputAction.done,
-        onSubmitted: (_) {
-          if (!mustWait) unawaited(_tryPassphrase());
-        },
-      ),
-      const SizedBox(height: 22),
-      Center(
-        child: AppButton(
-          label: texts.lockOpen,
-          kind: AppButtonKind.primary,
-          busy: state.isBusy,
-          onPressed: mustWait ? null : () => unawaited(_tryPassphrase()),
+    return AppSheetPage(
+      key: const ValueKey('passphrase'),
+      scene: asleep,
+      title: texts.lockTitle(Brand.shortName),
+      text: texts.lockText,
+      focus: _passphraseFocus,
+      children: [
+        AppTextField(
+          label: texts.passphrase,
+          isLabelInside: true,
+          controller: _passphrase,
+          focusNode: _passphraseFocus,
+          error: mustWait
+              ? texts.lockWait(time)
+              : _problem(texts, state.problem),
+          revealLabel: texts.reveal,
+          concealLabel: texts.conceal,
+          action: TextInputAction.done,
+          onSubmitted: (_) {
+            if (!mustWait) unawaited(_tryPassphrase());
+          },
         ),
+        ..._eraseTrouble(texts, state),
+      ],
+      button: AppSheetButton(
+        label: texts.lockOpen,
+        busy: state.isBusy,
+        onPressed: mustWait ? null : () => unawaited(_tryPassphrase()),
       ),
-    ];
+      below: [
+        ..._device(texts, state),
+        if (widget.ways.contains(Slot.recovery))
+          SheetWay(
+            texts.lockUseKey,
+            onPressed: state.isBusy
+                ? null
+                : () => setState(() => _withKey = true),
+          ),
+      ],
+    );
   }
 
-  List<Widget> _keyForm(AppLocalizations texts, UnlockState state) {
+  AppSheetPage _keyPage(AppLocalizations texts, UnlockState state) {
     void open() => unawaited(_unlock.withRecoveryKey(_recoveryKey.text));
-    return [
-      RecoveryKeyField(
-        key: const ValueKey('recovery key'),
-        controller: _recoveryKey,
-        error: _problem(texts, state.problem),
-        onSubmitted: open,
-      ),
-      const SizedBox(height: 22),
-      Center(
-        child: AppButton(
-          label: texts.lockOpen,
-          kind: AppButtonKind.primary,
-          busy: state.isBusy,
-          onPressed: open,
+    return AppSheetPage(
+      key: const ValueKey('recovery key'),
+      scene: asleep,
+      title: texts.lockTitle(Brand.shortName),
+      text: texts.lockKeyText,
+      focus: _keyFocus,
+      children: [
+        WrittenKeyField(
+          controller: _recoveryKey,
+          focusNode: _keyFocus,
+          label: texts.recoveryKey,
+          // What was wrong with the passphrase was said there.
+          error: state.problem == UnlockProblem.wrongPassphrase
+              ? null
+              : _problem(texts, state.problem),
+          onSubmitted: open,
         ),
+        ..._eraseTrouble(texts, state),
+      ],
+      button: AppSheetButton(
+        label: texts.lockOpen,
+        busy: state.isBusy,
+        onPressed: open,
       ),
-    ];
+      below: [
+        ..._device(texts, state),
+        if (_hasPassphrase)
+          SheetWay(
+            texts.lockUsePassphrase,
+            onPressed: state.isBusy
+                ? null
+                : () => setState(() => _withKey = false),
+          ),
+        SheetWay(
+          texts.lockErase,
+          onPressed: state.isBusy
+              ? null
+              : () => unawaited(_askToErase(context, texts)),
+        ),
+      ],
+    );
   }
 
   Future<void> _askToErase(BuildContext context, AppLocalizations texts) async {

@@ -28,8 +28,8 @@ import '../people/matrix_link_dialog.dart';
 import '../people/requests.dart';
 import '../search/chat_finder.dart';
 import '../shared/action_button.dart';
-import '../shared/picture.dart';
 import '../sign_in/sign_in_screen.dart';
+import '../start/start_parts.dart';
 import '../start/system_links.dart';
 import '../start/waiting_picture.dart';
 import '../workplace/kept_chats.dart';
@@ -42,31 +42,50 @@ import 'conversation_view.dart';
 import 'new_chat_dialog.dart';
 
 /// Everything behind the lock: sign-in, or the chats.
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  /// Somebody has just signed in here. Until the chats are there, everything
+  /// belongs to the first start.
+  bool _isFirstStart = false;
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(noticeCenterProvider)?.texts = AppLocalizations.of(context);
     // That page has no bar to pause what plays.
     ref.listen(identityPageProvider, (_, isOpen) {
       if (isOpen) ref.read(playingProvider.notifier).pause();
     });
-    return switch (ref.watch(accountStateProvider)) {
+    final account = ref.watch(accountStateProvider);
+    if (account == AccountState.signedOut) _isFirstStart = true;
+    return switch (account) {
       AccountState.signedOut => const SignInScreen(),
       AccountState.ended => const SessionEndedScreen(),
       _ => ComparisonRequests(
         key: ValueKey(ref.watch(userIdProvider)),
         child: ref.watch(identityPageProvider)
-            ? const IdentityScreen()
-            : const _Chats(),
+            ? IdentityScreen(isFirstStart: _isFirstStart)
+            : _Chats(
+                isFirstTime: _isFirstStart,
+                onArrived: () => _isFirstStart = false,
+              ),
       ),
     };
   }
 }
 
 class _Chats extends ConsumerStatefulWidget {
-  const _Chats();
+  const _Chats({required this.isFirstTime, required this.onArrived});
+
+  /// Straight from the first start. Then the landscape stands alone for a
+  /// moment.
+  final bool isFirstTime;
+  final VoidCallback onArrived;
 
   @override
   ConsumerState<_Chats> createState() => _ChatsState();
@@ -80,10 +99,14 @@ class _ChatsState extends ConsumerState<_Chats> {
 
   /// Whoever opened something: this screen, a menu or the chat.
   bool _isCovered = false;
+  late final bool _isFirstTime = widget.isFirstTime;
 
   @override
   void initState() {
     super.initState();
+    // Kept before the screen around it forgets it.
+    _isFirstTime;
+    widget.onArrived();
     // Whoever locked the app within the seconds to undo it.
     unawaited(
       ref
@@ -269,60 +292,62 @@ class _ChatsState extends ConsumerState<_Chats> {
         AppAction.previousConversation: unlessDialog(() => open.move(-1)),
         AppAction.searchList: unlessDialog(() => _search(open)),
       },
-      child: AppSplit(
-        onBack: () => open.open(null),
-        // In the order in which Esc lets go of them.
-        onBackInside: openBars != null
-            ? () => ref.read(openBarsProvider.notifier).close(openBars)
-            : isFinding
-            ? ref.read(chatFinderProvider.notifier).close
-            : null,
-        list: ChatList(searchFocus: _searchFocus),
-        detail: openId == null
-            ? null
-            : AppKeyboardSpace(
-                key: ValueKey(openId),
-                child: ConversationView(chatId: openId),
-              ),
-        empty: isWorkplace && !hasChats
-            ? AppPage(
-                picture: pictureFor(AppScene.empty),
-                title: texts.keptNoneTitle,
-                text: texts.keptNoneText,
-                children: [
-                  Center(
-                    child: AppButton(
-                      label: texts.actionOpenWorkplaceChats,
-                      kind: AppButtonKind.primary,
-                      onPressed: chooseChats,
-                    ),
+      child: AppSheetOpened(
+        isSplit: !AppSplit.isNarrow(context),
+        hidesScene: AppSplit.isNarrow(context) || openId != null,
+        isMoment: _isFirstTime,
+        scene: startScene({
+          StartPart.passphrase,
+          StartPart.key,
+          StartPart.account,
+          if (ref.watch(
+            identityStatusProvider.select(
+              (s) => s.state == IdentityState.confirmed && !s.lacksSecrets,
+            ),
+          ))
+            StartPart.identity,
+        }, look: AppFoxLook.ahead),
+        child: AppSplit(
+          onBack: () => open.open(null),
+          // In the order in which Esc lets go of them.
+          onBackInside: openBars != null
+              ? () => ref.read(openBarsProvider.notifier).close(openBars)
+              : isFinding
+              ? ref.read(chatFinderProvider.notifier).close
+              : null,
+          list: ChatList(searchFocus: _searchFocus),
+          detail: openId == null
+              ? null
+              : AppKeyboardSpace(
+                  key: ValueKey(openId),
+                  child: ConversationView(chatId: openId),
+                ),
+          empty: isWorkplace && !hasChats
+              ? AppSceneCard(
+                  title: texts.keptNoneTitle,
+                  text: texts.keptNoneText,
+                  button: AppButton(
+                    label: texts.actionOpenWorkplaceChats,
+                    kind: AppButtonKind.primary,
+                    onPressed: chooseChats,
                   ),
-                ],
-              )
-            : AppPage(
-                picture: pictureFor(AppScene.empty),
-                title: hasChats ? texts.noChatTitle : texts.firstChatTitle,
-                text: hasChats ? texts.noChatText : texts.firstChatText,
-                children: [
-                  Center(
-                    child: AppButton(
-                      label: texts.newChatTitle,
-                      icon: AppIcon(AppIcons.edit),
-                      kind: hasChats
-                          ? AppButtonKind.secondary
-                          : AppButtonKind.primary,
-                      onPressed: newChat,
-                    ),
+                )
+              : AppSceneCard(
+                  title: hasChats ? texts.noChatTitle : texts.firstChatTitle,
+                  text: hasChats ? texts.noChatText : texts.firstChatText,
+                  button: AppButton(
+                    label: texts.newChatTitle,
+                    icon: AppIcon(AppIcons.edit),
+                    kind: hasChats
+                        ? AppButtonKind.secondary
+                        : AppButtonKind.primary,
+                    onPressed: newChat,
                   ),
-                  const SizedBox(height: 14),
-                  if (!isTouchPlatform)
-                    Center(
-                      child: AppKeyCaps(
-                        shortcutOf(context, AppAction.newConversation),
-                      ),
-                    ),
-                ],
-              ),
+                  keys: isTouchPlatform
+                      ? const []
+                      : shortcutOf(context, AppAction.newConversation),
+                ),
+        ),
       ),
     );
   }

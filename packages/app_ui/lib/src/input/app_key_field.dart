@@ -1,0 +1,619 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../theme/app_theme.dart';
+import '../tokens.g.dart';
+import 'app_text_field.dart';
+import 'app_text_input.dart';
+
+/// How many groups of a key stand in each row, if [fit] of them fit beside
+/// each other. Symmetrical, and the same when a key is shown and when it is
+/// typed: a place on the screen is a place on the paper.
+List<int> keyRows(int count, int fit) => switch (count) {
+  13 when fit >= 5 => const [4, 5, 4],
+  13 when fit >= 3 => const [3, 2, 3, 2, 3],
+  12 when fit >= 4 => const [4, 4, 4],
+  12 when fit >= 3 => const [3, 3, 3, 3],
+  12 when fit >= 2 => const [2, 2, 2, 2, 2, 2],
+  _ when fit >= count => [count],
+  _ => List.filled(count, 1),
+};
+
+/// The letters of a key. A fixed width tells I, l and 1 apart.
+TextStyle keyLetters(AppThemeData theme, {Color? color}) => theme
+    .text(AppTextSizes.title, weight: FontWeight.w600, color: color)
+    .copyWith(
+      fontFamily: 'Menlo',
+      fontFamilyFallback: const [
+        'Consolas',
+        'DejaVu Sans Mono',
+        'Liberation Mono',
+        'monospace',
+      ],
+      letterSpacing: 0.5,
+      fontFeatures: const [
+        FontFeature.tabularFigures(),
+        FontFeature.slashedZero(),
+      ],
+    );
+
+/// The groups of a key in their rows.
+class KeyGrid extends StatelessWidget {
+  const KeyGrid({
+    super.key,
+    required this.count,
+    this.letters = 4,
+    this.gap = 8,
+    required this.builder,
+  });
+
+  final int count;
+  final int letters;
+
+  /// Between two rows.
+  final double gap;
+  final Widget Function(BuildContext context, int index) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.textScalerOf(context).scale(AppTextSizes.title);
+    final least = size * 0.62 * letters + 0.5 * letters + 10;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final rows = keyRows(count, box.maxWidth ~/ least);
+        final width = math.min(
+          box.maxWidth / rows.reduce(math.max),
+          math.max(least, size * 5),
+        );
+        var next = 0;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, row) in rows.indexed)
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : gap),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var n = 0; n < row; n++)
+                      SizedBox(width: width, child: builder(context, next++)),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A key to write down, in groups that each are read letter by letter with
+/// their number.
+class AppKeySheet extends StatelessWidget {
+  const AppKeySheet({super.key, required this.text, required this.label});
+
+  /// Groups separated by hyphens.
+  final String text;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    final groups = text.split('-');
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: label,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 18),
+        decoration: BoxDecoration(
+          color: theme.colors.tint,
+          borderRadius: theme.radius(AppRadii.l),
+        ),
+        // A key is written from left to right in every language.
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: KeyGrid(
+            count: groups.length,
+            letters: groups.first.length,
+            gap: 16,
+            builder: (context, i) => Semantics(
+              container: true,
+              // Letter by letter, as it has to be written.
+              label: '${i + 1}: ${groups[i].split('').join(' ')}',
+              excludeSemantics: true,
+              child: Text(
+                groups[i],
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.visible,
+                textAlign: TextAlign.center,
+                style: keyLetters(theme),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What is known about a group while a key is typed.
+enum AppKeyGroup { empty, unfinished, finished, right, wrong }
+
+/// Where somebody types a key from paper, each group in its place. With
+/// [isRight] a group says as soon as it is complete whether it is right, by its
+/// ground, its frame and to a screen reader.
+class AppKeyField extends StatefulWidget {
+  const AppKeyField({
+    super.key,
+    required this.controller,
+    required this.label,
+    required this.describe,
+    required this.focusNode,
+    this.count = 13,
+    this.keepsCase = false,
+    this.isRight,
+    this.hint,
+    this.error,
+    this.enabled = true,
+    required this.onSubmitted,
+  });
+
+  /// Holds the groups with hyphens between them.
+  final TextEditingController controller;
+  final String label;
+  final FocusNode focusNode;
+  final int count;
+
+  /// Whether capitals are letters of their own.
+  final bool keepsCase;
+
+  /// Null where nobody knows the key yet, such as on the lock screen.
+  final bool Function(int index, String group)? isRight;
+
+  /// What a screen reader says about a group. [number] begins with 1.
+  final String Function(int number, String letters, AppKeyGroup state) describe;
+  final String? hint;
+  final String? error;
+  final bool enabled;
+  final VoidCallback onSubmitted;
+
+  @override
+  State<AppKeyField> createState() => _AppKeyFieldState();
+}
+
+class _AppKeyFieldState extends State<AppKeyField> {
+  static const _letters = 4;
+
+  final _input = GlobalKey();
+  final _grid = GlobalKey();
+  late List<AppKeyGroup> _states = _statesNow();
+  bool _isFocused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onTyped);
+    widget.focusNode.addListener(_onFocus);
+    _isFocused = widget.focusNode.hasFocus;
+  }
+
+  @override
+  void didUpdateWidget(AppKeyField old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_onTyped);
+      widget.controller.addListener(_onTyped);
+      _states = _statesNow();
+    }
+    if (old.focusNode != widget.focusNode) {
+      old.focusNode.removeListener(_onFocus);
+      widget.focusNode.addListener(_onFocus);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onTyped);
+    widget.focusNode.removeListener(_onFocus);
+    super.dispose();
+  }
+
+  void _onFocus() {
+    if (_isFocused == widget.focusNode.hasFocus) return;
+    setState(() => _isFocused = widget.focusNode.hasFocus);
+  }
+
+  List<String> get _groups =>
+      AppKeyFormatter.groupsOf(widget.controller.text, widget.count);
+
+  List<AppKeyGroup> _statesNow() {
+    final groups = _groups;
+    // More than a key can hold is seen at the last group.
+    final isTooLong = groups.length > widget.count;
+    return [
+      for (var i = 0; i < widget.count; i++)
+        switch (groups.elementAtOrNull(i) ?? '') {
+          '' => AppKeyGroup.empty,
+          _ when isTooLong && i == widget.count - 1 => AppKeyGroup.wrong,
+          final group when group.length < _letters => AppKeyGroup.unfinished,
+          final group => switch (widget.isRight?.call(i, group)) {
+            null => AppKeyGroup.finished,
+            true => AppKeyGroup.right,
+            false => AppKeyGroup.wrong,
+          },
+        },
+    ];
+  }
+
+  void _onTyped() {
+    final before = _states;
+    setState(() => _states = _statesNow());
+    if (widget.isRight == null || !_isFocused) return;
+    // Only complete groups, or every letter would be talked over. After
+    // pasting, only the first one that is wrong.
+    final news = [
+      for (final (i, state) in _states.indexed)
+        if (state != before[i] &&
+            (state == AppKeyGroup.right || state == AppKeyGroup.wrong))
+          i,
+    ];
+    if (news.isEmpty) return;
+    final i = news.firstWhere(
+      (i) => _states[i] == AppKeyGroup.wrong,
+      orElse: () => news.last,
+    );
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        widget.describe(i + 1, _spelled(_groups[i]), _states[i]),
+        Directionality.of(context),
+      ),
+    );
+  }
+
+  static String _spelled(String group) => group.split('').join(' ');
+
+  /// The group in which the next letter lands.
+  int get _at {
+    final value = widget.controller.value;
+    final end = value.selection.isValid
+        ? value.selection.extentOffset
+        : value.text.length;
+    final groups = value.text.substring(0, end).split('-');
+    final i = groups.length - 1;
+    return math.min(
+      groups.last.length == _letters && end == value.text.length ? i + 1 : i,
+      widget.count - 1,
+    );
+  }
+
+  EditableTextState? get _editor {
+    EditableTextState? found;
+    void visit(Element element) {
+      if (element case StatefulElement(state: final EditableTextState state)) {
+        found = state;
+      } else {
+        element.visitChildren(visit);
+      }
+    }
+
+    _input.currentContext?.visitChildElements(visit);
+    return found;
+  }
+
+  /// A touch on a group selects it, so that typing replaces it.
+  void _touch(Offset at) {
+    if (!widget.enabled) return;
+    final index = _groupAt(at);
+    final groups = _groups;
+    final text = widget.controller.text;
+    if (index != null &&
+        index < groups.length &&
+        text == groups.join('-') &&
+        groups.length <= widget.count) {
+      final start = groups
+          .take(index)
+          .fold<int>(0, (sum, group) => sum + group.length + 1);
+      final end = start + groups[index].length;
+      widget.controller.selection = TextSelection(
+        baseOffset: groups[index].length == _letters ? start : end,
+        extentOffset: end,
+      );
+    } else {
+      widget.controller.selection = TextSelection.collapsed(
+        offset: text.length,
+      );
+    }
+    _editor?.requestKeyboard();
+  }
+
+  int? _groupAt(Offset at) {
+    final box = _grid.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return null;
+    int? found;
+    void visit(Element element) {
+      if (found != null) return;
+      if (element.widget case MetaData(:final int metaData)) {
+        final cell = element.renderObject! as RenderBox;
+        final place = cell.globalToLocal(at);
+        if ((Offset.zero & cell.size).contains(place)) found = metaData;
+        return;
+      }
+      element.visitChildren(visit);
+    }
+
+    _grid.currentContext!.visitChildElements(visit);
+    return found;
+  }
+
+  void _showMenu() {
+    if (!widget.enabled) return;
+    widget.focusNode.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _editor?.showToolbar();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    final groups = _groups;
+    final at = _isFocused && widget.enabled ? _at : -1;
+    return Opacity(
+      opacity: widget.enabled ? 1 : 0.5,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Stack(
+            children: [
+              // Holds what is typed and the menu for pasting. Its letters are
+              // drawn by the groups.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: 0,
+                    alwaysIncludeSemantics: true,
+                    child: KeyedSubtree(
+                      key: _input,
+                      child: AppTextInput(
+                        controller: widget.controller,
+                        focusNode: widget.focusNode,
+                        label: widget.label,
+                        enabled: widget.enabled,
+                        capitalization: widget.keepsCase
+                            ? TextCapitalization.none
+                            : TextCapitalization.characters,
+                        // Without this it would offer to correct the groups.
+                        keyboardType: TextInputType.visiblePassword,
+                        action: TextInputAction.done,
+                        formatters: [
+                          AppKeyFormatter(
+                            count: widget.count,
+                            keepsCase: widget.keepsCase,
+                          ),
+                        ],
+                        onSubmitted: (_) => widget.onSubmitted(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              MouseRegion(
+                cursor: widget.enabled
+                    ? SystemMouseCursors.text
+                    : MouseCursor.defer,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTapUp: (tap) => _touch(tap.globalPosition),
+                  onLongPress: _showMenu,
+                  onSecondaryTap: _showMenu,
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: KeyGrid(
+                      key: _grid,
+                      count: widget.count,
+                      builder: (context, i) => MetaData(
+                        metaData: i,
+                        child: _group(
+                          theme,
+                          i,
+                          groups.elementAtOrNull(i) ?? '',
+                          isNext: i == at,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (widget.error case final error?)
+            AppFieldMessage(error, tone: AppFieldTone.warning)
+          else if (widget.hint case final hint?)
+            AppFieldMessage(hint),
+        ],
+      ),
+    );
+  }
+
+  Widget _group(
+    AppThemeData theme,
+    int i,
+    String letters, {
+    required bool isNext,
+  }) {
+    final colors = theme.colors;
+    final state = _states[i];
+    final (ground, ink) = switch (state) {
+      AppKeyGroup.right => (
+        colors.success.withValues(alpha: 0.14),
+        colors.success,
+      ),
+      AppKeyGroup.wrong => (
+        colors.warning.withValues(alpha: 0.12),
+        colors.warning,
+      ),
+      _ => (colors.tint, colors.text),
+    };
+    return Semantics(
+      container: true,
+      label: widget.describe(i + 1, _spelled(letters), state),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: AnimatedContainer(
+          duration: theme.duration(AppDurations.fast),
+          constraints: const BoxConstraints(minHeight: 40),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: ground,
+            borderRadius: theme.radius(AppRadii.s),
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: theme.radius(AppRadii.s),
+            border: Border.all(
+              // A wrong one has a frame, so that it does not take colours to
+              // tell it from a right one.
+              color: isNext
+                  ? colors.accent
+                  : state == AppKeyGroup.wrong
+                  ? colors.warning
+                  : const Color(0x00000000),
+              width: isNext ? 2.5 : 1.5,
+            ),
+          ),
+          child: Text(
+            letters,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.visible,
+            style: keyLetters(theme, color: ink),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Keeps what is typed in groups, as on the paper. A group in the middle can be
+/// typed again without moving those behind it.
+class AppKeyFormatter extends TextInputFormatter {
+  AppKeyFormatter({this.count = 13, this.letters = 4, this.keepsCase = false});
+
+  final int count;
+  final int letters;
+  final bool keepsCase;
+
+  static final _ignored = RegExp('[^0-9A-Za-z-]');
+  static final _gaps = RegExp(
+    r'[\s\-\u2010-\u2015]*[\s\u2010-\u2015][\s\-\u2010-\u2015]*',
+  );
+
+  /// The groups in [text]. More than [count] if it holds more than a key.
+  static List<String> groupsOf(String text, int count, {int letters = 4}) {
+    final groups = text.split('-');
+    if (groups.length <= count &&
+        groups.every((g) => g.length <= letters && !g.contains(_ignored))) {
+      return groups;
+    }
+    return _cut(text.replaceAll(RegExp('[^0-9A-Za-z]'), ''), letters);
+  }
+
+  static List<String> _cut(String all, int letters) => [
+    for (var i = 0; i < all.length; i += letters)
+      all.substring(i, math.min(i + letters, all.length)),
+  ];
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue old,
+    TextEditingValue now,
+  ) {
+    if (now.composing.isValid && !now.composing.isCollapsed) return now;
+    var text = now.text;
+    var caret = now.selection.isValid ? now.selection.end : text.length;
+    final isOneMore = text.length == old.text.length + 1;
+    if (text.length == old.text.length - 1 &&
+        old.selection.isCollapsed &&
+        old.selection.isValid &&
+        caret < old.text.length &&
+        old.text[caret] == '-') {
+      // A hyphen cannot be taken away. What is meant is the letter beyond it.
+      if (old.selection.end == caret + 1) {
+        if (caret == 0) return old;
+        text = '${text.substring(0, caret - 1)}-${text.substring(caret)}';
+        caret--;
+      } else if (caret < text.length) {
+        text = '${text.substring(0, caret)}-${text.substring(caret + 1)}';
+      }
+    }
+    String clean(String part) {
+      final hyphened = part.replaceAll(_gaps, '-').replaceAll(_ignored, '');
+      return keepsCase ? hyphened : hyphened.toUpperCase();
+    }
+
+    final before = clean(text.substring(0, caret));
+    final after = clean(text.substring(caret));
+    final all = before + after;
+    if (all.replaceAll('-', '').length > count * letters) {
+      // One letter too many is not taken. More than a key that was pasted is
+      // left as it is, so that the error is visible.
+      return isOneMore ? old : now;
+    }
+    var groups = [''];
+    var isFull = false;
+    var place = (0, 0);
+    for (var i = 0; i <= all.length; i++) {
+      if (i == before.length) place = (groups.length - 1, groups.last.length);
+      if (i == all.length) break;
+      if (all[i] == '-') {
+        // What did not fit into the group before goes on in the next.
+        if (isFull && groups.last.length < letters) continue;
+        isFull = false;
+        groups.add('');
+      } else {
+        if (groups.last.length == letters) {
+          groups.add('');
+          isFull = true;
+        }
+        groups.last += all[i];
+      }
+    }
+    while (groups.length > 1 && groups.last.isEmpty) {
+      groups.removeLast();
+    }
+    if (groups.length > count) {
+      groups = _cut(all.replaceAll('-', ''), letters);
+      final written = before.replaceAll('-', '').length;
+      final last = math.max(0, written - 1) ~/ letters;
+      place = (last, written - last * letters);
+    }
+    var (group, letter) = place;
+    if (group >= groups.length) {
+      (group, letter) = (groups.length - 1, groups.last.length);
+    }
+    if (isOneMore && letter == letters && group < groups.length - 1) {
+      // This group is done: on to the next one that is not.
+      final next = groups.indexWhere((g) => g.length < letters, group + 1);
+      group = next < 0 ? groups.length - 1 : next;
+      letter = groups[group].length;
+    }
+    final inside = math.min(letter, groups[group].length);
+    final offset = groups
+        .take(group)
+        .fold<int>(inside, (sum, g) => sum + g.length + 1);
+    return TextEditingValue(
+      text: groups.join('-'),
+      selection: TextSelection.collapsed(offset: offset),
+    );
+  }
+}
