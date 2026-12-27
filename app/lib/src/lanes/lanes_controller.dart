@@ -10,6 +10,7 @@ import '../chats/drafts.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../media/recording.dart';
+import '../scheduled/scheduled_providers.dart';
 import '../shared/chat_texts.dart' show saysSomething;
 
 /// One tab above the field: a lane that a text can go to.
@@ -171,6 +172,7 @@ final class LanesController extends Notifier<LanesView> {
     ref
       ..onDispose(changes.cancel)
       ..listen(timelineProvider(chatId), (_, _) => _update())
+      ..listen(scheduledProvider, (_, _) => _update())
       ..listen(ignoredProvider, (_, _) {
         _namesOf = null;
         _update();
@@ -244,7 +246,12 @@ final class LanesController extends Notifier<LanesView> {
       final state = _state = lanes.next(
         view.state,
         const LaneFilter.all(),
-        held: {if (threadId != null) _source.laneFrom(threadId)},
+        held: {
+          if (threadId != null) _source.laneFrom(threadId),
+          for (final message in ref.read(scheduledProvider))
+            if (message.chatId == chatId)
+              if (message.target.threadId case final id?) _source.laneFrom(id),
+        },
       );
       final account = ref.read(accountProvider);
       for (final note in state.changedNotes) {

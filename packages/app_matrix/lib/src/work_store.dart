@@ -6,6 +6,7 @@ import 'package:app_core/app_core.dart';
 import 'package:meta/meta.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
+import 'scheduled_store.dart';
 import 'schema_steps.dart';
 import 'shared_store.dart';
 
@@ -69,13 +70,14 @@ final class StoredAction {
 }
 
 /// Our own unfinished work of an account: drafts, what the server has not been
-/// told yet, the chats the user has asked to join, those that others have ended,
-/// and what is remembered of the lanes.
+/// told yet, what goes out later, the chats the user has asked to join, those that
+/// others have ended, and what is remembered of the lanes.
 final class WorkStore {
   WorkStore._(
     this._db,
     this._now,
     this.shared,
+    this.scheduled,
     this.actions,
     this.asked,
     this.endings, {
@@ -89,6 +91,7 @@ final class WorkStore {
     _shareDrafts,
     _addLanes,
     _rememberLanes,
+    ScheduledStore.create,
   ];
 
   final Database _db;
@@ -96,6 +99,9 @@ final class WorkStore {
 
   /// Holds the drafts, and all else that the devices of an account may share.
   final SharedStore shared;
+
+  /// What this device has the server send later.
+  final ScheduledStore scheduled;
 
   /// As they were when the store was opened, oldest first.
   final List<StoredAction> actions;
@@ -120,6 +126,7 @@ final class WorkStore {
       db,
       now,
       await SharedStore.open(db),
+      await ScheduledStore.open(db, now: now),
       [
         for (final row in await db.query('actions', orderBy: 'position'))
           StoredAction(
@@ -481,6 +488,8 @@ final class WorkStore {
 
   /// Nothing of a chat that the user is no longer in stays, except for an
   /// ending and that a draft was deleted. With [keepsDraft] the draft stays too.
+  /// What was to go out later stays: `scheduled_messages.dart` finds out what
+  /// became of it.
   Future<void> removeChat(String chatId, {bool keepsDraft = false}) async {
     if (!keepsDraft) {
       shared.deleteAll(SharedKind.drafts, chatId, now: _now());
@@ -510,6 +519,10 @@ final class WorkStore {
           place.kind != SharedKind.shortcuts &&
           goes(place.key) &&
           !endings.containsKey(place.key),
+    );
+    // As the draft: whoever wrote it still has to know that it did not go out.
+    await scheduled.removeChats(
+      (chatId) => goes(chatId) && !endings.containsKey(chatId),
     );
     actions.removeWhere((action) => goes(action.chatId));
     asked.removeWhere((chatId, _) => goes(chatId));
@@ -577,6 +590,7 @@ final class WorkStore {
 
   Future<void> clear() async {
     await shared.clear();
+    await scheduled.clear();
     await clearActions();
     asked.clear();
     await _db.delete('asked_chats');

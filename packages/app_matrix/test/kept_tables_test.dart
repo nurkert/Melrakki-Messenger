@@ -7,6 +7,7 @@ library;
 import 'dart:io';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_matrix/src/scheduled_store.dart';
 import 'package:app_matrix/src/trust_store.dart';
 import 'package:app_matrix/src/work_store.dart';
 import 'package:app_matrix/src/workplace.dart';
@@ -138,6 +139,10 @@ void main() {
           LaneKind.values.map((kind) => kind.name),
         ),
       unlistedKinds(
+        'matrix_work.scheduled',
+        RowState.values.map((state) => state.name),
+      ),
+      unlistedKinds(
         'matrix_work.ended_chats',
         EndingKind.values.map((kind) => kind.name),
       ),
@@ -158,6 +163,7 @@ void main() {
         ('matrix_work.actions', 'kind'),
         ('matrix_work.shared', 'kind'),
         ('matrix_work.ended_chats', 'kind'),
+        ('matrix_work.scheduled', 'state'),
         ('matrix_work.moved', 'name'),
         ('matrix_work.lanes', 'kind'),
         ('matrix_work.lane_columns', 'kind'),

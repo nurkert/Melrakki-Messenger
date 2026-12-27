@@ -11,6 +11,7 @@ import '../brand.g.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_texts.dart';
+import '../scheduled/scheduled_providers.dart';
 import 'notice_center.dart';
 import 'system_notices.dart';
 
@@ -171,6 +172,7 @@ class NoticesNote extends ConsumerWidget {
         ref.watch(accountStateProvider) == AccountState.passwordNeeded ||
         ref.watch(chatsProvider.select((chats) => chats.isEmpty)) ||
         // One thing after the other.
+        ref.watch(hasScheduledNoteProvider) ||
         status.state != IdentityState.confirmed ||
         status.lacksSecrets ||
         lacksBackup(status)) {

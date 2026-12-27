@@ -316,6 +316,7 @@ class _KeptChatsDialogState extends ConsumerState<KeptChatsDialog> {
     final lost = [
       if (unsent.messages > 0) texts.removeChatMessages(unsent.messages),
       if (unsent.changes > 0) texts.removeChatChanges(unsent.changes),
+      if (unsent.scheduled > 0) texts.removeChatScheduled(unsent.scheduled),
       if (unsent.hasDraft) texts.removeChatDraft,
       if (files != null) texts.removeChatFiles(files),
       if (hasRecording) texts.removeChatRecording,

@@ -107,6 +107,19 @@ final class _Desk {
   }
 }
 
+ScheduledMessage _scheduled(
+  String id, {
+  ScheduleState state = ScheduleState.notSent,
+  bool isTold = false,
+}) => ScheduledMessage(
+  id: id,
+  chatId: 'a',
+  time: _start,
+  state: state,
+  isFromHere: true,
+  isTold: isTold,
+);
+
 void main() {
   void check(
     String name,
@@ -117,6 +130,66 @@ void main() {
       body(_Desk(time, level: level));
       expect(time.pendingTimers, isEmpty);
     });
+  });
+
+  group('scheduled messages that did not go out', () {
+    check('are told once, beside the messages', (d) {
+      d
+        ..arrive('a', [d.message('1')])
+        ..keeper.scheduled = [_scheduled('x')]
+        ..wait();
+      expect(d.news, ['loud +scheduled 1', 'loud a 1']);
+      d
+        ..keeper.scheduled = [_scheduled('x', isTold: true)]
+        ..wait();
+      expect(d.news, isEmpty);
+      d
+        ..keeper.scheduled = [_scheduled('x', isTold: true), _scheduled('y')]
+        ..wait();
+      expect(d.news, ['quiet +scheduled 2']);
+      d.keeper.scheduled = const [];
+      expect(d.news, ['gone +scheduled']);
+    });
+
+    check('are not told again after a restart', (d) {
+      d
+        ..keeper.scheduled = [_scheduled('x', isTold: true)]
+        ..wait();
+      expect(d.news, isEmpty);
+    });
+
+    check('are over once the notice is put away', (d) {
+      d
+        ..keeper.scheduled = [_scheduled('x')]
+        ..wait()
+        ..keeper.dismissed(ScheduledNotice.only)
+        ..keeper.scheduled = [_scheduled('x', isTold: true)]
+        ..wait();
+      expect(d.news, ['loud +scheduled 1']);
+    });
+
+    check('say when all of them only went out too early', (d) {
+      bool areEarly() =>
+          (d.shown[ScheduledNotice.only]! as ScheduledNotice).areEarly;
+      final early = _scheduled('x', state: ScheduleState.sentEarly);
+      d
+        ..keeper.scheduled = [early]
+        ..wait();
+      expect(areEarly(), isTrue);
+      d
+        ..keeper.scheduled = [early, _scheduled('y')]
+        ..wait();
+      expect(areEarly(), isFalse);
+    });
+
+    check('are not told without notices, also not later', (d) {
+      d
+        ..keeper.scheduled = [_scheduled('x')]
+        ..wait()
+        ..keeper.level = NoticeLevel.full
+        ..wait();
+      expect(d.news, isEmpty);
+    }, level: NoticeLevel.off);
   });
 
   group('news', () {

@@ -87,6 +87,26 @@ final class InvitationNotice extends Notice {
       other.inviterId == inviterId;
 }
 
+/// Scheduled messages did not go out as planned. It never says which: names and
+/// texts are for what others write.
+final class ScheduledNotice extends Notice {
+  const ScheduledNotice(super.count, {required this.areEarly});
+
+  static const only = '+scheduled';
+
+  /// They went out, but before their time.
+  final bool areEarly;
+
+  @override
+  String get key => only;
+
+  @override
+  bool looksLike(Notice other) =>
+      other is ScheduledNotice &&
+      other.count == count &&
+      other.areEarly == areEarly;
+}
+
 /// One instead of many, when a lot of chats have new messages.
 final class ManyNotice extends Notice {
   const ManyNotice(super.count, this.chats);

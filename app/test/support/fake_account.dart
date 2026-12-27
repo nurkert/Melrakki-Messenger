@@ -6,6 +6,7 @@ import 'package:app_core/app_core.dart';
 import 'fake_directory.dart';
 import 'fake_identity.dart';
 import 'fake_kept_chats.dart';
+import 'fake_scheduled.dart';
 import 'fake_search.dart';
 import 'fake_settings.dart';
 import 'fake_sharing.dart';
@@ -13,6 +14,7 @@ import 'fake_timeline.dart';
 
 export 'fake_directory.dart';
 export 'fake_kept_chats.dart';
+export 'fake_scheduled.dart';
 export 'fake_search.dart';
 export 'fake_settings.dart';
 export 'fake_sharing.dart';
@@ -84,6 +86,9 @@ final class FakeAccount with FakeCalls implements ChatAccount {
 
   @override
   final FakeSearch search = FakeSearch();
+
+  @override
+  final FakeScheduled scheduled = FakeScheduled();
 
   /// Who is signed in.
   String userId = anna;
@@ -527,6 +532,7 @@ final class FakeAccount with FakeCalls implements ChatAccount {
     isClosed = true;
     await ownIdentity.close();
     await search.close();
+    await scheduled.close();
     await _states.close();
     await _updates.close();
     await _ignoredUpdates.close();

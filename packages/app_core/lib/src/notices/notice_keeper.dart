@@ -4,6 +4,7 @@ import 'dart:async';
 import '../chat/chat.dart';
 import '../chat/directory.dart';
 import '../chat/message.dart';
+import '../chat/scheduled.dart';
 import 'news.dart';
 import 'notice.dart';
 
@@ -12,7 +13,9 @@ import 'notice.dart';
 ///
 /// There is one notice for each chat. Only what counts as unread in the list
 /// can be in one, so everything that ends that ends the notice too: reading,
-/// here or on another device, an own answer, deleting, muting, ignoring.
+/// here or on another device, an own answer, deleting, muting, ignoring. Beside
+/// them stand one for invitations and one for scheduled messages that did not go
+/// out.
 final class NoticeKeeper {
   NoticeKeeper({
     required this.show,
@@ -50,6 +53,10 @@ final class NoticeKeeper {
   final _news = <String, Set<String>>{};
   var _invitations = const <Invitation>[];
   final _newInvitations = <String>{};
+  var _scheduled = const <ScheduledMessage>[];
+
+  /// IDs of scheduled messages that the user is or will be told about.
+  final _newScheduled = <String>{};
 
   /// Keys of the notices with something that was not told yet.
   final _untold = <String>{};
@@ -90,6 +97,17 @@ final class NoticeKeeper {
 
   set invitations(List<Invitation> invitations) {
     _invitations = invitations;
+    _update();
+  }
+
+  /// The scheduled messages that wait for a decision of the user.
+  set scheduled(List<ScheduledMessage> messages) {
+    _scheduled = messages;
+    if (_level != NoticeLevel.off) {
+      for (final ScheduledMessage(:id, :isTold) in messages) {
+        if (!isTold && _newScheduled.add(id)) _untold.add(ScheduledNotice.only);
+      }
+    }
     _update();
   }
 
@@ -153,6 +171,9 @@ final class NoticeKeeper {
       case InvitationNotice.only:
         _newInvitations.clear();
         _untold.remove(key);
+      case ScheduledNotice.only:
+        _newScheduled.clear();
+        _untold.remove(key);
       case ManyNotice.only:
         [..._news.keys].forEach(_forget);
       default:
@@ -167,6 +188,7 @@ final class NoticeKeeper {
     _timer = null;
     _news.clear();
     _newInvitations.clear();
+    _newScheduled.clear();
     _untold.clear();
     _update();
   }
@@ -199,7 +221,10 @@ final class NoticeKeeper {
   }
 
   bool _isUntold(String key) => key == ManyNotice.only
-      ? _untold.any((other) => other != InvitationNotice.only)
+      ? _untold.any(
+          (other) =>
+              other != InvitationNotice.only && other != ScheduledNotice.only,
+        )
       : _untold.contains(key);
 
   void _tell() {
@@ -262,7 +287,16 @@ final class NoticeKeeper {
       for (final invitation in _invitations)
         if (_newInvitations.contains(invitation.chatId)) invitation,
     ];
+    final scheduled = [
+      for (final message in _scheduled)
+        if (_newScheduled.contains(message.id)) message,
+    ];
     return {
+      if (scheduled.isNotEmpty)
+        ScheduledNotice.only: ScheduledNotice(
+          scheduled.length,
+          areEarly: scheduled.every((m) => m.state == ScheduleState.sentEarly),
+        ),
       if (byChat.length > mostChats)
         ManyNotice.only: ManyNotice(
           byChat.values.fold(0, (sum, notice) => sum + notice.count),
