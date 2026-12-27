@@ -118,7 +118,7 @@ void main() {
         .text;
     expect(accountKey, isNot(key));
     await app.press('Later');
-    final reminder = find.text('Write down the key of your account');
+    final reminder = find.text('Keep the key of your account');
     await app.tap(reminder);
     await app.waitFor(find.byType(AppKeySheet));
     expect(

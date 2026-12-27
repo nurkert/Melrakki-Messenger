@@ -189,6 +189,7 @@ Future<void> _start(FakeAccount account) async {
   );
   final moving = await _during(() async {
     await _press('Get started');
+    await _press('Protect now');
     await _type(_passphrase);
     await _press('Continue');
     await _type(_passphrase);

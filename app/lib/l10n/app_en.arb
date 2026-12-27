@@ -1005,9 +1005,9 @@
   "backupRenewWithheld": "The server does not show the backup that exists. A new one replaces it: older messages that are only there can then never be read again.",
   "identityRecoveryTitle": "Set up recovery",
   "identityRecoveryText": "This device is confirmed, but your account has no recovery key. To confirm others and to read older messages, set up recovery in your other app. Then check again here.",
-  "identityShownUndecided": "This was interrupted. Keep the key you wrote down last, and any from before. Which one counts shows once the server answers.",
-  "identityShownWorks": "The set-up was interrupted, but the key you wrote down last counts. Enter it to go on.",
-  "identityShownWorthless": "The key you wrote down last does not count. Cross it out. Next time you get a new one.",
+  "identityShownUndecided": "This was interrupted. Keep the key shown last, and any from before. Which one counts shows once the server answers.",
+  "identityShownWorks": "The set-up was interrupted, but the key shown last counts. Enter it to go on.",
+  "identityShownWorthless": "The key shown last does not count. Cross it out. Next time you get a new one.",
   "noticeMessages": "{count, plural, =1{New message} other{{count} new messages}}",
   "noticeInvitations": "{count, plural, =1{New invitation} other{{count} new invitations}}",
   "noticeKind": "Messages",
@@ -3146,7 +3146,7 @@
   "keepLater": "If you do it later, it stays encrypted on this device. If the device is lost before, so are your messages.",
   "keepNote": "Keep the key of your account",
   "signOutHeldText": "The key of your account lies only on this device. If you sign out now, nobody can read your old messages again, not even you.",
-  "signOutKeep": "Write down the key",
+  "signOutKeep": "Keep the key",
   "setupLongAway": "You were away for a while, so the set-up begins anew. A key that you kept already does not count.",
   "@setupDevice": {
     "placeholders": {

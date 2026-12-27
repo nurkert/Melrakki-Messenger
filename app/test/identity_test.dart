@@ -73,23 +73,30 @@ void main() {
     await app.press('Set up');
     expect(identity.calls, ['begin false']);
 
+    List<int> asked() =>
+        tester.widget<AppKeyField>(find.byType(AppKeyField)).places!;
+    final first = asked();
     await tester.enterText(find.byType(EditableText), 'estc');
-    identity.failure = AccountFailure.wrongRecoveryKey;
     await app.press('Set up');
-    expect(find.textContaining('not the key shown'), findsOneWidget);
-    // Back to the paper: the same key, and what was typed stays.
+    expect(
+      find.text(
+        'Group ${first.first + 1} is not the one that was shown. '
+        'Compare it with what you kept, or go back to see the key again.',
+      ),
+      findsOneWidget,
+    );
+    expect(identity.calls, ['begin false']);
+    // Back to the key: the same one, but other groups are asked for.
     await app.tap(find.bySemanticsLabel('Back'));
     expect(find.byType(AppKeySheet), findsOneWidget);
     await app.press('I have kept it');
-    expect(typed(tester), 'estc');
+    expect(typed(tester), isEmpty);
+    expect(asked().toSet().intersection(first.toSet()), isEmpty);
 
-    await tester.enterText(find.byType(EditableText), testRecoveryKey);
+    // Three groups are enough here, and the whole key goes on from here.
+    await app.typeGroups(testRecoveryKey.replaceAll(' ', '-'));
     await app.press('Set up');
-    expect(identity.calls, [
-      'begin false',
-      'finish estc',
-      'finish $testRecoveryKey',
-    ]);
+    expect(identity.calls, ['begin false', 'finish $testRecoveryKey']);
     expect(find.text('This device is confirmed'), findsOneWidget);
     await app.press('Done');
     expect(page, findsNothing);
@@ -104,7 +111,7 @@ void main() {
     await tester.enterText(find.byType(EditableText), testRecoveryKey);
     identity.failure = AccountFailure.unreachable;
     await app.press('Set up');
-    expect(typed(tester), testRecoveryKey.replaceAll(' ', '-'));
+    expect(typed(tester), testRecoveryKey);
     expect(identity.calls, isNot(contains('cancel')));
     await app.press('Set up');
     expect(find.text('This device is confirmed'), findsOneWidget);
@@ -201,7 +208,7 @@ void main() {
       tester,
     ) async {
       final (app, _) = await openPhone(tester);
-      expect(find.textContaining('Do not leave the app'), findsOneWidget);
+      expect(find.textContaining('If you leave the app'), findsOneWidget);
       // Also over an identity that is complete and would show no page.
       await leaveAndReturn(app, allDone.copyWith(shownKey: ShownKey.worthless));
       expect(page, findsOneWidget);

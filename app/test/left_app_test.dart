@@ -255,13 +255,13 @@ void main() {
         ..heldKey = testRecoveryKey
         ..status = allDone.copyWith(holdsKey: true),
     );
-    await app.tap(find.text('Write down the key of your account'));
+    await app.tap(find.text('Keep the key of your account'));
     await leave(app);
     expect(find.byType(AppKeySheet), findsOneWidget);
     await app.press('I have kept it');
     await tester.enterText(field(0), testRecoveryKey.substring(0, 9));
     await leave(app);
-    expect(find.text('Type it from your copy'), findsOneWidget);
+    expect(find.text('Do you have it?'), findsOneWidget);
     // It is a key, and typed again or filled in at once.
     expect(text(tester, 0), isEmpty);
     await tester.enterText(field(0), testRecoveryKey);
