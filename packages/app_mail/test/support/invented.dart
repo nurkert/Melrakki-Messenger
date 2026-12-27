@@ -37,7 +37,7 @@ Uint8List inventedHead(
   [
     'Received: from mail.example.net by mx.example.org with ESMTPS id $delivery',
     for (var i = 0; i < filler; i++)
-      'X-Filler-$i: ${'${delivery * 31 + i}'.padRight(60, 'abcdefgh')}',
+      'X-Filler-$i: ${'${delivery * 31 + i}'.padRight(60, 'x')}',
     'From: Bob <$sender>',
     'To: Anna <anna@example.org>',
     'Subject: $subject',
