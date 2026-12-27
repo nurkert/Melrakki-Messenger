@@ -700,21 +700,89 @@ final class MatrixStore extends MatrixSdkDatabase {
   @visibleForTesting
   static const inChat = 'k >= ? AND k < ?';
 
+  /// The values for [inChat].
+  static (String, String) _bounds(Room room) {
+    final first = TupleKey(room.id, '').toString();
+    final end = first.length - 1;
+    return (
+      first,
+      first.substring(0, end) + String.fromCharCode(first.codeUnitAt(end) + 1),
+    );
+  }
+
   /// Events of [room] that contain [text] anywhere. The SDK could only load
   /// all.
   Future<List<Event>> _eventsWith(Room room, String text) async {
     // Writes of the SDK that are not finished.
     await transaction(() async {});
-    final first = TupleKey(room.id, '').toString();
-    final end = first.length - 1;
-    final last =
-        first.substring(0, end) +
-        String.fromCharCode(first.codeUnitAt(end) + 1);
+    final (first, last) = _bounds(room);
     final rows = await _access.query(
       'box_events',
       columns: ['v'],
       where: '$inChat AND instr(v, ?) > 0',
       whereArgs: [first, last, text],
+    );
+    return [
+      for (final row in rows)
+        Event.fromJson(
+          jsonDecode(row['v']! as String) as Map<String, Object?>,
+          room,
+        ),
+    ];
+  }
+
+  /// The stored events of [room] with these [ids], by their IDs. With the
+  /// threads of deleted ones.
+  Future<Map<String, Event>> eventsNamed(Room room, List<String> ids) async {
+    await transaction(() async {});
+    final result = <String, Event>{};
+    // SQLite takes only so many values at once.
+    for (var i = 0; i < ids.length; i += 500) {
+      final keys = [
+        for (final id in ids.skip(i).take(500)) rowKey(room.id, id),
+      ];
+      final rows = await _access.query(
+        'box_events',
+        columns: ['v'],
+        where: 'k IN (${List.filled(keys.length, '?').join(', ')})',
+        whereArgs: keys,
+      );
+      for (final row in rows) {
+        final event = Event.fromJson(
+          jsonDecode(row['v']! as String) as Map<String, Object?>,
+          room,
+        );
+        result[event.eventId] = event;
+      }
+    }
+    await threads.recall([
+      for (final event in result.values)
+        if (event.redacted) rowKey(room.id, event.eventId),
+    ]);
+    return result;
+  }
+
+  static const _changesOne = r'''
+CASE WHEN instr(v, 'm.replace') = 0 AND instr(v, 'm.annotation') = 0 THEN 0
+WHEN json_valid(v) THEN json_extract(v, '$.content."m.relates_to".event_id')
+IN (SELECT value FROM json_each(?))
+ELSE 0 END''';
+
+  /// The stored edits of [ids] and the reactions to them, whoever sent them.
+  Future<List<Event>> changesOf(Room room, Set<String> ids) async {
+    if (ids.isEmpty) return const [];
+    await transaction(() async {});
+    final (first, last) = _bounds(room);
+    // Never raises for JSON that SQLite cannot read, see [ThreadNotes].
+    final rows = await _access.query(
+      'box_events',
+      columns: ['v'],
+      where: '$inChat AND $_changesOne',
+      whereArgs: [
+        first,
+        last,
+        jsonEncode([...ids]),
+      ],
     );
     return [
       for (final row in rows)

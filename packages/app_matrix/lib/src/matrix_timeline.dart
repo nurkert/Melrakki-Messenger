@@ -14,6 +14,7 @@ import 'new_content.dart';
 import 'place_event.dart';
 import 'quiet.dart';
 import 'room_threads.dart';
+import 'thread_loader.dart';
 import 'timeline_attachments.dart';
 import 'timeline_polls.dart';
 import 'untrusted.dart';
@@ -50,6 +51,15 @@ final class MatrixTimeline implements ChatTimeline {
     queue: _queue,
     state: () => state,
     requireSendable: _requireKnownIdentities,
+  );
+  late final _threads = ThreadLoader(
+    _client,
+    _room,
+    _index,
+    _publish,
+    loadOlder: loadOlder,
+    hasOlder: () => _hasOlder,
+    isOffline: () => _isOffline,
   );
   Timer? _update;
   Future<void>? _loading;
@@ -124,6 +134,7 @@ final class MatrixTimeline implements ChatTimeline {
             .where((s) => s.rooms?.join?[room.id]?.timeline?.limited ?? false)
             .listen((_) {
               result.polls.onGap();
+              result._threads.onGap();
               unawaited(result._restoreUnsent());
             }),
       )
@@ -136,6 +147,7 @@ final class MatrixTimeline implements ChatTimeline {
       ..add(
         room.onSessionKeyReceived.stream.listen((sessionId) {
           unawaited(result.polls.onKey(sessionId));
+          unawaited(result._threads.onKey(sessionId));
           result._index.forgetUnreadable();
           result._publish();
         }),
@@ -219,9 +231,14 @@ final class MatrixTimeline implements ChatTimeline {
       // Unless the server has asked for it.
       if (!_isLimited) _endFetchPause();
       polls.onOnline();
+      _threads.onOnline();
     }
     _publish();
   }
+
+  bool get _hasOlder =>
+      (_hasStored || _room.prev_batch != null) &&
+      _timeline.events.lastOrNull?.type != EventTypes.RoomCreate;
 
   void _onOffline() {
     _isOffline = true;
@@ -282,9 +299,7 @@ final class MatrixTimeline implements ChatTimeline {
     final reading = _index.reading;
     final next = before.next(
       messages: hasNewMessages ? _index.messages : null,
-      hasOlder:
-          (_hasStored || _room.prev_batch != null) &&
-          _timeline.events.lastOrNull?.type != EventTypes.RoomCreate,
+      hasOlder: _hasOlder,
       issues: _issues,
       typing: [for (final id in _typing) _index.person(id)],
       pins: _pins(),
@@ -293,6 +308,7 @@ final class MatrixTimeline implements ChatTimeline {
       readUpToOf: reading.upToOf,
       unreadOf: _unreadOf(reading),
       seenUpToOf: _seenUpToOf,
+      threads: _threads.threads,
       isMember: _isMember,
     );
     unawaited(_fetchWanted());
@@ -308,7 +324,8 @@ final class MatrixTimeline implements ChatTimeline {
         next.readUpTo == before.readUpTo &&
         sameEntries(next.readUpToOf, before.readUpToOf) &&
         sameEntries(next.unreadOf, before.unreadOf) &&
-        sameEntries(next.seenUpToOf, before.seenUpToOf)) {
+        sameEntries(next.seenUpToOf, before.seenUpToOf) &&
+        sameEntries(next.threads, before.threads)) {
       return;
     }
     state = next;
@@ -547,7 +564,7 @@ final class MatrixTimeline implements ChatTimeline {
   Future<bool> _loadUntil(String id, bool Function() isStopped) async {
     final store = _client.store;
     final events = _timeline.events;
-    bool isHere() => _index.messageEvent(id) != null;
+    bool isHere() => _index.has(id) && _index.messageEvent(id) != null;
     try {
       while (!isHere()) {
         if (_states.isClosed || isStopped()) return false;
@@ -578,6 +595,25 @@ final class MatrixTimeline implements ChatTimeline {
       _publish();
     }
   }
+
+  @override
+  Future<void> loadThread(String rootId, {bool further = false}) async {
+    if (!isEventId(rootId)) return;
+    await _threads.load(rootId, further: further);
+  }
+
+  @override
+  void closeThread(String rootId) => _threads.close(rootId);
+
+  @override
+  Future<ThreadPage> threads({String? after}) => quietly(() {
+    _requireOpen();
+    return _threads.list(after);
+  });
+
+  @override
+  Future<String?> threadOf(String messageId) =>
+      quietly(() => _threads.threadOfStored(messageId));
 
   @override
   Future<void> send(String text, {SendTarget target = SendTarget.main}) =>
@@ -951,6 +987,7 @@ final class MatrixTimeline implements ChatTimeline {
     _update?.cancel();
     _fetchPause?.cancel();
     // At once, so that no further page is asked for.
+    _threads.closeAll();
     final pollsClosed = polls.close();
     for (final subscription in _subscriptions) {
       await subscription.cancel();

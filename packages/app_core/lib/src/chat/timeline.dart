@@ -4,7 +4,7 @@ import 'attachment.dart';
 import 'message.dart';
 import 'message_change.dart';
 import 'send_target.dart';
-import 'values.dart';
+import 'thread.dart';
 
 enum RecipientProblem {
   /// The identity is not the known one. Nothing is sent to the chat until it
@@ -130,36 +130,6 @@ final class Pin {
 
   @override
   int get hashCode => Object.hash(message, pending);
-}
-
-/// A thread, read on its own because the chat is not loaded that far.
-final class ThreadHistory {
-  ThreadHistory({
-    required this.rootId,
-    required this.root,
-    required List<Message> messages,
-    required this.hasOlder,
-  }) : messages = List.unmodifiable(messages);
-
-  final String rootId;
-
-  /// Null if it is gone, or the user may not see it.
-  final Message? root;
-
-  /// Newest first.
-  final List<Message> messages;
-  final bool hasOlder;
-
-  @override
-  bool operator ==(Object other) =>
-      other is ThreadHistory &&
-      other.rootId == rootId &&
-      other.root == root &&
-      other.hasOlder == hasOlder &&
-      sameItems(other.messages, messages);
-
-  @override
-  int get hashCode => Object.hash(rootId, root, hasOlder, messages.length);
 }
 
 final class TimelineState {
@@ -424,6 +394,25 @@ abstract interface class ChatTimeline {
   /// server is asked. False if the message is not here in one piece with now,
   /// or once [isStopped] says so; what was loaded stays.
   Future<bool> loadUntil(String messageId, {bool Function()? isStopped});
+
+  /// Reads the thread that [rootId] begins whole and on its own, into
+  /// [TimelineState.threads]. What this device has comes first, then the server
+  /// is asked, at most a fixed number of times. With [further] it goes on where
+  /// that ended.
+  ///
+  /// Completes when it is done, and never fails: [ThreadHistory.reach] says what
+  /// came of it. From then on it follows what happens, until [closeThread].
+  /// Nothing of it is stored, and [TimelineState.messages] stays as it is.
+  Future<void> loadThread(String rootId, {bool further = false});
+  void closeThread(String rootId);
+
+  /// The threads of this chat, the one with the newest message first. [after] is
+  /// [ThreadPage.next]. Without the server the ones that this device knows.
+  Future<ThreadPage> threads({String? after});
+
+  /// The first message of the thread in which a stored message stands. Null in
+  /// the main lane, and for one that is not on this device.
+  Future<String?> threadOf(String messageId);
 
   /// The files of this chat, and how new ones are sent.
   ChatAttachments get attachments;
