@@ -4,12 +4,13 @@
 /// and what their messages mean.
 library;
 
+export 'src/account_list.dart' show AccountList;
 export 'src/bot_command.dart';
 export 'src/bot_message.dart';
 export 'src/bot_profile.dart';
 export 'src/bot_reply.dart';
 export 'src/bot_room.dart';
-export 'src/bot_talk.dart' show AccountList, BotTalk;
+export 'src/bot_talk.dart' show BotTalk;
 export 'src/bridge_text.dart';
 export 'src/connector.dart';
 export 'src/entry.dart';

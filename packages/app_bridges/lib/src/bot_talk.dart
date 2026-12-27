@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 
+import 'account_list.dart';
 import 'bot_command.dart';
 import 'bot_profile.dart';
 import 'bot_reply.dart';
@@ -13,23 +14,6 @@ import 'fail_reason.dart';
 import 'reply_reader.dart';
 import 'secret_sweep.dart';
 import 'sign_in.dart';
-
-/// The accounts that a bot has listed.
-final class AccountList {
-  const AccountList(this.logins, {required this.isComplete});
-
-  final List<BridgeLogin> logins;
-
-  /// See [ItemsReply.isComplete].
-  final bool isComplete;
-
-  BridgeLogin? operator [](LoginId id) {
-    for (final login in logins) {
-      if (login.id == id) return login;
-    }
-    return null;
-  }
-}
 
 /// The talk with one bot. Bots answer without saying to what, so there is one
 /// command at a time, and an answer that never came is waited for before the
@@ -192,7 +176,6 @@ final class BotTalk {
 
   /// The ways to sign in that the bot offers, the best one first.
   Future<List<SignInMethod>> signInMethods() async {
-    final known = {for (final login in profile.logins) login.flow: login};
     final names = profile.actions.containsKey('flows')
         ? await _run(
             'flows',
@@ -200,25 +183,8 @@ final class BotTalk {
                 ? {for (final item in reply.items) item.id: item.name}
                 : null,
           )
-        : {for (final flow in known.keys) flow: null};
-    int rank(SignInMethod method) => method.isRecommended
-        ? 0
-        : method.isForExperts
-        ? 2
-        : 1;
-    final methods = [
-      for (final MapEntry(key: flow, value: text) in names.entries)
-        SignInMethod(
-          id: flow,
-          kind: known[flow]?.kind ?? SignInKind.other,
-          isRecommended: known[flow]?.isRecommended ?? false,
-          isForExperts: known[flow]?.isForExperts ?? false,
-          text: text,
-        ),
-    ];
-    return [
-      for (var i = 0; i < 3; i++) ...methods.where((way) => rank(way) == i),
-    ];
+        : {for (final login in profile.logins) login.flow: null};
+    return profile.methodsFor(names);
   }
 
   /// Runs an action of the profile in the chat with the bot. Only an answer
