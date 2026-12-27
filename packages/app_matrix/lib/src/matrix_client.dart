@@ -1742,7 +1742,7 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// The SDK sends a key to twenty devices before the message leaves and to the
   /// others later, and ends without a word at the first part that fails. Here
-  /// each is tried, and the first has those that tell whether the message
+  /// each is tried, more than once, and the first has those that tell whether the message
   /// arrives: the bot of a bridge, and the devices of others before our own.
   Future<void> _shareInParts(
     List<DeviceKeys> deviceKeys,
@@ -1774,9 +1774,18 @@ final class MatrixClient extends Client with IdentityGuard {
     await share(0);
     unawaited(() async {
       for (var i = _partOfDevices; i < devices.length; i += _partOfDevices) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        if (_stopped) return;
-        await share(i).onError((_, _) {});
+        // A connection that ends in the wrong moment is no reason to leave
+        // twenty devices without the key.
+        for (var tries = 1; tries <= 3; tries++) {
+          await Future<void>.delayed(Duration(milliseconds: 50 * tries));
+          if (_stopped) return;
+          try {
+            await share(i);
+            break;
+          } catch (_) {
+            // Noted there: the next message gets a new key.
+          }
+        }
       }
     }());
   }

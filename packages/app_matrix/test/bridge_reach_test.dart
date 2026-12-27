@@ -652,35 +652,43 @@ void main() {
     for (var i = 0; i < 45; i++) {
       carol.add('CAROL$i', isSigned: true);
     }
-    owner(userId).add('OTHER', isSigned: false);
     owner(bot).add('BRIDGE', isSigned: true);
     final everyone = {'BRIDGE', for (var i = 0; i < 45; i++) 'CAROL$i'};
-    final parts = <Set<String>>[];
+    final asked = <Set<String>>[];
+    final got = <String>{};
+    var isBroken = true;
     server.overrides['/sendToDevice/m.room.encrypted'] = (call) {
-      parts.add({
-        for (final devices in (call.body['messages']! as Map).values)
-          ...(devices as Map).keys.cast<String>(),
-      });
-      return parts.length == 2
-          ? (500, {'errcode': 'M_UNKNOWN'})
-          : (200, <String, Object?>{});
+      final devices = {
+        for (final some in (call.body['messages']! as Map).values)
+          ...(some as Map).keys.cast<String>(),
+      };
+      asked.add(devices);
+      // The second part, as often as it is tried.
+      if (isBroken && asked.length > 1 && devices.containsAll(asked[1])) {
+        return (500, {'errcode': 'M_UNKNOWN'});
+      }
+      got.addAll(devices);
+      return (200, <String, Object?>{});
     };
-    final timeline = await open({
-      _dm: world.room(_dm, others: [bot, lena, _carol], isEncrypted: true),
-    });
-    Future<void> allOf(int from) async {
-      while (!parts.skip(from).expand((p) => p).toSet().containsAll(everyone)) {
+    Future<void> arrivesAt(Set<String> devices) async {
+      while (!got.containsAll(devices)) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
     }
 
+    final timeline = await open({
+      _dm: world.room(_dm, others: [bot, lena, _carol], isEncrypted: true),
+    });
     await say(timeline, 'One');
-    expect(parts.first, contains('BRIDGE'));
-    await allOf(0);
+    expect(asked.first, contains('BRIDGE'));
+    // The third part does not suffer for the second.
+    await arrivesAt(everyone.difference(asked[1]));
+    expect(got.intersection(asked[1]), isEmpty);
     // Whoever was in the lost part gets the next key.
-    final before = parts.length;
+    isBroken = false;
+    got.clear();
     await say(timeline, 'Two');
-    await allOf(before);
+    await arrivesAt(everyone);
   });
 
   test('new words that did not arrive', () async {
