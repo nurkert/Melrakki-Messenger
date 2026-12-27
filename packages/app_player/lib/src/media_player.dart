@@ -54,12 +54,27 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
   /// damaged files leave it waiting for ever.
   static const patience = Duration(seconds: 4);
 
+  /// The same while the first one of the program opens. The system starts its
+  /// sound only then, and on a busy Mac it was silent for more than eight
+  /// seconds after it had every byte.
+  static const firstPatience = Duration(seconds: 15);
+  static var _wasReady = false;
+
+  /// For tests: whether a player of this program was ready before.
+  @visibleForTesting
+  static set wasReady(bool value) => _wasReady = value;
+
   /// Enough for 8K. A file of a few hundred kilobytes can hold a picture that
   /// takes gigabytes once it is unpacked.
   static const largestSide = 8192;
   static const mostPixels = 40 * 1000 * 1000;
   static const _look = Duration(milliseconds: 100);
   static const _bufferingAfter = Duration(milliseconds: 400);
+
+  /// For tests: hears why a player failed, in codes, with what the player of
+  /// the system says about itself.
+  @visibleForTesting
+  static void Function(String why)? onFailed;
 
   /// How long closing may take. A lock waits for it, and has two seconds.
   static const _closingTime = Duration(milliseconds: 1500);
@@ -285,7 +300,7 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
       waited = _reads > 0 ? Duration.zero : waited + _look;
       if (waited < patience || done.isCompleted) return;
       done.complete();
-      _fail(PlayerProblem.gaveUp);
+      _fail(PlayerProblem.gaveUp, 'no answer to a jump');
     });
     await done.future;
     timer.cancel();
@@ -347,8 +362,9 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
     if (!_opened.isCompleted) _opened.complete();
   }
 
-  void _fail(PlayerProblem problem) {
+  void _fail(PlayerProblem problem, [String how = '']) {
     if (!_isOpen) return;
+    if (onFailed != null) unawaited(_tellWhy(problem, how));
     _problem = problem;
     _phase = PlayerPhase.failed;
     _end();
@@ -357,11 +373,30 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
     unawaited(_released);
   }
 
+  Future<void> _tellWhy(PlayerProblem problem, String how) async {
+    final here =
+        '${problem.name} $how; ${_phase.name}, reads $_reads, '
+        'at ${_position.value.inMilliseconds} ms, still for '
+        '${_still.inMilliseconds} ms';
+    Object? system;
+    try {
+      // Before it is closed, because calls keep their order.
+      if (_id case final id?) {
+        system = await PlayerChannel.invoke<String>(id, 'state');
+      }
+    } catch (_) {
+      // Only Apple's side can say it.
+    }
+    onFailed?.call('$here; system: $system');
+  }
+
   /// While it opens: fails if nothing happens for too long.
   void _waitForNative() {
     _patience?.cancel();
     if (_phase != PlayerPhase.opening || _reads > 0) return;
-    _patience = Timer(patience, () => _fail(PlayerProblem.gaveUp));
+    _patience = Timer(_wasReady ? patience : firstPatience, () {
+      _fail(PlayerProblem.gaveUp, 'nothing happened while it opened');
+    });
   }
 
   void _startLooking() {
@@ -373,7 +408,9 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
     if (_seeking != null) return;
     // Also counts while the player does not even answer.
     _still = _reads > 0 && _still >= _bufferingAfter ? _still : _still + _look;
-    if (_still >= patience) return _fail(PlayerProblem.gaveUp);
+    if (_still >= patience) {
+      return _fail(PlayerProblem.gaveUp, 'the position stood still');
+    }
     if (_still >= _bufferingAfter != _isBuffering) {
       _isBuffering = !_isBuffering;
       notifyListeners();
@@ -418,6 +455,7 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
     switch (event) {
       case 'ready' when _phase == PlayerPhase.opening:
         _patience?.cancel();
+        _wasReady = true;
         _phase = PlayerPhase.ready;
         final ms = values['ms']! as int;
         _duration = ms > 0 ? Duration(milliseconds: ms) : null;

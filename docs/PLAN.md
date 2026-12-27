@@ -605,6 +605,17 @@ The merged view is the default. It must be easy to see one conversation as the o
 - **Nothing gets lost:** hidden lanes keep their tab, muted, with their unread count. A message counts as read only once it was shown. A quote or search hit from a hidden lane shows that lane again. The bar says how many lanes are hidden. A message in a hidden lane gives a notice although its chat is open. What came while a lane was hidden counts as read only once somebody has seen the first of it. Something is hidden only as long as a tab says so: when the last hidden lane ends, all are back.
 - **It is a view, not a setting:** leaving the chat shows all lanes again. Replies go to the shown lane.
 
+### A thread on its own
+
+A thread can be far above what the chat has loaded, or in a part that this device never had.
+
+- **Shown alone it is whole.** Its messages are asked from the server by their relation to the first one, then the edits of them and the reactions, each page checked as if the server lied. One load asks at most 20 times, whatever the answers say; more comes only when somebody asks for it, and never more than 5,000 messages. Of the messages that are answered there and lie elsewhere, at most 50 are asked for while the chat is open. If the server asks for a rest, no thread is asked for before that is over.
+- **It stays in memory** as long as somebody looks at it or the field has an answer to one of its messages. In the stored timeline it has no place: a chat there is one piece with one end where older messages go on, and a guess would hide a gap. So nothing changes in the chat itself, neither what is loaded nor what counts as read. A workplace device shows only what its days allow and stores none of its messages. A picture or a file that somebody opens there lies encrypted among the files like any other, and goes at the next unlock.
+- **What this device has comes first**, from the notes on every stored message. If the database has everything since the first message, no server is asked. A stored message that the server does not name any more was probably deleted: it is asked for by itself, and left out if there is no answer.
+- **Offline** the stored part is shown, and the rest is said. It is asked for as soon as the server answers again. After a gap in the sync the thread is read anew, while what was there stays.
+- **A server without these questions** (Matrix before 1.3) makes the chat load back to the first message, at most 20 pages at once. One that does not go deeper than one step (before 1.10) names the newest edit of each message, but not all reactions; that is said.
+- **The list of all threads** comes from the server, by the newest answer. Without it, from the notes of this device. Only the server says how many answers there are.
+
 Tests: every combination of up to four lanes keeps order and graph rules; no receipt is sent for a hidden message; the anchor message does not move.
 
 ### Deriving lanes
@@ -848,7 +859,8 @@ Tests check each of these defaults. If one changes, the build fails.
 - Opening a file in another program is an explicit export. A picture, video or sound gets the extension of the type its first bytes say, not the one of its sender: a web page can begin like a picture. Melrakki deletes its copy on lock and on start. A program, by its extension or its first bytes, is never opened: the app says what it can do and only saves it. On Windows the copy carries the mark of a file from the internet.
 - Opened pictures stay in memory only while they are on the screen, and up to 64 MB of those seen last. They go with the lock and when the system needs memory.
 - One-time codes use the system's sensitive clipboard flag and expiry where offered.
-- The logger accepts event codes only. There is no automatic crash upload.
+- The logger accepts event codes only. There is no automatic crash upload. After an end that nobody chose, the next start says so once and shows a report that the user can read, copy and delete. It holds kinds and places of faults, never their text. On phones an end counts only while the app is in front, and after a restart of the computer, a new sign-in to it or an update of the app it does not count.
+- Before the first page and at every start before the lock, the app tries what protects and what opens messages and mails, see T47 in the threat model. If that fails, or ends the app twice in a row, it asks for nothing.
 - Swap and hibernation rely on the system's disk encryption. Melrakki says so and recommends it.
 
 The marker-text test also runs after opening an attachment, playing a video, recording, a crash and a forced kill.
@@ -983,9 +995,11 @@ Merges only with green CI. Minimum coverage 90 % in `core`, `vault`, `bridges`, 
 ### Where they run
 
 - **Pull request:** format, analysis, unit, property and golden tests, Docker integration tests on Linux, a debug build per platform. macOS and iOS jobs run only when app or native code changed; newer pushes cancel older runs.
+- **First start on real systems**, when the app, a package or a native part changed: a new iPhone simulator, and an Android emulator with pages of 16 KB. Nothing is replaced. From the first page through passphrase and key to the sign-in, then the app is ended from outside, opened with the passphrase and with the key, and erased. Android runs a release build for the processor of the runner; simulators only take debug builds, so what is special to a release for iPhones is checked by `tool/check_native.py` and by a person with `tool/check_device.sh`. An emulator that does not come up is started once more; a failure of the app is never repeated.
+- **Every build of a system** is looked into by `tool/check_native.py`: needed libraries and functions, processors, lowest system, pages of 16 KB, paths of the computer that built it, SQLCipher, and what libsodium found out about the system.
 - **Merge to main:** end-to-end tests on Linux with Docker, and the Android emulator on the same runner. On macOS and the iOS simulator the homeserver runs as a normal process, because hosted Apple runners cannot run Docker. Stage 0 proves this setup. Windows does the same if it proves stable. Fake servers cover error cases, never encryption.
 - **Against Element Web:** a pinned Element Web with invented accounts beside the throwaway homeserver, driven by a script, on every merge to main and by hand on a branch. Element X is checked on a phone by a person.
-- **Before each release, on real devices with a checklist in the repository:** biometric unlock and changed enrolment, push while locked, frame times at 120 Hz, VoiceOver and Orca.
+- **Before each release, on real devices with a checklist in the repository:** `sh tool/check_device.sh`, biometric unlock and changed enrolment, push while locked, frame times at 120 Hz, VoiceOver and Orca.
 - **Performance:** CI compares with the previous main build on the same runner type. The budgets of 100 ms and 8.3 ms are checked on the reference devices named in `docs/PERFORMANCE.md`.
 - **Golden tests** use fixed component renderings on one Linux image with bundled fonts. Website pictures come from `docs/screenshots/`, see section 8.
 - **Accessibility:** labels, contrast and target size are checked for every component.
@@ -994,7 +1008,7 @@ Merges only with green CI. Minimum coverage 90 % in `core`, `vault`, `bridges`, 
 
 - GitHub Actions builds all platforms on every merge.
 - Versioned, signed tags; checksums, SBOM and provenance for every release.
-- macOS: signed, notarized DMG. Windows: signed MSIX. Linux: apt repository with `.deb` files, Flatpak, AppImage and an Arch package. Android: APK and Play Store. iOS: TestFlight, then App Store.
+- macOS 13 or newer, because Flutter builds the native libraries for that: signed, notarized DMG. Windows: signed MSIX. Linux: apt repository with `.deb` files, Flatpak, AppImage and an Arch package. Android: APK and Play Store. iOS: TestFlight, then App Store.
 - Channels: nightly, beta, stable.
 
 This needs the Apple Developer Program and, for stage 7, a Play and a Microsoft account. A Windows signing certificate is needed only for a direct download outside the Microsoft Store. The maintainer creates accounts and keys.
