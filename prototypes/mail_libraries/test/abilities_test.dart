@@ -54,7 +54,7 @@ void main() {
         if (way == 'XOAUTH2') {
           await (await open(good)).leave();
         } else {
-          // enough_mail 3.0.0 writes "u=" for the "a=" of the standard. 3.0.1 is repaired by its
+          // enough_mail 3.0.0 writes "u=" for the "a=" of the standard. 3.0.2 is repaired by its
           // source; when this fails, the good token works.
           await expectLater(open(good), fails(MailProblem.signInRefused));
         }

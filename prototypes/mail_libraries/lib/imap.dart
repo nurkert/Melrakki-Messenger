@@ -212,7 +212,7 @@ class ImapSession {
       return true;
     }
     // A refused token comes as a question, and the refusal only after an answer (RFC 7628).
-    // enough_mail 3.0.0 stays silent; 3.0.1 and later answer.
+    // enough_mail 3.0.0 stays silent; 3.0.2 and later answer.
     if (_bearer && _signingIn && line.startsWith('+ ')) {
       _socket.write('AQ==\r\n');
       return true;
