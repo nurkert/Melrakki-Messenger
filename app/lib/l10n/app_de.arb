@@ -1369,7 +1369,7 @@
   "technicalService": "Dienst",
   "technicalBot": "Bot der Brücke",
   "technicalHidden": "In dieser Unterhaltung, aber nicht unter den Leuten",
-  "technicalHiddenText": "Sie gehören zur Verbindung mit {service} und lesen mit. Kommt jemand dazu, der nicht dazugehört, stehen alle in der Liste.",
+  "technicalHiddenText": "Sie gehören zur Verbindung mit {service} und lesen mit. Kommt jemand Fremdes dazu, stehen alle in der Liste.",
   "technicalOpenBot": "Unterhaltung mit dem Bot öffnen",
   "technicalNone": "Dein Server bietet sie nicht an, soweit diese App weiß.",
   "technicalScheduled": "Bis zu {days, plural, =1{einen Tag} other{{days} Tage}} im Voraus, höchstens {most} zugleich",

@@ -34,8 +34,9 @@ final class BridgedChats {
   /// Null where nothing about bridges is known, as in most tests.
   final LoadProfiles? _loadProfiles;
 
-  /// Told about the chats that look different now.
-  final void Function(Set<String> chatIds) _onChanged;
+  /// Told about the chats that look different now. With [isAll] something about
+  /// a bridge itself can have changed, which concerns all of its chats.
+  final void Function(Set<String> chatIds, {required bool isAll}) _onChanged;
 
   /// Rooms with more people are looked at once they are opened: the list says
   /// nothing about them that would be worth so many names.
@@ -60,6 +61,7 @@ final class BridgedChats {
   final _looks = <String, ResolvedRoom>{};
   final _people = <String, RoomPeople>{};
   var _byContact = const <String, String>{};
+  var _byBot = const <String, String>{};
 
   /// Of which rooms the people are to be asked for, and those that were opened.
   final _wanted = <String>{};
@@ -111,6 +113,7 @@ final class BridgedChats {
     _looks.clear();
     _people.clear();
     _byContact = const {};
+    _byBot = const {};
     _wanted.clear();
     _opened.clear();
     _tries.clear();
@@ -167,11 +170,7 @@ final class BridgedChats {
 
   /// The chat with [bot], for "Open the chat with the bot".
   String? botChatWith(String bot) =>
-      _botChats.chatsWith(bot).firstOrNull ??
-      [
-        for (final MapEntry(:key, :value) in _looks.entries)
-          if (value.isBotChat && value.bridge.bot == bot) key,
-      ].firstOrNull;
+      _botChats.chatsWith(bot).firstOrNull ?? _byBot[bot];
 
   /// How the user has confirmed the bridge of [room].
   KnownBridge? knownOf(ResolvedRoom room) => _registry?[room.bridge.id];
@@ -401,15 +400,22 @@ final class BridgedChats {
     for (final id in changed) {
       next[id] == null ? _looks.remove(id) : _looks[id] = next[id]!;
     }
-    if (changed.isEmpty) return;
+    if (changed.isEmpty && rooms != null) return;
+    final bots = _byBot;
     _index();
-    _onChanged(changed);
+    _onChanged(changed, isAll: rooms == null || bots.length != _byBot.length);
   }
 
-  void _index() => _byContact = {
-    for (final MapEntry(key: id, value: look) in _looks.entries)
-      ?look.contact: id,
-  };
+  void _index() {
+    _byContact = {
+      for (final MapEntry(key: id, value: look) in _looks.entries)
+        ?look.contact: id,
+    };
+    _byBot = {
+      for (final MapEntry(key: id, value: look) in _looks.entries)
+        if (look.isBotChat) look.bridge.bot: id,
+    };
+  }
 
   /// Asks for the people of all rooms where they are missing. If the server
   /// does not answer, everybody is shown and it is asked again later.

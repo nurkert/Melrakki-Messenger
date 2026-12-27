@@ -250,6 +250,19 @@ void main() {
   );
 
   picture(
+    'service-chat',
+    Topic.people,
+    'A chat from another service looks like any other. How it gets there is '
+        'said openly.',
+    places: [onPhone],
+    act: (at) async {
+      await at.open('mum');
+      await at.run(AppAction.chatDetails);
+      await at.tap(find.text('Technical'));
+    },
+  );
+
+  picture(
     'first-start',
     Topic.safety,
     'The first start explains in a few words how messages stay private.',

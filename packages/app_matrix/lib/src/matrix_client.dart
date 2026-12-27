@@ -745,10 +745,10 @@ final class MatrixClient extends Client with IdentityGuard {
     final stored = <String>{};
     // In small parts, so that nothing else has to wait for all of them.
     final ids = [...answer.keys];
-    for (var i = 0; i < ids.length; i += 25) {
+    for (var i = 0; i < ids.length; i += 50) {
       await store.transaction(() async {
         final rooms = <String, JoinedRoomUpdate>{
-          for (final id in ids.skip(i).take(25))
+          for (final id in ids.skip(i).take(50))
             if (_news[id] == before[id] &&
                 getRoomById(RoomId(id))?.membership == Membership.join)
               id: JoinedRoomUpdate(

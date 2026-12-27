@@ -284,8 +284,8 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             texts.person(person.name, person.id),
         ].join('\n'),
       ),
-      const SizedBox(height: 6),
-      _Quiet(texts.technicalHiddenText(bridge.name)),
+      const SizedBox(height: 4),
+      _Quiet(texts.technicalHiddenText(bridge.name), padding: 4),
     ],
     for (final person in bridge.hidden)
       if (bridge.own.contains(person.id))
@@ -1207,15 +1207,16 @@ class _Words extends StatelessWidget {
 }
 
 class _Quiet extends StatelessWidget {
-  const _Quiet(this.text);
+  const _Quiet(this.text, {this.padding = 8});
 
   final String text;
+  final double padding;
 
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: EdgeInsets.symmetric(horizontal: padding),
       child: Text(
         text,
         style: theme.text(AppTextSizes.small, color: theme.colors.textMuted),

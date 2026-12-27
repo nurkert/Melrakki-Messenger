@@ -151,13 +151,17 @@ final class MatrixAccount implements ChatAccount {
     bridges,
     _work.botChats,
     _loadProfiles,
-    onChanged: (chatIds) {
+    onChanged: (chatIds, {required isAll}) {
+      isAll ? _connections.clear() : chatIds.forEach(_connections.remove);
       for (final timeline in _timelines) {
         if (chatIds.contains(timeline.chatId)) timeline.refreshIgnored();
       }
       _publishChats();
     },
   );
+
+  /// What the chats say of their bridges, as long as it is true.
+  final _connections = <String, ChatBridge>{};
 
   /// The bridges that the user has confirmed. There is one registry for each
   /// session, and it ends with that. The profiles of bridges are read when it
@@ -716,7 +720,9 @@ final class MatrixAccount implements ChatAccount {
       notices: _noticeRules.of(client, room.id),
       pinOrder: pinOrder,
       lastMessage: _overviews!.lastMessage(room),
-      bridge: look == null ? null : _bridgeOf(room, look),
+      bridge: look == null
+          ? null
+          : _connections[room.id] ??= _bridgeOf(room, look),
     );
   }
 
@@ -1226,6 +1232,7 @@ final class MatrixAccount implements ChatAccount {
     await search.detach();
     _sharing.detach();
     _bridged.detach();
+    _connections.clear();
     bridges.detach();
     await botChats.detach();
     await _own.detach();

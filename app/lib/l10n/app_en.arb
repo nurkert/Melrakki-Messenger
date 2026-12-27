@@ -2671,7 +2671,7 @@
   "technicalService": "Service",
   "technicalBot": "Bot of the bridge",
   "technicalHidden": "In this chat, but not among the people",
-  "technicalHiddenText": "They belong to the connection to {service} and read along. If anybody comes who does not belong to it, everybody is listed.",
+  "technicalHiddenText": "They belong to the connection to {service} and read along. If a stranger joins, everybody is listed.",
   "@technicalHiddenText": {"placeholders": {"service": {"type": "String"}}},
   "technicalOpenBot": "Open the chat with the bot",
   "technicalNone": "Your server does not offer them, as far as this app knows.",

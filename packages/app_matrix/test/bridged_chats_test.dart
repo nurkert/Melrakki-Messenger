@@ -620,6 +620,48 @@ void main() {
     });
   });
 
+  test('the chat with a bot comes back once its bridge is removed', () async {
+    final bridge = await start({
+      // Not one that would be recognised by itself.
+      _talk: world.room(_talk, others: [bot], name: 'WhatsApp'),
+    });
+    await account.close();
+    await storage.inspect(
+      'matrix_work',
+      (db) =>
+          db.insert('bot_chats', {'chat_id': _talk, 'bot': bot, 'is_used': 1}),
+    );
+    await open();
+    expect(account.chat(_talk), isNull);
+    expect(account.botChat(_talk), isNotNull);
+    await (await account.bridgeRegistry()).remove(bridge.id);
+    await account.looks(_talk, (_) => true);
+    expect(account.chatsWithBots, isEmpty);
+    await account.close();
+    await open();
+    expect(account.chat(_talk), isNotNull);
+  });
+
+  test('chats look native on a workplace device as well', () async {
+    await account.close();
+    account = await storage.openAccount(
+      profile: const WorkplaceProfile(KeptDays.seven),
+      chosenChats: {_dm},
+      httpClient: server,
+      loadProfiles: loadBook,
+    );
+    // It asks for the state of its chats with all members.
+    final room = world.room(_dm);
+    ((room['state']! as Map)['events']! as List).addAll([
+      being(bot),
+      being(lena),
+    ]);
+    await start({_dm: room});
+    expectPrivate(await account.looks(_dm, (chat) => chat.isDirect));
+    world.happens(_dm, changes: {mallory: 'join'});
+    expectEverybody(await account.looks(_dm, (chat) => !chat.isDirect));
+  });
+
   test('that a bot joins, is no message and no news', () async {
     await start({
       _dm: world.room(_dm, others: [lena], marks: [markBy(lena)]),
