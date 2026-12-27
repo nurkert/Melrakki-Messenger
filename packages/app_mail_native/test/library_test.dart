@@ -166,6 +166,75 @@ void main() {
     }
   });
 
+  test('texts that look alike have a common skeleton', () {
+    bool alike(String a, String b) => Looks.of(a).isLike(Looks.of(b));
+    for (final (a, b) in [
+      ('example', 'examp1e'),
+      ('example', 'exarnple'),
+      ('example', 'ex\u0430mple'),
+      ('PayPal', 'paypaI'),
+      ('Paypal', 'PAYPAL'),
+      ('b\u00FCcher', 'bu\u0308cher'),
+      ('anna', 'an\u200Bna'),
+      ('0rder', 'Order'),
+    ]) {
+      expect(alike(a, b), isTrue, reason: '$a $b');
+    }
+    for (final (a, b) in [
+      ('example', 'examples'),
+      ('bucher', 'b\u00FCcher'),
+      ('anna', 'hanna'),
+    ]) {
+      expect(alike(a, b), isFalse, reason: '$a $b');
+    }
+    expect(Looks.of('ex\u0430mple.org').isMixed, isTrue);
+    for (final honest in [
+      'example.org',
+      'b\u00FCcher.example',
+      '\u043F\u0440\u0438\u043C\u0435\u0440.org', //
+      '\u4F8B\u3048.jp',
+      'a-b.example.org',
+      '1und1.example',
+      '\u0645\u062B\u0627\u0644.example',
+    ]) {
+      expect(Looks.of(honest).isMixed, isFalse, reason: honest);
+    }
+    expect(Looks.of('').skeletons, ['']);
+    expect(Looks.of('\uD800').skeletons, hasLength(1));
+  });
+
+  test('the word of a signature is read, and never made up', () {
+    const mail =
+        'DKIM-Signature: v=1; a=rsa-sha256; d=Example.org; s=k; h=from;\r\n'
+        ' bh=47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=; b=AAAA\r\n'
+        'DKIM-Signature: nonsense\r\n'
+        'From: a@example.org\r\nSubject: a\r\n\r\n';
+    final bytes = NativeMail(utf8.encode(mail));
+    addTearDown(bytes.free);
+    final said = bytes.signatures(size: 1000, headers: 10);
+    expect((said.isReadAlike, said.isOdd, said.unreadable), (true, false, 1));
+    final [one] = said.signatures;
+    expect(one.domain, 'example.org');
+    expect(one.covered, ['from']);
+    expect(one.open, ['subject']);
+    expect(
+      () => bytes.signatures(size: 10, headers: 10),
+      refuses(RefusalKind.tooMuch),
+    );
+    expect(
+      () => bytes.signatures(size: 1000, headers: 3),
+      refuses(RefusalKind.tooMuch),
+    );
+    expect(
+      () => bytes.signatures(
+        size: 1000,
+        headers: 10,
+        keys: {for (var i = 0; i < 17; i++) '$i': const []},
+      ),
+      refuses(RefusalKind.tooMuch),
+    );
+  });
+
   test('more than the limits is refused or left out', () {
     expect(() => structureOf(mixed, size: 10), refuses(RefusalKind.tooMuch));
     expect(

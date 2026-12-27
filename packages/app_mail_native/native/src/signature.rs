@@ -202,8 +202,11 @@ fn is_for_mail(records: &[Vec<u8>]) -> bool {
             .filter_map(|part| part.split_once('='))
             .find(|(name, _)| name.trim().eq_ignore_ascii_case(tag))
             .map(|(_, list)| {
-                list.split(':')
-                    .any(|word| words.iter().any(|one| word.trim().eq_ignore_ascii_case(one)))
+                list.split(':').any(|word| {
+                    words
+                        .iter()
+                        .any(|one| word.trim().eq_ignore_ascii_case(one))
+                })
             })
     };
     lists("s", &["*", "email"]) != Some(false)

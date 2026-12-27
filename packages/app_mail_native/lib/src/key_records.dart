@@ -393,10 +393,11 @@ final class _WindowsRecord extends Struct {
   external int reserved;
   @Uint32()
   external int count;
-
-  /// Behind it are [count] pointers to pieces, after four bytes that are empty.
-  static const pieces = 40;
 }
+
+/// Where in a [_WindowsRecord] the pointers to its pieces begin, behind four bytes
+/// that are empty.
+const _windowsPieces = 40;
 
 /// DnsQuery_W. Windows ends it by its own times.
 TxtAnswer _windows(String name) {
@@ -446,7 +447,7 @@ TxtAnswer _windows(String name) {
         // Its section stands in the lowest two bits.
         if (record.type != _txt || record.flags & 3 != answers) continue;
         if (records.length == _most) return noTxtAnswer;
-        final pieces = (at.cast<Uint8>() + _WindowsRecord.pieces)
+        final pieces = (at.cast<Uint8>() + _windowsPieces)
             .cast<Pointer<Utf16>>();
         records.add(
           utf8.encode(
