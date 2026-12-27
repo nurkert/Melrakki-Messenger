@@ -112,6 +112,7 @@ class MovingGroup extends ChangeNotifier {
 
   /// Sends [moving] to [to]. A held one follows its finger instead.
   void send(Moving moving, double to, {bool atOnce = false}) {
+    assert(to.isFinite, 'nothing arrives at $to');
     if (held.containsKey(moving)) return;
     if (atOnce) {
       moving.jump(to);

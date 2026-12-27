@@ -210,6 +210,28 @@ void main() {
     }
   });
 
+  testWidgets('begins in a window that has no size yet', (tester) async {
+    late StateSetter set;
+    var hasSize = false;
+    await pump(
+      tester,
+      around: (questions) => StatefulBuilder(
+        builder: (context, setState) {
+          set = setState;
+          return MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(size: hasSize ? phone : Size.zero),
+            child: questions,
+          );
+        },
+      ),
+    );
+    set(() => hasSize = true);
+    await tester.pumpAndSettle();
+    expect(sheet(tester).bottom, phone.height);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
   testWidgets('words fade in their place, and nothing comes from the side', (
     tester,
   ) async {

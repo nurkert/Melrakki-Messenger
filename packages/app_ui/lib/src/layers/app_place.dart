@@ -283,7 +283,13 @@ class AppPlaceState extends State<AppPlace>
       if (_lanes.contains(moving) || _keepsStill(moving, scene.isAsleep)) {
         continue;
       }
-      _go(moving, end, atOnce: sheet.contains(moving) ? atOnce : isSceneAtOnce);
+      _go(
+        moving,
+        end,
+        atOnce: sheet.contains(moving)
+            ? atOnce
+            : isSceneAtOnce || _isUnseen(moving, scene.isAsleep),
+      );
     }
     _go(tone, 0, atOnce: atOnce);
     _go(presence, 1, atOnce: atOnce);
@@ -295,11 +301,14 @@ class AppPlaceState extends State<AppPlace>
 
   /// One fox fades into the other. The one that goes stays where it is, and
   /// the one that comes is where it belongs.
-  bool _keepsStill(Moving camera, bool isAsleep) {
-    final goes = isAsleep ? _awake : _asleep;
-    if (goes.contains(camera)) return sleep.value != (isAsleep ? 1 : 0);
-    return false;
-  }
+  bool _keepsStill(Moving camera, bool isAsleep) =>
+      (isAsleep ? _awake : _asleep).contains(camera) &&
+      sleep.value != (isAsleep ? 1 : 0);
+
+  /// Whether [camera] shows the fox that comes, before anybody sees it.
+  bool _isUnseen(Moving camera, bool isAsleep) =>
+      (isAsleep ? _asleep : _awake).contains(camera) &&
+      sleep.value == (isAsleep ? 0 : 1);
 
   /// Takes the sheet away and lets the fox sleep: nothing is open.
   void clear() {
@@ -410,11 +419,7 @@ class AppPlaceState extends State<AppPlace>
       glow: 1,
     ).entries) {
       if (_keepsStill(moving, false)) continue;
-      _go(
-        moving,
-        end,
-        atOnce: atOnce || sleep.value == 1 && _awake.contains(moving),
-      );
+      _go(moving, end, atOnce: atOnce || _isUnseen(moving, false));
     }
     _go(_morning, 1, atOnce: atOnce);
     _go(sleep, 0, atOnce: atOnce);
@@ -515,7 +520,11 @@ class AppPlaceState extends State<AppPlace>
   static PlaceRoom roomAround(BuildContext context) {
     final media = MediaQuery.of(context);
     return PlaceRoom(
-      size: media.size,
+      // A window that is still being made has no size.
+      size: Size(
+        math.max(240, media.size.width),
+        math.max(240, media.size.height),
+      ),
       top: math.max(media.padding.top, AppWindowSpace.of(context).top),
       bottom: media.viewPadding.bottom,
       keyboard: media.viewInsets.bottom,

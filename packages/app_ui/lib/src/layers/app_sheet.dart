@@ -241,10 +241,12 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
       _buttonShown!.jump(place.guest == PlaceGuest.sheet ? 1 : 0);
       _motion.send(_buttonShown!, 1);
     }
+    // What was pressed there a moment ago had another meaning.
+    if (place.guest == PlaceGuest.sheet) _refresh();
     place
       ..beginChange()
       ..guest = PlaceGuest.sheet;
-    _moveOn(isFirst: true);
+    _moveOn();
   }
 
   @override
@@ -278,7 +280,10 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed || _place == null) return;
     if (_layers.every((layer) => layer == _now)) return;
-    _letGo();
+    if (_next != null) {
+      _letGo();
+      _comeBack();
+    }
     setState(() => _drop((layer) => layer != _now));
     // A window that is hidden draws no frames by itself.
     SchedulerBinding.instance.scheduleWarmUpFrame();
@@ -297,6 +302,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
             : widget.pages[widget.pages.length - 2];
         if (below?.key == next.page.key) next.page = below!;
       }
+      _motion.send(_buttonShown!, page.button == null ? 0 : 1);
       _aim(_now);
       // It may say now what is wrong.
       _seeField();
@@ -359,7 +365,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
 
   /// The keyboard goes to the field of the new page, or to its title, and a
   /// screen reader says once where it is.
-  void _moveOn({bool isFirst = false}) {
+  void _moveOn() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final page = _now.page;
