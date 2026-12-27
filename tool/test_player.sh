@@ -97,6 +97,9 @@ if ! grep -q 'All tests passed!\|Some tests failed' "$log"; then
     echo "The app is gone: it ended itself with status $status."
   fi
   echo "Last case: $(grep -E '^(flutter: )?CASE ' "$log" | tail -n 1 || true)"
+  if [ "$(uname -s)" = Darwin ] && [ "${status:-0}" -gt 128 ]; then
+    python3 tool/show_crash.py "$work" || true
+  fi
   # Which thread it was, and which library was opened last. Never what was read.
   if [ -e "$calls" ]; then
     grep -E -- '--- SIG(SEGV|BUS|ILL|FPE|ABRT|TRAP|SYS) ' "$calls" | head -n 3 || true
