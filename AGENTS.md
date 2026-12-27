@@ -62,6 +62,8 @@ python3 tool/check_npm_age.py  # after a change to the website's packages
 
 `sh tool/with_homeserver.sh sh tool/check_app.sh` adds the tests against a real Matrix server; it needs Docker. `sh tool/with_homeserver.sh sh tool/with_sign_in_server.sh sh tool/check_app.sh` also adds a server on which people sign in in the browser. Use it after changes in `app_matrix`; CI always does.
 
+`sh tool/with_simulated_bridge.sh <command>` starts Synapse with the simulated bridge for the tests that need a real bot, such as `packages/app_matrix/test/integration/simulated_bridge_test.dart`. CI does so when bridge code changes.
+
 `sh tool/with_homeserver.sh sh tool/with_element.sh sh tool/check_element.sh` runs our client against Element Web; it also needs Node and Chrome. Use it after a change to what is sent to a chat or read from it; CI does so only on `main` and by hand.
 
 While you work, `sh tool/check_app.sh changed` runs only what the changes since `main` can break, and `sh tool/check_app.sh app_core` one package. CI runs all parts side by side before a merge.
