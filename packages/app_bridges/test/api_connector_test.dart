@@ -301,6 +301,35 @@ void main() {
       expect(s.wait(way.abilities()).signInMethods, isNotEmpty);
     });
 
+    changeScene('gives every screen the same news and parts', (s, next, way) {
+      final first = <BridgeStatus>[];
+      final second = <BridgeStatus>[];
+      final one = way.status.listen(first.add);
+      s.pass();
+      final two = way.status.listen(second.add);
+      s.async.flushMicrotasks();
+      expect(second.single, same(first.last));
+      expect(way.secretTrail, SecretTrail.none);
+      expect(way.people, isNotNull);
+      expect(way.groups, isNotNull);
+      expect(way.links, isNull);
+      expect(way.communities, isNull);
+      s.wait(way.signOut(_login));
+      s.pass();
+      expect(second.last.logins, isEmpty);
+      unawaited(one.cancel());
+      unawaited(two.cancel());
+      s.pass();
+      final asked = s.api.seen.length;
+      s.pass(const Duration(minutes: 5));
+      expect(s.api.seen, hasLength(asked), reason: 'nobody listens');
+      s.wait(way.close());
+      var isOver = false;
+      way.status.listen((_) {}, onDone: () => isOver = true);
+      s.pass();
+      expect(isOver, isTrue);
+    });
+
     changeScene('leaves a running sign-in where it is', (s, next, way) {
       s.start('phone');
       way.change(next.connector);

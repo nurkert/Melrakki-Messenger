@@ -104,6 +104,10 @@ void main() {
           'csrftoken',
         ]);
         expect(s.answer({'sessionid': 'x'}), EntryProblem.missing);
+        expect(
+          s.answer({'sessionid': 'EsT invented', 'csrftoken': 'x'}),
+          EntryProblem.isOwnKey,
+        );
         s.answer({'sessionid': 'invented-right', 'csrftoken': 'invented-t'});
         expect(s.done, '15550104');
       });
@@ -236,6 +240,47 @@ void main() {
         s.answer({'phone': '1'}, to: const StepId(99)),
         EntryProblem.questionClosed,
       );
+      expect(s.requests('/step/'), isEmpty);
+    });
+
+    apiScene('has to fit the pattern of its field or page', (s) {
+      s.api.instead = (request) => request.path.contains('/login/start/')
+          ? InventedApi.json({
+              'login_id': 'process',
+              'step_id': 'step',
+              'txn_id': 'turn',
+              if (request.path.endsWith('/phone')) ...{
+                'type': 'user_input',
+                'user_input': {
+                  'fields': [
+                    {'type': 'token', 'id': 'a', 'name': 'A', 'pattern': '^x'},
+                  ],
+                },
+              } else ...{
+                'type': 'cookies',
+                'cookies': {
+                  'url': 'https://example.com/',
+                  'fields': [
+                    {
+                      'id': 'a',
+                      'required': true,
+                      'pattern': '^x',
+                      'sources': [
+                        {'type': 'cookie', 'name': 'a'},
+                      ],
+                    },
+                  ],
+                },
+              },
+            })
+          : null;
+      for (final flow in ['phone', 'cookies']) {
+        s.start(flow);
+        expect(s.answer({'a': 'y'}), EntryProblem.wrongForm);
+        s
+          ..signIn.cancel().ignore()
+          ..pass();
+      }
       expect(s.requests('/step/'), isEmpty);
     });
 
@@ -379,6 +424,15 @@ void main() {
       s.api.isDown = true;
       s.pass(const Duration(minutes: 5));
       expect(s.failure, FailReason.unreachable);
+    });
+
+    apiScene('a bridge that suddenly wants the access token', (s) {
+      s.start('phone');
+      s.api.takesIdentity = false;
+      s.answer({'phone': '+15550100'});
+      expect(s.failure, FailReason.notAllowed);
+      expect(s.tokens.accesses, 0);
+      expect(s.api.taken, 0);
     });
 
     apiScene('a bridge that goes on for ever', (s) {
