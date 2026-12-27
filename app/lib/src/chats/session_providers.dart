@@ -48,6 +48,11 @@ final deviceProfileProvider = Provider<DeviceProfile>(
   (_) => throw StateError('the vault is locked'),
 );
 
+/// The clock of this device.
+final clockProvider = Provider<DateTime Function()>(
+  (_) => throw StateError('the vault is locked'),
+);
+
 /// Opens an address in the browser of the system. False if that fails.
 final openLinkProvider = Provider<Future<bool> Function(Uri)>(
   (_) => throw StateError('the vault is locked'),

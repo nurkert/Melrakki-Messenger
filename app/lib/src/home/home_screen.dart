@@ -26,6 +26,8 @@ import '../people/chat_dialog.dart';
 import '../people/contact_dialog.dart';
 import '../people/matrix_link_dialog.dart';
 import '../people/requests.dart';
+import '../scheduled/scheduled_dialog.dart';
+import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
 import '../shared/action_button.dart';
 import '../shared/picture.dart';
@@ -137,7 +139,12 @@ class _ChatsState extends ConsumerState<_Chats> {
     switch (key) {
       case null:
         return;
-      case InvitationNotice.only || ManyNotice.only || ScheduledNotice.only:
+      case ScheduledNotice.only:
+        // It can have been decided meanwhile.
+        if (ref.read(scheduledTroubleProvider).isNotEmpty) {
+          unawaited(openScheduled(context));
+        }
+      case InvitationNotice.only || ManyNotice.only:
         // On a phone an open chat hides the list.
         if (AppSplit.isNarrow(context)) open.open(null);
         if (key == InvitationNotice.only &&
@@ -248,6 +255,11 @@ class _ChatsState extends ConsumerState<_Chats> {
             : null,
         AppAction.eraseDevice: isWorkplace
             ? unlessDialog(() => unawaited(_open(const LeaveDeviceDialog())))
+            : null,
+        AppAction.openScheduled: ref.watch(hasScheduledProvider)
+            ? unlessDialog(
+                () => unawaited(openScheduled(context, chatId: openId)),
+              )
             : null,
         AppAction.openIgnored: unlessDialog(
           () => unawaited(_open(const IgnoredDialog())),

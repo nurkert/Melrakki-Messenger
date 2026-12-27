@@ -732,6 +732,9 @@ final class MessageIndex {
         if (early != null) (relations[id] ??= {}).addAll(early);
       }
       if (_chosen.remove(transaction) case final vote?) _chosen[id] = vote;
+      // Else an own correction is judged anew, and the former words come back
+      // for a moment.
+      if (_inTime.remove(transaction)) _inTime.add(id);
       for (final other in _threads[id] ?? const <String>{}) {
         _dirty.add(other);
         _touchShowing(other);
