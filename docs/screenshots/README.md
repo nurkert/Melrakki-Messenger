@@ -125,6 +125,12 @@ Everything about a group, on one page.
 <a href="chat-info-phone.webp"><img src="small/chat-info-phone.webp" width="250" alt="Everything about a group, on one page. (phone)"></a>
 </p>
 
+A chat from another service looks like any other. How it gets there is said openly.
+
+<p>
+<a href="service-chat-phone.webp"><img src="small/service-chat-phone.webp" width="250" alt="A chat from another service looks like any other. How it gets there is said openly. (phone)"></a>
+</p>
+
 ## Private by default
 
 The first start leads through one landscape, one question at a time.
