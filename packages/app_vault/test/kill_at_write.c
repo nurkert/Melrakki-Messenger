@@ -10,6 +10,8 @@
 //               What lies in the folder then is what an end would leave.
 // FAIL_AT=n     change n fails with the error FAIL_WITH and is not done. With
 //               FAIL_ON all later ones that need room fail as well.
+// LOSE_AT=n     write n into a database of the new vault is said to be done and
+//               is not. It is noted as a failure.
 // CHANGES_LOG=f writes every change, flush and failure into the file f.
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -123,6 +125,16 @@ static int before(int under, int needs_room, int can_be_half) {
   return can_be_half ? HALF : GO;
 }
 
+// Whether this write gets lost.
+static int is_lost(int file) {
+  static atomic_int writes;
+  char path[4096] = "";
+  if (!number("LOSE_AT") || !path_of(file, path) || !strstr(path, "/vault.next/")) return 0;
+  if (atomic_fetch_add(&writes, 1) + 1 != number("LOSE_AT")) return 0;
+  note('F', path, NULL);
+  return 1;
+}
+
 static void middle(void) {
   if (number("KILL_AT")) end();
   pthread_mutex_lock(&one_at_a_time);
@@ -177,6 +189,7 @@ static int before_open(const char *path, int flags) {
       REAL(name)(file, bytes, count / 2, at);                                     \
       middle();                                                                   \
     }                                                                             \
+    if (is_lost(file)) return count;                                              \
     note_file('w', file);                                                         \
     return REAL(name)(file, bytes, count, at);                                    \
   }                                                                               \

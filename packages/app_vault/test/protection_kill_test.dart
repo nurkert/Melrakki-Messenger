@@ -367,13 +367,29 @@ void main() {
       expect(again, greaterThan(100));
     }, timeout: const Timeout(Duration(minutes: 5)));
 
-    for (final (what, kind, error) in [
-      ('each change can fail', Kind.files, 5), // EIO
-      ('the disk can be full from each change on', Kind.keyStore, 28), // ENOSPC
+    for (final (what, kind, how) in [
+      (
+        'each change can fail',
+        Kind.files,
+        (int at) => {'FAIL_AT': '$at', 'FAIL_WITH': '5'}, // EIO
+      ),
+      (
+        'the disk can be full from each change on',
+        Kind.keyStore,
+        (int at) => {
+          'FAIL_AT': '$at',
+          'FAIL_WITH': '28',
+          'FAIL_ON': '1',
+        }, // ENOSPC
+      ),
+      (
+        'the disk can lose each write of the copies',
+        Kind.files,
+        (int at) => {'LOSE_AT': '$at'},
+      ),
     ]) {
       test('while "$task" runs, $what', () async {
         final whole = await model(kind, make);
-        final isFull = error == 28;
         final codes = <int, int>{};
         var next = 1;
         var isOver = false;
@@ -389,9 +405,7 @@ void main() {
               environment: {
                 ...watching(folder),
                 'CHANGES_LOG': log.path,
-                'FAIL_AT': '$at',
-                'FAIL_WITH': '$error',
-                if (isFull) 'FAIL_ON': '1',
+                ...how(at),
               },
             );
             final reason = '$task, change $at: ${result.stderr}';
