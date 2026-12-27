@@ -58,6 +58,7 @@ sh tool/check_app.sh changed   # generated files, format, analysis, tests, cover
 sh tool/check_draft.sh         # clicks through the draft in Chrome; about a minute
 (cd site && npm ci && npm test) # website: imprint rules, links, HTML, three browsers; about a minute
 python3 tool/check_npm_age.py  # after a change to the website's packages
+python3 tool/check_crates.py   # after a change to the crates of our own Rust library
 sh tool/screenshots.sh         # after a visible change: draws docs/screenshots; two to three minutes
 ```
 

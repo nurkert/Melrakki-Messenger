@@ -55,7 +55,8 @@ void main(List<String> args) => build(args, (input, output) async {
     },
   );
   if (result.exitCode != 0) {
-    throw BuildError(message: 'cargo failed:\n${result.stderr}');
+    final hint = rust.rustc == null ? '\n$_needsRustup' : '';
+    throw BuildError(message: 'cargo failed:\n${result.stderr}$hint');
   }
 
   final file = code.targetOS.dylibFileName(_name);
@@ -126,6 +127,10 @@ String _androidClang(Architecture architecture) => switch (architecture) {
   _ => 'i686-linux-android',
 };
 
+const _needsRustup =
+    'The library that reads mails needs rustup, which fetches the right '
+    'version of Rust: https://rustup.rs and CONTRIBUTING.md';
+
 typedef _Rust = ({String cargo, String? rustc});
 
 /// The version of native/rust-toolchain.toml from rustup, which loads it and
@@ -137,8 +142,10 @@ Future<_Rust> _rust(String target, Uri sources, String cargoHome) async {
   )![1]!;
   final suffix = Platform.isWindows ? '.exe' : '';
   for (final rustup in ['$cargoHome/bin/rustup$suffix', 'rustup']) {
+    var said = '';
     Future<String?> ask(List<String> arguments) async {
       final result = await Process.run(rustup, arguments);
+      said = '${result.stderr}'.trim();
       return result.exitCode == 0 ? '${result.stdout}'.trim() : null;
     }
 
@@ -152,7 +159,7 @@ Future<_Rust> _rust(String target, Uri sources, String cargoHome) async {
         '--installed',
       ]);
       if (!(installed?.split(RegExp(r'\s+')).contains(target) ?? false)) {
-        await ask([
+        final loaded = await ask([
           'toolchain',
           'install',
           version,
@@ -160,10 +167,17 @@ Future<_Rust> _rust(String target, Uri sources, String cargoHome) async {
           '--no-self-update',
           '--target=$target',
         ]);
+        if (loaded == null) {
+          throw InfraError(
+            message:
+                'rustup could not load Rust $version for $target. That needs a '
+                'connection, once.\n$said',
+          );
+        }
       }
       final (cargo, rustc) = (await which('cargo'), await which('rustc'));
       if (cargo == null || rustc == null) {
-        throw InfraError(message: 'rustup could not load Rust $version');
+        throw InfraError(message: 'Rust $version is incomplete.\n$said');
       }
       return (cargo: cargo, rustc: rustc);
     } on ProcessException {
@@ -173,7 +187,7 @@ Future<_Rust> _rust(String target, Uri sources, String cargoHome) async {
   try {
     await Process.run('cargo', ['--version']);
   } on ProcessException {
-    throw BuildError(message: 'Rust is missing: see CONTRIBUTING.md');
+    throw BuildError(message: _needsRustup);
   }
   return (cargo: 'cargo', rustc: null);
 }

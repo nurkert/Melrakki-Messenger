@@ -75,14 +75,19 @@ def licences(crates):
     return f"\n{'-' * 80}\n".join("\n".join(names) + f"\n\n{text}\n" for text, names in named.items())
 
 
-def loose(manifest):
-    """The dependencies of ours that are not held at one version."""
-    data = tomllib.loads(manifest.read_text(encoding="utf-8"))
-    for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
-        for name, wanted in data.get(kind, {}).items():
-            version = wanted if isinstance(wanted, str) else wanted.get("version", "")
-            if not re.fullmatch(r"=\d+\.\d+\.\d+\S*", version):
-                yield f"{manifest.relative_to(ROOT)}: {name} is not held at one version"
+def loose(data):
+    """What a Cargo.toml of ours asks for in another way than one exact version from crates.io."""
+    for kind in ("patch", "replace", "workspace"):
+        if kind in data:
+            yield f"[{kind}] can bring in other crates than those that are looked at here"
+    for table in [data, *data.get("target", {}).values()]:
+        for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
+            for name, wanted in table.get(kind, {}).items():
+                wanted = {"version": wanted} if isinstance(wanted, str) else wanted
+                if not re.fullmatch(r"=\d+\.\d+\.\d+\S*", wanted.get("version", "")):
+                    yield f"{name} is not held at one version"
+                if wanted.keys() & {"path", "git", "registry", "registry-index"}:
+                    yield f"{name} does not come from crates.io"
 
 
 def main():
@@ -93,11 +98,16 @@ def main():
         sys.exit("no Cargo.lock found")
     rust = re.search(r"^VERSION=(\S+)$", (ROOT / "tool/use_rust.sh").read_text(), re.M)[1]
     for lock in locks:
-        problems += loose(lock.with_name("Cargo.toml"))
+        manifest = tomllib.loads(lock.with_name("Cargo.toml").read_text(encoding="utf-8"))
+        problems += [f"{lock.parent.relative_to(ROOT)}/Cargo.toml: {problem}" for problem in loose(manifest)]
         if f'"{rust}"' not in lock.with_name("rust-toolchain.toml").read_text():
             problems.append(f"{lock.parent.relative_to(ROOT)} uses another Rust than tool/use_rust.sh")
-        # Without a source it is our own.
-        crates = [one for one in tomllib.loads(lock.read_text(encoding="utf-8"))["package"] if "source" in one]
+        crates = [one for one in tomllib.loads(lock.read_text(encoding="utf-8"))["package"]
+                  if (one["name"], "source" in one) != (manifest["package"]["name"], False)]
+        elsewhere = [one for one in crates if one.get("source") != REGISTRY or "checksum" not in one]
+        if elsewhere:
+            problems += [f"{one['name']} {one['version']} does not come from crates.io" for one in elsewhere]
+            continue
         shown = lock.parent.parent / "LICENSE"
         texts = licences(crates)
         if "--write" in sys.argv:
@@ -107,9 +117,6 @@ def main():
         for crate in crates:
             label = f"{crate['name']} {crate['version']}"
             count += 1
-            if crate["source"] != REGISTRY or "checksum" not in crate:
-                problems.append(f"{label} does not come from crates.io")
-                continue
             facts = published(crate["name"], crate["version"])
             time.sleep(0.2)  # crates.io asks for at most a few questions a second.
             date = datetime.datetime.fromisoformat(facts["created_at"].replace("Z", "+00:00"))
