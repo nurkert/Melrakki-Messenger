@@ -46,7 +46,7 @@ void main() {
     expect(app.vaultFolder.existsSync(), isFalse);
   });
 
-  for (final part in DevicePart.values) {
+  for (final part in DevicePart.values.where((part) => part.isNeeded)) {
     testWidgets('without ${part.name} nothing is asked for', (tester) async {
       final app = await AppTester.create(tester);
       var works = false;
@@ -68,6 +68,72 @@ void main() {
       await app.until(() => app.phase is FirstStart);
     });
   }
+
+  testWidgets('without the library for mails the chats still open', (
+    tester,
+  ) async {
+    final app = await AppTester.create(tester);
+    app.tryPart = (part) async {
+      if (part == DevicePart.mails) throw StateError(marker);
+    };
+    await app.start();
+    expect(app.phase, isA<FirstStart>());
+    // Nobody is asked, but it is not lost either.
+    final kept = File('${app.root.path}/running').readAsStringSync();
+    expect(kept, contains('StateError'));
+    expect(kept, isNot(contains(marker)));
+  });
+
+  testWidgets('a phone that holds the app still during the test is not taken '
+      'for a fault', (tester) async {
+    final app = await AppTester.create(tester);
+    final answer = Completer<void>();
+    final tried = <DevicePart>[];
+    app.tryPart = (part) {
+      tried.add(part);
+      return part == DevicePart.memory ? answer.future : Future.value();
+    };
+    await app.start(waits: false);
+    await app.until(() => tried.isNotEmpty);
+    // The first time is over at once when it goes on.
+    await tester.pump(const Duration(seconds: 11));
+    expect(app.phase, isA<Starting>());
+    answer.complete();
+    await app.until(() => app.phase is FirstStart);
+    expect(tried, DevicePart.values);
+  });
+
+  testWidgets('a part that never answers keeps nobody waiting', (tester) async {
+    final app = await AppTester.create(tester);
+    var tries = 0;
+    app.tryPart = (_) {
+      tries++;
+      return Completer<void>().future;
+    };
+    await app.start(waits: false);
+    await app.until(() => tries == 1);
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pump(const Duration(seconds: 11));
+    await app.until(() => app.phase is Unsafe);
+  });
+
+  testWidgets('where nothing at all can be written it says so', (tester) async {
+    final app = await AppTester.create(tester);
+    app.tryPart = (part) async {
+      if (part == DevicePart.database) throw const SafetyNotTried();
+    };
+    final taken = File('${app.root.path}/taken')..createSync();
+    app.startRecord = () => StartRecord(Directory('${taken.path}/below'));
+    app.vaultError = const FileSystemException('no room');
+    await app.start();
+    expect(find.textContaining('probably full'), findsOneWidget);
+    // One that is there opens, although the mark cannot be written.
+    app.vaultError = null;
+    await tester.pumpWidget(const SizedBox());
+    await app.createVault();
+    await app.start();
+    expect(find.byType(LockScreen), findsOneWidget);
+  });
 
   testWidgets('a vault stays closed where the parts do not work', (
     tester,
@@ -95,10 +161,20 @@ void main() {
     expect(find.byType(LockScreen), findsOneWidget);
   });
 
-  testWidgets('after a test that ended the app, the next start says so and '
-      'tries nothing by itself', (tester) async {
+  testWidgets('one end during the test is not told, the second in a row is, '
+      'and then nothing is tried by itself', (tester) async {
     final app = await AppTester.create(tester);
-    StartRecord(app.root, processId: 1).begin(DevicePart.memory);
+    StartRecord(app.root, process: '1').begin(DevicePart.memory);
+    await app.start(size: phone);
+    expect(app.phase, isA<FirstStart>());
+    expect(find.textContaining('unexpectedly'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+
+    for (final process in ['2', '3']) {
+      StartRecord(app.root, process: process)
+        ..takeLast()
+        ..begin(DevicePart.memory);
+    }
     final tried = <DevicePart>[];
     app.tryPart = (part) async => tried.add(part);
     await app.start(size: phone);
@@ -118,7 +194,7 @@ void main() {
       'deleted', (tester) async {
     final app = await AppTester.create(tester);
     await app.createVault();
-    StartRecord(app.root, processId: 1)
+    StartRecord(app.root, process: '1')
       ..opened(null)
       ..note(StateError(marker), StackTrace.current);
     await app.start(size: phone);

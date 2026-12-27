@@ -129,19 +129,36 @@ Future<void> _database(Directory folder) async {
     await _databaseIn(folder, sodium);
   } on FileSystemException {
     throw const SafetyNotTried();
-  } on DatabaseException {
-    throw const SafetyNotTried();
+  } on DatabaseException catch (error) {
+    // Its text holds what was asked, and with it the key.
+    throw _cannotWrite.contains((error.getResultCode() ?? 0) & 0xFF)
+        ? const SafetyNotTried()
+        : const SafetyFailed(SafetyPart.database);
+  }
+}
+
+/// SQLITE_READONLY, SQLITE_IOERR, SQLITE_FULL and SQLITE_CANTOPEN.
+const _cannotWrite = {8, 10, 13, 14};
+
+/// On Windows another program, such as a virus scanner, can hold a new file for
+/// a moment. That says nothing about the parts, and the next try deletes it.
+void _delete(Directory folder) {
+  try {
+    if (folder.existsSync()) folder.deleteSync(recursive: true);
+  } on FileSystemException {
+    return;
   }
 }
 
 Future<void> _databaseIn(Directory folder, SodiumSumo sodium) async {
   final key = sodium.secureRandom(32);
   final other = sodium.secureRandom(32);
-  final file = File('${folder.path}/try.db');
-  // What a try that was ended has left.
-  if (folder.existsSync()) folder.deleteSync(recursive: true);
-  folder.createSync(recursive: true);
   try {
+    // What a try that was ended has left.
+    _delete(folder);
+    folder.createSync(recursive: true);
+    // Never the same, in case that something of it is still there.
+    final file = File('${folder.createTempSync().path}/try.db');
     var database = await EncryptedDatabase.open(file.path, key);
     try {
       await database.execute('CREATE TABLE tried (word TEXT)');
@@ -178,9 +195,7 @@ Future<void> _databaseIn(Directory folder, SodiumSumo sodium) async {
   } finally {
     key.dispose();
     other.dispose();
-    // Before the first page nothing of it may be left, but a file that cannot
-    // be deleted holds nothing.
-    if (folder.existsSync()) folder.deleteSync(recursive: true);
+    _delete(folder);
   }
 }
 

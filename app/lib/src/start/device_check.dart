@@ -13,12 +13,17 @@ enum DevicePart {
   sealing(SafetyPart.sealing),
   database(SafetyPart.database),
   messages(null),
-  mails(null);
 
-  const DevicePart(this.safety);
+  /// Whoever has chats can use them without it.
+  mails(null, isNeeded: false);
+
+  const DevicePart(this.safety, {this.isNeeded = true});
 
   /// Tried by the vault itself.
   final SafetyPart? safety;
+
+  /// Whether the app asks for nothing if this gives a wrong answer.
+  final bool isNeeded;
 }
 
 /// Tries [part] with invented content, away from the vault. Throws if it does

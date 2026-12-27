@@ -288,7 +288,7 @@ void main() {
     places: [onPhone],
     isLocked: true,
     prepare: (app, story) =>
-        StartRecord(app.root, now: () => storyNow, processId: 1).opened(null),
+        StartRecord(app.root, now: () => storyNow, process: '1').opened(null),
   );
 
   picture(

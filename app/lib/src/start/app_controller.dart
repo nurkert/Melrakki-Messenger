@@ -189,9 +189,14 @@ final class AppController extends Notifier<AppPhase> {
     _notices ??= environment.notices ?? SystemNotices.ofThisSystem();
     await ref.read(appearanceProvider.notifier).restore();
     unawaited(_forgetCopies());
+    Unsafe? trouble;
     try {
       final record = _record ??= await environment.startRecord();
-      await record.claim();
+      try {
+        await record.claim();
+      } on FileSystemException {
+        // A full disk. The vault has a claim of its own.
+      }
       onFault = record.note;
       if (!_hasLooked) {
         _hasLooked = true;
@@ -205,7 +210,7 @@ final class AppController extends Notifier<AppPhase> {
       }
       // First, so that a broken build is noticed before there is a vault and
       // before anybody has typed something.
-      final trouble = await _tryDevice(record);
+      trouble = await _tryDevice(record);
       if (trouble != null && !trouble.isFull) {
         _withdrawOld();
         reportEvent(AppEvent.startFailed);
@@ -232,23 +237,32 @@ final class AppController extends Notifier<AppPhase> {
     } catch (_) {
       _withdrawOld();
       reportEvent(AppEvent.startFailed);
-      state = const StartFailed();
+      // Nothing else opens either where nothing can be written.
+      state = trouble ?? const StartFailed();
     }
   }
+
+  /// How long a part may take, twice. Something that hangs keeps nobody before
+  /// an empty page. But this time also passes while a phone holds the app
+  /// still, and then the answer comes right after the first of the two.
+  static const _patience = Duration(seconds: 10);
 
   /// Null if everything works that the app needs to keep something safe.
   Future<Unsafe?> _tryDevice(StartRecord record) async {
     for (final part in DevicePart.values) {
       record.begin(part);
       try {
-        await ref
+        final answer = ref
             .read(environmentProvider)
-            .tryPart(part, record.tryFolder)
-            // Something that hangs keeps nobody before an empty page.
-            .timeout(const Duration(seconds: 20));
+            .tryPart(part, record.tryFolder);
+        await answer.timeout(
+          _patience,
+          onTimeout: () => answer.timeout(_patience),
+        );
       } catch (error, stack) {
-        record.passed();
         record.note(error, stack);
+        if (!part.isNeeded) continue;
+        record.passed();
         return Unsafe(
           record.describeFailure(part, error, stack),
           isFull: error is SafetyNotTried,

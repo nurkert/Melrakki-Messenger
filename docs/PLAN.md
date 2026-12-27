@@ -839,8 +839,8 @@ Tests check each of these defaults. If one changes, the build fails.
 - Opening a file in another program is an explicit export. A picture, video or sound gets the extension of the type its first bytes say, not the one of its sender: a web page can begin like a picture. Melrakki deletes its copy on lock and on start. A program, by its extension or its first bytes, is never opened: the app says what it can do and only saves it. On Windows the copy carries the mark of a file from the internet.
 - Opened pictures stay in memory only while they are on the screen, and up to 64 MB of those seen last. They go with the lock and when the system needs memory.
 - One-time codes use the system's sensitive clipboard flag and expiry where offered.
-- The logger accepts event codes only. There is no automatic crash upload. After an end that nobody chose, the next start says so once and shows a report that the user can read, copy and delete. It holds kinds and places of faults, never their text. On phones an end counts only while the app is in front, and after a restart of the computer it does not count.
-- Before the first page and at every start before the lock, the app tries what protects and what opens messages and mails, see T47 in the threat model. If that fails, it asks for nothing.
+- The logger accepts event codes only. There is no automatic crash upload. After an end that nobody chose, the next start says so once and shows a report that the user can read, copy and delete. It holds kinds and places of faults, never their text. On phones an end counts only while the app is in front, and after a restart of the computer, a new sign-in to it or an update of the app it does not count.
+- Before the first page and at every start before the lock, the app tries what protects and what opens messages and mails, see T47 in the threat model. If that fails, or ends the app twice in a row, it asks for nothing.
 - Swap and hibernation rely on the system's disk encryption. Melrakki says so and recommends it.
 
 The marker-text test also runs after opening an attachment, playing a video, recording, a crash and a forced kill.

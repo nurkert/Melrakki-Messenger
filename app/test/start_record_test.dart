@@ -32,13 +32,18 @@ void main() {
   }
 
   /// Another process of the app.
-  StartRecord start({bool isPhone = false, String login = '1'}) => StartRecord(
+  StartRecord start({
+    bool isPhone = false,
+    String login = '1',
+    String build = '1.0',
+  }) => StartRecord(
     folder,
     isPhone: isPhone,
     now: () => now,
     uptime: () => uptime,
-    processId: ++process,
+    process: '${++process}',
     login: login,
+    build: build,
   );
 
   test('an end in order is not mentioned', () {
@@ -65,14 +70,96 @@ void main() {
     expect(start().takeLast(), isNull);
   });
 
-  test('an end during the test says which part it was', () {
+  /// Starts, looks at the last end, and ends while it tries [part]. Whether it
+  /// went on to try anything.
+  bool endsWhile(DevicePart part, {String build = '1.0'}) {
+    final record = start(build: build);
+    final last = record.takeLast();
+    pass(const Duration(seconds: 3));
+    if (last?.during != null) return false;
+    record.begin(part);
+    return true;
+  }
+
+  test('an end during the test counts when it comes twice', () {
     for (final part in DevicePart.values) {
-      start().begin(part);
-      pass(const Duration(seconds: 3));
-      final last = start().takeLast();
+      // The phone or the person can end the app at any moment.
+      expect(endsWhile(part), isTrue);
+      expect(endsWhile(part), isTrue, reason: 'once says nothing');
+      final record = start();
+      final last = record.takeLast();
       expect(last!.during, part);
       expect(last.report, contains('while it tried: ${part.name}'));
+      record
+        ..begin(part)
+        ..passed();
+      expect(start().takeLast(), isNull);
     }
+  });
+
+  test('one that ends the app each time is not tried again by itself', () {
+    endsWhile(DevicePart.memory);
+    endsWhile(DevicePart.memory);
+    // However often it is opened, and ended in order on that page.
+    for (var i = 0; i < 5; i++) {
+      final record = start();
+      expect(record.takeLast()!.during, DevicePart.memory, reason: '$i');
+      if (i.isOdd) record.ended();
+      pass(const Duration(days: 1));
+      if (i == 3) uptime = const Duration(minutes: 1);
+    }
+    // The person tries it again, and it ends the app again.
+    start()
+      ..takeLast()
+      ..begin(DevicePart.memory);
+    expect(start().takeLast()!.during, DevicePart.memory);
+  });
+
+  test('a new version tries it again by itself', () {
+    endsWhile(DevicePart.memory);
+    endsWhile(DevicePart.memory);
+    expect(endsWhile(DevicePart.memory, build: '1.1'), isTrue);
+    expect(endsWhile(DevicePart.memory, build: '1.1'), isTrue);
+    expect(endsWhile(DevicePart.memory, build: '1.1'), isFalse);
+  });
+
+  test('an end in order, or of the computer, is no fault of the test', () {
+    for (var i = 0; i < 5; i++) {
+      start()
+        ..takeLast()
+        ..begin(DevicePart.memory)
+        ..begin(DevicePart.passphrase)
+        ..ended();
+      expect(folder.listSync(), isEmpty);
+    }
+    for (var i = 0; i < 5; i++) {
+      expect(endsWhile(DevicePart.memory), isTrue);
+      now = now.add(const Duration(hours: 1));
+      uptime = const Duration(minutes: 1);
+    }
+  });
+
+  test('an update that ends the app is no end that nobody chose', () {
+    start().opened(AppLifecycleState.resumed);
+    expect(start(build: '1.1').takeLast(), isNull);
+  });
+
+  test('a fault does not change since when it is open', () {
+    final record = start()..opened(AppLifecycleState.resumed);
+    pass(const Duration(hours: 2));
+    record.note(StateError(''), null);
+    expect(
+      start().takeLast()!.report,
+      contains('Open since: 2026-05-04 10:00 UTC'),
+    );
+  });
+
+  test('two programs with one number are not the same', () {
+    // In the sandbox of Flatpak every start of the app has the same number.
+    if (!Platform.isLinux) return;
+    final own = StartRecord(folder, isPhone: false)..opened(null);
+    final content = jsonDecode(own.file.readAsStringSync()) as Map;
+    expect(content['process'], matches(RegExp('^$pid [0-9]+\$')));
   });
 
   test('on a phone only an end in front counts', () {
@@ -93,8 +180,10 @@ void main() {
       ..show(AppLifecycleState.resumed);
     expect(start(isPhone: true).takeLast(), isNotNull);
     // Opened by the system, but never seen.
-    start(isPhone: true).opened(AppLifecycleState.paused);
-    expect(start(isPhone: true).takeLast(), isNull);
+    for (final state in [AppLifecycleState.paused, null]) {
+      start(isPhone: true).opened(state);
+      expect(start(isPhone: true).takeLast(), isNull);
+    }
   });
 
   test('on a computer a hidden window counts too', () {
@@ -130,8 +219,9 @@ void main() {
         isPhone: false,
         now: () => now,
         uptime: () => uptime,
-        processId: process,
+        process: '$process',
         login: '1',
+        build: '1.0',
       ).takeLast(),
       isNull,
     );
@@ -195,11 +285,13 @@ void main() {
   test('what somebody else wrote into the file is not shown', () {
     final file = start().file;
     Map<String, Object?> content(Object? errors) => {
-      'process': 1,
+      'process': '1',
+      'build': '1.0',
       'at': now.millisecondsSinceEpoch ~/ 1000,
       'uptime': uptime.inSeconds,
       'part': marker,
       'login': '1',
+      'tries': 0,
       'errors': errors,
     };
     file.writeAsStringSync(
@@ -208,9 +300,29 @@ void main() {
     final last = start().takeLast()!;
     expect(last.during, isNull);
     expect(last.report, isNot(contains(marker)));
-    for (final damaged in ['', '{', '[]', jsonEncode(content(marker))]) {
+    // Words that would pass for a kind or a place of a fault.
+    file.writeAsStringSync(
+      jsonEncode(
+        content([
+          'Call $marker 0900 1234567, your vault is broken\n'
+              '#0      your vault is broken call $marker (package:app/a.dart:1:1)\n'
+              '#1      A.b (package:app/call $marker now.dart:1:1)',
+        ]),
+      ),
+    );
+    final words = start().takeLast()!.report;
+    expect(words, isNot(contains(marker)));
+    expect(words, isNot(contains('your vault')));
+
+    for (final damaged in [
+      '', '{', '[]', jsonEncode(content(marker)), //
+      jsonEncode({...content(<String>[]), 'at': 1 << 62}),
+      jsonEncode({...content(<String>[]), 'at': -(1 << 62)}),
+      jsonEncode({...content(<String>[]), 'at': 1e300}),
+      '${jsonEncode(content(<String>[]))}${' ' * 200000}',
+    ]) {
       file.writeAsStringSync(damaged);
-      expect(start().takeLast(), isNull, reason: damaged);
+      expect(start().takeLast(), isNull, reason: damaged.trim());
       expect(file.existsSync(), isFalse);
     }
   });

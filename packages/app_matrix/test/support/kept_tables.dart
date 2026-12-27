@@ -965,8 +965,9 @@ const keptFiles = {
   'vault.lock': 'empty: whether the app is running',
   'running.lock': 'empty: whether another copy of the app is running',
   'running':
-      'when the app was opened, and kinds and places of faults without their '
-      'text; gone when the app ends in order',
+      'when the app was opened, its version, the number of the sign-in to the '
+      'computer, and kinds and places of faults without their text; gone when '
+      'the app ends in order',
   'vault.unfinished': 'empty: a vault that is being made or erased',
   'brightness': 'light or dark, needed before the vault opens',
   'copies':

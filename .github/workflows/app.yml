@@ -184,7 +184,7 @@ jobs:
       - run: python tool/check_native.py app/build/windows/x64/runner/Release
       - run: python tool/test_check_native.py app/build/windows/x64/runner/Release
       # The one place where Windows itself seals the key of a vault.
-      - run: cd packages/app_vault && flutter test test/windows_seal_test.dart
+      - run: cd packages/app_vault && flutter test test/windows_seal_test.dart test/sign_in_to_computer_test.dart
 
   android:
     runs-on: ubuntu-24.04

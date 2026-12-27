@@ -425,7 +425,7 @@ void main() {
       testWidgets('an unexpected end', variant: platform, (tester) async {
         final app = await open(
           tester,
-          prepare: (app) => StartRecord(app.root, processId: 1)
+          prepare: (app) => StartRecord(app.root, process: '1')
             ..opened(null)
             ..note(StateError('invented'), StackTrace.current),
         );
