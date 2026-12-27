@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
 import 'support/fake_identity.dart';
+import 'support/fake_services.dart';
 import 'support/fake_sign_up.dart';
 import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
