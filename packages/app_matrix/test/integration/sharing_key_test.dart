@@ -72,6 +72,42 @@ void main() {
     },
   );
 
+  test(
+    'a new identity ends the key, also if the program ended first',
+    () async {
+      final (_, phone, _) = await firstDevice();
+      phone.write(_a, 'before');
+      await agree([phone]);
+      final old = phone.note.key!;
+      // The identity is there and proven, and nothing else has happened yet.
+      Storage? left;
+      phone.line.cutsAfter = (request) {
+        if (left != null ||
+            request.method != 'PUT' ||
+            !request.path.endsWith('/m.megolm_backup.v1')) {
+          return false;
+        }
+        left = phone.storage.snapshot();
+        return true;
+      };
+      final setup = await phone.account.ownIdentity.begin(replace: true);
+      final recoveryKey = setup.recoveryKey;
+      unawaited(
+        setup
+            .finish(recoveryKey, approve: byPassword)
+            .then((_) {}, onError: (_) {}),
+      );
+      await eventually('the last step', () async => left);
+      await phone.kill(left);
+      await phone.reaches(SharingState.needsKey);
+      expect(phone.note.key, isNull);
+      await phone.sharing.turnOn(recoveryKey: recoveryKey);
+      await agree([phone]);
+      expect(phone.note.key!.bytes, isNot(old.bytes));
+      expect(phone.texts, {_a: 'before'});
+    },
+  );
+
   test('a new identity from another app that keeps the recovery key', () async {
     final (user, phone, recoveryKey) = await firstDevice();
     phone.write(_a, 'before');
