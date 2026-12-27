@@ -219,11 +219,39 @@ void main() {
       await tester.enterText(find.byType(EditableText), key);
       await look('Fertigstellen');
       await app.until(() => app.phase is Unlocked);
+      final desk = FakeSignUp(SignUpNeed.values);
+      app.account.desk = desk;
+      await app.tap(find.bySemanticsLabel(RegExp('^Anbieter ')));
+      await app.keyboard(260);
       await tester.enterText(find.byType(EditableText), 'example.org');
-      await look('Weiter');
-      await tester.enterText(find.byType(EditableText).last, 'invented');
+      await look('Übernehmen');
       await app.keyboard(0);
+      await look('Ich habe schon eins');
+      await app.keyboard(260);
+      await tester.enterText(find.byType(EditableText).last, 'invented');
       await app.picture('$name-${page++}', isCut: true);
+      expect(tester.takeException(), isNull);
+      await app.tap(find.bySemanticsLabel('Zurück'));
+      await app.keyboard(0);
+      await look('Konto erstellen');
+      await app.keyboard(260);
+      await tester.enterText(find.byType(EditableText), 'friend');
+      await look('Weiter');
+      await app.keyboard(0);
+      await app.tap(find.text('Ich habe es gelesen und stimme zu'));
+      await look('Weiter');
+      await app.keyboard(260);
+      await tester.enterText(find.byType(EditableText), 'anna@example.org');
+      await look('Mail schicken');
+      await app.keyboard(0);
+      await look('Weiter');
+      await app.keyboard(260);
+      await tester.enterText(find.byType(EditableText).first, 'mira');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.enterText(find.byType(EditableText).last, 'invented');
+      await app.picture('$name-${page++}', isCut: true);
+      expect(tester.takeException(), isNull);
+      await app.keyboard(0);
       app.account.ownIdentity.status = const IdentityStatus(
         state: IdentityState.missing,
         backup: BackupState.missing,

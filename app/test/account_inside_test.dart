@@ -595,7 +595,10 @@ void main() {
         await tester.enterText(field(1), words);
         app.account
           ..failure = AccountFailure.unreachable
-          ..begunSignUp = const BegunSignUp(server: Brand.provider, name: 'anna');
+          ..begunSignUp = const BegunSignUp(
+            server: Brand.provider,
+            name: 'anna',
+          );
         await app.press(make);
         expect(find.textContaining('never be a second one'), findsOneWidget);
         for (final f in tester.widgetList<AppTextField>(
