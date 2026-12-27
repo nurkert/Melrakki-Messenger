@@ -105,8 +105,9 @@ final class Entries {
 
   final _asked = <String>{};
 
-  /// What was entered until now.
+  /// What was entered until now, and the codes that the bot has shown.
   final entered = <String>{};
+  final shown = <String>{};
 
   Map<String, Secret> forStep(SignInStep step) {
     final values = switch (step) {
@@ -138,6 +139,7 @@ Future<SignInStep> goThrough(
   FutureOr<void> Function(SignInStep step)? before,
 }) async {
   await for (final step in signIn.steps) {
+    if (step is ShowStep) entries.shown.add(step.data.use((code) => code));
     await before?.call(step);
     if (step is SignInDone || step is SignInFailed) return step;
     if (step is AskStep || step is WebStep) {

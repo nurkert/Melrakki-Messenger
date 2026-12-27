@@ -59,7 +59,6 @@ void main() {
     required List<String> printed,
     required String log,
   }) async {
-    expect(entered, isNotEmpty);
     final chatId = account.botChats.chatIdOf(room);
     final left = await tidied(room);
     expect(left.refused, 0);
@@ -162,11 +161,88 @@ void main() {
           account,
           accounts.storages.last,
           here.room,
-          entries.entered.isEmpty ? {'invented-1'} : entries.entered,
+          {...entries.entered, ...entries.shown},
           printed: printed,
           log: log,
         );
       });
     });
+  }
+
+  /// Ends the program at a request of a sign-in: before the server has it, or
+  /// after that and before the answer. Then the app starts anew with what was
+  /// on the disk, and nobody opens the chat.
+  Future<bool> killedAt(int point, {required bool isAfter}) async {
+    final account = await signedIn('killed');
+    final here = await contact(account);
+    final chatId = account.botChats.chatIdOf(here.room);
+    final entries = Entries(seed++);
+    final before = Set.of(accounts.storages);
+    var requests = 0;
+    Storage? left;
+    bool isPoint(Passing request) {
+      if (left != null ||
+          !request.path.contains('/send/') &&
+              !request.path.contains('/redact/') ||
+          requests++ < point) {
+        return false;
+      }
+      accounts.storages.add(left = accounts.storages.last.snapshot());
+      return true;
+    }
+
+    isAfter ? line.cutsAfter = isPoint : line.cutsBefore = isPoint;
+    final signIn = here.talk.signIn(way(here, 'phone'));
+    final end = goThrough(signIn, entries).then<void>((_) {}, onError: (_) {});
+    while (left == null) {
+      final isOver = await Future.any([
+        end.then((_) => true),
+        Future<bool>.delayed(const Duration(milliseconds: 20), () => false),
+      ]);
+      if (isOver) break;
+    }
+    await account.close();
+    if (left == null) {
+      expect(accounts.storages.toSet(), before);
+      return false;
+    }
+    line = Meddler();
+    final again = await accounts.open(left!, line);
+    await eventually('a chat without secrets, killed at $point', () async {
+      final texts = await leftIn(again.sdkClient!, chatId);
+      return texts.any(
+            (one) =>
+                one.type == 'm.room.encrypted' ||
+                entries.entered.any((secret) => holds(one.text, secret)),
+          )
+          ? null
+          : true;
+    });
+    // What the bot has still said to it goes as well.
+    await Future<void>.delayed(const Duration(seconds: 1));
+    final dump = StringBuffer();
+    for (final one in await leftIn(again.sdkClient!, chatId)) {
+      dump.writeln(one.text);
+    }
+    await again.close();
+    dump.write(await left!.dump());
+    for (final secret in entries.entered) {
+      for (final row in '$dump'.split('\n')) {
+        expect(holds(row, secret), isFalse, reason: 'at $point: $row');
+      }
+    }
+    return true;
+  }
+
+  for (final isAfter in [false, true]) {
+    test('nothing entered stays if the app is killed at a request, '
+        '${isAfter ? 'after' : 'before'} the server has it', () async {
+      var point = 0;
+      while (await killedAt(point, isAfter: isAfter)) {
+        point++;
+      }
+      // The command, five entries with their deletions, and the lists.
+      expect(point, greaterThan(12));
+    }, timeout: const Timeout(Duration(minutes: 12)));
   }
 }
