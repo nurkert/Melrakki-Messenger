@@ -20,6 +20,7 @@ import 'package:matrix/encryption/utils/session_key.dart';
 import 'package:matrix/matrix.dart';
 
 import 'bot_chat_store.dart';
+import 'bridge_reach.dart';
 import 'bridged_chats.dart';
 import 'careful_encryption.dart';
 import 'chat_names.dart';
@@ -1609,6 +1610,14 @@ final class MatrixClient extends Client with IdentityGuard {
     if (!_compared.isClosed) _compared.add(null);
   }
 
+  /// The user takes that back. Whoever has read along so far has the key that
+  /// is in use, so the next message gets a new one.
+  Future<void> distrustByHand(String bot) async {
+    await botChats!.removeCheckedDevices(bot);
+    await renewKeysWith(bot);
+    if (!_compared.isClosed) _compared.add(null);
+  }
+
   /// Chats with a key that somebody was to get and did not.
   final _unshared = <String>{};
 
@@ -1719,10 +1728,57 @@ final class MatrixClient extends Client with IdentityGuard {
     final bot = botChats?.botIn(message['room_id']);
     Future<void> sendTo(Iterable<DeviceKeys> devices) =>
         super.sendToDeviceEncryptedChunked([...devices], eventType, message);
-    if (bot == null) return sendTo(deviceKeys);
+    if (bot == null) {
+      return eventType == EventTypes.RoomKey
+          ? _shareInParts(deviceKeys, message)
+          : sendTo(deviceKeys);
+    }
     final readers = deviceKeys.where((device) => mayReadBotChat(device, bot));
     await sendTo(readers.where((device) => device.userId == bot));
     await sendTo(readers.where((device) => device.userId != bot));
+  }
+
+  static const _partOfDevices = 20;
+
+  /// The SDK sends a key to twenty devices before the message leaves and to the
+  /// others later, and ends without a word at the first part that fails. Here
+  /// each is tried, and the first has those that tell whether the message
+  /// arrives: the bot of a bridge, and the devices of others before our own.
+  Future<void> _shareInParts(
+    List<DeviceKeys> deviceKeys,
+    Map<String, dynamic> message,
+  ) async {
+    final devices = [
+      for (final device in deviceKeys)
+        if (!device.blocked &&
+            (device.userId != userID || device.deviceId != deviceID))
+          device,
+    ];
+    final room = getRoomById(RoomId('${message['room_id']}'));
+    final bot = room == null ? null : bridgeBotIn(room);
+    int rank(DeviceKeys device) => device.userId == bot
+        ? 0
+        : device.userId == userID
+        ? 2
+        : 1;
+    devices.sort((a, b) {
+      final order = rank(a).compareTo(rank(b));
+      return order != 0 ? order : b.lastActive.compareTo(a.lastActive);
+    });
+    Future<void> share(int from) => sendToDeviceEncrypted(
+      devices.skip(from).take(_partOfDevices).toList(),
+      EventTypes.RoomKey,
+      message,
+    );
+    if (devices.isEmpty) return;
+    await share(0);
+    unawaited(() async {
+      for (var i = _partOfDevices; i < devices.length; i += _partOfDevices) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        if (_stopped) return;
+        await share(i).onError((_, _) {});
+      }
+    }());
   }
 
   /// Room keys go to confirmed devices, secrets and old room keys only to those

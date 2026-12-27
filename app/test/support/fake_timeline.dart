@@ -986,6 +986,20 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   }
 
   @override
+  Future<void> distrustBridge() async {
+    await call('distrustBridge');
+    final BridgeCheck(:bot, :service) = _bridge!;
+    _set(() {
+      _bridge = BridgeCheck(
+        bot: bot,
+        service: service,
+        trust: BridgeTrust.unsigned,
+      );
+      _unreached = Unreached.everybody;
+    });
+  }
+
+  @override
   Future<void> cancel(String id) async {
     await call('cancel $id');
     _set(() {

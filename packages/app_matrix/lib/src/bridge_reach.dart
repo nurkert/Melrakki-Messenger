@@ -46,6 +46,9 @@ extension BridgeReach on MatrixClient {
     return null;
   }
 
+  /// The ID of the bot in [room], also of one that is not confirmed.
+  String? bridgeBotIn(Room room) => _botOf(room)?.id;
+
   static bool _isIn(Room room, String user) => const {
     'join',
     'invite',

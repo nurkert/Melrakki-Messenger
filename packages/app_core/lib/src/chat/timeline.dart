@@ -396,7 +396,9 @@ final class TimelineState {
   );
 
   /// Whether [message] can go out once more, for those it has not reached.
-  /// Nobody has read it, so nobody gets it twice.
+  /// Nobody has read it, so nobody gets it twice. Not the first one of a
+  /// thread, which would be left without its beginning, and not one that is
+  /// already on its way again and could only not be deleted.
   bool canSendAgain(Message message) =>
       unreached == null &&
       rights.canSend &&
@@ -409,7 +411,10 @@ final class TimelineState {
         StickerContent() ||
         PlaceContent() => true,
         _ => false,
-      };
+      } &&
+      message.pending.every((change) => change.kind != ChangeKind.delete) &&
+      !threads.containsKey(message.id) &&
+      !messages.any((other) => other.threadId == message.id);
 
   bool canReply(Message message) =>
       rights.canSend && message.content is! RedactedContent;
@@ -607,6 +612,10 @@ abstract interface class ChatTimeline {
   /// bridge itself says, and it is the same. From the next message on it gets
   /// the keys in every chat. Refused if it is not there any more.
   Future<void> trustBridge(BridgeDevice device);
+
+  /// Takes that back for every device of the bridge of this chat. From the next
+  /// message on they get no keys any more.
+  Future<void> distrustBridge();
 
   /// Takes back a message that is not sent, or a [PendingChange]. If the server
   /// got a message in the same moment, it stays and shows as sent.

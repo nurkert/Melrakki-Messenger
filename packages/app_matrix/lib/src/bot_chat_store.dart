@@ -223,6 +223,11 @@ final class BotChatStore {
     _devices.add((bot, deviceId, ed25519Key));
   }
 
+  Future<void> removeCheckedDevices(String bot) async {
+    _devices.removeWhere((device) => device.$1 == bot);
+    await _db.delete('bot_devices', where: 'bot = ?', whereArgs: [bot]);
+  }
+
   static const _tables = ['bot_chats', 'bot_deletions'];
 
   /// The user is not in the chat any more.

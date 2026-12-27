@@ -561,6 +561,32 @@ void main() {
       );
     });
 
+    test('and the user takes it back', () async {
+      await timeline.trustBridge(shown());
+      expect((await say(timeline, 'One')).unreached, isNull);
+      await timeline.distrustBridge();
+      expect(timeline.state.bridge!.trust, BridgeTrust.unsigned);
+      expect(timeline.state.unreached, Unreached.everybody);
+      final before = server.calls.length;
+      expect((await say(timeline, 'Two')).unreached, Unreached.everybody);
+      expect(given(before), isEmpty);
+      final keys = {
+        for (final call in server.calls)
+          if (call.path.contains('/send/m.room.encrypted/'))
+            call.body['session_id'],
+      };
+      expect(keys, hasLength(2), reason: 'it still has the first one');
+
+      // Also after a restart.
+      await account.close();
+      account = await storage.openAccount(
+        httpClient: server,
+        loadProfiles: loadBook,
+      );
+      timeline = await account.openTimeline(_dm);
+      expect(timeline.state.bridge!.trust, BridgeTrust.unsigned);
+    });
+
     test('it does not vouch for others', () async {
       // Even with the same name for the device.
       owner(mallory).add('BRIDGE', isSigned: false);
@@ -620,6 +646,84 @@ void main() {
     });
   });
 
+  test('a key that is lost after the message has left', () async {
+    // Only the first twenty devices get it before.
+    final carol = owner(_carol);
+    for (var i = 0; i < 45; i++) {
+      carol.add('CAROL$i', isSigned: true);
+    }
+    owner(userId).add('OTHER', isSigned: false);
+    owner(bot).add('BRIDGE', isSigned: true);
+    final everyone = {'BRIDGE', for (var i = 0; i < 45; i++) 'CAROL$i'};
+    final parts = <Set<String>>[];
+    server.overrides['/sendToDevice/m.room.encrypted'] = (call) {
+      parts.add({
+        for (final devices in (call.body['messages']! as Map).values)
+          ...(devices as Map).keys.cast<String>(),
+      });
+      return parts.length == 2
+          ? (500, {'errcode': 'M_UNKNOWN'})
+          : (200, <String, Object?>{});
+    };
+    final timeline = await open({
+      _dm: world.room(_dm, others: [bot, lena, _carol], isEncrypted: true),
+    });
+    Future<void> allOf(int from) async {
+      while (!parts.skip(from).expand((p) => p).toSet().containsAll(everyone)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
+
+    await say(timeline, 'One');
+    expect(parts.first, contains('BRIDGE'));
+    await allOf(0);
+    // Whoever was in the lost part gets the next key.
+    final before = parts.length;
+    await say(timeline, 'Two');
+    await allOf(before);
+  });
+
+  test('new words that did not arrive', () async {
+    owner(bot).add('BRIDGE', isSigned: true);
+    final timeline = await open({_dm: world.room(_dm, isEncrypted: true)});
+    final message = await say(timeline, 'One');
+    expect(message.unreached, isNull);
+    owner(bot)
+      ..signed.clear()
+      ..add('RESET', isSigned: false);
+    server.pushDevicesChanged(bot);
+    await timeline.shows((s) => s.unreached == Unreached.everybody);
+    await timeline.edit(message.id, 'Two');
+    final state = await timeline.shows(
+      (s) => s.messages.first.unreached != null,
+    );
+    expect(state.messages.first.content, const TextContent('Two'));
+    expect(state.messages.first.unreached, Unreached.change);
+    await signTheBridge(timeline);
+    // The first words are there: it would be there twice.
+    expect(timeline.state.canSendAgain(timeline.state.messages.first), isFalse);
+    await timeline.edit(message.id, 'Three');
+    await timeline.shows(
+      (s) =>
+          s.messages.first.content == const TextContent('Three') &&
+          s.messages.first.unreached == null,
+    );
+  });
+
+  test('the first one of a thread is not sent again', () async {
+    owner(ben).add('BEN', isSigned: false);
+    final timeline = await open({
+      _dm: world.room(_dm, others: [ben], marks: [], isEncrypted: true),
+    });
+    final first = await say(timeline, 'One');
+    await say(timeline, 'Two', target: SendTarget(threadId: first.id));
+    owner(ben).sign();
+    server.pushDevicesChanged(ben);
+    await timeline.shows((s) => s.unreached == null);
+    expect(timeline.state.canSendAgain(said(timeline, 'One')), isFalse);
+    expect(timeline.state.canSendAgain(said(timeline, 'Two')), isTrue);
+  });
+
   group('sending again', () {
     late ChatTimeline timeline;
 
@@ -666,6 +770,67 @@ void main() {
           2) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
+    });
+
+    int sent() => server.calls
+        .where((c) => c.path.contains('/send/m.room.encrypted/'))
+        .length;
+
+    test('tapped twice, it goes out once', () async {
+      final message = await say(timeline, 'One');
+      await signTheBridge(timeline);
+      final before = sent();
+      await Future.wait([
+        timeline.sendAgain(message.id),
+        timeline.sendAgain(message.id),
+      ]);
+      await timeline.shows(
+        (s) =>
+            s.messages.any(
+              (m) => m.id != message.id && m.id.startsWith(r'$sent-'),
+            ) &&
+            s.messages.last.content is RedactedContent,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(sent(), before + 1);
+    });
+
+    test('one that cannot be deleted is not sent a third time', () async {
+      final message = await say(timeline, 'One');
+      await signTheBridge(timeline);
+      final before = server.overrides['/rooms/']!;
+      server.overrides['/rooms/'] = (call) => call.path.contains('/redact/')
+          ? (403, {'errcode': 'M_FORBIDDEN'})
+          : before(call);
+      await timeline.sendAgain(message.id);
+      final state = await timeline.shows(
+        (s) => s.messages.any(
+          (m) =>
+              m.id == message.id &&
+              m.pending.any((p) => p.delivery == Delivery.failed),
+        ),
+      );
+      final first = state.messages.firstWhere((m) => m.id == message.id);
+      expect(first.unreached, Unreached.everybody);
+      expect(state.canSendAgain(first), isFalse);
+    });
+
+    test('with a key that the bridge gets', () async {
+      // The server had no key for its device, so it missed the one in use.
+      exhausted.add('BRIDGE');
+      await signTheBridge(timeline);
+      final message = await say(timeline, 'One');
+      expect(message.unreached, Unreached.everybody);
+      exhausted.clear();
+      await timeline.sendAgain(message.id);
+      await timeline.shows(
+        (s) => s.messages.any(
+          (m) => m.id != message.id && m.id.startsWith(r'$sent-'),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(timeline.state.messages.first.unreached, isNull);
+      expect(given(), [(bot, 'BRIDGE')]);
     });
 
     test('not what somebody has got', () async {

@@ -10,6 +10,7 @@ import 'attachment_event.dart';
 import 'bridge_reach.dart';
 import 'bridged_chats.dart';
 import 'link_preview_event.dart';
+import 'matrix_bot_room.dart' show dropWritingKey;
 import 'matrix_client.dart';
 import 'message_index.dart';
 import 'new_content.dart';
@@ -875,11 +876,24 @@ final class MatrixTimeline implements ChatTimeline {
     await _postFailedAgain(others);
   });
 
+  /// Messages that are on their way once more, until the first one is deleted.
+  final _again = <String>{};
+
   @override
   Future<void> sendAgain(String messageId) => quietly(() async {
     final event = _present(messageId);
     final message = _index.message(messageId)!;
     if (!state.canSendAgain(message)) throw _refused;
+    // Tapped twice.
+    if (!_again.add(event.eventId)) return;
+    try {
+      await _sendAgain(event, message);
+    } finally {
+      _again.remove(event.eventId);
+    }
+  });
+
+  Future<void> _sendAgain(Event event, Message message) async {
     final content = switch (message.content) {
       TextContent(:final text, :final preview) => {
         'msgtype': event.messageType,
@@ -896,6 +910,10 @@ final class MatrixTimeline implements ChatTimeline {
       _ => _withoutRelations(event),
     };
     final answered = message.replyTo?.id;
+    // Somebody who did not get the key that is in use would not get it now.
+    if (_client.isEncrypted(_room)) {
+      await dropWritingKey(_client, RoomId(_room.id));
+    }
     // The first one goes once the new one is stored. If the program ends in
     // between, both are there, and the first says that nobody has got it.
     await _client.post(_room, {
@@ -910,7 +928,7 @@ final class MatrixTimeline implements ChatTimeline {
       ),
     }, type: event.type);
     await _queue.add(_room.id, ActionKind.delete, target: event.eventId);
-  });
+  }
 
   static Map<String, Object?> _withoutRelations(Event event) => {
     for (final MapEntry(:key, :value) in event.content.entries)
@@ -929,6 +947,14 @@ final class MatrixTimeline implements ChatTimeline {
       throw _refused;
     }
     await _client.trustByHand(bridge.bot.id, device);
+  });
+
+  @override
+  Future<void> distrustBridge() => quietly(() async {
+    _requireOpen();
+    final bridge = _bridge;
+    if (bridge == null || _client.limits != null) throw _refused;
+    await _client.distrustByHand(bridge.bot.id);
   });
 
   Future<void> _postFailedAgain(List<Event> events) async {

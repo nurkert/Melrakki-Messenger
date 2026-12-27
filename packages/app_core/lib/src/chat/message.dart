@@ -31,6 +31,9 @@ enum Unreached {
   /// The bridge of the chat cannot, so it is not at the service. Somebody else
   /// in the chat can read it.
   service,
+
+  /// It arrived, but its newest text did not get to everybody who has it.
+  change,
 }
 
 sealed class MessageContent {

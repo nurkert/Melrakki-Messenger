@@ -44,8 +44,10 @@ final class CarefulEncryption extends Encryption {
     if (room == null || !room.encrypted) {
       return super.encryptGroupMessagePayload(roomId, payload, type: type);
     }
+    // With many devices some get the key only after the message has left. If one
+    // of them did not, it would get none until the key is a new one.
+    if (_client.takeUnshared(roomId)) await dropWritingKey(_client, roomId);
     for (var tries = 1; ; tries++) {
-      _client.takeUnshared(roomId);
       await _client.shareByHand(room);
       final sealed = await super.encryptGroupMessagePayload(roomId, {
         ...payload,
