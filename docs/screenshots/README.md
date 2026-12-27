@@ -1,0 +1,155 @@
+<!-- Written by tool/screenshots.sh. Do not edit. -->
+# Melrakki in pictures
+
+The real app, drawn by `sh tool/screenshots.sh`. All people, chats and pictures in it are invented. Press a picture to see it in full size.
+
+## Chats
+
+All chats in one list, with the ones that matter most at the top.
+
+<p>
+<a href="chats-phone.webp"><img src="small/chats-phone.webp" width="250" alt="All chats in one list, with the ones that matter most at the top. (phone)"></a>
+<a href="chats-phone-dark.webp"><img src="small/chats-phone-dark.webp" width="250" alt="All chats in one list, with the ones that matter most at the top. (phone, dark)"></a>
+<a href="chats-phone-german.webp"><img src="small/chats-phone-german.webp" width="250" alt="All chats in one list, with the ones that matter most at the top. (phone, German)"></a>
+</p>
+
+## A conversation
+
+The evening before a trip, with everything a group needs in one place.
+
+<p>
+<a href="conversation-computer.webp"><img src="small/conversation-computer.webp" width="520" alt="The evening before a trip, with everything a group needs in one place. (computer)"></a>
+<a href="conversation-computer-dark.webp"><img src="small/conversation-computer-dark.webp" width="520" alt="The evening before a trip, with everything a group needs in one place. (computer, dark)"></a>
+<a href="conversation-tablet.webp"><img src="small/conversation-tablet.webp" width="520" alt="The evening before a trip, with everything a group needs in one place. (tablet)"></a>
+<a href="conversation-phone.webp"><img src="small/conversation-phone.webp" width="250" alt="The evening before a trip, with everything a group needs in one place. (phone)"></a>
+<a href="conversation-phone-dark.webp"><img src="small/conversation-phone-dark.webp" width="250" alt="The evening before a trip, with everything a group needs in one place. (phone, dark)"></a>
+</p>
+
+A poll settles when everybody leaves.
+
+<p>
+<a href="poll-phone.webp"><img src="small/poll-phone.webp" width="250" alt="A poll settles when everybody leaves. (phone)"></a>
+<a href="poll-phone-german.webp"><img src="small/poll-phone-german.webp" width="250" alt="A poll settles when everybody leaves. (phone, German)"></a>
+</p>
+
+A voice message plays while the conversation stays in sight.
+
+<p>
+<a href="voice-phone-dark.webp"><img src="small/voice-phone-dark.webp" width="250" alt="A voice message plays while the conversation stays in sight. (phone, dark)"></a>
+</p>
+
+A long press offers the quickest answer first.
+
+<p>
+<a href="reactions-phone.webp"><img src="small/reactions-phone.webp" width="250" alt="A long press offers the quickest answer first. (phone)"></a>
+</p>
+
+A picture grows out of its place in the conversation and fills the screen.
+
+<p>
+<a href="large-picture-phone-dark.webp"><img src="small/large-picture-phone-dark.webp" width="250" alt="A picture grows out of its place in the conversation and fills the screen. (phone, dark)"></a>
+</p>
+
+Pictures can be looked at, sorted and described before they leave.
+
+<p>
+<a href="before-sending-phone.webp"><img src="small/before-sending-phone.webp" width="250" alt="Pictures can be looked at, sorted and described before they leave. (phone)"></a>
+<a href="before-sending-computer.webp"><img src="small/before-sending-computer.webp" width="520" alt="Pictures can be looked at, sorted and described before they leave. (computer)"></a>
+</p>
+
+In open groups a link shows what is behind it.
+
+<p>
+<a href="link-phone.webp"><img src="small/link-phone.webp" width="250" alt="In open groups a link shows what is behind it. (phone)"></a>
+</p>
+
+## Threads as lanes
+
+Each thread is a line of its own beside the messages, so nothing gets lost.
+
+<p>
+<a href="threads-computer.webp"><img src="small/threads-computer.webp" width="520" alt="Each thread is a line of its own beside the messages, so nothing gets lost. (computer)"></a>
+<a href="threads-phone.webp"><img src="small/threads-phone.webp" width="250" alt="Each thread is a line of its own beside the messages, so nothing gets lost. (phone)"></a>
+<a href="threads-phone-dark.webp"><img src="small/threads-phone-dark.webp" width="250" alt="Each thread is a line of its own beside the messages, so nothing gets lost. (phone, dark)"></a>
+</p>
+
+The tabs above the field say where the next message goes.
+
+<p>
+<a href="thread-answer-phone.webp"><img src="small/thread-answer-phone.webp" width="250" alt="The tabs above the field say where the next message goes. (phone)"></a>
+<a href="thread-answer-computer-dark.webp"><img src="small/thread-answer-computer-dark.webp" width="520" alt="The tabs above the field say where the next message goes. (computer, dark)"></a>
+</p>
+
+## Finding things
+
+The search finds chats, people and every message on this device.
+
+<p>
+<a href="search-phone.webp"><img src="small/search-phone.webp" width="250" alt="The search finds chats, people and every message on this device. (phone)"></a>
+<a href="search-computer.webp"><img src="small/search-computer.webp" width="520" alt="The search finds chats, people and every message on this device. (computer)"></a>
+</p>
+
+One shortcut leads to every chat and every command.
+
+<p>
+<a href="commands-computer.webp"><img src="small/commands-computer.webp" width="520" alt="One shortcut leads to every chat and every command. (computer)"></a>
+<a href="commands-computer-dark.webp"><img src="small/commands-computer-dark.webp" width="520" alt="One shortcut leads to every chat and every command. (computer, dark)"></a>
+</p>
+
+## People and groups
+
+A name is enough to find somebody.
+
+<p>
+<a href="new-chat-phone.webp"><img src="small/new-chat-phone.webp" width="250" alt="A name is enough to find somebody. (phone)"></a>
+<a href="new-chat-phone-german.webp"><img src="small/new-chat-phone-german.webp" width="250" alt="A name is enough to find somebody. (phone, German)"></a>
+</p>
+
+Everything about a group, on one page.
+
+<p>
+<a href="chat-info-phone.webp"><img src="small/chat-info-phone.webp" width="250" alt="Everything about a group, on one page. (phone)"></a>
+</p>
+
+## Private by default
+
+The first start explains in a few words how messages stay private.
+
+<p>
+<a href="first-start-phone.webp"><img src="small/first-start-phone.webp" width="250" alt="The first start explains in a few words how messages stay private. (phone)"></a>
+<a href="first-start-phone-german.webp"><img src="small/first-start-phone-german.webp" width="250" alt="The first start explains in a few words how messages stay private. (phone, German)"></a>
+</p>
+
+While it is locked, nothing can be read, not even who has written.
+
+<p>
+<a href="locked-phone.webp"><img src="small/locked-phone.webp" width="250" alt="While it is locked, nothing can be read, not even who has written. (phone)"></a>
+<a href="locked-phone-dark.webp"><img src="small/locked-phone-dark.webp" width="250" alt="While it is locked, nothing can be read, not even who has written. (phone, dark)"></a>
+<a href="locked-computer.webp"><img src="small/locked-computer.webp" width="520" alt="While it is locked, nothing can be read, not even who has written. (computer)"></a>
+</p>
+
+A new device is confirmed by comparing seven pictures.
+
+<p>
+<a href="compare-devices-phone.webp"><img src="small/compare-devices-phone.webp" width="250" alt="A new device is confirmed by comparing seven pictures. (phone)"></a>
+<a href="compare-devices-phone-dark.webp"><img src="small/compare-devices-phone-dark.webp" width="250" alt="A new device is confirmed by comparing seven pictures. (phone, dark)"></a>
+</p>
+
+## Your way
+
+Every command can have a shortcut of your own.
+
+<p>
+<a href="shortcuts-computer.webp"><img src="small/shortcuts-computer.webp" width="520" alt="Every command can have a shortcut of your own. (computer)"></a>
+<a href="shortcuts-computer-dark-german.webp"><img src="small/shortcuts-computer-dark-german.webp" width="520" alt="Every command can have a shortcut of your own. (computer, dark, German)"></a>
+</p>
+
+All devices of an account, and which of them are confirmed.
+
+<p>
+<a href="devices-phone.webp"><img src="small/devices-phone.webp" width="250" alt="All devices of an account, and which of them are confirmed. (phone)"></a>
+</p>
+
+## About the pictures
+
+They are written in [Inter](../../tool/fonts/Inter-LICENSE.txt) and show [Noto Emoji](https://github.com/googlefonts/noto-emoji), because the fonts of phones and computers may not be used for this everywhere. On a device the app uses the font of the system. How to add a picture stands in [AGENTS.md](../../AGENTS.md#screenshots).

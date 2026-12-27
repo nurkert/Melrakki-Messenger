@@ -60,6 +60,7 @@ void main() {
         ),
       );
       await at.sound.playTo(const Duration(seconds: 11));
+      await at.scrollTo(find.byType(AppVoiceMessage), height: 0.45);
     },
   );
 
@@ -70,7 +71,7 @@ void main() {
     places: [onPhone],
     act: (at) async {
       await at.open(Story.hut);
-      await at.openMenu(find.textContaining('My cousin').last);
+      await at.openMenu(find.textContaining('Thirty').last);
     },
   );
 
@@ -82,7 +83,16 @@ void main() {
     places: [onPhone.dark],
     act: (at) async {
       await at.open(Story.hut);
-      await at.tap(find.byType(AppPicture).hitTestable().first);
+      final caption = find.textContaining('looked last year');
+      await at.scrollTo(caption);
+      await at.tap(
+        find
+            .descendant(
+              of: find.ancestor(of: caption, matching: find.byType(AppBubble)),
+              matching: find.byType(AppPicture),
+            )
+            .first,
+      );
     },
   );
 
@@ -95,8 +105,8 @@ void main() {
       final files = (await at.tester.runAsync(
         () async => [
           for (final (scene, name) in [
-            (Scene.snow, 'Sledges.png'),
-            (Scene.evening, 'Evening.png'),
+            (Scene.snow, 'Snow.png'),
+            (Scene.hut, 'Hut.png'),
           ])
             ChosenFile.ofBytes(name, await paintedPng(scene, 1200, 800)),
           ChosenFile.ofBytes('Packing list.pdf', Uint8List(240000)),
@@ -127,7 +137,7 @@ void main() {
       await at.open(Story.hut);
       await at.scrollTo(
         find.textContaining('potatoes and cheese'),
-        height: 0.5,
+        height: 0.56,
       );
     },
   );
@@ -152,7 +162,10 @@ void main() {
     'The search finds chats, people and every message on this device.',
     places: [onPhone, onComputer],
     prepare: (app, story) => story.fillSearch(),
-    act: (at) => at.type(find.byType(AppSearchField), 'the'),
+    act: (at) async {
+      if (!at.place.isPhone) await at.open(Story.hut);
+      await at.type(find.byType(AppSearchField), 'hut');
+    },
   );
 
   picture(
@@ -181,7 +194,7 @@ void main() {
     'chat-info',
     Topic.people,
     'Everything about a group, on one page.',
-    places: [onPhone, onComputer],
+    places: [onPhone],
     act: (at) async {
       await at.open(Story.hut);
       await at.run(AppAction.chatDetails);
@@ -192,7 +205,7 @@ void main() {
     'first-start',
     Topic.safety,
     'The first start explains in a few words how messages stay private.',
-    places: [onPhone, onPhone.german, onComputer],
+    places: [onPhone, onPhone.german],
     hasVault: false,
     isLocked: true,
     prepare: (app, story) => app.deviceKeys = TestDeviceKeys(),
@@ -210,7 +223,7 @@ void main() {
     'compare-devices',
     Topic.safety,
     'A new device is confirmed by comparing seven pictures.',
-    places: [onPhone, onComputer],
+    places: [onPhone, onPhone.dark],
     prepare: (app, story) =>
         story.account.ownIdentity.status = const IdentityStatus(
           state: IdentityState.unconfirmed,

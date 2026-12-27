@@ -26,7 +26,7 @@ SIDE = 128       # of a picture
 PPEM = 109       # at this size a picture has its own size, as in the font of Noto
 UNITS = 2048
 WIDTH = 2550
-BELOW = 27       # so many pixels are under the line of the letters
+BELOW = 20       # so many pixels are under the line of the letters
 
 
 def fetch(char):
@@ -54,13 +54,12 @@ def name():
 
 
 def sbix(pictures, count):
-    left = round((WIDTH * PPEM / UNITS - SIDE) / 2)
     offsets, data = [], b""
     start = 4 + 4 * (count + 1)
     for glyph in range(count):
         offsets.append(start + len(data))
         if picture := pictures.get(glyph):
-            data += struct.pack(">hh4s", left, -BELOW, b"png ") + picture
+            data += struct.pack(">hh4s", 0, 0, b"png ") + picture
             data += b"\0" * (-len(data) % 4)
     offsets.append(start + len(data))
     strike = struct.pack(">HH", PPEM, 72) + struct.pack(f">{len(offsets)}I", *offsets) + data
@@ -79,9 +78,10 @@ def build(pictures):
     blank = count - 1  # for U+FE0F, which asks for the coloured form
     codes = sorted([(ord(char), glyph) for glyph, char in enumerate(chars, 1)] + [(0xFE0F, blank)])
     up, down = round((SIDE - BELOW) * UNITS / PPEM), round(BELOW * UNITS / PPEM)
-    # An empty outline as large as the picture: systems take the size from it.
-    outline = struct.pack(">hhhhh", 1, 0, -down, WIDTH, up) + struct.pack(">HH", 1, 0) \
-        + bytes([0x01, 0x01]) + struct.pack(">hh", 0, WIDTH) + struct.pack(">hh", -down, up + down)
+    left = round((WIDTH - SIDE * UNITS / PPEM) / 2)
+    # An outline without a surface, as large as the picture: it says where the picture stands.
+    outline = struct.pack(">hhhhh", 1, left, -down, WIDTH - left, up) + struct.pack(">HH", 1, 0) \
+        + bytes([0x01, 0x01]) + struct.pack(">hh", left, WIDTH - 2 * left) + struct.pack(">hh", -down, up + down)
     outline += b"\0" * (-len(outline) % 4)
     glyf, loca = b"", [0]
     for glyph in range(count):
@@ -97,9 +97,9 @@ def build(pictures):
         b"cmap": cmap(codes),
         b"glyf": glyf,
         b"head": struct.pack(">IIIIHHqqhhhhHHhhh", 0x10000, 0x10000, 0, 0x5F0F3CF5, 3, UNITS, 0, 0,
-                             0, -down, WIDTH, up, 0, 8, 2, 1, 0),
+                             left, -down, WIDTH - left, up, 0, 8, 2, 1, 0),
         b"hhea": struct.pack(">IhhhHhhhhhhhhhhhH", 0x10000, up, -down, 0, WIDTH, 0, 0, WIDTH, 1, 0, 0, 0, 0, 0, 0, 0, count),
-        b"hmtx": b"".join(struct.pack(">Hh", width, 0) for width in widths),
+        b"hmtx": b"".join(struct.pack(">Hh", width, left if width else 0) for width in widths),
         b"loca": struct.pack(f">{count + 1}I", *loca),
         b"maxp": struct.pack(">IH13H", 0x10000, count, 2, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0),
         b"name": name(),

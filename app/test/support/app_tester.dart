@@ -413,13 +413,27 @@ Future<void> loadGalleryFonts() async {
     ),
   ]) {
     for (final family in families) {
-      await _loadFont(path, family);
+      await _loadFont(path, family, withoutSigns: family != _emojiFont);
     }
   }
 }
 
-Future<void> _loadFont(String path, String family) async {
+Future<void> _loadFont(
+  String path,
+  String family, {
+  bool withoutSigns = false,
+}) async {
   final bytes = File(path).readAsBytesSync();
+  // Inter has a black heart and a black sun, and would draw them instead of the
+  // emoji. A row of its list of letters is: from, to, and which drawing.
+  for (final sign in withoutSigns ? const [0x2764, 0x2600] : const <int>[]) {
+    final row = [0, 0, sign >> 8, sign & 0xFF];
+    for (var i = 0; i < bytes.length - 12; i += 4) {
+      if (listEquals(bytes.sublist(i, i + 8), [...row, ...row])) {
+        bytes.fillRange(i + 8, i + 12, 0);
+      }
+    }
+  }
   await (FontLoader(
     family,
   )..addFont(Future.value(ByteData.sublistView(bytes)))).load();

@@ -149,14 +149,18 @@ final class Gallery {
       await tester.drag(list, const Offset(0, 160));
       await tester.pump();
     }
-    final now = tester.getCenter(message.first).dy;
-    // Not with one drag, which would lose the first pixels to the threshold.
-    final finger = await tester.startGesture(tester.getCenter(list));
-    final way = place.size.height * height - now;
-    await finger.moveBy(Offset(0, 30 * way.sign));
-    await finger.moveBy(Offset(0, way - 30 * way.sign));
-    await tester.pump(const Duration(milliseconds: 300));
-    await finger.up();
+    for (var i = 0; i < 9; i++) {
+      final way =
+          place.size.height * height - tester.getCenter(message.first).dy;
+      if (way.abs() < 1) break;
+      // Without a swing at the end. The first pixels only begin the drag.
+      final finger = await tester.startGesture(tester.getCenter(list));
+      await finger.moveBy(Offset(0, 20 * way.sign));
+      await finger.moveBy(Offset(0, way.clamp(-300, 300)));
+      await tester.pump(const Duration(milliseconds: 300));
+      await finger.up();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     await settle();
   }
 
@@ -225,7 +229,7 @@ void picture(
   final order = _count++;
   final folder = Platform.environment['GALLERY'];
   // Without the script, once is enough to see that everything is still there.
-  for (final place in folder == null ? places.take(1) : places) {
+  for (final (i, place) in (folder == null ? places.take(1) : places).indexed) {
     testWidgets(
       '$name ${place.name}',
       variant: TargetPlatformVariant.only(place.platform),
@@ -265,6 +269,7 @@ void picture(
         File('$folder/$file.json').writeAsStringSync(
           jsonEncode({
             'order': order,
+            'placeOrder': i,
             'topicOrder': topic.index,
             'topic': topic.title,
             'name': name,
@@ -274,8 +279,6 @@ void picture(
               if (place.isDark) 'dark',
               if (place.isGerman) 'German',
             ].join(', '),
-            'width': place.size.width,
-            'ratio': place.ratio,
           }),
         );
       },

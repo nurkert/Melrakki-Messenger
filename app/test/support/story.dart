@@ -208,10 +208,10 @@ final class Story {
       return said;
     }
 
-    final view = await sample(Scene.evening, 1200, 800);
+    final view = await sample(Scene.hut, 1200, 800);
     final slope = await sample(Scene.snow, 900, 1200);
     final path = await sample(Scene.forest, 900, 1200);
-    final lake = await sample(Scene.lake, 1200, 800);
+    final day = await sample(Scene.hutByDay, 1200, 800);
     final fox = await paintedSticker(Figure.fox);
 
     say(
@@ -233,8 +233,8 @@ final class Story {
         content: described(
           view,
           caption: t(
-            'The view from the terrace last year',
-            'So sah es letztes Jahr von der Terrasse aus',
+            'This is how it looked last year',
+            'So sah es letztes Jahr aus',
           ),
         ),
       ),
@@ -263,8 +263,8 @@ final class Story {
     final food = say(
       lena,
       _at(1, 19.20),
-      'What do we cook on the first evening?',
-      'Was kochen wir am ersten Abend?',
+      'Dinner on the first evening: any wishes?',
+      'Essen am ersten Abend: Hat jemand Wünsche?',
     );
     say(
       anna,
@@ -279,8 +279,8 @@ final class Story {
     final train = say(
       ben,
       _at(1, 19.31),
-      'The train leaves at 15:42 from platform 9. I have seats for all of us',
-      'Der Zug fährt um 15:42 Uhr von Gleis 9. Ich habe Plätze für uns alle',
+      'Train at 3:42 from platform 9. I have seats for all of us',
+      'Zug um 15:42 von Gleis 9. Ich habe Plätze für uns alle',
       reactions: [
         _reaction('🙏', [mira, anna, lena]),
       ],
@@ -337,18 +337,18 @@ final class Story {
       ],
     );
     show(jonas, _at(0, 18.10), pictured(path, time: storyNow));
-    show(jonas, _at(0, 18.10), pictured(lake, time: storyNow));
+    show(jonas, _at(0, 18.10), pictured(day, time: storyNow));
     final snow = say(
       jonas,
       _at(0, 18.12),
-      'My cousin was up there today. Thirty centimetres of fresh snow!',
-      'Meine Cousine war heute oben. Dreißig Zentimeter Neuschnee!',
+      'Thirty centimetres of snow!',
+      'Dreißig Zentimeter Neuschnee!',
     );
     say(
       anna,
       _at(0, 18.20),
-      'Then the sledges have to come along',
-      'Dann müssen die Schlitten mit',
+      'Then we take the sledges!',
+      'Dann nehmen wir die Schlitten mit!',
       to: snow,
       reactions: [
         _reaction('🛷', [jonas, mira]),
@@ -358,8 +358,8 @@ final class Story {
     say(
       ben,
       _at(0, 18.40),
-      'All packed. See you tomorrow at the clock!',
-      'Alles gepackt. Bis morgen an der Uhr!',
+      'All packed. See you tomorrow!',
+      'Alles gepackt. Bis morgen!',
       reactions: [
         _reaction('👍', [mira, anna]),
       ],
@@ -377,9 +377,9 @@ final class Story {
 
   /// A room for everybody: not encrypted, so links show what is behind them.
   Future<void> _garden() async {
-    final bed = await sample(Scene.forest, 1200, 630);
+    final bed = await sample(Scene.bed, 1200, 630);
     final link = linked(
-      t('This is how we build the new ones: ', 'So bauen wir die neuen: '),
+      t('Our new ones: ', 'So werden die neuen: '),
       'https://garden.example.org/raised-beds',
       title: t(
         'A raised bed that lasts for many years',
@@ -408,10 +408,7 @@ final class Story {
       _say(
         anna,
         _at(0, 15.30),
-        t(
-          'I still have larch boards in the cellar',
-          'Ich habe noch Lärchenbretter im Keller',
-        ),
+        t('I still have boards for it', 'Bretter habe ich noch'),
         reactions: [
           _reaction('💚', [hana, omar]),
         ],
@@ -419,10 +416,7 @@ final class Story {
       _say(
         omar,
         _at(0, 16.45),
-        t(
-          'Seeds to swap on Saturday, everybody is welcome',
-          'Am Samstag tauschen wir Saatgut, alle sind willkommen',
-        ),
+        t('We swap seeds on Saturday 🌻', 'Am Samstag tauschen wir Samen 🌻'),
       ),
     ];
     _chat(
@@ -432,7 +426,7 @@ final class Story {
       isDirect: false,
       people: [hana, omar],
       isEncrypted: false,
-      unread: 4,
+      unread: 1,
     );
     account.timelines[garden]!.attachments.addLinkPicture(
       previewOf(link),
@@ -480,20 +474,25 @@ final class Story {
   }
 
   void _devices() {
-    OwnDevice device(String id, String name, double clock, int daysAgo) =>
-        OwnDevice(
-          id: id,
-          name: name,
-          lastUse: _at(daysAgo, clock),
-          isThis: id == 'PHONE',
-          isConfirmed: true,
-          canCompare: true,
-          isFull: true,
-        );
+    OwnDevice device(
+      String id,
+      String name,
+      double clock,
+      int daysAgo, {
+      bool isThis = false,
+    }) => OwnDevice(
+      id: id,
+      name: name,
+      lastUse: _at(daysAgo, clock),
+      isThis: isThis,
+      isConfirmed: true,
+      canCompare: true,
+      isFull: true,
+    );
     account.ownIdentity.known = [
-      device('PHONE', t('Phone', 'Telefon'), 18.42, 0),
-      device('LAPTOP', 'Laptop', 13.20, 0),
-      device('TABLET', 'Tablet', 21.10, 4),
+      device('QMCVLRTANE', t('Phone', 'Telefon'), 18.42, 0, isThis: true),
+      device('JLAFKJWSCS', 'Laptop', 13.20, 0),
+      device('BXWGOYTUPD', 'Tablet', 21.10, 4),
     ];
   }
 
@@ -569,8 +568,8 @@ final class Story {
       t('Mum', 'Mama'),
       mum,
       _at(0, 17.30),
-      'Do not forget the warm socks 🧦',
-      'Vergiss die warmen Socken nicht 🧦',
+      'Is the hut heated? Take warm socks 🧦',
+      'Ist die Hütte geheizt? Nimm warme Socken mit 🧦',
       pinOrder: 2,
     );
     one(
@@ -614,8 +613,8 @@ final class Story {
       'Lena Fischer',
       lena,
       _at(3, 19.45),
-      'It was so good to see you',
-      'Es war so schön, dich zu sehen',
+      'I still dream of the hut last year',
+      'Ich träume noch von der Hütte letztes Jahr',
     );
     one(
       'books',
