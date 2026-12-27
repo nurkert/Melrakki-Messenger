@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// 40 address fields and who they are from: ordinary, old-fashioned, and made to mislead.
+// The right answers are written by hand from RFC 5322.
+
+const addressFields = <String, List<(String?, String)>>{
+  'anna@example.org': [(null, 'anna@example.org')],
+  '<anna@example.org>': [(null, 'anna@example.org')],
+  'Anna <anna@example.org>': [('Anna', 'anna@example.org')],
+  '"Anna B." <anna@example.org>': [('Anna B.', 'anna@example.org')],
+  'Anna B. <anna@example.org>': [('Anna B.', 'anna@example.org')],
+  '"Beispiel, Anna" <anna@example.org>': [('Beispiel, Anna', 'anna@example.org')],
+  '"Anna \\"Ann\\" B" <anna@example.org>': [('Anna "Ann" B', 'anna@example.org')],
+  'a@example.org, b@example.org': [(null, 'a@example.org'), (null, 'b@example.org')],
+  'A <a@example.org>, "B, C" <b@example.org>': [('A', 'a@example.org'), ('B, C', 'b@example.org')],
+  'a@example.org (Anna)': [('Anna', 'a@example.org')],
+  'Anna (work) <a@example.org>': [('Anna (work)', 'a@example.org')],
+  'Team: a@example.org, b@example.org;': [(null, 'a@example.org'), (null, 'b@example.org')],
+  'undisclosed-recipients:;': [],
+  '': [],
+  'Anna\r\n <a@example.org>': [('Anna', 'a@example.org')],
+  '  Anna   B   <a@example.org>  ': [('Anna B', 'a@example.org')],
+  'anna+tag@example.org': [(null, 'anna+tag@example.org')],
+  'jürgen@example.org': [(null, 'jürgen@example.org')],
+  'Jürgen <j@münchen.test>': [('Jürgen', 'j@münchen.test')],
+  '=?utf-8?q?J=C3=BCrgen?= <j@example.org>': [('Jürgen', 'j@example.org')],
+  '=?utf-8?b?SsO8cmdlbg==?= =?utf-8?q?_M=2E?= <j@example.org>': [('Jürgen M.', 'j@example.org')],
+  '"quoted local"@example.org': [(null, '"quoted local"@example.org')],
+  'a@[192.0.2.1]': [(null, 'a@[192.0.2.1]')],
+  "o'neil@example.org": [(null, "o'neil@example.org")],
+  '李娜 <li@example.org>': [('李娜', 'li@example.org')],
+  // Made to mislead: only what stands between the last brackets is the sender.
+  '"bank@example.com" <evil@example.net>': [('bank@example.com', 'evil@example.net')],
+  'bank@example.com <evil@example.net>': [('bank@example.com', 'evil@example.net')],
+  '"Bank <bank@example.com>" <evil@example.net>': [('Bank <bank@example.com>', 'evil@example.net')],
+  '"<bank@example.com>," <evil@example.net>': [('<bank@example.com>,', 'evil@example.net')],
+  '=?utf-8?q?bank=40example=2Ecom=3E=2C?= <evil@example.net>': [('bank@example.com>,', 'evil@example.net')],
+  '=?utf-8?q?A=22_=3Cbank=40example=2Ecom=3E=2C_=22?= <evil@example.net>': [('A" <bank@example.com>, "', 'evil@example.net')],
+  'Bank (<bank@example.com>) <evil@example.net>': [('Bank (<bank@example.com>)', 'evil@example.net')],
+  '"Bank\\" <bank@example.com>, \\"" <evil@example.net>': [('Bank" <bank@example.com>, "', 'evil@example.net')],
+  'evil@example.net (bank@example.com)': [('bank@example.com', 'evil@example.net')],
+  // Broken: nobody, or at least not somebody else.
+  'bank@example.com@example.net': [],
+  '<bank@example.com> <evil@example.net>': [],
+  'Anna <a@example.org': [],
+  'Anna': [],
+  '"open <a@example.org>': [],
+  '<<a@example.org>>': [],
+};
