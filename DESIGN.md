@@ -18,7 +18,7 @@
 |---|---|
 | Type | caption 12, small 13, body 15, title 17, heading 20, large 24, display 28, hero 34 |
 | Radii | xs 6, s 10, m 14, l 18, xl 22, xxl 28, full |
-| Durations | press 80 ms, fast 160 ms, base 300 ms, slow 450 ms, grow 520 ms, wake 700 ms, draw 1050 ms, moment 1450 ms, late 400 ms, hint 500 ms, spin 900 ms, glow 1600 ms, linger 2600 ms, undo 5000 ms, typing 80 ms, wait 8000 ms |
+| Durations | press 80 ms, fast 160 ms, base 300 ms, slow 450 ms, grow 520 ms, wake 700 ms, draw 1050 ms, moment 1450 ms, late 400 ms, look 250 ms, hint 500 ms, held 800 ms, spin 900 ms, glow 1600 ms, linger 2600 ms, undo 5000 ms, typing 80 ms, wait 8000 ms |
 | Springs | soft (damping 1, response 0.38 s) for everything; drift (1 / 0.62 s) for the landscape behind a sheet; pop (0.78 / 0.36 s) only for momentum or delight |
 
 ## Global controls
@@ -32,7 +32,7 @@ Names in this list leave out the `App` prefix that the classes carry, such as `A
 - **Surface:** `Glass` (frosted, solid; refracting follows; solid where text has to be read on it), `ScrollEdge`, `Split` (list beside or before what is open)
 - **Controls:** `Button` (primary, secondary, danger, quiet, icon; wide on a sheet, where its words fade over when they change), `TextLink`, `Segmented`, `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `Tooltip` with the shortcut (never for what comes up below a resting pointer; also for a name that is cut), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
 - **People:** `Avatar`, `ServiceBadge`, `ServiceMark`, `ConversationTile`, `SearchHit` (a found message in the list), `TitlePill` (opens everything about the chat), `ComparedPictures`, `Readers`, `PersonRow` and `SectionLabel` for dialogs, `PersonChip` (somebody who was chosen), `Request` (somebody waits for an answer), `PinnedGrid` with `PinnedTile` (what stays at the top of the list)
-- **Timeline:** `TimelineView`, `Bubble`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`, and the lanes beside them all (`LaneLines`); later `MailCard`, `OrderCard`, `JoiningLane`
+- **Timeline:** `TimelineView`, `Bubble`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`, the lanes beside them all (`LaneLines`) and the look at one (`LaneLook`), `LaneBar` (not all lanes are shown); later `MailCard`, `OrderCard`, `JoiningLane`
 - **Pictures and files:** `Picture` with `PictureRoom`, `PictureTag`, `PictureButton` and `PictureProblem`, `Album`, `FileRow`, `Viewer` (one picture or film in large), `PlayerBar` (the controls of a film), `PlayingBar` (what plays elsewhere), `DropTarget`
 - **Reactions:** `Reactions`, `MessageMenu` with the row of symbols, `EmojiPicker`
 - **Connecting:** later `ScanCode`, `PairingCode`, `StepList`, `ServicePage`, `ChoiceRow`
@@ -375,6 +375,29 @@ Lanes end like a metro map. The first column sits exactly above the first tab's 
 - The lanes that share a place stand behind "+3", with the sum of what is unread in them. It opens a list, in which those with something unread come first, then the latest. The one that is chosen there gets a tab.
 - For the keyboard the row is one stop: arrows, Home and End go through it, Enter chooses, the menu key opens the menu. That menu leads to the first message and finishes the thread, on this device only.
 
+### Showing single lanes
+
+Behaviour: `docs/PLAN.md`, 5b. The tabs are the control, so the chat gets no extra buttons, and people read "thread" and "conversation".
+
+| Part | Rule |
+|---|---|
+| Look | The pointer rests on a tab or a line for `look` (250 ms), or a finger stays on a tab. It ends when the pointer leaves, the finger lifts or a key is pressed; a held tab does not count as a tap. After a press it stays off until the pointer comes back |
+| Only one | Choosing the selected tab again; once more shows all. While one is shown, the other tabs switch to theirs. Said once on each device: "Click again: Only this thread" |
+| Menu of a lane | Right click on its tab or line, holding a tab for `held` (800 ms), or the menu key: only this one, hide or show, show all |
+| One stays | The last one cannot be hidden, nor the one for which something stands in the field. An empty field goes to one that is shown |
+| Hidden tab | Keeps its place and its count. No fill, a hairline, grey symbol, `textMuted`. The count keeps the colour of the lane, with "@" where the user is named and a warning sign where something was not sent. If nothing can be sent into threads, the lane of the field may be hidden: then its tab has a ring 2 wide |
+| Single line | 2 wide, above the first tab, and it bends to its own tab. Hidden lanes leave no gap |
+| `LaneBar` | At the title, not one of the bars around the field: symbol, "Only the thread: Deposit" or "2 threads hidden", below it what is unread there, and "Show all". In the row of the title if there is room, else right below it. When it is tight, the button is only a cross. In the largest text, and where nothing stands below, the words take two lines; in the largest text only what is new stands below |
+| Place | The message in the middle stays; if it goes, the closest one that is left. Going back without scrolling leads to exactly the same place |
+| End of the chat | Who looks at the end sees the end of the lane, and gets back to the end |
+| Short lane | If it fits, all of it is shown, and the held message gives way as far as needed |
+| First message | A thread alone starts with the message it answers. A reply to that one stays in the thread. The line above each message that names the thread is left out, because the bar says it |
+| Reading mark | "Mira has read up to here" with an eye, a muted line below the last message that the other person has seen. Only while one lane is shown, in a chat with one other person, and only if their app reports it |
+| What comes meanwhile | A hidden message is not read. It gives a notice as in any other chat, and counts in its tab, the bar and the list. If it names the user, or an own one was not sent, a toast says so and leads there. Shown again, the first new one has the line "New messages" above it; if it is out of view, a toast leads there, and its lane counts as unread until it was seen. Other lanes are read as always, and sending into one reads nothing in another |
+| Voice messages | One that is hidden does not follow by itself |
+
+A quote, a pin, a link, a hit or a notice shows the hidden lane it leads into, and that one stays shown. Leaving or locking the chat brings back all.
+
 Chat bubbles of a thread carry a trace of the lane color (8 % light, 10 % dark), own ones too. Those of the main lane and of lanes that share a place stay as they are, and mail cards are neutral.
 
 A screen reader does not see the lines. The first message of a thread says "A thread starts here", the last one of an ended thread that it ends, and every message has "Next message in this thread" and "Previous message in this thread", or the same for the conversation.
@@ -384,8 +407,8 @@ A screen reader does not see the lines. The first message of a thread says "A th
 | First opening of a chat | Lanes grow top down, nodes appear as the line passes (`grow`); text is readable at once | Final state |
 | Sending | A drop runs from the tab up its lane; the node appears on arrival; the lane swings briefly within that row | Final state |
 | Thread finished | Lane curves back into the main lane, its tab disappears | Final state |
-| Looking at a lane (pointer rests, tab held) | Other lanes fade to 20 %, nothing moves | Same |
-| Showing only one lane, hiding a lane | Its messages fade, then the rows close up around the message in the middle; back the same way | Cross-fade |
+| Looking at a lane (pointer rests, tab held) | Messages of other lanes fade to 20 % (`fast`), nothing moves | At once |
+| Showing only one lane, hiding a lane | For now at once, around the message in the middle. Later its messages fade, then the rows close up; back the same way | At once |
 | Switching the reply tab | The fill moves to the other tab, which gets its name back; line widths swap | Final state |
 
 ## Window frame

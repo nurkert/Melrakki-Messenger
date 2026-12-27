@@ -75,16 +75,57 @@ final class TestPerson {
 
   Future<void> send(String text) => _timeline!.send(text);
 
-  /// Into another chat than the one of [join].
-  Future<void> sendTo(String chatId, String text) async {
+  /// Into another chat than the one of [join], or into the thread of the message
+  /// that says [inThreadOf].
+  Future<void> sendTo(String chatId, String text, {String? inThreadOf}) async {
     final timeline = await _account.openTimeline(chatId);
-    await timeline.send(text);
+    await timeline.send(
+      text,
+      target: inThreadOf == null
+          ? const SendTarget()
+          : SendTarget(threadId: (await _comes(timeline, inThreadOf)).id),
+    );
     while (timeline.state.messages.any(
       (message) => message.delivery == Delivery.sending,
     )) {
       await timeline.states.first.timeout(const Duration(seconds: 30));
     }
     await timeline.close();
+  }
+
+  static bool _says(Message message, String text) => switch (message.content) {
+    TextContent(text: final own) => own == text,
+    _ => false,
+  };
+
+  static Future<Message> _comes(ChatTimeline timeline, String text) async {
+    while (true) {
+      final found = timeline.state.messages.where((m) => _says(m, text));
+      if (found.isNotEmpty) return found.first;
+      if (timeline.state.hasOlder) {
+        await timeline.loadOlder();
+      } else {
+        await timeline.states.first.timeout(const Duration(seconds: 30));
+      }
+    }
+  }
+
+  /// What is unread in a chat on this device: in the main lane, and in the
+  /// thread of the message that says [root].
+  Future<({int main, int thread})> unreadIn(String chatId, String root) async {
+    final timeline = await _account.openTimeline(chatId);
+    final id = (await _comes(timeline, root)).id;
+    final unread = timeline.state.unreadOf;
+    await timeline.close();
+    return (main: unread[null] ?? 0, thread: unread[id] ?? 0);
+  }
+
+  /// The people who are known to have read up to the message that says [text].
+  Future<Set<String>> readersOf(String chatId, String text) async {
+    final timeline = await _account.openTimeline(chatId);
+    final message = await _comes(timeline, text);
+    await timeline.close();
+    return {for (final receipt in message.readBy) receipt.person.id};
   }
 
   Future<void> sendFile(String name, Uint8List bytes) =>
@@ -141,12 +182,7 @@ final class TestPerson {
   ];
 
   Message? _find(String text) => _timeline!.state.messages
-      .where(
-        (message) => switch (message.content) {
-          TextContent(text: final own) => own == text,
-          _ => false,
-        },
-      )
+      .where((message) => _says(message, text))
       .firstOrNull;
 
   /// The text that [text] answers, null without one.

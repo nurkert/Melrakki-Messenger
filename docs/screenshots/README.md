@@ -81,6 +81,13 @@ The tabs above the field say where the next message goes.
 <a href="thread-answer-computer-dark.webp"><img src="small/thread-answer-computer-dark.webp" width="520" alt="The tabs above the field say where the next message goes. (computer, dark)"></a>
 </p>
 
+One thread by itself. The others wait behind their tabs.
+
+<p>
+<a href="single-thread-phone.webp"><img src="small/single-thread-phone.webp" width="250" alt="One thread by itself. The others wait behind their tabs. (phone)"></a>
+<a href="single-thread-computer.webp"><img src="small/single-thread-computer.webp" width="520" alt="One thread by itself. The others wait behind their tabs. (computer)"></a>
+</p>
+
 ## Finding things
 
 The search finds chats, people and every message on this device.

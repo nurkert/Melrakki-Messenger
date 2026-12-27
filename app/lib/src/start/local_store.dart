@@ -53,6 +53,7 @@ final class LocalStore {
     'notice_ids',
     'issues:',
     'identity_later',
+    'lane_hint',
     'link_previews',
     'link_previews_encrypted',
     'thread:',

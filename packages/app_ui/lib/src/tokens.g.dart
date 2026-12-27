@@ -440,7 +440,9 @@ abstract final class AppDurations {
   static const draw = Duration(milliseconds: 1050);
   static const moment = Duration(milliseconds: 1450);
   static const late = Duration(milliseconds: 400);
+  static const look = Duration(milliseconds: 250);
   static const hint = Duration(milliseconds: 500);
+  static const held = Duration(milliseconds: 800);
   static const spin = Duration(milliseconds: 900);
   static const glow = Duration(milliseconds: 1600);
   static const linger = Duration(milliseconds: 2600);

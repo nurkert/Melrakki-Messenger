@@ -9,14 +9,14 @@ s=lambda n,m:';'.join(f'--{n}-{k}:{x}' for k,x in T[n][m].items() if k[0]!='$')
 TOK+=''.join('#app'+q+'{'+s('scene',m)+';'+s('sky',m)+'}\n' for q,m in (('','light'),('[data-mode=dark]','dark')))
 for k,(t,m,d) in N.items():
   for sfx,mode,hh in [('',m,None)]+[(f'-{a}-{b}',a,b) for a in('dark','light') for b in('','bestellungen','gruppe','liste','mail','vorschlag','hinweise','start')]:
-    a=r('app.js').rstrip();a=a[:-1]+r('motion.js')+r('reactions.js')+r('pictures.js')+r('appearance.js')+r('search.js')+r('keys.js')+r('pins.js')+r('voice.js')+r('services-text.js')+r('services.js')+r('bars.js')+r('later.js')+r('start.js')+'}'
+    a=r('app.js').rstrip();a=a[:-1]+r('motion.js')+r('reactions.js')+r('pictures.js')+r('appearance.js')+r('search.js')+r('keys.js')+r('lanes.js')+r('pins.js')+r('voice.js')+r('services-text.js')+r('services.js')+r('bars.js')+r('later.js')+r('start.js')+'}'
     if hh is not None: a=a.replace('location.hash.slice(1)',f"'{hh}'").replace('document.documentElement.dataset.theme||','')
     open(O+'/'+('t-' if sfx else '')+k+sfx+'.html','w').write(f'''<!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>{t}</title>
 <meta name="claude:search" content="Klickbarer Entwurf der Messenger-App Melrakki, die Chats und E-Mail vereint. {d} Die Linie fließt bis ins Eingabefeld. Mit Sprachnachrichten, Fotoalben, Umfragen, Mails und Bestellkarten.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-{TOK}{r('app.css')}{r('voice.css')}{r('services.css')}{r('bars.css')}{r('later.css')}{r('start.css')}</style></head><body>
+{TOK}{r('app.css')}{r('voice.css')}{r('services.css')}{r('bars.css')}{r('lanes.css')}{r('later.css')}{r('start.css')}</style></head><body>
 {r('body.html').replace('<!--SCENES-->',scenes.render())}<script>addEventListener('load',()=>{{const l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..750&display=swap';document.head.append(l)}})</script><script>const ICONS={r('icons.json')};const TOKENS={json.dumps({'durations':T['durations'],'springs':T['springs']})};
 {r('graph.js').replace('MODE',"'"+mode+"'")}</script><script>
 {a}</script></body></html>''')

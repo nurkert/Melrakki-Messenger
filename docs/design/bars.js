@@ -26,7 +26,7 @@ A.bars=()=>{const old=[...bx.children].filter(e=>e.offsetParent);bopen=!bopen;ba
 A.bok=b=>{notes[s.cur]=notes[s.cur].filter(id=>id!==b.dataset.v);bars();$('#draft').focus()};
 {const plain=go;go=k=>{bopen=false;bseen=null;plain(k);bseen=null;bars()}}
 document.addEventListener('keydown',e=>{if(e.key!=='Escape'||s.panel||document.querySelector('dialog[open]')||!rm.hidden||!vw.hidden||isLocked()||e.target.closest('#q,#fb'))return;
- if(bopen)A.bars();else if($('#qt').classList.contains('bfirst')&&!$('#qt').hidden)A.qx();else if(!fb.hidden)return;else if(s.solo){s.solo=null;thread(1);wire()}else return;
+ if(bopen)A.bars();else if($('#qt').classList.contains('bfirst')&&!$('#qt').hidden)A.qx();else if(!fb.hidden)return;else if(s.hide.size)hide(new Set());else return;
  e.preventDefault();e.stopPropagation();$('#draft').focus()},true);
 KEYS.push(...[['bars','Alles über dem Feld zeigen','alt+shift+H',()=>bx.contains(bmore)&&A.bars()]].map(([id,n,k,run])=>({g:'Nachricht',id,n,def:k,k,run})));
 if(location.hash.slice(1)==='hinweise'){notes[s.cur]=['nid','nre'];bars();quote(cur().m.find(m=>!m.me&&m.text));bseen=null}
