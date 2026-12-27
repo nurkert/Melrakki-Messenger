@@ -37,6 +37,7 @@ pub fn text(body: &[u8], encoding: u32, longest: usize, label: &[u8]) -> Answer 
         .min(longest.max(16));
     let mut out = vec![0; room];
     let (result, _, written, bad_text) = decoder.decode_to_utf8(&body, &mut out, true);
+    let used = decoder.encoding().name();
     out.truncate(written);
     // The decoder writes whole letters only.
     let text = String::from_utf8(out).unwrap_or_default();
@@ -48,6 +49,7 @@ pub fn text(body: &[u8], encoding: u32, longest: usize, label: &[u8]) -> Answer 
             | u32::from(known.is_none() && !label.trim_ascii().is_empty()) << 2
             | u32::from(result == encoding_rs::CoderResult::OutputFull) << 3,
     );
+    answer.text(used);
     answer.text(&text);
     answer
 }

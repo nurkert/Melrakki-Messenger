@@ -226,6 +226,7 @@ fn ask_for_body(random: &mut Random, seed: u64, body: &[u8], encoding: u32, char
     let text = answer(1, body, &extra).unwrap_or_else(|refusal| panic!("seed {seed}: {refusal:?}"));
     let mut reader = support::Reader(&text);
     reader.number();
+    reader.text();
     assert!(reader.text().len() <= longest as usize, "seed {seed}");
     assert!(
         answer(2, body, &encoding.to_le_bytes()).is_ok(),

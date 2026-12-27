@@ -11,17 +11,27 @@ typedef NativeHeader = ({String name, int start, int valueStart, int end});
 
 /// The value of `Content-Type` or `Content-Disposition`.
 final class NativeType {
-  const NativeType(this.type, this.subtype, this.parameters);
+  const NativeType(this.type, this.subtype, this.parameters, this.repeated);
 
   factory NativeType._read(AnswerReader reader) {
     final (type, subtype) = (reader.text(), reader.text());
     final parameters = <String, String>{};
+    final repeated = <(String, String)>[];
     for (var i = reader.number(); i > 0; i--) {
       final (name, value) = (reader.text(), reader.text());
-      // The first one counts, as in most programs.
-      parameters.putIfAbsent(name.toLowerCase(), () => value);
+      final small = name.toLowerCase();
+      if (parameters.containsKey(small)) {
+        repeated.add((small, value));
+      } else {
+        parameters[small] = value;
+      }
     }
-    return NativeType(type.toLowerCase(), subtype.toLowerCase(), parameters);
+    return NativeType(
+      type.toLowerCase(),
+      subtype.toLowerCase(),
+      parameters,
+      repeated,
+    );
   }
 
   /// In small letters. Empty without the header.
@@ -30,6 +40,9 @@ final class NativeType {
 
   /// Decoded and put together, by their names in small letters.
   final Map<String, String> parameters;
+
+  /// Those whose name was there before, such as `filename*` behind `filename`.
+  final List<(String, String)> repeated;
 }
 
 enum NativePartKind { text, html, other, multipart, message }
@@ -136,6 +149,8 @@ final class NativeStructure {
 }
 
 typedef NativeText = ({
+  /// The one that was used, as the web standard names it.
+  String charset,
   String text,
   bool hasBadEncoding,
   bool hasBadLetters,
@@ -206,6 +221,7 @@ final class MailBytes implements Finalizable {
     final reader = AnswerReader(answer);
     final marks = reader.number();
     return (
+      charset: reader.text(),
       text: reader.text(),
       hasBadEncoding: marks & 1 != 0,
       hasBadLetters: marks & 2 != 0,

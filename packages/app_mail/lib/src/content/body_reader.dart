@@ -1,0 +1,476 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:app_mail_native/app_mail_native.dart';
+
+import 'content_limits.dart';
+import 'file_names.dart';
+import 'head_reader.dart';
+import 'mail_content.dart';
+import 'mail_head.dart';
+import 'plain_text.dart';
+
+/// Reads a whole mail. Runs on an isolate of its own, see `readMail`.
+ReadMail readContent(Uint8List raw) {
+  final bytes = MailBytes(raw);
+  try {
+    final NativeStructure structure;
+    try {
+      structure = _structureOf(bytes);
+    } on NativeRefusal catch (e) {
+      return SourceOnly(switch (e.kind) {
+        RefusalKind.tooMuch => SourceReason.tooMuch,
+        RefusalKind.unreadable => SourceReason.broken,
+        RefusalKind.crashed => SourceReason.failed,
+      }, head: _headOnly(bytes, raw));
+    }
+    return _BodyReader(raw, bytes, structure).read();
+  } finally {
+    bytes.free();
+  }
+}
+
+/// Only the headers, for a mail of which nothing else is there yet.
+MailHead? readHeadOnly(Uint8List raw) {
+  final bytes = MailBytes(raw);
+  try {
+    return _headOnly(bytes, raw);
+  } finally {
+    bytes.free();
+  }
+}
+
+MailHead? _headOnly(MailBytes bytes, Uint8List raw) {
+  try {
+    return readHead(raw, _structureOf(bytes, headOnly: true), '');
+  } on NativeRefusal {
+    return null;
+  }
+}
+
+NativeStructure _structureOf(MailBytes bytes, {bool headOnly = false}) =>
+    bytes.structure(
+      size: ContentLimits.mail,
+      depth: ContentLimits.depth,
+      parts: ContentLimits.parts,
+      headers: ContentLimits.headers,
+      headOnly: headOnly,
+    );
+
+final class _BodyReader {
+  _BodyReader(this._raw, this._bytes, this._structure) {
+    for (final part in _parts) {
+      if (part.parent case final parent?) {
+        (_children[parent] ??= []).add(part);
+      }
+    }
+    _number(_parts.first, '');
+  }
+
+  final Uint8List _raw;
+  final MailBytes _bytes;
+  final NativeStructure _structure;
+  final _children = <int, List<NativePart>>{};
+  final _paths = <int, String>{};
+  final _warnings = <MailWarning>{};
+
+  /// Of the texts that were decoded, in the order of the parts.
+  final _texts = <int, _Text>{};
+  final _pictures = <String>{};
+  var _room = ContentLimits.texts;
+  var _hasLostText = false;
+
+  List<NativePart> get _parts => _structure.parts;
+
+  /// As IMAP counts: the parts of a multipart from 1 on, and a mail without
+  /// parts is its own first one.
+  void _number(NativePart part, String path) {
+    final children = _childrenOf(part);
+    if (part.kind != NativePartKind.multipart) {
+      _paths[part.id] = path.isEmpty ? '1' : path;
+      return;
+    }
+    // No deeper than ContentLimits.depth.
+    for (final (index, child) in children.indexed) {
+      _number(child, path.isEmpty ? '${index + 1}' : '$path.${index + 1}');
+    }
+  }
+
+  List<NativePart> _childrenOf(NativePart part) =>
+      _children[part.id] ?? const [];
+
+  ReadMail read() {
+    final root = _parts.first;
+    final leaves = [
+      for (final part in _parts)
+        if (part.kind != NativePartKind.multipart) part,
+    ];
+    _lookAtStructure();
+    final seal = _sealOf(root);
+    for (final part in leaves) {
+      if (_isShownText(part) || part.isInText && _isText(part)) {
+        _texts[part.id] = _readText(part);
+      }
+    }
+    final head = readHead(_raw, _structure, _charset);
+    final warnings = {...head.warnings, ..._warnings};
+    if (_parts.any((part) => part.faults.isAtLimit)) {
+      return SourceOnly(SourceReason.tooMuch, head: head, warnings: warnings);
+    }
+    if (root.type.type == 'multipart' &&
+        root.kind != NativePartKind.multipart) {
+      return SourceOnly(SourceReason.broken, head: head, warnings: warnings);
+    }
+
+    final named = _namedPictures();
+    final files = <MailFile>[];
+    final body = <BodyPart>[];
+    final invitations = <MailInvitation>[];
+    for (final part in leaves) {
+      final text = _texts[part.id];
+      if (text != null && _isShownText(part)) {
+        body.add(text.toPart());
+        continue;
+      }
+      if (text != null) continue;
+      final file = _fileOf(part, seal, named);
+      files.add(file);
+      if (file.place == FilePlace.betweenTexts) body.add(PicturePart(file));
+      if (file.kind == FileKind.invitation) {
+        invitations.add(_invitationOf(part, file));
+      }
+    }
+
+    final hasNothing =
+        files.isEmpty &&
+        _texts.values.every((text) => text.text.trim().isEmpty);
+    if (hasNothing && seal == null && _hasLostText) {
+      return SourceOnly(SourceReason.broken, head: head, warnings: warnings);
+    }
+    return MailContent(
+      head: head,
+      body: hasNothing ? const [] : body,
+      plain: _plain(leaves),
+      files: files,
+      invitations: invitations,
+      seal: seal,
+      warnings: warnings,
+    );
+  }
+
+  static bool _isText(NativePart part) =>
+      part.kind == NativePartKind.text || part.kind == NativePartKind.html;
+
+  bool _isShownText(NativePart part) => part.isInHtml && _isText(part);
+
+  void _lookAtStructure() {
+    if (_structure.hasNul) _warnings.add(MailWarning.nul);
+    if (_structure.hasMixedLineEnds) _warnings.add(MailWarning.mixedLineEnds);
+    for (final part in _parts) {
+      if (part.typeCount > 1 ||
+          part.dispositionCount > 1 ||
+          part.encodingCount > 1) {
+        _warnings.add(MailWarning.repeatedType);
+      }
+      if (!part.hasKnownEncoding) _warnings.add(MailWarning.badEncoding);
+      final faults = part.faults;
+      if (faults.hasNoEnd ||
+          faults.hasBorderInLine ||
+          faults.isUnterminated ||
+          faults.hasNoEmptyLine && part.parent != null ||
+          part.type.type == 'multipart' &&
+              part.kind != NativePartKind.multipart) {
+        _warnings.add(MailWarning.brokenBorders);
+      }
+      if (part.type.type == 'message' &&
+          const {'partial', 'external-body'}.contains(part.type.subtype)) {
+        _warnings.add(MailWarning.textElsewhere);
+      }
+      if (part.kind == NativePartKind.multipart) _lookAround(part);
+      if (part.kind == NativePartKind.multipart &&
+          part.type.subtype == 'alternative') {
+        _lookAtAlternative(part);
+      }
+    }
+  }
+
+  /// One plain text, then one in HTML, is what programs agree on.
+  void _lookAtAlternative(NativePart part) {
+    final kinds = [
+      for (final child in _childrenOf(part))
+        for (final text in _readableIn(child).take(2)) text.kind,
+    ];
+    final html = kinds.indexOf(NativePartKind.html);
+    if (kinds.where((kind) => kind == NativePartKind.html).length > 1 ||
+        kinds.where((kind) => kind == NativePartKind.text).length > 1 ||
+        html >= 0 && html != kinds.length - 1) {
+      _warnings.add(MailWarning.differentTexts);
+    }
+  }
+
+  Iterable<NativePart> _readableIn(NativePart part) sync* {
+    if (_isText(part) &&
+        part.disposition.type != 'attachment' &&
+        const {'', 'plain', 'html'}.contains(part.type.subtype)) {
+      yield part;
+    }
+    for (final child in _childrenOf(part)) {
+      yield* _readableIn(child);
+    }
+  }
+
+  /// Text before the first border and after the last one. The first is usually
+  /// a sentence for programs of the last century.
+  void _lookAround(NativePart part) {
+    final children = _childrenOf(part);
+    if (children.isEmpty) return;
+    final before = _raw.sublist(
+      part.start,
+      min(max(part.start, children.first.headerStart), part.start + 2000),
+    );
+    final after = Uint8List.sublistView(
+      _raw,
+      children.last.end,
+      max(children.last.end, min(part.end, children.last.end + 2000)),
+    );
+    bool isBlank(Iterable<int> bytes) => bytes.every((byte) => byte <= 0x20);
+    // Behind the last part comes its line end, and the border on a line.
+    final border = after.indexWhere((byte) => byte > 0x20);
+    final lineEnd = border < 0 ? -1 : after.indexOf(0x0A, border);
+    if (before.where((byte) => byte > 0x20).length > 300 ||
+        lineEnd >= 0 && !isBlank(after.skip(lineEnd))) {
+      _warnings.add(MailWarning.textOutsideParts);
+    }
+  }
+
+  _Text _readText(NativePart part) {
+    final isHtml = part.kind == NativePartKind.html;
+    final label = part.type.parameters['charset'] ?? '';
+    final longest = max(16, min(ContentLimits.text, _room));
+    NativeText decode(String charset) => _bytes.text(
+      part.start,
+      part.end,
+      encoding: part.encoding,
+      charset: charset,
+      longest: longest,
+    );
+    var read = decode(label);
+    if (isHtml && label.isEmpty) {
+      // Then the HTML may say it, unless its letters are UTF-8 anyway.
+      final start = read.text.substring(0, min(read.text.length, 2048));
+      final said = _meta.firstMatch(start)?[1] ?? '';
+      if (said.isNotEmpty &&
+          (read.charset != 'UTF-8' || !_notAscii.hasMatch(read.text))) {
+        final again = decode(said);
+        if (!again.hasUnknownCharset) read = again;
+      }
+    }
+    _room -= read.text.length;
+    if (read.isCut) _warnings.add(MailWarning.textCut);
+    if (read.hasBadEncoding) _warnings.add(MailWarning.badEncoding);
+    if (read.hasBadLetters || read.hasUnknownCharset) {
+      _warnings.add(MailWarning.badLetters);
+    }
+    var text = read.text;
+    if (!isHtml) {
+      text = cleanText(text);
+      if (part.type.parameters['format']?.toLowerCase() == 'flowed') {
+        text = unflow(
+          text,
+          deletesSpace: part.type.parameters['delsp']?.toLowerCase() == 'yes',
+        );
+      }
+    }
+    if (text.trim().isEmpty && !_isBlank(part)) _hasLostText = true;
+    return _Text(text, isHtml: isHtml, isCut: read.isCut);
+  }
+
+  bool _isBlank(NativePart part) {
+    for (var at = part.start; at < part.end; at++) {
+      if (_raw[at] > 0x20) return false;
+    }
+    return true;
+  }
+
+  /// Of the first text, for headers that do not say theirs.
+  String get _charset =>
+      _parts
+          .where(_isText)
+          .map((part) => part.type.parameters['charset'])
+          .nonNulls
+          .firstOrNull ??
+      '';
+
+  /// The Content-IDs that any HTML of the mail names.
+  Set<String> _namedPictures() => {
+    for (final text in _texts.values)
+      if (text.isHtml)
+        for (final match in _cid.allMatches(text.text)) ?_decoded(match[1]!),
+  };
+
+  static String? _decoded(String id) {
+    try {
+      return Uri.decodeComponent(id);
+    } on Object {
+      return id;
+    }
+  }
+
+  MailFile _fileOf(NativePart part, MailSeal? seal, Set<String> named) {
+    final type = part.type.type.isEmpty
+        ? 'text/plain'
+        : '${part.type.type}/${part.type.subtype}';
+    final names = _namesOf(part);
+    final written = names.firstOrNull ?? '';
+    final kind = _kindOf(part, type, written.toLowerCase(), seal);
+    final id = part.contentId;
+    final isNamed =
+        kind == FileKind.picture &&
+        id != null &&
+        named.contains(id) &&
+        _pictures.add(id);
+    return MailFile(
+      path: _paths[part.id]!,
+      kind: kind,
+      place: isNamed
+          ? FilePlace.inText
+          : kind == FileKind.picture &&
+                part.isInHtml &&
+                part.disposition.type != 'attachment'
+          ? FilePlace.betweenTexts
+          : FilePlace.attached,
+      type: type,
+      name: safeFileName(written),
+      hasOddName:
+          isOddFileName(written) || names.map(_endingOf).toSet().length > 1,
+      contentId: id,
+      start: part.start,
+      end: part.end,
+      encoding: part.encoding,
+    );
+  }
+
+  /// The one that counts first. Behind a plain `filename` one with other letters
+  /// can follow, which is the better one (RFC 6266 says so for the web).
+  static List<String> _namesOf(NativePart part) => [
+    for (final (type, wanted) in [
+      (part.disposition, 'filename'),
+      (part.type, 'name'),
+    ]) ...[
+      for (final (name, value) in type.repeated.reversed)
+        if (name == wanted && value.isNotEmpty) value,
+      if (type.parameters[wanted] case final name? when name.isNotEmpty) name,
+    ],
+  ];
+
+  static String _endingOf(String name) =>
+      name.substring(name.lastIndexOf('.') + 1).trim().toLowerCase();
+
+  FileKind _kindOf(NativePart part, String type, String name, MailSeal? seal) {
+    if (seal == MailSeal.signed &&
+        _isSignature(type) &&
+        part.parent == _parts.first.id) {
+      return FileKind.signature;
+    }
+    if (seal != null && part.id == _parts.first.id) return FileKind.sealed;
+    return switch (type) {
+      'message/rfc822' || 'message/global' => FileKind.mail,
+      'text/calendar' => FileKind.invitation,
+      'application/ms-tnef' || 'application/vnd.ms-tnef' => FileKind.outlook,
+      'image/svg+xml' => FileKind.file,
+      _ when part.type.type == 'image' => FileKind.picture,
+      _ when name == 'winmail.dat' => FileKind.outlook,
+      _ => FileKind.file,
+    };
+  }
+
+  static bool _isSignature(String? type) =>
+      type == 'application/pkcs7-signature' ||
+      type == 'application/x-pkcs7-signature';
+
+  /// By the mail itself, not by something within it.
+  MailSeal? _sealOf(NativePart root) {
+    final type = '${root.type.type}/${root.type.subtype}';
+    if (type == 'multipart/signed' &&
+        root.kind == NativePartKind.multipart &&
+        _isSignature(root.type.parameters['protocol']?.toLowerCase())) {
+      return MailSeal.signed;
+    }
+    if (type != 'application/pkcs7-mime' &&
+        type != 'application/x-pkcs7-mime') {
+      return null;
+    }
+    // What the content says it is counts for more than the header.
+    final start = _bytes.decoded(
+      root.start,
+      min(root.end, root.start + 400),
+      encoding: root.encoding,
+    );
+    return switch ((_contentKind(start), root.type.parameters['smime-type'])) {
+      (2, _) || (null, 'signed-data') => MailSeal.signedInside,
+      (null, 'certs-only') => null,
+      _ => MailSeal.encrypted,
+    };
+  }
+
+  /// The last number of the first name `1.2.840.113549.1.7.x` in it.
+  static int? _contentKind(Uint8List bytes) {
+    const name = [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07];
+    for (var at = 0; at + name.length < min(bytes.length, 40); at++) {
+      var same = 0;
+      while (same < name.length && bytes[at + same] == name[same]) {
+        same++;
+      }
+      if (same == name.length) return bytes[at + same];
+    }
+    return null;
+  }
+
+  MailInvitation _invitationOf(NativePart part, MailFile file) {
+    final method = part.type.parameters['method']?.toUpperCase();
+    return MailInvitation(
+      method: method != null && RegExp(r'^[A-Z-]{1,30}$').hasMatch(method)
+          ? method
+          : null,
+      data: _bytes
+          .text(
+            part.start,
+            part.end,
+            encoding: part.encoding,
+            charset: part.type.parameters['charset'] ?? '',
+            longest: ContentLimits.invitation,
+          )
+          .text,
+      file: file,
+    );
+  }
+
+  String? _plain(List<NativePart> leaves) {
+    final texts = [
+      for (final part in leaves)
+        if (part.isInText)
+          if (_texts[part.id] case final text? when !text.isHtml) text.text,
+    ];
+    return texts.isEmpty ? null : texts.join('\n');
+  }
+}
+
+final _cid = RegExp(r'''cid:([^"'\s<>)]{1,998})''', caseSensitive: false);
+final _notAscii = RegExp('[^\u0000-\u007F]');
+final _meta = RegExp(
+  '<meta[^>]{0,200}charset\\s{0,5}=\\s{0,5}["\']?([a-zA-Z0-9_:.-]{1,40})',
+  caseSensitive: false,
+);
+
+final class _Text {
+  const _Text(this.text, {required this.isHtml, required this.isCut});
+
+  final String text;
+  final bool isHtml;
+  final bool isCut;
+
+  BodyPart toPart() => isHtml
+      ? HtmlPart(text, isCut: isCut)
+      : TextPart(text, marks: marksOf(text), isCut: isCut);
+}

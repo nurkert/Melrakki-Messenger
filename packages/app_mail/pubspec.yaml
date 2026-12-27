@@ -10,6 +10,8 @@ resolution: workspace
 
 dependencies:
   app_core: any
+  app_mail_native: any
+  meta: any # Flutter fixes the version.
 
 dev_dependencies:
   test: any
