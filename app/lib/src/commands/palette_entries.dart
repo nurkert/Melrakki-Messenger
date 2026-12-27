@@ -81,11 +81,13 @@ List<String> _wordsOf(String text) => [
 
 /// The entries for [text], the best first. [chats] come with the newest
 /// activity first and [commands] in the order of the registry. Recent use
-/// lifts an entry, but never above one that fits clearly better.
+/// lifts an entry, but never above one that fits clearly better. [otherWords]
+/// lead to a command as well, after those whose names fit.
 List<PaletteTarget> paletteEntries(
   String text, {
   required List<PaletteChat> chats,
   required List<PaletteCommand> commands,
+  Map<AppAction, String> otherWords = const {},
   List<String> recentChats = const [],
   List<AppAction> recentCommands = const [],
   String? openChatId,
@@ -141,7 +143,7 @@ List<PaletteTarget> paletteEntries(
     var score = scoreOf(folded, SearchText.fold(name));
     if (score == 0) {
       final all = _wordsOf(
-        '${SearchText.fold(name)} ${SearchText.fold(group)}',
+        SearchText.fold('$name $group ${otherWords[action] ?? ''}'),
       );
       final words = _wordsOf(folded);
       if (words.isEmpty ||

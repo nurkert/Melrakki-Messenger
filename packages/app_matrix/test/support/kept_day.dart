@@ -724,6 +724,7 @@ final class KeptDay {
       ),
     ]);
     await account.saveDraft(chat, Draft(of('draft')));
+    await account.pin(chat, after: null);
     await account.saveLaneNote(chat, _lane(of('lane'), of('finished')));
     // And what goes out only in some weeks.
     of('delay');
@@ -784,6 +785,7 @@ final class KeptDay {
       await account
           .saveDraft(neverRoom, Draft('${plain}draft'))
           .then((_) {}, onError: (_) {});
+      await account.pin(neverRoom, after: null).then((_) {}, onError: (_) {});
       await account.saveLaneNote(
         neverRoom,
         _lane('${plain}lane', '${plain}finished'),

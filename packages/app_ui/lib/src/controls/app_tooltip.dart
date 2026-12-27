@@ -22,11 +22,16 @@ class AppTooltip extends StatefulWidget {
     super.key,
     required this.text,
     this.shortcut = const [],
+    this.isNeeded,
     required this.child,
   });
 
   final String text;
   final List<String> shortcut;
+
+  /// For a name that stands there already, but may be cut. It is asked when the
+  /// pointer rests. A finger that rests is left to others then.
+  final bool Function()? isNeeded;
   final Widget child;
 
   @override
@@ -95,6 +100,7 @@ class _AppTooltipState extends State<AppTooltip>
 
   void _show() {
     _timer?.cancel();
+    if (widget.isNeeded?.call() == false) return _shown?._hide();
     if (_shown != this) {
       _shown?._remove();
       _insert();
@@ -224,11 +230,15 @@ class _AppTooltipState extends State<AppTooltip>
           PointerDeviceKind.trackpad,
           PointerDeviceKind.unknown,
         },
-        onLongPress: () {
-          unawaited(Feedback.forLongPress(context));
-          _show();
-        },
-        onLongPressUp: () => _after(AppDurations.hint * 3, _hide),
+        onLongPress: widget.isNeeded != null
+            ? null
+            : () {
+                unawaited(Feedback.forLongPress(context));
+                _show();
+              },
+        onLongPressUp: widget.isNeeded != null
+            ? null
+            : () => _after(AppDurations.hint * 3, _hide),
         child: widget.child,
       ),
     );

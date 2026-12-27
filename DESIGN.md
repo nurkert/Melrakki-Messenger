@@ -30,8 +30,8 @@ Text size, roundness, density, glass and motion are factors on top of all tokens
 Names in this list leave out the `App` prefix that the classes carry, such as `AppButton`.
 
 - **Surface:** `Glass` (frosted, solid; refracting follows; solid where text has to be read on it), `ScrollEdge`, `Split` (list beside or before what is open)
-- **Controls:** `Button` (primary, secondary, danger, quiet, icon), `TextLink`, `Segmented`, `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `Tooltip` with the shortcut (never for what comes up below a resting pointer), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
-- **People:** `Avatar`, `ServiceBadge`, `ServiceMark`, `ConversationTile`, `SearchHit` (a found message in the list), `TitlePill` (opens everything about the chat), `ComparedPictures`, `Readers`, `PersonRow` and `SectionLabel` for dialogs, `PersonChip` (somebody who was chosen), `Request` (somebody waits for an answer); later `PinnedTile`
+- **Controls:** `Button` (primary, secondary, danger, quiet, icon), `TextLink`, `Segmented`, `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `Tooltip` with the shortcut (never for what comes up below a resting pointer; also for a name that is cut), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
+- **People:** `Avatar`, `ServiceBadge`, `ServiceMark`, `ConversationTile`, `SearchHit` (a found message in the list), `TitlePill` (opens everything about the chat), `ComparedPictures`, `Readers`, `PersonRow` and `SectionLabel` for dialogs, `PersonChip` (somebody who was chosen), `Request` (somebody waits for an answer), `PinnedGrid` with `PinnedTile` (what stays at the top of the list)
 - **Timeline:** `TimelineView`, `Bubble`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`, and the lanes beside them all (`LaneLines`); later `MailCard`, `OrderCard`, `JoiningLane`
 - **Pictures and files:** `Picture` with `PictureRoom`, `PictureTag`, `PictureButton` and `PictureProblem`, `Album`, `FileRow`, `Viewer` (one picture or film in large), `PlayerBar` (the controls of a film), `PlayingBar` (what plays elsewhere), `DropTarget`
 - **Reactions:** `Reactions`, `MessageMenu` with the row of symbols, `EmojiPicker`
@@ -183,7 +183,18 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 - The title of a chat opens everything about it. What somebody may not change is shown without an arrow; what they may not do at all is not there. Choices with consequences for others wait for "Save". Only what was changed is saved. What was typed stays until the app locks, and says so if somebody else has changed the same meanwhile.
 - Roles are Owner, Administration, Moderation and Member, each with one sentence. What cannot be taken back is said before it is saved.
 - A name that looks like a Matrix ID is not shown as a name, unless it is the own ID of that person. Two chats or people with the same name show their ID, in the list, in the title, among the members, and where names stand together. Letters that only look alike are not recognised.
-- Swipe, right click, long press and keys do the same with a chat in the list: read or unread, and mute. Undo stays for five seconds. A chat that was silent goes back to what it was before, such as mentions only. The keys mean the chat with the keyboard focus, otherwise the open one.
+- Swipe, right click, long press and keys do the same with a chat in the list: read or unread, mute, and keep at the top. Undo stays for five seconds. A chat that was silent goes back to what it was before, such as mentions only. The keys mean the chat with the keyboard focus, otherwise the open one.
+
+## Chats at the top
+
+- The chats that the user keeps at the top stand before all others as tiles: the picture, the name on one line below it, and nothing else. A name that is cut is shown whole below a resting pointer. They stay in the order of the user, whatever happens in them, and stand nowhere else in the list. There is no heading and no line, only a little more room below them.
+- **They are called "at the top" ("oben halten"), never "pinned".** "Pin" ("anheften") is for messages: those are the same for everybody in the chat, this is only for the user. Whoever types "pin" or "anheften" into the command palette finds these commands too, after those for messages. The sign is an arrow up to a line, not a pin.
+- What is new stands at the upper corner of the picture and grows outwards, so that a large number does not lie on it. An unsent text is a small pencil at the lower corner, a silent chat has the crossed bell before its name. A screen reader hears what a row would say, with the newest message.
+- Three tiles stand beside each other, two in very large text, and up to six on a wide list. An ID that tells two people apart is never cut, so such a tile is higher.
+- **At most nine,** three lines of three: with more, a small phone would show no other chat below them. The tenth is refused in a sentence. Devices that were apart can end up with more; then all of them are shown.
+- A new one comes last, so nothing moves that was put in order. The mouse drags a tile once it has moved clearly, so that a click with an unsteady hand is still one, and so does a finger that has rested on it; the others make room. A finger that rests and goes up again gets the menu. The menu, two keys and the actions of a screen reader move it by one place, and it is said where it stands now. "Undo" brings it back to where it was before all of these steps.
+- The rows keep their place when something above them comes or goes, but not at the top: while the first row is at least half in view, a chat that gets a message comes before it and is seen. If the chat with the keyboard goes to the top or leaves it, the keyboard and the list go along.
+- In the search they are rows like all others, in the order of their activity.
 
 ## Finding
 
@@ -375,8 +386,9 @@ A gesture is a shortcut, never the only way: each has a visible control or a men
 | Swipe from the leading edge | Every screen that lies on another, dialogs with several pages | Back. The page follows the finger and the one below comes into view. Letting go decides by where the movement is heading, and it can be caught again at any time |
 | System back | Android | The same step back, with the preview the system draws |
 | Swipe a message towards the middle | Conversation | Reply. The message follows with resistance; a tick marks the point from which it counts |
-| Swipe a row | Chat list | One action per side, by default read or unread, and mute. The colour field shows symbol and name; undo follows |
+| Swipe a row | Chat list | One action per side: read or unread, and mute. Pulled twice as far and across half of the row, the first becomes "To the top". The colour field shows symbol and name; undo follows |
 | Long press | Message, chat, lane tab | Menu, or the look at one lane |
+| Rest, then drag | Chats at the top, chosen files | Another place in the order |
 | Pull down | Sheets | Closes them, with the speed of the finger |
 | Drag the conversation down | Keyboard is open | The keyboard goes with the finger |
 | Tap the status bar | iPhone, iPad | To the top |
@@ -387,7 +399,7 @@ A gesture is a shortcut, never the only way: each has a visible control or a men
 - A direction is settled after a few pixels; scrolling always wins over a doubtful swipe.
 - Nothing is deleted or sent by a swipe alone. Unsaved input is kept, not asked about.
 - On the lock screen, and while the vault closes, no swipe leads back to content.
-- Haptics mark one point per gesture, the one from which it counts, and follow the system's setting.
+- Haptics mark the point from which a gesture counts, and a second one where a longer swipe does something else, and follow the system's setting.
 - Reduced motion: the page still follows the finger, the rest is a short cross-fade.
 - Touch targets are at least 44 x 44, also where the picture is smaller.
 - On touch screens of Linux and Windows the same gestures work; a trackpad goes back with two fingers.
