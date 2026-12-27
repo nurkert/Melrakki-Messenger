@@ -162,6 +162,25 @@ void main() {
     );
   }
 
+  /// Everything that the menu bar of the Mac says.
+  List<String> inMenuBar(WidgetTester tester) {
+    List<String> labels(PlatformMenuItem item) => [
+      item.label,
+      for (final inner in switch (item) {
+        PlatformMenu(:final menus) => menus,
+        PlatformMenuItemGroup(:final members) => members,
+        _ => const <PlatformMenuItem>[],
+      })
+        ...labels(inner),
+    ];
+    return [
+      for (final bar in tester.widgetList<PlatformMenuBar>(
+        find.byType(PlatformMenuBar),
+      ))
+        for (final menu in bar.menus) ...labels(menu),
+    ];
+  }
+
   final tomorrow = DateTime(2027, 1, 7, 9);
 
   group('two presses schedule, never one:', () {
@@ -479,27 +498,17 @@ void main() {
   group('without a server that can do it', () {
     testWidgets('nothing speaks of it, except "Technical"', (tester) async {
       final app = await open(tester, limits: null);
-      final traces = find.textContaining(
-        RegExp('schedul|send later', caseSensitive: false),
-        findRichText: true,
-      );
-      final spoken = find.bySemanticsLabel(
-        RegExp('schedul|send later', caseSensitive: false),
-      );
+      final isAboutIt = RegExp('schedul|send later', caseSensitive: false);
+      final traces = find.textContaining(isAboutIt, findRichText: true);
+      final spoken = find.bySemanticsLabel(isAboutIt);
       void expectNothing(String where) {
         expect(traces, findsNothing, reason: where);
         expect(spoken, findsNothing, reason: where);
-        for (final menu
-            in tester
-                .widgetList<PlatformMenuBar>(find.byType(PlatformMenuBar))
-                .expand((bar) => bar.menus)
-                .whereType<PlatformMenu>()) {
-          expect(
-            [for (final item in menu.descendants) item.label].join('\n'),
-            isNot(matches(RegExp('schedul', caseSensitive: false))),
-            reason: where,
-          );
-        }
+        expect(
+          inMenuBar(tester).where(isAboutIt.hasMatch),
+          isEmpty,
+          reason: where,
+        );
       }
 
       expectNothing('the chat');
@@ -543,6 +552,17 @@ void main() {
       later().limits = FakeScheduled.usual;
       await app.settle();
       expect(find.text(texts.technicalScheduled(90, 100)), findsOneWidget);
+      // Then it is where the search above looked.
+      await press(app, LogicalKeyboardKey.escape);
+      await press(app, LogicalKeyboardKey.escape);
+      if (isApplePlatform) {
+        expect(
+          inMenuBar(tester),
+          containsAll([texts.actionScheduleMessage, texts.actionOpenScheduled]),
+        );
+      }
+      await app.tap(find.bySemanticsLabel(texts.attachButton));
+      expect(traces, findsWidgets);
     }, variant: _computers);
 
     testWidgets('one that keeps messages for minutes only is none', (
