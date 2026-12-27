@@ -281,6 +281,24 @@ Everything between the first start and the chats happens in one place, and so do
 - Erasing is the usual way to leave such a device, so its dialog does not speak of a lost passphrase. It says what goes and what stays, signs out and erases in one step, and keeps the word to type. Without a server it says that the account goes on listing the device, and the next press erases.
 - When the server ends the session, every dialog and menu closes with it, on every device.
 
+## The fox
+
+`brand/app-icon.svg` is the model for every picture of the fox: its face, its amount of detail and its way of shading. The maintainer chose it on 2026-12-27. A new picture is held beside it before it is merged.
+
+| Part | Rule |
+|---|---|
+| Head | The shapes of `brand/logo.svg`: a wide round skull, a white mask that dips between the eyes, a short muzzle. No long muzzle, no pointed skull, no narrow eyes; that was tried and turned down |
+| Eyes | Two plain dark ovals, 42 by 56 on a head 624 wide, each leaning 20 degrees outwards. No glint, no lid, no brow, and no shading around them. Closed eyes, where the fox sleeps, are one curved line |
+| Shading | Flat areas with hard edges, two or three steps of grey blue. No blur, no gradient and no soft shadow on the face or the ears |
+| Light | One hard crescent on the side of the northern lights, in their green, that runs out at both ends. Where there are none, there is no crescent |
+| Detail | Two tufts of hair in each ear, one shaded plane on the cheek away from the light, one small gleam on the nose. Not more: no whiskers, no mouth, no single hairs, no tufts at the cheeks |
+| Around it | The sky may be soft and glow. Mountains and snow are flat and calm, in few blues. No rainbow of colours behind the head |
+| Small sizes | At 32 pixels and below, details may go. The eyes, the nose and the white mask stay |
+
+`brand/banner.svg`, the picture at the top of the README, is the whole scene, and the app icon is exactly a square cut out of it. Whoever changes one changes the other. `tool/generate_app_icon.sh` makes the icons of all platforms from the square.
+
+The pictures in `brand/scenes/`, `brand/logo.svg` and `brand/title.svg` are older. Their head and eyes are right already; tufts, the shaded cheek and the gleam are still to come there.
+
 ## Identity
 
 - What the user has to do for it stands on the sheet of the first start before the chats, one question at a time, also comparing with another device. "Later" is always there, with what does not work until then. Afterwards one notice above the chats leads back.
