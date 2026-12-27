@@ -48,11 +48,21 @@ final class Filing {
   Future<void> _refile(List<int> ids) async {
     final others = <_Mail>[];
     final written = <int>{};
+    // What the user has answered can have come after the answer, or gone, or
+    // turn out to be the user's own.
+    final answered = <String>{};
     for (final mail in await _placed(ids)) {
-      mail.isOwn ? written.add(mail.id) : others.add(mail);
+      if (mail.isOwn) {
+        written.add(mail.id);
+        if (mail.oldLane != null && !mail.wasOwn) {
+          answered.addAll([?mail.messageId]);
+        }
+      } else {
+        others.add(mail);
+      }
     }
-    // What the user has answered can have come after the answer, or gone.
-    written.addAll(await _answersTo(await _write(others)));
+    answered.addAll(await _write(others));
+    written.addAll(await _answersTo(answered));
     final all = written.toList()..sort();
     for (var at = 0; at < all.length; at += _portion) {
       // Read again, because their lanes can have other numbers by now.
@@ -310,7 +320,8 @@ final class Filing {
     final lookups = _t.batch();
     for (final ref in refs) {
       lookups.rawQuery(
-        'SELECT c.kind, c.key, l.answers_to FROM knots k '
+        'SELECT c.kind, c.key, l.answers_to, m.from_address FROM knots k '
+        'JOIN mails m ON m.id = k.mail_id '
         'JOIN conversations c ON c.id = k.conversation_id '
         'JOIN links l ON l.mail_id = k.mail_id '
         'WHERE k.ref = ? AND k.kind = ${KnotKind.id} '
@@ -318,13 +329,19 @@ final class Filing {
         [ref],
       );
     }
+    final own = await _own;
     final answered = <String, List<(TalkPlace, Set<String>)>>{};
     for (final (i, rows) in (await lookups.commit()).indexed) {
       final found = rows! as List<Object?>;
       if (found.isEmpty || found.length > MailLimits.sameId) continue;
       answered[refs[i]] = [
         for (final row in found.cast<Map<Object?, Object?>>())
-          if (_placeIn(row) case final place when place != unclearPlace)
+          if (_placeIn(row) case final place
+              when place != unclearPlace &&
+                  (place.kind == ConversationKind.list ||
+                      !own.contains(
+                        folded(_identities.of(row['from_address']! as String)!),
+                      )))
             (
               place,
               {for (final one in textsIn(row['answers_to'])) folded(one)},

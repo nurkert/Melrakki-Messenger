@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:app_mail/app_mail.dart';
+
+typedef Place = (ConversationKind, String);
+
+/// A mail as the model sees it. The texts are those of the header.
+final class ModelLetter {
+  ModelLetter(this.id, this.mail, this.author);
+
+  final int id;
+  final NewMail mail;
+
+  /// The whole address, or null if there is none.
+  final String? author;
+
+  VerdictResult? verdict;
+  var isHidden = false;
+  var isUnread = false;
+
+  /// Where it stands now, null while it is hidden.
+  Place? place;
+
+  Set<String> get ids => {?mail.messageId, ...mail.links.references};
+}
+
+/// What conversations and lanes there have to be, by the rules as they are
+/// written in the plan and in `Filing`, but without a database, without a memory
+/// of what has changed, and without any care for time. It goes through all mails
+/// again after every step.
+final class TalkModel {
+  final own = <String>{};
+  final mails = <int, ModelLetter>{};
+
+  /// The numbers of lanes that are with each mail.
+  final numbers = <int, Set<int>>{};
+  final _seen = <int>{};
+
+  /// Pairs of numbers whose lanes the user has joined.
+  final joined = <(int, int)>{};
+
+  bool _isOwnAddress(String address) => own.contains(address.toLowerCase());
+
+  bool isOwn(ModelLetter mail) =>
+      mail.author != null &&
+      _isOwnAddress(mail.author!) &&
+      mail.mail.links.listId == null &&
+      mail.verdict != VerdictResult.failed;
+
+  bool _isTrusted(ModelLetter mail) =>
+      isOwn(mail) && mail.verdict != VerdictResult.unverified;
+
+  List<String> _recipients(ModelLetter mail) => [
+    for (final one in [...mail.mail.to, ...mail.mail.cc])
+      if (!_isOwnAddress(one.address)) one.address,
+  ];
+
+  Place _placeOf(ModelLetter mail) {
+    if (mail.author == null) return (ConversationKind.unclear, '');
+    if (mail.mail.links.listId case final list?) {
+      return (ConversationKind.list, list);
+    }
+    if (mail.verdict == VerdictResult.failed) {
+      return (ConversationKind.unclear, '');
+    }
+    if (!isOwn(mail)) return (ConversationKind.person, mail.author!);
+    final recipients = _recipients(mail);
+    if (recipients.isEmpty) return (ConversationKind.self, '');
+    final first = (ConversationKind.person, recipients.first);
+    if (!_isTrusted(mail) || mail.isHidden) return first;
+
+    // The mails of others with one Message-ID that this one names.
+    List<ModelLetter> named(String id) {
+      final all = [
+        for (final other in mails.values)
+          if (!isOwn(other) && other.place != null)
+            if (other.mail.messageId == id) other,
+      ];
+      return all.length > 50
+          ? const []
+          : [
+              for (final other in all)
+                if (other.place!.$1 != ConversationKind.unclear) other,
+            ];
+    }
+
+    final references = [
+      for (final id in mail.mail.links.references)
+        if (id != mail.mail.messageId) id,
+    ];
+    for (final id in references) {
+      if (named(id).any((other) => other.place == first)) return first;
+    }
+    for (final id in references.reversed) {
+      final places = [
+        for (final other in named(id))
+          if (other.mail.links.answersTo.any(
+                (one) => recipients.any(
+                  (to) => to.toLowerCase() == one.toLowerCase(),
+                ),
+              ) ||
+              other.place!.$1 == ConversationKind.person &&
+                  other.place!.$2.toLowerCase() ==
+                      recipients.first.toLowerCase())
+            other.place!,
+      ];
+      if (places.isEmpty) continue;
+      places.sort(
+        (a, b) => a.$1 == b.$1
+            ? a.$2.compareTo(b.$2)
+            : a.$1.index.compareTo(b.$1.index),
+      );
+      return places.first;
+    }
+    return first;
+  }
+
+  bool _belong(ModelLetter a, ModelLetter b) {
+    if (a.place == null || a.place != b.place) return false;
+    if (a.place!.$1 != ConversationKind.unclear && a.ids.any(b.ids.contains)) {
+      return true;
+    }
+    bool has(ModelLetter mail, int number) =>
+        numbers[mail.id]?.contains(number) ?? false;
+    return joined.any(
+      (pair) =>
+          has(a, pair.$1) && has(b, pair.$2) ||
+          has(b, pair.$1) && has(a, pair.$2),
+    );
+  }
+
+  /// Every lane with its mails, by their numbers.
+  List<Set<int>> lanes() {
+    final result = <Set<int>>[];
+    final left = {
+      for (final mail in mails.values)
+        if (mail.place != null) mail.id,
+    };
+    while (left.isNotEmpty) {
+      final lane = {left.first};
+      while (true) {
+        final more = {
+          for (final id in left)
+            if (!lane.contains(id) &&
+                lane.any((one) => _belong(mails[one]!, mails[id]!)))
+              id,
+        };
+        if (more.isEmpty) break;
+        lane.addAll(more);
+      }
+      left.removeAll(lane);
+      result.add(lane);
+    }
+    return result;
+  }
+
+  static int _first(Iterable<int> of) => of.reduce((a, b) => a < b ? a : b);
+
+  /// Works everything out again after the mails were changed. [deleted] are gone
+  /// from [mails] already.
+  void settle({Set<int> deleted = const {}}) {
+    // First what others wrote, then what the user did: an answer looks at them.
+    for (final isOwnTurn in [false, true]) {
+      final before = lanesBefore;
+      final leaving = isOwnTurn ? <int>{} : {...deleted};
+      final places = <ModelLetter, Place?>{
+        for (final mail in mails.values)
+          if (isOwn(mail) == isOwnTurn)
+            mail: mail.isHidden ? null : _placeOf(mail),
+      };
+      for (final MapEntry(key: mail, value: place) in places.entries) {
+        if (mail.place != null && mail.place != place) leaving.add(mail.id);
+      }
+      for (final lane in before) {
+        final staying = lane.difference(leaving);
+        if (staying.isEmpty) continue;
+        for (final id in lane.intersection(leaving)) {
+          final moved = numbers.remove(id);
+          if (moved != null) (numbers[_first(staying)] ??= {}).addAll(moved);
+        }
+      }
+      places.forEach((mail, place) => mail.place = place);
+      for (final id in isOwnTurn ? const <int>{} : deleted) {
+        final gone = numbers.remove(id) ?? const <int>{};
+        joined.removeWhere(
+          (pair) => gone.contains(pair.$1) || gone.contains(pair.$2),
+        );
+      }
+      lanesBefore = lanes();
+    }
+  }
+
+  List<Set<int>> lanesBefore = [];
+
+  /// How often [wrongNumber] met a number that it could not know.
+  var surprises = 0;
+
+  /// Checks the number that a lane was given, and takes note of a new one.
+  /// Returns what is wrong with it.
+  String? wrongNumber(Set<int> lane, int number) {
+    final known = {for (final id in lane) ...?numbers[id]};
+    if (known.isNotEmpty) {
+      if (number == _first(known)) return null;
+      // Two halves of what one step has brought can have had numbers before the
+      // rest of it came. Nobody has seen the second one, but it is there.
+      if (number > _first(known) || _seen.contains(number)) {
+        return 'has $number instead of the smallest of $known';
+      }
+      surprises++;
+    }
+    if (!_seen.add(number)) return 'has $number, which was another one';
+    (numbers[_first(lane)] ??= {}).add(number);
+    return null;
+  }
+
+  /// The mails that are not shown because another copy of them is, each with the
+  /// one that is.
+  Map<int, int> copies() {
+    final result = <int, int>{};
+    final all = [
+      for (final mail in mails.values)
+        if (mail.place != null &&
+            _isTrusted(mail) &&
+            mail.mail.messageId != null)
+          mail,
+    ];
+    for (final mail in all) {
+      final sameId = [
+        for (final other in all)
+          if (other.place == mail.place &&
+              other.mail.messageId == mail.mail.messageId)
+            other,
+      ];
+      if (sameId.length > 10) continue;
+      final alike = [
+        for (final other in sameId)
+          if (other.mail.from!.address == mail.mail.from!.address &&
+              other.mail.written == mail.mail.written &&
+              other.mail.subject == mail.mail.subject)
+            other,
+      ]..sort(_byTime);
+      if (alike.first != mail) result[mail.id] = alike.first.id;
+    }
+    return result;
+  }
+
+  static int _byTime(ModelLetter a, ModelLetter b) {
+    final byTime = a.mail.received.compareTo(b.mail.received);
+    return byTime != 0 ? byTime : a.id.compareTo(b.id);
+  }
+
+  /// Every conversation with the mails that it shows, the newest first, each
+  /// with whether it counts as unread.
+  Map<Place, List<(int, bool)>> conversations() {
+    final copies = this.copies();
+    bool isUnread(ModelLetter mail) =>
+        mail.isUnread ||
+        copies.entries.any(
+          (pair) => pair.value == mail.id && mails[pair.key]!.isUnread,
+        );
+    final result = <Place, List<(int, bool)>>{};
+    for (final mail in mails.values.toList()..sort((a, b) => _byTime(b, a))) {
+      if (mail.place == null || copies.containsKey(mail.id)) continue;
+      (result[mail.place!] ??= []).add((mail.id, isUnread(mail)));
+    }
+    return result;
+  }
+}
