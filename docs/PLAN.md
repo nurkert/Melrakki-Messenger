@@ -395,11 +395,15 @@ Tests: Dovecot, a server without CONDSTORE, a UIDVALIDITY change, connection los
 
 ### From mail to conversation
 
-- Every address is its own identity and starts its own conversation. Conversations have their own ID, so joining and splitting identities never moves or loses mail.
-- For addresses on one registrable domain (Public Suffix List) Melrakki suggests one organisation; the user confirms. Personal mail providers are never grouped by domain. Different domains are joined only by hand or by rule.
+- Every address is its own identity and starts its own conversation, however its domain and its capitals from A to Z are written. Nothing else is guessed: another dot, a plus sign or a letter of another alphabet makes another address. Each mail keeps the address as it was written; for showing and writing, the way in the newest mail of that person counts. Conversations have their own ID, so joining and splitting identities never moves or loses mail.
+- A mail without one clear sender, or whose sender was found to be false, stands alone in a place for unclear senders. It is in nobody's conversation and nothing of it is lost.
+- For addresses on one registrable domain (Public Suffix List) Melrakki suggests one organisation; the user confirms. Personal mail providers are never grouped by domain, nor is the user's own domain, where colleagues write. Different domains are joined only by hand or by rule.
 - Mailing lists are grouped by `List-Id`, with the author on each mail.
 - A mail with several recipients stays in its sender's conversation as a mail topic lane. Other recipients are shown, "reply all" is a visible choice, and the whole thread can be opened as one view.
-- Own replies stay in the same lane. A new mail from the user belongs to its recipient; with several, to the first one, with the others shown.
+- A mail from the user belongs to its recipient; with several, to the first one, with the others shown. A reply that goes where a mail asked for it, to a `Reply-To` or to its list, stays in the lane of that mail. One that goes to somebody else belongs there. A Message-ID that a mail of the user has, or that leads to several conversations, says nothing here, because everybody who got a mail can copy its ID.
+- A lane holds the mails of one conversation that have or name a common Message-ID, also that of a mail which is missing. It never reaches into another conversation: whoever names the mail of somebody else stays in the own one. In the view of the whole thread, mails from people to whom nobody in it has written are marked.
+- The order in which mails arrive changes nothing. If a late mail joins two lanes, the one that this device has known longer gives the ID; whatever hangs on the other one still finds the lane. If the mail goes, both are back with their IDs and names. An ID belongs to one conversation: a mail that is away for a while, in the trash or with the unclear senders, comes back to its ID, its name and what the user had joined.
+- Mails in spam, trash and drafts are in the folder view only.
 - `Reply-To` is used for replying, never for identity. The display name is only a label. If it contains another address or matches a known contact with a different address, the mail shows a warning.
 - Assigning to a topic never moves mail on the server unless a rule says so.
 - The classic folder view is always available.
@@ -607,7 +611,7 @@ Pure Dart in `app_streams`, worked out from the messages each time a chat is ope
 | Service | Person plus bridge identity; several rooms on one service share a lane |
 | Thread | Room plus `m.thread` root; a plain reply opens no lane |
 | Sender | Conversation ID, made of one or more confirmed mail identities |
-| Mail topic | Root of `References` / `In-Reply-To`; the subject is only a fallback |
+| Mail topic | Message-IDs in common within one conversation (`References`, `In-Reply-To`), or joined by the user; never the subject |
 | Order | Rule plus order number |
 
 Inside one room, messages keep the order of the server: receipts follow that order, and a false timestamp must not hide a message far above. Only where several rooms or mail meet, the time plus the event ID decides, frozen on arrival and never against the order inside one of them.
@@ -789,7 +793,7 @@ Everything that encrypts, signs, checks signatures, derives keys or creates rand
 | Matrix encryption, device verification, key backup | vodozemac, through the Matrix SDK |
 | Encrypted database and attachments | SQLCipher |
 | Passphrase to key (Argon2id), wrapping the vault key, random keys, encrypted export file | libsodium, through the Dart package `sodium`. Its binding has a single maintainer, so the version is pinned and known test vectors run in CI |
-| Releasing the device key | The system: Keychain and Secure Enclave, Android Keystore, Windows Hello |
+| Releasing the device key, and the key of a vault without protection | The system: Keychain and Secure Enclave, Android Keystore, Windows Hello; without protection also the Data Protection API of Windows and the Secret Service of Linux |
 | OpenPGP | Sequoia-PGP with OpenSSL |
 | DKIM signatures | mail-auth, through a small Rust library of our own. It has no published review of its own; the mail server it belongs to has two. Weak keys and other gaps found in [prototype 15](prototypes/15-mail-libraries.md) have to be refused by our own code around it |
 | TLS | Dart's built-in library with the system's trusted certificates |
@@ -862,8 +866,10 @@ A random 256-bit vault key encrypts the database files. It is stored only in wra
 
 **Protection can wait.** The first start offers "Protect now", which is recommended and takes a few minutes, or "Later". A device that somebody else manages always needs it.
 - Without it the databases are encrypted all the same, but their key lies in the key store of the system and the app opens by itself. Where there is no such store (an unsigned Mac build, Linux without a keyring) the key can only lie in a file of the user. Both pages say plainly what this means: whoever has the unlocked device, and on a computer every program of the user, can read along. Without protection Melrakki never says "locked".
-- One row above the chats and one in the account lead back to it at any time. The vault then gets a new key and every database is encrypted anew, because the old key lay open. The old one is deleted only after the vault has opened with the new one. An end of the program at any point leaves a vault that opens.
-- Turning protection off again asks for the passphrase and says what follows.
+- One row above the chats and one in the account lead back to it at any time. The vault then gets a new key and every database is encrypted anew, because the old key lay open. The app makes a second copy of all databases beside the first, checks every page of both, and one renaming decides which one counts. The old key and copy are deleted only after everything has opened with the new key and is on the disk. An end of the program at any point leaves a vault that opens. This needs as much free space as the databases take, and nothing can be used meanwhile: about half a minute for 2 GB on a fast computer.
+- Turning protection off again asks for the passphrase or the recovery key and says what follows. The vault gets a new key here as well, so the key that lies open from then on opens no copy from before.
+- The key is readable while the device is unlocked, not earlier: nothing runs while it is locked. On Linux a vault with a passphrase never opens the window of the keyring.
+- `app_vault` itself refuses a vault without protection on a device that somebody else manages.
 
 Changed biometrics invalidate only slot 1; passphrase or recovery key opens the vault and creates it again. Wrong passphrases are delayed progressively; the vault is never wiped automatically.
 

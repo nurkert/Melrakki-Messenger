@@ -48,6 +48,22 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'is_leaving': 'is being removed, and nobody sees it',
       },
     ),
+    'own_addresses': (
+      why: 'the addresses the user writes from, for the other accounts',
+      goes: 'when the user deletes one, or with the account',
+      goesAtWork: 'as elsewhere',
+      columns: {'account_id': '', 'address': ''},
+    ),
+    'filed_with': (
+      why: 'with which of them the mails of an account were filed',
+      goes: 'when they were filed anew, or with the account of either',
+      goesAtWork: 'as elsewhere',
+      columns: {
+        'account_id': 'whose mails',
+        'address': 'of any account; empty for one that is gone',
+        'is_certain': 'no while the mails are filed anew',
+      },
+    ),
   },
   'mail_N': {
     'owner': (
@@ -84,6 +100,7 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'uid_validity': 'under which its UIDs count',
         'uid_next': 'how far it is known',
         'mod_seq': 'how far its changes are known',
+        'hides': 'whether conversations leave out its mails',
       },
     ),
     'mails': (
@@ -111,6 +128,8 @@ const Map<String, Map<String, MailTable>> mailTables = {
         'verdict_at': 'when it was checked',
         'verdict_asked_for': 'whether by a press of the user',
         'lost_at': 'since when it is in no folder',
+        'is_hidden': 'whether conversations leave it out',
+        'is_unread': 'as it was in its last folder',
       },
     ),
     'heads': (
@@ -118,6 +137,103 @@ const Map<String, Map<String, MailTable>> mailTables = {
       goes: _withMail,
       goesAtWork: _afterDays,
       columns: {'mail_id': '', 'size': '', 'bytes': 'as they came'},
+    ),
+    'links': (
+      why: 'to which mails, people and list it belongs, as the sender claims',
+      goes: _withMail,
+      goesAtWork: _afterDays,
+      columns: {
+        'mail_id': '',
+        'refs': 'the Message-IDs of earlier mails',
+        'list_id': '',
+        'list_name': '',
+        'answers_to': 'addresses, for writing only',
+      },
+    ),
+    'conversations': (
+      why: 'with whom there are mails',
+      goes: 'with the last mail, unless the user has named it',
+      goesAtWork: 'with the last mail, with its name',
+      columns: {
+        'id': 'of this row, never given again',
+        'kind': '',
+        'key': 'the address of the person or the ID of the list',
+        'domain': 'of its owner, for suggestions',
+        'name': 'chosen by the user',
+      },
+    ),
+    'topics': (
+      why: 'the numbers of the lanes, also of those that have joined another',
+      goes: 'with the last mail of the lane',
+      goesAtWork: _afterDays,
+      columns: {
+        'id': 'never given again',
+        'conversation_id': 'to which it belongs, wherever the mail is',
+        'mail_id': 'a mail of the lane, by which it is found',
+        'name': 'chosen by the user',
+      },
+    ),
+    'loans': (
+      why: 'who had the number of a lane before, to give it back',
+      goes: 'when that mail comes back, or with it',
+      goesAtWork: _afterDays,
+      columns: {'id': 'for the order', 'topic_id': '', 'mail_id': ''},
+    ),
+    'joined': (
+      why: 'lanes that the user has joined',
+      goes: 'with the last mail of either, or when the user separates them',
+      goesAtWork: _afterDays,
+      columns: {'topic_id': '', 'other_id': ''},
+    ),
+    'filed': (
+      why: 'the conversation and the lane of a mail',
+      goes: _withMail,
+      goesAtWork: _afterDays,
+      columns: {
+        'mail_id': '',
+        'conversation_id': '',
+        'lane_id': '',
+        'state': 'shown, a copy of one that is, or hidden',
+        'received_at': 'as in the mail, for the order',
+        'is_unread': '',
+        'is_own': 'whether it says that the user wrote it',
+      },
+    ),
+    'knots': (
+      why: 'which mails have or name a Message-ID',
+      goes: 'when the mail goes or is hidden',
+      goesAtWork: _afterDays,
+      columns: {
+        'ref': 'the Message-ID',
+        'kind': '',
+        'conversation_id': '',
+        'mail_id': '',
+      },
+    ),
+    'conversation_counts': (
+      why: 'the numbers of a conversation in the list',
+      goes: 'with its last mail that is shown',
+      goesAtWork: _afterDays,
+      columns: {
+        'conversation_id': '',
+        'mails': '',
+        'unread': '',
+        'newest_at': '',
+        'newest_id': '',
+      },
+    ),
+    'lane_counts': (
+      why: 'the same for a lane',
+      goes: 'with its last mail that is shown',
+      goesAtWork: _afterDays,
+      columns: {
+        'lane_id': '',
+        'conversation_id': '',
+        'mails': '',
+        'unread': '',
+        'newest_at': '',
+        'newest_id': '',
+      },
     ),
     'parts': (
       why: 'the files in a mail',

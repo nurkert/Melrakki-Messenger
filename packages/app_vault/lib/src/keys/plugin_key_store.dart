@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:io';
+
 import 'package:app_core/app_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'open_keys.dart';
 import 'system_key_store.dart';
 
 /// What Android shows while it asks for biometrics. Apple uses its own text.
@@ -19,7 +22,8 @@ final class BiometricPromptText {
   final String cancel;
 }
 
-/// Keychain on Apple, Keystore on Android, through `flutter_secure_storage`.
+/// Keychain on Apple, Keystore on Android and the Secret Service on Linux,
+/// through `flutter_secure_storage`.
 ///
 /// Read in its source, versions 11.2.0 and 0.4.3 (Apple):
 /// - Apple: the flags become a `SecAccessControl`, on macOS in the data
@@ -32,8 +36,14 @@ final class BiometricPromptText {
 ///   lost when the enrolment changes. The encrypted entry itself lies in the
 ///   app's private preferences, which are useless without the Keystore.
 ///   Biometrics need Android 9; before that, writing fails.
+/// - Linux, 3.0.3: one entry of the keyring holds all of ours. The keyring may
+///   be missing, or closed until the person gives its password; then every
+///   call fails. It has no biometrics, so nothing guarded is kept there.
+///
+/// The entries can be read only while the device is unlocked. Nothing of the
+/// app runs while it is locked, so it never needs them earlier.
 final class PluginKeyStore implements SystemKeyStore {
-  const PluginKeyStore(this._prompt);
+  const PluginKeyStore(this._prompt, {this.androidEntries});
 
   static const _storage = FlutterSecureStorage();
   static const _plain = PermanentIds.keychainGroup;
@@ -76,6 +86,9 @@ final class PluginKeyStore implements SystemKeyStore {
   );
 
   final BiometricPromptText _prompt;
+
+  /// The folder in which Android keeps the entries of the plugin.
+  final Directory? androidEntries;
 
   /// One namespace per entry: Android ties its key to the namespace, and a
   /// key made before new biometrics were enrolled is lost.
@@ -130,6 +143,50 @@ final class PluginKeyStore implements SystemKeyStore {
     mOptions: _plainMac,
     iOptions: _plainIos,
     aOptions: _plainAndroid,
+  );
+
+  /// On Android the plugin only says that it will change its file. Read in its
+  /// source: it uses `apply()`, which writes the file later, and the change is
+  /// lost if the process is killed before. So this looks into that file until
+  /// it has the entries that there are now, no less and no more.
+  /// The others answer when it is done.
+  @override
+  Future<void> settle() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    final expected = await names();
+    final file = File('${androidEntries?.path}/$_plain.xml');
+    // While it is written the old one has this name, and counts after a kill.
+    final old = File('${file.path}.bak');
+    for (var i = 0; i < 100; i++) {
+      final kept = await _entriesIn(file);
+      // Only now: the writing may have begun while the file was read.
+      if (setEquals(kept, expected) && !old.existsSync()) return;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw const KeyStoreUnavailable();
+  }
+
+  /// The names in the file, or null if it is not written to its end.
+  static Future<Set<String>?> _entriesIn(File file) async {
+    final String text;
+    try {
+      text = await file.readAsString();
+    } on PathNotFoundException {
+      return {};
+    } on FileSystemException {
+      return null; // Cut off within a character.
+    }
+    if (!text.trimRight().endsWith('</map>') && !text.contains('<map />')) {
+      return null;
+    }
+    return {
+      for (final match in _androidEntry.allMatches(text)) match.group(1)!,
+    };
+  }
+
+  /// The plugin puts this before every name.
+  static final _androidEntry = RegExp(
+    'name="VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIHNlY3VyZSBzdG9yYWdlCg_([^"]*)"',
   );
 
   @override

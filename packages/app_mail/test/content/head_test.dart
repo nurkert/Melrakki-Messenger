@@ -218,6 +218,29 @@ void main() {
     expect(list('a b c'), isNull);
   });
 
+  test('where one writes to a list', () {
+    String? post(String written) =>
+        headOf('List-Id: <talk.example>\nList-Post: $written')
+            .list!
+            .post
+            ?.identity;
+    expect(post('<mailto:talk@LISTS.example>'), 'talk@lists.example');
+    expect(
+      post('<mailto:talk%2Bx@lists.example?subject=x> (all)'),
+      'talk+x@lists.example',
+    );
+    for (final none in [
+      'NO',
+      '<https://lists.example/post>',
+      '<mailto:>',
+      '<mailto:nobody>', // '<mailto:a@b.example,c@d.example>',
+      '<mailto:a%0Ab@lists.example>', '<mailto:%FF@lists.example>', '',
+      '<mailto:${'a' * 2000}@lists.example>',
+    ]) {
+      expect(post(none), isNull, reason: none);
+    }
+  });
+
   group('unsubscribe', () {
     Unsubscribe? leave(String written, [String? post]) => headOf(
       'List-Unsubscribe: $written'

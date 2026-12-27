@@ -7,7 +7,6 @@ import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/setup/setup_screen.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/local_store.dart';
-import 'package:app/src/start/profile_store.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/app_vault.dart';

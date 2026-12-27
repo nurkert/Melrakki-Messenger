@@ -33,10 +33,20 @@ final class MarkedAccount {
       'mails.from_name', 'mails.to_people', 'mails.cc_people', 'mails.subject',
       'mails.preview', 'mails.verdict_domain', 'heads.bytes', 'parts.name',
       'parts.content_id', 'entries.sender', 'entries.recipients',
-      'pieces.data',
+      'pieces.data', 'links.refs', 'links.list_id', 'links.list_name',
+      'links.answers_to', 'conversations.name', 'topics.name',
     ])
       what: Mark('$word $what', text(_wordOf(what))),
     'owner.account_id': Mark('$word id', id),
+    // Copies of what stands in a mail or an account.
+    for (final (place, source) in const [
+      ('own_addresses.address', 'identities.address'),
+      ('filed_with.address', 'identities.address'),
+      ('conversations.key', 'mails.from_address'),
+      ('conversations.domain', 'mails.from_address'),
+      ('knots.ref', 'links.refs'),
+    ])
+      place: Mark('$word $place', text(_wordOf(source))),
   };
 
   /// Without signs, which would be written in another way in some places.
@@ -44,7 +54,7 @@ final class MarkedAccount {
 
   String _of(String place) => text(_wordOf(place));
 
-  NewMail _mail(int delivery) {
+  NewMail _mail(int delivery, {bool isAlone = false}) {
     final head = utf8.encode(
       'Received: by mx.example.org id $delivery\r\n'
       'X-Word: ${_of('heads.bytes')}\r\n\r\n',
@@ -53,15 +63,21 @@ final class MarkedAccount {
       head: head,
       size: head.length + 5000,
       received: start.add(Duration(days: delivery)),
-      messageId: '<${_of('mails.message_id')}@example.net>',
+      messageId: '<${_of('mails.message_id')}${isAlone ? 2 : ''}@example.net>',
       providerId: '${_of('mails.provider_id')}$delivery',
       from: MailAddress.of(
-        '${_of('mails.from_address')}@example.net',
+        '${_of('mails.from_address')}@${_of('mails.from_address')}.example',
         _of('mails.from_name'),
       ),
       to: [MailAddress.of('${_of('mails.to_people')}@example.org')!],
       cc: [MailAddress.of('${_of('mails.cc_people')}@example.org')!],
       subject: _of('mails.subject'),
+      links: MailLinks(
+        references: ['${_of('links.refs')}${isAlone ? 2 : ''}@example.net'],
+        listId: delivery % 3 == 2 ? '${_of('links.list_id')}.example' : null,
+        listName: _of('links.list_name'),
+        answersTo: ['${_of('links.answers_to')}@example.net'],
+      ),
     );
   }
 
@@ -141,6 +157,35 @@ final class MarkedAccount {
     for (var i = 1; i < 40; i++) {
       await box.saveRaw(i, Stream.value(_bytes(i == 1 ? mail : _mail(i))));
     }
+    final talk = (await box.conversations.mail(1))!;
+    await box.conversations.nameConversation(
+      talk.conversationId,
+      _of('conversations.name'),
+    );
+    // Two lanes, for the user to join.
+    final alone = await box.send(
+      NewMail(
+        head: utf8.encode('Received: by mx.example.org id 61\r\n\r\n'),
+        size: 100,
+        received: start,
+        from: mail.from,
+      ),
+      Stream.value(
+        Uint8List(100)
+          ..setAll(0, utf8.encode('Received: by mx.example.org id 61\r\n\r\n')),
+      ),
+      SendWork(sender: 'x@example.org', recipients: ['x@example.org']),
+    );
+    final lane = (await box.conversations.mail(alone.mailId))!.laneId;
+    await box.conversations.joinLanes(talk.laneId, lane);
+    await box.conversations.nameLane(lane, _of('topics.name'));
+    // The first mail of a lane leaves it, and its number is only lent.
+    final first = _mail(63, isAlone: true), next = _mail(66, isAlone: true);
+    await box.arrive(inbox.id, {63: first, 66: next});
+    await box.saveVerdict(
+      (await box.allMails()).last.id - 1,
+      SenderVerdict(VerdictResult.failed, checked: start),
+    );
     await box.enqueue([
       (1, MoveWork(from: inbox.id, to: other.id)),
       (2, const FlagWork(add: MailFlags.seen)),
@@ -185,6 +230,14 @@ final class MarkedAccount {
     await box.settle(flag, const EntryFailed(EntryProblem.refused));
     await box.retry(flag);
     await box.cancel([flag]);
+    await box.conversations.rebuildConversations();
+    for (final one in (await box.conversations.page()).conversations) {
+      await box.conversations.nameConversation(one.id, null);
+      for (final lane in (await box.conversations.lanes(one.id)).lanes) {
+        await box.conversations.separateLanes(lane.id);
+        await box.conversations.nameLane(lane.id, null);
+      }
+    }
     await box.openFolder(inbox.id, 2);
     await box.setFolders([ListedFolder(path: 'INBOX')]);
     await box.forgetLost(DateTime.now().add(const Duration(days: 9)));
