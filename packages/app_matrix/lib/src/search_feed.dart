@@ -327,8 +327,11 @@ final class SearchFeed {
     );
   }
 
-  static bool _isFindable(Event event) =>
-      !event.redacted && event.status.isSent && event.stateKey == null;
+  bool _isFindable(Event event) =>
+      !event.redacted &&
+      event.status.isSent &&
+      event.stateKey == null &&
+      !(_client.botChats?.has(event.room.id) ?? false);
 
   /// Notes the events without a key and tries them once more: a key that came
   /// in between was stored before anybody waited for it.
