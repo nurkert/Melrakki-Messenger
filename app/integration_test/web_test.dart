@@ -456,18 +456,25 @@ void main() {
       await rest(tester, 500);
     }
 
-    enter();
-    // Past the way out and the information.
-    for (var i = 0; i < 3; i++) {
-      await tap(RealKey.tab);
+    // Several times: it was once a question of who came first.
+    for (var round = 0; round < 5; round++) {
+      enter();
+      // Past the information and the way out. Later it begins at the latter.
+      for (var i = 0; i < (round == 0 ? 3 : 1); i++) {
+        await tap(RealKey.tab);
+      }
+      web.reports.clear();
+      web.seen.clear();
+      await tap(RealKey.a);
+      await until(tester, () => web.reports['key'] == 'a', what: 'the key');
+      await rest(tester, 500);
+      expect(web.seen, hasLength(1), reason: 'one press is one key');
+      await tap(RealKey.escape);
+      expect(signIn.phase, WebSignInPhase.open, reason: 'Esc ends nothing');
+      web.reports.clear();
+      await tap(RealKey.a);
+      expect(web.reports, isEmpty, reason: 'the page has it no more, $round');
     }
-    await tap(RealKey.a);
-    await until(tester, () => web.reports['key'] == 'a', what: 'the key');
-    await tap(RealKey.escape);
-    expect(signIn.phase, WebSignInPhase.open, reason: 'Esc ends nothing');
-    web.reports.clear();
-    await tap(RealKey.a);
-    expect(web.reports, isEmpty, reason: 'the page has the keyboard no more');
     await tap(RealKey.enter);
     expect(await plain(tester, signIn), isNull);
 

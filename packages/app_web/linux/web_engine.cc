@@ -280,8 +280,16 @@ void on_resource(WebKitWebView*, WebKitWebResource* resource, WebKitURIRequest*,
 gboolean on_key(GtkWidget*, GdkEventKey* event, gpointer data) {
   if (event->keyval != GDK_KEY_Escape) return FALSE;
   auto* visit = static_cast<Visit*>(data);
-  gtk_widget_grab_focus(GTK_WIDGET(visit->flutter));
-  tell(visit, "leave");
+  // First the app chooses who gets the keyboard, and only then Flutter gets it.
+  // Otherwise that may give it to what had it last, which is the page.
+  g_autoptr(FlValue) values = values_of(visit->id);
+  fl_method_channel_invoke_method(
+      visit->channel, "leave", values, nullptr,
+      [](GObject*, GAsyncResult*, gpointer data) {
+        auto found = visits.find(GPOINTER_TO_INT(data));
+        if (found != visits.end()) gtk_widget_grab_focus(GTK_WIDGET(found->second->flutter));
+      },
+      GINT_TO_POINTER(static_cast<int>(visit->id)));
   return TRUE;
 }
 

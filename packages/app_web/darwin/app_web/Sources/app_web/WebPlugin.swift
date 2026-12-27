@@ -130,7 +130,11 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     view.allowsLinkPreview = false
     view.navigationDelegate = self
     view.uiDelegate = self
-    view.onLeave = { [weak self] in self?.tell("leave") }
+    view.onLeave = { [weak self] in
+      // First the app chooses who gets the keyboard, and only then Flutter gets
+      // it. Otherwise that gives it to what had it last, which is the page.
+      channel.invokeMethod("leave", arguments: ["id": id]) { _ in self?.view.leave() }
+    }
     watch = view.observe(\.url) { [weak self] _, _ in
       // The page has changed its own address. Later, once it is known whether
       // another page is on its way.
@@ -398,7 +402,7 @@ private final class PageView: WKWebView {
 
     func enter() { window?.makeFirstResponder(self) }
 
-    private func leave() {
+    func leave() {
       if window?.firstResponder === self { window?.makeFirstResponder(around) }
     }
 
@@ -407,10 +411,16 @@ private final class PageView: WKWebView {
       super.viewWillMove(toWindow: next)
     }
 
+    private var given: NSEvent?
+
     override func keyDown(with event: NSEvent) {
-      guard event.keyCode == 53 else { return super.keyDown(with: event) }
-      leave()
-      onLeave?()
+      if event.keyCode == 53 { onLeave?() }
+      // WebKit sends a key again that the page had no use for. Flutter, which is
+      // next, would send it once more, and the page would get it for ever.
+      else if event !== given {
+        given = event
+        super.keyDown(with: event)
+      }
     }
 
     /// Only what is for text: no download, no window, no sharing.
@@ -427,16 +437,15 @@ private final class PageView: WKWebView {
     }
   #else
     override var keyCommands: [UIKeyCommand]? {
-      let leave = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(self.leave))
+      let leave = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(self.escape))
       return (super.keyCommands ?? []) + [leave]
     }
 
     func enter() { becomeFirstResponder() }
 
-    @objc private func leave() {
-      endEditing(true)
-      onLeave?()
-    }
+    func leave() { endEditing(true) }
+
+    @objc private func escape() { onLeave?() }
   #endif
 }
 
