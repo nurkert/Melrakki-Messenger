@@ -198,7 +198,7 @@ void main() {
       server.overrides['/rooms/'] = (call) => call.path.contains('/send/')
           ? (403, {'errcode': 'M_FORBIDDEN'})
           : (404, {'errcode': 'M_NOT_FOUND', 'chunk': <Object?>[]});
-      await timeline.send('lost', target: SendTarget(threadId: root));
+      await timeline.send('lost', target: const SendTarget(threadId: root));
       await timeline.shows(
         (s) => s.messages.any((m) => m.delivery == Delivery.failed),
       );
