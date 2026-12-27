@@ -79,16 +79,14 @@ Vault vaultOf(
   Kind kind, {
   FileKeyStore? keyStore,
   DateTime Function()? now,
+  String owner = 'home',
 }) {
   final directory = Directory('${root.path}/vault');
   final keys = Directory('${root.path}/vault.keys');
   final system = keyStore ?? keyStoreIn(root);
   final files = FileSlotStore(directory);
   final inFiles = FileOpenKeys(sodium, keys);
-  // As on Linux: a path is no name of a file, and entries are files here.
-  final owner = kind == Kind.keyring
-      ? directory.path.replaceAll(RegExp('[^A-Za-z0-9]'), '-')
-      : '';
+  if (kind != Kind.keyring) owner = '';
   final inSystem = SystemOpenKeys(sodium, system, owner: owner);
   final isKeyStore = kind == Kind.keyStore;
   return Vault(

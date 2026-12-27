@@ -952,6 +952,7 @@ void main() {
         Directory('${root.path}/$name')..createSync(),
         Kind.keyring,
         keyStore: keyring,
+        owner: name,
       );
       final one = at('one'), other = at('other');
       await createOpen(one, Kind.keyring);
@@ -991,6 +992,7 @@ void main() {
         moved,
         Kind.keyring,
         keyStore: keyStoreIn(root),
+        owner: 'moved',
       );
       await requireWhole(await again.openWithoutProtection());
       // And its key goes with the protection, as anywhere.
