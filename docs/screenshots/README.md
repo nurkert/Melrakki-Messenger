@@ -93,6 +93,14 @@ One thread by itself. The others wait behind their tabs.
 <a href="single-thread-computer.webp"><img src="small/single-thread-computer.webp" width="520" alt="One thread by itself. The others wait behind their tabs. (computer)"></a>
 </p>
 
+All threads of a chat in one place. Old ones open whole, without loading the chat.
+
+<p>
+<a href="thread-list-phone.webp"><img src="small/thread-list-phone.webp" width="250" alt="All threads of a chat in one place. Old ones open whole, without loading the chat. (phone)"></a>
+<a href="thread-list-computer-dark.webp"><img src="small/thread-list-computer-dark.webp" width="520" alt="All threads of a chat in one place. Old ones open whole, without loading the chat. (computer, dark)"></a>
+<a href="thread-list-phone-german.webp"><img src="small/thread-list-phone-german.webp" width="250" alt="All threads of a chat in one place. Old ones open whole, without loading the chat. (phone, German)"></a>
+</p>
+
 ## Finding things
 
 The search finds chats, people and every message on this device.
