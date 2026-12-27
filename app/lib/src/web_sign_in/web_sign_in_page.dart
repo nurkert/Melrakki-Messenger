@@ -361,7 +361,6 @@ class _WebSignInPageState extends State<WebSignInPage> {
       child: Semantics(
         container: true,
         explicitChildNodes: true,
-        label: _texts.webInfo,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

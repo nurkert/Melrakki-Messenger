@@ -67,6 +67,9 @@ class InventedWeb {
   final strangers = <String>{};
   final reports = <String, String>{};
 
+  /// The paths whose answer has begun to leave.
+  final answered = <String>{};
+
   int get port => _proxy.port;
 
   bool hasSeen(String path, {String host = 'www.service.test'}) =>
@@ -138,6 +141,7 @@ class InventedWeb {
     if (path == '/slow') {
       await Future<void>.delayed(const Duration(seconds: 3));
     }
+    answered.add(path);
     final response = request.response;
     void go(String to, [int code = 302]) => response
       ..statusCode = code

@@ -117,6 +117,7 @@ void main() {
   setUp(() {
     web.seen.clear();
     web.reports.clear();
+    web.answered.clear();
   });
 
   /// Lets the page work until [condition] holds.
@@ -556,8 +557,11 @@ void main() {
   testWidgets('no address stands there before its page does', (tester) async {
     final signIn = await open(tester, service('/slow'));
     await until(tester, () => web.hasSeen('/slow'), what: 'the request');
-    await rest(tester, 1000);
-    expect(signIn.host, isEmpty);
+    // As long as the server waits, however fast this computer is just now.
+    while (!web.answered.contains('/slow')) {
+      expect(signIn.host, isEmpty);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     await until(tester, () => signIn.host == 'www.service.test', what: 'it');
   });
 
