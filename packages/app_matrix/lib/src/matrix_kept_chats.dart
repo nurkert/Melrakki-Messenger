@@ -27,6 +27,7 @@ final class MatrixKeptChats implements KeptChats {
     required this._queue,
     required this._close,
     required this._draftOf,
+    required this._scheduledIn,
     required this._publish,
   });
 
@@ -44,6 +45,9 @@ final class MatrixKeptChats implements KeptChats {
   /// Closes everything that shows a chat.
   final Future<void> Function(String chatId) _close;
   final Draft? Function(String chatId) _draftOf;
+
+  /// How many messages from here go out later in a chat.
+  final int Function(String chatId) _scheduledIn;
 
   /// Shows the chats as they are now.
   final void Function() _publish;
@@ -211,6 +215,7 @@ final class MatrixKeptChats implements KeptChats {
             action,
       ].length,
       hasDraft: !(_draftOf(chatId)?.isEmpty ?? true),
+      scheduled: _scheduledIn(chatId),
     );
   });
 

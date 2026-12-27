@@ -224,4 +224,40 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 8)),
   );
+
+  test('seven messages scheduled one after the other are never refused, and '
+      'all of them can be cancelled', () async {
+    final (account, room, _) = await open();
+    final scheduled = account.scheduled;
+    await until(
+      scheduled.updates,
+      () => scheduled.all,
+      (_) => scheduled.limits != null,
+    );
+    final wish = DateTime.now().toUtc().add(const Duration(hours: 1));
+    final watch = Stopwatch()..start();
+    for (var i = 0; i < 7; i++) {
+      final time = scheduled.freeTimes(wish).single;
+      await scheduled.add(room.id, time, 'later $i');
+    }
+    final all = await until(
+      scheduled.updates,
+      () => scheduled.all,
+      (all) =>
+          all.length == 7 &&
+          all.every((m) => m.state == ScheduleState.scheduled),
+    );
+    expect(all.map((m) => m.content), [
+      for (var i = 0; i < 7; i++) TextContent('later $i'),
+    ]);
+    // Five in the first minute and the others in the next.
+    expect(all[5].time.difference(all[4].time), greaterThan(Duration.zero));
+    await Future.wait([for (final m in all) scheduled.cancel(m.id)]);
+    expect(scheduled.all, isEmpty);
+    // One request in a second, or the server would have asked to wait.
+    expect(watch.elapsed, greaterThan(const Duration(seconds: 13)));
+    final api = DelayedEventsApi(account.sdkClient! as MatrixClient);
+    addTearDown(api.close);
+    expect((await api.list()).events, isEmpty);
+  });
 }

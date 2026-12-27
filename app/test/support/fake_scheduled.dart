@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
+import 'package:app_core/app_core.dart';
+
+import 'fake_account.dart';
+
+/// Messages that go out later, without a server: nothing goes out by itself.
+/// A test sets what the user sees, and what is done with it shows as with a real
+/// one.
+final class FakeScheduled with FakeCalls implements ScheduledMessages {
+  final _updates = StreamController<List<ScheduledMessage>>.broadcast();
+  List<ScheduledMessage> _all = const [];
+  var _count = 0;
+
+  /// Null as with a server that cannot do it.
+  ScheduleLimits? _limits;
+
+  @override
+  ScheduleLimits? get limits => _limits;
+  set limits(ScheduleLimits? value) {
+    _limits = value;
+    _updates.add(_all);
+  }
+
+  /// What a usual server allows.
+  static const usual = ScheduleLimits(
+    longest: Duration(days: 90),
+    most: 100,
+    isListed: true,
+  );
+
+  @override
+  List<ScheduledMessage> get all => _all;
+  set all(List<ScheduledMessage> value) {
+    _all = [...value]..sort((a, b) => a.time.compareTo(b.time));
+    if (!_updates.isClosed) _updates.add(_all);
+  }
+
+  @override
+  Stream<List<ScheduledMessage>> get updates => _updates.stream;
+
+  @override
+  Duration? clockError = Duration.zero;
+
+  /// Before this nothing is free.
+  DateTime? freeFrom;
+
+  @override
+  List<DateTime> freeTimes(DateTime wish, {int count = 1}) {
+    final from = switch (freeFrom) {
+      final free? when free.isAfter(wish) => free,
+      _ => wish,
+    };
+    return [for (var i = 0; i < count; i++) from.add(Duration(seconds: 2 * i))];
+  }
+
+  ScheduledMessage _of(String id) => _all.firstWhere(
+    (message) => message.id == id,
+    orElse: () => throw const AccountException(AccountFailure.wrongState),
+  );
+
+  void _set(String id, ScheduledMessage? next) => all = [
+    for (final message in _all)
+      if (message.id != id) message,
+    ?next,
+  ];
+
+  @override
+  Future<String> add(
+    String chatId,
+    DateTime time,
+    String text, {
+    SendTarget target = SendTarget.main,
+  }) async {
+    await call('add $chatId $text');
+    final id = 'scheduled ${_count++}';
+    all = [..._all, scheduled(chatId, text, time, id: id, target: target)];
+    return id;
+  }
+
+  @override
+  Future<void> change(String id, {String? text, DateTime? time}) async {
+    await call('change $id $text');
+    final old = _of(id);
+    _set(
+      id,
+      ScheduledMessage(
+        id: id,
+        chatId: old.chatId,
+        time: time ?? old.time,
+        state: ScheduleState.scheduled,
+        isFromHere: true,
+        content: text == null ? old.content : TextContent(text),
+        target: old.target,
+        canChange: true,
+        chosenOffset: old.chosenOffset,
+      ),
+    );
+  }
+
+  @override
+  Future<void> sendNow(String id) async {
+    await call('sendNow $id');
+    _of(id);
+    _set(id, null);
+  }
+
+  @override
+  Future<MessageContent?> cancel(String id) async {
+    await call('cancel $id');
+    final content = _of(id).content;
+    _set(id, null);
+    return content;
+  }
+
+  @override
+  Future<void> refresh() => call('refresh');
+
+  @override
+  Future<void> markTold(Iterable<String> ids) async {
+    await call('markTold ${ids.join(' ')}');
+    final told = ids.toSet();
+    all = [
+      for (final m in _all)
+        if (!told.contains(m.id))
+          m
+        else
+          ScheduledMessage(
+            id: m.id,
+            chatId: m.chatId,
+            time: m.time,
+            state: m.state,
+            isFromHere: m.isFromHere,
+            content: m.content,
+            target: m.target,
+            canChange: m.canChange,
+            chosenOffset: m.chosenOffset,
+            problem: m.problem,
+            isChangeLost: m.isChangeLost,
+            isStillPlain: m.isStillPlain,
+            isTold: true,
+            staleRecipients: m.staleRecipients,
+          ),
+    ];
+  }
+
+  Future<void> close() => _updates.close();
+}
+
+/// One of this device that waits, unless something else is said.
+ScheduledMessage scheduled(
+  String chatId,
+  String text,
+  DateTime time, {
+  String? id,
+  ScheduleState state = ScheduleState.scheduled,
+  SendTarget target = SendTarget.main,
+  bool isTold = false,
+  bool isStillPlain = false,
+}) => ScheduledMessage(
+  id: id ?? 'scheduled $text',
+  chatId: chatId,
+  time: time,
+  state: state,
+  isFromHere: true,
+  content: TextContent(text),
+  target: target,
+  canChange: true,
+  isTold: isTold,
+  isStillPlain: isStillPlain,
+);
