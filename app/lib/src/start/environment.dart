@@ -22,6 +22,9 @@ import '../media/system_files.dart';
 import '../notices/system_notices.dart';
 import '../shared/clock.dart';
 import 'data_directory.dart';
+import 'device_check.dart' as check;
+import 'device_check.dart' show DevicePart;
+import 'start_record.dart';
 import 'system_links.dart';
 
 /// What the app gets from the system it runs on. Tests replace parts of it.
@@ -29,6 +32,9 @@ final class AppEnvironment {
   const AppEnvironment({
     this.openVault = _openVault,
     this.loadLibraries = loadEncryptionLibrary,
+    this.startRecord = _startRecord,
+    this.tryPart = check.tryPart,
+    this.endSignals,
     this.openAccount = _openAccount,
     this.brightnessFile = _brightnessFile,
     this.openLink = _openLink,
@@ -49,6 +55,15 @@ final class AppEnvironment {
 
   final Future<Vault> Function(BiometricPromptText prompt) openVault;
   final Future<void> Function() loadLibraries;
+
+  /// Knows how the app ended the last time.
+  final Future<StartRecord> Function() startRecord;
+
+  /// Tries a part of the app on this device, see [DevicePart].
+  final Future<void> Function(DevicePart part, Directory folder) tryPart;
+
+  /// The system asks the program to end. Null listens to it.
+  final Stream<void>? endSignals;
   final Future<ChatAccount> Function(
     DeviceProfile profile,
     OpenDatabase openDatabase,
@@ -87,6 +102,9 @@ final class AppEnvironment {
 
   static Future<Vault> _openVault(BiometricPromptText prompt) async =>
       platformVault(await vaultDirectory(), prompt);
+
+  static Future<StartRecord> _startRecord() async =>
+      StartRecord((await vaultDirectory()).parent);
 
   static Future<bool> _openLink(Uri address) async {
     try {

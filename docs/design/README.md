@@ -39,6 +39,10 @@ The chat with Jonas Weber holds a link with the preview of its sender. The quest
 
 `lanes.js` and `lanes.css`: in `fluss.html#gruppe` the pointer rests on a tab to look at its lane, choosing the selected tab again shows only that one, and a right click or holding it opens the menu. `Alt+S`, `Alt+0` and `Alt+1` to `Alt+4` do the same. Notices, the signs in hidden tabs and what is unread after coming back are only in the app.
 
+## Threads of a conversation
+
+`threads.js` and `threads.css`: `Alt+Shift+L` or the menu of a tab in `fluss.html#gruppe` lists the threads, and one press shows a thread alone. Threads that are far back, which open whole, are only in the app.
+
 ## Sending later
 
 `later.js` and `later.css`: the right button on the arrow or `Ctrl+Shift+Enter` with a text in the field opens the moments, and what waits stands above the field. Nothing is sent. Another day and time, changing one that waits and everything that can go wrong are only in the app.

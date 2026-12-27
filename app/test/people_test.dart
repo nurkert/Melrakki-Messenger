@@ -710,6 +710,9 @@ void main() {
       expect(settings.calls, isNot(contains(startsWith('setAccess'))));
       await app.press('Save');
       expect(settings.calls, contains('setAccess askOrInvited'));
+      // The page is still where the entry was, and this one is further up.
+      await tester.drag(find.byType(AppDialog), const Offset(0, 400));
+      await app.settle();
       await app.tap(inDialog(find.text('Not encrypted')));
       expect(settings.calls, isNot(contains('turnOnEncryption')));
       await app.press('Turn on encryption');
