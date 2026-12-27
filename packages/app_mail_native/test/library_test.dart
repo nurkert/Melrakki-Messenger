@@ -30,7 +30,7 @@ NativeStructure structureOfBytes(
   int headers = 2000,
   bool headOnly = false,
 }) {
-  final bytes = MailBytes(mail);
+  final bytes = NativeMail(mail);
   try {
     return bytes.structure(
       size: size,
@@ -81,7 +81,7 @@ void main() {
   });
 
   test('bodies are decoded, as bytes and as text', () {
-    final bytes = MailBytes(latin1.encode('=?AAEC|Gr=FC=DFe|\xFC'));
+    final bytes = NativeMail(latin1.encode('=?AAEC|Gr=FC=DFe|\xFC'));
     addTearDown(bytes.free);
     expect(bytes.decoded(2, 6, encoding: 2), [0, 1, 2]);
     final text = bytes.text(
@@ -97,7 +97,7 @@ void main() {
 
   test('without a character set that is known the text decides', () {
     NativeText read(List<int> body, String charset, [int longest = 1000]) {
-      final bytes = MailBytes(Uint8List.fromList(body));
+      final bytes = NativeMail(Uint8List.fromList(body));
       addTearDown(bytes.free);
       return bytes.text(
         0,
@@ -181,6 +181,10 @@ void main() {
     expect((few.headerCount, few.headers.length, few.parts.length), (2, 1, 2));
     expect(few.parts.any((part) => part.faults.isAtLimit), isTrue);
     expect(structureOf(mixed, headOnly: true).parts, hasLength(1));
+    // A body that is too much is no reason to know nothing of the headers.
+    final large = 'From: a@example.org\r\n\r\n${'a:\n' * 500001}';
+    expect(() => structureOf(large), refuses(RefusalKind.tooMuch));
+    expect(structureOf(large, size: 100, headOnly: true).headerCount, 1);
   });
 
   test('a refusal says nothing about the mail', () {
@@ -193,7 +197,7 @@ void main() {
   });
 
   test('bytes that were freed are not read again', () {
-    final bytes = MailBytes(utf8.encode(mixed))
+    final bytes = NativeMail(utf8.encode(mixed))
       ..free()
       ..free();
     expect(() => bytes.decoded(0, 1, encoding: 0), throwsStateError);
@@ -202,7 +206,7 @@ void main() {
   test(
     'places outside of the mail are refused before the library is asked',
     () {
-      final bytes = MailBytes(utf8.encode('abc'));
+      final bytes = NativeMail(utf8.encode('abc'));
       addTearDown(bytes.free);
       expect(() => bytes.decoded(0, 4, encoding: 0), throwsRangeError);
       expect(() => bytes.decoded(2, 1, encoding: 0), throwsRangeError);

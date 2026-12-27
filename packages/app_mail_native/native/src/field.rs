@@ -32,7 +32,7 @@ pub fn field(value: &[u8], form: Form, most: usize, label: &[u8]) -> Answer {
     let value: Cow<'_, [u8]> = if std::str::from_utf8(value).is_ok() {
         value.into()
     } else {
-        let charset = Charset::for_label(label)
+        let charset = Charset::for_label_no_replacement(label)
             .filter(|charset| charset.is_ascii_compatible() && *charset != encoding_rs::UTF_8)
             .unwrap_or_else(|| guessed(value));
         let text = charset.decode_without_bom_handling(value).0;

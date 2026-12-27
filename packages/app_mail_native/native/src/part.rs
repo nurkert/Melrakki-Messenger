@@ -16,11 +16,12 @@ fn transfer(encoding: u32) -> Encoding {
 /// The body as text, at most `longest` bytes of it.
 ///
 /// Without a character set, or with one that nobody knows, it is UTF-8 if it
-/// can be, and otherwise Windows-1252. US-ASCII counts as none: programs write
+/// can be, and otherwise Windows-1252. Those that the web standard replaces with
+/// a single sign, such as ISO-2022-KR, count as unknown: their ASCII stays. US-ASCII counts as none: programs write
 /// it where they have not looked.
 pub fn text(body: &[u8], encoding: u32, longest: usize, label: &[u8]) -> Answer {
     let (body, bad_encoding) = transfer(encoding).decode_checked(body);
-    let known = Charset::for_label(label);
+    let known = Charset::for_label_no_replacement(label);
     let is_ascii = [&b"us-ascii"[..], b"ascii", b"ansi_x3.4-1968"]
         .iter()
         .any(|name| label.trim_ascii().eq_ignore_ascii_case(name));

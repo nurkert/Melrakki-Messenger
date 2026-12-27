@@ -62,7 +62,7 @@ Future<Uint8List> decodeFile(Uint8List body, {required int encoding}) async {
   if (encoding == 0) return Uint8List.fromList(body);
   final sent = TransferableTypedData.fromList([body]);
   final decoded = await Isolate.run(() {
-    final bytes = MailBytes(sent.materialize().asUint8List());
+    final bytes = NativeMail(sent.materialize().asUint8List());
     try {
       return TransferableTypedData.fromList([
         bytes.decoded(0, bytes.length, encoding: encoding),

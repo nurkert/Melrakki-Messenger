@@ -13,7 +13,7 @@ import 'plain_text.dart';
 
 /// Reads a whole mail. Runs on an isolate of its own, see `readMail`.
 ReadMail readContent(Uint8List raw) {
-  final bytes = MailBytes(raw);
+  final bytes = NativeMail(raw);
   try {
     final NativeStructure structure;
     try {
@@ -33,7 +33,7 @@ ReadMail readContent(Uint8List raw) {
 
 /// Only the headers, for a mail of which nothing else is there yet.
 MailHead? readHeadOnly(Uint8List raw) {
-  final bytes = MailBytes(raw);
+  final bytes = NativeMail(raw);
   try {
     return _headOnly(bytes, raw);
   } finally {
@@ -41,7 +41,7 @@ MailHead? readHeadOnly(Uint8List raw) {
   }
 }
 
-MailHead? _headOnly(MailBytes bytes, Uint8List raw) {
+MailHead? _headOnly(NativeMail bytes, Uint8List raw) {
   try {
     return readHead(raw, _structureOf(bytes, headOnly: true), '');
   } on NativeRefusal {
@@ -49,7 +49,7 @@ MailHead? _headOnly(MailBytes bytes, Uint8List raw) {
   }
 }
 
-NativeStructure _structureOf(MailBytes bytes, {bool headOnly = false}) =>
+NativeStructure _structureOf(NativeMail bytes, {bool headOnly = false}) =>
     bytes.structure(
       size: ContentLimits.mail,
       depth: ContentLimits.depth,
@@ -69,7 +69,7 @@ final class _BodyReader {
   }
 
   final Uint8List _raw;
-  final MailBytes _bytes;
+  final NativeMail _bytes;
   final NativeStructure _structure;
   final _children = <int, List<NativePart>>{};
   final _paths = <int, String>{};

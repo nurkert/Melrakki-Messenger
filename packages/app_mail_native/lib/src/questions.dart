@@ -23,6 +23,49 @@ final class NativeRefusal implements Exception {
 /// The numbers are those of native/src/ask.rs.
 enum Question { structure, text, bytes, field, domain }
 
+/// Bytes, copied once to where the library can read them.
+final class NativeCopy implements Finalizable {
+  NativeCopy(Uint8List bytes)
+    // One byte more, so that there is something to point at.
+    : length = bytes.length,
+      data = malloc<Uint8>(bytes.length + 1) {
+    // Also when the isolate is ended in the middle of its work.
+    _finalizer.attach(this, data.cast(), detach: this, externalSize: length);
+    data.asTypedList(length).setAll(0, bytes);
+  }
+
+  static final _finalizer = NativeFinalizer(malloc.nativeFree);
+
+  final int length;
+  final Pointer<Uint8> data;
+
+  /// Once.
+  void free() {
+    _finalizer.detach(this);
+    malloc.free(data);
+  }
+}
+
+/// The place for one answer. An isolate that is ended runs no `finally`, but
+/// this gives back what the library had written by then.
+final class _Place implements Finalizable {
+  _Place() : given = newGiven() {
+    _finalizer.attach(this, given.cast(), detach: this);
+  }
+
+  static final _finalizer = NativeFinalizer(
+    Native.addressOf<NativeFunction<Void Function(Pointer<Given>)>>(giveBack)
+        .cast(),
+  );
+
+  final Pointer<Given> given;
+
+  void free() {
+    _finalizer.detach(this);
+    giveBack(given);
+  }
+}
+
 /// Asks about [size] bytes at [input] and reads the answer with [read], which
 /// has to copy what it keeps.
 T askNative<T>(
@@ -32,23 +75,23 @@ T askNative<T>(
   Uint8List extra,
   T Function(Uint8List answer) read,
 ) {
-  // One byte more, so that there is something to point at.
-  final more = malloc<Uint8>(extra.length + 1);
-  final given = malloc<Given>();
+  final more = NativeCopy(extra);
+  final place = _Place();
   try {
-    more.asTypedList(extra.length).setAll(0, extra);
-    final state = ask(question.index, input, size, more, extra.length, given);
+    final state = ask(
+      question.index,
+      input,
+      size,
+      more.data,
+      more.length,
+      place.given,
+    );
     if (state != 0) throw NativeRefusal(RefusalKind.values[state - 1]);
-    final Given(:data, size: length) = given.ref;
-    try {
-      return read(data.asTypedList(length));
-    } finally {
-      giveBack(data, length);
-    }
+    final Given(:data, size: length) = place.given.ref;
+    return read(data.asTypedList(length));
   } finally {
-    malloc
-      ..free(given)
-      ..free(more);
+    place.free();
+    more.free();
   }
 }
 
@@ -59,12 +102,11 @@ T askAbout<T>(
   Uint8List extra,
   T Function(Uint8List answer) read,
 ) {
-  final copy = malloc<Uint8>(input.length + 1);
+  final copy = NativeCopy(input);
   try {
-    copy.asTypedList(input.length).setAll(0, input);
-    return askNative(question, copy, input.length, extra, read);
+    return askNative(question, copy.data, copy.length, extra, read);
   } finally {
-    malloc.free(copy);
+    copy.free();
   }
 }
 

@@ -21,13 +21,14 @@ impl Bounds {
     pub fn of(mail: &[u8]) -> Self {
         let mut bounds = Bounds::default();
         let mut in_content = false;
-        let (mut whole, mut single) = (false, false);
+        let (mut whole, mut lf, mut cr) = (false, false, false);
         for line in mail.split_inclusive(|&byte| byte == b'\n') {
             bounds.has_nul |= line.contains(&0);
             let ending = usize::from(line.ends_with(b"\n")) + usize::from(line.ends_with(b"\r\n"));
             let words = &line[..line.len() - ending];
             whole |= ending == 2;
-            single |= ending == 1 || words.contains(&b'\r');
+            lf |= ending == 1;
+            cr |= words.contains(&b'\r');
             bounds.colon_lines += usize::from(words.contains(&b':'));
             if starts_content(words) {
                 in_content = true;
@@ -38,7 +39,7 @@ impl Bounds {
                 bounds.parameters += words.iter().filter(|&&byte| byte == b';').count();
             }
         }
-        bounds.mixed_line_ends = whole && single;
+        bounds.mixed_line_ends = cr || whole && lf;
         bounds
     }
 
@@ -72,5 +73,6 @@ mod tests {
         assert!(!Bounds::of(b"A: b\n\nc\n").mixed_line_ends);
         assert!(Bounds::of(b"A: b\r\n\r\nc\nd\r\n").mixed_line_ends);
         assert!(Bounds::of(b"A: b\rC: d\r\n\r\n").mixed_line_ends);
+        assert!(Bounds::of(b"A: b\rC: d\n\n").mixed_line_ends);
     }
 }

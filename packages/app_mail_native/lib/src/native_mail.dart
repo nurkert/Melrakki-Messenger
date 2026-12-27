@@ -2,8 +2,6 @@
 import 'dart:ffi';
 import 'dart:typed_data';
 
-import 'package:ffi/ffi.dart';
-
 import 'questions.dart';
 
 /// Where a header is in the mail, from its name to its line end.
@@ -159,26 +157,18 @@ typedef NativeText = ({
 });
 
 /// The bytes of a mail, copied once to where the library can read them.
-final class MailBytes implements Finalizable {
-  MailBytes(Uint8List bytes)
-    : length = bytes.length,
-      _data = malloc<Uint8>(bytes.length + 1) {
-    // Also when the isolate is ended in the middle of its work.
-    _finalizer.attach(this, _data.cast(), detach: this, externalSize: length);
-    _data.asTypedList(length).setAll(0, bytes);
-  }
+final class NativeMail implements Finalizable {
+  NativeMail(Uint8List bytes) : _copy = NativeCopy(bytes);
 
-  static final _finalizer = NativeFinalizer(malloc.nativeFree);
-
-  final int length;
-  final Pointer<Uint8> _data;
+  final NativeCopy _copy;
   var _isFreed = false;
+
+  int get length => _copy.length;
 
   void free() {
     if (_isFreed) return;
     _isFreed = true;
-    _finalizer.detach(this);
-    malloc.free(_data);
+    _copy.free();
   }
 
   T _ask<T>(
@@ -190,7 +180,8 @@ final class MailBytes implements Finalizable {
   ) {
     if (_isFreed) throw StateError('these bytes are gone');
     RangeError.checkValidRange(start, end, length);
-    return askNative(question, _data + start, end - start, extra, read);
+    final copy = _copy;
+    return askNative(question, copy.data + start, end - start, extra, read);
   }
 
   /// Throws a [NativeRefusal] if it is no mail, or more than one of the limits.

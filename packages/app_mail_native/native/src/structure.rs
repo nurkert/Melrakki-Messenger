@@ -67,7 +67,21 @@ fn parser(limits: &Limits) -> MessageParser {
         .max_encoded_nesting(0)
 }
 
+/// Up to the first empty line and with it: never less than the headers.
+fn head_of(mail: &[u8]) -> &[u8] {
+    let mut end = 0;
+    for line in mail.split_inclusive(|&byte| byte == b'\n') {
+        end += line.len();
+        if line == b"\n" || line == b"\r\n" {
+            break;
+        }
+    }
+    &mail[..end]
+}
+
 pub fn structure(mail: &[u8], limits: &Limits) -> Result<Answer, Refusal> {
+    // What is too much in the body is no reason to know nothing of the headers.
+    let mail = if limits.head_only { head_of(mail) } else { mail };
     if mail.len() > limits.size as usize {
         return Err(Refusal::TooMuch);
     }

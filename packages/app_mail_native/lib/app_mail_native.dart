@@ -6,7 +6,7 @@
 /// Every call works until it is done, so call it on an isolate of its own.
 library;
 
-export 'src/mail_bytes.dart';
 export 'src/mail_domain.dart';
 export 'src/mail_field.dart';
+export 'src/native_mail.dart';
 export 'src/questions.dart' show NativeRefusal, RefusalKind;

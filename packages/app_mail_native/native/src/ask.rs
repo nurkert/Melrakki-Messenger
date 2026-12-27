@@ -2,8 +2,10 @@
 //! The C interface, and the only place with `unsafe`.
 //!
 //! - The caller owns what it asks with. It is only read, and only during the call.
-//! - The answer belongs to this library. The caller gives it back once, with
-//!   the same two numbers, through [`app_mail_give_back`].
+//! - The place for the answer comes from [`app_mail_new`] and belongs to this
+//!   library, with everything in it. The caller gives it back once, through
+//!   [`app_mail_give_back`]. It exists before the question is asked, so that a
+//!   caller who is ended meanwhile can still have it given back.
 //! - A panic ends here, as [`Refusal::Crashed`].
 
 use std::{
@@ -14,11 +16,13 @@ use std::{
 
 use crate::{Form, Limits, Refusal, bytes, domain, field, structure, text};
 
-/// Where the answer lies. Empty after a refusal.
+/// Where the answer lies. Empty after a refusal. The caller sees the first two.
 #[repr(C)]
 pub struct Given {
-    pub data: *mut u8,
+    pub data: *const u8,
     pub size: usize,
+    /// What `data` points at.
+    answer: Vec<u8>,
 }
 
 /// The questions. 5 is kept for the check of DKIM signatures.
@@ -88,10 +92,20 @@ unsafe fn slice<'a>(data: *const u8, size: usize) -> &'a [u8] {
     unsafe { std::slice::from_raw_parts(data, size) }
 }
 
-/// Returns 0 and writes the answer to `given`, or returns a [`Refusal`].
+#[unsafe(no_mangle)]
+pub extern "C" fn app_mail_new() -> *mut Given {
+    Box::into_raw(Box::new(Given {
+        data: ptr::null(),
+        size: 0,
+        answer: Vec::new(),
+    }))
+}
+
+/// Returns 0 and puts the answer into `given`, or returns a [`Refusal`].
 ///
 /// # Safety
-/// `input` and `extra` hold as many bytes as said, or are null. `given` can be written to.
+/// `input` and `extra` hold as many bytes as said, or are null. `given` comes from
+/// [`app_mail_new`], was not given back, and nobody else uses it during the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn app_mail_ask(
     question: u32,
@@ -103,34 +117,24 @@ pub unsafe extern "C" fn app_mail_ask(
 ) -> u32 {
     // SAFETY: as promised by the caller.
     let result = unsafe { answer(question, slice(input, size), slice(extra, extra_size)) };
-    let (state, given_now) = match result {
-        Ok(answer) => {
-            let answer = answer.into_boxed_slice();
-            let size = answer.len();
-            let data = Box::into_raw(answer).cast();
-            (0, Given { data, size })
-        }
-        Err(refusal) => (
-            refusal as u32,
-            Given {
-                data: ptr::null_mut(),
-                size: 0,
-            },
-        ),
+    let (state, answer) = match result {
+        Ok(answer) => (0, answer),
+        Err(refusal) => (refusal as u32, Vec::new()),
     };
     // SAFETY: as promised by the caller.
-    unsafe { given.write(given_now) };
+    let given = unsafe { &mut *given };
+    given.answer = answer;
+    given.data = given.answer.as_ptr();
+    given.size = given.answer.len();
     state
 }
 
 /// # Safety
-/// Only with an answer of [`app_mail_ask`], once each.
+/// Only with what [`app_mail_new`] gave, once each.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn app_mail_give_back(data: *mut u8, size: usize) {
-    if !data.is_null() {
-        // SAFETY: this is the box that was given away above, of the same size.
-        drop(unsafe { Box::from_raw(ptr::slice_from_raw_parts_mut(data, size)) });
-    }
+pub unsafe extern "C" fn app_mail_give_back(given: *mut Given) {
+    // SAFETY: this is the box that was given away above.
+    drop(unsafe { Box::from_raw(given) });
 }
 
 #[cfg(test)]

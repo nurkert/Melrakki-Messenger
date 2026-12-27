@@ -10,7 +10,11 @@ final class Given extends Struct {
 
   @Size()
   external int size;
+  // Behind these the library keeps what is its own.
 }
+
+@Native<Pointer<Given> Function()>(symbol: 'app_mail_new')
+external Pointer<Given> newGiven();
 
 @Native<
   Uint32 Function(
@@ -31,5 +35,5 @@ external int ask(
   Pointer<Given> given,
 );
 
-@Native<Void Function(Pointer<Uint8>, Size)>(symbol: 'app_mail_give_back')
-external void giveBack(Pointer<Uint8> data, int size);
+@Native<Void Function(Pointer<Given>)>(symbol: 'app_mail_give_back')
+external void giveBack(Pointer<Given> given);
