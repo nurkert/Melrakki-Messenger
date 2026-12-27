@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:math' as math;
 
+import 'package:app/src/brand.g.dart';
 import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/shared/action_button.dart';
@@ -169,7 +170,7 @@ void main() {
     double left(Finder finder) => tester.getRect(finder).left;
     final places = [
       left(find.byType(AppFoxHead)),
-      left(find.text('Melrakki')),
+      left(find.text(Brand.shortName)),
       left(button(AppAction.lock)),
       left(button(AppAction.newConversation)),
       left(button(AppAction.openAccount)),
