@@ -144,13 +144,11 @@ final class _HeadReader {
     final written = utf8.decode(value, allowMalformed: true);
     final bare = _withoutQuotes(written);
     if (bare == null) return false;
-    final found = <String>[];
-    for (final one in bare.split(',')) {
+    final read = {for (final person in people) person.address};
+    return bare.split(',').every((one) {
       final match = _mailbox.firstMatch(one.trim());
-      if (match == null) return false;
-      found.add((match[1] ?? match[2])!);
-    }
-    return found.every((one) => people.any((person) => person.address == one));
+      return match != null && read.contains(match[1] ?? match[2]);
+    });
   }
 
   List<String> _ids(String name) {

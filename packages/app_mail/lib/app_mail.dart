@@ -8,6 +8,7 @@ export 'src/content/mail_content.dart';
 export 'src/content/mail_head.dart';
 export 'src/content/mail_reader.dart' hide readApart;
 export 'src/content/mail_source.dart';
+export 'src/content/stored_content.dart';
 export 'src/store/mail_box.dart';
 export 'src/store/mail_entries.dart';
 export 'src/store/mail_limits.dart' show MailLimits;

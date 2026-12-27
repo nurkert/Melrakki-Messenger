@@ -180,6 +180,9 @@ enum FilePlace {
 
   /// Between texts, as a [PicturePart].
   betweenTexts,
+
+  /// Nowhere: it belongs to [MailContent.seal].
+  ofSeal,
 }
 
 /// Any part that is not shown as text. Its bytes are read with `readFile`.

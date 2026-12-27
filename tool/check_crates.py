@@ -6,12 +6,18 @@ Fails if a locked version was published less than 14 days ago or was taken back,
 if its licence does not fit the AGPL-3.0, if it does not come from crates.io, or
 if one of our own Cargo.toml files asks for anything but one exact version. Known
 weaknesses are looked up by osv-scanner beside it. Needs the network.
+
+The licences go into the LICENSE of each package, from where the app shows them.
+Fails if that is not what the crates say; --write puts it right.
 """
 import datetime
+import hashlib
+import io
 import json
 import pathlib
 import re
 import sys
+import tarfile
 import time
 import tomllib
 import urllib.request
@@ -40,6 +46,35 @@ def published(name, version):
         return json.load(answer)["version"]
 
 
+def licence_of(crate):
+    """The texts in the archive of a crate. Where MIT can be chosen, it is."""
+    label = f"{crate['name']}-{crate['version']}"
+    url = f"https://static.crates.io/crates/{crate['name']}/{label}.crate"
+    with urllib.request.urlopen(url, timeout=60) as answer:
+        archive = answer.read()
+    if hashlib.sha256(archive).hexdigest() != crate["checksum"]:
+        sys.exit(f"{label}: the archive has another checksum")
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        texts = {member.name.partition("/")[2]: tar.extractfile(member).read().decode("utf-8") for member in tar
+                 if member.isfile() and re.fullmatch(r"[^/]+/(LICEN[CS]E|COPYING|COPYRIGHT|NOTICE)[^/]*", member.name)
+                 or re.fullmatch(r"[^/]+/LICENSES/[^/]+\.txt", member.name)}
+    if any("MIT" in name for name in texts):
+        texts = {name: text for name, text in texts.items() if "APACHE" not in name.upper()}
+    return ["\n".join(line.rstrip() for line in text.strip().splitlines()) for _, text in sorted(texts.items())]
+
+
+def licences(crates):
+    """As Flutter wants it: names, an empty line, the text, and a line of dashes."""
+    named = {}
+    for crate in crates:
+        texts = licence_of(crate)
+        if not texts:
+            sys.exit(f"{crate['name']} has no text of its licence")
+        for text in texts:
+            named.setdefault(text, []).append(crate["name"])
+    return f"\n{'-' * 80}\n".join("\n".join(names) + f"\n\n{text}\n" for text, names in named.items())
+
+
 def loose(manifest):
     """The dependencies of ours that are not held at one version."""
     data = tomllib.loads(manifest.read_text(encoding="utf-8"))
@@ -58,10 +93,16 @@ def main():
         sys.exit("no Cargo.lock found")
     for lock in locks:
         problems += loose(lock.with_name("Cargo.toml"))
-        for crate in tomllib.loads(lock.read_text(encoding="utf-8"))["package"]:
+        # Without a source it is our own.
+        crates = [one for one in tomllib.loads(lock.read_text(encoding="utf-8"))["package"] if "source" in one]
+        shown = lock.parent.parent / "LICENSE"
+        texts = licences(crates)
+        if "--write" in sys.argv:
+            shown.write_text(texts, encoding="utf-8")
+        elif not shown.exists() or shown.read_text(encoding="utf-8") != texts:
+            problems.append(f"{shown.relative_to(ROOT)} is not what the crates say: run this with --write")
+        for crate in crates:
             label = f"{crate['name']} {crate['version']}"
-            if "source" not in crate:
-                continue  # Our own.
             count += 1
             if crate["source"] != REGISTRY or "checksum" not in crate:
                 problems.append(f"{label} does not come from crates.io")

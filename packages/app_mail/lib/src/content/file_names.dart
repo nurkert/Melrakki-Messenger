@@ -37,11 +37,11 @@ String safeFileName(String written) {
 /// Whether [written] was made to be read as another name.
 bool isOddFileName(String written) {
   if (written.isEmpty) return false;
-  // Long names are cut without being odd, up to what file systems take.
+  // Longer than any file system takes.
+  if (written.length > 255) return true;
   final ending = _twoEndings.firstMatch(written)?[1]?.toLowerCase();
   if (ending != null && !_harmless.contains(ending)) return true;
-  return written.length > 255 ||
-      cleanFileName(written).isEmpty ||
+  return cleanFileName(written).isEmpty ||
       RegExp(r'[/\\\u0000-\u001F]| {4}').hasMatch(written) ||
       hidesSomething(written) ||
       _device.hasMatch(written);

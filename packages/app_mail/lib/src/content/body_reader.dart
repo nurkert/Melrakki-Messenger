@@ -333,7 +333,9 @@ final class _BodyReader {
     return MailFile(
       path: _paths[part.id]!,
       kind: kind,
-      place: isNamed
+      place: kind == FileKind.signature || kind == FileKind.sealed
+          ? FilePlace.ofSeal
+          : isNamed
           ? FilePlace.inText
           : kind == FileKind.picture &&
                 part.isInHtml &&

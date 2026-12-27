@@ -41,7 +41,15 @@ String unflow(String text, {bool deletesSpace = false}) {
   return result.toString();
 }
 
-final _dashes = RegExp(r'^[ \t]*(?:-{3,}[^\n]*-{3,}|_{10,})[ \t]*$');
+final _line = RegExp(r'^_{10,}$');
+
+/// `-----Original Message-----`, in any language, or a long line.
+bool _isBorder(String line) {
+  final words = line.trim();
+  return words.startsWith('---') && words.endsWith('---') ||
+      _line.hasMatch(words);
+}
+
 final _headerLike = RegExp(r'^[ \t]*\*?[^\s:][^:\n]{0,30}:\*?[ \t]');
 
 /// Finds quotes and the signature in [text], as [cleanText] gives it. What is
@@ -83,7 +91,9 @@ List<TextMark> marksOf(String text) {
       );
       if (line == _signature || line == '--') {
         signature = start;
-      } else if (_dashes.hasMatch(line) && _hasHeaders(text, next)) {
+      } else if (end - start <= 200 &&
+          _isBorder(line) &&
+          _hasHeaders(text, next)) {
         marks.add(TextMark(TextMarkKind.original, start, text.length));
         break;
       }

@@ -47,6 +47,9 @@ for part in $parts; do
   else
     tested="$tested $part"
   fi
+  if [ -f "$dir/native/Cargo.toml" ]; then
+    "${CARGO_HOME:-$HOME/.cargo}/bin/rustup" run stable cargo test --release --locked --quiet --manifest-path "$dir/native/Cargo.toml"
+  fi
   find "$dir/test" -name '*_test.dart' 2>/dev/null | grep -q . || continue
   # shellcheck disable=SC2086
   if grep -q 'sdk: flutter' "$dir/pubspec.yaml"; then

@@ -80,6 +80,25 @@ final _mails = <(String, Uint8List Function())>[
       '--b--',
     ),
   ),
+  (
+    'lines of dashes',
+    () => _filled('A: b\r\n\r\n', (i) => '${'-' * 999}x\r\n'),
+  ),
+  ('spaces', () => _filled('A: b\r\n\r\n', (i) => ' ' * 1000)),
+  ('many From', () => _filled('', (i) => 'From: "a" <a@b>, <c@d>\r\n', '\r\n')),
+  (
+    'one From again and again',
+    () => _filled('From: ', (i) => 'a@b,', '\r\n\r\n'),
+  ),
+  (
+    'names of files',
+    () => _filled(
+      'Content-Type: multipart/mixed; boundary=b\r\n\r\n',
+      (i) =>
+          '--b\r\nContent-Type: a/b; name="${'.pdf . ' * 550}"\r\n\r\n${'x' * 10000}\r\n',
+      '--b--',
+    ),
+  ),
   ('NUL', () => _filled('A: b\r\n\r\n', (i) => '\u0000' * 1000)),
 ];
 
