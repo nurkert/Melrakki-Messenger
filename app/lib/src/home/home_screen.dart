@@ -33,6 +33,7 @@ import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
 import '../shared/action_button.dart';
 import '../sign_in/sign_in_screen.dart';
+import '../start/left_place.dart';
 import '../start/start_parts.dart';
 import '../start/system_links.dart';
 import '../start/waiting_picture.dart';
@@ -128,7 +129,14 @@ class _ChatsState extends ConsumerState<_Chats> {
     super.didChangeDependencies();
     _isCovered = AppStage.isCovered(context);
     WidgetsBinding.instance.addPostFrameCallback((_) => _openWaiting());
+    if (_wasRenewing) {
+      _wasRenewing = false;
+      _renewAgain(ref.read(accountStateProvider));
+    }
   }
+
+  /// Looked at once, when the chats are there again.
+  late bool _wasRenewing = ref.read(leftPlaceProvider).isRenewing;
 
   /// The chat that a key is about: the one the keyboard is at in the list,
   /// otherwise the open one.
@@ -239,8 +247,21 @@ class _ChatsState extends ConsumerState<_Chats> {
     }
   }
 
+  /// Goes on with signing in again, once the server asks for it once more.
+  void _renewAgain(AccountState account) {
+    if (account != AccountState.passwordNeeded ||
+        _isCovered ||
+        !ref.read(leftPlaceProvider).isRenewing) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_isCovered) unawaited(openRenewal(context, ref));
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(accountStateProvider, (_, next) => _renewAgain(next));
     final texts = AppLocalizations.of(context);
     final openId = ref.watch(openChatProvider);
     final open = ref.read(openChatProvider.notifier);

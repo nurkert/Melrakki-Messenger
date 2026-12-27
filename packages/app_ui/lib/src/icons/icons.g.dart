@@ -755,6 +755,79 @@ abstract final class AppIcons {
       fill: false,
     ),
   ]);
+  static final paste = AppIconData('paste', [
+    IconLayer(
+      Path()
+        ..moveTo(9, 5.5)
+        ..lineTo(7.5, 5.5)
+        ..arcToPoint(
+          const Offset(6, 7),
+          radius: const Radius.elliptical(1.5, 1.5),
+          rotation: 0,
+          largeArc: false,
+          clockwise: false,
+        )
+        ..lineTo(6, 18.5)
+        ..arcToPoint(
+          const Offset(7.5, 20),
+          radius: const Radius.elliptical(1.5, 1.5),
+          rotation: 0,
+          largeArc: false,
+          clockwise: false,
+        )
+        ..lineTo(16.5, 20)
+        ..arcToPoint(
+          const Offset(18, 18.5),
+          radius: const Radius.elliptical(1.5, 1.5),
+          rotation: 0,
+          largeArc: false,
+          clockwise: false,
+        )
+        ..lineTo(18, 7)
+        ..arcToPoint(
+          const Offset(16.5, 5.5),
+          radius: const Radius.elliptical(1.5, 1.5),
+          rotation: 0,
+          largeArc: false,
+          clockwise: false,
+        )
+        ..lineTo(15, 5.5),
+      fill: false,
+    ),
+    IconLayer(
+      Path()
+        ..moveTo(10, 4)
+        ..lineTo(14, 4)
+        ..arcToPoint(
+          const Offset(15, 5),
+          radius: const Radius.elliptical(1, 1),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(15, 7)
+        ..lineTo(9, 7)
+        ..lineTo(9, 5)
+        ..arcToPoint(
+          const Offset(10, 4),
+          radius: const Radius.elliptical(1, 1),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..close(),
+      fill: false,
+    ),
+    IconLayer(
+      Path()
+        ..moveTo(12, 10.5)
+        ..lineTo(12, 16)
+        ..moveTo(9.5, 13.5)
+        ..lineTo(12, 16)
+        ..lineTo(14.5, 13.5),
+      fill: false,
+    ),
+  ]);
   static final globe = AppIconData('globe', [
     IconLayer(
       Path()

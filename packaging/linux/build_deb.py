@@ -93,8 +93,6 @@ def main():
             target = hicolor / f"{size}x{size}/apps/{app_id}.png"
             target.parent.mkdir(parents=True)
             shutil.copyfile(icons / f"app-{size}.png", target)
-        (hicolor / "scalable/apps").mkdir(parents=True)
-        shutil.copyfile(icons / "app.svg", hicolor / f"scalable/apps/{app_id}.svg")
 
         docs = tree / "usr/share/doc" / package
         write(docs / "copyright", "\n".join([

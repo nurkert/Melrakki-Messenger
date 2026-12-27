@@ -63,6 +63,16 @@ class IdentityNote extends ConsumerWidget {
         ),
       );
     }
+    if (status.holdsKey) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        child: AppNoticeLine(
+          icon: AppIcon(AppIcons.lock),
+          text: texts.keepNote,
+          onPressed: ref.read(identityPageProvider.notifier).open,
+        ),
+      );
+    }
     if (status.backup != BackupState.restoring) return const SizedBox();
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),

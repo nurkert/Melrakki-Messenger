@@ -287,6 +287,8 @@ final class FakeServer extends BaseClient {
 
   bool _needsToken(Call call) =>
       call.path != '/login' &&
+      call.path != '/refresh' &&
+      !call.path.startsWith('/register') &&
       call.path != '/auth_metadata' &&
       !call.path.contains('/versions') &&
       !call.path.startsWith('/.well-known');

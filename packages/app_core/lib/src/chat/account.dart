@@ -12,21 +12,38 @@ import 'kept_chats.dart';
 import 'own_identity.dart';
 import 'profile_pictures.dart';
 import 'scheduled.dart';
+import 'sign_up.dart';
 import 'timeline.dart';
 
 enum SignInMethod { password, browser }
 
 /// A server that answered, and the ways to sign in that it offers.
 final class ServerInfo {
-  ServerInfo(this.address, Set<SignInMethod> methods, {this.usesOAuth = false})
-    : methods = Set.unmodifiable(methods);
+  ServerInfo(
+    this.address,
+    Set<SignInMethod> methods, {
+    this.usesOAuth = false,
+    String? name,
+  }) : methods = Set.unmodifiable(methods),
+       name = name ?? address.authority;
 
+  /// What people call it, such as `example.org`. Their accounts end with it.
+  final String name;
+
+  /// Where it answers. What somebody types goes there and nowhere else.
   final Uri address;
   final Set<SignInMethod> methods;
 
   /// Whether [SignInMethod.browser] is the way with a proof of who asked, and
   /// not the older one. A sign-in never falls back from it.
   final bool usesOAuth;
+
+  /// Whether it answers at an address that does not belong to its [name], so
+  /// that somebody can see where their password goes.
+  bool get answersElsewhere {
+    final host = Uri.tryParse('https://$name')?.host ?? '';
+    return address.host != host && !address.host.endsWith('.$host');
+  }
 }
 
 /// Who is signed in, and where.
@@ -138,17 +155,50 @@ enum RefusalReason {
 
   /// The server or this version cannot do it.
   notSupported,
+
+  /// The user name belongs to another server than the one that was asked. The
+  /// password was not sent.
+  otherServer,
+
+  /// The server has locked or closed the account.
+  accountLocked,
+
+  /// The server takes no password from an app, or none for this account.
+  passwordNotTaken,
+
+  /// While an account is made, see [SignUp].
+  nameTaken,
+
+  /// The server does not allow this user name.
+  nameNotAllowed,
+  weakPassword,
+  wrongCode,
+  mailTaken,
+
+  /// Not an address, or not one that the server takes.
+  mailNotAllowed,
+
+  /// Nobody has opened the link in the mail yet.
+  mailNotConfirmed,
+
+  /// The account is there, and somebody has to approve it first.
+  awaitsApproval,
 }
 
 /// Carries no text of the cause, which could contain messages or tokens.
 final class AccountException implements Exception {
-  const AccountException(this.failure, [this.reason]);
+  const AccountException(this.failure, [this.reason, this.wait]);
 
   const AccountException.refused(RefusalReason this.reason)
-    : failure = AccountFailure.refused;
+    : failure = AccountFailure.refused,
+      wait = null;
 
   final AccountFailure failure;
   final RefusalReason? reason;
+
+  /// How long the server asks to wait, with [AccountFailure.tooManyAttempts].
+  /// Null if it does not say.
+  final Duration? wait;
 
   @override
   String toString() =>
@@ -186,6 +236,9 @@ abstract interface class ChatAccount {
   /// Finds the server for a name such as `example.org` or an address.
   Future<ServerInfo> findServer(String name);
 
+  /// Signs in with a password, which goes to [server] once and is kept nowhere.
+  /// [user] is a user name, a whole ID or an email address. An ID of another
+  /// server fails with [RefusalReason.otherServer] before anything is sent.
   Future<void> signIn(
     ServerInfo server, {
     required String user,
@@ -199,13 +252,34 @@ abstract interface class ChatAccount {
   /// Continues the session in [AccountState.passwordNeeded].
   Future<void> continueSession(String password);
 
+  /// Asks what [server] wants for a new account. Null if it lets no app make
+  /// one, or wants something that this app does not know. Nothing exists on the
+  /// server before [SignUp.create].
+  Future<SignUp?> beginSignUp(ServerInfo server);
+
+  /// An account that was being made when the app was locked or ended. Null
+  /// after a day, and once somebody has signed in.
+  BegunSignUp? get begunSignUp;
+
+  /// Goes on with [begunSignUp]. Null as for [beginSignUp].
+  Future<SignUp?> resumeSignUp();
+  Future<void> forgetSignUp();
+
+  /// Goes on with [signUp], which began before the app was left and this account
+  /// opened again. Asks nobody. Null if it belongs to something else.
+  SignUp? continueSignUp(SignUp signUp);
+
   /// Begins a sign-in on a page of [server], which leads back to [returnTo].
   /// While somebody is signed in it continues their session, and [server] has
   /// to be the own one. It takes the place of an earlier one.
+  ///
+  /// With [isNewAccount] the page is the one for a new account, if the server
+  /// has one.
   Future<BrowserSignIn> beginInBrowser(
     ServerInfo server, {
     required Uri returnTo,
     required AppIntroduction app,
+    bool isNewAccount = false,
   });
 
   /// The one that waits for its answer, also after a restart.

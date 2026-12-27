@@ -27,6 +27,7 @@ import '../workplace/kept_notes.dart';
 import 'appearance.dart';
 import 'environment.dart';
 import 'former_drafts.dart';
+import 'left_place.dart';
 import 'local_store.dart';
 import 'quiet.dart';
 import 'system_links.dart';
@@ -118,6 +119,7 @@ final class AppController extends Notifier<AppPhase> {
   bool _ownsNotices = false;
   final _picture = WaitingPicture();
   final _files = WaitingFiles();
+  late final _place = LeftPlace(ref.read(environmentProvider).uptime);
   final _lockSignals = StreamController<void>.broadcast(sync: true);
   int _signals = 0;
 
@@ -320,7 +322,11 @@ final class AppController extends Notifier<AppPhase> {
     WorkplaceProfile() || null => LockPolicy.workplace,
   };
 
-  bool get _closesWhenLeft =>
+  bool get _closesWhenLeft => closesWhenLeft;
+
+  /// Whether the system may end the app at any time once it is left, as on a
+  /// phone.
+  bool get closesWhenLeft =>
       ref.read(environmentProvider).suspendsInBackground ??
       (Platform.isAndroid || Platform.isIOS);
 
@@ -374,6 +380,7 @@ final class AppController extends Notifier<AppPhase> {
     final account = opened;
     // Locked or sent to the background meanwhile.
     if (isOvertaken()) return account.close();
+    _place.comeBack();
     final content = _content = _Content(
       account,
       store,
@@ -390,6 +397,7 @@ final class AppController extends Notifier<AppPhase> {
       systemFiles: ref.read(environmentProvider).files,
       drops: _drops ??= ref.read(environmentProvider).drops ?? FileDrops(),
       files: _files,
+      place: _place,
       closesWhenLeft: _closesWhenLeft,
       eraseDevice: _eraseDevice,
       shortenDays: _shortenDays,
@@ -452,6 +460,8 @@ final class AppController extends Notifier<AppPhase> {
     _files.lock();
     unawaited(_forgetCopies());
     _hide(Locked(_ways, wasOpen: wasOpen));
+    // Last, when nothing is left that could still say where it was.
+    _place.forget();
   }
 
   void _hide(AppPhase next) {
@@ -483,6 +493,7 @@ final class _Target implements LockTarget {
   @override
   Future<void> suspend() {
     _controller._hide(const Covered());
+    _controller._place.leave();
     return _session.suspend();
   }
 
@@ -511,6 +522,7 @@ final class _Content {
     required SystemFiles systemFiles,
     required FileDrops drops,
     required WaitingFiles files,
+    required LeftPlace place,
     required bool closesWhenLeft,
     required Future<void> Function() eraseDevice,
     required Future<void> Function(KeptDays days) shortenDays,
@@ -532,6 +544,7 @@ final class _Content {
            systemFilesProvider.overrideWithValue(systemFiles),
            fileDropsProvider.overrideWithValue(drops),
            waitingFilesProvider.overrideWithValue(files),
+           leftPlaceProvider.overrideWithValue(place),
            closesWhenLeftProvider.overrideWithValue(closesWhenLeft),
            eraseDeviceProvider.overrideWithValue(eraseDevice),
            shortenDaysProvider.overrideWithValue(shortenDays),

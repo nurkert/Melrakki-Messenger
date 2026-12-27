@@ -530,13 +530,7 @@ class _ConnectionNote extends ConsumerWidget {
           actions: [
             AppButton(
               label: texts.renewButton,
-              onPressed: () => unawaited(
-                showAppDialog<void>(
-                  context,
-                  closeLabel: texts.close,
-                  builder: (_) => const RenewDialog(),
-                ),
-              ),
+              onPressed: () => unawaited(openRenewal(context, ref)),
             ),
           ],
         ),

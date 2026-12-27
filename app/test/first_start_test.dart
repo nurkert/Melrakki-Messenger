@@ -74,7 +74,7 @@ void main() {
     expect(scene(tester).isShy, isTrue);
     await app.tap(find.bySemanticsLabel('Show what is typed'));
     expect(scene(tester).isShy, isFalse);
-    await tester.enterText(find.byType(EditableText), testPassphrase);
+    await app.type(find.byType(EditableText), testPassphrase);
     await app.press('Continue');
     expect(scene(tester).isShy, isFalse, reason: 'nothing is typed here yet');
     expect(lanes(scene(tester)), isEmpty);
@@ -134,7 +134,7 @@ void main() {
     expect(now().step, SetupStep.workplace);
     await pressTwice('Continue');
     expect(now().step, SetupStep.passphrase);
-    await tester.enterText(find.byType(EditableText), testPassphrase);
+    await app.type(find.byType(EditableText), testPassphrase);
     await enter();
     await enter();
     await tester.pump();
@@ -149,6 +149,25 @@ void main() {
     await pressTwice('I have written it down');
     expect(now().step, SetupStep.confirmKey);
   });
+
+  testWidgets(
+    'a hasty Enter does not go past a repeat that is filled already',
+    (tester) async {
+      final app = await AppTester.create(tester);
+      await app.start(size: const Size(1280, 1200));
+      await app.press('Get started');
+      // In one piece, as from a password manager.
+      await tester.enterText(find.byType(EditableText), testPassphrase);
+      for (var i = 0; i < 3; i++) {
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+      }
+      await app.settle();
+      expect(find.text('Once more, to be safe'), findsOneWidget);
+      await app.press('Continue');
+      expect(find.byType(AppKeySheet), findsOneWidget);
+    },
+  );
 
   testWidgets('only the first arrival has its moment', (tester) async {
     final app = await AppTester.create(tester);

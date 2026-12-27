@@ -206,8 +206,7 @@ Future<void> _start(FakeAccount account) async {
     await _press('I have written it down');
     await _type(key);
     await _press('Finish');
-    await _type('example.org');
-    await _press('Continue');
+    await _press('I have one');
     account.state = AccountState.online;
     await _wait(1300);
     await _press('Later');

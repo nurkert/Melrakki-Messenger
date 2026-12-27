@@ -29,7 +29,7 @@ Future<T> quietly<T>(Future<T> Function() action) {
         result.completeError(
           e is AccountException
               ? e
-              : AccountException(failureOf(e), reasonOf(e)),
+              : AccountException(failureOf(e), reasonOf(e), waitOf(e)),
         );
       }
     }),
@@ -97,7 +97,13 @@ AccountFailure failureOf(Object error) => switch (error) {
   _ => AccountFailure.unexpected,
 };
 
-/// How long the server asks to wait, if it has refused with that.
+/// How long the server asks to wait, if it says so.
+Duration? waitOf(Object error) =>
+    error is MatrixException && (error.retryAfterMs ?? 0) > 0
+    ? limitOf(error)
+    : null;
+
+/// The same, or a usual time for a server that has refused without one.
 Duration? limitOf(Object error) =>
     error is MatrixException && error.error == MatrixError.M_LIMIT_EXCEEDED
     ? Duration(milliseconds: (error.retryAfterMs ?? 5000).clamp(100, 600000))

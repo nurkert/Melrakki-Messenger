@@ -26,6 +26,7 @@ export 'src/input/app_composer_area.dart';
 export 'src/input/app_date_time_field.dart';
 export 'src/input/app_key_field.dart' hide KeyGrid, keyLetters, keyRows;
 export 'src/input/app_reply_bar.dart';
+export 'src/input/app_secret.dart';
 export 'src/input/app_text_field.dart';
 export 'src/input/app_text_input.dart';
 export 'src/input/app_text_menu.dart';
