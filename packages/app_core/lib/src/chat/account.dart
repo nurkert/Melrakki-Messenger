@@ -317,6 +317,9 @@ abstract interface class ChatAccount {
   /// it is taken or dropped. The latest, if there are several.
   Draft? otherDraftOf(String chatId);
 
+  /// All of them, from every chat, as long as [drafts] are there.
+  Iterable<Draft> get otherVersions;
+
   /// Exchanges [draftOf] and [otherDraftOf]. Twice gives back the first state.
   Future<void> swapDraft(String chatId);
   Future<void> dropOtherDraft(String chatId);

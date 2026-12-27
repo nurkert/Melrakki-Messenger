@@ -1061,6 +1061,70 @@ void main() {
     semantics.dispose();
   });
 
+  test('the groups of a key stand symmetrically in every width', () {
+    expect(AppKeySheet.rowsOf(4, fit: 4), [4]);
+    expect(AppKeySheet.rowsOf(4, fit: 3), [2, 2]);
+    expect(AppKeySheet.rowsOf(12, fit: 5), [4, 4, 4]);
+    expect(AppKeySheet.rowsOf(11, fit: 4), [4, 3, 4]);
+    expect(AppKeySheet.rowsOf(13, fit: 4), [3, 2, 3, 2, 3]);
+    for (var count = 1; count <= 30; count++) {
+      for (var fit = 1; fit <= 8; fit++) {
+        final rows = AppKeySheet.rowsOf(count, fit: fit);
+        expect(rows.reduce((a, b) => a + b), count);
+        expect(rows, rows.reversed, reason: '$count in $fit');
+        expect(rows, everyElement(inInclusiveRange(1, fit)));
+      }
+    }
+  });
+
+  for (final scale in [1.0, 1.3, 2.0]) {
+    testWidgets('AppKeySheet: four groups are two and two or four, at $scale', (
+      tester,
+    ) async {
+      for (final width in [280.0, 312.0, 360.0, 420.0, 460.0, 600.0]) {
+        await tester.pumpWidget(
+          app(
+            MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+              child: Center(
+                child: SizedBox(
+                  width: width,
+                  child: const AppKeySheet(
+                    text: 'MMMM-WWWW-ABCD-EFGH',
+                    label: 'Key',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        final sheet = tester.getRect(find.byType(AppKeySheet));
+        final rows = <double, List<Rect>>{};
+        for (final text in ['MMMM', 'WWWW', 'ABCD', 'EFGH']) {
+          final rect = tester.getRect(
+            find
+                .ancestor(of: find.text(text), matching: find.byType(SizedBox))
+                .first,
+          );
+          (rows[rect.top] ??= []).add(rect);
+          expect(rect.right, lessThanOrEqualTo(sheet.right));
+        }
+        expect(
+          rows.values.map((row) => row.length),
+          anyOf(equals([4]), equals([2, 2]), equals([1, 1, 1, 1])),
+          reason: '$width',
+        );
+        for (final row in rows.values) {
+          expect(
+            row.first.left - sheet.left,
+            moreOrLessEquals(sheet.right - row.last.right, epsilon: 0.5),
+          );
+        }
+      }
+    });
+  }
+
   testWidgets('AppActions run only while they are there and possible', (
     tester,
   ) async {

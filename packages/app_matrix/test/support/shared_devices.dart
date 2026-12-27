@@ -266,6 +266,7 @@ Future<String> changeRecoveryKey(
   Client client,
   String recoveryKey, {
   bool keepsOld = false,
+  String? passphrase,
 }) async {
   final ssss = client.encryption!.ssss;
   await eventually(
@@ -274,7 +275,7 @@ Future<String> changeRecoveryKey(
   );
   final old = ssss.open();
   await old.unlock(recoveryKey: recoveryKey, postUnlock: false);
-  final next = await ssss.createKey();
+  final next = await ssss.createKey(passphrase);
   for (final type in [
     EventTypes.CrossSigningMasterKey,
     EventTypes.CrossSigningSelfSigning,

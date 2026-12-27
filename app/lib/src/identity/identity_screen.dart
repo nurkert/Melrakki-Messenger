@@ -3,7 +3,6 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,12 +11,14 @@ import '../brand.g.dart';
 import '../chats/session_providers.dart';
 import '../shared/action_button.dart';
 import '../shared/failure_text.dart';
+import '../sharing/sharing_providers.dart';
 import 'approval_dialog.dart';
 import 'comparison_dialog.dart';
 import 'identity_providers.dart';
 import 'identity_texts.dart';
+import 'recovery_key_field.dart';
 
-enum _Step { overview, sheet, type, key, backupKey, reset }
+enum _Step { overview, sheet, type, key, backupKey, renewKey, reset }
 
 /// The user's Matrix identity: set up, confirmed or, after a clear question,
 /// replaced. What it offers follows from the state the account is in.
@@ -33,6 +34,9 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
   var _step = _Step.overview;
   IdentitySetup? _setup;
 
+  /// Whether [_setup] is a new recovery key for the identity that is there.
+  bool _isRenewal = false;
+
   /// On the paper while [_setup] is not over.
   String _shownKey = '';
   bool _isBusy = false;
@@ -40,6 +44,12 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
 
   OwnIdentity get _identity => ref.read(accountProvider).ownIdentity;
   IdentityPage get _page => ref.read(identityPageProvider.notifier);
+
+  @override
+  void initState() {
+    super.initState();
+    if (_page.takeRenewal()) _step = _Step.renewKey;
+  }
 
   @override
   void dispose() {
@@ -64,6 +74,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
 
   Future<bool> _run(Future<void> Function() action) async {
     if (_isBusy) return false;
+    if (_step == _Step.overview) _isRenewal = false;
     setState(() {
       _isBusy = true;
       _failure = null;
@@ -83,9 +94,26 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
       setup = await _identity.begin(replace: replace);
     });
     if (!isReady) return setup?.cancel();
+    _show(setup!, isRenewal: false);
+  }
+
+  void _show(IdentitySetup setup, {required bool isRenewal}) {
     _setup = setup;
-    _shownKey = setup!.recoveryKey;
+    _isRenewal = isRenewal;
+    _shownKey = setup.recoveryKey;
+    // The one that was in use does not wait in the field for the new one.
+    _typed.clear();
     _go(_Step.sheet);
+  }
+
+  Future<void> _renew() async {
+    if (_typed.text.trim().isEmpty) return;
+    IdentitySetup? setup;
+    final isReady = await _run(() async {
+      setup = await _identity.renewKey(_typed.text);
+    });
+    if (!isReady) return setup?.cancel();
+    _show(setup!, isRenewal: true);
   }
 
   Future<void> _finish() async {
@@ -140,7 +168,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
           _Step.overview => _overview(texts, status),
           _Step.sheet => _sheet(texts),
           _Step.type => _type(texts),
-          _Step.key || _Step.backupKey => _key(texts),
+          _Step.key || _Step.backupKey || _Step.renewKey => _key(texts),
           _Step.reset => _reset(texts),
         },
       ),
@@ -191,12 +219,28 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     ),
   );
 
+  /// Why it did not work. With a new key for the same identity, some of it
+  /// means something else.
+  String _said(AppLocalizations texts, AccountFailure failure) =>
+      switch (failure) {
+        AccountFailure.unreachable ||
+        AccountFailure.tooManyAttempts ||
+        // No key opens all of it for now.
+        AccountFailure.identityMismatch when _isRenewal =>
+          texts.renewUnfinished,
+        AccountFailure.identityExists when _isRenewal => texts.renewOvertaken,
+        _ => texts.failure(failure),
+      };
+
   Widget _overview(AppLocalizations texts, IdentityStatus status) {
     final state = status.state;
     final shownKey = switch (status.shownKey) {
-      ShownKey.none => null,
+      // The page itself says it then.
+      ShownKey.none || ShownKey.replaced => null,
       ShownKey.undecided => texts.identityShownUndecided,
       ShownKey.works => texts.identityShownWorks,
+      ShownKey.worthless when status.canRenewKey =>
+        texts.identityShownOldCounts,
       ShownKey.worthless => texts.identityShownWorthless,
     };
     final lacksRecovery = status.lacksRecovery;
@@ -207,6 +251,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
         state == IdentityState.unconfirmed ||
         state == IdentityState.changed;
     final isReady = state == IdentityState.confirmed && !lacksSecrets;
+    final isReplaced = status.shownKey == ShownKey.replaced;
     final (title, text) = switch (state) {
       IdentityState.unknown => (
         texts.identityUnknownTitle,
@@ -231,6 +276,10 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
         status.keepsSecrets
             ? texts.identityChangedText
             : texts.identityLimitedChanged,
+      ),
+      IdentityState.confirmed when isReplaced && isReady => (
+        texts.identityShownReplaced,
+        texts.identityShownReplacedText,
       ),
       IdentityState.confirmed when lacksRecovery => (
         texts.identityRecoveryTitle,
@@ -259,7 +308,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
       width: 460,
       children: [
         if (_failure case final failure?)
-          _hint(texts.failure(failure), warns: true),
+          _hint(_said(texts, failure), warns: true),
         if (shownKey != null)
           _hint(shownKey, warns: status.shownKey == ShownKey.worthless),
         if (!status.keepsSecrets &&
@@ -299,8 +348,22 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
                   ),
               ],
             ),
+          if (!isReplaced &&
+              const [
+                SharingState.active,
+                SharingState.waitingForDevice,
+              ].contains(ref.watch(sharingProvider)?.state)) ...[
+            const SizedBox(height: 14),
+            _small(texts.sharingSentence),
+          ],
           const SizedBox(height: 26),
           _primary(texts.identityDone, _page.close),
+          if (status.canRenewKey && !isReplaced)
+            _button(
+              texts.renewTitleKey,
+              () => _go(_Step.renewKey),
+              kind: AppButtonKind.quiet,
+            ),
         ] else ...[
           if (state == IdentityState.missing && status.keepsSecrets)
             _primary(texts.identitySetUp, () => unawaited(_begin())),
@@ -369,15 +432,21 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     return AppPage(
       leading: _backCorner(),
       width: 460,
-      title: texts.identitySheetTitle,
-      text: texts.identitySheetText,
+      title: _isRenewal ? texts.renewSheetTitle : texts.identitySheetTitle,
+      text: _isRenewal ? texts.renewSheetText : texts.identitySheetText,
       children: [
+        // The key of this device stays as it is.
+        if (!_isRenewal) ...[
+          part(
+            texts.identitySheetDevice,
+            texts.identitySheetDeviceText(Brand.shortName),
+          ),
+          const SizedBox(height: 22),
+        ],
         part(
-          texts.identitySheetDevice,
-          texts.identitySheetDeviceText(Brand.shortName),
+          _isRenewal ? texts.renewSheetAccount : texts.identitySheetAccount,
+          texts.identitySheetAccountText,
         ),
-        const SizedBox(height: 22),
-        part(texts.identitySheetAccount, texts.identitySheetAccountText),
         const SizedBox(height: 12),
         AppKeySheet(
           text: _shownKey.trim().split(RegExp(r'\s+')).join('-'),
@@ -398,68 +467,79 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
   Widget _type(AppLocalizations texts) => AppPage(
     leading: _backCorner(),
     width: 460,
-    title: texts.identityTypeTitle,
+    title: _isRenewal ? texts.renewTypeTitle : texts.identityTypeTitle,
     text: texts.identityTypeText,
     children: [
-      _keyField(
+      RecoveryKeyField(
         label: texts.identityKeyField,
+        controller: _typed,
+        isBusy: _isBusy,
         error: switch (_failure) {
           null => null,
           AccountFailure.wrongRecoveryKey => texts.identityTypeWrong,
-          final failure => texts.failure(failure),
+          final failure => _said(texts, failure),
         },
-        onSubmitted: _finish,
+        onSubmitted: () => unawaited(_finish()),
       ),
       const SizedBox(height: 26),
-      _primary(texts.identitySetUp, () => unawaited(_finish())),
+      _primary(
+        _isRenewal ? texts.renewUse : texts.identitySetUp,
+        () => unawaited(_finish()),
+      ),
     ],
   );
 
   Widget _key(AppLocalizations texts) {
-    final isBackup = _step == _Step.backupKey;
     final isWithheld =
         ref.read(identityStatusProvider).backup == BackupState.withheld;
+    final (title, text, button, action) = switch (_step) {
+      _Step.backupKey => (
+        texts.backupRenew,
+        isWithheld ? texts.backupRenewWithheld : texts.backupRenewText,
+        texts.backupRenew,
+        _useKey,
+      ),
+      _Step.renewKey => (
+        texts.renewTitleKey,
+        texts.renewKeyText,
+        texts.next,
+        _renew,
+      ),
+      _ => (
+        texts.identityEnterTitle,
+        texts.identityEnterText,
+        texts.identityConfirmDevice,
+        _useKey,
+      ),
+    };
     return AppPage(
       leading: _backCorner(),
       width: 460,
-      title: isBackup ? texts.backupRenew : texts.identityEnterTitle,
-      text: !isBackup
-          ? texts.identityEnterText
-          : isWithheld
-          ? texts.backupRenewWithheld
-          : texts.backupRenewText,
+      title: title,
+      text: text,
       children: [
-        _keyField(
+        RecoveryKeyField(
           label: texts.identityEnterField,
+          controller: _typed,
+          isBusy: _isBusy,
           error: _failure == null ? null : texts.failure(_failure!),
-          onSubmitted: _useKey,
+          onSubmitted: () => unawaited(action()),
         ),
         const SizedBox(height: 26),
-        _primary(
-          isBackup ? texts.backupRenew : texts.identityConfirmDevice,
-          () => unawaited(_useKey()),
-        ),
+        _primary(button, () => unawaited(action())),
+        // Without it only a new identity gets a new key.
+        if (_step == _Step.renewKey) ...[
+          const SizedBox(height: 18),
+          Center(
+            child: AppTextLink(
+              label: texts.renewKeyLost,
+              onPressed: _isBusy ? null : () => _go(_Step.reset),
+            ),
+          ),
+        ],
       ],
     );
   }
-
-  /// Left as it is typed: capitals matter, and it may be a phrase.
-  Widget _keyField({
-    required String label,
-    required String? error,
-    required Future<void> Function() onSubmitted,
-  }) => AppTextField(
-    label: label,
-    controller: _typed,
-    maxLines: 3,
-    autofocus: true,
-    enabled: !_isBusy,
-    error: error,
-    // Nothing is corrected or learned.
-    keyboardType: TextInputType.visiblePassword,
-    action: TextInputAction.done,
-    onSubmitted: (_) => unawaited(onSubmitted()),
-  );
 
   Widget _reset(AppLocalizations texts) {
     final theme = AppTheme.of(context);

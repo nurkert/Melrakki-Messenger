@@ -1170,6 +1170,37 @@ abstract final class AppIcons {
       fill: false,
     ),
   ]);
+  static final devices = AppIconData('devices', [
+    IconLayer(
+      Path()
+        ..moveTo(12.5, 17.5)
+        ..lineTo(2.5, 17.5)
+        ..moveTo(4.5, 17.5)
+        ..lineTo(4.5, 8)
+        ..arcToPoint(
+          const Offset(7, 5.5),
+          radius: const Radius.elliptical(2.5, 2.5),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(16, 5.5)
+        ..arcToPoint(
+          const Offset(18.5, 8),
+          radius: const Radius.elliptical(2.5, 2.5),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        ),
+      fill: false,
+    ),
+    IconLayer(
+      Path()..addRRect(
+        RRect.fromLTRBR(15, 10.5, 21.5, 20, const Radius.circular(1.8)),
+      ),
+      fill: false,
+    ),
+  ]);
   static final group = AppIconData('group', [
     IconLayer(
       Path()..addOval(Rect.fromCircle(center: const Offset(9, 9), radius: 3.2)),

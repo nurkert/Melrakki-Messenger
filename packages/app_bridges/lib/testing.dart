@@ -81,12 +81,13 @@ Future<(BridgeRegistry, ConfirmedBridge)> confirmedForTest({
   String bot = '@bot:example.test',
   ServiceId service = const ServiceId('example'),
   ProfileBook? book,
+  MemoryRecords? records,
 }) async {
   final sources = SilentSources(account: account);
   final profiles = book ?? ProfileBook.read(const {});
   final registry = await BridgeRegistry.open(
     sources,
-    MemoryRecords(),
+    records ?? MemoryRecords(),
     profiles,
   );
   final candidate = await BridgeSearch(

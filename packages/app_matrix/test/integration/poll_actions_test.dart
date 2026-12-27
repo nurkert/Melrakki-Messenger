@@ -336,9 +336,15 @@ void main() {
       await atBob.polls.end(id);
       for (final timeline in [atAlice, atBob]) {
         timeline.polls.loadVotes(id);
-        await timeline.shows((_) => poll(timeline)!.tally!.isFinal);
+        // The end can be here before the last vote that was sent ahead of it.
+        await timeline.shows((_) {
+          final tally = poll(timeline)!.tally!;
+          return tally.isFinal &&
+              tally.countOf(ids[0]) == 1 &&
+              tally.countOf(ids[1]) == 1 &&
+              tally.countOf(ids[2]) == 2;
+        });
         final tally = poll(timeline)!.tally!;
-        expect([for (final id in ids) tally.countOf(id)], [1, 1, 2]);
         expect(tally.isWinner(ids[2]), isTrue);
       }
       expect(poll(atAlice)!.tally!.voters, poll(atBob)!.tally!.voters);

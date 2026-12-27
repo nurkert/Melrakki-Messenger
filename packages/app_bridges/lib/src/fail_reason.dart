@@ -41,6 +41,10 @@ enum FailReason {
   /// Somebody else is in the chat with the bot, or it is not safe otherwise.
   chatNotSafe(isFromBot: false),
 
+  /// The address of the bridge belongs to another bot or service than the user
+  /// has confirmed. Nothing is sent there any more.
+  otherBridge(isFromBot: false),
+
   /// The bridge is not what the user has confirmed any more, so nothing goes to
   /// it until they have confirmed it again.
   notConfirmed(isFromBot: false),

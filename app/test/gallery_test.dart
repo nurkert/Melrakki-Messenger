@@ -12,6 +12,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
+import 'support/fake_identity.dart';
+import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
 import 'support/sample_pictures.dart';
 import 'support/story.dart';
@@ -43,6 +45,29 @@ void main() {
       await at.open(Story.hut);
       await at.scrollTo(find.byType(AppPoll), height: 0.55);
     },
+  );
+
+  picture(
+    'other-version',
+    Topic.conversation,
+    'If two devices changed the same draft, neither text is lost.',
+    places: [onPhone],
+    prepare: (app, story) {
+      app.account
+        ..storedDrafts[anna] = {
+          Story.hut: Draft(
+            story.t('I can bring the cheese', 'Ich bringe den Käse mit'),
+          ),
+        }
+        ..otherDrafts[Story.hut] = Draft(
+          story.t(
+            'I can bring the cheese, but somebody else has to take the pans',
+            'Ich bringe den Käse mit, aber die Pfännchen muss jemand anders '
+                'nehmen',
+          ),
+        );
+    },
+    act: (at) => at.open(Story.hut),
   );
 
   picture(
@@ -266,6 +291,20 @@ void main() {
     'Every command can have a shortcut of your own.',
     places: [onComputer, onComputer.dark.german],
     act: (at) => at.run(AppAction.openShortcuts),
+  );
+
+  picture(
+    'recovery-key',
+    Topic.settings,
+    'A new recovery key takes the place of the old one, and everything else '
+        'stays.',
+    places: [onPhone.dark],
+    act: (at) async {
+      await at.run(AppAction.openAccount);
+      await at.tap(find.text(at.texts.renewTitleKey));
+      await at.type(find.byType(AppTextField), testRecoveryKey);
+      await at.app.press(at.texts.next);
+    },
   );
 
   picture(

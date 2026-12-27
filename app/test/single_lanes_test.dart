@@ -99,6 +99,7 @@ void main() {
     ChatRights rights = _rights,
     bool isDirect = false,
     Size? size,
+    double textScale = 1,
   }) async {
     history = messages;
     timeline = FakeTimeline(
@@ -119,7 +120,10 @@ void main() {
         chat('z', name: 'Somewhere else'),
       ],
     )..timelines['a'] = timeline;
-    await app.start(size: size ?? (isTouchPlatform ? phone : desktop));
+    await app.start(
+      size: size ?? (isTouchPlatform ? phone : desktop),
+      textScale: textScale,
+    );
     await app.unlock();
     (app.phase as Unlocked).content
         .read(noticeLevelProvider.notifier)
@@ -1083,6 +1087,70 @@ void main() {
       expect(content().read(draftsProvider).of('a'), 'from elsewhere');
       expect(view().selected!.isShown, isTrue);
     }, variant: _mac);
+
+    testWidgets('brings the lane of another version of its text along', (
+      tester,
+    ) async {
+      final history = talk(6);
+      final mine = say('My plan', thread: roots['Hut'], who: anna);
+      await open(tester, [...history, mine]);
+      final drafts = content().read(draftsProvider);
+      lanes().toggle(tabOf('Hut'));
+      drafts.keep('a', 'from here');
+      account.receiveOther('a', Draft('from there', threadId: roots['Hut']));
+      await app.settle();
+      // It only waits: nothing moves before somebody takes it.
+      expect(tabOf('Hut').isShown, isFalse);
+      await app.press('Swap');
+      expect(tabOf('Hut').isShown, isTrue);
+      expect(view().selected!.threadId, roots['Hut']);
+      await app.press('Swap');
+      expect(view().selected!.threadId, isNull);
+      expect(drafts.of('a'), 'from here');
+
+      // One that changes a message shows that one, with the field in the main
+      // lane.
+      lanes().toggle(tabOf('Hut'));
+      account.receiveOther('a', Draft('My new plan', editOf: mine.id));
+      await app.settle();
+      expect(tabOf('Hut').isShown, isFalse);
+      await app.press('Swap');
+      expect(tabOf('Hut').isShown, isTrue);
+      expect(bubble('My plan'), findsOneWidget);
+
+      // Esc leaves the edit first, then shows all lanes, and never the version.
+      lanes().toggle(tabOf('Food'));
+      await app.settle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await app.settle();
+      expect(drafts.targetOf('a'), isNull);
+      expect(view().filter.isAll, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await app.settle();
+      expect(view().filter.isAll, isTrue);
+      expect(account.otherDraftOf('a')!.text, 'from here');
+    }, variant: _mac);
+
+    testWidgets('has room for another version while lanes are hidden, on a '
+        'small phone with large text', (tester) async {
+      await open(tester, talk(6), size: const Size(360, 640), textScale: 2);
+      content().read(draftsProvider).keep('a', 'from here');
+      account.receiveOther('a', const Draft('from there'));
+      lanes().toggle(tabOf('Hut'));
+      await app.settle();
+      expect(tester.takeException(), isNull);
+      final hidden = tester.getRect(find.byType(AppLaneBar));
+      final other = tester.getRect(find.text('Other version'));
+      final field = tester.getRect(find.byType(EditableText).last);
+      expect(hidden.bottom, lessThan(other.top));
+      expect(other.bottom, lessThan(field.top));
+      expect(field.bottom, lessThanOrEqualTo(640));
+      await app.tap(find.text('Other version'));
+      await app.press('Swap');
+      expect(content().read(draftsProvider).of('a'), 'from there');
+      expect(tabOf('Hut').isShown, isFalse);
+      await app.picture('lanes-other-version', isCut: true);
+    }, variant: _phone);
 
     testWidgets('answers the first message in the thread that is shown', (
       tester,

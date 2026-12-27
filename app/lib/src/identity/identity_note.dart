@@ -24,6 +24,17 @@ class IdentityNote extends ConsumerWidget {
         ref.watch(hasScheduledNoteProvider)) {
       return const SizedBox();
     }
+    if (status.shownKey == ShownKey.replaced) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        child: AppNoticeLine(
+          icon: AppIcon(AppIcons.lock),
+          text: texts.identityShownReplaced,
+          // That says all of it, and is done with it.
+          onPressed: ref.read(identityPageProvider.notifier).open,
+        ),
+      );
+    }
     final text = switch (status.state) {
       IdentityState.unknown => null,
       IdentityState.missing => texts.identityNoteMissing,
