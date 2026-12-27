@@ -437,7 +437,7 @@ void main() {
           isCard
               ? find
                     .descendant(of: card(), matching: find.byType(AppButton))
-                    .first
+                    .last
               : find.byType(ReachNote),
         );
         await app.picture('reach help ${look.name}');

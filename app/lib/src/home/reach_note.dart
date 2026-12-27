@@ -150,11 +150,11 @@ class _ReachNoteState extends ConsumerState<ReachNote> {
       title: title,
       text: texts.unreachedCard,
       actions: [
-        AppButton(label: texts.unreachedHelp, onPressed: () => _open(texts)),
         AppButton(
           label: texts.issueSeen,
           onPressed: () => setState(() => _isFull = false),
         ),
+        AppButton(label: texts.unreachedHelp, onPressed: () => _open(texts)),
       ],
     );
   }
