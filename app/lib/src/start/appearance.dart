@@ -12,8 +12,8 @@ final appearanceProvider =
       AppearanceController.new,
     );
 
-/// Light or dark, if the person chose it. The one thing that is remembered
-/// outside the vault, because the lock screen needs it before the vault is
+/// Light or dark, if the person chose it. One of two things that are
+/// remembered outside the vault, beside the last end of the app, because the lock screen needs it before the vault is
 /// open. See T1 in the threat model.
 final class AppearanceController extends Notifier<AppearanceSettings> {
   Future<void> _writing = Future.value();
