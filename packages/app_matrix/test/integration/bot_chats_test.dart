@@ -485,26 +485,6 @@ void main() {
     expect(await reads(third), isFalse);
   });
 
-  test('another new chat is not hidden for long', () async {
-    final account = await alice();
-    final bot = await signedBot();
-    final raw = RawUser.of(account.sdkClient!);
-    // While the chat with the bot is made, a second device makes another one,
-    // in which nobody is yet either.
-    Object? other;
-    line.holds = (request) {
-      if (other != null || request.path != '/createRoom') return null;
-      other = '';
-      return () async {
-        final room = await raw.call('POST', '/createRoom', {'name': 'Notes'});
-        other = room['room_id'];
-        await inside(account.sdkClient!, RoomId(other! as String));
-      }();
-    };
-    await talking(account, bot);
-    expect(account.chats.map((chat) => chat.id), [other]);
-  });
-
   test('a workplace device cannot read what is entered, also if it is signed '
       'and has chosen the chat', () async {
     final name = await register('alice');

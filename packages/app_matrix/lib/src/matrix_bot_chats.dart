@@ -247,11 +247,7 @@ final class MatrixBotChats implements BotChats {
     var chat = await _usable(client, bot, isEncrypted: !mayBeReadable);
     if (!holds()) return const BotChatNotOpened(ContactProblem.notConfirmed);
     final isNew = chat == null;
-    if (chat == null) {
-      chat = await _make(client, bot, isEncrypted: !mayBeReadable);
-      // Shows what has arrived meanwhile and could have been this one.
-      await _onHidden(chat.id);
-    }
+    chat ??= await _make(client, bot, isEncrypted: !mayBeReadable);
     final room = client.getRoomById(RoomId(chat.id));
     if (room == null) {
       return const BotChatNotOpened(ContactProblem.unreachable);

@@ -255,15 +255,10 @@ void main() {
         ..pass(const Duration(minutes: 1));
       expect(s.count('relogin 15550100 phone'), 1);
       expect(s.isGone('relogin 15550100'), isTrue);
-      bool isNoted(String text) => s.bot.messages.values
-          .lastWhere((message) => message.body.contains(text))
-          .mustVanish;
-      expect(isNoted('relogin 15550100'), isTrue);
       s.result(s.signIn.cancel());
       s.result(s.talk.signOut(const LoginId('15550100')));
       expect(s.count('logout 15550100'), 1);
       expect(s.isGone('logout 15550100'), isTrue);
-      expect(isNoted('logout 15550100'), isTrue);
       expect(s.visible('15550100'), isEmpty);
     });
 
@@ -277,10 +272,16 @@ void main() {
         ..answer('12345', mayBeReadable: true)
         ..answer('right horse', mayBeReadable: true);
       expect(s.step, isA<SignInDone>());
-      // The app is closed before it hears that the line has arrived.
+      // Nobody ever hears the ID of the line, so it goes only if it was noted.
       s.bot.losesConfirmation = true;
+      s
+        ..start('phone', renew: const LoginId('15550100'))
+        ..pass(const Duration(minutes: 3));
+      expect(s.count('relogin 15550100 phone'), 1);
+      expect(s.isGone('relogin 15550100'), isTrue);
+      s.result(s.signIn.cancel());
       s.talk.signOut(const LoginId('15550100')).ignore();
-      s.pass(const Duration(minutes: 1));
+      s.pass(const Duration(minutes: 3));
       expect(s.count('logout 15550100'), 1);
       expect(s.isGone('logout 15550100'), isTrue);
     });
