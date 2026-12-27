@@ -47,8 +47,8 @@ NEEDED = {
 ALSO = {
     "ios": {"objective_c"},
     "macos": {"objective_c"},
-    "linux": {"app_player_plugin", "file_selector_linux_plugin", "flutter_secure_storage_linux_plugin",
-              "pasteboard_plugin", "record_linux_plugin", "url_launcher_linux_plugin"},
+    "linux": {"app_player_plugin", "app_web_engine", "app_web_plugin", "file_selector_linux_plugin",
+              "flutter_secure_storage_linux_plugin", "pasteboard_plugin", "record_linux_plugin", "url_launcher_linux_plugin"},
     "windows": {"file_selector_windows_plugin", "flutter_secure_storage_windows_plugin", "pasteboard_plugin",
                 "record_windows_plugin", "share_plus_plugin", "url_launcher_windows_plugin"},
     "android": {"dartjni", "datastore_shared_counter"},

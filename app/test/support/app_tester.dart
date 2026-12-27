@@ -267,15 +267,25 @@ final class AppTester {
 
   /// Shows [screen] alone and from right to left, after [start]. No language
   /// of the app is written that way yet.
-  Future<void> showMirrored(Widget screen) async {
+  Future<void> showMirrored(Widget screen) =>
+      showAlone(screen, direction: TextDirection.rtl);
+
+  /// The same in a direction and language of its own, for a screen that nothing
+  /// in the app opens yet.
+  Future<void> showAlone(
+    Widget screen, {
+    TextDirection direction = TextDirection.ltr,
+    Locale? locale,
+  }) async {
     await _show(
       WidgetsApp(
         color: AppColors.light.accent,
+        locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         debugShowCheckedModeBanner: false,
         builder: (_, _) => Directionality(
-          textDirection: TextDirection.rtl,
+          textDirection: direction,
           child: AppTheme(
             // The window has it in the app.
             child: Builder(
@@ -337,6 +347,10 @@ final class AppTester {
   }
 
   Future<void> unlock() async {
+    // With a device that knows its owner the field comes after a press.
+    if (find.byType(EditableText).evaluate().isEmpty) {
+      await press('Use the passphrase');
+    }
     await tester.enterText(find.byType(EditableText), testPassphrase);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await until(() => phase is Unlocked || phase is AccountNotOpened);

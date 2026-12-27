@@ -56,14 +56,15 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -qq --no-install-recommends clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libwebkit2gtk-4.1-dev
       - *flutter
       - *rust
       - run: |
           sudo apt-get install -qq --no-install-recommends xvfb xauth dbus-x11 \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav strace
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav strace xdotool
       - run: sh tool/with_homeserver.sh dbus-run-session -- xvfb-run -a sh tool/test_real_app.sh
       - run: dbus-run-session -- xvfb-run -a sh tool/test_player.sh
+      - run: dbus-run-session -- xvfb-run -a sh tool/test_web.sh
 
   dependencies:
     runs-on: ubuntu-24.04
@@ -103,6 +104,7 @@ jobs:
       # A build can succeed and still hold a library that ends the app.
       - run: python3 tool/check_native.py app/build/linux/*/release/bundle
       - run: python3 tool/test_check_native.py app/build/linux/*/release/bundle
+      - run: sh tool/check_no_invented_web.sh app/build/linux/*/release/bundle
       - name: Build the package twice, as this version and as a newer one
         run: |
           bundle=$(echo app/build/linux/*/release/bundle)
@@ -154,9 +156,11 @@ jobs:
       # A build can succeed and still hold a library that ends the app.
       - run: python3 tool/check_native.py app/build/macos/Build/Products/Release/app.app
       - run: python3 tool/test_check_native.py app/build/macos/Build/Products/Release/app.app
+      - run: sh tool/check_no_invented_web.sh app/build/macos/Build/Products/Release/app.app
       # The unit tests of the package, with the Opus libraries built for the Mac.
       - run: cd packages/app_player && flutter test --no-pub
       - run: sh tool/test_player.sh
+      - run: sh tool/test_web.sh
 
   ios:
     runs-on: macos-26
@@ -170,6 +174,7 @@ jobs:
       # A build can succeed and still hold a library that ends the app.
       - run: python3 tool/check_native.py app/build/ios/iphoneos/Runner.app
       - run: python3 tool/test_check_native.py app/build/ios/iphoneos/Runner.app
+      - run: sh tool/check_no_invented_web.sh app/build/ios/iphoneos/Runner.app
 
   windows:
     runs-on: windows-2025

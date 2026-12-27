@@ -72,6 +72,8 @@ sh tool/screenshots.sh         # after a visible change: draws docs/screenshots;
 
 `sh tool/with_mail_server.sh <command>` puts mail servers beside a command, also hostile ones; see `server/mail/README.md`.
 
+`sh tool/test_web.sh` signs in on the page of an invented service with the real web engine of this system and looks for what is left on the disk. Use it after a change in `app_web` or to the window for such a page; CI does so on macOS and Linux.
+
 While you work, `sh tool/check_app.sh changed` runs only what the changes since `main` can break, and `sh tool/check_app.sh app_core` one package. CI runs all parts side by side before a merge.
 
 Run the first two before every commit, the second with `changed`, the third after any change in `docs/design/`, and the fourth after any change in `site/`, `tokens.json`, `brand/` or `brand.yaml`. The website tests need `npx playwright install` once. CI runs them on every pull request they concern, and builds every platform.

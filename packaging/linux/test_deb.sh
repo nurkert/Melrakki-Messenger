@@ -36,6 +36,12 @@ wait "$pid" || { cat /tmp/out.log; echo "the app did not end in order"; exit 1; 
 S
 su tester -c "LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a dbus-run-session -- sh /tmp/start.sh $name"
 
+echo "== the engine for the page of a service comes with the recommended package"
+engine="$(dirname "$(readlink -f "/usr/bin/$name")")/lib/libapp_web_engine.so"
+ldd "$engine" | grep -q "libwebkit2gtk.*not found" || { echo "it is there already, so nothing was tried without it"; exit 1; }
+apt-get install -qq --no-install-recommends "$(dpkg-deb -f "$1" Recommends)" > /dev/null
+if LD_LIBRARY_PATH="$(dirname "$engine")" ldd "$engine" | grep "not found"; then exit 1; fi
+
 echo "== update"
 apt-get install -qq --no-install-recommends "$2" > /dev/null
 test "$(dpkg-query -W -f '${Version}' "$name")" = "$(dpkg-deb -f "$2" Version)"

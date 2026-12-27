@@ -69,9 +69,13 @@ final class FirstStart extends AppPhase {
 }
 
 final class Locked extends AppPhase {
-  const Locked(this.ways);
+  const Locked(this.ways, {this.wasOpen = false});
 
   final Set<Slot> ways;
+
+  /// Whether the app was in front when it locked. Whoever locked it does not
+  /// want to be let in again at once.
+  final bool wasOpen;
 }
 
 /// The vault is open, but the app is in the background or comes back from
@@ -566,6 +570,7 @@ final class AppController extends Notifier<AppPhase> {
   /// if closing takes long.
   void _onLock(Future<void> done) {
     _locking = done;
+    final wasOpen = _autoLock?.isForeground ?? false;
     _autoLock = null;
     unawaited(_events?.dispose());
     _events = null;
@@ -574,7 +579,7 @@ final class AppController extends Notifier<AppPhase> {
     _picture.lock();
     _files.lock();
     unawaited(_forgetCopies());
-    _hide(Locked(_ways));
+    _hide(Locked(_ways, wasOpen: wasOpen));
   }
 
   void _hide(AppPhase next) {

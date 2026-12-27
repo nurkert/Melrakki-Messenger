@@ -71,16 +71,16 @@ set_target_properties(${BINARY_NAME}
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
-include(flutter/generated_plugins.cmake)
-
+#
 # They are copied, not installed, and would go on looking for libraries in the
-# folder of the computer that built them, where anybody could put some.
-foreach(plugin ${FLUTTER_PLUGIN_LIST})
-  if(TARGET ${plugin}_plugin)
-    set_target_properties(${plugin}_plugin PROPERTIES
-      BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
-  endif()
-endforeach()
+# folder of the computer that built them, where anybody could put some. These
+# hold for every library that a plugin builds, whatever its name.
+set(RPATH_OF_APP "${CMAKE_INSTALL_RPATH}")
+set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
+set(CMAKE_INSTALL_RPATH "$ORIGIN")
+include(flutter/generated_plugins.cmake)
+set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
+set(CMAKE_INSTALL_RPATH "${RPATH_OF_APP}")
 
 
 # === Installation ===
