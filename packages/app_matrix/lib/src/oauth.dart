@@ -86,6 +86,11 @@ final class OAuthServer {
         'account_management_actions_supported': null,
         'response_modes_supported':
             json['response_modes_supported'] ?? const [],
+        // Not worth refusing the rest for.
+        'prompt_values_supported': switch (json['prompt_values_supported']) {
+          final List<Object?> values => [...values.whereType<String>()],
+          _ => null,
+        },
       });
     } catch (_) {
       return null; // some servers answer every address with a page
@@ -136,6 +141,9 @@ final class OAuthServer {
   Uri get revocationEndpoint => _metadata.revocationEndpoint;
   String? get issuer => _json['issuer'] as String?;
 
+  bool get _opensAtNewAccount =>
+      _metadata.promptValuesSupported?.contains('create') ?? false;
+
   /// Whether an answer has to say from which server it is.
   bool get namesItself =>
       _json['authorization_response_iss_parameter_supported'] == true;
@@ -165,6 +173,7 @@ final class OAuthServer {
     required Uri returnTo,
     required String deviceId,
     required bool hasStableScopes,
+    bool isNewAccount = false,
   }) async {
     final client = _Outline(_http, _metadata);
     final entry = await client
@@ -188,6 +197,8 @@ final class OAuthServer {
       redirectUri: returnTo,
       deviceId: deviceId,
       responseMode: OidcResponseMode.query,
+      // Only where the server knows it: others may refuse the whole page.
+      prompt: isNewAccount && _opensAtNewAccount ? 'create' : null,
       scopes: {'$prefix:api:*', '$prefix:device:$deviceId'},
     );
   }

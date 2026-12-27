@@ -10,6 +10,7 @@ import 'fake_scheduled.dart';
 import 'fake_search.dart';
 import 'fake_settings.dart';
 import 'fake_sharing.dart';
+import 'fake_sign_up.dart';
 import 'fake_timeline.dart';
 
 export 'fake_directory.dart';
@@ -18,6 +19,7 @@ export 'fake_scheduled.dart';
 export 'fake_search.dart';
 export 'fake_settings.dart';
 export 'fake_sharing.dart';
+export 'fake_sign_up.dart';
 export 'fake_timeline.dart';
 
 Chat chat(
@@ -301,7 +303,46 @@ final class FakeAccount with FakeCalls implements ChatAccount {
   @override
   Future<ServerInfo> findServer(String name) async {
     await call('findServer $name');
-    return ServerInfo(Uri.https('matrix.$name'), methods);
+    return ServerInfo(Uri.https(host ?? 'matrix.$name'), methods, name: name);
+  }
+
+  /// Where the server answers, if not below its own name.
+  String? host;
+
+  /// What the server wants for a new account. Null if no app can make one.
+  FakeSignUp? desk;
+
+  @override
+  BegunSignUp? begunSignUp;
+
+  @override
+  Future<SignUp?> beginSignUp(ServerInfo server) async {
+    await call('beginSignUp ${server.name}');
+    return desk
+      ?..account = this
+      ..server = server;
+  }
+
+  @override
+  Future<SignUp?> resumeSignUp() async {
+    await call('resumeSignUp');
+    return desk
+      ?..account = this
+      ..server = ServerInfo(
+        Uri.https('matrix.${begunSignUp!.server}'),
+        methods,
+        name: begunSignUp!.server,
+      );
+  }
+
+  @override
+  SignUp? continueSignUp(SignUp signUp) =>
+      signUp is FakeSignUp ? (signUp..account = this) : null;
+
+  @override
+  Future<void> forgetSignUp() async {
+    await call('forgetSignUp');
+    begunSignUp = null;
   }
 
   @override
@@ -338,8 +379,12 @@ final class FakeAccount with FakeCalls implements ChatAccount {
     ServerInfo server, {
     required Uri returnTo,
     required AppIntroduction app,
+    bool isNewAccount = false,
   }) async {
-    await call('beginInBrowser ${server.address.host} $returnTo');
+    await call(
+      'beginInBrowser ${server.address.host} $returnTo'
+      '${isNewAccount ? ' new' : ''}',
+    );
     final state = 'state${++_attempts}';
     return browserSignIn = BrowserSignIn(
       server: server.address,
@@ -347,6 +392,7 @@ final class FakeAccount with FakeCalls implements ChatAccount {
       state: state,
       until: DateTime.now().add(const Duration(minutes: 10)),
       isRenewal: _isSignedIn,
+      isNewAccount: isNewAccount,
     );
   }
 

@@ -11,13 +11,26 @@ final class InsecureAddress implements Exception {
 /// Sends nothing without TLS, wherever the address comes from.
 final class SecureHttpClient extends http.BaseClient {
   SecureHttpClient({http.Client? inner, this.allowLoopback = false})
-    : _inner =
+    : _longest = null,
+      _inner =
           inner ??
           IOClient(
             HttpClient()..connectionTimeout = const Duration(seconds: 15),
           );
 
+  SecureHttpClient._brief(SecureHttpClient of)
+    : _inner = of._inner,
+      allowLoopback = of.allowLoopback,
+      _longest = 1000 * 1000;
+
+  /// The same line for what a server says before somebody is signed in. All of
+  /// that is short, and an answer that does not end is given up.
+  late final SecureHttpClient brief = _longest == null
+      ? SecureHttpClient._brief(this)
+      : this;
+
   final http.Client _inner;
+  final int? _longest;
 
   /// Plain HTTP to this computer, for test servers.
   final bool allowLoopback;
@@ -29,11 +42,36 @@ final class SecureHttpClient extends http.BaseClient {
           {'127.0.0.1', '::1', 'localhost'}.contains(url.host);
 
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) {
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (!accepts(request.url)) throw const InsecureAddress();
     // The inner client would follow a redirect to plain HTTP.
     request.followRedirects = false;
-    return _inner.send(request);
+    final response = await _inner.send(request);
+    final longest = _longest;
+    if (longest == null) return response;
+    return http.StreamedResponse(
+      _upTo(longest, response.stream, request.url),
+      response.statusCode,
+      request: response.request,
+      headers: response.headers,
+      isRedirect: response.isRedirect,
+      reasonPhrase: response.reasonPhrase,
+    );
+  }
+
+  static Stream<List<int>> _upTo(
+    int longest,
+    Stream<List<int>> parts,
+    Uri address,
+  ) async* {
+    var length = 0;
+    await for (final part in parts) {
+      length += part.length;
+      if (length > longest) {
+        throw http.ClientException('The answer is too long', address);
+      }
+      yield part;
+    }
   }
 
   /// A GET without credentials that follows redirects, each one checked.

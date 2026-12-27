@@ -121,8 +121,10 @@ Future<void> inside(Client client, RoomId id) => eventually(
 final class RawUser {
   RawUser._(this.name, this.id, this._token);
 
-  static Future<RawUser> signUp(String prefix) async {
-    final name = await register(prefix);
+  static Future<RawUser> signUp(String prefix) async =>
+      signIn(await register(prefix));
+
+  static Future<RawUser> signIn(String name) async {
     final response = await http.post(
       Uri.parse('$homeserver/_matrix/client/v3/login'),
       body: jsonEncode({
