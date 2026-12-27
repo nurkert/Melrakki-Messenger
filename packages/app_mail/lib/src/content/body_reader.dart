@@ -318,9 +318,12 @@ final class _BodyReader {
   }
 
   MailFile _fileOf(NativePart part, MailSeal? seal, Set<String> named) {
+    final claimed = '${part.type.type}/${part.type.subtype}';
     final type = part.type.type.isEmpty
         ? 'text/plain'
-        : '${part.type.type}/${part.type.subtype}';
+        : claimed.length <= 127 && _type.hasMatch(claimed)
+        ? claimed
+        : 'application/octet-stream';
     final names = _namesOf(part);
     final written = names.firstOrNull ?? '';
     final kind = _kindOf(part, type, written.toLowerCase(), seal);
@@ -459,6 +462,7 @@ final class _BodyReader {
 }
 
 final _cid = RegExp(r'''cid:([^"'\s<>)]{1,998})''', caseSensitive: false);
+final _type = RegExp(r"^[a-z0-9!#$&^_.+'*-]+/[a-z0-9!#$&^_.+'*-]+$");
 final _notAscii = RegExp('[^\u0000-\u007F]');
 final _meta = RegExp(
   '<meta[^>]{0,200}charset\\s{0,5}=\\s{0,5}["\']?([a-zA-Z0-9_:.-]{1,40})',

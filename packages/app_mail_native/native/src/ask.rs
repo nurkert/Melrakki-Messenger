@@ -38,13 +38,18 @@ impl<'a> Extra<'a> {
     }
 }
 
+/// Runs `work`. A panic becomes [`Refusal::Crashed`], and nothing is printed: its
+/// message can hold words of the mail.
+fn guarded(work: impl FnOnce() -> Result<Vec<u8>, Refusal>) -> Result<Vec<u8>, Refusal> {
+    static QUIET: Once = Once::new();
+    QUIET.call_once(|| set_hook(Box::new(|_| {})));
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or(Err(Refusal::Crashed))
+}
+
 /// Answers a question without the C around it, so that tests and fuzzing go the same way.
 pub fn answer(question: u32, input: &[u8], extra: &[u8]) -> Result<Vec<u8>, Refusal> {
-    static QUIET: Once = Once::new();
-    // The usual hook prints the message of a panic, which can hold words of the mail.
-    QUIET.call_once(|| set_hook(Box::new(|_| {})));
     let mut extra = Extra(extra);
-    catch_unwind(AssertUnwindSafe(|| {
+    guarded(|| {
         Ok(match question {
             STRUCTURE => {
                 structure(
@@ -72,8 +77,7 @@ pub fn answer(question: u32, input: &[u8], extra: &[u8]) -> Result<Vec<u8>, Refu
             DOMAIN => domain(std::str::from_utf8(input).map_err(|_| Refusal::Unreadable)?).0,
             _ => return Err(Refusal::Unreadable),
         })
-    }))
-    .unwrap_or(Err(Refusal::Crashed))
+    })
 }
 
 unsafe fn slice<'a>(data: *const u8, size: usize) -> &'a [u8] {
@@ -126,5 +130,33 @@ pub unsafe extern "C" fn app_mail_give_back(data: *mut u8, size: usize) {
     if !data.is_null() {
         // SAFETY: this is the box that was given away above, of the same size.
         drop(unsafe { Box::from_raw(ptr::slice_from_raw_parts_mut(data, size)) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn panics() {
+        let result = guarded(|| panic!("ZEBRA"));
+        assert_eq!(result, Err(Refusal::Crashed));
+    }
+
+    /// Looks at what this very test writes, in a process of its own.
+    #[test]
+    fn a_panic_ends_here_and_says_nothing() {
+        const INSIDE: &str = "APP_MAIL_PANIC";
+        if std::env::var_os(INSIDE).is_some() {
+            return panics();
+        }
+        let again = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["a_panic_ends_here", "--nocapture"])
+            .env(INSIDE, "1")
+            .output()
+            .unwrap();
+        assert!(again.status.success());
+        for written in [again.stdout, again.stderr] {
+            assert!(!String::from_utf8_lossy(&written).contains("ZEBRA"));
+        }
     }
 }

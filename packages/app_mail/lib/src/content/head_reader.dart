@@ -128,11 +128,12 @@ final class _HeadReader {
     if (fields.any((field) => hidesSomething(_field(field).text()))) {
       _warnings.add(MailWarning.hiddenCharacters);
     }
-    return fields.length == 1 &&
-            count == 1 &&
-            !_warnings.contains(MailWarning.brokenFrom)
-        ? people.single
-        : null;
+    const unclear = {
+      MailWarning.severalFrom,
+      MailWarning.severalAuthors,
+      MailWarning.brokenFrom,
+    };
+    return _warnings.any(unclear.contains) ? null : people.single;
   }
 
   /// Whether [field] is written as programs write it: names and addresses in

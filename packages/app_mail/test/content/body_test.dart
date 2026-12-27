@@ -264,6 +264,15 @@ void main() {
     expect((same.name, same.hasOddName), ('b.pdf', false));
   });
 
+  test('a type that is none is not passed on', () {
+    String type(String written) =>
+        contentOf('Content-Type: $written\n\nx').files.single.type;
+    expect(type('Application/PDF'), 'application/pdf');
+    for (final bad in ['a/b<c>', 'a', 'a/${'b' * 200}', 'a/ü']) {
+      expect(type(bad), 'application/octet-stream');
+    }
+  });
+
   test('winmail.dat, invitations and mails are named as what they are', () {
     FileKind kind(String headers) =>
         contentOf(parted('mixed', [plain, '$headers\n\nx'])).files.single.kind;
@@ -330,6 +339,7 @@ void main() {
       const start = 'Content-Type: multipart/mixed; boundary=b\n\n';
       warns('$start--b\n\nText', MailWarning.brokenBorders);
       warns('$start--b\n\nText --b--', MailWarning.brokenBorders);
+      warns('$start--b\n\nText\n--b\n', MailWarning.brokenBorders);
       warns('$start--b\n\nText\n--b--\nHidden', MailWarning.textOutsideParts);
       warns(
         '$start${'x' * 400}\n--b\n\nText\n--b--',
