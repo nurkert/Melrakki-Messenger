@@ -276,14 +276,16 @@ final class NewMail {
   /// When the server got it (INTERNALDATE). Lists are ordered by it.
   final DateTime received;
 
-  /// What the sender claims in `Date`, or null. It orders nothing.
+  /// What the sender claims in `Date`, or null. It orders nothing. One before
+  /// 1970 or after the year 9999 is not stored.
   final DateTime? written;
 
   /// What the sender claims. Any number of mails can have the same one.
   final String? messageId;
 
   /// How the provider names this mail in all folders: `X-GM-MSGID`, or EMAILID
-  /// of RFC 8474. No sender can choose it.
+  /// of RFC 8474. No sender can choose it. A server can be wrong about it, so it
+  /// makes two mails one only if their size and header block agree.
   final String? providerId;
 
   /// Null unless there is exactly one, see "Who really sent it" in the plan.

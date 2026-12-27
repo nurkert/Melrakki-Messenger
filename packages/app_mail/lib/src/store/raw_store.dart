@@ -54,6 +54,9 @@ final class RawStore {
   final Future<Set<int>> Function() _heldMails;
 
   final _writing = <_Writing>{};
+
+  /// How many of these are being finished.
+  var _onlyCopies = 0;
   Future<void> _cleaning = Future.value();
   var _isClosed = false;
 
@@ -87,11 +90,15 @@ final class RawStore {
 
   /// Stores [bytes], which are found only once all of them are here. A whole
   /// mail takes the place of its parts.
+  ///
+  /// What can be loaded again may be lost with the power. What is the
+  /// [isOnlyCopy] is on the disk itself when this completes.
   Future<StoredBytes> add(
     int mailId,
     String part,
     Stream<List<int>> bytes, {
     required DateTime now,
+    bool isOnlyCopy = false,
   }) async {
     final writing = _Writing(mailId)..isCancelled = _isClosed;
     // Before anything is waited for, so that no deletion misses it.
@@ -128,7 +135,7 @@ final class RawStore {
         waiting.add(Uint8List.sublistView(data, start));
       }
       if (waiting.isNotEmpty) await write(waiting.takeBytes());
-      await _db.transaction((t) async {
+      Future<void> finish() => _db.transaction((t) async {
         writing.check();
         await _forget(
           t,
@@ -144,10 +151,24 @@ final class RawStore {
         });
         await t.delete('unfinished', where: 'id = ?', whereArgs: [id]);
       });
+      await (isOnlyCopy ? _onTheDisk(finish) : finish());
       return (id: id, size: size);
     } finally {
       _writing.remove(writing);
       _clean();
+    }
+  }
+
+  /// Apple's disks otherwise only promise to write. The last transaction takes
+  /// along what the ones before have written.
+  Future<void> _onTheDisk(Future<void> Function() finish) async {
+    if (_onlyCopies++ == 0) await _db.execute('PRAGMA fullfsync = ON');
+    try {
+      await finish();
+    } finally {
+      if (--_onlyCopies == 0 && !_isClosed) {
+        await _db.execute('PRAGMA fullfsync = OFF');
+      }
     }
   }
 

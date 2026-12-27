@@ -114,7 +114,8 @@ final class _History {
           messageId: i.isEven ? '<a@example.net>' : null,
           size: 1000 + i % 3,
           received: start.add(Duration(minutes: _random.nextInt(4))),
-          providerId: hasProvider ? 'p$i' : null,
+          // Some servers give an ID to more than one.
+          providerId: hasProvider ? 'p${i % 9}' : null,
         ),
     ];
   }();
@@ -262,9 +263,8 @@ final class _History {
           () => box.begin([entry.id]),
         );
       case < 82 when entry != null:
-        final news = [if (_chance(50)) _news(folder)]
-            .where((n) => n.uidValidity == folder.uidValidity)
-            .toList();
+        // Void ones are left out.
+        final news = [if (_chance(50)) _news(folder)];
         final end = switch (_random.nextInt(5)) {
           0 => EntryPostponed(
             now.add(Duration(seconds: _random.nextInt(3))),

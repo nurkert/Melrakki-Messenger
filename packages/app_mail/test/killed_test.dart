@@ -132,6 +132,14 @@ void main() {
     // What nothing leads to goes when it is tidied.
     for (final account in await store.accounts()) {
       final box = await store.box(account.id);
+      // As if every folder had been read to its end.
+      for (final folder in await box.folders()) {
+        final uidValidity = folder.uidValidity;
+        if (uidValidity == null || folder.uidNext != null) continue;
+        await box.applyNews(
+          FolderNews(folderId: folder.id, uidValidity: uidValidity, uidNext: 1),
+        );
+      }
       await box.forgetLost(killedAt);
       await _cleaned(store);
       final ids = {for (final mail in await box.allMails()) mail.id};

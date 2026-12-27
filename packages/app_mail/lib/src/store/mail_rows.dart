@@ -25,7 +25,7 @@ DateTime? _timeIn(Object? millis) =>
 
 Row rowOfMail(NewMail mail, int received) => {
   'received_at': received,
-  'written_at': mail.written == null ? null : millisOf(mail.written!),
+  'written_at': claimedMillisOf(mail.written),
   'size': mail.size,
   'message_id': mail.messageId,
   'provider_id': mail.providerId,

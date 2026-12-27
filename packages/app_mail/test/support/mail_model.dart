@@ -23,8 +23,15 @@ final class MailModel {
     }
     for (final one in news.arrived) {
       if (folder.places[one.uid] case final place?) {
-        place.flags = one.flags;
-        continue;
+        final isSame = switch (one) {
+          ArrivedCopy(:final mailId) => place.mail.id == mailId,
+          ArrivedMail(:final mail) => _isCopy(place.mail.content, mail),
+        };
+        if (isSame) {
+          place.flags = one.flags;
+          continue;
+        }
+        folder.places.remove(one.uid);
       }
       final mail = switch (one) {
         ArrivedCopy(:final mailId) => mails.firstWhere((m) => m.id == mailId),
@@ -48,9 +55,11 @@ final class MailModel {
   }
 
   static bool _isCopy(NewMail a, NewMail b) =>
-      a.providerId != null && b.providerId != null
-      ? a.providerId == b.providerId
-      : a.size == b.size && '${a.head}' == '${b.head}';
+      (a.providerId == null ||
+          b.providerId == null ||
+          a.providerId == b.providerId) &&
+      a.size == b.size &&
+      '${a.head}' == '${b.head}';
 
   bool _hasPlace(ModelMail mail) =>
       folders.any((f) => f.places.values.any((p) => p.mail == mail));
@@ -139,7 +148,7 @@ final class MailModel {
         _remove(entry, now);
       case EntryPostponed(:final until):
         entry
-          ..state = EntryState.waiting
+          ..state = _isWhole(entry) ? EntryState.waiting : EntryState.failed
           ..due = until;
       case EntryFailed():
         entry.state = EntryState.failed;
@@ -166,11 +175,7 @@ final class MailModel {
 
   bool retry(int id, DateTime now, {required bool mayRepeat}) {
     final entry = this.entry(id);
-    final isWhole = switch (entry.work) {
-      MoveWork(:final from, :final to) => from != null && to != null,
-      _ => true,
-    };
-    if (!isWhole ||
+    if (!_isWhole(entry) ||
         entry.state != EntryState.failed &&
             !(mayRepeat && entry.state == EntryState.unknown)) {
       return false;
@@ -181,18 +186,26 @@ final class MailModel {
     return true;
   }
 
+  static bool _isWhole(ModelEntry entry) => switch (entry.work) {
+    MoveWork(:final from, :final to) => from != null && to != null,
+    _ => true,
+  };
+
   void restart() {
     for (final entry in entries) {
       if (entry.state == EntryState.onItsWay) entry.state = EntryState.unknown;
     }
   }
 
-  void forgetLost(DateTime before) => mails.removeWhere(
-    (mail) =>
-        mail.lostAt != null &&
-        !mail.lostAt!.isAfter(before) &&
-        !entries.any((entry) => entry.mailId == mail.id),
-  );
+  void forgetLost(DateTime before) {
+    if (folders.any((folder) => folder.uidNext == null)) return;
+    mails.removeWhere(
+      (mail) =>
+          mail.lostAt != null &&
+          !mail.lostAt!.isAfter(before) &&
+          !entries.any((entry) => entry.mailId == mail.id),
+    );
+  }
 
   // What a user sees
 

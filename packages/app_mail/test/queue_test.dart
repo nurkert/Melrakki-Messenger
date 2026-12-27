@@ -123,19 +123,6 @@ void main() {
     expect(await box.subjects(archive), ['1']);
   });
 
-  test('news that are void keep the entry as it is', () async {
-    final [id] = await box.enqueue([(1, _seen)]);
-    await box.begin([id]);
-    await expectLater(
-      box.settle(
-        id,
-        EntryDone(news: [FolderNews(folderId: inbox, uidValidity: 9)]),
-      ),
-      failsWith(AccountFailure.wrongState),
-    );
-    expect(await stateOf(id), EntryState.onItsWay);
-  });
-
   test('a refused change shows the truth again', () async {
     final [id] = await box.enqueue([(1, _seen)]);
     await box.begin([id]);

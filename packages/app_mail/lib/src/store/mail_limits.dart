@@ -85,4 +85,10 @@ String nameOrRefuse(String? text, int longest) =>
 int millisOf(DateTime time) =>
     time.millisecondsSinceEpoch.clamp(0, 253402300799999);
 
+/// The same for a date that somebody claims: one that cannot be is none.
+int? claimedMillisOf(DateTime? time) =>
+    time != null && millisOf(time) == time.millisecondsSinceEpoch
+    ? millisOf(time)
+    : null;
+
 DateTime timeOf(int millis) => DateTime.fromMillisecondsSinceEpoch(millis);

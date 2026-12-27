@@ -151,7 +151,7 @@ void main() {
     expect(mail.cc, [mail.from]);
     expect(mail.size, 1 << 52);
     expect(mail.received.millisecondsSinceEpoch, 0);
-    expect(mail.written!.toUtc().year, 9999);
+    expect(mail.written, isNull);
     expect(await box.head(mail.id), head);
     expect((await box.folders()).single.modSeq, 0x7FFFFFFFFFFFFFFF);
     final [place] = await box.placesOf(mail.id);

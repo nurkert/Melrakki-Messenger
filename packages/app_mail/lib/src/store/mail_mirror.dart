@@ -50,7 +50,9 @@ final class MailMirror {
   static const _portion = 500;
   static const _in = 'IN (SELECT value FROM json_each(?))';
 
-  Future<void> apply(FolderNews news) async {
+  /// With [canBeVoid] news about a folder that is gone or has another
+  /// UIDVALIDITY by now are left out instead of refused.
+  Future<void> apply(FolderNews news, {bool canBeVoid = false}) async {
     final id = news.folderId;
     final rows = await _t.query(
       'folders',
@@ -58,8 +60,12 @@ final class MailMirror {
       where: 'id = ?',
       whereArgs: [id],
     );
-    if (rows.isEmpty) refuse(RefusalReason.notFound);
+    if (rows.isEmpty) {
+      if (canBeVoid) return;
+      refuse(RefusalReason.notFound);
+    }
     if (rows.single['uid_validity'] != news.uidValidity) {
+      if (canBeVoid) return;
       // The UIDs could mean other mails by now.
       throw const AccountException(AccountFailure.wrongState);
     }
@@ -125,12 +131,20 @@ final class MailMirror {
       ))
         row['uid']! as int,
     };
-    // A UID always means the same mail. Whoever tells it again, such as after a
-    // kill, only has newer marks.
+    // A UID always means the same mail, so whoever tells it again, such as after
+    // a kill, only has newer marks. A server that is wrong about it must not
+    // hide the new mail behind the old one.
+    final others = await _otherMails(folderId, [
+      for (final one in arrived)
+        if (known.contains(one.uid)) one,
+    ]);
+    if (others.isNotEmpty) {
+      await _remove(folderId, [for (final uid in others) (uid, uid)]);
+    }
     final marks = <int, MailFlags>{};
     final fresh = <int, FolderArrival>{};
     for (final one in arrived) {
-      if (known.contains(one.uid)) {
+      if (known.contains(one.uid) && !others.contains(one.uid)) {
         marks[one.uid] = one.flags;
       } else {
         fresh.putIfAbsent(one.uid, () => one);
@@ -161,6 +175,46 @@ final class MailMirror {
     await showWithEntries(mails);
   }
 
+  /// The UIDs of [arrived], all of them known, that stand for another mail now.
+  Future<Set<int>> _otherMails(
+    int folderId,
+    List<FolderArrival> arrived,
+  ) async {
+    if (arrived.isEmpty) return const {};
+    final lookups = _t.batch();
+    for (final one in arrived) {
+      switch (one) {
+        case ArrivedCopy(:final uid, :final mailId):
+          lookups.rawQuery(
+            'SELECT 1 FROM places WHERE folder_id = ? AND uid = ? '
+            'AND mail_id = ?',
+            [folderId, uid, mailId],
+          );
+        case ArrivedMail(:final uid, :final mail):
+          lookups.rawQuery(
+            'SELECT 1 FROM places p JOIN mails m ON m.id = p.mail_id '
+            'JOIN heads h ON h.mail_id = m.id '
+            'WHERE p.folder_id = ?1 AND p.uid = ?2 AND m.size = ?3 '
+            'AND h.size = ?4 AND h.bytes = ?5 AND (?6 IS NULL '
+            'OR m.provider_id IS NULL OR m.provider_id = ?6)',
+            [
+              folderId,
+              uid,
+              mail.size,
+              mail.headSize,
+              Uint8List.fromList(mail.head),
+              mail.providerId,
+            ],
+          );
+      }
+    }
+    final same = await lookups.commit();
+    return {
+      for (final (i, one) in arrived.indexed)
+        if ((same[i]! as List<Object?>).isEmpty) one.uid,
+    };
+  }
+
   /// The mail of each UID, stored now unless it was there. What is too old is
   /// left out.
   Future<Map<int, int>> _mailsOf(List<FolderArrival> arrived) async {
@@ -188,7 +242,7 @@ final class MailMirror {
     // Several copies of the same new mail can come at once.
     final added = <(NewMail, List<int>)>[];
     final alike = <(int, String?), List<int>>{};
-    final sameProvider = <String, int>{};
+    final sameProvider = <(String, int), List<int>>{};
     for (final (i, one) in whole.indexed) {
       final mail = one.mail;
       if (stored[i] case final id?) {
@@ -199,18 +253,20 @@ final class MailMirror {
         continue;
       }
       final group = alike[(mail.size, mail.messageId)] ??= [];
-      final same =
-          sameProvider[mail.providerId] ??
-          group
-              .take(MailLimits.candidates)
-              .where((other) => _isSame(added[other].$1, mail))
-              .firstOrNull;
+      final provided = switch (mail.providerId) {
+        final id? => sameProvider[(id, mail.size)] ??= [],
+        null => null,
+      };
+      final same = [
+        ...?provided?.take(MailLimits.candidates),
+        ...group.take(MailLimits.candidates),
+      ].where((other) => _isSame(added[other].$1, mail)).firstOrNull;
       if (same != null) {
         added[same].$2.add(one.uid);
         continue;
       }
       group.add(added.length);
-      if (mail.providerId case final id?) sameProvider[id] = added.length;
+      provided?.add(added.length);
       added.add((mail, [one.uid]));
     }
     final ids = await addMails([for (final (mail, _) in added) mail]);
@@ -222,17 +278,18 @@ final class MailMirror {
     return result;
   }
 
-  /// Whether two mails are copies of one, as far as the header blocks tell. The
-  /// server that takes a mail writes into them when and how it came, so no
-  /// sender can make one that is equal to another in the same account. A
-  /// Message-ID alone says nothing.
+  /// Whether two mails are copies of one: size and header block are the same,
+  /// and the provider does not say that they are two. The server that takes a
+  /// mail writes into the block when and how it came, usually with a number that
+  /// it gives once, so a sender cannot make two that are equal. A Message-ID
+  /// alone says nothing. In doubt there are two.
   static bool _isSame(NewMail a, NewMail b) {
-    if (a.providerId != null && b.providerId != null) {
-      return a.providerId == b.providerId;
-    }
-    if (a.size != b.size ||
+    final isSaid = a.providerId != null && b.providerId != null;
+    if (isSaid && a.providerId != b.providerId ||
+        a.size != b.size ||
         a.headSize != b.headSize ||
-        a.headSize != a.head.length ||
+        // Of a header block that was cut nobody else knows the rest.
+        !isSaid && a.headSize != a.head.length ||
         a.messageId != b.messageId) {
       return false;
     }
@@ -251,9 +308,13 @@ final class MailMirror {
         'ORDER BY received_at, id LIMIT ${MailLimits.candidates})';
     final byProvider = _t.batch(), byHead = _t.batch();
     for (final mail in mails) {
+      final head = Uint8List.fromList(mail.head);
       byProvider.rawQuery(
-        'SELECT id FROM mails WHERE provider_id = ? ORDER BY id LIMIT 1',
-        [mail.providerId],
+        'SELECT m.id FROM (SELECT id FROM mails WHERE provider_id = ?1 '
+        'AND size = ?2 ORDER BY id LIMIT ${MailLimits.candidates}) m '
+        'JOIN heads h ON h.mail_id = m.id '
+        'WHERE h.size = ?3 AND h.bytes = ?4 ORDER BY m.id LIMIT 1',
+        [mail.providerId, mail.size, mail.headSize, head],
       );
       // A copy nearly always has the same time, so these are looked at first.
       byHead.rawQuery(
@@ -267,7 +328,7 @@ final class MailMirror {
           _receivedAt(mail),
           // Of a header block that was cut nobody knows the rest.
           mail.headSize == mail.head.length ? mail.headSize : -1,
-          Uint8List.fromList(mail.head),
+          head,
           mail.providerId,
         ],
       );
@@ -409,8 +470,13 @@ final class MailMirror {
     await _leftPlaces(mails);
   }
 
-  /// [listed] is the whole list of the server. Returns nothing: folders keep
-  /// their numbers as long as they are the same.
+  /// The inbox can be written in any way, all others only in one (RFC 3501).
+  static String _pathOf(String path) =>
+      path.toUpperCase() == _inbox ? _inbox : path;
+  static const _inbox = 'INBOX';
+
+  /// [listed] is the whole list of the server. Folders keep their numbers as
+  /// long as they are the same.
   Future<void> setFolders(List<ListedFolder> listed) async {
     if (listed.length > MailLimits.folders) refuse(RefusalReason.tooLong);
     final rows = await _t.query('folders', orderBy: 'id');
@@ -420,23 +486,29 @@ final class MailMirror {
     };
     final byPath = {for (final row in rows) row['path']! as String: row};
     final folders = <String, ListedFolder>{
-      for (final folder in listed.reversed) folder.path: folder,
+      for (final folder in listed.reversed) _pathOf(folder.path): folder,
     };
+    // Every account has an inbox. A list without it is not whole, and to believe
+    // it would take away folders, their roles and what waits for them.
+    if (rows.isNotEmpty && folders.isEmpty ||
+        byPath.containsKey(_inbox) && !folders.containsKey(_inbox)) {
+      refuse();
+    }
     final rowOf = <String, Row>{};
     final staying = <int>{};
-    for (final folder in folders.values) {
+    for (final MapEntry(key: path, value: folder) in folders.entries) {
       if (byServerId[folder.serverId] case final row?
           when staying.add(row['id']! as int)) {
-        rowOf[folder.path] = row;
+        rowOf[path] = row;
       }
     }
-    for (final folder in folders.values) {
-      if (rowOf.containsKey(folder.path)) continue;
+    for (final MapEntry(key: path, value: folder) in folders.entries) {
+      if (rowOf.containsKey(path)) continue;
       // With another ID of the server it is another folder of the same name.
-      if (byPath[folder.path] case final row?
+      if (byPath[path] case final row?
           when (row['server_id'] == null || folder.serverId == null) &&
               staying.add(row['id']! as int)) {
-        rowOf[folder.path] = row;
+        rowOf[path] = row;
       }
     }
     for (final row in rows) {
@@ -451,15 +523,15 @@ final class MailMirror {
         row['id'],
       ]);
     }
-    for (final folder in folders.values) {
+    for (final MapEntry(key: path, value: folder) in folders.entries) {
       final values = {
-        'path': folder.path,
+        'path': path,
         'delimiter': folder.delimiter,
         'role': folder.role?.name,
-        'server_id': folder.serverId ?? rowOf[folder.path]?['server_id'],
+        'server_id': folder.serverId ?? rowOf[path]?['server_id'],
         'can_open': folder.canOpen ? 1 : 0,
       };
-      final row = rowOf[folder.path];
+      final row = rowOf[path];
       if (row == null) {
         await _t.insert('folders', values);
       } else if (values.entries.any((one) => row[one.key] != one.value)) {

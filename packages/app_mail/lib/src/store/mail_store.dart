@@ -49,11 +49,14 @@ final class MailStore {
   final _boxes = <String, Future<MailBox>>{};
   final _leaving = <String>{};
   final _removals = <String, Future<void>>{};
+  Future<void> _tidying = Future.value();
   final _changes = StreamController<MailChange>.broadcast();
   var _isClosed = false;
 
   /// A workplace device names the [oldest] day of which it may keep mails, by a
-  /// clock that it trusts. Older ones are gone before this completes.
+  /// clock that it trusts. Older ones are gone before this completes. An account
+  /// where that fails does not open, see [box], and does not keep the others from
+  /// it.
   static Future<MailStore> open({
     required MailDatabases databases,
     required MailSecrets secrets,
@@ -79,7 +82,11 @@ final class MailStore {
     await store._finishRemovals();
     if (isWorkplace) {
       for (final account in await store.accounts()) {
-        await store.box(account.id);
+        try {
+          await store.box(account.id);
+        } on AccountException {
+          // Whoever asks for it hears it, and it can be removed.
+        }
       }
     }
     return store;
@@ -189,24 +196,23 @@ final class MailStore {
 
   Future<void> _removeAccount(String accountId) async {
     _leaving.add(accountId);
-    final count = await _db.rawUpdate(
-      'UPDATE accounts SET is_leaving = 1 WHERE id = ?',
-      [accountId],
-    );
-    if (count == 0) refuse(RefusalReason.notFound);
+    try {
+      final count = await _db.rawUpdate(
+        'UPDATE accounts SET is_leaving = 1 WHERE id = ?',
+        [accountId],
+      );
+      if (count == 0) refuse(RefusalReason.notFound);
+    } on Object {
+      _leaving.remove(accountId);
+      rethrow;
+    }
     _tell(MailChange(accountId, hasNewSettings: true));
     try {
       await (await _boxes.remove(accountId))?.close();
-    } on AccountException {
+    } on Object {
       // It could not be opened. It still goes.
     }
-    try {
-      await _finishRemoval(accountId);
-    } on AccountException {
-      rethrow;
-    } on Exception {
-      throw const AccountException(AccountFailure.unexpected);
-    }
+    await _finishRemoval(accountId);
   }
 
   Future<void> _finishRemovals() async {
@@ -218,8 +224,8 @@ final class MailStore {
       final id = row['id']! as String;
       _leaving.add(id);
       try {
-        await _finishRemoval(id);
-      } on Exception {
+        await guarded(() => _finishRemoval(id));
+      } on AccountException {
         // It stays marked, and nobody sees it. The next start tries again.
       }
     }
@@ -241,20 +247,39 @@ final class MailStore {
     await _secrets.forget(accountId);
     await _databases.delete(rawName(number));
     await _databases.delete(boxName(number));
-    await deleteForGood(_db, () async {
-      await _db.delete('accounts', where: 'id = ?', whereArgs: [accountId]);
-    }, isSmall: true);
+    // One after the other: the end of one would take away the mark of the next.
+    final tidying = _tidying.then(
+      (_) => deleteForGood(_db, () async {
+        await _db.delete('accounts', where: 'id = ?', whereArgs: [accountId]);
+      }, isSmall: true),
+    );
+    _tidying = tidying.onError((_, _) {});
+    await tidying;
   }
 
-  /// For a workplace device, when a day has passed while it is open.
+  /// For a workplace device, when a day has passed while it is open. Goes
+  /// through all accounts, also if it fails for one, and says so at the end.
   Future<void> dropOld(DateTime oldest) => _run(() async {
     if (_oldest == null) {
       throw const AccountException(AccountFailure.wrongState);
     }
     _oldest = oldest;
+    AccountException? failure;
     for (final account in await accounts()) {
-      await (await box(account.id)).dropOld(oldest);
+      final MailBox box;
+      try {
+        box = await this.box(account.id);
+      } on AccountException {
+        // It shows nothing, and drops them if it ever opens.
+        continue;
+      }
+      try {
+        await box.dropOld(oldest);
+      } on AccountException catch (error) {
+        failure = error;
+      }
     }
+    if (failure != null) throw failure;
   });
 
   /// Ends after the steps that are running. The databases are closed by the
@@ -265,7 +290,7 @@ final class MailStore {
     for (final box in [..._boxes.values]) {
       try {
         await (await box).close();
-      } on AccountException {
+      } on Object {
         // It was never open.
       }
     }

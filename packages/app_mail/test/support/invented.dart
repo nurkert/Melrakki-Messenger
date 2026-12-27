@@ -90,7 +90,8 @@ Matcher refuses([RefusalReason reason = RefusalReason.invalidInput]) =>
     failsWith(AccountFailure.refused, reason);
 
 extension BoxForTests on MailBox {
-  /// The number of the folder [path], which is added if it is missing.
+  /// The number of the folder [path], which is added if it is missing. It counts
+  /// as read to its end.
   Future<int> folder(
     String path, {
     FolderRole? role,
@@ -105,7 +106,11 @@ extension BoxForTests on MailBox {
       ]);
     }
     final id = (await folders()).firstWhere((f) => f.path == path).id;
-    await openFolder(id, uidValidity);
+    if (await openFolder(id, uidValidity)) {
+      await applyNews(
+        FolderNews(folderId: id, uidValidity: uidValidity, uidNext: 1),
+      );
+    }
     return id;
   }
 

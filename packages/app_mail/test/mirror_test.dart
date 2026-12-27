@@ -118,13 +118,16 @@ void main() {
         1: mail,
         // The provider says that they are two, though they look the same.
         2: inventedMail(1, providerId: 'p2'),
-        // And that this is the first one, though a server has changed it.
-        3: inventedMail(9, providerId: 'p1'),
+        3: inventedMail(1, providerId: 'p1'),
       });
       expect(await mailCount(), 2);
-      await box.arrive(inbox, {4: inventedMail(8, providerId: 'p2')});
+      await box.arrive(inbox, {4: inventedMail(1, providerId: 'p2')});
       expect(await mailCount(), 2);
-      final known = await box.mailsOfProvider(['p1', 'p2', 'p3']);
+      final known = await box.mailsOfProvider({
+        'p1': mail.size,
+        'p2': mail.size,
+        'p3': 1,
+      });
       expect(known.keys, ['p1', 'p2']);
       final archive = await box.folder('Archive');
       await box.applyNews(
@@ -135,7 +138,7 @@ void main() {
         ),
       );
       expect(await box.placesOf(known['p2']!), hasLength(3));
-      expect(await box.mailsOfProvider([]), isEmpty);
+      expect(await box.mailsOfProvider({}), isEmpty);
     });
 
     test('found among any number of forged ones, and stays quick', () async {
@@ -163,6 +166,23 @@ void main() {
       expect(await mailCount(), 2);
       final [first, _] = await box.allMails();
       expect(await box.head(first.id), hasLength(MailLimits.head));
+      // Told again under its UID it is still the same.
+      await box.arrive(inbox, {1: mail}, flags: MailFlags.seen);
+      expect(await mailCount(), 2);
+      expect((await box.placesOf(first.id)).single.flags, MailFlags.seen);
+      // The ID of a provider is enough together with what is known of it.
+      final named = [
+        for (final byte in [66, 67])
+          NewMail(
+            head: Uint8List.fromList(head)..[0] = byte,
+            size: 1 << 20,
+            received: start,
+            providerId: 'p',
+          ),
+      ];
+      await box.arrive(inbox, {3: named[0], 4: named[1], 5: named[0]});
+      await box.arrive(inbox, {6: named[1]});
+      expect(await mailCount(), 4);
     });
 
     test('refused if the mail does not exist', () async {
