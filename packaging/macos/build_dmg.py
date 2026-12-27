@@ -137,6 +137,15 @@ def look(picture, app_name):
             *((name, b"Iloc", b"blob", place(point)) for name, point in hidden.items())]
 
 
+def check_rights(app):
+    """What the signature asks the system for has to be what stands in the repository, no more."""
+    wanted = plistlib.loads((ROOT / "app/macos/Runner/Release.entitlements").read_bytes())
+    given = run("codesign", "-d", "--entitlements", "-", "--xml", app)
+    given = plistlib.loads(given.rstrip(b"\0")) if given else {}
+    if given != wanted:
+        sys.exit(f"the app has other rights than Release.entitlements: {sorted(set(given.items()) ^ set(wanted.items()))}")
+
+
 def detach(device):
     for _ in range(10):  # Spotlight or a scanner for viruses may still read in it.
         if subprocess.run(["hdiutil", "detach", device], capture_output=True).returncode == 0:
@@ -155,6 +164,7 @@ def main():
     if found := faults(contents(args.app), args.channel):
         sys.exit("\n".join(found))
     run("codesign", "--verify", "--deep", "--strict", args.app)
+    check_rights(args.app)
     brand, _ = settings(args.channel)
     name = brand["name"]
     volume = Path("/Volumes") / name

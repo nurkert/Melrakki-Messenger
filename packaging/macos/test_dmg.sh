@@ -38,7 +38,12 @@ codesign --verify --deep --strict "$app"
 codesign -dv "$app" 2>&1 | grep -q '^Signature=adhoc' || { echo "the signature is another one than the release notes say" >&2; exit 1; }
 for processor in arm64 x86_64; do lipo "$app/Contents/MacOS/app" -verify_arch "$processor"; done
 # The notes tell how to open an app that Apple has not checked. If that is no longer so, they are wrong.
-if spctl --assess --type execute "$app" 2>/dev/null; then echo "Apple's check lets it pass, unlike the release notes say" >&2; exit 1; fi
+if ! spctl --status 2>&1 | grep -q enabled; then
+  echo "NOT CHECKED: Gatekeeper is off on this computer"
+elif spctl --assess --type execute "$app" 2>/dev/null; then
+  echo "Apple's check lets it pass, unlike the release notes say" >&2
+  exit 1
+fi
 
 for start in first second; do
   echo "== the $start start on $(uname -m)"
