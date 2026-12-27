@@ -294,6 +294,34 @@ void main() {
   );
 
   picture(
+    'not-arrived',
+    Topic.safety,
+    'What a bridge cannot read is never shown as if it had arrived.',
+    places: [onPhone, onPhone.german.dark, onComputer.dark],
+    prepare: (app, story) {
+      final timeline = story.account.timelines['mum']!;
+      timeline
+        ..bridge = BridgeCheck(
+          bot: const Person('@whatsappbot:example.org', 'WhatsApp bridge bot'),
+          service: 'WhatsApp',
+          trust: BridgeTrust.unsigned,
+          encrypts: true,
+          startsEncryption: true,
+        )
+        ..unreached = Unreached.everybody
+        ..receive(
+          message(
+            story.t('Yes, there is a stove', 'Ja, es gibt einen Ofen'),
+            sender: anna,
+            time: storyNow.subtract(const Duration(minutes: 4)),
+            unreached: Unreached.everybody,
+          ),
+        );
+    },
+    act: (at) => at.open('mum'),
+  );
+
+  picture(
     'compare-devices',
     Topic.safety,
     'A new device is confirmed by comparing seven pictures.',

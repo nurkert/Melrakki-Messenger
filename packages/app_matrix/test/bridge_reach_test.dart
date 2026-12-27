@@ -489,6 +489,27 @@ void main() {
     });
   });
 
+  test('a workplace device says it too, and compares nothing', () async {
+    await account.close();
+    account = await storage.openAccount(
+      profile: const WorkplaceProfile(KeptDays.seven),
+      chosenChats: {_dm},
+      httpClient: server,
+      loadProfiles: loadBook,
+    );
+    owner(bot).add('BRIDGE', isSigned: false);
+    final room = world.room(_dm, isEncrypted: true);
+    ((room['state']! as Map)['events']! as List<Map<String, Object?>>).addAll([
+      being(bot),
+      being(lena),
+    ]);
+    final timeline = await open({_dm: room});
+    expect(timeline.state.unreached, Unreached.everybody);
+    expect(timeline.state.bridge!.trust, BridgeTrust.unsigned);
+    expect(timeline.state.bridge!.unsigned, isEmpty);
+    expect((await say(timeline, 'One')).unreached, Unreached.everybody);
+  });
+
   group('a key that did not get there', () {
     test('because the server has none for the device', () async {
       owner(bot).add('BRIDGE', isSigned: true);

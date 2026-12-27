@@ -103,7 +103,11 @@ extension BridgeReach on MatrixClient {
           ? BridgeTrust.noDevice
           : BridgeTrust.unsigned,
       unsigned: [
-        for (final device in devices ?? const <DeviceKeys>[])
+        // A workplace device does not write to bots and compares none.
+        for (final device
+            in limits != null || devices == null
+                ? const <DeviceKeys>[]
+                : devices)
           if (device.isValid && !getsRoomKeys(device))
             BridgeDevice(device.deviceId!, device.ed25519Key!),
       ],
@@ -144,10 +148,12 @@ extension BridgeReach on MatrixClient {
         ? encryption?.keyManager.getInboundGroupSession(room.id, id)
         : null;
     // Another device of the user has written it, or the key is from the backup.
+    // A workplace device takes none from there, and has shortened some itself.
     if (session == null ||
         session.senderKey != encryption?.identityKey ||
         session.forwardingCurve25519KeyChain.isNotEmpty ||
-        !'${session.content['session_key']}'.startsWith('Ag')) {
+        limits == null &&
+            !'${session.content['session_key']}'.startsWith('Ag')) {
       return null;
     }
     final RoomSummary(:mJoinedMemberCount, :mInvitedMemberCount) = room.summary;

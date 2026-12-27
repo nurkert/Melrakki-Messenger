@@ -285,7 +285,7 @@ class _ReachDialogState extends ConsumerState<ReachDialog> {
         AppSectionLabel(texts.unreachedOwn),
         _words(texts.unreachedOwnText),
         const SizedBox(height: 10),
-        AppFact(label: texts.unreachedCopySetting, value: setting),
+        AppFact(label: texts.unreachedSetting, value: setting),
         const SizedBox(height: 10),
         _copyButton(texts, texts.unreachedCopySetting, setting),
         const SizedBox(height: 18),

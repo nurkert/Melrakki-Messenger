@@ -64,7 +64,7 @@ sh tool/screenshots.sh         # after a visible change: draws docs/screenshots;
 
 `sh tool/with_homeserver.sh sh tool/check_app.sh` adds the tests against a real Matrix server; it needs Docker. `sh tool/with_homeserver.sh sh tool/with_sign_in_server.sh sh tool/check_app.sh` also adds a server on which people sign in in the browser. Use it after changes in `app_matrix`; CI always does.
 
-`python3 server/with_bridge.py <command>` starts Synapse with the simulated bridge for the tests that need a real bot, such as `simulated_bridge_test.dart`, `bot_room_test.dart`, `bridged_chats_test.dart` and `bridge_api_test.dart` in `packages/app_matrix/test/integration`. CI does so when bridge code changes.
+`python3 server/with_bridge.py <command>` starts Synapse with the simulated bridge for the tests that need a real bot, such as `simulated_bridge_test.dart`, `bot_room_test.dart`, `bridged_chats_test.dart` and `bridge_api_test.dart`, and with `BRIDGE_SELF_SIGN=false` for `bridge_reach_test.dart`, in `packages/app_matrix/test/integration`. CI does so when bridge code changes.
 
 `sh tool/with_homeserver.sh sh tool/with_element.sh sh tool/check_element.sh` runs our client against Element Web; it also needs Node and Chrome. Use it after a change to what is sent to a chat or read from it; CI does so only on `main` and by hand.
 

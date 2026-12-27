@@ -143,7 +143,7 @@ void main() {
     await go(app, 'Lena');
     expect(card(), findsOneWidget);
     expect(find.text('Does not reach WhatsApp yet'), findsOneWidget);
-    expect(find.textContaining('One setting on the server'), findsOneWidget);
+    expect(find.textContaining('One setting there'), findsOneWidget);
     expectNoIds();
     await app.press('Got it');
     expect(card(), findsNothing);

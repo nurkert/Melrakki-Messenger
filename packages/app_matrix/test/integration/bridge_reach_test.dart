@@ -2,7 +2,7 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'package:app_bridges/app_bridges.dart' hide Entries;
+import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart' hide Entries, SignInMethod;
 import 'package:app_matrix/app_matrix.dart';
 import 'package:flutter_test/flutter_test.dart';

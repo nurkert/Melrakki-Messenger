@@ -90,7 +90,9 @@ Names in this list leave out the `App` prefix that the classes carry, such as `A
 - What can be done with a message is in its menu: right click, long press, or Enter or the space bar on the focused message.
 - A toast at the bottom lifts the newest messages by its height, so that it lies on none of them. Whoever reads further up is not moved.
 - The title, the count of pins and the way back lie on text, so their ground is solid.
-- Somebody who cannot read along is explained in full once, afterwards on one line that opens the explanation.
+- Somebody who cannot read along is explained in full once, afterwards on one line that opens the explanation. People without any device are one sentence with a number, never a list, and that is explained once for all chats.
+- **An own message that did not arrive says so in place of a quiet time**, in `warning` with a symbol: "Did not reach WhatsApp", "Did not arrive" while the bridge is not confirmed, "Nobody else can read this" without one. Each such message says it itself. The list begins with "Did not arrive". "Send again" is at the message as soon as it would arrive.
+- **If nothing arrives,** the line above the field says it before anything is written. The whole notice comes once for all bridges together, not for each. It names the way out and no person: "What to do" has a message to copy for whoever runs the server, the setting itself, and last the comparison by hand. IDs stand only on the page where a key is compared. When all is well again, everything goes without a word.
 - Below 760 px the list and the conversation take turns, and the search moves to the bottom. Both keep their place when the window changes between the two.
 - The scroll edge is 28 px high, at the top and at the bottom. It covers no more, or it would smear dark bubbles.
 
@@ -114,9 +116,10 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 | 4 | What the text answers or changes | It rules what the field does |
 | 5 | A preview of what the text brings along | It goes out with the text |
 | 6 | A voice message that is not sent yet, or one that has reached its end | It was begun, and it waits without harm |
-| 7 | Another version of the draft | Somebody has to choose between the two, but whenever they like. So it comes before what only waits |
-| 8 | Who cannot read along, and who is ignored | Good to know, and stays true |
-| 9 | What goes out later | Goes on by itself |
+| 7 | What is written here does not arrive | Whoever writes has to know it before, and nothing can be done about it here. What somebody has begun still comes first; the button beside it then carries the sign of a warning |
+| 8 | Another version of the draft | Somebody has to choose between the two, but whenever they like. So it comes before what only waits |
+| 9 | Who cannot read along, and who is ignored | Good to know, and stays true |
+| 10 | What goes out later | Goes on by itself |
 
 - If others wait behind it, the bar ends with a button such as "+2", and a screen reader and the tooltip say what they are about. If something among them was not sent or stops sending, the button carries the sign of a warning. A press or `Alt+Shift+H` (`Command+Option+Shift+H` on a Mac) shows all, one above the other. The first stays at the field and does not move, nor does the button, which then shows an arrow down. Only if no other could be seen beside it, the first becomes one line.
 - The button is as narrow as a finger allows and always at the end of the first bar, whatever that is: the words need the width.
