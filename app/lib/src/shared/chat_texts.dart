@@ -72,6 +72,12 @@ extension ChatTexts on AppLocalizations {
         : foreignName(name);
   }
 
+  /// The same in [chat], where the user can have written at the service itself.
+  String senderIn(Chat? chat, Message message) =>
+      chat?.bridge?.own.contains(message.senderId) ?? false
+      ? you
+      : sender(message);
+
   /// Whether a message needs the name of its sender. In a chat with one person
   /// it does not, unless somebody else wrote it, who has left since.
   bool namesSender(Chat chat, Message message) =>
@@ -273,7 +279,7 @@ extension ChatTexts on AppLocalizations {
     return message.delivery != null
         ? previewOwn(text)
         : namesSender(chat, message)
-        ? previewFrom(sender(message), text)
+        ? previewFrom(senderIn(chat, message), text)
         : text;
   }
 
@@ -364,6 +370,10 @@ class ChatAvatar extends StatelessWidget {
         .chatName(chat)
         .replaceAll(RegExp('[\u2068\u2069]'), ''),
     size: size,
+    service: switch (chat?.bridge) {
+      null => ServiceLook.matrix,
+      final bridge => ServiceLook.named(bridge.service),
+    },
     icon: chat == null || chat!.isDirect ? null : AppIcons.group,
   );
 }

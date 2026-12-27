@@ -337,7 +337,7 @@ extension NoticeTexts on AppLocalizations {
     // Nothing of it could be seen.
     if (text.isEmpty) return noticeMessages(1);
     return namesSender(chat, message)
-        ? previewFrom(sender(message), text)
+        ? previewFrom(senderIn(chat, message), text)
         : text;
   }
 }

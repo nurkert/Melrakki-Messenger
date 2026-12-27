@@ -22,9 +22,17 @@ class MembersView extends StatefulWidget {
     required this.onLetIn,
     required this.onRefuse,
     required this.onTryAgain,
+    this.hidden = const {},
+    this.footer,
   });
 
   final ChatSettingsView view;
+
+  /// IDs of those who are named elsewhere.
+  final Set<String> hidden;
+
+  /// Below everybody.
+  final Widget? footer;
   final String search;
   final ValueChanged<String> onSearch;
   final bool isBusy;
@@ -60,9 +68,10 @@ class _MembersViewState extends State<MembersView> {
     final words = widget.search.toLowerCase().trim();
     final found = [
       for (final member in state.members)
-        if ('${member.person.name} ${member.person.id}'.toLowerCase().contains(
-          words,
-        ))
+        if (!widget.hidden.contains(member.person.id) &&
+            '${member.person.name} ${member.person.id}'.toLowerCase().contains(
+              words,
+            ))
           member,
     ];
     var room = _shown;
@@ -127,6 +136,7 @@ class _MembersViewState extends State<MembersView> {
               ),
             ),
           ),
+        ?widget.footer,
         if (found.length > _shown)
           Center(
             child: AppButton(
