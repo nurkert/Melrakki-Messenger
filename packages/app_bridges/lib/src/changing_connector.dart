@@ -15,6 +15,7 @@ final class ChangingConnector implements BridgeConnector {
 
   BridgeConnector _way;
   SignIn? _signIn;
+  bool _isBeginning = false;
   Future<void> _signInOver = Future.value();
   final _status = StreamController<BridgeStatus>.broadcast(sync: true);
   StreamSubscription<BridgeStatus>? _source;
@@ -87,22 +88,35 @@ final class ChangingConnector implements BridgeConnector {
     LoginId? renew,
     bool takeOver = false,
   }) async {
-    final running = _signIn;
-    if (running != null) {
+    if (_isBeginning) throw const BridgeFailure(FailReason.busy);
+    if (_signIn case final running?) {
       if (!takeOver) throw const BridgeFailure(FailReason.busy);
       await running.cancel();
       await _signInOver;
     }
-    final started = _way.signIn(method, renew: renew, takeOver: takeOver);
-    // Also while it is only about to begin.
-    final over = started.then((signIn) {
-      _signIn = signIn;
-      return signIn.steps.drain<void>();
-    });
-    _signInOver = over
-        .then((_) {}, onError: (Object _) {})
-        .whenComplete(() => _signIn = null);
-    return started;
+    // The way can change while it is only about to begin.
+    _isBeginning = true;
+    final over = Completer<void>();
+    _signInOver = over.future;
+    try {
+      final started = _signIn = await _way.signIn(
+        method,
+        renew: renew,
+        takeOver: takeOver,
+      );
+      unawaited(
+        started.steps.drain<void>().whenComplete(() {
+          _signIn = null;
+          over.complete();
+        }),
+      );
+      return started;
+    } on Object {
+      over.complete();
+      rethrow;
+    } finally {
+      _isBeginning = false;
+    }
   }
 
   @override

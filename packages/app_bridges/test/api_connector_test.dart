@@ -330,6 +330,24 @@ void main() {
       expect(next.requests('/login/start'), hasLength(1));
     });
 
+    changeScene('stays open for the first of two sign-ins', (s, next, way) {
+      const method = SignInMethod(id: 'phone', kind: SignInKind.phone);
+      final first = way.signIn(method);
+      final second = expectLater(
+        way.signIn(method),
+        _failsWith(FailReason.busy),
+      );
+      way.change(next.connector);
+      final running = s.wait(first);
+      s
+        ..wait(second)
+        ..pass();
+      expect(s.api.isClosed, isFalse);
+      unawaited(running.cancel());
+      s.pass();
+      expect(s.api.isClosed, isTrue);
+    });
+
     changeScene('closes both', (s, next, way) {
       s.start('phone');
       way.change(next.connector);
