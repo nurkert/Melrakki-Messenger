@@ -470,10 +470,14 @@ final class ThreadLoader {
     }
     // Those from before that are not named any more can be deleted by now, like
     // stored ones.
-    open.stored = [
+    final unnamed = {
       for (final event in open.named)
-        if (!seen.contains(event.eventId)) event,
-      ...open.stored,
+        if (!seen.contains(event.eventId)) event.eventId as String: event,
+    };
+    open.stored = [
+      ...unnamed.values,
+      for (final event in open.stored)
+        if (!unnamed.containsKey(event.eventId)) event,
     ];
     open.named
       ..clear()
@@ -731,20 +735,25 @@ final class ThreadLoader {
     );
   }
 
-  /// Each list keeps its order. Only what the server did not name is placed by
-  /// its time.
+  /// The [named] ones keep their order. Only the [others], which the server did
+  /// not name, are placed by their time.
   static List<Event> _merged(List<Event> named, List<Event> others) {
-    if (others.isEmpty) return [...named];
+    if (named.isEmpty || others.isEmpty) return [...named, ...others];
+    final byTime = [...others.indexed]
+      ..sort((a, b) {
+        final order = b.$2.originServerTs.compareTo(a.$2.originServerTs);
+        return order != 0 ? order : a.$1.compareTo(b.$1);
+      });
     final result = <Event>[];
     var i = 0;
     for (final event in named) {
-      while (i < others.length &&
-          others[i].originServerTs.isAfter(event.originServerTs)) {
-        result.add(others[i++]);
+      while (i < byTime.length &&
+          byTime[i].$2.originServerTs.isAfter(event.originServerTs)) {
+        result.add(byTime[i++].$2);
       }
       result.add(event);
     }
-    return result..addAll(others.skip(i));
+    return result..addAll(byTime.skip(i).map((e) => e.$2));
   }
 
   // The threads of the chat.
