@@ -601,6 +601,38 @@ void main() {
     expect(offerOf('signal').groupNeeds?.maxName, 32);
   });
 
+  test('a list of accounts with something unclear is not complete', () {
+    AccountList accounts(List<Object?> logins) => known.self({
+      'bridge_bot': '@b:matrix.test',
+      'logins': logins,
+    })!.accounts;
+    final many = [
+      for (var i = 0; i < 201; i++) {'id': '$i'},
+    ];
+    expect(accounts(many.sublist(1)).isComplete, isTrue);
+    expect(accounts(many).isComplete, isFalse);
+    expect(accounts([many.first, many.first]).isComplete, isFalse);
+    expect(accounts([many.first, 'a word']).isComplete, isFalse);
+  });
+
+  test('a text is covered before it is cut', () {
+    final step = known.step(
+      stepOf('complete', null, {'instructions': '${'x' * 1995} hunter22'}),
+    )!;
+    expect(step.instructions?.value, isNot(contains('hun')));
+  });
+
+  test('people of another server are nobody, whatever they are called', () {
+    for (final (id, isKnown) in [
+      ('@anybody:matrix.test', true),
+      ('@anybody:example.org', false),
+      ('@anybody:evil-matrix.test', false),
+    ]) {
+      final person = unknown.person({'id': '1', 'mxid': id});
+      expect(person?.user, isKnown ? id : isNull);
+    }
+  });
+
   test('people have an ID of this bridge or none', () {
     BridgePerson? person(String mxid, {ApiReader? by}) =>
         (by ?? known).person({'id': '1', 'mxid': mxid});

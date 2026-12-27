@@ -345,6 +345,23 @@ void main() {
       }, accounts: {'15550100': 'CONNECTED'});
     }
 
+    apiScene('a program in front of the bridge ends the check too', (s) {
+      final people = s.connector.people!;
+      s.api.instead = (_) => const ApiReply(502, 'Bad gateway');
+      expect(
+        () => s.wait(people.contacts(_login)),
+        throwsA(isA<BridgeFailure>()),
+      );
+      s.api
+        ..instead = null
+        ..bot = '@otherbot:matrix.test';
+      expect(
+        () => s.wait(people.startChat(_login, '15550111')),
+        throwsA(isA<BridgeFailure>()),
+      );
+      expect(s.requests('/create_dm'), isEmpty);
+    }, accounts: {'15550100': 'CONNECTED'});
+
     test('a clock that is set back does not keep the check', () async {
       final bridge = await bridgeFor();
       var now = DateTime(2026, 3);

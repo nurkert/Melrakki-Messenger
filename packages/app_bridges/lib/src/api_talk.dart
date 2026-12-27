@@ -275,7 +275,6 @@ final class ApiTalk {
 
   /// Makes sure that the confirmed bot is still behind the address.
   Future<void> _check() async {
-    if (_isOther) throw const BridgeFailure(FailReason.otherBridge);
     if (_checkedAt case final checkedAt?) {
       final age = now().difference(checkedAt);
       // The clock can have been set back.

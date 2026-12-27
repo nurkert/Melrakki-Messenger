@@ -185,6 +185,16 @@ void main() {
       expect(s.wait(people.startChat(_login, '15550111')), '!chat:matrix.test');
     }, accounts: _in);
 
+    apiScene('are not none because the answer was something else', (s) {
+      s.api.instead = (request) => request.path.endsWith('/contacts')
+          ? const ApiReply(200, '<html>Welcome</html>')
+          : null;
+      expect(
+        () => s.wait(s.connector.people!.contacts(_login)),
+        _failsWith(FailReason.notUnderstood),
+      );
+    }, accounts: _in);
+
     apiScene('cannot be asked for with a name that leads elsewhere', (s) {
       for (final name in ['.', '..', '']) {
         expect(

@@ -32,6 +32,9 @@ final class _Person {
   final steps = <SignInStep>[];
   int _entries = 0;
 
+  /// What was entered only once, all in all.
+  final once = <String>{};
+
   bool get isDone =>
       steps.lastOrNull is SignInDone || steps.lastOrNull is SignInFailed;
 
@@ -77,6 +80,8 @@ final class _Person {
       'Nickname' => 'anna$_entries',
       _ => 'other-$_entries',
     };
+    const again = {'+15550100', '12345', 'right horse', 'sms', 'app'};
+    if (!again.contains(entry)) once.add(entry);
     _entries++;
     api.meantFor[entry] = label;
     return entry;
@@ -131,6 +136,7 @@ List<String> play(int seed, ProfileBook book, ConfirmedBridge bridge) {
     if (random.nextInt(3) == 0) way.status.listen((_) {});
 
     for (var round = 1 + random.nextInt(3); round > 0; round--) {
+      api.takenOf.clear();
       api
         ..nextAccount = '1555010${random.nextInt(3)}'
         ..connectTime = Duration(seconds: random.nextInt(3) * 20)
@@ -186,6 +192,13 @@ List<String> play(int seed, ProfileBook book, ConfirmedBridge bridge) {
       }
       expect(person.isDone, isTrue, reason: 'seed $seed, $flow has no end');
       expect(isChecked, person.steps.last is SignInDone);
+      for (final entry in person.once) {
+        expect(
+          api.takenOf[entry] ?? 0,
+          lessThan(2),
+          reason: 'seed $seed, $flow: $entry was taken twice',
+        );
+      }
       ends.add(switch (person.steps.last) {
         SignInFailed(:final reason) => reason.name,
         _ => 'done',

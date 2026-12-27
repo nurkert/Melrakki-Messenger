@@ -168,8 +168,9 @@ final class InventedApi implements ApiLine {
   /// Entries that were taken for another question.
   final misplaced = <String>[];
 
-  /// How often a question has taken an entry.
+  /// How often a question has taken an entry, and how often each value.
   int taken = 0;
+  final takenOf = <String, int>{};
   int asked = 0;
 
   /// How often it has said that an entry was wrong.
@@ -743,6 +744,7 @@ final class InventedApi implements ApiLine {
       'nickname': 'Nickname',
     };
     for (final MapEntry(:key, :value) in input.entries) {
+      takenOf.update('$value', (count) => count + 1, ifAbsent: () => 1);
       final meant = meantFor[value];
       if (meant != null && meant != labels[key]) {
         misplaced.add('$value for $key');

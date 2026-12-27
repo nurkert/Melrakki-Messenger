@@ -189,6 +189,14 @@ void main() {
       expect(s.failure, FailReason.alreadySignedIn);
     }, accounts: {'15550100': 'CONNECTED'});
 
+    apiScene('an account that was only about to connect', (s) {
+      s.api.liesAboutDone = true;
+      s.start('approve');
+      s.api.accounts['15550100'] = 'CONNECTED';
+      s.pass(const Duration(minutes: 2));
+      expect(s.failure, FailReason.notUnderstood);
+    }, accounts: {'15550100': 'CONNECTING'});
+
     apiScene('another account that has come meanwhile', (s) {
       s.api.liesAboutDone = true;
       s.start('approve');
@@ -574,6 +582,15 @@ void main() {
       expect(s.failure, FailReason.expired);
     });
 
+    apiScene('closing does not wait for a slow bridge', (s) {
+      s.start('late', time: const Duration(milliseconds: 200));
+      var isClosed = false;
+      unawaited(s.connector.close().then((_) => isClosed = true));
+      s.pass(const Duration(seconds: 1));
+      expect(isClosed, isTrue);
+      s.pass();
+    });
+
     apiScene('closing ends it and what waits', (s) {
       s.start('approve', time: const Duration(milliseconds: 200));
       unawaited(s.connector.close());
@@ -631,6 +648,15 @@ void main() {
       '{"client_capabilities":[]}',
     );
   }, hasPasskeys: false);
+
+  apiScene('nothing that came from a page stays in a text', (s) {
+    s.start('cookies');
+    s.api.instead = (request) => request.path.contains('/step/')
+        ? InventedApi.error(400, 'M_UNKNOWN', 'No session a%3Db-7731')
+        : null;
+    s.answer({'sessionid': 'a=b-7731', 'csrftoken': 'invented'});
+    expect((s.step as SignInFailed).text?.value, 'No session •••');
+  });
 
   apiScene('nothing that was entered stays in a choice either', (s) {
     s.start('phone');
