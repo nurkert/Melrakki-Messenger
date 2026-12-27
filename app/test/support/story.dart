@@ -208,10 +208,10 @@ final class Story {
       return said;
     }
 
-    final view = await sample(Scene.hut, 1200, 800);
+    final view = await sample(StoryScene.hut, 1200, 800);
     final slope = await sample(Scene.snow, 900, 1200);
     final path = await sample(Scene.forest, 900, 1200);
-    final day = await sample(Scene.hutByDay, 1200, 800);
+    final day = await sample(StoryScene.hutByDay, 1200, 800);
     final fox = await paintedSticker(Figure.fox);
 
     say(
@@ -377,7 +377,7 @@ final class Story {
 
   /// A room for everybody: not encrypted, so links show what is behind them.
   Future<void> _garden() async {
-    final bed = await sample(Scene.bed, 1200, 630);
+    final bed = await sample(StoryScene.bed, 1200, 630);
     final link = linked(
       t('Our new ones: ', 'So werden die neuen: '),
       'https://garden.example.org/raised-beds',

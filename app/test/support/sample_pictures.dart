@@ -8,9 +8,15 @@ import 'package:app_matrix/pictures.dart';
 import 'package:flutter/painting.dart' show HSLColor;
 
 /// Invented landscapes, painted here. Nobody has to be asked for them.
-enum Scene { lake, dunes, forest, evening, snow, hut, hutByDay, bed }
+enum Scene implements Painted { lake, dunes, forest, evening, snow }
 
-Future<Uint8List> paintedPng(Scene scene, int width, int height) async {
+/// What the story of the gallery needs besides.
+enum StoryScene implements Painted { hut, hutByDay, bed }
+
+/// Something that is painted here.
+abstract interface class Painted {}
+
+Future<Uint8List> paintedPng(Painted scene, int width, int height) async {
   final recorder = PictureRecorder();
   _paint(Canvas(recorder), Size(width.toDouble(), height.toDouble()), scene);
   final picture = recorder.endRecording();
@@ -30,10 +36,10 @@ typedef Sample = ({
   Uint8List? preview,
 });
 
-final _made = <(Scene, int, int), Sample>{};
+final _made = <(Painted, int, int), Sample>{};
 
 /// Only with real time, see `WidgetTester.runAsync`.
-Future<Sample> sample(Scene scene, int width, int height) async {
+Future<Sample> sample(Painted scene, int width, int height) async {
   final known = _made[(scene, width, height)];
   if (known != null) return known;
   final ready = await preparedPicture(
@@ -119,11 +125,11 @@ Uint8List movingGif({int side = 16}) {
 Color _hsl(double hue, double saturation, double lightness) =>
     HSLColor.fromAHSL(1, hue, saturation, lightness).toColor();
 
-void _paint(Canvas canvas, Size size, Scene scene) => switch (scene) {
-  Scene.hut => _paintHut(canvas, size, isDay: false),
-  Scene.hutByDay => _paintHut(canvas, size, isDay: true),
-  Scene.bed => _paintBed(canvas, size),
-  _ => _paintHills(canvas, size, scene),
+void _paint(Canvas canvas, Size size, Painted scene) => switch (scene) {
+  StoryScene.hut => _paintHut(canvas, size, isDay: false),
+  StoryScene.hutByDay => _paintHut(canvas, size, isDay: true),
+  StoryScene.bed => _paintBed(canvas, size),
+  _ => _paintHills(canvas, size, scene as Scene),
 };
 
 Paint _plain(Color color) => Paint()..color = color;
@@ -423,9 +429,6 @@ void _paintHills(Canvas canvas, Size size, Scene scene) {
       _hsl(0, 0.0, 1.0),
       [_hsl(209, 0.43, 0.9), _hsl(210, 0.35, 0.8), _hsl(211, 0.28, 0.64)],
     ),
-    Scene.hut ||
-    Scene.hutByDay ||
-    Scene.bed => throw ArgumentError.value(scene),
   };
   final all = Offset.zero & size;
   canvas

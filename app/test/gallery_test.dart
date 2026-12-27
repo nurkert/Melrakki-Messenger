@@ -106,9 +106,9 @@ void main() {
     act: (at) async {
       final files = (await at.tester.runAsync(
         () async => [
-          for (final (scene, name) in [
+          for (final (scene, name) in <(Painted, String)>[
             (Scene.snow, 'Snow.png'),
-            (Scene.hut, 'Hut.png'),
+            (StoryScene.hut, 'Hut.png'),
           ])
             ChosenFile.ofBytes(name, await paintedPng(scene, 1200, 800)),
           ChosenFile.ofBytes('Packing list.pdf', Uint8List(240000)),
