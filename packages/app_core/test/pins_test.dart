@@ -51,6 +51,7 @@ void main() {
       'low': {'order': -1e300},
       'high': {'order': 1e300},
       'none': {},
+      'odd': {'order': double.nan},
       'text': {'order': '1'},
       'list': {
         'order': [1],
@@ -60,7 +61,7 @@ void main() {
     };
     const wanted = [
       'low', 'newer', 'part', 'whole', //
-      'empty', 'high', 'list', 'none', 'text',
+      'empty', 'high', 'list', 'none', 'odd', 'text',
     ];
     final random = math.Random(1);
     for (var i = 0; i < 50; i++) {

@@ -33,7 +33,7 @@ final class PinOrder {
   /// What cannot be read, such as an order of a newer version of the app, comes
   /// last. The chat is pinned all the same.
   static int _numberIn(Map<String, Object?> value) => switch (value[_field]) {
-    final num number => number.clamp(-_most, _most).round(),
+    final num number when !number.isNaN => number.clamp(-_most, _most).round(),
     _ => _most,
   };
 

@@ -93,6 +93,8 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
   }
 
   void _hold(String id, Offset pointer) {
+    // Another finger changes nothing.
+    if (_held != null) return;
     _start = _pointer = pointer;
     _order = [for (final item in widget.items) item.id];
     _place = _render.placeOf(_order.indexOf(id));
@@ -107,8 +109,8 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
     }
   }
 
-  void _drag(Offset pointer) {
-    if (_held == null || widget.items.length < 2) return;
+  void _drag(String id, Offset pointer) {
+    if (_held != id || widget.items.length < 2) return;
     _pointer = pointer;
     if (!_isDragged) {
       // A finger is never quite still.
@@ -137,9 +139,8 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
     );
   }
 
-  void _drop() {
-    final held = _held;
-    if (held == null) return;
+  void _drop(String held) {
+    if (_held != held) return;
     final to = _order.indexOf(held);
     final isMoved = !listEquals(_order, [
       for (final item in widget.items) item.id,
@@ -156,16 +157,16 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
     _isDragged = false;
   }
 
-  void _cancel() {
-    if (_held != null) setState(_letGo);
+  void _cancel(String id) {
+    if (_held == id) setState(_letGo);
   }
 
   void _endHold(AppPinnedItem item) {
     if (_held != item.id) return;
-    if (_isDragged) return _drop();
+    if (_isDragged) return _drop(item.id);
     final render = _render;
     final place = render.placeOf(_order.indexOf(item.id));
-    _cancel();
+    _cancel(item.id);
     item.onMenu(render.localToGlobal(place) & render.cellSize);
   }
 
@@ -212,21 +213,19 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
                 _hold(item.id, details.globalPosition);
               })
               ..onLongPressMoveUpdate = ((details) =>
-                  _drag(details.globalPosition))
+                  _drag(item.id, details.globalPosition))
               ..onLongPressEnd = ((_) => _endHold(item))
-              ..onLongPressCancel = _cancel,
+              ..onLongPressCancel = (() => _cancel(item.id)),
           ),
-      PanGestureRecognizer:
-          GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
-            () => PanGestureRecognizer(
-              supportedDevices: const {PointerDeviceKind.mouse},
-            ),
+      _MouseDragRecognizer:
+          GestureRecognizerFactoryWithHandlers<_MouseDragRecognizer>(
+            _MouseDragRecognizer.new,
             (recognizer) => recognizer
               ..dragStartBehavior = DragStartBehavior.down
               ..onStart = ((details) => _hold(item.id, details.globalPosition))
-              ..onUpdate = ((details) => _drag(details.globalPosition))
-              ..onEnd = ((_) => _drop())
-              ..onCancel = _cancel,
+              ..onUpdate = ((details) => _drag(item.id, details.globalPosition))
+              ..onEnd = ((_) => _drop(item.id))
+              ..onCancel = (() => _cancel(item.id)),
           ),
       TapGestureRecognizer:
           GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
@@ -238,7 +237,7 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
     },
     // The system can take a pointer away, which is not letting go.
     child: Listener(
-      onPointerCancel: (_) => _cancel(),
+      onPointerCancel: (_) => _cancel(item.id),
       child: AnimatedContainer(
         duration: theme.duration(AppDurations.fast),
         decoration: BoxDecoration(
@@ -254,6 +253,19 @@ class _AppPinnedGridState extends State<AppPinnedGrid>
       ),
     ),
   );
+}
+
+/// Begins where a press ends. Otherwise a click with a hand that is not quite
+/// still would neither open the chat nor move it.
+final class _MouseDragRecognizer extends PanGestureRecognizer {
+  _MouseDragRecognizer()
+    : super(supportedDevices: const {PointerDeviceKind.mouse});
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) => globalDistanceMoved.abs() > kTouchSlop;
 }
 
 class _Grid extends MultiChildRenderObjectWidget {

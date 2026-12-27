@@ -40,7 +40,7 @@ class AppSwipeActions extends StatefulWidget {
 
   final AppSwipeAction towardsEnd;
 
-  /// Takes the place of [towardsEnd] after twice the way.
+  /// Takes the place of [towardsEnd] after twice the way and half of the row.
   final AppSwipeAction? furtherTowardsEnd;
   final AppSwipeAction towardsStart;
   final Widget child;
@@ -54,6 +54,10 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
   /// From here it counts, and from here on it follows with resistance.
   static const _counts = 76.0;
   static const _countsFurther = 152.0;
+
+  /// What is further, without the slack. A quick swipe that is long out of
+  /// habit does not get there.
+  double _further = _countsFurther;
   static const _slack = 20.0;
   static const _gap = 4.0;
 
@@ -70,7 +74,7 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
   int _step = 0;
 
   bool get _hasFurther => widget.furtherTowardsEnd != null && _isToEnd(_side);
-  double get _free => (_hasFurther ? _countsFurther : _counts) + _slack;
+  double get _free => (_hasFurther ? _further : _counts) + _slack;
 
   AppSwipeRecognizer _recognizer(AxisDirection towards) {
     final side = towards == AxisDirection.right ? 1 : -1;
@@ -97,6 +101,7 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
 
   void _onStart(int side) {
     _at.stop();
+    _further = math.max(_countsFurther, context.size!.width / 2);
     setState(() {
       _side = side;
       _step = 0;
@@ -110,7 +115,7 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
     final beyond = math.max(0.0, _pulled - _free);
     final away = math.min(_pulled, _free) + 40 * (1 - math.exp(-beyond / 60));
     _at.value = away * _side;
-    final step = _hasFurther && away >= _countsFurther
+    final step = _hasFurther && away >= _further
         ? 2
         : away >= _counts
         ? 1

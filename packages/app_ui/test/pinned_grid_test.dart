@@ -133,6 +133,72 @@ void main() {
     }
   });
 
+  testWidgets('a click that slips a little is a click', (tester) async {
+    await show(
+      tester,
+      AppPinnedGrid(
+        touch: false,
+        onMove: (id, {required after}) => moves.add('$id behind $after'),
+        items: [
+          for (final id in ['a', 'b'])
+            AppPinnedItem(
+              id,
+              onMenu: (_) => moves.add('menu $id'),
+              child: AppPressable(
+                onPressed: () => moves.add('open $id'),
+                builder: (_, _) => const SizedBox(height: 80, width: 80),
+              ),
+            ),
+        ],
+      ),
+    );
+    final mouse = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('a'))),
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.moveBy(const Offset(4, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+    await mouse.moveBy(const Offset(3, 2));
+    await tester.pump(const Duration(milliseconds: 16));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(moves, ['open a']);
+    await tester.tapAt(
+      tester.getCenter(find.byKey(const ValueKey('a'))),
+      buttons: kMiddleMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(moves, ['open a'], reason: 'the middle one does nothing');
+  });
+
+  testWidgets('a second finger does not disturb the first', (tester) async {
+    await show(tester, grid('abc'));
+    Offset centre(String id) => tester.getCenter(find.byKey(ValueKey(id)));
+    final (second, third) = (centre('b'), centre('c'));
+    final finger = await tester.startGesture(centre('a'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await finger.moveTo(second);
+    await tester.pumpAndSettle();
+    expect(at(tester, 'b').dx, 0, reason: 'it made room');
+    // One that only touches another tile, and one that stays there.
+    final short = await tester.startGesture(third, pointer: 8);
+    await tester.pump(const Duration(milliseconds: 50));
+    await short.moveBy(const Offset(0, 40));
+    await short.up();
+    final long = await tester.startGesture(third, pointer: 9);
+    await tester.pump(const Duration(milliseconds: 600));
+    await finger.moveTo(third);
+    await tester.pumpAndSettle();
+    expect(at(tester, 'c').dx, inExclusiveRange(50, 150));
+    await long.up();
+    await tester.pumpAndSettle();
+    expect(moves, isEmpty);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(moves, ['a behind c']);
+  });
+
   testWidgets('a list follows a tile that is dragged to its edge', (
     tester,
   ) async {
