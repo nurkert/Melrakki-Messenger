@@ -39,6 +39,9 @@ final class BotLogins {
 
   /// The chats that are to be read, or read again.
   final _wanted = <String>{};
+
+  /// Those for which the server had no answer.
+  final _failed = <String>{};
   Future<void>? _reading;
 
   void attach(MatrixClient client) {
@@ -57,6 +60,7 @@ final class BotLogins {
     _late = null;
     _notes.clear();
     _wanted.clear();
+    _failed.clear();
   }
 
   /// The bridges or their chats can have changed.
@@ -92,19 +96,29 @@ final class BotLogins {
     }
   }
 
-  /// The server has answered: what could not be read before is tried again.
-  void onOnline() => _want(const []);
+  /// The server has answered, [again] if it could not be reached before: then
+  /// what could not be read is tried once more.
+  void onOnline({required bool again}) {
+    if (!again) return;
+    final failed = {..._failed};
+    _failed.clear();
+    _want(failed);
+  }
 
   void _want(Iterable<String> chatIds) {
+    if (_client == null) return;
     _wanted.addAll(chatIds);
     if (_wanted.isEmpty) return;
-    _reading ??= _readAll().whenComplete(() => _reading = null);
+    _reading ??= _readAll().whenComplete(() {
+      _reading = null;
+      // Asked for while the last one was coming to its end.
+      _want(const []);
+    });
   }
 
   Future<void> _readAll() async {
     final client = _client;
     if (client == null) return;
-    final failed = <String>{};
     while (_wanted.isNotEmpty && _client == client) {
       final id = _wanted.first;
       _wanted.remove(id);
@@ -113,12 +127,10 @@ final class BotLogins {
       try {
         await quietly(() => _read(client, id, bridge));
       } catch (_) {
-        failed.add(id); // until the server answers again
+        _failed.add(id);
       }
     }
-    if (_client != client) return;
-    _wanted.addAll(failed);
-    _onChanged();
+    if (_client == client) _onChanged();
   }
 
   Future<void> _read(
@@ -144,6 +156,12 @@ final class BotLogins {
       for (final event in found.takeWhile((e) => e.eventId != readTo))
         await client.readHere(event),
     ]);
+    if (_seeLife(client, bridge, notes)) hasChanged = true;
+    if (hasChanged) {
+      // Whatever comes of the rest.
+      _onChanged();
+      await _store.save(chatId, readTo, notes);
+    }
     String? newest = found.firstOrNull?.eventId;
     if (readTo == null || found.every((e) => e.eventId != readTo)) {
       String? from;
@@ -170,10 +188,10 @@ final class BotLogins {
     }
     if (_seeLife(client, bridge, notes)) hasChanged = true;
     if (_client != client) return;
+    if (hasChanged) _onChanged();
     if (hasChanged || newest != readTo) {
       await _store.save(chatId, newest ?? readTo, notes);
     }
-    if (hasChanged) _onChanged();
   }
 
   bool _take(

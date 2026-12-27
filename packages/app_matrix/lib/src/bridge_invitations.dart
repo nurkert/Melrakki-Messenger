@@ -49,6 +49,10 @@ final class BridgeInvitations {
   /// Those that were added here since the start.
   final _brought = <String>{};
 
+  /// When the user came into a chat since the start, by the clock of the
+  /// server.
+  final _entries = <String, DateTime>{};
+
   void attach(MatrixClient client) {
     _client = client;
     look();
@@ -62,6 +66,7 @@ final class BridgeInvitations {
     _refusals.clear();
     _joined.clear();
     _brought.clear();
+    _entries.clear();
   }
 
   static String? _inviterOf(MatrixClient client, Room room) =>
@@ -94,8 +99,12 @@ final class BridgeInvitations {
     return true;
   }
 
-  /// Whether the user came into [chatId] by this and not by their own choice.
-  bool hasBrought(String chatId) => _brought.contains(chatId);
+  /// When the user came into [chatId], if a bridge has brought it: it fills
+  /// such a chat with messages from before. Null if that was not seen here.
+  DateTime? addedAt(String chatId) =>
+      _brought.contains(chatId) || _bridged[chatId] != null
+      ? _entries[chatId]
+      : null;
 
   Iterable<Room> _waiting(MatrixClient client) => client.rooms.where(
     (room) =>
@@ -118,11 +127,29 @@ final class BridgeInvitations {
       _joined.remove(id);
       _refusals.remove(id);
     }
+    for (final MapEntry(key: id, value: room)
+        in (rooms.join ?? const <String, JoinedRoomUpdate>{}).entries) {
+      for (final event in [...?room.state, ...?room.timeline?.events]) {
+        if (event.type == EventTypes.RoomMember &&
+            event.stateKey == _client?.userID &&
+            event.content['membership'] == 'join' &&
+            !_wasIn(event)) {
+          _entries[id] = event.originServerTs;
+        }
+      }
+    }
     // Invited anew: that is another invitation.
     for (final id in rooms.invite?.keys ?? const <String>[]) {
       _joined.remove(id);
     }
   }
+
+  /// Then it only says that something else about the user is different.
+  static bool _wasIn(MatrixEvent event) =>
+      switch (event.unsigned?['prev_content']) {
+        final Map<Object?, Object?> before => before['membership'] == 'join',
+        _ => false,
+      };
 
   /// The server has answered, [again] if it could not be reached before.
   void onOnline({required bool again}) {

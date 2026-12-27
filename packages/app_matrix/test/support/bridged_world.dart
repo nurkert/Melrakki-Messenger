@@ -39,6 +39,11 @@ String _profile(String id, String name) => jsonEncode({
     'ghosts': '${id}_.+',
   },
   'prefix': {'default': '!x'},
+  'states': {
+    'BAD_CREDENTIALS': 'signInAgain',
+    'CONNECTED': 'connected',
+    'TRANSIENT_DISCONNECT': 'interrupted',
+  },
 });
 
 final book = ProfileBook.read({
@@ -90,15 +95,7 @@ Map<String, Object?> being(String id, [String membership = 'join']) => event(
 /// only those who write.
 final class BridgedWorld {
   BridgedWorld(this.server) {
-    server.overrides['/rooms/'] = (call) async {
-      if (!call.path.endsWith('/members')) return null;
-      questions.add(call);
-      if (!answers) return (500, {'errcode': 'M_UNKNOWN'});
-      // As it is at the time of the question.
-      final now = _members(Uri.decodeComponent(call.path.split('/')[2]));
-      await holds;
-      return (200, {'chunk': now});
-    };
+    server.overrides['/rooms/'] = membersOf;
     server.overrides['/user/'] = (call) {
       if (!call.path.endsWith('/filter')) return null;
       final room = call.body['room'] as Map<String, Object?>?;
@@ -127,6 +124,17 @@ final class BridgedWorld {
         },
       );
     };
+  }
+
+  /// Answers who is in a room, and nothing else.
+  Future<(int, Object)?> membersOf(Call call) async {
+    if (!call.path.endsWith('/members')) return null;
+    questions.add(call);
+    if (!answers) return (500, {'errcode': 'M_UNKNOWN'});
+    // As it is at the time of the question.
+    final now = _members(Uri.decodeComponent(call.path.split('/')[2]));
+    await holds;
+    return (200, {'chunk': now});
   }
 
   final FakeServer server;

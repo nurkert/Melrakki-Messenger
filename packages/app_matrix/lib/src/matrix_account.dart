@@ -183,7 +183,7 @@ final class MatrixAccount implements ChatAccount {
   /// The chats into which their bots invite the user.
   late final BridgeInvitations _arriving = BridgeInvitations(
     _bridged,
-    join: directory.bring,
+    join: (client, chatId) => directory.bring(client, chatId),
     onChanged: () => services.publish(),
   );
 
@@ -587,7 +587,7 @@ final class MatrixAccount implements ChatAccount {
     }
 
     final entry = events.lastIndexWhere(isEntry);
-    final added = _addedAt(chatId);
+    final added = _arriving.addedAt(chatId);
     return {
       for (final event in events.skip(entry + 1))
         if (BridgeInvitation.isNews(
@@ -596,18 +596,6 @@ final class MatrixAccount implements ChatAccount {
         ))
           event.eventId,
     };
-  }
-
-  /// When the user came into a chat that a bridge has brought. It fills them
-  /// with messages from before.
-  DateTime? _addedAt(String chatId) {
-    if (_bridged[chatId] == null && !_arriving.hasBrought(chatId)) return null;
-    final own = _client
-        ?.getRoomById(RoomId(chatId))
-        ?.getState(EventTypes.RoomMember, _identity?.userId ?? '');
-    return own is Event && own.content['membership'] == 'join'
-        ? own.originServerTs
-        : null;
   }
 
   /// Those about which the user is asked.
@@ -706,7 +694,7 @@ final class MatrixAccount implements ChatAccount {
       final isAgain = state != AccountState.online;
       _bridged.onOnline(again: isAgain);
       _arriving.onOnline(again: isAgain);
-      _logins?.onOnline();
+      _logins?.onOnline(again: isAgain);
       services.onOnline();
       _setState(AccountState.online);
       _look(const []);
