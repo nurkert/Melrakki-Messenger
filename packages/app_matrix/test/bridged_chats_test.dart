@@ -652,7 +652,7 @@ void main() {
     );
     // It asks for the state of its chats with all members.
     final room = world.room(_dm);
-    ((room['state']! as Map)['events']! as List).addAll([
+    ((room['state']! as Map)['events']! as List<Map<String, Object?>>).addAll([
       being(bot),
       being(lena),
     ]);

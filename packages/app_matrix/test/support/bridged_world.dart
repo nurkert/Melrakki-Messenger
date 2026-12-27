@@ -90,7 +90,8 @@ final class BridgedWorld {
     server.overrides['/user/'] = (call) {
       if (!call.path.endsWith('/filter')) return null;
       final room = call.body['room'] as Map<String, Object?>?;
-      if (room?['rooms'] == null) return null;
+      // A workplace device names its chats in every filter.
+      if ((room?['state'] as Map?)?['types'] == null) return null;
       _asked = (room!['rooms']! as List).cast();
       return (200, {'filter_id': 'people'});
     };
