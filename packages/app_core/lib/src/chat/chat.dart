@@ -19,6 +19,8 @@ final class Chat {
     this.notices = ChatNotices.all,
     this.contactId,
     this.pinOrder,
+    this.bridge,
+    this.isWithBot = false,
   }) : people = List.unmodifiable(people);
 
   final String id;
@@ -52,4 +54,67 @@ final class Chat {
   final int? pinOrder;
   bool get isPinned => pinOrder != null;
   final Message? lastMessage;
+
+  /// Set if a bridge that the user has confirmed made this chat.
+  final ChatBridge? bridge;
+
+  /// A chat that is only for talking to the bot of a bridge. What is written
+  /// there can be a secret, so [lastMessage] is null and nothing counts.
+  final bool isWithBot;
+
+  /// Whether a message needs the name of its sender. In a chat with one person
+  /// it does not, unless somebody else wrote it, who has left since, or a bot.
+  bool namesSenderOf(Message message) =>
+      !isDirect || contactId != null && message.senderId != contactId;
+
+  /// Whether the user is told of [message] outside the app, here and by push.
+  /// Not of what the hidden bot says, and not of what they have written at the
+  /// service themself. Where nobody is hidden, everybody counts.
+  bool tellsOf(Message message) {
+    final bridge = this.bridge;
+    return !isWithBot &&
+        (bridge == null ||
+            !bridge.own.contains(message.senderId) &&
+                !bridge.hidden.any((p) => p.id == message.senderId));
+  }
+}
+
+/// The way of a chat to its service, and who of it is not shown among the
+/// people. They read along all the same: whatever is said about encryption and
+/// about who can read has to count them.
+final class ChatBridge {
+  ChatBridge({
+    required this.service,
+    required this.name,
+    required this.bot,
+    List<Person> hidden = const [],
+    this.own = const {},
+    this.people = const {},
+    this.botChatId,
+  }) : hidden = List.unmodifiable(hidden);
+
+  /// What the service is called in the data, such as `whatsapp`. Nothing but a
+  /// colour and a sign may depend on it.
+  final String service;
+
+  /// What people call it.
+  final String name;
+
+  /// The bot of the bridge, also if it is not in this chat.
+  final Person bot;
+
+  /// Who is in the chat, but not among the people that are shown: the bot, and
+  /// the user themself at the service. Empty if anybody is there who does not
+  /// belong to the bridge: then everybody is shown.
+  final List<Person> hidden;
+
+  /// IDs of those who stand for the user themself at the service.
+  final Set<String> own;
+
+  /// IDs of all others that the bridge has made for people at the service.
+  /// Empty like [hidden].
+  final Set<String> people;
+
+  /// The chat with [bot], which is in no list, see [ChatAccount.chatsWithBots].
+  final String? botChatId;
 }

@@ -72,11 +72,15 @@ extension ChatTexts on AppLocalizations {
         : foreignName(name);
   }
 
+  /// The same in [chat], where the user can have written at the service itself.
+  String senderIn(Chat? chat, Message message) =>
+      chat?.bridge?.own.contains(message.senderId) ?? false
+      ? you
+      : sender(message);
+
   /// Whether a message needs the name of its sender. In a chat with one person
   /// it does not, unless somebody else wrote it, who has left since.
-  bool namesSender(Chat chat, Message message) =>
-      !chat.isDirect ||
-      chat.contactId != null && message.senderId != chat.contactId;
+  bool namesSender(Chat chat, Message message) => chat.namesSenderOf(message);
 
   /// A message on a line anywhere: in the list, a quote, a notice. Where
   /// somebody is belongs only into the conversation, see [contentInFull].
@@ -267,13 +271,14 @@ extension ChatTexts on AppLocalizations {
   /// The last message for the list, on one line.
   String preview(Chat chat) {
     final message = chat.lastMessage;
+    if (chat.isWithBot) return bridgeBotChat;
     if (message == null) return conversationEmpty;
     if (message.delivery == Delivery.failed) return sendFailed;
     final text = content(message.content).replaceAll(RegExp(r'\s+'), ' ');
     return message.delivery != null
         ? previewOwn(text)
         : namesSender(chat, message)
-        ? previewFrom(sender(message), text)
+        ? previewFrom(senderIn(chat, message), text)
         : text;
   }
 
@@ -355,15 +360,26 @@ class ChatAvatar extends StatelessWidget {
   final String id;
   final double size;
 
+  /// The name without the marks around each part, which are no initials.
+  /// Bridges often add a word such as "(WA)" to it, which is none either: the
+  /// sign of the service says it already.
+  String _letters(String name) {
+    final clean = name.replaceAll(RegExp('[\u2068\u2069]'), '');
+    if (chat?.bridge == null) return clean;
+    final bare = clean.replaceFirst(RegExp(r'\s*\([^()]*\)$'), '');
+    return bare.isEmpty ? clean : bare;
+  }
+
   @override
   Widget build(BuildContext context) => AppAvatar(
     // The colour somebody has everywhere else too.
     id: chat?.contactId ?? chat?.id ?? id,
-    // Without the marks around each name, which are no initials.
-    name: AppLocalizations.of(context)
-        .chatName(chat)
-        .replaceAll(RegExp('[\u2068\u2069]'), ''),
+    name: _letters(AppLocalizations.of(context).chatName(chat)),
     size: size,
+    service: switch (chat?.bridge) {
+      null => ServiceLook.matrix,
+      final bridge => ServiceLook.named(bridge.service),
+    },
     icon: chat == null || chat!.isDirect ? null : AppIcons.group,
   );
 }

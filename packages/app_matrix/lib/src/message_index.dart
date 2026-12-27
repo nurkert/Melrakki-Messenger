@@ -1712,6 +1712,9 @@ final class MessageIndex {
   /// of single lanes that say no more than the one for all are left out.
   Map<String, Map<_Lane?, _Read>> _readByOthers() {
     final state = _room.receiptState;
+    // That the bot of a bridge has handed a message on says nothing about the
+    // people who are shown.
+    final unseen = _client.bridged?[_room.id]?.hidden ?? const <String>{};
     final users = <String, Map<_Lane?, _Read>>{};
     for (final (lane, receipts) in <(_Lane?, LatestReceiptStateForTimeline)>[
       (null, state.global),
@@ -1723,7 +1726,7 @@ final class MessageIndex {
           in receipts.otherUsers.entries) {
         final position = _placeOf(receipt.eventId);
         if (position == null || user == _me) continue;
-        if (_client.ignored.contains(user)) continue;
+        if (_client.ignored.contains(user) || unseen.contains(user)) continue;
         final before = users[user]?[lane];
         if (before == null || position < before.position) {
           (users[user] ??= {})[lane] = (
