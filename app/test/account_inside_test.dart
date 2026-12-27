@@ -41,6 +41,8 @@ void main() {
         ..desk = account.desk
         ..methods = account.methods
         ..begunSignUp = account.begunSignUp
+        ..ownIdentity.failure = account.ownIdentity.failure
+        ..ownIdentity.interruption = account.ownIdentity.interruption
         ..ownIdentity.heldKey = account.ownIdentity.heldKey
         ..ownIdentity.status = account.ownIdentity.status;
     await app.start(size: size ?? const Size(1280, 800));
