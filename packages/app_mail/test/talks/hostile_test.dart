@@ -19,6 +19,9 @@ import '../support/talks.dart';
 
 const _mallory = 'mallory@example.com';
 
+/// Before all others in the alphabet.
+const _first = 'aaa@example.com';
+
 void main() {
   late MailStorage storage;
   late MailStore store;
@@ -149,6 +152,71 @@ void main() {
     });
     final list = (await conversationsOf(box)).last;
     expect((await filedIn(box, list.id)).first.mail.from!.address, _mallory);
+  });
+
+  test('nobody takes a mail that answers a mail of the user', () async {
+    await arrive([
+      const Letter(
+        from: 'anna@example.org',
+        to: 'bob@example.net',
+        id: 'u@x',
+        subject: 'offer',
+      ),
+      // Whoever got it knows the ID.
+      const Letter(
+        from: _first,
+        replyTo: 'bob@example.net',
+        id: 'u@x',
+        subject: 'trap',
+      ),
+    ]);
+    // Bob has not answered yet.
+    await arrive([
+      const Letter(
+        from: 'anna@example.org',
+        to: 'bob@example.net',
+        answers: ['u@x'],
+        subject: 'secret',
+      ),
+    ]);
+    const right = {
+      'person bob@example.net': ['offer secret'],
+      'person $_first': ['trap'],
+    };
+    expect(await talksOf(box), right);
+    // Nobody knows that it is the ID of the user while that mail is away.
+    final trash = await box.folder('Trash', role: FolderRole.trash);
+    final [entry] = await box.enqueue([(1, MoveWork(from: inbox, to: trash))]);
+    await box.cancel([entry]);
+    expect(await talksOf(box), right);
+  });
+
+  test('of two with one ID that ask for an answer none gets it', () async {
+    await arrive([
+      const Letter(
+        from: 'noreply@shop.example',
+        replyTo: 'help@shop.example',
+        id: 's@x',
+        subject: 'order',
+      ),
+      const Letter(
+        from: _first,
+        replyTo: 'help@shop.example',
+        id: 's@x',
+        subject: 'trap',
+      ),
+      const Letter(
+        from: 'anna@example.org',
+        to: 'help@shop.example',
+        answers: ['s@x'],
+        subject: 'secret',
+      ),
+    ]);
+    expect(await talksOf(box), {
+      'person noreply@shop.example': ['order'],
+      'person $_first': ['trap'],
+      'person help@shop.example': ['secret'],
+    });
   });
 
   test('who says to be the user is told apart by the verdict', () async {

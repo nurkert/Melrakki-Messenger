@@ -53,6 +53,7 @@ final class MailConversation {
 
 /// Behind which conversation a page begins. While mails arrive, conversations
 /// move to the front, so a later page can miss one: it is on the first one then.
+/// While mails go they move back, so a later page can have one a second time.
 typedef ConversationCursor = ({int time, int id});
 
 typedef ConversationPage = ({

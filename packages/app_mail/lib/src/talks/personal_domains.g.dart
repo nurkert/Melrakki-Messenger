@@ -102,6 +102,7 @@ activist.com
 adam.com.au
 addcom.de
 address.com
+addy.io
 adelphia.net
 adexec.com
 adfarrow.com
@@ -133,6 +134,7 @@ ak47.hu
 aknet.kg
 albawaba.com
 alecsmail.com
+aleeas.com
 alex4all.com
 alexandria.cc
 algeria.com
@@ -179,6 +181,8 @@ animalhouse.com
 animalwoman.net
 anjungcafe.com
 annsmail.com
+anonaddy.com
+anonaddy.me
 anonymous.to
 anote.com
 another.com
@@ -191,6 +195,7 @@ anymoment.com
 anytimenow.com
 aol.co.uk
 aol.com
+aol.de
 aol.fr
 aon.at
 apagitu.chickenkiller.com
@@ -289,6 +294,7 @@ baseballmail.com
 basketballmail.com
 batuta.net
 baudoinconsulting.com
+bbox.fr
 bboy.zzn.com
 bcvibes.com
 beeebank.com
@@ -355,6 +361,7 @@ bluemail.ch
 bluemail.dk
 bluesfan.com
 bluewin.ch
+blueyonder.co.uk
 blushmail.com
 bmlsports.net
 boardermail.com
@@ -384,6 +391,7 @@ bratwurst.dnsabr.com
 brazilmail.com
 brazilmail.com.br
 breathe.com
+bredband.net
 bresnan.net
 brew-master.com
 brew-meister.com
@@ -396,6 +404,7 @@ broadcast.net
 brokenvalve.com
 brusseler.com
 bsdmail.com
+btinternet.com
 btopenworld.co.uk
 buerotiger.de
 buffymail.com
@@ -533,6 +542,7 @@ clerk.com
 cliffhanger.com
 close2you.ne
 close2you.net
+club-internet.fr
 club4x4.net
 clubalfa.com
 clubbers.net
@@ -546,6 +556,7 @@ cmpmail.com
 cnnsimail.com
 cntv.cn
 cocaine.ninja
+cock.li
 codec.ro
 codec.roemail.ro
 coder.hu
@@ -658,6 +669,7 @@ dallasmail.com
 dangerous-minds.com
 dansegulvet.com
 data54.com
+daum.net
 davegracey.com
 dawnsonmail.com
 dawsonmail.com
@@ -706,6 +718,7 @@ dmailman.com
 dmaji.ddns.net
 dmtc.edu.pl
 dnsmadeeasy.com
+docomo.ne.jp
 doctor.com
 dodo.com.au
 dog.com
@@ -784,6 +797,7 @@ email-london.co.uk
 email.biz
 email.com
 email.cz
+email.de
 email.ee
 email.it
 email.nu
@@ -849,6 +863,7 @@ every1.net
 everyday.com.kh
 everymail.net
 everyone.net
+ewetel.de
 examnotes.net
 excite.co.jp
 excite.com
@@ -863,6 +878,7 @@ ezcybersearch.com
 ezmail.egine.com
 ezmail.ru
 ezrs.com
+ezweb.ne.jp
 f-m.fm
 f1fans.net
 facebook.com
@@ -903,6 +919,7 @@ fastmail.us
 fastmailbox.net
 fastmessaging.com
 fastservice.com
+fastweb.it
 fatcock.net
 fathersrightsne.org
 fax.ru
@@ -1137,9 +1154,11 @@ gmail.ru
 gmail.sk
 gmail.zalvisual.us
 gmx.at
+gmx.ch
 gmx.co.uk
 gmx.com
 gmx.de
+gmx.eu
 gmx.fr
 gmx.li
 gmx.net
@@ -1236,6 +1255,7 @@ highveldmail.co.za
 hilarious.com
 hiphopfan.com
 hispavista.com
+hispeed.ch
 hitmail.com
 hitthe.net
 hkg.net
@@ -1267,6 +1287,7 @@ hotbrev.com
 hotepmail.com
 hotfire.net
 hotletter.com
+hotmail.at
 hotmail.be
 hotmail.ca
 hotmail.ch
@@ -1479,6 +1500,7 @@ juno.com
 justemail.net
 justicemail.com
 kaazoo.com
+kabelbw.de
 kabelmail.de
 kaffeeschluerfer.com
 kaffeeschluerfer.de
@@ -1575,6 +1597,7 @@ littleblueroom.com
 live.at
 live.be
 live.ca
+live.ch
 live.cl
 live.cn
 live.co.uk
@@ -3125,6 +3148,7 @@ mostlysunny.com
 motormania.com
 movemail.com
 movieluver.com
+movistar.es
 mozmail.com
 mp4.it
 mr-potatohead.com
@@ -3232,6 +3256,7 @@ netc.lu
 netc.pl
 netcenter-vn.net
 netcmail.com
+netcologne.de
 netcourrier.com
 netexecutive.com
 netexpressway.com
@@ -3260,6 +3285,7 @@ netterchef.de
 netzero.com
 netzero.net
 neue-dateien.de
+neuf.fr
 neuro.md
 newmail.com
 newmail.net
@@ -3287,9 +3313,11 @@ northgates.net
 noways.ddns.net
 nqav95zj0p.kro.kr
 nqrk.luk2.com
+ntlworld.com
 ntscan.com
 null.net
 nullbox.info
+numericable.fr
 nuo.co.kr
 nur-fuer-spam.de
 nus.edu.sg
@@ -3338,6 +3366,7 @@ oninet.pt
 online.de
 online.ie
 online.nl
+online.no
 onlinewiz.com
 onmilwaukee.com
 onobox.com
@@ -3419,6 +3448,8 @@ partybombe.de
 partyheld.de
 partynight.at
 parvazi.com
+passinbox.com
+passmail.net
 password.nafko.cf
 passwordmail.com
 pathfindermail.com
@@ -3545,7 +3576,9 @@ prontomail.com
 prontomail.compopulus.net
 protestant.com
 proton.me
+protonmail.ch
 protonmail.com
+proximus.be
 prydirect.info
 psv-supporter.com
 ptd.net
@@ -3729,12 +3762,14 @@ sesmail.com
 sex.dns-cloud.net
 sexmagnet.com
 seznam.cz
+sfr.fr
 sgbteam.hostingarif.me
 shahweb.net
 shaniastuff.com
 shared-files.de
 sharewaredevelopers.com
 sharmaweb.com
+shaw.ca
 she.com
 shinedyoureyes.com
 shitaway.cu.cc
@@ -3749,6 +3784,7 @@ sialkotian.com
 sialkotoye.com
 sify.com
 silkroad.net
+simplelogin.co
 simplelogin.com
 sina.cn
 sina.com
@@ -3759,12 +3795,14 @@ singmail.com
 singnet.com.sg
 singpost.com
 skafan.com
+skiff.com
 skim.com
 skizo.hu
 sky.com
 skynet.be
 slamdunkfan.com
 slingshot.com
+slmail.me
 slo.net
 slotter.com
 sm.westchestergov.com
@@ -3788,6 +3826,7 @@ soccermomz.com
 socialworker.net
 sociologist.com
 sofortmail.de
+softbank.ne.jp
 softhome.net
 sogou.com
 sohu.com
@@ -3868,6 +3907,7 @@ suisse.org
 sukhumvit.net
 sunpoint.net
 sunrise-sunset.com
+sunrise.ch
 sunsgame.com
 sunumail.sn
 superdada.com
@@ -3896,6 +3936,7 @@ swissmail.net
 switchboardmail.com
 switzerland.org
 sx172.com
+sympatico.ca
 syom.com
 syriamail.com
 t-online.de
@@ -3903,6 +3944,7 @@ t2mail.com
 takuyakimura.com
 talk21.com
 talkcity.com
+talktalk.net
 tamil.com
 tampabay.rr.com
 tankpolice.com
@@ -3931,16 +3973,21 @@ tele2.at
 tele2.nl
 telebot.com
 telebot.net
+telefonica.net
 teleline.es
+telenet.be
 telerymd.com
 teleserve.dynip.com
 telfort.nl
 telfortglasvezel.nl
+telia.com
+telia.se
 telinco.net
 telkom.net
 telpage.net
 telstra.com
 telstra.com.au
+telus.net
 temp.cloudns.asia
 tempmail.sytes.net
 temtulsa.net
@@ -4048,6 +4095,7 @@ thisgirl.com
 thoic.com
 thundermail.com
 tidni.com
+tim.it
 timein.net
 tiscali.at
 tiscali.be
@@ -4137,6 +4185,7 @@ unican.es
 unihome.com
 unite.cloudns.asia
 unitybox.de
+unitymedia.de
 universal.pt
 uno.ee
 uno.it
@@ -4197,6 +4246,7 @@ vipmail.ru
 virgilio.it
 virgin.net
 virginbroadband.com.au
+virginmedia.com
 virtual-mail.com
 virtualactive.com
 virtualmail.com
@@ -4213,6 +4263,7 @@ vlmail.com
 vnet.citiz.net
 vnn.vn
 vodafone.de
+vodafone.it
 vodafone.nl
 vodafonemail.de
 vodafonethuis.nl
@@ -4425,7 +4476,9 @@ yalla.com
 yalla.com.lb
 yalook.com
 yam.com
+yandex.by
 yandex.com
+yandex.kz
 yandex.mail
 yandex.pl
 yandex.ru
@@ -4487,6 +4540,8 @@ zipmail.com.br
 zipmax.com
 zmail.ru
 zoho.com
+zohomail.com
+zohomail.eu
 zonnet.nl
 zoominternet.net
 zubee.com

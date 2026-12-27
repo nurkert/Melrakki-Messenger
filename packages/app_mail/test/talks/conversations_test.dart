@@ -581,6 +581,10 @@ void main() {
       expect((both.id, both.name, both.count), (older.id, 'Holiday', 3));
       // A draft that was begun in the other one still finds it.
       expect((await box.conversations.lane(newer.id))!.id, older.id);
+      for (final id in [newer.id, older.id]) {
+        expect(await filedIn(box, conversation, lane: id), hasLength(3));
+      }
+      expect(await filedIn(box, conversation, lane: 99), isEmpty);
       await box.conversations.nameLane(older.id, 'Work');
       expect((await box.conversations.lane(newer.id))!.name, 'Work');
       await box.conversations.nameLane(older.id, null);
@@ -837,7 +841,11 @@ void main() {
     });
 
     test('the list of providers', () {
-      for (final domain in ['gmail.com', 'gmx.de', 'web.de', 'proton.me']) {
+      for (final domain in [
+        'gmail.com', 'gmx.de', 'web.de', 'proton.me', //
+        // Our own ones.
+        'gmx.ch', 'sfr.fr', 'btinternet.com', 'daum.net',
+      ]) {
         expect(MailConversations.isPersonal(domain), isTrue);
       }
       expect(MailConversations.isPersonal('example.org'), isFalse);

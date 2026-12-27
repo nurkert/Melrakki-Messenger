@@ -7,8 +7,6 @@ import '../support/mail_storage.dart';
 import '../support/talks.dart';
 
 const _anna = 'Anna <anna@example.org>';
-const _bob = 'Bob <bob@example.net>';
-const _mallory = 'aaa@example.com';
 
 void main() {
   late MailStorage storage;
@@ -83,48 +81,53 @@ void main() {
     expect((await lanes())..remove('both'), before);
   });
 
-  test('nobody takes a mail that answers a mail of the user', () async {
-    await arrive(
-      const Letter(from: _anna, to: _bob, id: 'u@x', subject: 'offer'),
+  test('what goes to another conversation takes nothing along', () async {
+    final only = await arrive(const Letter(id: '1@x', subject: '1'));
+    await box.conversations.nameLane(1, 'Work');
+    final before = await lanes();
+    final conversation = (await conversationsOf(box)).single.id;
+    for (final result in [VerdictResult.failed, VerdictResult.verified]) {
+      await box.saveVerdict(only, SenderVerdict(result, checked: start));
+      final one = (await conversationsOf(box)).single;
+      final lane = (await lanesOf(box, one.id)).single;
+      if (result == VerdictResult.failed) {
+        expect((one.kind, lane.name), (ConversationKind.unclear, null));
+        // Whatever hangs on the lane still finds the mail.
+        expect((await box.conversations.lane(1))!.id, lane.id);
+      } else {
+        expect(one.id, conversation);
+      }
+    }
+    expect(await lanes(), before);
+    // Once the mail is gone, nothing says that there was somebody.
+    await box.applyNews(
+      FolderNews(folderId: inbox, uidValidity: 1, gone: [(1, 1)]),
     );
-    await arrive(
-      const Letter(from: _mallory, replyTo: _bob, id: 'u@x', subject: 'trap'),
-    );
-    await arrive(
-      const Letter(from: _anna, to: _bob, answers: ['u@x'], subject: 'secret'),
-    );
-    expect(await talksOf(box), {
-      'person bob@example.net': ['offer secret'],
-      'person $_mallory': ['trap'],
-    });
+    await box.forgetLost(DateTime(2100));
+    final rows = await dumpOf(storage.opened['mail_1']!);
+    expect([rows['conversations'], rows['topics']], [isEmpty, isEmpty]);
   });
 
-  test('nobody takes an answer to somebody else by the alphabet', () async {
-    await arrive(
-      const Letter(
-        from: 'noreply@shop.example',
-        replyTo: 'help@shop.example',
-        id: 's@x',
-        subject: 'order',
-      ),
+  test('a name goes to the lane that shows, not with a number away', () async {
+    final one = await arrive(const Letter(id: '1@x', subject: '1'));
+    await arrive(const Letter(id: '2@x', subject: '2'));
+    final both = await arrive(
+      const Letter(references: ['1@x', '2@x'], subject: 'both'),
     );
-    await arrive(
-      const Letter(
-        from: _mallory,
-        replyTo: 'help@shop.example',
-        id: 's@x',
-        subject: 'trap',
-      ),
+    await toTrash(both);
+    await box.cancel([(await box.entries()).single.id]);
+    final entry = await toTrash(one);
+    await box.saveVerdict(
+      both,
+      SenderVerdict(VerdictResult.failed, checked: start),
     );
-    await arrive(
-      const Letter(
-        from: _anna,
-        to: 'help@shop.example',
-        answers: ['s@x'],
-        subject: 'secret',
-      ),
-    );
-    expect((await talksOf(box))['person $_mallory'], ['trap']);
+    // Lane 1 shows only the second mail now.
+    await box.conversations.nameLane(1, 'Second');
+    await box.cancel([entry]);
+    expect((await lanes())..remove('both'), {
+      '1': (1, null),
+      '2': (2, 'Second'),
+    });
   });
 
   test('made anew in many portions, all numbers stay', () async {
