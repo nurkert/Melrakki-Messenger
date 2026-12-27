@@ -130,6 +130,91 @@ void main() {
         ],
   };
 
+  group('what the only other person has seen', () {
+    /// A chat with bob, and with so many [others] in it.
+    Future<ChatTimeline> direct({int others = 0}) async {
+      account = await storage.openAccount(httpClient: server);
+      await account!.signInTo(server);
+      await account!.receiveChat(
+        server,
+        [for (final name in talk) say(name, sender: userId), say('t-bob')],
+        state: [member(bob, name: 'Bob')],
+      );
+      server.pushOther('join', roomId, {
+        'summary': {'m.joined_member_count': 2 + others},
+      });
+      server.pushAccountDataOfAll('m.direct', {
+        bob: [roomId],
+      });
+      final timeline = await account!.openTimeline(roomId);
+      await timeline.shows((s) => s.messages.any((m) => m.id == idOf('t-bob')));
+      await until<void>(
+        Stream<void>.periodic(const Duration(milliseconds: 10)),
+        () {},
+        (_) => account!.chats.single.isDirect == (others == 0),
+      );
+      return timeline;
+    }
+
+    Future<void> sees(
+      ChatTimeline timeline,
+      Map<String, Object?> receipts,
+      Map<String?, String> wanted,
+    ) async {
+      server.pushEphemeral('m.receipt', receipts);
+      await timeline
+          .shows((s) => '${s.seenUpToOf}' == '$wanted')
+          .timeout(const Duration(seconds: 3))
+          .onError<TimeoutException>((_, _) => timeline.state);
+      expect(timeline.state.seenUpToOf, wanted);
+    }
+
+    Map<String, Object?> his(String name, [String? thread]) =>
+        receipt(name, user: bob, type: 'm.read', thread: thread);
+
+    test('is nothing without a report, whatever they wrote', () async {
+      final timeline = await direct();
+      expect(timeline.state.seenUpToOf, isEmpty);
+    });
+
+    test('comes from a report for that lane or for the whole chat', () async {
+      final timeline = await direct();
+      // One for the main lane says nothing about the thread.
+      await sees(timeline, his('m2', 'main'), {null: idOf('m2')});
+      await sees(timeline, his('t1', root), {
+        null: idOf('m2'),
+        root: idOf('t1'),
+      });
+      // Up to m3, so in the thread up to what stands above it.
+      await sees(timeline, his('m3'), {null: idOf('m3'), root: idOf('t2')});
+      await sees(timeline, his('t3', root), {
+        null: idOf('m3'),
+        root: idOf('t3'),
+      });
+    });
+
+    test('is never one that did not leave this device', () async {
+      final timeline = await direct();
+      server.overrides['/rooms/'] = (call) => call.path.contains('/send/')
+          ? (403, {'errcode': 'M_FORBIDDEN'})
+          : (404, {'errcode': 'M_NOT_FOUND', 'chunk': <Object?>[]});
+      await timeline.send('lost', target: const SendTarget(threadId: root));
+      await timeline.shows(
+        (s) => s.messages.any((m) => m.delivery == Delivery.failed),
+      );
+      server.pushRoom(timeline: [say('m5')], unread: 1);
+      await timeline.shows((s) => s.messages.any((m) => m.id == idOf('m5')));
+      await sees(timeline, his('m5'), {null: idOf('m5'), root: idOf('t-bob')});
+    });
+
+    test('says nothing in a chat with more people', () async {
+      final timeline = await direct(others: 1);
+      server.pushEphemeral('m.receipt', his('m4'));
+      await timeline.shows((s) => s.messages.any((m) => m.readBy.isNotEmpty));
+      expect(timeline.state.seenUpToOf, isEmpty);
+    });
+  });
+
   group('read elsewhere', () {
     test('the main lane alone leaves the thread unread', () async {
       await chat([for (final name in talk) say(name)]);

@@ -575,10 +575,10 @@ The leitmotif is a branch graph. It answers two questions: which things run in p
 The merged view is the default. It must be easy to see one conversation as the other person sees it.
 
 - **Look:** resting the pointer on a tab or a line, or holding a tab on a phone, fades the other lanes. Nothing moves, and letting go ends it.
-- **Only this lane:** choosing the selected tab again, or a shortcut, takes the messages of all other lanes out. The rest closes up and reads like the chat in that service. The message in the middle of the screen stays where it is. A bar names the lane and offers "Show all"; Escape does the same.
+- **Only this lane:** choosing the selected tab again, or a shortcut, takes the messages of all other lanes out. The rest closes up and reads like the chat in that service. The message in the middle of the screen stays where it is. At the end of the chat the end of the lane is shown instead, and a lane that fits on the screen is shown completely. A thread keeps the message it answers. A bar names the lane and offers "Show all"; Escape does the same.
 - **Hiding one lane:** the menu of a tab and shortcuts hide or show each lane by itself, so any combination is possible.
-- **Where we were:** with a single lane shown, a mark says how far the other person has read, if the service reports it. Without a report there is no mark, never a guess.
-- **Nothing gets lost:** hidden lanes keep their tab, muted, with their unread count. A message counts as read only once it was shown. A quote or search hit from a hidden lane shows that lane again. The bar says how many lanes are hidden.
+- **Where we were:** with a single lane shown, a mark says how far the other person has read, if the service reports it. Without a report there is no mark, never a guess. In a thread a report for that thread counts, or one for the whole chat; one for the main lane says nothing about a thread. Only in a chat with one other person.
+- **Nothing gets lost:** hidden lanes keep their tab, muted, with their unread count. A message counts as read only once it was shown. A quote or search hit from a hidden lane shows that lane again. The bar says how many lanes are hidden. A message in a hidden lane gives a notice although its chat is open. What came while a lane was hidden counts as read only once somebody has seen the first of it. Something is hidden only as long as a tab says so: when the last hidden lane ends, all are back.
 - **It is a view, not a setting:** leaving the chat shows all lanes again. Replies go to the shown lane.
 
 Tests: every combination of up to four lanes keeps order and graph rules; no receipt is sent for a hidden message; the anchor message does not move.

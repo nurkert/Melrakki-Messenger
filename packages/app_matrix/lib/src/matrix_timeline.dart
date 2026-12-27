@@ -203,6 +203,13 @@ final class MatrixTimeline implements ChatTimeline {
     return result;
   }
 
+  Map<String?, String> get _seenUpToOf {
+    final contact = _room.directChatMatrixID;
+    return contact != null && _client.isOnlyWith(_room, contact)
+        ? _index.seenBy(contact)
+        : const {};
+  }
+
   void _onInStep() {
     _issues = _findIssues();
     _index.refreshProtection();
@@ -285,6 +292,7 @@ final class MatrixTimeline implements ChatTimeline {
       readUpTo: reading.upTo,
       readUpToOf: reading.upToOf,
       unreadOf: _unreadOf(reading),
+      seenUpToOf: _seenUpToOf,
       isMember: _isMember,
     );
     unawaited(_fetchWanted());
@@ -299,7 +307,8 @@ final class MatrixTimeline implements ChatTimeline {
         next.isMember == before.isMember &&
         next.readUpTo == before.readUpTo &&
         sameEntries(next.readUpToOf, before.readUpToOf) &&
-        sameEntries(next.unreadOf, before.unreadOf)) {
+        sameEntries(next.unreadOf, before.unreadOf) &&
+        sameEntries(next.seenUpToOf, before.seenUpToOf)) {
       return;
     }
     state = next;
