@@ -47,10 +47,10 @@ A style of our own between the systems: blurred, calm, a hairline and a soft sha
 
 | Part | Rule |
 |---|---|
-| Height | What floats at the top has one height, `AppFloat.heightOf`, round or long: the way back, the title, the count of pins, the search in a chat, and the buttons above the list. It is 44, and grows with the text because a title has two lines. The buttons above the list have no words and stop at 64, or very large text would leave no room for the name |
+| Height | What floats at the top has one height, `AppFloat.heightOf`, round or long: the way back, the title, the count of pins, the search in a chat, and the buttons above the list. It is 44, and grows with the text because a title has two lines. The buttons above the list have no words and stop at 64, or very large text would leave no room for the name. A sign grows with its circle |
 | Signs in circles | Stand by their weight and not by their outline: the arrow back 0.9 of 24 further out. `optical` in `icons.json` has the list. Beside words they stay where they are; from right to left it is mirrored |
 | Below | Nothing fades. The list goes on to the edge of the screen and passes behind the search or the field. In a chat with lanes the messages end above the bends, because the lines need clear ground |
-| Above | One layer behind the fixed elements blurs what passes (`blur`) and covers it with the ground (`veil`). It is whole down to 6 below the lowest fixed element, whatever its real height is, and runs out over the next 34. Content begins where it is over |
+| Above | One layer behind the fixed elements blurs what passes (`blur`) and covers it with the ground (`veil`). It is whole down to 6 below the lowest fixed element, whatever its real height is, and runs out over the next 34. Content begins where it is over, and a row that gets the keyboard or a screen reader comes out down to there. What is hidden behind the fixed elements takes no press |
 | Glass | Of what lies behind, a fifth shows (`shine`), blurred and more colourful, on the ground of the mode. So words on it keep 4.5 above a white picture as above a black one. On the layer it needs no blur of its own |
 | Dialogs and sheets | Their buttons stand still below the content and do not float. There the short fade into their ground stays |
 | Less transparency, more contrast | Solid, with a line below the layer, and no lights |
@@ -58,7 +58,7 @@ A style of our own between the systems: blurred, calm, a hairline and a soft sha
 **The northern lights** stand below the list of chats, on a phone and in the pane of a computer, and nowhere else: inside a chat, a dialog or a warning reading stays calm. The empty pane beside the list is the landscape, which has a sky of its own.
 
 - Two curtains, 0.27 in dark and 0.50 in light at their strongest. They wander so slowly that nobody sees them move, only that they have.
-- **They cost almost nothing.** They are drawn ten times a second, not with every frame. They stop while the app is not in front, while a chat covers the list, and in the low power mode. 30 seconds after the last touch they settle and no frame is drawn; the next touch wakes them. With reduced motion they stand still.
+- **They cost almost nothing.** They are drawn ten times a second, not with every frame. They stop while the app is not in front, while a chat covers the list, below a dialog, and in the low power mode. 30 seconds after the last touch they settle and no frame is drawn; the next touch wakes them. With reduced motion they stand still.
 - Quiet and green words on them have colours of their own (`over`), so that everything keeps 4.5 at their brightest moment. A test goes through all moments.
 
 **Green means new** (`news`), everywhere the same: the number in the list and at the chats at the top, the time of such a chat, the line "New messages", the button that leads down to them, and a voice message that was not heard. Red stays for what is alarming or running, such as a recording (`alert`). Green never stands alone: there is a number, a point, or words.
@@ -67,7 +67,7 @@ A style of our own between the systems: blurred, calm, a hairline and a soft sha
 - In a silent chat the number and the time stay grey.
 - Tabs of lanes keep the colour of their lane for the count: there it says which one.
 
-**The head of the list:** the head of the fox, 36 high, the name of the app, then lock, new chat and the own picture. In little room the fox gives way first, then the name gets smaller; it is never cut. There is no button for light and dark: the app follows the system, and the command is in the palette, in the menu bar of the Mac and has keys.
+**The head of the list:** the head of the fox, 36 high, the name of the app, then lock, new chat and the own picture. In little room the fox gives way first, then the name gets smaller; it is never cut. A screen reader and the Tab key go through the head first, then through the chats; on a phone the search comes last, as it stands there. Notes about the connection or the keys stand 10 below the head. There is no button for light and dark: the app follows the system, and the command is in the palette, in the menu bar of the Mac and has keys.
 
 ## Conversation
 
