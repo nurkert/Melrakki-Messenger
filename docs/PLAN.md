@@ -387,11 +387,15 @@ Tests: Dovecot, a server without CONDSTORE, a UIDVALIDITY change, connection los
 
 ### From mail to conversation
 
-- Every address is its own identity and starts its own conversation. Conversations have their own ID, so joining and splitting identities never moves or loses mail.
-- For addresses on one registrable domain (Public Suffix List) Melrakki suggests one organisation; the user confirms. Personal mail providers are never grouped by domain. Different domains are joined only by hand or by rule.
+- Every address is its own identity and starts its own conversation, also if it differs from another one only in capitals, dots or a plus sign: a suggestion may name such pairs, nothing joins them. Conversations have their own ID, so joining and splitting identities never moves or loses mail.
+- A mail without one clear sender, or whose sender was found to be false, stands alone in a place for unclear senders. It is in nobody's conversation and nothing of it is lost.
+- For addresses on one registrable domain (Public Suffix List) Melrakki suggests one organisation; the user confirms. Personal mail providers are never grouped by domain, nor is the user's own domain, where colleagues write. Different domains are joined only by hand or by rule.
 - Mailing lists are grouped by `List-Id`, with the author on each mail.
 - A mail with several recipients stays in its sender's conversation as a mail topic lane. Other recipients are shown, "reply all" is a visible choice, and the whole thread can be opened as one view.
-- Own replies stay in the same lane. A new mail from the user belongs to its recipient; with several, to the first one, with the others shown.
+- A mail from the user belongs to its recipient; with several, to the first one, with the others shown. A reply that goes where a mail asked for it, to a `Reply-To` or to its list, stays in the lane of that mail. One that goes to somebody else belongs there.
+- A lane holds the mails of one conversation that have or name a common Message-ID, also that of a mail which is missing. It never reaches into another conversation: whoever names the mail of somebody else stays in the own one. In the view of the whole thread, mails from people to whom nobody in it has written are marked.
+- The order in which mails arrive changes nothing. If a late mail joins two lanes, the one that this device has known longer gives the ID; whatever hangs on the other one still finds the lane. If the mail goes, both are back with their IDs and names.
+- Mails in spam, trash and drafts are in the folder view only.
 - `Reply-To` is used for replying, never for identity. The display name is only a label. If it contains another address or matches a known contact with a different address, the mail shows a warning.
 - Assigning to a topic never moves mail on the server unless a rule says so.
 - The classic folder view is always available.
@@ -599,7 +603,7 @@ Pure Dart in `app_streams`, worked out from the messages each time a chat is ope
 | Service | Person plus bridge identity; several rooms on one service share a lane |
 | Thread | Room plus `m.thread` root; a plain reply opens no lane |
 | Sender | Conversation ID, made of one or more confirmed mail identities |
-| Mail topic | Root of `References` / `In-Reply-To`; the subject is only a fallback |
+| Mail topic | Message-IDs in common within one conversation (`References`, `In-Reply-To`), or joined by the user; never the subject |
 | Order | Rule plus order number |
 
 Inside one room, messages keep the order of the server: receipts follow that order, and a false timestamp must not hide a message far above. Only where several rooms or mail meet, the time plus the event ID decides, frozen on arrival and never against the order inside one of them.
