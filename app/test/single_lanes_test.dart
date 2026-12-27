@@ -46,10 +46,12 @@ void main() {
   late List<Message> history;
   late Map<String?, String> roots;
   var minute = 0;
-  // At the same time of day whenever this runs: the line at midnight stands
-  // between the same messages then.
-  final now = DateTime.now();
-  final start = DateTime(now.year, now.month, now.day - 1, 19, 25);
+  // At the same time of day whenever this runs, and all on one day: the line at
+  // midnight stands between the same messages then. What comes once the chat is
+  // open comes now, or in the evening it would be too old for a notice.
+  final today = DateTime.now();
+  final start = DateTime(today.year, today.month, today.day - 1, 10, 25);
+  var isOpen = false;
 
   Message say(
     String text, {
@@ -63,7 +65,7 @@ void main() {
     threadId: thread,
     mentionsMe: mentionsMe,
     replyTo: replyTo,
-    time: start.add(Duration(minutes: 2 * minute++)),
+    time: isOpen ? DateTime.now() : start.add(Duration(minutes: 2 * minute++)),
   );
 
   /// The main lane and three threads, one message of each in turn, in different
@@ -92,7 +94,10 @@ void main() {
     return all;
   }
 
-  setUp(() => minute = 0);
+  setUp(() {
+    minute = 0;
+    isOpen = false;
+  });
 
   Future<AppTester> open(
     WidgetTester tester,
@@ -132,6 +137,7 @@ void main() {
         .read(noticeLevelProvider.notifier)
         .set(NoticeLevel.full);
     await app.tap(find.text('Hut in January').first);
+    isOpen = true;
     return app;
   }
 
