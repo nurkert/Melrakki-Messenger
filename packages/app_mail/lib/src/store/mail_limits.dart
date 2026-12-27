@@ -40,9 +40,11 @@ abstract final class MailLimits {
   /// Rows in one page of a list.
   static const page = 200;
 
-  /// How many mails that could be the same one are compared byte by byte. A
-  /// sender can make any number of them. After that the mail counts as new.
-  static const candidates = 50;
+  /// How many mails that could be the same one are compared byte by byte, of
+  /// those with the same time and once more of the others. A sender can make any
+  /// number of them, with header blocks that differ in the last byte only, and
+  /// nothing else is stored meanwhile. After that the mail counts as new.
+  static const candidates = 10;
 
   /// UIDs, UIDVALIDITY and UIDNEXT have 32 bits.
   static const uid = 0xFFFFFFFF;
