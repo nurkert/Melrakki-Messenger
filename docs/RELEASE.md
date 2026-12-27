@@ -9,7 +9,7 @@ GitHub builds a release from a tag and puts it into a draft. Publishing it, and 
 | `v0.0.1` and other `v0.0.x` | An early preview: an app of its own with its own name, IDs and data (`preview_*` in `brand.yaml`, `ids-preview.yaml`). It stands beside the real app and shares nothing with it. Its IDs never change, or the people who have one lose what is in it |
 | `v0.1.0` and later | The real app. The build refuses until `ids.yaml` has its final IDs |
 
-`python3 tool/prepare_release.py v0.0.1` turns a checkout into the source of that release: version, name and IDs. Whoever builds from the source of a tag runs it first. Never commit what it changes.
+`python3 tool/prepare_release.py v0.0.1` turns a checkout into the source of that release: version, name and IDs. Whoever builds from the source of a tag runs it first. The archive has no history, so `packaging/linux/build_deb.py` needs the date of the release there, as `SOURCE_DATE_EPOCH`. Never commit what `prepare_release.py` changes.
 
 ## Before the tag
 

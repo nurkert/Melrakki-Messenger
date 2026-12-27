@@ -13,7 +13,9 @@ from pathlib import Path
 # Everything the app may ask for. A new one is a decision, not something a library brings along.
 PERMISSIONS = {
     "android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS", "android.permission.RECORD_AUDIO",
-    "android.permission.USE_BIOMETRIC", "android.permission.USE_FINGERPRINT"}
+    "android.permission.USE_BIOMETRIC",
+    # From Media3, which plays sound and video. Android gives both without asking.
+    "android.permission.ACCESS_NETWORK_STATE", "android.permission.WAKE_LOCK"}
 # What other apps can start. The second one only answers to the system and to a computer with "adb".
 OPEN = {"app.messenger.MainActivity": None, "androidx.profileinstaller.ProfileInstallReceiver": "android.permission.DUMP"}
 
