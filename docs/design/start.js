@@ -53,10 +53,13 @@ function page2(to,now){const my=++sturn,was=START[sat],s=START[to],still=now||ca
   sin.querySelector('.big').onclick=e=>{e.stopPropagation();next2()};const q=sin.querySelector('.swy');if(q)q.onclick=e=>{e.stopPropagation();if(to==='compare')page2('login')}};
  if(still)return swap();[...sin.querySelectorAll('h2,p,.sbody,.swy,.big span')].forEach(e=>e.animate([{opacity:1},{opacity:0}],{duration:Z('fast'),fill:'forwards'}));setTimeout(swap,Z('fast'))}
 const back2=()=>{const f=START[sat]?.from;if(f)page2(f)};bk2.onclick=e=>{e.stopPropagation();back2()};pl2.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();back2()}});
-A.start=()=>{pl2.hidden=false;sat='';page2('hello',true)};
-A.lock=()=>{$('dialog[open]')?.close();pl2.hidden=false;sat='';page2('lock',true);if(calm.matches)return;const side=wide()?$('#side').getBoundingClientRect():null,b=sh.getBoundingClientRect();an(sh,[side?{left:side.left+'px',top:side.top+'px',width:side.width+'px',height:side.height+'px'}:{top:0,height:innerHeight+'px'},{left:b.left+'px',top:b.top+'px',width:b.width+'px',height:b.height+'px'}])};
+// While the sheet becomes the list, the chats can be used already.
+function isLocked(){return !pl2.hidden&&!pl2.inert}
+A.start=()=>{pl2.inert=false;pl2.hidden=false;sat='';page2('hello',true)};
+const lockAll=A.lock;
+A.lock=from=>{lockAll(from);document.querySelectorAll('dialog[open]').forEach(d=>d.close());pl2.inert=false;pl2.hidden=false;sat='';page2('lock',true);if(calm.matches)return;const side=wide()?$('#side').getBoundingClientRect():null,b=sh.getBoundingClientRect();an(sh,[side?{left:side.left+'px',top:side.top+'px',width:side.width+'px',height:side.height+'px'}:{top:0,height:innerHeight+'px'},{left:b.left+'px',top:b.top+'px',width:b.width+'px',height:b.height+'px'}])};
 // The sheet becomes the list. After the first start the landscape stands alone for a moment on a phone.
-A.unlock=()=>{if(pl2.hidden)return;const s=START[sat],first=!s.asleep,end=()=>{pl2.hidden=true;sat='';sin.innerHTML='';sh.style.opacity=pl2.style.opacity=''};sturn++;if(calm.matches)return end();
+A.unlock=()=>{if(!isLocked())return;const s=START[sat],first=!s.asleep,end=()=>{pl2.hidden=true;sat='';sin.innerHTML=''};sturn++;if(calm.matches)return end();pl2.inert=true;
  pl2.classList.remove('asleep','shy');pl2.classList.add('done');pl2.style.setProperty('--light',1);pl2.querySelectorAll('.lane').forEach(l=>l.classList.add('on'));[...sin.children].forEach(e=>e.animate([{opacity:1},{opacity:0}],{duration:Z('fast'),fill:'forwards'}));
  const b=sh.getBoundingClientRect(),r=wide()?$('#side').getBoundingClientRect():{left:0,top:0,width:innerWidth,height:innerHeight},to={left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'},here={left:b.left+'px',top:b.top+'px',width:b.width+'px',height:b.height+'px'};
  const grow=(from)=>{an(sh,[from,to],{fill:'both'}).onfinish=()=>{const o=pl2.animate([{opacity:1},{opacity:0}],{duration:Z('base-t')});o.onfinish=()=>{end();sh.getAnimations().forEach(a=>a.cancel())}}};
