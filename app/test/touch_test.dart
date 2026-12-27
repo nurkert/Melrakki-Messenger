@@ -208,32 +208,22 @@ void main() {
   ) async {
     final app = await open(tester, withVault: false);
     await app.press('Get started');
-    for (final field in [0, 1]) {
-      await tester.enterText(
-        find.byType(EditableText).at(field),
-        testPassphrase,
-      );
-    }
-    await app.press('Continue');
+    await app.choosePassphrase();
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
     await app.press('I have written it down');
     await tester.enterText(find.byType(EditableText), key.substring(0, 9));
     await swipeBack(app);
     expect(find.byType(AppKeySheet), findsOneWidget);
     await swipeBack(app);
-    expect(find.byType(EditableText), findsNWidgets(2));
-    expect(
-      tester
-          .widget<EditableText>(find.byType(EditableText).first)
-          .controller
-          .text,
-      testPassphrase,
-    );
+    String typed() =>
+        tester.widget<EditableText>(find.byType(EditableText)).controller.text;
+    expect(find.text('Once more, to be safe'), findsOneWidget);
+    expect(typed(), testPassphrase);
     await app.press('Continue');
     expect(tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text, key);
     await app.press('I have written it down');
-    expect(find.text(key.substring(0, 9)), findsOneWidget);
-    for (var i = 0; i < 4; i++) {
+    expect(typed(), key.substring(0, 9));
+    for (var i = 0; i < 5; i++) {
       await swipeBack(app);
     }
     expect(find.text('Get started'), findsOneWidget);
@@ -259,7 +249,8 @@ void main() {
     app.account.delay = Future.delayed(const Duration(seconds: 20));
     await app.press('Sign in');
     await swipeBack(app);
-    expect(find.text('User name'), findsOneWidget);
+    // The name of a field stands in it only while it is empty.
+    expect(find.text('anna'), findsOneWidget);
     await tester.pump(const Duration(seconds: 20));
     await app.settle();
   }, variant: onPhone);

@@ -39,6 +39,17 @@
   "cancel": "Cancel",
   "tryAgain": "Try again",
   "next": "Continue",
+  "stepOf": "Step {number} of {count}",
+  "@stepOf": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "reveal": "Show what is typed",
   "conceal": "Hide what is typed",
   "inUseTitle": "{appName} is already open",
@@ -52,6 +63,8 @@
   "setupPassText": "It encrypts everything on this device. You need it to open {appName}.",
   "passphrase": "Passphrase",
   "setupPassRepeat": "Passphrase again",
+  "setupRepeatTitle": "Once more, to be safe",
+  "setupRepeatText": "Type the same passphrase again.",
   "setupPassAdvice": "Best are four or more random words that have nothing to do with you. Do not reuse one from elsewhere.",
   "setupPassShort": "Too short: use at least {count} characters.",
   "setupPassDiffer": "The two do not match.",
@@ -63,8 +76,65 @@
   "setupKeyKeep": "Keep the paper in a safe place, away from this device.",
   "setupKeyWritten": "I have written it down",
   "setupConfirmTitle": "Type it from the paper",
-  "setupConfirmText": "This shows that your copy is right. Capitals, spaces and hyphens do not matter.",
-  "setupConfirmDiffers": "This is not the key that was shown. Compare each group, or go back to see it again.",
+  "setupConfirmText": "This shows that your copy is right.",
+  "keyHint": "Capitals, spaces and hyphens do not matter.",
+  "keyMissing": "Groups are still missing. Go on with group {number}.",
+  "@keyMissing": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "keyGroup": "Group {number}: {letters}",
+  "@keyGroup": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "letters": {
+        "type": "String"
+      }
+    }
+  },
+  "keyGroupEmpty": "Group {number}: empty",
+  "@keyGroupEmpty": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "keyGroupRight": "Group {number}: {letters}, right",
+  "@keyGroupRight": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "letters": {
+        "type": "String"
+      }
+    }
+  },
+  "keyGroupWrong": "Group {number}: {letters}, not as shown",
+  "@keyGroupWrong": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "letters": {
+        "type": "String"
+      }
+    }
+  },
+  "setupConfirmDiffers": "This is not the key that was shown. Compare group {number} with your paper, or go back to see it again.",
+  "@setupConfirmDiffers": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "setupCreate": "Finish",
   "setupDeviceFailed": "The device did not store a key for your fingerprint or face. Finish without it; the passphrase is enough.",
   "setupCreateFailed": "The protected storage could not be created. Nothing was stored. Is there enough free space?",
@@ -791,7 +861,8 @@
   "approvePageElsewhere": "It wants you to approve this in a browser. That does not work on this device yet, because the app closes as soon as you leave it. Set up your identity on a computer and confirm this device afterwards.",
   "identityKeyField": "Recovery key of your Matrix account",
   "identityTypeTitle": "Type the second key",
-  "identityTypeText": "This shows that your copy is right. Nothing has changed until then. Capitals matter, spaces and hyphens do not.",
+  "identityTypeText": "This shows that your copy is right. Nothing has changed until then.",
+  "identityTypeHint": "Capitals matter, spaces and hyphens do not.",
   "identityTypeWrong": "This is not the key shown. Compare every group, also small and capital letters.",
   "identityEnterTitle": "Your Matrix recovery key",
   "identityEnterText": "It has 12 groups and begins with “Es”. Another app may call it security key or passphrase. The key with 13 groups for this device does not work here.",
@@ -826,6 +897,8 @@
   "compareAccept": "Accept",
   "compareWaiting": "Waiting for the other side. Accept it there.",
   "comparePictures": "Are the same pictures shown there, in the same order?",
+  "comparePicturesTitle": "Are the symbols the same?",
+  "comparePicturesDevice": "Your other device is showing seven as well. Compare them in order.",
   "compareNumbers": "Are the same three numbers shown there?",
   "compareSame": "They are the same",
   "compareDifferent": "They differ",

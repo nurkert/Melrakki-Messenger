@@ -250,6 +250,9 @@ abstract final class AppControlSizes {
   static const double compact = 32;
   static const double regular = 42;
 
+  /// The one way on of a sheet.
+  static const double wide = 52;
+
   /// Apple and Google recommend at least this for fingers.
   static const double touch = 44;
 }

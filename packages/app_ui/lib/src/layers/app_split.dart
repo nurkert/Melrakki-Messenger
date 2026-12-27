@@ -35,7 +35,8 @@ class AppSplit extends StatefulWidget {
   /// Null while nothing is open. Its key says what is open.
   final Widget? detail;
 
-  /// Beside the list while nothing is open.
+  /// Beside the list while nothing is open. What is behind the split shows
+  /// through around it.
   final Widget empty;
 
   /// Closes what is open, where it covers the list.
@@ -79,7 +80,7 @@ class _AppSplitState extends State<AppSplit> {
           if (!didPop) inside?.call();
         },
         child: ColoredBox(
-          color: colors.window,
+          color: isOpen ? colors.window : const Color(0x00000000),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
