@@ -46,8 +46,8 @@ final class MailConversation {
   final int count;
   final int unread;
 
-  /// What the line under the name is about. Null in a conversation that the user
-  /// has named and that shows nothing at the moment.
+  /// What the line under the name is about. Null if it shows nothing at the
+  /// moment: it has a name, or its mails are hidden or somewhere else.
   final StoredMail? newest;
 }
 
