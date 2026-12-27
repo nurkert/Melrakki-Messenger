@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -6,7 +8,8 @@ import 'package:flutter/widgets.dart';
 /// Keeps the rows of a list where they are seen when something above them comes
 /// or goes: a chat that stays at the top now, or one that got a message.
 ///
-/// At the very top of the list nothing is held, so that what is new is seen.
+/// Where the first row is in view, others come before it and it goes down, so
+/// that what is new is seen. The same holds at the very top.
 class SliverKeepPlace extends SingleChildRenderObjectWidget {
   /// [sliver] is a list that shows one row for each of [ids], in that order.
   const SliverKeepPlace({super.key, required this.ids, required Widget sliver})
@@ -41,6 +44,11 @@ class _RenderKeepPlace extends RenderProxySliver {
   double _scrolled = 0;
   double _above = 0;
   var _seen = <String, double>{};
+  bool _isFirstInView = false;
+
+  /// So close to the top somebody means to be there. A trackpad rarely stops
+  /// at the last pixel.
+  static const _almost = 20.0;
 
   /// The rows find their place with the first one. The others are for the odd
   /// case that this brings more of them.
@@ -50,7 +58,11 @@ class _RenderKeepPlace extends RenderProxySliver {
   @override
   void performLayout() {
     super.performLayout();
-    if (geometry!.scrollOffsetCorrection != null) return;
+    if (geometry!.scrollOffsetCorrection case final by?) {
+      // The rows stay where they are seen, so nobody has scrolled.
+      _scrolled += by;
+      return;
+    }
     final constraints = this.constraints;
     final edge =
         constraints.viewportMainAxisExtent - constraints.remainingPaintExtent;
@@ -71,7 +83,8 @@ class _RenderKeepPlace extends RenderProxySliver {
     }
 
     visit(child!);
-    if ((_isChanged || above != _above) && _scrolled > 0) {
+    if (_scrolled > _almost &&
+        (above != _above || _isChanged && !_isFirstInView)) {
       // Who scrolls meanwhile goes on.
       final moved = scrolled - _scrolled;
       final votes = <int, ({int count, double by})>{};
@@ -89,7 +102,14 @@ class _RenderKeepPlace extends RenderProxySliver {
       for (final vote in votes.values) {
         if (vote.count > most.count) most = vote;
       }
-      final by = most.by < -scrolled ? -scrolled : most.by;
+      // Not beyond the end of the list, which is known once the last row is.
+      final left = !rows.containsKey(_ids.lastOrNull)
+          ? double.infinity
+          : above +
+                geometry!.scrollExtent -
+                constraints.viewportMainAxisExtent -
+                scrolled;
+      final by = clampDouble(most.by, -scrolled, math.max(0, left));
       if (by.abs() > precisionErrorTolerance && _tries < _mostTries) {
         _tries++;
         _scrolled += by;
@@ -101,6 +121,11 @@ class _RenderKeepPlace extends RenderProxySliver {
     _isChanged = false;
     _above = above;
     _scrolled = scrolled;
+    // Until half of it is gone.
+    _isFirstInView = switch (rows[_ids.firstOrNull]) {
+      final top? => top + (rows[_ids.elementAtOrNull(1)] ?? top) >= 0,
+      null => false,
+    };
     _seen = {
       for (final MapEntry(key: id, value: top) in rows.entries)
         if (top >= 0 && top < constraints.viewportMainAxisExtent) id: top,
