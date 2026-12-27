@@ -171,3 +171,73 @@ class AppServicePage extends StatelessWidget {
     );
   }
 }
+
+/// What stands in the window while the page of a service does not: a question
+/// before it opens, or why it cannot.
+class AppServiceQuestion extends StatelessWidget {
+  const AppServiceQuestion({
+    super.key,
+    required this.title,
+    required this.text,
+    required this.children,
+  });
+
+  final String title, text;
+  final List<Widget> children;
+
+  static const _width = 400.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    final around =
+        MediaQuery.paddingOf(context) +
+        const EdgeInsets.fromLTRB(24, 32, 24, 32);
+    return ColoredBox(
+      color: theme.colors.window,
+      child: LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          padding: around,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: math.max(0, box.maxHeight - around.vertical),
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: _width),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: theme.text(
+                          AppTextSizes.display,
+                          weight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      text,
+                      textAlign: TextAlign.center,
+                      style: theme.text(
+                        AppTextSizes.title,
+                        color: theme.colors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+                    ...children,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

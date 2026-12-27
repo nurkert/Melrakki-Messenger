@@ -39,6 +39,7 @@ export 'src/layers/app_context_menu.dart';
 export 'src/layers/app_dialog.dart';
 export 'src/layers/app_find_bar.dart';
 export 'src/layers/app_glass.dart';
+export 'src/layers/app_glide.dart';
 export 'src/layers/app_keep_place.dart';
 export 'src/layers/app_measured.dart';
 export 'src/layers/app_overlap.dart';

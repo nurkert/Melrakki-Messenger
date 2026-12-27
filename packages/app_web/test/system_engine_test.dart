@@ -39,6 +39,8 @@ final class Watcher implements WebWatcher {
   void onWindow(String address) => heard.add('window $address');
 }
 
+const _around = Color.from(alpha: 1, red: 0, green: 0, blue: 1);
+
 void main() {
   const channel = MethodChannel('app/web');
   final messenger =
@@ -399,10 +401,7 @@ void main() {
             _Plain(
               child: Padding(
                 padding: EdgeInsets.only(left: left, bottom: 100),
-                child: visit.surface(
-                  radius: 18,
-                  around: const Color(0xFF102030),
-                ),
+                child: visit.surface(radius: 18, around: _around),
               ),
             ),
           ],
@@ -412,11 +411,11 @@ void main() {
     await tester.pumpWidget(app(10));
     await tester.pump();
     expect(places(), [
-      [10.0, 0.0, 790.0, 500.0, 18.0, 0xFF102030],
+      [10.0, 0.0, 790.0, 500.0, 18.0, _around.toARGB32()],
     ]);
     await tester.pumpWidget(app(20));
     await tester.pump();
-    expect(places().last, [20.0, 0.0, 780.0, 500.0, 18.0, 0xFF102030]);
+    expect(places().last, [20.0, 0.0, 780.0, 500.0, 18.0, _around.toARGB32()]);
     await tester.pump();
     expect(places(), hasLength(2), reason: 'only what is new');
 
@@ -434,7 +433,7 @@ void main() {
     navigator.currentState!.pop();
     await tester.pump();
     await tester.pump();
-    expect(places().last, [20.0, 0.0, 780.0, 500.0, 18.0, 0xFF102030]);
+    expect(places().last, [20.0, 0.0, 780.0, 500.0, 18.0, _around.toARGB32()]);
 
     // The key Tab leads into it.
     tester.binding.focusManager.primaryFocus!.nextFocus();

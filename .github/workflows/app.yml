@@ -172,6 +172,8 @@ jobs:
       - *flutter
       - *rust
       - run: cd app && flutter build windows --release
+      # The one place where Windows itself seals the key of a vault.
+      - run: cd packages/app_vault && flutter test test/windows_seal_test.dart
 
   android:
     runs-on: ubuntu-24.04

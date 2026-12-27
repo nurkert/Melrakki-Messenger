@@ -11,9 +11,10 @@ import 'package:path/path.dart' as p;
 /// never erased automatically.
 final class AttemptLimiter {
   AttemptLimiter(Directory directory, {DateTime Function()? now})
-    : _file = File(p.join(directory.path, 'attempts.json')),
+    : _file = File(p.join(directory.path, fileName)),
       _now = now ?? DateTime.now;
 
+  static const fileName = 'attempts.json';
   static const _free = 4;
   static const _delays = [
     Duration(seconds: 5),

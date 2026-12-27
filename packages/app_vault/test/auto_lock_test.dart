@@ -7,6 +7,9 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class FakeTarget implements LockTarget {
+  @override
+  bool canLock = true;
+
   final calls = <String>[];
 
   /// Set to make [suspend] take until it completes.
@@ -54,6 +57,42 @@ class FakeComputer {
 void main() {
   late FakeTarget target;
   setUp(() => target = FakeTarget());
+
+  test('without protection nothing locks, but the cover stays', () {
+    fakeAsync((async) {
+      final computer = FakeComputer(async);
+      target.canLock = false;
+      final lock = AutoLock(
+        target,
+        policy: LockPolicy.workplace,
+        now: () => computer.now,
+        uptime: () => computer.uptime,
+      );
+      expect(lock.canLock, isFalse);
+      computer.run(const Duration(hours: 1));
+      computer.sleep(const Duration(hours: 9), uptimeRuns: true);
+      lock.used();
+      expect(lock.mayShow, isTrue);
+      expect(async.pendingTimers, isEmpty);
+
+      unawaited(lock.background());
+      async.flushMicrotasks();
+      expect(lock.mayShow, isFalse);
+      computer.sleep(const Duration(hours: 9), uptimeRuns: true);
+      unawaited(lock.foreground());
+      async.flushMicrotasks();
+      expect(lock.mayShow, isTrue);
+      expect(target.calls, ['suspend', 'resume']);
+
+      Object? refused;
+      unawaited(lock.lock().then((_) {}, onError: (Object e) => refused = e));
+      async.flushMicrotasks();
+      expect(refused, isA<NotProtected>());
+      expect(lock.isLocked, isFalse);
+      expect(lock.mayShow, isTrue);
+      expect(target.calls, ['suspend', 'resume']);
+    });
+  });
 
   void simulate(
     LockPolicy policy,

@@ -144,7 +144,7 @@ class _WebSignInPageState extends State<WebSignInPage> {
   }) => Semantics(
     liveRegion: true,
     container: true,
-    child: AppPage(
+    child: AppServiceQuestion(
       title: title,
       text: text,
       children: [
@@ -208,7 +208,7 @@ class _WebSignInPageState extends State<WebSignInPage> {
     ),
   );
 
-  Widget _review(BuildContext context) => AppPage(
+  Widget _review(BuildContext context) => AppServiceQuestion(
     title: _texts.webReviewTitle,
     text: _texts.webReviewText,
     children: [
