@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:convert';
+
 import 'bot_profile.dart';
 import 'bot_reply.dart';
 import 'bridge_text.dart';
@@ -28,7 +30,7 @@ final class RecognisedBot {
 
 /// All profiles of this device.
 final class ProfileBook {
-  ProfileBook._(this.profiles, this.problems);
+  ProfileBook._(this.profiles, this.problems, this._sources);
 
   /// Reads the profiles that come with the app and those that the user added,
   /// both by the name of their file. One that is broken does not stop the
@@ -56,6 +58,7 @@ final class ProfileBook {
     // Only a profile of the app can be extended.
     final bases = {for (final own in json.values) own['id']: own};
     final profiles = <String, BotProfile>{};
+    final sources = <BotProfile, String>{};
     void read(String file, {bool isAdded = false}) {
       final own = json[file];
       if (own == null) return;
@@ -69,6 +72,7 @@ final class ProfileBook {
           throw const ProfileException('id', 'taken');
         }
         profiles[profile.id] = profile;
+        if (isAdded) sources[profile] = jsonEncode(own);
       } on ProfileException catch (problem) {
         problems[file] = problem;
       }
@@ -86,6 +90,7 @@ final class ProfileBook {
     return ProfileBook._(
       List.unmodifiable(profiles.values),
       Map.unmodifiable(problems),
+      sources,
     );
   }
 
@@ -94,6 +99,12 @@ final class ProfileBook {
 
   /// Why a file could not be used.
   final Map<String, ProfileException> problems;
+
+  final Map<BotProfile, String> _sources;
+
+  /// What stands in the file of [profile] if the user added it, without the
+  /// spaces between its parts. Null for one of the app.
+  String? sourceOf(BotProfile profile) => _sources[profile];
 
   BotProfile? operator [](String id) {
     for (final profile in profiles) {

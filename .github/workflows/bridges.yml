@@ -1,10 +1,14 @@
 name: Bridges
-# Whether the bots of the pinned bridges still say what the app understands.
+# Whether the bots of the pinned bridges still say what the app understands, and
+# whether the app finds the bot of a real bridge.
 on:
   pull_request:
     paths: &paths
       - server/**
-      - packages/app_bridges/test/data/dialogues/**
+      - packages/app_bridges/**
+      - packages/app_matrix/lib/src/*bridge*
+      - packages/app_matrix/test/integration/simulated_bridge_test.dart
+      - tool/with_simulated_bridge.sh
       - .github/workflows/bridges.yml
   push:
     branches: [main]
@@ -24,3 +28,14 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 server/dialogues/record.py
+
+  finding:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - run: sh tool/fetch_vodozemac.sh
+      - run: sh tool/with_simulated_bridge.sh sh -c 'cd packages/app_matrix && flutter test --no-pub test/integration/simulated_bridge_test.dart'

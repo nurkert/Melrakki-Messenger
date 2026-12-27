@@ -809,7 +809,8 @@ void main() {
     await app.scrollTo(find.text('$marker hut 3'), -600);
     // Behind the title, which depends on the window, nobody has seen it.
     await app.toMiddle(find.text('$marker hut 3'));
-    await app.scrollTo(find.text('$marker at the very end'), 600);
+    await app.toNewest();
+    expect(find.text('$marker at the very end'), findsOneWidget);
     await isUnread(main: 0, thread: 0);
     await tester.enterText(
       find.byType(EditableText).last,
@@ -1160,6 +1161,14 @@ final class _App {
     final way = tester.getCenter(message).dy - middle;
     if (way.abs() < 60) return true;
     _turnWheel(way);
+    return null;
+  });
+
+  /// Turns the wheel to the end of the chat, where it counts as read.
+  Future<void> toNewest() => waitForValue(() {
+    final view = tester.widget<AppTimelineView>(find.byType(AppTimelineView));
+    if (view.controller!.isAtNewest) return true;
+    _turnWheel(600);
     return null;
   });
 
