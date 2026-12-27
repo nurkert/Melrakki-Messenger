@@ -62,7 +62,7 @@ void main() {
       find.byWidgetPredicate((w) => w is ActionButton && w.action == action);
   Finder row(String name) => find.widgetWithText(AppConversationTile, name);
 
-  for (final scale in [1.0, 1.3, 2.0]) {
+  for (final scale in [1.0, 1.3, 1.6, 2.0]) {
     testApp('one height on a phone, text at $scale', (tester) async {
       final app = await open(
         tester,
@@ -99,11 +99,14 @@ void main() {
       final edge = tester.widget<AppTopEdge>(inChat(AppTopEdge));
       expect(edge.covered, greaterThanOrEqualTo(title.bottom));
       expect(edge.covered, lessThan(title.bottom + 2));
+      // The search in the chat takes the place of the title.
+      await app.run(AppAction.searchChat);
+      expect(tester.getSize(inChat(AppFindBar)).height, title.height);
       expect(tester.takeException(), isNull);
     }, platform: TargetPlatform.iOS);
   }
 
-  for (final scale in [1.0, 1.3, 2.0]) {
+  for (final scale in [1.0, 1.3, 1.6, 2.0]) {
     testApp('the layer ends below everything in a window, text at $scale', (
       tester,
     ) async {
@@ -323,6 +326,34 @@ void main() {
       expect(moves(), isTrue);
     }, platform: platform);
   }
+
+  testApp('a chat comes out from below a note that fills half the screen', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      // The letters of a test are as wide as high.
+      size: const Size(320, 900),
+      textScale: 2,
+      state: AccountState.passwordNeeded,
+    );
+    final covered = tester.widget<AppTopEdge>(inList(AppTopEdge)).covered;
+    expect(covered, greaterThan(900 / 2));
+    final position = tester
+        .state<ScrollableState>(inList(Scrollable).first)
+        .position;
+    position.jumpTo(700);
+    await tester.pump();
+    final hidden = inList(AppConversationTile)
+        .evaluate()
+        .firstWhere((e) => tester.getRect(find.byWidget(e.widget)).top > 0);
+    hidden.renderObject!.showOnScreen();
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byWidget(hidden.widget)).top,
+      greaterThanOrEqualTo(covered - 0.5),
+    );
+  }, platform: TargetPlatform.iOS);
 
   testApp('what is hidden behind the title of a chat takes no touch', (
     tester,

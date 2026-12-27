@@ -213,11 +213,13 @@ class _RenderCoveredViewport extends RenderViewport {
       rect: rect,
       axis: axis,
     );
-    // Never beyond the middle, or a small window could not show anything.
-    final most = size.height / 2;
+    // In a small window the edges can cover most of it. The room for one row
+    // is always left, or at least half of the window.
+    double least(double here, double there) =>
+        math.min(here, math.max(size.height / 2, size.height - there - 72));
     final by =
-        math.min(covered.bottom, most) * alignment -
-        math.min(covered.top, most) * (1 - alignment);
+        least(covered.bottom, covered.top) * alignment -
+        least(covered.top, covered.bottom) * (1 - alignment);
     return RevealedOffset(
       offset: found.offset + by,
       rect: found.rect.translate(0, -by),

@@ -406,7 +406,7 @@ void main() {
   });
 
   testWidgets('what floats at the top has one height', (tester) async {
-    for (final scale in [1.0, 1.3, 2.0]) {
+    for (final scale in [1.0, 1.3, 1.6, 2.0]) {
       final heights = <double>{};
       late double height;
       for (final (title, subtitle) in [
@@ -490,7 +490,7 @@ void main() {
           mutedLabel: 'silent',
           onPressed: () {},
         );
-    for (final scale in [1.0, 1.3, 2.0]) {
+    for (final scale in [1.0, 1.3, 1.6, 2.0]) {
       final rows = <double>{};
       final marks = <double>{};
       for (final child in [
