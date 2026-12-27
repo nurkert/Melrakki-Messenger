@@ -38,6 +38,8 @@ docker compose exec synapse register_new_matrix_user -c /data/homeserver.yaml ht
 
 What all bots say is recorded and compared by [`dialogues/`](dialogues/README.md).
 
+The mail servers for tests are apart from all this, in [`mail/`](mail/README.md).
+
 ## Good to know
 
 - **Meta is two bridges.** The project ships Messenger and Instagram as two programs with a bot, database and registration each.
