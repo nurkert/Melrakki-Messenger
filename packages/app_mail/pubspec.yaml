@@ -10,6 +10,12 @@ resolution: workspace
 
 dependencies:
   app_core: any
+  meta: any # Flutter fixes the version.
+  # The databases arrive opened; this is only their interface.
+  sqflite_common: 2.5.17
 
 dev_dependencies:
+  # Tests open encrypted databases as the app does.
+  app_vault: any
+  sqflite_common_ffi: 2.4.7
   test: any
