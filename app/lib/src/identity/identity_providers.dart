@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chats/session_providers.dart';
+import '../start/left_place.dart';
 
 final identityStatusProvider =
     NotifierProvider<_IdentityStatus, IdentityStatus>(_IdentityStatus.new);
@@ -44,14 +45,29 @@ final class IdentityPage extends Notifier<bool> {
     ref
       ..watch(userIdProvider)
       ..listen(identityStatusProvider, (_, next) {
-        if (_isDue(next)) state = true;
+        if (_isDue(next) || !state && _wasLeft(next)) state = true;
       });
-    return _isDue(ref.read(identityStatusProvider));
+    final status = ref.read(identityStatusProvider);
+    return _isDue(status) || _wasLeft(status);
   }
+
+  /// Whether somebody left the app on that page to fetch a key or to keep one.
+  /// The one to keep can be shown only once the account knows it again.
+  bool _wasLeft(IdentityStatus status) =>
+      switch (ref.read(leftPlaceProvider).identityStep) {
+        null => false,
+        'keep' || 'keepType' => status.holdsKey,
+        _ => true,
+      };
 
   bool _isDue(IdentityStatus status) =>
       // Somebody has a paper that will not help them.
-      status.shownKey == ShownKey.worthless || _isOpen(status);
+      status.shownKey == ShownKey.worthless ||
+      (status.isNewAccount
+          // The app does it itself, whatever the state is by now, until
+          // somebody puts it off.
+          ? ref.read(localStoreProvider)[_name] == null
+          : _isOpen(status));
 
   bool _isOpen(IdentityStatus status) => switch (status.state) {
     IdentityState.missing ||
@@ -81,6 +97,7 @@ final class IdentityPage extends Notifier<bool> {
   void close() {
     final now = ref.read(identityStatusProvider).state;
     ref.read(localStoreProvider)[_name] = now.name;
+    ref.read(leftPlaceProvider).identityStep = null;
     // What the page said about the last key was read.
     unawaited(failureIn(ref.read(accountProvider).ownIdentity.forgetShownKey));
     state = false;

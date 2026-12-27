@@ -405,6 +405,26 @@ final class AppTester {
   Future<void> press(String label) =>
       tap(find.widgetWithText(AppButton, label));
 
+  /// By hand, letter by letter. [WidgetTester.enterText] is like pasting.
+  Future<void> type(Finder field, String text) async {
+    for (var i = 1; i <= text.length; i++) {
+      await tester.enterText(field, text.substring(0, i));
+    }
+  }
+
+  /// Chooses [provider] on the first page of the sign-in, in English.
+  Future<void> useProvider(String provider) async {
+    await tap(find.bySemanticsLabel(RegExp(r'^Provider .*, change$')));
+    await tester.enterText(find.byType(EditableText), provider);
+    await press('Use this one');
+  }
+
+  /// To the user name and the password at [provider], or to its page.
+  Future<void> signInAt(String provider) async {
+    await useProvider(provider);
+    await press('I have one');
+  }
+
   final _boundary = GlobalKey();
 
   /// Writes what is on the screen to the folder in PICTURES, for looking at.

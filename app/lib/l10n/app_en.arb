@@ -79,13 +79,6 @@
   "setupPassShort": "Too short: use at least {count} characters.",
   "setupPassDiffer": "The two do not match.",
   "setupDevice": "{kind, select, face{Open with Face ID} touch{Open with Touch ID} optic{Open with Optic ID} other{Open with biometrics}}",
-  "@setupDevice": {
-    "placeholders": {
-      "kind": {
-        "type": "String"
-      }
-    }
-  },
   "setupDeviceHint": "The passphrase keeps working as well.",
   "setupKeyTitle": "Write down your recovery key",
   "setupKeyText": "It opens {appName} if you forget the passphrase. It is shown only now. Without either, nobody can open your messages, not even we can.",
@@ -159,14 +152,6 @@
   "lockText": "Your messages are encrypted on this device.",
   "lockOpen": "Unlock",
   "lockOpenDevice": "{kind, select, face{Open with Face ID} touch{Open with Touch ID} optic{Open with Optic ID} other{Open with biometrics}}",
-  "@lockOpenDevice": {
-    "placeholders": {
-      "kind": {
-        "type": "String"
-      }
-    }
-  },
-  "lockUseRecovery": "Use the recovery key",
   "lockUseKey": "Passphrase forgotten",
   "lockUsePassphrase": "Use the passphrase",
   "lockKeyText": "Type the 13 groups you wrote down during setup.",
@@ -183,16 +168,12 @@
   "eraseField": "Type {word} to confirm",
   "eraseFailed": "Not everything could be erased. The keys go first, so try again to remove the rest.",
   "signInTitle": "Sign in",
-  "signInText": "With the Matrix account on your server.",
-  "signInAddress": "Server or Matrix ID",
   "signInAddressHint": "Such as example.org or @anna:example.org",
-  "signInAt": "At {server}",
   "signInUser": "User name",
   "password": "Account password",
   "signInPasswordHint": "Not the passphrase of {appName}.",
   "signInBrowser": "Sign in with the browser",
   "signInBrowserText": "You sign in on a page of your server. {appName} never sees your password.",
-  "signInPasswordInstead": "With user name and password",
   "browserTitle": "Continue in the browser",
   "browserText": "Sign in at {server}. {appName} continues automatically.",
   "browserAgain": "Open the page again",
@@ -2869,6 +2850,286 @@
       }
     }
   },
+  "accountTitleOwn": "Your account",
+  "accountText": "Others find you with it, and you reach them, whichever provider they use.",
+  "accountCreate": "Create an account",
+  "accountHave": "I have one",
+  "accountPerhaps": "The account {name} at {provider} may be there already. Try to sign in with “I have one”.",
+  "@accountPerhaps": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "providerAt": "At {provider}",
+  "@providerAt": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "providerChange": "Change",
+  "providerSpoken": "Provider {provider}, change",
+  "@providerSpoken": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "providerTitle": "Another provider",
+  "providerText": "Many providers have accounts, and you can run a server of your own.",
+  "providerField": "Address of the provider",
+  "providerUse": "Use this one",
+  "signInWelcome": "Welcome back",
+  "signInWith": "Sign in with your account at {provider}.",
+  "@signInWith": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "signInMoved": "This account is at {provider}. Your password goes there once you press again.",
+  "@signInMoved": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "answersElsewhere": "{provider} answers at {host}. Your password goes there.",
+  "@answersElsewhere": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "browserInstead": "In the browser instead",
+  "browserNewTitle": "Create your account",
+  "browserNewText": "{server} opens a page of its own for that. Then {appName} goes on by itself.",
+  "@browserNewText": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      },
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "failureCredentialsBrowser": "User name or password is not right. If you made the account with Google, Apple or another service, sign in with the browser.",
+  "failureWaitSeconds": "Too many attempts. You can go on in {count, plural, one{one second} other{{count} seconds}}.",
+  "@failureWaitSeconds": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "failureWaitMinutes": "Too many attempts. You can go on in {count, plural, one{one minute} other{{count} minutes}}.",
+  "@failureWaitMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "refusedOtherServer": "This account belongs to another provider.",
+  "refusedAccountLocked": "The provider has locked or closed this account. Ask there.",
+  "refusedPassword": "This provider takes no password here.",
+  "refusedPasswordBrowser": "This provider takes no password here. Sign in with the browser instead.",
+  "refusedNameTaken": "This name is taken. Try another one.",
+  "refusedName": "The provider does not allow this name. Try another one.",
+  "refusedWeakPassword": "The provider finds this password too weak. Take a longer one with letters, digits and symbols.",
+  "refusedCode": "This code does not work. It may have been used or have run out.",
+  "refusedMailTaken": "This address belongs to an account already.",
+  "refusedMail": "The provider cannot use this address. Check it, or take another one.",
+  "refusedMailOpen": "The link in the mail has not been opened yet.",
+  "refusedApproval": "Your account is there, but the provider has to approve it first. Sign in later.",
+  "newAccountTitle": "New account",
+  "newAccountText": "Your account will be at {provider}. It cannot move later.",
+  "@newAccountText": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "newAccountNameHint": "This is how others find you.",
+  "newAccountFree": "{name} is free.",
+  "@newAccountFree": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "newAccountPassword": "At least {count} characters, and not the passphrase of {appName}.",
+  "@newAccountPassword": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "newAccountShort": "Too short: use at least {count} characters.",
+  "@newAccountShort": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "newAccountNoName": "Choose a user name.",
+  "newAccountLost": "No answer came. Your account may be there already. Press again: there will never be a second one.",
+  "nameLetters": "Only the letters a to z, digits, dots, hyphens and underscores.",
+  "nameStart": "Begin with a letter or a digit.",
+  "nameDigits": "Add a letter, digits alone are not enough.",
+  "nameLong": "Too long: use at most {count} characters.",
+  "@nameLong": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "codeTitle": "Your invitation code",
+  "codeText": "{provider} makes accounts only for people who were invited. You get the code from those who run it.",
+  "@codeText": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "codeField": "Invitation code",
+  "termsTitle": "What applies there",
+  "termsText": "{provider} wants you to accept this. It opens in the browser.",
+  "@termsText": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "termsAccept": "I have read it and agree",
+  "termsMissing": "Without your consent {provider} makes no account.",
+  "@termsMissing": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "mailTitle": "Your email address",
+  "mailText": "{provider} sends you a mail with a link to confirm it.",
+  "@mailText": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "mailField": "Email address",
+  "mailSend": "Send the mail",
+  "mailSentTitle": "Press the link in the mail",
+  "mailSentText": "It went to {mail}. Then come back here.",
+  "@mailSentText": {
+    "placeholders": {
+      "mail": {
+        "type": "String"
+      }
+    }
+  },
+  "mailSentHint": "Nothing there? Look into the spam folder. No mail comes if the address has an account at {provider} already.",
+  "@mailSentHint": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "mailAgain": "Send it again",
+  "mailSentAgain": "Sent again",
+  "mailOther": "Another address",
+  "signUpResumeTitle": "Go on with your account",
+  "signUpBegunText": "You began an account at {provider}.",
+  "@signUpBegunText": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "signUpResumeText": "You began an account at {provider}. The mail went to {mail}.",
+  "@signUpResumeText": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      },
+      "mail": {
+        "type": "String"
+      }
+    }
+  },
+  "signUpResume": "Go on",
+  "signUpAnew": "Begin anew",
+  "signUpNoWay": "{provider} lets no app create accounts. Create one on its website and come back, or take another provider.",
+  "@signUpNoWay": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "freshTitle": "Almost done",
+  "freshText": "Your account gets keys of its own, so that nobody can read along.",
+  "freshBusy": "Setting up",
+  "freshFailed": "This is not finished. Without it others cannot write to you securely.",
+  "keepTitle": "So that you lose nothing",
+  "keepText": "With this key you can read your old messages on a new device too.",
+  "keepWhich": "It belongs to your account. The one with 13 groups opens {appName} on this device only.",
+  "@keepWhich": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "keepLater": "If you do it later, it stays encrypted on this device. If the device is lost before, so are your messages.",
+  "keepTypeTitle": "Type it from your copy",
+  "keepNote": "Write down the key of your account",
+  "signOutHeldText": "The key of your account lies only on this device. If you sign out now, nobody can read your old messages again, not even you.",
+  "signOutKeep": "Write down the key",
+  "setupLongAway": "You were away for a while, so the set-up begins anew. A key that you wrote down already does not count.",
+  "@setupDevice": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "@lockOpenDevice": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "lockUseRecovery": "Use the recovery key",
   "webHost": "Page of {host}",
   "@webHost": {
     "placeholders": {

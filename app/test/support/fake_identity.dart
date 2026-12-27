@@ -67,6 +67,32 @@ final class FakeIdentity implements OwnIdentity {
   Future<void> refresh() async => _call('refresh');
 
   @override
+  String? heldKey;
+
+  @override
+  Future<void> setUpNew({required Approve approve}) async {
+    _call('setUpNew');
+    await _approve(approve);
+    if (interruption case (final failure, final left)?) {
+      status = left;
+      throw AccountException(failure);
+    }
+    heldKey = testRecoveryKey;
+    status = allDone.copyWith(holdsKey: true);
+  }
+
+  @override
+  Future<void> keepKey(String written) async {
+    _call('keepKey $written');
+    if (written.replaceAll(RegExp(r'[\s-]'), '') !=
+        testRecoveryKey.replaceAll(' ', '')) {
+      throw const AccountException(AccountFailure.wrongRecoveryKey);
+    }
+    heldKey = null;
+    status = status.copyWith(holdsKey: false);
+  }
+
+  @override
   Future<IdentitySetup> begin({bool replace = false}) async {
     _call('begin $replace');
     return FakeSetup(this);

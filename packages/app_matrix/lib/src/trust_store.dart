@@ -50,6 +50,27 @@ enum OwnNote {
   /// A new recovery key for the identity as it is, on its way to the server or
   /// there and not told yet, see `RenewalNote`.
   renewal,
+
+  /// An account that is being made and not signed in yet, see `SignUpNote`.
+  signUp,
+
+  /// The account was made here, and its identity is still to come. Says how, see
+  /// `Origin`.
+  origin,
+
+  /// The recovery key of an identity that was set up without showing it, with
+  /// its ID and a space before it. It goes once the user keeps it.
+  held,
+}
+
+/// How an account was made with this app. Stored by its name.
+enum Origin {
+  /// Here, so nobody else can have been signed in to it.
+  app,
+
+  /// Perhaps, on the page for a new account. Somebody can also have signed in
+  /// there to one that is older.
+  browser,
 }
 
 /// Whom this account trusts. Kept apart from the SDK, which forgets the
@@ -399,6 +420,7 @@ final class TrustStore {
     _ended = session;
     // Also one that is being written now.
     await _removeOwn(OwnNote.sharing);
+    await _removeOwn(OwnNote.held);
     await _db.insert('ended_session', {
       'user_id': session.identity.userId,
       'server': '${session.identity.server}',
@@ -553,7 +575,8 @@ final class TrustStore {
     await emptyJournal(_db);
   }
 
-  Future<void> clear() async {
+  /// Forgets everything but the notes to [keep].
+  Future<void> clear({Set<OwnNote> keep = const {}}) async {
     await _db.transaction((t) async {
       await t.delete('kept_chats');
       await t.delete('kept_keys');
@@ -565,7 +588,11 @@ final class TrustStore {
       await t.delete('compared_devices');
       await t.delete('encrypted_rooms');
       await t.delete('confirmed_senders');
-      await t.delete('own_identity');
+      await t.delete(
+        'own_identity',
+        where: 'name NOT IN (${keep.map((_) => '?').join(', ')})',
+        whereArgs: [for (final note in keep) note.name],
+      );
       await t.delete('ended_session');
       await t.delete('browser_sign_in');
     });
@@ -575,7 +602,7 @@ final class TrustStore {
     _comparedDevices.clear();
     _encryptedRooms.clear();
     _confirmedSenders.clear();
-    _ownIdentity.clear();
+    _ownIdentity.removeWhere((note, _) => !keep.contains(note));
     _ended = null;
     _attempt = null;
     _keptChats.clear();

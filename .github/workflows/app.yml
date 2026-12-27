@@ -32,7 +32,7 @@ jobs:
         run: sh tool/use_rust.sh
       # The tests of app_player compile the Opus libraries, those of app_mail the ones for mail.
       - run: sudo apt-get update -qq && sudo apt-get install -qq --no-install-recommends clang
-      - run: sh tool/with_homeserver.sh sh tool/with_sign_in_server.sh sh tool/check_app.sh ${{ matrix.parts }}
+      - run: sh tool/with_homeserver.sh sh tool/with_sign_in_server.sh sh tool/with_sign_up_servers.sh sh tool/check_app.sh ${{ matrix.parts }}
         env:
           # With eight at once, 2 of 18 runs of app_matrix failed.
           TEST_JOBS: 4

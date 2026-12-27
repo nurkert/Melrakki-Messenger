@@ -38,7 +38,9 @@ import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
 
 const _passphrase = 'invented words for a test';
-const _signIn = 'Server or Matrix ID';
+
+/// On the first page of the sign-in, which asks no server for anything yet.
+const _signIn = 'I have one';
 const _endedByItself = 'ended unexpectedly last time';
 
 /// Where the computer can read it. On Android only the external one.
