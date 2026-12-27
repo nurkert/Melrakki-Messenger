@@ -170,7 +170,7 @@ final ordinary = [
   // Links.
   Mail.html(
     'web, mail and phone links',
-    '<p><a href="https://lantern.example/a">Shop</a> <a href="mailto:help@lantern.example?subject=Hi">Mail</a> <a href="tel:+49301234567">Call</a></p>',
+    '<p><a href="https://lantern.example/a">Shop</a> <a href="mailto:help@lantern.example?subject=Hi">Mail</a> <a href="tel:+493023125000">Call</a></p>',
     shows: ['Shop Mail Call'],
   ),
   Mail.html(
