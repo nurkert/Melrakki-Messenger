@@ -52,7 +52,13 @@ class _AppPersonGroupState extends State<AppPersonGroup> {
         children: [
           AppSectionLabel(widget.title),
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+            // The action has space of its own around it.
+            padding: EdgeInsets.fromLTRB(
+              8,
+              0,
+              8,
+              widget.action == null ? 6 : 0,
+            ),
             child: Text(
               widget.text,
               style: theme.text(
@@ -62,7 +68,13 @@ class _AppPersonGroupState extends State<AppPersonGroup> {
             ),
           ),
           if (widget.action case final action?)
-            Align(alignment: AlignmentDirectional.centerStart, child: action),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: action,
+              ),
+            ),
           ...widget.rows.take(_shown),
           if (more > 0)
             Center(

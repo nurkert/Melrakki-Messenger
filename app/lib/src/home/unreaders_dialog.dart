@@ -12,6 +12,7 @@ import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
+import 'issue_note.dart' show issueTitle;
 
 /// Everybody of whom it can be said that they cannot read along. A changed
 /// identity is something else: it stops sending and never stands in a number.
@@ -39,28 +40,31 @@ class _UnreadersDialogState extends ConsumerState<UnreadersDialog> {
     if (mounted) setState(() => _copied = text);
   }
 
-  bool get _hasBridge =>
-      ref.read(timelineProvider(widget.chatId)).state.bridge != null;
+  BridgeCheck? get _bridge =>
+      ref.read(timelineProvider(widget.chatId)).state.bridge;
 
-  String _title(AppLocalizations texts, RecipientProblem problem) =>
+  String _title(AppLocalizations texts, RecipientProblem problem, int count) =>
       switch (problem) {
         RecipientProblem.noKeys => texts.issueNoDevice,
-        RecipientProblem.someDevices => texts.issueSome,
+        RecipientProblem.someDevices => texts.issueSome(count),
         _ => texts.issueNotConfirmed,
       };
 
-  String _why(
-    AppLocalizations texts,
-    RecipientProblem problem,
-  ) => switch (problem) {
-    // People at another service cannot sign in, and who is one is known only
-    // of a bridge that the user has confirmed.
-    RecipientProblem.noKeys when _hasBridge => texts.issueNoDeviceText,
-    RecipientProblem.noKeys =>
-      '${texts.issueNoDeviceText} ${texts.issueNoDeviceWay}',
-    RecipientProblem.someDevices => texts.issueSomeText,
-    _ => texts.issueNotConfirmedText,
-  };
+  /// True of each of the [count] people.
+  String _why(AppLocalizations texts, RecipientProblem problem, int count) =>
+      switch (problem) {
+        RecipientProblem.noKeys => [
+          texts.issueNoDeviceText(count),
+          // People at another service cannot sign in, and who is one is known
+          // only of a bridge that the user has confirmed.
+          if (_bridge case final bridge?) ...[
+            if (!bridge.isDeaf) texts.issueNoDeviceBridge(count),
+          ] else
+            texts.issueNoDeviceWay(count),
+        ].join(' '),
+        RecipientProblem.someDevices => texts.issueSomeText(count),
+        _ => texts.issueNotConfirmedText(count),
+      };
 
   /// The private chat with somebody who can read there what they are asked.
   /// Nobody else could: it would be as closed for them as this one.
@@ -99,7 +103,7 @@ class _UnreadersDialogState extends ConsumerState<UnreadersDialog> {
       pages: [
         AppDialogPage(
           key: const ValueKey('unreaders'),
-          title: texts.issueTitle,
+          title: issueTitle(texts, issues),
           child: _groups(texts, issues, view.sharedNames),
         ),
         if (about != null)
@@ -135,7 +139,7 @@ class _UnreadersDialogState extends ConsumerState<UnreadersDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (issues.any((i) => i.problem != RecipientProblem.someDevices))
+        if (issues.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Text(
@@ -152,15 +156,15 @@ class _UnreadersDialogState extends ConsumerState<UnreadersDialog> {
               when some.isNotEmpty)
             AppPersonGroup(
               key: ValueKey(problem),
-              title: _title(texts, problem),
-              text: _why(texts, problem),
+              title: _title(texts, problem, some.length),
+              text: _why(texts, problem, some.length),
               moreLabel: texts.membersMore,
               action: switch (problem) {
                 RecipientProblem.unconfirmedDevices => _hint(
                   texts,
                   texts.issueNotConfirmedHint,
                 ),
-                RecipientProblem.noKeys when !_hasBridge => _hint(
+                RecipientProblem.noKeys when _bridge == null => _hint(
                   texts,
                   texts.issueNoDeviceHint,
                 ),
@@ -209,11 +213,11 @@ class _UnreadersDialogState extends ConsumerState<UnreadersDialog> {
   Widget _person(AppLocalizations texts, RecipientIssue issue) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      AppSectionLabel(_title(texts, issue.problem)),
+      AppSectionLabel(_title(texts, issue.problem, 1)),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Text(
-          _why(texts, issue.problem),
+          _why(texts, issue.problem, 1),
           style: AppTheme.of(context).text(AppTextSizes.body),
         ),
       ),

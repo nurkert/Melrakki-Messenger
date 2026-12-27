@@ -144,7 +144,7 @@ void main() {
     await go(app, 'Lena');
     expect(card(), findsOneWidget);
     expect(find.text('Does not reach WhatsApp yet'), findsOneWidget);
-    expect(find.textContaining('One setting there'), findsOneWidget);
+    expect(find.textContaining('is missing a setting'), findsOneWidget);
     expectNoIds();
     await app.press('Got it');
     expect(card(), findsNothing);
@@ -246,8 +246,14 @@ void main() {
     final app = await open(tester, trust: BridgeTrust.noDevice);
     final copied = clipboard(tester);
     await go(app, 'Lena');
-    expect(find.textContaining('not set up for encrypted'), findsOneWidget);
     await app.press('What to do');
+    expect(
+      find.descendant(
+        of: find.byType(ReachDialog),
+        matching: find.textContaining('not set up for encrypted'),
+      ),
+      findsOneWidget,
+    );
     await app.press('Copy setting');
     expect(copied.single, BridgeSettings.encrypts);
     expect(find.text('Compare the key by hand'), findsNothing);
@@ -264,10 +270,10 @@ void main() {
     expect(find.textContaining(_device.id), findsOneWidget);
     expect(find.byType(AppKeySheet), findsOneWidget);
     expect(
-      find.textContaining('Do not take it from the server'),
+      find.textContaining('Do not take the key from anywhere else'),
       findsOneWidget,
     );
-    await app.press('Copy question');
+    await app.press('Copy database query');
     expect(copied.single, contains("'@whatsappbot:example.org'"));
     // Enter is no yes.
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -302,6 +308,56 @@ void main() {
           .onPressed,
       isNull,
     );
+    expect(find.textContaining('its key has changed'), findsOneWidget);
+  });
+
+  testApp('an account with a strange ID is not to be compared', (tester) async {
+    final app = await open(tester);
+    timeline('lena').bridge = BridgeCheck(
+      bot: const Person(r'@$(id):example.org', 'Bot'),
+      trust: BridgeTrust.unsigned,
+      unsigned: const [_device],
+    );
+    await go(app, 'Lena');
+    await app.press('What to do');
+    expect(find.byType(ReachDialog), findsOneWidget);
+    expect(find.text('Compare the key by hand'), findsNothing);
+  });
+
+  testApp('a comparison can be taken back', (tester) async {
+    final app = await open(tester, trust: BridgeTrust.compared);
+    timeline('lena')
+      ..unreached = null
+      ..issues = const [];
+    await go(app, 'Lena');
+    expect(find.byType(ReachNote), findsNothing);
+    await app.tap(find.byType(AppTitlePill));
+    await app.tap(find.widgetWithText(AppRow, 'Technical'));
+    final row = find.widgetWithText(AppRow, 'Take back the comparison');
+    await tester.ensureVisible(row);
+    await app.tap(row);
+    expect(timeline('lena').calls, contains('distrustBridge'));
+    expect(row, findsNothing);
+    expect(find.text('No, so it gets no keys'), findsOneWidget);
+  });
+
+  testApp('what others have read is not to be sent again', (tester) async {
+    final app = await open(tester);
+    await go(app, 'Lena');
+    await app.press('What to do');
+    expect(find.textContaining('can then be sent again'), findsOneWidget);
+    timeline('lena').unreached = Unreached.service;
+    await app.settle();
+    expect(find.textContaining('can then be sent again'), findsNothing);
+  });
+
+  testApp('new words that did not arrive', (tester) async {
+    final app = await open(tester);
+    timeline('mira')
+        .receive(message('Later', sender: anna, unreached: Unreached.change));
+    await go(app, 'Mira');
+    expect(find.textContaining('The change did not arrive'), findsOneWidget);
+    expect(find.widgetWithText(AppTextLink, 'Send again'), findsNothing);
   });
 
   testApp('a stranger who cannot read along stays named', (tester) async {
@@ -334,7 +390,7 @@ void main() {
     await go(app, 'Mira');
     expect(line('Nobody else can read this chat yet'), findsOneWidget);
     await app.tap(line('Nobody else can read this chat yet'));
-    expect(find.text('No device yet'), findsOneWidget);
+    expect(find.text('No device'), findsOneWidget);
   });
 
   for (final look in looks) {

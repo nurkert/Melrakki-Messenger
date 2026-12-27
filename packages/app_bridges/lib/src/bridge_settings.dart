@@ -12,10 +12,25 @@ abstract final class BridgeSettings {
   static const encrypts =
       'encryption:\n  allow: true\n  default: true\n  self_sign: true';
 
-  /// Asks the database of the bridge for the key of its own device. The bridge
-  /// itself says it nowhere, and the server is the one that is to be checked.
-  static String askFingerprint(String bot) =>
-      'SELECT device_id, signing_key FROM crypto_device '
-      'JOIN crypto_account USING (device_id) '
-      "WHERE user_id = '${bot.replaceAll("'", "''")}';";
+  /// Asks the database of the bridge, SQLite or PostgreSQL, for the key of its
+  /// own device. The bridge itself says it nowhere, and the server is the one
+  /// that is to be checked.
+  ///
+  /// The devices of other people are in the same table, and everybody chooses
+  /// the ID of their device. Somebody who took that of the bridge and called
+  /// themselves its bot would be found with their own key, so nothing is found
+  /// if two have the same.
+  ///
+  /// Null if [bot] is no plain ID: this is pasted beside a shell.
+  static String? askFingerprint(String bot) => !_plainId.hasMatch(bot)
+      ? null
+      : 'SELECT d.device_id, d.signing_key FROM crypto_device d '
+            'JOIN crypto_account a ON a.device_id = d.device_id '
+            "WHERE d.user_id = '$bot' AND NOT d.deleted "
+            'AND NOT EXISTS (SELECT 1 FROM crypto_device o '
+            'WHERE o.device_id = d.device_id AND o.user_id <> d.user_id);';
+
+  static final _plainId = RegExp(
+    r'^@[A-Za-z0-9._=/+-]+:[A-Za-z0-9.-]+(:[0-9]+)?$',
+  );
 }

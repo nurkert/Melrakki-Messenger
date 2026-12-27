@@ -254,8 +254,17 @@
   "loadingOlder": "Loading older messages",
   "toNewest": "To the newest message",
   "issueTitle": "Not everyone can read along",
+  "issueTitleSome": "Not on every device",
   "issueCount": "{count, plural, =1{One person cannot read along yet} other{{count} people cannot read along yet}}",
   "@issueCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "issueCountNoDevice": "{count, plural, =1{One person has no device to read along} other{{count} people have no device to read along}}",
+  "@issueCountNoDevice": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -282,16 +291,59 @@
     }
   },
   "issueShow": "Show",
-  "issueMeaning": "What you write now stays closed for them. Once this is solved, they can read what comes after.",
-  "issueNoDevice": "No device yet",
-  "issueNoDeviceText": "They have no device that can read encrypted messages.",
-  "issueNoDeviceWay": "For that they have to sign in with an app that can.",
+  "issueMeaning": "Your messages can only be read on confirmed devices.",
+  "issueNoDevice": "No device",
+  "issueNoDeviceText": "{count, plural, other{They have no device that can read encrypted messages.}}",
+  "@issueNoDeviceText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "issueNoDeviceWay": "{count, plural, other{What you write before they sign in with an app that can do that stays closed for them.}}",
+  "@issueNoDeviceWay": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "issueNoDeviceBridge": "{count, plural, other{If they use another service, the bridge passes your messages on to them.}}",
+  "@issueNoDeviceBridge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "issueNoDeviceHint": "Hello! You cannot read my messages in our Matrix chat yet, because they are encrypted. Please sign in there with an app that can read encrypted messages.",
   "issueNotConfirmed": "Device not confirmed",
-  "issueNotConfirmedText": "They have to confirm it themselves, in the settings of their app. They cannot read it here, so tell them some other way.",
+  "issueNotConfirmedText": "{count, plural, other{What you write now stays closed for them. They have to confirm their device themselves, in the settings of their app. Tell them some other way: they could not read it here.}}",
+  "@issueNotConfirmedText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "issueNotConfirmedHint": "Hello! You use a device for our Matrix chat that is not confirmed, so it cannot read my messages. Please confirm it in the settings of your app.",
-  "issueSome": "Not on every device",
-  "issueSomeText": "They can read along, but have not confirmed all of their devices.",
+  "issueSome": "{count, plural, =1{Can read along, but not on every device} other{Can read along, but not on every device}}",
+  "@issueSome": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "issueSomeText": "{count, plural, other{They have not confirmed all of their devices. Only they can do that, in the settings of their app.}}",
+  "@issueSomeText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "issueCopyHint": "Copy text for them",
   "issueAsk": "Ask",
   "identityTitle": "{user} has a new identity",
@@ -2928,8 +2980,9 @@
   },
   "unreachedBridge": "Does not arrive on the other side yet",
   "unreachedNobody": "Nobody else can read this chat yet",
-  "unreachedWhy": "The bridge on your server does not identify itself, so it gets no keys. One setting there fixes this for all chats.",
-  "unreachedWhyNoDevice": "The bridge on your server is not set up for encrypted messages. Its settings there fix this for all chats.",
+  "unreachedCard": "The bridge on your server is missing a setting.",
+  "unreachedWhy": "A bridge on your server connects you with other services. It does not identify itself yet, so it gets no keys for your messages. One setting fixes this for all chats.",
+  "unreachedWhyNoDevice": "A bridge on your server connects you with other services. It is not set up for encrypted messages yet. Its settings fix this for all chats.",
   "unreachedHelp": "What to do",
   "unreachedOwn": "If you run the server",
   "unreachedOwnText": "Set this in the section \"encryption\" in the config.yaml of each bridge, and start it again.",
@@ -2959,9 +3012,13 @@
   "copied": "Copied",
   "compareBridge": "Compare the key by hand",
   "compareBridgeRow": "Only if the setting cannot be changed",
-  "compareBridgeText": "Whoever has this device can read what you write from now on, in every chat with this account. So compare every character.",
-  "compareBridgeWhere": "The bridge keeps its own key in its database, where this question finds it. Do not take it from the server: that is what you are checking.",
-  "compareBridgeCopy": "Copy question",
+  "compareBridgeText": "Compare what comes with this device and its key, character by character.",
+  "compareBridgeMeans": "If they are the same, this device can read what you write from now on, in every chat with this account. If a single character differs, somebody else could read it: then cancel.",
+  "compareBridgeGone": "This device or its key has changed. Go back and look again.",
+  "compareBridgeUndo": "Take back the comparison",
+  "compareBridgeUndoText": "The bridge then gets no keys any more",
+  "compareBridgeWhere": "The bridge keeps its own key in its database. Whoever runs the server has to run this query there. Exactly one line comes. If none does, do not go on. Do not take the key from anywhere else on the server: that is what you are checking.",
+  "compareBridgeCopy": "Copy database query",
   "compareBridgeDevice": "Device",
   "compareBridgeKey": "Key of the device",
   "compareBridgeSame": "They are the same",
@@ -2974,6 +3031,7 @@
     }
   },
   "notReachedBridge": "Did not arrive",
+  "notReachedChange": "The change did not arrive",
   "notReachedNobody": "Nobody else can read this",
   "previewNotReached": "Did not arrive: {text}",
   "@previewNotReached": {

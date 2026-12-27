@@ -81,16 +81,33 @@ Future<void> setUpBridge(String key, String value) async {
 
 /// The devices of the bot with their fingerprints, asked for in the database of
 /// the bridge with the words that the app gives to whoever runs it.
-Future<Map<String, String>> askBridgeForItsDevices() async {
+Future<Map<String, String>> askBridgeForItsDevices([
+  String bot = exampleBot,
+]) async => {
+  for (final line in (await _inBridgeDatabase(
+    BridgeSettings.askFingerprint(bot)!,
+  )).split('\n'))
+    if (line.split('|') case [final device, final key]) device: key,
+};
+
+/// Somebody has a device with the same ID as the bridge, which has seen it.
+Future<void> imitateBridgeDevice(String user, String device) =>
+    _inBridgeDatabase(
+      'INSERT INTO crypto_device (user_id, device_id, identity_key, '
+      'signing_key, trust, deleted, name) '
+      "VALUES ('$user', '$device', 'x', 'y', 0, false, '');",
+    );
+
+Future<void> forgetDevicesOf(String user) =>
+    _inBridgeDatabase("DELETE FROM crypto_device WHERE user_id = '$user';");
+
+Future<String> _inBridgeDatabase(String query) async {
   final container = Platform.environment['BRIDGE_CONTAINER']!;
   final done = await Process.run('docker', [
     ...['exec', container.replaceFirst('-simulated-', '-postgres-')],
     ...['psql', '-U', 'synapse', '-d', 'simulated', '-At', '-c'],
-    BridgeSettings.askFingerprint(exampleBot),
+    query,
   ]);
   if (done.exitCode != 0) throw StateError('${done.stderr}');
-  return {
-    for (final line in '${done.stdout}'.trim().split('\n'))
-      line.split('|').first: line.split('|').last,
-  };
+  return '${done.stdout}'.trim();
 }

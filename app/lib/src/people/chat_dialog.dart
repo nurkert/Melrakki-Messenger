@@ -323,6 +323,15 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
         null => texts.technicalUnknown,
       },
     ),
+    if (check.trust == BridgeTrust.compared)
+      AppRow(
+        icon: AppIcons.lock,
+        title: texts.compareBridgeUndo,
+        text: texts.compareBridgeUndoText,
+        onPressed: () => unawaited(
+          ref.read(timelineProvider(widget.chatId).notifier).distrustBridge(),
+        ),
+      ),
     if (check.isDeaf)
       AppRow(
         icon: AppIcons.warning,

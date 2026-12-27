@@ -289,6 +289,7 @@ extension ChatTexts on AppLocalizations {
       switch (message.unreached) {
         null => null,
         Unreached.everybody when bridge == null => notReachedNobody,
+        Unreached.change => notReachedChange,
         _ => switch (bridge?.service) {
           final service? => notReachedService(service),
           null => notReachedBridge,

@@ -148,7 +148,7 @@ class _ReachNoteState extends ConsumerState<ReachNote> {
       icon: AppIcon(AppIcons.warning),
       tone: AppNoticeTone.warning,
       title: title,
-      text: _why(texts, bridge),
+      text: texts.unreachedCard,
       actions: [
         AppButton(label: texts.unreachedHelp, onPressed: () => _open(texts)),
         AppButton(
@@ -249,13 +249,16 @@ class _ReachDialogState extends ConsumerState<ReachDialog> {
 
   Widget _ways(AppLocalizations texts, BridgeCheck bridge) {
     final hasDevice = bridge.trust != BridgeTrust.noDevice;
+    final nobodyReads = ref.watch(
+      timelineProvider(widget.chatId)
+          .select((view) => view.state.unreached == Unreached.everybody),
+    );
     final setting = hasDevice ? BridgeSettings.signs : BridgeSettings.encrypts;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _words(_why(texts, bridge)),
-        const SizedBox(height: 18),
-        AppSectionLabel(texts.unreachedAsk),
+        AppSectionLabel(texts.unreachedAsk, inset: 4),
         _words(texts.unreachedAskText),
         const SizedBox(height: 10),
         _copyButton(
@@ -265,16 +268,19 @@ class _ReachDialogState extends ConsumerState<ReachDialog> {
               ? texts.unreachedMessage(setting)
               : texts.unreachedMessageNoDevice(setting),
         ),
-        const SizedBox(height: 18),
-        AppSectionLabel(texts.unreachedOwn),
+        AppSectionLabel(texts.unreachedOwn, inset: 4),
         _words(texts.unreachedOwnText),
         const SizedBox(height: 10),
         AppFact(label: texts.unreachedSetting, value: setting),
         const SizedBox(height: 10),
         _copyButton(texts, texts.unreachedCopySetting, setting),
-        const SizedBox(height: 18),
-        _words(texts.unreachedOld),
-        if (bridge.unsigned.isNotEmpty) ...[
+        // Where others have read it, it would be there twice.
+        if (nobodyReads) ...[
+          const SizedBox(height: 18),
+          _words(texts.unreachedOld),
+        ],
+        if (bridge.unsigned.isNotEmpty &&
+            BridgeSettings.askFingerprint(bridge.bot.id) != null) ...[
           const SizedBox(height: 12),
           for (final device in bridge.unsigned)
             AppRow(
@@ -297,6 +303,7 @@ class _ReachDialogState extends ConsumerState<ReachDialog> {
     final question = BridgeSettings.askFingerprint(bridge.bot.id);
     // What is compared may not change below the finger.
     final isThere = bridge.unsigned.contains(device);
+    final failure = _failure;
     return AppDialogPage(
       key: const ValueKey('compare'),
       title: texts.compareBridge,
@@ -316,6 +323,11 @@ class _ReachDialogState extends ConsumerState<ReachDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _words(texts.compareBridgeWhere),
+          const SizedBox(height: 10),
+          if (question != null)
+            _copyButton(texts, texts.compareBridgeCopy, question),
+          const SizedBox(height: 16),
           _words(texts.compareBridgeText),
           const SizedBox(height: 16),
           AppFact(label: texts.accountId, value: foreignId(bridge.bot.id)),
@@ -330,15 +342,18 @@ class _ReachDialogState extends ConsumerState<ReachDialog> {
             label: texts.compareBridgeKey,
           ),
           const SizedBox(height: 16),
-          _words(texts.compareBridgeWhere),
-          const SizedBox(height: 10),
-          _copyButton(texts, texts.compareBridgeCopy, question),
-          if (_failure case final failure?) ...[
+          _words(texts.compareBridgeMeans),
+          if (!isThere
+                  ? texts.compareBridgeGone
+                  : failure == null
+                  ? null
+                  : texts.failure(failure)
+              case final text?) ...[
             const SizedBox(height: 12),
             AppNotice(
               icon: AppIcon(AppIcons.warning),
               tone: AppNoticeTone.warning,
-              text: texts.failure(failure),
+              text: text,
             ),
           ],
         ],

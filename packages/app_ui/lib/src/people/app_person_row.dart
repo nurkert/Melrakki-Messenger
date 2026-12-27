@@ -161,15 +161,18 @@ class AppPersonRow extends StatelessWidget {
 
 /// Names a part of a dialog.
 class AppSectionLabel extends StatelessWidget {
-  const AppSectionLabel(this.text, {super.key});
+  const AppSectionLabel(this.text, {super.key, this.inset = 8});
 
   final String text;
+
+  /// The same as of what stands below: 8 for rows, 4 for plain text.
+  final double inset;
 
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     return Padding(
-      padding: EdgeInsets.fromLTRB(8, theme.space(16), 8, 4),
+      padding: EdgeInsets.fromLTRB(inset, theme.space(16), inset, 4),
       child: Semantics(
         header: true,
         child: Text(

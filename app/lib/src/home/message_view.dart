@@ -68,8 +68,8 @@ abstract interface class MessageActions {
   /// For a message or one of its changes.
   void retry(String id);
 
-  /// Once more what has reached nobody.
-  void sendAgain(Message message);
+  /// Once more what has reached nobody. Oldest first.
+  void sendAgain(List<Message> messages);
   void takeBack(String id);
 }
 
@@ -388,7 +388,7 @@ class MessageView extends ConsumerWidget {
         if (canSendAgain)
           AppTextLink(
             label: texts.retry,
-            onPressed: () => missed.forEach(actions.sendAgain),
+            onPressed: () => actions.sendAgain(missed),
           ),
         if (failed)
           ..._again(

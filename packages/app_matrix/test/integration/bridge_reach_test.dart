@@ -94,6 +94,13 @@ void main() {
     expect({
       for (final device in bridge.unsigned) device.id: device.fingerprint,
     }, await askBridgeForItsDevices());
+    // Not of somebody who has given their own device the same ID.
+    const imitator = '@imitator:matrix.test';
+    await imitateBridgeDevice(imitator, bridge.unsigned.single.id);
+    addTearDown(() => forgetDevicesOf(imitator));
+    expect(await askBridgeForItsDevices(imitator), isEmpty);
+    expect(await askBridgeForItsDevices(), isEmpty);
+    await forgetDevicesOf(imitator);
     await expectLater(
       timeline.trustBridge(
         BridgeDevice(bridge.unsigned.single.id, 'another value'),

@@ -29,12 +29,19 @@ ComposerBar? issueBar(WidgetRef ref, String chatId) {
     rank: BarRank.people,
     bar: AppComposerBar(
       id: 'issues ${IssueNote.about(issues)}',
-      name: AppLocalizations.of(ref.context).issueTitle,
+      name: issueTitle(AppLocalizations.of(ref.context), issues),
       build: (context, {required isTight}) =>
           IssueNote(chatId: chatId, issues: issues, isTight: isTight),
     ),
   );
 }
+
+/// Those who read along on one of their devices do not count as unable to.
+String issueTitle(AppLocalizations texts, List<RecipientIssue> issues) =>
+    issues.isNotEmpty &&
+        issues.every((i) => i.problem == RecipientProblem.someDevices)
+    ? texts.issueTitleSome
+    : texts.issueTitle;
 
 /// How many people cannot read along, and the first of them by name.
 ({String title, String names}) issueWords(
@@ -57,6 +64,9 @@ ComposerBar? issueBar(WidgetRef ref, String chatId) {
   return (
     title: closed.isEmpty
         ? texts.issueCountSome(meant.length)
+        // True also of people at another service, whom a bridge writes to.
+        : closed.every((i) => i.problem == RecipientProblem.noKeys)
+        ? texts.issueCountNoDevice(meant.length)
         : texts.issueCount(meant.length),
     names: first.isEmpty || more == 0
         ? first
