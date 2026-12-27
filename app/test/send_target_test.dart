@@ -67,7 +67,7 @@ void main() {
       // The second time nothing has changed.
       timeline
         ..unreadOf = {'root': 2}
-        ..threads = {'root': history};
+        ..histories = {'root': history};
     }
     await account.markRead('a', lanes: {'root': other.id}, tellOthers: false);
     await pumpEventQueue();

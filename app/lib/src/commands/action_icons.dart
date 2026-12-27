@@ -24,6 +24,7 @@ AppIconData iconOf(AppAction action) => switch (action) {
   AppAction.nextLane ||
   AppAction.previousLane ||
   AppAction.laneMenu ||
+  AppAction.openThreads ||
   AppAction.replyInThread => AppIcons.thread,
   AppAction.highlightLane => AppIcons.laneOnly,
   AppAction.showAllLanes ||

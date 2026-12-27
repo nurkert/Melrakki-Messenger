@@ -423,6 +423,34 @@ final class Jump extends Notifier<({String chatId, String id})?> {
   }
 }
 
+/// The chat whose threads somebody wants to see, until its view shows them.
+final threadsAskedProvider = NotifierProvider<ThreadsAsked, String?>(
+  ThreadsAsked.new,
+);
+
+final class ThreadsAsked extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.watch(userIdProvider);
+    return null;
+  }
+
+  /// Opens the chat if it is not open.
+  void ask(String chatId) {
+    state = chatId;
+    if (ref.read(openChatProvider) != chatId) {
+      ref.read(openChatProvider.notifier).open(chatId);
+    }
+  }
+
+  /// Whether [chatId] was asked for. Only one view answers, and only once.
+  bool take(String chatId) {
+    if (state != chatId) return false;
+    state = null;
+    return true;
+  }
+}
+
 /// The reactions that the user has chosen last, the newest first.
 final recentEmojiProvider = Provider(
   (ref) => RecentEmoji(ref.watch(localStoreProvider)),

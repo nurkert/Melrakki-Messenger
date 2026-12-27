@@ -29,6 +29,7 @@ export 'src/chat/profile_pictures.dart';
 export 'src/chat/scheduled.dart';
 export 'src/chat/send_target.dart';
 export 'src/chat/sign_up.dart';
+export 'src/chat/thread.dart';
 export 'src/chat/timeline.dart';
 export 'src/chat/typed_place.dart';
 export 'src/chat/values.dart' show sameEntries, sameItems;
