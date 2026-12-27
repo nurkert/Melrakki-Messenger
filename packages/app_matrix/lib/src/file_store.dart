@@ -533,8 +533,9 @@ final class FileStore {
   Future<void> get cleaned => _cleaning;
 
   /// Ends after the step that is running. The database is closed by its owner.
-  Future<void> close() {
+  Future<void> close() async {
     _isClosed = true;
-    return _cleaning;
+    await pictures.settled;
+    await _cleaning;
   }
 }

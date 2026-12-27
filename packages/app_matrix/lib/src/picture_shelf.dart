@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:sqflite_common/sqlite_api.dart';
@@ -28,8 +29,21 @@ final class PictureShelf {
   bool Function(String chatId) takes = (_) => true;
   DateTime Function() now = DateTime.now;
 
-  final _here = <(String, String), _Shelved>{};
+  var _here = <(String, String), _Shelved>{};
   var _bytes = 0;
+
+  /// [clear] does not wait for its turn.
+  var _clearings = 0;
+
+  /// What changes something waits for the one before. Two at once would read
+  /// what is here over each other, and count it twice.
+  Future<void> _turn = Future.value();
+
+  Future<T> _inTurn<T>(Future<T> Function() step) {
+    final done = _turn.then((_) => step());
+    _turn = done.then<void>((_) {}, onError: (_) {});
+    return done;
+  }
 
   static Future<void> create(Transaction t) async {
     await t.execute(
@@ -51,29 +65,33 @@ final class PictureShelf {
 
   /// Reads what is here, but no picture.
   Future<void> look() async {
-    _here.clear();
-    _bytes = 0;
-    for (final row in await _db.rawQuery(
+    final clearings = _clearings;
+    final pictures = await _db.rawQuery(
       'SELECT account_id, picture_id, pixels, used_at, length(data) AS size '
       'FROM profile_pictures',
-    )) {
+    );
+    final chats = await _db.query('profile_picture_chats');
+    if (clearings != _clearings) return look();
+    // At once: the list may ask meanwhile, and what stays was never away.
+    final here = <(String, String), _Shelved>{};
+    var bytes = 0;
+    for (final row in pictures) {
       final size = row['size']! as int;
-      _shelved(row).sizes[row['pixels']! as int] = (
+      (here[_keyOf(row)] ??= _Shelved()).sizes[row['pixels']! as int] = (
         size: size,
         usedAt: row['used_at']! as int,
       );
-      _bytes += size;
+      bytes += size;
     }
-    for (final row in await _db.query('profile_picture_chats')) {
-      _here[_keyOf(row)]?.chats.add(row['chat_id']! as String);
+    for (final row in chats) {
+      here[_keyOf(row)]?.chats.add(row['chat_id']! as String);
     }
+    _here = here;
+    _bytes = bytes;
   }
 
   static (String, String) _keyOf(Map<String, Object?> row) =>
       (row['account_id']! as String, row['picture_id']! as String);
-
-  _Shelved _shelved(Map<String, Object?> row) =>
-      _here[_keyOf(row)] ??= _Shelved();
 
   /// The smallest size that is here and has [pixels] or more.
   int? _sizeFor(String pictureId, int pixels) {
@@ -103,24 +121,45 @@ final class PictureShelf {
       where: _one,
       whereArgs: [key.$1, key.$2, size],
     );
-    final shelved = _here[key];
-    final known = shelved?.sizes[size];
-    if (rows.isEmpty || known == null) return null;
-    final time = now().millisecondsSinceEpoch;
-    if (known.usedAt < time - Duration.millisecondsPerHour) {
-      shelved!.sizes[size] = (size: known.size, usedAt: time);
-      await _db.update(
-        'profile_pictures',
-        {'used_at': time},
-        where: _one,
-        whereArgs: [key.$1, key.$2, size],
-      );
-    }
-    if (!shelved!.chats.contains(chatId) && takes(chatId)) {
-      shelved.chats.add(chatId);
-      await _db.transaction((t) => _note(t, key, chatId));
-    }
+    if (rows.isEmpty) return null;
+    // It is here, whatever becomes of the notes: nothing can be written on a
+    // disk that is full.
+    unawaited(_seen(key, size, chatId).onError((_, _) {}));
     return rows.single['data']! as Uint8List;
+  }
+
+  /// Notes that a picture was looked at in a chat.
+  Future<void> _seen((String, String) key, int size, String chatId) {
+    final time = now().millisecondsSinceEpoch;
+    bool isOld(_Shelved shelved) =>
+        (shelved.sizes[size]?.usedAt ?? time) <
+        time - Duration.millisecondsPerHour;
+    bool isNew(_Shelved shelved) =>
+        !shelved.chats.contains(chatId) && takes(chatId);
+    final before = _here[key];
+    if (before == null || !isOld(before) && !isNew(before)) {
+      return Future.value();
+    }
+    return _inTurn(() async {
+      final shelved = _here[key];
+      final known = shelved?.sizes[size];
+      if (shelved == null || known == null) return;
+      final (old, isAnother) = (isOld(shelved), isNew(shelved));
+      if (!old && !isAnother) return;
+      await _db.transaction((t) async {
+        if (old) {
+          await t.update(
+            'profile_pictures',
+            {'used_at': time},
+            where: _one,
+            whereArgs: [key.$1, key.$2, size],
+          );
+        }
+        if (isAnother) await _note(t, key, chatId);
+      });
+      if (old) shelved.sizes[size] = (size: known.size, usedAt: time);
+      if (isAnother) shelved.chats.add(chatId);
+    });
   }
 
   static const _one = 'account_id = ? AND picture_id = ? AND pixels = ?';
@@ -141,7 +180,7 @@ final class PictureShelf {
     int pixels,
     Uint8List data, {
     required String chatId,
-  }) async {
+  }) => _inTurn(() async {
     if (!takes(chatId) || data.length > _budget ~/ 4) return;
     final key = (accountOf(), pictureId);
     final time = now().millisecondsSinceEpoch;
@@ -165,7 +204,7 @@ final class PictureShelf {
     shelved.sizes[pixels] = (size: data.length, usedAt: time);
     shelved.chats.add(chatId);
     if (_bytes > _budget) await _makeRoom();
-  }
+  });
 
   /// A tenth more than needed, so that not every new one does it again.
   Future<void> _makeRoom() async {
@@ -204,16 +243,17 @@ final class PictureShelf {
   }
 
   /// Whether anything was deleted.
-  Future<bool> _delete(Future<void> Function(Transaction t) work) async {
-    if (_here.isEmpty) return false;
-    final before = _bytes;
-    await _db.transaction((t) async {
-      await work(t);
-      await _dropLoose(t);
-    });
-    await look();
-    return _bytes != before;
-  }
+  Future<bool> _delete(Future<void> Function(Transaction t) work) =>
+      _inTurn(() async {
+        if (_here.isEmpty) return false;
+        final before = _bytes;
+        await _db.transaction((t) async {
+          await work(t);
+          await _dropLoose(t);
+        });
+        await look();
+        return _bytes != before;
+      });
 
   Future<bool> refuse(String pictureId) => _delete(
     (t) => t.delete(
@@ -268,9 +308,13 @@ final class PictureShelf {
   Future<void> clear(Transaction t) async {
     await t.delete('profile_pictures');
     await t.delete('profile_picture_chats');
-    _here.clear();
+    _here = {};
     _bytes = 0;
+    _clearings++;
   }
+
+  /// When everything that was begun is written.
+  Future<void> get settled => _turn;
 }
 
 final class _Shelved {

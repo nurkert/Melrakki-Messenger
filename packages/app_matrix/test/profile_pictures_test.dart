@@ -684,6 +684,71 @@ void main() {
       await again.close();
     });
 
+    test('chats that go at once take nothing else with them', () async {
+      final db = await storage.open('matrix_files');
+      addTearDown(db.close);
+      final store = await FileStore.open(db, pictureBudget: 10000);
+      final shelf = store.pictures;
+      const stays = 40;
+      for (var i = 0; i < stays; i++) {
+        await shelf.add('p$i', 96, bytes(200), chatId: '!stays');
+      }
+      for (var i = 0; i < 5; i++) {
+        await shelf.add('q$i', 96, bytes(10), chatId: '!c$i');
+      }
+      // The list builds meanwhile, and would show letters for a moment.
+      var missing = 0;
+      final asking = Timer.periodic(Duration.zero, (_) {
+        if (!shelf.has('p1', 96)) missing++;
+      });
+      await [
+        for (var i = 0; i < 5; i++) shelf.removeChat('!c$i'),
+        for (var i = 0; i < 5; i++)
+          shelf.add('r$i', 96, bytes(10), chatId: '!stays'),
+      ].wait;
+      asking.cancel();
+      expect(missing, 0);
+      await shelf.add('new', 96, bytes(10), chatId: '!stays');
+      expect([
+        for (var i = 0; i < stays; i++)
+          if (shelf.has('p$i', 96)) i,
+      ], hasLength(stays));
+      expect([
+        for (var i = 0; i < 5; i++)
+          if (shelf.has('q$i', 96)) i,
+      ], isEmpty);
+      await store.close();
+    });
+
+    test('what is here is shown also when the disk is full', () async {
+      final db = await storage.open('matrix_files');
+      addTearDown(db.close);
+      final store = await FileStore.open(db);
+      final shelf = store.pictures;
+      var time = DateTime.utc(2030);
+      shelf.now = () => time;
+      await shelf.add('face', 96, bytes(9), chatId: '!a');
+      time = time.add(const Duration(days: 1));
+      // Nothing can be written.
+      await db.execute('PRAGMA query_only = 1');
+      for (final chat in ['!a', '!b', '!b']) {
+        expect(await shelf.read('face', 96, chatId: chat), bytes(9));
+      }
+      await expectLater(
+        shelf.add('new', 96, bytes(9), chatId: '!a'),
+        throwsA(anything),
+      );
+      expect(shelf.has('new', 96), isFalse);
+      await shelf.settled;
+      await db.execute('PRAGMA query_only = 0');
+      // What could not be noted is noted the next time.
+      await shelf.read('face', 96, chatId: '!b');
+      await shelf.settled;
+      expect(await shelf.removeChat('!a'), isFalse);
+      expect(shelf.has('face', 96), isTrue);
+      await store.close();
+    });
+
     test('what nobody has looked at for months goes', () async {
       final db = await storage.open('matrix_files');
       addTearDown(db.close);
