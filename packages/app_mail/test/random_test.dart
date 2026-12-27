@@ -385,7 +385,12 @@ void main() {
   final count = int.parse(environment['HISTORIES'] ?? '60');
 
   test('${seed ?? count} histories end as in the model', () async {
-    for (final one in seed == null ? Iterable.generate(count) : [seed]) {
+    for (final one in [
+      if (seed == null)
+        for (var i = 0; i < count; i++) i
+      else
+        seed,
+    ]) {
       await _History(one).run(60);
     }
   });

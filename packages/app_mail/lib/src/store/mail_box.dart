@@ -192,10 +192,12 @@ final class MailBox {
     final rows = await db.query('folders', orderBy: 'path');
     final counts = {
       for (final row in await db.rawQuery(
-        'SELECT f.id, count(DISTINCT p.mail_id) AS n, '
-        'count(DISTINCT CASE WHEN p.shown_flags & 1 = 0 THEN p.mail_id END) '
-        'AS unread FROM folders f JOIN places p ON p.folder_id = f.id '
-        'AND p.is_leaving = 0 GROUP BY f.id',
+        // In the order of the index, so that nothing has to be sorted.
+        'SELECT id, (SELECT count(*) FROM (SELECT DISTINCT mail_id '
+        'FROM places WHERE folder_id = folders.id AND is_leaving = 0)) AS n, '
+        '(SELECT count(*) FROM (SELECT DISTINCT mail_id '
+        'FROM places WHERE folder_id = folders.id AND is_leaving = 0 '
+        'AND shown_flags & 1 = 0)) AS unread FROM folders',
       ))
         row['id']! as int: (row['n']! as int, row['unread']! as int),
     };

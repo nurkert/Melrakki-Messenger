@@ -12,7 +12,7 @@ export '../../../app_matrix/test/support/stepped_database.dart' show Point;
 
 /// The files of a vault that hold mails, and beside them a folder that stands
 /// for the place of the secrets.
-final class MailStorage implements MailDatabases, MailSecrets {
+base class MailStorage implements MailDatabases, MailSecrets {
   MailStorage(this.directory, this.key, {this.isPlain = false, this.point});
 
   static Future<MailStorage> temporary({bool isPlain = false}) async =>

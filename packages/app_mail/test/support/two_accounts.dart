@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:app_mail/app_mail.dart';
+
+import '../../../app_matrix/test/support/disk_search.dart';
+import 'invented.dart';
+
+export '../../../app_matrix/test/support/disk_search.dart';
+
+/// An account whose every text has a word in it that stands nowhere else.
+final class MarkedAccount {
+  MarkedAccount(this.word);
+
+  /// Begins with letters that no other word begins with, see [Mark].
+  final String word;
+  late final String id;
+  late final MailBox box;
+  late final NewMail mail = _mail(1);
+
+  String text(String what) => '$word$what';
+  String address(String what) => '${text(what)}@example.org';
+
+  /// Each by the table and column in which it has to be.
+  Map<String, Mark> get marks => {
+    for (final what in const [
+      'accounts.address', 'accounts.name', 'accounts.user_name', //
+      'accounts.in_host', 'accounts.out_host', 'accounts.trusted_servers',
+      'identities.address', 'identities.name', 'identities.reply_to',
+      'identities.signature', 'folders.path', 'folders.server_id',
+      'mails.message_id', 'mails.provider_id', 'mails.from_address',
+      'mails.from_name', 'mails.to_people', 'mails.cc_people', 'mails.subject',
+      'mails.preview', 'mails.verdict_domain', 'heads.bytes', 'parts.name',
+      'parts.content_id', 'entries.sender', 'entries.recipients',
+      'pieces.data',
+    ])
+      what: Mark('$word $what', text(_wordOf(what))),
+    'owner.account_id': Mark('$word id', id),
+  };
+
+  /// Without signs, which would be written in another way in some places.
+  static String _wordOf(String what) => what.replaceAll(RegExp('[._]'), '');
+
+  String _of(String place) => text(_wordOf(place));
+
+  NewMail _mail(int delivery) {
+    final head = utf8.encode(
+      'Received: by mx.example.org id $delivery\r\n'
+      'X-Word: ${_of('heads.bytes')}\r\n\r\n',
+    );
+    return NewMail(
+      head: head,
+      size: head.length + 5000,
+      received: start.add(Duration(days: delivery)),
+      messageId: '<${_of('mails.message_id')}@example.net>',
+      providerId: '${_of('mails.provider_id')}$delivery',
+      from: MailAddress.of(
+        '${_of('mails.from_address')}@example.net',
+        _of('mails.from_name'),
+      ),
+      to: [MailAddress.of('${_of('mails.to_people')}@example.org')!],
+      cc: [MailAddress.of('${_of('mails.cc_people')}@example.org')!],
+      subject: _of('mails.subject'),
+    );
+  }
+
+  Uint8List _bytes(NewMail mail) => Uint8List(mail.size)
+    ..fillRange(0, mail.size, 0x2E)
+    ..setAll(0, mail.head)
+    ..setAll(mail.head.length + 4000, utf8.encode(_of('pieces.data')));
+
+  Future<void> add(MailStore store) async {
+    MailServer server(String place) => MailServer(
+      host: '${_of(place)}.example.org',
+      port: 993,
+      security: TransportSecurity.tls,
+    );
+    final account = await store.addAccount(
+      MailAccount(
+        address: '${_of('accounts.address')}@example.org',
+        name: _of('accounts.name'),
+        userName: _of('accounts.user_name'),
+        incoming: server('accounts.in_host'),
+        outgoing: server('accounts.out_host'),
+        trustedServers: [_of('accounts.trusted_servers')],
+      ),
+    );
+    id = account.id;
+    box = await store.box(id);
+  }
+
+  /// Fills every column of every table.
+  Future<void> fill() async {
+    await box.saveIdentity(
+      MailIdentity(
+        address: '${_of('identities.address')}@example.org',
+        name: _of('identities.name'),
+        replyTo: '${_of('identities.reply_to')}@example.org',
+        signature: _of('identities.signature'),
+      ),
+    );
+    await box.setFolders([
+      ListedFolder(path: 'INBOX', role: FolderRole.inbox),
+      ListedFolder(
+        path: _of('folders.path'),
+        serverId: _of('folders.server_id'),
+      ),
+    ]);
+    for (final folder in await box.folders()) {
+      await box.openFolder(folder.id, 1);
+    }
+    final [inbox, other] = await box.folders();
+    await box.arrive(inbox.id, {
+      1: mail,
+      for (var i = 2; i < 40; i++) i: _mail(i),
+    });
+    await box.arrive(other.id, {1: mail});
+    await box.saveContent(
+      1,
+      preview: _of('mails.preview'),
+      parts: [
+        MailPart(
+          path: '2',
+          type: 'image/png',
+          name: '${_of('parts.name')}.png',
+          size: 9,
+          contentId: _of('parts.content_id'),
+        ),
+      ],
+    );
+    await box.saveVerdict(
+      1,
+      SenderVerdict(
+        VerdictResult.verified,
+        basis: VerdictBasis.ownCheck,
+        domain: '${_of('mails.verdict_domain')}.example.net',
+        checked: start,
+      ),
+    );
+    for (var i = 1; i < 40; i++) {
+      await box.saveRaw(i, Stream.value(_bytes(i == 1 ? mail : _mail(i))));
+    }
+    await box.enqueue([
+      (1, MoveWork(from: inbox.id, to: other.id)),
+      (2, const FlagWork(add: MailFlags.seen)),
+    ]);
+    final outgoing = _mail(60);
+    final sent = await box.send(
+      outgoing,
+      Stream.value(_bytes(outgoing)),
+      SendWork(
+        sender: '${_of('entries.sender')}@example.org',
+        recipients: ['${_of('entries.recipients')}@example.net'],
+      ),
+    );
+    await box.begin([sent.entryId]);
+    await box.settle(
+      sent.entryId,
+      const EntryUnknown(EntryProblem.noConnection),
+    );
+  }
+
+  /// Does something with every method that writes, and ends with deleting.
+  Future<void> useAll() async {
+    final [inbox, other] = await box.folders();
+    final id = await box.saveIdentity(MailIdentity(address: address('x')));
+    await box.removeIdentity(id);
+    await box.chooseRole(other.id, FolderRole.archive);
+    await box.applyNews(
+      FolderNews(
+        folderId: inbox.id,
+        uidValidity: 1,
+        arrived: [ArrivedCopy(90, MailFlags.none, 3)],
+        flags: {3: MailFlags.seen},
+        gone: [(5, 9)],
+        uidNext: 91,
+      ),
+    );
+    await box.savePart(6, '1', Stream.value([1]));
+    final [flag] = await box.enqueue([
+      (3, const FlagWork(add: MailFlags.seen)),
+    ]);
+    await box.begin([flag]);
+    await box.settle(flag, const EntryFailed(EntryProblem.refused));
+    await box.retry(flag);
+    await box.cancel([flag]);
+    await box.openFolder(inbox.id, 2);
+    await box.setFolders([ListedFolder(path: 'INBOX')]);
+    await box.forgetLost(DateTime.now().add(const Duration(days: 9)));
+    await box.rawStore.cleaned;
+  }
+}
