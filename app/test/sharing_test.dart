@@ -646,6 +646,8 @@ void main() {
       expect(find.textContaining('13 groups'), findsNothing);
       expect(find.textContaining('The old one still counts'), findsOneWidget);
       await app.press('I have written it down');
+      // The old one is not kept on the way.
+      expect(tester.widget<EditableText>(pageField).controller.text, isEmpty);
       identity.failure = AccountFailure.unreachable;
       await tester.enterText(pageField, testRecoveryKey);
       await app.press('Use the new key');

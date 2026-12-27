@@ -101,6 +101,8 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     _setup = setup;
     _isRenewal = isRenewal;
     _shownKey = setup.recoveryKey;
+    // The one that was in use does not wait in the field for the new one.
+    _typed.clear();
     _go(_Step.sheet);
   }
 
