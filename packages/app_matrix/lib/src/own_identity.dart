@@ -13,6 +13,7 @@ import 'identity_guard.dart';
 import 'identity_setup.dart';
 import 'matrix_client.dart';
 import 'quiet.dart';
+import 'recovery_renewal.dart';
 import 'trust_store.dart';
 
 const _master = EventTypes.CrossSigningMasterKey;
@@ -43,8 +44,9 @@ final class MatrixIdentity implements OwnIdentity {
   final bool Function(Uri page) _accepts;
 
   /// Told whenever the user has given the recovery key, or made one, as long as
-  /// it is open. Never fails.
-  Future<void> Function(OpenSSSS recovery)? onRecovery;
+  /// it is open. If it [replacesOld], no other one opens anything any more,
+  /// whatever a late sync still says. Never fails.
+  Future<void> Function(OpenSSSS recovery, {bool replacesOld})? onRecovery;
 
   /// Told about another device that counts as a full one from now on.
   void Function()? onFullDevice;
@@ -54,7 +56,7 @@ final class MatrixIdentity implements OwnIdentity {
   final _comparisons = <MatrixComparison>{};
   final _statuses = StreamController<IdentityStatus>.broadcast();
   final _requests = StreamController<IdentityComparison>.broadcast();
-  MatrixIdentitySetup? _setup;
+  OpenSetup? _setup;
   Timer? _pause;
   Future<void> _turn = Future.value();
 
@@ -247,6 +249,9 @@ final class MatrixIdentity implements OwnIdentity {
         _publish(await _statusOf(client, answer));
         return;
       }
+      if (_setup == null) await _settleRenewal(client);
+      if (_client != client) return;
+      await _keepSecrets(client, answer.backup);
       if (client.isOwnProven &&
           !_isConfirmed(client) &&
           !_hasSignedItself &&
@@ -292,6 +297,81 @@ final class MatrixIdentity implements OwnIdentity {
     } else if (answer.master != null || answer.isNothing) {
       // It never got there.
       await _trust.noteOwn(OwnNote.pending, null);
+    }
+  }
+
+  RenewalNote? get _renewal =>
+      RenewalNote.fromJson(_trust.own(OwnNote.renewal));
+
+  Future<void> _noteRenewal(MatrixClient client, RenewalNote note) {
+    // Or it would lie there for the next account.
+    if (_client != client) {
+      throw const AccountException(AccountFailure.wrongState);
+    }
+    return _trust.noteOwn(OwnNote.renewal, note.toJson());
+  }
+
+  /// Goes on with a new recovery key that was interrupted on its way to the
+  /// server. Either it is finished, or the one before stays the one that
+  /// counts.
+  Future<void> _settleRenewal(MatrixClient client) async {
+    final note = _renewal;
+    if (note == null || note.state != RenewalState.open) return;
+    try {
+      final isDone = await RecoveryRenewal.settle(client, note);
+      await _noteRenewal(client, note.ended(isDone: isDone));
+    } catch (e) {
+      // Until then the user is told that nobody knows. The next sync tries
+      // again, unless the server does not want it, or no key opens everything:
+      // then only something new can help.
+      if (!const [
+        AccountFailure.refused,
+        AccountFailure.identityMismatch,
+      ].contains(failureOf(e))) {
+        _isAsked = false;
+      }
+    }
+  }
+
+  /// The SDK knows a secret by the recovery key it is stored for, and forgets
+  /// all of them when that is a new one. A secret that fits what is public of
+  /// the identity and the backup is the right one, whichever key it is for.
+  Future<void> _keepSecrets(
+    MatrixClient client,
+    GetRoomKeysVersionCurrentResponse? backup,
+  ) async {
+    final Encryption(:ssss) = client.encryption!;
+    final keys = client.userDeviceKeys[client.userID];
+    if (!client.isOwnProven || keys == null) return;
+    for (final type in cacheTypes) {
+      if (await ssss.getCached(type) != null) continue;
+      final secret = (await client.database.getSSSSCache(type))?.content;
+      if (secret == null) continue;
+      final (public, wanted) = switch (type) {
+        EventTypes.CrossSigningSelfSigning => (
+          _publicSigningKey(secret),
+          keys.selfSigningKey?.publicKey,
+        ),
+        EventTypes.CrossSigningUserSigning => (
+          _publicSigningKey(secret),
+          keys.userSigningKey?.publicKey,
+        ),
+        _ => (_publicBackupKey(secret), backup?.authData['public_key']),
+      };
+      final id = ssss.keyIdFromType(type);
+      if (public == null ||
+          public != wanted ||
+          id == null ||
+          !client.recoveryKeyIds.contains(id)) {
+        continue;
+      }
+      if (client.accountData[type]?.content case {
+        'encrypted': final Map<String, Object?> all,
+      }) {
+        if (all[id] case {'ciphertext': final String ciphertext}) {
+          await client.database.storeSSSSCache(type, id, ciphertext, secret);
+        }
+      }
     }
   }
 
@@ -418,6 +498,13 @@ final class MatrixIdentity implements OwnIdentity {
     final id = _trust.own(OwnNote.shown);
     // The user is still busy with it.
     if (id == null || _setup != null) return ShownKey.none;
+    if (_renewal case final renewal? when renewal.id == id) {
+      return switch (renewal.state) {
+        RenewalState.open => ShownKey.undecided,
+        RenewalState.done => ShownKey.replaced,
+        RenewalState.givenUp => ShownKey.worthless,
+      };
+    }
     if (client.recoveryKeyIds.contains(id)) {
       return isNeeded ? ShownKey.works : ShownKey.none;
     }
@@ -428,7 +515,13 @@ final class MatrixIdentity implements OwnIdentity {
 
   @override
   Future<void> forgetShownKey() => quietly(() async {
-    if (status.shownKey != ShownKey.worthless) return;
+    if (!const [
+      ShownKey.worthless,
+      ShownKey.replaced,
+    ].contains(status.shownKey)) {
+      return;
+    }
+    await _trust.noteOwn(OwnNote.renewal, null);
     await _trust.noteOwn(OwnNote.shown, null);
     _publish(status.copyWith(shownKey: ShownKey.none));
   });
@@ -554,6 +647,48 @@ final class MatrixIdentity implements OwnIdentity {
     return _setup = setup;
   });
 
+  @override
+  Future<IdentitySetup> renewKey(String keyOrPassphrase) => quietly(() async {
+    final client = _signedIn;
+    _requireFree(client);
+    if (_setup?.isRunning ?? false) {
+      throw const AccountException(AccountFailure.wrongState);
+    }
+    // One that was interrupted comes to its end first: its key may count now.
+    _setup?.cancel();
+    await _refresh(client);
+    if (!status.canRenewKey) {
+      throw const AccountException(AccountFailure.wrongState);
+    }
+    if (status.shownKey == ShownKey.undecided) {
+      throw const AccountException(AccountFailure.unreachable);
+    }
+    final old = await _unlock(client, keyOrPassphrase);
+    RecoveryRenewal? renewal;
+    try {
+      await _requireSameIdentity(client, old);
+      renewal = await RecoveryRenewal.prepare(
+        client,
+        old,
+        note: (note) => _noteRenewal(client, note),
+        onDone: (recovery) async =>
+            onRecovery?.call(recovery, replacesOld: true),
+        onOver: () async {
+          _setup = null;
+          if (_client == client) await _refresh(client).onError((_, _) {});
+        },
+      );
+      // Before anybody sees it: the app can end while it is on the screen.
+      await _trust.noteOwn(OwnNote.renewal, null);
+      await _trust.noteOwn(OwnNote.shown, renewal.keyId);
+      return _setup = renewal;
+    } catch (_) {
+      renewal?.cancel();
+      old.privateKey = null;
+      rethrow;
+    }
+  });
+
   /// From now on [key] counts as the user's. If it is a new one, everything
   /// that was compared before has to be compared again, but for [compared]: a
   /// device can be the reason for the new identity.
@@ -563,7 +698,8 @@ final class MatrixIdentity implements OwnIdentity {
     DeviceKeys? compared,
   }) async {
     final user = client.userID!;
-    if (_trust.own(OwnNote.proven) != key) {
+    final isNew = _trust.own(OwnNote.proven) != key;
+    if (isNew) {
       await _trust.clearFullDevices();
       for (final device in client.userDeviceKeys[user]!.deviceKeys.values) {
         if (device.directVerified &&
@@ -579,6 +715,8 @@ final class MatrixIdentity implements OwnIdentity {
     await _trust.noteOwn(OwnNote.proven, key);
     await _trust.noteOwn(OwnNote.pending, null);
     await _trust.noteOwn(OwnNote.former, null);
+    // Its secrets are stored anew, for one recovery key.
+    if (isNew) await _trust.noteOwn(OwnNote.renewal, null);
   }
 
   static Future<OpenSSSS> _unlock(MatrixClient client, String given) async {

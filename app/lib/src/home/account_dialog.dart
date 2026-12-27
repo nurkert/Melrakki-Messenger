@@ -21,6 +21,7 @@ import '../notices/notices_dialog.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../shared/failure_text.dart';
+import '../sharing/sharing_dialog.dart';
 import '../sign_in/browser_sign_in_controller.dart';
 import '../sign_in/browser_steps.dart';
 import '../sign_in/sign_in_controller.dart';
@@ -149,6 +150,15 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                       builder: (_) => const AccountPageDialog(),
                     ),
                   ),
+                ),
+              const SharingRow(),
+              if (ref.watch(
+                identityStatusProvider.select((s) => s.canRenewKey),
+              ))
+                AppRow(
+                  icon: AppIcons.lock,
+                  title: texts.renewTitleKey,
+                  onPressed: () => openKeyRenewal(context, ref),
                 ),
               if (ref.watch(scheduledProvider) case final waiting
                   when waiting.isNotEmpty)

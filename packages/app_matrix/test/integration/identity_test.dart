@@ -11,6 +11,7 @@ import 'package:matrix/encryption.dart';
 import 'package:matrix/matrix.dart';
 
 import '../support/homeserver.dart';
+import '../support/homeserver.dart' as support show compare;
 import '../support/matchers.dart';
 import '../support/meddler.dart';
 import '../support/storage.dart';
@@ -666,8 +667,20 @@ void main() {
       await fresh.store(type, await old.getStored(type));
     }
     await ssss.setDefaultKeyId(fresh.keyId);
-    // The secrets change one after the other. A sync in between finds none that
-    // one key opens.
+    // They still fit the identity and the backup, so this device keeps them.
+    await eventually(
+      'the new recovery key',
+      () async => alice.sdkClient!.encryption!.ssss.defaultKeyId == fresh.keyId
+          ? true
+          : null,
+    );
+    await alice.ownIdentity.refresh();
+    expect(alice.ownIdentity.status.isComplete, isTrue);
+    expect(alice.ownIdentity.status.backup, BackupState.active);
+
+    // Now they are gone here.
+    await alice.sdkClient!.encryption!.ssss.clearCache();
+    await alice.ownIdentity.refresh();
     await alice.ownIdentity.shows((s) => !s.hasSecrets && s.takesKey);
     // Nothing brings them meanwhile.
     await Future<void>.delayed(const Duration(seconds: 2));
@@ -692,6 +705,53 @@ void main() {
     await alice.ownIdentity.shows(
       (s) => s.isComplete && s.backup == BackupState.active,
     );
+  });
+
+  test('the secrets of a replaced identity are not kept', () async {
+    final name = await register('alice');
+    final other = await otherOf(name);
+    other.verificationMethods = {KeyVerificationMethod.emoji};
+    final key = await other.initCryptoIdentity();
+    final alice = await signIn(name);
+    await alice.ownIdentity.reaches(IdentityState.unconfirmed);
+    await alice.ownIdentity.confirmWithKey(key);
+    await alice.ownIdentity.shows((s) => s.isComplete);
+    final client = alice.sdkClient!;
+    String? signer() =>
+        client.userDeviceKeys[client.userID]?.selfSigningKey?.publicKey;
+    final before = signer();
+    final ssss = client.encryption!.ssss;
+    final old = {
+      for (final type in cacheTypes) type: (await ssss.getCached(type))!,
+    };
+
+    // The other app makes a new identity, with the same recovery key.
+    final bootstrap = other.encryption!.bootstrap()
+      ..wipeSsss(false)
+      ..useExistingSsss(true);
+    await bootstrap.newSsssKey!.unlock(recoveryKey: key);
+    await bootstrap.openExistingSsss();
+    await bootstrap.wipeCrossSigning(true);
+    await bootstrap.askSetupCrossSigning(
+      setupMasterKey: true,
+      setupSelfSigningKey: true,
+      setupUserSigningKey: true,
+    );
+    await alice.ownIdentity.reaches(IdentityState.changed);
+    await support.compare(alice, other);
+    await alice.ownIdentity.shows((s) => s.isComplete);
+    expect(signer(), isNot(before));
+
+    // As if the new ones had not arrived yet, and the old ones still lay there.
+    await ssss.clearCache();
+    for (final MapEntry(key: type, value: secret) in old.entries) {
+      await client.database.storeSSSSCache(type, 'before', 'before', secret);
+    }
+    await alice.ownIdentity.refresh();
+    expect(alice.ownIdentity.status.hasSecrets, isFalse);
+    // The right ones come with the recovery key.
+    await alice.ownIdentity.confirmWithKey(key);
+    expect(alice.ownIdentity.status.isComplete, isTrue);
   });
 
   test('a device is signed out from another one', () async {
