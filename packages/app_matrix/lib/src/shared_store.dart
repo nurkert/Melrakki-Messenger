@@ -22,6 +22,11 @@ final class SharedStore {
   final Database _db;
   final Map<SharedPlace, LocalRecord> _rows;
   final _changes = StreamController<SharedPlace>.broadcast();
+  final _edits = StreamController<SharedPlace>.broadcast(sync: true);
+
+  /// Whether other devices get what is here. From then on nothing may be taken
+  /// out or dated back, see [erase] and [dateBack].
+  var isShared = false;
 
   /// The ID of this device in the current session.
   String device = '';
@@ -133,6 +138,10 @@ final class SharedStore {
   /// The places whose record was changed by something else than typing.
   Stream<SharedPlace> get changes => _changes.stream;
 
+  /// The places that were changed on this device, also by every letter that
+  /// somebody types: what other devices have not got yet.
+  Stream<SharedPlace> get edits => _edits.stream;
+
   LocalRecord? operator [](SharedPlace place) => _rows[place];
 
   /// By their keys, also the deleted ones.
@@ -142,13 +151,20 @@ final class SharedStore {
   };
 
   /// Takes the place of what was there. Completes once it is written, which can
-  /// be together with a later one. [tells] about it in [changes].
-  Future<void> put(SharedPlace place, LocalRecord row, {bool tells = false}) {
+  /// be together with a later one. [tells] about it in [changes]. It counts as
+  /// one of the [edits] unless it comes from another device.
+  Future<void> put(
+    SharedPlace place,
+    LocalRecord row, {
+    bool tells = false,
+    bool isEdit = true,
+  }) {
     if (_isClosed) throw const AccountException(AccountFailure.wrongState);
     _rows[place] = row;
     _unreadable.remove(place);
     _unwritten.add(place);
     if (tells) _changes.add(place);
+    if (isEdit) _edits.add(place);
     return written();
   }
 
@@ -256,6 +272,7 @@ final class SharedStore {
   Future<void> erase(
     bool Function(SharedPlace place, Stamp? stamp) goes,
   ) async {
+    _requireAlone();
     final places = [
       for (final place in {..._rows.keys, ..._unreadable})
         if (goes(place, _rows[place]?.record.stamp)) place,
@@ -284,6 +301,7 @@ final class SharedStore {
   /// Gives every record from after [now] this time. Only for a device that
   /// shares nothing: for others it would be an older version.
   Future<void> dateBack(DateTime now) async {
+    _requireAlone();
     final time = now.millisecondsSinceEpoch;
     for (final place in [..._rows.keys]) {
       final row = _rows[place]!;
@@ -307,6 +325,10 @@ final class SharedStore {
       ).ignore();
     }
     await flush();
+  }
+
+  void _requireAlone() {
+    if (isShared) throw const AccountException(AccountFailure.wrongState);
   }
 
   /// For when the account goes: nothing is left to share.
@@ -334,6 +356,7 @@ final class SharedStore {
         ..completeError(const AccountException(AccountFailure.wrongState));
       _next = null;
       unawaited(_changes.close());
+      unawaited(_edits.close());
     }
   }
 }

@@ -201,6 +201,25 @@ void main() {
       expect(find.text(textsOf(tester).scheduledTooLate), findsOneWidget);
     }, variant: _mac);
 
+    testWidgets('keeps what has just come from another device', (tester) async {
+      final app = await open(tester);
+      await scheduleTomorrow(app, 'one');
+      account.receiveDraft('a', const Draft('there'));
+      await app.settle();
+      expect(inField(tester), 'there');
+      final answer = Completer<void>();
+      later()
+        ..delay = answer.future
+        ..failure = AccountFailure.wrongState;
+      await app.tap(find.text(textsOf(tester).undo));
+      expect(inField(tester), 'there\none');
+      // The other one goes on, and then the server says no.
+      account.receiveDraft('a', const Draft('there\none more'));
+      answer.complete();
+      await app.settle();
+      expect(inField(tester), 'there\none more');
+    }, variant: _mac);
+
     testWidgets('twice within one frame is once', (tester) async {
       final app = await open(tester);
       await scheduleTomorrow(app, 'one');

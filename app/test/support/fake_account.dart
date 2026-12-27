@@ -9,6 +9,7 @@ import 'fake_kept_chats.dart';
 import 'fake_scheduled.dart';
 import 'fake_search.dart';
 import 'fake_settings.dart';
+import 'fake_sharing.dart';
 import 'fake_timeline.dart';
 
 export 'fake_directory.dart';
@@ -16,6 +17,7 @@ export 'fake_kept_chats.dart';
 export 'fake_scheduled.dart';
 export 'fake_search.dart';
 export 'fake_settings.dart';
+export 'fake_sharing.dart';
 export 'fake_timeline.dart';
 
 Chat chat(
@@ -507,6 +509,37 @@ final class FakeAccount with FakeCalls implements ChatAccount {
 
   @override
   Stream<String> get draftChanges => _draftChanges.stream;
+
+  /// Another device has written this into the field of a chat.
+  void receiveDraft(String chatId, Draft? draft) {
+    draft == null ? _drafts.remove(chatId) : _drafts[chatId] = draft;
+    _draftChanges.add(chatId);
+  }
+
+  /// The other version of each draft, by its chat.
+  final otherDrafts = <String, Draft>{};
+
+  @override
+  Draft? otherDraftOf(String chatId) =>
+      _isSignedIn ? otherDrafts[chatId] : null;
+
+  @override
+  Future<void> swapDraft(String chatId) async {
+    final other = otherDrafts.remove(chatId);
+    if (other == null) return;
+    if (_drafts[chatId] case final draft?) otherDrafts[chatId] = draft;
+    _drafts[chatId] = other;
+    _draftChanges.add(chatId);
+  }
+
+  @override
+  Future<void> dropOtherDraft(String chatId) async {
+    if (otherDrafts.remove(chatId) != null) _draftChanges.add(chatId);
+  }
+
+  /// Null as in a release.
+  @override
+  FakeSharing? sharing;
 
   @override
   Future<void> moveDrafts(Map<String, Draft> drafts) async {

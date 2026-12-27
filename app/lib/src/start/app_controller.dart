@@ -536,6 +536,10 @@ final class _Content {
     container.listen(browserSignInProvider, (_, _) {});
     // So does a chat that goes, on a workplace device.
     container.listen(chosenChatsProvider, (_, _) {});
+    // Whoever looks away may go on writing on another device.
+    _lifecycle = AppLifecycleListener(
+      onInactive: () => _account.sharing?.hurry(),
+    );
   }
 
   final ChatAccount _account;
@@ -546,6 +550,7 @@ final class _Content {
   /// Deletes what other programs were given to open.
   final Future<void> Function() _forgetCopies;
   late final StreamSubscription<void> _states;
+  late final AppLifecycleListener _lifecycle;
   bool _wasLeft = false;
   bool _isOver = false;
   Future<void> _finishing = Future.value();
@@ -584,6 +589,7 @@ final class _Content {
       _finishing = container.read(recordingProvider.notifier).finish();
     }
     unawaited(_player.closeAll());
+    _lifecycle.dispose();
     container.dispose();
   }
 
