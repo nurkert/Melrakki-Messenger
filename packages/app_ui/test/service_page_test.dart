@@ -56,6 +56,14 @@ void main() {
           final text = tester.widget<Text>(
             find.text(host.replaceAll('.', '\u200B.')),
           );
+          // Its end is in view, and the page keeps half of the room.
+          final frame = tester.getRect(find.byType(AppServicePage));
+          final page = tester.getRect(find.byKey(const ValueKey('page')));
+          expect(page.height, greaterThan(frame.height / 2 - 4));
+          expect(
+            tester.getRect(find.byWidget(text)).bottom,
+            lessThanOrEqualTo(page.top),
+          );
           expect(text.maxLines, isNull);
           expect(text.overflow, isNull);
           expect(text.textDirection, TextDirection.ltr);
@@ -81,7 +89,7 @@ void main() {
     expect(find.byType(AppLateSpinner), findsOneWidget);
     await _pump(tester, host: 'service.test');
     expect(find.byType(AppLateSpinner), findsNothing);
-    expect(tester.getSize(find.byKey(const ValueKey('page'))).width, 320);
+    expect(tester.getSize(find.byKey(const ValueKey('page'))).width, 318);
     handle.dispose();
   });
 }
