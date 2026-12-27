@@ -769,7 +769,10 @@ void main() {
             return here == wanted && there == wanted;
           })
           .onError<TimeoutException>(
-            (_, _) => fail('the other device: $here, the server: $there'),
+            (_, _) => fail(
+              'wanted main: $main, thread: $thread; '
+              'the other device: $here, the server: $there',
+            ),
           );
     }
 
@@ -804,6 +807,8 @@ void main() {
     expect(await ben.readersOf(kept, '$marker hut 4'), isEmpty);
     expect(await ben.readersOf(kept, '$marker much later 29'), isEmpty);
     await app.scrollTo(find.text('$marker hut 3'), -600);
+    // Behind the title, which depends on the window, nobody has seen it.
+    await app.toMiddle(find.text('$marker hut 3'));
     await app.scrollTo(find.text('$marker at the very end'), 600);
     await isUnread(main: 0, thread: 0);
     await tester.enterText(
@@ -1145,6 +1150,20 @@ final class _App {
   /// Turns the wheel until a message of the open chat is there.
   Future<void> scrollTo(Finder message, double by) => waitForValue(() {
     if (message.evaluate().isNotEmpty) return true;
+    _turnWheel(by);
+    return null;
+  });
+
+  /// Turns the wheel until a message that is there stands in the middle.
+  Future<void> toMiddle(Finder message) => waitForValue(() {
+    final middle = tester.getCenter(find.byType(AppTimelineView)).dy;
+    final way = tester.getCenter(message).dy - middle;
+    if (way.abs() < 60) return true;
+    _turnWheel(way);
+    return null;
+  });
+
+  void _turnWheel(double by) {
     final center = tester.getCenter(find.byType(AppTimelineView));
     // Without the source it counts as a mouse of the system, which a test does
     // not let through.
@@ -1152,8 +1171,7 @@ final class _App {
       PointerScrollEvent(position: center, scrollDelta: Offset(0, by)),
       source: TestBindingEventSource.test,
     );
-    return null;
-  });
+  }
 
   Future<void> waitFor(Finder finder, {bool isGone = false}) =>
       waitForValue(() => finder.evaluate().isEmpty == isGone ? true : null);
