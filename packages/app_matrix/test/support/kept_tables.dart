@@ -876,6 +876,11 @@ const Map<String, Map<String, String>> keptKinds = {
     'sharing': 'never here: the key for what the devices share',
     'sharingTimes': 'never here: how often something was shared',
     'renewal': 'never here: a new recovery key',
+    'signUp':
+        'an account that is being made: its name, server and email address; '
+        'goes with the first sign-in and does not count after a day',
+    'origin': 'never here: this device sets up no identity',
+    'held': 'never here: a recovery key that the user does not have yet',
   },
   'matrix_work.actions': {
     'delete': 'a message',

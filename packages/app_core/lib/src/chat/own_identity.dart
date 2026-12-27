@@ -72,6 +72,8 @@ final class IdentityStatus {
     this.hasSecrets = false,
     this.hasOtherDevices = false,
     this.shownKey = ShownKey.none,
+    this.isNewAccount = false,
+    this.holdsKey = false,
   });
 
   final IdentityState state;
@@ -98,6 +100,14 @@ final class IdentityStatus {
   final bool hasOtherDevices;
 
   final ShownKey shownKey;
+
+  /// Whether the account was made here a moment ago, so that
+  /// [OwnIdentity.setUpNew] can give it its identity without a question.
+  final bool isNewAccount;
+
+  /// Whether this device keeps the recovery key until the user has it, see
+  /// [OwnIdentity.heldKey].
+  final bool holdsKey;
 
   /// This device is confirmed and can confirm others.
   bool get isComplete => state == IdentityState.confirmed && hasSecrets;
@@ -128,6 +138,7 @@ final class IdentityStatus {
     int restoredChats = 0,
     int chatsToRestore = 0,
     ShownKey? shownKey,
+    bool? holdsKey,
   }) => IdentityStatus(
     state: state,
     backup: backup ?? this.backup,
@@ -138,6 +149,8 @@ final class IdentityStatus {
     hasSecrets: hasSecrets,
     hasOtherDevices: hasOtherDevices,
     shownKey: shownKey ?? this.shownKey,
+    isNewAccount: isNewAccount,
+    holdsKey: holdsKey ?? this.holdsKey,
   );
 
   @override
@@ -151,7 +164,9 @@ final class IdentityStatus {
       other.keepsSecrets == keepsSecrets &&
       other.hasSecrets == hasSecrets &&
       other.hasOtherDevices == hasOtherDevices &&
-      other.shownKey == shownKey;
+      other.shownKey == shownKey &&
+      other.isNewAccount == isNewAccount &&
+      other.holdsKey == holdsKey;
 
   @override
   int get hashCode => Object.hash(
@@ -164,6 +179,8 @@ final class IdentityStatus {
     hasSecrets,
     hasOtherDevices,
     shownKey,
+    isNewAccount,
+    holdsKey,
   );
 }
 
@@ -341,6 +358,21 @@ abstract interface class OwnIdentity {
   /// devices and people have to confirm it again, and messages whose keys are
   /// not on this device can never be read again.
   Future<IdentitySetup> begin({bool replace = false});
+
+  /// Gives an account that was just made its identity and its backup, without
+  /// showing the recovery key: that one lies in the vault as the [heldKey]
+  /// before anything reaches the server. Fails with `wrongState` unless
+  /// [IdentityStatus.isNewAccount], and never replaces an identity. After an
+  /// interruption the same call goes on.
+  Future<void> setUpNew({required Approve approve});
+
+  /// The recovery key of the identity that is here, as long as nobody has said
+  /// that they keep it. Null without one.
+  String? get heldKey;
+
+  /// Forgets the [heldKey], once the user has typed back what they [written]
+  /// down. Fails with `wrongRecoveryKey`.
+  Future<void> keepKey(String written);
 
   /// Prepares a new recovery key for the identity as it is: devices and people
   /// confirm nothing again, and no message is lost. [keyOrPassphrase] is the

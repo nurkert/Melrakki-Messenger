@@ -10,11 +10,19 @@ hello:{h:'Willkommen bei Melrakki',p:'Zuerst schützen wir, was auf diesem Gerä
 pass:{n:1,h:'Wähle ein Passwort',p:'Es verschlüsselt alles auf diesem Gerät. Damit öffnest du Melrakki.',c:sfield('spw','Passwort','Am besten sind vier oder mehr zufällige Wörter, die nichts mit dir zu tun haben.'),b:'Weiter',l:0,to:'again',from:'hello'},
 again:{n:1,h:'Noch einmal, zur Sicherheit',p:'Tipp dasselbe Passwort noch einmal.',c:sfield('spw','Passwort wiederholen'),b:'Weiter',l:0,to:'key',from:'pass'},
 key:{n:2,h:'Schreib dir diesen Schlüssel auf',p:'Er öffnet Melrakki, wenn du das Passwort vergisst. Er wird nur jetzt gezeigt. Ohne beides kann niemand deine Nachrichten öffnen, auch wir nicht.',c:`<ol class="skey shown" aria-label="Wiederherstellungsschlüssel">${SKEY.map(k=>`<li>${k}</li>`).join('')}</ol><small>Bewahre das Papier an einem sicheren Ort auf, nicht bei diesem Gerät.</small>`,b:'Ich habe ihn aufgeschrieben',l:1,to:'copy',from:'again'},
-copy:{n:2,h:'Tipp ihn vom Papier ab',p:'So zeigt sich, dass deine Abschrift stimmt.',c:`<ol class="skey typed">${SKEY.map(()=>'<li></li>').join('')}<input id="sky" aria-label="Wiederherstellungsschlüssel" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="snote"></ol><small id="snote" data-t="Großschreibung, Leerzeichen und Striche sind egal.">Großschreibung, Leerzeichen und Striche sind egal.</small>`,b:'Fertigstellen',l:1,to:'server',from:'key'},
-server:{n:3,h:'Anmelden',p:'Mit dem Matrix-Konto auf deinem Server.',c:sfield('ssv','Server oder Matrix-ID','Etwa example.org oder @anna:example.org',0),b:'Weiter',l:2,to:'login'},
-login:{n:3,h:'Anmelden',p:'Bei example.org',c:sfield('sun','Benutzername',null,0)+sfield('spw','Passwort','Nicht das Passwort von Melrakki.'),b:'Anmelden',l:2,to:'compare',from:'server'},
+copy:{n:2,h:'Tipp ihn vom Papier ab',p:'So zeigt sich, dass deine Abschrift stimmt.',c:`<ol class="skey typed">${SKEY.map(()=>'<li></li>').join('')}<input id="sky" aria-label="Wiederherstellungsschlüssel" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="snote"></ol><small id="snote" data-t="Großschreibung, Leerzeichen und Striche sind egal.">Großschreibung, Leerzeichen und Striche sind egal.</small>`,b:'Fertigstellen',l:1,to:'account',from:'key'},
+account:{n:3,h:'Dein Konto',p:'Damit finden dich andere, und du erreichst sie, egal welchen Anbieter sie nutzen.',b:'Konto erstellen',q:'Ich habe schon eins',l:2,to:'browser'},
+provider:{n:3,h:'Anderer Anbieter',p:'Konten gibt es bei vielen Anbietern, auch auf einem eigenen Server.',c:sfield('ssv','Adresse des Anbieters','Etwa example.org oder @anna:example.org',0),b:'Übernehmen',l:2,to:'account',from:'account'},
+browser:{n:3,h:'Erstelle dein Konto',p:'',b:'Seite noch einmal öffnen',q:'Abbrechen',l:2,to:'spare',from:'account'},
+join:{n:3,h:'Neues Konto',p:'',c:sfield('sun','Benutzername','So finden dich andere.',0)+sfield('spw','Passwort',null),b:'Konto erstellen',l:2,to:'spare',from:'account'},
+login:{n:3,h:'Willkommen zurück',p:'',c:sfield('sun','Benutzername',null,0)+sfield('spw','Passwort','Nicht das Passwort von Melrakki.'),b:'Anmelden',q:'Lieber im Browser',l:2,to:'compare',from:'account'},
+spare:{n:4,h:'Damit du nichts verlierst',p:'Mit diesem Schlüssel liest du deine alten Nachrichten auch auf einem neuen Gerät.',c:`<ol class="skey shown twelve" aria-label="Wiederherstellungsschlüssel deines Matrix-Kontos">${'EsTc 5ZpK hW2n uQ7e bR9d Lx3V m8Gt fY4a Jc6P oN1s wD5k Tz8h'.split(' ').map(k=>`<li>${k}</li>`).join('')}</ol><small>Machst du es später, bleibt er verschlüsselt auf diesem Gerät. Geht das vorher verloren, sind auch deine Nachrichten weg.</small>`,b:'Ich habe ihn aufgeschrieben',q:'Später',l:3,to:''},
 compare:{n:4,h:'Sind die Symbole gleich?',p:'Dein anderes Gerät zeigt gerade auch sieben. Vergleiche sie der Reihe nach.',c:`<ul class="ssas">${[['🐧','Pinguin'],['🌙','Mond'],['🌳','Baum'],['🔔','Glocke'],['🐟','Fisch'],['🚀','Rakete'],['☁️','Wolke']].map(x=>`<li><span aria-hidden="true">${x[0]}</span>${x[1]}</li>`).join('')}</ul>`,b:'Sie sind gleich',q:'Sie sind anders',l:3,to:'',look:'curious'},
 lock:{h:'Melrakki ist gesperrt',p:'Deine Nachrichten liegen verschlüsselt auf diesem Gerät.',c:sfield('spw','Passwort'),b:'Entsperren',l:4,to:'',asleep:1}};
+// Where the account is. Everybody begins at the one that is set, and nobody has to know about it.
+let shost='matrix.org';
+// The other way of a page. The browser, too, leads on here with a press.
+const SWAY={account:'login',login:'browser',browser:'account',compare:'login',spare:''};
 let sat='',sturn=0,sfirst='',cams={awake:[545,200,455],asleep:[604,480,560]},camT=0;
 const DRIFT=spring(TOKENS.springs.drift.damping,TOKENS.springs.drift.response);
 // The same rules as PlaceRoom in the app.
@@ -38,20 +46,23 @@ function next2(){const p=$('#spw')?.value;
  if(sat==='pass'){if(p.length<8)return say2('Zu kurz: Nimm mindestens 8 Zeichen.',1);sfirst=p}
  if(sat==='again'&&p!==sfirst)return say2('Die beiden stimmen nicht überein.',1);
  if(sat==='copy'){const v=groups(),i=[...sin.querySelectorAll('.typed li')].findIndex(l=>l.className!=='ok');if(i>=0)return say2(v.length<52?`Es fehlen noch Gruppen. Weiter bei Gruppe ${i+1}.`:`Das ist nicht der gezeigte Schlüssel. Vergleiche Gruppe ${i+1} mit deinem Papier.`,1)}
- if(sat==='server'&&!/^(@[^:\s]+:)?[^\s@:]+\.[^\s@]+$/.test($('#ssv').value.trim()))return say2('Dieser Server ist nicht erreichbar. Stimmt die Adresse?',1);
- const to=START[sat].to;to?page2(to):A.unlock()}
+ if(sat==='provider'){const v=$('#ssv').value.trim();if(!/^(@[^:\s]+:)?[^\s@:]+\.[^\s@]+$/.test(v))return say2('Dieser Server ist nicht erreichbar. Stimmt die Adresse?',1);shost=v.replace(/^@[^:]+:/,'')}
+ if(sat==='join'&&(!$('#sun').value.trim()||p.length<8))return say2('Wähle einen Namen und mindestens 8 Zeichen.',1);
+ // The provider that is set lets nobody make an account in an app.
+ const to=sat==='account'&&shost!=='matrix.org'?'join':START[sat].to;to?page2(to):A.unlock()}
 function page2(to,now){const my=++sturn,was=START[sat],s=START[to],still=now||calm.matches||!was,keep=was&&!now;
  const swap=()=>{if(my!==sturn)return;sat=to;
-  sin.innerHTML=`<h2 tabindex="-1">${s.h}</h2><p>${s.p}</p>${s.c?`<div class="sbody">${s.c}</div>`:''}<button class="big"${s.to?' id="snext"':' id="unlock"'}><span>${s.b}</span></button>${s.q?`<button class="swy">${s.q}</button>`:''}`;
+  const said={browser:`${shost} öffnet dafür eine eigene Seite. Danach geht es in Melrakki von allein weiter.`,join:`Dein Konto liegt dann bei ${shost}. Umziehen kann es später nicht.`,login:`Melde dich mit deinem Konto bei ${shost} an.`}[to]??s.p;
+  sin.innerHTML=`<h2 tabindex="-1">${s.h}</h2><p>${said}</p>${s.c?`<div class="sbody">${s.c}</div>`:''}<button class="big"${s.to?' id="snext"':' id="unlock"'}><span>${s.b}</span></button>${s.q?`<button class="swy${to==='account'?' soft':''}">${s.q}</button>`:''}${to==='account'?`<button class="shost" aria-label="Anbieter ${shost}, ändern">${ic('globe',17)}<span>Bei <b>${shost}</b></span><u>Ändern</u></button>`:''}`;
   pl2.classList.toggle('asleep',!!s.asleep);pl2.classList.toggle('done',s.l>3);pl2.style.setProperty('--light',[.1,.2,.34,.5,.7][s.l]);pl2.querySelectorAll('.lane').forEach(l=>l.classList.toggle('on',+l.dataset.n<=s.l));bk2.classList.toggle('on',!!s.from);
   const m=wide(),pose=s.look==='curious'?[-5,0,m?12:0,4]:s.look?[0,0,0,0]:[m?3:0,4,m?14:0,m?6:12];$('#fhead').style.transform=`rotate(${pose[0]}deg) translateY(${pose[1]}px)`;$('#open').style.transform=`translate(${pose[2]}px,${pose[3]}px)`;
   settle(now||!was);if(!still&&s.l>was.l)$('#earl').animate([{rotate:'0deg'},{rotate:'-9deg'},{rotate:'3deg'},{rotate:'0deg'}],{duration:Z('slow'),delay:Z('fast')});
-  if(!now&&!calm.matches){[...sin.querySelectorAll('h2,p,.sf,small,.skey,.ssas li,.swy')].forEach((e,i)=>an(e,[{opacity:0},{opacity:1}],{duration:Z('base-t'),delay:Math.min(i*24,360),easing:'ease-out'}));if(keep)an(sin.querySelector('.big span'),[{opacity:0},{opacity:1}],{duration:Z('base-t')});if(was){pl2.classList.add('shy');setTimeout(shy,Z('fast'))}}
+  if(!now&&!calm.matches){[...sin.querySelectorAll('h2,p,.sf,small,.skey,.ssas li,.swy,.shost')].forEach((e,i)=>an(e,[{opacity:0},{opacity:1}],{duration:Z('base-t'),delay:Math.min(i*24,360),easing:'ease-out'}));if(keep)an(sin.querySelector('.big span'),[{opacity:0},{opacity:1}],{duration:Z('base-t')});if(was){pl2.classList.add('shy');setTimeout(shy,Z('fast'))}}
   const f=sin.querySelector('input');(f||sin.querySelector('h2')).focus({preventScroll:true});$('#slive').textContent=s.n?`Schritt ${s.n} von 4${f?': '+s.h:''}`:'';
   sin.querySelectorAll('input').forEach(i=>{i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();next2()}};i.oninput=()=>{if($('#snote.err'))say2($('#snote').dataset.t);if($('#sky'))groups();shy()}});if($('#sky'))groups();
   sin.querySelector('[data-eye]')?.addEventListener('click',e=>{const p=$('#spw'),on=p.type==='password';p.type=on?'text':'password';e.target.textContent=on?'Verbergen':'Zeigen';e.target.setAttribute('aria-pressed',on);shy();p.focus()});
-  sin.querySelector('.big').onclick=e=>{e.stopPropagation();next2()};const q=sin.querySelector('.swy');if(q)q.onclick=e=>{e.stopPropagation();if(to==='compare')page2('login')}};
- if(still)return swap();[...sin.querySelectorAll('h2,p,.sbody,.swy,.big span')].forEach(e=>e.animate([{opacity:1},{opacity:0}],{duration:Z('fast'),fill:'forwards'}));setTimeout(swap,Z('fast'))}
+  sin.querySelector('.big').onclick=e=>{e.stopPropagation();next2()};const q=sin.querySelector('.swy');if(q)q.onclick=e=>{e.stopPropagation();const way=SWAY[to];if(way==='')A.unlock();else if(way)page2(way)};const at=sin.querySelector('.shost');if(at)at.onclick=e=>{e.stopPropagation();page2('provider')}};
+ if(still)return swap();[...sin.querySelectorAll('h2,p,.sbody,.swy,.shost,.big span')].forEach(e=>e.animate([{opacity:1},{opacity:0}],{duration:Z('fast'),fill:'forwards'}));setTimeout(swap,Z('fast'))}
 const back2=()=>{const f=START[sat]?.from;if(f)page2(f)};bk2.onclick=e=>{e.stopPropagation();back2()};pl2.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();back2()}});
 // While the sheet becomes the list, the chats can be used already.
 function isLocked(){return !pl2.hidden&&!pl2.inert}

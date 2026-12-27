@@ -8,6 +8,7 @@ import '../icons/app_icon.dart';
 import '../icons/icons.g.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
+import 'app_secret.dart';
 import 'app_text_input.dart';
 
 /// A labelled field in a form. With [revealLabel] it holds a secret and has a
@@ -35,6 +36,7 @@ class AppTextField extends StatefulWidget {
     this.beside,
     this.below,
     this.isLabelInside = false,
+    this.offersPaste = false,
     this.onReveal,
     this.onChanged,
     this.onSubmitted,
@@ -78,6 +80,9 @@ class AppTextField extends StatefulWidget {
   /// of a sheet says already what is asked for. The field is higher then.
   final bool isLabelInside;
 
+  /// Shows a button to paste while the field is empty. A secret always has it.
+  final bool offersPaste;
+
   /// Called when what is typed becomes visible, or hidden again.
   final ValueChanged<bool>? onReveal;
   final ValueChanged<String>? onChanged;
@@ -89,6 +94,7 @@ class AppTextField extends StatefulWidget {
 
 class _AppTextFieldState extends State<AppTextField> {
   bool _isRevealed = false;
+  final _input = GlobalKey<AppTextInputState>();
 
   Widget _line(Widget field) => widget.beside == null
       ? field
@@ -140,6 +146,7 @@ class _AppTextFieldState extends State<AppTextField> {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 11),
                       child: AppTextInput(
+                        key: _input,
                         controller: widget.controller,
                         focusNode: widget.focusNode,
                         label: widget.label,
@@ -165,20 +172,40 @@ class _AppTextFieldState extends State<AppTextField> {
                       ),
                     ),
                   ),
-                  if (reveal != null)
-                    AppIconButton(
-                      icon: AppIcon(
-                        _isRevealed ? AppIcons.eyeOff : AppIcons.eye,
-                        color: colors.textMuted,
-                      ),
-                      label: _isRevealed ? widget.concealLabel! : reveal,
-                      touch: isTouchPlatform,
-                      onPressed: widget.enabled
-                          ? () {
-                              setState(() => _isRevealed = !_isRevealed);
-                              widget.onReveal?.call(_isRevealed);
-                            }
-                          : null,
+                  if (reveal != null || widget.offersPaste)
+                    ValueListenableBuilder(
+                      valueListenable: widget.controller,
+                      // Nothing can be seen in an empty field, but something
+                      // can come from a password manager.
+                      builder: (context, value, eye) => value.text.isEmpty
+                          ? AppPasteButton(
+                              onPaste: widget.enabled
+                                  ? (text) =>
+                                        _input.currentState?.replaceWith(text)
+                                  : null,
+                              otherwise: eye,
+                            )
+                          : eye ?? const SizedBox(),
+                      child: reveal == null
+                          ? null
+                          : AppIconButton(
+                              icon: AppIcon(
+                                _isRevealed ? AppIcons.eyeOff : AppIcons.eye,
+                                color: colors.textMuted,
+                              ),
+                              label: _isRevealed
+                                  ? widget.concealLabel!
+                                  : reveal,
+                              touch: isTouchPlatform,
+                              onPressed: widget.enabled
+                                  ? () {
+                                      setState(
+                                        () => _isRevealed = !_isRevealed,
+                                      );
+                                      widget.onReveal?.call(_isRevealed);
+                                    }
+                                  : null,
+                            ),
                     ),
                 ],
               ),

@@ -320,7 +320,7 @@ void main() {
     await tester.longPress(find.byType(KeyGrid));
     await tester.pumpAndSettle();
     expect(find.byType(AppTextMenu), findsOneWidget);
-    await tester.tap(find.text('Paste'));
+    await tester.tap(find.text('Paste').last);
     await tester.pumpAndSettle();
     expect(controller.text, key.join('-'));
   });

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/app_vault.dart' show NewRecoveryKey;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +13,9 @@ import '../brand.g.dart';
 import '../lock/biometry.dart';
 import '../shared/action_button.dart';
 import '../shared/sheet_parts.dart';
+import '../start/app_controller.dart';
+import '../start/environment.dart';
+import '../start/left_place.dart';
 import '../start/start_parts.dart';
 import 'setup_controller.dart';
 
@@ -41,6 +45,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     for (final field in [_first, _second]) {
       field.addListener(_onTyped);
     }
+    _first.addListener(_onFirst);
   }
 
   @override
@@ -48,6 +53,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     for (final field in [_first, _second]) {
       field.removeListener(_onTyped);
     }
+    _first.removeListener(_onFirst);
     for (final field in [_first, _second, _typedKey]) {
       field
         ..clear()
@@ -71,21 +77,76 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
 
   void _choose() {
     _setup.choosePassphrase(_first.text);
-    if (_second.text != _first.text) _second.clear();
+    // What came in one piece has no slip that typing it again could find, and
+    // nobody can type what a password manager has made.
+    if (_isWhole) {
+      _second.text = _first.text;
+    } else if (_second.text != _first.text) {
+      _second.clear();
+    }
   }
+
+  /// Whether the passphrase came in one piece, from a password manager or the
+  /// clipboard, and was not changed since.
+  bool _isWhole = false;
+  var _before = '';
+
+  void _onFirst() {
+    final now = _first.text;
+    if (now == _before) return;
+    _isWhole =
+        now.length - _before.length >= SetupController.shortestPassphrase;
+    _before = now;
+  }
+
+  /// The passphrase and the key are only in the memory of the phone. After this
+  /// time they do not wait for somebody else any more.
+  void _onLongAway() {
+    if (!ref.read(appControllerProvider.notifier).closesWhenLeft) return;
+    final state = ref.read(setupProvider);
+    if (state.isBusy || state.step == SetupStep.welcome) return;
+    for (final field in [_first, _second, _typedKey]) {
+      field.clear();
+    }
+    ref.invalidate(setupProvider);
+    setState(() => _wasLongAway = true);
+  }
+
+  bool _wasLongAway = false;
+
+  /// A password manager may keep the passphrase now, but not on a device that
+  /// somebody else manages.
+  void _onStep(SetupStep? before, SetupStep now) {
+    setState(() => _isRevealed = false);
+    if (before == SetupStep.repeat && now == SetupStep.showKey) {
+      TextInput.finishAutofillContext(
+        shouldSave: !ref.read(setupProvider).isWorkplace,
+      );
+    }
+  }
+
+  /// Null keeps password managers out.
+  static List<String>? _hints(SetupState state) =>
+      state.isWorkplace ? null : const [AutofillHints.newPassword];
+
+  static Widget _secret(SetupState state, Widget field) => state.isWorkplace
+      ? field
+      : AppSecretGroup(account: deviceName(), child: field);
 
   @override
   Widget build(BuildContext context) {
     // Every page begins with what is typed hidden.
-    ref.listen(setupProvider.select((s) => s.step), (_, _) {
-      setState(() => _isRevealed = false);
-    });
+    ref.listen(setupProvider.select((s) => s.step), _onStep);
     final state = ref.watch(setupProvider);
     final texts = AppLocalizations.of(context);
-    return AppSheet(
-      onBack: state.isBusy ? null : _setup.back,
-      backCorner: (back) => BackCorner(onPressed: back),
-      pages: [for (final step in state.path) _page(step, texts, state)],
+    return LongAway(
+      uptime: ref.read(environmentProvider).uptime,
+      onLongAway: _onLongAway,
+      child: AppSheet(
+        onBack: state.isBusy ? null : _setup.back,
+        backCorner: (back) => BackCorner(onPressed: back),
+        pages: [for (final step in state.path) _page(step, texts, state)],
+      ),
     );
   }
 
@@ -109,6 +170,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         scene: scene,
         title: texts.welcomeTitle(Brand.shortName),
         text: texts.welcomeText,
+        children: [
+          if (_wasLongAway) SheetNotice(texts.setupLongAway, warns: false),
+        ],
         button: AppSheetButton(
           label: texts.welcomeBegin,
           onPressed: _setup.begin,
@@ -134,21 +198,25 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         title: texts.setupPassTitle,
         text: texts.setupPassText(Brand.shortName),
         children: [
-          AppTextField(
-            label: texts.passphrase,
-            isLabelInside: true,
-            controller: _first,
-            focusNode: _firstFocus,
-            hint: texts.setupPassAdvice,
-            error: state.problem == SetupProblem.passphraseTooShort
-                ? texts.setupPassShort(SetupController.shortestPassphrase)
-                : null,
-            revealLabel: texts.reveal,
-            concealLabel: texts.conceal,
-            onReveal: _onReveal,
-            onSubmitted: (_) {
-              if (_first.text.isNotEmpty) _choose();
-            },
+          _secret(
+            state,
+            AppTextField(
+              autofillHints: _hints(state),
+              label: texts.passphrase,
+              isLabelInside: true,
+              controller: _first,
+              focusNode: _firstFocus,
+              hint: texts.setupPassAdvice,
+              error: state.problem == SetupProblem.passphraseTooShort
+                  ? texts.setupPassShort(SetupController.shortestPassphrase)
+                  : null,
+              revealLabel: texts.reveal,
+              concealLabel: texts.conceal,
+              onReveal: _onReveal,
+              onSubmitted: (_) {
+                if (_first.text.isNotEmpty) _choose();
+              },
+            ),
           ),
         ],
         button: AppSheetButton(label: texts.next, onPressed: _choose),
@@ -161,23 +229,28 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         title: texts.setupRepeatTitle,
         text: texts.setupRepeatText,
         children: [
-          AppTextField(
-            label: texts.setupPassRepeat,
-            isLabelInside: true,
-            controller: _second,
-            focusNode: _secondFocus,
-            error: state.problem == SetupProblem.passphrasesDiffer
-                ? texts.setupPassDiffer
-                : null,
-            revealLabel: texts.reveal,
-            concealLabel: texts.conceal,
-            onReveal: _onReveal,
-            // Enter that is still held from the page before says nothing yet.
-            onSubmitted: (_) {
-              if (_second.text.isNotEmpty) {
-                _setup.repeatPassphrase(_second.text);
-              }
-            },
+          _secret(
+            state,
+            AppTextField(
+              autofillHints: _hints(state),
+              label: texts.setupPassRepeat,
+              isLabelInside: true,
+              controller: _second,
+              focusNode: _secondFocus,
+              error: state.problem == SetupProblem.passphrasesDiffer
+                  ? texts.setupPassDiffer
+                  : null,
+              revealLabel: texts.reveal,
+              concealLabel: texts.conceal,
+              onReveal: _onReveal,
+              // Enter that is still held from the page before says nothing yet,
+              // also where the field was filled already.
+              onSubmitted: (_) {
+                if (_second.text.isNotEmpty && !_isWhole) {
+                  _setup.repeatPassphrase(_second.text);
+                }
+              },
+            ),
           ),
           if (_setup.offersDevice) ...[
             const SizedBox(height: 14),
@@ -272,6 +345,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             return WrittenKeyField(
               controller: _typedKey,
               focusNode: _keyFocus,
+              account: state.isWorkplace ? null : keyAccount(texts),
               label: texts.recoveryKey,
               shown: shown,
               read: NewRecoveryKey.read,

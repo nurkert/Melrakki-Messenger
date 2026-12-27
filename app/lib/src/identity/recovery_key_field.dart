@@ -10,12 +10,15 @@ class RecoveryKeyField extends StatelessWidget {
     super.key,
     required this.label,
     required this.controller,
+    required this.account,
     required this.isBusy,
     required this.onSubmitted,
     this.error,
     this.focusNode,
   });
 
+  /// The ID of the user, under which a password manager keeps it.
+  final String account;
   final String label;
   final TextEditingController controller;
   final bool isBusy;
@@ -26,17 +29,22 @@ class RecoveryKeyField extends StatelessWidget {
   final FocusNode? focusNode;
 
   @override
-  Widget build(BuildContext context) => AppTextField(
-    label: label,
-    isLabelInside: focusNode != null,
-    focusNode: focusNode,
-    controller: controller,
-    maxLines: 3,
-    autofocus: focusNode == null,
-    enabled: !isBusy,
-    error: error,
-    keyboardType: TextInputType.visiblePassword,
-    action: TextInputAction.done,
-    onSubmitted: (_) => onSubmitted(),
+  Widget build(BuildContext context) => AppSecretGroup(
+    account: account,
+    child: AppTextField(
+      offersPaste: true,
+      autofillHints: const [AutofillHints.password],
+      label: label,
+      isLabelInside: focusNode != null,
+      focusNode: focusNode,
+      controller: controller,
+      maxLines: 3,
+      autofocus: focusNode == null,
+      enabled: !isBusy,
+      error: error,
+      keyboardType: TextInputType.visiblePassword,
+      action: TextInputAction.done,
+      onSubmitted: (_) => onSubmitted(),
+    ),
   );
 }
