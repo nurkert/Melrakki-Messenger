@@ -339,13 +339,14 @@ Behaviour: `docs/PLAN.md`, 5b. The tabs are the control, so the chat gets no ext
 | One stays | The last one cannot be hidden, nor the one for which something stands in the field. An empty field goes to one that is shown |
 | Hidden tab | Keeps its place and its count. No fill, a hairline, grey symbol, `textMuted`. The count keeps the colour of the lane, with "@" where the user is named and a warning sign where something was not sent. If nothing can be sent into threads, the lane of the field may be hidden: then its tab has a ring 2 wide |
 | Single line | 2 wide, above the first tab, and it bends to its own tab. Hidden lanes leave no gap |
-| `LaneBar` | At the title, not one of the bars around the field: symbol, "Only the thread: Deposit" or "2 threads hidden", below it what is unread there, and "Show all". In the row of the title if there is room, else right below it. When it is tight, the button is only a cross |
+| `LaneBar` | At the title, not one of the bars around the field: symbol, "Only the thread: Deposit" or "2 threads hidden", below it what is unread there, and "Show all". In the row of the title if there is room, else right below it. When it is tight, the button is only a cross. In the largest text the words above take two lines, and below them stands only what is new |
 | Place | The message in the middle stays; if it goes, the closest one that is left. Going back without scrolling leads to exactly the same place |
 | End of the chat | Who looks at the end sees the end of the lane, and gets back to the end |
 | Short lane | If it fits, all of it is shown, and the held message gives way as far as needed |
 | First message | A thread alone starts with the message it answers. A reply to that one stays in the thread. The line above each message that names the thread is left out, because the bar says it |
 | Reading mark | "Mira has read up to here" with an eye, a muted line below the last message that the other person has seen. Only while one lane is shown, in a chat with one other person, and only if their app reports it |
-| What comes meanwhile | A hidden message is not read. It gives a notice as in any other chat, and counts in its tab, the bar and the list. If it names the user, or an own one was not sent, a toast says so and leads there. Shown again, the first new one has the line "New messages" above it; if it is out of view, a toast leads there, and it counts as unread until it was seen |
+| What comes meanwhile | A hidden message is not read. It gives a notice as in any other chat, and counts in its tab, the bar and the list. If it names the user, or an own one was not sent, a toast says so and leads there. Shown again, the first new one has the line "New messages" above it; if it is out of view, a toast leads there, and its lane counts as unread until it was seen. Other lanes are read as always, and sending into one reads nothing in another |
+| Voice messages | One that is hidden does not follow by itself |
 
 A quote, a pin, a link, a hit or a notice shows the hidden lane it leads into, and that one stays shown. Leaving or locking the chat brings back all.
 

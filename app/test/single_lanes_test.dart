@@ -1348,17 +1348,36 @@ void main() {
     await mouse.moveTo(Offset.zero);
     await app.settle();
     expect(opacityOf(food), 1);
-    // A thread that ends below the pointer leaves nothing faded.
-    final last = view().tabs.last;
+  }, variant: _mac);
+
+  testWidgets('a thread that ends below the finger leaves nothing faded', (
+    tester,
+  ) async {
+    // Then the tab goes at once, without a word from the finger on it.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await open(tester, talk(5));
+    bool isFaded() => tester
+        .widgetList<AnimatedOpacity>(
+          find.descendant(
+            of: find.byType(AppLaneFade),
+            matching: find.byType(AnimatedOpacity),
+          ),
+        )
+        .any((w) => w.opacity == AppLaneLook.faded);
+    final last = view().tabs.lastWhere((tab) => tab.column != null);
     final topic = roots.entries.firstWhere((e) => e.value == last.threadId).key;
-    await mouse.moveTo(tester.getCenter(tab(topic)));
+    final finger = await tester.startGesture(tester.getCenter(tab(topic)));
     await tester.pump(const Duration(milliseconds: 300));
-    await app.settle();
-    expect(opacityOf(hut), AppLaneLook.faded);
+    await tester.pump();
+    expect(isFaded(), isTrue);
     lanes().finish(last);
     await app.settle();
-    expect(opacityOf(hut), 1);
-  }, variant: _mac);
+    await finger.up();
+    await app.settle();
+    expect(isFaded(), isFalse);
+  }, variant: _phone);
 
   testWidgets('a finger looks, opens the menu and shows one', (tester) async {
     await open(tester, talk(5));

@@ -326,6 +326,14 @@ class AppLaneTabsState extends State<AppLaneTabs> {
     }
   }
 
+  /// Where nothing moves, a tab has gone while this is being built.
+  void _dropLater(Object id) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _shown.removeWhere((s) => s.isLeaving && s.tab.id == id));
+    });
+  }
+
   /// Brings the chosen one into view, in case not all fit.
   void _reveal() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -577,11 +585,7 @@ class AppLaneTabsState extends State<AppLaneTabs> {
                         ),
                         onHold: (isHeld) =>
                             widget.onHold?.call(isHeld ? shown.tab.id : null),
-                        onGone: () => setState(
-                          () => _shown.removeWhere(
-                            (s) => s.isLeaving && s.tab.id == shown.tab.id,
-                          ),
-                        ),
+                        onGone: () => _dropLater(shown.tab.id),
                       ),
                   ],
                 ),

@@ -63,8 +63,13 @@ AppLaneTabs laneTabs(
           ),
     ],
     selected: lanes.tabs.isEmpty ? null : selected?.key,
-    onSelected: (id) => actions.chooseLane(byKey[id]!),
-    onMenu: (id, place) => actions.openLaneMenu(byKey[id]!, place),
+    // A finger can still be on a tab that is on its way out.
+    onSelected: (id) {
+      if (byKey[id] case final tab?) actions.chooseLane(tab);
+    },
+    onMenu: (id, place) {
+      if (byKey[id] case final tab?) actions.openLaneMenu(tab, place);
+    },
     menuLabel: texts.actionLaneMenu,
     onLook: (id) => actions.lookAtLane(byKey[id], isHeld: false),
     onHold: (id) => actions.lookAtLane(byKey[id], isHeld: true),
