@@ -71,6 +71,9 @@ func (c *connector) GetName() bridgev2.BridgeName {
 }
 func (c *connector) GetCapabilities() *bridgev2.NetworkGeneralCapabilities {
 	return &bridgev2.NetworkGeneralCapabilities{Provisioning: bridgev2.ProvisioningCapabilities{
+		ResolveIdentifier: bridgev2.ResolveIdentifierCapabilities{
+			CreateDM: true, LookupPhone: true, ContactList: true, Search: true,
+		},
 		GroupCreation: map[string]bridgev2.GroupTypeCapabilities{"group": {
 			TypeDescription: "a group",
 			Name:            bridgev2.GroupFieldCapability{Allowed: true, Required: true, MaxLength: 30},
@@ -346,6 +349,10 @@ func (a *account) ResolveIdentifier(ctx context.Context, identifier string, _ bo
 			PortalInfo: a.chat(database.RoomTypeDM, person),
 		},
 	}, nil
+}
+
+func (a *account) GetContactList(ctx context.Context) ([]*bridgev2.ResolveIdentifierResponse, error) {
+	return a.SearchUsers(ctx, "")
 }
 
 func (a *account) SearchUsers(ctx context.Context, query string) (out []*bridgev2.ResolveIdentifierResponse, err error) {

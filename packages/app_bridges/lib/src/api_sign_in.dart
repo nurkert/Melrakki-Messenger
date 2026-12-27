@@ -107,7 +107,7 @@ final class ApiSignIn implements SignIn {
       listener.add,
       onDone: listener.close,
     );
-    listener.onCancel = changes.cancel;
+    listener.onCancel = () => unawaited(changes.cancel());
   });
 
   bool get isOver => _at == _At.over;

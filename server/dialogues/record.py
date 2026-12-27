@@ -53,23 +53,28 @@ rc_room_creation: {FREE}
 
 
 class Server:
-    def __init__(self, services):
+    """A throwaway copy of the reference server with [services]. [overlay] is added
+    to its compose.yaml and [settings] to the configuration of Synapse."""
+
+    def __init__(self, services, overlay=HERE / "offline.yaml", settings="", **environment):
         self.folder = Path(tempfile.mkdtemp(prefix="recording-", dir=SERVER))
         # Not the name of the folder: Docker refuses some of the signs in it.
         self.project = f"recording-{secrets.token_hex(4)}"
         self.environment = {
-            **os.environ, "COMPOSE_PROJECT_NAME": self.project,
-            "COMPOSE_FILE": f"compose.yaml{os.pathsep}offline.yaml",
+            **os.environ, **environment, "COMPOSE_PROJECT_NAME": self.project,
+            "COMPOSE_FILE": f"compose.yaml{os.pathsep}{overlay.name}",
         }
         self.services = services
+        self.overlay = overlay
+        self.settings = settings
 
     def __enter__(self):
         for name in ("compose.yaml", "setup.py", "config", "simulated"):
             source = SERVER / name
             (shutil.copytree if source.is_dir() else shutil.copy)(source, self.folder / name)
-        shutil.copy(HERE / "offline.yaml", self.folder)
+        shutil.copy(self.overlay, self.folder)
         with (self.folder / "config/homeserver.yaml.in").open("a") as file:
-            file.write(FAST)
+            file.write(FAST + self.settings)
         try:
             # The talking program comes from the image of the simulated bridge.
             self.run("docker", "compose", "build", "-q", "simulated", RUN_AS="0", POSTGRES_PASSWORD="none")

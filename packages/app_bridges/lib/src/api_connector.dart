@@ -76,6 +76,10 @@ Future<ApiOpening> openApi({
       },
     ),
   );
+  if (tokens.user != bridge.account) {
+    talk.close();
+    return const ApiNotOpened(FailReason.notAllowed);
+  }
   if (talk.openRisks.isNotEmpty) {
     talk.close();
     return ask(talk.openRisks);
@@ -164,7 +168,7 @@ final class ApiConnector implements BridgeConnector {
     if (_listeners++ == 0) unawaited(_look());
     listener.onCancel = () {
       if (--_listeners == 0) _next?.cancel();
-      return news.cancel();
+      unawaited(news.cancel());
     };
   });
 

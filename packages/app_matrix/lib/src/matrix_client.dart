@@ -344,6 +344,9 @@ final class MatrixClient extends Client with IdentityGuard {
       (throw const NoOAuth());
 
   /// Requests that would be refused do not go out.
+  /// The token of the session, renewed first if it is about to end.
+  Future<String> freshAccessToken() => _usableToken();
+
   Future<String> _usableToken() async {
     if (_endsWithin(const Duration(seconds: 5)) ||
         _deadToken != null && _deadToken == accessToken) {

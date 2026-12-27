@@ -10,6 +10,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  app_bridges: any
   app_core: any
   # Comes with the SDK as well. MIT.
   blurhash_dart: 1.2.1

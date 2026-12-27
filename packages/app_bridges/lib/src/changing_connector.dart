@@ -74,7 +74,7 @@ final class ChangingConnector implements BridgeConnector {
         _source = null;
         _last = null;
       }
-      return news.cancel();
+      unawaited(news.cancel());
     };
   });
 

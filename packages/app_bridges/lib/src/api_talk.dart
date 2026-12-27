@@ -133,7 +133,21 @@ final class ApiTalk {
     return json;
   }
 
-  Future<AccountList> accounts() async => (await self()).accounts;
+  /// The accounts as they are now. Looking does no harm, so one lost answer is
+  /// not the end.
+  Future<AccountList> accounts() async {
+    for (var tries = 1; ; tries++) {
+      try {
+        return (await self()).accounts;
+      } on ApiLineBroken {
+        if (isClosed || tries == 3) rethrow;
+      }
+      await Future.any([
+        Future<void>.delayed(Duration(seconds: tries)),
+        _closed.future,
+      ]);
+    }
+  }
 
   Future<ApiOffer> offer() async {
     try {
