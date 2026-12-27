@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/// Every table and column that holds something of a mail account: why it is
+/// there, also on a workplace device, and when it goes. The list for chats is
+/// `kept_tables.dart` in `app_matrix`.
+///
+/// `accounts_test.dart` compares it with the databases as they are really
+/// opened, and looks in each of these tables for the data of another account.
+/// So whoever adds a table or a column has to say here what it is for.
+library;
+
+typedef MailTable = ({
+  String why,
+  String goes,
+
+  /// On a workplace device.
+  String goesAtWork,
+  Map<String, String> columns,
+});
+
+const _withAccount = 'with the account';
+const _withMail = 'with the mail';
+const _afterDays = 'after the days, with the mail';
+
+/// By the kind of database.
+const Map<String, Map<String, MailTable>> mailTables = {
+  'mail': {
+    'accounts': (
+      why: 'the accounts of the user and where their servers are',
+      goes: 'last of all when the account is removed',
+      goesAtWork: _withAccount,
+      columns: {
+        'number': 'names the files of the account, never given again',
+        'id': 'random; the secrets are stored under it elsewhere',
+        'address': 'of the user',
+        'name': 'chosen by the user',
+        'user_name': 'for signing in',
+        'in_host': 'the server for reading',
+        'in_port': '',
+        'in_security': 'never none',
+        'out_host': 'the server for sending',
+        'out_port': '',
+        'out_security': 'never none',
+        'sign_in': 'password or in the browser; not the password',
+        'sent_copy': 'who stores sent mails',
+        'trusted_servers': 'whose word on senders counts',
+        'checks_senders': 'whether by itself when a mail arrives',
+        'is_leaving': 'is being removed, and nobody sees it',
+      },
+    ),
+  },
+  'mail_N': {
+    'owner': (
+      why: 'so that no other account opens this file',
+      goes: _withAccount,
+      goesAtWork: _withAccount,
+      columns: {'account_id': 'random'},
+    ),
+    'identities': (
+      why: 'the addresses the user writes from',
+      goes: 'when the user deletes one, or with the account',
+      goesAtWork: 'as elsewhere',
+      columns: {
+        'id': 'random',
+        'address': '',
+        'name': '',
+        'reply_to': '',
+        'signature': '',
+        'is_default': '',
+      },
+    ),
+    'folders': (
+      why: 'the folders of the server and how far each is known',
+      goes: 'with the folder on the server',
+      goesAtWork: 'with the folder on the server; names only',
+      columns: {
+        'id': 'of this row',
+        'path': 'the name on the server',
+        'delimiter': 'between the parts of the name',
+        'role': 'as the server says',
+        'chosen_role': 'as the user says',
+        'server_id': 'as the server names it for good',
+        'can_open': '',
+        'uid_validity': 'under which its UIDs count',
+        'uid_next': 'how far it is known',
+        'mod_seq': 'how far its changes are known',
+      },
+    ),
+    'mails': (
+      why: 'what a list shows of a mail',
+      goes: 'once it has left all folders of the server',
+      goesAtWork: 'after the days, or before with its last folder',
+      columns: {
+        'id': 'of this row, never given again',
+        'received_at': 'when the server got it',
+        'written_at': 'what the sender claims',
+        'size': '',
+        'message_id': 'what the sender claims',
+        'provider_id': 'as the provider names it in all folders',
+        'from_address': '',
+        'from_name': '',
+        'to_people': '',
+        'cc_people': '',
+        'people_count': '',
+        'subject': '',
+        'preview': 'the first words',
+        'attachments': 'how many',
+        'verdict': 'who really sent it',
+        'verdict_basis': 'by what',
+        'verdict_domain': 'the domain that has signed',
+        'verdict_at': 'when it was checked',
+        'verdict_asked_for': 'whether by a press of the user',
+        'lost_at': 'since when it is in no folder',
+      },
+    ),
+    'heads': (
+      why: 'the header block, by which copies are recognised',
+      goes: _withMail,
+      goesAtWork: _afterDays,
+      columns: {'mail_id': '', 'size': '', 'bytes': 'as they came'},
+    ),
+    'parts': (
+      why: 'the files in a mail',
+      goes: _withMail,
+      goesAtWork: _afterDays,
+      columns: {
+        'mail_id': '',
+        'position': '',
+        'path': 'where in the mail',
+        'type': 'what the sender claims',
+        'name': 'of the file',
+        'size': '',
+        'content_id': 'by which the text shows a picture',
+        'is_inline': '',
+      },
+    ),
+    'places': (
+      why: 'where a mail is on the server',
+      goes: 'when it leaves that folder',
+      goesAtWork: _afterDays,
+      columns: {
+        'folder_id': '',
+        'uid_validity': 'as in the folder',
+        'uid': '',
+        'mail_id': '',
+        'received_at': 'as in the mail, for the order',
+        'flags': 'as the server says',
+        'shown_flags': 'with what waits in the queue',
+        'is_leaving': 'a move away from here waits',
+      },
+    ),
+    'entries': (
+      why: 'what the server is to be told, also mails to be sent',
+      goes: 'when it is done or taken back',
+      goesAtWork:
+          'as elsewhere: a mail that was not sent is never dropped. A mark or '
+          'a move that was refused goes with its mail',
+      columns: {
+        'id': 'of this row',
+        'mail_id': '',
+        'kind': '',
+        'state': '',
+        'due_at': '',
+        'tries': '',
+        'problem': 'one of our words, none of the server',
+        'from_folder': '',
+        'to_folder': '',
+        'add_flags': '',
+        'remove_flags': '',
+        'sender': '',
+        'recipients': 'also those of Bcc',
+        'places': 'where the mail was when it began',
+      },
+    ),
+  },
+  'mail_N_raw': {
+    'owner': (
+      why: 'so that no other account opens this file',
+      goes: _withAccount,
+      goesAtWork: _withAccount,
+      columns: {'account_id': 'random'},
+    ),
+    'files': (
+      why: 'which bytes of mails are here',
+      goes: 'with the mail, or to make room',
+      goesAtWork: 'the same, and after the days',
+      columns: {
+        'id': '',
+        'mail_id': '',
+        'part': 'the whole mail or one part',
+        'size': '',
+        'used_at': 'when it was last looked at',
+      },
+    ),
+    'pieces': (
+      why: 'the bytes, as they came',
+      goes: 'with their file',
+      goesAtWork: 'with their file',
+      columns: {'file_id': '', 'position': '', 'data': ''},
+    ),
+    'unfinished': (
+      why: 'what is still to be deleted, or not whole yet',
+      goes: 'at once, or with the next start',
+      goesAtWork: 'the same',
+      columns: {'id': 'of a file; says nothing else'},
+    ),
+  },
+};
+
+const howToListMails =
+    'packages/app_mail/test/support/mail_tables.dart does not name what is '
+    'stored, or it names something that is not there. Say there why it is '
+    'stored and when it goes, let accounts_test.dart fill it for two accounts, '
+    'and make sure that MailBox.dropOld and forgetLost reach it.';

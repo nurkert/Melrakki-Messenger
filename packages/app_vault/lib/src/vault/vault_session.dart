@@ -95,13 +95,8 @@ final class VaultSession implements LockTarget {
     final old = _databases[name];
     // With its own copy of the key from the start: a lock waits for that.
     final next = _withKey((key) async {
-      if (old != null) await _ignoring(old.then(EncryptedDatabase.close));
-      final path = p.join(directory.path, name);
-      for (final end in ['', '-wal', '-shm', '-journal']) {
-        final file = File('$path$end');
-        if (file.existsSync()) await file.delete();
-      }
-      return EncryptedDatabase.open(path, key);
+      await _deleteFiles(name, old);
+      return EncryptedDatabase.open(p.join(directory.path, name), key);
     });
     _databases[name] = next;
     unawaited(
@@ -115,6 +110,29 @@ final class VaultSession implements LockTarget {
       ),
     );
     return next;
+  }
+
+  /// Deletes a database file of this vault with its journals, such as the ones
+  /// of an account that is removed. The database is closed. Does nothing if
+  /// there is none.
+  Future<void> deleteDatabase(String name) {
+    _requireOpen();
+    if (name == mainDatabase) throw ArgumentError('the vault needs it');
+    final old = _databases.remove(name);
+    // A lock waits for the file to be closed, as it waits for a copy of the key.
+    final deleted = _withKey((_) => _deleteFiles(name, old));
+    // So does a suspension, which no longer finds it among the open ones.
+    _filesClosed = Future.wait([_filesClosed, _ignoring(deleted)]);
+    return deleted;
+  }
+
+  Future<void> _deleteFiles(String name, Future<Database>? open) async {
+    if (open != null) await _ignoring(open.then(EncryptedDatabase.close));
+    final path = p.join(directory.path, name);
+    for (final end in ['', '-wal', '-shm', '-journal']) {
+      final file = File('$path$end');
+      if (file.existsSync()) await file.delete();
+    }
   }
 
   /// Opens the search index [name], in a database file of its own.
