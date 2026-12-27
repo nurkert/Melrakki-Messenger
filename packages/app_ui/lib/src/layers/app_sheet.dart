@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import '../controls/app_button.dart';
 import '../input/app_key_field.dart';
 import '../input/app_text_field.dart';
+import '../input/app_text_input.dart';
 import '../scene/moving.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
@@ -275,17 +276,31 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  /// A phone takes a picture of an app that is left. No key and no passphrase
+  /// that somebody made visible is in it.
+  bool _isLeft = false;
+
   /// Words that fade are not kept for anybody who looks at the app from
   /// outside, where no more frames are drawn.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed || _place == null) return;
-    if (_layers.every((layer) => layer == _now)) return;
-    if (_next != null) {
+    if (_place == null) return;
+    final isLeft = switch (state) {
+      AppLifecycleState.hidden || AppLifecycleState.paused => isTouchPlatform,
+      _ => false,
+    };
+    final fades =
+        state != AppLifecycleState.resumed &&
+        _layers.any((layer) => layer != _now);
+    if (!fades && isLeft == _isLeft) return;
+    if (fades && _next != null) {
       _letGo();
       _comeBack();
     }
-    setState(() => _drop((layer) => layer != _now));
+    setState(() {
+      _isLeft = isLeft;
+      if (fades) _drop((layer) => layer != _now);
+    });
     // A window that is hidden draws no frames by itself.
     SchedulerBinding.instance.scheduleWarmUpFrame();
   }
@@ -792,15 +807,18 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
                 clipper: _SheetShape(place),
                 // In the order in which it is read: the button stands
                 // between the text and the other ways.
-                child: FocusTraversalGroup(
-                  child: Flow(
-                    delegate: _SheetFlow(this, _motion),
-                    children: [
-                      for (final layer in _layers) _buildLayer(layer),
-                      _buildEdge(atTop: true),
-                      _buildEdge(atTop: false),
-                      _buildButton(),
-                    ],
+                child: Visibility.maintain(
+                  visible: !_isLeft,
+                  child: FocusTraversalGroup(
+                    child: Flow(
+                      delegate: _SheetFlow(this, _motion),
+                      children: [
+                        for (final layer in _layers) _buildLayer(layer),
+                        _buildEdge(atTop: true),
+                        _buildEdge(atTop: false),
+                        _buildButton(),
+                      ],
+                    ),
                   ),
                 ),
               ),

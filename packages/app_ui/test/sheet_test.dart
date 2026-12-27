@@ -538,6 +538,33 @@ void main() {
     expect(clear(tester, 'Third'), 1);
   });
 
+  testWidgets(
+    'a phone that takes a picture of the app gets no words',
+    (tester) async {
+      await pump(tester);
+      bool isSeen() => Visibility.of(tester.element(find.text('First')));
+      void go(AppLifecycleState state) =>
+          tester.binding.handleAppLifecycleStateChanged(state);
+      expect(isSeen(), isTrue);
+      go(AppLifecycleState.inactive);
+      expect(isSeen(), isTrue, reason: 'only a notice lies over it');
+      go(AppLifecycleState.hidden);
+      // In a frame that nobody asked for: the app gets no others there.
+      expect(isSeen(), isFalse);
+      go(AppLifecycleState.paused);
+      expect(isSeen(), isFalse);
+      go(AppLifecycleState.hidden);
+      go(AppLifecycleState.inactive);
+      go(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(isSeen(), isTrue);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
   testWidgets('nothing of a sheet outlives it', (tester) async {
     var isLocked = false;
     late StateSetter set;

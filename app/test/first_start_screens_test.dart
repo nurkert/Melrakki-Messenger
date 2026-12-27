@@ -147,6 +147,7 @@ void main() {
 
   for (final (name, scale, contrast) in [
     ('huge', 2.0, false),
+    ('largest', 3.1, false),
     ('contrast', 1.0, true),
   ]) {
     testWidgets('every page at 360 with $name', variant: onPhone, (
