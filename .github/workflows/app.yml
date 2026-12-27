@@ -19,7 +19,8 @@ jobs:
       matrix:
         parts: [static rest, app_matrix, app]
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # app_matrix takes 21 to 24 minutes, and its coverage is counted as a whole.
+    timeout-minutes: 40
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

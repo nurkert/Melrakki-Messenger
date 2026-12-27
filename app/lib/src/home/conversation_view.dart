@@ -423,7 +423,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       if (!mounted) return;
       await Future<void>.delayed(Duration.zero);
       if (!mounted) return;
-      found = await _timeline.search(target.messageId, pages: _pagesForDraft);
+      found = await _timeline.search(
+        target.messageId,
+        pages: _pagesForDraft,
+        isGoingOn: true,
+      );
     }
     if (!mounted) return;
     setState(() => _isFinding = false);
@@ -2366,7 +2370,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         if (threadId != null) return _showInThread(threadId, id, isHit: isHit);
       }
       if (result == Search.tooFar) {
-        result = await _timeline.search(id);
+        result = await _timeline.search(id, isGoingOn: true);
         if (!mounted) return;
       }
       say(switch (result) {
