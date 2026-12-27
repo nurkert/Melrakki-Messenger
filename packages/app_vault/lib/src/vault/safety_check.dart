@@ -158,6 +158,9 @@ Future<void> _databaseIn(Directory folder, SodiumSumo sodium) async {
     );
     database = await EncryptedDatabase.open(file.path, key);
     try {
+      // For the whole program: SQLCipher writes a line for every wrong key, and
+      // the next one is wrong on purpose. The app says codes and nothing else.
+      await database.rawQuery('PRAGMA cipher_log_level = NONE');
       final rows = await database.query('tried');
       _expect(rows.single['word'] == _text, SafetyPart.database);
     } finally {
