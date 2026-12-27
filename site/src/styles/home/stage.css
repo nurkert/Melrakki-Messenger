@@ -424,3 +424,90 @@ html {
     --c: calc(100cqw/2530);
   }
 }
+
+/* On paper: the words, dark on white. The scene would print as one dark sheet after the other, with the text on it. */
+@media print {
+  .hero > :not(.wrap),
+  .cl,
+  .land,
+  .tail,
+  .fox,
+  .house,
+  .stand,
+  .talk,
+  .pile,
+  .lockbox,
+  .run4,
+  .run5,
+  .try,
+  #lanes,
+  #nodes,
+  #sheen,
+  .nl,
+  .disc1,
+  .join {
+    display: none !important;
+  }
+  .hero,
+  .hero .wrap,
+  main > section,
+  main > section .wrap,
+  main > section .text,
+  .dusk,
+  .dusk .wrap,
+  .end {
+    height: auto !important;
+    min-height: 0 !important;
+    padding-block: 12px !important;
+    background: none !important;
+  }
+  .hero .wrap,
+  .hero .wrap > *,
+  .text,
+  #download .wrap {
+    position: static !important;
+    margin: 0 !important;
+    max-width: none !important;
+    transform: none !important;
+  }
+  .bar *,
+  .hero *,
+  .dusk * {
+    /* the sky sets a light --ink for itself */
+    color: CanvasText !important;
+    text-shadow: none !important;
+  }
+  .swing,
+  .swing1 {
+    height: 0 !important;
+  }
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+  .sys li {
+    break-inside: avoid;
+  }
+}
+
+/* The system chooses the colours: whatever was told apart by its ground gets an edge. */
+@media (forced-colors: active) {
+  .btn,
+  .pill,
+  .send,
+  .cw,
+  .mail,
+  .b,
+  .card,
+  .lockbox,
+  #hush,
+  #hold {
+    outline: 1px solid;
+  }
+  .pill[aria-pressed='true'] {
+    outline-width: 3px;
+  }
+  .disc1 {
+    forced-color-adjust: none;
+  }
+}

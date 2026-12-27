@@ -704,6 +704,7 @@
   padding: 30px var(--four) calc(var(--w) / 2 + 16px) 0;
 }
 .sys h3 {
+  min-width: min-content;
   font-size: var(--t-row);
   font-weight: 650;
   letter-spacing: -0.03em;

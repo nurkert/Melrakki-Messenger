@@ -7,9 +7,9 @@ const axe = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const all = Object.entries(pages);
 
 for (const [name, url] of all) {
-  test(`${name}: no sideways scrolling, 320 to 1920 px`, async ({ page }) => {
+  test(`${name}: no sideways scrolling, 320 to 3440 px`, async ({ page }) => {
     await page.goto(url);
-    for (const width of [320, 360, 390, 480, 600, 699, 700, 768, 899, 900, 1000, 1099, 1100, 1280, 1440, 1920]) {
+    for (const width of [320, 360, 390, 480, 600, 699, 700, 768, 899, 900, 1000, 1099, 1100, 1280, 1440, 1920, 2560, 3440]) {
       await page.setViewportSize({ width, height: 850 });
       const wide = await page.evaluate(() => {
         const limit = document.documentElement.clientWidth;
@@ -192,6 +192,25 @@ test('on paper: dark text, no floating header, no scene', async ({ page }) => {
   await expect(page.locator('.lines').first()).toBeVisible();
   const [r, g, b] = await page.evaluate(() => getComputedStyle(document.querySelector('.lines')).color.match(/[\d.]+/g).map(Number));
   expect(Math.max(r, g, b)).toBeLessThan(80);
+});
+
+test('the home page on paper is its words, also for somebody who reads by night', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(address.full);
+  await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
+  const dark = async (place) => {
+    await expect(page.locator(place).first()).toBeVisible();
+    expect(Math.max(...await page.locator(place).first().evaluate((e) => getComputedStyle(e).color.match(/[\d.]+/g).slice(0, 3).map(Number))), place).toBeLessThan(80);
+  };
+  for (const place of ['h1 span', '.lede p', '#chat h2', '#download h2', '#download .about', '.dusk p', '.home']) await dark(place);
+  for (const picture of ['.cl', '.land', '.fox', '#devices', '.stand']) expect(await page.locator(picture).evaluateAll((all) => all.filter((e) => e.getClientRects().length).length), picture).toBe(0);
+});
+
+test('with colours of the system every button has an edge', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Safari has no such mode');
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto(home.de);
+  for (const place of ['.btn', '.pill', '.send', '#hush', '#hold', '.mail']) await expect(page.locator(place).first()).toHaveCSS('outline-style', 'solid');
 });
 
 test('without an address the imprint page says so', async ({ page }) => {
@@ -464,4 +483,23 @@ test('titles, descriptions and pictures for links promise nothing that is not th
   }
   await page.goto(home.en);
   await expect(page.locator('.mdv-text')).toContainText('as it is planned');
+});
+
+test('the names of the systems do not run into their files, also with letters twice as large', async ({ page }) => {
+  await page.goto(address.full);
+  await page.evaluate(() => {
+    const all = [...document.querySelectorAll('#download *')].filter((e) => e instanceof HTMLElement);
+    const sizes = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
+    all.forEach((e, i) => (e.style.fontSize = `${sizes[i] * 2}px`));
+  });
+  for (const width of [390, 700, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 850 });
+    const wrong = await page.evaluate(() => [...document.querySelectorAll('#sys > li')].filter((row) => {
+      const range = document.createRange();
+      range.selectNodeContents(row.querySelector('h3'));
+      const [a, b] = [range.getBoundingClientRect(), row.querySelector('.files, h3 ~ p').getBoundingClientRect()];
+      return a.right > b.left && b.right > a.left && a.bottom > b.top + 1 && b.bottom > a.top + 1;
+    }).length);
+    expect(wrong, `at ${width} px`).toBe(0);
+  }
 });
