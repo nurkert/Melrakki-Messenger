@@ -192,7 +192,6 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   /// From the beginning, with a fresh profile.
   Future<void> again() async {
     if (_phase != WebSignInPhase.open && _phase != WebSignInPhase.ended) return;
-    if (_end == WebSignInEnd.expired) return;
     await _open();
   }
 
