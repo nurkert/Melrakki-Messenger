@@ -614,7 +614,7 @@ void main() {
       expect(find.textContaining('does not open this account'), findsOneWidget);
       await app.press('Continue');
       // The key for this device stays as it is.
-      expect(find.text('Write down the new key'), findsOneWidget);
+      expect(find.text('Keep the new key safe'), findsOneWidget);
       expect(find.textContaining('13 groups'), findsNothing);
       expect(find.textContaining('The old one still counts'), findsOneWidget);
       await app.press('I have written it down');
@@ -657,7 +657,7 @@ void main() {
       );
       await app.tap(find.text('Your new recovery key counts'));
       expect(page, findsOneWidget);
-      expect(find.textContaining('Cross out the old one'), findsOneWidget);
+      expect(find.textContaining('Throw the old one away'), findsOneWidget);
       await app.press('Done');
       expect(find.textContaining('Your new recovery key counts'), findsNothing);
       expect(app.account.ownIdentity.status.shownKey, ShownKey.none);

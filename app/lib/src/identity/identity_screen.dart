@@ -429,7 +429,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
       title: _isRenewal ? texts.renewSheetTitle : texts.identitySheetTitle,
       text: _isRenewal ? texts.renewSheetText : texts.identitySheetText,
       children: [
-        // The key of this device stays on the paper as it is.
+        // The key of this device stays as it is.
         if (!_isRenewal) ...[
           part(
             texts.identitySheetDevice,
