@@ -2151,6 +2151,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   void retry(String id) => unawaited(_timeline.retry(id));
 
   @override
+  void sendAgain(Message message) => unawaited(_timeline.sendAgain(message.id));
+
+  @override
   void takeBack(String id) => unawaited(_timeline.cancel(id));
 
   @override
@@ -2412,6 +2415,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               entry(texts.retry, AppIcons.send, (m) => retry(m.id)),
             entry(texts.takeBack, AppIcons.close, (m) => takeBack(m.id)),
           ],
+          if (view.canSendAgain(message))
+            entry(texts.retry, AppIcons.send, sendAgain),
           if (view.canReply(message))
             entry(texts.actionReply, AppIcons.reply, reply),
           if (message.threadId == null && view.canReplyInThread(message))

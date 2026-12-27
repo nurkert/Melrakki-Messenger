@@ -2864,5 +2864,87 @@
         "type": "int"
       }
     }
-  }
+  },
+  "unreachedService": "Does not reach {service} yet",
+  "@unreachedService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "unreachedBridge": "Does not arrive on the other side yet",
+  "unreachedNobody": "Nobody else can read this chat yet",
+  "unreachedWhy": "The bridge on your server passes on what you write. It does not identify itself, so it gets no keys and cannot read your messages. One setting on the server changes that for all chats.",
+  "unreachedWhyNoDevice": "The bridge on your server passes on what you write. It is not set up for encrypted messages, so it cannot read yours. Its settings on the server change that for all chats.",
+  "unreachedHelp": "What to do",
+  "unreachedOwn": "If you run the server",
+  "unreachedOwnText": "Set this in the config.yaml of each bridge, in the section \"encryption\" that is there already, and start the bridge again. The notice then goes by itself.",
+  "unreachedCopySetting": "Copy setting",
+  "unreachedAsk": "If somebody else runs it",
+  "unreachedAskText": "Send this to whoever runs your server. It says what has to be set.",
+  "unreachedCopyMessage": "Copy message",
+  "unreachedMessage": "Hello! What I write in chats with other services does not get through, because the bridge does not sign its device for encryption. Could you set this in the config.yaml of each bridge and start it again? The section \"encryption\" is there already.\n\n{setting}\n\nThank you!",
+  "@unreachedMessage": {
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "unreachedMessageNoDevice": "Hello! What I write in chats with other services does not get through, because the bridge is not set up for encrypted messages. Could you set this in the config.yaml of each bridge and start it again? The section \"encryption\" is there already.\n\n{setting}\n\nThank you!",
+  "@unreachedMessageNoDevice": {
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "unreachedOld": "What you wrote before stays unread there. Afterwards you can send it again, right at the message.",
+  "unreachedDone": "Everything arrives now.",
+  "copied": "Copied",
+  "compareBridge": "Compare the key by hand",
+  "compareBridgeRow": "Only if the setting cannot be changed",
+  "compareBridgeText": "Whoever has this device can read what you write from now on, in every chat with this account. Ask the bridge itself for its key and compare every character.",
+  "compareBridgeWhere": "The other key is in the database of the bridge. Whoever runs it finds it with this question. Do not take it from the server: that is what you are checking.",
+  "compareBridgeCopy": "Copy question",
+  "compareBridgeDevice": "Device",
+  "compareBridgeKey": "Key of the device",
+  "compareBridgeSame": "They are the same",
+  "notReachedService": "Did not reach {service}",
+  "@notReachedService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "notReachedBridge": "Did not arrive",
+  "notReachedNobody": "Nobody else can read this",
+  "previewNotReached": "Did not arrive: {text}",
+  "@previewNotReached": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "issueNoKeysMany": "{count, plural, =1{One person here has no device that can read encrypted messages yet.} other{{count} people here have no device that can read encrypted messages yet.}}",
+  "@issueNoKeysMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "technicalSigned": "The bridge identifies itself",
+  "technicalSignedYes": "Yes, its device is signed",
+  "technicalSignedCompared": "No, but you have compared its key",
+  "technicalSignedNo": "No, so it gets no keys",
+  "technicalSignedNone": "It has no device for encrypted messages",
+  "technicalEncrypts": "It encrypts what it passes on to you",
+  "technicalStarts": "It turns on the encryption of its chats",
+  "technicalYes": "Yes",
+  "technicalNo": "No",
+  "technicalUnknown": "Not known yet"
 }

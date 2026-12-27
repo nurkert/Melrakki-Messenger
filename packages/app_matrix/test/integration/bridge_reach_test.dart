@@ -65,8 +65,7 @@ void main() {
     final before = await shows(
       timeline,
       'that nobody reads along',
-      (state) =>
-          state.unreached == Unreached.everybody && state.bridge != null,
+      (state) => state.unreached == Unreached.everybody && state.bridge != null,
     );
     final bridge = before.bridge!;
     expect(bridge.bot.id, exampleBot);

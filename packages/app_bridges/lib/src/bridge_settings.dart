@@ -8,6 +8,10 @@ abstract final class BridgeSettings {
   /// The bridge signs its device by it.
   static const signs = 'encryption:\n  self_sign: true';
 
+  /// The same for a bridge that has no device at all: it does not encrypt.
+  static const encrypts =
+      'encryption:\n  allow: true\n  default: true\n  self_sign: true';
+
   /// Asks the database of the bridge for the key of its own device. The bridge
   /// itself says it nowhere, and the server is the one that is to be checked.
   static String askFingerprint(String bot) =>

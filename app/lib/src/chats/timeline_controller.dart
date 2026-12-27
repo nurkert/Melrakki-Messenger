@@ -89,6 +89,10 @@ final class TimelineView {
       !gone.contains(m.id) &&
       changedIdentities.isEmpty &&
       state.canChangePoll(m);
+  bool canSendAgain(Message m) =>
+      !gone.contains(m.id) &&
+      changedIdentities.isEmpty &&
+      state.canSendAgain(m);
   bool canPin(Message m) => !gone.contains(m.id) && state.canPin(m);
   bool canDelete(Message m) => !gone.contains(m.id) && state.canDelete(m);
   bool isPinned(Message m) => state.pins.any(
@@ -438,6 +442,13 @@ final class TimelineController extends Notifier<TimelineView> {
 
   /// For a message or one of its changes, see [Message.pending].
   Future<void> retry(String id) => _change((t) => t.retry(id));
+
+  /// Sends what has reached nobody once more, now that it can.
+  Future<void> sendAgain(String id) => _change((t) => t.sendAgain(id));
+
+  /// The failure is for the dialog that asks.
+  Future<AccountFailure?> trustBridge(BridgeDevice device) =>
+      _ask((t) => t.trustBridge(device));
 
   Future<void> cancel(String id) => _change((t) => t.cancel(id));
 

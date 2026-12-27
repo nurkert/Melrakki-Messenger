@@ -876,13 +876,15 @@ void main() {
     );
     final timeline = await account.openTimeline(_dm);
     await settle();
-    // Whoever cannot read along is named, the bot too.
+    // That nobody can read along is said, although the bot is hidden.
     final state = await until(
       timeline.states,
       () => timeline.state,
-      (state) => state.issues.length == 2,
+      (state) => state.unreached != null,
     );
-    expect(state.issues.map((issue) => issue.userId), {bot, lena});
+    expect(state.unreached, Unreached.everybody);
+    expect(state.bridge!.bot.id, bot);
+    expect(state.bridge!.trust, BridgeTrust.noDevice);
     await timeline.close();
     final settings = await account.openSettings(_dm);
     await settings.loadMembers();

@@ -25,6 +25,7 @@ import '../shared/chat_texts.dart';
 import '../sharing/other_draft.dart';
 import 'composer_bars.dart';
 import 'issue_note.dart';
+import 'reach_note.dart';
 
 /// What the field asks of the conversation around it.
 abstract interface class ComposerActions implements LaneActions {
@@ -161,6 +162,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
           },
         ),
       ],
+      ?reachBar(ref, _chatId),
       ?issueBar(ref, _chatId),
       ?ignoredBar(
         ref,

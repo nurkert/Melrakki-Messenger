@@ -275,12 +275,25 @@ extension ChatTexts on AppLocalizations {
     if (message == null) return conversationEmpty;
     if (message.delivery == Delivery.failed) return sendFailed;
     final text = content(message.content).replaceAll(RegExp(r'\s+'), ' ');
-    return message.delivery != null
+    return message.unreached != null
+        ? previewNotReached(text)
+        : message.delivery != null
         ? previewOwn(text)
         : namesSender(chat, message)
         ? previewFrom(senderIn(chat, message), text)
         : text;
   }
+
+  /// Whom an own message has not reached, through [bridge] if the chat has one.
+  String? notReached(Message message, BridgeCheck? bridge) =>
+      switch (message.unreached) {
+        null => null,
+        Unreached.everybody when bridge == null => notReachedNobody,
+        _ => switch (bridge?.service) {
+          final service? => notReachedService(service),
+          null => notReachedBridge,
+        },
+      };
 
   /// Whether a clock here goes to 24: the system can ask for it, and some
   /// languages always do.
