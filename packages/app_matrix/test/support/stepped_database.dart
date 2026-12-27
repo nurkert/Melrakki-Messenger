@@ -141,6 +141,24 @@ final class _SteppedBatch implements Batch {
       _to.rawInsert(sql, arguments);
 
   @override
+  void rawQuery(String sql, [List<Object?>? arguments]) =>
+      _to.rawQuery(sql, arguments);
+
+  @override
+  void query(
+    String table, {
+    bool? distinct,
+    List<String>? columns,
+    String? where,
+    List<Object?>? whereArgs,
+    String? groupBy,
+    String? having,
+    String? orderBy,
+    int? limit,
+    int? offset,
+  }) => _to.query(table, columns: columns, where: where, whereArgs: whereArgs);
+
+  @override
   void insert(
     String table,
     Map<String, Object?> values, {
