@@ -2657,5 +2657,114 @@
         "type": "int"
       }
     }
-  }
+  },
+  "webTitle": "Sign in to {service}",
+  "@webTitle": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webNote": "This is the page of {service}. The password you type there is not read by the app. The window closes as soon as you are signed in.",
+  "@webNote": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webHost": "Page of {host}",
+  "@webHost": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "webLoading": "Loading the page",
+  "webRefused": "The page wanted to open {host}. Only pages of {service} open here, so that nobody else can catch your password.",
+  "@webRefused": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webRefusedOther": "The page wanted to do something that is not allowed here. Only pages of {service} open in this window.",
+  "@webRefusedOther": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webMissing": "{service} says that you are signed in, but something is missing that your server needs. Nothing was connected yet.",
+  "@webMissing": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webAgain": "Start again",
+  "webOtherWay": "Another way to sign in",
+  "webElsewhereTitle": "This does not work on this device",
+  "webNoPages": "The page of {service} cannot be shown safely here.",
+  "@webNoPages": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webNoEngine": "To show the page of {service}, this computer needs the package WebKitGTK (libwebkit2gtk-4.1).",
+  "@webNoEngine": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webNotReadable": "Your server needs something from the page of {service} that cannot be read on this device.",
+  "@webNotReadable": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webElsewhere": "You can sign in with the app on a Mac, an iPhone, an iPad or a computer with Linux. The chats then appear here too.",
+  "webElsewhereLinux": "You can sign in with the app on a computer with Linux. The chats then appear here too.",
+  "webNowhere": "The app cannot do that on any other device yet either.",
+  "webEndedTitle": "You were not signed in",
+  "webExpired": "It took too long, and your server no longer waits for it. Nothing was connected.",
+  "webUnreachable": "The page of {service} could not be reached. Nothing was connected.",
+  "@webUnreachable": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webNotSecure": "This computer or phone does not trust the certificate of the page. Somebody could be reading along, so it was not opened.",
+  "webLedOut": "The page has left {service}, so the window was closed. Nothing was connected.",
+  "@webLedOut": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webCrashed": "The page has ended unexpectedly. Nothing was connected.",
+  "webReviewTitle": "Open this page?",
+  "webReviewText": "Your server has chosen this page. The app does not know the service and cannot check it.",
+  "webReviewStart": "It begins with",
+  "webReviewDomains": "Only pages of these addresses open",
+  "webReviewValues": "Your server gets these values from it",
+  "webReviewWarning": "With these values your server can use your account there. Go on only if you know the address and trust whoever runs your server.",
+  "webReviewOpen": "Open the page"
 }

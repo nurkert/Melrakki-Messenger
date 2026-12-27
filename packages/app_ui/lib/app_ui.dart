@@ -43,6 +43,7 @@ export 'src/layers/app_overlap.dart';
 export 'src/layers/app_page.dart';
 export 'src/layers/app_page_stack.dart';
 export 'src/layers/app_palette.dart';
+export 'src/layers/app_service_page.dart';
 export 'src/layers/app_split.dart';
 export 'src/layers/app_stage.dart';
 export 'src/layers/app_toast.dart';
