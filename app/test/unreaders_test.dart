@@ -208,6 +208,28 @@ void main() {
     expect(account.timelines['ben']!.calls, isEmpty);
   });
 
+  testApp('nobody is asked where they could not read it', (tester) async {
+    final app = await open(tester, [
+      const RecipientIssue(ben, RecipientProblem.unconfirmedDevices),
+    ]);
+    await app.press('Show');
+    expect(inDialog(find.text('Ask')), findsNothing);
+  });
+
+  testApp('asking leaves alone what waits in the field', (tester) async {
+    final app = await open(tester, [
+      const RecipientIssue(ben, RecipientProblem.someDevices, name: 'Ben'),
+    ]);
+    await account.saveDraft('ben', const Draft('half a word'));
+    await app.press('Show');
+    await app.tap(inDialog(find.text('Ask')));
+    final field = find.byType(AppComposer);
+    expect(
+      find.descendant(of: field, matching: find.text('half a word')),
+      findsOneWidget,
+    );
+  });
+
   testApp('two with the same name are told apart', (tester) async {
     final app = await open(tester, [
       _issue('anna1', RecipientProblem.noKeys, 'Anna'),
@@ -242,6 +264,17 @@ void main() {
     ]);
     // It stands first, by name, and stops sending.
     expect(find.textContaining('has a new identity'), findsOneWidget);
+    account.timelines['trip']!.issues = const [
+      RecipientIssue(
+        ben,
+        RecipientProblem.identityChanged,
+        name: 'Ben',
+        identity: 'k1',
+      ),
+    ];
+    await app.settle();
+    expect(find.textContaining('has a new identity'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Not everyone')), findsNothing);
     account.timelines['trip']!.issues = [_issue('Anna')];
     await app.settle();
     expect(card(tester).title, 'One person cannot read along yet');

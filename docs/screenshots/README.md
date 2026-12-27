@@ -161,6 +161,12 @@ What a bridge cannot read is never shown as if it had arrived.
 <a href="not-arrived-computer-dark.webp"><img src="small/not-arrived-computer-dark.webp" width="520" alt="What a bridge cannot read is never shown as if it had arrived. (computer, dark)"></a>
 </p>
 
+Who cannot read along, why, and what helps, without a word about keys.
+
+<p>
+<a href="who-cannot-read-phone-dark.webp"><img src="small/who-cannot-read-phone-dark.webp" width="250" alt="Who cannot read along, why, and what helps, without a word about keys. (phone, dark)"></a>
+</p>
+
 A new device is confirmed by comparing seven pictures.
 
 <p>
