@@ -157,6 +157,7 @@ final class MatrixAccount implements ChatAccount {
         if (chatIds.contains(timeline.chatId)) timeline.refreshIgnored();
       }
       _publishChats();
+      _countAgain(isAll ? null : chatIds);
     },
   );
 
@@ -445,7 +446,7 @@ final class MatrixAccount implements ChatAccount {
       server: client.homeserver!,
     );
     final queue = _queue = ActionQueue(_work, client);
-    _overviews = ChatOverviews(client, queue);
+    _overviews = ChatOverviews(client, queue, _isOwnAtService);
     ignoredPeople = client.ignored;
     _subscriptions
       ..add(client.onSync.stream.listen(_onSync))
@@ -487,6 +488,9 @@ final class MatrixAccount implements ChatAccount {
 
   void _onSync(SyncUpdate update) {
     _client?.dropOthers();
+    if (_client?.isAboutPeople(update) ?? false) {
+      return _bridged.onSync(update, isAnswer: true);
+    }
     _bridged.onSync(update);
     // What it notes is in memory at once.
     unawaited(directory.onSync(update));
@@ -671,7 +675,26 @@ final class MatrixAccount implements ChatAccount {
       timeline.refreshIgnored();
     }
     _publishChats();
+    _countAgain(null);
   }
+
+  /// Who the user is at a service can have changed, and with it what is unread
+  /// in [chatIds], in all chats if null.
+  void _countAgain(Set<String>? chatIds) {
+    final rooms = [
+      for (final room in _client?.rooms ?? const <Room>[])
+        if (room.notificationCount > 0 &&
+            (chatIds?.contains(room.id) ?? _bridged[room.id] != null))
+          room,
+    ];
+    if (rooms.isNotEmpty) _look(rooms);
+  }
+
+  bool _isOwnAtService(String chatId, String userId) =>
+      switch (_bridged[chatId]) {
+        null => false,
+        final look => _bridged.ownOf(look).contains(userId),
+      };
 
   /// Whether nobody but a bot is there to talk to. What is said there is told
   /// nowhere else, whatever the user has chosen.

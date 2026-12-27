@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:math';
 
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart';
@@ -45,9 +46,14 @@ final class BridgedChats {
   /// How many people are asked for with one question.
   static const _mostAtOnce = 20000;
 
+  /// How many rooms are looked at in one go. In between the interface can draw,
+  /// and the SDK can take in a sync.
+  static const _atOnce = 50;
+
   /// How long a room keeps its look after a gap in the sync, until the server
-  /// has said who is there now. It ends at once if anybody comes who does not
-  /// belong to the bridge.
+  /// has said who is there now. It ends at once if anybody comes or writes who
+  /// does not belong to the bridge, or if there are more people than this device
+  /// knows. So the keys of what is written meanwhile go to nobody unseen.
   static const _patience = Duration(seconds: 3);
 
   MatrixClient? _client;
@@ -142,9 +148,23 @@ final class BridgedChats {
       throw const AccountException(AccountFailure.wrongState);
     }
     _registry = registry;
-    _changes = registry.changes.listen((_) => _look(null));
+    _changes = registry.changes.listen((_) {
+      _dropStopped(registry);
+      _look(null);
+    });
     _look(null);
     return registry;
+  }
+
+  /// Nobody stays hidden for a bridge that does not hold any more, however long
+  /// it takes to look at all rooms.
+  void _dropStopped(BridgeRegistry registry) {
+    final gone = {for (final look in _looks.values) look.bridge}
+      ..removeWhere(registry.holds);
+    if (gone.isEmpty) return;
+    _looks.removeWhere((_, look) => gone.contains(look.bridge));
+    _index();
+    _onChanged(const {}, isAll: true);
   }
 
   /// Whether anybody is hidden at all, as the user has chosen it.
@@ -209,8 +229,10 @@ final class BridgedChats {
     _look({chatId});
   }
 
-  /// Has to be called before anything shows what [update] has brought.
-  void onSync(SyncUpdate update) {
+  /// Has to be called before anything shows what [update] has brought. With
+  /// [isAnswer] it is the answer to a question of this class, which looks at the
+  /// rooms itself once it has all of it.
+  void onSync(SyncUpdate update, {bool isAnswer = false}) {
     final registry = _registry;
     if (registry == null || registry.bridges.isEmpty) return;
     final rooms = update.rooms;
@@ -235,20 +257,30 @@ final class BridgedChats {
       final hasGap = room.timeline?.limited ?? false;
       if (events.isEmpty && !hasGap && room.summary == null) continue;
       touched.add(id);
-      // Not for the answer to such a question itself.
-      if (update.nextBatch.isNotEmpty) _tries.remove(id);
+      if (!isAnswer) _tries.remove(id);
       final look = _looks[id];
       if (look == null) continue;
       // Whoever does not belong here is seen at once, and not only when the
       // database has answered.
-      final isStrange = events.any(
-        (event) =>
-            event.type == EventTypes.RoomMember &&
-            const {'join', 'invite'}.contains(event.content['membership']) &&
-            event.stateKey != look.bridge.account &&
-            event.stateKey != look.bridge.bot &&
-            !registry.isGhost(look.bridge, event.stateKey!),
-      );
+      bool isKnown(String user) =>
+          user == look.bridge.account ||
+          user == look.bridge.bot ||
+          registry.isGhost(look.bridge, user);
+      final isStrange =
+          events.any(
+            (event) =>
+                event.type == EventTypes.RoomMember &&
+                const {
+                  'join',
+                  'invite',
+                }.contains(event.content['membership']) &&
+                !isKnown(event.stateKey!),
+          ) ||
+          // After a gap the server need not say who came.
+          (hasGap || _kept.containsKey(id)) &&
+              (room.timeline?.events ?? const <MatrixEvent>[]).any(
+                (event) => !isKnown(event.senderId),
+              );
       if (isStrange) {
         _kept.remove(id)?.cancel();
         _looks.remove(id);
@@ -260,7 +292,7 @@ final class BridgedChats {
         });
       }
     }
-    if (touched.isNotEmpty) _look(touched);
+    if (touched.isNotEmpty && !isAnswer) _look(touched);
   }
 
   /// The server has answered, [again] if it could not be reached before.
@@ -289,17 +321,17 @@ final class BridgedChats {
       final (client, registry) = (_client, _registry);
       if (client == null || registry == null) return;
       try {
-        // Not while the SDK takes in a sync: the count of the people and their
-        // names would be from two moments.
-        late final (Map<String, ResolvedRoom>, Set<String>) read;
-        await quietly(
-          () => client.store.transaction(
-            () async => read = await _read(client, registry, rooms),
-          ),
+        final (next, renamed, own) = await quietly(
+          () => _read(client, registry, rooms),
         );
-        final (next, renamed) = read;
         if (_client != client) return;
         _take(next, rooms, renamed);
+        own.forEach(
+          (bridge, users) => unawaited(
+            // It will be said again.
+            registry.learnOwn(bridge, users).onError((_, _) {}),
+          ),
+        );
       } catch (_) {
         // The session is over, or the database failed. Nobody stays hidden on
         // the word of something that could not be read.
@@ -309,17 +341,25 @@ final class BridgedChats {
     unawaited(_ask());
   }
 
-  /// The look of each of [rooms] that has one, and those in which somebody has
-  /// another name than before.
-  Future<(Map<String, ResolvedRoom>, Set<String>)> _read(
+  /// The look of each of [rooms] that has one, those in which somebody has
+  /// another name than before, and who the bridges say the user is.
+  Future<(Map<String, ResolvedRoom>, Set<String>, Map<BridgeId, Set<String>>)>
+  _read(
     MatrixClient client,
     BridgeRegistry registry,
     Set<String>? rooms,
   ) async {
+    final result = <String, ResolvedRoom>{};
+    final renamed = <String>{};
+    final own = <BridgeId, Set<String>>{};
     final bots = {for (final known in registry.bridges) known.bridge.bot};
-    if (bots.isEmpty) return const (<String, ResolvedRoom>{}, <String>{});
-    final marks = await client.store.bridgeMarks.read(rooms);
-    final looked = <String, Room>{
+    if (bots.isEmpty) return (result, renamed, own);
+    // The SDK tells of a sync before it is stored: this waits for the end.
+    late final Map<String, List<BridgeMark>> marks;
+    await client.store.transaction(
+      () async => marks = await client.store.bridgeMarks.read(rooms),
+    );
+    final looked = <Room>[
       for (final room in client.rooms)
         if ((rooms == null || rooms.contains(room.id)) &&
             room.membership == Membership.join &&
@@ -328,64 +368,112 @@ final class BridgedChats {
                     false) ||
                 // Perhaps a chat with a bot.
                 _countIn(room) == 1))
-          room.id: room,
-    };
-    final people = await client.store.people.of([
-      for (final MapEntry(key: id, value: room) in looked.entries)
-        if (_opened.contains(id) || (_countIn(room) ?? 0) <= _mostPeople) id,
-    ]);
-    final result = <String, ResolvedRoom>{};
-    final renamed = <String>{};
+          room,
+    ];
     final resolver = ConversationResolver(registry);
-    for (final MapEntry(key: id, value: room) in looked.entries) {
-      final known = people[id];
-      final isWhole = known?.isWhole ?? false;
-      final others = {
-        // A room without a name is called after up to five of them. Who left
-        // since the server has said that can still be among these.
-        if (!isWhole) ...?room.summary.mHeroes,
-        ...?known?.present.keys,
-      }..remove(client.userID);
-      final of = marks[id] ?? const <BridgeMark>[];
-      if (of.isEmpty && (others.length != 1 || !bots.contains(others.single))) {
-        continue;
-      }
-      final isAll = isWhole && others.length == _countIn(room);
-      ResolvedRoom? look(Set<String>? others) => resolver.resolve(
-        RoomFacts(
-          marks: of,
-          others: others,
-          former: known?.former.difference({client.userID!}) ?? const {},
-          creator: room.getState(EventTypes.RoomCreate)?.senderId,
-        ),
-      );
-      var now = look(isAll ? others : null);
-      if (_kept[id] != null) {
-        // Not everybody is known, but nobody has come who would change it.
-        if (now?.isResolved ?? false) {
-          _kept.remove(id)?.cancel();
-        } else if (_looks[id] case final before?
-            when others.length <= (_countIn(room) ?? 0) &&
-                (look(others)?.isResolved ?? false) &&
-                registry.holds(before.bridge)) {
-          now = before;
+    for (var i = 0; i < looked.length; i += _atOnce) {
+      final part = looked.sublist(i, min(i + _atOnce, looked.length));
+      // Not while the SDK takes in a sync: the count of the people and their
+      // names would be from two moments. Whatever a sync changes between two
+      // parts is looked at again.
+      await client.store.transaction(() async {
+        final people = await client.store.people.of([
+          for (final room in part)
+            if (_opened.contains(room.id) ||
+                (_countIn(room) ?? 0) <= _mostPeople)
+              room.id,
+        ]);
+        final service = await client.store.bridgeMarks.service([
+          for (final room in part)
+            if (marks[room.id]?.any((mark) => mark.account != null) ?? false)
+              room.id,
+        ]);
+        for (final room in part) {
+          final id = room.id as String;
+          final known = people[id];
+          final now = _lookOf(
+            client,
+            resolver,
+            room,
+            known,
+            marks: marks[id] ?? const [],
+            service: service[id],
+            bots: bots,
+            own: own,
+          );
+          if (now != null) result[id] = now;
+          if (known == null) continue;
+          if (_people[id] case final before?
+              when known.present.keys.any(
+                (user) => before.present[user] != known.present[user],
+              )) {
+            renamed.add(id);
+          }
+          _people[id] = known;
         }
-      }
-      if (now != null) result[id] = now;
-      if (known != null) {
-        if (_people[id] case final before?
-            when others.any((id) => before.present[id] != known.present[id])) {
-          renamed.add(id);
-        }
-        _people[id] = known;
-        if (!isAll &&
-            (now != null || of.isEmpty) &&
-            (_tries[id] ?? 0) < _mostTries) {
-          _wanted.add(id);
-        }
-      }
+      });
+      if (_client != client) break;
+      // The database answers without a pause for drawing if it is quick.
+      await Future<void>.delayed(Duration.zero);
     }
-    return (result, renamed);
+    return (result, renamed, own);
+  }
+
+  ResolvedRoom? _lookOf(
+    MatrixClient client,
+    ConversationResolver resolver,
+    Room room,
+    RoomPeople? known, {
+    required List<BridgeMark> marks,
+    required ServiceMembers? service,
+    required Set<String> bots,
+    required Map<BridgeId, Set<String>> own,
+  }) {
+    final id = room.id as String;
+    final isWhole = known?.isWhole ?? false;
+    final others = {
+      // A room without a name is called after up to five of them. Who left
+      // since the server has said that can still be among these.
+      if (!isWhole) ...?room.summary.mHeroes,
+      ...?known?.present.keys,
+    }..remove(client.userID);
+    if (marks.isEmpty &&
+        (others.length != 1 || !bots.contains(others.single))) {
+      return null;
+    }
+    final count = _countIn(room);
+    RoomFacts facts(Set<String>? others) => RoomFacts(
+      marks: marks,
+      others: others,
+      former: known?.former.difference({client.userID!}) ?? const {},
+      creator: room.getState(EventTypes.RoomCreate)?.senderId,
+      service: service,
+    );
+    final isAll = isWhole && others.length == count;
+    final now = resolver.resolve(facts(isAll ? others : null));
+    if (isAll) {
+      if (resolver.ownIn(facts(others)) case (final bridge, final user)?) {
+        (own[bridge.id] ??= {}).add(user);
+      }
+    } else if (known != null &&
+        (now != null || marks.isEmpty) &&
+        (_tries[id] ?? 0) < _mostTries) {
+      _wanted.add(id);
+    }
+    if (_kept[id] == null) return now;
+    if (now?.isResolved ?? false) {
+      _kept.remove(id)?.cancel();
+      return now;
+    }
+    // Not everybody is known, but nobody has come who would change it.
+    return switch (_looks[id]) {
+      final before?
+          when others.length == count &&
+              identical(now?.bridge, before.bridge) &&
+              (resolver.resolve(facts(others))?.isResolved ?? false) =>
+        before,
+      _ => now,
+    };
   }
 
   /// How many others are in [room] or invited, by the count of the server.
@@ -400,10 +488,14 @@ final class BridgedChats {
     Set<String>? rooms,
     Set<String> renamed,
   ) {
+    final dirty = _dirty;
+    // A bridge has changed meanwhile: all of it was for nothing.
+    if (dirty == null) return;
     final changed = {
       ...renamed,
       for (final id in rooms ?? {..._looks.keys, ...next.keys})
-        if (_looks[id] != next[id]) id,
+        // Not what is older than the last sync.
+        if (_looks[id] != next[id] && !dirty.contains(id)) id,
     };
     for (final id in changed) {
       next[id] == null ? _looks.remove(id) : _looks[id] = next[id]!;
