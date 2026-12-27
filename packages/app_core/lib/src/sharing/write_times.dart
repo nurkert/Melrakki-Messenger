@@ -93,6 +93,9 @@ final class WriteTimes {
     _again = now + _lastWait;
   }
 
+  /// What was lost before says nothing about what comes.
+  void forgetLosses() => _losses = 0;
+
   /// How long it takes from [now] on until there was enough rest.
   Duration restAt(Duration now) => _most(_fullAt - now, Duration.zero);
 

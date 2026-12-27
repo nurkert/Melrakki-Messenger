@@ -42,6 +42,31 @@ final class CarefulEncryption extends Encryption {
     return super.encryptGroupMessagePayload(roomId, payload, type: type);
   }
 
+  /// The last step before a secret is sent to devices. It can have waited for
+  /// long, for the server or for other messages, so each device is looked up
+  /// once more: the user or the server may have said something else meanwhile.
+  @override
+  Future<Map<String, Map<String, Map<String, dynamic>>>> encryptToDeviceMessage(
+    List<DeviceKeys> deviceKeys,
+    String type,
+    Map<String, dynamic> payload,
+  ) async {
+    final sealed = await super.encryptToDeviceMessage(
+      deviceKeys,
+      type,
+      payload,
+    );
+    if (MatrixClient.isForFullDevices(type)) {
+      for (final DeviceKeys(:userId, :deviceId, :ed25519Key) in deviceKeys) {
+        final now = _client.userDeviceKeys[userId]?.deviceKeys[deviceId];
+        if (now?.ed25519Key != ed25519Key || !_client.mayHaveSecrets(now)) {
+          sealed[userId]?.remove(deviceId);
+        }
+      }
+    }
+    return sealed;
+  }
+
   static const _comparedKeys = 'm.key.verification.mac';
 
   @override

@@ -191,6 +191,48 @@ void main() {
     await mac.reaches(SharingState.waitingForDevice);
   });
 
+  test(
+    'an answer that waits behind another message is asked for again',
+    () async {
+      final (user, phone, _) = await firstDevice();
+      final mac = await SharingApp.signIn(user);
+      await compareOwn(mac, phone);
+      await mac.reaches(SharingState.active);
+      final macId = mac.client.deviceID!;
+      await mac.sharing.turnOff(everywhere: false);
+      // Messages to a device go one after the other, and this one takes long.
+      final go = Completer<void>();
+      var isHeld = false;
+      phone.line.holdsBefore = (request) {
+        if (isHeld || !request.path.contains('/sendToDevice/')) return null;
+        isHeld = true;
+        return go.future;
+      };
+      final first = phone.client.sendToDeviceEncrypted(
+        [phone.client.userDeviceKeys[phone.client.userID]!.deviceKeys[macId]!],
+        'org.example.app.first',
+        {'first': 1},
+      );
+      await eventually('the first one', () async => isHeld ? true : null);
+      final asked = phone.client.onToDeviceEvent.stream.firstWhere(
+        (e) => e.content['name'] == types.key,
+      );
+      await mac.sharing.turnOn();
+      await asked;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await phone.account.ownIdentity.setOwner(macId, isMine: false);
+      go.complete();
+      await first;
+      await Future<void>.delayed(const Duration(seconds: 2));
+      expect(mac.note.key, isNull);
+      // Control: with a yes the same question is answered.
+      await mac.sharing.turnOff(everywhere: false);
+      await phone.account.ownIdentity.setOwner(macId, isMine: true);
+      await mac.sharing.turnOn();
+      await mac.reaches(SharingState.active);
+    },
+  );
+
   test('a server that shows another entry every moment', () async {
     final (user, phone, _) = await firstDevice();
     final mac = await SharingApp.signIn(user, speed: 1);

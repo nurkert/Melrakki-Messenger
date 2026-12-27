@@ -62,10 +62,13 @@ final class _Lane {
   /// Less if the server takes less.
   int most = maxShared;
 
-  /// After the key was replaced, everything is written again.
+  /// After the key was replaced, everything is written again, and at once: it
+  /// is not the server that has lost it.
   void readAgain() {
     remote = null;
     hasRepaired = false;
+    isFirst = true;
+    times.forgetLosses();
   }
 }
 
@@ -627,9 +630,7 @@ final class MatrixSharing implements StateSharing {
   static const _longestMark = 4000;
 
   bool _isFull(MatrixClient client, DeviceKeys device) =>
-      device.deviceId != client.deviceID &&
-      _trust.isFullDevice(device.deviceId, device.ed25519Key) &&
-      client.isConfirmed(device);
+      device.deviceId != client.deviceID && client.mayHaveSecrets(device);
 
   /// The own device that has sent [event], as its encryption shows.
   static DeviceKeys? _senderOf(MatrixClient client, ToDeviceEvent event) {
@@ -707,6 +708,9 @@ final class MatrixSharing implements StateSharing {
     _require(client);
     if (key == null || await note.wasReplaced(client, key)) return;
     _require(client);
+    // Again: the user may have said something else by now.
+    final sender = _senderOf(client, event);
+    if (sender == null || !_isFull(client, sender)) return;
     await _use(client, key);
     _wake();
   }
