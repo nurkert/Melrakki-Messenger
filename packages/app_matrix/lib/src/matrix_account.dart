@@ -468,6 +468,8 @@ final class MatrixAccount implements ChatAccount {
     bridges.attach(client);
     await botChats.attach(client);
     _setState(AccountState.connecting);
+    // The first list that is seen has its order already.
+    await _overviews?.settleFirst(client.rooms).onError((_, _) {});
     _publishChats();
     _look([...client.rooms]);
     if (_limits == null) {
@@ -569,7 +571,11 @@ final class MatrixAccount implements ChatAccount {
         await _client?.recallNamed(rooms);
         if (_overviews != overviews) return;
         // As after the first sync. The list is not held up, only its counts are.
-        if (rooms.length > 20) _publishChats();
+        if (rooms.length > 20) {
+          await overviews.settleFirst(rooms);
+          if (_overviews != overviews) return;
+          _publishChats();
+        }
         await overviews.refresh(
           rooms,
           open: {..._timelines.map((t) => t.chatId)},
@@ -651,9 +657,9 @@ final class MatrixAccount implements ChatAccount {
       if (_identity case final identity?)
         for (final (i, id) in _work.pinsOf(identity.userId).ids.indexed) id: i,
     };
-    final all = <({Chat chat, DateTime time, int place})>[
+    final all = <({Chat chat, DateTime time})>[
       if (client != null)
-        for (final (place, room) in client.rooms.indexed)
+        for (final room in client.rooms)
           if (room.membership == Membership.join &&
               !room.isSpace &&
               !botChats.hides(room))
@@ -661,19 +667,17 @@ final class MatrixAccount implements ChatAccount {
               (
                 chat: chat,
                 time: chat.lastMessage?.time ?? _beginOf(client, room),
-                place: place,
               ),
     ];
     // The newest activity first: that of the message which the list shows. The
     // order of the SDK also goes by marks of other apps, such as a favourite, by
-    // edits and by whatever else has come last.
+    // edits and by whatever else has come last. So it does not decide between
+    // two of the same time either.
     all.sort((a, b) {
       final byTime = b.time.compareTo(a.time);
-      return byTime != 0 ? byTime : a.place.compareTo(b.place);
+      return byTime != 0 ? byTime : a.chat.id.compareTo(b.chat.id);
     });
-    chats = List.unmodifiable([
-      for (final (:chat, time: _, place: _) in all) chat,
-    ]);
+    chats = List.unmodifiable([for (final (:chat, time: _) in all) chat]);
     _chatUpdates.add(chats);
     directory.refresh(client);
   }

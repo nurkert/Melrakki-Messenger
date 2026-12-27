@@ -71,8 +71,10 @@ void main() {
   Future<List<String?>> order(
     Map<String, Object?> chats, {
     bool Function(List<Chat> chats)? until_,
+    void Function(List<Chat> chats)? listen,
   }) async {
     final opened = account = await storage.openAccount(httpClient: server);
+    if (listen != null) opened.chatUpdates.listen(listen);
     server.push({
       'rooms': {'join': chats},
     });
@@ -127,6 +129,76 @@ void main() {
       }),
       ['New', 'Edited'],
     );
+  });
+
+  test('an edit of long ago does not even move a chat for a moment', () async {
+    final old = at(weeksAgo, text('long ago', sender: bob));
+    final lists = <List<String?>>[];
+    await order({
+      '!edit:example.test': chat('Edited', [
+        old,
+        at(
+          today.add(const Duration(minutes: 1)),
+          event('m.room.message', {
+            'msgtype': 'm.text',
+            'body': '* long ago!',
+            'm.new_content': {'msgtype': 'm.text', 'body': 'long ago!'},
+            'm.relates_to': {
+              'rel_type': 'm.replace',
+              'event_id': old['event_id'],
+            },
+          }, sender: bob),
+        ),
+      ]),
+      for (var i = 0; i < 25; i++)
+        '!c$i:example.test': chat('Chat $i', [
+          at(today.subtract(Duration(minutes: i)), text('x', sender: bob)),
+        ]),
+    }, listen: (chats) => lists.add([for (final chat in chats) chat.name]));
+    // With many chats the list is shown before all of them were looked into.
+    await account!.close();
+    server.isOnline = false;
+    final again = account = await storage.openAccount(httpClient: server);
+    lists.add([for (final chat in again.chats) chat.name]);
+    for (final list in lists.where((list) => list.isNotEmpty)) {
+      expect(list.first, 'Chat 0');
+      expect(list.last, 'Edited');
+    }
+  });
+
+  test('two of the same time never change places', () async {
+    final chats = {
+      for (final name in ['A', 'B', 'C'])
+        '!$name:example.test': chat(name, [at(today, text('x', sender: bob))]),
+    };
+    final first = await order(chats);
+    for (final (name, mark) in [
+      ('C', 'm.favourite'),
+      ('A', 'm.lowpriority'),
+      ('B', 'm.favourite'),
+    ]) {
+      final updated = account!.chatUpdates.first;
+      server.push({
+        'rooms': {
+          'join': {
+            '!$name:example.test': {
+              'account_data': {
+                'events': [
+                  {
+                    'type': 'm.tag',
+                    'content': {
+                      'tags': {mark: <String, Object?>{}},
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      });
+      await updated;
+      expect([for (final chat in account!.chats) chat.name], first);
+    }
   });
 
   test('a chat of which only a reaction came shows its last message', () async {
