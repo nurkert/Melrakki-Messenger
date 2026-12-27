@@ -184,6 +184,10 @@ void main() {
       await look('Weiter');
       await app.keyboard(260);
       await tester.enterText(find.byType(EditableText), testPassphrase);
+      await app.settle();
+      final field = tester.getRect(find.byType(EditableText));
+      expect(field.top, greaterThan(60));
+      expect(field.bottom, lessThan(tester.getRect(button('Weiter')).top));
       await look('Weiter');
       await tester.enterText(find.byType(EditableText), testPassphrase);
       await look('Weiter');

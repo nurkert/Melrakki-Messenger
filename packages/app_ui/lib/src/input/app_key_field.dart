@@ -354,7 +354,8 @@ class _AppKeyFieldState extends State<AppKeyField> {
   /// With a row [before] it, and with what lies below it on the lower edge.
   Rect _seen(Size size, {double? before}) => Rect.fromLTRB(
     0,
-    -(before ?? size.height),
+    // Also the gap between the two.
+    -(before ?? size.height + 16),
     size.width,
     size.height + CoveredBelow.of(context) + 18,
   );

@@ -518,9 +518,11 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
         return position.jumpTo(position.maxScrollExtent);
       }
       RenderBox? field;
+      var isKey = false;
       focus.visitAncestorElements((element) {
         if (element.widget is AppTextField || element.widget is AppKeyField) {
           field = element.findRenderObject() as RenderBox?;
+          isKey = element.widget is AppKeyField;
         }
         return field == null;
       });
@@ -531,7 +533,8 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
           ? height
           : math.min(top, height - _least - _buttonHeight) - 8;
       // A key that is higher than the room shows the group that is typed.
-      if (place.height > end - 28) return;
+      // Any other field begins at the top then, and its hint goes on below.
+      if (isKey && place.height > end - 28) return;
       final hidden = math.min(place.bottom - end, place.top - 28);
       if (hidden <= 0) return;
       final to = (position.pixels + hidden).clamp(
