@@ -14,6 +14,8 @@ import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/media/send_dialog.dart';
 import 'package:app/src/polls/poll_dialog.dart';
+import 'package:app/src/scheduled/schedule_dialog.dart';
+import 'package:app/src/scheduled/scheduled_dialog.dart';
 import 'package:app/src/shared/action_button.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/environment.dart';
@@ -195,6 +197,36 @@ void main() {
     );
     await app.waitFor(find.text('Waiting to be sent'), isGone: true);
     expect(find.text('Not sent'), findsNothing);
+
+    // Sent later, by keys alone. Undo brings the text back, and the second time
+    // it waits for the second run. The last moment that is offered is hours away
+    // at any time of day.
+    await app.waitForValue(() => app.canRun(AppAction.scheduleMessage));
+    await tester.enterText(find.byType(EditableText).last, '$marker later');
+    for (final isUndone in [true, false]) {
+      await app.shortcut(LogicalKeyboardKey.enter, shift: true);
+      await app.waitFor(find.byType(ScheduleDialog));
+      await app.tabTo<AppPressable>(
+        (_) =>
+            tester
+                .widget<AppChoices<DateTime>>(find.byType(AppChoices<DateTime>))
+                .choices
+                .last
+                .title ==
+            app.focusedText,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await app.tabTo<AppButton>((b) => b.label.startsWith('Schedule for'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await app.waitFor(find.byType(ScheduleDialog), isGone: true);
+      await app.waitFor(find.byType(AppToast));
+      await app.waitFor(_strip);
+      if (!isUndone) break;
+      await app.act(LogicalKeyboardKey.keyZ);
+      await app.waitFor(_strip, isGone: true);
+      await app.waitFor(find.text('$marker later'));
+    }
+    expect(find.text('$marker later'), findsNothing);
 
     // A poll. What was begun outlasts the lock, and nobody can read it.
     Finder field(int i) => find
@@ -526,6 +558,27 @@ void main() {
     await app.waitFor(find.text('Waiting to be sent'), isGone: true);
     expect(find.text('Not sent'), findsNothing);
 
+    // What the first run has scheduled waits here, and goes out now.
+    await app.waitFor(_strip);
+    await app.shortcut(LogicalKeyboardKey.keyD, shift: true);
+    await app.waitFor(find.byType(ScheduledDialog));
+    await app.tabTo<AppPersonRow>((row) => row.text!.contains('later'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await app.tabTo<AppRow>((row) => row.title == 'Send now');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await app.waitFor(find.text('It is sent now.'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await app.waitFor(find.byType(ScheduledDialog), isGone: true);
+    await app.waitFor(
+      find.descendant(
+        of: find.byType(AppBubble),
+        matching: find.text('$marker later'),
+      ),
+    );
+    await app.waitFor(_strip, isGone: true);
+    await app.waitFor(find.text('Waiting to be sent'), isGone: true);
+    expect(find.text('Not sent'), findsNothing);
+
     // The keys that were changed in the first run.
     await app.shortcut(LogicalKeyboardKey.keyJ, shift: true);
     await app.waitFor(_palette);
@@ -769,6 +822,12 @@ final _recorded = [
     base64Encode(utf8.encode('${' ' * i}OpusHead')).substring(4, 10),
 ];
 
+/// The line above the field about what waits.
+final _strip = find.descendant(
+  of: find.byType(AppNoticeLine),
+  matching: find.textContaining('Scheduled for'),
+);
+
 final _palette = find.byWidgetPredicate((w) => w is AppPalette);
 
 /// More than one piece of the store, with the marker all over it.
@@ -1002,6 +1061,35 @@ final class _App {
     if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyUpEvent(_primary);
     await tester.pump();
+  }
+
+  bool? canRun(AppAction action) =>
+      ActionScope.registryOf(tester.element(find.byType(AppSplit).first))
+          .canRun(action)
+      ? true
+      : null;
+
+  /// The first words of what has the keyboard.
+  String? get focusedText {
+    final at = FocusManager.instance.primaryFocus?.context;
+    if (at == null) return null;
+    final texts = find.descendant(
+      of: find.byElementPredicate((e) => e == at),
+      matching: find.byType(Text),
+    );
+    return tester.widgetList<Text>(texts).firstOrNull?.data;
+  }
+
+  /// Presses Tab until the keyboard is at a [T] that [fits].
+  Future<void> tabTo<T extends Widget>(bool Function(T widget) fits) async {
+    for (var i = 0; i < 60; i++) {
+      final at = FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<T>();
+      if (at != null && fits(at)) return;
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    fail('the keyboard does not get there');
   }
 
   /// A key for an action with messages: Option writes characters on a Mac.

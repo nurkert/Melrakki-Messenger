@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -15,6 +16,7 @@ import '../chats/timeline_controller.dart';
 import '../home/identity_dialog.dart';
 import '../identity/identity_providers.dart';
 import '../identity/person_dialog.dart';
+import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
@@ -28,7 +30,16 @@ sealed class _Page {
   const _Page();
 }
 
-enum _Plain { edit, notices, access, history, encryption, link, members }
+enum _Plain {
+  edit,
+  notices,
+  access,
+  history,
+  encryption,
+  link,
+  members,
+  technical,
+}
 
 final class _Simple extends _Page {
   const _Simple(this.kind);
@@ -557,6 +568,11 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 onPressed: () => _go(_Member(contactId)),
               ),
             AppRow(
+              icon: AppIcons.info,
+              title: texts.technical,
+              onPressed: () => go(_Plain.technical),
+            ),
+            AppRow(
               icon: AppIcons.leave,
               title: texts.leave,
               warns: true,
@@ -688,6 +704,19 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
               label: texts.encryptionTurnOn,
             ),
           ],
+        );
+      case _Simple(kind: _Plain.technical):
+        return built(
+          _Plain.technical,
+          texts.technical,
+          AppFact(
+            label: texts.actionOpenScheduled,
+            value: switch (ref.watch(scheduleLimitsProvider)) {
+              null => texts.technicalNone,
+              ScheduleLimits(:final longest, :final most) =>
+                texts.technicalScheduled(math.max(1, longest.inDays), most),
+            },
+          ),
         );
       case _Simple(kind: _Plain.link):
         final link = _link;
