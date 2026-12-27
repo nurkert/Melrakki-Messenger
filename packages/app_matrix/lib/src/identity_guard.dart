@@ -138,7 +138,9 @@ mixin IdentityGuard on Client {
   /// nobody but `MatrixSharing`, which knows whether anything may be shared.
   void _checkShared(String type, Map<String, Object?> body) {
     final permit = _require(agreed: false);
-    if (!permit._isForSharing) throw _wrongState;
+    if (!permit._isForSharing || SharedTypes.forServer(homeserver!) == null) {
+      throw _wrongState;
+    }
     final isAllowed = type.startsWith(_keyDescription)
         // A new one, and never over that of a recovery key.
         ? body['name'] == SharedTypes.standard.keyName &&

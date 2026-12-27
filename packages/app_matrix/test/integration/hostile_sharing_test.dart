@@ -666,6 +666,12 @@ void main() {
       );
     }
     expect(phone.line.writes('/account_data/').length, ours);
+    // Nor where the names may not be used yet, whatever is left from before.
+    final here = client.homeserver;
+    client.homeserver = Uri.parse('https://example.test');
+    await expectLater(put(permit, _pins, good), refused);
+    client.homeserver = here;
+    expect(phone.line.writes('/account_data/').length, ours);
     // Control, and its end.
     await put(permit, _pins, await key.seal(_pins, const SharedState()));
     await put(permit, 'm.secret_storage.key.new', description);
