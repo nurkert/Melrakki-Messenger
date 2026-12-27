@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:app/src/notices/system_notices.dart';
 import 'package:app/src/people/chat_dialog.dart';
 import 'package:app/src/start/environment.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -302,6 +304,202 @@ void main() {
     );
     await app.tap(find.widgetWithText(AppConversationTile, 'Lena'));
     expect(find.textContaining('bridge bot'), findsWidgets);
+  });
+
+  group('a private chat is one in every place:', () {
+    AppAvatar avatarIn(WidgetTester tester, Finder place) => tester
+        .widgetList<AppAvatar>(
+          find.descendant(of: place, matching: find.byType(AppAvatar)),
+        )
+        .first;
+
+    void expectPerson(AppAvatar avatar) {
+      expect(avatar.id, _lena.id, reason: 'the colour of the person');
+      expect(avatar.icon, isNull);
+      expect(avatar.service, ServiceLook.whatsapp);
+      expect(initialsOf(avatar.name), 'LB', reason: 'not of "(WA)"');
+    }
+
+    Chat lena({int? pinOrder}) => chat(
+      'lena',
+      name: 'Lena Brandt (WA)',
+      people: ['Lena Brandt (WA)'],
+      contactId: _lena.id,
+      bridge: _bridge(),
+      pinOrder: pinOrder,
+      unread: 1,
+      last: message('See you', sender: _lena.id, name: 'Lena Brandt (WA)'),
+    );
+
+    testApp('list, title and conversation', (tester) async {
+      final app = await open(tester, _account([lena()]));
+      final row = find.byType(AppConversationTile);
+      expectPerson(avatarIn(tester, row));
+      expect(
+        find.descendant(of: row, matching: find.text('See you')),
+        findsOneWidget,
+        reason: 'no name before it',
+      );
+      await app.tap(row);
+      final title = find.byType(AppTitlePill);
+      expectPerson(avatarIn(tester, title));
+      expect(tester.widget<AppTitlePill>(title).subtitle, 'WhatsApp');
+      expect(tester.widget<AppBubble>(find.byType(AppBubble)).sender, isNull);
+    });
+
+    testApp('at the top of the list', (tester) async {
+      await open(tester, _account([lena(pinOrder: 0)]));
+      final tile = find.byType(AppPinnedTile);
+      expectPerson(avatarIn(tester, tile));
+      expect(tester.widget<AppPinnedTile>(tile).spoken, [
+        'WhatsApp',
+        '1 unread message',
+        'See you',
+      ]);
+    });
+
+    testApp('search', (tester) async {
+      final account = _account([lena()]);
+      account.search.hits = [
+        for (final (id, sender) in [('1', _lena), ('2', _bot)])
+          SearchHit(
+            chatId: 'lena',
+            messageId: id,
+            senderId: sender.id,
+            senderName: sender.name,
+            time: DateTime.now(),
+            text: 'zebra $id',
+          ),
+      ];
+      final app = await open(tester, account);
+      await tester.enterText(find.byType(EditableText).first, 'zebra');
+      await app.settle();
+      final hits = find.byType(AppSearchHit);
+      expect(hits, findsNWidgets(2));
+      expectPerson(avatarIn(tester, hits.first));
+      final senders = [
+        for (final hit in tester.widgetList<AppSearchHit>(hits)) hit.sender,
+      ];
+      expect(senders.first, isEmpty);
+      expect(senders.last, contains('bridge bot'));
+      await tester.enterText(find.byType(EditableText).first, 'lena');
+      await app.settle();
+      expectPerson(avatarIn(tester, find.byType(AppConversationTile)));
+    });
+
+    testApp('"new chat" finds the one there is', (tester) async {
+      final app = await open(tester, _account([lena()]));
+      await app.tap(find.bySemanticsLabel('New chat').first);
+      final field = find.widgetWithText(
+        AppTextField,
+        'Name, Matrix ID or link',
+      );
+      await tester.enterText(
+        find.descendant(of: field, matching: find.byType(EditableText)),
+        'lena',
+      );
+      await app.settle();
+      expect(inDialog(find.text('You have a chat')), findsOneWidget);
+      await app.tap(inDialog(find.text('Lena Brandt (WA)')));
+      expect(find.byType(AppDialog), findsNothing);
+      expect(find.byType(AppComposer), findsOneWidget);
+      expect(app.account.chats, hasLength(1));
+    });
+
+    testApp('notices', (tester) async {
+      final app = await AppTester.create(tester);
+      await app.createVault();
+      app.account = _account([
+        lena(),
+        chat(
+          'g',
+          name: 'Hiking',
+          people: ['Lena'],
+          isDirect: false,
+          bridge: _bridge(),
+          last: message('Hi'),
+        ),
+      ]);
+      app.notices.allows = NoticePermission.granted;
+      await app.start();
+      await app.unlock();
+      await app.tap(find.bySemanticsLabel('Account'));
+      await app.tap(row('Notifications'));
+      await app.tap(inDialog(find.text('With name and text')));
+      for (var i = 0; i < 2; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await app.settle();
+      }
+      Future<void> tell(String id, List<Message> messages) async {
+        app.account.tell(id, messages);
+        await tester.pump(NoticeKeeper.pause);
+        await app.settle();
+      }
+
+      final hello = message('Hello', sender: _lena.id, name: _lena.name);
+      final note = message('Relayed', sender: _bot.id, name: _bot.name);
+      await tell('lena', [note]);
+      expect(app.notices.shown, isEmpty);
+      await tell('lena', [hello]);
+      await tell('lena', [note, hello]);
+      expect(app.notices.lines, ['Lena Brandt (WA) | Hello']);
+      await tell('g', [hello]);
+      await tell('g', [note, hello]);
+      expect(app.notices.lines.last, 'Hiking | \u2068Lena\u2069: Hello');
+    });
+  });
+
+  group('the switch', () {
+    Chat seen({required bool hides}) => hides
+        ? _private()
+        : chat(
+            'lena',
+            name: 'Lena',
+            people: ['Lena', _bot.name],
+            isDirect: false,
+            bridge: _bridge(hidden: [], people: {}),
+            last: message('See you', sender: _lena.id, name: 'Lena'),
+          );
+
+    testApp('shows everybody at once, and holds after a lock', (tester) async {
+      final account = _account([seen(hides: true)]);
+      final bots = account.chatsWithBots;
+      account.onHidesBots = ({required hides}) {
+        account.chatsWithBots = hides ? bots : [];
+        return [
+          seen(hides: hides),
+          if (!hides) chat('talk', people: [_bot.name], isWithBot: true),
+        ];
+      };
+      final app = await open(tester, account);
+      Future<void> flip() async {
+        await app.tap(find.bySemanticsLabel('Account'));
+        await app.tap(row('Chats from other services'));
+        await app.tap(find.byType(AppSwitchRow));
+      }
+
+      await flip();
+      expect(account.hidesBots, isFalse);
+      expect(find.textContaining('Lena\u2069: See you'), findsOneWidget);
+      expect(find.text('Only for the connection to a service'), findsOneWidget);
+      await app.lock();
+      final next = app.account = _account([seen(hides: true)]);
+      await app.unlock();
+      expect(next.hidesBots, isFalse, reason: 'before the list is seen');
+      await flip();
+      expect(next.hidesBots, isTrue);
+    });
+
+    testApp('is not offered to whoever has no such chat', (tester) async {
+      final app = await open(
+        tester,
+        FakeAccount(
+          chats: [chat('b', name: 'Ben', last: message('Hi'))],
+        ),
+      );
+      await app.tap(find.bySemanticsLabel('Account'));
+      expect(row('Chats from other services'), findsNothing);
+    });
   });
 
   test('the profiles of the app are all found', () async {
