@@ -79,6 +79,13 @@ void main() {
             }
           }
           expect(worst, isNot(ground));
+          // A pointer on a row is seen, also where no light is.
+          for (final below in [ground, worst]) {
+            expect(
+              contrast(Color.alphaBlend(over.hover, below), below),
+              greaterThan(1.07),
+            );
+          }
           for (final under in [worst, Color.alphaBlend(over.hover, worst)]) {
             for (final (name, word) in [
               ('text', over.text),
@@ -378,6 +385,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getRect(find.byKey(const ValueKey(4))).top, 90);
     });
+  });
+
+  testWidgets('a sign grows with its circle', (tester) async {
+    for (final (size, sign) in [(null, 20.0), (44.0, 20.0), (66.0, 30.0)]) {
+      await tester.pumpWidget(
+        around(
+          Center(
+            child: AppIconButton(
+              icon: AppIcon(AppIcons.lock),
+              label: 'Lock',
+              size: size,
+              onPressed: () {},
+            ),
+          ),
+        ),
+      );
+      expect(tester.getSize(find.byType(AppIcon)).width, sign);
+    }
   });
 
   testWidgets('what floats at the top has one height', (tester) async {

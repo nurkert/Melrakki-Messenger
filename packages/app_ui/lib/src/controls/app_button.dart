@@ -254,7 +254,11 @@ class AppIconButton extends StatelessWidget {
           child: IconTheme(
             data: IconThemeData(
               color: theme.colors.text,
-              size: AppTextSizes.heading,
+              // As large in its circle as at normal size, so that the sign grows
+              // with the text too.
+              size: this.size == null
+                  ? AppTextSizes.heading
+                  : AppTextSizes.heading * size / AppControlSizes.touch,
             ),
             child: AppIconCircle(child: icon),
           ),
