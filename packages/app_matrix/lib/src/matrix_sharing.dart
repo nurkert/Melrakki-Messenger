@@ -944,6 +944,9 @@ final class MatrixSharing implements StateSharing {
       final rows = _shared.of(_account, lane.kind);
       await _shared.flush();
       _require(client);
+      // Somebody has typed meanwhile, perhaps as an answer to what came. What
+      // was compared does not count any more, and nothing may call it settled.
+      if (!_isSame(rows, _shared.of(_account, lane.kind))) continue;
       final times = lane.times;
       final now = _clock.elapsed;
       final hasNews = lane.hasNews;

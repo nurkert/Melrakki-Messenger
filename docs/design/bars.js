@@ -4,7 +4,7 @@ const bx=document.createElement('div');bx.id='bars';$('#cmp').prepend(bx);
 const bmore=document.createElement('button');bmore.id='bmore';bmore.className='glass';bmore.dataset.a='bars';
 let bopen=false,bseen=null;const notes={};// what a chat has to say, by name: changed identity, not everyone reads along
 // In the order of BarRank in the app. The rest of its ranks is only there.
-const BR=[['svn0',()=>'Der Dienst ist getrennt'],['nid',()=>`${cur().name} hat eine neue Identität`],['qt',()=>$('#qt b').textContent],['recu',()=>'Sprachnachricht, noch nicht gesendet'],['odr',()=>'Von deinem Text gibt es eine zweite Fassung'],['nre',()=>'Nicht alle können mitlesen']];
+const BR=[['svn0',()=>'Der Dienst ist getrennt'],['nid',()=>`${cur().name} hat eine neue Identität`],['qt',()=>$('#qt b').textContent],['recu',()=>'Sprachnachricht, noch nicht gesendet'],['odr',()=>'Von deinem Text gibt es eine zweite Fassung'],['nre',()=>'Nicht alle können mitlesen'],['sch',()=>'Geplante Nachrichten']];
 let other='';// what another device wrote into the same field
 const noteOf=(id,h)=>`<div id="${id}" class="glass bnote">${ic(id==='nid'?'warning':'lock',20)}<p role="status">${h}</p><button class="sec" data-a="bok" data-v="${id}">${id==='nid'?'Prüfen':'Verstanden'}</button></div>`;
 function bars(){

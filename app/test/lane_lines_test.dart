@@ -46,8 +46,8 @@ final _both = const TargetPlatformVariant({
 
 void main() {
   late FakeTimeline timeline;
-  // Never at midnight of a short night: only the distances count.
-  // In the morning, so that no silence of some hours has a midnight in it.
+  // In the morning of the day before yesterday. A talk of some hours must not
+  // reach midnight: a new day has a line of its own, which takes room.
   final today = DateTime.now();
   final start = DateTime(today.year, today.month, today.day - 2, 8);
 

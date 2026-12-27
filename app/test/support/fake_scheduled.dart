@@ -43,6 +43,29 @@ final class FakeScheduled with FakeCalls implements ScheduledMessages {
   @override
   Duration? clockError = Duration.zero;
 
+  /// As a real one, it takes nothing for a time that is over.
+  DateTime Function() now = DateTime.now;
+
+  /// What a call that fails leaves behind, such as another state.
+  void Function()? onFailure;
+
+  @override
+  Future<void> call(String name) async {
+    try {
+      await super.call(name);
+    } on AccountException {
+      onFailure?.call();
+      onFailure = null;
+      rethrow;
+    }
+  }
+
+  void _requireAhead(DateTime? time) {
+    if (time != null && !time.isAfter(now())) {
+      throw const AccountException.refused(RefusalReason.timePassed);
+    }
+  }
+
   /// Before this nothing is free.
   DateTime? freeFrom;
 
@@ -74,6 +97,7 @@ final class FakeScheduled with FakeCalls implements ScheduledMessages {
     SendTarget target = SendTarget.main,
   }) async {
     await call('add $chatId $text');
+    _requireAhead(time);
     final id = 'scheduled ${_count++}';
     all = [..._all, scheduled(chatId, text, time, id: id, target: target)];
     return id;
@@ -83,6 +107,7 @@ final class FakeScheduled with FakeCalls implements ScheduledMessages {
   Future<void> change(String id, {String? text, DateTime? time}) async {
     await call('change $id $text');
     final old = _of(id);
+    _requireAhead(time);
     _set(
       id,
       ScheduledMessage(
@@ -158,15 +183,27 @@ ScheduledMessage scheduled(
   SendTarget target = SendTarget.main,
   bool isTold = false,
   bool isStillPlain = false,
+  bool isFromHere = true,
+  bool canChange = true,
+  bool isReadable = true,
+  bool isChangeLost = false,
+  MessageContent? content,
+  Duration? chosenOffset,
+  AccountException? problem,
+  List<StaleRecipient> staleRecipients = const [],
 }) => ScheduledMessage(
   id: id ?? 'scheduled $text',
   chatId: chatId,
   time: time,
   state: state,
-  isFromHere: true,
-  content: TextContent(text),
+  isFromHere: isFromHere,
+  content: isReadable ? content ?? TextContent(text) : null,
   target: target,
-  canChange: true,
+  canChange: canChange,
+  chosenOffset: chosenOffset,
+  problem: problem,
+  isChangeLost: isChangeLost,
+  staleRecipients: staleRecipients,
   isTold: isTold,
   isStillPlain: isStillPlain,
 );

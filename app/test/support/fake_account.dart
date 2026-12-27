@@ -87,6 +87,9 @@ final class FakeAccount with FakeCalls implements ChatAccount {
 
   /// The chats whose draft was stored without a pause.
   final urgentDrafts = <String>[];
+
+  /// Storing one fails as long as this is set.
+  AccountFailure? draftFailure;
   Map<String, Draft> get _drafts => storedDrafts.putIfAbsent(userId, () => {});
 
   @override
@@ -507,6 +510,12 @@ final class FakeAccount with FakeCalls implements ChatAccount {
   @override
   Stream<String> get draftChanges => _draftChanges.stream;
 
+  /// Another device has written this into the field of a chat.
+  void receiveDraft(String chatId, Draft? draft) {
+    draft == null ? _drafts.remove(chatId) : _drafts[chatId] = draft;
+    _draftChanges.add(chatId);
+  }
+
   /// The other version of each draft, by its chat.
   final otherDrafts = <String, Draft>{};
 
@@ -552,6 +561,7 @@ final class FakeAccount with FakeCalls implements ChatAccount {
     bool isUrgent = false,
   }) async {
     if (!_isSignedIn) throw const AccountException(AccountFailure.wrongState);
+    if (draftFailure case final failure?) throw AccountException(failure);
     if (isUrgent) urgentDrafts.add(chatId);
     draft == null || draft.isEmpty
         ? _drafts.remove(chatId)

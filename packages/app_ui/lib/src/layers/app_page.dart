@@ -142,6 +142,7 @@ class AppNotice extends StatelessWidget {
     required this.text,
     this.title,
     this.tone = AppNoticeTone.info,
+    this.isNews = false,
     this.actions = const [],
     this.textLines,
   });
@@ -154,6 +155,9 @@ class AppNotice extends StatelessWidget {
   /// can be seen elsewhere.
   final int? textLines;
   final AppNoticeTone tone;
+
+  /// Is read aloud when it appears, as a warning always is.
+  final bool isNews;
   final List<Widget> actions;
 
   @override
@@ -162,7 +166,7 @@ class AppNotice extends StatelessWidget {
     final colors = theme.colors;
     return Semantics(
       container: true,
-      liveRegion: tone == AppNoticeTone.warning,
+      liveRegion: isNews || tone == AppNoticeTone.warning,
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
         decoration: BoxDecoration(
@@ -232,6 +236,7 @@ class AppNoticeLine extends StatelessWidget {
     required this.onPressed,
     this.tone = AppNoticeTone.info,
     this.isTight = false,
+    this.isWide = false,
   });
 
   final Widget icon;
@@ -243,6 +248,10 @@ class AppNoticeLine extends StatelessWidget {
 
   /// Never more than one line, however long the text is.
   final bool isTight;
+
+  /// Takes all of the width. Above the tabs of lanes, whose bends would seem to
+  /// come out of a short one.
+  final bool isWide;
 
   @override
   Widget build(BuildContext context) {
@@ -263,7 +272,9 @@ class AppNoticeLine extends StatelessWidget {
         borderRadius: theme.radius(AppRadii.full),
       ),
       child: Row(
-        mainAxisSize: warns && isTight ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisSize: isWide || warns && isTight
+            ? MainAxisSize.max
+            : MainAxisSize.min,
         children: [
           IconTheme(
             data: IconThemeData(
