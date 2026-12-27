@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart';
+import 'package:app_mail/src/store/mail_ports.dart';
 import 'package:test/test.dart';
 
 import 'support/invented.dart';
@@ -407,6 +408,21 @@ void main() {
     expect(errors, hasLength(4));
     expect(errors, everyElement(isA<AccountException>()));
     expect('$errors', isNot(contains(marker)));
+    expect(printed, isEmpty);
+  });
+
+  test('what the driver prints of a failure is not heard', () async {
+    final printed = <String>[];
+    await runZoned(
+      () => guarded(() async {
+        // As sqflite does with a statement and its values.
+        // ignore: avoid_print
+        print('invented');
+      }),
+      zoneSpecification: ZoneSpecification(
+        print: (_, _, _, line) => printed.add(line),
+      ),
+    );
     expect(printed, isEmpty);
   });
 }
