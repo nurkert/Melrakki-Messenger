@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Lets the bridges act as local users ("double puppeting"). Has no service of
-# its own, so Synapse never calls it.
+# its own, so Synapse never calls it. Not for users whose name begins with
+# "alone": for them the bridges invite, and put a person of their own into the
+# chats for what they write at the service.
 id: doublepuppet
 url: null
 as_token: "@DOUBLE_PUPPET_TOKEN@"
@@ -9,5 +11,5 @@ sender_localpart: "doublepuppet"
 rate_limited: false
 namespaces:
   users:
-    - regex: '@.*:matrix\.test'
+    - regex: '@(?!alone).*:matrix\.test'
       exclusive: false
