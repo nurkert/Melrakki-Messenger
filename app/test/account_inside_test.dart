@@ -390,7 +390,7 @@ void main() {
         expect(find.byType(AppKeySheet), findsNothing);
         await app.tap(find.text(reminder));
         expect(find.byType(AppKeySheet), findsOneWidget);
-        await app.press('I have written it down');
+        await app.press('I have kept it');
         await tester.enterText(
           find.byType(EditableText),
           testRecoveryKey.replaceFirst('5rr1', '5rr2'),

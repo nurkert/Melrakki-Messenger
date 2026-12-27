@@ -33,6 +33,7 @@ void main() {
     expect(app.phase, isA<FirstStart>());
     // Without a key store of the system nobody is offered biometrics.
     await app.press('Get started');
+    await app.press('Protect now');
     expect(find.byType(AppSwitchRow), findsNothing);
 
     Future<void> type(String passphrase) async {
@@ -48,7 +49,7 @@ void main() {
     expect(find.text('The two do not match.'), findsOneWidget);
     await type(testPassphrase);
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     await tester.enterText(find.byType(EditableText), key.substring(0, 12));
     await app.press('Finish');
     expect(find.textContaining('Go on with group 3'), findsOneWidget);
@@ -60,7 +61,7 @@ void main() {
     expect(tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text, key);
     expect(app.vaultFolder.existsSync(), isFalse, reason: 'nothing stored yet');
 
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     await tester.enterText(
       find.byType(EditableText),
       key.toLowerCase().replaceAll('-', ' '),
@@ -84,9 +85,10 @@ void main() {
     app.deviceKeys = TestDeviceKeys()..refuses = true;
     await app.start();
     await app.press('Get started');
+    await app.press('Protect now');
     await app.choosePassphrase();
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     await tester.enterText(find.byType(EditableText), key);
     await app.press('Finish');
     await app.until(

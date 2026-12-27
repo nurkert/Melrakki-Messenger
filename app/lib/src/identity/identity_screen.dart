@@ -9,8 +9,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../chats/session_providers.dart';
+import '../protection/protection.dart';
 import '../shared/action_button.dart';
+import '../shared/device_help.dart';
 import '../shared/failure_text.dart';
+import '../shared/key_check.dart';
 import '../shared/sheet_parts.dart';
 import '../sharing/sharing_providers.dart';
 import '../start/left_place.dart';
@@ -61,8 +64,11 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
   bool _isRenewal = false;
   ComparisonSession? _comparison;
 
-  /// On the paper while [_setup] is not over.
+  /// Kept by the person while [_setup] is not over.
   String _shownKey = '';
+
+  /// Which groups of the key are asked for, since the last look at it.
+  KeyCheck? _check;
   bool _isBusy = false;
   AccountFailure? _failure;
 
@@ -89,6 +95,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     if (left != null &&
         (status.holdsKey || left != _Step.keep && left != _Step.keepType)) {
       _step = left;
+      if (left == _Step.keepType) _check = KeyCheck(_heldGroups);
     } else if (status.isNewAccount) {
       _step = _Step.fresh;
       WidgetsBinding.instance.addPostFrameCallback((_) => _setUp());
@@ -124,10 +131,19 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
   }
 
   Future<void> _keep() async {
-    if (_typed.text.trim().isEmpty) return;
-    if (await _run(() => _identity.keepKey(_typed.text)) && mounted) {
+    if (!_isKept()) return;
+    if (await _run(() => _identity.keepKey(_heldGroups.join(' '))) && mounted) {
       _page.close();
     }
+  }
+
+  /// Whether what is typed shows that somebody has the key. If not, the field
+  /// says what is wrong.
+  bool _isKept() {
+    if (_isBusy || _typed.text.trim().isEmpty) return false;
+    if (_check!.passes(_typed.text)) return true;
+    setState(() => _failure = AccountFailure.wrongRecoveryKey);
+    return false;
   }
 
   @override
@@ -157,15 +173,16 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
       _setup?.cancel();
       _setup = null;
       _shownKey = '';
+      _check = null;
     }
-    // From the paper to the field and back, what was typed stays.
-    if (!const [
-      _Step.sheet,
-      _Step.type,
-      _Step.keep,
-      _Step.keepType,
-    ].contains(step)) {
-      _typed.clear();
+    _typed.clear();
+    if (step == _Step.type || step == _Step.keepType) {
+      // From here on it has to come from where it was kept, and other groups
+      // are asked for after every look at it.
+      unawaited(DeviceHelp.forgetSecret());
+      _check =
+          _check?.again() ??
+          KeyCheck(step == _Step.type ? _shownGroups : _heldGroups);
     }
     _step = step;
     _noteStep();
@@ -201,8 +218,6 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     _setup = setup;
     _isRenewal = isRenewal;
     _shownKey = setup.recoveryKey;
-    // The one that was in use does not wait in the field for the new one.
-    _typed.clear();
     _go(_Step.sheet);
   }
 
@@ -217,11 +232,11 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
   }
 
   Future<void> _finish() async {
-    if (_typed.text.trim().isEmpty) return;
+    if (!_isKept()) return;
     final isDone = await _run(
       () => _setup!.finish(
         // With spaces, as the standard writes it.
-        _typed.text.replaceAll('-', ' '),
+        _shownGroups.join(' '),
         approve: approveIn(context),
       ),
     );
@@ -321,11 +336,10 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     step:
         news ??
         (widget.isFirstStart
-            ? StartPart.identity.say(AppLocalizations.of(context))
+            ? sayPart(StartPart.identity, AppLocalizations.of(context), ref)
             : null),
     scene: startScene({
-      StartPart.passphrase,
-      StartPart.key,
+      ...doneBeforeAccount(ref),
       StartPart.account,
       if (isDone) StartPart.identity,
     }, look: look),
@@ -633,10 +647,12 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     button: _primary(texts.setupKeyWritten, () => _go(_Step.keepType)),
     below: [_way(texts.identityLater, _page.close)],
     children: [
-      AppKeySheet(text: _heldGroups.join('-'), label: texts.identityKeyField),
+      KeyToKeep(text: _heldGroups.join('-'), label: texts.identityKeyField),
       const SizedBox(height: 12),
-      SheetNote(texts.keepWhich(Brand.shortName)),
-      const SizedBox(height: 8),
+      if (_isProtected) ...[
+        SheetNote(texts.keepWhich(Brand.shortName)),
+        const SizedBox(height: 8),
+      ],
       SheetNote(texts.keepLater),
     ],
   );
@@ -645,8 +661,8 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     final groups = _heldGroups;
     return _pageOf(
       'keep type',
-      title: texts.keepTypeTitle,
-      text: texts.setupConfirmText,
+      title: texts.setupConfirmTitle,
+      text: askForGroups(texts, _check!),
       focus: _typedFocus,
       button: _primary(texts.identityDone, () => unawaited(_keep())),
       children: [
@@ -655,14 +671,15 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
           focusNode: _typedFocus,
           label: texts.identityKeyField,
           account: ref.read(userIdProvider),
-          shown: groups,
+          check: _check,
           count: groups.length,
           keepsCase: true,
           enabled: !_isBusy,
           hint: texts.identityTypeHint,
           error: switch (_failure) {
             null => null,
-            AccountFailure.wrongRecoveryKey => texts.identityTypeWrong,
+            AccountFailure.wrongRecoveryKey =>
+              saidOfKey(texts, _check!, _typed.text) ?? texts.identityTypeWrong,
             final failure => texts.failure(failure),
           },
           onSubmitted: () => unawaited(_keep()),
@@ -670,6 +687,8 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
       ],
     );
   }
+
+  bool get _isProtected => ref.watch(protectionProvider).isProtected;
 
   AppSheetPage _sheet(AppLocalizations texts) {
     final theme = AppTheme.of(context);
@@ -698,13 +717,21 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     );
     return _pageOf(
       'sheet',
-      title: _isRenewal ? texts.renewSheetTitle : texts.identitySheetTitle,
-      text: _isRenewal ? texts.renewSheetText : texts.identitySheetText,
+      title: _isRenewal
+          ? texts.renewSheetTitle
+          : _isProtected
+          ? texts.identitySheetTitle
+          : texts.setupKeyTitle,
+      text: _isRenewal
+          ? texts.renewSheetText
+          : _isProtected
+          ? texts.identitySheetText
+          : null,
       isReadFirst: true,
       button: _primary(texts.setupKeyWritten, () => _go(_Step.type)),
       children: [
         // The key of this device stays as it is.
-        if (!_isRenewal) ...[
+        if (!_isRenewal && _isProtected) ...[
           part(
             texts.identitySheetDevice,
             texts.identitySheetDeviceText(Brand.shortName),
@@ -712,14 +739,13 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
           const SizedBox(height: 14),
         ],
         part(
-          _isRenewal ? texts.renewSheetAccount : texts.identitySheetAccount,
+          _isRenewal || !_isProtected
+              ? texts.renewSheetAccount
+              : texts.identitySheetAccount,
           texts.identitySheetAccountText,
         ),
         const SizedBox(height: 12),
-        AppKeySheet(
-          text: _shownGroups.join('-'),
-          label: texts.identityKeyField,
-        ),
+        KeyToKeep(text: _shownGroups.join('-'), label: texts.identityKeyField),
         const SizedBox(height: 12),
         SheetNote(
           ref.watch(closesWhenLeftProvider)
@@ -734,8 +760,8 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
 
   AppSheetPage _type(AppLocalizations texts) => _pageOf(
     'type',
-    title: _isRenewal ? texts.renewTypeTitle : texts.identityTypeTitle,
-    text: texts.identityTypeText,
+    title: texts.setupConfirmTitle,
+    text: '${askForGroups(texts, _check!)} ${texts.identityTypeText}',
     focus: _typedFocus,
     button: _primary(
       _isRenewal ? texts.renewUse : texts.identitySetUp,
@@ -747,14 +773,15 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
         focusNode: _typedFocus,
         label: texts.identityKeyField,
         account: ref.read(userIdProvider),
-        shown: _shownGroups,
+        check: _check,
         count: _shownGroups.length,
         keepsCase: true,
         enabled: !_isBusy,
         hint: texts.identityTypeHint,
         error: switch (_failure) {
           null => null,
-          AccountFailure.wrongRecoveryKey => texts.identityTypeWrong,
+          AccountFailure.wrongRecoveryKey =>
+            saidOfKey(texts, _check!, _typed.text) ?? texts.identityTypeWrong,
           final failure => _said(texts, failure),
         },
         onSubmitted: () => unawaited(_finish()),

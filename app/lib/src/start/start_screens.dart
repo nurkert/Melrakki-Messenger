@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
+import '../lock/erase_dialog.dart';
 import '../shared/failure_text.dart';
 import '../shared/sheet_parts.dart';
 import 'last_end.dart';
@@ -114,11 +115,25 @@ class AccountNotOpenedScreen extends StatelessWidget {
     required this.failure,
     required this.onRetry,
     required this.onLock,
+    required this.onErase,
   });
 
   final AccountFailure failure;
   final Future<void> Function() onRetry;
-  final Future<void> Function() onLock;
+
+  /// Null where the app cannot be locked. The lock screen leads to erasing, so
+  /// without one it stands here.
+  final Future<void> Function()? onLock;
+  final Future<void> Function() onErase;
+
+  Future<void> _askToErase(BuildContext context, AppLocalizations texts) async {
+    final sure = await showAppDialog<bool>(
+      context,
+      closeLabel: texts.close,
+      builder: (_) => EraseDialog(text: texts.keyNotReleasedErase),
+    );
+    if (sure ?? false) await onErase();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -127,7 +142,15 @@ class AccountNotOpenedScreen extends StatelessWidget {
       title: texts.accountFailedTitle,
       text: texts.failure(failure),
       onRetry: () => unawaited(onRetry()),
-      below: [SheetWay(texts.actionLock, onPressed: () => unawaited(onLock()))],
+      below: [
+        if (onLock case final onLock?)
+          SheetWay(texts.actionLock, onPressed: () => unawaited(onLock()))
+        else
+          SheetWay(
+            texts.lockErase,
+            onPressed: () => unawaited(_askToErase(context, texts)),
+          ),
+      ],
     );
   }
 }

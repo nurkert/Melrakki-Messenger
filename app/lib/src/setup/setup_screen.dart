@@ -3,7 +3,6 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
-import 'package:app_vault/app_vault.dart' show NewRecoveryKey;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +11,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../lock/biometry.dart';
 import '../shared/action_button.dart';
+import '../protection/protection_texts.dart';
 import '../shared/sheet_parts.dart';
 import '../start/app_controller.dart';
 import '../start/environment.dart';
@@ -145,6 +145,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       onLongAway: _onLongAway,
       child: AppSheet(
         onBack: state.isBusy ? null : _setup.back,
+        onLeave: state.way == SetupWay.later && !state.isBusy
+            ? ref.read(appControllerProvider.notifier).leaveProtection
+            : null,
         backCorner: (back) => BackCorner(onPressed: back),
         pages: [for (final step in state.path) _page(step, texts, state)],
       ),
@@ -181,6 +184,68 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         below: [
           SheetWay(texts.workplaceBegin, onPressed: _setup.beginWorkplace),
           const LastEndWay(),
+        ],
+      ),
+      SetupStep.choice => AppSheetPage(
+        key: key,
+        scene: scene,
+        title: texts.choiceTitle,
+        text: texts.choiceText(Brand.shortName),
+        children: [
+          if (state.problem == SetupProblem.keyStore)
+            SheetNotice(texts.withoutKeyStore),
+        ],
+        button: AppSheetButton(
+          label: texts.protectNow,
+          onPressed: state.isBusy ? null : _setup.protectNow,
+        ),
+        below: [
+          SheetWay(
+            texts.protectNotNow,
+            onPressed: state.isBusy
+                ? null
+                : () => unawaited(_setup.protectNotNow()),
+          ),
+        ],
+      ),
+      SetupStep.without => AppSheetPage(
+        key: key,
+        scene: scene,
+        title: texts.withoutTitle,
+        text: withoutProtectionText(texts, state.place!),
+        isReadFirst: true,
+        children: [
+          if (state.problem == SetupProblem.creation)
+            SheetNotice(texts.setupCreateFailed),
+          SheetNote(texts.withoutAnyTime),
+        ],
+        button: AppSheetButton(
+          label: texts.withoutGo,
+          busy: state.isBusy,
+          onPressed: () => unawaited(_setup.goWithout()),
+        ),
+        below: [
+          SheetWay(
+            texts.protectNow,
+            onPressed: state.isBusy ? null : _setup.protectNow,
+          ),
+        ],
+      ),
+      SetupStep.protect => AppSheetPage(
+        key: key,
+        scene: scene,
+        title: texts.protectTitle,
+        text: texts.protectText(Brand.shortName),
+        children: [SheetNote(texts.protectStay)],
+        button: AppSheetButton(
+          label: texts.protectNow,
+          onPressed: _setup.goOnToPassphrase,
+        ),
+        below: [
+          SheetWay(
+            texts.protectNotNow,
+            onPressed: ref.read(appControllerProvider.notifier).leaveProtection,
+          ),
         ],
       ),
       SetupStep.workplace => AppSheetPage(
@@ -279,17 +344,23 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         text: texts.setupKeyText(Brand.shortName),
         isReadFirst: true,
         children: [
-          AppKeySheet(text: state.recoveryKey!.text, label: texts.recoveryKey),
+          KeyToKeep(text: state.recoveryKey!.text, label: texts.recoveryKey),
           const SizedBox(height: 12),
           SheetNote(texts.setupKeyKeep),
         ],
         button: AppSheetButton(
           label: texts.setupKeyWritten,
-          onPressed: _setup.keyWritten,
+          onPressed: _onKept,
         ),
       ),
       SetupStep.confirmKey => _confirm(key, scene, said, texts, state),
     };
+  }
+
+  /// Others are asked for after every look at the key.
+  void _onKept() {
+    _typedKey.clear();
+    _setup.keyKept();
   }
 
   void _onReveal(bool isRevealed) => setState(() => _isRevealed = isRevealed);
@@ -330,7 +401,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     AppLocalizations texts,
     SetupState state,
   ) {
-    final shown = state.recoveryKey!.text.split('-');
+    final check = state.check!;
     void confirm() => unawaited(_setup.confirm(_typedKey.text));
     return AppSheetPage(
       key: key,
@@ -338,33 +409,30 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
       step: said,
       focus: _keyFocus,
       title: texts.setupConfirmTitle,
-      text: texts.setupConfirmText,
+      text: askForGroups(texts, check),
       children: [
         ListenableBuilder(
           listenable: _typedKey,
           builder: (context, _) {
-            final typed = NewRecoveryKey.read(_typedKey.text);
             return WrittenKeyField(
               controller: _typedKey,
               focusNode: _keyFocus,
               account: state.isWorkplace ? null : keyAccount(texts),
               label: texts.recoveryKey,
-              shown: shown,
-              read: NewRecoveryKey.read,
+              check: check,
               enabled: !state.isBusy,
               hint: texts.keyHint,
               error: switch (state.problem) {
-                SetupProblem.keyDiffers => switch (firstWrongGroup(
-                  typed,
-                  shown,
-                )) {
-                  null => null,
-                  final group when isUnfinishedKey(typed, shown) =>
-                    texts.keyMissing(group),
-                  final group => texts.setupConfirmDiffers(group),
-                },
+                SetupProblem.keyDiffers => saidOfKey(
+                  texts,
+                  check,
+                  _typedKey.text,
+                ),
                 SetupProblem.deviceUnlock => texts.setupDeviceFailed,
-                SetupProblem.creation => texts.setupCreateFailed,
+                SetupProblem.creation =>
+                  state.way == SetupWay.later
+                      ? texts.lockUnexpected
+                      : texts.setupCreateFailed,
                 _ => null,
               },
               onSubmitted: confirm,
@@ -373,7 +441,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         ),
       ],
       button: AppSheetButton(
-        label: texts.setupCreate,
+        label: state.way == SetupWay.later
+            ? texts.protectDo
+            : texts.setupCreate,
         busy: state.isBusy,
         onPressed: confirm,
       ),

@@ -160,9 +160,7 @@ void main() {
       await tester.enterText(field, 'old');
       await app.press(t('Continue', 'Weiter'));
       await app.picture('renew-2-sheet-${look.name}', isCut: true);
-      await app.press(
-        t('I have written it down', 'Ich habe ihn aufgeschrieben'),
-      );
+      await app.press(t('I have kept it', 'Ich habe ihn aufbewahrt'));
       await tester.enterText(field, testRecoveryKey);
       identity.failure = AccountFailure.unreachable;
       final use = t('Use the new key', 'Neuen Schlüssel verwenden');

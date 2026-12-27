@@ -50,7 +50,10 @@ void main() {
     expect(SetupState.doneBefore(short, SetupStep.confirmKey), isEmpty);
     expect(const SetupState().plan, isNot(contains(SetupStep.workplace)));
     expect(
-      const SetupState(isWorkplace: true, step: SetupStep.passphrase).path,
+      const SetupState(
+        way: SetupWay.workplace,
+        step: SetupStep.passphrase,
+      ).path,
       [SetupStep.welcome, SetupStep.workplace, SetupStep.passphrase],
     );
   });
@@ -68,6 +71,7 @@ void main() {
     await app.start();
     expect(scene(tester).look, AppFoxLook.ahead);
     await app.press('Get started');
+    await app.press('Protect now');
     expect(scene(tester).isShy, isFalse);
     await tester.enterText(find.byType(EditableText), 'f');
     await tester.pump();
@@ -84,11 +88,8 @@ void main() {
     await app.press('Continue');
     expect(lanes(scene(tester)), [1]);
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     expect(lanes(scene(tester)), [1]);
-    // A group is right here exactly where the vault would take it.
-    final typed = tester.widget<WrittenKeyField>(find.byType(WrittenKeyField));
-    expect(typed.read('aobl'), 'A0B1');
     await tester.enterText(find.byType(EditableText), key);
     await app.press('Finish');
     await app.until(() => app.phase is Unlocked);
@@ -146,7 +147,7 @@ void main() {
     await tester.enterText(find.byType(EditableText), testPassphrase);
     await pressTwice('Continue');
     expect(now().step, SetupStep.showKey);
-    await pressTwice('I have written it down');
+    await pressTwice('I have kept it');
     expect(now().step, SetupStep.confirmKey);
   });
 
@@ -156,6 +157,7 @@ void main() {
       final app = await AppTester.create(tester);
       await app.start(size: const Size(1280, 1200));
       await app.press('Get started');
+      await app.press('Protect now');
       // In one piece, as from a password manager.
       await tester.enterText(find.byType(EditableText), testPassphrase);
       for (var i = 0; i < 3; i++) {
@@ -257,7 +259,7 @@ void main() {
         } else {
           await app.unlock();
           await app.press('Set up');
-          await app.press('I have written it down');
+          await app.press('I have kept it');
           // Back to the page with the key, in the middle of which it comes.
           await tester.tap(find.bySemanticsLabel('Back'));
           for (var frame = 0; frame < i; frame++) {

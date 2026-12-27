@@ -1,16 +1,44 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:app_vault/app_vault.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/device_help.dart';
+import '../shared/key_check.dart';
 import '../start/app_controller.dart';
 import '../start/start_parts.dart';
+
+/// What somebody is on the way to. Each way has its own questions.
+enum SetupWay {
+  /// A vault with a passphrase, from the first start on.
+  protected,
+
+  /// A vault that opens by itself.
+  without,
+
+  /// A device that somebody else manages. It always needs a passphrase.
+  workplace,
+
+  /// The vault is there and gets its protection now.
+  later,
+}
 
 /// The questions in their order. Which of them are asked, [SetupState.plan]
 /// says.
 enum SetupStep {
   welcome(null),
+
+  /// Whether this device is protected now or later.
+  choice(null),
+
+  /// What it means to do it later.
+  without(null),
+
+  /// The first page where the vault is there already.
+  protect(null),
 
   /// Only for a device that somebody else manages.
   workplace(null),
@@ -28,7 +56,12 @@ enum SetupStep {
 enum SetupProblem {
   passphraseTooShort,
   passphrasesDiffer,
+
+  /// The groups that were asked for are not those of the key.
   keyDiffers,
+
+  /// The key store of the system does not answer, or can do less than was said.
+  keyStore,
 
   /// The system stored or released no key. There is no vault yet.
   deviceUnlock,
@@ -39,9 +72,11 @@ enum SetupProblem {
 final class SetupState {
   const SetupState({
     this.step = SetupStep.welcome,
-    this.isWorkplace = false,
+    this.way = SetupWay.protected,
     this.days = KeptDays.seven,
+    this.place,
     this.recoveryKey,
+    this.check,
     this.withDevice = false,
     this.isBusy = false,
     this.problem,
@@ -49,7 +84,9 @@ final class SetupState {
 
   final SetupStep step;
 
-  final bool isWorkplace;
+  final SetupWay way;
+
+  bool get isWorkplace => way == SetupWay.workplace;
 
   /// Counts only for a workplace device.
   final KeptDays days;
@@ -57,8 +94,22 @@ final class SetupState {
   /// Every question that is asked here. Any of them can be left out: the way
   /// there and back, and what counts as done, follow from this list.
   List<SetupStep> get plan => [
-    for (final other in SetupStep.values)
-      if (isWorkplace || other != SetupStep.workplace) other,
+    ...switch (way) {
+      SetupWay.protected => const [SetupStep.welcome, SetupStep.choice],
+      SetupWay.without => const [
+        SetupStep.welcome,
+        SetupStep.choice,
+        SetupStep.without,
+      ],
+      SetupWay.workplace => const [SetupStep.welcome, SetupStep.workplace],
+      SetupWay.later => const [SetupStep.protect],
+    },
+    if (way != SetupWay.without) ...const [
+      SetupStep.passphrase,
+      SetupStep.repeat,
+      SetupStep.showKey,
+      SetupStep.confirmKey,
+    ],
   ];
 
   /// The questions up to [step], the first one first.
@@ -70,23 +121,36 @@ final class SetupState {
       if (other.part case final part? when part != step.part) part,
   };
 
+  /// Where the key of a vault without protection would lie. Null until it was
+  /// asked for.
+  final KeyPlace? place;
+
   /// Exists only here until the vault is created.
   final NewRecoveryKey? recoveryKey;
+
+  /// Which groups of it are asked for, since the last look at it.
+  final KeyCheck? check;
   final bool withDevice;
   final bool isBusy;
   final SetupProblem? problem;
 
   SetupState _with({
     SetupStep? step,
+    SetupWay? way,
     KeptDays? days,
+    KeyPlace? place,
+    NewRecoveryKey? recoveryKey,
+    KeyCheck? check,
     bool isBusy = false,
     bool? withDevice,
     SetupProblem? problem,
   }) => SetupState(
     step: step ?? this.step,
-    isWorkplace: isWorkplace,
+    way: way ?? this.way,
     days: days ?? this.days,
-    recoveryKey: recoveryKey,
+    place: place ?? this.place,
+    recoveryKey: recoveryKey ?? this.recoveryKey,
+    check: check ?? this.check,
     withDevice: withDevice ?? this.withDevice,
     isBusy: isBusy,
     problem: problem,
@@ -116,18 +180,75 @@ final class SetupController extends Notifier<SetupState> {
     return const SetupState();
   }
 
-  void begin() => _begin(isWorkplace: false);
+  void begin() => _begin(SetupWay.protected);
 
-  void beginWorkplace() => _begin(isWorkplace: true);
+  void beginWorkplace() => _begin(SetupWay.workplace);
 
-  void _begin({required bool isWorkplace}) {
+  void _begin(SetupWay way) {
     if (state.step != SetupStep.welcome) return;
-    state = SetupState(
-      isWorkplace: isWorkplace,
-      days: state.days,
-      withDevice: offersDevice,
-    );
+    state = SetupState(way: way, days: state.days, withDevice: offersDevice);
     _goOn(SetupStep.welcome);
+  }
+
+  /// The vault is open already, and the first page is another one.
+  void beginLater() => state = SetupState(
+    step: SetupStep.protect,
+    way: SetupWay.later,
+    withDevice: offersDevice,
+  );
+
+  void goOnToPassphrase() => _goOn(SetupStep.protect);
+
+  void protectNow() {
+    if (state.isBusy) return;
+    if (state.step == SetupStep.without) {
+      // Whoever changes their mind on that page has read enough.
+      state = state._with(way: SetupWay.protected, step: SetupStep.passphrase);
+      return;
+    }
+    if (state.step != SetupStep.choice) return;
+    state = state._with(way: SetupWay.protected);
+    _goOn(SetupStep.choice);
+  }
+
+  /// To the page that says what it means. That depends on the system, which on
+  /// Linux may ask for the password of the keyring here.
+  Future<void> protectNotNow() async {
+    if (state.step != SetupStep.choice || state.isBusy) return;
+    state = state._with(isBusy: true);
+    KeyPlace? place;
+    try {
+      place = await _app.newKeyPlace();
+    } catch (_) {
+      // It has held something and does not answer.
+    }
+    if (!ref.mounted || state.step != SetupStep.choice) return;
+    state = place == null
+        ? state._with(problem: SetupProblem.keyStore)
+        : state._with(
+            way: SetupWay.without,
+            step: SetupStep.without,
+            place: place,
+          );
+  }
+
+  /// Creates a vault that opens by itself.
+  Future<void> goWithout() async {
+    if (state.isBusy || state.step != SetupStep.without) return;
+    state = state._with(isBusy: true);
+    try {
+      await _app.createWithoutProtection(state.place!);
+    } on KeyStoreUnavailable {
+      if (!ref.mounted) return;
+      // What the page says is not true any more, so it is asked again.
+      state = state._with(
+        way: SetupWay.protected,
+        step: SetupStep.choice,
+        problem: SetupProblem.keyStore,
+      );
+    } catch (_) {
+      if (ref.mounted) state = state._with(problem: SetupProblem.creation);
+    }
   }
 
   /// From [answered] to the next question of the plan. A second press can come
@@ -160,36 +281,57 @@ final class SetupController extends Notifier<SetupState> {
       state = state._with(problem: SetupProblem.passphrasesDiffer);
       return;
     }
-    state = SetupState(
-      step: state.step,
-      isWorkplace: state.isWorkplace,
-      days: state.days,
-      withDevice: state.withDevice,
+    state = state._with(
       // The same one after going back: it may be on paper already.
       recoveryKey: state.recoveryKey ?? _app.vault.newRecoveryKey(),
     );
     _goOn(SetupStep.repeat);
   }
 
-  void keyWritten() => _goOn(SetupStep.showKey);
+  void keyKept() {
+    if (state.step != SetupStep.showKey) return;
+    // From here on it has to come from where it was kept.
+    unawaited(DeviceHelp.forgetSecret());
+    state = state._with(
+      check:
+          state.check?.again() ??
+          KeyCheck(
+            state.recoveryKey!.text.split('-'),
+            read: NewRecoveryKey.read,
+          ),
+    );
+    _goOn(SetupStep.showKey);
+  }
 
   void back() {
     final path = state.path;
-    if (path.length < 2) return;
-    state = state._with(step: path[path.length - 2]);
+    if (path.length < 2 || state.isBusy) return;
+    state = state._with(
+      step: path[path.length - 2],
+      way: state.way == SetupWay.without ? SetupWay.protected : null,
+    );
   }
 
-  /// Creates the vault if [typed] is the recovery key.
+  /// Creates the vault, or protects the one that is there, if [typed] shows that
+  /// somebody has kept the recovery key.
   Future<void> confirm(String typed) async {
     if (state.isBusy || state.step != SetupStep.confirmKey) return;
-    final confirmed = state.recoveryKey!.confirm(typed);
-    if (confirmed == null) {
+    if (!state.check!.passes(typed)) {
       state = state._with(problem: SetupProblem.keyDiffers);
       return;
     }
+    final key = state.recoveryKey!;
+    final confirmed = key.confirm(key.text)!;
     final withDevice = state.withDevice && offersDevice;
     state = state._with(isBusy: true);
     try {
+      if (state.way == SetupWay.later) {
+        return await _app.addProtection(
+          recoveryKey: confirmed,
+          passphrase: _passphrase,
+          deviceSlot: withDevice,
+        );
+      }
       await _app.create(
         recoveryKey: confirmed,
         passphrase: _passphrase,
@@ -200,7 +342,7 @@ final class SetupController extends Notifier<SetupState> {
       );
     } catch (_) {
       if (!ref.mounted) return;
-      state = withDevice
+      state = withDevice && state.way != SetupWay.later
           // The passphrase is enough. The person can try again with the switch.
           ? state._with(withDevice: false, problem: SetupProblem.deviceUnlock)
           : state._with(problem: SetupProblem.creation);

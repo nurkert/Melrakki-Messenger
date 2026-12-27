@@ -197,13 +197,13 @@ Future<void> _start(FakeAccount account) async {
         (find.byType(AppKeySheet).evaluate().last.widget as AppKeySheet).text;
     // Hastily back and forth.
     for (var i = 0; i < 6; i++) {
-      unawaited(_press('I have written it down'));
+      unawaited(_press('I have kept it'));
       await _wait(140);
       await _back();
       await _wait(180);
     }
     await _wait(600);
-    await _press('I have written it down');
+    await _press('I have kept it');
     await _type(key);
     await _press('Finish');
     await _press('I have one');

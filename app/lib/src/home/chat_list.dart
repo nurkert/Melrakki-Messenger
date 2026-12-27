@@ -15,6 +15,7 @@ import '../identity/identity_note.dart';
 import '../media/sound_views.dart';
 import '../notices/notices_dialog.dart';
 import '../people/requests.dart';
+import '../protection/protect_notes.dart';
 import '../scheduled/scheduled_note.dart';
 import '../search/search_controller.dart';
 import '../search/search_results.dart';
@@ -209,7 +210,7 @@ class _ChatListState extends ConsumerState<ChatList> {
                       icon: isDark ? AppIcons.sun : AppIcons.moon,
                       label: isDark ? texts.toLight : texts.toDark,
                     ),
-                    ActionButton(action: AppAction.lock, icon: AppIcons.lock),
+                    const LockPlace(),
                     ActionButton(
                       action: AppAction.newConversation,
                       icon: AppIcons.edit,
@@ -226,6 +227,7 @@ class _ChatListState extends ConsumerState<ChatList> {
             const _ConnectionNote(),
             if (!isSearching) const ScheduledNote(),
             if (!isSearching) const IdentityNote(),
+            if (!isSearching) const ProtectNotes(),
             if (!isSearching) const NoticesNote(),
             Expanded(
               child: Stack(

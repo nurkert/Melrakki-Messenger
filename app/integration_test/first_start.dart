@@ -212,6 +212,7 @@ Future<void> _first(_At at, File key) async {
   expect(at.phase, isA<FirstStart>());
   expect(find.textContaining(_endedByItself), findsNothing);
   await at.press('Get started');
+  await at.press('Protect now');
   for (final page in ['Choose a passphrase', 'Once more, to be safe']) {
     await at.waitFor(find.text(page));
     await at.type(_passphrase);
@@ -225,7 +226,7 @@ Future<void> _first(_At at, File key) async {
   }
   await at.waitFor(find.byType(AppKeySheet));
   final text = at.tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
-  await at.press('I have written it down');
+  await at.press('I have kept it');
   await at.waitFor(find.byType(EditableText));
   await at.type(text);
   await at.press('Finish');

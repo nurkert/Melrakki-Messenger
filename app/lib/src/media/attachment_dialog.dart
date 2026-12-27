@@ -12,6 +12,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
+import '../protection/protection.dart';
 import '../shared/chat_texts.dart';
 import 'attachment_status.dart';
 import 'attachment_texts.dart';
@@ -214,7 +215,9 @@ class _AttachmentDialogState extends ConsumerState<AttachmentDialog> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
-                texts.exportNote(Brand.shortName),
+                ref.watch(protectionProvider).isProtected
+                    ? texts.exportNote(Brand.shortName)
+                    : texts.exportNoteOpen(Brand.shortName),
                 style: theme.text(
                   AppTextSizes.small,
                   color: theme.colors.textMuted,

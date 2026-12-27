@@ -258,7 +258,7 @@ void main() {
     await app.tap(find.text('Write down the key of your account'));
     await leave(app);
     expect(find.byType(AppKeySheet), findsOneWidget);
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     await tester.enterText(field(0), testRecoveryKey.substring(0, 9));
     await leave(app);
     expect(find.text('Type it from your copy'), findsOneWidget);
@@ -291,6 +291,7 @@ void main() {
     app.suspendsInBackground = true;
     await app.start(size: const Size(390, 844));
     await app.press('Get started');
+    await app.press('Protect now');
     await tester.enterText(field(0), testPassphrase);
     await leave(app);
     expect(text(tester, 0), testPassphrase);
@@ -308,6 +309,7 @@ void main() {
     expect(find.byType(AppKeySheet), findsNothing);
     expect(find.textContaining('begins anew'), findsOneWidget);
     await app.press('Get started');
+    await app.press('Protect now');
     expect(text(tester, 0), isEmpty);
   }, variant: onPhone);
 
@@ -374,6 +376,7 @@ void main() {
       _useClock(app);
       await app.start(size: const Size(390, 844));
       await app.press('Get started');
+      await app.press('Protect now');
       expect(offered(tester), {'username', 'newPassword'});
       // In one piece, as from a manager: nobody has to type it again.
       tester
@@ -393,7 +396,7 @@ void main() {
             .arguments,
         isTrue,
       );
-      await app.press('I have written it down');
+      await app.press('I have kept it');
       expect(offered(tester), {'username', 'password'});
     }, variant: onPhone);
 
@@ -402,6 +405,7 @@ void main() {
       _useClock(app);
       await app.start(size: const Size(390, 844));
       await app.press('Get started');
+      await app.press('Protect now');
       for (var i = 1; i <= testPassphrase.length; i++) {
         await tester.enterText(field(0), testPassphrase.substring(0, i));
       }
@@ -434,7 +438,7 @@ void main() {
         ),
         isEmpty,
       );
-      await app.press('I have written it down');
+      await app.press('I have kept it');
       expect(offered(tester), isEmpty);
     }, variant: onPhone);
 

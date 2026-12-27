@@ -18,6 +18,7 @@ class MainFlutterWindow: NSWindow {
     SystemLinks.shared.connect(flutterViewController.engine.binaryMessenger)
     BrowserSession.shared.connect(flutterViewController.engine.binaryMessenger)
     SystemNotices.shared.connect(flutterViewController.engine.binaryMessenger)
+    DeviceHelp.shared.connect(flutterViewController.engine.binaryMessenger)
     controls = WindowFrame(window: self, content: flutterViewController)
     drops = FileDrops(window: self, messenger: flutterViewController.engine.binaryMessenger)
     setUpFrame()

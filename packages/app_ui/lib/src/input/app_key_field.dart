@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -169,6 +170,10 @@ enum AppKeyGroup { empty, unfinished, finished, right, wrong }
 /// Where somebody types a key from paper, each group in its place. With
 /// [isRight] a group says as soon as it is complete whether it is right, by its
 /// ground, its frame and to a screen reader.
+///
+/// With [places] only those groups are asked for. The others stand there as
+/// dots, so that each field is where the group is on the paper. The whole key
+/// is taken as well, in one piece: then every group shows itself.
 class AppKeyField extends StatefulWidget {
   const AppKeyField({
     super.key,
@@ -177,6 +182,7 @@ class AppKeyField extends StatefulWidget {
     required this.describe,
     required this.focusNode,
     this.count = 13,
+    this.places,
     this.keepsCase = false,
     this.isRight,
     this.hint,
@@ -191,6 +197,10 @@ class AppKeyField extends StatefulWidget {
   final String label;
   final FocusNode focusNode;
   final int count;
+
+  /// The groups that are asked for, in their order and beginning with 0. Null
+  /// asks for all of them.
+  final List<int>? places;
 
   /// Whether capitals are letters of their own.
   final bool keepsCase;
@@ -232,6 +242,7 @@ class _AppKeyFieldState extends State<AppKeyField> {
   @override
   void didUpdateWidget(AppKeyField old) {
     super.didUpdateWidget(old);
+    if (!listEquals(old.places, widget.places)) _states = _statesNow();
     if (old.controller != widget.controller) {
       old.controller.removeListener(_onTyped);
       widget.controller.addListener(_onTyped);
@@ -270,8 +281,31 @@ class _AppKeyFieldState extends State<AppKeyField> {
     setState(() => _isFocused = widget.focusNode.hasFocus);
   }
 
-  List<String> get _groups =>
-      AppKeyFormatter.groupsOf(widget.controller.text, widget.count);
+  /// How many groups are typed, one after the other.
+  int get _asked => widget.places?.length ?? widget.count;
+
+  /// The groups as they are typed.
+  List<String> get _typed =>
+      AppKeyFormatter.groupsOf(widget.controller.text, _asked);
+
+  /// Whether more is there than was asked for: the whole key in one piece, or
+  /// what should be one.
+  bool get _isWhole => widget.places != null && _typed.length > _asked;
+
+  /// Where in the key the group stands that is typed as number [index].
+  int _placeOf(int index) => _isWhole ? index : widget.places?[index] ?? index;
+
+  /// The groups of the key in their places. Empty where nothing is typed.
+  List<String> get _groups {
+    final typed = _typed;
+    final places = widget.places;
+    if (places == null || typed.length > _asked) return typed;
+    final groups = List.filled(widget.count, '');
+    for (final (i, group) in typed.indexed) {
+      groups[places[i]] = group;
+    }
+    return groups;
+  }
 
   List<AppKeyGroup> _statesNow() {
     final groups = _groups;
@@ -328,9 +362,11 @@ class _AppKeyFieldState extends State<AppKeyField> {
         : value.text.length;
     final groups = value.text.substring(0, end).split('-');
     final i = groups.length - 1;
-    return math.min(
-      groups.last.length == _letters && end == value.text.length ? i + 1 : i,
-      widget.count - 1,
+    return _placeOf(
+      math.min(
+        groups.last.length == _letters && end == value.text.length ? i + 1 : i,
+        (_isWhole ? widget.count : _asked) - 1,
+      ),
     );
   }
 
@@ -351,13 +387,17 @@ class _AppKeyFieldState extends State<AppKeyField> {
   /// A touch on a group selects it, so that typing replaces it.
   void _touch(Offset at) {
     if (!widget.enabled) return;
-    final index = _groupAt(at);
-    final groups = _groups;
+    final place = _groupAt(at);
+    final index = place == null || _isWhole
+        ? null
+        : widget.places?.indexOf(place) ?? place;
+    final groups = _typed;
     final text = widget.controller.text;
     if (index != null &&
+        index >= 0 &&
         index < groups.length &&
         text == groups.join('-') &&
-        groups.length <= widget.count) {
+        groups.length <= _asked) {
       final start = groups
           .take(index)
           .fold<int>(0, (sum, group) => sum + group.length + 1);
@@ -474,7 +514,7 @@ class _AppKeyFieldState extends State<AppKeyField> {
                         action: TextInputAction.done,
                         formatters: [
                           AppKeyFormatter(
-                            count: widget.count,
+                            count: _asked,
                             keepsCase: widget.keepsCase,
                           ),
                         ],
@@ -501,12 +541,14 @@ class _AppKeyFieldState extends State<AppKeyField> {
                       count: widget.count,
                       builder: (context, i) => MetaData(
                         metaData: i,
-                        child: _group(
-                          theme,
-                          i,
-                          groups.elementAtOrNull(i) ?? '',
-                          isNext: i == at,
-                        ),
+                        child: _isAsked(i)
+                            ? _group(
+                                theme,
+                                i,
+                                groups.elementAtOrNull(i) ?? '',
+                                isNext: i == at,
+                              )
+                            : _dots(theme),
                       ),
                     ),
                   ),
@@ -546,6 +588,23 @@ class _AppKeyFieldState extends State<AppKeyField> {
       ),
     );
   }
+
+  bool _isAsked(int i) => _isWhole || (widget.places?.contains(i) ?? true);
+
+  /// A group that stands on the paper and is not asked for.
+  Widget _dots(AppThemeData theme) => ExcludeSemantics(
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 40),
+      alignment: Alignment.center,
+      child: Text(
+        '····',
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.visible,
+        style: keyLetters(theme, color: theme.colors.textMuted),
+      ),
+    ),
+  );
 
   Widget _group(
     AppThemeData theme,

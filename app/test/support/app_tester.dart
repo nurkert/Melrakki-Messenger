@@ -65,6 +65,9 @@ final class AppTester {
 
   /// Null acts like Linux or an unsigned Mac build.
   TestDeviceKeys? deviceKeys;
+
+  /// Where the key of a vault without protection lies.
+  final openKeys = TestDeviceKeys();
   DateTime Function() now = DateTime.now;
   FakeAccount account = FakeAccount();
 
@@ -143,8 +146,23 @@ final class AppTester {
 
   Directory get vaultFolder => Directory('${root.path}/vault');
 
-  Future<Vault> _vault() =>
-      testVault(vaultFolder, deviceKeys: deviceKeys, now: () => now());
+  Future<Vault> _vault() => testVault(
+    vaultFolder,
+    deviceKeys: deviceKeys,
+    openKeys: openKeys,
+    now: () => now(),
+  );
+
+  /// A vault that opens by itself, without the screens.
+  Future<void> createOpenVault() async => tester.runAsync(() async {
+    final vault = await _vault();
+    final session = await vault.createWithoutProtection(
+      shown: KeyPlace.system,
+      fill: (main) => ProfileStore.write(main, const PersonalProfile()),
+    );
+    await session.close();
+    await vault.release();
+  });
 
   /// Creates a vault without the screens and returns its recovery key.
   /// Without [fill] it is like one that was used before there were profiles.
@@ -337,6 +355,16 @@ final class AppTester {
   }
 
   /// Both pages of a new passphrase.
+  /// The three groups of [key] that the page asks for.
+  Future<void> typeGroups(String key) async {
+    final field = tester.widget<AppKeyField>(find.byType(AppKeyField));
+    final groups = key.split('-');
+    await tester.enterText(
+      find.byType(EditableText),
+      [for (final place in field.places!) groups[place]].join('-'),
+    );
+  }
+
   Future<void> choosePassphrase([String passphrase = testPassphrase]) async {
     final next = AppLocalizations.of(tester.element(find.byType(AppSheet)))
         .next;
@@ -359,7 +387,13 @@ final class AppTester {
   /// Locks and waits until every file is closed.
   Future<void> lock() async {
     var isClosed = false;
-    unawaited(controller!.lock());
+    // Without protection only the end of the program closes the files.
+    final isOpen = switch (phase) {
+      Unlocked(:final isProtected) => !isProtected,
+      ProtectionSaid() || Covered() || AccountNotOpened() => true,
+      _ => false,
+    };
+    unawaited(isOpen ? controller!.end() : controller!.lock());
     unawaited(controller!.closed.whenComplete(() => isClosed = true));
     await until(() => isClosed);
   }
