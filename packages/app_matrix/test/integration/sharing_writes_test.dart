@@ -492,6 +492,32 @@ void main() {
     },
   );
 
+  test(
+    'an answer to news is shared, also while they are being stored',
+    () async {
+      final (user, phone, recoveryKey) = await firstDevice();
+      final mac = await nextDevice(user, recoveryKey);
+      for (final (chat, hurries) in [(_a, false), (_b, true)]) {
+        final news = mac.account.draftChanges
+            .where((id) => id == chat && mac.texts[chat] == 'there')
+            .listen(null);
+        addTearDown(news.cancel);
+        // The merge has told it, and its rows are not in the database yet.
+        news.onData((_) {
+          unawaited(news.cancel());
+          mac.write(chat, 'there, and here', stays: !hurries);
+        });
+        phone.write(chat, 'there');
+        await eventually(
+          'what was written on it',
+          () async => phone.texts[chat] == 'there, and here' ? true : null,
+        );
+        expect(mac.texts[chat], 'there, and here');
+        expect(phone.account.otherDraftOf(chat), isNull);
+      }
+    },
+  );
+
   test('typing in both fields at once comes to rest', () async {
     final (user, phone, recoveryKey) = await firstDevice();
     final mac = await nextDevice(user, recoveryKey);

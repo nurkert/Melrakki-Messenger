@@ -18,6 +18,8 @@ import '../identity/identity_providers.dart';
 import '../identity/identity_texts.dart';
 import '../messages/link_previews.dart';
 import '../notices/notices_dialog.dart';
+import '../scheduled/scheduled_dialog.dart';
+import '../scheduled/scheduled_providers.dart';
 import '../shared/failure_text.dart';
 import '../sign_in/browser_sign_in_controller.dart';
 import '../sign_in/browser_steps.dart';
@@ -147,6 +149,14 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                       builder: (_) => const AccountPageDialog(),
                     ),
                   ),
+                ),
+              if (ref.watch(scheduledProvider) case final waiting
+                  when waiting.isNotEmpty)
+                AppRow(
+                  icon: AppIcons.clock,
+                  title: texts.actionOpenScheduled,
+                  value: '${waiting.length}',
+                  onPressed: () => unawaited(openScheduled(context)),
                 ),
               const NoticesRow(),
               const LinkPreviewsRow(),
