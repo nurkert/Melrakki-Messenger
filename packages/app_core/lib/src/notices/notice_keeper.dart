@@ -132,8 +132,12 @@ final class NoticeKeeper {
   }
 
   void take(AccountNews news) {
-    for (final ChatNews(:chat, :unread, :arrived) in news.chats) {
+    for (final ChatNews(:chat, unread: all, :arrived) in news.chats) {
       final id = chat.id;
+      final unread = [
+        for (final message in all)
+          if (chat.tellsOf(message)) message,
+      ];
       _chats[id] = chat;
       _unread[id] = unread;
       if (_level == NoticeLevel.off) continue;

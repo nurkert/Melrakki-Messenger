@@ -201,6 +201,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
               muted: isMuted,
               hasDraft: draft.isNotEmpty,
               spoken: [
+                if (address != chat.bridge?.name) ?chat.bridge?.name,
                 if (isMuted) texts.noticesNone,
                 if (unread > 0)
                   texts.unread(unread)
@@ -239,6 +240,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                 ),
                 name: texts.chatName(chat),
                 address: address,
+                service: chat.bridge?.name,
                 preview: preview,
                 time: last == null
                     ? ''

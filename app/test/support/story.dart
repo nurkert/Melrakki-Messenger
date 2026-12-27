@@ -169,6 +169,7 @@ final class Story {
     int? pinOrder,
     ChatNotices notices = ChatNotices.all,
     List<MediaMessage> files = const [],
+    ChatBridge? bridge,
   }) {
     final timeline = account.timelines[id] = FakeTimeline([...talk.reversed])
       ..rights = _rights;
@@ -195,6 +196,7 @@ final class Story {
         unread: unread,
         notices: notices,
         last: talk.last,
+        bridge: bridge,
       ),
     ];
   }
@@ -635,6 +637,18 @@ final class Story {
           ),
   ]..sort((a, b) => b.time.compareTo(a.time));
 
+  /// The way to a service, with a bot that nobody sees in the chat.
+  static ChatBridge _through(String service, String name) {
+    final bot = Person('@${service}bot:example.org', '$name bridge bot');
+    return ChatBridge(
+      service: service,
+      name: name,
+      bot: bot,
+      hidden: [bot],
+      botChatId: '$service-bot',
+    );
+  }
+
   void _others() {
     void one(
       String id,
@@ -647,6 +661,7 @@ final class Story {
       int unread = 0,
       ChatNotices notices = ChatNotices.all,
       bool isDirect = true,
+      ChatBridge? bridge,
     }) => _chat(
       id,
       name,
@@ -657,6 +672,7 @@ final class Story {
       pinOrder: pinOrder,
       unread: unread,
       notices: notices,
+      bridge: bridge,
     );
 
     _chat(
@@ -693,6 +709,7 @@ final class Story {
       'Is the hut heated? Take warm socks 🧦',
       'Ist die Hütte geheizt? Nimm warme Socken mit 🧦',
       pinOrder: 2,
+      bridge: _through('whatsapp', 'WhatsApp'),
     );
     one(
       'mira',
@@ -712,6 +729,7 @@ final class Story {
       'Nächstes Mal singen wir in der alten Kirche',
       isDirect: false,
       notices: ChatNotices.none,
+      bridge: _through('telegram', 'Telegram'),
     );
     one(
       'jonas',
@@ -720,6 +738,7 @@ final class Story {
       _at(1, 12.40),
       'Thank you for the book!',
       'Danke für das Buch!',
+      bridge: _through('signal', 'Signal'),
     );
     one(
       'house',

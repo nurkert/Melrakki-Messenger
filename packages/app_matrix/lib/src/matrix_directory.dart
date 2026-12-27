@@ -269,7 +269,7 @@ final class MatrixDirectory implements ChatDirectory {
       if (result case {'user_id': final String id}
           when isUserId(id) &&
               id != client.userID &&
-              !_work.botChats.isBot(id)) {
+              !(client.bridged?.isHiddenBot(id) ?? false)) {
         found[id] ??= FoundPerson(
           Person(
             id,
@@ -306,6 +306,8 @@ final class MatrixDirectory implements ChatDirectory {
       quietly(() async {
         final client = _signedIn();
         if (!isUserId(userId) || userId == client.userID) throw _invalid;
+        // The bot is in it too, so the next question would miss it.
+        if (client.bridged?.chatWith(userId) case final id?) return id;
         for (final room in _directWith(client, userId)) {
           if (client.isEncrypted(room) &&
               await _isAlone(client, room, userId)) {

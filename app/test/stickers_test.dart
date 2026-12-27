@@ -607,6 +607,44 @@ void main() {
       await _decode(app, until: () => to.sentNew.isNotEmpty);
     }
 
+    test('a private chat of a bridge is a person in the list of chats', (
+      tester,
+    ) async {
+      const bot = Person('@whatsappbot:example.org', 'WhatsApp bridge bot');
+      final app = await open(
+        tester,
+        one,
+        prepare: (c) => c.account.addChat(
+          chat(
+            'w',
+            name: 'Lena Brandt',
+            people: ['Lena Brandt'],
+            contactId: '@whatsapp_1:example.org',
+            bridge: ChatBridge(
+              service: 'whatsapp',
+              name: 'WhatsApp',
+              bot: bot,
+              hidden: const [bot],
+            ),
+          ),
+        ),
+      );
+      await shown(app);
+      await openDialog(app);
+      final avatar = tester.widget<AppAvatar>(
+        find.descendant(
+          of: find.ancestor(
+            of: row('Lena Brandt'),
+            matching: find.byType(AppPersonRow),
+          ),
+          matching: find.byType(AppAvatar),
+        ),
+      );
+      expect((avatar.icon, avatar.service), (null, ServiceLook.whatsapp));
+      expect(row('bridge bot'), findsNothing);
+      expect(row('Ben'), findsWidgets);
+    });
+
     test('it goes to the chosen chat only, and says nothing more', (
       tester,
     ) async {

@@ -3,7 +3,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show HttpDate;
 
-import 'package:app_bridges/app_bridges.dart' show ApiTokens;
+import 'package:app_bridges/app_bridges.dart'
+    show ApiTokens, BridgeRegistry, ConfirmedBridge, ResolvedRoom;
 import 'package:app_core/app_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
@@ -13,6 +14,7 @@ import 'package:vodozemac/vodozemac.dart' as vod;
 
 import 'action_queue.dart';
 import 'bridge_api_tokens.dart';
+import 'bridged_chats.dart';
 import 'browser_attempt.dart';
 import 'chat_overviews.dart';
 import 'file_crypto.dart';
@@ -77,6 +79,7 @@ final class MatrixAccount implements ChatAccount {
     this._sharingClock,
     this._scheduleTiming,
     this._picturePauses,
+    this._loadProfiles,
     OpenSearchIndex? openSearchIndex,
   ) : search = MatrixSearch(_messages, openSearchIndex);
 
@@ -100,6 +103,7 @@ final class MatrixAccount implements ChatAccount {
 
   final ScheduleTiming? _scheduleTiming;
   final List<Duration> _picturePauses;
+  final LoadProfiles? _loadProfiles;
 
   /// What a test has chosen for the first session.
   Set<String>? _firstChosen;
@@ -156,6 +160,29 @@ final class MatrixAccount implements ChatAccount {
 
   /// For whoever looks for bridges and keeps those that the user confirms.
   late final bridges = MatrixBridges(() => _signedIn, _work.bridges);
+
+  /// How the chats of those look.
+  late final _bridged = BridgedChats(
+    bridges,
+    _work.botChats,
+    _loadProfiles,
+    onChanged: (chatIds, {required isAll}) {
+      isAll ? _connections.clear() : chatIds.forEach(_connections.remove);
+      for (final timeline in _timelines) {
+        if (chatIds.contains(timeline.chatId)) timeline.refreshIgnored();
+      }
+      _publishChats();
+      _countAgain(isAll ? null : chatIds);
+    },
+  );
+
+  /// What the chats say of their bridges, as long as it is true.
+  final _connections = <String, ChatBridge>{};
+
+  /// The bridges that the user has confirmed. There is one registry for each
+  /// session, and it ends with that. The profiles of bridges are read when it
+  /// is needed for the first time. Throws `BridgesUnavailable`.
+  Future<BridgeRegistry> bridgeRegistry() => _bridged.registry();
 
   /// The chats with their bots, which nothing else here shows.
   late final botChats = MatrixBotChats(
@@ -225,6 +252,7 @@ final class MatrixAccount implements ChatAccount {
   /// The encryption library has to be loaded before. [loadLibrary] does the same
   /// in the helper isolates that encrypt and open files. Without [preparePicture],
   /// which the app takes from `pictures.dart`, no picture can be set. Without
+  /// [loadProfiles] nothing is known about bridges, so everybody is shown. Without
   /// [openSearchIndex], or if it fails, nothing can be found.
   static Future<MatrixAccount> open({
     required DeviceProfile profile,
@@ -232,6 +260,7 @@ final class MatrixAccount implements ChatAccount {
     OpenSearchIndex? openSearchIndex,
     http.Client? httpClient,
     PreparePicture? preparePicture,
+    LoadProfiles? loadProfiles,
     required LoadLibrary loadLibrary,
     @visibleForTesting int? fileBudget,
     @visibleForTesting Duration filePatience = FileTransfers.standardPatience,
@@ -308,6 +337,7 @@ final class MatrixAccount implements ChatAccount {
         sharingClock,
         scheduleTiming,
         picturePauses,
+        loadProfiles,
         openSearchIndex,
       );
       if (account._limits case final limits?) {
@@ -454,7 +484,7 @@ final class MatrixAccount implements ChatAccount {
       server: client.homeserver!,
     );
     final queue = _queue = ActionQueue(_work, client);
-    _overviews = ChatOverviews(client, queue);
+    _overviews = ChatOverviews(client, queue, _isOwnAtService);
     ignoredPeople = client.ignored;
     _subscriptions
       ..add(client.onSync.stream.listen(_onSync))
@@ -483,6 +513,7 @@ final class MatrixAccount implements ChatAccount {
     pictures.attach(client);
     bridges.attach(client);
     await botChats.attach(client);
+    await _bridged.attach(client);
     _setState(AccountState.connecting);
     // The first list that is seen has its order already.
     await _overviews?.settleFirst(client.rooms).onError((_, _) {});
@@ -503,6 +534,10 @@ final class MatrixAccount implements ChatAccount {
     _client
       ?..dropOthers()
       ..recallNamedIn(update);
+    if (_client?.isAboutPeople(update) ?? false) {
+      return _bridged.onSync(update, isAnswer: true);
+    }
+    _bridged.onSync(update);
     // What it notes is in memory at once.
     unawaited(directory.onSync(update));
     keptChats?.onLeft(update.rooms?.leave?.keys ?? const []);
@@ -579,7 +614,7 @@ final class MatrixAccount implements ChatAccount {
     if (overviews == null) return;
     rooms = [
       for (final room in rooms)
-        if (!botChats.hides(room)) room,
+        if (!_isBotRoom(room)) room,
     ];
     _looking = _looking.then((_) async {
       if (_overviews != overviews) return;
@@ -636,6 +671,7 @@ final class MatrixAccount implements ChatAccount {
         unawaited(_lookForPage(client).onError((_, _) {}));
         pictures.onOnline();
       }
+      _bridged.onOnline(again: state != AccountState.online);
       _setState(AccountState.online);
       _look(const []);
       keptChats?.onAnswer();
@@ -678,7 +714,7 @@ final class MatrixAccount implements ChatAccount {
         for (final room in client.rooms)
           if (room.membership == Membership.join &&
               !room.isSpace &&
-              !botChats.hides(room))
+              !_isUnlisted(room))
             if (_toChat(client, room, pinOrder: pins[room.id]) case final chat)
               (
                 chat: chat,
@@ -714,6 +750,64 @@ final class MatrixAccount implements ChatAccount {
         : known;
   }
 
+  bool _isUnlisted(Room room) => _bridged.hides && _isBotRoom(room);
+
+  @override
+  bool get hidesBots => _bridged.hides;
+
+  @override
+  set hidesBots(bool value) {
+    if (value == _bridged.hides) return;
+    _bridged.hides = value;
+    _connections.clear();
+    for (final timeline in _timelines) {
+      timeline.refreshIgnored();
+    }
+    _publishChats();
+    _countAgain(null);
+  }
+
+  /// Who the user is at a service can have changed, and with it what is unread
+  /// in [chatIds], in all chats if null.
+  void _countAgain(Set<String>? chatIds) {
+    final rooms = [
+      for (final room in _client?.rooms ?? const <Room>[])
+        if (room.notificationCount > 0 &&
+            (chatIds?.contains(room.id) ?? _bridged[room.id] != null))
+          room,
+    ];
+    if (rooms.isNotEmpty) _look(rooms);
+  }
+
+  bool _isOwnAtService(String chatId, String userId) =>
+      switch (_bridged[chatId]) {
+        null => false,
+        final look => _bridged.ownOf(look).contains(userId),
+      };
+
+  /// Whether nobody but a bot is there to talk to. What is said there is told
+  /// nowhere else, whatever the user has chosen.
+  bool _isBotRoom(Room room) =>
+      botChats.hides(room) && !_bridged.isLeftOver(room.id) ||
+      _bridged.isBotChat(room.id);
+
+  @override
+  List<Chat> get chatsWithBots => switch (_client) {
+    null => const [],
+    final client => [
+      for (final room in client.rooms)
+        if (room.membership == Membership.join && _isUnlisted(room))
+          _toChat(client, room, pinOrder: null),
+    ],
+  };
+
+  @override
+  Future<void> setOwnAtService(
+    String chatId,
+    String userId, {
+    required bool isOwn,
+  }) => quietly(() => _bridged.setOwn(chatId, userId, isOwn: isOwn));
+
   bool _publishesSoon = false;
 
   /// Many pins can arrive one after the other. The list is shown once.
@@ -728,33 +822,60 @@ final class MatrixAccount implements ChatAccount {
 
   Chat _toChat(MatrixClient client, Room room, {required int? pinOrder}) {
     final name = cleanName(room.name);
-    final contact = room.directChatMatrixID;
-    final isDirect = contact != null && client.isOnlyWith(room, contact);
+    final contact = client.contactIn(room);
+    final look = _bridged[room.id];
+    final isWithBot = _isBotRoom(room);
+    final shown = look != null && look.isResolved
+        ? look.people.take(_mostNamed)
+        : {?room.directChatMatrixID, ...?room.summary.mHeroes};
     return Chat(
       id: room.id,
       name: name.isEmpty ? null : name,
       people: [
-        for (final id in {?room.directChatMatrixID, ...?room.summary.mHeroes})
-          if (id != client.userID)
-            // Without its ID nobody could see that it is not theirs.
-            switch (nameOf(room, id)) {
-              final name when posesAsId(name, userId: id) => nameFrom(null, id),
-              final name => name,
-            },
+        for (final id in shown)
+          if (id != client.userID) _nameIn(room, id),
       ],
-      isDirect: isDirect,
-      contactId: isDirect ? contact : null,
-      pictureId: client.pictureOfChat(
-        room,
-        contactId: isDirect ? contact : null,
-      ),
+      isDirect: contact != null,
+      contactId: contact,
+      pictureId: client.pictureOfChat(room, contactId: contact),
       isEncrypted: client.isEncrypted(room),
-      unread: _overviews!.unread(room),
-      mentions: _overviews!.mentions(room),
-      isMarkedUnread: _queue!.isMarkedUnread(room),
+      unread: isWithBot ? 0 : _overviews!.unread(room),
+      mentions: isWithBot ? 0 : _overviews!.mentions(room),
+      isMarkedUnread: !isWithBot && _queue!.isMarkedUnread(room),
       notices: _noticeRules.of(client, room.id),
       pinOrder: pinOrder,
-      lastMessage: _overviews!.lastMessage(room),
+      lastMessage: isWithBot ? null : _overviews!.lastMessage(room),
+      isWithBot: isWithBot,
+      bridge: look == null
+          ? null
+          : _connections[room.id] ??= _bridgeOf(room, look),
+    );
+  }
+
+  /// As many as a server names of a chat without a name.
+  static const _mostNamed = 5;
+
+  /// Without its ID nobody could see that a name is not theirs.
+  String _nameIn(Room room, String id) {
+    // After a start only few people are in the memory of the SDK.
+    final name = switch (_bridged.nameIn(room.id, id)) {
+      null => nameOf(room, id),
+      final name => nameFrom(name, id),
+    };
+    return posesAsId(name, userId: id) ? nameFrom(null, id) : name;
+  }
+
+  ChatBridge _bridgeOf(Room room, ResolvedRoom look) {
+    final ConfirmedBridge(:bot, :service) = look.bridge;
+    Person person(String id) => Person(id, _nameIn(room, id));
+    return ChatBridge(
+      service: service.value,
+      name: _bridged.knownOf(look)?.shown.serviceName.value ?? service.value,
+      bot: person(bot),
+      hidden: [for (final id in look.hidden) person(id)],
+      own: _bridged.ownOf(look),
+      people: look.people,
+      botChatId: _bridged.botChatWith(bot),
     );
   }
 
@@ -1339,6 +1460,8 @@ final class MatrixAccount implements ChatAccount {
     await scheduled.detach();
     await search.detach();
     _sharing.detach();
+    _bridged.detach();
+    _connections.clear();
     bridges.detach();
     pictures.detach();
     await botChats.detach();
@@ -1634,7 +1757,8 @@ final class MatrixAccount implements ChatAccount {
   bool _mayKeep(String chatId) => _limits?.allows(chatId) ?? true;
 
   /// What is typed to a bot can be a secret: it is not kept and not shared.
-  bool _isBotChat(String chatId) => _work.botChats.has(chatId);
+  bool _isBotChat(String chatId) =>
+      _work.botChats.has(chatId) || _bridged.isBotChat(chatId);
 
   @override
   Stream<String> get draftChanges => _work.shared.changes

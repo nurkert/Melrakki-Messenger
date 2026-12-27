@@ -271,7 +271,8 @@ final class MatrixSearch implements MessageSearch {
     final keys = [
       for (final (position: _, :place, :item) in matches)
         if (client.getRoomById(RoomId(place))?.membership == Membership.join &&
-            !(client.botChats?.has(place) ?? false))
+            !(client.botChats?.has(place) ?? false) &&
+            !(client.bridged?.isBotChat(place) ?? false))
           rowKey(place, item),
     ];
     if (keys.isEmpty) return const [];

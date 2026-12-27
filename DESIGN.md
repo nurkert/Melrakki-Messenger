@@ -403,6 +403,10 @@ Reduced motion shows the final state; the dots stand still.
 
 **Signed out by the service.** Said in the chat above the message field, with "Sign in again"; the text already typed stays. The row in the chat list says it too.
 
+**A chat from a service** looks like every other one. Its picture carries the sign of the service, the title says its name below a private chat, and a screen reader hears it after the name. The bot is not among the people; a quiet line below them, "Also here: the connection to WhatsApp", leads to "Technical", which names everybody who is not listed and opens the chat with the bot. As soon as a stranger is in the chat, everybody is listed. Two chats of the same name are told apart by their services where that is enough, otherwise by the ID. Somebody at a service who is the user themself can be marked with "This is me" on their page; "Technical" takes it back.
+
+"Chats from other services" in the account has the one switch that shows everything as Matrix has it, bots and all. It is there only for whoever has such a chat, and works at once behind the dialog. The chat with a bot is then in the list too and says "Only for the connection to a service" in place of its last message. A word in brackets at the end of a name, as bridges add it, gives the picture no letter.
+
 **Technical** is behind the information symbol: program, bot, and what is said to the bridge. Whatever was entered shows there as "deleted". Here it also says what remains on the server and who else can read this chat.
 
 ## Lanes
