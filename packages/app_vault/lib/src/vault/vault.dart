@@ -93,10 +93,19 @@ final class Vault {
   Future<void> Function()? onceInPlace;
   Future<void> _turn = Future.value();
 
-  /// Replaced when the vault is erased, so that nothing started before can
-  /// write a slot or open the vault afterwards.
+  /// Replaced when the vault is erased and when its protection changes, so that
+  /// nothing started before can write a slot or open the vault afterwards.
   late RevocableSlotStore _store = RevocableSlotStore(_allSlots);
   late KeySlots _slots = KeySlots(_sodium, _store);
+
+  /// Takes the slots away from everyone who still holds them, and waits for a
+  /// write that is running.
+  Future<void> _revokeSlots() {
+    final before = _store;
+    _store = RevocableSlotStore(_allSlots);
+    _slots = KeySlots(_sodium, _store);
+    return before.revoke();
+  }
 
   File get _unfinished => File('${directory.path}.unfinished');
   Directory get _next => Directory('${directory.path}.next');
@@ -212,7 +221,7 @@ final class Vault {
   /// be free on the disk.
   Future<int> sizeToCopy() => _inTurn(() async {
     var size = 0;
-    for (final name in await _databases()) {
+    for (final name in await _databases(directory)) {
       size += await File(p.join(directory.path, name)).length();
     }
     return size;
@@ -315,6 +324,8 @@ final class Vault {
       final [log] = await main.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
       if (log['busy'] != 0) throw StateError('the log was not written back');
       await writeSlots(key);
+      flushFolder(directory);
+      flushFolder(directory.parent);
       await _unfinished.delete();
       return session;
     } catch (_) {
@@ -506,6 +517,9 @@ final class Vault {
     }
     if (place == KeyPlace.file) return;
     await _slots.writeOpenSlot(key, _openKeys.holder(place)!, place);
+    // Before the key store holds a passphrase: from then on the slot that names
+    // the file would not count.
+    flushFolder(directory);
   }
 
   /// Takes over [oldKey].
@@ -517,6 +531,10 @@ final class Vault {
     void Function(ProtectionProgress progress)? onProgress,
     Future<void>? stop,
   }) async {
+    // A prompt for biometrics can stay open for long. A slot written after it
+    // would hold the old key, and a vault without protection that has another
+    // slot opens no more.
+    final revoked = _revokeSlots();
     final wasProtected = session.isProtected;
     final newKey = _slots.createVaultKey();
     final change = KeyChange(_sodium);
@@ -534,13 +552,14 @@ final class Vault {
         const Duration(seconds: 30),
         onTimeout: () => throw const KeyNotChanged(ProtectionFailure.busy),
       );
+      await revoked;
       await _dropNext();
       await _dropPrevious();
       await prepare?.call(oldKey);
       await _next.create();
       excludeFromBackup(_next);
       await writeSlots(KeySlots(_sodium, _allSlots.at(_next)), newKey);
-      final names = await _databases();
+      final names = await _databases(directory);
       await change.copy(
         from: directory,
         to: _next,
@@ -613,13 +632,13 @@ final class Vault {
 
   /// Every file in the folder that is not from the vault itself has to be a
   /// database. One that is not stops the change, because nothing may get lost.
-  Future<List<String>> _databases() async {
+  static Future<List<String>> _databases(Directory folder) async {
     final names = [
-      await for (final entry in directory.list()) p.basename(entry.path),
+      await for (final entry in folder.list()) p.basename(entry.path),
     ]..sort();
     return [
       for (final name in names)
-        if (!name.startsWith('.') && // .DS_Store
+        if (!_ofTheSystem.hasMatch(name) &&
             !name.endsWith('.slot') &&
             !name.endsWith('.slot.new') &&
             name != AttemptLimiter.fileName &&
@@ -630,15 +649,45 @@ final class Vault {
 
   static final _journal = RegExp(r'-(wal|shm|journal)$');
 
+  /// What systems put into folders: the views of Finder and Explorer, and files
+  /// that were deleted while they were open.
+  static final _ofTheSystem = RegExp(
+    r'^(\.DS_Store|\._.*|\.directory|\.nfs.*|\.fuse_hidden.*|desktop\.ini|Thumbs\.db)$',
+    caseSensitive: false,
+  );
+
+  /// Whether [_ready] has slots and every database of the vault in [before].
+  /// It always has after the end of a process. After a loss of power it may
+  /// not, on a disk that says too early that it has kept something.
+  Future<bool> _isWhole(Directory before) async {
+    final files = FileSlotStore(_ready);
+    if (await files.read(Slot.recovery) == null &&
+        !await _hasOnlyOpenSlot(_ready)) {
+      return false;
+    }
+    for (final name in await _databases(before)) {
+      final file = File(p.join(_ready.path, name));
+      if (!await file.exists()) return false;
+      if (await file.length() == 0 &&
+          await File(p.join(before.path, name)).length() > 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// Finishes a change that was decided, and takes back one that was not.
   /// Needs no secret.
   Future<void> _settle() async {
-    if ((await directory.exists() || await _previous.exists()) &&
-        await _hasOnlyOpenSlot(_ready) &&
-        !await _provesOpen(_ready)) {
+    final before = await directory.exists() ? directory : _previous;
+    if (await _ready.exists() &&
+        await before.exists() &&
+        (!await _isWhole(before) ||
+            await _hasOnlyOpenSlot(_ready) && !await _provesOpen(_ready))) {
       // A stranger may have put it there, to have the protection taken away.
-      // Or the key store does not answer. The old vault is whole until the new
-      // one is in place, so this only takes the change back.
+      // Or the key store does not answer, or the disk has lost a part. The old
+      // vault is whole until the new one is in place, so this only takes the
+      // change back.
       if (await _next.exists()) await _next.delete(recursive: true);
       await _ready.rename(_next.path);
     }
@@ -756,13 +805,11 @@ final class Vault {
   Future<void> erase() => _inTurn(_erase);
 
   Future<void> _erase() async {
-    final before = _store;
-    _store = RevocableSlotStore(_allSlots);
-    _slots = KeySlots(_sodium, _store);
+    final revoked = _revokeSlots();
     (Object, StackTrace)? failure;
     for (final step in [
       () => _unfinished.create(recursive: true),
-      before.revoke,
+      () => revoked,
       for (final slot in Slot.values) () => _slots.remove(slot),
       () async => deviceKeys?.keepOnly(null),
       () async => openKeys?.clear(),

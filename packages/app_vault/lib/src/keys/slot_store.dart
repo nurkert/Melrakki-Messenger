@@ -86,7 +86,7 @@ final class RevocableSlotStore implements SlotStore {
   @override
   Future<void> write(Slot slot, Uint8List content) {
     final write = _writing.then((_) {
-      if (_revoked) throw StateError('the vault was erased');
+      if (_revoked) throw StateError('the vault was erased or changed');
       return _store.write(slot, content);
     });
     _writing = write.then((_) {}, onError: (_) {});

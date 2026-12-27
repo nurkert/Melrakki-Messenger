@@ -38,6 +38,9 @@ void _restrict(String path, int rights) {
 /// Brings the names in [folder] onto the disk, for the case that the power
 /// fails. Files are brought there by whoever writes them. Windows has nothing
 /// like it.
+///
+/// On Apple `fsync` only hands the data to the disk, which may write it in
+/// another order. `F_FULLFSYNC` has it written, with all that came before.
 void flushFolder(Directory folder) {
   if (Platform.isWindows) return;
   final library = DynamicLibrary.process();
@@ -52,12 +55,16 @@ void flushFolder(Directory folder) {
   final close = library.lookupFunction<Int Function(Int), int Function(int)>(
     'close',
   );
+  final control = library
+      .lookupFunction<Int Function(Int, Int), int Function(int, int)>('fcntl');
+  final isApple = Platform.isMacOS || Platform.isIOS;
+  const fullSync = 51; // F_FULLFSYNC
   using((arena) {
     final file = open(folder.path.toNativeUtf8(allocator: arena), 0);
     if (file < 0) throw FileSystemException('not opened', folder.path);
     // Some file systems refuse this for folders. The order of the steps still
     // holds there, as after the end of a process.
-    flush(file);
+    if (!isApple || control(file, fullSync) != 0) flush(file);
     close(file);
   });
 }

@@ -17,6 +17,23 @@ import 'file_key_store.dart';
 import 'protection_support.dart';
 import 'vault_child.dart';
 
+/// Asks for biometrics until the test answers.
+class AskingKeyStore extends FileKeyStore {
+  AskingKeyStore(super.directory);
+
+  Completer<void>? asks;
+  final isAsked = Completer<void>();
+
+  @override
+  Future<String?> readGuarded(String name) async {
+    if (asks case final asks?) {
+      if (!isAsked.isCompleted) isAsked.complete();
+      await asks.future;
+    }
+    return super.readGuarded(name);
+  }
+}
+
 /// Answers nothing, as while the device is locked.
 class LockedKeyStore extends FileKeyStore {
   LockedKeyStore(super.directory);
@@ -474,6 +491,52 @@ void main() {
         await vault.release();
       });
 
+      test('what nobody knows is never left behind', () async {
+        final vault = open(kind);
+        await createOpen(vault, kind);
+        final later = '${folder().path}/later';
+        for (final strange in [
+          () => File('${folder().path}/.later')..writeAsStringSync('invented'),
+          () => Directory(later)..createSync(),
+        ]) {
+          final entry = strange();
+          await expectLater(
+            protect(vault, kind),
+            throwsA(isA<ProtectionNotChanged>()),
+          );
+          expect(entry.existsSync(), isTrue);
+          entry.deleteSync();
+        }
+        await requireWhole(await protect(vault, kind));
+        await vault.release();
+      });
+
+      test('a new vault that lacks something never replaces the old', () async {
+        final vault = open(kind);
+        await createOpen(vault, kind);
+        await vault.release();
+        final other = Directory('${root.path}/other');
+        copy(folder(), Directory('${other.path}/vault'));
+        for (final part in ['vault.keys', 'keychain']) {
+          final keys = Directory('${root.path}/$part');
+          if (keys.existsSync()) copy(keys, Directory('${other.path}/$part'));
+        }
+        final changed = vaultOf(sodium, other, kind);
+        await changed.openWithoutProtection();
+        await protect(changed, kind);
+        await changed.release();
+        // As if the power had failed right after the decision, on a disk that
+        // had not kept everything.
+        for (final lost in ['matrix', 'recovery.slot']) {
+          copy(Directory('${other.path}/vault'), folder('.ready'));
+          File('${folder('.ready').path}/$lost').deleteSync();
+          expect(await vault.isCreated(), isTrue);
+          expect(await vault.isProtected(), isFalse, reason: lost);
+          await requireWhole(await vault.openWithoutProtection());
+          await vault.release();
+        }
+      });
+
       test('a file that is no database stops the change', () async {
         final vault = open(kind);
         await createOpen(vault, kind);
@@ -929,6 +992,54 @@ void main() {
       final result = Process.runSync('xattr', ['-l', folder().path]);
       expect(result.stdout, contains('com_apple_backup_excludeItem'));
     }
+  });
+
+  test('a slot that is written late does not reach the new vault', () async {
+    final store = AskingKeyStore(Directory('${root.path}/keychain'));
+    final vault = open(Kind.keyStore, keyStore: store);
+    final session = await createProtected(vault, Kind.keyStore);
+    final asks = store.asks = Completer<void>();
+    // Written into the new vault, it would keep it from opening for ever.
+    final renewal = session.renewDeviceSlot().then<void>(
+      (_) {},
+      onError: (_) {},
+    );
+    await store.isAsked.future;
+    vault.onceInPlace = () {
+      asks.complete();
+      return renewal;
+    };
+    await vault.removeProtection(
+      shown: KeyPlace.system,
+      passphrase: oldPassphrase,
+    );
+    await vault.release();
+    expect(await vault.isProtected(), isFalse);
+    await requireWhole(await vault.openWithoutProtection());
+    await vault.release();
+  });
+
+  test('an unlocking from before a change does not open the old', () async {
+    final store = AskingKeyStore(Directory('${root.path}/keychain'));
+    final vault = open(Kind.keyStore, keyStore: store);
+    await createProtected(vault, Kind.keyStore);
+    final asks = store.asks = Completer<void>();
+    final late = expectLater(
+      vault.unlockWithDevice(),
+      notOpened(Slot.device, SlotFailure.missing),
+    );
+    await store.isAsked.future;
+    vault.onceInPlace = () {
+      asks.complete();
+      return late;
+    };
+    await requireWhole(
+      await vault.removeProtection(
+        shown: KeyPlace.system,
+        passphrase: oldPassphrase,
+      ),
+    );
+    await vault.release();
   });
 
   test('biometrics that refuse leave the vault as it was', () async {
