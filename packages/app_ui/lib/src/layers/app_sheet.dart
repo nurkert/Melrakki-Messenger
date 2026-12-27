@@ -1088,6 +1088,7 @@ class _SheetFlow extends FlowDelegate {
   void paintChildren(FlowPaintingContext context) {
     final layers = state._layers;
     final sheet = state._place!.rect;
+    final settled = state._place!.settled;
     void paint(int i, double y, {double x = 0, double opacity = 1}) =>
         context.paintChild(
           i,
@@ -1096,7 +1097,7 @@ class _SheetFlow extends FlowDelegate {
             sheet.top + y,
             0,
           ),
-          opacity: opacity.clamp(0, 1),
+          opacity: opacity.clamp(0, 1) * settled,
         );
     for (var i = 0; i < layers.length; i++) {
       paint(i, 0);
