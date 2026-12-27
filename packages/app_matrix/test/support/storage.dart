@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:app_bridges/app_bridges.dart' show ProfileBook;
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:app_matrix/src/matrix_pictures.dart';
@@ -91,6 +92,7 @@ final class Storage {
     Future<void> Function() load = loadLibrary,
     SharedTypes? Function(Uri server) sharedTypes = SharedTypes.forServer,
     SharingClock? sharingClock,
+    Future<ProfileBook> Function()? loadProfiles,
   }) => MatrixAccount.open(
     profile: profile,
     chosenChats: chosenChats,
@@ -107,6 +109,7 @@ final class Storage {
     loadLibrary: load,
     sharedTypes: sharedTypes,
     sharingClock: sharingClock,
+    loadProfiles: loadProfiles,
   );
 
   /// Waits until the search of [account] knows every change of the messages.

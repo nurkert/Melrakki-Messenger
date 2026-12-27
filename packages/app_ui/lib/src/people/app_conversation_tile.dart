@@ -28,6 +28,7 @@ class AppConversationTile extends StatelessWidget {
     this.isMarked = false,
     this.markedLabel,
     this.address,
+    this.service,
     this.muted = false,
     this.mutedLabel,
     this.selected = false,
@@ -58,6 +59,9 @@ class AppConversationTile extends StatelessWidget {
 
   /// Tells it from another conversation with the same [name].
   final String? address;
+
+  /// What the sign at the [avatar] means. Read aloud.
+  final String? service;
 
   /// Shown by a symbol; what is new counts quietly, without the signal colour.
   final bool muted;
@@ -101,6 +105,7 @@ class AppConversationTile extends StatelessWidget {
       label: [
         name,
         ?address,
+        if (service != address) ?service,
         if (muted) mutedLabel!,
         if (unread > 0) unreadLabel! else if (isMarked) markedLabel!,
         preview,

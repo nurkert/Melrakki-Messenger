@@ -250,13 +250,19 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
         .firstOrNull;
     final name = texts.chatName(chat);
     final who = cleanPersonName(hit.senderName, hit.senderId);
-    final sender = hit.isMine
+    final sender =
+        hit.isMine || (chat?.bridge?.own.contains(hit.senderId) ?? false)
         ? texts.you
         : who.isEmpty || hit.isNameShared
         ? texts.person(who, hit.senderId)
         : foreignName(who);
     // In a chat with one person only the own ones need a word about it.
-    final names = hit.isMine || !(chat?.isDirect ?? false);
+    final names =
+        hit.isMine ||
+        chat == null ||
+        !chat.isDirect ||
+        // Such as the bot of a bridge.
+        chat.contactId != null && hit.senderId != chat.contactId;
     final isInThread = hit.threadId != null;
     final from = isInThread && names
         ? texts.hitInThread(sender)

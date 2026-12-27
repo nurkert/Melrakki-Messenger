@@ -6,13 +6,24 @@ import '../icons/icons.g.dart';
 import '../tokens.g.dart';
 
 /// How a service looks. Which services exist is decided in the bridges
-/// package; everything without its own look uses [matrix].
+/// package; one without a look of its own gets [other].
 enum ServiceLook {
   matrix,
   whatsapp,
   signal,
   telegram,
-  mail;
+  mail,
+  other;
+
+  /// The look of the service that the data call [id]. Never that of Matrix or of
+  /// mail, whatever a bridge calls itself.
+  static ServiceLook named(String id) =>
+      const {
+        whatsapp,
+        signal,
+        telegram,
+      }.where((look) => look.name == id).firstOrNull ??
+      other;
 
   /// Null for Matrix itself, which needs no badge.
   AppIconData? get icon => switch (this) {
@@ -21,6 +32,7 @@ enum ServiceLook {
     signal => AppIcons.signal,
     telegram => AppIcons.telegram,
     mail => AppIcons.mail,
+    other => AppIcons.link,
   };
 
   Color color(AppColors colors) => switch (this) {
@@ -29,5 +41,10 @@ enum ServiceLook {
     signal => colors.signal,
     telegram => colors.telegram,
     mail => colors.mail,
+    other => colors.textMuted,
   };
+
+  /// For the symbol on [color].
+  Color ink(AppColors colors) =>
+      this == other ? colors.background : colors.onColor;
 }

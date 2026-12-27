@@ -38,6 +38,8 @@ Chat chat(
   ChatNotices notices = ChatNotices.all,
   int? pinOrder,
   Message? last,
+  ChatBridge? bridge,
+  bool isWithBot = false,
 }) => Chat(
   id: id,
   name: name,
@@ -52,6 +54,8 @@ Chat chat(
   notices: notices,
   pinOrder: pinOrder,
   lastMessage: last,
+  bridge: bridge,
+  isWithBot: isWithBot,
 );
 
 /// An account without a server. Everything it answers can be set, and what is
@@ -173,7 +177,38 @@ final class FakeAccount with FakeCalls implements ChatAccount {
     notices: c.notices,
     pinOrder: pinOrder,
     last: c.lastMessage,
+    bridge: c.bridge,
+    isWithBot: c.isWithBot,
   );
+
+  /// What the chats are once somebody has changed [hidesBots].
+  List<Chat> Function({required bool hides})? onHidesBots;
+  var _hidesBots = true;
+  @override
+  bool get hidesBots => _hidesBots;
+  @override
+  set hidesBots(bool value) {
+    if (value == _hidesBots) return;
+    _hidesBots = value;
+    chats = onHidesBots?.call(hides: value) ?? _chats;
+  }
+
+  /// In no list, see [ChatAccount.chatsWithBots].
+  @override
+  List<Chat> chatsWithBots = [];
+
+  /// What the bridge would show after [setOwnAtService].
+  void Function(String userId, {required bool isOwn})? onOwn;
+
+  @override
+  Future<void> setOwnAtService(
+    String chatId,
+    String userId, {
+    required bool isOwn,
+  }) async {
+    await call('setOwn $chatId $userId $isOwn');
+    onOwn?.call(userId, isOwn: isOwn);
+  }
 
   @override
   Future<void> pin(String chatId, {required String? after}) async {
@@ -273,6 +308,7 @@ final class FakeAccount with FakeCalls implements ChatAccount {
           isMarkedUnread: isMarkedUnread ?? c.isMarkedUnread,
           notices: notices ?? c.notices,
           last: c.lastMessage,
+          bridge: c.bridge,
         ),
   ];
 

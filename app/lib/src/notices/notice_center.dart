@@ -355,7 +355,7 @@ extension NoticeTexts on AppLocalizations {
     // Nothing of it could be seen.
     if (text.isEmpty) return noticeMessages(1);
     final said = namesSender(chat, message)
-        ? previewFrom(sender(message), text)
+        ? previewFrom(senderIn(chat, message), text)
         : text;
     // Only here, where also the words are allowed.
     return message.threadId == null ? said : noticeInThread(said);

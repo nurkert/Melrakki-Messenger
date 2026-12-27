@@ -30,6 +30,7 @@ export 'src/bridge_sources.dart';
 export 'src/bridge_text.dart';
 export 'src/changing_connector.dart';
 export 'src/connector.dart';
+export 'src/conversation_resolver.dart';
 export 'src/entry.dart';
 export 'src/fail_reason.dart';
 export 'src/first_contact.dart';
