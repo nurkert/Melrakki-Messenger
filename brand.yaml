@@ -13,3 +13,6 @@ website: https://nurkert.github.io/Melrakki-Messenger/
 repository: https://github.com/nurkert/Melrakki-Messenger
 logo: brand/logo.svg
 app_icon: brand/app-icon.svg
+# Where somebody makes an account who does not know any place for it. A name as people write it, without
+# an address. This is the only place where it stands; everybody can choose another one in the app.
+provider: matrix.org

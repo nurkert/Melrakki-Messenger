@@ -7,4 +7,5 @@ abstract final class Brand {
   static const shortName = 'Melrakki';
   static const website = 'https://nurkert.github.io/Melrakki-Messenger/';
   static const repository = 'https://github.com/nurkert/Melrakki-Messenger';
+  static const provider = 'matrix.org';
 }

@@ -289,3 +289,77 @@ class AppTextLink extends StatelessWidget {
     );
   }
 }
+
+/// What is set now, small in the lower corner of a sheet, and the way to change
+/// it. Nobody has to know about it, and everybody can see it.
+class AppCornerSetting extends StatelessWidget {
+  const AppCornerSetting({
+    super.key,
+    required this.icon,
+    required this.text,
+    required this.action,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final Widget icon;
+  final String text;
+
+  /// Such as "Change".
+  final String action;
+
+  /// All of it in one sentence, read aloud.
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    return Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: AppPressable(
+        onPressed: onPressed,
+        label: label,
+        minSize: AppControlSizes.touch,
+        radius: AppRadii.m,
+        builder: (context, state) {
+          final color = state.hovered
+              ? theme.colors.text
+              : theme.colors.textMuted;
+          final style = theme.text(AppTextSizes.small, color: color);
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconTheme(
+                  data: IconThemeData(size: AppTextSizes.title, color: color),
+                  child: icon,
+                ),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: text),
+                        const TextSpan(text: '  '),
+                        TextSpan(
+                          text: action,
+                          style: style.copyWith(
+                            decoration: TextDecoration.underline,
+                            decorationColor: color,
+                          ),
+                        ),
+                      ],
+                    ),
+                    style: style,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

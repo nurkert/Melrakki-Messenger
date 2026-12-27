@@ -16,6 +16,22 @@ id="$(from app_id)"
 title="$(python3 -c 'import json, sys
 print(json.load(open("app/lib/l10n/app_en.arb", encoding="utf-8"))["welcomeTitle"].replace("{appName}", sys.argv[1]))' "$(from short_name)")"
 
+# The app forbids pictures of its screen, so Android itself gives a black one. The emulator can take one from
+# outside, as if somebody photographed the phone. An empty picture is much smaller than one of the first page.
+photograph() {
+  rm -rf "$out/shot"
+  mkdir "$out/shot"
+  "$adb" emu screenrecord screenshot "$(cd "$out/shot" && pwd)" >/dev/null
+  tries=0
+  until [ -n "$(find "$out/shot" -name '*.png' -size +0)" ]; do
+    tries=$((tries + 1)); [ "$tries" -lt 20 ] || { echo "the emulator took no picture" >&2; exit 1; }
+    sleep 1
+  done
+  sleep 1
+  find "$out/shot" -name '*.png' -exec mv {} "$out/$1.png" \;
+  rm -r "$out/shot"
+}
+
 echo "== what the package says about itself"
 "$tools/aapt2" dump badging "$apk" >"$out/badging.txt"
 grep -q "^package: name='$id' " "$out/badging.txt" || { echo "the package is not $id" >&2; exit 1; }
@@ -46,15 +62,18 @@ for start in first second; do
   until "$adb" exec-out uiautomator dump /dev/tty 2>/dev/null >"$out/words.xml" && grep -qF "$title" "$out/words.xml"; do
     tries=$((tries + 1))
     if [ "$tries" -gt 45 ]; then
-      "$adb" exec-out screencap -p >"$out/app-failed.png" || true
+      cat "$out/words.xml" >&2
       "$adb" logcat -d -s flutter:V AndroidRuntime:E DEBUG:F | tail -60 >&2
       echo "\"$title\" did not appear" >&2
+      photograph app-failed
       exit 1
     fi
     sleep 2
   done
   sleep 3
-  "$adb" exec-out screencap -p >"$out/app-$start.png"
+  photograph "app-$start"
+  size="$(wc -c <"$out/app-$start.png")"
+  [ "$size" -gt 40000 ] || { echo "the picture has only $size bytes: is it black?" >&2; exit 1; }
   [ -n "$("$adb" shell pidof "$id" | tr -d '\r')" ] || { echo "the app ended by itself" >&2; exit 1; }
   "$adb" shell am force-stop "$id"
 done

@@ -417,8 +417,11 @@ void main() {
         );
         await app.unlock();
         await app.picture('sign-in-1-${look.name}');
+        await app.tap(find.bySemanticsLabel(RegExp('^(Provider|Anbieter) ')));
         await tester.enterText(find.byType(EditableText), anna);
-        await app.press(t('Continue', 'Weiter'));
+        await app.picture('sign-in-provider-${look.name}');
+        await app.press(t('Use this one', 'Übernehmen'));
+        await app.press(t('I have one', 'Ich habe schon eins'));
         await tester.enterText(find.byType(EditableText).last, 'invented');
         app.account.failure = AccountFailure.wrongCredentials;
         await app.press(t('Sign in', 'Anmelden'));
@@ -432,6 +435,45 @@ void main() {
         await app.picture('ended-ask-${look.name}');
       });
 
+      testWidgets('a new account', variant: platform, (tester) async {
+        final app = await open(
+          tester,
+          prepare: (app) =>
+              app.account = FakeAccount(state: AccountState.signedOut)
+                ..desk = FakeSignUp(SignUpNeed.values),
+        );
+        await app.unlock();
+        final next = t('Continue', 'Weiter');
+        await app.press(t('Create an account', 'Konto erstellen'));
+        await tester.enterText(find.byType(EditableText), 'friend-of-mira');
+        await app.picture('new-1-code-${look.name}');
+        await app.press(next);
+        await app.tap(
+          find.text(
+            t('I have read it and agree', 'Ich habe es gelesen und stimme zu'),
+          ),
+        );
+        await app.picture('new-2-terms-${look.name}');
+        await app.press(next);
+        await tester.enterText(find.byType(EditableText), 'anna@example.org');
+        await app.picture('new-3-mail-${look.name}');
+        await app.press(t('Send the mail', 'Mail schicken'));
+        await app.picture('new-4-sent-${look.name}');
+        await app.press(next);
+        await tester.enterText(find.byType(EditableText).first, 'mira');
+        await tester.enterText(find.byType(EditableText).last, 'invented');
+        await tester.pump(const Duration(seconds: 1));
+        await app.picture('new-5-taken-${look.name}');
+        await tester.enterText(find.byType(EditableText).first, 'anna');
+        await tester.pump(const Duration(seconds: 1));
+        await app.picture('new-6-free-${look.name}');
+        await app.press(t('Create an account', 'Konto erstellen'));
+        await app.picture('new-7-key-${look.name}');
+        await app.press(t('Later', 'Später'));
+        await app.arrive();
+        await app.picture('new-8-later-${look.name}');
+      });
+
       testWidgets('sign-in in the browser', variant: platform, (tester) async {
         final app = await open(
           tester,
@@ -440,8 +482,17 @@ void main() {
                 ..methods = {SignInMethod.browser, SignInMethod.password},
         );
         await app.unlock();
-        await tester.enterText(find.byType(EditableText), anna);
-        await app.press(t('Continue', 'Weiter'));
+        await app.press(t('Create an account', 'Konto erstellen'));
+        await app.picture('browser-new-${look.name}');
+        await app.press(t('Cancel', 'Abbrechen'));
+        await app.press(t('I have one', 'Ich habe schon eins'));
+        app.account
+          ..host = 'login.example.net'
+          ..failure = AccountFailure.refused
+          ..reason = RefusalReason.passwordNotTaken;
+        await tester.enterText(find.byType(EditableText).first, 'anna');
+        await tester.enterText(find.byType(EditableText).last, 'invented');
+        await app.press(t('Sign in', 'Anmelden'));
         await app.picture('browser-1-${look.name}');
         await app.press(t('Sign in with the browser', 'Im Browser anmelden'));
         await app.picture('browser-2-${look.name}');
@@ -628,8 +679,6 @@ void main() {
         app.account.methods = {SignInMethod.browser, SignInMethod.password};
         await app.press(t('Sign in again', 'Erneut anmelden'));
         await app.picture('renew-ways-${look.name}');
-        await app.press(t('With user name and password', 'Mit Kontopasswort'));
-        await app.picture('renew-both-${look.name}');
         await app.press(t('Cancel', 'Abbrechen'));
         await app.tap(find.bySemanticsLabel(t('Account', 'Konto')));
         await app.picture('account-1-${look.name}');

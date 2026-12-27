@@ -346,6 +346,7 @@ class _SharingDialogState extends ConsumerState<SharingDialog> {
         _words(texts.identityEnterText),
         const SizedBox(height: 14),
         RecoveryKeyField(
+          account: ref.read(userIdProvider) ?? '',
           label: texts.identityEnterField,
           controller: _key,
           isBusy: _isBusy,

@@ -85,8 +85,12 @@ final class BrowserSignInController extends Notifier<BrowserSignInState> {
 
   Future<void> _forget() async => failureIn(_account.cancelInBrowser);
 
-  /// Goes to the page of [server].
-  Future<void> begin(ServerInfo server, ReturnPage texts) async {
+  /// Goes to the page of [server], for [isNewAccount] to the one for that.
+  Future<void> begin(
+    ServerInfo server,
+    ReturnPage texts, {
+    bool isNewAccount = false,
+  }) async {
     if (state.isBusy) return;
     final run = ++_run;
     _isPreparing = true;
@@ -107,6 +111,7 @@ final class BrowserSignInController extends Notifier<BrowserSignInState> {
           website: Uri.https(PermanentIds.domain, '/'),
           deviceName: deviceName(),
         ),
+        isNewAccount: isNewAccount,
       );
     });
     // Whoever ended it has closed the way back.
