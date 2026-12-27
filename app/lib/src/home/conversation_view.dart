@@ -625,7 +625,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     });
     final toast = _toast(texts, view);
     // Beside the title there is only room for it in a wide window.
-    final width = context.size?.width ?? media.size.width;
+    final width = media.size.width - (isNarrow ? 0 : AppSplit.listWidth);
     final scale = media.textScaler.scale(1);
     final barWidth = 400 * scale;
     final hasBarInRow =
@@ -634,6 +634,52 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         width - safe.horizontal - 28 > barWidth + 300 * scale;
     if (lanes.filter.isAll || hasBarInRow) _laneBar = 0;
     final built = <int, Widget>{};
+    final title = Row(
+      children: [
+        if (isNarrow) ...[
+          const AppGlass(isSolid: true, child: BackCorner()),
+          const SizedBox(width: 8),
+        ],
+        Flexible(
+          child: AppTitlePill(
+            key: _title,
+            avatar: ChatAvatar(
+              chat: chat,
+              id: widget.chatId,
+              size: space.isTight ? 32 : 42,
+            ),
+            title: chat == null && ending != null
+                ? texts.endedName(ending)
+                : texts.chatName(chat),
+            subtitle: isUnencrypted
+                // The warning never gives way.
+                ? [texts.chatUnencrypted, ?typing].join(' · ')
+                : typing ??
+                      address ??
+                      (chat == null || chat.isDirect
+                          ? null
+                          : texts.members(chat)),
+            warns: isUnencrypted,
+            pressHint: texts.chatOpenDetails,
+            onPressed: isInside
+                ? () => _open(ChatDialog(chatId: widget.chatId))
+                : null,
+          ),
+        ),
+        if (pins > 0) ...[
+          const SizedBox(width: 8),
+          AppCountButton(
+            icon: AppIcons.pin,
+            count: pins,
+            label: texts.pinsCount(pins),
+            shortcut: isTouchPlatform
+                ? const []
+                : shortcutOf(context, AppAction.openPins),
+            onPressed: _openPins,
+          ),
+        ],
+      ],
+    );
     return AppActions(
       handlers: isCovered
           ? {for (final action in handlers.keys) action: null}
@@ -692,60 +738,18 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                         onClose: _finder.close,
                       ),
                     )
-                  : Row(
+                  : hasBarInRow
+                  ? Row(
                       children: [
-                        if (isNarrow) ...[
-                          const AppGlass(isSolid: true, child: BackCorner()),
-                          const SizedBox(width: 8),
-                        ],
-                        Flexible(
-                          child: AppTitlePill(
-                            key: _title,
-                            avatar: ChatAvatar(
-                              chat: chat,
-                              id: widget.chatId,
-                              size: space.isTight ? 32 : 42,
-                            ),
-                            title: chat == null && ending != null
-                                ? texts.endedName(ending)
-                                : texts.chatName(chat),
-                            subtitle: isUnencrypted
-                                // The warning never gives way.
-                                ? [texts.chatUnencrypted, ?typing].join(' · ')
-                                : typing ??
-                                      address ??
-                                      (chat == null || chat.isDirect
-                                          ? null
-                                          : texts.members(chat)),
-                            warns: isUnencrypted,
-                            pressHint: texts.chatOpenDetails,
-                            onPressed: isInside
-                                ? () => _open(ChatDialog(chatId: widget.chatId))
-                                : null,
-                          ),
+                        Expanded(child: title),
+                        const SizedBox(width: 12),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: barWidth),
+                          child: _laneBarOf(texts, lanes),
                         ),
-                        if (pins > 0) ...[
-                          const SizedBox(width: 8),
-                          AppCountButton(
-                            icon: AppIcons.pin,
-                            count: pins,
-                            label: texts.pinsCount(pins),
-                            shortcut: isTouchPlatform
-                                ? const []
-                                : shortcutOf(context, AppAction.openPins),
-                            onPressed: _openPins,
-                          ),
-                        ],
-                        if (hasBarInRow) ...[
-                          const Spacer(),
-                          const SizedBox(width: 8),
-                          ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: barWidth),
-                            child: _laneBarOf(texts, lanes),
-                          ),
-                        ],
                       ],
-                    ),
+                    )
+                  : title,
             ),
           ),
           if (!lanes.filter.isAll && !hasBarInRow)
@@ -1580,20 +1584,21 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       // From one to the next.
       _showOnly(tab);
     } else {
-      _choose(tab.threadId);
+      if (_choose(tab.threadId)) _hintAt(tab);
       _lanes.show(tab.threadId);
-      _hintAt(tab);
     }
     // On a phone the keyboard stays as it is.
     if (!isTouchPlatform) composerFocus.requestFocus();
   }
 
   /// An edit belongs to its message, so it ends. What was changed can be brought
-  /// back for a moment, and what waited behind it comes along.
-  void _choose(String? threadId) {
+  /// back for a moment, and what waited behind it comes along. False if the field
+  /// answers in the main lane instead.
+  bool _choose(String? threadId) {
     var isInLane = true;
     _leaveEdit(() => isInLane = _lanes.choose(threadId));
     if (!isInLane) say(AppLocalizations.of(context).threadPlainReply);
+    return isInLane;
   }
 
   void _leaveEdit(VoidCallback choose) =>

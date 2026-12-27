@@ -973,7 +973,6 @@ class _HeldState extends State<_Held> {
 
   @override
   Widget build(BuildContext context) => MouseRegion(
-    opaque: false,
     onEnter: (_) => widget.onLook(true),
     onExit: (_) => widget.onLook(false),
     child: RawGestureDetector(
