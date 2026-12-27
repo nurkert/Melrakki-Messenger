@@ -37,7 +37,7 @@ NEEDED = {
     "sqlcipher": ["sqlite3_open_v2", "sqlite3_prepare_v2", "sqlite3_step", "sqlite3_close_v2"],
     "vodozemac": ["frb_get_rust_content_hash", "frb_pde_ffi_dispatcher_sync"],
     "app_mail_native": ["app_mail_ask", "app_mail_new", "app_mail_give_back"],
-    "voice": ["op_open_memory", "ope_encoder_create_callbacks"],
+    "voice": ["op_open_memory", "op_read_stereo", "ope_encoder_create_pull", "ope_encoder_get_page"],
     "re2_shim": [],
     "flutter": [],
     "app": [],
@@ -102,7 +102,9 @@ ANDROID_SINCE = 24  # flutter.minSdkVersion
 # Ubuntu 24.04, the oldest system that packaging/linux/test_deb.sh installs it on.
 LINUX_SINCE = {"GLIBC": (2, 39), "GLIBCXX": (3, 4, 33), "CXXABI": (1, 3, 15)}
 
-APPLE_PATHS = ("/usr/lib/", "/System/Library/", "@rpath/", "@executable_path/", "@loader_path/")
+APPLE_PATHS = ("/usr/lib/", "/System/Library/", "@rpath/", "@executable_path", "@loader_path")
+# In Flutter's own library for the Mac, as Google builds it.
+FLUTTER_PATHS = {"/usr/local/lib/."}
 C_LIBRARIES = {
     "linux": r"lib(c|m|dl|gcc_s|stdc\+\+|pthread)\.so\.\d+|ld-linux-.*",
     "android": r"lib(c|m|dl|log|android|c\+\+_shared|EGL|GLESv2|jnigraphics)\.so",
@@ -417,6 +419,9 @@ def check(build, processors=None):
                 fault(f"is laid out for pages of {image.pages // 1024} KB, so Android devices with pages of 16 KB "
                       "cannot load it")
             for path in image.paths:
+                # Builds for a simulator look into the folder of the build. Nobody gets one.
+                if system == "simulator" or name == "flutter" and path in FLUTTER_PATHS:
+                    continue
                 if not (path.startswith(APPLE_PATHS) if apple else path.startswith("$ORIGIN")):
                     fault(f"looks for libraries in {path}, a place of the computer that built it")
             for need in image.needs:

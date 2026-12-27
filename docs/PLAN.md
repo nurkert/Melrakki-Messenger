@@ -984,7 +984,7 @@ Merges only with green CI. Minimum coverage 90 % in `core`, `vault`, `bridges`, 
 
 - GitHub Actions builds all platforms on every merge.
 - Versioned, signed tags; checksums, SBOM and provenance for every release.
-- macOS: signed, notarized DMG. Windows: signed MSIX. Linux: apt repository with `.deb` files, Flatpak, AppImage and an Arch package. Android: APK and Play Store. iOS: TestFlight, then App Store.
+- macOS 13 or newer, because Flutter builds the native libraries for that: signed, notarized DMG. Windows: signed MSIX. Linux: apt repository with `.deb` files, Flatpak, AppImage and an Arch package. Android: APK and Play Store. iOS: TestFlight, then App Store.
 - Channels: nightly, beta, stable.
 
 This needs the Apple Developer Program and, for stage 7, a Play and a Microsoft account. A Windows signing certificate is needed only for a direct download outside the Microsoft Store. The maintainer creates accounts and keys.

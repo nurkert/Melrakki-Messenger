@@ -62,7 +62,7 @@ def main():
     broken("an empty library", "voice", lambda data: b"", "damaged")
     if system in ("linux", "android"):
         broken("another library", "sodium", lambda data: data.replace(b"\0libc.so", b"\0libx.so"), "nobody expects")
-    if apple:
+    if system in ("ios", "macos"):
         broken("a path of the computer", "sodium", lambda data: data.replace(b"@rpath/", b"/home//"), "a place of the")
     if system == "linux":
         broken("a path of the computer", "voice", lambda data: data.replace(b"$ORIGIN", b"/build/"), "a place of the")
@@ -95,7 +95,7 @@ def main():
             assert answer in "".join(check_answers(Path(work))[0]), answer
         log.write_text("")
         assert check_answers(Path(work))[0], "no answers at all"
-    print(f"{system}: {noticed + 9} broken builds were noticed")
+    print(f"{system}: {noticed + 9 if apple else noticed + 8} broken builds were noticed")
 
 
 if __name__ == "__main__":
