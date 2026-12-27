@@ -5,8 +5,7 @@
   python3 server/with_bridge.py sh -c 'cd packages/app_matrix && flutter test test/integration/bridge_api_test.dart'
 
 The command finds in HOMESERVER and BRIDGE_API where both can be reached, and in
-BRIDGE_FOLDER and BRIDGE_PROJECT the folder and the project for docker compose.
-The ports are those in HOMESERVER_PORT and BRIDGE_PORT. Needs Docker.
+BRIDGE_CONTAINER the container of the bridge, for restarting it. The ports are those in HOMESERVER_PORT and BRIDGE_PORT. Needs Docker.
 """
 import os
 import subprocess
@@ -34,8 +33,7 @@ def main():
             **os.environ,
             "HOMESERVER": f"http://127.0.0.1:{ports['HOMESERVER_PORT']}",
             "BRIDGE_API": f"http://127.0.0.1:{ports['BRIDGE_PORT']}",
-            "BRIDGE_FOLDER": str(server.folder),
-            "BRIDGE_PROJECT": server.project,
+            "BRIDGE_CONTAINER": f"{server.project}-simulated-1",
         })
     sys.exit(done.returncode)
 

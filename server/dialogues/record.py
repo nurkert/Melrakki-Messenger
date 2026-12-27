@@ -79,7 +79,7 @@ class Server:
             # The talking program comes from the image of the simulated bridge.
             self.run("docker", "compose", "build", "-q", "simulated", RUN_AS="0", POSTGRES_PASSWORD="none")
             self.run(sys.executable, "setup.py", *self.services)
-            self.compose("up", "-d", "--wait", "--quiet-pull")
+            self.compose("up", "-d", "--wait", "--quiet-pull", check=True)
         except BaseException:
             subprocess.run(["docker", "compose", "logs", "--tail", "15"], cwd=self.folder,
                            env=self.environment, check=False)
