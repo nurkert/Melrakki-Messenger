@@ -619,6 +619,24 @@ void main() {
     expect(button(tester, 'Go on'), go);
   });
 
+  testWidgets('the button does not jump when a field moves into view', (
+    tester,
+  ) async {
+    final state = await pump(tester, size: const Size(360, 640), filler: 14);
+    state.show(2);
+    await tester.pump(const Duration(milliseconds: 100));
+    var before = button(tester, 'Go on').top;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+    await tester.pump(frame);
+    // It moves together with the keyboard, which comes at once here.
+    before -= 200;
+    await watch(tester, () {
+      final now = button(tester, 'Go on').top;
+      expect((now - before).abs(), lessThan(20));
+      before = now;
+    });
+  });
+
   testWidgets('the sheet stands on the keyboard while that moves', (
     tester,
   ) async {

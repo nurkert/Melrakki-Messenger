@@ -122,6 +122,16 @@ class MovingGroup extends ChangeNotifier {
     wake();
   }
 
+  /// Where [moving] is going has moved to [to], and it moves along: what was
+  /// left of its way stays the same.
+  void shift(Moving moving, double to) {
+    if (held.containsKey(moving)) return;
+    moving
+      ..value += to - moving.target
+      ..target = to;
+    wake();
+  }
+
   /// Puts every held number at [way] between its two ends.
   void drive(double way) {
     for (final MapEntry(key: moving, value: (from, to)) in held.entries) {

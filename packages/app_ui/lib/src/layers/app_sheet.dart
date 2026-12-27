@@ -537,7 +537,7 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
   void _onScroll(_Layer layer) {
     if (layer != _now) return;
     if (_footOf(layer) case final foot?) {
-      _motion.send(_foot!, foot, atOnce: true);
+      _motion.shift(_foot!, foot);
     }
   }
 
