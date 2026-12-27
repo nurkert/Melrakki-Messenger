@@ -244,6 +244,46 @@ void main() {
       expect(account.pictures.me?.name, 'Alice');
     });
 
+    test('whoever wrote last in a group has a name after a restart', () async {
+      // A server names nobody in a room that has a name.
+      final group = room(
+        isDirect: false,
+        more: [
+          state('m.room.name', {'name': 'Harz'}),
+        ],
+        timeline: [text('hi', sender: carol)],
+      );
+      (group['summary']! as Map<String, Object?>).remove('m.heroes');
+      await withRoom(group, direct: false);
+      await opened!.close();
+      server.isOnline = false;
+      final account = await open();
+      expect(account.chats.single.lastMessage?.senderName, 'Carol');
+    });
+
+    test('follows whoever changes or removes it after a restart', () async {
+      await withRoom(room(ofBob: face));
+      await opened!.close();
+      final account = await open();
+      await account.reaches(AccountState.online);
+      const next = 'mxc://other.test/next';
+      for (final id in [next, face, next, null]) {
+        server.push(
+          sync(
+            {
+              roomId: {
+                'timeline': {
+                  'events': [person(bob, 'Bob', id)],
+                },
+              },
+            },
+            direct: {roomId},
+          ),
+        );
+        await single(account, (chat) => chat.pictureId == id);
+      }
+    });
+
     test('follows whoever changes or removes it', () async {
       await withRoom(room(ofBob: face));
       final account = opened!;
@@ -901,16 +941,67 @@ void main() {
       expect(server.calls.where((c) => c.method == 'PUT'), isEmpty);
     });
 
-    test('changed with another app it changes here', () async {
-      final account = await signedIn();
-      server.pushRoom(
-        timeline: [person(userId, 'Alice', 'mxc://example.test/elsewhere')],
-      );
-      await until<Person?>(
-        account.pictures.meUpdates,
-        () => account.pictures.me,
-        (me) => me?.pictureId == 'mxc://example.test/elsewhere',
-      );
-    });
+    final profile = '/profile/${Uri.encodeComponent(userId)}';
+
+    for (final tells in [true, false]) {
+      test('changed with another app it changes here, whether the server '
+          'tells the profile: $tells', () async {
+        final account = await signedIn();
+        const next = 'mxc://example.test/elsewhere';
+        server.overrides[profile] = (_) => tells
+            ? (200, {'displayname': 'Alice', 'avatar_url': next})
+            : (403, {'errcode': 'M_FORBIDDEN'});
+        server.pushRoom(timeline: [person(userId, 'Alice', next)]);
+        await until<Person?>(
+          account.pictures.meUpdates,
+          () => account.pictures.me,
+          (me) => me?.pictureId == next,
+        );
+      });
+    }
+
+    test(
+      'what chats say late or differently does not bring back an old one',
+      () async {
+        final account = await signedIn();
+        Object? now;
+        server.overrides[profile] = (call) {
+          if (call.method == 'PUT') {
+            now = call.body['avatar_url'];
+            return (200, <String, Object?>{});
+          }
+          return (200, {'displayname': 'Alice', 'avatar_url': now});
+        };
+        final (first, second) = (
+          'mxc://example.test/b',
+          'mxc://example.test/c',
+        );
+        final seen = <String?>[];
+        final listening = account.pictures.meUpdates.listen(
+          (me) => seen.add(me?.pictureId),
+        );
+        addTearDown(listening.cancel);
+        await account.pictures.putMineBack(first);
+        await account.pictures.putMineBack(second);
+        final before = server.called(profile).length;
+        // A server tells its chats one after the other.
+        server.pushRoom(timeline: [person(userId, 'Alice', first)]);
+        await when<int>(
+          () => server.called(profile).length,
+          (count) => count > before,
+        );
+        server.pushRoom(timeline: [person(userId, 'Alice', second)]);
+        // Only for this chat.
+        final last = person(userId, 'Alice, on call', 'mxc://example.test/d');
+        server.pushRoom(timeline: [last]);
+        await when<int>(
+          () => server.called(profile).length,
+          (count) => count > before + 1,
+        );
+        await pumpEventQueue();
+        expect(seen, [first, second]);
+        expect(account.pictures.me?.name, 'Alice');
+      },
+    );
   });
 }

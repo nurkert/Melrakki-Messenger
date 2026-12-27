@@ -65,7 +65,10 @@ final class MatrixPictures implements ProfilePictures {
 
   Person? _me;
 
-  /// When the server has last said something about [me].
+  /// Counts the changes of the picture that were begun or done here.
+  var _changes = 0;
+
+  /// When a chat has last said something about [me].
   DateTime? _meSince;
   final _meUpdates = StreamController<Person?>.broadcast();
   StreamSubscription<void>? _syncs;
@@ -129,10 +132,13 @@ final class MatrixPictures implements ProfilePictures {
   }
 
   /// The user can have changed it with another app. A server tells it in every
-  /// chat.
+  /// chat, one after the other and late, so news can be older than what was set
+  /// here. In a single chat the user can also be called something else. So the
+  /// profile is asked whenever a chat says something else than what is known.
   void _onSync(SyncUpdate update) {
     final own = _client?.userID;
     if (own == null) return;
+    Person? other;
     for (final room
         in update.rooms?.join?.values ?? const <JoinedRoomUpdate>[]) {
       for (final event in [...?room.state, ...?room.timeline?.events]) {
@@ -144,15 +150,22 @@ final class MatrixPictures implements ProfilePictures {
           continue;
         }
         _meSince = event.originServerTs;
-        _setMe(
-          Person(
-            own,
-            nameFrom(event.content['displayname'], own),
-            pictureId: mediaAddress(event.content['avatar_url'])?.toString(),
-          ),
+        final said = Person(
+          own,
+          nameFrom(event.content['displayname'], own),
+          pictureId: mediaAddress(event.content['avatar_url'])?.toString(),
         );
+        other = said == _me ? null : said;
       }
     }
+    if (other == null) return;
+    final changes = _changes;
+    unawaited(
+      quietly(_askForMe).onError((_, _) {
+        // Some servers do not tell it. Then a chat is all there is.
+        if (_client != null && changes == _changes) _setMe(other);
+      }),
+    );
   }
 
   /// The server answers again. What could not be reached is asked for at once,
@@ -170,8 +183,10 @@ final class MatrixPictures implements ProfilePictures {
     final client = _client;
     if (client == null) return;
     final own = client.userID!;
+    final changes = _changes;
     final profile = await client.ask('v3/profile/${Uri.encodeComponent(own)}');
-    if (_client != client) return;
+    // Set here meanwhile: the answer can be from before.
+    if (_client != client || changes != _changes) return;
     _setMe(
       Person(
         own,
@@ -426,6 +441,7 @@ final class MatrixPictures implements ProfilePictures {
 
   /// The server puts it into every chat of the user by itself.
   Future<void> _tell(MatrixClient client, String? address) async {
+    _changes++;
     await client
         .setProfileField(UserId(client.userID!), 'avatar_url', {
           'avatar_url': address ?? '',
@@ -433,6 +449,7 @@ final class MatrixPictures implements ProfilePictures {
         .timeout(const Duration(seconds: 35));
     final me = _me;
     if (_client != client || me == null) return;
+    _changes++;
     _setMe(Person(me.id, me.name, pictureId: address));
   }
 }

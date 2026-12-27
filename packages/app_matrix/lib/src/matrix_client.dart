@@ -987,11 +987,12 @@ final class MatrixClient extends Client with IdentityGuard {
     }
   }
 
-  /// Whom the list needs of [room]: those that it is called after, and the user
-  /// for the own name and picture.
+  /// Whom the list needs of [room]: those that it is called after, whoever has
+  /// written last, and the user for the own name and picture.
   Set<String> _namedIn(Room room) => {
     ?room.directChatMatrixID,
     ...?room.summary.mHeroes?.take(5),
+    ?room.lastEvent?.senderId,
     userID!,
   };
 
