@@ -25,6 +25,7 @@ import pathlib
 import random
 import re
 import secrets
+import signal
 import ssl
 import subprocess
 import sys
@@ -44,6 +45,8 @@ DOVECOT = "dovecot/dovecot@sha256:d6b2f80db2e656a9250583712a82397e2752b35ad7e4e2
 POSTFIX = "boky/postfix@sha256:f88cc3667ca4f48e0f96edc63fb1689b8f47430724b383938908449d17aa060b"
 PASSWORD = 'Käse "und" \\ Brot'
 NAMES = ["imaps", "imap", "oldImaps", "oldImap", "smtps", "smtp", "control"]
+# Also a closed terminal, and Ctrl-C where a script started this beside itself.
+ENDING = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]
 USER = re.compile(r"[a-z0-9._+-]+@example\.org")
 
 
@@ -158,7 +161,9 @@ class Servers:
         name = f"{self.name}-{which}"
         self.made.append(name)
         published = [f"--publish=127.0.0.1:{outside}:{inside}" for outside, inside in ports.items()]
-        run("docker", "create", "--no-healthcheck", "--name", name, "--network", self.name, "--network-alias", which, *published, *options, image, *command)
+        run("docker", "create", "--no-healthcheck", "--name", name, "--network", self.name, "--network-alias", which,
+            # The containers find each other by name; a question for any other name goes nowhere.
+            "--dns=127.0.0.1", *published, *options, image, *command)
         # Copied, because Docker on a Mac does not see every folder.
         run("docker", "cp", "-", f"{name}:/", input=pack(files))
         run("docker", "start", name)
@@ -383,10 +388,13 @@ def main():
                      **{"MAIL_" + re.sub("([A-Z])", r"_\1", n).upper(): str(p) for n, p in ports.items() if n != "control"}}
             return subprocess.run(sys.argv[1:], env={**os.environ, **words}).returncode
         finally:
+            # Whoever is impatient would leave the containers behind.
+            for number in ENDING:
+                signal.signal(number, signal.SIG_IGN)
             servers.stop()
 
 
 if __name__ == "__main__":
-    import signal
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    for number in ENDING:
+        signal.signal(number, lambda number, _: sys.exit(128 + number))
     sys.exit(main())

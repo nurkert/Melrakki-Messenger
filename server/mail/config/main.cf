@@ -31,3 +31,6 @@ smtpd_recipient_restrictions = reject_unauth_destination, check_recipient_access
 smtpd_client_connection_count_limit = 0
 smtpd_client_connection_rate_limit = 0
 smtpd_error_sleep_time = 0
+# No name of a client is looked up, and Dovecot only as the system knows it.
+smtpd_peername_lookup = no
+lmtp_host_lookup = native
