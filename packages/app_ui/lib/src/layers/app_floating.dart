@@ -7,6 +7,9 @@ import 'package:flutter/widgets.dart';
 /// Something that scrolls, and what floats above it at the top and at the
 /// bottom. The scrolling part fills all of the room and gets to know, in the
 /// same frame, how much of it is covered.
+///
+/// The keyboard and a screen reader go from top to bottom: the scrolling part
+/// begins at the same edge as [top], so its place alone would not say it.
 class AppFloating extends StatelessWidget {
   const AppFloating({
     super.key,
@@ -22,19 +25,36 @@ class AppFloating extends StatelessWidget {
   final Widget Function(BuildContext context, EdgeInsets covered) builder;
 
   @override
-  Widget build(BuildContext context) => CustomMultiChildLayout(
-    delegate: _FloatingLayout(),
-    children: [
-      LayoutId(
-        id: _Part.body,
-        child: LayoutBuilder(
-          builder: (context, constraints) =>
-              builder(context, (constraints as _BodyConstraints).covered),
+  Widget build(BuildContext context) => FocusTraversalGroup(
+    policy: OrderedTraversalPolicy(),
+    child: CustomMultiChildLayout(
+      delegate: _FloatingLayout(),
+      children: [
+        _part(
+          _Part.body,
+          1,
+          LayoutBuilder(
+            builder: (context, constraints) =>
+                builder(context, (constraints as _BodyConstraints).covered),
+          ),
         ),
+        _part(_Part.top, 0, top),
+        _part(_Part.bottom, 2, bottom),
+      ],
+    ),
+  );
+
+  Widget _part(_Part id, double order, Widget child) => LayoutId(
+    id: id,
+    child: Semantics(
+      container: true,
+      explicitChildNodes: true,
+      sortKey: OrdinalSortKey(order),
+      child: FocusTraversalOrder(
+        order: NumericFocusOrder(order),
+        child: FocusTraversalGroup(child: child),
       ),
-      LayoutId(id: _Part.top, child: top),
-      LayoutId(id: _Part.bottom, child: bottom),
-    ],
+    ),
   );
 }
 

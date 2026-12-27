@@ -26,6 +26,7 @@ void main() {
     EdgeInsets safe = EdgeInsets.zero,
     bool isGroup = false,
     bool movesLights = false,
+    AccountState state = AccountState.online,
   }) async {
     final app = await AppTester.create(tester);
     await app.createVault();
@@ -44,6 +45,7 @@ void main() {
           'c$i': [for (var j = 0; j < 30; j++) message('text $j of $i')],
       },
     );
+    app.account!.state = state;
     app.power.value = !movesLights;
     await app.start(size: size, textScale: textScale, safe: safe);
     await app.unlock();
@@ -223,5 +225,144 @@ void main() {
     expect(moves(), isTrue);
     await tester.pump(AppDurations.rest * 1.2);
     expect(moves(), isFalse);
+  }, platform: TargetPlatform.iOS);
+
+  for (final (size, platform) in [
+    (phone, TargetPlatform.iOS),
+    (desktop, TargetPlatform.linux),
+  ]) {
+    testApp('the head is read aloud before the chats', (tester) async {
+      await open(tester, size: size);
+      final order = tester.semantics
+          .simulatedAccessibilityTraversal()
+          .map((node) => '${node.label}${node.tooltip}'.split(',').first)
+          .toList();
+      final places = [
+        for (final word in [
+          Brand.shortName,
+          'Lock',
+          'New chat',
+          'Account',
+          // Near the thumb on a phone, so also at the end there.
+          if (platform == TargetPlatform.linux) 'Search',
+          'Chats',
+        ])
+          order.indexWhere((said) => said.startsWith(word)),
+      ];
+      expect(places, isNot(contains(-1)), reason: '$order');
+      expect(places, [...places]..sort(), reason: '$order');
+    }, platform: platform);
+
+    testApp('a chat that gets the keyboard is clear of the layer', (
+      tester,
+    ) async {
+      await open(tester, size: size);
+      final position = tester
+          .state<ScrollableState>(inList(Scrollable).first)
+          .position;
+      position.jumpTo(700);
+      await tester.pump();
+      final least =
+          tester.getTopLeft(find.byType(ChatList)).dy +
+          tester.widget<AppTopEdge>(inList(AppTopEdge)).covered +
+          AppTopEdge.clear;
+      // From a row in the middle up to the first one.
+      Focus.of(
+        tester.element(
+          find
+              .descendant(of: row('Chat 12'), matching: find.text('Chat 12'))
+              .first,
+        ),
+      ).requestFocus();
+      await tester.pumpAndSettle();
+      for (var i = 11; i >= 0; i--) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pumpAndSettle();
+        final focused = FocusManager.instance.primaryFocus!;
+        expect(
+          focused.context!
+              .findAncestorWidgetOfExactType<AppConversationTile>()
+              ?.name,
+          'Chat $i',
+        );
+        expect(focused.rect.top, greaterThanOrEqualTo(least - 0.5));
+      }
+      // And from there into the head.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      final head = FocusManager.instance.primaryFocus!.rect;
+      expect(head.bottom, lessThan(least));
+    }, platform: platform);
+
+    testApp('a note stands clear of the head', (tester) async {
+      await open(tester, size: size, state: AccountState.offline);
+      final note = tester.getRect(find.textContaining('Offline'));
+      final above = tester.getRect(
+        platform == TargetPlatform.iOS
+            ? button(AppAction.lock)
+            : inList(AppSearchField),
+      );
+      expect(note.top - above.bottom, greaterThanOrEqualTo(8));
+    }, platform: platform);
+
+    testApp('the lights stand still below a dialog', (tester) async {
+      final app = await open(tester, size: size, movesLights: true);
+      bool moves() => tester
+          .state<AppNorthernLightsState>(
+            find.byType(AppNorthernLights, skipOffstage: false),
+          )
+          .isMoving;
+      expect(moves(), isTrue);
+      await app.run(AppAction.openAccount);
+      expect(moves(), isFalse);
+      await tester.tapAt(const Offset(5, 5));
+      await app.settle();
+      await app.settle();
+      expect(moves(), isTrue);
+    }, platform: platform);
+  }
+
+  testApp('what is hidden behind the title of a chat takes no touch', (
+    tester,
+  ) async {
+    final app = await open(tester, safe: phoneEdges);
+    await app.tap(find.text('Chat 0'));
+    await tester.drag(find.byType(AppTimelineView), const Offset(0, 200));
+    await tester.pumpAndSettle();
+    final covered = tester.widget<AppTopEdge>(inChat(AppTopEdge)).covered;
+    final bubbles = {
+      for (final e in inChat(AppBubble).evaluate()) e.renderObject,
+    };
+    final behind = <Offset>[];
+    var seen = 0;
+    for (var y = 1.0; y < phone.height; y += 6) {
+      for (var x = 5.0; x < phone.width; x += 10) {
+        final hit = tester
+            .hitTestOnBinding(Offset(x, y))
+            .path
+            .any((entry) => bubbles.contains(entry.target));
+        if (!hit) continue;
+        y < covered ? behind.add(Offset(x, y)) : seen++;
+      }
+    }
+    expect(behind, isEmpty);
+    expect(seen, greaterThan(0));
+  }, platform: TargetPlatform.iOS);
+
+  testApp('the lights reach the edge of a phone on its side', (tester) async {
+    await open(tester, size: const Size(700, 393));
+    const side = FakeViewPadding(left: 118, right: 118);
+    tester.view
+      ..padding = side
+      ..viewPadding = side;
+    await tester.pump();
+    expect(
+      tester.getRect(find.byType(AppNorthernLights)),
+      tester.getRect(find.byType(ChatList)),
+    );
+    expect(tester.getRect(row('Chat 0')).left, greaterThanOrEqualTo(59));
+    expect(tester.getRect(button(AppAction.lock)).left, greaterThan(59));
   }, platform: TargetPlatform.iOS);
 }

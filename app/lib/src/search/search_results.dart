@@ -192,6 +192,9 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
       else if (isLong && (!view.isWaiting || hits.isNotEmpty))
         ('reach', () => line(texts.searchLocal)),
     ];
+    // Clear of the layer behind the head.
+    final covered =
+        widget.covered + const EdgeInsets.only(top: AppTopEdge.clear);
     return Focus(
       focusNode: widget.results,
       canRequestFocus: false,
@@ -217,12 +220,12 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
           },
           child: AppCoveredList(
             controller: widget.scroll,
-            covered: widget.covered,
+            covered: covered,
             padding: EdgeInsets.fromLTRB(
               8,
-              widget.covered.top + AppTopEdge.reach - 12,
+              covered.top,
               8,
-              widget.covered.bottom + 12,
+              covered.bottom + 12,
             ),
             itemCount: items.length,
             findItemIndexCallback: (key) {

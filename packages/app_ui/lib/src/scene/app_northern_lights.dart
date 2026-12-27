@@ -14,7 +14,7 @@ import '../tokens.g.dart';
 /// the list of chats. Decoration: nothing depends on them.
 ///
 /// They move ten times a second, only while the app is in front, this place can
-/// be seen and somebody has touched something a moment ago. Then they settle,
+/// be seen, no dialog lies above it, and somebody has touched something a moment ago. Then they settle,
 /// and no frame is drawn any more. With reduced motion they stand still, and
 /// with reduced transparency or high contrast there are none.
 class AppNorthernLights extends StatefulWidget {
@@ -66,7 +66,11 @@ class AppNorthernLightsState extends State<AppNorthernLights> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final theme = AppTheme.of(context);
-    _isSeen = TickerMode.valuesOf(context).enabled;
+    // Below a dialog nobody looks at them, and every touch in it would keep them
+    // moving.
+    _isSeen =
+        TickerMode.valuesOf(context).enabled &&
+        (ModalRoute.isCurrentOf(context) ?? true);
     _isWanted = !theme.reduceMotion && !theme.reduceTransparency;
     _run();
   }

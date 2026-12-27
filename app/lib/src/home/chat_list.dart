@@ -177,8 +177,10 @@ class _ChatListState extends ConsumerState<ChatList> {
         onCancel: isTouchPlatform ? null : _toComposer,
       ),
     );
+    // The ground goes to the edge of the screen, the words do not.
+    final sides = EdgeInsets.only(left: safe.left, right: safe.right);
     final top = Padding(
-      padding: EdgeInsets.only(top: safe.top),
+      padding: sides.copyWith(top: safe.top),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -196,49 +198,52 @@ class _ChatListState extends ConsumerState<ChatList> {
         ],
       ),
     );
-    final bottom = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // At the bottom, so that no chat moves when it comes or goes.
-        if (!isNarrow)
-          const PlayingBar(padding: EdgeInsets.fromLTRB(12, 8, 12, 12)),
-        // An open chat lies above this and has its own.
-        if (isNarrow && ref.watch(openChatProvider) == null)
-          const PlayingBar(
-            slot: PlayingBar.inList,
-            padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
-          ),
-        if (isNarrow)
-          // Near the thumb.
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              14,
-              8,
-              14,
-              12 + safe.bottom + MediaQuery.viewInsetsOf(context).bottom,
+    final bottom = Padding(
+      padding: sides,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // At the bottom, so that no chat moves when it comes or goes.
+          if (!isNarrow)
+            const PlayingBar(padding: EdgeInsets.fromLTRB(12, 8, 12, 12)),
+          // An open chat lies above this and has its own.
+          if (isNarrow && ref.watch(openChatProvider) == null)
+            const PlayingBar(
+              slot: PlayingBar.inList,
+              padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
             ),
-            child: search,
-          ),
-      ],
+          if (isNarrow)
+            // Near the thumb.
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                14,
+                8,
+                14,
+                12 + safe.bottom + MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: search,
+            ),
+        ],
+      ),
     );
     return AppActions(
       handlers: {AppAction.scrollToTop: _toTop},
-      child: Padding(
-        padding: EdgeInsets.only(left: safe.left, right: safe.right),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            AppNorthernLights(mayMove: ref.watch(mayWanderProvider)),
-            AppOverLights(
-              child: AppFloating(
-                top: top,
-                bottom: bottom,
-                builder: (context, covered) => Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Kept, so that it is where it was after a search.
-                    Offstage(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AppNorthernLights(mayMove: ref.watch(mayWanderProvider)),
+          AppOverLights(
+            child: AppFloating(
+              top: top,
+              bottom: bottom,
+              builder: (context, covered) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Kept, so that it is where it was after a search.
+                  Padding(
+                    padding: sides,
+                    child: Offstage(
                       offstage: isSearching,
                       child: ExcludeFocus(
                         excluding: isSearching,
@@ -249,8 +254,11 @@ class _ChatListState extends ConsumerState<ChatList> {
                         ),
                       ),
                     ),
-                    if (isSearching)
-                      SearchResultsView(
+                  ),
+                  if (isSearching)
+                    Padding(
+                      padding: sides,
+                      child: SearchResultsView(
                         isNarrow: isNarrow,
                         scroll: _searchScroll,
                         results: _results,
@@ -258,35 +266,26 @@ class _ChatListState extends ConsumerState<ChatList> {
                         onLeave: widget.searchFocus.requestFocus,
                         onType: _typeOn,
                       ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: 0,
-                      child: AppTopEdge(covered: covered.top, ground: ground),
                     ),
-                    // What is behind the fixed elements is not there for a
-                    // finger.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    child: AppTopEdge(covered: covered.top, ground: ground),
+                  ),
+                  // On a phone an open chat lies above this and says it.
+                  if (!isNarrow || ref.watch(openChatProvider) == null)
                     Positioned(
-                      left: 0,
-                      right: 0,
-                      top: 0,
-                      height: covered.top,
-                      child: const Listener(behavior: HitTestBehavior.opaque),
+                      left: safe.left + 10,
+                      right: safe.right + 10,
+                      bottom: covered.bottom + (isNarrow ? 4 : 12),
+                      child: const Center(child: ChatToastView()),
                     ),
-                    // On a phone an open chat lies above this and says it.
-                    if (!isNarrow || ref.watch(openChatProvider) == null)
-                      Positioned(
-                        left: 10,
-                        right: 10,
-                        bottom: covered.bottom + (isNarrow ? 4 : 12),
-                        child: const Center(child: ChatToastView()),
-                      ),
-                  ],
-                ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -384,9 +383,9 @@ class _Chats extends ConsumerStatefulWidget {
 class _ChatsState extends ConsumerState<_Chats> {
   final _nodes = <String, FocusNode>{};
 
-  /// The first row stands clear of the layer behind the fixed elements. It has
-  /// some room of its own at the top.
-  static const _belowHead = AppTopEdge.reach - 12;
+  /// The rows between what floats, clear of the layer behind the head.
+  EdgeInsets get _covered =>
+      widget.covered + const EdgeInsets.only(top: AppTopEdge.clear);
 
   /// A chat that has the keyboard keeps it, whether it goes to the top, leaves
   /// it or moves there, and the list goes along.
@@ -424,7 +423,7 @@ class _ChatsState extends ConsumerState<_Chats> {
     final list = context.findRenderObject()! as RenderBox;
     final top = list.globalToLocal(node.rect.topLeft).dy;
     final bottom = list.globalToLocal(node.rect.bottomLeft).dy;
-    final EdgeInsets(top: least, bottom: below) = widget.covered;
+    final EdgeInsets(top: least, bottom: below) = _covered;
     if (top >= least && bottom <= list.size.height - below) return;
     unawaited(
       Scrollable.ensureVisible(
@@ -456,11 +455,9 @@ class _ChatsState extends ConsumerState<_Chats> {
       label: texts.chats,
       child: _ListOfChats(
         controller: widget.scroll,
-        covered: widget.covered,
+        covered: _covered,
         slivers: [
-          SliverToBoxAdapter(
-            child: SizedBox(height: widget.covered.top + _belowHead),
-          ),
+          SliverToBoxAdapter(child: SizedBox(height: _covered.top)),
           // What waits for an answer is the first one.
           const SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: 8),
@@ -614,7 +611,7 @@ class _ConnectionNote extends ConsumerWidget {
     final state = ref.watch(accountStateProvider);
     if (state == AccountState.passwordNeeded) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
         child: AppNotice(
           icon: AppIcon(AppIcons.lock),
           text:
@@ -636,7 +633,7 @@ class _ConnectionNote extends ConsumerWidget {
     };
     if (text == null) return const SizedBox();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
       child: Semantics(
         liveRegion: true,
         child: Text(

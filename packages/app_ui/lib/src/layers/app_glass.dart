@@ -190,6 +190,9 @@ class AppScrollEdge extends StatelessWidget {
 /// Lies between what scrolls and the fixed elements at the top, behind which it
 /// goes away: blurred and covered by the ground as far down as those reach and a
 /// little further, and only then running out.
+///
+/// What cannot be seen cannot be pressed either: behind the fixed elements the
+/// layer takes every touch.
 class AppTopEdge extends StatelessWidget {
   const AppTopEdge({super.key, required this.covered, this.ground});
 
@@ -202,19 +205,34 @@ class AppTopEdge extends StatelessWidget {
   /// It is over so far below the fixed elements.
   static const reach = AppEdge.below + AppEdge.run;
 
+  /// A row that begins so far below them, with some room of its own at its top,
+  /// can be read.
+  static const clear = reach - 12;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Stack(
+    children: [
+      IgnorePointer(child: _layer(context)),
+      Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        height: covered,
+        child: const Listener(behavior: HitTestBehavior.opaque),
+      ),
+    ],
+  );
+
+  Widget _layer(BuildContext context) {
     final theme = AppTheme.of(context);
     final color = ground ?? theme.colors.window;
     final whole = covered + AppEdge.below;
     if (theme.reduceTransparency) {
-      return IgnorePointer(
-        child: Container(
-          height: whole,
-          decoration: BoxDecoration(
-            color: color,
-            border: Border(bottom: BorderSide(color: theme.colors.separator)),
-          ),
+      return Container(
+        height: whole,
+        decoration: BoxDecoration(
+          color: color,
+          border: Border(bottom: BorderSide(color: theme.colors.separator)),
         ),
       );
     }
@@ -230,35 +248,33 @@ class AppTopEdge extends StatelessWidget {
         ),
       ),
     );
-    return IgnorePointer(
-      child: SizedBox(
-        height: height,
-        child: Stack(
-          children: [
-            blurred(AppEdge.blurEnd, whole + AppEdge.run * 0.4, height),
-            blurred(AppEdge.blur, whole, whole + AppEdge.run * 0.8),
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: [
-                      whole / height,
-                      (whole + AppEdge.run * 0.35) / height,
-                      (whole + AppEdge.run * 0.7) / height,
-                      1,
-                    ],
-                    colors: [
-                      for (final part in const [1.0, 0.62, 0.18, 0.0])
-                        color.withValues(alpha: veil * part),
-                    ],
-                  ),
+    return SizedBox(
+      height: height,
+      child: Stack(
+        children: [
+          blurred(AppEdge.blurEnd, whole + AppEdge.run * 0.4, height),
+          blurred(AppEdge.blur, whole, whole + AppEdge.run * 0.8),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [
+                    whole / height,
+                    (whole + AppEdge.run * 0.35) / height,
+                    (whole + AppEdge.run * 0.7) / height,
+                    1,
+                  ],
+                  colors: [
+                    for (final part in const [1.0, 0.62, 0.18, 0.0])
+                      color.withValues(alpha: veil * part),
+                  ],
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
