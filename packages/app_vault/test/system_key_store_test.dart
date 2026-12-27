@@ -281,10 +281,12 @@ void main() {
         },
         // A deletion is not written yet.
         () {
-          old.deleteSync();
           file.writeAsStringSync(
             '<map>${entry('open.a')}${entry('open.old')}</map>',
           );
+          // Last: without it, what the file had before would already count, and
+          // the store looks from another thread.
+          old.deleteSync();
         },
       ]);
       answer = (_) => <String, String>{};

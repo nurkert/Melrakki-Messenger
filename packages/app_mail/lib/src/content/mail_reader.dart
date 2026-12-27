@@ -18,12 +18,13 @@ import 'mail_head.dart';
 Future<ReadMail> readMail(
   Uint8List raw, {
   Duration limit = ContentLimits.time,
+  @visibleForTesting ReadMail Function(Uint8List) read = readContent,
 }) async {
   if (raw.length > ContentLimits.mail) {
     return const SourceOnly(SourceReason.tooMuch);
   }
   try {
-    return await _apart(raw, readContent, limit) ??
+    return await _apart(raw, read, limit) ??
         const SourceOnly(SourceReason.tookTooLong);
   } on _Failed {
     return const SourceOnly(SourceReason.failed);

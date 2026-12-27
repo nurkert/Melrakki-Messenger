@@ -21,7 +21,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = brand.getProperty("appId")
+        // tool/check_device.sh installs one beside the real app.
+        applicationId = brand.getProperty("appId") + (System.getenv("APP_ID_SUFFIX") ?: "")
         manifestPlaceholders["appName"] = brand.getProperty("appName")
         manifestPlaceholders["redirectScheme"] = brand.getProperty("redirectScheme")
         // You can update the following values to match your application needs.

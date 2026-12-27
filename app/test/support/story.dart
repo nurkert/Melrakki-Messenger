@@ -53,6 +53,10 @@ final class Story {
   /// The thread about the train in [hut].
   late final String trainThread;
 
+  /// The one about dinner there, and one from weeks ago.
+  late final String foodThread;
+  late final String sledThread;
+
   late final hutName = t('Hut in January', 'Hütte im Januar');
   late final gardenName = t('Community garden', 'Gemeinschaftsgarten');
   static const benName = 'Ben Brandt';
@@ -286,6 +290,7 @@ final class Story {
       ],
     );
     trainThread = train.id;
+    foodThread = food.id;
     say(
       ben,
       _at(1, 19.33),
@@ -373,6 +378,86 @@ final class Story {
       pinOrder: 0,
       files: files,
     );
+    _threads(talk);
+  }
+
+  /// All threads of [hut], also those that nobody has loaded.
+  void _threads(List<Message> talk) {
+    final timeline = account.timelines[hut]!;
+    ThreadSummary summary(List<Message> thread, [int? count]) => ThreadSummary(
+      rootId: thread.first.id,
+      root: thread.first,
+      last: thread.last,
+      answers: count ?? thread.length - 1,
+      people: [
+        for (final id in {for (final m in thread) m.senderId}) who(id),
+      ],
+    );
+    List<Message> old(
+      int daysAgo,
+      String en,
+      String de,
+      List<(String, String, String)> answers, {
+      required String by,
+    }) {
+      final root = _say(by, _at(daysAgo, 18.10), t(en, de));
+      final thread = [
+        root,
+        for (final (i, (id, en, de)) in answers.indexed)
+          _say(id, _at(daysAgo, 18.20 + i / 50), t(en, de), thread: root),
+      ];
+      timeline.whole[root.id] = [...thread.reversed];
+      return thread;
+    }
+
+    List<Message> now(String root) => [
+      for (final m in talk)
+        if (m.id == root || m.threadId == root) m,
+    ];
+    final sled = old(
+      by: mira,
+      9,
+      'Who has a sled?',
+      'Wer hat einen Schlitten?',
+      [
+        (
+          jonas,
+          'Two in the cellar, one of them brakes',
+          'Zwei im Keller, einer davon bremst',
+        ),
+        (lena, 'I take the one that does not 😄', 'Ich nehme den anderen 😄'),
+        (anna, 'And I a helmet', 'Und ich einen Helm'),
+      ],
+    );
+    sledThread = sled.first.id;
+    timeline.threadPages[null] = ThreadPage([
+      summary(now(trainThread)),
+      summary(now(foodThread)),
+      summary(sled),
+      summary(
+        old(
+          by: ben,
+          16,
+          'Do we need snow chains?',
+          'Brauchen wir Schneeketten?',
+          [(mira, 'We take the train', 'Wir nehmen den Zug')],
+        ),
+      ),
+      summary(
+        old(
+          by: lena,
+          24,
+          'Which weekend suits all of you?',
+          'Welches Wochenende passt euch allen?',
+          [
+            (ben, 'The second one', 'Das zweite'),
+            (mira, 'Same here', 'Mir auch'),
+            (jonas, 'Then the second one it is', 'Dann also das zweite'),
+            (anna, 'I look for a hut', 'Ich suche eine Hütte'),
+          ],
+        ),
+      ),
+    ]);
   }
 
   /// A room for everybody: not encrypted, so links show what is behind them.

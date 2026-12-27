@@ -26,6 +26,19 @@ Future<void> loadEncryptionLibrary() async {
   }
 }
 
+/// Seals an invented text as in a chat and opens it again, and throws if that
+/// gives anything else. Loads the library if needed.
+Future<void> checkEncryptionLibrary() async {
+  await loadEncryptionLibrary();
+  const text = 'an invented text';
+  final sender = vod.GroupSession();
+  final receiver = vod.InboundGroupSession(sender.sessionKey);
+  final sealed = sender.encrypt(text);
+  if (sealed.contains(text) || receiver.decrypt(sealed).plaintext != text) {
+    throw const AccountException(AccountFailure.encryptionUnavailable);
+  }
+}
+
 /// The folder with the library of this build, or null where the plugin finds it.
 ///
 /// On Linux and Windows the plugin looks into the current folder first. A file

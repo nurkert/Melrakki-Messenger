@@ -22,6 +22,7 @@ extension ActionLabels on AppLocalizations {
     AppAction.scrollToTop => actionScrollToTop,
     AppAction.toNewest => toNewest,
     AppAction.openPins => actionOpenPins,
+    AppAction.openThreads => actionOpenThreads,
     AppAction.markUnread => actionMarkUnread,
     AppAction.muteChat => actionMuteChat,
     AppAction.pinChat => actionPinChat,

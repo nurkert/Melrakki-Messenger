@@ -6,7 +6,9 @@
 // To look at them: PICTURES=<folder> PICTURE_FONT=<ttf> flutter test ...
 import 'dart:async';
 
+import 'package:app/src/brand.g.dart';
 import 'package:app/src/start/app_controller.dart';
+import 'package:app/src/start/start_record.dart';
 import 'package:app/src/workplace/kept_chats_dialog.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -397,6 +399,44 @@ void main() {
         await app.press(t('Try again', 'Erneut versuchen'));
         await app.until(() => app.phase is StartFailed);
         await app.picture('start-failed-${look.name}');
+      });
+
+      testWidgets('nothing safe', variant: platform, (tester) async {
+        Object error = StateError('invented');
+        final app = await open(
+          tester,
+          prepare: (app) => app.tryPart = (_) async => throw error,
+        );
+        expect(app.phase, isA<Unsafe>());
+        await app.picture('unsafe-${look.name}');
+        await app.press(t('Copy the details', 'Angaben kopieren'));
+        error = const SafetyNotTried();
+        await app.press(t('Try again', 'Erneut versuchen'));
+        await app.until(
+          () => switch (app.phase) {
+            Unsafe(:final isFull) => isFull,
+            Locked() => true,
+            _ => false,
+          },
+        );
+        await app.picture('full-${look.name}');
+      });
+
+      testWidgets('an unexpected end', variant: platform, (tester) async {
+        final app = await open(
+          tester,
+          prepare: (app) => StartRecord(app.root, process: '1')
+            ..opened(null)
+            ..note(StateError('invented'), StackTrace.current),
+        );
+        await app.picture('last-end-1-${look.name}');
+        await app.press(
+          t(
+            '${Brand.shortName} ended unexpectedly last time',
+            '${Brand.shortName} wurde zuletzt unerwartet beendet',
+          ),
+        );
+        await app.picture('last-end-2-${look.name}');
       });
 
       testWidgets('account not opened', variant: platform, (tester) async {

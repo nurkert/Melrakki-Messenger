@@ -93,9 +93,10 @@ def outputs(brand, ids):
     xcconfig = f"// {NOTE}\nAPP_DISPLAY_NAME = {name}\nAPP_SHORT_NAME = {short}\nAPP_ID = {app_id}\n"
     return {
         "app/lib/src/brand.g.dart": dart(
-            "Name and addresses shown to people.", "Brand",
+            "Name, addresses and version shown to people.", "Brand",
             {"name": name, "shortName": short, "website": brand["website"], "repository": brand["repository"],
-             "provider": brand["provider"]}),
+             "provider": brand["provider"],
+             "version": re.search(r"^version: ([^+\s]+)", (ROOT / "app/pubspec.yaml").read_text(), re.M)[1]}),
         "packages/app_core/lib/src/ids.g.dart": dart(
             "Permanent IDs. They never contain the product name.", "PermanentIds",
             {"appId": app_id, "domain": ids["domain"], "dataDirectory": ids["data_directory"], "keychainGroup": ids["keychain_group"],

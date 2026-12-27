@@ -76,10 +76,8 @@ void main() {
 
   test('whatever goes wrong, an answer comes', () async {
     final raw = mailOf('Subject: SECRET\n\nx');
-    expect(
-      await readApart(raw, _sleep, const Duration(milliseconds: 100)),
-      isNull,
-    );
+    const short = Duration(milliseconds: 100);
+    expect(await readApart(raw, _neverEnds, short), isNull);
     final printed = <String>[];
     await runZoned(
       () => expectLater(
@@ -92,7 +90,11 @@ void main() {
     );
     expect(printed, isEmpty);
     expect(
-      (await readMail(raw, limit: Duration.zero) as SourceOnly).reason,
+      (await readMail(
+        raw,
+        limit: short,
+        read: _neverEnds,
+      ) as SourceOnly).reason,
       SourceReason.tookTooLong,
     );
     final large = Uint8List(ContentLimits.mail + 1);
@@ -127,9 +129,10 @@ ReadMail Function(Uint8List) _tellWhere(SendPort port) => (raw) {
   return const SourceOnly(SourceReason.failed);
 };
 
-ReadMail _sleep(Uint8List raw) {
-  sleep(const Duration(seconds: 1));
-  return const SourceOnly(SourceReason.failed);
+/// Whatever the load, it cannot be done before the limit. It ends when its
+/// isolate is ended.
+ReadMail _neverEnds(Uint8List raw) {
+  while (true) {}
 }
 
 ReadMail _fail(Uint8List raw) => throw FormatException(utf8.decode(raw));
