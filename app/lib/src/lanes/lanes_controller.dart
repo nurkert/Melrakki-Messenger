@@ -292,6 +292,10 @@ final class LanesController extends Notifier<LanesView> {
       ..onDispose(() => scheduleMicrotask(() => hidden.leave(chatId)))
       ..onDispose(changes.cancel)
       ..listen(timelineProvider(chatId), (_, _) => _update())
+      ..listen(playingProvider, (_, _) {
+        // A voice was all that still needed the thread.
+        if (_loaded != null && _loaded != _whole) _update();
+      })
       ..listen(scheduledProvider, (_, _) => _update())
       ..listen(ignoredProvider, (_, _) {
         _namesOf = null;
@@ -499,6 +503,12 @@ final class LanesController extends Notifier<LanesView> {
     final heard = ref.read(playingProvider).now;
     if (heard?.chatId == chatId &&
         (heard!.message.threadId == loaded || heard.message.id == loaded)) {
+      return;
+    }
+    // Until it is certain, a deletion can be undone.
+    final view = ref.read(timelineProvider(chatId));
+    final messages = view.state.threads[loaded]?.all ?? const <Message>[];
+    if (view.gone.isNotEmpty && messages.any((m) => view.gone.contains(m.id))) {
       return;
     }
     _unload();

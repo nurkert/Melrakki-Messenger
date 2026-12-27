@@ -8,6 +8,8 @@ import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/chats/timeline_controller.dart';
 import 'package:app/src/home/threads_dialog.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
+import 'package:app/src/media/attachment_picture.dart';
+import 'package:app/src/media/picture_viewer.dart';
 import 'package:app/src/notices/notice_center.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
@@ -19,6 +21,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
+import 'support/fake_sound.dart';
+import 'support/media_chat.dart';
+import 'support/sample_pictures.dart';
+import 'support/sample_polls.dart';
 
 final _mac = TargetPlatformVariant.only(TargetPlatform.macOS);
 final _both = const TargetPlatformVariant({
@@ -29,6 +35,7 @@ final _both = const TargetPlatformVariant({
 const _rights = ChatRights(
   canSend: true,
   canReact: true,
+  canVote: true,
   canDeleteOwn: true,
   canStartThread: true,
   sendsThreads: true,
@@ -103,6 +110,7 @@ void main() {
     before?.call();
     app = await AppTester.create(tester);
     await app.createVault();
+    app.sound = FakeSound(tester);
     app.account = account = FakeAccount(
       chats: [
         chat(
@@ -366,6 +374,152 @@ void main() {
     expect(view().wholeId, root.id);
     expect(bubble('Answer 4'), findsOneWidget);
     expect(drafts().of('a'), 'For the main lane');
+  }, variant: _mac);
+
+  testWidgets('pictures, polls and voices of it work as in the chat', (
+    tester,
+  ) async {
+    final pictures = (await tester.runAsync(
+      () async => [
+        for (var i = 0; i < 2; i++) (await sample(Scene.lake, 40, 30), i),
+      ],
+    ))!;
+    late Message poll;
+    late List<Message> shown, voices;
+    await open(
+      tester,
+      count: 2,
+      before: () {
+        MediaMessage put(MediaMessage media) {
+          final MediaMessage(:message, :files) = media;
+          final placed = Message(
+            id: message.id,
+            senderId: message.senderId,
+            senderName: message.senderName,
+            time: start.add(Duration(minutes: 2 * minute++)),
+            content: message.content,
+            protection: message.protection,
+            threadId: root.id,
+          );
+          for (final MapEntry(:key, :value) in files.entries) {
+            timeline.attachments.add(placed, key, value);
+          }
+          return (message: placed, files: files, states: media.states);
+        }
+
+        shown = [
+          for (final (picture, _) in pictures)
+            put(pictured(picture, time: start)).message,
+        ];
+        poll = Message(
+          id: 'poll',
+          senderId: ben,
+          senderName: 'Ben',
+          time: start.add(Duration(minutes: 2 * minute++)),
+          content: samplePoll('Lunch?', [
+            'Soup',
+            'Bread',
+          ]).counted(const [], state: PollVotesState.waiting),
+          protection: Protection.confirmed,
+          threadId: root.id,
+        );
+        voices = [
+          for (var i = 0; i < 2; i++)
+            put(spoken(const Duration(seconds: 5), time: start)).message,
+        ];
+        timeline.whole[root.id] = [
+          ...voices.reversed,
+          poll,
+          ...shown.reversed,
+          ...answers.reversed,
+          root,
+        ];
+      },
+    );
+    lanes().openThread(root.id);
+    await app.settle();
+
+    final options = find.descendant(
+      of: find.byType(AppPoll),
+      matching: find.textContaining('Soup'),
+    );
+    expect(timeline.calls, contains('votes poll'));
+    await app.tap(options.first);
+    expect(
+      timeline.calls.where((c) => c.startsWith('vote ')).single,
+      contains('poll'),
+    );
+
+    // Nobody stops a voice by leaving, but the next one is not seen any more.
+    await tester.fling(
+      find.byType(AppTimelineView),
+      const Offset(0, -4000),
+      8000,
+    );
+    await app.settle();
+    await app.tap(find.bySemanticsLabel('Play').first);
+    expect(app.sound!.calls.where((c) => c == 'open'), hasLength(1));
+    await app.tap(showAll);
+    lanes().choose(null);
+    await app.settle();
+    expect(timeline.calls, isNot(contains('closeThread ${root.id}')));
+    expect(app.sound!.calls, isNot(contains('stop')));
+    await app.sound!.end();
+    await app.settle();
+    expect(app.sound!.calls.where((c) => c == 'open'), hasLength(1));
+    expect(timeline.calls, contains('closeThread ${root.id}'));
+
+    lanes().openThread(root.id);
+    await app.settle();
+    await tester.ensureVisible(find.byType(AttachmentPicture).first);
+    await app.settle();
+    await app.tap(find.byType(AttachmentPicture).first);
+    PictureViewer viewer() => tester.widget(find.byType(PictureViewer));
+    expect(viewer().messageKey, isIn([for (final m in shown) m.key]));
+    // It stays, and leads to the others of the thread.
+    await app.settle();
+    expect(find.byType(PictureViewer), findsOneWidget);
+    for (final way in [
+      LogicalKeyboardKey.arrowLeft,
+      LogicalKeyboardKey.arrowRight,
+    ]) {
+      await tester.sendKeyEvent(way);
+      await app.settle();
+    }
+    expect(
+      timeline.attachments.calls.where((c) => c == 'load full'),
+      // With that of the voice.
+      hasLength(3),
+    );
+    expect(timeline.calls, isNot(contains('loadOlder')));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await app.settle();
+    expect(find.byType(PictureViewer), findsNothing);
+  }, variant: _mac);
+
+  testWidgets('what is deleted there goes although the thread is left', (
+    tester,
+  ) async {
+    await open(tester);
+    lanes().openThread(root.id);
+    await app.settle();
+    final own = message('Mine', sender: anna, threadId: root.id);
+    timeline
+      ..whole[root.id] = [own, ...timeline.whole[root.id]!]
+      ..reachThread(root.id, ThreadReach.whole);
+    await app.settle();
+    unawaited(content().read(timelineProvider('a').notifier).delete(own));
+    await app.settle();
+    expect(bubble('Mine'), findsNothing);
+    await app.tap(showAll);
+    lanes().choose(null);
+    await app.settle();
+    expect(timeline.calls, isNot(contains('closeThread ${root.id}')));
+    await tester.pump(AppDurations.undo);
+    await app.settle();
+    expect(timeline.calls, contains('delete ${own.id} null'));
+    await app.settle();
+    expect(timeline.calls, contains('closeThread ${root.id}'));
   }, variant: _mac);
 
   testWidgets('its messages have neighbours of their own', (tester) async {

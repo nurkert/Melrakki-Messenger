@@ -292,6 +292,110 @@ void main() {
     });
   });
 
+  test('pictures, polls, quotes and pins of it work', () async {
+    final root = begin(answers: 2);
+    Map<String, Object?> relation(Object? type, Object? id) => {
+      'm.relates_to': {'rel_type': type, 'event_id': id},
+    };
+    server.files['mxc://example.test/file0'] = [0xff, 0xd8, 0xff, 0xe0, 1, 2];
+    final picture = at(
+      event('m.room.message', {
+        'msgtype': 'm.image',
+        'body': 'x.jpg',
+        'url': 'mxc://example.test/file0',
+        'info': {'mimetype': 'image/jpeg', 'size': 6},
+        ...relation('m.thread', root),
+      }, sender: bob),
+    );
+    final poll = at(
+      event('org.matrix.msc3381.poll.start', {
+        'org.matrix.msc3381.poll.start': {
+          'question': {'org.matrix.msc1767.text': 'Lunch?'},
+          'kind': 'org.matrix.msc3381.poll.disclosed',
+          'max_selections': 1,
+          'answers': [
+            {'id': 'a', 'org.matrix.msc1767.text': 'Soup'},
+            {'id': 'b', 'org.matrix.msc1767.text': 'Bread'},
+          ],
+        },
+        ...relation('m.thread', root),
+      }, sender: bob),
+    );
+    final vote = at(
+      event('org.matrix.msc3381.poll.response', {
+        'org.matrix.msc3381.poll.response': {
+          'answers': ['a'],
+        },
+        ...relation('m.reference', idOf(poll)),
+      }, sender: carol),
+    );
+    final quote = at(reply(idOf(picture), 'look', sender: carol));
+    threads.events
+      ..insert(4, picture)
+      ..insert(5, poll)
+      ..insert(6, vote)
+      ..add(quote);
+    final timeline = await chat();
+    await timeline.loadThread(root);
+    final id = idOf(picture);
+
+    await timeline.attachments.load(id, AttachmentPart.full);
+    final file = await timeline.attachments
+        .watch(id, AttachmentPart.full)
+        .firstWhere((s) => s.file != null);
+    expect(await file.file!.readAll(), hasLength(6));
+    expect(
+      timeline.state.messages.first.replyTo?.message?.content,
+      isA<AttachmentContent>(),
+    );
+
+    PollTally? tally() => switch (whole(
+      timeline,
+      root,
+    )!.messages.firstWhere((m) => m.id == idOf(poll)).content) {
+      PollContent(:final tally) => tally,
+      _ => null,
+    };
+    timeline.polls.loadVotes(idOf(poll));
+    await reaches(timeline, root, (_) => tally()?.voters['a']?.single == carol);
+    await timeline.polls.vote(idOf(poll), {'b'});
+    await reaches(
+      timeline,
+      root,
+      (_) => tally()?.voters['b']?.single == userId,
+    );
+
+    await timeline.pin(id);
+    await timeline.shows((s) => s.pins.any((p) => p.message.id == id));
+    timeline.closeThread(root);
+    await pumpEventQueue();
+    // What is quoted and pinned outlives it.
+    expect(
+      timeline.state.pins.single.message.message?.content,
+      isA<AttachmentContent>(),
+    );
+  });
+
+  test('an own message is deleted also once its thread is closed', () async {
+    final root = begin();
+    final own = inThread(root, 'own', sender: userId);
+    final other = inThread(root, 'other');
+    threads.events
+      ..insert(3, own)
+      ..insert(4, other);
+    final timeline = await chat();
+    await timeline.loadThread(root);
+    timeline.closeThread(root);
+    await pumpEventQueue();
+    await timeline.delete(idOf(own));
+    Iterable<Call> sent() =>
+        server.calls.where((c) => c.path.contains('/redact/'));
+    for (var i = 0; i < 200 && sent().isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(sent().single.path, contains(Uri.encodeComponent(idOf(own))));
+  });
+
   group('a server that lies', () {
     test('and never ends is asked twenty times', () async {
       final root = begin(answers: 1);

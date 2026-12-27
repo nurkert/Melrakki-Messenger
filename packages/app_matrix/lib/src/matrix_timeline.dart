@@ -815,8 +815,13 @@ final class MatrixTimeline implements ChatTimeline {
       if (!state.canDelete(_index.message(messageId)!)) throw _refused;
       return event;
     }
+    // It may also have been in a thread that was read on its own.
     final event = isEventId(messageId)
-        ? await _client.store.getEventById(EventId(messageId), _room)
+        ? (await _client.fetchMessage(
+            _room,
+            EventId(messageId),
+            const [],
+          ))?.event
         : null;
     final isAllowed = event?.senderId == _client.userID
         ? _rights.canDeleteOwn
