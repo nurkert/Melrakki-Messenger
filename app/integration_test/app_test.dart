@@ -799,6 +799,7 @@ void main() {
     // More than fits into the window.
     for (var i = 0; i < 30; i++) {
       await ben.sendTo(kept, '$marker much later $i');
+      app.moves();
     }
     await app.waitFor(find.byType(AppLaneBar));
     await app.scrollTo(find.text('$marker much later 29'), 600);
@@ -1135,11 +1136,18 @@ final class _App {
     await waitForValue(() => phase is Starting ? null : true);
   }
 
+  /// Somebody sits here. Without it a workplace device locks after a minute,
+  /// as it should, and on a busy computer some steps take longer.
+  void moves() {
+    if (phase is Unlocked) _controller.used();
+  }
+
   Future<T> waitForValue<T extends Object>(T? Function() probe) async {
     final end = DateTime.now().add(const Duration(seconds: 60));
     while (true) {
       final value = probe();
       if (value != null) return value;
+      moves();
       if (DateTime.now().isAfter(end)) {
         fail(
           'waited too long, on the screen: ${[for (final text in tester.widgetList<Text>(find.byType(Text))) text.data]}\n'
@@ -1157,6 +1165,7 @@ final class _App {
       if (DateTime.now().isAfter(end)) {
         throw TimeoutException('waited too long');
       }
+      moves();
       await tester.pump(const Duration(milliseconds: 200));
     }
   }
@@ -1172,6 +1181,7 @@ final class _App {
     final end = DateTime.now().add(const Duration(seconds: 60));
     while (DateTime.now().isBefore(end)) {
       if (await load() case final file?) return file;
+      moves();
       await tester.pump(const Duration(milliseconds: 100));
     }
     fail('the message with the file did not come');
