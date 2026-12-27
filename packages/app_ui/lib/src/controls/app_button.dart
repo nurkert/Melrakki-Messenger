@@ -180,7 +180,14 @@ class _FadingWords extends StatelessWidget {
       children: [
         for (final old in before)
           Positioned.fill(
-            child: ExcludeSemantics(child: Center(child: old)),
+            child: ExcludeSemantics(
+              // Longer than the new words, it goes as it was.
+              child: OverflowBox(
+                maxWidth: double.infinity,
+                maxHeight: double.infinity,
+                child: old,
+              ),
+            ),
           ),
         ?now,
       ],

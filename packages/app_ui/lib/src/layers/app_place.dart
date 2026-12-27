@@ -273,13 +273,16 @@ class AppPlaceState extends State<AppPlace>
       presence.jump(0);
     }
     final isSceneAtOnce = atOnce || isFirst || wasCovered;
+    if (isSceneAtOnce) sleep.jump(scene.isAsleep ? 1 : 0);
     final sheet = {left, top, width, height, upper, lower};
     for (final MapEntry(key: moving, value: end) in ends(
       to,
       scene,
       corner,
     ).entries) {
-      if (_lanes.contains(moving)) continue;
+      if (_lanes.contains(moving) || _keepsStill(moving, scene.isAsleep)) {
+        continue;
+      }
       _go(moving, end, atOnce: sheet.contains(moving) ? atOnce : isSceneAtOnce);
     }
     _go(tone, 0, atOnce: atOnce);
@@ -288,6 +291,14 @@ class AppPlaceState extends State<AppPlace>
     _go(sleep, scene.isAsleep ? 1 : 0, atOnce: isSceneAtOnce);
     _colour(scene, atOnce: isSceneAtOnce);
     _shut(isShy: scene.isShy, atOnce: isSceneAtOnce);
+  }
+
+  /// One fox fades into the other. The one that goes stays where it is, and
+  /// the one that comes is where it belongs.
+  bool _keepsStill(Moving camera, bool isAsleep) {
+    final goes = isAsleep ? _awake : _asleep;
+    if (goes.contains(camera)) return sleep.value != (isAsleep ? 1 : 0);
+    return false;
   }
 
   /// Takes the sheet away and lets the fox sleep: nothing is open.
@@ -398,7 +409,12 @@ class AppPlaceState extends State<AppPlace>
       room.asleep(sheet),
       glow: 1,
     ).entries) {
-      _go(moving, end, atOnce: atOnce);
+      if (_keepsStill(moving, false)) continue;
+      _go(
+        moving,
+        end,
+        atOnce: atOnce || sleep.value == 1 && _awake.contains(moving),
+      );
     }
     _go(_morning, 1, atOnce: atOnce);
     _go(sleep, 0, atOnce: atOnce);
@@ -484,9 +500,6 @@ class AppPlaceState extends State<AppPlace>
                     sheet: theme.colors.dialog,
                     chats: _chats,
                     shadow: theme.shadow(theme.colors.sheetShadow),
-                    edge: MediaQuery.highContrastOf(context)
-                        ? theme.colors.text
-                        : null,
                   ),
                 ),
               ),
@@ -533,7 +546,6 @@ class _PlacePainter extends CustomPainter {
     required this.sheet,
     required this.chats,
     required this.shadow,
-    required this.edge,
   }) : super(repaint: place.motion);
 
   final AppPlaceState place;
@@ -541,9 +553,6 @@ class _PlacePainter extends CustomPainter {
   final Color sheet;
   final Color? chats;
   final List<BoxShadow> shadow;
-
-  /// Around the sheet, for high contrast.
-  final Color? edge;
 
   void _paint(Canvas canvas, Size size, _Look look) {
     ScenePainter.of(isDark: isDark).paint(canvas, size, look.pose);
@@ -578,15 +587,6 @@ class _PlacePainter extends CustomPainter {
       shape,
       Paint()..color = ground.withValues(alpha: look.presence),
     );
-    if (edge case final edge? when look.tone < 1) {
-      canvas.drawRRect(
-        shape.deflate(1),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = edge.withValues(alpha: look.presence * (1 - look.tone)),
-      );
-    }
   }
 
   @override
@@ -610,10 +610,7 @@ class _PlacePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PlacePainter old) =>
-      isDark != old.isDark ||
-      sheet != old.sheet ||
-      chats != old.chats ||
-      edge != old.edge;
+      isDark != old.isDark || sheet != old.sheet || chats != old.chats;
 }
 
 class _PlaceScope extends InheritedWidget {

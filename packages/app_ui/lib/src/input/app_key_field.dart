@@ -2,7 +2,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -193,6 +193,7 @@ class _AppKeyFieldState extends State<AppKeyField> {
 
   final _input = GlobalKey();
   final _grid = GlobalKey();
+  final _message = GlobalKey();
   late List<AppKeyGroup> _states = _statesNow();
   bool _isFocused = false;
 
@@ -211,6 +212,14 @@ class _AppKeyFieldState extends State<AppKeyField> {
       old.controller.removeListener(_onTyped);
       widget.controller.addListener(_onTyped);
       _states = _statesNow();
+    }
+    if (widget.error != null && widget.error != old.error) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final box = _message.currentContext?.findRenderObject();
+        if (box is RenderBox) {
+          box.showOnScreen(rect: _aboveButton(box.size, before: 0));
+        }
+      });
     }
     if (old.focusNode != widget.focusNode) {
       old.focusNode.removeListener(_onFocus);
@@ -334,6 +343,21 @@ class _AppKeyFieldState extends State<AppKeyField> {
     _editor?.requestKeyboard();
   }
 
+  RenderBox? _cellAt(int index) {
+    RenderBox? found;
+    void visit(Element element) {
+      if (found != null) return;
+      if (element.widget case MetaData(:final metaData)) {
+        if (metaData == index) found = element.renderObject as RenderBox?;
+        return;
+      }
+      element.visitChildren(visit);
+    }
+
+    _grid.currentContext?.visitChildElements(visit);
+    return found;
+  }
+
   int? _groupAt(Offset at) {
     final box = _grid.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return null;
@@ -390,27 +414,30 @@ class _AppKeyFieldState extends State<AppKeyField> {
               // drawn by the groups.
               Positioned.fill(
                 child: IgnorePointer(
-                  child: KeyedSubtree(
-                    key: _input,
-                    child: AppTextInput(
-                      isUnseen: true,
-                      controller: widget.controller,
-                      focusNode: widget.focusNode,
-                      label: widget.label,
-                      enabled: widget.enabled,
-                      capitalization: widget.keepsCase
-                          ? TextCapitalization.none
-                          : TextCapitalization.characters,
-                      // Without this it would offer to correct the groups.
-                      keyboardType: TextInputType.visiblePassword,
-                      action: TextInputAction.done,
-                      formatters: [
-                        AppKeyFormatter(
-                          count: widget.count,
-                          keepsCase: widget.keepsCase,
-                        ),
-                      ],
-                      onSubmitted: (_) => widget.onSubmitted(),
+                  child: _ShownAtGroup(
+                    group: () => _cellAt(math.max(0, _at)),
+                    child: KeyedSubtree(
+                      key: _input,
+                      child: AppTextInput(
+                        isUnseen: true,
+                        controller: widget.controller,
+                        focusNode: widget.focusNode,
+                        label: widget.label,
+                        enabled: widget.enabled,
+                        capitalization: widget.keepsCase
+                            ? TextCapitalization.none
+                            : TextCapitalization.characters,
+                        // Without this it would offer to correct the groups.
+                        keyboardType: TextInputType.visiblePassword,
+                        action: TextInputAction.done,
+                        formatters: [
+                          AppKeyFormatter(
+                            count: widget.count,
+                            keepsCase: widget.keepsCase,
+                          ),
+                        ],
+                        onSubmitted: (_) => widget.onSubmitted(),
+                      ),
                     ),
                   ),
                 ),
@@ -446,7 +473,7 @@ class _AppKeyFieldState extends State<AppKeyField> {
             ],
           ),
           if (widget.error case final error?)
-            AppFieldMessage(error, tone: AppFieldTone.warning)
+            AppFieldMessage(error, key: _message, tone: AppFieldTone.warning)
           else if (widget.hint case final hint?)
             AppFieldMessage(hint),
         ],
@@ -509,6 +536,51 @@ class _AppKeyFieldState extends State<AppKeyField> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// With a row before it, and with the room that the button of a sheet takes at
+/// the lower edge of what scrolls.
+Rect _aboveButton(Size size, {double? before}) =>
+    Rect.fromLTRB(0, -(before ?? size.height), size.width, size.height + 100);
+
+/// When the text that nobody sees wants to be in view, this shows the [group]
+/// that is typed.
+class _ShownAtGroup extends SingleChildRenderObjectWidget {
+  const _ShownAtGroup({required this.group, required super.child});
+
+  final ValueGetter<RenderBox?> group;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderShownAtGroup(group);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderShownAtGroup renderObject,
+  ) => renderObject.group = group;
+}
+
+class _RenderShownAtGroup extends RenderProxyBox {
+  _RenderShownAtGroup(this.group);
+
+  ValueGetter<RenderBox?> group;
+
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {
+    final cell = group();
+    if (cell == null || !cell.hasSize) return;
+    cell.showOnScreen(
+      rect: _aboveButton(cell.size),
+      duration: duration,
+      curve: curve,
     );
   }
 }

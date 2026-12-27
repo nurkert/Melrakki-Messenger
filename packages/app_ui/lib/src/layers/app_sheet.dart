@@ -447,6 +447,15 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
       ? math.max(20, _place!.room.bottom + 8)
       : 24;
 
+  /// The button keeps its distance to the lower edge of the sheet while that
+  /// moves. What stands below the button goes with it.
+  double _shiftBelow(_Layer layer) {
+    final height = layer.height;
+    final foot = layer == _now ? _footOf(layer) : null;
+    if (height == null || foot == null) return 0;
+    return _place!.rect.height - height - (_foot!.value - foot);
+  }
+
   void _onHeight(_Layer layer, double height) {
     layer.height = height;
     if (layer == _now && height != _seenAt) {
@@ -499,7 +508,9 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
       final end = _now.page.isReadFirst
           ? height
           : math.min(top, height - _least - _buttonHeight) - 8;
-      final hidden = math.min(place.bottom - end, place.top - 16);
+      // A key that is higher than the room shows the group that is typed.
+      if (place.height > end - 28) return;
+      final hidden = math.min(place.bottom - end, place.top - 28);
       if (hidden <= 0) return;
       final to = (position.pixels + hidden).clamp(
         0.0,
@@ -786,6 +797,15 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
                   ),
                 ),
               ),
+              if (MediaQuery.highContrastOf(context))
+                IgnorePointer(
+                  child: CustomPaint(
+                    painter: _SheetEdge(
+                      place,
+                      AppTheme.of(context).colors.text,
+                    ),
+                  ),
+                ),
               _buildCorner(),
               if (_canGoBack)
                 PositionedDirectional(
@@ -906,8 +926,18 @@ class _AppSheetState extends State<AppSheet> with WidgetsBindingObserver {
               ),
             ),
           ],
-          if (page.below.isNotEmpty) const SizedBox(height: 6),
-          for (final child in page.below) word(child),
+          if (page.below.isNotEmpty)
+            _WithButton(
+              motion: _motion,
+              shift: () => _shiftBelow(layer),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 6),
+                  for (final child in page.below) word(child),
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -1079,6 +1109,84 @@ class _SheetFlow extends FlowDelegate {
 
   @override
   bool shouldRepaint(_SheetFlow old) => true;
+}
+
+/// The edge of the sheet, for high contrast.
+class _SheetEdge extends CustomPainter {
+  _SheetEdge(this.place, this.color) : super(repaint: place.motion);
+
+  final AppPlaceState place;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(
+    place.shape.deflate(1),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = color,
+  );
+
+  @override
+  bool shouldRepaint(_SheetEdge old) => color != old.color;
+}
+
+/// Draws [child] further down or up without another layout.
+class _WithButton extends SingleChildRenderObjectWidget {
+  const _WithButton({
+    required this.motion,
+    required this.shift,
+    required super.child,
+  });
+
+  final MovingGroup motion;
+  final ValueGetter<double> shift;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderWithButton(motion, shift);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderWithButton renderObject,
+  ) => renderObject.shift = shift;
+}
+
+class _RenderWithButton extends RenderProxyBox {
+  _RenderWithButton(this.motion, this.shift);
+
+  final MovingGroup motion;
+  ValueGetter<double> shift;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    motion.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    motion.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      super.paint(context, offset.translate(0, shift()));
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintOffset(
+        offset: Offset(0, shift()),
+        position: position,
+        hitTest: (result, place) =>
+            super.hitTestChildren(result, position: place),
+      );
+
+  @override
+  void applyPaintTransform(RenderObject child, Matrix4 transform) =>
+      transform.translateByDouble(0, shift(), 0, 1);
 }
 
 /// How clear one word of a page is.
