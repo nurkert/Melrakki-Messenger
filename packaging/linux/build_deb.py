@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Packs a finished Linux build into a .deb. Runs on Debian or Ubuntu.
 
-Usage: build_deb.py <bundle folder> <output folder> [--version 0.1.0]
+Usage: build_deb.py <bundle folder> <output folder> [--version 0.1.0] [--channel preview]
 The same input gives the same file: owners, times and order are fixed.
 """
 import argparse
@@ -23,7 +23,8 @@ RUNTIME_PACKAGES = ["gstreamer1.0-libav", "gstreamer1.0-plugins-base", "gstreame
 # opened with the first page.
 WEB_ENGINE, WEB_PACKAGE = "libapp_web_engine.so", "libwebkit2gtk-4.1-0"
 sys.path.insert(0, str(ROOT / "tool"))
-from generate_brand import load  # noqa: E402
+from check_channel import contents, faults  # noqa: E402
+from generate_brand import CHANNELS, settings  # noqa: E402
 
 
 def run(*command, **options):
@@ -62,8 +63,12 @@ def main():
     parser.add_argument("bundle", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--version", default=app_version())
+    parser.add_argument("--channel", choices=CHANNELS, default="stable")
     args = parser.parse_args()
-    brand, ids = load("brand.yaml"), load("ids.yaml")
+    # A package under one name with the program of another would use the wrong data.
+    if found := faults(contents(args.bundle), args.channel):
+        sys.exit("\n".join(found))
+    brand, ids = settings(args.channel)
     package, app_id = brand["package"], ids["app_id"]
     version, architecture = debian_version(args.version), run("dpkg", "--print-architecture")
     epoch = os.environ.get("SOURCE_DATE_EPOCH") or run("git", "log", "-1", "--format=%ct", cwd=ROOT)

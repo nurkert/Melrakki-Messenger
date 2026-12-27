@@ -4,6 +4,9 @@ name: Melrakki Messenger
 # Under the icon, where the full name would be cut off.
 short_name: Melrakki
 package: melrakki-messenger
+# The early previews stand beside the real app, so they need a name of their own.
+preview_name: Melrakki Preview
+preview_package: melrakki-preview
 description: A calm, open-source Matrix messenger that brings your bridged chats and email together in one place.
 publisher: The Melrakki contributors
 website: https://nurkert.github.io/Melrakki-Messenger/
