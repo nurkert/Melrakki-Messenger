@@ -96,7 +96,7 @@ void main() {
     await tester.enterText(find.byType(EditableText).last, 'wrong');
     await app.press('Sign in');
     await app.waitFor(find.textContaining('is not right'));
-    await app.tap(find.bySemanticsLabel('Back'));
+    await app.tap(find.byType(BackCorner));
 
     // A new account, made here. A name that somebody has shows while it is typed.
     await app.press('Create an account');
@@ -1223,7 +1223,12 @@ final class _App {
 
   /// On the first page about the account.
   Future<void> useProvider(String address) async {
-    await tap(find.bySemanticsLabel(RegExp(r'^Provider .*, change$')));
+    await tap(
+      find.descendant(
+        of: find.byType(AppCornerSetting),
+        matching: find.byType(AppPressable),
+      ),
+    );
     await waitFor(find.text('Another provider'));
     await tester.enterText(find.byType(EditableText), address);
     await press('Use this one');
