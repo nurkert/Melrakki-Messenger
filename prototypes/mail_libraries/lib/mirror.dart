@@ -30,7 +30,8 @@ class Mirror {
           qresync: quick ? QResyncParameters(validity, modSequence) : null,
         ));
     final changes = session.takeChanges();
-    if (box.uidValidity == null) throw const MailFault(MailProblem.unreadable);
+    // Without UIDNEXT nobody knows how far to ask, and the folder would look empty.
+    if (box.uidValidity == null || box.uidNext == null) throw const MailFault(MailProblem.unreadable);
     final same = box.uidValidity == validity;
     final next = same ? {...flags} : <int, Set<String>>{};
     if (quick && same) {
@@ -45,11 +46,10 @@ class Mirror {
       }
     } else {
       final present = <int>{};
-      final last = (box.uidNext ?? 1) - 1;
+      final last = box.uidNext! - 1;
       for (var from = 1; from <= last; from += _portion) {
         final to = from + _portion - 1;
-        final found = await session.run((c) => c.uidSearchMessages(searchCriteria: 'UID $from:$to'));
-        present.addAll(found.matchingSequence?.toList() ?? const []);
+        present.addAll(await session.search('UID $from:$to'));
         final since = asking == Asking.condstore && same ? modSequence : null;
         final told = await session.run((c) => c.uidFetchMessages(
             MessageSequence.fromRange(from, to, isUidSequence: true), '(UID FLAGS)',

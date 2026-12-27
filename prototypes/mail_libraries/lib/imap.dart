@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // enough_mail's low-level IMAP client behind our own connection, limits and times.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -97,15 +98,17 @@ class ImapSession {
         protocol: MailProtocol.imap,
         encryption: encryption,
         trusted: trusted,
-        limits: limits,
-        onBroken: session._breakWith);
+        limits: limits);
     final client = session._client = _Client(session);
-    socket.onAnswer = session._see;
+    socket
+      ..onAnswer = session._see
+      ..onWrite = session._asks;
+    unawaited(socket.ended.then((_) => session._news.close()));
     final greeted = session._greeted.future;
-    session._zone.run(() => client.connect(socket, connectionInformation: ConnectionInfo(host, port, isSecure: true)));
+    socket.zone.run(() => client.connect(socket, connectionInformation: ConnectionInfo(host, port, isSecure: true)));
     try {
-      await Future.any([greeted, session._broken.future]).timeout(limits.connect);
-      if (session._problem case final problem?) throw problem;
+      await Future.any([greeted, socket.ended]).timeout(limits.connect);
+      if (socket.problem case final problem?) throw problem;
       await session.run(signIn, signingIn: true);
       // Asked again: before signing in a server tells only half of it.
       await session.run((client) => client.capability());
@@ -123,24 +126,19 @@ class ImapSession {
   late final GuardedSocket _socket;
   late final _Client _client;
   final _greeted = Completer<void>();
-  final _broken = Completer<void>();
   final _news = StreamController<void>.broadcast();
-  MailFault? _problem;
   final _changes = <Change>[];
-  RawAnswer? _lastFetch;
   Map<String, int> _status = const {};
-  bool _busy = false, _signingIn = false, _bearer = false, _raw = false;
+  bool _signingIn = false, _bearer = false, _idling = false, _searched = false;
 
-  // enough_mail prints lines of the server; here they go nowhere. An error nobody waits
-  // for ends the connection instead of the app.
-  late final Zone _zone = Zone.current.fork(
-    specification: ZoneSpecification(
-      print: (_, _, _, _) {},
-      handleUncaughtError: (_, _, _, _, _) => _socket.break_(MailProblem.unreadable),
-    ),
-  );
+  /// The answers with the bytes of the mail that [bytes] asks for.
+  ({int uid, List<RawAnswer> found})? _wanted;
 
-  bool get isOpen => _problem == null;
+  /// The name of the command that waits for its last answer, and whether that was a no.
+  String? _tag;
+  bool _refused = false;
+
+  bool get isOpen => _socket.problem == null;
   bool can(String ability) => _client.serverInfo.supports(ability);
 
   /// Something came without being asked, while [idle] runs.
@@ -153,39 +151,88 @@ class ImapSession {
     return taken;
   }
 
-  void _breakWith(MailFault problem) {
-    _problem ??= problem;
-    if (!_broken.isCompleted) _broken.complete();
-    if (!_news.isClosed) unawaited(_news.close());
-  }
-
   /// Ends the connection at once; what is running fails as cancelled.
   void close() {
-    _breakWith(const MailFault(MailProblem.cancelled));
-    _socket.destroy();
+    _socket.break_(MailProblem.cancelled);
     // Also ends what still waits inside of enough_mail.
-    _zone.runGuarded(() => _client.disconnect());
+    _socket.zone.runGuarded(() => _client.disconnect());
   }
 
   static final _vanished = RegExp(r'^\* VANISHED (?:\(EARLIER\) )?([0-9:,]+)\r\n$', caseSensitive: false);
   static final _place = RegExp(r'^\* (\d{1,10}) (EXPUNGE|EXISTS)\r\n$', caseSensitive: false);
   static final _numbers = RegExp(r'\(((?:[A-Z-]+ \d{1,19} ?)*)\)\r\n$', caseSensitive: false);
-  static final _fetch = RegExp(r'^\* \d+ FETCH ', caseSensitive: false);
+  static final _fetch = RegExp(r'^\* \d+ FETCH ');
+  static final _command = RegExp(r'^(a\d+) ');
+  static final _last = RegExp(r'^(\S+) (OK|NO|BAD) ');
+  static final _word = RegExp(r'^\* (?:\d+ )?([A-Za-z]+)');
+  static final _search = RegExp(r'^\* SEARCH(?: \d{1,10})*(?: \(MODSEQ \d{1,19}\))? ?\r\n$');
+  static final _range = RegExp(r'(\d{1,18}):(\d{1,18})');
+  static final _control = RegExp(r'[\r\n\x00]');
 
+  void _asks(String? text) {
+    // The rest of a command, or a mail, may have lines; a command may not. enough_mail checks
+    // the names of folders, but not flags, searches and what a FETCH asks for.
+    final found = text == null ? null : _command.firstMatch(text);
+    if (found == null) return;
+    if (_control.hasMatch(text!.substring(0, text.length - 2))) throw const MailFault(MailProblem.refused);
+    _tag = found[1];
+    _refused = false;
+  }
+
+  /// Looks at every answer before enough_mail does. True keeps it from enough_mail.
   bool _see(RawAnswer answer) {
     final line = answer.lines.first;
+    bool wrong([MailProblem problem = MailProblem.unreadable]) {
+      _socket.break_(problem);
+      return true;
+    }
+
+    // enough_mail cuts off spaces of every kind, and would see another answer than we do.
+    if (line.trimLeft().length != line.length) return wrong();
     if (!_greeted.isCompleted) {
       if (!line.startsWith('* OK')) _socket.break_(MailProblem.refused);
       _greeted.complete();
       return false;
     }
-    if (line.startsWith('* VANISHED')) {
+    if (line == '+\r\n') {
+      answer.instead = '+ \r\n';
+      return false;
+    }
+    if (!line.startsWith('* ') && !line.startsWith('+ ')) {
+      // The last answer. enough_mail takes everything but "OK " for a refusal.
+      final found = _last.firstMatch(line);
+      if (found == null || found[1] != _tag) return wrong();
+      _tag = null;
+      _refused = found[2] != 'OK';
+      // enough_mail would wait for the beginning of IDLE without end.
+      if (_refused && _idling) return wrong(MailProblem.refused);
+    }
+    // The standard allows small letters, but enough_mail does not hear them.
+    final word = _word.firstMatch(line)?[1] ?? '';
+    if (word != word.toUpperCase()) return wrong();
+    // Some answers name many numbers with few letters, and enough_mail writes them all out.
+    if (!line.startsWith('* ') || const {'OK', 'NO', 'BAD', 'SEARCH', 'ESEARCH', 'SORT'}.contains(word)) {
+      var many = 0;
+      for (final range in _range.allMatches(answer.flat)) {
+        many += (int.parse(range[2]!) - int.parse(range[1]!)).abs();
+        if (many > limits.words) return wrong(MailProblem.tooMuch);
+      }
+    }
+    if (word == 'SEARCH') {
+      if (!_search.hasMatch(line)) return wrong();
+      _searched = true;
+    }
+    if (word == 'LIST' && answer.literals.length == 1 && answer.lines.last == '\r\n') {
+      // [folders] takes away the escapes of a quoted name, and a literal has none.
+      final name = utf8.decode(answer.literals.single, allowMalformed: true);
+      if (_control.hasMatch(name)) return true; // No command can name it.
+      answer.instead = '${line.substring(0, line.lastIndexOf('{'))}"${name.replaceAllMapped(RegExp(r'["\\]'), (m) => '\\${m[0]}')}"\r\n';
+      return false;
+    }
+    if (word == 'VANISHED') {
       // enough_mail writes every UID out and drops what comes during a FETCH.
       final found = _vanished.firstMatch(line);
-      if (found == null) {
-        _socket.break_(MailProblem.unreadable);
-        return true;
-      }
+      if (found == null) return wrong();
       _changes.add(Vanished([
         for (final range in found[1]!.split(','))
           if (range.split(':') case final ends)
@@ -201,53 +248,48 @@ class ImapSession {
       if (!_news.isClosed) _news.add(null);
     }
     // enough_mail stumbles over a quote in the name. The numbers are at the end in any case.
-    if (line.startsWith('* STATUS ')) {
+    if (word == 'STATUS') {
       final found = _numbers.firstMatch(answer.lines.last);
-      if (found == null) {
-        _socket.break_(MailProblem.unreadable);
-      } else {
-        final words = found[1]!.split(' ');
-        _status = {for (var i = 0; i + 1 < words.length; i += 2) words[i].toUpperCase(): int.parse(words[i + 1])};
-      }
+      if (found == null) return wrong();
+      final words = found[1]!.split(' ');
+      _status = {for (var i = 0; i + 1 < words.length; i += 2) words[i].toUpperCase(): int.parse(words[i + 1])};
       return true;
     }
     // A refused token comes as a question, and the refusal only after an answer (RFC 7628).
     // enough_mail 3.0.0 stays silent; 3.0.2 and later answer.
     if (_bearer && _signingIn && line.startsWith('+ ')) {
       _socket.write('AQ==\r\n');
+      unawaited(_socket.flush());
       return true;
     }
     if (_fetch.hasMatch(line)) {
-      if (!_sound(answer)) {
-        _socket.break_(MailProblem.unreadable);
+      final uid = _soundUid(answer);
+      if (uid == null) return wrong();
+      // Else enough_mail reads the bytes as a mail and changes single line feeds. Changes of
+      // other mails can come at any time, also between the question and its answer.
+      if (_wanted case final wanted? when _body.hasMatch(answer.flat)) {
+        if (uid == wanted.uid) wanted.found.add(answer);
         return true;
       }
-      _lastFetch = answer;
-      // Else enough_mail reads the bytes as a mail and changes single line feeds.
-      if (_raw && answer.literals.isNotEmpty) return true;
     }
-    if (line.startsWith('* BYE') && !_leaving) {
-      _socket.break_(MailProblem.lost);
-      return true;
-    }
+    if (word == 'BYE' && !_leaving) return wrong(MailProblem.lost);
     return false;
   }
 
+  static final _body = RegExp(r'[( ]BODY\[[^\]]*\](?:<(\d{1,18})>)? (?:"((?:[^"\\]|\\.)*)"|NIL)');
   static final _item = RegExp(
       r'(?:UID ([1-9]\d{0,9})|MODSEQ \((\d{1,19})\)|FLAGS \([^()"]*\)|INTERNALDATE "[^"]*"|RFC822\.SIZE \d{1,19})(?= |\)\r\n$)',
       caseSensitive: false);
   static final _watched = RegExp(r'(?:UID|MODSEQ|FLAGS|INTERNALDATE|RFC822\.SIZE) ', caseSensitive: false);
 
-  /// Whether the parts of a FETCH that the state of a folder rests on are what the standard
-  /// says. enough_mail leaves out in silence what is not.
-  static bool _sound(RawAnswer answer) {
-    if (!answer.balanced || !answer.lines.last.endsWith(')\r\n')) return false;
-    final line = answer.lines.first;
-    var at = line.indexOf('(') + 1, depth = 0;
-    if (at == 0) return false;
+  /// The UID in a FETCH, or 0 without one. Null when a part on which the state of a folder rests
+  /// is not what the standard says. enough_mail leaves out in silence what is not.
+  static int? _soundUid(RawAnswer answer) {
+    if (!answer.balanced || !answer.lines.last.endsWith(')\r\n')) return null;
+    final line = answer.flat;
+    var at = line.indexOf('(') + 1, depth = 0, uid = 0;
+    if (at == 0) return null;
     var quoted = false, fresh = true;
-    // Only the first line: literals come last in every answer to what is asked here, and a
-    // word behind one would be found by enough_mail or be missing in the result.
     while (at < line.length) {
       final char = line[at];
       if (quoted) {
@@ -255,7 +297,9 @@ class ImapSession {
         if (char == '"') quoted = false;
       } else if (depth == 0 && fresh && _watched.matchAsPrefix(line, at) != null) {
         final found = _item.matchAsPrefix(line, at);
-        if (found == null) return false;
+        // A number that does not fit is none for enough_mail either.
+        if (found == null || int.tryParse(found[1] ?? found[2] ?? '0') == null) return null;
+        if (found[1] case final told?) uid = int.parse(told);
         at = found.end;
         continue;
       } else if (char == '"') {
@@ -268,49 +312,25 @@ class ImapSession {
       fresh = char == ' ';
       at++;
     }
-    return true;
+    return uid;
   }
 
   bool _leaving = false;
 
   /// Runs one command. It ends in any case: with its result, with [MailProblem.refused] and
   /// the connection still good, or with the connection closed.
-  Future<T> run<T>(Future<T> Function(ImapClient) command, {bool signingIn = false}) async {
-    if (_problem case final problem?) throw problem;
-    if (_busy) throw StateError('one command at a time');
-    _busy = true;
-    _signingIn = signingIn;
-    _lastFetch = null;
-    _socket.newCommand();
-    final result = Completer<T>();
-    // Completed from inside the zone, because its errors do not leave it by themselves.
-    _zone.runGuarded(() => command(_client).then(
-          (value) {
-            if (!result.isCompleted) result.complete(value);
-          },
-          onError: (Object error) {
-            if (!result.isCompleted) result.completeError(_told(error, signingIn));
-          },
-        ));
-    unawaited(_broken.future.then((_) {
-      if (!result.isCompleted) result.completeError(_problem!);
-    }));
-    final clock = Stopwatch()..start();
-    final watch = Timer.periodic(_step, (_) {
-      if (_socket.sinceLast.elapsed > limits.silence || clock.elapsed > limits.whole) _socket.break_(MailProblem.silent);
-    });
-    try {
-      final value = await result.future;
-      // Something of this answer could not be read.
-      if (_problem case final problem?) throw problem;
-      return value;
-    } finally {
-      watch.cancel();
-      _busy = false;
-    }
+  Future<T> run<T>(Future<T> Function(ImapClient) command, {bool signingIn = false}) {
+    if (_idling) throw StateError('IDLE is running');
+    return _run(command, signingIn);
   }
 
-  Duration get _step => limits.silence < const Duration(seconds: 4) ? limits.silence ~/ 4 : const Duration(seconds: 1);
+  Future<T> _run<T>(Future<T> Function(ImapClient) command, [bool signingIn = false]) async {
+    _signingIn = signingIn;
+    final value = await _socket.run(() => command(_client), (error) => _told(error, signingIn));
+    // Something of this answer could not be read.
+    if (_socket.problem case final problem?) throw problem;
+    return value;
+  }
 
   static final _code = RegExp(r'^\[?([A-Z][A-Z-]{2,30})[ \]]');
   static const _known = {
@@ -319,14 +339,29 @@ class ImapSession {
   };
 
   MailFault _told(Object error, bool signingIn) {
-    if (_problem case final problem?) return problem;
-    if (error is ImapException && error.details == null && error.message != null) {
+    if (_socket.problem case final problem?) return problem;
+    // Thrown by [_asks]: nothing was sent.
+    if (error is MailFault) return error;
+    // Only a refusal of the server is one. enough_mail uses the same error when it gives up
+    // waiting, and then the answer is still to come.
+    if (_refused && error is ImapException && error.message != null) {
       final code = _code.firstMatch(error.message!)?[1];
       return MailFault(
           signingIn ? MailProblem.signInRefused : MailProblem.refused, _known.contains(code) ? code : null);
     }
-    _socket.break_(MailProblem.unreadable);
-    return const MailFault(MailProblem.unreadable);
+    _socket.break_(error is ImapException && error.message == 'timeout' ? MailProblem.silent : MailProblem.unreadable);
+    return _socket.problem!;
+  }
+
+  /// The UIDs that fit. An empty answer is one; none at all would look as if every mail were gone.
+  Future<List<int>> search(String criteria) async {
+    _searched = false;
+    final found = await run((client) => client.uidSearchMessages(searchCriteria: criteria));
+    if (!_searched) {
+      _socket.break_(MailProblem.unreadable);
+      throw _socket.problem!;
+    }
+    return found.matchingSequence?.toList() ?? const [];
   }
 
   /// All folders. enough_mail leaves the escapes of a quoted name in it.
@@ -371,32 +406,47 @@ class ImapSession {
   /// Bytes of a mail exactly as the server has them, from [offset] on, at most [length].
   /// Null when the mail is gone.
   Future<Uint8List?> bytes(int uid, {int offset = 0, int length = 512 << 10, String part = ''}) async {
-    _raw = true;
+    final found = <RawAnswer>[];
+    _wanted = (uid: uid, found: found);
     try {
       await run((client) => client.uidFetchMessage(uid, '(UID BODY.PEEK[$part]<$offset.$length>)'));
     } finally {
-      _raw = false;
+      _wanted = null;
     }
-    final answer = _lastFetch;
-    if (answer == null) return null;
-    if (answer.literals.length == 1) return answer.literals.single;
-    // A server may put a short text between quotes instead.
-    final quoted = RegExp(r'BODY\[[^\]]*\](?:<\d+>)? (?:"((?:[^"\\]|\\.)*)"|NIL)').firstMatch(answer.lines.join());
-    if (answer.literals.isEmpty && quoted != null) {
-      return Uint8List.fromList((quoted[1] ?? '').replaceAllMapped(RegExp(r'\\(.)'), (m) => m[1]!).codeUnits);
+    if (found.isEmpty) return null;
+    if (found.length == 1 && found.single.literals.length < 2) {
+      final body = _body.firstMatch(found.single.flat)!;
+      // A server may put a short text between quotes instead of sending a literal.
+      final got = found.single.literals.firstOrNull ??
+          utf8.encode((body[2] ?? '').replaceAllMapped(RegExp(r'\\(.)'), (m) => m[1]!));
+      if (int.parse(body[1] ?? '0') == offset && got.length <= length) return got;
     }
     _socket.break_(MailProblem.unreadable);
-    throw const MailFault(MailProblem.unreadable);
+    throw _socket.problem!;
   }
 
-  /// Waits until the server tells something, at most [longest].
+  /// Waits until the server tells something, at most [longest]. Nothing else can run meanwhile.
+  /// A server that refuses it ends the connection as [MailProblem.refused].
   Future<void> idle(Duration longest) async {
-    if (_problem case final problem?) throw problem;
-    final heard = news.first.then((_) {}, onError: (_) {});
-    await run((client) => client.idleStart(waitForContinuation: true));
-    await Future.any([heard, _broken.future, Future<void>.delayed(longest)]);
-    // The library itself gives up after 4 s without an answer.
-    await run((client) => client.idleDone());
+    if (_idling || _socket.isBusy) throw StateError('one command at a time');
+    _idling = true;
+    final enough = Completer<void>();
+    void end() {
+      if (!enough.isCompleted) enough.complete();
+    }
+
+    final listening = news.listen((_) => end(), onDone: end);
+    final timer = Timer(longest, end);
+    try {
+      await _run((client) => client.idleStart(waitForContinuation: true));
+      await enough.future;
+      // The library itself gives up after 4 s without an answer.
+      await _run((client) => client.idleDone());
+    } finally {
+      _idling = false;
+      timer.cancel();
+      unawaited(listening.cancel());
+    }
   }
 
   /// Says goodbye, but does not wait long for an answer.

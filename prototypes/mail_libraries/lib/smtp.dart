@@ -34,15 +34,14 @@ class SmtpSession {
         protocol: MailProtocol.smtp,
         encryption: encryption,
         trusted: trusted,
-        limits: limits,
-        onBroken: session._breakWith);
+        limits: limits);
     socket
       ..onAnswer = session._see
-      ..onWrite = () => session._open++;
-    session._zone.run(() => session._client.connect(socket, connectionInformation: ConnectionInfo(host, port, isSecure: true)));
+      ..onWrite = session._asks;
+    socket.zone.run(() => session._client.connect(socket, connectionInformation: ConnectionInfo(host, port, isSecure: true)));
     try {
-      await Future.any([session._greeted.future, session._broken.future]).timeout(limits.connect);
-      if (session._problem case final problem?) throw problem;
+      await Future.any([session._greeted.future, socket.ended]).timeout(limits.connect);
+      if (socket.problem case final problem?) throw problem;
       await session._run((client) => client.ehlo(), MailProblem.refused);
       await session._run(signIn, MailProblem.signInRefused);
       return session;
@@ -58,30 +57,34 @@ class SmtpSession {
   final Limits limits;
   final _client = _Client();
   late final GuardedSocket _socket;
-  final _greeted = Completer<void>(), _broken = Completer<void>();
-  MailFault? _problem;
-  bool _busy = false, _handedOver = false;
+  final _greeted = Completer<void>();
 
   /// Questions without an answer. Each write of enough_mail is one.
   int _open = 0;
+
+  /// The last question that was a command, and the code of the last reply.
+  String _asked = '';
   String? _code;
+  String? _refusal, _began;
 
-  late final Zone _zone = Zone.current.fork(
-    specification: ZoneSpecification(
-      print: (_, _, _, _) {},
-      handleUncaughtError: (_, _, _, _, _) => _socket.break_(MailProblem.unreadable),
-    ),
-  );
+  /// The server may have the whole mail. True before the first byte of it leaves.
+  bool _handedOver = false;
 
-  void _breakWith(MailFault problem) {
-    _problem ??= problem;
-    if (!_broken.isCompleted) _broken.complete();
+  void _asks(String? text) {
+    if (_asked.startsWith('DATA') && _code == '354') {
+      _handedOver = true;
+    } else {
+      _asked = text!;
+      if (_control.hasMatch(text.substring(0, text.length - 2))) throw const MailFault(MailProblem.refused);
+    }
+    _open++;
   }
 
+  static final _control = RegExp(r'[\r\n\x00]');
+
   void close() {
-    _breakWith(const MailFault(MailProblem.cancelled));
-    _socket.destroy();
-    _zone.runGuarded(() => _client.disconnect());
+    _socket.break_(MailProblem.cancelled);
+    _socket.zone.runGuarded(() => _client.disconnect());
   }
 
   static final _line = RegExp(r'^(\d{3})(?:([ -])[^\r\n]*)?\r\n$');
@@ -97,7 +100,13 @@ class SmtpSession {
       _socket.break_(found[1] == '421' ? MailProblem.lost : MailProblem.unreadable);
       return true;
     }
-    if (found[2] == '-') return false;
+    // One reply has one code; with two nobody can tell which counts.
+    if (_began != null && _began != found[1]) {
+      _socket.break_(MailProblem.unreadable);
+      return true;
+    }
+    _began = found[2] == '-' ? found[1] : null;
+    if (_began != null) return false;
     if (!_greeted.isCompleted) {
       if (found[1] != '220') _socket.break_(MailProblem.refused);
       _greeted.complete();
@@ -105,55 +114,50 @@ class SmtpSession {
     }
     _open--;
     _code = found[1];
-    // From here on the server may have the whole mail.
-    if (found[1] == '354') _handedOver = true;
+    if ('45'.contains(_code![0])) _refusal ??= _code;
     return false;
   }
 
-  Future<T> _run<T>(Future<T> Function(SmtpClient) command, MailProblem no) async {
-    if (_problem case final problem?) throw problem;
-    if (_busy) throw StateError('one command at a time');
-    _busy = true;
-    _code = null;
-    _socket.newCommand();
-    final result = Completer<T>();
-    _zone.runGuarded(() => command(_client).then(
-          (value) {
-            if (!result.isCompleted) result.complete(value);
-          },
-          onError: (Object error) {
-            if (!result.isCompleted) result.completeError(_problem ?? MailFault(no, error is SmtpException ? '${error.response.code ?? _code}' : _code));
-          },
-        ));
-    unawaited(_broken.future.then((_) {
-      if (!result.isCompleted) result.completeError(_problem!);
-    }));
-    final clock = Stopwatch()..start();
-    final step = limits.silence < const Duration(seconds: 4) ? limits.silence ~/ 4 : const Duration(seconds: 1);
-    final watch = Timer.periodic(step, (_) {
-      if (_socket.sinceLast.elapsed > limits.silence || clock.elapsed > limits.whole) _socket.break_(MailProblem.silent);
-    });
-    try {
-      return await result.future;
-    } finally {
-      watch.cancel();
-      _busy = false;
-    }
+  Future<T> _run<T>(Future<T> Function(SmtpClient) command, MailProblem no) {
+    _code = _refusal = null;
+    return _socket.run(
+      // Also what enough_mail throws at once, such as for an address with a line end.
+      () async => command(_client),
+      // The first refusal, and not the answer to the RSET that follows it.
+      (error) => _socket.problem ?? MailFault(no, _refusal ?? _code),
+      silence: () => _handedOver && !_socket.isSending ? limits.taking : limits.silence,
+    );
   }
 
-  /// Sends a finished mail. It never throws, and says "not sent" only when that is certain.
+  /// Sends a finished mail. It never throws a [MailFault], and says "not sent" only when that is
+  /// certain. If one of [to] is refused, it goes to nobody.
   Future<(Sending, MailFault?)> send(String mail, {required String from, required List<String> to}) async {
+    if (_socket.isBusy) throw StateError('one command at a time');
     _handedOver = false;
+    // Some servers take a dot between single line feeds for the end, and what follows for
+    // commands: whoever is quoted in a mail could write another one in our name.
+    final text = mail.replaceAll(RegExp(r'\r\n|\r|\n'), '\r\n');
+    final eight = text.codeUnits.any((unit) => unit > 127);
+    if (text.contains('\u0000')) return (Sending.notSent, const MailFault(MailProblem.refused));
+    if (eight && !_client.serverInfo.supports8BitMime) {
+      return (Sending.notSent, const MailFault(MailProblem.refused, '8BITMIME'));
+    }
+    MailFault? fault;
     try {
       await _run(
-          (client) => client.sendMessageText(mail, MailAddress('', from), [for (final one in to) MailAddress('', one)]),
+          (client) => client.sendMessageText(text, MailAddress('', from), [for (final one in to) MailAddress('', one)],
+              use8BitEncoding: eight),
           MailProblem.refused);
-      // enough_mail calls it sent when DATA is answered with 250, and the mail never went out.
-      if (!_handedOver) return (Sending.notSent, const MailFault(MailProblem.unreadable));
-      return (Sending.sent, null);
-    } on MailFault catch (fault) {
-      final answered = fault.problem == MailProblem.refused;
-      return (!_handedOver || answered ? Sending.notSent : Sending.unknown, fault);
+    } on MailFault catch (told) {
+      fault = told;
     }
+    // Only what the server said to the whole mail counts, not what enough_mail makes of it: it
+    // calls a mail sent after 250 for DATA, and refused after a second 354.
+    final last = _handedOver ? _code?.substring(0, 1) : '5';
+    _handedOver = false;
+    if (last == '2') return (Sending.sent, null);
+    if (last == '4' || last == '5') return (Sending.notSent, fault ?? const MailFault(MailProblem.unreadable));
+    _socket.break_(MailProblem.unreadable);
+    return (Sending.unknown, _socket.problem);
   }
 }

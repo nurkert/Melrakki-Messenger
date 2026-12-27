@@ -2,8 +2,10 @@
 // Between the network and enough_mail: opens the connection, and lets only whole
 // answers of a bounded size through.
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show min;
 import 'dart:typed_data';
 
 /// What one connection may cost. None of them can be reached by an honest server
@@ -17,24 +19,35 @@ class Limits {
     this.answers = 20000,
     this.depth = 100,
     this.words = 300000,
+    this.literals = 2000,
     this.reply = 64 << 10,
     this.connect = const Duration(seconds: 20),
     this.silence = const Duration(seconds: 30),
     this.whole = const Duration(minutes: 5),
+    this.taking = const Duration(minutes: 10),
   });
 
   /// Bytes: a line, a literal, an answer with all its literals, all answers to one command.
   final int line, literal, answer, command;
 
   /// How many answers one command may have; how deep the brackets of one may be, and how many
-  /// words and brackets all of them may hold together, because each becomes an object.
+  /// words and brackets all of them may hold together, because each becomes an object. It is
+  /// also how many numbers the ranges of one answer may stand for.
   final int answers, depth, words;
 
-  /// Bytes in one reply of an SMTP server.
+  /// Literals in one answer: enough_mail copies the rest of the answer for each of them.
+  final int literals;
+
+  /// Bytes in one line of an SMTP server.
   final int reply;
 
-  /// Name, connection, encryption and greeting together; no byte at all; one command.
+  /// Name, connection, encryption and greeting together; no byte in either direction; one
+  /// command, and a second more for every 8 KB we send.
   final Duration connect, silence, whole;
+
+  /// How long an SMTP server may think about a whole mail. RFC 5321 asks for 10 minutes: who
+  /// gives up earlier does not know what became of the mail.
+  final Duration taking;
 }
 
 /// Why something with a mail server failed. It holds no word of the server or of a person,
@@ -74,7 +87,6 @@ Future<GuardedSocket> openGuarded(
   int port, {
   required MailProtocol protocol,
   required Encryption encryption,
-  required void Function(MailFault) onBroken,
   SecurityContext? trusted,
   Limits limits = const Limits(),
 }) async {
@@ -95,9 +107,17 @@ Future<GuardedSocket> openGuarded(
     if (encryption == Encryption.startTls) {
       greeting = await _startTls(socket, protocol, limits, left);
     }
-    final secure = await SecureSocket.secure(socket, host: host, context: trusted).timeout(left());
-    socket = secure;
-    return GuardedSocket(secure, protocol, limits, onBroken, greeting: greeting);
+    final handshake = SecureSocket.secure(socket, host: host, context: trusted);
+    final SecureSocket secure;
+    try {
+      secure = await handshake.timeout(left());
+    } on TimeoutException {
+      // dart:io has no way to end a handshake, so the connection stays until the server or the
+      // system ends it. One that is finished after all is closed.
+      unawaited(handshake.then((late) => late.destroy(), onError: (_) {}));
+      rethrow;
+    }
+    return GuardedSocket(secure, protocol, limits, greeting: greeting);
   } on MailFault {
     socket?.destroy();
     rethrow;
@@ -140,7 +160,8 @@ Future<Uint8List> _startTls(Socket socket, MailProtocol protocol, Limits limits,
   );
   Future<String> reply(RegExp whole) async {
     while (true) {
-      if (held.length > limits.reply) throw const MailFault(MailProblem.tooMuch);
+      // Read again for every piece, so it is kept short.
+      if (held.length > limits.reply ~/ 8) throw const MailFault(MailProblem.tooMuch);
       final text = latin1.decode(held.toBytes());
       if (whole.firstMatch(text) case final found?) {
         // Words after the end of an answer were put there by somebody in between.
@@ -185,11 +206,19 @@ class RawAnswer {
 
   /// Every bracket and quote that was opened was closed again.
   final bool balanced;
+
+  /// The whole answer in one line, with "" in place of each literal.
+  late final String flat = [
+    for (final (i, line) in lines.indexed) i < literals.length ? '${line.substring(0, line.lastIndexOf('{'))}""' : line
+  ].join();
+
+  /// What enough_mail gets in place of this answer.
+  String? instead;
 }
 
 /// A socket that hands on whole answers only, and breaks when a limit is passed.
 class GuardedSocket extends Stream<Uint8List> implements Socket {
-  GuardedSocket(this._inner, this._protocol, this._limits, this._onBroken, {Uint8List? greeting}) {
+  GuardedSocket(this._inner, this._protocol, this._limits, {Uint8List? greeting}) {
     _out = StreamController<Uint8List>(
       sync: true,
       onListen: () {
@@ -205,25 +234,43 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
   final Socket _inner;
   final MailProtocol _protocol;
   final Limits _limits;
-  final void Function(MailFault) _onBroken;
   late final StreamController<Uint8List> _out;
   StreamSubscription<Uint8List>? _listening;
 
   /// Called with every answer before enough_mail gets it. With true it does not get it.
   bool Function(RawAnswer answer)? onAnswer;
 
-  /// Called before anything is sent.
-  void Function()? onWrite;
+  /// Called before anything is sent, with its text unless it is bytes. What it throws keeps
+  /// that from being sent.
+  void Function(String? text)? onWrite;
 
-  /// When the last byte came.
-  final Stopwatch sinceLast = Stopwatch()..start();
-  bool _broken = false;
+  /// Why the connection ended, or null while it is good.
+  MailFault? get problem => _problem;
+  MailFault? _problem;
+  final _ended = Completer<void>();
+  Future<void> get ended => _ended.future;
+
+  /// enough_mail prints lines of the server; here they go nowhere. An error nobody waits for
+  /// ends the connection instead of the app.
+  late final Zone zone = Zone.current.fork(
+    specification: ZoneSpecification(
+      print: (_, _, _, _) {},
+      handleUncaughtError: (_, _, _, _, _) => break_(MailProblem.unreadable),
+    ),
+  );
+
+  /// Fails the command that runs.
+  void Function(MailFault)? _running;
+  bool get isBusy => _running != null;
+
+  /// When the last byte came or went.
+  final Stopwatch _sinceLast = Stopwatch()..start();
 
   // What one command has cost so far.
-  int _bytes = 0, _answers = 0, _words = 0;
+  int _bytes = 0, _answers = 0, _words = 0, _sent = 0;
 
   // The answer that is coming in.
-  final _held = <Uint8List>[];
+  final _held = BytesBuilder();
   int _size = 0, _lineSize = 0, _literalLeft = 0, _depth = 0;
   int _last = 0;
   bool _quoted = false, _escaped = false, _balanced = true;
@@ -231,30 +278,58 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
   int _brace = 0, _number = 0;
   final _cuts = <int>[];
 
-  void newCommand() {
-    _bytes = _answers = _words = 0;
-    sinceLast.reset();
+  /// Runs one command. It ends in any case: with its result, with what [told] makes of its
+  /// error, or with the connection closed. [silence] says how long nothing may happen.
+  Future<T> run<T>(Future<T> Function() command, MailFault Function(Object error) told, {Duration Function()? silence}) async {
+    if (_problem case final known?) throw known;
+    if (_running != null) throw StateError('one command at a time');
+    _bytes = _answers = _words = _sent = 0;
+    _sinceLast.reset();
+    final result = Completer<T>();
+    void fail(MailFault fault) {
+      if (!result.isCompleted) result.completeError(fault);
+    }
+
+    _running = fail;
+    // Completed from inside the zone, because its errors do not leave it by themselves.
+    zone.runGuarded(() => command().then((value) {
+          if (!result.isCompleted) result.complete(value);
+        }, onError: (Object error) => fail(told(error))));
+    final clock = Stopwatch()..start();
+    final step = _limits.silence < const Duration(seconds: 4) ? _limits.silence ~/ 4 : const Duration(seconds: 1);
+    final watch = Timer.periodic(step, (_) {
+      final quiet = silence?.call() ?? _limits.silence;
+      final whole = _limits.whole + Duration(seconds: _sent >> 13) + (quiet > _limits.silence ? quiet : Duration.zero);
+      if (_sinceLast.elapsed > quiet || clock.elapsed > whole) break_(MailProblem.silent);
+    });
+    try {
+      return await result.future;
+    } finally {
+      watch.cancel();
+      _running = null;
+    }
   }
 
-  void break_(MailProblem problem) {
-    if (_broken) return;
-    _broken = true;
+  void break_(MailProblem why) {
+    if (_problem != null) return;
+    final fault = _problem = MailFault(why);
     _held.clear();
+    _waiting.clear();
     _inner.destroy();
-    _onBroken(MailFault(problem));
+    _ended.complete();
+    _running?.call(fault);
   }
 
   void _end() {
-    if (_broken) return;
+    if (_problem != null) return;
     // Half an answer is none.
-    _held.clear();
     break_(MailProblem.lost);
     unawaited(_out.close());
   }
 
   void _take(Uint8List data) {
-    if (_broken) return;
-    sinceLast.reset();
+    if (_problem != null) return;
+    _sinceLast.reset();
     _bytes += data.length;
     if (_bytes > _limits.command) return break_(MailProblem.tooMuch);
     var start = 0;
@@ -280,7 +355,7 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
         if (literal != null) {
           if (literal > _limits.literal || _size + literal > _limits.answer) return break_(MailProblem.tooMuch);
           _cuts.add(_size);
-          _words += 5;
+          if (_cuts.length > 2 * _limits.literals) return break_(MailProblem.tooMuch);
           _literalLeft = literal;
           if (literal == 0) _cuts.add(_size);
           _lineSize = 0;
@@ -298,8 +373,7 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
       }
     }
     if (start < data.length) {
-      // A copy: the rest of a large block would stay in memory otherwise.
-      _held.add(Uint8List.fromList(Uint8List.sublistView(data, start)));
+      _held.add(Uint8List.sublistView(data, start));
       if (_size > _limits.answer) return break_(MailProblem.tooMuch);
     }
   }
@@ -318,7 +392,7 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
       _words++;
     } else if (byte == 0x29) {
       if (--_depth < 0) _balanced = false;
-    } else if (byte == 0x20) {
+    } else if (byte == 0x20 || byte == 0x2c) {
       _words++;
     }
     // The same rule as enough_mail has: it does not matter whether a quote is open.
@@ -338,15 +412,9 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
   }
 
   bool _whole() {
-    var all = Uint8List(_size);
-    var at = 0;
-    for (final piece in _held) {
-      all.setRange(at, at + piece.length, piece);
-      at += piece.length;
-    }
+    var all = _held.takeBytes();
     final cuts = List.of(_cuts);
     final balanced = _balanced && _depth == 0;
-    _held.clear();
     _cuts.clear();
     _size = _lineSize = _depth = 0;
     _balanced = true;
@@ -364,19 +432,36 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
         i.isEven ? lines.add(utf8.decode(piece, allowMalformed: true)) : literals.add(piece);
         from = to;
       }
-      if (seen(RawAnswer(lines, literals, balanced: balanced))) return !_broken;
-    }
-    if (_broken) return false;
-    // enough_mail does not see a literal in a line that is only "{5}" after the one before,
-    // and takes the text for more of the answer. It does see "{05}".
-    for (var i = cuts.length - 2; i > 0; i -= 2) {
-      final to = cuts[i];
-      if (to - cuts[i - 1] == 6 && all[to - 5] == 0x7b && all[to - 3] == 0x7d) {
-        all = Uint8List.fromList([...all.take(to - 4), 0x30, ...all.skip(to - 4)]);
+      final answer = RawAnswer(lines, literals, balanced: balanced);
+      if (seen(answer)) return _problem == null;
+      if (answer.instead case final other?) {
+        _hand(utf8.encode(other));
+        return _problem == null;
       }
     }
+    if (_problem != null) return false;
+    // enough_mail does not see a literal in a line that is only "{5}" after the one before,
+    // and takes the text for more of the answer. It does see "{05}". Such a line has 5 bytes
+    // at its end, and before them nothing but what enough_mail takes for a space.
+    final short = [
+      for (var i = 2; i < cuts.length; i += 2)
+        if (all[cuts[i] - 5] == 0x7b && utf8.decode(all.sublist(cuts[i - 1], cuts[i] - 5), allowMalformed: true).trimLeft().isEmpty)
+          cuts[i] - 4
+    ];
+    if (short.isNotEmpty) {
+      final longer = BytesBuilder();
+      var from = 0;
+      for (final to in short) {
+        longer
+          ..add(Uint8List.sublistView(all, from, to))
+          ..addByte(0x30);
+        from = to;
+      }
+      longer.add(Uint8List.sublistView(all, from));
+      all = longer.takeBytes();
+    }
     _hand(all);
-    return !_broken;
+    return _problem == null;
   }
 
   void _hand(Uint8List data) {
@@ -393,28 +478,57 @@ class GuardedSocket extends Stream<Uint8List> implements Socket {
   @override
   set encoding(Encoding value) => throw UnsupportedError('always UTF-8');
   @override
-  void write(Object? object) => add(utf8.encode('$object'));
-  @override
-  void add(List<int> data) {
-    if (_broken) return;
-    onWrite?.call();
-    _inner.add(data);
+  void write(Object? object) {
+    if (_problem != null) return;
+    onWrite?.call('$object');
+    _waiting.add(utf8.encode('$object'));
   }
 
   @override
-  Future<void> flush() async {
-    if (_broken) throw const MailFault(MailProblem.lost);
-    await _inner.flush();
+  void add(List<int> data) {
+    if (_problem != null) return;
+    onWrite?.call(null);
+    _waiting.add(data);
+  }
+
+  final _waiting = Queue<List<int>>();
+  Future<void>? _sending;
+  bool get isSending => _sending != null;
+
+  /// Sends in portions, so that a large mail on a slow line is not taken for silence.
+  /// enough_mail calls it after everything it writes.
+  @override
+  Future<void> flush() => _sending ??= _send();
+  Future<void> _send() async {
+    // Later than the line above, which would otherwise keep what is already done.
+    await null;
+    try {
+      while (_waiting.isNotEmpty) {
+        final data = _waiting.removeFirst();
+        for (var at = 0; at < data.length; at += 32768) {
+          final portion = data.sublist(at, min(at + 32768, data.length));
+          _inner.add(portion);
+          await _inner.flush();
+          _sinceLast.reset();
+          _sent += portion.length;
+          if (_problem case final known?) throw known;
+        }
+      }
+    } on MailFault {
+      rethrow;
+    } on Object {
+      break_(MailProblem.lost);
+      throw const MailFault(MailProblem.lost);
+    } finally {
+      _sending = null;
+    }
+    if (_problem case final known?) throw known;
   }
 
   @override
   Future<void> close() async => destroy();
   @override
-  void destroy() {
-    _broken = true;
-    _held.clear();
-    _inner.destroy();
-  }
+  void destroy() => break_(MailProblem.cancelled);
 
   @override
   Future<void> get done => _inner.done;

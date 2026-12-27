@@ -137,7 +137,7 @@ void main() {
     final to = someone('cutsmtp');
     final proxy = await Fault.open({'to': 'smtps'});
     addTearDown(proxy.shut);
-    const limits = Limits(connect: Duration(seconds: 5), silence: Duration(seconds: 2), whole: Duration(seconds: 8));
+    const limits = Limits(connect: Duration(seconds: 5), silence: Duration(seconds: 2), whole: Duration(seconds: 8), taking: Duration(seconds: 2));
     final results = <String, Sending>{};
     Future<void> attempt(String name) async {
       try {

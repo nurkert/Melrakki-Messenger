@@ -8,6 +8,7 @@ A listener is either a proxy to a real server or follows a script:
       "how": "reset"         ends it without saying goodbye ("close" is the default); "stall" stays silent instead
       "piece": n             hands on at most n bytes at a time, "wait" seconds apart
       "delay": s             holds every answer back for s seconds
+      "slowUp": s            takes at most 64 KB from the client every s seconds
   {"script": [...], ...}     plays a server
       "greeting": actions    what it does first
       "script": [[pattern, actions], ...]   the first pattern found in a line the client sends decides
@@ -121,6 +122,8 @@ class Listener:
             left = left and left - len(data)
             target.write(data)
             await target.drain()
+            if way == "Up" and plan.get("slowUp"):
+                await asyncio.sleep(plan["slowUp"])
             if way == "Down":
                 record["sent"] += len(data)
                 if plan.get("wait"):

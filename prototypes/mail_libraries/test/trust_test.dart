@@ -14,7 +14,7 @@ import 'package:mail_libraries_prototype/wire.dart';
 import 'package:test/test.dart';
 
 const marker = 'Marker7391';
-const quick = Limits(connect: Duration(seconds: 3), silence: Duration(seconds: 2), whole: Duration(seconds: 6));
+const quick = Limits(connect: Duration(seconds: 3), silence: Duration(seconds: 2), whole: Duration(seconds: 6), taking: Duration(seconds: 2));
 
 /// What it fails with. It has to fail within the set time plus two seconds.
 Future<String> fault(FutureOr<void> Function() act, [Duration most = const Duration(seconds: 8)]) async {
@@ -122,7 +122,7 @@ void main() {
       'half an answer': imapPlan('* 1 FETCH (UID 1 FLAGS ('),
       'half a literal': imapPlan('* 1 FETCH (UID 1 BODY[] {100}\r\nabc'),
       'a byte now and then': imapPlan([for (var i = 0; i < 100; i++) ...['* OK still here\r\n', {'sleep': .5}]]),
-      'the wrong name of the command': imapPlan('zz OK\r\n'),
+      'the wrong name of the command': imapPlan('zz OK done\r\n'),
       'a farewell': imapPlan(['* BYE so long\r\n', {'sleep': 60}]),
     };
     for (final MapEntry(key: name, value: plan) in silences.entries) {
@@ -131,7 +131,7 @@ void main() {
         expect(await fault(() async {
           final session = await imap('anna@example.org', at: made.port, limits: quick);
           await session.run((c) => c.uidFetchMessages(MessageSequence.fromAll(), '(UID FLAGS)'));
-        }), anyOf('silent', 'untrusted', 'lost'));
+        }), name == 'the wrong name of the command' ? 'unreadable' : anyOf('silent', 'untrusted', 'lost'));
       });
     }
     for (final at in ['greeting', 'EHLO', 'AUTH', 'MAIL', 'RCPT', 'DATA', r'\.$']) {
