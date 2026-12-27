@@ -408,11 +408,17 @@ void main() {
       () => signIn.host.isNotEmpty && !signIn.isLoading,
       what: 'the page',
     );
+    // The window of the test may lie behind others, and then Flutter gives the
+    // keyboard to nothing by itself.
+    void enter() =>
+        FocusScope.of(tester.element(find.byType(WebSignInPage)))
+            .requestFocus();
     Future<void> tap(RealKey key) async {
       await pressReal(key);
       await rest(tester, 500);
     }
 
+    enter();
     await tap(RealKey.tab);
     await tap(RealKey.a);
     await until(tester, () => web.reports['key'] == 'a', what: 'the key');
@@ -432,6 +438,7 @@ void main() {
       () => next.host.isNotEmpty && !next.isLoading,
       what: 'the page',
     );
+    enter();
     await tap(RealKey.tab);
     await tap(RealKey.a);
     await until(tester, () => web.reports['key'] == 'a', what: 'the key');
