@@ -172,7 +172,8 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   ChatRights _rights = everything;
   String? _readUpTo;
   Map<String?, String> _readUpToOf = const {};
-  Map<String, int> _unreadOf = const {};
+  Map<String?, int> _unreadOf = const {};
+  Map<String?, String> _seenUpToOf = const {};
   Map<String, ThreadHistory> _threads = const {};
   bool _isMember = true;
   Set<String> _ignored = const {};
@@ -207,7 +208,10 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   set readUpTo(String? value) => _set(() => _readUpTo = value);
   set readUpToOf(Map<String?, String> value) =>
       _set(() => _readUpToOf = {...value});
-  set unreadOf(Map<String, int> value) => _set(() => _unreadOf = {...value});
+  set unreadOf(Map<String?, int> value) =>
+      _set(() => _unreadOf = {...value});
+  set seenUpToOf(Map<String?, String> value) =>
+      _set(() => _seenUpToOf = {...value});
   set threads(Map<String, ThreadHistory> value) =>
       _set(() => _threads = {...value});
   set isMember(bool value) => _set(() => _isMember = value);
@@ -402,6 +406,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
       readUpTo: _readUpTo,
       readUpToOf: _readUpToOf,
       unreadOf: _unreadOf,
+      seenUpToOf: _seenUpToOf,
       threads: _threads,
       isMember: _isMember,
     );
@@ -413,6 +418,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
         next.rights == state.rights &&
         next.readUpTo == state.readUpTo &&
         sameEntries(next.readUpToOf, state.readUpToOf) &&
+        sameEntries(next.seenUpToOf, state.seenUpToOf) &&
         sameEntries(next.unreadOf, state.unreadOf) &&
         sameEntries(next.threads, state.threads) &&
         next.isMember == state.isMember) {

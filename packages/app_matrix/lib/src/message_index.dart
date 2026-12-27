@@ -1464,6 +1464,7 @@ final class MessageIndex {
   /// stands in each.
   void _readReceipts() {
     _hasNewReceipts = false;
+    _seen = null;
     final read = <String, List<ReadReceipt>>{};
     final users = _readByOthers();
     if (users.isNotEmpty) {
@@ -1578,6 +1579,42 @@ final class MessageIndex {
       }
     }
     return result;
+  }
+
+  /// What [seenBy] has said about somebody.
+  (String, Map<String?, String>)? _seen;
+
+  /// The last message of each lane that [user] has seen, by the first message of
+  /// its thread. Only what their app has reported counts, for the lane or for
+  /// the whole chat: not even what they wrote themselves.
+  Map<String?, String> seenBy(String user) {
+    if (_seen case (final of, final seen)? when of == user) return seen;
+    final seen = <String?, String>{};
+    _seen = (user, seen);
+    if (_client.ignored.contains(user)) return seen;
+    final state = _room.receiptState;
+    int? placeIn(LatestReceiptStateForTimeline? receipts) =>
+        switch (receipts?.otherUsers[user]) {
+          null => null,
+          final receipt => _placeOf(receipt.eventId),
+        };
+    final all = placeIn(state.global);
+    final lanes = <String?, int?>{
+      null: placeIn(state.mainThread),
+      for (final MapEntry(:key, :value) in state.byThread.entries)
+        _now(key): placeIn(value),
+    };
+    final places = [?all, ...lanes.values.nonNulls];
+    if (places.isEmpty) return seen;
+    for (var i = places.reduce(min); i < _events.length; i++) {
+      final id = _events[i].eventId as String;
+      if (_entries[id]?.kind != _Kind.message) continue;
+      final root = _laneOf(id)?.root;
+      final from = [?all, ?lanes[root]];
+      if (from.isEmpty || i < from.reduce(min)) continue;
+      seen[root] ??= id;
+    }
+    return seen;
   }
 
   static Set<String> _ownIn(LatestReceiptStateForTimeline? receipts) => {

@@ -73,14 +73,34 @@ final class NoticeKeeper {
   }
 
   String? _watched;
+  bool Function(Message message) _hides = _hidesNothing;
 
-  /// The chat that is open while the app is in front.
-  set watched(String? chatId) {
+  static bool _hidesNothing(Message _) => false;
+
+  /// The chat that is open while the app is in front. A message that it [hides],
+  /// such as one of a lane that is not shown, is told as in any other chat. Call
+  /// it again when that changes.
+  ///
+  /// It can say so too often of one that has only just come: it is asked again
+  /// before anything is told.
+  void watch(String? chatId, {bool Function(Message message)? hides}) {
     _watched = chatId;
-    if (chatId != null && _news.containsKey(chatId)) {
-      _forget(chatId);
-      _update();
-    }
+    _hides = hides ?? _hidesNothing;
+    if (_forgetSeen()) _update();
+  }
+
+  /// What somebody sees is no news, also if it is hidden later.
+  bool _forgetSeen() {
+    final id = _watched;
+    final news = id == null ? null : _news[id];
+    if (news == null) return false;
+    final left = {
+      for (final message in _unread[id] ?? const <Message>[])
+        if (news.contains(message.id) && _hides(message)) message.id,
+    };
+    if (left.length == news.length) return false;
+    left.isEmpty ? _forget(id!) : _news[id!] = left;
+    return true;
   }
 
   /// All chats, as in the list.
@@ -122,7 +142,7 @@ final class NoticeKeeper {
         for (final message in unread)
           if (known.contains(message.id) ||
               arrived.contains(message.id) &&
-                  id != _watched &&
+                  (id != _watched || _hides(message)) &&
                   _isNews(message, news.arrival))
             // Of a muted chat nothing is kept: it would all come out once it
             // is loud again.
@@ -162,6 +182,13 @@ final class NoticeKeeper {
   static bool _canBecomeWanted(Chat chat, Message message) =>
       chat.notices == ChatNotices.mentions &&
       message.content is UndecryptableContent;
+
+  /// The newest message that the user was told about in a chat. Null if there is
+  /// none.
+  String? newestIn(String chatId) => (_unread[chatId] ?? const <Message>[])
+      .where((message) => _news[chatId]?.contains(message.id) ?? false)
+      .firstOrNull
+      ?.id;
 
   /// The user has opened the notice with this [key] or put it away. It is not
   /// withdrawn, because it is gone.
@@ -229,6 +256,7 @@ final class NoticeKeeper {
 
   void _tell() {
     _timer = null;
+    _forgetSeen();
     for (final MapEntry(:key, value: notice) in _notices().entries) {
       final before = _shown[key];
       final NoticeAlert alert;

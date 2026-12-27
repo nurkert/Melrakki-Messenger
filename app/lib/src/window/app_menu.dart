@@ -67,6 +67,8 @@ const _conversation = [
     AppAction.nextLane,
     AppAction.previousLane,
     AppAction.laneMenu,
+    AppAction.highlightLane,
+    AppAction.showAllLanes,
     AppAction.finishLane,
   ],
   [AppAction.searchChat, AppAction.nextHit, AppAction.previousHit],
