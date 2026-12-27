@@ -1082,7 +1082,7 @@ void main() {
         ),
       ];
       await app.settle();
-      expect(find.textContaining('Not encrypted for everybody'), findsOne);
+      expect(find.textContaining('has changed since'), findsOne);
       await openMessage(app, 'one');
       final said = tester
           .widgetList<AppNotice>(find.byType(AppNotice))

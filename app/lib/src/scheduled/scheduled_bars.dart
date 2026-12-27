@@ -52,7 +52,12 @@ ComposerBar? scheduledBar(WidgetRef ref, String chatId) {
     for (final message in _here(ref.watch(scheduledProvider), chatId))
       if (_waits(message)) message,
   ];
-  if (waiting.isEmpty) return null;
+  final slow = ref.watch(scheduledUnsureProvider);
+  final unsure = _here(
+    ref.watch(scheduledProvider),
+    chatId,
+  ).where((message) => slow.contains(message.id)).firstOrNull;
+  if (waiting.isEmpty && unsure == null) return null;
   final isOnline = ref.watch(accountStateProvider) == AccountState.online;
   final isWide = _isAboveTabs(ref, chatId);
   return (
@@ -68,8 +73,15 @@ ComposerBar? scheduledBar(WidgetRef ref, String chatId) {
           isWide: isWide,
           text: isTight
               // Beside the clock that is enough.
-              ? AppLocalizations.of(context)
-                    .aheadAlone(context, waiting.first.time, now)
+              ? unsure != null
+                    ? AppLocalizations.of(context).scheduledShortCancelling
+                    : AppLocalizations.of(context)
+                          .aheadAlone(context, waiting.first.time, now)
+              : unsure != null
+              // Its text is in the field, and it can go out all the same.
+              ? AppLocalizations.of(context).scheduledStripCancelling(
+                  AppLocalizations.of(context).ahead(context, unsure.time, now),
+                )
               : _line(context, waiting, now, isOnline: isOnline),
           onPressed: () => unawaited(openScheduled(context, chatId: chatId)),
         ),

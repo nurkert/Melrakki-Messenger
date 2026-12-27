@@ -14,6 +14,7 @@ import '../lanes/lanes_controller.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import '../workplace/kept_chats.dart';
+import 'double_press.dart';
 import 'every_minute.dart';
 import 'schedule_dialog.dart';
 import 'schedule_texts.dart';
@@ -45,11 +46,16 @@ typedef _Done = ({String text, String? wayLabel, VoidCallback? go});
 
 enum _Step { words, loss }
 
-class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
+class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
+    with DoublePressGuard {
   /// The one whose page is open, as it was last. It can be sent meanwhile.
   ScheduledMessage? _open;
   _Step? _step;
   final _words = TextEditingController();
+  final _listed = ScrollController();
+
+  /// Around what is said on the page of a message.
+  final _said = GlobalKey();
 
   /// The message that something is being done to.
   String? _busyWith;
@@ -68,6 +74,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
   @override
   void dispose() {
     _words.dispose();
+    _listed.dispose();
     super.dispose();
   }
 
@@ -76,12 +83,15 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
     _step == null ? _open = null : _step = null;
   });
 
-  void _show(ScheduledMessage message) => setState(() {
-    _open = message;
-    _step = null;
-    _done = null;
-    _problem = null;
-  });
+  void _show(ScheduledMessage message) {
+    expectSlip();
+    setState(() {
+      _open = message;
+      _step = null;
+      _done = null;
+      _problem = null;
+    });
+  }
 
   void _onChange(List<ScheduledMessage> all) {
     final open = _open;
@@ -91,10 +101,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
     // Whoever has just done something to it says what became of it, and words
     // that somebody types are not taken away.
     if (_busyWith != null || _step == _Step.words) return;
-    setState(() {
-      _open = _step = null;
-      _done = _say(AppLocalizations.of(context).scheduledOver);
-    });
+    _finish(_say(AppLocalizations.of(context).scheduledOver));
   }
 
   static _Done _say(String text) => (text: text, wayLabel: null, go: null);
@@ -132,9 +139,25 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
   }
 
   /// Back to the list, where stands what became of it.
-  void _finish(_Done done) => setState(() {
-    _open = _step = _problem = null;
-    _done = done;
+  void _finish(_Done done) {
+    setState(() {
+      _open = _step = _problem = null;
+      _done = done;
+    });
+    // It stands at the top, and the list may be scrolled.
+    if (_listed.hasClients) _listed.jumpTo(0);
+  }
+
+  /// Whoever has pressed something further down has to see what became of it.
+  void _showSaid() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final said = _said.currentContext;
+    if (said == null || !said.mounted) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        said,
+        duration: AppTheme.of(said).duration(AppDurations.fast),
+      ),
+    );
   });
 
   void _fail(AccountException problem) {
@@ -155,6 +178,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
         _problem = problem;
       }
     });
+    _showSaid();
   }
 
   Future<void> _sendNow(ScheduledMessage message) async {
@@ -194,6 +218,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
             : texts.scheduledChanged,
       );
     });
+    _showSaid();
     return null;
   }
 
@@ -249,9 +274,13 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
   }
 
   void _intoField(ScheduledMessage message, String text) {
-    ref.read(draftsProvider).bringBack(message.chatId, text, message.target);
+    final drafts = ref.read(draftsProvider);
+    drafts.bringBack(message.chatId, text, message.target).ignore();
     _finish(
-      _sayInChat(AppLocalizations.of(context).scheduledInField, message.chatId),
+      _sayInChat(
+        AppLocalizations.of(context).inField(drafts, message.chatId),
+        message.chatId,
+      ),
     );
   }
 
@@ -261,18 +290,22 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
     final texts = AppLocalizations.of(context);
     final text = _textOf(message);
     if (text == null || !_has(message.chatId)) {
-      if (_step != _Step.loss) return setState(() => _step = _Step.loss);
+      if (_step != _Step.loss) {
+        expectSlip();
+        return setState(() => _step = _Step.loss);
+      }
       final problem = await _run(message, () => _scheduled.cancel(message.id));
       if (!mounted) return;
       return problem == null
           ? _finish(_say(texts.scheduledCancelled))
           : _fail(problem);
     }
+    final drafts = ref.read(draftsProvider);
     late TakenBack end;
     final problem = await _run(message, () async {
       final result = await takeBackScheduled(
         _scheduled,
-        ref.read(draftsProvider),
+        drafts,
         message.id,
         chatId: message.chatId,
         text: text,
@@ -283,10 +316,13 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
     });
     if (!mounted) return;
     switch (end) {
-      case TakenBack.done:
-        _finish(_sayInChat(texts.scheduledReturned, message.chatId));
-      case TakenBack.unsure:
-        _finish(_sayInChat(texts.scheduledUnsure, message.chatId));
+      case TakenBack.done || TakenBack.unsure:
+        _finish(
+          _sayInChat(
+            texts.takenBack(end, drafts, message.chatId),
+            message.chatId,
+          ),
+        );
       case TakenBack.failed:
         _fail(problem!);
     }
@@ -365,25 +401,23 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: problem == null
-          ? Semantics(
-              liveRegion: true,
-              child: AppNotice(
-                icon: AppIcon(AppIcons.check),
-                text: done!.text,
-                actions: [
-                  if (done.go case final go?)
-                    AppButton(label: done.wayLabel!, onPressed: go),
-                ],
-              ),
+          ? AppNotice(
+              icon: AppIcon(AppIcons.check),
+              isNews: true,
+              text: done!.text,
+              actions: [
+                if (done.go case final go?)
+                  AppButton(label: done.wayLabel!, onPressed: go),
+              ],
             )
           : AppNotice(
               icon: AppIcon(AppIcons.warning),
               tone: AppNoticeTone.warning,
               text: problem.failure != AccountFailure.wrongState
                   ? texts.problem(problem)
-                  : _isTooClose(about, ref.read(clockProvider)())
+                  : _isTooClose(about, ref.read(serverClockProvider)())
                   ? texts.scheduledTooClose
-                  : texts.scheduledTooLate,
+                  : texts.whyNot(about),
             ),
     );
   }
@@ -392,10 +426,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
   bool _isTooClose(ScheduledMessage? message, DateTime now) =>
       message != null &&
       message.state == ScheduleState.scheduled &&
-      message.time.difference(
-            now.add(_scheduled.clockError ?? Duration.zero),
-          ) <=
-          ScheduledMessages.leastToChange;
+      message.time.difference(now) <= ScheduledMessages.leastToChange;
 
   AppDialogPage _list(
     BuildContext context,
@@ -445,52 +476,53 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
       );
     }
 
+    // Only what can be seen is built: a server may allow very many.
+    final parts = <Widget Function()>[
+      () => _open == null ? _notice(texts, null) : const SizedBox(),
+      if (all.isEmpty)
+        () => Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
+          child: Text(
+            texts.scheduledEmpty,
+            style: theme.text(AppTextSizes.body, color: theme.colors.textMuted),
+          ),
+        ),
+      for (final (label, messages) in [
+        (texts.scheduledUndecided, undecided),
+        (texts.scheduledHere, here),
+        (
+          here.isNotEmpty ? texts.scheduledElsewhere : texts.scheduledWaiting,
+          others,
+        ),
+      ])
+        if (messages.isNotEmpty) ...[
+          // One part needs no name.
+          if (messages.length < all.length || messages == undecided)
+            () => AppSectionLabel(label),
+          for (final message in messages) () => row(message),
+        ],
+      for (final note in notes)
+        () => Padding(
+          padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+          child: Text(
+            note,
+            style: theme.text(
+              AppTextSizes.small,
+              color: theme.colors.textMuted,
+            ),
+          ),
+        ),
+    ];
     return AppDialogPage(
       key: const ValueKey('list'),
       title: texts.actionOpenScheduled,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_open == null) _notice(texts, null),
-          if (all.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 6, 4, 10),
-              child: Text(
-                texts.scheduledEmpty,
-                style: theme.text(
-                  AppTextSizes.body,
-                  color: theme.colors.textMuted,
-                ),
-              ),
-            ),
-          for (final (label, messages) in [
-            (texts.scheduledUndecided, undecided),
-            (texts.scheduledHere, here),
-            (
-              here.isNotEmpty
-                  ? texts.scheduledElsewhere
-                  : texts.scheduledWaiting,
-              others,
-            ),
-          ])
-            if (messages.isNotEmpty) ...[
-              // One part needs no name.
-              if (messages.length < all.length || messages == undecided)
-                AppSectionLabel(label),
-              for (final message in messages) row(message),
-            ],
-          for (final note in notes)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
-              child: Text(
-                note,
-                style: theme.text(
-                  AppTextSizes.small,
-                  color: theme.colors.textMuted,
-                ),
-              ),
-            ),
-        ],
+      isList: true,
+      child: ListView.builder(
+        controller: _listed,
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
+        itemCount: parts.length,
+        itemBuilder: (_, i) => parts[i](),
       ),
     );
   }
@@ -517,7 +549,12 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
         !isTooClose &&
         hasChat &&
         ref.watch(scheduleLimitsProvider) != null;
-    VoidCallback? on(VoidCallback action) => isBusy ? null : action;
+    // A frame can pass until a row knows that it is busy.
+    VoidCallback? on(VoidCallback action) => isBusy
+        ? null
+        : () {
+            if (_busyWith == null && !isSlip) action();
+          };
     Widget notice(String text, {bool warns = false, bool renews = false}) =>
         Padding(
           padding: const EdgeInsets.only(bottom: 14),
@@ -540,7 +577,8 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_step == null) _notice(texts, message),
+          if (_step == null)
+            KeyedSubtree(key: _said, child: _notice(texts, message)),
           if (said != null)
             // That somebody has cancelled it elsewhere is no fault.
             notice(said, warns: state.needsUser && state != ScheduleState.gone),
@@ -674,7 +712,9 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
           busy: isBusy,
           onPressed: isGone || now.isEmpty || now == before
               ? null
-              : () => unawaited(_saveWords(message)),
+              : () {
+                  if (_busyWith == null) unawaited(_saveWords(message));
+                },
         ),
       ],
       child: AppTextField(
@@ -709,7 +749,9 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
             label: texts.scheduledCancel,
             kind: AppButtonKind.danger,
             busy: _busyWith != null,
-            onPressed: () => unawaited(_cancel(message)),
+            onPressed: () {
+              if (_busyWith == null && !isSlip) unawaited(_cancel(message));
+            },
           ),
         ],
         child: Column(
@@ -719,7 +761,9 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
-                texts.scheduledCancelText,
+                _textOf(message) == null
+                    ? texts.scheduledCancelText
+                    : texts.scheduledCancelNoChat,
                 style: AppTheme.of(context).text(AppTextSizes.body),
               ),
             ),

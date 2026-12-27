@@ -176,6 +176,8 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
     final theme = AppTheme.of(context);
     final keymap = _shortcuts.keymap;
     final hasFilter = MediaQuery.sizeOf(context).height >= _roomForFilter;
+    // The server can begin or stop to offer them.
+    ref.watch(hasScheduledProvider);
     final wanted = hasFilter ? SearchText.fold(_filter.text.trim()) : '';
     final shown = [
       for (final action in AppAction.values)

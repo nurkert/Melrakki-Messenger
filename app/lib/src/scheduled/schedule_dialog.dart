@@ -10,6 +10,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../shared/failure_text.dart';
 import '../shared/moment_field.dart';
+import 'double_press.dart';
 import 'every_minute.dart';
 import 'schedule_texts.dart';
 import 'schedule_times.dart';
@@ -44,7 +45,8 @@ class ScheduleDialog extends ConsumerStatefulWidget {
 
 enum _Page { other, about }
 
-class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
+class _ScheduleDialogState extends ConsumerState<ScheduleDialog>
+    with DoublePressGuard {
   _Page? _page;
 
   /// One of the moments that are offered.
@@ -58,20 +60,31 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
   bool _isStoring = false;
   AccountException? _problem;
 
+  /// What the server allowed when this was opened.
+  ScheduleLimits? _last;
+
+  @override
+  void initState() {
+    super.initState();
+    _last = ref.read(scheduleLimitsProvider);
+  }
+
   ScheduledMessages get _scheduled => ref.read(accountProvider).scheduled;
 
-  /// The clock of the server counts, as far as it is known.
-  DateTime _now() =>
-      ref.read(clockProvider)().add(_scheduled.clockError ?? Duration.zero);
+  DateTime _now() => ref.read(serverClockProvider)();
 
   DateTime _free(DateTime wish) => _scheduled.freeTimes(wish).single;
 
   Future<void> _confirm(DateTime time, Duration longest) async {
-    if (_isStoring) return;
-    if (!isAhead(time, _now(), longest)) {
+    if (_isStoring || isSlip) return;
+    final now = _now();
+    if (!isAhead(time, now, longest)) {
       return setState(
-        () =>
-            _problem = const AccountException.refused(RefusalReason.timePassed),
+        () => _problem = AccountException.refused(
+          time.isAfter(now.add(longest))
+              ? RefusalReason.invalidInput
+              : RefusalReason.timePassed,
+        ),
       );
     }
     setState(() {
@@ -82,7 +95,9 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
     if (!mounted) return;
     if (problem == null) {
       // The dialog can have been taken away meanwhile.
-      if (ModalRoute.of(context)?.isActive ?? false) Navigator.pop(context);
+      if (ModalRoute.of(context) case final route? when route.isActive) {
+        Navigator.of(context).removeRoute(route);
+      }
       return;
     }
     setState(() {
@@ -94,8 +109,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
   /// Time goes on while somebody thinks, and then a moment is over, or today is
   /// another day.
   @override
-  Widget build(BuildContext context) =>
-      EveryMinute(clock: _now, builder: _dialog);
+  Widget build(BuildContext context) => EveryMinute(builder: _dialog);
 
   Widget _dialog(BuildContext context, DateTime now) {
     final texts = AppLocalizations.of(context);
@@ -122,25 +136,26 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
     );
   }
 
-  /// What the server allowed when this was opened.
-  late final ScheduleLimits? _last = ref.read(scheduleLimitsProvider);
-
-  Widget? _failure(AppLocalizations texts) => switch (_problem) {
+  Widget? _failure(
+    AppLocalizations texts,
+    Duration longest,
+  ) => switch (_problem) {
     null => null,
-    final problem => Semantics(
-      liveRegion: true,
-      child: AppNotice(
-        icon: AppIcon(AppIcons.warning),
-        tone: AppNoticeTone.warning,
-        text: switch (problem) {
-          // Of a new message these say nothing, and of a changed one that it
-          // was too late.
-          AccountException(failure: AccountFailure.wrongState)
-              when widget.before != null =>
-            texts.scheduledTooLate,
-          _ => texts.problem(problem),
-        },
-      ),
+    final problem => AppNotice(
+      icon: AppIcon(AppIcons.warning),
+      tone: AppNoticeTone.warning,
+      text: switch (problem) {
+        // Of a new message these say nothing, and of a changed one that it was
+        // too late.
+        AccountException(failure: AccountFailure.wrongState)
+            when widget.before != null =>
+          texts.scheduledTooLate,
+        // The only thing that is asked for here.
+        AccountException(reason: RefusalReason.invalidInput)
+            when longest.inDays > 0 =>
+          texts.scheduleLimit(longest.inDays),
+        _ => texts.problem(problem),
+      },
     ),
   };
 
@@ -185,7 +200,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
       title: widget.before == null
           ? texts.scheduleTitle
           : texts.scheduledNewTime,
-      foot: _page == null ? _failure(texts) : null,
+      foot: _page == null ? _failure(texts, longest) : null,
       actions: [_button(texts, now, chosen, longest)],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -216,10 +231,14 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
               autofocus: true,
               onChanged: _isStoring
                   ? null
-                  : (time) => setState(() {
-                      _offered = time;
-                      _problem = null;
-                    }),
+                  : (time) {
+                      // The button grows with its words, perhaps over this row.
+                      expectSlip();
+                      setState(() {
+                        _offered = time;
+                        _problem = null;
+                      });
+                    },
               choices: [
                 for (final (:hint, :time) in offered)
                   (
@@ -266,7 +285,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
       key: const ValueKey('other'),
       title: texts.scheduleOther,
       foot:
-          _failure(texts) ??
+          _failure(texts, longest) ??
           (isFull
               ? AppNotice(
                   icon: AppIcon(AppIcons.info),
@@ -274,7 +293,11 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
                   actions: [
                     AppButton(
                       label: texts.scheduleTake,
-                      onPressed: () => setState(() => _typed = free),
+                      onPressed: () {
+                        // The button to confirm takes its place.
+                        expectSlip();
+                        setState(() => _typed = free);
+                      },
                     ),
                   ],
                 )

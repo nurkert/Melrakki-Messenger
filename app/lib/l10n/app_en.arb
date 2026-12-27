@@ -2333,7 +2333,7 @@
       }
     }
   },
-  "scheduledStripWaits": "Not with your server yet: {when}",
+  "scheduledStripWaits": "Not confirmed by your server yet: {when}",
   "@scheduledStripWaits": {
     "placeholders": {
       "when": {
@@ -2341,7 +2341,15 @@
       }
     }
   },
-  "scheduledStripOld": "{text}. Not encrypted for everybody who is here now",
+  "scheduledStripCancelling": "Not cancelled yet: {when}",
+  "@scheduledStripCancelling": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledStripOld": "{text}. Who can read here has changed since",
   "@scheduledStripOld": {
     "placeholders": {
       "text": {
@@ -2398,11 +2406,12 @@
   "scheduledNow": "Send now",
   "scheduledCancel": "Cancel message",
   "scheduledCancelText": "It cannot be brought back afterwards, because only text returns to the field.",
+  "scheduledCancelNoChat": "Its text goes with it, because you are not in this chat any more. Copy it first if you still need it.",
   "scheduledKeep": "Keep it",
   "scheduledPutAway": "Put away",
   "scheduledRenew": "Update it",
-  "scheduledShortWaits": "Not with your server yet",
-  "scheduledShortUnclear": "Not confirmed by your server",
+  "scheduledShortWaits": "Not confirmed yet",
+  "scheduledShortUnclear": "Unclear whether your server has it",
   "scheduledShortReplacing": "Is being changed",
   "scheduledShortSending": "Is being sent",
   "scheduledShortCancelling": "Is being cancelled",
@@ -2413,12 +2422,12 @@
   "scheduledShortGone": "Not with your server any more",
   "scheduledShortEarly": "Sent too early",
   "scheduledShortPlain": "Waits unencrypted",
-  "scheduledStateWaits": "It is not with your server yet. Keep the app open until it is.",
+  "scheduledStateWaits": "Your server has not confirmed yet that it has this message. Keep the app open until then.",
   "scheduledStateUnclear": "Your server did not answer when it was asked to keep this message. Whether it did shows when its time has come. Until then nothing can be changed.",
   "scheduledStateReplacing": "The change is on its way. Until your server has answered, the message can still go out as it was before.",
   "scheduledStateSending": "It is on its way into the chat.",
   "scheduledStateCancelling": "Your server has not confirmed yet that it is cancelled. Until then it can still go out.",
-  "scheduledStateChecking": "Its time has come. Whether it went out will be known in a few minutes.",
+  "scheduledStateChecking": "Its time has come. Whether it went out shows once your server answers, usually within a few minutes.",
   "scheduledStateMissed": "It was not with your server in time, so it was not sent.",
   "scheduledStateNotSent": "It did not go out, and your server gave no reason. Perhaps it was cancelled on another device.",
   "scheduledStateRefused": "It did not go out. Your server refused it.",
@@ -2427,7 +2436,7 @@
   "scheduledStateIdentity": "It did not go out, because somebody there has a new identity. Check it in the chat first.",
   "scheduledStateUnknown": "Nobody knows whether it went out: your server did not say. Look into the chat before you send it again.",
   "scheduledStateChangeLost": "It went out as it was before. Your change came too late, and this is what it said.",
-  "scheduledStateGone": "Your server does not have it any more. Did you cancel it on another device? Then put it away. If not, you can send it now or choose a new time.",
+  "scheduledStateGone": "Your server does not have it any more. Did you cancel, change or send it on another device? Then put it away. If not, you can send it now or choose a new time.",
   "scheduledStateEarly": "Your server sent it before its time. It is in the chat.",
   "scheduledStatePlain": "It waits unencrypted, so your server can read it. The chat is encrypted by now. Updating encrypts it, but does not take back what your server has seen.",
   "scheduledStateUnowned": "Nobody can prove that this message is from you. You can only cancel it.",
@@ -2466,6 +2475,7 @@
   "scheduledReturned": "Not scheduled any more. The text is back in the field.",
   "scheduledCancelled": "Not scheduled any more.",
   "scheduledUnsure": "Your server has not confirmed that it is cancelled. The text is back in the field, but the message can still go out.",
+  "scheduledBehind": "The text comes into the field once you are done with the change.",
   "scheduledTooLate": "Too late: it was just sent, or changed on another device.",
   "scheduledTooClose": "Less than two minutes are left. You can only send it now or cancel it.",
   "scheduledPutAwayDone": "Put away.",
@@ -2474,7 +2484,7 @@
   "scheduledSentNow": "It is sent now.",
   "scheduledChanged": "Changed.",
   "scheduledRenewed": "Updated for everybody who is here now.",
-  "scheduledOver": "This message is not waiting any more. It was sent, or cancelled on another device.",
+  "scheduledOver": "This message is not waiting any more. It was sent, or changed or cancelled on another device.",
   "technical": "Technical",
   "technicalNone": "Your server does not offer them, as far as this app knows.",
   "technicalScheduled": "Up to {days, plural, =1{one day} other{{days} days}} ahead, at most {most} at once",

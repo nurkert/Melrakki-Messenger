@@ -130,6 +130,15 @@ extension ScheduleTexts on AppLocalizations {
     _ => '$scheduledStateRefused ${this.problem(problem)}',
   };
 
+  /// Why nothing could be done to [now], as it is after that. Null if it does not
+  /// wait any more.
+  String whyNot(ScheduledMessage? now) => switch (now?.state) {
+    // Without a list nobody can say whether the server has it.
+    ScheduleState.waitingForServer ||
+    ScheduleState.unclear => scheduledStateUnclear,
+    _ => scheduledTooLate,
+  };
+
   /// For whom [message] was not encrypted as it would be now, a sentence for
   /// each reason.
   List<String> stale(ScheduledMessage message) => [

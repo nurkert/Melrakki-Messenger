@@ -77,13 +77,16 @@ final class Drafts {
     Draft(:final behind) => behind ?? Draft('', threadId: _threads[chatId]),
   };
 
-  void _save(String chatId, Draft draft, {bool isUrgent = false}) {
+  /// Nobody waits for it: the text is still in memory if this fails, and the
+  /// next change tries again.
+  void _save(String chatId, Draft draft, {bool isUrgent = false}) =>
+      _write(chatId, draft, isUrgent: isUrgent).ignore();
+
+  Future<void> _write(String chatId, Draft draft, {bool isUrgent = false}) {
     if (draft.editOf == null) {
       _keepThread(chatId, draft.threadId);
     }
-    // The text is still in memory if this fails, and the next change tries
-    // again.
-    _account.saveDraft(chatId, draft, isUrgent: isUrgent).ignore();
+    return _account.saveDraft(chatId, draft, isUrgent: isUrgent);
   }
 
   String of(String chatId) => _of(chatId).text;
@@ -175,11 +178,14 @@ final class Drafts {
   }
 
   /// Leaves an edit in the field as it is.
-  void _saveNew(String chatId, Draft next, {bool isUrgent = false}) {
+  void _saveNew(String chatId, Draft next, {bool isUrgent = false}) =>
+      _storeNew(chatId, next, isUrgent: isUrgent).ignore();
+
+  Future<void> _storeNew(String chatId, Draft next, {bool isUrgent = false}) {
     final now = _of(chatId);
-    if (now.editOf == null) return _save(chatId, next, isUrgent: isUrgent);
+    if (now.editOf == null) return _write(chatId, next, isUrgent: isUrgent);
     _keepThread(chatId, next.threadId);
-    _save(
+    return _write(
       chatId,
       Draft(
         now.text,
@@ -265,19 +271,46 @@ final class Drafts {
   }
 
   /// [text] does not go out after all. It comes back behind what was begun
-  /// meanwhile. If that is nothing, it is again for what it was for before.
-  void bringBack(String chatId, String text, SendTarget target) {
-    final next = _newIn(chatId);
-    _saveNew(
-      chatId,
-      hasNew(chatId)
-          ? next.withText(
-              [next.text, text].where((t) => t.isNotEmpty).join('\n'),
-            )
-          : Draft(text, replyTo: target.replyTo, threadId: target.threadId),
-      isUrgent: true,
-    );
+  /// meanwhile. If that is nothing, it is again for what it was for before. What
+  /// has come back already, from a server that did not answer, is not there
+  /// twice.
+  ///
+  /// Holds at once and completes when it is stored. What it returns takes the
+  /// text out again, unless somebody has written on.
+  Future<VoidCallback> bringBack(
+    String chatId,
+    String text,
+    SendTarget target,
+  ) async {
+    final before = _newIn(chatId);
+    final after = !hasNew(chatId)
+        ? Draft(text, replyTo: target.replyTo, threadId: target.threadId)
+        : before.text == text || before.text.endsWith('\n$text')
+        ? before
+        : before.withText(
+            [before.text, text].where((t) => t.isNotEmpty).join('\n'),
+          );
+    final stored = _storeNew(chatId, after, isUrgent: true);
     _tell(chatId);
+    void takeOut() {
+      final now = _newIn(chatId);
+      if (now.text != after.text || after == before) return;
+      _saveNew(
+        chatId,
+        // Another lane can have been chosen for it meanwhile.
+        now == after ? before : now.withText(before.text),
+        isUrgent: true,
+      );
+      _tell(chatId);
+    }
+
+    try {
+      await stored;
+    } on AccountException {
+      takeOut();
+      rethrow;
+    }
+    return takeOut;
   }
 
   /// The message got its final ID.

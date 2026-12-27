@@ -85,7 +85,9 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
     final drafts = this.drafts;
     final scheduled = ref.read(accountProvider).scheduled;
     final answered = drafts.targetOf(chatId);
-    if (answered?.use == DraftUse.edit) {
+    // The thread can have been closed while somebody chose.
+    if (answered?.use == DraftUse.edit ||
+        ref.read(lanesProvider(chatId)).block != null) {
       return const AccountException(AccountFailure.wrongState);
     }
     final text = drafts.of(chatId);
@@ -98,22 +100,29 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
     if (problem != null) return problem;
     drafts.onSent(chatId, text, answered);
     if (!mounted) return null;
+    var isTakenBack = false;
     final stored = scheduled.all.where((m) => m.id == id).firstOrNull;
     say(
       AppLocalizations.of(context).scheduledFor(
-        AppLocalizations.of(context)
-            .ahead(context, stored?.time ?? time, ref.read(clockProvider)()),
+        AppLocalizations.of(
+          context,
+        ).ahead(context, stored?.time ?? time, ref.read(serverClockProvider)()),
       ),
       isFragile: false,
-      undo: () => unawaited(_undo(id, text.trim(), target)),
+      undo: () {
+        if (isTakenBack) return;
+        isTakenBack = true;
+        unawaited(_undo(id, text.trim(), target));
+      },
     );
     return null;
   }
 
   Future<void> _undo(String id, String text, SendTarget target) async {
     say(null);
+    final scheduled = ref.read(accountProvider).scheduled;
     final (:end, :problem) = await takeBackScheduled(
-      ref.read(accountProvider).scheduled,
+      scheduled,
       drafts,
       id,
       chatId: chatId,
@@ -124,13 +133,16 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
     final texts = AppLocalizations.of(context);
     switch (end) {
       case TakenBack.done:
-        break;
+        // The text says it itself, where it can be seen.
+        if (drafts.targetOf(chatId)?.use == DraftUse.edit) {
+          say(texts.takenBack(end, drafts, chatId));
+        }
       case TakenBack.unsure:
-        say(texts.scheduledUnsure);
+        say(texts.takenBack(end, drafts, chatId));
       case TakenBack.failed:
         return say(
           problem!.failure == AccountFailure.wrongState
-              ? texts.scheduledTooLate
+              ? texts.whyNot(scheduled.all.where((m) => m.id == id).firstOrNull)
               : texts.problem(problem),
         );
     }

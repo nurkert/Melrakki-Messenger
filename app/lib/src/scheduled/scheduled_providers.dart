@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
+import 'package:app_ui/app_ui.dart' show AppDurations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chats/session_providers.dart';
@@ -18,6 +21,59 @@ final class _Scheduled extends Notifier<List<ScheduledMessage>> {
     final updates = scheduled.updates.listen((next) => state = next);
     ref.onDispose(updates.cancel);
     return scheduled.all;
+  }
+}
+
+/// The clock of the server, as far as it is known: it decides when a message
+/// goes out. Every word about that time goes by it, or a device whose clock is
+/// wrong would say "today" in one place and "tomorrow" in another.
+final serverClockProvider = Provider<DateTime Function()>((ref) {
+  final scheduled = ref.watch(accountProvider).scheduled;
+  final clock = ref.watch(clockProvider);
+  return () => clock().add(scheduled.clockError ?? Duration.zero);
+});
+
+/// Those that are being taken back while the server does not answer, by their
+/// ID. Most often that takes a moment and is worth no word.
+final scheduledUnsureProvider = NotifierProvider<_Unsure, Set<String>>(
+  _Unsure.new,
+);
+
+final class _Unsure extends Notifier<Set<String>> {
+  final _timers = <String, Timer>{};
+
+  @override
+  Set<String> build() {
+    ref.watch(userIdProvider);
+    ref.onDispose(() {
+      for (final timer in _timers.values) {
+        timer.cancel();
+      }
+      _timers.clear();
+    });
+    ref.listen(scheduledProvider, (_, all) => _look(_idsIn(all)));
+    // They are from before the app was locked.
+    return _idsIn(ref.read(scheduledProvider));
+  }
+
+  static Set<String> _idsIn(List<ScheduledMessage> all) => {
+    for (final message in all)
+      if (message.state == ScheduleState.cancelling) message.id,
+  };
+
+  void _look(Set<String> ids) {
+    _timers.removeWhere((id, timer) {
+      if (ids.contains(id)) return false;
+      timer.cancel();
+      return true;
+    });
+    if (state.any((id) => !ids.contains(id))) state = state.intersection(ids);
+    for (final id in ids.difference(state)) {
+      _timers[id] ??= Timer(AppDurations.linger, () {
+        _timers.remove(id);
+        state = {...state, id};
+      });
+    }
   }
 }
 

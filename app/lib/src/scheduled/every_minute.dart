@@ -4,18 +4,15 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../chats/session_providers.dart';
+import 'scheduled_providers.dart';
 
 /// Builds again when a minute is over, for words about a time: "tomorrow" is
 /// "today" after midnight. It looks once a second, because a clock can be set
-/// and a device can sleep or come to another zone.
+/// and a device can sleep or come to another zone. The clock is that of the
+/// server.
 class EveryMinute extends ConsumerStatefulWidget {
-  const EveryMinute({super.key, this.clock, required this.builder});
+  const EveryMinute({super.key, required this.builder});
 
-  /// Null is the one of this device.
-  final DateTime Function()? clock;
-
-  /// Gets the time of [clock].
   final Widget Function(BuildContext context, DateTime now) builder;
 
   @override
@@ -26,7 +23,7 @@ class _EveryMinuteState extends ConsumerState<EveryMinute> {
   late final Timer _timer;
   late Object _drawn;
 
-  DateTime get _now => widget.clock?.call() ?? ref.read(clockProvider)();
+  DateTime get _now => ref.read(serverClockProvider)();
 
   Object get _minute {
     final now = _now;
