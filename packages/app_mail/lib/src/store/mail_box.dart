@@ -186,13 +186,12 @@ final class MailBox {
         (t, changes) => Filing(t, changes, _own).decidedBy(changed),
       ),
     ]..sort();
-    for (var at = 0; at < mails.length; at += Filing.portion) {
+    // Small ones: a page asks several times, and waits for one each time.
+    final portion = min(Filing.portion, 50);
+    for (var at = 0; at < mails.length; at += portion) {
       await _write(
-        (t, changes) => Filing(
-          t,
-          changes,
-          _own,
-        ).refile(mails.skip(at).take(Filing.portion)),
+        (t, changes) =>
+            Filing(t, changes, _own).refile(mails.skip(at).take(portion)),
       );
     }
   }
