@@ -417,6 +417,47 @@ Future<Image> profilePicture(
   }
 });
 
+/// The same cut to a circle, as its pixels and as a PNG: for others who draw it.
+Future<({int side, Uint8List pixels, Uint8List png})> roundPicture(
+  Uint8List file, {
+  required int side,
+}) async {
+  final image = await profilePicture(file, side: side);
+  final all = Rect.fromLTWH(0, 0, side + 0.0, side + 0.0);
+  final shortest = min(image.width, image.height).toDouble();
+  final recorder = PictureRecorder();
+  Canvas(recorder)
+    ..clipPath(Path()..addOval(all))
+    ..drawImageRect(
+      image,
+      Rect.fromCenter(
+        center: Offset(image.width / 2, image.height / 2),
+        width: shortest,
+        height: shortest,
+      ),
+      all,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+  image.dispose();
+  final picture = recorder.endRecording();
+  final round = await picture.toImage(side, side);
+  picture.dispose();
+  try {
+    Future<Uint8List> bytes(ImageByteFormat format) async {
+      final data = await round.toByteData(format: format);
+      return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    }
+
+    return (
+      side: side,
+      pixels: await bytes(ImageByteFormat.rawStraightRgba),
+      png: await bytes(ImageByteFormat.png),
+    );
+  } finally {
+    round.dispose();
+  }
+}
+
 /// A small version of a picture that the user has chosen, at most [longest]
 /// pixels on a side, and whether it moves. It has the limits of
 /// [preparedPicture] and not those for strangers, so whatever can be sent

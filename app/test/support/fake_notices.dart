@@ -39,8 +39,17 @@ final class FakeNotices extends SystemNotices {
   @override
   Future<void> openSettings() async => calls.add('settings');
 
+  /// What was offered beside each.
+  final pictures = <String, Future<NoticePicture?> Function()?>{};
+
   @override
-  Future<void> show(String id, NoticeWords words, NoticeAlert alert) async {
+  Future<void> show(
+    String id,
+    NoticeWords words,
+    NoticeAlert alert, {
+    Future<NoticePicture?> Function()? picture,
+  }) async {
+    pictures[id] = picture;
     calls.add(alert.name);
     shown[id] = words;
   }
