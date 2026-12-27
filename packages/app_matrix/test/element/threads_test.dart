@@ -482,13 +482,15 @@ void main() {
     // The page of the thread has the fault that is told in prototype 14.
     await element.reload();
     await element.openChat(chat);
-    await element.sendText('beside one');
-    await element.sendText('beside two');
+    // More than a sync brings at once.
+    for (var i = 0; i < 24; i++) {
+      await element.sendText('beside $i');
+    }
 
     account = await storage.openAccount();
     await account.reaches(AccountState.online);
     final timeline = await account.openTimeline(chat);
-    await timeline.message('beside two');
+    await timeline.message('beside 23');
     expect(timeline.state.messages.any((m) => m.id == root), isFalse);
     await timeline.loadThread(root);
     ThreadHistory whole() => timeline.state.threads[root]!;
@@ -499,7 +501,8 @@ void main() {
     expect(whole().reach, ThreadReach.whole);
     expect(words(whole().root), 'their root');
     expect(whole().messages.map(words), ['two', 'one, edited']);
-    expect(whole().messages.first.reactions.single.symbol, '👍');
+    // Element adds the mark for a colourful symbol.
+    expect(whole().messages.first.reactions.single.symbol, startsWith('👍'));
     expect(whole().messages.first.protection, Protection.confirmed);
     final page = await timeline.threads();
     expect(page.threads.single.rootId, root);
