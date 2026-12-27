@@ -16,11 +16,11 @@ import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/media/file_drops.dart';
+import 'package:app/src/notices/notice_center.dart';
 import 'package:app/src/start/local_store.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_player/app_player.dart';
 import 'package:app_ui/app_ui.dart';
-import 'package:flutter/painting.dart' show HSLColor;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +29,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../test/support/fake_account.dart';
+import '../test/support/fake_notices.dart';
 import '../test/support/fake_system_files.dart';
 
 const _seconds = int.fromEnvironment('SECONDS', defaultValue: 3);
@@ -107,6 +108,7 @@ void main() {
         playerProvider.overrideWithValue(AppPlayer()),
         systemFilesProvider.overrideWithValue(FakeSystemFiles()),
         fileDropsProvider.overrideWithValue(FileDrops.silent()),
+        systemNoticesProvider.overrideWithValue(FakeNotices()),
       ],
     );
     final focus = FocusNode();
@@ -208,11 +210,16 @@ void main() {
               )
               .map((s) => s.position)
               .reduce((a, b) => a.maxScrollExtent > b.maxScrollExtent ? a : b);
+          expect(tester.takeException(), isNull);
+          expect(at.maxScrollExtent, greaterThan(10000));
           final result = await measure(at, speed);
+          // Those that just came into sight.
+          await Future<void>.delayed(const Duration(milliseconds: 500));
           final shown = tester
               .widgetList<AppAvatar>(find.byType(AppAvatar))
               .where((a) => a.picture != null)
               .length;
+          expect(shown, kind == _Pictures.none ? 0 : greaterThan(5));
           final name = '${kind.name}, $speed px/s, round $round';
           report[name] = result;
           // For whoever looks at it.
