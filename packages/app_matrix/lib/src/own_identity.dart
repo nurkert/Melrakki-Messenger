@@ -312,7 +312,8 @@ final class MatrixIdentity implements OwnIdentity {
     final bool isOver;
     if (_heldId case final id? when client.recoveryKeyIds.contains(id)) {
       // Interrupted after the key was stored, or done.
-      isOver = _isConfirmed(client);
+      isOver =
+          _isConfirmed(client) && answer.backup != null && client.opensBackup;
     } else if (!answer.isNothing) {
       isOver = true;
     } else {
@@ -710,9 +711,12 @@ final class MatrixIdentity implements OwnIdentity {
     _requireFree(client);
     await _refresh(client);
     if (!status.isNewAccount) {
+      // All of it had arrived before an interruption.
+      if (status.holdsKey) return;
       throw const AccountException(AccountFailure.wrongState);
     }
-    // It was interrupted after the secrets were stored. Nothing is made anew.
+    // It was interrupted after the secrets were stored. What is missing comes
+    // with the key, and nothing is made anew.
     if (heldKey case final key?) return confirmWithKey(key);
     // Fails if there is any part of an identity by now.
     final setup = await begin();
