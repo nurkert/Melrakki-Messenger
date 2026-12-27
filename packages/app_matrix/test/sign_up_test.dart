@@ -409,6 +409,12 @@ void main() {
       expect(account!.begunSignUp, isNotNull);
       now = now.add(const Duration(hours: 25));
       expect(account!.begunSignUp, isNull);
+      // Not only hidden: it is gone with the next opening.
+      await close();
+      await open();
+      await close();
+      expect(await storage.dump(), isNot(contains('anna@example.test')));
+      await open();
       await (await begin())!.sendMail('anna@example.test');
       await account!.forgetSignUp();
       expect(account!.begunSignUp, isNull);

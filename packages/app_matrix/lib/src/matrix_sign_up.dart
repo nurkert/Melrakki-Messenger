@@ -470,7 +470,12 @@ Future<NewSession> logIn(
     'type': 'm.login.password',
     'identifier': isMail
         ? {'type': 'm.id.thirdparty', 'medium': 'email', 'address': typed}
-        : {'type': 'm.id.user', 'user': typed},
+        : {
+            'type': 'm.id.user',
+            'user': typed.contains(':') && !typed.startsWith('@')
+                ? '@$typed'
+                : typed,
+          },
     'password': password,
     'device_id': ?deviceId,
     'initial_device_display_name': deviceName,

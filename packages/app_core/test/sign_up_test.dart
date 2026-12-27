@@ -50,6 +50,8 @@ void main() {
   test('finds the server in a whole ID only', () {
     expect(serverOfId(' @anna:example.org '), 'example.org');
     expect(serverOfId('@anna:example.org:8448'), 'example.org:8448');
+    // No name and no address has a colon, so nothing else can be meant.
+    expect(serverOfId('anna:example.org'), 'example.org');
     for (final other in [
       'anna',
       'anna@example.org',

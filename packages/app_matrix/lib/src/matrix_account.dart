@@ -339,12 +339,17 @@ final class MatrixAccount implements ChatAccount {
     if (client.isLogged()) {
       // The app ended between the first sign-in and what follows on it.
       if (_trust.own(OwnNote.signUp) != null) {
-        final made = SignUpNote.fromJson(_trust.own(OwnNote.signUp))?.user;
-        final isNew = made != null && made == client.userID?.localpart;
+        final made = SignUpNote.fromJson(_trust.own(OwnNote.signUp));
+        final isNew =
+            made?.user != null &&
+            made!.user == client.userID?.localpart &&
+            made.address == client.homeserver;
         await _noteMade(isNew ? Origin.app : null);
       }
       return _started(client);
     }
+    // An address and a code are not kept longer than they are good for.
+    if (_signUpNote == null) await _trust.noteOwn(OwnNote.signUp, null);
     // In case it could not be deleted when the user signed out.
     unawaited(search.clear());
     await (_limits == null ? _work.clear() : _work.clearForGood()).onError(
@@ -819,6 +824,10 @@ final class MatrixAccount implements ChatAccount {
   /// A whole ID names its server. The password goes there or nowhere.
   Future<void> _requireAt(ServerInfo server, String user) async {
     final home = serverOfId(user);
+    if (home == null && user.contains(':')) {
+      // Meant as a whole ID, but nobody can say of which server.
+      throw const AccountException(AccountFailure.wrongCredentials);
+    }
     if (home == null || home.toLowerCase() == server.name.toLowerCase()) return;
     try {
       final at = Uri.parse('https://$home');

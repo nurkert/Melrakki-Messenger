@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
@@ -79,6 +80,18 @@ void main() {
       signIn('@alice:other.test'),
       failsBecause(RefusalReason.otherServer),
     );
+    // Written in a hurry, it is still no name of this server.
+    await expectLater(
+      signIn('alice:other.test'),
+      failsBecause(RefusalReason.otherServer),
+    );
+    for (final slip in ['@alice: other.test', '@alice:', 'alice:other/x']) {
+      await expectLater(
+        signIn(slip),
+        failsWith(AccountFailure.wrongCredentials),
+        reason: slip,
+      );
+    }
     server.overrides['/.well-known'] = (_) => (302, 'http://plain.test/');
     await expectLater(
       signIn('@alice:other.test', info: await _plain(account!, server)),
@@ -329,6 +342,48 @@ void main() {
       expect(sent(), hasLength(1));
     });
 
+    test(
+      'hold up neither the opening nor the lock without a network',
+      () async {
+        renews(const Duration(minutes: 5));
+        await signIn('alice');
+        await account!.reaches(AccountState.online);
+        await account!.receiveChat(server, [text('kept')]);
+        await account!.close();
+        for (final left in [
+          const Duration(seconds: 3),
+          -const Duration(days: 1),
+        ]) {
+          await storage.inspect(
+            'matrix',
+            (db) => db.update('box_client', {
+              'v': '${DateTime.now().add(left).millisecondsSinceEpoch}',
+            }, where: "k = 'token_expires_at'"),
+          );
+          final asked = Completer<void>();
+          final answers = {...server.overrides};
+          server.overrides.clear();
+          // Takes every question and never says anything.
+          server.overrides[''] = (call) {
+            if (call.path == '/refresh' && !asked.isCompleted) asked.complete();
+            return Completer<(int, Object)>().future;
+          };
+          final watch = Stopwatch()..start();
+          account = await storage.openAccount(httpClient: server);
+          expect(account!.chats, hasLength(1));
+          await asked.future;
+          await account!.close();
+          // Everything that waits for a server waits longer than that.
+          expect(watch.elapsed, lessThan(_long));
+          server.overrides
+            ..clear()
+            ..addAll(answers);
+        }
+        account = await storage.openAccount(httpClient: server);
+        await account!.reaches(AccountState.online);
+      },
+    );
+
     test('that nobody renews any more ask for the password', () async {
       renews(const Duration(minutes: 5));
       await signIn('alice');
@@ -388,6 +443,9 @@ void main() {
     expect(account!.identity!.userId, userId);
   });
 }
+
+/// Half of what the app waits for an answer, and many times what it needs.
+const _long = Duration(seconds: 12);
 
 /// Found before the names began to lead elsewhere.
 Future<ServerInfo> _plain(MatrixAccount account, FakeServer server) async {

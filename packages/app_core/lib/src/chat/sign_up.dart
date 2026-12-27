@@ -112,12 +112,13 @@ NameProblem? nameProblem(String name) {
   return name.length > longestUserName ? NameProblem.tooLong : null;
 }
 
-/// The server in a whole ID such as `@anna:example.org`. Null for anything
-/// else, such as a user name or an email address.
+/// The server in a whole ID such as `@anna:example.org`, also where somebody
+/// has left out the first sign: no user name and no email address has a colon.
+/// Null for anything else.
 String? serverOfId(String text) {
   final id = text.trim();
   final split = id.indexOf(':');
-  if (!id.startsWith('@') || split < 2) return null;
+  if (split < (id.startsWith('@') ? 2 : 1)) return null;
   final server = id.substring(split + 1);
   return server.isEmpty || server.contains(RegExp(r'[@/\s]')) ? null : server;
 }
