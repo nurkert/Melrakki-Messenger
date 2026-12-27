@@ -10,12 +10,12 @@ import AVFoundation
 /// Hands the calls of `lib/src/player_channel.dart` to the players.
 public final class PlayerPlugin: NSObject, FlutterPlugin {
   private let channel: FlutterMethodChannel
-  private let textures: FlutterTextureRegistry
+  private let screens: Screens
   private var players: [Int: Player] = [:]
 
   init(channel: FlutterMethodChannel, textures: FlutterTextureRegistry) {
     self.channel = channel
-    self.textures = textures
+    screens = Screens(textures)
   }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -50,9 +50,9 @@ public final class PlayerPlugin: NSObject, FlutterPlugin {
       let player = Player(
         id: id, length: length.int64Value, type: type, muted: muted,
         limit: Limit(side: largestSide, pixels: mostPixels),
-        longest: arguments["longest"] as? Int, channel: channel, textures: textures)
+        longest: arguments["longest"] as? Int, channel: channel, screens: screens)
       players[id] = player
-      return result(player.texture)
+      return result(player.screen.texture)
     }
     guard let player = players[id] else { return result(nil) }
     switch call.method {
@@ -128,10 +128,62 @@ private final class Jump {
   }
 }
 
-/// One AVPlayer. Everything here runs on the main thread, apart from
-/// `copyPixelBuffer`, which Flutter calls on its raster thread.
-private final class Player: NSObject, FlutterTexture {
-  private(set) var texture: Int64 = 0
+/// Where the pictures of one film are shown.
+private final class Screen: NSObject, FlutterTexture {
+  fileprivate(set) var texture: Int64 = 0
+  private let lock = NSLock()
+  private var held: CVPixelBuffer?
+
+  var picture: CVPixelBuffer? {
+    get {
+      lock.lock()
+      defer { lock.unlock() }
+      return held
+    }
+    set {
+      lock.lock()
+      held = newValue
+      lock.unlock()
+    }
+  }
+
+  /// Flutter calls it on its raster thread.
+  func copyPixelBuffer() -> Unmanaged<CVPixelBuffer>? { picture.map(Unmanaged.passRetained) }
+}
+
+/// The screens of all films, used again and never given back to Flutter. On a
+/// Mac its raster thread goes on reading what belongs to a texture that the main
+/// thread takes away in the same moment, and the app is gone
+/// (`FlutterExternalTexture`, seen in 2 of 88 runs of `tool/test_player.sh`).
+/// There are never more of them than films were open at once.
+private final class Screens {
+  private let textures: FlutterTextureRegistry
+  private var free: [Screen] = []
+
+  init(_ textures: FlutterTextureRegistry) { self.textures = textures }
+
+  func take() -> Screen {
+    if let screen = free.popLast() { return screen }
+    let screen = Screen()
+    screen.texture = textures.register(screen)
+    return screen
+  }
+
+  func giveBack(_ screen: Screen) {
+    screen.picture = nil
+    // The view of the closed film can stand for some more frames.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.free.append(screen) }
+  }
+
+  func show(_ picture: CVPixelBuffer, on screen: Screen) {
+    screen.picture = picture
+    textures.textureFrameAvailable(screen.texture)
+  }
+}
+
+/// One AVPlayer. Everything here runs on the main thread.
+private final class Player: NSObject {
+  let screen: Screen
   private(set) var isMuted: Bool
   /// Whether it should play, whatever the system does.
   var isWanted = false
@@ -139,7 +191,7 @@ private final class Player: NSObject, FlutterTexture {
   private let id: Int
   private let loader: Loader
   private let channel: FlutterMethodChannel
-  private let textures: FlutterTextureRegistry
+  private let screens: Screens
   private let item: AVPlayerItem
   private let player = AVPlayer()
   private let limit: Limit
@@ -155,18 +207,17 @@ private final class Player: NSObject, FlutterTexture {
   /// Until when to look for pictures although it is paused.
   private var lookUntil = CACurrentMediaTime()
   private var observations: [NSKeyValueObservation] = []
-  private let lock = NSLock()
-  private var picture: CVPixelBuffer?
 
   init(
     id: Int, length: Int64, type: String, muted: Bool, limit: Limit, longest: Int?,
-    channel: FlutterMethodChannel, textures: FlutterTextureRegistry
+    channel: FlutterMethodChannel, screens: Screens
   ) {
     self.id = id
     self.limit = limit
     self.longest = longest
     self.channel = channel
-    self.textures = textures
+    self.screens = screens
+    screen = screens.take()
     isMuted = muted
     loader = Loader(id: id, length: length, type: type, channel: channel)
     // The scheme is unknown to the system, so every byte is asked from us.
@@ -192,7 +243,6 @@ private final class Player: NSObject, FlutterTexture {
     setMuted(muted)
     // Starts sooner. Once it plays, it may wait for bytes by itself.
     player.automaticallyWaitsToMinimizeStalling = false
-    texture = textures.register(self)
     observations = [
       item.observe(\.status) { [weak self] _, _ in
         DispatchQueue.main.async { self?.statusChanged() }
@@ -282,10 +332,7 @@ private final class Player: NSObject, FlutterTexture {
     player.pause()
     player.replaceCurrentItem(with: nil)
     loader.close()
-    textures.unregisterTexture(texture)
-    lock.lock()
-    picture = nil
-    lock.unlock()
+    screens.giveBack(screen)
   }
 
   /// Nil if it is not known.
@@ -431,27 +478,17 @@ private final class Player: NSObject, FlutterTexture {
       timer = nil
       return tooLarge()
     }
-    lock.lock()
-    picture = new
-    lock.unlock()
-    textures.textureFrameAvailable(texture)
+    screens.show(new, on: screen)
     if !hasPicture {
       hasPicture = true
       send("picture")
     }
   }
 
-  func copyPixelBuffer() -> Unmanaged<CVPixelBuffer>? {
-    lock.lock()
-    defer { lock.unlock() }
-    return picture.map(Unmanaged.passRetained)
-  }
-
   /// The picture that is shown, not turned.
   func pixels() -> [String: Any]? {
-    lock.lock()
-    defer { lock.unlock() }
-    guard let picture, CVPixelBufferLockBaseAddress(picture, .readOnly) == kCVReturnSuccess else {
+    guard let picture = screen.picture,
+      CVPixelBufferLockBaseAddress(picture, .readOnly) == kCVReturnSuccess else {
       return nil
     }
     defer { CVPixelBufferUnlockBaseAddress(picture, .readOnly) }
