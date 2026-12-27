@@ -27,7 +27,7 @@ Every message, email included, lands in a conversation with a person or a thing.
 - Senders can be assigned to topics and to any number of groups; Melrakki suggests rules after several similar mails.
 - No home-made cryptography, only established, reviewed libraries.
 - Local data is encrypted and locked, released through Face ID, Touch ID, strong biometrics on Android, Windows Hello, a passphrase or the recovery key.
-- A complete email client with OpenPGP through established tools.
+- A complete email client. OpenPGP through established tools follows after the first release, 0.1.0.
 - Secure by default: encryption is on for every new chat.
 - English and German from the start; further languages need no code changes.
 - Test and build pipeline with clean releases from day one.
