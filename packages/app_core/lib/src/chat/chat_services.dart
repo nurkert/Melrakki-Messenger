@@ -151,7 +151,7 @@ final class SignedOutService {
     required this.chatId,
   });
 
-  /// See [ShownService.id].
+  /// See [FoundService.service].
   final String service;
   final String name;
 

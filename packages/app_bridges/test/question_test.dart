@@ -255,7 +255,6 @@ void main() {
       ])
       ..contacts.add(here('telegrambot'));
     expect(await found(), isEmpty);
-    expect(BridgeQuestion.unanswered(server.rooms, registry, alice), isEmpty);
   });
 
   test('a bridge that has stopped is no question of this kind', () async {
@@ -269,7 +268,6 @@ void main() {
     server.newsOf.add(const BridgeNews());
     expect(registry.bridges.single.stop, isNotNull);
     expect(BridgeQuestion.among((await search.inRooms()).candidates), isEmpty);
-    expect(BridgeQuestion.unanswered(server.rooms, registry, alice), isEmpty);
   });
 
   test('silence, faults and no session end in time, with nothing sure', () {

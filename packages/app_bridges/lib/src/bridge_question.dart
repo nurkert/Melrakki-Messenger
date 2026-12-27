@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart' show FoundService, ServiceDoubt;
 
-import 'bridge_registry.dart';
 import 'bridge_search.dart';
 import 'bridge_sources.dart';
 import 'user_id.dart';
@@ -28,23 +27,16 @@ abstract final class BridgeQuestion {
   static bool _isHere(BridgeCandidate one) =>
       partsOfUserId(one.bot)?.server == partsOfUserId(one.account)?.server;
 
-  /// The bots that have marked one of [rooms] and that the user has not
-  /// confirmed, without asking anybody.
-  static Set<String> unanswered(
-    Iterable<MarkedRoom> rooms,
-    BridgeRegistry registry,
-    String account,
-  ) {
+  /// The bots on the server of [account] that have written one of [marks]
+  /// themselves, without asking anybody.
+  static Set<String> botsIn(Iterable<BridgeMark> marks, String account) {
     final server = partsOfUserId(account)?.server;
-    final confirmed = {for (final one in registry.bridges) one.bridge.bot};
     return {
-      for (final room in rooms)
-        for (final mark in room.marks)
-          if (mark.sender == mark.bot &&
-              mark.bot != account &&
-              partsOfUserId(mark.bot)?.server == server &&
-              !confirmed.contains(mark.bot))
-            mark.bot,
+      for (final mark in marks)
+        if (mark.sender == mark.bot &&
+            mark.bot != account &&
+            partsOfUserId(mark.bot)?.server == server)
+          mark.bot,
     };
   }
 

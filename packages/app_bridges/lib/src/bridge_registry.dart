@@ -430,6 +430,20 @@ final class BridgeRegistry {
               .firstOrNull;
   }
 
+  /// What the bot of [bridge] means by [word] about an account. Where nothing
+  /// describes it, the general profiles do: such bots use the same words.
+  LoginState stateOf(ConfirmedBridge bridge, String word) {
+    final own = profileOf(bridge);
+    if (own != null) return own.stateOf(word);
+    return _book.profiles
+        .where((one) => one.service == null && !one.isAdded)
+        .map((one) => one.stateOf(word))
+        .firstWhere(
+          (state) => state != LoginState.unknown,
+          orElse: () => LoginState.unknown,
+        );
+  }
+
   String? _sourceOf(BotProfile? profile) =>
       profile == null ? null : _book.sourceOf(profile);
 

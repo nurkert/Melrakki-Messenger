@@ -13,7 +13,12 @@ import 'untrusted.dart';
 import 'work_store.dart';
 
 final class MatrixDirectory implements ChatDirectory {
-  MatrixDirectory(this._signedIn, this._work, this._publish);
+  MatrixDirectory(
+    this._signedIn,
+    this._work,
+    this._publish, {
+    required this._takes,
+  });
 
   static const _requestTimeout = Duration(seconds: 35);
   static const _maxPeople = 30;
@@ -29,6 +34,10 @@ final class MatrixDirectory implements ChatDirectory {
 
   /// Shows the chats and entries as they are now.
   final void Function() _publish;
+
+  /// Whether somebody else answers an invitation, so that it is no question for
+  /// the user.
+  final bool Function(MatrixClient client, Room room) _takes;
   final _updates = StreamController<Entries>.broadcast();
 
   /// Chats that are being started, by person. A second tap waits for the
@@ -168,7 +177,8 @@ final class MatrixDirectory implements ChatDirectory {
   void refresh(MatrixClient? client) {
     final invited = <Room>[
       for (final room in client?.rooms ?? const <Room>[])
-        if (room.membership == Membership.invite) room,
+        if (room.membership == Membership.invite && !_takes(client!, room))
+          room,
     ];
     final next = Entries(
       invitations: [for (final room in invited) ?_invitation(client!, room)],
@@ -741,6 +751,11 @@ final class MatrixDirectory implements ChatDirectory {
     await _work.removeAsked(chatId);
     _publish();
   });
+
+  /// Joins a chat into which the bot of a bridge has invited the user, who has
+  /// said yes to that bridge.
+  Future<void> bring(MatrixClient client, String chatId) =>
+      _join(client, RoomLink(chatId));
 
   static Room _invited(MatrixClient client, String chatId) {
     final room = client.getRoomById(RoomId(chatId));
