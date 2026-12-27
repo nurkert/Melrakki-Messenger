@@ -105,6 +105,12 @@ void main() {
     return (connector, (done as SignInDone).login.id);
   }
 
+  /// The service ends the session, so there is no answer to that either.
+  Future<void> expire(BridgeConnector connector, LoginId login) => expectLater(
+    connector.people!.resolve(login, 'expire'),
+    throwsA(isA<BridgeFailure>()),
+  );
+
   test('one yes makes the chats native, here, on a new and on a workplace '
       'device, and nobody hears of it', () async {
     final account = await open(await accounts.newStorage());
@@ -194,7 +200,7 @@ void main() {
     expect(account.chats.map((chat) => chat.id).toSet(), {first, next});
 
     // The service ends the session. The bridge opens a chat to say so.
-    await connector.people!.resolve(login, 'expire');
+    await expire(connector, login);
     final out = await eventually(
       'that it is signed out',
       () async => account.services.now.signedOut.firstOrNull,
@@ -235,7 +241,7 @@ void main() {
     final (connector, login) = await connect(account);
     final chat = await connector.people!.startChat(login, '15550111');
     await looks(account, chat, (_) => true);
-    await connector.people!.resolve(login, 'expire');
+    await expire(connector, login);
 
     // A device that was not there yet. Until the yes the chat is in the list.
     final second = await open(await accounts.newStorage());

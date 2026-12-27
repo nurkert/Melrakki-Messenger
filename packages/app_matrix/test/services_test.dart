@@ -204,6 +204,24 @@ void main() {
       expect(await account.services.show(now), ServiceProblem.changed);
     });
 
+    test('nor for a service of which there are two by now', () async {
+      final seen = (await start({_dm: world.room(_dm)})).single;
+      expect(seen.isSure, isTrue);
+      const second = '@wa:example.test';
+      world.push({
+        _group: world.room(
+          _group,
+          others: [second],
+          marks: [markBy(second, names: second)],
+        ),
+      });
+      await services((now) => now.unanswered.length == 2);
+      await account.services.look();
+      expect(account.services.now.found!.every((one) => !one.isSure), isTrue);
+      expect(await account.services.show(seen), ServiceProblem.changed);
+      expect(account.services.now.shown, isEmpty);
+    });
+
     test('nobody is hidden beside a stranger, whatever was said', () async {
       final found = await start({
         _dm: world.room(_dm, others: [bot, lena, mallory]),
@@ -293,6 +311,8 @@ void main() {
       (state) => state.issues.every(
         (one) => one.problem != RecipientProblem.identityChanged,
       ),
+      // At once, and not with the next news of the server.
+      timeout: const Duration(seconds: 5),
     );
     await timeline.close();
     for (var i = 0; i < 4; i++) {
@@ -310,7 +330,7 @@ void main() {
     await account.close();
     await open(
       profile: const WorkplaceProfile(KeptDays.seven),
-      chosenChats: {_dm},
+      chosenChats: {_dm, _talk},
     );
     // It asks for the state of its chats with all members.
     final room = world.room(_dm);
@@ -318,10 +338,31 @@ void main() {
       being(bot),
       being(lena),
     ]);
-    final found = await start({_dm: room});
+    // Even a chat with the bot that was chosen is not read for accounts.
+    final chosen = talk(
+      timeline: [
+        event('m.room.message', {
+          'msgtype': 'm.text',
+          'body': 'signed out',
+          'fi.mau.bridge_state': {
+            'state_event': 'BAD_CREDENTIALS',
+            'remote_id': '15550100',
+          },
+        }, sender: bot),
+      ],
+    );
+    ((chosen['state']! as Map)['events']! as List<Map<String, Object?>>).add(
+      being(bot),
+    );
+    final found = await start({_dm: room, _talk: chosen});
     expect(found.single.isSure, isTrue);
     expect(await account.services.show(found.single), isNull);
     await account.looks(_dm, (chat) => chat.isDirect);
+    await until(
+      account.chatUpdates.map((_) => account.botChat(_talk)),
+      () => account.botChat(_talk),
+      (chat) => chat != null,
+    );
     server.pushInvite(inviter: bot, chat: '!new:example.test');
     world.happens(_dm, events: [text('Hello', sender: lena)]);
     await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -507,7 +548,12 @@ void main() {
       for (var i = 0; i < 5; i++) {
         invite('!$i:example.test');
       }
-      await services((now) => now.arriving > 0);
+      await services((now) => now.arriving == 5);
+      // However often it says so, that is no reason to ask the user.
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      expect(server.called('/join/').length, greaterThan(2));
+      expect(account.directory.entries.invitations, isEmpty);
+      expect(account.services.now.arriving, 5);
       keys[bot] = 'two';
       server.pushDevicesChanged(bot);
       await settle();
@@ -807,6 +853,14 @@ void main() {
         chat('one'): world.room(
           chat('one'),
           marks: [markBy(bot, account: '15550100')],
+          timeline: [
+            {
+              ...text('Before that', sender: lena),
+              'origin_server_ts': before
+                  .subtract(const Duration(hours: 1))
+                  .millisecondsSinceEpoch,
+            },
+          ],
         ),
         chat('two'): world.room(
           chat('two'),

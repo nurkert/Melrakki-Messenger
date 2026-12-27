@@ -257,6 +257,18 @@ void main() {
     expect(await found(), isEmpty);
   });
 
+  test('only bots that speak for themselves are a reason to look', () {
+    expect(
+      BridgeQuestion.botsIn([
+        mark(here('whatsappbot'), 'whatsapp', by: here('mallory')),
+        mark('@signalbot:elsewhere.test', 'signal'),
+        mark(alice, 'signal'),
+        mark(here('telegrambot'), 'telegram'),
+      ], alice),
+      {here('telegrambot')},
+    );
+  });
+
   test('a bridge that has stopped is no question of this kind', () async {
     bridge('whatsappbot', 'whatsapp');
     server.identities[here('whatsappbot')] = 'one';

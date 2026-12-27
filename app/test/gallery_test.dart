@@ -387,6 +387,20 @@ void main() {
   );
 
   picture(
+    'other-services',
+    Topic.settings,
+    'One question for all services that the server is connected to.',
+    places: [onPhone, onPhone.dark.german, onComputer],
+    prepare: (app, story) => story.account.services.there = [
+      foundService('whatsapp', 'WhatsApp', chats: 48, isReserved: true),
+      foundService('signal', 'Signal', chats: 12, isReserved: true),
+      foundService('telegram', 'Telegram', accounts: ['Anna']),
+      foundService('instagram', 'Instagram'),
+    ],
+    act: (at) => at.app.press(at.texts.servicesShow),
+  );
+
+  picture(
     'devices',
     Topic.settings,
     'All devices of an account, and which of them are confirmed.',
