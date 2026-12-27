@@ -46,7 +46,10 @@ void main() {
   late List<Message> history;
   late Map<String?, String> roots;
   var minute = 0;
-  final start = DateTime.now().subtract(const Duration(hours: 20));
+  // At the same time of day whenever this runs: the line at midnight stands
+  // between the same messages then.
+  final now = DateTime.now();
+  final start = DateTime(now.year, now.month, now.day - 1, 19, 25);
 
   Message say(
     String text, {
