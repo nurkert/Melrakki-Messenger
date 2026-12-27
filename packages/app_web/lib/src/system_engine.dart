@@ -81,8 +81,8 @@ final class SystemWebEngine implements WebEngine {
                 },
             ],
             if (kDebugMode && invented != null) ...{
-              'testPort': invented!.port,
-              'testCertificate': invented!.certificate,
+              'inventedServicePort': invented!.port,
+              'inventedServiceCertificate': invented!.certificate,
             },
           }) ??
           (throw const WebUnavailable());

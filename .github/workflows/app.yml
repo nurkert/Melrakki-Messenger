@@ -95,6 +95,7 @@ jobs:
       - *flutter
       - *rust
       - run: cd app && flutter build linux --release
+      - run: sh tool/check_no_invented_web.sh app/build/linux/*/release/bundle
       - name: Build the package twice, as this version and as a newer one
         run: |
           bundle=$(echo app/build/linux/*/release/bundle)
@@ -140,6 +141,7 @@ jobs:
       - *checkout
       - *flutter
       - run: cd app && flutter build macos --release
+      - run: sh tool/check_no_invented_web.sh app/build/macos/Build/Products/Release/app.app
       # The unit tests of the package, with the Opus libraries built for the Mac.
       - run: cd packages/app_player && flutter test --no-pub
       - run: sh tool/test_player.sh
@@ -152,6 +154,7 @@ jobs:
       - *checkout
       - *flutter
       - run: cd app && flutter build ios --release --no-codesign
+      - run: sh tool/check_no_invented_web.sh app/build/ios/iphoneos/Runner.app
 
   windows:
     runs-on: windows-2025

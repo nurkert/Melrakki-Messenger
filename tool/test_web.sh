@@ -41,6 +41,10 @@ else
   (cd app && flutter build linux "$@")
   program="$(echo app/build/linux/*/debug/bundle/app)"
 fi
+# tool/check_no_invented_web.sh searches a release for this word. If that is not
+# in the native code of this build, the search is worthless.
+if [ "$(uname -s)" = Darwin ]; then native="$bundle/Contents/MacOS"; else native="$(dirname "$program")/lib/libapp_web_engine.so"; fi
+grep -rqa inventedServiceCertificate "$native" || { echo "the word to search for is not here" >&2; exit 1; }
 "$program" >"$work/log" 2>&1 &
 app=$!
 trap 'kill "$app" 2>/dev/null || true; rm -rf "$work"' EXIT

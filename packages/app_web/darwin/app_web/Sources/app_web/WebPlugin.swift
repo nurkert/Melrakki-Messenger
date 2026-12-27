@@ -97,7 +97,7 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
         WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
     #if DEBUG
-      if let port = arguments["testPort"] as? Int, let pem = arguments["testCertificate"] as? String,
+      if let port = arguments["inventedServicePort"] as? Int, let pem = arguments["inventedServiceCertificate"] as? String,
         #available(iOS 17.0, macOS 14.0, *)
       {
         settings.websiteDataStore.proxyConfigurations = [

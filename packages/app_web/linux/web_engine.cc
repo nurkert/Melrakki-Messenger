@@ -293,8 +293,8 @@ void open_visit(FlMethodChannel* channel, FlView* flutter, FlMethodCall* call, i
                    nullptr);
 #ifndef NDEBUG
   // The invented service of the tests.
-  FlValue* port = fl_value_lookup_string(values, "testPort");
-  const char* pem = string_in(values, "testCertificate");
+  FlValue* port = fl_value_lookup_string(values, "inventedServicePort");
+  const char* pem = string_in(values, "inventedServiceCertificate");
   if (port && pem) {
     g_autofree char* address = g_strdup_printf("http://127.0.0.1:%d", static_cast<int>(fl_value_get_int(port)));
     WebKitNetworkProxySettings* proxy = webkit_network_proxy_settings_new(address, nullptr);
