@@ -51,12 +51,70 @@ void main() {
   group('who a conversation is with', () {
     test('no two addresses are ever taken for one', () async {
       for (final (i, address) in [
-        'bob@example.net', 'Bob@example.net', 'b.ob@example.net', //
-        'bob+shop@example.net', 'bob@mail.example.net', 'bob@example.com',
+        'bob@example.net', 'b.ob@example.net', 'bob+shop@example.net', //
+        'bob@mail.example.net', 'bob@example.com',
+        // Capitals of other alphabets are other letters.
+        '\u00E4nne@example.net', '\u00C4nne@example.net',
+        // So is the sign for Kelvin, which becomes a k elsewhere.
+        'kim@example.net', '\u212Aim@example.net',
       ].indexed) {
         await arrive(Letter(from: 'Bob <$address>', subject: '$i'));
       }
-      expect(await talksOf(box), hasLength(6));
+      expect(await talksOf(box), hasLength(9));
+    });
+
+    test('capitals from A to Z are the same address', () async {
+      await arrive(const Letter(from: 'BOB@example.net', id: '1@x'));
+      await arrive(
+        const Letter(from: _anna, to: 'bOb@example.net', answers: ['1@x']),
+      );
+      await arrive(
+        const Letter(from: 'Bob <Bob@Example.NET>', answers: ['1@x']),
+      );
+      final one = await only();
+      expect([one.key, one.count], ['bob@example.net', 3]);
+      expect(await lanesOf(box, one.id), hasLength(1));
+      expect(
+        [for (final f in await filedIn(box, one.id)) f.mail.from!.address],
+        ['Bob@Example.NET', 'anna@example.org', 'BOB@example.net'],
+      );
+      for (final address in ['bob@example.net', 'BoB@EXAMPLE.net']) {
+        expect((await box.conversations.withPerson(address))!.id, one.id);
+      }
+      final thread = await box.conversations.thread(1);
+      expect(
+        [for (final m in thread.mails) m.isStranger],
+        [
+          false, false, false, //
+        ],
+      );
+    });
+
+    test('the newest mail of the person says how to write to it', () async {
+      Future<String> address() async => (await only()).address;
+      // Only the user has written so far.
+      await arrive(
+        const Letter(from: _anna, to: 'BOB@example.net'),
+        folder: sent,
+      );
+      expect(await address(), 'BOB@example.net');
+      final late = [
+        for (final from in ['Bob@example.net', 'bob@example.net'])
+          Letter(from: from).toMail(++delivery, received: start),
+      ];
+      // In the same moment, in either order.
+      for (final order in [late, late.reversed]) {
+        await box.arrive(inbox, {for (final mail in order) ++uid: mail});
+        expect(await address(), 'Bob@example.net');
+        await box.applyNews(
+          FolderNews(folderId: inbox, uidValidity: 1, gone: [(uid - 1, uid)]),
+        );
+        await box.forgetLost(DateTime(2100));
+      }
+      await arrive(const Letter(from: 'boB@example.net'));
+      // An older one that comes later changes nothing.
+      await box.arrive(inbox, {++uid: late.first});
+      expect(await address(), 'boB@example.net');
     });
 
     test('a domain is one however it is written', () async {
@@ -402,10 +460,7 @@ void main() {
           subject: '2',
         ),
       );
-      expect((await talksOf(box)).keys, {
-        'person anna.work@example.com',
-        'person Anna.Work@example.com',
-      });
+      expect((await talksOf(box)).keys, {'person anna.work@example.com'});
       // It belongs to another account, which was never opened here.
       final other = await store.addAccount(inventedAccount('ben'));
       final id = await (await store.box(other.id))
@@ -421,10 +476,7 @@ void main() {
       box = await store.box((await store.accounts()).first.id);
       expect(await talksOf(box), known);
       await (await store.box(other.id)).removeIdentity(id);
-      expect((await talksOf(box)).keys, {
-        'person anna.work@example.com',
-        'person Anna.Work@example.com',
-      });
+      expect((await talksOf(box)).keys, {'person anna.work@example.com'});
     });
 
     test('a question that turns out to be the own one holds nothing', () async {
@@ -782,22 +834,6 @@ void main() {
       ]);
       // Nothing is joined by itself.
       expect(await conversationsOf(box), hasLength(13));
-    });
-
-    test('an address with other capitals, also of a provider', () async {
-      for (final address in [
-        'Ben.B@gmail.com',
-        'ben.b@gmail.com',
-        'benb@gmail.com',
-      ]) {
-        await arrive(Letter(from: address));
-      }
-      expect(await suggested(), [
-        [
-          null,
-          ['Ben.B@gmail.com', 'ben.b@gmail.com'],
-        ],
-      ]);
     });
 
     test('the list of providers', () {

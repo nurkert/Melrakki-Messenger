@@ -9,6 +9,7 @@ final class MailConversation {
     required this.id,
     required this.kind,
     required this.key,
+    required this.address,
     required this.name,
     required this.claimedNames,
     required this.count,
@@ -16,20 +17,27 @@ final class MailConversation {
     required this.newest,
   });
 
-  /// Only on this device. It stays the same as long as a mail of it is stored
-  /// or the user has named it, and is never given again. What joins several
+  /// Only on this device. It stays the same as long as a mail of it is stored,
+  /// also if that is in another conversation for now, or the user has named it,
+  /// and is never given again. What joins several
   /// people or accounts refers to it, so no mail has to move for that.
   final int id;
   final ConversationKind kind;
 
-  /// The address of the person, or the ID of the list. Otherwise empty.
+  /// The address of the person as it is compared, or the ID of the list.
+  /// Otherwise empty. Only [address] is for showing and for writing.
   final String key;
+
+  /// Of a person: as it stands in the newest mail that shows, before all in one
+  /// from that person, otherwise in one to them. Empty for all others.
+  final String address;
 
   /// What the user calls it. Counts before [claimedNames].
   final String? name;
 
   /// What the senders of the newest mails call themselves or their list, the
-  /// newest first. They choose it freely, so it never stands without [key]. With
+  /// newest first. They choose it freely, so it never stands without [address] or
+  /// [key]. With
   /// more than one, several people use the same address, or somebody has another
   /// name now: then none of them names the conversation.
   final List<String> claimedNames;
@@ -135,13 +143,10 @@ final class MailThread {
 /// Conversations with people that the user may want to see as one. Nothing is
 /// ever joined without a question.
 final class JoinSuggestion {
-  const JoinSuggestion.ofDomain(String this.domain, this.conversations);
+  const JoinSuggestion(this.domain, this.conversations);
 
-  const JoinSuggestion.ofSpelling(this.conversations) : domain = null;
-
-  /// The domain of an organisation, or null: then it is one address with other
-  /// capitals.
-  final String? domain;
+  /// Of the organisation.
+  final String domain;
 
   /// Their numbers, the oldest first.
   final List<int> conversations;

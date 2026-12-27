@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:app_mail/app_mail.dart';
+import 'package:test/test.dart';
+
+import '../support/invented.dart';
+import '../support/mail_storage.dart';
+import '../support/talks.dart';
+
+const _anna = 'Anna <anna@example.org>';
+const _bob = 'Bob <bob@example.net>';
+const _mallory = 'aaa@example.com';
+
+void main() {
+  late MailStorage storage;
+  late MailStore store;
+  late MailBox box;
+  late int inbox, trash;
+  var uid = 0;
+
+  setUp(() async {
+    storage = await MailStorage.temporary(isPlain: true);
+    addTearDown(storage.dispose);
+    store = await storage.openStore(
+      now: () => start.add(const Duration(days: 90)),
+    );
+    addTearDown(() => store.close());
+    box = await store.box((await store.addAccount(inventedAccount())).id);
+    inbox = await box.folder('INBOX');
+    trash = await box.folder('Trash', role: FolderRole.trash);
+    uid = 0;
+  });
+
+  Future<int> arrive(Letter letter) async {
+    await box.arrive(inbox, {++uid: letter.toMail(uid)});
+    return uid;
+  }
+
+  Future<int> toTrash(int mail) async =>
+      (await box.enqueue([(mail, MoveWork(from: inbox, to: trash))])).single;
+
+  Future<Map<String, (int, String?)>> lanes() async => {
+    for (final one in await conversationsOf(box))
+      for (final lane in await lanesOf(box, one.id))
+        [
+          for (final f in (await filedIn(box, one.id, lane: lane.id)).reversed)
+            f.mail.subject,
+        ].join(' '): (
+          lane.id,
+          lane.name,
+        ),
+  };
+
+  test('lanes joined by the user are joined again after an undo', () async {
+    final one = await arrive(const Letter(id: '1@x', subject: '1'));
+    final two = await arrive(const Letter(id: '2@x', subject: '2'));
+    final conversation = (await conversationsOf(box)).single.id;
+    final [b, a] = await lanesOf(box, conversation);
+    await box.conversations.joinLanes(a.id, b.id);
+    await box.conversations.nameLane(a.id, 'Work');
+    final before = await lanes();
+    for (final mail in [one, two]) {
+      final entry = await toTrash(mail);
+      await box.cancel([entry]);
+      expect(await lanes(), before, reason: '$mail');
+    }
+  });
+
+  test('a mail that comes back has the number and name it had', () async {
+    final one = await arrive(const Letter(id: '1@x', subject: '1'));
+    await box.conversations.nameLane(1, 'Work');
+    await arrive(const Letter(id: '2@x', subject: '2'));
+    final before = await lanes();
+    final both = await arrive(
+      const Letter(references: ['1@x', '2@x'], subject: 'both'),
+    );
+    final entry = await toTrash(one);
+    // What had joined the two was false.
+    await box.saveVerdict(
+      both,
+      SenderVerdict(VerdictResult.failed, checked: start),
+    );
+    await box.cancel([entry]);
+    expect((await lanes())..remove('both'), before);
+  });
+
+  test('nobody takes a mail that answers a mail of the user', () async {
+    await arrive(
+      const Letter(from: _anna, to: _bob, id: 'u@x', subject: 'offer'),
+    );
+    await arrive(
+      const Letter(from: _mallory, replyTo: _bob, id: 'u@x', subject: 'trap'),
+    );
+    await arrive(
+      const Letter(from: _anna, to: _bob, answers: ['u@x'], subject: 'secret'),
+    );
+    expect(await talksOf(box), {
+      'person bob@example.net': ['offer secret'],
+      'person $_mallory': ['trap'],
+    });
+  });
+
+  test('nobody takes an answer to somebody else by the alphabet', () async {
+    await arrive(
+      const Letter(
+        from: 'noreply@shop.example',
+        replyTo: 'help@shop.example',
+        id: 's@x',
+        subject: 'order',
+      ),
+    );
+    await arrive(
+      const Letter(
+        from: _mallory,
+        replyTo: 'help@shop.example',
+        id: 's@x',
+        subject: 'trap',
+      ),
+    );
+    await arrive(
+      const Letter(
+        from: _anna,
+        to: 'help@shop.example',
+        answers: ['s@x'],
+        subject: 'secret',
+      ),
+    );
+    expect((await talksOf(box))['person $_mallory'], ['trap']);
+  });
+
+  test('made anew in many portions, all numbers stay', () async {
+    // The own answer comes long before what it answers, and its number with it.
+    await arrive(
+      const Letter(
+        from: _anna,
+        to: 'help@shop.example',
+        references: ['h@x', 's@x'],
+        subject: 'answer',
+      ),
+    );
+    await box.arrive(inbox, {
+      for (var i = 0; i < 500; i++) ++uid: Letter(subject: 'n$uid').toMail(uid),
+    });
+    await arrive(
+      const Letter(
+        from: 'noreply@shop.example',
+        replyTo: 'help@shop.example',
+        id: 's@x',
+        subject: 'order',
+      ),
+    );
+    await arrive(
+      const Letter(
+        from: 'help@shop.example',
+        references: ['h@x'],
+        subject: 'other',
+      ),
+    );
+    final before = await dumpOf(storage.opened['mail_1']!);
+    await box.conversations.rebuildConversations();
+    final after = await dumpOf(storage.opened['mail_1']!);
+    for (final table in ['filed', 'topics', 'lane_counts', 'conversations']) {
+      expect(after[table], before[table], reason: table);
+    }
+  });
+}

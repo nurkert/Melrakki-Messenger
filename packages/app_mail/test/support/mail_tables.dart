@@ -168,7 +168,9 @@ const Map<String, Map<String, MailTable>> mailTables = {
       goesAtWork: _afterDays,
       columns: {
         'id': 'never given again',
+        'conversation_id': 'to which it belongs, wherever the mail is',
         'mail_id': 'a mail of the lane, by which it is found',
+        'home_id': 'the mail it belongs to, while that is away',
         'name': 'chosen by the user',
       },
     ),

@@ -15,6 +15,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:app_mail/app_mail.dart';
+import 'package:app_mail/src/talks/filing.dart';
 import 'package:test/test.dart';
 
 import '../support/invented.dart';
@@ -429,8 +430,10 @@ final class _History {
           );
           model.own.add(_mine.last);
         }
-      case < 93:
+      case < 92:
         await _joinOrPart();
+      case < 94:
+        await _name();
       case < 97:
         log.add('rebuild');
         final before = await _tables();
@@ -452,13 +455,7 @@ final class _History {
       final lane = _one(_random, lanes).id;
       log.add('part $lane');
       await box.conversations.separateLanes(lane);
-      final numbers = {
-        for (final mail in model.lanes().firstWhere(
-          (mails) =>
-              mails.any((id) => model.numbers[id]?.contains(lane) ?? false),
-        ))
-          ...?model.numbers[mail],
-      };
+      final numbers = model.numbersIn(_laneOf(lane));
       model.joined.removeWhere(
         (pair) => numbers.contains(pair.$1) && numbers.contains(pair.$2),
       );
@@ -470,6 +467,20 @@ final class _History {
       model.joined.add((one, other));
     }
   }
+
+  Future<void> _name() async {
+    final all = await conversationsOf(box);
+    if (all.isEmpty) return;
+    final name = _chance(70) ? 'name ${log.length}' : null;
+    final lane = _one(_random, await lanesOf(box, _one(_random, all).id)).id;
+    log.add('name of $lane: $name');
+    await box.conversations.nameLane(lane, name);
+    model.nameLane(_laneOf(lane), name);
+  }
+
+  Set<int> _laneOf(int number) => model.lanes().firstWhere(
+    (mails) => mails.any((id) => model.numbers[id]?.contains(number) ?? false),
+  );
 
   /// The tables that are derived, and the numbers of lanes.
   Future<Map<String, List<String>>> _tables() async => {
@@ -518,7 +529,7 @@ final class _History {
         return ModelLetter(mail.id, letter, _addressOf(letter));
       });
     }
-    model.mails.removeWhere((id, _) => !stored.containsKey(id));
+    before.difference(stored.keys.toSet()).forEach(model.delete);
     for (final mail in model.mails.values) {
       await _look(mail, folders);
     }
@@ -595,6 +606,13 @@ final class _History {
         reason: '$lane',
       );
     }
+    for (final MapEntry(key: lane, value: number) in numbered.entries) {
+      expect(
+        (await box.conversations.lane(number))!.name,
+        model.nameOf(lane),
+        reason: 'the name of $number',
+      );
+    }
     // Every number that a lane ever had still leads to it.
     for (final MapEntry(key: id, value: numbers) in model.numbers.entries) {
       for (final number in numbers) {
@@ -612,7 +630,8 @@ final class _History {
     _conversations.removeWhere((_, id) => !there.contains(id));
     final [kept] = await storage.opened['mail_1']!.rawQuery(
       'SELECT count(*) AS n FROM conversations c WHERE NOT EXISTS '
-      '(SELECT 1 FROM filed WHERE conversation_id = c.id)',
+      '(SELECT 1 FROM filed WHERE conversation_id = c.id) AND NOT EXISTS '
+      '(SELECT 1 FROM topics WHERE conversation_id = c.id)',
     );
     expect(kept['n'], 0);
   }
@@ -623,6 +642,8 @@ void main() {
   final seed = int.tryParse(environment['SEED'] ?? '');
   final orders = int.parse(environment['ORDERS'] ?? '1000');
   final count = int.parse(environment['HISTORIES'] ?? '40');
+
+  tearDown(() => Filing.portion = 500);
 
   test('$orders orders of the same mails give the same lanes', () async {
     const worlds = 20;
@@ -688,6 +709,8 @@ void main() {
       else
         seed,
     ]) {
+      // A step in small portions has to end like one of all.
+      Filing.portion = one.isEven ? 500 : 2;
       final history = _History(one);
       await history.run(60);
       surprises += history.model.surprises;

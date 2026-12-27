@@ -270,7 +270,7 @@ void main() {
     final said = <Object>[
       one, filed, lane, await box.conversations.thread(1), //
       filed.mail, filed.mail.from!, MailLinks(references: ['secret@x']),
-      const JoinSuggestion.ofDomain('secret.example', [1]),
+      const JoinSuggestion('secret.example', [1]),
       const Letter(subject: 'secret', id: 'secret@x').toMail(1).links,
     ];
     await storage.opened['mail_1']!.execute(

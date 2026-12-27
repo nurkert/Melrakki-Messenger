@@ -33,12 +33,24 @@ final class TalkModel {
 
   /// The numbers of lanes that are with each mail.
   final numbers = <int, Set<int>>{};
+
+  /// To which conversation a number belongs, wherever its mail is.
+  final wheres = <int, Place>{};
+
+  /// To which mail a number belongs that another one has while that is away.
+  final homes = <int, int>{};
+
+  /// What the user calls the lane of a number, and a conversation.
+  final names = <int, String>{};
   final _seen = <int>{};
 
   /// Pairs of numbers whose lanes the user has joined.
   final joined = <(int, int)>{};
 
-  bool _isOwnAddress(String address) => own.contains(address.toLowerCase());
+  /// The invented addresses have no capitals but these, and no other alphabets.
+  static String same(String address) => address.toLowerCase();
+
+  bool _isOwnAddress(String address) => own.contains(same(address));
 
   bool isOwn(ModelLetter mail) =>
       mail.author != null &&
@@ -51,7 +63,7 @@ final class TalkModel {
 
   List<String> _recipients(ModelLetter mail) => [
     for (final one in [...mail.mail.to, ...mail.mail.cc])
-      if (!_isOwnAddress(one.address)) one.address,
+      if (!_isOwnAddress(one.address)) same(one.address),
   ];
 
   Place _placeOf(ModelLetter mail) {
@@ -62,7 +74,7 @@ final class TalkModel {
     if (mail.verdict == VerdictResult.failed) {
       return (ConversationKind.unclear, '');
     }
-    if (!isOwn(mail)) return (ConversationKind.person, mail.author!);
+    if (!isOwn(mail)) return (ConversationKind.person, same(mail.author!));
     final recipients = _recipients(mail);
     if (recipients.isEmpty) return (ConversationKind.self, '');
     final first = (ConversationKind.person, recipients.first);
@@ -91,25 +103,19 @@ final class TalkModel {
       if (named(id).any((other) => other.place == first)) return first;
     }
     for (final id in references.reversed) {
-      final places = [
+      // Another one with the ID of a mail of the user is made to look like it.
+      if (mails.values.any(
+        (one) => one.mail.messageId == id && _isTrusted(one) && !one.isHidden,
+      )) {
+        continue;
+      }
+      final places = {
         for (final other in named(id))
-          if (other.mail.links.answersTo.any(
-                (one) => recipients.any(
-                  (to) => to.toLowerCase() == one.toLowerCase(),
-                ),
-              ) ||
-              other.place!.$1 == ConversationKind.person &&
-                  other.place!.$2.toLowerCase() ==
-                      recipients.first.toLowerCase())
+          if (other.mail.links.answersTo.map(same).any(recipients.contains))
             other.place!,
-      ];
-      if (places.isEmpty) continue;
-      places.sort(
-        (a, b) => a.$1 == b.$1
-            ? a.$2.compareTo(b.$2)
-            : a.$1.index.compareTo(b.$1.index),
-      );
-      return places.first;
+      };
+      // Of two that ask for the same answer nobody knows which one is meant.
+      if (places.length == 1) return places.single;
     }
     return first;
   }
@@ -120,7 +126,7 @@ final class TalkModel {
       return true;
     }
     bool has(ModelLetter mail, int number) =>
-        numbers[mail.id]?.contains(number) ?? false;
+        numbersIn([mail.id]).contains(number);
     return joined.any(
       (pair) =>
           has(a, pair.$1) && has(b, pair.$2) ||
@@ -155,6 +161,60 @@ final class TalkModel {
 
   static int _first(Iterable<int> of) => of.reduce((a, b) => a < b ? a : b);
 
+  /// Those that count for [lane].
+  Set<int> numbersIn(Iterable<int> lane) => {
+    for (final id in lane)
+      for (final number in numbers[id] ?? const <int>{})
+        if (wheres[number] == mails[id]!.place) number,
+  };
+
+  /// The user calls [lane] so, or nothing with null.
+  void nameLane(Set<int> lane, String? name) {
+    final all = numbersIn(lane);
+    final own = all.where((number) => !homes.containsKey(number));
+    all.forEach(names.remove);
+    if (name != null) names[_first(own.isEmpty ? all : own)] = name;
+  }
+
+  String? nameOf(Set<int> lane) {
+    final named = numbersIn(lane).where(names.containsKey);
+    return named.isEmpty ? null : names[_first(named)];
+  }
+
+  /// Numbers go home where they can, unless a lane that shows would lose its
+  /// last one to a mail that does not come into it.
+  void _bringHome(Map<ModelLetter, Place?> places) {
+    // Those that enter are in no lane yet.
+    final there = lanes();
+    int holderOf(int number) =>
+        numbers.entries.firstWhere((one) => one.value.contains(number)).key;
+    final back = {
+      for (final MapEntry(key: number, value: home) in homes.entries)
+        if (mails[home] case final mail? when mail.place == null)
+          if (places[mail] != null && places[mail] == wheres[number]) number,
+    };
+    for (final lane in there) {
+      final all = numbersIn(lane);
+      if (all.isEmpty || !back.containsAll(all)) continue;
+      final home = mails[homes[_first(all)]]!;
+      if (wheres[_first(all)]!.$1 != ConversationKind.unclear &&
+          lane.any((id) => mails[id]!.ids.any(home.ids.contains))) {
+        continue;
+      }
+      back.remove(_first(all));
+      homes.remove(_first(all));
+    }
+    for (final number in back) {
+      numbers[holderOf(number)]!.remove(number);
+      (numbers[homes.remove(number)!] ??= {}).add(number);
+    }
+  }
+
+  final _deletedFrom = <int, Place?>{};
+
+  /// A mail is gone.
+  void delete(int id) => _deletedFrom[id] = mails.remove(id)?.place;
+
   /// Works everything out again after the mails were changed. [deleted] are gone
   /// from [mails] already.
   void settle({Set<int> deleted = const {}}) {
@@ -170,17 +230,42 @@ final class TalkModel {
       for (final MapEntry(key: mail, value: place) in places.entries) {
         if (mail.place != null && mail.place != place) leaving.add(mail.id);
       }
+      final wasIn = {
+        for (final mail in mails.values) mail.id: mail.place,
+        if (!isOwnTurn) ..._deletedFrom,
+      };
       for (final lane in before) {
         final staying = lane.difference(leaving);
         if (staying.isEmpty) continue;
         for (final id in lane.intersection(leaving)) {
-          final moved = numbers.remove(id);
-          if (moved != null) (numbers[_first(staying)] ??= {}).addAll(moved);
+          final moved = {...?numbers[id]}
+            ..removeWhere((one) => wheres[one] != wasIn[id]);
+          numbers[id]?.removeAll(moved);
+          final heir = _first(staying);
+          (numbers[heir] ??= {}).addAll(moved);
+          for (final number in moved) {
+            if (homes.putIfAbsent(number, () => id) == heir) {
+              homes.remove(number);
+            }
+          }
         }
       }
+      for (final id in leaving) {
+        mails[id]?.place = null;
+      }
+      _bringHome(places);
       places.forEach((mail, place) => mail.place = place);
       for (final id in isOwnTurn ? const <int>{} : deleted) {
-        final gone = numbers.remove(id) ?? const <int>{};
+        homes.removeWhere((_, home) => home == id);
+        final gone = numbers.remove(id) ?? <int>{};
+        for (final number in {...gone}) {
+          final home = homes.remove(number);
+          // It was only lent.
+          if (home == null) continue;
+          gone.remove(number);
+          (numbers[home] ??= {}).add(number);
+        }
+        gone.forEach(names.remove);
         joined.removeWhere(
           (pair) => gone.contains(pair.$1) || gone.contains(pair.$2),
         );
@@ -198,7 +283,7 @@ final class TalkModel {
   /// can be with any mail of the lane: [heldBy] says with which. Returns what is
   /// wrong with it.
   String? wrongNumber(Set<int> lane, int number, int heldBy) {
-    final known = {for (final id in lane) ...?numbers[id]};
+    final known = numbersIn(lane);
     if (known.isNotEmpty) {
       if (number == _first(known)) return null;
       // Two halves of what one step has brought can have had numbers before the
@@ -211,6 +296,7 @@ final class TalkModel {
     if (!_seen.add(number)) return 'has $number, which was another one';
     if (!lane.contains(heldBy)) return 'has $number, which is with $heldBy';
     (numbers[heldBy] ??= {}).add(number);
+    wheres[number] = mails[heldBy]!.place!;
     return null;
   }
 

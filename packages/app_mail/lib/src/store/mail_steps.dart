@@ -164,13 +164,25 @@ abstract final class MailSteps {
       'CREATE INDEX conversations_by_domain ON conversations (domain) '
       'WHERE domain IS NOT NULL',
     );
-    // The number of a lane. It stays with a mail of that lane, so it finds it
-    // again wherever that goes. A lane with several has the smallest.
+    // The number of a lane in one conversation. It is with a mail of that lane,
+    // so it finds it again wherever that goes. A lane with several has the
+    // smallest.
     await t.execute(
       'CREATE TABLE topics (id INTEGER PRIMARY KEY AUTOINCREMENT, '
-      'mail_id INTEGER NOT NULL REFERENCES mails (id), name TEXT)',
+      'conversation_id INTEGER NOT NULL REFERENCES conversations (id), '
+      'mail_id INTEGER NOT NULL REFERENCES mails (id), name TEXT, '
+      // The mail it belongs to, while that is hidden or somewhere else and it is
+      // lent to another one of its lane.
+      'home_id INTEGER REFERENCES mails (id))',
     );
     await t.execute('CREATE INDEX topics_by_mail ON topics (mail_id)');
+    await t.execute(
+      'CREATE INDEX topics_by_conversation ON topics (conversation_id)',
+    );
+    await t.execute(
+      'CREATE INDEX topics_by_home ON topics (home_id) '
+      'WHERE home_id IS NOT NULL',
+    );
     // What the user has joined.
     await t.execute(
       'CREATE TABLE joined (topic_id INTEGER NOT NULL REFERENCES topics (id), '
@@ -195,6 +207,11 @@ abstract final class MailSteps {
     await t.execute(
       'CREATE INDEX filed_by_lane '
       'ON filed (lane_id, state, received_at, mail_id)',
+    );
+    // Who wrote the newest one, to choose among several ways to write an address.
+    await t.execute(
+      'CREATE INDEX filed_by_author '
+      'ON filed (conversation_id, is_own, received_at) WHERE state = 0',
     );
     // Every Message-ID by the mails that have or name it.
     await t.execute(

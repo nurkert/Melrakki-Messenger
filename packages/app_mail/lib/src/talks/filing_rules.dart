@@ -3,8 +3,8 @@ import '../content/head_reader.dart';
 
 /// Whom or what a conversation is with. The names are in the database.
 enum ConversationKind {
-  /// One address, exactly as it is written but for the domain. Whether two
-  /// addresses are one person only the user can say.
+  /// One address, however its domain and the capitals from A to Z are written.
+  /// Whether two addresses are one person only the user can say.
   person,
 
   /// A mailing list, by its `List-Id`.
@@ -58,30 +58,30 @@ abstract final class FiledState {
 final class Identities {
   final _known = <String, String?>{};
 
-  /// The same for every way to write the domain, or null if [address] is none.
+  /// The same for every way to write the domain and the capitals from A to Z, or
+  /// null if [address] is none. Dots, plus signs and the letters of other
+  /// alphabets count: nobody but the server there knows what they mean. Only for
+  /// comparing, one writes to an address as it was written.
   String? of(String address) =>
-      _known[address] ??= personOf('', address).identity;
+      _known[address] ??= switch (personOf('', address).identity) {
+        null => null,
+        final identity => identity.replaceAllMapped(
+          _capitals,
+          (match) => match[0]!.toLowerCase(),
+        ),
+      };
+
+  static final _capitals = RegExp('[A-Z]');
 }
 
-/// The addresses of the user as they are compared: without capitals, because the
-/// user has said that they are the own ones.
+/// The addresses of the user as they are compared.
 Set<String> ownIn(Iterable<String> addresses) {
   final identities = Identities();
-  return {
-    for (final address in addresses)
-      if (identities.of(address) case final identity?) folded(identity),
-  };
+  return {for (final address in addresses) ?identities.of(address)};
 }
 
 /// The part of a domain that belongs to somebody, or null.
 String? ownerOf(String address) => personOf('', address).domain.registrable;
-
-final _capitals = RegExp('[A-Z]');
-
-/// Without capitals of A to Z. Only for addresses of the user, and to find out
-/// which mail the user has answered: that never makes two people one.
-String folded(String identity) =>
-    identity.replaceAllMapped(_capitals, (match) => match[0]!.toLowerCase());
 
 /// Groups of things that belong together.
 final class Groups {

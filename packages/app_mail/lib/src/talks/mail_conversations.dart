@@ -34,6 +34,8 @@ final class MailConversations {
   final Set<String> Function() _own;
 
   static const _in = 'IN (SELECT value FROM json_each(?))';
+  static const _shows =
+      'id IN (SELECT conversation_id FROM conversation_counts)';
 
   /// Those that show a mail, the one with the newest first, or those [after] the
   /// last one of the page before.
@@ -122,12 +124,14 @@ final class MailConversations {
     }
     final named = await lookups.commit();
     final identities = Identities();
+    final addresses = await _addressesOf(db, rows, identities);
     return [
       for (final (i, row) in rows.indexed)
         MailConversation(
           id: row['id']! as int,
           kind: ConversationKind.values.byName(row['kind']! as String),
           key: row['key']! as String,
+          address: addresses[row['id']] ?? '',
           name: row['name'] as String?,
           claimedNames: _namesIn(
             ConversationKind.values.byName(row['kind']! as String),
@@ -143,6 +147,56 @@ final class MailConversations {
           newest: newest[row['newest_id']],
         ),
     ];
+  }
+
+  /// How to write to each person, see [MailConversation.address]. Of mails that
+  /// came in the same moment none is the newest, so the letters decide, and the
+  /// order in which this device has got them does not matter.
+  static Future<Map<int, String>> _addressesOf(
+    Database db,
+    List<Row> rows,
+    Identities identities,
+  ) async {
+    final people = {
+      for (final row in rows)
+        if (row['kind'] == ConversationKind.person.name)
+          row['id']! as int: row['key']! as String,
+    };
+    final result = <int, String>{};
+    for (final isOwn in [0, 1, 2]) {
+      final ids = [
+        for (final id in people.keys)
+          if (!result.containsKey(id)) id,
+      ];
+      if (ids.isEmpty) break;
+      final lookups = db.batch();
+      for (final id in ids) {
+        lookups.rawQuery(
+          'SELECT DISTINCT m.from_address, m.to_people, m.cc_people '
+          'FROM filed f JOIN mails m ON m.id = f.mail_id '
+          'WHERE f.state = ${FiledState.shown} AND f.conversation_id = ?1 '
+          'AND f.is_own = ?2 AND f.received_at = (SELECT max(received_at) '
+          'FROM filed WHERE state = ${FiledState.shown} '
+          'AND conversation_id = ?1 AND is_own = ?2)',
+          [id, isOwn],
+        );
+      }
+      for (final (i, found) in (await lookups.commit()).indexed) {
+        final written = [
+          for (final row in (found! as List<Object?>).cast<Row>())
+            if (isOwn == 0)
+              row['from_address']! as String
+            else
+              for (final person in peopleIn(
+                row['to_people'],
+              ).followedBy(peopleIn(row['cc_people'])))
+                if (identities.of(person.address) == people[ids[i]])
+                  person.address,
+        ]..sort();
+        if (written.firstOrNull case final first?) result[ids[i]] = first;
+      }
+    }
+    return {...people, ...result};
   }
 
   static List<String> _namesIn(
@@ -250,7 +304,7 @@ final class MailConversations {
       names.rawQuery(
         // Its own name counts first, then those of the lanes that joined it.
         'SELECT t.name FROM filed f JOIN topics t ON t.mail_id = f.mail_id '
-        'WHERE f.lane_id = ? AND t.name IS NOT NULL ORDER BY t.id LIMIT 1',
+        'AND t.conversation_id = f.conversation_id WHERE f.lane_id = ? AND t.name IS NOT NULL ORDER BY t.id LIMIT 1',
         [id],
       );
     }
@@ -272,7 +326,8 @@ final class MailConversations {
     ];
   }
 
-  /// The newest mails of a conversation, or of one [lane] of it, or those that
+  /// The newest mails of a conversation, or of one [lane] of it, also under a
+  /// number that it had before it became part of another one, or those that
   /// are [older] or [newer] than one of them. The newest first in any case.
   Future<FiledPage> mails(
     int conversationId, {
@@ -283,6 +338,10 @@ final class MailConversations {
   }) => _read((db) async {
     if (older != null && newer != null) refuse();
     final count = limit.clamp(1, MailLimits.page);
+    final now = lane == null ? null : await _laneNow(db, lane);
+    if (lane != null && now == null) {
+      return (mails: const <FiledMail>[], hasOlder: false, hasNewer: false);
+    }
     final from = older ?? newer;
     final isBack = newer == null;
     final rows = await db.rawQuery(
@@ -294,7 +353,7 @@ final class MailConversations {
       'ORDER BY received_at ${isBack ? 'DESC' : 'ASC'}, '
       'mail_id ${isBack ? 'DESC' : 'ASC'} LIMIT ?',
       [
-        ?lane,
+        ?now,
         conversationId,
         if (from != null) ...[from.time, from.id],
         count + 1,
@@ -391,7 +450,7 @@ final class MailConversations {
       mail.verdict?.result != VerdictResult.failed &&
       switch (_authorOf(mail, identities)) {
         null => false,
-        final author => own.contains(folded(author)),
+        final author => own.contains(author),
       };
 
   static String? _authorOf(StoredMail mail, Identities identities) =>
@@ -417,7 +476,7 @@ final class MailConversations {
     /// Whether [mail] is from one of [people].
     bool isKnown(StoredMail mail) => switch (_authorOf(mail, identities)) {
       null => false,
-      final author => people.contains(author) || own.contains(folded(author)),
+      final author => people.contains(author),
     };
     void addPeople(StoredMail mail) {
       for (final person in [...mail.to, ...mail.cc]) {
@@ -537,9 +596,8 @@ final class MailConversations {
   static bool isPersonal(String domain) => _personal.contains(domain);
 
   /// What the user may want to see as one: several addresses at the domain of
-  /// one owner, or one address with other capitals. Never people of a provider
-  /// of personal mail, nor those at the own domain, who are colleagues. At most
-  /// [limit] of each kind.
+  /// one owner. Never people of a provider of personal mail, nor those at the own
+  /// domain, who are colleagues.
   Future<List<JoinSuggestion>> suggestions({int limit = 20}) => _read((
     db,
   ) async {
@@ -548,15 +606,9 @@ final class MailConversations {
     List<int> numbers(Object? json) => [
       for (final id in jsonDecode(json! as String) as List<Object?>) id! as int,
     ]..sort();
-    final spellings = await db.rawQuery(
-      'SELECT json_group_array(id) AS ids FROM conversations '
-      "WHERE kind = 'person' GROUP BY lower(key) HAVING count(*) > 1 "
-      'ORDER BY max(id) DESC LIMIT ?',
-      [count],
-    );
     final domains = await db.rawQuery(
       'SELECT domain, count(*) AS n, max(id) AS last FROM conversations '
-      'WHERE domain IS NOT NULL GROUP BY domain HAVING n > 1 '
+      'WHERE domain IS NOT NULL AND $_shows GROUP BY domain HAVING n > 1 '
       'ORDER BY last DESC',
     );
     final chosen = [
@@ -565,19 +617,16 @@ final class MailConversations {
             when !isPersonal(domain) && !own.contains(domain))
           domain,
     ].take(count);
-    final result = [
-      for (final row in spellings)
-        JoinSuggestion.ofSpelling(numbers(row['ids'])),
-    ];
+    final result = <JoinSuggestion>[];
     for (final domain in chosen) {
       final rows = await db.rawQuery(
         // The latest ones, if a sender has made up a lot of them.
         'SELECT json_group_array(id) AS ids FROM (SELECT id '
-        'FROM conversations WHERE domain = ? '
+        'FROM conversations WHERE domain = ? AND $_shows '
         'ORDER BY id DESC LIMIT ${MailLimits.page})',
         [domain],
       );
-      result.add(JoinSuggestion.ofDomain(domain, numbers(rows.single['ids'])));
+      result.add(JoinSuggestion(domain, numbers(rows.single['ids'])));
     }
     return result;
   });
@@ -605,12 +654,17 @@ final class MailConversations {
   /// Gives a lane a name, or takes it away again with null.
   Future<void> nameLane(int id, String? name) => _write((t, changes) async {
     final lane = await _requireLane(t, id);
+    // A number that is only lent would take the name away with it.
+    final [own] = await t.rawQuery(
+      'SELECT t.id FROM filed f CROSS JOIN topics t ON t.mail_id = f.mail_id '
+      'AND t.conversation_id = f.conversation_id WHERE f.lane_id = ? ORDER BY t.home_id IS NOT NULL, t.id LIMIT 1',
+      [lane.id],
+    );
     await t.rawUpdate(
       // Also the names of lanes that have joined it, or they would show again.
-      'UPDATE topics SET name = CASE id WHEN ?1 THEN ?2 END '
-      'WHERE id = ?1 OR mail_id IN '
-      '(SELECT mail_id FROM filed WHERE lane_id = ?1)',
-      [lane.id, _nameOf(name)],
+      'UPDATE topics SET name = CASE id WHEN ?1 THEN ?2 END WHERE mail_id IN '
+      '(SELECT mail_id FROM filed WHERE lane_id = ?3) AND conversation_id = ?4',
+      [own['id'], _nameOf(name), lane.id, lane.conversationId],
     );
     changes.conversations.add(lane.conversationId);
   });

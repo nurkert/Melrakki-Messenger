@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:meta/meta.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
 import '../store/mail_limits.dart';
@@ -25,6 +26,11 @@ import 'filing_rules.dart';
 final class Filing {
   Filing(this._t, this._changes, this._own);
 
+  /// So many mails are looked at together. Other numbers only make the tests
+  /// harder.
+  @visibleForTesting
+  static var portion = 500;
+
   final Transaction _t;
   final Changes _changes;
   final _identities = Identities();
@@ -32,15 +38,18 @@ final class Filing {
   /// The addresses of the user in all accounts, see [ownIn].
   final Set<String> _own;
 
-  static const _portion = 500;
+  /// While all is made again the mails pass through lanes that are not whole
+  /// yet. The numbers wait where they are until then.
+  var _isRebuilding = false;
+
   static const _in = 'IN (SELECT value FROM json_each(?))';
 
   /// Files [mails] anew, also those that were never filed. Whatever else has to
   /// follow them does. Mails that do not exist are left out.
   Future<void> refile(Iterable<int> mails) async {
     final all = mails.toSet().toList()..sort();
-    for (var at = 0; at < all.length; at += _portion) {
-      await _refile([...all.skip(at).take(_portion)]);
+    for (var at = 0; at < all.length; at += portion) {
+      await _refile([...all.skip(at).take(portion)]);
     }
   }
 
@@ -62,14 +71,49 @@ final class Filing {
     }
     answered.addAll(await _write(others));
     written.addAll(await _answersTo(answered));
-    final all = written.toList()..sort();
-    for (var at = 0; at < all.length; at += _portion) {
-      // Read again, because their lanes can have other numbers by now.
-      final some = await _placed([...all.skip(at).take(_portion)]);
-      await _followAnswered(some);
+    // Which IDs are the user's is known before anything is placed, so that no
+    // mail moves twice.
+    final gained = <String>{}, lost = <String>{};
+    final losing = <int>{};
+    await _inPortions(written, (some) async {
+      for (final mail in some) {
+        final has = mail.isTrusted && !mail.isHidden;
+        final had = mail.oldNumber == 1 && mail.oldLane != null;
+        if (has == had) continue;
+        (has ? gained : lost).addAll([?mail.messageId]);
+        if (had) losing.add(mail.id);
+      }
+    });
+    written.addAll(await _answersTo(await _alsoOfOthers({...gained, ...lost})));
+    await _inPortions(written, (some) async {
+      await _followAnswered(some, gained: gained, losing: losing);
       await _write(some);
+    });
+  }
+
+  /// Read again each time, because their lanes can have other numbers by now.
+  Future<void> _inPortions(
+    Set<int> mails,
+    Future<void> Function(List<_Mail> some) work,
+  ) async {
+    final all = mails.toList()..sort();
+    for (var at = 0; at < all.length; at += portion) {
+      await work(await _placed([...all.skip(at).take(portion)]));
     }
   }
+
+  /// Those of [messageIds] that a mail of somebody else has too.
+  Future<Set<String>> _alsoOfOthers(Set<String> messageIds) async => {
+    if (messageIds.isNotEmpty)
+      for (final row in await _t.rawQuery(
+        'SELECT DISTINCT ref FROM knots '
+        'WHERE ref $_in AND kind = ${KnotKind.id}',
+        [
+          jsonEncode([...messageIds]),
+        ],
+      ))
+        row['ref']! as String,
+  };
 
   Future<List<_Mail>> _placed(List<int> ids) async {
     final mails = await _load(ids);
@@ -79,7 +123,8 @@ final class Filing {
 
   /// Takes [mails] out before they are deleted, with everything that only they
   /// have led to. A conversation without a mail goes too, unless the user has
-  /// named it.
+  /// named it. It stays while a mail is only somewhere else for now, such as with
+  /// the unclear senders, so that everything is as before if that comes back.
   Future<void> remove(Set<int> mails) async {
     if (mails.isEmpty) return;
     final gone = await _placed([...mails]);
@@ -87,8 +132,16 @@ final class Filing {
       for (final mail in gone)
         if (mail.oldLane != null) mail,
     ]);
+    final numbered = await _t.rawQuery(
+      'SELECT DISTINCT conversation_id FROM topics WHERE mail_id $_in',
+      [idList(mails)],
+    );
     for (final sql in [
       'DELETE FROM filed WHERE mail_id $_in',
+      'UPDATE topics SET home_id = NULL WHERE home_id $_in',
+      // A number that was only lent goes back to its mail.
+      'UPDATE topics SET mail_id = home_id, home_id = NULL '
+          'WHERE home_id IS NOT NULL AND mail_id $_in',
       for (final column in ['topic_id', 'other_id'])
         'DELETE FROM joined WHERE $column IN '
             '(SELECT id FROM topics WHERE mail_id $_in)',
@@ -98,14 +151,13 @@ final class Filing {
       await _t.rawDelete(sql, [idList(mails)]);
     }
     await _showCopies(gone);
-    final waiting =
-        await _answersTo({
-            for (final mail in gone)
-              if (!mail.isOwn) ?mail.messageId,
-          })
-          ..removeAll(mails);
+    final waiting = await _answersTo({for (final mail in gone) ?mail.messageId})
+      ..removeAll(mails);
     await refile(waiting);
-    await _removeEmpty({for (final mail in gone) ?mail.oldConversation});
+    await _removeEmpty({
+      for (final mail in gone) ?mail.oldConversation,
+      for (final row in numbered) row['conversation_id']! as int,
+    });
   }
 
   Future<void> _removeEmpty(
@@ -118,6 +170,8 @@ final class Filing {
       'DELETE FROM conversations WHERE id $_in '
       '${forGood ? '' : 'AND name IS NULL '}'
       'AND NOT EXISTS (SELECT 1 FROM filed '
+      'WHERE conversation_id = conversations.id) '
+      'AND NOT EXISTS (SELECT 1 FROM topics '
       'WHERE conversation_id = conversations.id)',
       [idList(conversations)],
     );
@@ -137,6 +191,7 @@ final class Filing {
   /// Throws everything derived away and makes it again. Conversations and lanes
   /// keep their numbers.
   Future<void> rebuild() async {
+    _isRebuilding = true;
     final [last] = await _t.rawQuery('SELECT max(id) AS id FROM topics');
     for (final table in [
       'filed', 'knots', 'conversation_counts', 'lane_counts', //
@@ -150,7 +205,7 @@ final class Filing {
         where: 'id > ?',
         whereArgs: [after],
         orderBy: 'id',
-        limit: _portion,
+        limit: portion,
       );
       if (rows.isEmpty) break;
       after = rows.last['id']! as int;
@@ -164,6 +219,7 @@ final class Filing {
     );
     final rows = await _t.query('conversations', columns: ['id']);
     await _removeEmpty({for (final row in rows) row['id']! as int});
+    _isRebuilding = false;
   }
 
   /// The user has got or lost the addresses [changed]. Files anew what they
@@ -262,7 +318,7 @@ final class Filing {
       null => null,
       final from => _identities.of(from),
     };
-    mail.isOwn = author != null && _own.contains(folded(author));
+    mail.isOwn = author != null && _own.contains(author);
     if (author == null) {
       mail.place = unclearPlace;
     } else if (mail.listId case final list?) {
@@ -277,7 +333,7 @@ final class Filing {
       mail.recipients = {
         for (final person in peopleIn(mail.to).followedBy(peopleIn(mail.cc)))
           if (_identities.of(person.address) case final identity?
-              when !_own.contains(folded(identity)))
+              when !_own.contains(identity))
             identity,
       };
       mail.place = switch (mail.recipients.firstOrNull) {
@@ -290,8 +346,17 @@ final class Filing {
   /// An own mail belongs to its first recipient. Only if it went where a mail
   /// wanted its answers, to another address or to a list, it stays with that
   /// mail. An answer to somebody who has written is never put elsewhere, whatever
-  /// addresses others have asked to be answered at.
-  Future<void> _followAnswered(List<_Mail> mails) async {
+  /// addresses others have asked to be answered at. Everybody who got a mail can
+  /// send another one with its Message-ID. So an ID says nothing if a mail of the
+  /// user has it, or if it leads to several conversations.
+  ///
+  /// [gained] are the IDs that become the user's in this step, and [losing] the
+  /// mails whose IDs are not any more.
+  Future<void> _followAnswered(
+    List<_Mail> mails, {
+    required Set<String> gained,
+    required Set<int> losing,
+  }) async {
     final asking = [
       for (final mail in mails)
         if (mail.isTrusted && mail.recipients.isNotEmpty && !mail.isHidden)
@@ -311,6 +376,16 @@ final class Filing {
         [ref],
       );
     }
+    final mine = {
+      ...gained,
+      for (final row in await _t.rawQuery(
+        'SELECT DISTINCT ref FROM knots '
+        'WHERE ref $_in AND kind = ${KnotKind.ownId} '
+        'AND NOT mail_id IN (SELECT value FROM json_each(?))',
+        [jsonEncode(refs), idList(losing)],
+      ))
+        row['ref']! as String,
+    };
     final answered = <String, List<(TalkPlace, Set<String>)>>{};
     for (final (i, rows) in (await lookups.commit()).indexed) {
       final found = rows! as List<Object?>;
@@ -321,38 +396,34 @@ final class Filing {
               when place != unclearPlace &&
                   (place.kind == ConversationKind.list ||
                       !_own.contains(
-                        folded(_identities.of(row['from_address']! as String)!),
+                        _identities.of(row['from_address']! as String),
                       )))
             (
               place,
-              {for (final one in textsIn(row['answers_to'])) folded(one)},
+              {
+                for (final one in textsIn(row['answers_to']))
+                  ?_identities.of(one),
+              },
             ),
       ];
     }
     for (final mail in asking) {
       final found = [for (final ref in mail.references) ...?answered[ref]];
       if (found.any((one) => one.$1 == mail.place)) continue;
-      final to = {for (final one in mail.recipients) folded(one)};
       // The last one is what the mail answers.
       for (final ref in mail.references.reversed) {
-        final places = [
+        if (mine.contains(ref)) continue;
+        final places = {
           for (final (place, answersTo)
               in answered[ref] ?? const <(TalkPlace, Set<String>)>[])
-            if (answersTo.any(to.contains) ||
-                place.kind == ConversationKind.person &&
-                    folded(place.key) == folded(mail.place.key))
-              place,
-        ];
-        if (places.isEmpty) continue;
-        mail.place = places.reduce((a, b) => _compare(a, b) <= 0 ? a : b);
+            if (answersTo.any(mail.recipients.contains)) place,
+        };
+        if (places.length != 1) continue;
+        mail.place = places.single;
         break;
       }
     }
   }
-
-  static int _compare(TalkPlace a, TalkPlace b) => a.kind == b.kind
-      ? a.key.compareTo(b.key)
-      : a.kind.index.compareTo(b.kind.index);
 
   static TalkPlace _placeIn(Map<Object?, Object?> row) => (
     kind: ConversationKind.values.byName(row['kind']! as String),
@@ -525,20 +596,93 @@ final class Filing {
     }
   }
 
-  /// The numbers of a lane stay with what is left of it: with the mail that was
-  /// here first. If it falls apart, each part has the smallest of the numbers
-  /// that are with its mails, or a new one.
+  /// The numbers of a lane stay with what is left of it: they are lent to the
+  /// mail that was here first, see [_bringHome]. If the lane falls apart, each
+  /// part has the smallest of the numbers that are with its mails, or a new one.
+  ///
+  /// A number belongs to one conversation. While its mail is in another one, it
+  /// leads there, but the lane there has a number of its own.
   Future<void> _shrink(int lane, List<_Mail> gone) async {
     // If nothing is left, the numbers stay with the mails that have left, for
-    // when they are back or somewhere else.
-    await _t.rawUpdate(
-      'UPDATE topics SET mail_id = '
-      'coalesce((SELECT min(mail_id) FROM filed WHERE lane_id = ?), mail_id) '
-      'WHERE mail_id $_in',
-      [lane, idList(gone.map((mail) => mail.id))],
+    // when they are back.
+    final [left] = await _t.rawQuery(
+      'SELECT min(mail_id) AS id, conversation_id FROM filed WHERE lane_id = ?',
+      [lane],
     );
-    await divide(lane);
+    if (left['id'] case final int heir) {
+      if (!_isRebuilding) {
+        await _t.rawUpdate(
+          'UPDATE topics SET home_id = nullif(coalesce(home_id, mail_id), ?1), '
+          'mail_id = ?1 WHERE mail_id IN (SELECT value FROM json_each(?2)) '
+          'AND conversation_id = ?3',
+          [heir, idList(gone.map((mail) => mail.id)), left['conversation_id']],
+        );
+      }
+      await divide(lane);
+    }
   }
+
+  /// Numbers of lanes that were lent while their mail was away go back to it
+  /// before [mails] enter their lanes. With them comes what the user has joined
+  /// and named, as if the mail had never been away. Only the last number of a
+  /// lane stays with it, unless the mail comes into that lane anyway: a lane that
+  /// the user sees never gets another number for that. The mail gets one then.
+  Future<void> _bringHome(Map<int, _Mail> mails) async {
+    if (_isRebuilding) return;
+    final back = <int>[];
+    final fromLanes = <int, List<Row>>{};
+    for (final row in await _t.rawQuery(
+      'SELECT t.id, t.home_id, t.conversation_id, f.lane_id FROM topics t '
+      'LEFT JOIN filed f ON f.mail_id = t.mail_id '
+      'AND f.conversation_id = t.conversation_id '
+      'WHERE t.home_id $_in ORDER BY t.id',
+      [idList(mails.keys)],
+    )) {
+      if (mails[row['home_id']]!.conversation != row['conversation_id']) {
+        continue;
+      }
+      back.add(row['id']! as int);
+      if (row['lane_id'] case final int lane) {
+        (fromLanes[lane] ??= []).add(row);
+      }
+    }
+    if (back.isEmpty) return;
+    for (final MapEntry(key: lane, value: rows) in fromLanes.entries) {
+      final others = await _t.rawQuery(
+        'SELECT 1 FROM filed f CROSS JOIN topics t ON t.mail_id = f.mail_id '
+        'AND t.conversation_id = f.conversation_id '
+        'WHERE f.lane_id = ? AND t.id NOT $_in LIMIT 1',
+        [lane, idList(rows.map((row) => row['id']! as int))],
+      );
+      final first = rows.first;
+      if (others.isNotEmpty || await _isTied(mails[first['home_id']]!, lane)) {
+        continue;
+      }
+      back.remove(first['id']);
+      await _t.rawUpdate('UPDATE topics SET home_id = NULL WHERE id = ?', [
+        first['id'],
+      ]);
+    }
+    await _t.rawUpdate(
+      'UPDATE topics SET mail_id = home_id, home_id = NULL WHERE id $_in',
+      [idList(back)],
+    );
+    for (final lane in fromLanes.keys) {
+      await divide(lane);
+    }
+  }
+
+  /// Whether a mail in [lane] has or names an ID that [mail] has or names.
+  Future<bool> _isTied(_Mail mail, int lane) async => (await _t.rawQuery(
+    'SELECT 1 FROM json_each(?) j JOIN knots k ON k.ref = j.value '
+    'AND k.kind IN (${KnotKind.all.join(', ')}) AND k.conversation_id = ? '
+    'JOIN filed f ON f.mail_id = k.mail_id WHERE f.lane_id = ? LIMIT 1',
+    [
+      jsonEncode([?mail.messageId, ...mail.references]),
+      mail.conversation,
+      lane,
+    ],
+  )).isNotEmpty;
 
   /// Joins two lanes, as the user wants it. That they stay joined is noted
   /// elsewhere.
@@ -558,7 +702,7 @@ final class Filing {
     );
     if (left.isEmpty) return;
     final [conversation] = await _t.rawQuery(
-      'SELECT kind FROM conversations WHERE id = '
+      'SELECT id, kind FROM conversations WHERE id = '
       '(SELECT conversation_id FROM filed WHERE mail_id = ?)',
       [left.first['mail_id']],
     );
@@ -578,6 +722,7 @@ final class Filing {
     for (final row in await _t.rawQuery(
       'SELECT a.mail_id AS one, b.mail_id AS other FROM filed f '
       'JOIN topics a ON a.mail_id = f.mail_id '
+      'AND a.conversation_id = f.conversation_id '
       'JOIN joined j ON j.topic_id = a.id '
       'JOIN topics b ON b.id = j.other_id WHERE f.lane_id = ?',
       [lane],
@@ -592,7 +737,8 @@ final class Filing {
     final ids = <int, int>{};
     for (final row in await _t.rawQuery(
       'SELECT t.id, t.mail_id FROM filed f '
-      'JOIN topics t ON t.mail_id = f.mail_id WHERE f.lane_id = ? '
+      'JOIN topics t ON t.mail_id = f.mail_id '
+      'AND t.conversation_id = f.conversation_id WHERE f.lane_id = ? '
       'ORDER BY t.id',
       [lane],
     )) {
@@ -607,7 +753,11 @@ final class Filing {
     }
     for (final MapEntry(key: group, value: mails) in parts.entries) {
       final id =
-          ids[group] ?? await _t.insert('topics', {'mail_id': mails.first});
+          ids[group] ??
+          await _t.insert('topics', {
+            'conversation_id': conversation['id'],
+            'mail_id': mails.first,
+          });
       if (id == lane) continue;
       await _t.rawUpdate('UPDATE filed SET lane_id = ? WHERE mail_id $_in', [
         id,
@@ -625,6 +775,7 @@ final class Filing {
       mail.group = groups.add();
     }
     final byId = {for (final mail in mails) mail.id: mail};
+    await _bringHome(byId);
 
     /// A place among the groups for each lane that is there already.
     final lanes = <int, int>{};
@@ -665,13 +816,15 @@ final class Filing {
     for (final (one, other) in [('a', 'b'), ('b', 'a')]) {
       for (final row in await _t.rawQuery(
         'SELECT $one.mail_id AS mail, $other.mail_id AS other, '
-        'f.lane_id, f.conversation_id FROM joined j '
+        'f.lane_id, f.conversation_id, a.conversation_id AS wanted_in '
+        'FROM joined j '
         'JOIN topics a ON a.id = j.topic_id JOIN topics b ON b.id = j.other_id '
         'LEFT JOIN filed f ON f.mail_id = $other.mail_id '
         'WHERE $one.mail_id $_in',
         [list],
       )) {
         final mail = byId[row['mail']]!;
+        if (row['wanted_in'] != mail.conversation) continue;
         if (byId[row['other']] case final other?) {
           if (other.conversation == mail.conversation) {
             groups.join(mail.group, other.group);
@@ -692,9 +845,12 @@ final class Filing {
       offer(groups.of(at), lane);
     }
     for (final row in await _t.rawQuery(
-      'SELECT id, mail_id FROM topics WHERE mail_id $_in',
+      'SELECT id, mail_id, conversation_id FROM topics WHERE mail_id $_in',
       [list],
     )) {
+      if (row['conversation_id'] != byId[row['mail_id']]!.conversation) {
+        continue;
+      }
       offer(groups.of(byId[row['mail_id']]!.group), row['id']! as int);
     }
     final fresh = <int>[];
@@ -705,7 +861,10 @@ final class Filing {
       // Kept free until the numbers are there.
       ids[group] = 0;
       fresh.add(group);
-      topics.insert('topics', {'mail_id': mail.id});
+      topics.insert('topics', {
+        'conversation_id': mail.conversation,
+        'mail_id': mail.id,
+      });
     }
     if (fresh.isNotEmpty) {
       for (final (i, id) in (await topics.commit()).indexed) {
