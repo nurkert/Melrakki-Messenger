@@ -541,6 +541,31 @@ void main() {
     expect(bubble('Main 36'), findsOneWidget);
   }, variant: _mac);
 
+  testWidgets('a changed text can be brought back after the way there', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      before: () => timeline.receive(message('Mine', sender: anna)),
+    );
+    final own = timeline.state.messages.first;
+    drafts().edit('a', own.id, 'Mine');
+    drafts().keep('a', 'Mine, but better');
+    await app.settle();
+    content().read(jumpProvider.notifier).open('a', messageId: answers[4].id);
+    await app.settle();
+    expect(view().wholeId, isNull);
+    await app.tap(says('Open the thread'));
+    await app.settle();
+    await app.settle();
+    expect(bubble('Answer 4'), findsOneWidget);
+    expect(drafts().of('a'), isEmpty);
+    expect(find.text('Your change was discarded.'), findsOneWidget);
+    await app.tap(says('Undo'));
+    await app.settle();
+    expect(drafts().of('a'), 'Mine, but better');
+  }, variant: _mac);
+
   testWidgets('and with it all other threads', (tester) async {
     late Message other;
     await open(

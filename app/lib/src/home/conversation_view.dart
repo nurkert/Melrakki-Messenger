@@ -2432,8 +2432,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       await Future<void>.delayed(AppDurations.fast);
     }
     if (!mounted || ref.read(lanes).wholeId != threadId) return;
-    say(key == null ? texts.jumpMissing : null);
-    if (key == null) return isHit ? _finder.skip(id) : null;
+    if (key == null) {
+      say(texts.jumpMissing);
+      return isHit ? _finder.skip(id) : null;
+    }
+    // The way here can have ended an edit, which can still be brought back.
+    if (_said?.isSearch ?? false) say(null);
     await WidgetsBinding.instance.endOfFrame;
     if (isHit) await _barSettles();
     if (mounted) {
