@@ -240,7 +240,7 @@ Everything between the first start and the chats happens in one place, and so do
 |---|---|
 | Words | The old ones fade at once (`fast`). Only then the new ones come, one after the other, each in its place |
 | Sheet | Gets the height of the new page on the `soft` spring. On a phone it stands on the lower edge or on the keyboard, on a computer beside the fox |
-| Button | Stays, and its words fade over. It is always at the same place, so a second press within `base` does nothing |
+| Button | Stays, and its words fade over. It is always at the same place, so a second press within `base` does nothing, there or anywhere else on the new page |
 | Landscape | Follows the room that the sheet leaves, on the `drift` spring: the whole fox, its face, or its eyes above the edge |
 | Tail | Each of its four lanes stands for one part: passphrase, recovery key, account, confirmed device. It gets its colour (`draw`) when that part is done, whichever others are |
 | Fox | Blinks when the page changes, looks at the sheet, puts its head on one side while something is compared, and shuts its eyes as long as a hidden passphrase stands in the field |
@@ -254,7 +254,7 @@ Everything between the first start and the chats happens in one place, and so do
 - With little room the landscape gives way first, then the text scrolls. The way back always stands above the sheet or beside it.
 - **The end.** On a phone the sheet goes away and the landscape stands alone for a `moment`; a touch ends that. Then the sheet comes back and is the list. On a computer it moves to the side and is the list there. While no chat is open, the landscape is the empty pane, with one card at the feet of the fox. Later openings have no moment.
 - **Lock.** The fox sleeps, and wakes when the app opens. In the background and while the app starts it sleeps without a sheet.
-- **Secrets.** When the app locks or is covered, everything on the sheet is gone in the same frame, also words that were still fading. No words are drawn into a picture.
+- **Secrets.** When the app locks or is covered, everything on the sheet is gone in the same frame, also words that were still fading. No words are drawn into a picture. A phone that is left during the set-up or at the lock keeps no words on the sheet, because it takes a picture of the app.
 - **Still.** No frame is drawn while nothing changes. There is no spinner while somebody is busy elsewhere, such as in the browser.
 - **Reduced motion.** What is seen fades over to what comes (`fast`): no way, no blink, no moment. **High contrast** gives the sheet an edge. From right to left the sheet stands at the other side; the landscape is never mirrored.
 - The landscape is decoration. It is never read aloud, and the text says everything.
