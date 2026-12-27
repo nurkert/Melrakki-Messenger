@@ -5,11 +5,12 @@ import 'bridge_text.dart';
 
 /// Knows what the user has entered, and covers it wherever a bridge repeats it.
 final class SecretCover {
-  /// Without differences between capitals and small letters.
-  final _entries = <String>{};
+  /// Without differences between capitals and small letters. The value says
+  /// whether it only names the account.
+  final _entries = <String, bool>{};
 
   /// The digits of numbers, which bots write in a form of their own.
-  final _numbers = <String>{};
+  final _numbers = <String, bool>{};
 
   static const _cover = '•••';
   static final _notDigit = RegExp('[^0-9]');
@@ -17,22 +18,33 @@ final class SecretCover {
   bool get isEmpty => _entries.isEmpty && _numbers.isEmpty;
 
   /// Remembers an entry. A very short one is part of too many honest words.
-  void remember(Secret entry) => entry.use((text) {
+  /// [isName] says that the account is called by it, such as a phone number.
+  void remember(Secret entry, {bool isName = false}) => entry.use((text) {
     final value = text.trim();
-    if (value.length >= 4) _entries.add(_small(value));
+    void add(Map<String, bool> to, String what) =>
+        // What was a password once stays one.
+        to[what] = isName && (to[what] ?? true);
+    if (value.length >= 4) add(_entries, _small(value));
     final digits = value.replaceAll(_notDigit, '');
     if (digits.length >= 7 && digits.length * 2 > value.length) {
-      _numbers.add(digits);
+      add(_numbers, digits);
     }
   });
 
   bool isIn(String text) => _places(text).isNotEmpty;
 
+  /// The name of an account. It can be the phone number that was entered, and
+  /// without it nobody could tell which account is meant.
+  String cleanName(String text) => _clean(text, isName: true);
+
   /// [text] without any entry, for showing it. Has to see the whole text: of
   /// one that was cut, nobody can tell what its end was.
-  String clean(String text) {
+  String clean(String text) => _clean(text);
+
+  String _clean(String text, {bool isName = false}) {
     if (isEmpty) return text;
-    final places = _places(text)..sort((a, b) => a.start.compareTo(b.start));
+    final places = _places(text, isName: isName)
+      ..sort((a, b) => a.start.compareTo(b.start));
     final result = StringBuffer();
     var end = 0;
     for (final place in places) {
@@ -54,7 +66,7 @@ final class SecretCover {
 
   /// Where entries stand in [text], as they are or as they are written in an
   /// address, a form, JSON or HTML.
-  List<_Place> _places(String text) => [
+  List<_Place> _places(String text, {bool isName = false}) => [
     if (_entries.isNotEmpty)
       for (final view in [
         _View.of(text),
@@ -63,10 +75,12 @@ final class SecretCover {
         _View.of(text, _jsonPart, _fromJson),
         _View.of(text, _htmlPart, _fromHtml),
       ])
-        for (final entry in _entries) ...view.find(entry),
+        for (final MapEntry(key: entry, value: names) in _entries.entries)
+          if (!(isName && names)) ...view.find(entry),
     if (_numbers.isNotEmpty)
-      for (final digits in _numbers)
-        ..._View.of(text, _filler, (_) => '').find(digits),
+      for (final MapEntry(key: digits, value: names) in _numbers.entries)
+        if (!(isName && names))
+          ..._View.of(text, _filler, (_) => '').find(digits),
   ];
 
   static final _percent = RegExp('(?:%[0-9A-Fa-f]{2})+');

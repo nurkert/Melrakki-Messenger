@@ -54,6 +54,8 @@ void main() {
           ..answer({'password': 'wrong horse'})
           ..answer({'password': 'right horse'});
         expect(s.done, '15550100');
+        // An account is called by its number, also right after it was entered.
+        expect((s.step as SignInDone).login.name.value, '+15550100');
       });
 
       scene('a pairing code', (s) {

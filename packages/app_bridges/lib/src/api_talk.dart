@@ -78,6 +78,7 @@ final class ApiTalk {
     profile,
     server: _serverOf(bridge.bot),
     clean: cover.clean,
+    cleanName: cover.cleanName,
     hasPasskeys: hasPasskeys,
   );
 

@@ -186,6 +186,7 @@ final class ApiReader {
     this.profile, {
     required this.server,
     required this.clean,
+    required this.cleanName,
     required this.hasPasskeys,
   });
 
@@ -196,6 +197,9 @@ final class ApiReader {
 
   /// Covers what the user has entered, wherever a bridge repeats it.
   final String Function(String text) clean;
+
+  /// The same for the names of accounts and people.
+  final String Function(String text) cleanName;
 
   /// Whether the app can ask the system for a passkey on this device.
   final bool hasPasskeys;
@@ -271,7 +275,7 @@ final class ApiReader {
       final state = _map(login['state'])?['state_event'];
       logins[LoginId(id)] = BridgeLogin(
         id: LoginId(id),
-        name: _text(login['name'], max: 200) ?? BridgeText(''),
+        name: _name(login['name']) ?? BridgeText(''),
         state: profile.stateOf(_short(state ?? login['state_event'])),
       );
     }
@@ -343,10 +347,7 @@ final class ApiReader {
     final other = others is List ? others.firstOrNull : null;
     return BridgePerson(
       id: id,
-      name:
-          _text(json['name'], max: 200) ??
-          _text(other, max: 200) ??
-          BridgeText(id),
+      name: _name(json['name']) ?? _name(other) ?? BridgeText(id),
       user: _person(json['mxid']),
       chat: _room(json['dm_room_mxid']),
     );
@@ -728,13 +729,18 @@ final class ApiReader {
     }
   }
 
+  BridgeText? _name(Object? json) => _text(json, max: 200, isName: true);
+
   /// A text, or since v4 one with a key for its translation.
-  BridgeText? _text(Object? json, {int max = 2000}) {
+  BridgeText? _text(Object? json, {int max = 2000, bool isName = false}) {
     final text = json is Json ? json['text'] : json;
     if (text is! String) return null;
     // Longer ones are not searched for entries, so nothing of them is shown.
     if (text.length > 64 * 1024) return null;
-    final result = BridgeText(clean(withoutInvisible(text)), max: max);
+    final result = BridgeText(
+      (isName ? cleanName : clean)(withoutInvisible(text)),
+      max: max,
+    );
     return result.isEmpty ? null : result;
   }
 

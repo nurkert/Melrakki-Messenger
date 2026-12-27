@@ -9,7 +9,12 @@ import 'sign_in.dart';
 /// Reads the messages of one bot with the help of its profile. Never throws:
 /// what does not fit exactly is [NotUnderstoodReply].
 final class ReplyReader {
-  const ReplyReader(this.profile, {required this.server, this.clean = _same});
+  const ReplyReader(
+    this.profile, {
+    required this.server,
+    this.clean = _same,
+    this.cleanName = _same,
+  });
 
   final BotProfile profile;
 
@@ -19,10 +24,16 @@ final class ReplyReader {
   /// Takes out what must not be shown. It sees every text before it is cut.
   final String Function(String text) clean;
 
+  /// The same for the names of accounts and people.
+  final String Function(String text) cleanName;
+
   static String _same(String text) => text;
 
   BridgeText _text(String text, {int max = 2000}) =>
       BridgeText(clean(withoutInvisible(text)), max: max);
+
+  BridgeText _name(String text) =>
+      BridgeText(cleanName(withoutInvisible(text)), max: 200);
 
   static const _maxItems = 500;
   static const _maxOptions = 50;
@@ -39,7 +50,7 @@ final class ReplyReader {
       return AccountReply(
         BridgeLogin(
           id: LoginId(account.login),
-          name: _text(account.name ?? account.login, max: 200),
+          name: _name(account.name ?? account.login),
           state: profile.stateOf(account.state),
         ),
         text == null ? null : _text(text),
@@ -167,7 +178,7 @@ final class ReplyReader {
       items.add(
         BotItem(
           id: id,
-          name: _text(_or(parts['name'], id), max: 200),
+          name: _name(_or(parts['name'], id)),
           state: parts['state'] ?? rule.state,
           user: isClear ? _user(parts['user']) : null,
           room: isClear ? _room(parts['room']) : null,

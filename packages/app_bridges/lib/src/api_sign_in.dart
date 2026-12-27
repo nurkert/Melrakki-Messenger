@@ -172,7 +172,7 @@ final class ApiSignIn implements SignIn {
     for (final field in fields) {
       final value = result[field.id];
       if (value == null || field.options.isNotEmpty) continue;
-      _talk.cover.remember(Secret(value));
+      _talk.cover.remember(Secret(value), isName: field.kind.isName);
     }
     return Secret(jsonEncode(result));
   }

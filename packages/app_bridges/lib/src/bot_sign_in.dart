@@ -275,7 +275,9 @@ final class BotSignIn implements SignIn {
     if (!(field.pattern?.matches(value) ?? true)) {
       refuse(EntryProblem.wrongForm);
     }
-    if (field.options.isEmpty) _desk.sweep.remember(Secret(value));
+    if (field.options.isEmpty) {
+      _desk.sweep.remember(Secret(value), isName: field.kind.isName);
+    }
     if (!question.isOfBot) _values[field.id] = value;
     return Secret(value);
   }

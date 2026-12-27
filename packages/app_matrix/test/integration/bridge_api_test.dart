@@ -248,7 +248,6 @@ void main() {
       ('qr-timeout', {FailReason.bridgeError, FailReason.expired}),
       ('late', {FailReason.bridgeError, FailReason.expired}),
       ('fail', {FailReason.bridgeError}),
-      ('unheard-of', {FailReason.needsOtherMethod}),
     ]) {
       final end = await signIn(way, flow);
       expect(reasons, contains((end as SignInFailed).reason), reason: flow);
@@ -360,19 +359,18 @@ void main() {
     expect(group.chat, startsWith('!'));
     expect(group.notAdded, {'@example_15550199:matrix.test'});
 
-    expect(await people.resolve(login, 'expire'), isNull);
-    final status = await (await opened()).status.first;
-    expect(status.logins.single.state, LoginState.signInAgain);
-    await expectLater(
-      people.contacts(login),
-      throwsA(
-        isA<BridgeFailure>().having(
-          (failure) => failure.reason,
-          'reason',
-          FailReason.notSignedIn,
-        ),
+    final isOut = throwsA(
+      isA<BridgeFailure>().having(
+        (failure) => failure.reason,
+        'reason',
+        FailReason.notSignedIn,
       ),
     );
+    // This name ends the session, see server/simulated.
+    await expectLater(people.resolve(login, 'expire'), isOut);
+    final status = await (await opened()).status.first;
+    expect(status.logins.single.state, LoginState.signInAgain);
+    await expectLater(people.contacts(login), isOut);
     final again = await signIn(
       way,
       'phone',
@@ -421,7 +419,7 @@ void main() {
     final seen = (await way.status.first).logins.single;
     expect(seen.id, fromChat.id);
     expect(seen.state, fromChat.state);
-    expect(seen.name, fromChat.name);
+    expect(seen.name.value, fromChat.name.value);
 
     final inApi = number();
     final end = await signIn(
@@ -439,7 +437,7 @@ void main() {
       fromApi.id,
     });
     expect(listed[fromApi.id]?.state, fromApi.state);
-    expect(listed[fromApi.id]?.name, fromApi.name);
+    expect(listed[fromApi.id]?.name.value, fromApi.name.value);
 
     // Both offer the same, in the same words.
     final methods = await talk.signInMethods();

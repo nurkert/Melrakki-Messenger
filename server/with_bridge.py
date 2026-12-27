@@ -16,10 +16,13 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "dialogues"))
 from record import Server  # noqa: E402
 
-# As in tool/with_homeserver.sh: tests make their own accounts.
+# As in tool/with_homeserver.sh: tests make their own accounts. The address counts
+# more than the one before it in the file; apps are sent there after a sign-in.
 OPEN = """
 enable_registration: true
 enable_registration_without_verification: true
+rc_registration: {{per_second: 1000, burst_count: 1000}}
+public_baseurl: "http://127.0.0.1:{port}/"
 """
 
 
@@ -28,7 +31,8 @@ def main():
         sys.exit("usage: with_bridge.py <command> [arguments]")
     ports = {name: os.environ.get(name, port)
              for name, port in (("HOMESERVER_PORT", "28128"), ("BRIDGE_PORT", "28129"))}
-    with Server(["simulated"], overlay=HERE / "simulated/reachable.yaml", settings=OPEN, **ports) as server:
+    with Server(["simulated"], overlay=HERE / "simulated/reachable.yaml",
+                settings=OPEN.format(port=ports["HOMESERVER_PORT"]), **ports) as server:
         done = subprocess.run(sys.argv[1:], check=False, env={
             **os.environ,
             "HOMESERVER": f"http://127.0.0.1:{ports['HOMESERVER_PORT']}",

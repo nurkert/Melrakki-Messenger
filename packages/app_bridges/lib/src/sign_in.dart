@@ -178,6 +178,12 @@ enum FieldKind {
   /// Nothing is known about it, so it is treated like a password.
   unknown;
 
+  /// Whether an account is called by such an entry.
+  bool get isName => switch (this) {
+    phone || email || username => true,
+    password || code || token || choice || text || unknown => false,
+  };
+
   bool get isHidden => switch (this) {
     password || token || unknown => true,
     phone || email || username || code || choice || text => false,

@@ -49,6 +49,7 @@ final class BotTalk {
     profile,
     server: _server,
     clean: _sweep.clean,
+    cleanName: _sweep.cleanName,
   );
   late final StreamSubscription<BotRoomEvent> _events;
   final _hints = StreamController<BridgeLogin?>.broadcast();

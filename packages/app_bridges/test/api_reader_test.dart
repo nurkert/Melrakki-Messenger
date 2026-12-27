@@ -14,6 +14,7 @@ void main() {
     book[profile]!,
     server: 'matrix.test',
     clean: (text) => text.replaceAll('hunter22', '•••'),
+    cleanName: (text) => text,
     hasPasskeys: hasPasskeys,
   );
   final known = reader('example');

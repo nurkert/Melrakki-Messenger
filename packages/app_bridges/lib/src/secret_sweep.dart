@@ -13,7 +13,8 @@ final class SecretSweep {
   final _cover = SecretCover();
   final _open = <String>{};
 
-  void remember(Secret entry) => _cover.remember(entry);
+  void remember(Secret entry, {bool isName = false}) =>
+      _cover.remember(entry, isName: isName);
 
   /// [id] has to go once [flush] is called, or after a restart.
   void add(String id) {
@@ -39,6 +40,7 @@ final class SecretSweep {
   }
 
   String clean(String text) => _cover.clean(text);
+  String cleanName(String text) => _cover.cleanName(text);
 
   void forget() {
     flush();
