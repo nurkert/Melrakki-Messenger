@@ -207,6 +207,34 @@ void main() {
       expect(s.done, '15550100');
     });
 
+    apiScene('another account while the named one still connects', (s) {
+      s.api.connectTime = const Duration(hours: 1);
+      s
+        ..start('approve')
+        ..pass(const Duration(minutes: 1));
+      s.api.accounts['15550177'] = 'CONNECTED';
+      s.pass(const Duration(minutes: 31));
+      expect(s.failure, FailReason.noAnswer);
+      s.pass(const Duration(hours: 1));
+    });
+
+    apiScene('an account that comes back by itself without a claim', (s) {
+      s.api.instead = (request) {
+        if (!request.path.contains('/step/')) return null;
+        s.api.accounts['15550177'] = 'CONNECTING';
+        return InventedApi.error(404, 'M_NOT_FOUND');
+      };
+      s
+        ..start('approve')
+        ..pass(const Duration(minutes: 1));
+      expect(s.step, isA<WaitStep>());
+      // Not the one that was entered, and nobody has said that it worked.
+      s.async.elapse(const Duration(minutes: 28, seconds: 45));
+      s.api.accounts['15550166'] = 'CONNECTED';
+      s.pass(const Duration(minutes: 1));
+      expect(s.failure, FailReason.noAnswer);
+    }, accounts: {'15550166': 'TRANSIENT_DISCONNECT'});
+
     apiScene('a list with a gap', (s) {
       s.api.instead = (request) => request.path.endsWith('/whoami')
           ? InventedApi.json({
@@ -309,6 +337,39 @@ void main() {
       expect((s.step as AskStep).fields.single.kind, FieldKind.code);
       expect(lost, greaterThan(1));
       expect(s.api.taken, 1);
+    });
+
+    apiScene('that is still looked at is not a wrong one', (s) {
+      s
+        ..start('phone')
+        ..answer({'phone': '+15550100'})
+        ..answer({'code': '99999'});
+      final asked = s.steps.whereType<AskStep>().length;
+      s.api.thinkingTime = const Duration(seconds: 90);
+      s
+        ..answer({'code': '12345'})
+        ..pass(const Duration(seconds: 80));
+      expect(s.step, isA<WaitStep>());
+      s.pass(const Duration(seconds: 20));
+      final next = s.step as AskStep;
+      expect(next.fields.single.kind, FieldKind.password);
+      expect(next.problem, isNull);
+      expect(s.steps.whereType<AskStep>(), hasLength(asked + 1));
+      expect(s.api.taken, 3);
+    });
+
+    apiScene('that is looked at for ever has an end', (s) {
+      s
+        ..start('phone')
+        ..answer({'phone': '+15550100'})
+        ..answer({'code': '99999'});
+      s.api.thinkingTime = const Duration(hours: 2);
+      s
+        ..answer({'code': '12345'})
+        ..pass(const Duration(minutes: 5));
+      expect(s.failure, FailReason.noAnswer);
+      expect(s.api.open, 0);
+      s.pass(const Duration(hours: 2));
     });
 
     apiScene('is sent once to a bridge that cannot tell steps apart', (s) {
@@ -424,6 +485,18 @@ void main() {
       s.api.isDown = true;
       s.pass(const Duration(minutes: 5));
       expect(s.failure, FailReason.unreachable);
+    });
+
+    apiScene('a program in front of the bridge that refuses', (s) {
+      s.start('phone');
+      s.api.instead = (request) => request.path.contains('/step/')
+          ? const ApiReply(403, '<html>Forbidden</html>')
+          : null;
+      s
+        ..answer({'phone': '+15550100'})
+        ..pass();
+      expect(s.failure, FailReason.notAllowed);
+      expect(s.api.open, 0, reason: 'the bridge still waits');
     });
 
     apiScene('a bridge that suddenly wants the access token', (s) {
@@ -558,6 +631,40 @@ void main() {
       '{"client_capabilities":[]}',
     );
   }, hasPasskeys: false);
+
+  apiScene('nothing that was entered stays in a choice either', (s) {
+    s.start('phone');
+    s.api.instead = (request) => request.path.contains('/step/')
+        ? InventedApi.json({
+            'login_id': 'process-0',
+            'type': 'user_input',
+            'step_id': 'way',
+            'txn_id': 'turn',
+            'user_input': {
+              'fields': [
+                {
+                  'type': 'select',
+                  'id': 'way',
+                  'name': 'Way',
+                  'options': ['SMS to +15550100', 'app'],
+                },
+                {
+                  'type': 'phone_number',
+                  'id': 'phone',
+                  'name': 'Phone',
+                  'default_value': '+15550100',
+                },
+              ],
+            },
+          })
+        : null;
+    s.answer({'phone': '+15550100'});
+    final fields = (s.step as AskStep).fields;
+    expect(fields.first.options.first.label.value, 'SMS to •••');
+    expect(fields.first.options.first.value, 'SMS to +15550100');
+    // Covered, it would be sent like that.
+    expect(fields.last.initial, isNull);
+  });
 
   apiScene('nothing that was entered stays in a text', (s) {
     s.start('phone');

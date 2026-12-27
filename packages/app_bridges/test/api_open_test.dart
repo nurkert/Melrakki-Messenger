@@ -345,6 +345,31 @@ void main() {
       }, accounts: {'15550100': 'CONNECTED'});
     }
 
+    test('a clock that is set back does not keep the check', () async {
+      final bridge = await bridgeFor();
+      var now = DateTime(2026, 3);
+      final opened = await openApi(
+        bridge: bridge,
+        address: testAddress,
+        profile: book['example']!,
+        line: api,
+        tokens: tokens,
+        looksLikeOwnKey: isInventedKey,
+        hasPasskeys: false,
+        consent: agreedTo(bridge, newAddress),
+        now: () => now,
+      );
+      final way = (opened as ApiOpened).connector;
+      now = now.subtract(const Duration(days: 1));
+      api.bot = '@otherbot:matrix.test';
+      await expectLater(
+        way.people!.startChat(_login, '15550111'),
+        throwsA(isA<BridgeFailure>()),
+      );
+      expect(api.seen.where((one) => one.path.contains('dm')), isEmpty);
+      await way.close();
+    });
+
     apiScene('every entry is preceded by a check of the bot', (s) {
       s
         ..start('phone')

@@ -80,6 +80,10 @@ final class ApiSignIn implements SignIn {
   Timer? _whole;
   AccountProof? _proof;
 
+  /// Whether the bridge has called it done, and with which account.
+  bool _isClaimed = false;
+  LoginId? _claimed;
+
   /// The bridge's ID of this sign-in, once it is known.
   String? _signIn;
 
@@ -304,12 +308,19 @@ final class ApiSignIn implements SignIn {
           if (!isWanted()) return;
         }
         final next = _talk.reader.step(json);
-        // It has not gone on; what was asked for is still the same.
-        if (!isEntry &&
-            next != null &&
+        // It has not gone on; what was asked for is still the same. For an
+        // entry this means that the bridge still works on it, and not that it
+        // was wrong: then the question would come with a new turn.
+        if (next != null &&
             next.turn != null &&
             next.turn == step.turn &&
             next.signIn == step.signIn) {
+          if (isEntry) {
+            if (_talk.now().difference(began) >= _entryLimit) {
+              return await _look(FailReason.noAnswer);
+            }
+            if (pause < const Duration(seconds: 8)) pause *= 2;
+          }
           await Future<void>.delayed(pause);
           continue;
         }
@@ -400,7 +411,9 @@ final class ApiSignIn implements SignIn {
         _wait(at: _At.waiting, text: text);
         unawaited(_submit(step));
       case ApiClaim(:final login):
-        unawaited(_prove(login));
+        _isClaimed = true;
+        _claimed = login;
+        unawaited(_prove());
       case ApiCannot(:final reason):
         _fail(reason, text: text, isOpen: true);
     }
@@ -461,39 +474,36 @@ final class ApiSignIn implements SignIn {
     } else if (refusal.code == 'M_BAD_STATE') {
       unawaited(_look(FailReason.notUnderstood));
     } else {
-      // The bridge ends a sign-in with its first failure.
-      _fail(
-        refusal.reason,
-        text: refusal.text,
-        isOpen: _signIn != null && refusal.status == 429,
-      );
+      // The bridge ends a sign-in with its first failure. But a program in
+      // front of it can say no as well, and then the bridge still waits.
+      _fail(refusal.reason, text: refusal.text, isOpen: _signIn != null);
     }
   }
 
   /// One look at the list of accounts, and [reason] if it shows nothing new.
   Future<void> _look(FailReason reason) async {
     _wait(at: _At.proving);
-    final result = await _lookOnce(isClaimed: false);
+    final result = await _lookOnce();
     if (isOver || result == _Look.proven) return;
-    if (result == _Look.coming) return _prove(null, isClaimed: false);
+    if (result == _Look.coming) return _prove();
     _fail(reason, isOpen: reason != FailReason.lost);
   }
 
   /// Asks for the list of accounts until it shows the new one.
-  Future<void> _prove(LoginId? claimed, {bool isClaimed = true}) async {
+  Future<void> _prove() async {
     _wait(at: _At.proving);
     var last = _Look.nothing;
     for (final pause in _checks) {
       await Future<void>.delayed(pause);
       if (isOver) return;
-      last = await _lookOnce(isClaimed: isClaimed, claimed: claimed);
+      last = await _lookOnce();
       if (isOver) return;
     }
     // One that still connects has the whole time.
     while (last == _Look.coming) {
       await Future<void>.delayed(_checks.last);
       if (isOver) return;
-      last = await _lookOnce(isClaimed: isClaimed, claimed: claimed);
+      last = await _lookOnce();
       if (isOver) return;
     }
     if (last == _Look.failed) return _fail(FailReason.noAnswer);
@@ -501,12 +511,12 @@ final class ApiSignIn implements SignIn {
     final hadOne = _proof!.before.logins.any(
       (login) =>
           login.state == LoginState.connected &&
-          (claimed == null || login.id == claimed),
+          (_claimed == null || login.id == _claimed),
     );
     _fail(hadOne ? FailReason.alreadySignedIn : FailReason.notUnderstood);
   }
 
-  Future<_Look> _lookOnce({required bool isClaimed, LoginId? claimed}) async {
+  Future<_Look> _lookOnce() async {
     final AccountList now;
     try {
       now = await _talk.accounts();
@@ -514,19 +524,21 @@ final class ApiSignIn implements SignIn {
       return _Look.failed;
     }
     if (isOver) return _Look.nothing;
-    final login = _proof!.newIn(now, isClaimed: isClaimed, one: claimed);
+    final login = _proof!.newIn(now, isClaimed: _isClaimed, one: _claimed);
     if (login != null) {
       _end(SignInDone(id: _nextId(), login: login));
       return _Look.proven;
     }
-    return _proof!.isComingIn(now, one: claimed) ? _Look.coming : _Look.nothing;
+    return _proof!.isComingIn(now, one: _claimed)
+        ? _Look.coming
+        : _Look.nothing;
   }
 
   Future<void> _onWholeLimit() async {
     if (isOver) return;
     final wasProving = _at == _At.proving;
     if (_proof != null && _at != _At.starting) {
-      await _lookOnce(isClaimed: wasProving);
+      await _lookOnce();
     }
     _fail(
       wasProving ? FailReason.noAnswer : FailReason.expired,

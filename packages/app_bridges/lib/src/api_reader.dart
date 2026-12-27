@@ -449,10 +449,16 @@ final class ApiReader {
       hint: _text(json['description']),
       isOptional: json['optional'] == true,
       options: options,
-      initial: _text(json['default_value'], max: 500),
+      initial: _initial(json['default_value']),
       // A pattern that cannot run is left to the bridge, which checks as well.
       pattern: options.isEmpty ? _pattern(json['pattern']) : null,
     );
+  }
+
+  /// Only if nothing of it had to be covered or cut: it would be sent like that.
+  BridgeText? _initial(Object? json) {
+    final text = _text(json, max: 500);
+    return text?.value == json ? text : null;
   }
 
   /// v3 has values only, v4 a label for each. Null if one is not understood:
@@ -465,7 +471,9 @@ final class ApiReader {
       final value = json is Json ? json['value'] : json;
       if (value is! String || value.isEmpty || value.length > 500) return null;
       final label = json is Json ? _text(json['label'], max: 200) : null;
-      options.add(FieldOption(value, label ?? BridgeText(value, max: 200)));
+      options.add(
+        FieldOption(value, label ?? _text(value, max: 200) ?? BridgeText('')),
+      );
     }
     return options;
   }
@@ -699,7 +707,7 @@ final class ApiReader {
     final url = part['url'];
     final options = _map(part['publicKey']);
     final host = url is String ? secureHost(url) : null;
-    if (host == null || options == null) return null;
+    if (host == null || options == null || !_isShallow(options)) return null;
     final party = options['rpId'] ?? host;
     if (party is! String || !isDomain(party) || !isWithin(host, party)) {
       return const ApiCannot(FailReason.notSupported);
@@ -716,6 +724,16 @@ final class ApiReader {
   }
 
   // Small things
+
+  /// Whether [json] can be written again. Reading has no limit, writing would
+  /// run out of stack.
+  static bool _isShallow(Object? json, [int depth = 0]) => switch (json) {
+    Json(:final values) =>
+      depth < 20 && values.every((one) => _isShallow(one, depth + 1)),
+    List<Object?>() =>
+      depth < 20 && json.every((one) => _isShallow(one, depth + 1)),
+    _ => true,
+  };
 
   /// Bridges look for their pattern anywhere in the text.
   static SafePattern? _pattern(Object? source) {

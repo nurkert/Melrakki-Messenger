@@ -57,6 +57,10 @@ final class ApiTalk {
   static const _small = 512 * 1024;
 
   final _closed = Completer<void>();
+
+  /// What stops as soon as everything is closed. Each goes with its answer,
+  /// since this can stay open for days.
+  final _open = <Completer<void>>{};
   bool get isClosed => _closed.isCompleted;
 
   /// Set once the address has named another bot.
@@ -230,6 +234,10 @@ final class ApiTalk {
       if (!(isWanted?.call() ?? true)) {
         throw const BridgeFailure(FailReason.cancelled);
       }
+      final over = Completer<void>();
+      if (!isLast) _open.add(over);
+      void end() => over.isCompleted ? null : over.complete();
+      unawaited(ended?.then((_) => end()));
       final reply = await _send(
         ApiRequest(
           method: isPost ? ApiMethod.post : ApiMethod.get,
@@ -241,9 +249,9 @@ final class ApiTalk {
           body: body,
           limit: limit,
           maxBytes: maxBytes,
-          ended: isLast ? null : Future.any([_closed.future, ?ended]),
+          ended: over.future,
         ),
-      );
+      ).whenComplete(() => _open.remove(over));
       try {
         return _read(reply);
       } on ApiRefusal catch (refusal) {
@@ -268,8 +276,11 @@ final class ApiTalk {
   /// Makes sure that the confirmed bot is still behind the address.
   Future<void> _check() async {
     if (_isOther) throw const BridgeFailure(FailReason.otherBridge);
-    final checkedAt = _checkedAt;
-    if (checkedAt != null && now().difference(checkedAt) < _checkAge) return;
+    if (_checkedAt case final checkedAt?) {
+      final age = now().difference(checkedAt);
+      // The clock can have been set back.
+      if (!age.isNegative && age < _checkAge) return;
+    }
     await (_checking ??= self().whenComplete(() => _checking = null));
   }
 
@@ -353,7 +364,11 @@ final class ApiTalk {
 
   /// Ends all requests except a last one.
   void stop() {
-    if (!isClosed) _closed.complete();
+    if (isClosed) return;
+    _closed.complete();
+    for (final over in _open) {
+      if (!over.isCompleted) over.complete();
+    }
   }
 
   void close() {

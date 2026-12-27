@@ -9,9 +9,7 @@ import 'sign_in.dart';
 /// Nobody has to sign in again: bot and accounts are the same. A sign-in that
 /// runs stays with the way on which it has begun.
 final class ChangingConnector implements BridgeConnector {
-  ChangingConnector(this._way) {
-    _follow();
-  }
+  ChangingConnector(this._way);
 
   BridgeConnector _way;
   SignIn? _signIn;
@@ -27,7 +25,7 @@ final class ChangingConnector implements BridgeConnector {
   final _leaving = <BridgeConnector, Future<void>>{};
 
   /// From now on [next] is used for everything new. The way before it is closed
-  /// as soon as no sign-in needs it.
+  /// as soon as no sign-in needs it. Until then the change can be taken back.
   void change(BridgeConnector next) {
     final old = _way;
     if (identical(old, next)) return;
@@ -38,7 +36,7 @@ final class ChangingConnector implements BridgeConnector {
     }
     _way = next;
     _leaving[old] = _signInOver
-        .then((_) => old.close())
+        .then((_) => identical(old, _way) ? null : old.close())
         .whenComplete(() => _leaving.remove(old));
     unawaited(_leaving[old]);
     _follow();
@@ -89,16 +87,19 @@ final class ChangingConnector implements BridgeConnector {
     bool takeOver = false,
   }) async {
     if (_isBeginning) throw const BridgeFailure(FailReason.busy);
-    if (_signIn case final running?) {
-      if (!takeOver) throw const BridgeFailure(FailReason.busy);
-      await running.cancel();
-      await _signInOver;
+    final running = _signIn;
+    if (running != null && !takeOver) {
+      throw const BridgeFailure(FailReason.busy);
     }
-    // The way can change while it is only about to begin.
     _isBeginning = true;
     final over = Completer<void>();
-    _signInOver = over.future;
     try {
+      if (running != null) {
+        await running.cancel();
+        await _signInOver;
+      }
+      // The way can change while it is only about to begin.
+      _signInOver = over.future;
       final started = _signIn = await _way.signIn(
         method,
         renew: renew,
@@ -139,8 +140,7 @@ final class ChangingConnector implements BridgeConnector {
     unawaited(_status.close());
     // Closing ends their sign-in as well.
     await Future.wait([
-      _way.close(),
-      for (final old in [..._leaving.keys]) old.close(),
+      for (final way in {_way, ..._leaving.keys}) way.close(),
     ]);
   }
 }

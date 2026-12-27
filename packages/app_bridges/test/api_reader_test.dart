@@ -311,6 +311,18 @@ void main() {
       expect(open.needsReview, isTrue);
     });
 
+    test('without a bottom is not understood', () {
+      final deep = '${'[' * 1000000}${']' * 1000000}';
+      final options = jsonDecode('{"challenge": $deep}');
+      expect(
+        read(known, 'webauthn', {
+          'url': 'https://example.com',
+          'publicKey': options,
+        }),
+        isNull,
+      );
+    });
+
     test('of another page is refused', () {
       for (final (from, one) in [
         (known, part('https://evil.test')),

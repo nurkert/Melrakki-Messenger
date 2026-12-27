@@ -153,6 +153,9 @@ final class InventedApi implements ApiLine {
   /// The state in which a new account appears, and when it is connected.
   Duration connectTime = Duration.zero;
 
+  /// How long the service thinks about an entry.
+  Duration thinkingTime = const Duration(milliseconds: 100);
+
   /// Whether it calls a sign-in done without an account.
   bool liesAboutDone = false;
 
@@ -656,6 +659,11 @@ final class InventedApi implements ApiLine {
     if (before != null && turn != null && before['txn_id'] == turn) {
       return _reply(process, now, version);
     }
+    // As the framework does it: while a step runs that has the same name as the
+    // one before it, a repeated request gets that step back and not the next.
+    if (process.running != null && before?['step_id'] == name) {
+      return _reply(process, now, version);
+    }
     if (now['step_id'] != name ||
         turn != null && now['txn_id'] != turn ||
         now['type'] != type) {
@@ -683,7 +691,7 @@ final class InventedApi implements ApiLine {
     await Future<void>.delayed(
       type == 'display_and_wait'
           ? const Duration(milliseconds: 1500)
-          : const Duration(milliseconds: 100),
+          : thinkingTime,
     );
     if (process.isOver) return;
     try {

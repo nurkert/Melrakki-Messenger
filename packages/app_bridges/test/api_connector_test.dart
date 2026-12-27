@@ -56,6 +56,32 @@ void main() {
       expect(news.last.logins.single.state, LoginState.connected);
     }, accounts: {'15550100': 'BACKFILLING'});
 
+    apiScene('knows at once that an account is gone', (s) {
+      final news = <BridgeStatus>[];
+      s.connector.status.listen(news.add);
+      s.pass(const Duration(seconds: 1));
+      // An older question is still open, with an older answer.
+      final old = Completer<ApiReply>();
+      var isFirst = true;
+      s.api.instead = (request) {
+        if (!isFirst || !request.path.endsWith('/whoami')) return null;
+        isFirst = false;
+        return old.future;
+      };
+      s.pass(const Duration(seconds: 30));
+      s.wait(s.connector.signOut(_login));
+      old.complete(
+        InventedApi.json({
+          'bridge_bot': exampleBot,
+          'logins': [
+            {'id': '15550100', 'state_event': 'CONNECTED'},
+          ],
+        }),
+      );
+      s.pass(const Duration(seconds: 1));
+      expect(news.last.logins, isEmpty);
+    }, accounts: _in);
+
     apiScene('ends with the connector', (s) {
       var ends = 0;
       s.connector.status.listen((_) {}, onDone: () => ends++);
@@ -247,6 +273,22 @@ void main() {
     expect(s.api.seen, hasLength(asked));
   }, accounts: _in);
 
+  apiScene('a group that is not offered any more is not made', (s) {
+    final groups = s.connector.groups!;
+    s.api.instead = (request) =>
+        request.path.endsWith('/capabilities') ? InventedApi.json({}) : null;
+    s.wait(s.connector.abilities());
+    expect(
+      () => s.wait(
+        groups.create(_login, const [
+          '@example_15550111:matrix.test',
+          '@example_15550112:matrix.test',
+        ], name: 'Hiking'),
+      ),
+      _failsWith(FailReason.notSupported),
+    );
+  }, accounts: _in);
+
   group('signing out', () {
     apiScene('is over when the list says so', (s) {
       s.wait(s.connector.signOut(_login));
@@ -294,6 +336,7 @@ void main() {
 
   group('another way to talk', () {
     ChangingConnector? changing;
+    late BridgeConnector first;
 
     void changeScene(
       String what,
@@ -302,6 +345,7 @@ void main() {
       final way = ChangingConnector(s.connector);
       changing = way;
       final next = s.sibling();
+      first = s.connector;
       body(ApiScene(s.async, s.api, s.tokens, way), next, way);
       unawaited(changing!.close());
       s.pass(const Duration(minutes: 1));
@@ -395,6 +439,37 @@ void main() {
       unawaited(running.cancel());
       s.pass();
       expect(s.api.isClosed, isTrue);
+    });
+
+    changeScene('can go back while a sign-in runs', (s, next, way) {
+      s.start('phone');
+      way.change(next.connector);
+      s.pass();
+      way.change(first);
+      s
+        ..pass()
+        ..signIn.cancel().ignore()
+        ..pass();
+      expect(next.api.isClosed, isTrue);
+      expect(s.api.isClosed, isFalse, reason: 'it is the one in use');
+      expect(s.wait(way.abilities()).signInMethods, isNotEmpty);
+    });
+
+    changeScene('takes over once, whoever taps twice', (s, next, way) {
+      s.start('phone');
+      const method = SignInMethod(id: 'phone', kind: SignInKind.phone);
+      final results = <Object>[];
+      for (var i = 0; i < 2; i++) {
+        unawaited(
+          way
+              .signIn(method, takeOver: true)
+              .then<void>(results.add, onError: results.add),
+        );
+      }
+      s.pass();
+      expect(results.whereType<SignIn>(), hasLength(1));
+      expect(results.whereType<BridgeFailure>().single.reason, FailReason.busy);
+      expect(s.api.open, 1);
     });
 
     changeScene('closes both', (s, next, way) {

@@ -130,6 +130,7 @@ final class ApiConnector implements BridgeConnector {
   Timer? _next;
   int _listeners = 0;
   bool _isLooking = false;
+  bool _looksAgain = false;
   Future<void>? _closing;
 
   /// How often the accounts are looked at while somebody wants to know, and
@@ -176,7 +177,12 @@ final class ApiConnector implements BridgeConnector {
   /// Looks at the bridge and says so to all who listen. The bridge does not
   /// tell by itself when something changes.
   Future<void> _look() async {
-    if (_isLooking || _talk.isClosed) return;
+    if (_talk.isClosed) return;
+    if (_isLooking) {
+      // What is on its way can be older than the reason to look.
+      _looksAgain = true;
+      return;
+    }
     _isLooking = true;
     _next?.cancel();
     try {
@@ -194,6 +200,10 @@ final class ApiConnector implements BridgeConnector {
     }
     _isLooking = false;
     if (_talk.isClosed) return;
+    if (_looksAgain) {
+      _looksAgain = false;
+      return _look();
+    }
     _news.add(_status);
     if (_listeners == 0 || _talk.isOther) return;
     final isChanging = _status.logins.any(
@@ -407,9 +417,12 @@ final class _People implements PeopleSearch {
 }
 
 final class _Groups implements GroupCreation {
-  _Groups(this._way) : needs = _way._offer.groupNeeds!;
+  _Groups(this._way)
+    : needs = _way._offer.groupNeeds!,
+      _type = _way._offer.groupType!;
 
   final ApiConnector _way;
+  final String _type;
 
   @override
   final GroupNeeds needs;
@@ -434,7 +447,7 @@ final class _Groups implements GroupCreation {
     final json = await _way._act(
       BridgeAbility.createGroup,
       login,
-      ['create_group', _way._offer.groupType!],
+      ['create_group', _type],
       isPost: true,
       creates: true,
       body: {
