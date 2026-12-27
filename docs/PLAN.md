@@ -25,6 +25,7 @@ A Dart workspace of small packages. Dependencies only point inward to `app_core`
 | `app_matrix` | Adapter around the Matrix SDK, sync, verification, rooms, attachments |
 | `app_bridges` | Finding bridges, connectors, profiles, capabilities, native sign-in |
 | `app_mail` | IMAP, SMTP, MIME, rendering, OpenPGP |
+| `app_mail_native` | The Rust libraries that read mails, behind a small C interface |
 | `app_player` | Plays video, sound and voice messages with the player of each system, records voice messages, everything in memory |
 | `app_streams` | Rules, suggestions, objects built from mails |
 | `app_ai` | Provider interface, local inference, transcription, model files. Created when stage 1b first needs it |
@@ -788,6 +789,8 @@ Everything that encrypts, signs, checks signatures, derives keys or creates rand
 
 **A library qualifies only if** it is widely used, actively maintained, has a public way to report security problems and fixes them promptly, has a licence that fits AGPL-3.0, and can be pinned to an exact version. For cryptography it also needs a published independent review or long use in well-known security products. We use its high-level functions with its safe defaults and never build our own scheme from primitives.
 
+**Not cryptography, but the first to touch every byte of a stranger's mail:** mail-parser (structure and headers), encoding_rs (character sets), idna and psl (domains), all in Rust, in one small library of our own without network, files or threads. A panic ends inside of it, every call has limits, and it runs on an isolate of its own. mail-parser has nearly one author, no published review and frequent releases, so new versions run through our corpus and random mails first.
+
 A new or replaced library in this table needs the maintainer's approval, a note on these points in the pull request, and an update of the threat model. Known test vectors run in CI, so a wrong binding is noticed.
 
 ### Secure by default
@@ -944,6 +947,7 @@ Test: two clients edit offline, reconnect and reach the same state; the server's
 
 - Exact versions with a lockfile. New versions only after 14 days, except security fixes. Today this affects `matrix` 21.0.0 (three days old).
 - OSV scan, secret scan, license check, SBOM per release, actions pinned to commit hashes.
+- The crates of our own Rust library are held at exact versions with checksums. CI looks at their age, licence and known weaknesses.
 - Threat model in `docs/THREAT_MODEL.md`, checked with every security-relevant PR.
 
 ## 7. Tests

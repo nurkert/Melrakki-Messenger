@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The version of tool/use_rust.sh; tool/check_crates.py compares them.
+[toolchain]
+channel = "1.99.0"
+profile = "minimal"
