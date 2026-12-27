@@ -58,6 +58,9 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
     final identity = ref.read(accountProvider).identity;
     final (:isBusy, :failure, problem: _) = ref.watch(sessionRenewalProvider);
     final losesKeys = failure == AccountFailure.keysNotBackedUp;
+    final holdsKey = ref.watch(
+      identityStatusProvider.select((s) => s.holdsKey),
+    );
     final state = switch (ref.watch(accountStateProvider)) {
       AccountState.online => texts.stateOnline,
       AccountState.offline => texts.stateOffline,
@@ -224,6 +227,17 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                 autofocus: true,
                 onPressed: isBusy ? null : () => Navigator.pop(context),
               ),
+              if (losesKeys && holdsKey)
+                AppButton(
+                  label: texts.signOutKeep,
+                  kind: AppButtonKind.primary,
+                  onPressed: isBusy
+                      ? null
+                      : () {
+                          Navigator.pop(context);
+                          ref.read(identityPageProvider.notifier).open();
+                        },
+                ),
               AppButton(
                 label: losesKeys ? texts.signOutAnyway : texts.signOut,
                 kind: AppButtonKind.danger,
@@ -247,7 +261,9 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                     icon: AppIcon(AppIcons.warning),
                     tone: AppNoticeTone.warning,
                     text: losesKeys
-                        ? texts.signOutKeysText
+                        ? holdsKey
+                              ? texts.signOutHeldText
+                              : texts.signOutKeysText
                         : texts.failure(failure),
                   ),
                 ],

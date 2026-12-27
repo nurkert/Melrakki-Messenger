@@ -3102,6 +3102,8 @@
   "keepLater": "If you do it later, it stays encrypted on this device. If the device is lost before, so are your messages.",
   "keepTypeTitle": "Type it from your copy",
   "keepNote": "Write down the key of your account",
+  "signOutHeldText": "The key of your account lies only on this device. If you sign out now, nobody can read your old messages again, not even you.",
+  "signOutKeep": "Write down the key",
   "setupLongAway": "You were away for a while, so the set-up begins anew. A key that you wrote down already does not count.",
   "@setupDevice": {
     "placeholders": {

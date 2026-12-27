@@ -124,6 +124,42 @@ void main() {
       await second.ownIdentity.shows((s) => s.isComplete);
     });
 
+    test('a key that nobody has kept is not lost without a word', () async {
+      final storage = await Storage.temporary();
+      storages.add(storage);
+      final account = await open(from: storage);
+      final name = newName();
+      await create(await at(account, homeserver!), name);
+      final own = account.ownIdentity;
+      await own.reaches(IdentityState.missing);
+      await own.setUpNew(approve: byPassword);
+      final key = own.heldKey!;
+      await own.shows((s) => s.isComplete && s.backup == BackupState.active);
+      await expectLater(
+        account.signOut(),
+        failsWith(AccountFailure.keysNotBackedUp),
+      );
+      expect(own.heldKey, key);
+
+      // A session that was ended from elsewhere takes it along, as all keys.
+      final other = await http.post(
+        Uri.parse('$homeserver/_matrix/client/v3/login'),
+        body: jsonEncode({
+          'type': 'm.login.password',
+          'identifier': {'type': 'm.id.user', 'user': name},
+          'password': testPassword,
+        }),
+      );
+      final token = (jsonDecode(other.body) as Map)['access_token'];
+      await http.post(
+        Uri.parse('$homeserver/_matrix/client/v3/logout/all'),
+        headers: {'authorization': 'Bearer $token'},
+      );
+      await account.reaches(AccountState.ended);
+      await account.close();
+      expect(await storage.dump(), isNot(contains(key)));
+    });
+
     test('an existing identity is never replaced', () async {
       final account = await open();
       final name = newName();

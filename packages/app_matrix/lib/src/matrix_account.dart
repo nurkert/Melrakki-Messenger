@@ -1151,8 +1151,12 @@ final class MatrixAccount implements ChatAccount {
   Future<void> signOut({bool loseKeys = false}) => _step(() async {
     final client = _client;
     if (client == null) throw const AccountException(AccountFailure.wrongState);
+    // The backup is no help if the only key to it goes with this device.
+    final holdsOnlyKey = _own.heldKey != null && !_own.status.hasOtherDevices;
     if (!loseKeys &&
-        (await client.store.getInboundGroupSessionsToUpload()).isNotEmpty) {
+        (holdsOnlyKey ||
+            (await client.store.getInboundGroupSessionsToUpload())
+                .isNotEmpty)) {
       throw const AccountException(AccountFailure.keysNotBackedUp);
     }
     // What was written here last is for the other devices.

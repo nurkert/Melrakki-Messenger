@@ -1473,6 +1473,8 @@
   "keepLater": "Machst du es später, bleibt er verschlüsselt auf diesem Gerät. Geht das vorher verloren, sind auch deine Nachrichten weg.",
   "keepTypeTitle": "Tipp ihn von deiner Abschrift ab",
   "keepNote": "Notiere den Schlüssel deines Kontos",
+  "signOutHeldText": "Der Schlüssel deines Kontos liegt nur auf diesem Gerät. Meldest du dich jetzt ab, kann niemand deine alten Nachrichten wieder lesen, auch du nicht.",
+  "signOutKeep": "Schlüssel notieren",
   "setupLongAway": "Du warst eine Weile weg, deshalb beginnt die Einrichtung von vorn. Ein Schlüssel, den du schon notiert hast, gilt nicht.",
   "lockUseRecovery": "Wiederherstellungsschlüssel verwenden",
   "webHost": "Seite von {host}",

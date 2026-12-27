@@ -771,6 +771,32 @@ void main() {
       expect(app.account.ownIdentity.calls, ['setUpNew']);
     });
 
+    testWidgets(
+      'whoever signs out before keeping the key is led to it',
+      variant: platform,
+      (tester) async {
+        final app = await open(tester, desk: FakeSignUp());
+        await app.press(make);
+        await tester.enterText(field(0), 'anna');
+        await tester.enterText(field(1), words);
+        await app.press(make);
+        await app.until(
+          () => find.text('So that you lose nothing').evaluate().isNotEmpty,
+        );
+        await app.press('Later');
+        await app.tap(find.bySemanticsLabel('Account'));
+        await app.press('Sign out');
+        app.account.failure = AccountFailure.keysNotBackedUp;
+        await app.press('Sign out');
+        expect(find.textContaining('only on this device'), findsOneWidget);
+        await app.press('Write down the key');
+        await app.settle();
+        expect(find.byType(AppDialog), findsNothing);
+        expect(find.byType(AppKeySheet), findsOneWidget);
+        expect(app.account.state, AccountState.online);
+      },
+    );
+
     testWidgets('its key goes with the lock', variant: platform, (
       tester,
     ) async {

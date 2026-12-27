@@ -420,6 +420,7 @@ final class TrustStore {
     _ended = session;
     // Also one that is being written now.
     await _removeOwn(OwnNote.sharing);
+    await _removeOwn(OwnNote.held);
     await _db.insert('ended_session', {
       'user_id': session.identity.userId,
       'server': '${session.identity.server}',

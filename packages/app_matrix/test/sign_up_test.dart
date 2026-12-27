@@ -770,6 +770,38 @@ void main() {
     });
   });
 
+  test('only the account that was made counts as new after a crash', () async {
+    for (final (address, isNew) in [
+      ('https://example.test', true),
+      // The same name, but an old account somewhere else.
+      ('https://other.test', false),
+    ]) {
+      server.overrides.remove('/login');
+      await open();
+      await account!.signInTo(server);
+      await close();
+      // The program ended after the session was stored.
+      await storage.inspect(
+        'matrix_trust',
+        (db) => db.insert('own_identity', {
+          'name': 'signUp',
+          'value': jsonEncode({
+            'name': 'example.test',
+            'address': address,
+            'device_id': 'FAKEDEVICE',
+            'until': now.add(const Duration(hours: 1)).millisecondsSinceEpoch,
+            'user': 'alice',
+          }),
+        }),
+      );
+      await open();
+      expect(account!.ownIdentity.status.isNewAccount, isNew, reason: address);
+      expect(account!.begunSignUp, isNull);
+      await account!.signOut(loseKeys: true);
+      await close();
+    }
+  });
+
   test('what is kept can be read by a later version', () async {
     await open();
     wants([
