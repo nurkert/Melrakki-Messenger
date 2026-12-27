@@ -13,6 +13,7 @@ import '../chats/timeline_controller.dart';
 import '../messages/poll_view.dart';
 import '../people/contact_dialog.dart';
 import '../shared/chat_texts.dart';
+import '../shared/clock.dart';
 import '../shared/failure_text.dart';
 
 /// Everything that is known about one message: its versions, who reacted and
@@ -33,7 +34,7 @@ class MessageDetailsDialog extends ConsumerWidget {
     final theme = AppTheme.of(context);
     final view = ref.watch(timelineProvider(chatId));
     final message = view.find(messageKey);
-    final now = DateTime.now();
+    final now = clockTime();
     Widget note(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
       child: Text(
@@ -222,7 +223,7 @@ class _PinsDialogState extends ConsumerState<PinsDialog> {
     final theme = AppTheme.of(context);
     final view = ref.watch(timelineProvider(widget.chatId));
     final ownId = ref.watch(accountProvider).identity?.userId;
-    final now = DateTime.now();
+    final now = clockTime();
     final pins = view.state.pins.reversed;
     return AppDialog(
       title: texts.actionOpenPins,
