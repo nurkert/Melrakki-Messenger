@@ -44,8 +44,14 @@ document.addEventListener(
   true,
 );
 
-if (root.dataset.at) {
+/** Goes to the place that the other language handed over. The home page asks again when its first section stands. */
+export function findPlace() {
+  if (!root.dataset.at || moved) return;
   const at = Number(root.dataset.at);
   const target = sections()[Math.floor(at)];
   if (target) scrollTo({ top: target.top + (at % 1) * target.height - 140, behavior: 'instant' });
 }
+let moved = false;
+for (const name of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(name, () => (moved = true), { once: true, passive: true });
+findPlace();
+addEventListener('load', findPlace);

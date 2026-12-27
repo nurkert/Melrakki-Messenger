@@ -232,6 +232,7 @@
   margin-right: 0;
 }
 .mdv kbd {
+  color: color-mix(in srgb, var(--mut) 55%, var(--ink));
   margin-left: auto;
   font: 600 calc(11 * var(--u))/1 var(--f);
   padding: calc(4 * var(--u)) calc(7 * var(--u));

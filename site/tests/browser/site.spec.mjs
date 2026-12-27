@@ -112,12 +112,14 @@ test('at the top of a page no lane runs behind the header', async ({ page }) => 
 test('a wide substitute font fits', async ({ page }) => {
   for (const url of Object.values(home)) {
     await page.goto(url);
-    await page.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans", sans-serif !important }' });
+    await page.addStyleTag({ content: WIDE_FONT });
     for (const width of [320, 360, 390, 600, 700, 768, 900, 1100, 1440, 1920]) {
       await page.setViewportSize({ width, height: 850 });
       const over = await page.evaluate(() => [
         document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        ...[...document.querySelectorAll('main h1, main h2, .pill')].map((e) => e.scrollWidth - e.clientWidth - 1),
+        ...[...document.querySelectorAll('main h2, .pill')].map((e) => e.scrollWidth - e.clientWidth - 1),
+        // The letters of the name; the light around the dot of its i may reach further.
+        ...[...document.querySelectorAll('main h1 > span')].map((e) => e.getBoundingClientRect().right - document.documentElement.clientWidth),
       ].filter((n) => n > 0));
       expect(over, `${url} at ${width} px`).toEqual([]);
     }
@@ -307,6 +309,7 @@ test('reduced motion: the picture is finished at once and stays still', async ({
 });
 
 /** What the first section shows at one size: nothing may lie on the text. */
+const WIDE_FONT = '* { font-family: Verdana, "DejaVu Sans", sans-serif !important }';
 const overlaps = (page) => page.evaluate(() => {
   const box = (e) => e.getBoundingClientRect();
   const hit = (a, b, m = 0) => a.left + m < b.right && b.left + m < a.right && a.top + m < b.bottom && b.top + m < a.bottom;
@@ -337,6 +340,20 @@ for (const javaScriptEnabled of [true, false]) {
     }
   });
 }
+
+// Another system puts another font in the place of the one the layout is drawn for.
+test('the first section holds with a wide font', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const url of Object.values(home)) {
+    await page.goto(url);
+    await page.addStyleTag({ content: WIDE_FONT });
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width: width - 1, height });
+      await page.setViewportSize({ width, height });
+      expect(await overlaps(page), `${url} at ${width} x ${height}`).toEqual([]);
+    }
+  }
+});
 
 test('one button holds everything that moves in the first section', async ({ page, browserName }) => {
   await page.goto(home.de);
