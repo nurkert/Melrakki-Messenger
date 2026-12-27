@@ -115,7 +115,6 @@ class _InstallAgain extends StatelessWidget {
           'This program only checks the device. Install the app again: it '
           'finds everything as it was.',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 18, color: Color(0xFFFFFFFF)),
         ),
       ),
     ),
