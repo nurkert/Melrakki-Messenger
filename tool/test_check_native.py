@@ -39,15 +39,23 @@ def main():
         assert any(expected in fault for fault in faults), f"{what} was not noticed: {faults}"
         noticed += 1
 
-    def renamed(old, new):
-        return lambda data: data.replace(b"\0" + old + b"\0", b"\0" + new + b"\0") \
-            .replace(b"\0_" + old + b"\0", b"\0_" + new + b"\0") \
-            .replace(b"\0__" + old + b"_chk\0", b"\0__" + new + b"_chk\0")
+    def without(symbol, kind, expected):
+        """As if libsodium did not have [symbol]. Not by its bytes: linkers let
+        "sodium_mlock" and "mlock" share them."""
+        real = check_native.images
+
+        def changed(data):
+            for image in (found := real(data)):
+                if "sodium_malloc" in image.exports:
+                    getattr(image, kind).difference_update({symbol, f"__{symbol}_chk"})
+            return found
+        check_native.images = changed
+        broken(f"libsodium without {symbol}", "sodium", lambda data: data + b"\0", expected)
+        check_native.images = real
 
     for symbol, means in check_native.SODIUM[system].items():
-        word = symbol.encode()
-        broken(f"libsodium without {symbol}", "sodium", renamed(word, b"x" * len(word)), means)
-    broken("a function that is missing", "sodium", renamed(b"sodium_malloc", b"sodium_mallow"), "sodium_malloc is missing")
+        without(symbol, "imports", means)
+    without("sodium_malloc", "exports", "sodium_malloc is missing")
     broken("plain SQLite", "sqlcipher", lambda data: data.replace(b"cipher_version", b"cipher_versiom"), "plain SQLite")
     broken("a library that is missing", "vodozemac", lambda data: None, "vodozemac is missing")
     broken("half a library", "app_mail_native", lambda data: data[:len(data) // 2], "damaged")

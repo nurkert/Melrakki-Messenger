@@ -6,14 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   late Directory root;
-  setUp(() => root = Directory.systemTemp.createTempSync('protection-'));
+  setUp(() => root = Directory.systemTemp.createTempSync('safety-'));
   tearDown(() => root.deleteSync(recursive: true));
 
-  for (final part in ProtectionPart.values) {
+  for (final part in SafetyPart.values) {
     test('${part.name} works here, as often as asked', () async {
       final folder = Directory('${root.path}/try');
       for (var i = 0; i < 3; i++) {
-        await checkProtection(part, folder);
+        await checkSafety(part, folder);
         expect(root.listSync(), isEmpty, reason: 'nothing may stay');
       }
     });
@@ -23,15 +23,15 @@ void main() {
     final folder = Directory('${root.path}/try')..createSync();
     File('${folder.path}/try.db').writeAsStringSync('half a database');
     File('${folder.path}/try.db-wal').writeAsStringSync('half a log');
-    await checkProtection(ProtectionPart.database, folder);
+    await checkSafety(SafetyPart.database, folder);
     expect(root.listSync(), isEmpty);
   });
 
   test('a folder that cannot be written is a failure', () async {
     File('${root.path}/taken').writeAsStringSync('');
     await expectLater(
-      checkProtection(ProtectionPart.database, Directory('${root.path}/taken')),
-      throwsA(isA<ProtectionNotTried>()),
+      checkSafety(SafetyPart.database, Directory('${root.path}/taken')),
+      throwsA(isA<SafetyNotTried>()),
     );
   });
 }

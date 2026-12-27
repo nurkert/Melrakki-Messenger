@@ -6,6 +6,7 @@ import 'package:sodium/sodium_sumo.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unorm;
 
 import 'device_key_holder.dart';
+import 'open_keys.dart';
 import 'recovery_key.dart';
 import 'slot.dart';
 import 'slot_store.dart';
@@ -20,6 +21,7 @@ final class KeySlots {
 
   static const _format = 1;
   static const _vaultKeyBytes = 32;
+  static final _keyId = RegExp(r'^[A-Za-z0-9_-]{22}==$');
 
   final SodiumSumo _sodium;
   final SlotStore _store;
@@ -30,7 +32,8 @@ final class KeySlots {
 
   Future<bool> has(Slot slot) async => await _store.read(slot) != null;
 
-  Future<void> remove(Slot slot) => _store.delete(slot);
+  /// For erasing the vault, see [SlotStore.delete].
+  Future<void> remove(Slot slot) => _store.delete(slot, orAll: true);
 
   /// Wraps [vaultKey] with a new random key that [holder] keeps.
   ///
@@ -38,14 +41,27 @@ final class KeySlots {
   /// once, and the old one is deleted last. An interruption at any point
   /// leaves a slot that opens. [vaultKey] is not used after the first wait,
   /// because the prompt of the system can stay open for long.
-  Future<void> writeDeviceSlot(
+  Future<void> writeDeviceSlot(SecureKey vaultKey, DeviceKeyHolder holder) =>
+      _writeHeldSlot(Slot.device, vaultKey, holder, const {});
+
+  /// The slot of a vault without protection. [holder] releases its key without
+  /// a question and lies in [place].
+  Future<void> writeOpenSlot(
     SecureKey vaultKey,
     DeviceKeyHolder holder,
+    KeyPlace place,
+  ) => _writeHeldSlot(Slot.open, vaultKey, holder, {'place': place.name});
+
+  Future<void> _writeHeldSlot(
+    Slot slot,
+    SecureKey vaultKey,
+    DeviceKeyHolder holder,
+    Map<String, Object> parameters,
   ) async {
     final id = base64Url.encode(_sodium.randombytes.buf(16));
     final key = _aead.keygen();
     try {
-      final content = _wrap(Slot.device, {'keyId': id}, vaultKey, key);
+      final content = _wrap(slot, {'keyId': id, ...parameters}, vaultKey, key);
       await holder.store(id, key);
       final released = await holder.release(id);
       final opens = released == key;
@@ -53,27 +69,46 @@ final class KeySlots {
       if (!opens) {
         // The new key stays behind. It opens nothing, and the next
         // replacement deletes it.
-        throw const SlotNotOpened(Slot.device, SlotFailure.unavailable);
+        throw SlotNotOpened(slot, SlotFailure.unavailable);
       }
-      await _store.write(Slot.device, content);
+      await _store.write(slot, content);
       await holder.keepOnly(id);
     } finally {
       key.dispose();
     }
   }
 
-  Future<SecureKey> openDeviceSlot(DeviceKeyHolder holder) async {
-    final content = await _read(Slot.device);
+  Future<SecureKey> openDeviceSlot(DeviceKeyHolder holder) =>
+      _openHeldSlot(Slot.device, holder);
+
+  Future<SecureKey> openOpenSlot(DeviceKeyHolder holder) =>
+      _openHeldSlot(Slot.open, holder);
+
+  /// Where the open slot says that its key lies. It is only a claim until the
+  /// slot has opened with a key from there. Null if it cannot be read.
+  Future<KeyPlace?> openSlotPlace() async {
+    try {
+      final content = await _read(Slot.open);
+      return KeyPlace.values.asNameMap()[content.header['place']];
+    } on SlotNotOpened {
+      return null;
+    }
+  }
+
+  Future<SecureKey> _openHeldSlot(Slot slot, DeviceKeyHolder holder) async {
+    final content = await _read(slot);
     final id = content.header['keyId'];
-    if (id is! String) {
-      throw const SlotNotOpened(Slot.device, SlotFailure.damaged);
+    // It becomes the name of an entry or a file, and anybody can write it.
+    if (id is! String || !_keyId.hasMatch(id)) {
+      throw SlotNotOpened(slot, SlotFailure.damaged);
     }
     final key = await holder.release(id);
-    if (key == null) {
-      throw const SlotNotOpened(Slot.device, SlotFailure.unavailable);
+    if (key == null || key.length != _aead.keyBytes) {
+      key?.dispose();
+      throw SlotNotOpened(slot, SlotFailure.unavailable);
     }
     try {
-      return _unwrap(Slot.device, content, key);
+      return _unwrap(slot, content, key);
     } finally {
       key.dispose();
     }

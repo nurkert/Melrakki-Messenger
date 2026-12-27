@@ -28,7 +28,6 @@ import 'device_check.dart';
 import 'environment.dart';
 import 'former_drafts.dart';
 import 'local_store.dart';
-import 'profile_store.dart';
 import 'quiet.dart';
 import 'start_record.dart';
 import 'system_links.dart';
@@ -252,7 +251,7 @@ final class AppController extends Notifier<AppPhase> {
         record.note(error, stack);
         return Unsafe(
           record.describeFailure(part, error, stack),
-          isFull: error is ProtectionNotTried,
+          isFull: error is SafetyNotTried,
         );
       }
     }
@@ -579,6 +578,9 @@ final class _Target implements LockTarget {
 
   final AppController _controller;
   final VaultSession _session;
+
+  @override
+  bool get canLock => _session.canLock;
 
   @override
   Future<void> lock() {

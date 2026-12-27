@@ -7,6 +7,9 @@
 set -eu
 image="${1:-system-images;android-35;google_apis_ps16k;x86_64}"
 sudo chmod 666 /dev/kvm
+# Its tools do not agree on a folder by themselves.
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 yes 2>/dev/null | "$tools/sdkmanager" --install emulator platform-tools "$image" >/dev/null
 echo no | "$tools/avdmanager" create avd --force --name check --package "$image" --device pixel_7 >/dev/null

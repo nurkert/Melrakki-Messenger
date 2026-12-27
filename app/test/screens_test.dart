@@ -410,7 +410,7 @@ void main() {
         expect(app.phase, isA<Unsafe>());
         await app.picture('unsafe-${look.name}');
         await app.press(t('Copy the details', 'Angaben kopieren'));
-        error = const ProtectionNotTried();
+        error = const SafetyNotTried();
         await app.press(t('Try again', 'Erneut versuchen'));
         await app.until(
           () => switch (app.phase) {

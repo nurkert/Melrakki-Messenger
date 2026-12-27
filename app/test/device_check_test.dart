@@ -85,7 +85,7 @@ void main() {
       'there', (tester) async {
     final app = await AppTester.create(tester);
     app.tryPart = (part) async {
-      if (part == DevicePart.database) throw const ProtectionNotTried();
+      if (part == DevicePart.database) throw const SafetyNotTried();
     };
     await app.start();
     expect(find.textContaining('probably full'), findsOneWidget);

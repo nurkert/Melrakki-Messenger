@@ -10,7 +10,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseException;
 import '../database/encrypted_database.dart';
 
 /// The parts that keep something safe, in the order in which they are tried.
-enum ProtectionPart {
+enum SafetyPart {
   /// Keys in memory that nobody else can read, taken and given back.
   memory,
 
@@ -25,22 +25,22 @@ enum ProtectionPart {
 }
 
 /// A part gave a wrong answer.
-final class ProtectionFailed implements Exception {
-  const ProtectionFailed(this.part);
+final class SafetyFailed implements Exception {
+  const SafetyFailed(this.part);
 
-  final ProtectionPart part;
+  final SafetyPart part;
 
   @override
-  String toString() => 'ProtectionFailed(${part.name})';
+  String toString() => 'SafetyFailed(${part.name})';
 }
 
 /// Something could not be written, so nothing is known about the parts. A full
 /// disk does that.
-final class ProtectionNotTried implements Exception {
-  const ProtectionNotTried();
+final class SafetyNotTried implements Exception {
+  const SafetyNotTried();
 
   @override
-  String toString() => 'ProtectionNotTried';
+  String toString() => 'SafetyNotTried';
 }
 
 /// Tries [part] with invented content. Throws if it does not work here.
@@ -48,20 +48,19 @@ final class ProtectionNotTried implements Exception {
 /// A library that was built wrongly can also end the whole program. So whoever
 /// calls this should note before that it was begun. No vault is touched. The
 /// database lies in [folder], which must be of no other use.
-Future<void> checkProtection(ProtectionPart part, Directory folder) =>
-    switch (part) {
-      ProtectionPart.memory => _apart(_memory),
-      ProtectionPart.passphrase => _apart(_passphrase),
-      ProtectionPart.sealing => _apart(_sealing),
-      ProtectionPart.database => _database(folder),
-    };
+Future<void> checkSafety(SafetyPart part, Directory folder) => switch (part) {
+  SafetyPart.memory => _apart(_memory),
+  SafetyPart.passphrase => _apart(_passphrase),
+  SafetyPart.sealing => _apart(_sealing),
+  SafetyPart.database => _database(folder),
+};
 
 /// Not where the interface is drawn.
 Future<void> _apart(void Function(SodiumSumo sodium) check) =>
     Isolate.run(() async => check(await SodiumSumoInit.init()));
 
-void _expect(bool isRight, ProtectionPart part) {
-  if (!isRight) throw ProtectionFailed(part);
+void _expect(bool isRight, SafetyPart part) {
+  if (!isRight) throw SafetyFailed(part);
 }
 
 /// Often, many at once and in many sizes: with a wrong idea of how large a
@@ -73,10 +72,7 @@ void _memory(SodiumSumo sodium) {
     ];
     for (final (i, key) in keys.indexed) {
       final copy = key.copy();
-      _expect(
-        key.length == 1 + i * i * 4 && copy == key,
-        ProtectionPart.memory,
-      );
+      _expect(key.length == 1 + i * i * 4 && copy == key, SafetyPart.memory);
       copy.dispose();
       key.dispose();
     }
@@ -100,7 +96,7 @@ void _passphrase(SodiumSumo sodium) {
   _expect(
     _hex(key.extractBytes()) ==
         '3bfa796a86260b73457e1290b51695931a17e266f601d0fb45563e282fb6865b',
-    ProtectionPart.passphrase,
+    SafetyPart.passphrase,
   );
   key.dispose();
 }
@@ -114,7 +110,7 @@ void _sealing(SodiumSumo sodium) {
   _expect(
     utf8.decode(aead.decrypt(cipherText: sealed, nonce: nonce, key: key)) ==
         _text,
-    ProtectionPart.sealing,
+    SafetyPart.sealing,
   );
   sealed[0] ^= 1;
   var isNoticed = false;
@@ -124,7 +120,7 @@ void _sealing(SodiumSumo sodium) {
     isNoticed = true;
   }
   key.dispose();
-  _expect(isNoticed, ProtectionPart.sealing);
+  _expect(isNoticed, SafetyPart.sealing);
 }
 
 Future<void> _database(Directory folder) async {
@@ -132,9 +128,9 @@ Future<void> _database(Directory folder) async {
   try {
     await _databaseIn(folder, sodium);
   } on FileSystemException {
-    throw const ProtectionNotTried();
+    throw const SafetyNotTried();
   } on DatabaseException {
-    throw const ProtectionNotTried();
+    throw const SafetyNotTried();
   }
 }
 
@@ -158,12 +154,12 @@ Future<void> _databaseIn(Directory folder, SodiumSumo sodium) async {
       bytes.length > 1000 &&
           !bytes.contains(_text) &&
           !bytes.startsWith('SQLite'),
-      ProtectionPart.database,
+      SafetyPart.database,
     );
     database = await EncryptedDatabase.open(file.path, key);
     try {
       final rows = await database.query('tried');
-      _expect(rows.single['word'] == _text, ProtectionPart.database);
+      _expect(rows.single['word'] == _text, SafetyPart.database);
     } finally {
       await EncryptedDatabase.close(database);
     }
@@ -175,7 +171,7 @@ Future<void> _databaseIn(Directory folder, SodiumSumo sodium) async {
     } on DatabaseNotOpened catch (error) {
       isRefused = error.failure == DatabaseFailure.rejected;
     }
-    _expect(isRefused, ProtectionPart.database);
+    _expect(isRefused, SafetyPart.database);
   } finally {
     key.dispose();
     other.dispose();

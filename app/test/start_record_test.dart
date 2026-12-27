@@ -230,7 +230,7 @@ void main() {
     printOnFailure('${time.elapsed}');
     expect(folder.listSync(), isEmpty);
     expect({
-      for (final part in DevicePart.values) ?part.protection,
-    }, ProtectionPart.values.toSet());
+      for (final part in DevicePart.values) ?part.safety,
+    }, SafetyPart.values.toSet());
   });
 }

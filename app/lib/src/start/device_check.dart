@@ -8,24 +8,24 @@ import 'package:app_vault/app_vault.dart';
 
 /// What the app tries before it asks a person for anything.
 enum DevicePart {
-  memory(ProtectionPart.memory),
-  passphrase(ProtectionPart.passphrase),
-  sealing(ProtectionPart.sealing),
-  database(ProtectionPart.database),
+  memory(SafetyPart.memory),
+  passphrase(SafetyPart.passphrase),
+  sealing(SafetyPart.sealing),
+  database(SafetyPart.database),
   messages(null),
   mails(null);
 
-  const DevicePart(this.protection);
+  const DevicePart(this.safety);
 
   /// Tried by the vault itself.
-  final ProtectionPart? protection;
+  final SafetyPart? safety;
 }
 
 /// Tries [part] with invented content, away from the vault. Throws if it does
 /// not work here, and can end the program if a library is wrong.
 Future<void> tryPart(DevicePart part, Directory folder) =>
-    switch (part.protection) {
-      final protection? => checkProtection(protection, folder),
+    switch (part.safety) {
+      final safety? => checkSafety(safety, folder),
       null when part == DevicePart.messages => checkEncryptionLibrary(),
       null => _readInventedMail(),
     };
