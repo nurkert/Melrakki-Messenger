@@ -19,6 +19,7 @@ import 'package:matrix/encryption.dart' show Encryption;
 import 'package:matrix/matrix.dart';
 
 import 'bot_chat_store.dart';
+import 'bridged_chats.dart';
 import 'careful_encryption.dart';
 import 'chat_names.dart';
 import 'delayed_events.dart' show delayIdIn;
@@ -173,6 +174,9 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// The chats with the bots of bridges, where fewer devices get keys.
   final BotChatStore? botChats;
+
+  /// How the rooms of confirmed bridges look.
+  BridgedChats? bridged;
 
   final SecureHttpClient _network;
 
@@ -737,14 +741,14 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// The answer of the server to a sync of its own, which changes nothing in
   /// that of the session. What comes in it for this device comes again there.
-  Future<List<int>> _askAside(Filter filter) => _fetch(
+  Future<List<int>> _askAside(Filter filter, {String? name}) => _fetch(
     Request(
       'GET',
       baseUri!.resolveUri(
         Uri(
           path: '_matrix/client/v3/sync',
           queryParameters: {
-            'filter': jsonEncode(filter.toJson()),
+            'filter': name ?? jsonEncode(filter.toJson()),
             'timeout': '${_asides++}',
           },
         ),
@@ -778,6 +782,85 @@ final class MatrixClient extends Client with IdentityGuard {
       ),
     );
     return readChatNames(body, userID!);
+  }
+
+  final _aboutPeople = Expando<bool>();
+
+  /// Whether [update] is part of an answer to [fetchPeople], which says nothing
+  /// but who is where.
+  bool isAboutPeople(SyncUpdate update) => _aboutPeople[update] ?? false;
+
+  /// Up to so many rooms are asked for one by one. The other way makes the
+  /// server go through all rooms of the account.
+  static const _fewRooms = 3;
+
+  /// Asks who is in each of [chatIds] and who has left, for many of them with
+  /// one question, and stores it. Returns those that are known now: not one
+  /// about which something else came in between.
+  Future<Set<String>> fetchPeople(Set<String> chatIds) async {
+    final before = {for (final id in chatIds) id: _news[id]};
+    final answer = <String, List<MatrixEvent>>{};
+    if (chatIds.length <= _fewRooms) {
+      for (final id in chatIds) {
+        answer[id] =
+            await getMembersByRoom(RoomId(id)).timeout(_requestTimeout) ??
+            const [];
+      }
+    } else {
+      final filter = Filter(
+        presence: EventFilter(notTypes: ['*']),
+        accountData: EventFilter(notTypes: ['*']),
+        room: RoomFilter(
+          rooms: [for (final id in chatIds) RoomId(id)],
+          accountData: StateFilter(notTypes: ['*']),
+          ephemeral: StateFilter(notTypes: ['*']),
+          state: StateFilter(types: [EventTypes.RoomMember]),
+          timeline: StateFilter(limit: 0),
+        ),
+      );
+      // Too long for an address.
+      final name = await _limitedFilter(filter);
+      _filters.removeWhere((_, value) => value == name);
+      final whole = await _decode(await _askAside(filter, name: name), userID!);
+      whole.rooms?.join?.forEach((id, room) {
+        if (chatIds.contains(id)) {
+          answer[id] = [...?room.state, ...?room.timeline?.events];
+        }
+      });
+    }
+    final stored = <String>{};
+    // In small parts, so that nothing else has to wait for all of them.
+    final ids = [...answer.keys];
+    for (var i = 0; i < ids.length; i += 50) {
+      await store.transaction(() async {
+        final rooms = <String, JoinedRoomUpdate>{
+          for (final id in ids.skip(i).take(50))
+            if (_news[id] == before[id] &&
+                getRoomById(RoomId(id))?.membership == Membership.join)
+              id: JoinedRoomUpdate(
+                state: [
+                  for (final event in answer[id]!)
+                    if (event.type == EventTypes.RoomMember &&
+                        isUserId(event.stateKey))
+                      event..unsigned = null,
+                ],
+              ),
+        };
+        if (_stopped || rooms.isEmpty) return;
+        final update = SyncUpdate(
+          nextBatch: '',
+          rooms: RoomsUpdate(join: rooms),
+        );
+        _aboutPeople[update] = true;
+        await handleSync(update);
+        for (final id in rooms.keys) {
+          store.notePeople(RoomId(id));
+        }
+        stored.addAll(rooms.keys);
+      });
+      await Future<void>.delayed(Duration.zero);
+    }
+    return stored;
   }
 
   /// Fetches what the server has of a chat that was chosen a moment ago, which
@@ -2150,7 +2233,10 @@ final class MatrixClient extends Client with IdentityGuard {
   }
 
   void _countNews(SyncUpdate sync) => sync.rooms?.join?.forEach((id, update) {
-    if (update.timeline?.events?.isNotEmpty ?? false) {
+    // Also a gap in which nothing can be shown: who is there can have changed.
+    if ((update.timeline?.limited ?? false) ||
+        (update.timeline?.events?.isNotEmpty ?? false) ||
+        (update.state?.isNotEmpty ?? false)) {
       _news[id] = (_news[id] ?? 0) + 1;
     }
   });

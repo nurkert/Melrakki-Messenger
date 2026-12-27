@@ -146,7 +146,11 @@ class AppServiceBadge extends StatelessWidget {
       ),
       child: service.icon == null
           ? null
-          : AppIcon(service.icon!, size: size * 0.7, color: colors.onColor),
+          : AppIcon(
+              service.icon!,
+              size: size * 0.7,
+              color: service.ink(colors),
+            ),
     );
   }
 }

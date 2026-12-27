@@ -18,6 +18,7 @@ import 'delayed_events.dart' show delayIdIn;
 import 'file_transfers.dart';
 import 'link_preview_event.dart';
 import 'message_index.dart';
+import 'room_people.dart';
 import 'search_notes.dart';
 import 'shared_key.dart';
 import 'thread_notes.dart';
@@ -64,6 +65,20 @@ final class MatrixStore extends MatrixSdkDatabase {
   /// What the rooms say about the bridges that made them.
   late final bridgeMarks = BridgeMarks(_access.require);
 
+  /// Who is in them, and whether that is everybody.
+  late final people = KnownPeople(_access.require);
+
+  /// Within a [transaction] that stores all people of [roomId], also those who
+  /// have left.
+  void notePeople(RoomId roomId) => KnownPeople.note(_access.running!, roomId);
+
+  /// Only called after a gap in the sync.
+  @override
+  Future<void> deleteTimelineForRoom(RoomId roomId) async {
+    await people.drop(roomId);
+    await super.deleteTimelineForRoom(roomId);
+  }
+
   static Future<MatrixStore> init(
     Database db,
     TrustStore trust,
@@ -93,6 +108,7 @@ final class MatrixStore extends MatrixSdkDatabase {
     );
     await store.open();
     await store.threads.install();
+    await store.people.install();
     await store._recallMembers();
     return store;
   }
@@ -386,6 +402,7 @@ final class MatrixStore extends MatrixSdkDatabase {
   @override
   Future<void> forgetRoom(RoomId roomId) async {
     _access.require();
+    await people.drop(roomId);
     await super.forgetRoom(roomId);
     _limits?.forget(roomId);
     await _files.forgetChat(roomId);
@@ -882,6 +899,7 @@ ELSE 0 END''';
       await SearchNotes.remove(t);
       // What is kept keeps its threads, which nothing could tell again.
       if (!keepMessages) await ThreadNotes.remove(t);
+      await KnownPeople.remove(t);
       for (final table in tables) {
         if (!keepMessages || !_messageTables.contains(table)) {
           await t.delete(table);
@@ -916,8 +934,13 @@ final class _Access implements Database {
   Database require() =>
       isClosed ? throw const AccountException(AccountFailure.wrongState) : _db;
 
+  /// The transaction of the SDK that is being filled now.
+  _Batch? running;
+
   @override
-  Batch batch() => _Batch(require().batch(), () => onWritten?.call());
+  Batch batch() => running = _Batch(require().batch(), () {
+    running = null;
+  }, () => onWritten?.call());
 
   @override
   Future<int> insert(
@@ -983,9 +1006,10 @@ final class _Access implements Database {
 
 /// Several writes of the SDK, which tells of them once they are done.
 final class _Batch implements Batch {
-  _Batch(this._batch, this._onWritten);
+  _Batch(this._batch, this._onCommit, this._onWritten);
 
   final Batch _batch;
+  final void Function() _onCommit;
   final void Function() _onWritten;
   var _isWatched = false;
 
@@ -1021,6 +1045,7 @@ final class _Batch implements Batch {
     bool? noResult,
     bool? continueOnError,
   }) async {
+    _onCommit();
     final result = await _batch.commit(
       exclusive: exclusive,
       noResult: noResult,

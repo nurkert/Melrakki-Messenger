@@ -2,13 +2,15 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:app_bridges/app_bridges.dart' show ProfileBook;
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:app_matrix/native_library.dart';
 import 'package:app_matrix/pictures.dart';
 import 'package:app_player/app_player.dart';
 import 'package:app_vault/app_vault.dart';
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/services.dart'
+    show AssetManifest, PlatformException, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -145,9 +147,23 @@ final class AppEnvironment {
     openDatabase: openDatabase,
     openSearchIndex: openSearchIndex,
     preparePicture: redrawnPicture,
+    loadProfiles: loadBridgeProfiles,
     loadLibrary: loadEncryptionLibrary,
     uptime: timeSinceBoot,
   );
+}
+
+/// The profiles of bridges that come with the app, all files of their folder.
+Future<ProfileBook> loadBridgeProfiles() async {
+  const folder = 'packages/app_bridges/profiles/';
+  final assets = await AssetManifest.loadFromAssetBundle(rootBundle);
+  return ProfileBook.read({
+    for (final path in assets.listAssets())
+      if (path.startsWith(folder) &&
+          path.endsWith('.json') &&
+          !path.endsWith('.schema.json'))
+        path.substring(folder.length): await rootBundle.loadString(path),
+  });
 }
 
 final environmentProvider = Provider((_) => const AppEnvironment());
