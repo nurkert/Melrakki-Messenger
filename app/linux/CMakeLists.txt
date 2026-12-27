@@ -2,6 +2,13 @@
 cmake_minimum_required(VERSION 3.13)
 project(runner LANGUAGES CXX)
 
+# Flutter asks CMake before every build.
+execute_process(COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/../../tool/check_room.sh"
+  RESULT_VARIABLE HAS_NO_ROOM ERROR_VARIABLE ROOM_PROBLEM)
+if(HAS_NO_ROOM)
+  message(FATAL_ERROR "${ROOM_PROBLEM}")
+endif()
+
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "app")
@@ -72,6 +79,15 @@ set_target_properties(${BINARY_NAME}
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
+
+# They are copied, not installed, and would go on looking for libraries in the
+# folder of the computer that built them, where anybody could put some.
+foreach(plugin ${FLUTTER_PLUGIN_LIST})
+  if(TARGET ${plugin}_plugin)
+    set_target_properties(${plugin}_plugin PROPERTIES
+      BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
+  endif()
+endforeach()
 
 
 # === Installation ===
