@@ -162,7 +162,7 @@ class _WebSignInPageState extends State<WebSignInPage> {
           AppSectionLabel(label),
           for (final line in lines)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               child: Text(
                 line,
                 textDirection: TextDirection.ltr,
@@ -243,66 +243,75 @@ class _WebSignInPageState extends State<WebSignInPage> {
             media.viewInsets +
             const EdgeInsets.fromLTRB(16, 12, 16, 16),
         child: LayoutBuilder(
-          builder: (context, box) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!isTyping)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      _texts.webTitle(widget.service),
-                      textAlign: TextAlign.center,
-                      style: theme.text(
-                        AppTextSizes.title,
-                        weight: FontWeight.w700,
+          builder: (context, box) {
+            // A small phone with large text: the address and the page come
+            // first, and what else there is scrolls below them.
+            final isTight = box.maxHeight < 420 * media.textScaler.scale(1);
+            final other = widget.onOtherWay == null
+                ? null
+                : AppButton(label: _texts.webOtherWay, onPressed: _otherWay);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!isTyping && !isTight)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        _texts.webTitle(widget.service),
+                        textAlign: TextAlign.center,
+                        style: theme.text(
+                          AppTextSizes.title,
+                          weight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              Expanded(
-                child: AppServicePage(
-                  host: _signIn.host,
-                  hostLabel: _texts.webHost(_signIn.host),
-                  loadingLabel: _signIn.isLoading || visit == null
-                      ? _texts.webLoading
-                      : null,
-                  child: visit?.surface ?? const SizedBox.expand(),
-                ),
-              ),
-              if (!isTyping || _signIn.isMissing)
-                ConstrainedBox(
-                  // At least half belongs to the page, however large the text.
-                  constraints: BoxConstraints(maxHeight: box.maxHeight * 0.4),
-                  child: SingleChildScrollView(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: note,
-                    ),
+                Expanded(
+                  child: AppServicePage(
+                    host: _signIn.host,
+                    hostLabel: _texts.webHost(_signIn.host),
+                    loadingLabel: _signIn.isLoading || visit == null
+                        ? _texts.webLoading
+                        : null,
+                    child: visit?.surface ?? const SizedBox.expand(),
                   ),
                 ),
-              const SizedBox(height: 10),
-              FocusScope(
-                node: _ways,
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 10,
-                  runSpacing: 8,
-                  children: [
-                    AppButton(label: _texts.cancel, onPressed: _cancel),
-                    if (_signIn.isMissing)
-                      AppButton(label: _texts.webAgain, onPressed: _again),
-                    if (!isTyping && widget.onOtherWay != null)
-                      AppButton(
-                        label: _texts.webOtherWay,
-                        onPressed: _otherWay,
+                if (!isTyping || _signIn.isMissing)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: box.maxHeight * (isTight ? 0.25 : 0.4),
+                    ),
+                    child: SingleChildScrollView(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 8,
+                          children: [note, if (isTight && !isTyping) ?other],
+                        ),
                       ),
-                  ],
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                FocusScope(
+                  node: _ways,
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      AppButton(label: _texts.cancel, onPressed: _cancel),
+                      if (_signIn.isMissing)
+                        AppButton(label: _texts.webAgain, onPressed: _again),
+                      if (!isTyping && !isTight) ?other,
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            );
+          },
         ),
       ),
     );
