@@ -33,7 +33,7 @@ function chosenLane(T,i){const one=only(),again=i===(s.via||0)&&!T.empty;s.via=i
 A.lall=()=>hide(new Set());
 A.lwrite=b=>pick(+b.dataset.v);A.lonly=b=>{s.via=+b.dataset.v;hide(alone(targets()[s.via].id))};A.lflip=b=>flip(targets()[+b.dataset.v].id);
 function openMenu(b){const i=+b.dataset.v,T=targets()[i];if(!T||T.empty||realLanes().length<2)return;const one=only(),off=s.hide.has(T.id),e=(a,n,k)=>`<button role="menuitem" data-a="${a}" data-v="${i}">${n}${ic(k,17)}</button>`;
- lanemenu.innerHTML=(one?.id===T.id?'':e('lonly','Nur das zeigen','laneonly')+e('lflip',off?'Einblenden':'Ausblenden',off?'eye':'eyeoff'))+(s.hide.size?e('lall','Alle zeigen','eye'):'');
+ lanemenu.innerHTML=(one?.id===T.id?'':e('lonly','Nur das zeigen','laneonly')+e('lflip',off?'Einblenden':'Ausblenden',off?'eye':'eyeoff'))+(s.hide.size?e('lall','Alle zeigen','eye'):'')+e('threads','Alle Threads','info');
  lanemenu.hidden=false;const r=b.getBoundingClientRect(),w=root.getBoundingClientRect();lanemenu.style.left=Math.max(8,Math.min(r.left-w.left,w.width-lanemenu.offsetWidth-8))+'px';lanemenu.style.top=r.top-w.top-lanemenu.offsetHeight-8+'px';lanemenu.querySelector('button').focus()}
 const shutLaneMenu=()=>{lanemenu.hidden=true};
 document.addEventListener('click',shutLaneMenu);

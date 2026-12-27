@@ -71,7 +71,16 @@ set_target_properties(${BINARY_NAME}
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
+#
+# They are copied, not installed, and would go on looking for libraries in the
+# folder of the computer that built them, where anybody could put some. These
+# hold for every library that a plugin builds, whatever its name.
+set(RPATH_OF_APP "${CMAKE_INSTALL_RPATH}")
+set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
+set(CMAKE_INSTALL_RPATH "$ORIGIN")
 include(flutter/generated_plugins.cmake)
+set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
+set(CMAKE_INSTALL_RPATH "${RPATH_OF_APP}")
 
 
 # === Installation ===
@@ -124,4 +133,13 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
+endif()
+
+# === Room ===
+# Flutter asks CMake before every build. At the end: a refusal earlier would
+# leave half an answer in the cache of CMake, and the next build would fail.
+execute_process(COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/../../tool/check_room.sh"
+  RESULT_VARIABLE HAS_NO_ROOM ERROR_VARIABLE ROOM_PROBLEM)
+if(HAS_NO_ROOM)
+  message(FATAL_ERROR "${ROOM_PROBLEM}")
 endif()

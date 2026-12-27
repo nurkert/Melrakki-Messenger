@@ -15,6 +15,7 @@ import '../shared/action_button.dart';
 import '../shared/sheet_parts.dart';
 import '../start/app_controller.dart';
 import '../start/environment.dart';
+import '../start/last_end.dart';
 import '../start/left_place.dart';
 import '../start/start_parts.dart';
 import 'setup_controller.dart';
@@ -179,6 +180,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         ),
         below: [
           SheetWay(texts.workplaceBegin, onPressed: _setup.beginWorkplace),
+          const LastEndWay(),
         ],
       ),
       SetupStep.workplace => AppSheetPage(

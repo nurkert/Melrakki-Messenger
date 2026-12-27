@@ -68,6 +68,7 @@ public final class PlayerPlugin: NSObject, FlutterPlugin {
       updateSession()
     case "speed": player.setSpeed(Float(arguments["value"] as? Double ?? 1))
     case "position": return result(player.position)
+    case "state": return result(player.state)
     case "picture": return result(player.pixels())
     case "seek":
       return player.seek(milliseconds: arguments["ms"] as? Int ?? 0) { result(nil) }
@@ -260,6 +261,16 @@ private final class Player: NSObject {
     center.addObserver(
       self, selector: #selector(failedToEnd), name: .AVPlayerItemFailedToPlayToEndTime,
       object: item)
+  }
+
+  /// For tests that want to know why it stands still. Codes only.
+  var state: String {
+    "status \(item.status.rawValue), rate \(player.rate), "
+      + "control \(player.timeControlStatus.rawValue), "
+      + "waits \(player.reasonForWaitingToPlay?.rawValue ?? "for nothing"), "
+      + "at \(position) ms, wanted \(isWanted), bytes awaited \(!loader.isIdle), "
+      + "likely to keep up \(item.isPlaybackLikelyToKeepUp), "
+      + "error \((item.error as NSError?)?.code ?? 0)"
   }
 
   var position: Int { milliseconds(player.currentTime()) ?? 0 }

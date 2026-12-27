@@ -59,6 +59,8 @@ sh tool/check_draft.sh         # clicks through the draft in Chrome; about a min
 (cd site && npm ci && npm test) # website: imprint rules, links, HTML, three browsers; about a minute
 python3 tool/check_npm_age.py  # after a change to the website's packages
 python3 tool/check_crates.py   # after a change to the crates of our own Rust library
+python3 tool/check_native.py <built app> # after a build that somebody gets; seconds
+sh tool/check_device.sh        # the first start on a phone on the cable, a simulator or an emulator
 sh tool/screenshots.sh         # after a visible change: draws docs/screenshots; two to three minutes
 ```
 
@@ -77,6 +79,18 @@ While you work, `sh tool/check_app.sh changed` runs only what the changes since 
 Run the first two before every commit, the second with `changed`, the third after any change in `docs/design/`, and the fourth after any change in `site/`, `tokens.json`, `brand/` or `brand.yaml`. The website tests need `npx playwright install` once. CI runs them on every pull request they concern, and builds every platform.
 
 Generated files are never edited by hand: `tool/generate_tokens.py` writes the design tokens, `tool/generate_icons.py` the icons, `tool/generate_scenes.py` the landscapes of the first start and the lock, `tool/generate_brand.py` the name and permanent IDs, `tool/generate_headers.py` the section banners, `tool/generate_personal_domains.py` the providers of personal mail. Add new rules to the script where a script can check them.
+
+## Before a build reaches a person
+
+A build that says "success" can still end the app after somebody has typed a passphrase and a key. That happened: on a full disk libsodium was built wrongly without a word.
+
+1. **Room.** At least 5 GB free. The builds and scripts refuse below that; make room, never lower the number.
+2. **Build** a release from a clean commit, never a debug build.
+3. **Look into it:** `python3 tool/check_native.py <built app>`. If it finds a fault, it deletes what the build kept; build again. A new library that belongs to the app is added to the script, with the functions it must have.
+4. **Try it on a real device:** `sh tool/check_device.sh` with an iPhone or an Android phone on the cable. It goes through the first start, opens the vault in both ways and erases it. On an iPhone it runs in the place of the real app, because a free Apple account may have only three; the files and keys of the real app have other names and stay. Afterwards install the real app over it, and never delete it first: that deletes the vault. `simulator` and an emulator are what CI uses; they do not replace this step for iPhones, whose release builds run nowhere else.
+5. **Only then** install or publish it.
+
+Signing teams, device IDs and names of devices stay out of the repository, the logs and pull requests.
 
 ## Screenshots
 

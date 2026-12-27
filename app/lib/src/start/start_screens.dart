@@ -9,6 +9,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../shared/failure_text.dart';
 import '../shared/sheet_parts.dart';
+import 'last_end.dart';
 import 'start_parts.dart';
 
 /// Something keeps the app from opening. There is one way on.
@@ -17,12 +18,14 @@ class _Trouble extends StatelessWidget {
     required this.title,
     required this.text,
     required this.onRetry,
+    this.children = const [],
     this.below = const [],
   });
 
   final String title;
   final String text;
   final VoidCallback onRetry;
+  final List<Widget> children;
   final List<Widget> below;
 
   @override
@@ -34,6 +37,7 @@ class _Trouble extends StatelessWidget {
         scene: asleep,
         title: title,
         text: text,
+        children: children,
         button: AppSheetButton(
           label: AppLocalizations.of(context).tryAgain,
           onPressed: onRetry,
@@ -72,6 +76,34 @@ class StartFailedScreen extends StatelessWidget {
       title: texts.startFailedTitle(Brand.shortName),
       text: texts.startFailedText(Brand.shortName),
       onRetry: onRetry,
+    );
+  }
+}
+
+/// Nothing could be kept safe here. Asks for nothing.
+class UnsafeScreen extends StatelessWidget {
+  const UnsafeScreen({
+    super.key,
+    required this.report,
+    required this.isFull,
+    required this.onRetry,
+  });
+
+  final String report;
+  final bool isFull;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    return _Trouble(
+      title: isFull
+          ? texts.fullTitle(Brand.shortName)
+          : texts.unsafeTitle(Brand.shortName),
+      text: isFull ? texts.fullText : texts.unsafeText(Brand.shortName),
+      onRetry: onRetry,
+      children: [AppDetails(text: report, label: texts.details)],
+      below: [CopyDetails(report, isWide: true)],
     );
   }
 }

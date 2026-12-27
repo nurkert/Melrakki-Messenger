@@ -19,6 +19,13 @@ void main() {
     expect(bundledLibraries('macos', '/a/b.app/Contents/MacOS/app'), isNull);
   });
 
+  test('the check before the first page fails without it', () async {
+    await expectLater(
+      checkEncryptionLibrary(),
+      failsWith(AccountFailure.encryptionUnavailable),
+    );
+  });
+
   test('a missing library is named, without its path', () async {
     await expectLater(
       loadEncryptionLibrary(),
@@ -29,5 +36,7 @@ void main() {
   test('a loaded library is not loaded again', () async {
     await loadLibrary();
     await loadEncryptionLibrary();
+    // Seals and opens something.
+    await checkEncryptionLibrary();
   });
 }

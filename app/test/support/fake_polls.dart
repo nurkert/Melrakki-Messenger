@@ -40,7 +40,7 @@ final class FakePolls implements ChatPolls {
 
   @override
   Future<Map<String, Person>> votersOf(String pollId) async => {
-    for (final message in _timeline.state.messages)
+    for (final message in _timeline.everywhere)
       if (message.content case PollContent(:final tally?)
           when message.id == pollId)
         for (final ids in tally.voters.values)
