@@ -1,0 +1,588 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The valley of the first section, drawn by drawing/land.mjs. Its colours follow --dy, the share of daylight (country.css). */
+
+:root {
+  --l-top: color-mix(in srgb, #1c2768 var(--dy), #0b1020);
+  --l-low: color-mix(in srgb, #4f569f var(--dy), #1b2747);
+  --l-glow: color-mix(in srgb, #f3b08f var(--dy), #24345a);
+  --l-sun-glow: color-mix(in srgb, #f6a98f var(--dy), #f6a98f00);
+  --l-moon-glow: color-mix(in srgb, #8ea6d800 var(--dy), #8ea6d866);
+  --l-far-a: color-mix(in srgb, #7f80bb var(--dy), #42547d);
+  --l-far-b: color-mix(in srgb, #666aaa var(--dy), #35466c);
+  --l-mist-1: color-mix(in srgb, #e2a9b2 var(--dy), #33456c);
+  --l-mid-a: color-mix(in srgb, #a698cc var(--dy), #6379a2);
+  --l-mid-b: color-mix(in srgb, #5b61a6 var(--dy), #34466d);
+  --l-mid-c: color-mix(in srgb, #d8b7cd var(--dy), #7489b0);
+  --l-mist-2: color-mix(in srgb, #d5b6d3 var(--dy), #5a7099);
+  --l-hill-a: color-mix(in srgb, #c9c8ea var(--dy), #8093b5);
+  --l-hill-b: color-mix(in srgb, #9fa5d8 var(--dy), #64789f);
+  --l-ice: color-mix(in srgb, #e3b6c1 var(--dy), #3b5079);
+  --l-lake: color-mix(in srgb, #5a64ae var(--dy), #1f2f52);
+  --l-snow: color-mix(in srgb, #c3cbee var(--dy), #c3cddc);
+  --l-shade: color-mix(in srgb, #9aa4d6 var(--dy), #a9b6ca);
+  --l-print: color-mix(in srgb, #8490cb var(--dy), #8fa0ba);
+  --l-fold: color-mix(in srgb, #dde3f6 var(--dy), #b6c1d3);
+  --l-dawn: color-mix(in srgb, #f6f9fd var(--dy), #c3cddc);
+  --l-cap: color-mix(in srgb, #fbf6fb var(--dy), #e4eaf4);
+  --l-cap-2: color-mix(in srgb, #c3cbee var(--dy), #a9b6ca);
+  --l-wood: color-mix(in srgb, #2d3163 var(--dy), #1c2440);
+  --l-bark: color-mix(in srgb, #efe9f4 var(--dy), #c9d3e4);
+  --l-bark-2: color-mix(in srgb, #a9aed8 var(--dy), #8f9dba);
+  --l-hem: color-mix(in srgb, #474e8a var(--dy), #2a3757);
+  --l-rock-a: color-mix(in srgb, #666da8 var(--dy), #53617f);
+  --l-rock-b: color-mix(in srgb, #474e8a var(--dy), #3b4765);
+  --l-warm: color-mix(in srgb, #ffd489 var(--dy), #ffc774);
+  --l-lit-1: color-mix(in srgb, #3ddc9780 var(--dy), #3ddc97);
+  --l-lit-2: color-mix(in srgb, #22c3e680 var(--dy), #22c3e6);
+  --l-lit-3: color-mix(in srgb, #5b8cff90 var(--dy), #5b8cff);
+  --l-lit-4: color-mix(in srgb, #b07cff90 var(--dy), #b07cff);
+}
+.vland {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+}
+.vlay {
+  --fx: 38cqw;
+  --u: calc(var(--fox)/360);
+  --lanes: calc(max(var(--m), 50cqw - 648px) + 3 * var(--p) + var(--w));
+  position: absolute;
+  left: var(--fx);
+  bottom: var(--fb);
+  width: 0;
+  height: 0;
+}
+.vlay > * {
+  position: absolute;
+  display: block;
+  left: calc(var(--u) * var(--x));
+  top: calc(var(--u) * var(--y));
+  width: calc(var(--u) * var(--w));
+}
+.vwide {
+  display: none;
+}
+@media (min-width: 700px) {
+  .vlay {
+    --fx: 69cqw;
+  }
+  .vwide {
+    display: block;
+  }
+  .vslim {
+    display: none;
+  }
+}
+@media (max-width: 699px) {
+  .vflakes {
+    top: calc(100% - var(--fb) - var(--fox) * 1.03) !important;
+  }
+}
+@media (min-width: 700px) and (max-width: 899px) {
+  .vlay {
+    --fx: 62cqw;
+  }
+}
+:root:not(.live) .vlay {
+  --fx: calc(100cqw - 198px);
+}
+@media (min-width: 360px) {
+  :root:not(.live) .vlay {
+    --fx: calc(100cqw - 242px);
+  }
+}
+@media (min-width: 700px) {
+  :root:not(.live) .vlay {
+    --fx: calc(100cqw - 292px);
+  }
+}
+@media (min-width: 1100px) {
+  :root:not(.live) .vlay {
+    --fx: calc(100cqw - 344px);
+  }
+}
+.vlay > .vth {
+  top: auto;
+  bottom: calc(var(--u) * var(--b));
+}
+.vlay > .vt4 {
+  --room: 292;
+  width: min(var(--u) * var(--w), 100cqw - var(--fx) - var(--u) * var(--room));
+  left: calc(
+    min(var(--u) * (var(--x) + var(--w)), 100cqw - var(--fx) - 2px) -
+      min(var(--u) * var(--w), 100cqw - var(--fx) - var(--u) * var(--room))
+  );
+}
+.vlay > .vgst {
+  left: max(var(--u) * var(--x), var(--lanes) - var(--fx) + 10px);
+}
+@media (min-width: 1280px) {
+  .vlay > .vt4 {
+    --room: 316;
+  }
+}
+.vlay > .vgt1 {
+  left: max(var(--u) * var(--x), var(--lanes) - var(--fx) + 16px);
+}
+.vlay > .vt2 {
+  left: max(var(--u) * var(--x), var(--lanes) - var(--fx) + 16px + var(--u) * 38);
+}
+.vlay > .vpool {
+  left: calc(var(--lanes) - var(--fx) - 3 * var(--p) - var(--w) - 5 * var(--p));
+  top: calc(var(--u) * -112);
+  width: calc(15 * var(--p));
+  height: calc(var(--u) * 230);
+  background: linear-gradient(90deg, #b07cff00, #b07cff 34%, #5b8cff 44%, #22c3e6 53%, #3ddc97 63%, #3ddc9700);
+  -webkit-mask: linear-gradient(#0000 2%, #000 22% 55%, #0000);
+  mask: linear-gradient(#0000 2%, #000 22% 55%, #0000);
+}
+.dusk1 {
+  background: linear-gradient(var(--l-top) 30%, var(--l-low) 73%, var(--l-glow) 88%);
+}
+.vfa {
+  fill: var(--l-far-a);
+}
+.vfb {
+  fill: var(--l-far-b);
+}
+.vmi1 {
+  stop-color: var(--l-mist-1);
+}
+.vma {
+  fill: var(--l-mid-a);
+}
+.vmb {
+  fill: var(--l-mid-b);
+}
+.vmc {
+  fill: var(--l-mid-c);
+}
+.vmi2 {
+  stop-color: var(--l-mist-2);
+}
+.vsa {
+  fill: var(--l-hill-a);
+}
+.vsb {
+  fill: var(--l-hill-b);
+}
+.vla {
+  stop-color: var(--l-lake);
+}
+.vlb {
+  stop-color: var(--l-ice);
+}
+.vlm {
+  fill: var(--l-mid-b);
+  opacity: 0.28;
+}
+.vli {
+  fill: var(--l-ice);
+  opacity: 0.6;
+}
+.vls {
+  fill: var(--l-hill-a);
+  opacity: 0.55;
+}
+.vsn {
+  fill: url(#dawn);
+}
+.vsd,
+.vts {
+  fill: var(--l-shade);
+}
+.vpa {
+  fill: var(--l-print);
+}
+.vsd {
+  opacity: 0.65;
+}
+.vse {
+  fill: var(--l-fold);
+}
+.vpb {
+  fill: none;
+  stroke: var(--l-cap);
+  opacity: 0.8;
+}
+.vhm {
+  fill: var(--l-hem);
+}
+.vha {
+  fill: var(--l-rock-b);
+}
+.vhb {
+  fill: var(--l-wood);
+}
+.vhc {
+  fill: var(--l-cap);
+}
+.vhd {
+  fill: var(--l-snow);
+}
+.vhw {
+  fill: var(--l-warm);
+}
+.vra {
+  fill: var(--l-rock-a);
+}
+.vrb {
+  fill: var(--l-rock-b);
+}
+.vfd {
+  fill: var(--l-hem);
+}
+.vgr,
+.vgs,
+.vbm {
+  fill: none;
+  stroke-linecap: round;
+  stroke: var(--l-wood);
+}
+.vbm {
+  stroke-width: 2.4;
+}
+.vbw {
+  fill: var(--l-wood);
+}
+.vbt {
+  fill: var(--l-bark);
+}
+.vbu {
+  fill: var(--l-bark-2);
+}
+.vcp {
+  fill: var(--k, var(--l-cap));
+}
+.vcs {
+  fill: var(--k, var(--l-cap-2));
+}
+.vq0 {
+  stop-color: var(--l-lit-1);
+}
+.vq1 {
+  stop-color: var(--l-lit-2);
+}
+.vq2 {
+  stop-color: var(--l-lit-3);
+}
+.vq3 {
+  stop-color: var(--l-lit-4);
+}
+.vk0 {
+  fill: var(--l-lit-1);
+}
+.vk1 {
+  fill: var(--l-lit-2);
+}
+.vk2 {
+  fill: var(--l-lit-3);
+}
+.vk3 {
+  fill: var(--l-lit-4);
+}
+.vgr {
+  stroke: var(--l-wood);
+}
+.vbs {
+  stroke: var(--k, var(--l-cap));
+}
+.vbt {
+  fill: var(--l-bark);
+}
+.vbu {
+  fill: var(--l-rock-a);
+  opacity: 0.55;
+}
+.vgr {
+  stroke-width: 1.3;
+  opacity: 0.75;
+}
+.vgs {
+  stroke: var(--l-cap);
+  stroke-width: 2.4;
+}
+.vsm {
+  fill: var(--l-cap);
+}
+.vwarm {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--l-warm), transparent);
+  opacity: 0.5;
+}
+.vwarm.vlow {
+  aspect-ratio: 0.5;
+  opacity: 0.6;
+}
+.vgsun stop {
+  stop-color: var(--l-sun-glow);
+}
+.vgmoon stop {
+  stop-color: var(--l-moon-glow);
+}
+@media (max-width: 699px) {
+  .vhalo {
+    translate: 0 -58px;
+  }
+  .vhalo.vmoon {
+    translate: none;
+  }
+}
+.vhalo {
+  transform-origin: 50px 50px;
+}
+@media (min-width: 900px) and (max-width: 1439px), (min-width: 900px) and (max-height: 819px) {
+  .vhalo {
+    scale: 0.7;
+    opacity: 0.6;
+  }
+}
+.vhalo {
+  transition: transform 0.9s cubic-bezier(0.3, 0, 0.1, 1);
+}
+.vmoon {
+  transform: translateY(300px);
+}
+:root[data-theme='dark'] .vmoon {
+  transform: translateY(-66px);
+}
+:root[data-theme='dark'] .vsun {
+  transform: translateY(300px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .vmoon {
+    transform: translateY(-66px);
+  }
+  :root:not([data-theme='light']) .vsun {
+    transform: translateY(300px);
+  }
+}
+@media (min-width: 700px) and (max-width: 899px) and (max-height: 899px) {
+  :root {
+    --fox: clamp(190px, (93svh - 524px)/1.08, 300px);
+  }
+  .hero {
+    min-height: max(100svh, 775px) !important;
+  }
+  .hero .land > .orbs {
+    bottom: calc(var(--fox) * 0.48) !important;
+  }
+}
+@media (min-width: 700px) and (max-width: 767px) {
+  .hero .lede p + p {
+    max-width: 20.5em;
+  }
+}
+@media (max-width: 699px) and (max-height: 780px) {
+  .hero .land > .orbs {
+    bottom: calc(var(--fox) - 46px);
+  }
+}
+@media (min-width: 700px) and (max-width: 899px) and (max-height: 980px) {
+  .hero .land > .orbs {
+    bottom: calc(var(--fox) * 0.62);
+  }
+}
+@media (min-width: 900px) and (max-width: 1099px) and (min-height: 820px) {
+  .hero .land > .orbs {
+    left: 44%;
+    bottom: calc(var(--fox) * 0.62);
+  }
+}
+@media (max-width: 899px) {
+  .hero .land > .drift {
+    left: 0 !important;
+    right: auto !important;
+  }
+}
+@media (min-width: 700px) and (max-height: 819px) {
+  .dusk1 {
+    background: linear-gradient(var(--l-top) 30%, var(--l-low) 77%, var(--l-glow) 90%);
+  }
+}
+@media (min-width: 700px) and (max-width: 899px) and (max-height: 819px) {
+  .vmi1 {
+    stop-color: color-mix(in srgb, var(--l-mist-1) 14%, var(--l-far-b));
+  }
+  .vmi2 {
+    stop-color: color-mix(in srgb, var(--l-mist-2) 16%, var(--l-mid-b));
+  }
+}
+@media (min-width: 900px) and (max-width: 1279px) {
+  .vl1 {
+    margin-left: calc(var(--u) * 72);
+  }
+}
+@media (max-width: 1279px) and (min-width: 700px) {
+  .vflakes i:nth-child(n + 3):nth-child(-n + 5),
+  .vgr2 {
+    display: none !important;
+  }
+}
+.vflakes {
+  position: absolute;
+  inset: 32% 0 0;
+}
+.vflakes i {
+  position: absolute;
+  top: -8px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--l-cap);
+  opacity: 0;
+  animation: vfall linear infinite;
+}
+@keyframes vfall {
+  0% {
+    transform: none;
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.7;
+  }
+  50% {
+    transform: translate(var(--d), 34svh);
+  }
+  80% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(0, 66svh);
+    opacity: 0;
+  }
+}
+.vt2,
+.vt4 {
+  transform-origin: 50% 100%;
+  animation: vsway 7s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+.vt2 {
+  animation-duration: 5.6s;
+}
+@keyframes vsway {
+  0% {
+    transform: rotate(calc(var(--sway) * -1));
+  }
+  35% {
+    transform: rotate(calc(var(--sway) * 0.5));
+  }
+  60% {
+    transform: rotate(calc(var(--sway) * -0.2));
+  }
+  100% {
+    transform: rotate(var(--sway));
+  }
+}
+.vsmoke {
+  transform-origin: 35% 100%;
+  animation: vsmoke 11s linear infinite;
+}
+.vsmoke.vtwo {
+  animation-delay: -5.5s;
+}
+@keyframes vsmoke {
+  0% {
+    transform: translateY(12%) scale(0.8, 0.7);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.5;
+  }
+  60% {
+    opacity: 0.4;
+  }
+  100% {
+    transform: translate(12%, -16%) scale(1.25, 1.1);
+    opacity: 0;
+  }
+}
+.vwarm {
+  animation: vwarm 6s ease-in-out infinite alternate;
+}
+@keyframes vwarm {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.08);
+  }
+  65% {
+    transform: scale(1.02);
+  }
+  100% {
+    transform: scale(1.14);
+  }
+}
+.vshim {
+  animation: vshim 12s ease-in-out infinite alternate;
+}
+@keyframes vshim {
+  from {
+    transform: translateX(-0.9%);
+  }
+  to {
+    transform: translateX(0.9%);
+  }
+}
+.vlay > .vslip {
+  display: none;
+}
+@media (min-width: 1440px) {
+  .vlay > .vslip {
+    display: block;
+    left: calc(var(--u) * 340);
+    top: calc(var(--u) * -122);
+    width: calc(var(--u) * 5);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--l-cap);
+    box-shadow:
+      calc(var(--u) * 6) calc(var(--u) * -5) 0 -0.6px var(--l-cap),
+      calc(var(--u) * -5) calc(var(--u) * -8) 0 -1px var(--l-cap);
+    opacity: 0;
+    animation: vslip 37s linear 12s infinite;
+  }
+}
+@keyframes vslip {
+  0% {
+    transform: none;
+    opacity: 0;
+  }
+  .3% {
+    opacity: 1;
+    transform: translateY(calc(var(--u) * 2));
+    animation-timing-function: cubic-bezier(0.45, 0, 0.9, 0.65);
+  }
+  2.3% {
+    transform: translateY(calc(var(--u) * 88));
+    opacity: 0.9;
+    animation-timing-function: ease-out;
+  }
+  3%,
+  100% {
+    transform: translateY(calc(var(--u) * 93));
+    opacity: 0;
+  }
+}
+.voff *,
+.hero:has(#hush.off5) .vland * {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vland * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .vsmoke {
+    opacity: 0.45;
+  }
+  .vsmoke.vtwo,
+  .vflakes,
+  .vlay > .vslip {
+    display: none;
+  }
+}
+.vl3 .tint {
+  transform-origin: 50% 0;
+}

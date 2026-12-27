@@ -1,0 +1,1115 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Laptop, tablet and phone in the first section; drawing/devices.mjs writes their HTML. --c is a centimetre of the stage, --u a
+   point of the app inside a screen. Colours of the app and the place of each body come from drawing/devices-style.mjs. */
+.mdv {
+  container-type: inline-size;
+  position: relative;
+  width: 100%;
+  --night: 0;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+}
+.mdv {
+  --dx: 0;
+  --dy: 0;
+  --size: 1;
+}
+.mdv *,
+.mdv *::before {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+  color: inherit;
+  max-width: none;
+  min-width: 0;
+  text-wrap: inherit;
+}
+.mdv-defs {
+  position: absolute;
+}
+.mdv-stage {
+  position: relative;
+  width: calc(var(--w) * var(--c));
+  height: calc(var(--h) * var(--c));
+  margin: 0 auto;
+  --c: calc(100cqw/var(--w));
+}
+.mdv .mdv-dev {
+  position: absolute;
+  left: calc(var(--x) * var(--c));
+  top: calc(var(--y) * var(--c));
+  width: calc(var(--dw) * var(--c));
+  height: calc(var(--dh) * var(--c));
+  transform-origin: 50% 90%;
+  scale: var(--size, 1);
+  translate: calc(var(--dx, 0) * var(--c)) calc(var(--dy, 0) * var(--c));
+  transform: perspective(calc(220 * 100cqw / 100)) rotateY(var(--turn, 0deg));
+}
+.mdv .mdv-dev > i {
+  position: absolute;
+  inset: 0;
+  background: 0 0/100% 100% no-repeat;
+  pointer-events: none;
+}
+.mdv .mdv-dev > .mdv-shadow {
+  inset: auto;
+  left: calc(var(--sx) * var(--c));
+  top: calc(var(--sy) * var(--c));
+  width: calc(var(--sw) * var(--c));
+  height: calc(var(--sh) * var(--c));
+  opacity: calc(0.62 + 0.3 * var(--night));
+}
+.mdv .mdv-dev > .mdv-night {
+  opacity: var(--night);
+  transition: opacity var(--sky-t, 0.7s) ease-in-out;
+}
+/* snow that lies against the lower edge: they stand in it */
+.mdv .mdv-lip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.mdv .mdv-scr {
+  --k: var(--fine, 2);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--pw) * var(--c) * var(--k));
+  height: calc(var(--ph) * var(--c) * var(--k));
+  transform-origin: 0 0;
+  transform: translate(calc(var(--ex) * var(--c)), calc(var(--ey) * var(--c))) perspective(calc(var(--far) * var(--c)))
+    translate3d(calc(var(--cx) * var(--c)), calc(var(--cy) * var(--c)), calc(var(--cz) * var(--c))) rotateY(var(--yaw))
+    rotateX(var(--lean)) scale(calc(1 / var(--k))) translate(-50%, -50%);
+  container-type: size;
+  overflow: hidden;
+  border-radius: calc(var(--round) * var(--c) * var(--k));
+  background: var(--base);
+  color: var(--ink);
+}
+.mdv .mdv-app {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  --u: calc(100cqw/var(--lw));
+  display: flex;
+  font: 400 calc(15 * var(--u))/1.36 var(--f);
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: 0;
+  text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: nowrap;
+}
+.mdv .mdv-app i {
+  font-style: normal;
+}
+.mdv .mdv-ic {
+  width: calc(var(--s) * var(--u));
+  height: calc(var(--s) * var(--u));
+  flex: none;
+  display: block;
+}
+.mdv .mdv-n-wa {
+  --n: var(--wa);
+  --nf: var(--waf);
+}
+.mdv .mdv-n-ma {
+  --n: var(--ma);
+  --nf: var(--maf);
+}
+.mdv .mdv-n-si {
+  --n: var(--si);
+  --nf: var(--sif);
+}
+.mdv .mdv-n-te {
+  --n: var(--te);
+  --nf: var(--tef);
+}
+.mdv .mdv-glass {
+  background: var(--float);
+  box-shadow: var(--flo);
+}
+/* People */
+.mdv .mdv-av {
+  position: relative;
+  flex: none;
+  width: calc(var(--z) * var(--u));
+  height: calc(var(--z) * var(--u));
+  font-size: calc(var(--z) * 0.36 * var(--u));
+  font-weight: 600;
+}
+.mdv .mdv-av > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--avb);
+  color: var(--avc);
+}
+.mdv .mdv-av.mdv-sq > span {
+  border-radius: 28%;
+}
+.mdv .mdv-av svg {
+  display: block;
+}
+.mdv .mdv-pic svg {
+  width: 100%;
+  height: 100%;
+}
+.mdv .mdv-bd {
+  position: absolute;
+  right: calc(-3 * var(--u));
+  bottom: calc(-3 * var(--u));
+  width: calc((var(--z) * 0.2 + 9) * var(--u));
+  height: calc((var(--z) * 0.2 + 9) * var(--u));
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--nf);
+  color: #fff;
+  box-shadow: 0 0 0 calc(2.5 * var(--u)) var(--ring, var(--pane));
+  --gi: var(--nf);
+}
+.mdv em {
+  font: 600 calc(12 * var(--u))/calc(20 * var(--u)) var(--f);
+  min-width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+  padding: 0 calc(6 * var(--u));
+  border-radius: calc(10 * var(--u));
+  text-align: center;
+  background: #d1431f;
+  color: #fff;
+  flex: none;
+}
+/* List */
+.mdv .mdv-side {
+  flex: none;
+  width: calc((var(--sd) - 10) * var(--u));
+  margin: calc(10 * var(--u)) 0 calc(10 * var(--u)) calc(10 * var(--u));
+  border-radius: calc(22 * var(--u));
+  background: var(--pane);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.mdv .mdv-bar {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  height: calc(60 * var(--u));
+  padding: calc(4 * var(--u)) calc(16 * var(--u)) 0 calc(18 * var(--u));
+  flex: none;
+}
+.mdv .mdv-bar b {
+  flex: 1;
+  font-size: calc(20 * var(--u));
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  margin-left: calc(-3 * var(--u));
+}
+.mdv .mdv-sf {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  height: calc(36 * var(--u));
+  margin: 0 calc(12 * var(--u)) calc(9 * var(--u));
+  padding: 0 calc(14 * var(--u));
+  border-radius: calc(18 * var(--u));
+  background: var(--tint);
+  color: var(--mut);
+  flex: none;
+}
+.mdv .mdv-sf .mdv-ic {
+  margin-right: 0;
+}
+.mdv kbd {
+  margin-left: auto;
+  font: 600 calc(11 * var(--u))/1 var(--f);
+  padding: calc(4 * var(--u)) calc(7 * var(--u));
+  border-radius: calc(6 * var(--u));
+  background: var(--tint);
+}
+.mdv .mdv-seg {
+  display: flex;
+  margin: 0 calc(10 * var(--u)) calc(6 * var(--u));
+  font-size: calc(13 * var(--u));
+  font-weight: 550;
+  color: var(--mut);
+  flex: none;
+}
+.mdv .mdv-seg > * {
+  padding: 0 calc(11 * var(--u));
+  height: calc(30 * var(--u));
+  line-height: calc(30 * var(--u));
+  border-radius: calc(15 * var(--u));
+}
+.mdv .mdv-seg b {
+  background: var(--sel);
+  color: var(--ink);
+  font-weight: 600;
+}
+.mdv .mdv-pins {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0 calc(8 * var(--u)) calc(4 * var(--u));
+  flex: none;
+}
+.mdv .mdv-pins div {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: calc(6 * var(--u));
+  padding: calc(9 * var(--u)) 0;
+  font-size: calc(13 * var(--u));
+}
+.mdv .mdv-pins b {
+  font-weight: 600;
+}
+.mdv .mdv-pins em {
+  position: absolute;
+  top: calc(5 * var(--u));
+  left: calc(50% + calc(14 * var(--u)));
+}
+.mdv .mdv-rows {
+  position: relative;
+  margin: 0 calc(8 * var(--u));
+}
+.mdv .mdv-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  height: calc(62 * var(--u));
+  padding: 0 calc(10 * var(--u));
+}
+.mdv .mdv-thumb {
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(62 * var(--u));
+  border-radius: calc(18 * var(--u));
+  background: var(--sel);
+}
+.mdv .mdv-tx {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--u);
+}
+.mdv .mdv-tx > div {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  min-width: 0;
+}
+.mdv .mdv-tx b {
+  flex: 1;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mdv .mdv-tx time {
+  font-size: calc(12 * var(--u));
+  color: var(--mut);
+}
+.mdv .mdv-sn {
+  font-size: calc(13 * var(--u));
+  color: var(--mut);
+  height: calc(20 * var(--u));
+}
+.mdv .mdv-ls {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: relative;
+  height: 100%;
+  line-height: calc(20 * var(--u));
+}
+.mdv .mdv-ls > .mdv-p0,
+.mdv .mdv-ls > .mdv-p1,
+.mdv .mdv-ls > .mdv-p2,
+.mdv .mdv-ls > .mdv-p3 {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mdv .mdv-p0,
+.mdv .mdv-r-lena .mdv-p1,
+.mdv .mdv-r-lena .mdv-p2,
+.mdv .mdv-r-shop .mdv-p1,
+.mdv .mdv-r-shop em,
+.mdv .mdv-r-lena em {
+  opacity: 0;
+}
+.mdv .mdv-tap {
+  position: absolute;
+  width: calc(46 * var(--u));
+  height: calc(46 * var(--u));
+  margin: calc(-23 * var(--u));
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0;
+}
+/* Conversation */
+.mdv .mdv-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.mdv .mdv-conv {
+  position: absolute;
+  inset: 0;
+  background: var(--base);
+}
+.mdv .mdv-scroll {
+  position: absolute;
+  inset: 0 var(--rp, calc(20 * var(--u))) 0 var(--lp, calc(20 * var(--u)));
+}
+.mdv .mdv-lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc((var(--lw) - var(--sd)) * var(--u));
+  height: 100%;
+}
+.mdv .mdv-lines path {
+  stroke: var(--n);
+}
+.mdv .mdv-fade {
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--top) * var(--u));
+  background: linear-gradient(var(--base) 52%, transparent);
+}
+.mdv .mdv-hd {
+  position: absolute;
+  left: calc(var(--x) * var(--u) - calc(10 * var(--u)));
+  top: calc((var(--top) - 14) * var(--u));
+  z-index: 2;
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--nf);
+  color: #fff;
+  box-shadow: 0 0 0 calc(3 * var(--u)) var(--base);
+  --gi: var(--nf);
+}
+.mdv .mdv-col {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--rest) * var(--u));
+}
+.mdv .mdv-blk {
+  position: relative;
+  padding: calc(14 * var(--u)) 0 0 calc(var(--pad) * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.mdv .mdv-b1 {
+  gap: calc(4 * var(--u));
+}
+.mdv .mdv-b2 {
+  padding-bottom: calc(18 * var(--u));
+  align-items: flex-end;
+}
+.mdv .mdv-b,
+.mdv .mdv-vo {
+  background: var(--them);
+  border-radius: calc(20 * var(--u));
+  border-bottom-left-radius: calc(6 * var(--u));
+  padding: calc(9 * var(--u)) calc(15 * var(--u)) calc(10 * var(--u));
+  max-width: 100%;
+  white-space: normal;
+}
+.mdv .mdv-me .mdv-b {
+  background: var(--nf);
+  color: #fff;
+  border-radius: calc(20 * var(--u));
+  border-bottom-right-radius: calc(6 * var(--u));
+}
+.mdv .mdv-ph {
+  width: calc(var(--pw2) * var(--u));
+  height: calc(var(--ph2) * var(--u));
+  border-radius: calc(20 * var(--u));
+  overflow: hidden;
+}
+.mdv .mdv-ph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mdv .mdv-node {
+  position: absolute;
+  left: calc(var(--x) * var(--u) - calc(9 * var(--u)));
+  top: calc(var(--y) * var(--u) - calc(9 * var(--u)) + calc(14 * var(--u)));
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  border-radius: 50%;
+  background: var(--n);
+  border: calc(3 * var(--u)) solid var(--base);
+}
+.mdv .mdv-tie {
+  position: absolute;
+  left: calc(var(--x) * var(--u));
+  top: calc((var(--y) + 13.25) * var(--u));
+  width: calc((var(--pad) - var(--x)) * var(--u));
+  height: calc(1.5 * var(--u));
+  background: var(--n);
+  opacity: 0.4;
+}
+.mdv .mdv-me .mdv-tie {
+  width: auto;
+  right: calc(20 * var(--u));
+}
+.mdv .mdv-me .mdv-b {
+  position: relative;
+}
+.mdv .mdv-rx {
+  position: absolute;
+  right: calc(10 * var(--u));
+  bottom: calc(2 * var(--u));
+  display: grid;
+  place-items: center;
+  width: calc(31 * var(--u));
+  height: calc(26 * var(--u));
+  border-radius: calc(13 * var(--u));
+  background: var(--card);
+  box-shadow: 0 0 0 calc(2.5 * var(--u)) var(--base);
+}
+.mdv .mdv-vo {
+  display: grid;
+  grid-template-columns: calc(42 * var(--u)) calc(var(--wv) * var(--u)) auto;
+  align-items: center;
+  gap: calc(7 * var(--u)) calc(12 * var(--u));
+  padding: calc(10 * var(--u)) calc(15 * var(--u)) calc(12 * var(--u)) calc(10 * var(--u));
+  background: var(--them-si);
+}
+.mdv .mdv-vo p {
+  grid-column: 1/-1;
+  padding-left: calc(5 * var(--u));
+  color: var(--mut);
+  white-space: normal;
+}
+.mdv .mdv-pl {
+  display: grid;
+  width: calc(42 * var(--u));
+  height: calc(42 * var(--u));
+  border-radius: 50%;
+  background: var(--nf);
+  color: #fff;
+}
+.mdv .mdv-pl span {
+  grid-area: 1/1;
+  place-self: center;
+}
+.mdv .mdv-pl .mdv-ps {
+  opacity: 0;
+}
+.mdv .mdv-wave {
+  position: relative;
+  height: calc(38 * var(--u));
+  overflow: hidden;
+}
+.mdv .mdv-wv {
+  display: block;
+  width: calc(var(--wv) * var(--u));
+  height: calc(38 * var(--u));
+  fill: var(--mut);
+  opacity: 0.6;
+}
+.mdv .mdv-done {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transform: translateX(-100%);
+  background: var(--them-si);
+}
+.mdv .mdv-done > div {
+  transform: translateX(100%);
+}
+.mdv .mdv-done .mdv-wv {
+  fill: var(--n);
+  opacity: 1;
+}
+.mdv .mdv-du {
+  height: calc(20 * var(--u));
+  overflow: hidden;
+  line-height: calc(20 * var(--u));
+  font-variant-numeric: tabular-nums;
+}
+.mdv .mdv-du span {
+  display: block;
+}
+.mdv .mdv-du i {
+  display: block;
+}
+.mdv .mdv-head {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  padding: calc(8 * var(--u)) calc(18 * var(--u)) 0 calc(20 * var(--u));
+}
+.mdv .mdv-who {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  height: calc(54 * var(--u));
+  padding: 0 calc(20 * var(--u)) 0 calc(6 * var(--u));
+  border-radius: calc(27 * var(--u));
+  margin-right: auto;
+}
+.mdv .mdv-who > div {
+  display: grid;
+  gap: calc(2 * var(--u));
+}
+.mdv .mdv-who b {
+  font-size: calc(17 * var(--u));
+  line-height: 1.1;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.mdv .mdv-who div > span {
+  font-size: calc(13 * var(--u));
+  line-height: 1.2;
+  color: var(--mut);
+}
+.mdv .mdv-cap {
+  display: flex;
+  align-items: center;
+  gap: calc(21 * var(--u));
+  height: calc(42 * var(--u));
+  padding: 0 calc(14 * var(--u));
+  border-radius: calc(21 * var(--u));
+}
+.mdv .mdv-foot {
+  position: absolute;
+  left: var(--lp, calc(20 * var(--u)));
+  right: var(--rp, calc(20 * var(--u)));
+  bottom: calc(16 * var(--u));
+}
+.mdv .mdv-tabs {
+  position: relative;
+  height: calc(41 * var(--u));
+}
+.mdv .mdv-tab {
+  position: absolute;
+  left: calc(var(--x) * var(--u));
+  width: calc(var(--w) * var(--u));
+  height: calc(34 * var(--u));
+  border-radius: calc(17 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(7 * var(--u));
+  padding-left: calc(7 * var(--u));
+  font-size: calc(13 * var(--u));
+  background: var(--tabbg);
+}
+.mdv .mdv-tab::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--n);
+  opacity: 0.16;
+}
+.mdv .mdv-tab b {
+  position: relative;
+  font-weight: 600;
+}
+.mdv .mdv-tab i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+  border-radius: 50%;
+  background: var(--nf);
+  color: #fff;
+  --gi: var(--nf);
+}
+.mdv .mdv-tab.mdv-on {
+  color: #fff;
+}
+.mdv .mdv-tab.mdv-on::before {
+  background: var(--nf);
+  opacity: 1;
+}
+.mdv .mdv-tab.mdv-on i {
+  background: #fff;
+  color: var(--nf);
+  --gi: #fff;
+}
+.mdv .mdv-cw {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(19 * var(--u));
+  height: calc(54 * var(--u));
+  padding: calc(5 * var(--u));
+  border-radius: calc(27 * var(--u));
+  color: var(--mut);
+}
+.mdv .mdv-in {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  margin-left: calc(15 * var(--u));
+  overflow: hidden;
+  line-height: calc(44 * var(--u));
+}
+.mdv .mdv-typed {
+  position: absolute;
+  left: 0;
+  color: var(--ink);
+  visibility: hidden;
+}
+.mdv .mdv-cover {
+  position: absolute;
+  inset: 0;
+  background: var(--float);
+  visibility: hidden;
+}
+.mdv .mdv-cover u {
+  position: absolute;
+  left: 0;
+  top: calc(12 * var(--u));
+  width: calc(2 * var(--u));
+  height: calc(20 * var(--u));
+  border-radius: var(--u);
+  background: var(--ink);
+}
+.mdv .mdv-send {
+  display: grid;
+  place-items: center;
+  width: calc(44 * var(--u));
+  height: calc(44 * var(--u));
+  border-radius: 50%;
+  background: var(--waf);
+  color: #fff;
+}
+.mdv .mdv-drop {
+  position: absolute;
+  left: calc(var(--x) * var(--u) - calc(6 * var(--u)));
+  top: 0;
+  width: calc(12 * var(--u));
+  height: calc(12 * var(--u));
+  border-radius: 50%;
+  background: var(--n);
+  opacity: 0;
+}
+/* Order */
+.mdv .mdv-c-shop .mdv-scroll,
+.mdv .mdv-c-travel .mdv-scroll {
+  --pad: 54;
+}
+.mdv .mdv-c-travel {
+  opacity: 0;
+}
+/* a mail inside the conversation with a person */
+.mdv .mdv-blk > .mdv-mail {
+  width: min(100%, calc(290 * var(--u)));
+  height: auto;
+  margin: 0;
+  padding: calc(12 * var(--u)) calc(18 * var(--u)) calc(13 * var(--u));
+  border-bottom-left-radius: calc(6 * var(--u));
+  opacity: 1;
+}
+.mdv .mdv-mail.mdv-kept {
+  position: absolute;
+  left: calc(54 * var(--u));
+  right: 0;
+  top: calc(344 * var(--u));
+  margin: 0;
+  opacity: 1;
+}
+.mdv .mdv-legs {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: calc(3 * var(--u)) calc(12 * var(--u));
+  position: relative;
+  margin: calc(15 * var(--u)) 0 calc(13 * var(--u));
+  padding-left: calc(18 * var(--u));
+}
+.mdv .mdv-legs b {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.mdv .mdv-legs i {
+  position: absolute;
+  left: var(--u);
+  top: calc(6 * var(--u));
+  bottom: calc(6 * var(--u));
+  width: calc(8 * var(--u));
+  border: calc(2 * var(--u)) solid var(--ma);
+  border-width: calc(2 * var(--u)) 0 calc(2 * var(--u)) calc(2 * var(--u));
+  border-radius: calc(4 * var(--u)) 0 0 calc(4 * var(--u));
+}
+.mdv .mdv-c-travel .mdv-art svg {
+  width: 100%;
+  height: 100%;
+  border-radius: calc(14 * var(--u));
+}
+.mdv .mdv-c-travel .mdv-art {
+  overflow: hidden;
+}
+.mdv .mdv-mails,
+.mdv .mdv-order {
+  position: absolute;
+  left: calc(54 * var(--u));
+  right: 0;
+  top: calc(94 * var(--u));
+}
+.mdv .mdv-mail {
+  height: calc(108 * var(--u));
+  margin-bottom: calc(14 * var(--u));
+  padding: calc(14 * var(--u)) calc(18 * var(--u));
+  border-radius: calc(22 * var(--u));
+  background: var(--card);
+  opacity: 0;
+}
+.mdv .mdv-mail > b {
+  display: block;
+  font-size: calc(17 * var(--u));
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  margin: calc(6 * var(--u)) 0 calc(2 * var(--u));
+}
+.mdv .mdv-mail p,
+.mdv .mdv-order p {
+  color: var(--mut);
+}
+.mdv .mdv-mt {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  font-size: calc(13 * var(--u));
+  color: var(--mut);
+  --gi: var(--card);
+}
+.mdv .mdv-mt time {
+  margin-left: auto;
+}
+.mdv .mdv-order {
+  display: grid;
+  grid-template-columns: calc(132 * var(--u)) 1fr;
+  gap: calc(16 * var(--u));
+  padding: calc(10 * var(--u));
+  border-radius: calc(22 * var(--u));
+  background: var(--card);
+}
+.mdv .mdv-art {
+  display: grid;
+  place-items: center;
+  height: calc(216 * var(--u));
+  border-radius: calc(14 * var(--u));
+  background: var(--tile);
+}
+.mdv .mdv-art svg {
+  width: calc(122 * var(--u));
+  height: calc(91.5 * var(--u));
+}
+.mdv .mdv-oi {
+  padding: calc(9 * var(--u)) calc(8 * var(--u)) 0 0;
+  position: relative;
+}
+.mdv .mdv-oi h4 {
+  font-size: calc(21 * var(--u));
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  margin: calc(9 * var(--u)) 0 calc(3 * var(--u));
+}
+.mdv .mdv-oi > b {
+  display: block;
+  font-weight: 650;
+  margin-bottom: var(--u);
+}
+.mdv .mdv-mm {
+  color: var(--n1);
+  font-weight: 600;
+  font-size: calc(13 * var(--u));
+}
+.mdv .mdv-stops {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  height: calc(10 * var(--u));
+  margin: calc(20 * var(--u)) calc(14 * var(--u)) calc(20 * var(--u)) calc(2 * var(--u));
+}
+.mdv .mdv-stops::before,
+.mdv .mdv-stops u {
+  content: '';
+  position: absolute;
+  left: calc(4 * var(--u));
+  right: calc(4 * var(--u));
+  top: calc(4 * var(--u));
+  height: calc(2 * var(--u));
+  background: var(--track);
+}
+.mdv .mdv-stops u {
+  background: var(--ma);
+  transform-origin: 0 0;
+  transform: scaleX(0.6667);
+}
+.mdv .mdv-stops i {
+  position: relative;
+  width: calc(10 * var(--u));
+  height: calc(10 * var(--u));
+  border-radius: 50%;
+  background: var(--ma);
+  box-shadow: 0 0 0 calc(3 * var(--u)) var(--card);
+}
+.mdv .mdv-stops i.mdv-todo {
+  background: var(--track);
+}
+.mdv .mdv-nm {
+  opacity: 0;
+}
+.mdv .mdv-ro {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  bottom: calc(16 * var(--u));
+  height: calc(42 * var(--u));
+  line-height: calc(42 * var(--u));
+  padding: 0 calc(20 * var(--u));
+  border-radius: calc(21 * var(--u));
+  font-size: calc(13 * var(--u));
+  color: var(--mut);
+}
+.mdv .mdv-oi > b {
+  white-space: normal;
+  line-height: 1.2;
+}
+/* What differs */
+.mdv .mdv-tablet .mdv-seg > * {
+  padding: 0 calc(9 * var(--u));
+}
+.mdv .mdv-laptop .mdv-app {
+  --sd: 276;
+  --pad: 92;
+  --top: 100;
+  --rest: 164;
+  --pw2: 206;
+  --ph2: 122;
+  --wv: 178;
+}
+.mdv .mdv-tablet .mdv-app {
+  --lp: calc(16 * var(--u));
+  --rp: calc(12 * var(--u));
+  --sd: 256;
+  --pad: 92;
+  --top: 100;
+  --rest: 164;
+  --pw2: 206;
+  --ph2: 122;
+  --wv: 160;
+}
+.mdv .mdv-phone .mdv-app {
+  --sd: 0;
+  --pad: 68;
+  --top: 126;
+  --rest: 157;
+  --pw2: 212;
+  --ph2: 132;
+  --wv: 86;
+  --lp: calc(10 * var(--u));
+  --rp: calc(10 * var(--u));
+  font-size: calc(16 * var(--u));
+}
+
+/* the phone: the list, and over it the conversation that comes in from the right */
+.mdv .mdv-phone .mdv-side {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  margin: 0;
+  padding-top: calc(40 * var(--u));
+  border-radius: 0;
+  background: var(--base);
+  --pane: var(--base);
+}
+.mdv .mdv-phone .mdv-main {
+  position: absolute;
+  inset: 0;
+  background: var(--base);
+  transform: translateX(101%);
+}
+.mdv .mdv-phone .mdv-bar {
+  height: calc(52 * var(--u));
+  padding: 0 calc(18 * var(--u));
+}
+.mdv .mdv-phone .mdv-bar b {
+  font-size: calc(23 * var(--u));
+}
+.mdv .mdv-phone .mdv-seg {
+  margin: calc(4 * var(--u)) calc(8 * var(--u)) calc(6 * var(--u));
+  font-size: calc(14 * var(--u));
+}
+.mdv .mdv-phone .mdv-seg b {
+  background: var(--tint);
+}
+.mdv .mdv-phone .mdv-pins {
+  margin-bottom: calc(10 * var(--u));
+  font-size: calc(14 * var(--u));
+}
+.mdv .mdv-phone .mdv-rows {
+  margin: 0 calc(6 * var(--u));
+}
+.mdv .mdv-phone .mdv-row {
+  gap: calc(11 * var(--u));
+  height: calc(62 * var(--u));
+}
+.mdv .mdv-phone .mdv-sn,
+.mdv .mdv-phone .mdv-tx time {
+  font-size: calc(13 * var(--u));
+}
+.mdv .mdv-phone .mdv-sf {
+  margin: auto calc(14 * var(--u)) calc(18 * var(--u));
+  height: calc(46 * var(--u));
+  border-radius: calc(23 * var(--u));
+  font-size: calc(15 * var(--u));
+}
+.mdv .mdv-phone .mdv-head {
+  padding: calc(44 * var(--u)) calc(10 * var(--u)) 0;
+  gap: calc(7 * var(--u));
+}
+.mdv .mdv-phone .mdv-who {
+  height: calc(48 * var(--u));
+  padding: 0 calc(14 * var(--u)) 0 calc(6 * var(--u));
+  gap: calc(8 * var(--u));
+  min-width: 0;
+}
+.mdv .mdv-phone .mdv-who b {
+  font-size: calc(16 * var(--u));
+}
+.mdv .mdv-phone .mdv-who div > span {
+  font-size: calc(11.5 * var(--u));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mdv .mdv-phone .mdv-who > div {
+  min-width: 0;
+}
+.mdv .mdv-phone .mdv-hd {
+  left: calc(var(--x) * var(--u) - calc(8 * var(--u)));
+  top: calc((var(--top) - 12) * var(--u));
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  box-shadow: 0 0 0 calc(2 * var(--u)) var(--base);
+}
+.mdv .mdv-phone .mdv-hd .mdv-ic {
+  scale: 0.82;
+}
+.mdv .mdv-phone .mdv-bk {
+  display: grid;
+  place-items: center;
+  width: calc(44 * var(--u));
+  height: calc(44 * var(--u));
+  border-radius: 50%;
+  flex: none;
+}
+.mdv .mdv-phone .mdv-foot {
+  bottom: calc(14 * var(--u));
+}
+.mdv .mdv-phone .mdv-tab {
+  height: calc(36 * var(--u));
+  border-radius: calc(18 * var(--u));
+  padding-left: calc(8 * var(--u));
+}
+.mdv .mdv-phone .mdv-tabs {
+  height: calc(43 * var(--u));
+}
+.mdv .mdv-phone .mdv-b {
+  padding: calc(8 * var(--u)) calc(14 * var(--u)) calc(9 * var(--u));
+}
+.mdv .mdv-phone .mdv-vo {
+  gap: calc(6 * var(--u)) calc(10 * var(--u));
+}
+.mdv .mdv-status,
+.mdv .mdv-app > .mdv-tap {
+  z-index: 3;
+}
+.mdv .mdv-status {
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(42 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  padding: 0 calc(22 * var(--u)) 0 calc(28 * var(--u));
+  font-size: calc(15 * var(--u));
+}
+.mdv .mdv-status b {
+  flex: 1;
+  font-weight: 650;
+}
+.mdv .mdv-isle {
+  position: absolute;
+  left: 50%;
+  top: calc(15 * var(--u));
+  width: calc(13 * var(--u));
+  height: calc(13 * var(--u));
+  margin-left: calc(-6.5 * var(--u));
+  border-radius: 50%;
+  background: #05070b;
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) #0d1320;
+}
+
+.mdv-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (forced-colors: active) {
+  .mdv {
+    forced-color-adjust: none;
+  }
+}
+.mdv .mdv-laptop > .mdv-shadow {
+  background-image: url(../../pictures/devices/laptop-shadow.webp);
+}
+.mdv .mdv-laptop > .mdv-day {
+  background-image: url(../../pictures/devices/laptop-day.webp);
+}
+.mdv .mdv-laptop > .mdv-night {
+  background-image: url(../../pictures/devices/laptop-night.webp);
+}
+.mdv .mdv-tablet > .mdv-shadow {
+  background-image: url(../../pictures/devices/tablet-shadow.webp);
+}
+.mdv .mdv-tablet > .mdv-day {
+  background-image: url(../../pictures/devices/tablet-day.webp);
+}
+.mdv .mdv-tablet > .mdv-night {
+  background-image: url(../../pictures/devices/tablet-night.webp);
+}
+.mdv .mdv-phone > .mdv-shadow {
+  background-image: url(../../pictures/devices/phone-shadow.webp);
+}
+.mdv .mdv-phone > .mdv-day {
+  background-image: url(../../pictures/devices/phone-day.webp);
+}
+.mdv .mdv-phone > .mdv-night {
+  background-image: url(../../pictures/devices/phone-night.webp);
+}

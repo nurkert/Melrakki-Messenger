@@ -4,6 +4,7 @@ export const $ = (q) => document.querySelector(q);
 export const all = (q) => [...document.querySelectorAll(q)];
 export const root = document.documentElement;
 export const calm = matchMedia('(prefers-reduced-motion:reduce)');
+export const night = matchMedia('(prefers-color-scheme:dark)');
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 const styles = getComputedStyle(root);

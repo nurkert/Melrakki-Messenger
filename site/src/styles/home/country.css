@@ -1,0 +1,442 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+@property --dy {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 0%;
+}
+:root {
+  --dy: 100%;
+}
+:root[data-theme='dark'] {
+  --dy: 0%;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --dy: 0%;
+  }
+}
+:root {
+  --c-f: color-mix(in srgb, #dde7f5 var(--dy), #19233f);
+  --c-fs: color-mix(in srgb, #cbd9ee var(--dy), #131a32);
+  --c-m: color-mix(in srgb, #d0ddf0 var(--dy), #25304f);
+  --c-ms: color-mix(in srgb, #b9cbe7 var(--dy), #1b2442);
+  --c-n: color-mix(in srgb, #e6eef9 var(--dy), #34405f);
+  --c-F: color-mix(in srgb, #c9d7ed var(--dy), #37425f);
+  --c-Fs: color-mix(in srgb, #b5c8e5 var(--dy), #2e3857);
+  --c-Fc: color-mix(in srgb, #eef3fb var(--dy), #4a5675);
+  --c-M: color-mix(in srgb, #d3dff1 var(--dy), #465271);
+  --c-Ms: color-mix(in srgb, #abc0e0 var(--dy), #394563);
+  --c-N: color-mix(in srgb, #edf3fb var(--dy), #5b6884);
+  --c-Ns: color-mix(in srgb, #c4d4eb var(--dy), #465270);
+  --c-c: color-mix(in srgb, #fff var(--dy), #8c9bb8);
+  --c-cs: color-mix(in srgb, #d3dff0 var(--dy), #5b6884);
+  --c-k: color-mix(in srgb, #566a9c var(--dy), #0a101f);
+  --c-kk: color-mix(in srgb, #8297c2 var(--dy), #161f38);
+  --c-b: color-mix(in srgb, #fff var(--dy), #aebacf);
+  --c-o: color-mix(in srgb, #ffb85c var(--dy), #ffc774);
+  --c-t: color-mix(in srgb, #a3b6d8 var(--dy), #141c33);
+  --c-r: color-mix(in srgb, #a9bcdc var(--dy), #25304f);
+  --c-rs: color-mix(in srgb, #8298c4 var(--dy), #10172e);
+  --c-pr: color-mix(in srgb, #b4c5e0 var(--dy), #8194b0);
+  --c-w: color-mix(in srgb, #d9e4f3 var(--dy), #141e3a);
+  --c-W: color-mix(in srgb, #bfd1ea var(--dy), #33405f);
+  --c-l: color-mix(in srgb, #f0f6fd var(--dy), #4b5c82);
+  --c-i: color-mix(in srgb, #5fc6d6 var(--dy), #2a8ea6);
+  --c-i2: color-mix(in srgb, #3a9db4 var(--dy), #17566e);
+  --c-i3: color-mix(in srgb, #c4f0f2 var(--dy), #7fdbe6);
+  --c-moss: color-mix(in srgb, #9db8b4 var(--dy), #22384a);
+  --c-hi: color-mix(in srgb, #9aa1d6 var(--dy), #728bb5);
+  --c-hk: var(--l-wood);
+  --c-hd: var(--l-snow);
+  --c-end: var(--sky);
+}
+.cl {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow-x: clip;
+  container-type: inline-size;
+  --c: min(1px, 100cqw/1440);
+  --x0: 50cqw - 720 * var(--c);
+  --y0: 0px;
+  --k: initial;
+  --l-cap: var(--c-c);
+  --l-cap-2: var(--c-cs);
+  --l-wood: var(--c-k);
+  --l-hem: var(--c-kk);
+  --l-bark: var(--c-b);
+  --l-bark-2: var(--c-kk);
+  --l-rock-a: var(--c-kk);
+  --l-rock-b: var(--c-k);
+}
+.cl > svg {
+  position: absolute;
+  left: calc(var(--x0));
+  top: calc(var(--y0));
+  width: calc(99 * var(--c));
+  overflow: visible;
+}
+.z2 {
+  --c-f: color-mix(in srgb, #e6edf8 var(--dy), #19233f);
+  --c-fs: color-mix(in srgb, #dce6f3 var(--dy), #131a32);
+}
+.c-w,
+.c-f {
+  display: none;
+}
+.c-s {
+  --c: clamp(0.82px, 100cqw/390, 1.35px);
+  --x0: 50cqw - 195 * var(--c);
+}
+@media (min-width: 1000px) {
+  .c-w {
+    display: block;
+  }
+  .c-s {
+    display: none;
+  }
+}
+@media (min-width: 700px) {
+  .c-f {
+    display: block;
+  }
+  .c-p {
+    display: none;
+  }
+}
+@media (max-width: 1199px) {
+  .zma {
+    margin-left: 166px;
+  }
+}
+@media (max-width: 1339px) {
+  .zmd {
+    display: none;
+  }
+}
+.zmc {
+  transform-origin: calc(280 * var(--c)) calc(-95 * var(--c));
+}
+@media (min-width: 391px) and (max-width: 699px) {
+  .zmc {
+    scale: 0.74;
+  }
+}
+@media (min-width: 440px) {
+  .zmb {
+    display: none;
+  }
+  .zmc {
+    margin-left: 86px;
+  }
+}
+@media (min-width: 700px) {
+  .zmc {
+    margin-left: 118px;
+  }
+}
+.z7.c-s {
+  --y0: min(0px, 73px - 73 * var(--c));
+}
+.zfx {
+  --c: calc(var(--fox)/360);
+  --x0: calc(var(--fxp) * 1cqw);
+}
+.c-f {
+  --x0: calc(var(--fxp) * 1cqw);
+}
+:root:not(.live) .zfx {
+  --fox: 176px;
+  --x0: 100cqw - 198px;
+}
+@media (min-width: 360px) {
+  :root:not(.live) .zfx {
+    --fox: 211px;
+    --x0: 100cqw - 242px;
+  }
+}
+@media (min-width: 700px) {
+  :root:not(.live) .zfx {
+    --fox: 280px;
+    --x0: 100cqw - 292px;
+  }
+}
+@media (min-width: 1100px) {
+  :root:not(.live) .zfx {
+    --fox: 312px;
+    --x0: 100cqw - 344px;
+  }
+}
+.z3 {
+  --y0: 100%;
+  --c: calc(var(--u) * 0.75px);
+  --x0: min(50cqw - 720px, 100cqw - 1440px);
+}
+.z3.c-s {
+  --c: calc(var(--u) * 1.7143px);
+  --x0: 100cqw - 390 * var(--c);
+}
+@media (min-width: 700px) and (max-width: 999px) {
+  .z3.c-s {
+    --x0: 100cqw - 642px;
+  }
+}
+@media (min-width: 1000px) and (max-width: 1099px) {
+  .z3 {
+    --x0: 100cqw - 1005px;
+  }
+}
+.z8 {
+  --y0: 100% - 330px - 4.4 * clamp(24px, 3.4vw, 46px) - 2 * var(--w) - 6 * var(--p);
+}
+.z11,
+.z12 {
+  --y0: 100%;
+  --c: calc(var(--fox)/414);
+  --x0: 100cqw - var(--wl) - 1.5 * var(--p) - var(--w)/2 - 0.2221 * var(--fox) - var(--side) - 1154 * var(--c);
+}
+.z11.c-s {
+  --c: calc(var(--fox)/289);
+  --x0: 100cqw - var(--wl) - 1.5 * var(--p) - var(--w)/2 - 0.2221 * var(--fox) - var(--side) - 256 * var(--c);
+}
+.z11.zq {
+  --x0: var(--wl) - 72 * var(--c);
+}
+.z12 {
+  --y0: 100% - var(--fb2);
+}
+.end {
+  background: none;
+}
+.dusk {
+  background: linear-gradient(transparent 150px, var(--sky) 360px);
+}
+.zl {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.zk {
+  fill: var(--c-k);
+}
+.zl {
+  fill: var(--c-l);
+}
+.zhi {
+  fill: var(--c-hi);
+}
+.zc {
+  fill: var(--c-c);
+}
+.zhd {
+  fill: var(--c-hd);
+}
+.zN {
+  fill: var(--c-N);
+}
+.zkk {
+  fill: var(--c-kk);
+}
+.zcs {
+  fill: var(--c-cs);
+}
+.zo {
+  fill: var(--c-o);
+}
+.zb {
+  fill: var(--c-b);
+}
+.zNs {
+  fill: var(--c-Ns);
+}
+.zmoss {
+  fill: var(--c-moss);
+}
+.zi2 {
+  fill: var(--c-i2);
+}
+.zi {
+  fill: var(--c-i);
+}
+.zi3 {
+  fill: var(--c-i3);
+}
+.zW {
+  fill: var(--c-W);
+}
+.zFc {
+  fill: var(--c-Fc);
+}
+.zm {
+  fill: var(--c-m);
+}
+.zw {
+  fill: var(--c-w);
+}
+.zF {
+  fill: var(--c-F);
+}
+.zfs {
+  fill: var(--c-fs);
+}
+.zFs {
+  fill: var(--c-Fs);
+}
+.zf {
+  fill: var(--c-f);
+}
+.zms {
+  fill: var(--c-ms);
+}
+.zn {
+  fill: var(--c-n);
+}
+.zpr {
+  fill: var(--c-pr);
+}
+.yhk {
+  stroke: var(--c-hk);
+}
+.yhd {
+  stroke: var(--c-hd);
+}
+.yk {
+  stroke: var(--c-k);
+}
+.yc {
+  stroke: var(--c-c);
+}
+.yo {
+  stroke: var(--c-o);
+}
+.ykk {
+  stroke: var(--c-kk);
+}
+.ycs {
+  stroke: var(--c-cs);
+}
+.yrs {
+  stroke: var(--c-rs);
+}
+.yfs {
+  stroke: var(--c-fs);
+}
+.ym {
+  stroke: var(--c-m);
+}
+.yt {
+  stroke: var(--c-t);
+}
+.yW {
+  stroke: var(--c-W);
+}
+.yms {
+  stroke: var(--c-ms);
+}
+.yFs {
+  stroke: var(--c-Fs);
+}
+.yMs {
+  stroke: var(--c-Ms);
+}
+.yl {
+  stroke: var(--c-l);
+}
+.ypr {
+  stroke: var(--c-pr);
+}
+.zr0 {
+  fill: url(#zr0);
+}
+.zr1 {
+  fill: url(#zr1);
+}
+.zr2 {
+  fill: url(#zr2);
+}
+.zr3 {
+  fill: url(#zr3);
+}
+.zr4 {
+  fill: url(#zr4);
+}
+.zS {
+  fill: var(--snow);
+}
+.zSs {
+  fill: var(--snow-shade);
+}
+.zg {
+  fill: var(--ground);
+}
+.zsl {
+  fill: var(--slope);
+}
+.zhs {
+  fill: var(--l-fold);
+}
+.zhd {
+  fill: var(--l-snow);
+}
+.zht {
+  fill: var(--l-print);
+}
+.hero .zd {
+  fill: var(--l-wood);
+}
+.cl > .zst {
+  left: calc(var(--x0) + var(--x) * var(--c));
+  top: calc(var(--y0) + var(--y) * var(--c));
+  width: calc(var(--w) * var(--c));
+  height: calc(var(--h) * var(--c));
+}
+.zst {
+  transform-origin: 45% 100%;
+  animation: zsteam 13s linear infinite;
+}
+.zs2 {
+  animation-delay: -6.5s;
+}
+@keyframes zsteam {
+  0% {
+    transform: translateY(6%) scale(0.82, 0.8);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  62% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(5%, -7%) scale(1.14, 1.08);
+    opacity: 0;
+  }
+}
+.zbeam {
+  animation: zbeam 9s ease-in-out infinite alternate;
+}
+@keyframes zbeam {
+  0% {
+    opacity: 0.35;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+.live .cl:not(.zon) > svg {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zst,
+  .zbeam {
+    animation: none;
+  }
+  .zs2 {
+    display: none;
+  }
+}
