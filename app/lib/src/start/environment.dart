@@ -126,7 +126,7 @@ final class AppEnvironment {
     profile: profile,
     openDatabase: openDatabase,
     openSearchIndex: openSearchIndex,
-    preparePicture: redrawnPicture,
+    preparePicture: redrawnProfile,
     loadLibrary: loadEncryptionLibrary,
     uptime: timeSinceBoot,
   );

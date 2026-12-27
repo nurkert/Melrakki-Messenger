@@ -14,6 +14,7 @@ import '../browser/system_gate.dart';
 import '../chats/session_providers.dart';
 import '../commands/shortcuts.dart';
 import '../lock/unlock_controller.dart';
+import '../media/avatar_store.dart';
 import '../media/chosen_files.dart';
 import '../media/file_drops.dart';
 import '../media/recording.dart';
@@ -391,6 +392,10 @@ final class AppController extends Notifier<AppPhase> {
       shortenDays: _shortenDays,
       forgetCopies: _forgetCopies,
     );
+    // What the first frame shows is opened before it, as far as it is here.
+    await content.preparePictures();
+    // Whoever locked meanwhile has ended it already.
+    if (isOvertaken()) return;
     state = Unlocked(content.container);
   }
 
@@ -555,6 +560,13 @@ final class _Content {
   bool _isOver = false;
   Future<void> _finishing = Future.value();
   Future<void> _cleaning = Future.value();
+
+  /// The pictures of the chats at the top of the list. It ends soon, whatever
+  /// happens.
+  Future<void> preparePictures() async {
+    if (_isLeft) return;
+    await container.read(avatarStoreProvider).prepareFirst(_account.chats);
+  }
 
   /// Without a parent: nothing in it can be kept by the rest of the app.
   final ProviderContainer container;

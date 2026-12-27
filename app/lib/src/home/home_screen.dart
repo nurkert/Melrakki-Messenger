@@ -26,6 +26,7 @@ import '../notices/system_notices.dart';
 import '../people/chat_dialog.dart';
 import '../people/contact_dialog.dart';
 import '../people/matrix_link_dialog.dart';
+import '../people/picture_dialog.dart';
 import '../people/requests.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
@@ -144,7 +145,7 @@ class _ChatsState extends ConsumerState<_Chats> {
     if (!mounted || _isCovered) return;
     if (_picture.take() case (:final userId, :final chatId, :final file)
         when userId == ref.read(userIdProvider)) {
-      return unawaited(_open(ChatDialog(chatId: chatId, picture: file)));
+      return unawaited(_open(PictureDialog(chatId: chatId, picture: file)));
     }
     if (_notices.take() case final id?) return _openNotice(id);
     final text = _links.take();

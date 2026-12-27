@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter/foundation.dart';
 
-typedef ChosenPicture = ({String userId, String chatId, Uint8List file});
+/// Without a `chatId` it is meant for the user themself.
+typedef ChosenPicture = ({String userId, String? chatId, Uint8List file});
 
 /// The last picture that came back when nobody was there to take it. Only in
 /// memory, and only while the vault is open.

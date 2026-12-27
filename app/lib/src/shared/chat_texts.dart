@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
-import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
@@ -339,31 +338,4 @@ extension ChatTexts on AppLocalizations {
       b.day,
     ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
   }
-}
-
-class ChatAvatar extends StatelessWidget {
-  const ChatAvatar({
-    super.key,
-    required this.chat,
-    this.id = '',
-    this.size = 40,
-  });
-
-  final Chat? chat;
-
-  /// If the chat is not in the list yet.
-  final String id;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => AppAvatar(
-    // The colour somebody has everywhere else too.
-    id: chat?.contactId ?? chat?.id ?? id,
-    // Without the marks around each name, which are no initials.
-    name: AppLocalizations.of(context)
-        .chatName(chat)
-        .replaceAll(RegExp('[\u2068\u2069]'), ''),
-    size: size,
-    icon: chat == null || chat!.isDirect ? null : AppIcons.group,
-  );
 }

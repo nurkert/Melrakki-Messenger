@@ -54,6 +54,7 @@ export 'src/media/app_album.dart';
 export 'src/media/app_drop_target.dart';
 export 'src/media/app_file_row.dart';
 export 'src/media/app_picture.dart';
+export 'src/media/app_picture_cut.dart';
 export 'src/media/app_player_bar.dart';
 export 'src/media/app_playing_bar.dart';
 export 'src/media/app_viewer.dart';

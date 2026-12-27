@@ -80,6 +80,72 @@ Future<Uint8List> redrawnPicture(Uint8List file, {int longest = 640}) async {
   }
 }
 
+/// The longest side of a picture that stands for the user or a chat.
+const _ownProfileSide = 640;
+
+/// The [section] of the picture in [file], each side from 0 to 1, at most
+/// [longest] pixels wide. Of one that moves only the first frame. Nothing else
+/// of the file is in the result.
+Future<Uint8List> cutPicture(
+  Uint8List file,
+  Rect section, {
+  int longest = 1024,
+}) => _inTurn(() async {
+  Codec? codec;
+  Image? image;
+  Image? part;
+  try {
+    // Small enough for the memory, and as sharp as the section needs it.
+    final share = max(section.width, section.height).clamp(0.01, 1);
+    codec = await _open(file, min((longest / share).ceil(), 4096));
+    image = (await codec.getNextFrame()).image;
+    final from = Rect.fromLTRB(
+      section.left * image.width,
+      section.top * image.height,
+      section.right * image.width,
+      section.bottom * image.height,
+    ).intersect(Offset.zero & Size(image.width + 0.0, image.height + 0.0));
+    final scale = min(1.0, longest / max(from.width, from.height));
+    final width = max(1, (from.width * scale).round());
+    final height = max(1, (from.height * scale).round());
+    final recorder = PictureRecorder();
+    Canvas(recorder).drawImageRect(
+      image,
+      from,
+      Rect.fromLTWH(0, 0, width + 0.0, height + 0.0),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    final picture = recorder.endRecording();
+    try {
+      part = await picture.toImage(width, height);
+    } finally {
+      picture.dispose();
+    }
+    final data = await part.toByteData(format: ImageByteFormat.png);
+    return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+  } catch (_) {
+    throw _refused;
+  } finally {
+    part?.dispose();
+    image?.dispose();
+    codec?.dispose();
+  }
+});
+
+/// Draws the picture in [file] again as one that stands for the user or a chat:
+/// small, still, and with nothing of the file but what can be seen.
+Future<Uint8List> redrawnProfile(Uint8List file) async {
+  final still = await redrawnPicture(file, longest: _ownProfileSide);
+  final result = await _encode(
+    still,
+    'image/png',
+    longest: _ownProfileSide,
+    quality: 88,
+    isDrawn: false,
+  );
+  return result.bytes;
+}
+
 /// Makes a picture ready to be sent: drawn again as in [redrawnPicture], with a
 /// preview. Animated GIF and WebP pictures keep all frames, and their size
 /// whatever [size] says.
@@ -296,6 +362,60 @@ Future<Codec> openPicture(
     }
   });
 }
+
+/// The bytes of a picture of a person or chat, see [ProfilePictures]. More are
+/// never handed out there.
+const _maxProfile = 10 * 1000 * 1000;
+
+/// Opens the picture of a person or chat, with the limits and in the turn of
+/// what others send. Of one that moves only the first frame is ever decoded.
+///
+/// It covers a square of [side] pixels, or with [isWhole] lies within one. The
+/// caller has to dispose it. Fails if it is no picture that can be shown.
+Future<Image> profilePicture(
+  Uint8List file, {
+  required int side,
+  bool isWhole = false,
+}) => _inTurn(() async {
+  if (file.length > _maxProfile) throw _refused;
+  final (:kind, :type) = typeOf(file, AttachmentKind.picture);
+  if (kind != AttachmentKind.picture) throw _refused;
+  double scaleFor(int width, int height) => isWhole
+      ? side / max(width, height)
+      // Of a very long one only the middle is seen anyway.
+      : min(side / min(width, height), side * 4 / max(width, height));
+  Codec? codec;
+  Image? image;
+  var pixels = 0;
+  try {
+    codec = await instantiateImageCodecWithSize(
+      await ImmutableBuffer.fromUint8List(file),
+      getTargetSize: (width, height) {
+        pixels = width * height;
+        if (pixels > (type == 'image/jpeg' ? _maxReceivedJpeg : _maxReceived)) {
+          throw _refused;
+        }
+        final scale = scaleFor(width, height);
+        return scale < 1
+            ? TargetImageSize(
+                width: (width * scale).ceil(),
+                height: (height * scale).ceil(),
+              )
+            : const TargetImageSize();
+      },
+    );
+    if (codec.frameCount > 1 && pixels > _maxReceivedFrame) throw _refused;
+    image = (await codec.getNextFrame()).image;
+    final scale = scaleFor(image.width, image.height);
+    // Frames of an animation are never made smaller by the decoder.
+    return scale < 0.99 ? await _smaller(image, scale) : image.clone();
+  } catch (_) {
+    throw _refused;
+  } finally {
+    image?.dispose();
+    codec?.dispose();
+  }
+});
 
 /// A small version of a picture that the user has chosen, at most [longest]
 /// pixels on a side, and whether it moves. It has the limits of
