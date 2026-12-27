@@ -68,7 +68,7 @@
   "setupPassAdvice": "Best are four or more random words that have nothing to do with you. Do not reuse one from elsewhere.",
   "setupPassShort": "Too short: use at least {count} characters.",
   "setupPassDiffer": "The two do not match.",
-  "setupDevice": "Open with fingerprint or face",
+  "setupDevice": "{kind, select, face{Open with Face ID} touch{Open with Touch ID} optic{Open with Optic ID} other{Open with biometrics}}",
   "setupDeviceHint": "The passphrase keeps working as well.",
   "setupKeyTitle": "Write down your recovery key",
   "setupKeyText": "It opens {appName} if you forget the passphrase. It is shown only now. Without either, nobody can open your messages, not even we can.",
@@ -141,14 +141,14 @@
   "lockTitle": "{appName} is locked",
   "lockText": "Your messages are encrypted on this device.",
   "lockOpen": "Unlock",
-  "lockOpenDevice": "Use fingerprint or face",
+  "lockOpenDevice": "{kind, select, face{Open with Face ID} touch{Open with Touch ID} optic{Open with Optic ID} other{Open with biometrics}}",
   "lockUseKey": "Passphrase forgotten",
   "lockUsePassphrase": "Use the passphrase",
   "lockKeyText": "Type the 13 groups you wrote down during setup.",
   "lockWrongPassphrase": "That passphrase is not right.",
   "lockWrongKey": "That is not the right key. Compare each group with your paper.",
   "lockWait": "Too many attempts. Go on in {time}.",
-  "lockDeviceRefused": "The device did not confirm it was you. Use the passphrase.",
+  "lockDeviceRefused": "The device did not confirm it was you. Try again, or use another way.",
   "lockSlotUnusable": "This way in is damaged. Use another one.",
   "lockUnexpected": "That did not work. Nothing was changed. Try again.",
   "lockErase": "Erase everything",
@@ -3102,5 +3102,112 @@
   "keepLater": "If you do it later, it stays encrypted on this device. If the device is lost before, so are your messages.",
   "keepTypeTitle": "Type it from your copy",
   "keepNote": "Write down the key of your account",
-  "setupLongAway": "You were away for a while, so the set-up begins anew. A key that you wrote down already does not count."
+  "setupLongAway": "You were away for a while, so the set-up begins anew. A key that you wrote down already does not count.",
+  "@setupDevice": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "@lockOpenDevice": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "lockUseRecovery": "Use the recovery key",
+  "webHost": "Page of {host}",
+  "@webHost": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "webLineChecked": "You are on the page of {service}. The app does not read your password.",
+  "@webLineChecked": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webLineScript": "You are on the page of {service}. Your server runs a script there and could read what you type.",
+  "@webLineScript": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webLineUnknown": "Your server has chosen this page. Enter a password only if you know the address.",
+  "webNotOpened": "{host} was not opened",
+  "@webNotOpened": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "webNotAllowed": "Something was not allowed",
+  "webInfo": "About this page",
+  "webInfoAddress": "Address of the page",
+  "webInfoEnd": "The window closes as soon as you are signed in. What the page has stored here is erased then.",
+  "webInfoScript": "Your server also runs a script of its own in this page. It could read everything there, and what you type too.",
+  "webLoading": "Loading the page",
+  "webRefused": "The page wanted to open {host}. That is none of its allowed addresses, so it was not opened. This way nobody else can catch your password.",
+  "@webRefused": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "webRefusedOther": "The page wanted to do something that is not allowed here. It did not happen.",
+  "webMissing": "The page says that you are signed in, but something is missing that your server needs. Nothing was connected yet.",
+  "webAgain": "Start again",
+  "webOtherWay": "Another way to sign in",
+  "webElsewhereTitle": "This does not work on this device",
+  "webNoPages": "The page of {service} cannot be shown safely here.",
+  "@webNoPages": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webNoEngine": "To show the page of {service}, this computer needs the package WebKitGTK (libwebkit2gtk-4.1).",
+  "@webNoEngine": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webNotReadable": "Your server needs something from the page of {service} that cannot be read on this device.",
+  "@webNotReadable": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "webElsewhere": "You can sign in with the app on a Mac, an iPhone, an iPad or a computer with Linux. The chats then appear here too.",
+  "webElsewhereLinux": "You can sign in with the app on a computer with Linux. The chats then appear here too.",
+  "webNowhere": "The app cannot do that on any other device yet either.",
+  "webEndedTitle": "You were not signed in",
+  "webExpired": "It took too long, and your server no longer waits for it. Nothing was connected.",
+  "webUnreachable": "The page could not be reached. Nothing was connected.",
+  "webNotSecure": "This computer or phone does not trust the certificate of the page. Somebody could be reading along, so it was not opened.",
+  "webLedOut": "The page has left its allowed addresses, so the window was closed. Nothing was connected.",
+  "webCrashed": "The page has ended unexpectedly. Nothing was connected.",
+  "webReviewTitle": "Open this page?",
+  "webReviewText": "Your server has chosen this page. The app does not know the service and cannot check it.",
+  "webReviewStart": "It begins with",
+  "webReviewDomains": "Only pages of these addresses open",
+  "webReviewValues": "Your server gets these values from it",
+  "webReviewWarning": "With these values your server can use your account there. Go on only if you know the address and trust whoever runs your server.",
+  "webReviewOpen": "Open the page"
 }

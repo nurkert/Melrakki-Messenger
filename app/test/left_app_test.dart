@@ -2,11 +2,13 @@
 //
 // Somebody leaves the app on a phone, for a password manager, a mail or a page,
 // and comes back.
+import 'package:app/src/shared/action_button.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/left_place.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/app_vault.dart' show LockPolicy, timeSinceBoot;
+import 'package:app_vault/testing_vault.dart' show TestDeviceKeys;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -322,6 +324,38 @@ void main() {
     expect(text(tester, 0), testPassphrase);
     await leave(app, later: LeftPlace.patience);
     expect(text(tester, 0), isEmpty);
+  }, variant: onPhone);
+
+  testWidgets('the device does not ask while a passphrase or key is fetched', (
+    tester,
+  ) async {
+    final app = await AppTester.create(tester);
+    _useClock(app);
+    app.deviceKeys = TestDeviceKeys();
+    await app.createVault(deviceSlot: true);
+    app
+      ..suspendsInBackground = true
+      ..deviceKeys!.refuses = true;
+    await app.start(size: const Size(390, 844));
+    await app.until(
+      () => find.text('Use the passphrase').evaluate().isNotEmpty,
+    );
+    await app.press('Use the passphrase');
+    // From here on it would open the app if it was asked.
+    app.deviceKeys!.refuses = false;
+    await tester.enterText(field(0), 'half a pass');
+    await leave(app);
+    expect(app.phase, isA<Locked>());
+    expect(text(tester, 0), 'half a pass');
+    await app.press('Passphrase forgotten');
+    await leave(app);
+    expect(app.phase, isA<Locked>());
+    expect(find.byType(AppKeyField), findsOneWidget);
+    // On the page without a field it does ask.
+    await app.tap(find.byType(BackCorner));
+    await app.tap(find.byType(BackCorner));
+    await leave(app);
+    await app.until(() => app.phase is Unlocked);
   }, variant: onPhone);
 
   group('managers', () {

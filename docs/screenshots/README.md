@@ -154,6 +154,13 @@ While it is locked, nothing can be read, not even who has written.
 <a href="locked-computer-dark.webp"><img src="small/locked-computer-dark.webp" width="520" alt="While it is locked, nothing can be read, not even who has written. (computer, dark)"></a>
 </p>
 
+Face ID opens the app by itself; the other ways come only when they are needed.
+
+<p>
+<a href="face-id-phone.webp"><img src="small/face-id-phone.webp" width="250" alt="Face ID opens the app by itself; the other ways come only when they are needed. (phone)"></a>
+<a href="face-id-phone-dark.webp"><img src="small/face-id-phone-dark.webp" width="250" alt="Face ID opens the app by itself; the other ways come only when they are needed. (phone, dark)"></a>
+</p>
+
 A new device is confirmed by comparing seven pictures.
 
 <p>

@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
+import '../lock/biometry.dart';
 import '../shared/action_button.dart';
 import '../shared/sheet_parts.dart';
 import '../start/app_controller.dart';
@@ -254,7 +255,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           if (_setup.offersDevice) ...[
             const SizedBox(height: 14),
             AppSwitchRow(
-              label: texts.setupDevice,
+              label: texts.setupDevice(
+                (ref.watch(biometryProvider).value ?? Biometry.other).name,
+              ),
               hint: texts.setupDeviceHint,
               value: state.withDevice,
               onChanged: _setup.useDevice,
