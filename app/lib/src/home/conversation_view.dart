@@ -253,6 +253,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       _readLanes = const {};
     }
     final isLeft = ref.read(openChatProvider) != widget.chatId;
+    // Read on another device, or taken back.
+    if (view.state.unreadOf.values.every((count) => count == 0)) _unseen = null;
     if (!_isInFront ||
         !_isAtNewest ||
         !view.isOpen ||
@@ -1709,6 +1711,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     _readUpTo = null;
     _readLanes = const {};
     _emptyPages = 0;
+    if (view.find(_unseen) case final message?
+        when !_rows.messages.contains(message)) {
+      _unseen = null;
+    }
     setState(() => _room.take(next));
     _markUnseen(last, next);
     _sayShown(next);
