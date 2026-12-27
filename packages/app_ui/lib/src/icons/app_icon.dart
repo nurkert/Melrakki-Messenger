@@ -49,33 +49,45 @@ class _IconPainter extends CustomPainter {
   final bool flip;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final cuts = icon.layers.any((l) => l.cut);
-    if (cuts) canvas.saveLayer(Offset.zero & size, Paint());
-    canvas.save();
-    if (flip) {
-      canvas
-        ..translate(size.width, 0)
-        ..scale(-1, 1);
-    }
-    canvas.scale(size.width / AppIconData.grid, size.height / AppIconData.grid);
-    for (final layer in icon.layers) {
-      canvas.drawPath(
-        layer.path,
-        Paint()
-          ..color = color
-          ..blendMode = layer.cut ? BlendMode.dstOut : BlendMode.srcOver
-          ..style = layer.fill ? PaintingStyle.fill : PaintingStyle.stroke
-          ..strokeWidth = layer.strokeWidth
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
-    }
-    canvas.restore();
-    if (cuts) canvas.restore();
-  }
+  void paint(Canvas canvas, Size size) =>
+      paintAppIcon(canvas, icon, Offset.zero & size, color, flip: flip);
 
   @override
   bool shouldRepaint(_IconPainter old) =>
       icon != old.icon || color != old.color || flip != old.flip;
+}
+
+/// Draws [icon] into [place], for what paints itself.
+void paintAppIcon(
+  Canvas canvas,
+  AppIconData icon,
+  Rect place,
+  Color color, {
+  bool flip = false,
+}) {
+  final cuts = icon.layers.any((l) => l.cut);
+  if (cuts) canvas.saveLayer(place, Paint());
+  canvas
+    ..save()
+    ..translate(place.left, place.top);
+  if (flip) {
+    canvas
+      ..translate(place.width, 0)
+      ..scale(-1, 1);
+  }
+  canvas.scale(place.width / AppIconData.grid, place.height / AppIconData.grid);
+  for (final layer in icon.layers) {
+    canvas.drawPath(
+      layer.path,
+      Paint()
+        ..color = color
+        ..blendMode = layer.cut ? BlendMode.dstOut : BlendMode.srcOver
+        ..style = layer.fill ? PaintingStyle.fill : PaintingStyle.stroke
+        ..strokeWidth = layer.strokeWidth
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+  canvas.restore();
+  if (cuts) canvas.restore();
 }

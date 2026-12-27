@@ -26,6 +26,9 @@ COLORS = {
 }
 SHADOWS = {"flo": "floatingShadow", "lift": "liftShadow", "cast": "dialogShadow", "rim": "glassRim"}
 SIZES = {"mw": "contentMaxWidth", "lx": "laneStart", "cx": "contentStart",
+         "lane-sel": "laneSelected", "lane": "laneOther", "lane-one": "laneSingle",
+         "lane-sel-strong": "laneSelectedStrong", "lane-strong": "laneOtherStrong", "lane-one-strong": "laneSingleStrong",
+         "lane-gap": "laneGap", "lane-gap-s": "laneGapNarrow",
          "winband": "windowBand", "winmid": "windowControlCentre", "winctl": "windowControl", "winicon": "windowControlIcon",
          "wincapw": "windowCaptionWidth", "wincaph": "windowCaptionHeight"}
 

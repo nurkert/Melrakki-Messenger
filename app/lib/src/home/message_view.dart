@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/emoji.dart';
 import '../chats/timeline_rows.dart';
+import '../lanes/lane_lines.dart';
 import '../lanes/lane_tabs.dart' show MessageLane;
 import '../media/attachment_status.dart';
 import '../media/attachment_texts.dart';
@@ -57,6 +58,9 @@ abstract interface class MessageActions {
   void replyInThread(Message message);
   void showAnswered(Message message);
 
+  /// To the newer (-1) or older (1) message of its lane.
+  void followLane(Message message, int by);
+
   /// Adds the symbol, or takes the own one back.
   void toggleReaction(Message message, String symbol, {Rect? from});
 
@@ -91,6 +95,7 @@ class MessageView extends ConsumerWidget {
     required this.canReply,
     this.canStartThread = false,
     this.lane,
+    this.beside,
     required this.canReact,
     this.poll,
     required this.arriving,
@@ -127,6 +132,9 @@ class MessageView extends ConsumerWidget {
 
   /// The thread it stands in. Null in the main lane.
   final MessageLane? lane;
+
+  /// What the lanes do beside it. Null where none are shown.
+  final RowLanes? beside;
   final bool canReact;
 
   /// Only of a poll.
@@ -141,6 +149,9 @@ class MessageView extends ConsumerWidget {
   /// The hit that the search is at.
   final bool isCurrentHit;
   final MessageActions actions;
+
+  /// What it leaves free on both sides.
+  static const side = 20.0;
 
   /// More would hide the conversation behind them.
   static const _mostReactions = 8;
@@ -338,18 +349,30 @@ class MessageView extends ConsumerWidget {
           ),
       ],
     );
+    final silence = beside == null || row.silence == null
+        ? null
+        : texts.silence(row.silence!);
+    final own = beside?.own;
+    final isInThread = !(own?.lane?.isMain ?? message.threadId == null);
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        20,
+        side,
         (isFirst ? theme.space(12) : 3) - AppBubble.reach,
-        20,
+        side,
         0,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (row.startsDay) AppDayLabel(texts.day(message.time, now)),
+          if (row.startsDay || silence != null)
+            AppDayLabel(
+              [
+                if (row.startsDay) texts.day(message.time, now),
+                ?silence,
+              ].join(' · '),
+              isSilence: silence != null,
+            ),
           if (startsNew) AppNewLabel(texts.newMessages),
           AppBubble(
             // A place or a poll stands above it, and a sticker is a picture.
@@ -493,6 +516,12 @@ class MessageView extends ConsumerWidget {
               if (canStartThread)
                 texts.actionReplyInThread: () => actions.replyInThread(message),
               if (lane case final lane?) texts.laneToFirst: lane.onPressed,
+              if (own != null) ...{
+                isInThread ? texts.threadNext : texts.laneMainNext: () =>
+                    actions.followLane(message, -1),
+                isInThread ? texts.threadPrevious : texts.laneMainPrevious:
+                    () => actions.followLane(message, 1),
+              },
               if (file != null && !isAlbum)
                 (file.kind == AttachmentKind.video
                     ? texts.playPlay
@@ -525,6 +554,11 @@ class MessageView extends ConsumerWidget {
               ),
               _ => null,
             },
+            tint: switch (beside) {
+              RowLanes(isDrawn: true, :final column?) when column > 0 =>
+                theme.laneColor(column),
+              _ => null,
+            },
             semanticLabel: [
               // With every message, not only above the first: a screen reader
               // can begin at any of them.
@@ -541,6 +575,8 @@ class MessageView extends ConsumerWidget {
               ?hidden,
               ?origin,
               ?open,
+              if (beside?.startsThread ?? false) texts.threadStartsHere,
+              if (beside?.endsThread ?? false) texts.threadEndsHere,
             ].join('. '),
             reactions: reactions.isEmpty
                 ? null
@@ -559,7 +595,9 @@ class MessageView extends ConsumerWidget {
               ),
           if (readers.isEmpty || isGone)
             Align(
-              alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
+              alignment: isMine
+                  ? AlignmentDirectional.centerEnd
+                  : AlignmentDirectional.centerStart,
               child: isLast ? note : null,
             )
           else

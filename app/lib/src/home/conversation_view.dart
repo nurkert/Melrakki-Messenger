@@ -17,6 +17,8 @@ import '../chats/drafts.dart';
 import '../chats/emoji.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
+import '../chats/timeline_rows.dart';
+import '../lanes/lane_lines.dart';
 import '../lanes/lane_tabs.dart';
 import '../lanes/lane_texts.dart';
 import '../lanes/lanes_controller.dart';
@@ -94,6 +96,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   late final StreamSubscription<FinderGoal> _goals;
   final _scroll = AppTimelineController();
   final _tabs = GlobalKey<AppLaneTabsState>();
+  final _toTabs = AppLaneTabsLink();
+  final _room = LaneRoom();
   late final WatchedChat _watched = ref.read(watchedChatProvider.notifier);
   late final StreamSubscription<String> _draftChanges;
   late final AppLifecycleListener _lifecycle;
@@ -101,6 +105,17 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   /// Height of what floats at the bottom. It can change with every frame, and
   /// then only the place of the messages follows, not what is in them.
   final _bottom = ValueNotifier(74.0);
+
+  /// How much of it stands above the tabs of the lanes.
+  double _aboveTabs = 0;
+
+  /// How far the tabs have opened, from 0 to 1. The room above them grows with
+  /// them.
+  double _tabsShare = 1;
+
+  /// Where the title ends, for the symbols of the lanes below it.
+  final _title = GlobalKey();
+  double _titleEnd = 0;
 
   /// Height of what plays, on a phone.
   double _playing = 0;
@@ -199,6 +214,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     _lifecycle.dispose();
     _text.dispose();
     _bottom.dispose();
+    _toTabs.dispose();
     composerFocus.dispose();
     _findFocus.dispose();
     super.dispose();
@@ -395,7 +411,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       if (next.lost > (last?.lost ?? 0)) say(texts.threadLost);
       // At the opening nothing has changed yet.
       if (last?.isReady ?? false) _sayLane(last!, next);
+      _makeRoom();
     });
+    _room.begin(lanes);
     final watched = ref.watch(chatFinderProvider);
     final finder = watched?.chatId == widget.chatId ? watched : null;
     ref
@@ -413,7 +431,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       _namesOf = view.messages;
       _sharedNames = view.sharedNames;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkRead());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkRead();
+      _measureTitle();
+    });
     final isNarrow = AppSplit.isNarrow(context);
     final media = MediaQuery.of(context);
     final space = AppWindowSpace.of(context);
@@ -561,7 +582,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 safe,
                 ending,
                 finder,
-                bottom: bottom + 24 + safe.bottom,
+                bottom: _belowMessages(bottom, safe, lanes, canSend: canSend),
                 lanes: lanes,
                 toast: toast,
                 built: built,
@@ -609,6 +630,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                         ],
                         Flexible(
                           child: AppTitlePill(
+                            key: _title,
                             avatar: ChatAvatar(
                               chat: chat,
                               id: widget.chatId,
@@ -663,7 +685,17 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             right: safe.right + 14,
             bottom: 12 + media.viewInsets.bottom + safe.bottom,
             child: AppMeasured(
-              onHeight: (height) => _bottom.value = height,
+              onHeight: (height) {
+                final above = _measureAboveTabs(height, media, safe);
+                if ((above > 0) != (_aboveTabs > 0) &&
+                    _room.columns.isNotEmpty) {
+                  // The field may grow higher or less high now.
+                  setState(() {});
+                }
+                _aboveTabs = above;
+                _bottom.value = height;
+              },
+              onLayout: _toTabs.moved,
               child: ComposerArea(
                 chatId: widget.chatId,
                 ending: ending,
@@ -674,6 +706,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 canAttach: canAttach(view),
                 isTargetLost: _hasBegun && !_isFinding,
                 tabsKey: _tabs,
+                tabsLink: _toTabs,
                 actions: this,
               ),
             ),
@@ -710,8 +743,70 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         media.viewInsets.bottom -
         safe.top -
         _besideTop(f) -
-        _playing;
+        _playing -
+        // The bends of the lanes, unless a bar covers them.
+        (_room.columns.isEmpty || _aboveTabs > 0
+            ? 0
+            : AppLaneLines.turnOf(_room.columns.length - 1));
     return height * (1 - _shareOfMessages) - 12 - safe.bottom;
+  }
+
+  /// The lanes come, go or get more room only while somebody looks at the end.
+  /// Whatever is read there stays where it is.
+  void _makeRoom() {
+    final lanes = ref.read(lanesProvider(widget.chatId));
+    if (!_room.isNew(lanes, isAtEnd: _isAtNewest)) return;
+    if (!_scroll.isAtNewest) _scroll.hold(part: AppBubble.boxBelow);
+    setState(() => _room.take(lanes));
+  }
+
+  /// With large text the title is higher than the room that it has.
+  void _measureTitle() {
+    final title = _title.currentContext?.findRenderObject();
+    if (!mounted || title is! RenderBox || _room.columns.isEmpty) return;
+    final end = title.localToGlobal(
+      Offset(0, title.size.height),
+      ancestor: context.findRenderObject(),
+    );
+    if ((end.dy + 4 - _titleEnd).abs() > 0.5) {
+      setState(() => _titleEnd = end.dy + 4);
+    }
+  }
+
+  double _measureAboveTabs(
+    double height,
+    MediaQueryData media,
+    EdgeInsets safe,
+  ) {
+    final tabs = _toTabs.tabs?.visible;
+    if (!mounted || tabs == null) return 0;
+    _tabsShare = (tabs.height / AppLaneTabs.heightOf(context)).clamp(0, 1);
+    final view = context.findRenderObject()! as RenderBox;
+    final top = view.globalToLocal(tabs.topLeft).dy;
+    final bottom =
+        view.size.height - 12 - media.viewInsets.bottom - safe.bottom;
+    return math.max(0, top - (bottom - height));
+  }
+
+  /// The messages end above what floats at the bottom, and above the bends of
+  /// the lanes into their tabs. A bar above the tabs covers those.
+  double _belowMessages(
+    double height,
+    EdgeInsets safe,
+    LanesView lanes, {
+    required bool canSend,
+  }) {
+    final least = height + 24 + safe.bottom;
+    if (!canSend || _room.columns.isEmpty || lanes.tabs.isEmpty) return least;
+    return math.max(
+      least,
+      height -
+          _aboveTabs -
+          AppLaneTabs.rimOf(context) +
+          12 +
+          safe.bottom +
+          AppLaneLines.turnOf(bendsOf(lanes, _room.columns)) * _tabsShare,
+    );
   }
 
   /// Where the conversation begins below what floats at the top.
@@ -733,7 +828,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     required Map<int, Widget> built,
   }) {
     final theme = AppTheme.of(context);
-    if (!view.isOpen) {
+    if (!view.isOpen || waitsForLanes(lanes, view.state)) {
       // The reason stands at the lower edge.
       if (ending != null) return const SizedBox();
       return Center(
@@ -776,6 +871,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       );
     }
     final now = DateTime.now();
+    final said = <int, RowLanes>{};
+    RowLanes lanesOf(int i) =>
+        said[i] ??= RowLanes.of(rows[i], _lanes.graphOf, _room.columns);
+    bool startsNew(int i) => _firstNew != null && rows[i].contains(_firstNew);
     final query = finder?.query;
     final found = query == null || query.isTooShort ? null : query;
     return FocusTraversalGroup(
@@ -784,6 +883,21 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ids: view.rows.keys,
         startAt: _firstNew == null ? null : view.rows.rowOf(_firstNew!),
         notice: toast,
+        lanes: laneLines(
+          context,
+          lanes,
+          _lanes,
+          columns: _room.columns,
+          rowAt: (i) => AppLaneRow(
+            lanesOf(i).graph,
+            hasNode: rows[i].isFirst || startsNew(i),
+          ),
+          tabs: _toTabs,
+          edge: 14 + (_isRtl ? safe.right : safe.left),
+          side: MessageView.side,
+          top: _titleEnd + _playing,
+          onRoot: (threadId) => unawaited(_show(threadId)),
+        ),
         toNewestLabel: (arrived) =>
             arrived == 0 ? texts.toNewest : texts.arrived(arrived),
         topPadding: safe.top + _besideTop(finder) + _playing,
@@ -792,6 +906,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         onAtNewest: (isAtNewest) {
           _isAtNewest = isAtNewest;
           _checkRead();
+          _makeRoom();
         },
         onFocus: (id) => setState(() {
           _focused = id;
@@ -871,9 +986,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             chosen: _tile == null || row.message.key != _focused
                 ? null
                 : row.album.elementAtOrNull(_tile!)?.key,
-            startsNew: _firstNew != null && row.contains(_firstNew),
-            endsBlock:
-                i > 0 && _firstNew != null && rows[i - 1].contains(_firstNew),
+            startsNew: startsNew(i),
+            endsBlock: i > 0 && startsNew(i - 1),
             now: now,
             chat: chat,
             ownId: ownId,
@@ -886,8 +1000,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               context,
               lanes,
               message,
+              beside: lanesOf(i),
               onPressed: (threadId) => unawaited(_show(threadId)),
             ),
+            beside: _room.columns.isEmpty ? null : lanesOf(i),
             canReact: view.canReact(message),
             poll: pollWays(view, message),
             found: found,
@@ -902,6 +1018,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       ),
     );
   }
+
+  bool get _isRtl => Directionality.of(context) == TextDirection.rtl;
 
   Widget? _toast(AppLocalizations texts, TimelineView view) {
     // The key belongs to what can be seen: it ends with the toast.
@@ -1320,6 +1438,23 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           })
         : choose();
     if (!isInLane) say(AppLocalizations.of(context).threadPlainReply);
+  }
+
+  /// To the next message that stands in the same lane, however many others are
+  /// in between. Later is negative, as in the list.
+  @override
+  void followLane(Message message, int by) {
+    final rows = ref.read(timelineProvider(widget.chatId)).rows.rows;
+    LaneId? laneOf(MessageRow row) => _lanes.graphOf(row.message.id)?.own;
+    final from = rows.indexWhere((row) => row.contains(message.key));
+    final lane = from < 0 ? null : laneOf(rows[from]);
+    if (lane == null) return;
+    for (var i = from + by; i >= 0 && i < rows.length; i += by) {
+      if (laneOf(rows[i]) == lane) {
+        return _scroll.show(rows[i].message.key, takesFocus: true);
+      }
+    }
+    say(AppLocalizations.of(context).laneNoMore);
   }
 
   VoidCallback? _laneBeside(int by) {

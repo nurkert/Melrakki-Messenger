@@ -70,6 +70,7 @@ class ComposerArea extends ConsumerStatefulWidget {
     required this.isTargetLost,
     required this.actions,
     this.tabsKey,
+    this.tabsLink,
   });
 
   final String chatId;
@@ -88,6 +89,9 @@ class ComposerArea extends ConsumerStatefulWidget {
 
   /// Of the tabs, for whoever has to know where they are.
   final GlobalKey<AppLaneTabsState>? tabsKey;
+
+  /// For the lanes that run into them.
+  final AppLaneTabsLink? tabsLink;
 
   @override
   ConsumerState<ComposerArea> createState() => _ComposerAreaState();
@@ -425,7 +429,13 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
                   : null,
             ),
           ),
-          tabs: laneTabs(context, lanes, actions, key: widget.tabsKey),
+          tabs: laneTabs(
+            context,
+            lanes,
+            actions,
+            key: widget.tabsKey,
+            link: widget.tabsLink,
+          ),
         );
       },
     );

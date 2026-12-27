@@ -4,6 +4,7 @@ import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import 'lane_lines.dart';
 import 'lane_texts.dart';
 import 'lanes_controller.dart';
 
@@ -24,6 +25,7 @@ AppLaneTabs laneTabs(
   LanesView lanes,
   LaneActions actions, {
   Key? key,
+  AppLaneTabsLink? link,
 }) {
   final texts = AppLocalizations.of(context);
   final theme = AppTheme.of(context);
@@ -34,6 +36,7 @@ AppLaneTabs laneTabs(
   final byKey = {for (final tab in lanes.tabs) tab.key: tab};
   return AppLaneTabs(
     key: key,
+    link: link,
     label: texts.lanesLabel,
     isStill: lanes.isFirst,
     tabs: [
@@ -75,11 +78,13 @@ AppLaneTabs laneTabs(
 /// What the lane of a message looks like above it.
 typedef MessageLane = ({String text, Color color, VoidCallback onPressed});
 
-/// Null for a message of the main lane.
+/// Null for a message of the main lane. The colour is that of the line
+/// [beside] it, if it has one.
 MessageLane? laneOf(
   BuildContext context,
   LanesView lanes,
   Message message, {
+  required RowLanes beside,
   required ValueChanged<String> onPressed,
 }) {
   final threadId = message.threadId;
@@ -87,7 +92,12 @@ MessageLane? laneOf(
   final theme = AppTheme.of(context);
   return (
     text: AppLocalizations.of(context).threadLine(lanes, threadId),
-    color: theme.laneText(theme.laneColor(lanes.tabOf(threadId)?.column)),
+    color: theme.laneText(
+      theme.laneColor(
+        // A single answer stands in the main lane.
+        (beside.own?.lane?.isMain ?? true) ? null : beside.column,
+      ),
+    ),
     onPressed: () => onPressed(threadId),
   );
 }

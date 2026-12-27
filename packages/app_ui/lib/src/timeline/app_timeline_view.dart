@@ -10,6 +10,9 @@ import 'package:flutter/widgets.dart';
 import '../controls/app_pressable.dart';
 import '../icons/app_icon.dart';
 import '../icons/icons.g.dart';
+import '../lanes/app_lane_field.dart';
+import '../lanes/app_lane_gutter.dart';
+import '../lanes/app_lane_lines.dart';
 import '../layers/app_glass.dart';
 import '../layers/app_measured.dart';
 import '../theme/app_theme.dart';
@@ -30,6 +33,7 @@ class AppTimelineView extends StatefulWidget {
     this.startAt,
     this.notice,
     this.header,
+    this.lanes,
     this.onNearTop,
     this.onAtNewest,
     this.onFocus,
@@ -59,6 +63,11 @@ class AppTimelineView extends StatefulWidget {
 
   /// Above the oldest item, such as a sign that more is loading.
   final Widget? header;
+
+  /// Drawn beside the items. Null in a conversation without lanes: then there is
+  /// nothing of them, not even an empty place. Call
+  /// [AppTimelineController.hold] before they come, go or get more room.
+  final AppLaneLines? lanes;
 
   /// Called while the top is close, possibly many times.
   final VoidCallback? onNearTop;
@@ -131,6 +140,14 @@ class AppTimelineController {
   void hold({RenderBox? Function(BuildContext item)? part}) =>
       _view?._hold(part);
 
+  /// Whether the view rests at the newest item. Then it follows by itself, and
+  /// nothing has to be held.
+  bool get isAtNewest {
+    final scroll = _view?._scroll;
+    if (scroll == null || !scroll.hasClients) return true;
+    return scroll.position.pixels - scroll.position.minScrollExtent < 1;
+  }
+
   /// The item, as long as it is on the screen or close to it.
   BuildContext? contextOf(String id) => _view?._items[id]?.context;
 }
@@ -164,6 +181,9 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     }
     return above - viewport.size.height * (1 - viewport.anchor);
   }
+
+  /// Tells the lanes where the items are.
+  final _rows = LaneRows();
 
   /// The list that begins at the fixed point.
   var _center = GlobalKey();
@@ -457,6 +477,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
   void dispose() {
     if (widget.controller?._view == this) widget.controller?._view = null;
     _scroll.dispose();
+    _rows.dispose();
     super.dispose();
   }
 
@@ -676,9 +697,37 @@ class _AppTimelineViewState extends State<AppTimelineView> {
       id: id,
       view: this,
       glow: id == _glowing ? _shows : null,
-      child: Builder(builder: (context) => widget.itemBuilder(context, index)),
+      child: Builder(
+        builder: (context) {
+          final item = widget.itemBuilder(context, index);
+          return switch (widget.lanes) {
+            final lanes? => AppLaneGutter(
+              row: lanes.rowAt(index),
+              rows: _rows,
+              inset: lanes.inset,
+              child: item,
+            ),
+            null => item,
+          };
+        },
+      ),
     );
   }
+
+  List<Widget> _lanes({required bool isAbove}) => [
+    if (widget.lanes case final lanes? when _isPlaced)
+      Positioned.fill(
+        key: ValueKey(isAbove),
+        child: AppLaneField(
+          lanes: lanes,
+          rows: _rows,
+          scroll: _scroll,
+          topPadding: widget.topPadding,
+          bottomPadding: widget.bottomPadding,
+          isAbove: isAbove,
+        ),
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -701,7 +750,10 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     return Stack(
       fit: StackFit.expand,
       children: [
+        ..._lanes(isAbove: false),
         NotificationListener<ScrollMetricsNotification>(
+          // Keeps its place when lanes come beside it.
+          key: const ValueKey(null),
           onNotification: (n) => _onMetrics(n.metrics),
           child: NotificationListener<ScrollNotification>(
             onNotification: (n) {
@@ -755,6 +807,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
             ),
           ),
         ),
+        ..._lanes(isAbove: true),
         Positioned(
           left: 20,
           right: 20,

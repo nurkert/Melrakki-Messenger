@@ -430,7 +430,8 @@ void main() {
       sound.length = const Duration(seconds: 60);
       await app.tap(labelled('Play'));
       expect(find.text('0:00 / 1:00'), findsOneWidget);
-      expect(find.textContaining('1:30'), findsNothing);
+      // Not the time of the message, which can be half past one.
+      expect(find.textContaining('/ 1:30'), findsNothing);
       // A second press at the same place pauses it.
       expect(tester.getRect(labelled('Pause')), play);
       await tester.tapAt(tester.getCenter(find.byType(AppSlider)));

@@ -1268,5 +1268,14 @@
   "scheduledOver": "Diese Nachricht wartet nicht mehr. Sie wurde gesendet oder auf einem anderen Gerät zurückgenommen.",
   "technical": "Technisches",
   "technicalNone": "Dein Server bietet sie nicht an, soweit diese App weiß.",
-  "technicalScheduled": "Bis zu {days, plural, =1{einen Tag} other{{days} Tage}} im Voraus, höchstens {most} zugleich"
+  "technicalScheduled": "Bis zu {days, plural, =1{einen Tag} other{{days} Tage}} im Voraus, höchstens {most} zugleich",
+  "silenceHours": "{count, plural, =1{1 Stunde keine Nachrichten} other{{count} Stunden keine Nachrichten}}",
+  "silenceDays": "{count, plural, =1{1 Tag keine Nachrichten} other{{count} Tage keine Nachrichten}}",
+  "threadStartsHere": "Hier beginnt ein Thread",
+  "threadEndsHere": "Hier endet der Thread",
+  "threadNext": "Nächste Nachricht in diesem Thread",
+  "threadPrevious": "Vorige Nachricht in diesem Thread",
+  "laneMainNext": "Nächste Nachricht in der Unterhaltung",
+  "laneMainPrevious": "Vorige Nachricht in der Unterhaltung",
+  "laneNoMore": "Dort gibt es keine weitere Nachricht."
 }
