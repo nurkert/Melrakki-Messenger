@@ -332,11 +332,14 @@ Transport, versions, tokens bound to one bridge, discovery and resuming are left
 - `max_event_delay_duration` set to 90 days for scheduled messages, with Synapse 1.164 or later. Melrakki reads what the server offers and shows nothing where it is missing. With Synapse's standard limits about ten messages can leave at once and later ones are lost, so Melrakki plans at most five for one minute.
 - For push: one gateway, see 5e.
 
-**Sign-in** uses OAuth/OIDC in the system browser where the server offers it, otherwise a password. What a server offers comes from its own answers, and Melrakki shows one clear choice:
+**Sign-in** happens inside the app wherever the server allows it, and otherwise in the system browser. What a server offers comes from its own answers, and Melrakki shows one clear choice:
 
-- **OAuth 2.0** (Matrix 1.18, `auth_metadata`): only the browser, also if the server still lists a password for older clients. Only a server that says it has no such thing counts as one without it. An address without TLS, a limit, a block or no answer is an error and never a reason to ask for a password instead, nor to fall back to the older single sign-on.
+- **A password** (`m.login.password`): the first way wherever the server lists it, also beside OAuth, with "In the browser instead" quietly below it for accounts that were made with another service. This is easier for people who have never heard of Matrix. It has a price: Melrakki sees the password of the account for a moment. It is used once, never stored, and never sent anywhere but to this server over TLS. If the server refuses this way, Melrakki says so and offers the browser.
+- **OAuth 2.0** (Matrix 1.18, `auth_metadata`): the browser, where the server lists no password or the user prefers it. Only a server that says it has no such thing counts as one without it. An address without TLS, a limit, a block or no answer is an error and never a reason to fall back to the older single sign-on.
 - **The older single sign-on** (`m.login.sso`): the browser first, a password beside it if the server lists one. It uses the same way out and back.
 - **Neither:** a sentence says that Melrakki cannot sign in there.
+
+**The first page about the account** asks "Create an account" or "I have one". The provider stands small in a corner and can be changed there; it begins with matrix.org, which is kept in one place of the configuration. A new account is made inside the app where the server lets apps register with steps that Melrakki knows: nothing more, an invitation code, accepted terms, or a confirmed email address. Everything else, such as a captcha, leads to the browser, opened at the page for a new account where the server supports that. matrix.org itself lets no app register (asked on 2026-12-27), so there it is the browser. The [server guide](../server/README.md) will say how an own server allows it, with invitation codes and never open to everybody.
 
 **The way to the browser and back** belongs to the app and knows nothing about Matrix, so that mail (section 4) uses the same one. iOS and macOS use the system's own sign-in window, Linux and Windows the default browser and a port of this computer that listens only on 127.0.0.1 and only for the attempt, Android the default browser and the redirect scheme. There is one attempt at a time, for ten minutes at most. The attempt is stored in the vault and removed before its answer is used, so it works once. An answer that arrives while Melrakki is locked waits for the unlock.
 
@@ -371,8 +374,8 @@ The Matrix SDK has no sliding sync, so we use classic sync with lazy-loaded memb
 
 The server is the truth; the vault holds a mirror and a queue of local changes.
 
-- One mail is stored once, with a table of its locations (account, folder, UIDVALIDITY, UID). Copies are recognized by the provider's message ID, otherwise by `Message-ID` plus a hash of key headers. `Message-ID` alone is never treated as unique.
-- Changes come through QRESYNC, then CONDSTORE, then a plain comparison. A new UIDVALIDITY rebuilds the folder without losing drafts, rules or groups.
+- One mail is stored once, with a table of its locations (account, folder, UIDVALIDITY, UID). Two mails count as one only if their whole header block and their size are the same and the provider's IDs do not say otherwise. In doubt there are two, so a mail can show twice but none hides another. `Message-ID` alone is never treated as unique.
+- Changes come through QRESYNC, then CONDSTORE, then a plain comparison. When more changed than fits into one answer (20,000 mails, 8 MB), Melrakki asks in portions by CONDSTORE. A new UIDVALIDITY rebuilds the folder without losing drafts, rules or groups.
 - First sync loads the last 90 days. Older mail loads on scrolling, attachments on demand, and server search covers the rest.
 - Folder roles come from SPECIAL-USE, with a manual choice if missing.
 - Read, archive, move and delete are queued offline and safe to repeat. Delete means move to trash. Acting on a whole conversation names the number of mails and can be undone.
@@ -399,6 +402,9 @@ One component, `SenderVerdict`, returns `verified`, `unverified` or `failed` and
 
 1. The topmost `Authentication-Results` header counts only if its server name is trusted for that account. This is safe only if that server removes incoming headers that carry its own name. Large providers are preset once a test has shown this; otherwise the user confirms the name, and setup states this condition. All other such headers are ignored. `verified` needs a DMARC pass for the From domain or a DKIM pass whose signing domain matches it; an SPF pass alone or a pass for another domain is not enough.
 2. Without a trusted header Melrakki checks DKIM itself with an established library and requires the signing domain to match the From domain. The key comes through a native DNS resolver. A failed lookup means `unverified`, not `failed`.
+3. A mail with more than one From header or address is never `verified`, nor is one whose subject the signature does not cover, or whose signing domain is a public suffix.
+
+**What the question for the key tells.** It reaches the name server of the sender, who can learn from it when a mail was checked. So Melrakki asks when the mail arrives, which says nothing about reading; each account has a switch for this, on by default. When a mail is opened that was not checked yet, it asks by itself only if the user has written to this address before; otherwise there is a button. It never asks for mail in the spam folder. One sentence in the settings says what the sender can learn.
 
 Only verified mail joins a merged person's conversation without a mark. Unverified mail appears there as a card marked "sender not confirmed". Failed mail stays outside. Automatic rules, order cards and one-time-code buttons need `verified` and the exact domain confirmed in the rule. Other mail can be added to a card by hand but never changes the card's data.
 
@@ -777,7 +783,7 @@ Everything that encrypts, signs, checks signatures, derives keys or creates rand
 | Passphrase to key (Argon2id), wrapping the vault key, random keys, encrypted export file | libsodium, through the Dart package `sodium`. Its binding has a single maintainer, so the version is pinned and known test vectors run in CI |
 | Releasing the device key | The system: Keychain and Secure Enclave, Android Keystore, Windows Hello |
 | OpenPGP | Sequoia-PGP with OpenSSL |
-| DKIM signatures | An established library, chosen before stage 3a |
+| DKIM signatures | mail-auth, through a small Rust library of our own. It has no published review of its own; the mail server it belongs to has two. Weak keys and other gaps found in [prototype 15](prototypes/15-mail-libraries.md) have to be refused by our own code around it |
 | TLS | Dart's built-in library with the system's trusted certificates |
 | Signing updates and packages | The platform tools, Sparkle (EdDSA) and GnuPG for apt |
 
@@ -798,7 +804,7 @@ Nobody should have to switch security on afterwards.
 - **Bridges:** new bridged chats should be encrypted too. The bridge decides that; the server guide provides the settings and Melrakki warns when they are missing. The bridge itself can read messages, and Melrakki says so openly.
 - **Key backup and device verification** are part of first setup, so old messages stay readable on new devices.
 - **Mail:** TLS only, external images and trackers blocked, PGP by the sending rules in section 4.
-- **Also by default:** app lock on, notifications without content, no telemetry, link previews off in encrypted chats.
+- **Also by default:** the app lock is offered first and recommended (see Storage), notifications without content, no telemetry, link previews off in encrypted chats.
 
 - Rooms are created only through `app_matrix`, which always sets encryption explicitly. Calling the SDK's own create functions elsewhere fails a lint test, because they silently create an unencrypted chat when the other person has no keys yet. Melrakki encrypts anyway and says that this person may not be able to read it.
 - Room keys go only to cross-signed devices. If this excludes someone, Melrakki names the person and says why; they set up verification or the user verifies the device by hand. There is no exception per chat.
@@ -843,12 +849,17 @@ Attachments live inside an encrypted database as well: the Matrix SDK's file cac
 
 A random 256-bit vault key encrypts the database files. It is stored only in wrapped form, in independent slots:
 1. **Device slot:** released by Face ID, Touch ID, strong biometrics or Windows Hello. None on Linux.
-2. **Passphrase slot:** Argon2id from an established library, random salt, fixed minimum cost. Mandatory on Linux, Windows and every device without biometrics; optional elsewhere. On Apple and Android this slot is stored only in the system's key store, for this device only and never in a file. A copied vault therefore lacks the slot and cannot be attacked by guessing. Nothing is encrypted twice for this.
-3. **Recovery slot:** a generated random recovery key, mandatory everywhere, shown once at setup to print or write down, and confirmed.
+2. **Passphrase slot:** Argon2id from an established library, random salt, fixed minimum cost. With protection it is mandatory on Linux, Windows and every device without biometrics; optional elsewhere. On Apple and Android this slot is stored only in the system's key store, for this device only and never in a file. A copied vault therefore lacks the slot and cannot be attacked by guessing. Nothing is encrypted twice for this.
+3. **Recovery slot:** a generated random recovery key, part of the protection everywhere, shown once at setup to keep in a password manager or on paper, and confirmed.
+
+**Protection can wait.** The first start offers "Protect now", which is recommended and takes a few minutes, or "Later". A device that somebody else manages always needs it.
+- Without it the databases are encrypted all the same, but their key lies in the key store of the system and the app opens by itself. Where there is no such store (an unsigned Mac build, Linux without a keyring) the key can only lie in a file of the user. Both pages say plainly what this means: whoever has the unlocked device, and on a computer every program of the user, can read along. Without protection Melrakki never says "locked".
+- One row above the chats and one in the account lead back to it at any time. The vault then gets a new key and every database is encrypted anew, because the old key lay open. The old one is deleted only after the vault has opened with the new one. An end of the program at any point leaves a vault that opens.
+- Turning protection off again asks for the passphrase and says what follows.
 
 Changed biometrics invalidate only slot 1; passphrase or recovery key opens the vault and creates it again. Wrong passphrases are delayed progressively; the vault is never wiped automatically.
 
-The Matrix recovery key is a different key. It restores messages and synced data on a new device and never opens the vault. Both belong on one sheet, clearly labelled. The vault's key is not kept anywhere and cannot be shown again, so when the Matrix key is shown, the sheet names both, tells them apart by their number of groups and asks for one paper. If every way in is lost, the vault is deleted and set up again; mail passwords and PGP keys without another copy are gone, and setup says so.
+The Matrix recovery key is a different key. It restores messages and synced data on a new device and never opens the vault. They have names that nobody mixes up, and each says what it opens. The vault's key is not kept anywhere and cannot be shown again. A password manager that holds it must open without this device, and the page says so. A copied key is marked as secret for the clipboard and removed from it after a short time. If every way in is lost, the vault is deleted and set up again; mail passwords and PGP keys without another copy are gone, and setup says so.
 
 Vault files and keys are excluded from system backups and never go to iCloud. On macOS a build signed with a provisioning profile uses the data protection keychain. An unsigned build has no access to it and works like Linux: the passphrase is mandatory, its slot is a file, and there is no Touch ID. The app decides this by the entitlement in its own signature, never by a Keychain that fails. A vault from an unsigned build opens in a signed one, and its passphrase slot moves to the Keychain with the next change of the passphrase. Only one copy of the app can use a vault at a time; a second start shows the running window.
 
@@ -1107,7 +1118,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - Mail providers in the first version: plain IMAP, Gmail, iCloud Mail. Microsoft comes later.
 - Rules, merged people, drafts, pinned chats and shortcuts sync through the Matrix account, end-to-end encrypted with a key only verified devices hold. The workplace profile takes no part.
 - Auto-lock: 5 minutes after last use, 1 minute in the workplace profile, and at once when the computer locks or sleeps. Configurable.
-- Recovery: a recovery key to print at setup. Without it and the passphrase, local data is lost; there is no back door.
+- Recovery: a recovery key at setup, for a password manager or for paper. Without it and the passphrase, local data is lost; there is no back door.
 - Work happens on branches with pull requests; each task has its own git worktree. A branch is merged into `main` once its checks pass, also by the coding assistant.
 - The website goes public with the first beta. Its pipeline is built earlier.
 - Homeserver: the existing Synapse stays; its settings are checked against the server contract (3a).
@@ -1136,6 +1147,11 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - State between devices travels as account data with a key of its own, not in a private room (result of prototype 12, 2026-12-25). Without another answer of the maintainer: each kind gets 12 KiB in the lean form, and a new recovery key always brings a new sharing key (2026-12-26). Details in section 6.
 - Notices go to the system through a little code of our own for each platform and `dbus` on Linux, without a notification package (2026-12-24). Reasons in section 5e.
 - Link previews are made only by the sender's device, after a press (2026-12-24, stage 1b).
+- The first start is one place and one sheet instead of pages that slide in. Protecting the app with a passphrase is offered first but can wait; the emergency key may go into a password manager instead of onto paper (wishes of the maintainer, 2026-12-27). Details in section 6.
+- Signing in happens inside the app by default, the browser is the other way; matrix.org is the provider that a new user finds set (2026-12-27; replaces "only the browser" for servers with OAuth). Details in section 3a.
+- DKIM signatures are checked with mail-auth, and the question for the key follows the rule in section 4 (2026-12-27).
+- Faults found in libraries of others are reported to them, after the maintainer has seen the text (2026-12-27).
+- `docs/screenshots` shows the real app and is drawn anew with every visible change (2026-12-27).
 
 ## 13. Open
 
@@ -1149,4 +1165,5 @@ None of these blocks the start of stage 0.
 - Matrix spaces: whether 0.1.0 shows them as a filter in the chat list or leaves them for later. Their rooms appear as normal chats either way. Decided before stage 1b.
 - Google verification: before the public beta.
 - A session ended on the server's account page looks like one that ran out, so its data stay in the vault until the user signs in again or signs out. The Matrix specification would discard the keys. Whether Melrakki should is decided by the maintainer before the public beta.
+- Mail on a device that somebody else manages: built so that only mail of the days chosen for chats stays there. Each mail account keeps at most 1 GB of raw mail; a limit for all accounts together is open. Both hold unless the maintainer says otherwise.
 - Whether and when to join the Apple Developer Program. No stage waits for it, see section 10.
