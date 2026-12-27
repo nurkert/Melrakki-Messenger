@@ -45,34 +45,54 @@ class AppComparedPictures extends StatelessWidget {
             (n) => cell(n) >= longest * 0.85 && cell(n) >= 56,
             orElse: () => 2,
           );
-          return Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 6,
-            runSpacing: 14,
+          final width = min(cell(columns), max(longest, 96.0));
+          var next = 0;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 14,
             children: [
-              for (final (i, (symbol, name)) in pictures.indexed)
-                Semantics(
-                  container: true,
-                  label: '${i + 1}: $name',
-                  excludeSemantics: true,
-                  child: SizedBox(
-                    width: min(cell(columns), max(longest, 96)),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(symbol, style: theme.text(AppTextSizes.hero)),
-                        const SizedBox(height: 4),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(name, style: style),
-                        ),
-                      ],
-                    ),
-                  ),
+              for (final row in _rows(pictures.length, columns))
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: [
+                    for (var i = 0; i < row; i++)
+                      _picture(theme, style, width, next++),
+                  ],
                 ),
             ],
           );
         },
+      ),
+    );
+  }
+
+  /// Symmetrical, so that a place is easy to find again on the other screen.
+  static List<int> _rows(int count, int columns) => switch ((count, columns)) {
+    (7, 3) => const [2, 3, 2],
+    _ => [for (var left = count; left > 0; left -= columns) min(left, columns)],
+  };
+
+  Widget _picture(AppThemeData theme, TextStyle style, double width, int i) {
+    final (symbol, name) = pictures[i];
+    return Semantics(
+      container: true,
+      label: '${i + 1}: $name',
+      excludeSemantics: true,
+      child: SizedBox(
+        width: width,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(symbol, style: theme.text(AppTextSizes.hero)),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(name, style: style),
+            ),
+          ],
+        ),
       ),
     );
   }
