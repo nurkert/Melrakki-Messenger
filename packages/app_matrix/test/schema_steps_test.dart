@@ -40,6 +40,17 @@ Future<void> _checkWork(Object store, int version) async {
     if (version > 3) const LaneNote(lane, column: 2, finishedAfter: 'last'),
   ]);
   _checkScheduled(store.scheduled, version);
+  final bridges = await store.bridges.of('@anna:example.test');
+  expect(bridges.map((one) => one.id), [if (version > 5) 'bridge']);
+  if (bridges.firstOrNull case final one?) {
+    expect((one.bot, one.service), ('@bot:example.test', 'example'));
+    expect(one.confirmedAt.millisecondsSinceEpoch, 1500);
+    expect(one.isForNewChats, isTrue);
+    expect(one.identity, 'key of the bot');
+    expect(one.shown, '{"name":"Example"}');
+    expect(one.stop, '{"identity":true}');
+  }
+  expect(await store.bridges.of('@bob:example.test'), isEmpty);
   if (version == 0) {
     expect(store.actions, isEmpty);
     return;
