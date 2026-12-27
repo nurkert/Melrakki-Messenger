@@ -22,6 +22,7 @@ import 'package:integration_test/integration_test.dart';
 import '../../packages/app_matrix/test/support/disk_search.dart' show Mark;
 import 'support/files_with.dart';
 import 'support/invented_web.dart';
+import 'support/keyboard.dart';
 
 String _given(String base64) => utf8.decode(base64Decode(base64));
 final certificate = _given(const String.fromEnvironment('WEB_CERTIFICATE'));
@@ -78,6 +79,15 @@ WebPage service(
   cookies: cookies,
   userAgent: userAgent,
 );
+
+/// Empty for a process that has ended meanwhile.
+String _read(String path) {
+  try {
+    return File(path).readAsStringSync();
+  } on FileSystemException {
+    return '';
+  }
+}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
@@ -370,6 +380,120 @@ void main() {
       await signIn.cancel();
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('a link to another part of the service goes on in the window', (
+    tester,
+  ) async {
+    final signIn = await open(tester, service('/links'));
+    await press(tester, signIn, '/links');
+    await until(
+      tester,
+      () => signIn.host == 'check.service.test' && !signIn.isLoading,
+      what: 'the other part',
+    );
+    expect(web.hasSeen('/ok', host: 'check.service.test'), isTrue);
+  });
+
+  testWidgets('the keyboard goes into the page and out of it again', (
+    tester,
+  ) async {
+    final signIn = await open(tester, service('/keys'));
+    await until(
+      tester,
+      () => signIn.host.isNotEmpty && !signIn.isLoading,
+      what: 'the page',
+    );
+    Future<void> tap(RealKey key) async {
+      await pressReal(key);
+      await rest(tester, 500);
+    }
+
+    await tap(RealKey.tab);
+    await tap(RealKey.a);
+    await until(tester, () => web.reports['key'] == 'a', what: 'the key');
+    await tap(RealKey.escape);
+    expect(signIn.phase, WebSignInPhase.open, reason: 'Esc ends nothing');
+    web.reports.clear();
+    await tap(RealKey.a);
+    expect(web.reports, isEmpty, reason: 'the page has the keyboard no more');
+    await tap(RealKey.enter);
+    expect(await plain(tester, signIn), isNull);
+
+    // Also when the window goes while the page has the keyboard.
+    final next = await open(tester, service('/keys'));
+    await until(
+      tester,
+      () => next.host.isNotEmpty && !next.isLoading,
+      what: 'the page',
+    );
+    await tap(RealKey.tab);
+    await tap(RealKey.a);
+    await until(tester, () => web.reports['key'] == 'a', what: 'the key');
+    await next.cancel();
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    final heard = <String?>[];
+    await tester.pumpWidget(
+      Focus(
+        focusNode: focus,
+        autofocus: true,
+        onKeyEvent: (_, event) {
+          heard.add(event.character);
+          return KeyEventResult.handled;
+        },
+        child: const SizedBox.expand(),
+      ),
+    );
+    await tap(RealKey.a);
+    expect(heard, contains('a'));
+  });
+
+  testWidgets('no file, no printing, and never over the address', (
+    tester,
+  ) async {
+    final signIn = await open(tester, service('/more'));
+    await until(
+      tester,
+      () => signIn.host.isNotEmpty && !signIn.isLoading,
+      what: 'the page',
+    );
+    // Neither may hold the page up with a window of the system.
+    unawaited(signIn.visit!.run("document.getElementById('file').click()"));
+    unawaited(signIn.visit!.run('window.print()'));
+    unawaited(
+      signIn.visit!.run('document.documentElement.requestFullscreen()'),
+    );
+    await until(tester, () => signIn.refusedHost != null, what: 'the file');
+    expect(signIn.refusedHost, isEmpty);
+    await rest(tester, 1000);
+    expect(web.reports['full'], isNull);
+    expect(await signIn.visit!.run('1+1'), 2, reason: 'it goes on');
+  });
+
+  testWidgets('the engine of Linux is in its sandbox where there can be one', (
+    tester,
+  ) async {
+    if (!Platform.isLinux) return;
+    final signIn = await open(tester, service('/slow'));
+    await until(tester, () => signIn.host.isNotEmpty, what: 'the page');
+    // As the plugin tries it, but by the shell.
+    final attempt = await Process.run('sh', [
+      '-c',
+      'test -x /usr/bin/xdg-dbus-proxy && exec /usr/bin/bwrap --unshare-user '
+          '--unshare-pid --unshare-ipc --unshare-uts --unshare-net '
+          '--ro-bind / / --proc /proc --dev /dev true',
+    ]);
+    final filters = {
+      for (final folder in Directory('/proc').listSync())
+        if (int.tryParse(folder.path.split('/').last) != null)
+          if (_read('${folder.path}/status') case final status
+              when status.startsWith('Name:\tWebKitWebProces'))
+            RegExp(r'Seccomp:\s*(\d)').firstMatch(status)![1],
+    };
+    debugPrint('Sandbox: possible ${attempt.exitCode == 0}, $filters');
+    expect(filters, attempt.exitCode == 0 ? {'2'} : isNot(contains('2')));
+    expect(filters, isNotEmpty);
   });
 
   testWidgets('a file is not taken', (tester) async {

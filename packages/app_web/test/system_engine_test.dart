@@ -115,6 +115,19 @@ void main() {
     });
   }
 
+  test(
+    'an engine that somebody installs is found without a new start',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      native = (_) => null;
+      expect((await SystemWebEngine().look()).lack, WebLack.noEngine);
+      native = (_) => ['cookies'];
+      expect((await SystemWebEngine().look()).showsPages, isTrue);
+      await SystemWebEngine().look();
+      expect(calls, hasLength(2), reason: 'what is there is asked for once');
+    },
+  );
+
   test('an engine that fails is none', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     native = (_) => throw PlatformException(code: 'x');
@@ -217,6 +230,7 @@ void main() {
         ('loaded', {}),
         ('window', {'address': 'https://b.test/'}),
         ('download', {'address': 'https://a.test/file'}),
+        ('file', {}),
         (
           'request',
           {
@@ -239,6 +253,7 @@ void main() {
         'loaded',
         'window https://b.test/',
         'refused download https://a.test/file',
+        'refused file ',
         'request https://a.test/api {authorization: x}',
         'problem notSecure',
         'problem crashed',
@@ -332,6 +347,12 @@ void main() {
         ),
         findsOneWidget,
       );
+      if (defaultTargetPlatform != TargetPlatform.macOS) return;
+      // The key Tab leads into it, which Flutter does not do there by itself.
+      await tester.pump();
+      tester.binding.focusManager.rootScope.nextFocus();
+      await tester.pump();
+      expect(calls.last.method, 'focus');
     },
     variant: const TargetPlatformVariant({
       TargetPlatform.macOS,

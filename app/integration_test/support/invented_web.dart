@@ -232,6 +232,15 @@ ask('microphone',()=>navigator.mediaDevices.getUserMedia({audio:true}));
 ask('place',()=>new Promise((y,n)=>navigator.geolocation.getCurrentPosition(y,n,{timeout:2000})));
 ask('notices',async()=>{if(await Notification.requestPermission()!=='granted')throw 0});
 ''',
+    '/keys' =>
+      "document.onkeydown=(e)=>{if(e.key.length==1)report('key',e.key)};"
+          "document.body.insertAdjacentHTML('beforeend','<input id=field>');",
+    '/links' => "document.body.insertAdjacentHTML('beforeend','<a id=next href=\"https://check.service.test/ok\">next</a>');",
+    // What only somebody at the page can begin, and what needs no address.
+    '/more' =>
+      "document.body.insertAdjacentHTML('beforeend','<input type=file id=file>');"
+          "window.onbeforeprint=()=>report('print','begun');"
+          "document.onfullscreenchange=()=>report('full','there');",
     _ when path.startsWith('/try/') => tries[path.substring(5)]!,
     _ => '',
   };
@@ -243,6 +252,12 @@ ask('notices',async()=>{if(await Notification.requestPermission()!=='granted')th
     'led-on': "location.href='/go?to=$out/hit/led-on'",
     'form-led-on': "post('/go?to=$out/hit/form-led-on')",
     'form-led-on-307': "post('/go?code=307&to=$out/hit/form-led-on-307')",
+    'form-led-on-308': "post('/go?code=308&to=$out/hit/form-led-on-308')",
+    // The right host, but written so that two programs could read it
+    // differently.
+    'port': "location.href='https://www.service.test:8443/hit/port'",
+    'user': "location.href='https://a@www.service.test/hit/user'",
+    'dot': "location.href='https://www.service.test./hit/dot'",
     'look-alike':
         "location.href='https://www.service.test.foreign.test/hit/look-alike'",
     'plain': "location.href='http://www.service.test/hit/plain'",

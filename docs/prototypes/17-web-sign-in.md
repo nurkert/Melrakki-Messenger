@@ -69,9 +69,17 @@ The documentation of Android says the same: `shouldInterceptRequest` hears only 
 - WKWebView made outside of the main thread ends the process at once, without a crash report.
 - On Linux, a question for cookies whose context goes meanwhile ends the process. The plugin keeps the context until the answer is there.
 - The memory of a crashed process holds all values. Where a Linux system writes core files, one would lie on disk. The app does not change that setting; the threat model names it.
-- The engine of Linux can put its processes into a sandbox (bubblewrap). Where the system does not allow that, WebKitGTK ends the whole app. In our container it did, also with more rights. So the plugin leaves it off, as WebKitGTK does by itself.
+- The engine of Linux can put its processes into a sandbox (bubblewrap), which it leaves off by itself. Where the system does not allow one, asking for it ends the whole app. So the plugin first tries the same walls with nothing in them, and asks for the sandbox only if that works. In a container with more rights it does, and the process of the page then has a network of its own and a filter for calls of the system; in a plain container, and for users under the rule of Ubuntu 24.04 (`apparmor_restrict_unprivileged_userns`), it does not, and there the page opens without it. The Debian package of WebKitGTK brings both programs it needs.
 - On Linux, GnuTLS as GLib uses it goes on with an earlier TLS session to the same host, for a few minutes and also from another window, and does not check its certificate again. It was checked when the session began, so nothing untrusted gets in, but the server can tell that two sign-ins came from the same app. It misled our test once: there the certificate had been taken on purpose before.
 - WebView on Android loads nothing in the first seconds behind a proxy of the system. This concerns only the test.
+
+## What the questions stop, and what they do not
+
+Asked for, and refused outside of the domains: every page and every frame, by a link, a script, a form or a server that leads on (302, 303, 307, 308). Also refused, on every host: plain HTTP, other schemes and so other apps, `data:` and `blob:` as a page, a port, a user name in the address, a dot behind the host, any other alphabet. Domains are compared by whole names, so `www.service.test.foreign.test` and `myservice.test` are strangers. New windows, downloads, the choice of a file, printing and the full screen are never given.
+
+**Not asked for:** what a page of the service loads or sends by itself, which is pictures, scripts, `fetch`, beacons, WebSockets and what its service worker does. All of it may go to any address, as in every browser, so a page can pass on what is typed into it. The rules decide whose pages open, not what these do. What a script writes into a frame of its own page (`about:blank`, `about:srcdoc`) is part of that page.
+
+On Linux nobody says whether a page or a frame wants to become `about:blank`. If it is the page, the window ends and says that it was led out.
 
 ## Own plugin or a package
 
@@ -104,6 +112,8 @@ None of this is built. Each needs a yes.
 4. **Security checks from elsewhere.** Services often show a check in a frame of another company. The window refuses it and says which address it was. A list of its own for such frames in the profile would allow it.
 
 5. **Lockdown mode on Apple systems.** It keeps the microphone away, and with it go fast scripts, WebGL and some storage. A service that needs these would not work in the window. The only other public way is to let the system ask, which breaks criterion 8.
+
+6. **The sandbox on Ubuntu.** Ubuntu allows it to programs that a profile of AppArmor names; browsers bring such a profile. Our package could bring one too. Until then the page has no sandbox there. The other choice is to open no page where there is no sandbox, which would take the window from most users of Ubuntu.
 
 ## Not tested
 

@@ -264,7 +264,8 @@ This applies to every QR step on a phone, whatever the service.
 - **Browser engine:** the system's own, through a small plugin of ours, by [prototype 17](prototypes/17-web-sign-in.md): WebKit on macOS and iOS, WebKitGTK on Linux. The window does not open on Android, whose engine lets a page lead a form or a frame out of the domains without asking and keeps something of a closed page, nor on Windows, where nothing is built yet.
 - **Headers of requests,** which LinkedIn's web sign-in and Discord's need, can be read on Linux only. Protected cookies can be read wherever the window opens.
 - **What a system cannot do is a fact** that Melrakki asks for before it offers this way. If a page or one of its values does not work there, nothing opens, and Melrakki names the devices on which it works. The sign-in is finished on one of them; the bridge keeps the account for all.
-- A page never gets the microphone, the camera, the place or notices, and no file. On Apple systems this needs the engine's lockdown mode, so iOS 15 and macOS 12 have no window.
+- On Linux the engine's own sandbox is on wherever the system allows one. It is tried once, with nothing in it, because WebKitGTK would end the whole app where it is forbidden, as on Ubuntu 24.04. There the page opens without it.
+- A page never gets the microphone, the camera, the place or notices, and no file. Only iOS before 18.4 lets it ask for one, which the user then chooses. On Apple systems this needs the engine's lockdown mode, so iOS 15 and macOS 12 have no window.
 
 ### Secrets in the bot chat
 

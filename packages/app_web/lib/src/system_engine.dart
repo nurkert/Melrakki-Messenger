@@ -33,8 +33,16 @@ final class SystemWebEngine implements WebEngine {
   static var _nextId = 0;
   static Future<WebAbilities>? _abilities;
 
+  /// Asks the system once, and again only where an engine is missing that
+  /// somebody can install.
   @override
-  Future<WebAbilities> look() => _abilities ??= () async {
+  Future<WebAbilities> look() async {
+    final abilities = await (_abilities ??= _look());
+    if (abilities.lack == WebLack.noEngine) _abilities = null;
+    return abilities;
+  }
+
+  static Future<WebAbilities> _look() async {
     final without = WebAbilities.without(defaultTargetPlatform);
     if (without != null) return without;
     _channel.setMethodCallHandler(_onCall);
@@ -55,7 +63,7 @@ final class SystemWebEngine implements WebEngine {
     } on PlatformException {
       return const WebAbilities.none(WebLack.notBuilt);
     }
-  }();
+  }
 
   @override
   Future<WebVisit> open(WebWishes wishes, WebWatcher watcher) async {
@@ -224,6 +232,8 @@ final class SystemWebVisit implements WebVisit {
         _watcher.onWindow(address);
       case 'download':
         _watcher.onRefused(WebRefusal.download, address);
+      case 'file':
+        _watcher.onRefused(WebRefusal.file, '');
       case 'address':
         _watcher.onAddress(address);
       case 'loading':

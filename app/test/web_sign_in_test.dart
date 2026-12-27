@@ -451,6 +451,41 @@ void main() {
       expect((it.isOver, it.values), (true, null));
     });
 
+    scene('an engine that never answers holds nothing up', (time) {
+      final it = Scene(time, page(), limit: const Duration(seconds: 30));
+      it.visit.holdsCookies = Completer();
+      it
+        ..go('$own/home')
+        ..does(it.signIn.again);
+      it.visit.set('session', 'x');
+      it.go('$own/home');
+      expect(it.values, {'session': 'x'}, reason: 'a new beginning');
+
+      final late = Scene(time, page(), limit: const Duration(seconds: 30));
+      late.visit.holdsCookies = Completer();
+      late
+        ..go('$own/home')
+        ..wait(100);
+      expect(late.signIn.end, WebSignInEnd.expired);
+      late.signIn.dispose();
+    });
+
+    scene('a window that never opens ends with the time', (time) {
+      final engine = FakeWebEngine()..holds = Completer();
+      final it = Scene(
+        time,
+        page(),
+        engine: engine,
+        limit: const Duration(seconds: 200),
+      )..wait(200);
+      expect(it.signIn.end, WebSignInEnd.expired);
+      engine.holds!.complete();
+      it.settle();
+      expect(engine.visit.isClosed, isTrue);
+      expect(engine.visit.loaded, isEmpty);
+      expect(time.pendingTimers, isEmpty);
+    });
+
     scene('the page goes on while the cookies are read', (time) {
       final it = Scene(time, page());
       it.visit

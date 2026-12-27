@@ -172,7 +172,10 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   Timer? _patience;
   var _fromRequests = <String, String>{};
   var _fromScript = <String, String>{};
-  var _isLooking = false;
+
+  /// The round in which it looks for the values. An engine that never answers
+  /// must hold up neither the end of the time nor a new beginning.
+  int? _lookingIn;
   var _lookAgain = false;
   var _isDisposed = false;
 
@@ -239,6 +242,10 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     _refusedHost = null;
     _isMissing = false;
     _end = null;
+    _looking = Timer.periodic(lookEvery, (_) {
+      if (_isExpired) return _stop(WebSignInEnd.expired);
+      unawaited(_look());
+    });
     final WebVisit visit;
     try {
       visit = await _engine.open(_wishes, this);
@@ -249,7 +256,6 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     // Cancelled or expired meanwhile.
     if (round != _round || _isOver) return visit.close();
     _visit = visit;
-    _looking = Timer.periodic(lookEvery, (_) => unawaited(_look()));
     _go(WebSignInPhase.open);
     if (mayOpen('${page.start}', isFrame: false)) {
       visit.load('${page.start}');
@@ -406,18 +412,18 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
 
   /// Takes what is there. Ends the sign-in if that is everything.
   Future<void> _look() async {
-    if (_isLooking) {
+    if (_lookingIn == _round) {
       _lookAgain = true;
       return;
     }
-    _isLooking = true;
+    final round = _lookingIn = _round;
     try {
       do {
         _lookAgain = false;
         await _lookOnce();
-      } while (_lookAgain);
+      } while (_lookAgain && round == _round);
     } finally {
-      _isLooking = false;
+      if (_lookingIn == round) _lookingIn = null;
     }
   }
 

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -63,10 +65,16 @@ class _WebSurfaceState extends State<WebSurface> {
 
   @override
   Widget build(BuildContext context) => switch (defaultTargetPlatform) {
-    TargetPlatform.macOS => AppKitView(
-      viewType: _type,
-      creationParams: widget.id,
-      creationParamsCodec: const StandardMessageCodec(),
+    // Flutter does not give the keyboard to a view of the system there.
+    TargetPlatform.macOS => Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: _onFocus,
+      child: AppKitView(
+        viewType: _type,
+        creationParams: widget.id,
+        creationParamsCodec: const StandardMessageCodec(),
+      ),
     ),
     TargetPlatform.iOS => UiKitView(
       viewType: _type,
@@ -76,14 +84,16 @@ class _WebSurfaceState extends State<WebSurface> {
     // The key Tab leads into the page here too.
     _ => Focus(
       focusNode: _focus,
-      onFocusChange: (hasFocus) {
-        if (hasFocus) _enter();
-      },
+      onFocusChange: _onFocus,
       child: const SizedBox.expand(),
     ),
   };
 
-  void _enter() =>
+  void _onFocus(bool hasFocus) {
+    if (!hasFocus) return;
+    unawaited(
       const MethodChannel('app/web')
-          .invokeMethod<void>('focus', {'id': widget.id});
+          .invokeMethod<void>('focus', {'id': widget.id}),
+    );
+  }
 }

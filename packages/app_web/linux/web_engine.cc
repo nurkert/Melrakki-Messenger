@@ -30,6 +30,10 @@ struct Visit {
 
 std::map<int64_t, Visit*> visits;
 
+// Whether the engine can lock its processes for pages into its sandbox. Where
+// the system forbids that, asking for it ends the whole app: see look.
+bool has_sandbox = false;
+
 FlValue* values_of(int64_t id) {
   FlValue* values = fl_value_new_map();
   fl_value_set_string_take(values, "id", fl_value_new_int(id));
@@ -137,6 +141,16 @@ gboolean on_authenticate(WebKitWebView*, WebKitAuthenticationRequest* request, g
   webkit_authentication_request_cancel(request);
   return TRUE;
 }
+
+// The page gets no file of this computer.
+gboolean on_choose_file(WebKitWebView*, WebKitFileChooserRequest* request, gpointer data) {
+  webkit_file_chooser_request_cancel(request);
+  tell(static_cast<Visit*>(data), "file");
+  return TRUE;
+}
+
+// Without this it could cover the address, or open the window for printing.
+gboolean on_refuse() { return TRUE; }
 
 // Only what is for text: no download, no window.
 gboolean on_menu(WebKitWebView*, WebKitContextMenu* menu, GdkEvent*, WebKitHitTestResult*, gpointer) {
@@ -288,6 +302,7 @@ void open_visit(FlMethodChannel* channel, FlView* flutter, FlMethodCall* call, i
   g_autoptr(WebKitWebsiteDataManager) data = webkit_website_data_manager_new_ephemeral();
   webkit_website_data_manager_set_persistent_credential_storage_enabled(data, FALSE);
   visit->context = webkit_web_context_new_with_website_data_manager(data);
+  webkit_web_context_set_sandbox_enabled(visit->context, has_sandbox);
   g_signal_connect(visit->context, "download-started",
                    G_CALLBACK(+[](WebKitWebContext*, WebKitDownload* download, gpointer) { webkit_download_cancel(download); }),
                    nullptr);
@@ -315,6 +330,7 @@ void open_visit(FlMethodChannel* channel, FlView* flutter, FlMethodCall* call, i
   if (const char* agent = string_in(values, "agent")) webkit_settings_set_user_agent(settings, agent);
   webkit_settings_set_javascript_can_open_windows_automatically(settings, FALSE);
   webkit_settings_set_enable_developer_extras(settings, FALSE);
+  webkit_settings_set_enable_fullscreen(settings, FALSE);
   webkit_settings_set_enable_write_console_messages_to_stdout(settings, FALSE);
   if (const char* source = string_in(values, "script")) {
     WebKitUserScript* script =
@@ -326,6 +342,9 @@ void open_visit(FlMethodChannel* channel, FlView* flutter, FlMethodCall* call, i
   g_signal_connect(visit->view, "decide-policy", G_CALLBACK(on_decide), visit);
   g_signal_connect(visit->view, "create", G_CALLBACK(on_create), visit);
   g_signal_connect(visit->view, "permission-request", G_CALLBACK(on_permission), visit);
+  g_signal_connect(visit->view, "run-file-chooser", G_CALLBACK(on_choose_file), visit);
+  g_signal_connect(visit->view, "enter-fullscreen", G_CALLBACK(on_refuse), visit);
+  g_signal_connect(visit->view, "print", G_CALLBACK(on_refuse), visit);
   g_signal_connect(visit->view, "authenticate", G_CALLBACK(on_authenticate), visit);
   g_signal_connect(visit->view, "context-menu", G_CALLBACK(on_menu), visit);
   g_signal_connect(visit->view, "load-changed", G_CALLBACK(on_load), visit);
@@ -415,6 +434,33 @@ void set_place(Visit* visit, FlValue* values) {
   gtk_widget_queue_resize(GTK_WIDGET(visit->overlay));
 }
 
+void say_abilities(FlMethodCall* call) {
+  g_autoptr(FlValue) reads = fl_value_new_list();
+  for (const char* name : {"cookies", "headers", "userAgent", "scripts"}) fl_value_append_take(reads, text(name));
+  answer(call, reads);
+}
+
+// Tries the sandbox with nothing in it, by the same program and with the same
+// walls as WebKitGTK. A system can lack the program, or forbid the walls to
+// those who are not root, as Ubuntu does and most containers.
+void look(FlMethodCall* call) {
+  g_autoptr(GSubprocess) attempt = nullptr;
+  if (g_file_test("/usr/bin/xdg-dbus-proxy", G_FILE_TEST_IS_EXECUTABLE))
+    attempt = g_subprocess_new(
+        static_cast<GSubprocessFlags>(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_SILENCE), nullptr,
+        "/usr/bin/bwrap", "--die-with-parent", "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts",
+        "--unshare-net", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "true", nullptr);
+  if (!attempt) return say_abilities(call);
+  g_subprocess_wait_check_async(
+      attempt, nullptr,
+      [](GObject* attempt, GAsyncResult* result, gpointer data) {
+        g_autoptr(FlMethodCall) call = FL_METHOD_CALL(data);
+        has_sandbox = g_subprocess_wait_check_finish(G_SUBPROCESS(attempt), result, nullptr);
+        say_abilities(call);
+      },
+      g_object_ref(call));
+}
+
 }  // namespace
 
 extern "C" __attribute__((visibility("default"))) void app_web_handle(FlMethodChannel* channel, FlView* flutter,
@@ -423,9 +469,7 @@ extern "C" __attribute__((visibility("default"))) void app_web_handle(FlMethodCh
   if (method == "look") {
     for (auto& [id, visit] : std::exchange(visits, {})) close_visit(visit);
     if (!GTK_IS_OVERLAY(gtk_widget_get_parent(GTK_WIDGET(flutter)))) return answer(call, nullptr);
-    g_autoptr(FlValue) reads = fl_value_new_list();
-    for (const char* name : {"cookies", "headers", "userAgent", "scripts"}) fl_value_append_take(reads, text(name));
-    return answer(call, reads);
+    return look(call);
   }
   FlValue* values = fl_method_call_get_args(call);
   int64_t id = fl_value_get_int(fl_value_lookup_string(values, "id"));

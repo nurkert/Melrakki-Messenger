@@ -61,7 +61,7 @@ jobs:
       - *rust
       - run: |
           sudo apt-get install -qq --no-install-recommends xvfb xauth dbus-x11 \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav strace
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav strace xdotool
       - run: sh tool/with_homeserver.sh dbus-run-session -- xvfb-run -a sh tool/test_real_app.sh
       - run: dbus-run-session -- xvfb-run -a sh tool/test_player.sh
       - run: dbus-run-session -- xvfb-run -a sh tool/test_web.sh

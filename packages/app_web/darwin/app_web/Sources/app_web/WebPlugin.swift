@@ -11,9 +11,13 @@ import WebKit
 /// whatever wants to open is asked for there, and without a yes it is refused.
 public final class WebPlugin: NSObject, FlutterPlugin {
   private let channel: FlutterMethodChannel
+  private let registrar: FlutterPluginRegistrar
   fileprivate var visits: [Int: Visit] = [:]
 
-  init(channel: FlutterMethodChannel) { self.channel = channel }
+  init(channel: FlutterMethodChannel, registrar: FlutterPluginRegistrar) {
+    self.channel = channel
+    self.registrar = registrar
+  }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     #if os(iOS)
@@ -22,7 +26,7 @@ public final class WebPlugin: NSObject, FlutterPlugin {
       let messenger = registrar.messenger
     #endif
     let channel = FlutterMethodChannel(name: "app/web", binaryMessenger: messenger)
-    let plugin = WebPlugin(channel: channel)
+    let plugin = WebPlugin(channel: channel, registrar: registrar)
     registrar.addMethodCallDelegate(plugin, channel: channel)
     registrar.register(Surfaces(plugin), withId: "app/web")
   }
@@ -41,6 +45,9 @@ public final class WebPlugin: NSObject, FlutterPlugin {
     }
     if call.method == "open" {
       let visit = Visit(id: id, channel: channel, arguments: arguments)
+      #if os(macOS)
+        visit.view.around = registrar.view
+      #endif
       visits[id] = visit
       return visit.prepare(arguments["cookies"] as? [[String: Any]] ?? []) {
         result(visit.userAgent)
@@ -50,8 +57,11 @@ public final class WebPlugin: NSObject, FlutterPlugin {
     switch call.method {
     case "load":
       if let url = URL(string: arguments["address"] as? String ?? "") {
-        visit.load(url)
+        visit.load(URLRequest(url: url))
       }
+      result(nil)
+    case "focus":
+      visit.view.enter()
       result(nil)
     case "cookies": visit.cookies(result)
     case "run": visit.run(arguments["script"] as? String ?? "", result)
@@ -160,10 +170,10 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     group.notify(queue: .main, execute: done)
   }
 
-  func load(_ url: URL) {
+  func load(_ request: URLRequest) {
     // The view names it at once, long before it is there.
     isBetween = true
-    view.load(URLRequest(url: url))
+    view.load(request)
   }
 
   func cookies(_ result: @escaping FlutterResult) {
@@ -219,7 +229,19 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
     channel.invokeMethod(
       "ask", arguments: ["id": id, "address": address, "frame": !frame.isMainFrame]
-    ) { answer in decisionHandler(answer as? Bool == true ? .allow : .cancel) }
+    ) { answer in
+      guard answer as? Bool == true else { return decisionHandler(.cancel) }
+      // The system can open a link to another host in the app of the service,
+      // if that is installed, and the sign-in would go on there without us. It
+      // never does so for what an app loads by itself.
+      if action.navigationType == .linkActivated, frame.isMainFrame, action.request.httpMethod == "GET",
+        let url = action.request.url, url.host != view.url?.host
+      {
+        decisionHandler(.cancel)
+        return self.load(action.request)
+      }
+      decisionHandler(.allow)
+    }
   }
 
   func webView(
@@ -245,6 +267,17 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   ) -> WKWebView? {
     tell("window", ["address": action.request.url?.absoluteString ?? ""])
     return nil
+  }
+
+  /// The page gets no file of this device. Before iOS 18.4 the system asks
+  /// which one, and nobody can keep it from that.
+  @available(iOS 18.4, *)
+  func webView(
+    _ view: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo,
+    completionHandler: @escaping @MainActor ([URL]?) -> Void
+  ) {
+    tell("file")
+    completionHandler(nil)
   }
 
   func webView(
@@ -330,8 +363,24 @@ private final class PageView: WKWebView {
   var onLeave: (() -> Void)?
 
   #if os(macOS)
+    /// The view of Flutter. The keyboard has to go back there by itself.
+    weak var around: NSView?
+
+    func enter() { window?.makeFirstResponder(self) }
+
+    private func leave() {
+      if window?.firstResponder === self { window?.makeFirstResponder(around) }
+    }
+
+    override func viewWillMove(toWindow next: NSWindow?) {
+      if next == nil { leave() }
+      super.viewWillMove(toWindow: next)
+    }
+
     override func keyDown(with event: NSEvent) {
-      if event.keyCode == 53 { onLeave?() } else { super.keyDown(with: event) }
+      guard event.keyCode == 53 else { return super.keyDown(with: event) }
+      leave()
+      onLeave?()
     }
 
     /// Only what is for text: no download, no window, no sharing.
@@ -352,7 +401,12 @@ private final class PageView: WKWebView {
       return (super.keyCommands ?? []) + [leave]
     }
 
-    @objc private func leave() { onLeave?() }
+    func enter() { becomeFirstResponder() }
+
+    @objc private func leave() {
+      endEditing(true)
+      onLeave?()
+    }
   #endif
 }
 

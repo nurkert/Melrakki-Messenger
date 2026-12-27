@@ -12,7 +12,6 @@ using Handle = void (*)(FlMethodChannel*, FlView*, FlMethodCall*);
 
 FlPluginRegistrar* registrar;
 Handle handle;
-bool is_missing;
 
 Handle open_engine() {
   Dl_info self;
@@ -24,10 +23,8 @@ Handle open_engine() {
 }
 
 void on_call(FlMethodChannel* channel, FlMethodCall* call, gpointer) {
-  if (!handle && !is_missing) {
-    handle = open_engine();
-    is_missing = !handle;
-  }
+  // Again each time: somebody may have installed it meanwhile.
+  if (!handle) handle = open_engine();
   FlView* view = fl_plugin_registrar_get_view(registrar);
   if (handle && view) return handle(channel, view, call);
   // Null as the answer to "look" says that there is no engine.

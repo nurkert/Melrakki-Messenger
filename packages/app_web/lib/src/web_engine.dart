@@ -71,7 +71,15 @@ final class WebWishes {
   final Set<String> headers;
 }
 
-enum WebRefusal { page, frame, window, download }
+enum WebRefusal {
+  page,
+  frame,
+  window,
+  download,
+
+  /// The page asked for a file of this device.
+  file,
+}
 
 enum WebProblem {
   /// The server could not be reached or did not answer.
@@ -96,7 +104,7 @@ abstract interface class WebWatcher {
   /// The page wanted a window of its own at [address]. None was opened.
   void onWindow(String address);
 
-  /// Something was refused.
+  /// Something was refused. [address] is empty if none belongs to it.
   void onRefused(WebRefusal what, String address);
 
   /// The page at [address] is in the window now, or it has changed its own.
