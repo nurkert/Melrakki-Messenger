@@ -82,6 +82,16 @@ final class TimelineView {
                 .where((m) => m.id == id || m.key == id)
                 .firstOrNull;
 
+  /// The messages among which one stands, newest first: those of the chat, or
+  /// the thread that is read on its own if only that has it.
+  List<Message> around(String key) => findLoaded(key) != null
+      ? messages
+      : state.threads.values
+                .where((thread) => thread.all.any((m) => m.key == key))
+                .firstOrNull
+                ?.all ??
+            messages;
+
   /// The same only among [messages].
   Message? findLoaded(String id) =>
       messages.where((m) => m.id == id || m.key == id).firstOrNull;

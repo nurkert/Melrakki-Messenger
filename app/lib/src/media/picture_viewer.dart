@@ -132,6 +132,8 @@ class _PictureViewerState extends ConsumerState<PictureViewer> {
             : AttachmentPart.full,
       ).load(),
     );
+    // A thread on its own is here already.
+    if (view.findLoaded(_key) == null) return;
     // The next older ones are there before somebody gets to them.
     final older = view.messages.indexOf(message);
     final isLast = !view.messages.skip(older + 1).any(isVisual);
@@ -205,7 +207,7 @@ class _PictureViewerState extends ConsumerState<PictureViewer> {
     final view = ref.watch(timelineProvider(widget.chatId));
     // The oldest first, as one reads.
     final all = [
-      for (final m in view.messages.reversed)
+      for (final m in view.around(_key).reversed)
         if (isVisual(m) && !view.gone.contains(m.id)) m,
     ];
     final at = all.indexWhere((m) => m.key == _key);

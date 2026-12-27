@@ -205,6 +205,19 @@ void main() {
   );
 
   picture(
+    'thread-list',
+    Topic.threads,
+    'All threads of a chat in one place. Old ones open whole, without loading '
+        'the chat.',
+    places: [onPhone, onComputer.dark, onPhone.german],
+    act: (at) async {
+      await at.open(Story.hut);
+      at.content.read(threadsAskedProvider.notifier).ask(Story.hut);
+      await at.settle();
+    },
+  );
+
+  picture(
     'search',
     Topic.finding,
     'The search finds chats, people and every message on this device.',

@@ -349,6 +349,19 @@ void main() {
     expect(drafts().of('a'), 'For the main lane');
   }, variant: _mac);
 
+  testWidgets('its messages have neighbours of their own', (tester) async {
+    await open(tester);
+    TimelineView timelineView() => content().read(timelineProvider('a'));
+    expect(timelineView().around(answers[4].key), timelineView().messages);
+    lanes().openThread(root.id);
+    await app.settle();
+    expect(timelineView().around(answers[4].key), hasLength(31));
+    expect(
+      timelineView().around(timelineView().messages.first.key),
+      timelineView().messages,
+    );
+  }, variant: _mac);
+
   testWidgets('a message elsewhere brings the chat back', (tester) async {
     await open(tester);
     lanes().openThread(root.id);

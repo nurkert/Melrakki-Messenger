@@ -451,4 +451,70 @@ void main() {
       () async => receipts()['thread'] == ('answer', null) ? true : null,
     ).onError((error, _) => throw StateError('$error ${receipts()}'));
   });
+
+  test('a thread that begins and goes on there opens whole here', () async {
+    final alice = await register('alice');
+    final storage = await Storage.temporary();
+    addTearDown(storage.delete);
+    var account = await storage.openAccount();
+    addTearDown(() => account.close());
+    await account.signInAs(alice);
+    await account.reaches(AccountState.online);
+    await account.createIdentity();
+    final bob = await register('bob');
+    final element = await ElementWeb.start();
+    await element.signIn(bob);
+    final chat = await account.createChat(['@$bob:localhost']);
+    final before = await account.openTimeline(chat);
+    await element.openChat(chat);
+    await before.shows((state) => state.issues.isEmpty);
+
+    // Our device sees nothing of what follows.
+    await account.close();
+    final root = await element.sendText('their root');
+    await element.openThread(root);
+    final one = await element.sendInThread('one');
+    final two = await element.sendInThread('two');
+    final three = await element.sendInThread('three');
+    await element.reactInThread(two, '👍');
+    await element.editInThread(one, 'one, edited');
+    await element.deleteInThread(three);
+    // The page of the thread has the fault that is told in prototype 14.
+    await element.reload();
+    await element.openChat(chat);
+    await element.sendText('beside one');
+    await element.sendText('beside two');
+
+    account = await storage.openAccount();
+    await account.reaches(AccountState.online);
+    final timeline = await account.openTimeline(chat);
+    await timeline.message('beside two');
+    expect(timeline.state.messages.any((m) => m.id == root), isFalse);
+    await timeline.loadThread(root);
+    ThreadHistory whole() => timeline.state.threads[root]!;
+    String words(Message? m) => switch (m?.content) {
+      TextContent(:final text) => text,
+      final other => '$other',
+    };
+    expect(whole().reach, ThreadReach.whole);
+    expect(words(whole().root), 'their root');
+    expect(whole().messages.map(words), ['two', 'one, edited']);
+    expect(whole().messages.first.reactions.single.symbol, '👍');
+    expect(whole().messages.first.protection, Protection.confirmed);
+    final page = await timeline.threads();
+    expect(page.threads.single.rootId, root);
+    expect(page.threads.single.answers, 2);
+
+    // An answer from here stands in the thread there.
+    await timeline.send(
+      'from here',
+      target: SendTarget(threadId: root, replyTo: two),
+    );
+    final ours = await timeline.message('from here', Delivery.sent);
+    await element.openThread(root);
+    await element.showsInThread(
+      'the answer',
+      (m) => m.id == ours.id && m.quote != null,
+    );
+  });
 }

@@ -280,9 +280,10 @@ final class Playing extends Notifier<PlayingView> {
     final isHidden = hidden?.chatId == now.chatId ? hidden!.hides : null;
     if (isHidden?.call(now.message) ?? false) return null;
     final view = ref.read(timelineProvider(now.chatId));
-    final at = view.messages.indexWhere((m) => m.key == now.key);
+    final messages = view.around(now.key);
+    final at = messages.indexWhere((m) => m.key == now.key);
     for (var i = at - 1; i >= 0; i--) {
-      final next = view.messages[i];
+      final next = messages[i];
       if (next.content is RedactedContent ||
           view.gone.contains(next.id) ||
           (isHidden?.call(next) ?? false)) {

@@ -10,6 +10,7 @@ import '../chats/drafts.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../chats/timeline_rows.dart';
+import '../media/playing.dart';
 import '../media/recording.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../shared/chat_texts.dart' show saysSomething;
@@ -494,6 +495,12 @@ final class LanesController extends Notifier<LanesView> {
     if (loaded == null || loaded == _whole) return;
     final target = _drafts.targetOf(chatId);
     if (loaded == threadId && target != null) return;
+    // Nobody stops a voice by looking elsewhere.
+    final heard = ref.read(playingProvider).now;
+    if (heard?.chatId == chatId &&
+        (heard!.message.threadId == loaded || heard.message.id == loaded)) {
+      return;
+    }
     _unload();
   }
 
