@@ -329,48 +329,59 @@ class _ChatsState extends ConsumerState<_Chats> {
           ))
             StartPart.identity,
         }, look: AppFoxLook.ahead),
-        child: AppSplit(
-          onBack: () => open.open(null),
-          // In the order in which Esc lets go of them.
-          onBackInside: openBars != null
-              ? () => ref.read(openBarsProvider.notifier).close(openBars)
-              : isFinding
-              ? ref.read(chatFinderProvider.notifier).close
-              : openId != null && hidesLanes
-              ? () => ref.read(lanesProvider(openId).notifier).showAll()
-              : null,
-          list: ChatList(searchFocus: _searchFocus),
-          detail: openId == null
-              ? null
-              : AppKeyboardSpace(
-                  key: ValueKey(openId),
-                  child: ConversationView(chatId: openId),
-                ),
-          empty: isWorkplace && !hasChats
-              ? AppSceneCard(
-                  title: texts.keptNoneTitle,
-                  text: texts.keptNoneText,
-                  button: AppButton(
-                    label: texts.actionOpenWorkplaceChats,
-                    kind: AppButtonKind.primary,
-                    onPressed: chooseChats,
+        child: Consumer(
+          builder: (context, ref, child) => AppGlideLayer(
+            at: openId ?? PlayingBar.inList,
+            floating: AppSplit.isNarrow(context) && PlayingBar.isNeeded(ref)
+                ? const PlayingControls()
+                : null,
+            child: child!,
+          ),
+          child: AppSplit(
+            onBack: () => open.open(null),
+            // In the order in which Esc lets go of them.
+            onBackInside: openBars != null
+                ? () => ref.read(openBarsProvider.notifier).close(openBars)
+                : isFinding
+                ? ref.read(chatFinderProvider.notifier).close
+                : openId != null && hidesLanes
+                ? () => ref.read(lanesProvider(openId).notifier).showAll()
+                : null,
+            list: AppGlidePage(child: ChatList(searchFocus: _searchFocus)),
+            detail: openId == null
+                ? null
+                : AppKeyboardSpace(
+                    key: ValueKey(openId),
+                    child: AppGlidePage(
+                      child: ConversationView(chatId: openId),
+                    ),
                   ),
-                )
-              : AppSceneCard(
-                  title: hasChats ? texts.noChatTitle : texts.firstChatTitle,
-                  text: hasChats ? texts.noChatText : texts.firstChatText,
-                  button: AppButton(
-                    label: texts.newChatTitle,
-                    icon: AppIcon(AppIcons.edit),
-                    kind: hasChats
-                        ? AppButtonKind.secondary
-                        : AppButtonKind.primary,
-                    onPressed: newChat,
+            empty: isWorkplace && !hasChats
+                ? AppSceneCard(
+                    title: texts.keptNoneTitle,
+                    text: texts.keptNoneText,
+                    button: AppButton(
+                      label: texts.actionOpenWorkplaceChats,
+                      kind: AppButtonKind.primary,
+                      onPressed: chooseChats,
+                    ),
+                  )
+                : AppSceneCard(
+                    title: hasChats ? texts.noChatTitle : texts.firstChatTitle,
+                    text: hasChats ? texts.noChatText : texts.firstChatText,
+                    button: AppButton(
+                      label: texts.newChatTitle,
+                      icon: AppIcon(AppIcons.edit),
+                      kind: hasChats
+                          ? AppButtonKind.secondary
+                          : AppButtonKind.primary,
+                      onPressed: newChat,
+                    ),
+                    keys: isTouchPlatform
+                        ? const []
+                        : shortcutOf(context, AppAction.newConversation),
                   ),
-                  keys: isTouchPlatform
-                      ? const []
-                      : shortcutOf(context, AppAction.newConversation),
-                ),
+          ),
         ),
       ),
     );
