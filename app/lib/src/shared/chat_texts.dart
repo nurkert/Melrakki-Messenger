@@ -360,20 +360,21 @@ class ChatAvatar extends StatelessWidget {
   final String id;
   final double size;
 
+  /// The name without the marks around each part, which are no initials.
+  /// Bridges often add a word such as "(WA)" to it, which is none either: the
+  /// sign of the service says it already.
+  String _letters(String name) {
+    final clean = name.replaceAll(RegExp('[\u2068\u2069]'), '');
+    if (chat?.bridge == null) return clean;
+    final bare = clean.replaceFirst(RegExp(r'\s*\([^()]*\)$'), '');
+    return bare.isEmpty ? clean : bare;
+  }
+
   @override
   Widget build(BuildContext context) => AppAvatar(
     // The colour somebody has everywhere else too.
     id: chat?.contactId ?? chat?.id ?? id,
-    // Without the marks around each name, which are no initials.
-    name: AppLocalizations.of(context)
-        .chatName(chat)
-        .replaceAll(RegExp('[\u2068\u2069]'), '')
-        // Bridges often add a word such as "(WA)", which is no letter of a
-        // name. The sign of the service says it already.
-        .replaceFirst(
-          RegExp(r'(?<=\S)\s*\([^()]*\)$'),
-          chat?.bridge == null ? r'$&' : '',
-        ),
+    name: _letters(AppLocalizations.of(context).chatName(chat)),
     size: size,
     service: switch (chat?.bridge) {
       null => ServiceLook.matrix,

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 import 'dart:math';
 
 import 'package:app_bridges/app_bridges.dart';
@@ -498,7 +499,8 @@ void main() {
       final all = account.news.listen(
         (one) => news.addAll([
           for (final chat in one.chats)
-            for (final message in chat.unread) message.senderId,
+            for (final message in chat.unread)
+              if (chat.chat.tellsOf(message)) message.senderId,
         ]),
       );
       world.happens(
@@ -660,6 +662,133 @@ void main() {
     expectPrivate(await account.looks(_dm, (chat) => chat.isDirect));
     world.happens(_dm, changes: {mallory: 'join'});
     expectEverybody(await account.looks(_dm, (chat) => !chat.isDirect));
+  });
+
+  group('everybody is shown if the user wants that', () {
+    test('at once, for all bridges, and the other way round', () async {
+      await start({
+        _dm: world.room(_dm, others: [bot, lena, self]),
+        _group: world.room(
+          _group,
+          others: [bot, lena, ben],
+          marks: [markBy(bot, type: 'default')],
+          name: null,
+        ),
+        _talk: world.room(
+          _talk,
+          others: [bot],
+          marks: [],
+          name: null,
+          timeline: [text('needle in the talk', sender: bot)],
+        ),
+      });
+      await account.looks(
+        _dm,
+        (chat) => chat.bridge?.people.isNotEmpty ?? false,
+      );
+      await account.setOwnAtService(_dm, self, isOwn: true);
+      expectPrivate(account.chat(_dm)!);
+      expect(account.hidesBots, isTrue);
+      server.overrides['/user_directory/search'] = (_) => (
+        200,
+        {
+          'results': [
+            {'user_id': bot},
+          ],
+        },
+      );
+      expect(await account.directory.findPeople('bot'), isEmpty);
+
+      account.hidesBots = false;
+      expectEverybody(account.chat(_dm)!);
+      expect(account.chat(_dm)!.bridge!.own, isEmpty);
+      expect(account.chat(_group)!.people, contains('WhatsApp bridge bot'));
+      expect(await account.directory.findPeople('bot'), hasLength(1));
+      // It is listed, without a word of what was said there.
+      expect(account.chatsWithBots, isEmpty);
+      final talk = account.chat(_talk)!;
+      expect(talk.isWithBot, isTrue);
+      expect(talk.lastMessage, isNull);
+      expect(talk.unread, 0);
+      final news = <String>[];
+      final all = account.news.listen(
+        (one) => news.addAll(one.chats.map((chat) => chat.chat.id)),
+      );
+      world.happens(_talk, events: [text('needle again', sender: bot)]);
+      await settle();
+      expect(news, isNot(contains(_talk)));
+      expect(account.chat(_talk)!.lastMessage, isNull);
+      await all.cancel();
+      await storage.isIndexed(account);
+      final hits = await account.search.find(SearchQuery('needle'));
+      expect(hits.hits, isEmpty);
+
+      account.hidesBots = true;
+      expectPrivate(account.chat(_dm)!);
+      expect(account.chat(_talk), isNull);
+      expect(account.botChat(_talk), isNotNull);
+    });
+
+    test('an open chat follows', () async {
+      await start({_dm: world.room(_dm)});
+      await account.looks(_dm, (chat) => chat.isDirect);
+      final timeline = await account.openTimeline(_dm);
+      Set<String> typing() => {for (final p in timeline.state.typing) p.id};
+      server.pushOther('join', _dm, {
+        'ephemeral': {
+          'events': [
+            {
+              'type': 'm.typing',
+              'content': {
+                'user_ids': [bot, lena],
+              },
+            },
+          ],
+        },
+      });
+      await until(timeline.states, () => timeline.state, (_) {
+        return typing().isNotEmpty;
+      });
+      expect(typing(), {lena}, reason: 'a bot does not write');
+      account.hidesBots = false;
+      expect(typing(), {bot, lena});
+      account.hidesBots = true;
+      expect(typing(), {lena});
+      await timeline.close();
+    });
+  });
+
+  test('an answer about the people that is overtaken does not count', () async {
+    await start({_dm: world.room(_dm)});
+    await account.looks(_dm, (chat) => chat.isDirect);
+    // The server says who is there, and before that arrives, Mallory joins in
+    // place of Lena in a sync with a gap.
+    final gate = Completer<void>();
+    world.holds = gate.future;
+    final asked = world.questions.length;
+    world.happens(_dm, hasGap: true, events: [text('later', sender: bot)]);
+    for (var i = 0; world.questions.length == asked && i < 500; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    world.happens(
+      _dm,
+      hasGap: true,
+      changes: {lena: 'leave', mallory: 'join'},
+      events: [text('much later', sender: bot)],
+    );
+    await account.looks(
+      _dm,
+      (chat) => chat.lastMessage?.content == const TextContent('much later'),
+    );
+    world
+      ..holds = null
+      ..answers = false;
+    gate.complete();
+    // Now nobody answers again, so the old answer is all there is.
+    await Future<void>.delayed(const Duration(seconds: 4));
+    expectEverybody(account.chat(_dm)!);
+    final members = await storage.opened['matrix']!.query('known_people');
+    expect(members.map((row) => row['room']), isNot(contains(_dm)));
   });
 
   test('that a bot joins, is no message and no news', () async {

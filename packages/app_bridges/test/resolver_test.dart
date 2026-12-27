@@ -200,6 +200,8 @@ void main() {
       );
       registry.close();
       await open();
+      expect(registry.bridges.single.own, {_mallory});
+      expect(registry.ownOf(registry.bridges.single.bridge), isEmpty);
       expectEverybody(resolve([_mark(type: 'dm')], {_bot, _lena, _mallory}));
     });
 

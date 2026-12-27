@@ -80,12 +80,14 @@ Map<String, Object?> being(String id, [String membership = 'join']) => event(
 /// only those who write.
 final class BridgedWorld {
   BridgedWorld(this.server) {
-    server.overrides['/rooms/'] = (call) {
+    server.overrides['/rooms/'] = (call) async {
       if (!call.path.endsWith('/members')) return null;
       questions.add(call);
       if (!answers) return (500, {'errcode': 'M_UNKNOWN'});
-      final id = Uri.decodeComponent(call.path.split('/')[2]);
-      return (200, {'chunk': _members(id)});
+      // As it is at the time of the question.
+      final now = _members(Uri.decodeComponent(call.path.split('/')[2]));
+      await holds;
+      return (200, {'chunk': now});
     };
     server.overrides['/user/'] = (call) {
       if (!call.path.endsWith('/filter')) return null;
@@ -123,6 +125,9 @@ final class BridgedWorld {
 
   /// The questions about who is in a room.
   final questions = <Call>[];
+
+  /// The answers about single rooms are held back until then.
+  Future<void>? holds;
 
   /// Whether it answers them.
   var answers = true;

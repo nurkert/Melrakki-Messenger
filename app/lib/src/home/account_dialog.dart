@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
+import '../chats/bridge_bots.dart';
 import '../chats/session_providers.dart';
 import '../commands/run_action.dart';
 import '../commands/shortcuts.dart';
@@ -16,7 +17,6 @@ import '../commands/shortcuts_dialog.dart';
 import '../identity/devices_dialog.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_texts.dart';
-import '../chats/bridge_bots.dart';
 import '../messages/link_previews.dart';
 import '../notices/notices_dialog.dart';
 import '../scheduled/scheduled_dialog.dart';

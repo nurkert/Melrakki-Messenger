@@ -132,6 +132,95 @@ void main() {
     });
   });
 
+  group('chats of a bridge', () {
+    const bot = '@bridgebot:example.org';
+    const own = '@bridge_9:example.org';
+    Message by(_Desk d, String id, String sender) => Message(
+      id: id,
+      senderId: sender,
+      senderName: 'Somebody',
+      time: d.now,
+      content: TextContent('from $sender'),
+      protection: Protection.confirmed,
+    );
+    void arrive(
+      _Desk d,
+      String chat,
+      List<Message> messages, {
+      bool isHidden = true,
+      bool isWithBot = false,
+    }) => d.take([
+      ChatNews(
+        Chat(
+          id: chat,
+          name: 'Ben',
+          people: const ['Ben'],
+          isDirect: isHidden,
+          contactId: isHidden ? _ben : null,
+          isEncrypted: true,
+          unread: messages.length,
+          lastMessage: null,
+          isWithBot: isWithBot,
+          bridge: ChatBridge(
+            service: 'example',
+            name: 'Example',
+            bot: const Person(bot, 'Bot'),
+            hidden: [
+              if (isHidden) ...const [Person(bot, 'Bot'), Person(own, 'Anna')],
+            ],
+            own: {if (isHidden) own},
+          ),
+        ),
+        unread: [...messages.reversed],
+        arrived: {for (final message in messages) message.id},
+      ),
+    ]);
+
+    check('are told of by their people alone, also in the count', (d) {
+      arrive(d, 'a', [
+        by(d, '1', _ben),
+        by(d, '2', own),
+        by(d, '3', _ben),
+        by(d, '4', bot),
+      ]);
+      d.wait();
+      expect(d.news, ['loud a 2']);
+      final notice = d.shown['a']! as ChatNotice;
+      expect(notice.message!.id, '3');
+      expect(notice.chat!.namesSenderOf(notice.message!), isFalse);
+      expect(d.keeper.newestIn('a'), '3');
+    }, level: NoticeLevel.full);
+
+    check('say nothing if only the bot has written', (d) {
+      arrive(d, 'a', [by(d, '1', bot)]);
+      arrive(d, 'b', [by(d, '1', bot)], isWithBot: true, isHidden: false);
+      d.wait();
+      expect(d.news, isEmpty);
+    });
+
+    check('count without the bot where many share one notice', (d) {
+      for (var i = 0; i <= NoticeKeeper.mostChats; i++) {
+        arrive(d, '$i', [by(d, '1', _ben), by(d, '2', bot)]);
+      }
+      d.wait();
+      final many = d.shown[ManyNotice.only]! as ManyNotice;
+      expect((many.count, many.chats), (6, 6));
+    });
+
+    check('tell of everybody where nobody is hidden', (d) {
+      arrive(d, 'a', [by(d, '1', _ben), by(d, '2', bot)], isHidden: false);
+      d.wait();
+      final notice = d.shown['a']! as ChatNotice;
+      expect(notice.count, 2);
+      expect(notice.chat!.namesSenderOf(notice.message!), isTrue);
+      // The notice that is there follows, once the bridge is known.
+      d.news.clear();
+      arrive(d, 'a', [by(d, '1', _ben), by(d, '2', bot)]);
+      d.wait();
+      expect((d.shown['a']! as ChatNotice).count, 1);
+    }, level: NoticeLevel.full);
+  });
+
   group('scheduled messages that did not go out', () {
     check('are told once, beside the messages', (d) {
       d

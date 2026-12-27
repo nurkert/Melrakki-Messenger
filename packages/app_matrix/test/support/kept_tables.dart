@@ -939,6 +939,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'lane_hint': 'that a hint about hiding threads was shown',
     'link_previews': 'never here: this device shows none and has no switch',
     'link_previews_encrypted': 'the same',
+    'bridge_bots': 'whether the bots of bridges are shown',
     'thread:':
         'ID of the thread that an empty field writes to, and when it was '
         'chosen, by its chat; goes after the days as well',
