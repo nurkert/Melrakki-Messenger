@@ -136,9 +136,10 @@ abstract interface class WebVisit {
 
   /// Where the page is seen. Only once at a time. Nothing is drawn there until
   /// the page has something to show, so what lies below is seen. [radius] is
-  /// that of the two lower corners. An engine whose view lies between the
-  /// layers of Flutter does not need it, whoever shows it clips it.
-  Widget surface({double radius = 0});
+  /// that of the two lower corners, and [around] the colour outside of them.
+  /// Only an engine whose view lies above Flutter needs them; any other one is
+  /// clipped by whoever shows it.
+  Widget surface({double radius = 0, Color? around});
 
   /// See [WebWishes.isDark].
   void setDark({required bool isDark});

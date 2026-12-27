@@ -2,7 +2,6 @@
 #include <flutter_linux/flutter_linux.h>
 #include <webkit2/webkit2.h>
 
-#include <cmath>
 #include <map>
 #include <set>
 #include <string>
@@ -22,6 +21,7 @@ struct Visit {
   GdkRectangle place{0, 0, 1, 1};
   // Of the two lower corners.
   double radius = 0;
+  GdkRGBA around{};
   std::set<std::string> headers;
   // Until then the address is that of a page that is not there yet.
   bool is_between = false;
@@ -176,18 +176,20 @@ gboolean on_menu(WebKitWebView*, WebKitContextMenu* menu, GdkEvent*, WebKitHitTe
 // lies below is seen until then.
 void show_page(Visit* visit) { gtk_widget_set_opacity(GTK_WIDGET(visit->view), 1); }
 
-// Line by line, because the engine draws with GL, and there GTK takes only whole
-// rectangles as a border.
-gboolean on_draw(GtkWidget* view, cairo_t* cairo, gpointer data) {
-  int width = gtk_widget_get_allocated_width(view), height = gtk_widget_get_allocated_height(view);
-  double radius = MIN(static_cast<Visit*>(data)->radius, MIN(width, height) / 2.0);
-  int round = static_cast<int>(radius);
-  cairo_rectangle(cairo, 0, 0, width, height - round);
-  for (int y = 0; y < round; y++) {
-    int inset = static_cast<int>(radius - sqrt(radius * radius - (y + 0.5) * (y + 0.5)) + 0.5);
-    cairo_rectangle(cairo, inset, height - round + y, width - 2 * inset, 1);
-  }
-  cairo_clip(cairo);
+// Paints the two lower corners in the colour around the page. The engine draws
+// with GL and past every border that GTK sets, so nothing can cut it.
+gboolean on_drawn(GtkWidget* view, cairo_t* cairo, gpointer data) {
+  auto* visit = static_cast<Visit*>(data);
+  double r = visit->radius, width = gtk_widget_get_allocated_width(view), height = gtk_widget_get_allocated_height(view);
+  if (r <= 0) return FALSE;
+  gdk_cairo_set_source_rgba(cairo, &visit->around);
+  cairo_move_to(cairo, 0, height);
+  cairo_arc(cairo, r, height - r, r, G_PI_2, G_PI);
+  cairo_close_path(cairo);
+  cairo_move_to(cairo, width, height);
+  cairo_arc(cairo, width - r, height - r, r, 0, G_PI_2);
+  cairo_close_path(cairo);
+  cairo_fill(cairo);
   return FALSE;
 }
 
@@ -380,7 +382,7 @@ void open_visit(FlMethodChannel* channel, FlView* flutter, FlMethodCall* call, i
     webkit_user_script_unref(script);
   }
   gtk_widget_set_opacity(GTK_WIDGET(visit->view), 0);
-  g_signal_connect(visit->view, "draw", G_CALLBACK(on_draw), visit);
+  g_signal_connect_after(visit->view, "draw", G_CALLBACK(on_drawn), visit);
   g_signal_connect(visit->view, "decide-policy", G_CALLBACK(on_decide), visit);
   g_signal_connect(visit->view, "create", G_CALLBACK(on_create), visit);
   g_signal_connect(visit->view, "permission-request", G_CALLBACK(on_permission), visit);
@@ -474,6 +476,9 @@ void set_place(Visit* visit, FlValue* values) {
                   MAX(1, static_cast<int>(number_in(values, "height") + 0.5))};
   visit->radius = number_in(values, "radius");
   gtk_widget_show(GTK_WIDGET(visit->view));
+  FlValue* around = fl_value_lookup_string(values, "around");
+  int64_t color = around && fl_value_get_type(around) == FL_VALUE_TYPE_INT ? fl_value_get_int(around) : 0;
+  visit->around = {((color >> 16) & 255) / 255.0, ((color >> 8) & 255) / 255.0, (color & 255) / 255.0, 1};
   gtk_widget_queue_draw(GTK_WIDGET(visit->view));
   gtk_widget_queue_resize(GTK_WIDGET(visit->overlay));
 }

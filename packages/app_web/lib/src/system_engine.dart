@@ -134,10 +134,10 @@ final class SystemWebVisit implements WebVisit {
   String get userAgent => _userAgent;
 
   @override
-  Widget surface({double radius = 0}) => WebSurface(
+  Widget surface({double radius = 0, Color? around}) => WebSurface(
     key: GlobalObjectKey(this),
     id: id,
-    radius: radius,
+    corners: (radius, around?.toARGB32()),
     onPlace: _place,
   );
 
@@ -199,7 +199,7 @@ final class SystemWebVisit implements WebVisit {
       '${script.trim().replaceFirst(RegExp(r'[;\s]+$'), '')}\n'
       ')) ?? null';
 
-  void _place(Rect? place, double radius) {
+  void _place(Rect? place, WebCorners corners) {
     if (_closing != null) return;
     unawaited(
       _call<void>('place', {
@@ -208,7 +208,8 @@ final class SystemWebVisit implements WebVisit {
           'top': place.top,
           'width': place.width,
           'height': place.height,
-          'radius': radius,
+          'radius': corners.$1,
+          'around': corners.$2,
         },
       }),
     );

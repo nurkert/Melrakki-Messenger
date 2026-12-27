@@ -49,7 +49,7 @@ class FakeVisit implements WebVisit {
   String get userAgent => 'Engine/1';
 
   @override
-  Widget surface({double radius = 0}) =>
+  Widget surface({double radius = 0, Color? around}) =>
       const SizedBox.expand(key: ValueKey('page'));
 
   late var isDark = wishes.isDark;

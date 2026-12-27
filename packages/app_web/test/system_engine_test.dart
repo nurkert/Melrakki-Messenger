@@ -399,7 +399,10 @@ void main() {
             _Plain(
               child: Padding(
                 padding: EdgeInsets.only(left: left, bottom: 100),
-                child: visit.surface(radius: 18),
+                child: visit.surface(
+                  radius: 18,
+                  around: const Color(0xFF102030),
+                ),
               ),
             ),
           ],
@@ -409,11 +412,11 @@ void main() {
     await tester.pumpWidget(app(10));
     await tester.pump();
     expect(places(), [
-      [10.0, 0.0, 790.0, 500.0, 18.0],
+      [10.0, 0.0, 790.0, 500.0, 18.0, 0xFF102030],
     ]);
     await tester.pumpWidget(app(20));
     await tester.pump();
-    expect(places().last, [20.0, 0.0, 780.0, 500.0, 18.0]);
+    expect(places().last, [20.0, 0.0, 780.0, 500.0, 18.0, 0xFF102030]);
     await tester.pump();
     expect(places(), hasLength(2), reason: 'only what is new');
 
@@ -431,7 +434,7 @@ void main() {
     navigator.currentState!.pop();
     await tester.pump();
     await tester.pump();
-    expect(places().last, [20.0, 0.0, 780.0, 500.0, 18.0]);
+    expect(places().last, [20.0, 0.0, 780.0, 500.0, 18.0, 0xFF102030]);
 
     // The key Tab leads into it.
     tester.binding.focusManager.primaryFocus!.nextFocus();

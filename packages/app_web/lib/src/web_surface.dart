@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+/// How round the two lower corners are, and the colour outside of them.
+typedef WebCorners = (double radius, int? around);
+
 /// Where the page is seen. Apple systems put the view of the engine between the
 /// layers of Flutter. Linux cannot do that: the view lies above all of Flutter,
 /// so it is told its place, and goes as long as something else is in front.
@@ -13,16 +16,15 @@ class WebSurface extends StatefulWidget {
     super.key,
     required this.id,
     required this.onPlace,
-    this.radius = 0,
+    this.corners = const (0, null),
   });
 
   final int id;
 
-  /// Of the two lower corners.
-  final double radius;
+  final WebCorners corners;
 
   /// In logical pixels of the window. Null while it must not be seen.
-  final void Function(Rect? place, double radius) onPlace;
+  final void Function(Rect? place, WebCorners corners) onPlace;
 
   @override
   State<WebSurface> createState() => _WebSurfaceState();
@@ -31,7 +33,7 @@ class WebSurface extends StatefulWidget {
 class _WebSurfaceState extends State<WebSurface> {
   static const _type = 'app/web';
   Rect? _place;
-  var _radius = 0.0;
+  WebCorners? _corners;
   var _isInFront = true;
   final _focus = FocusNode(debugLabel: 'page of a service');
 
@@ -60,15 +62,15 @@ class _WebSurfaceState extends State<WebSurface> {
             Offset.zero & box.size,
           )
         : null;
-    if (place == _place && widget.radius == _radius) return;
+    if (place == _place && widget.corners == _corners) return;
     _place = place;
-    _radius = widget.radius;
-    widget.onPlace(place, _radius);
+    _corners = widget.corners;
+    widget.onPlace(place, widget.corners);
   }
 
   @override
   void dispose() {
-    if (_isAbove && _place != null) widget.onPlace(null, 0);
+    if (_isAbove && _place != null) widget.onPlace(null, widget.corners);
     _focus.dispose();
     super.dispose();
   }

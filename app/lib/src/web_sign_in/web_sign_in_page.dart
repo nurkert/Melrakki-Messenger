@@ -246,6 +246,8 @@ class _WebSignInPageState extends State<WebSignInPage> {
     final visit = _signIn.visit;
     // The page needs the room while somebody types on a phone.
     final isTyping = media.viewInsets.bottom > 0;
+    // Of another tone than the surface, in the dark below it.
+    final around = theme.isDark ? theme.colors.window : theme.colors.pane;
     return Actions(
       actions: {
         // Esc outside of the page, by the shortcuts of the app.
@@ -254,8 +256,7 @@ class _WebSignInPageState extends State<WebSignInPage> {
         ),
       },
       child: ColoredBox(
-        // Of another tone than the surface, in the dark below it.
-        color: theme.isDark ? theme.colors.window : theme.colors.pane,
+        color: around,
         child: Padding(
           padding: media.padding + media.viewInsets + const EdgeInsets.all(12),
           child: LayoutBuilder(
@@ -292,6 +293,7 @@ class _WebSignInPageState extends State<WebSignInPage> {
                     child:
                         visit?.surface(
                           radius: AppServicePage.radiusOf(context),
+                          around: around,
                         ) ??
                         const SizedBox.expand(),
                   ),
