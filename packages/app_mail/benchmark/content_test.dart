@@ -87,6 +87,21 @@ final _mails = <(String, Uint8List Function())>[
   ('spaces', () => _filled('A: b\r\n\r\n', (i) => ' ' * 1000)),
   ('many From', () => _filled('', (i) => 'From: "a" <a@b>, <c@d>\r\n', '\r\n')),
   (
+    'many small From, 100 KB only',
+    () => utf8.encode(
+      '${[for (var i = 0; i < 1990; i++) 'From: a$i@example.org, b$i@example.org\r\n'].join()}\r\n',
+    ),
+  ),
+  (
+    'HTML with broken names of a picture',
+    () => _filled(
+      'Content-Type: multipart/related; boundary=b\r\n\r\n'
+      '--b\r\nContent-Type: image/png\r\nContent-ID: <x@y>\r\n\r\nx\r\n'
+      '--b\r\nContent-Type: text/html\r\n\r\n',
+      (i) => 'cid:% ',
+    ),
+  ),
+  (
     'one From again and again',
     () => _filled('From: ', (i) => 'a@b,', '\r\n\r\n'),
   ),
@@ -104,7 +119,7 @@ final _mails = <(String, Uint8List Function())>[
 
 void main() {
   final only = int.tryParse(Platform.environment['ONLY'] ?? '');
-  test('mails of 25 MB', () async {
+  test('mails of 25 MB, most of them', () async {
     for (final (index, (name, make)) in _mails.indexed) {
       if (only != null && only != index) continue;
       final raw = make();

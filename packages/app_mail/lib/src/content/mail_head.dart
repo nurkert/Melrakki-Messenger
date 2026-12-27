@@ -156,6 +156,9 @@ enum MailWarning {
   /// A `From` that programs read differently, or that has no valid address.
   brokenFrom,
 
+  /// The name in `From` holds an address, and not the one behind it.
+  addressInName,
+
   /// Characters in a name of `From` or in the subject that turn the direction,
   /// or that nobody can see.
   hiddenCharacters,
@@ -170,7 +173,8 @@ enum MailWarning {
   /// which one they follow.
   repeatedType,
 
-  /// The parts do not end, or begin, where they should.
+  /// The parts do not end, or begin, where they should, or lines between the
+  /// headers belong to none.
   brokenBorders,
 
   /// Text before or after all parts, which most programs do not show.
@@ -182,7 +186,7 @@ enum MailWarning {
   /// NUL, which some programs take for the end.
   nul,
 
-  /// Single CR or LF among whole line ends.
+  /// A single CR anywhere, or a single LF among whole line ends.
   mixedLineEnds,
 
   /// Base64 or quoted-printable with mistakes, or an encoding nobody knows.

@@ -166,7 +166,8 @@ enum FileKind {
   /// Belongs to [MailContent.seal].
   signature,
 
-  /// The mail itself, encrypted or packed into its signature.
+  /// The mail itself, encrypted or packed into its signature. With PGP these are
+  /// two: which version it is, and the encrypted mail.
   sealed,
 }
 
@@ -245,9 +246,10 @@ final class MailInvitation {
   final MailFile file;
 }
 
-/// S/MIME. Nothing of it is checked or opened.
+/// S/MIME, and mails encrypted with PGP/MIME. Nothing of it is checked or opened.
+/// A mail signed with PGP is read like any other, with its signature as a file.
 enum MailSeal {
-  /// The text can be read. Whether the signature is good, nobody has looked.
+  /// S/MIME. The text can be read. Whether the signature is good, nobody has looked.
   signed,
 
   /// Signed, with the text packed into the signature: it cannot be shown.

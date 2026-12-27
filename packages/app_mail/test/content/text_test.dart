@@ -156,6 +156,9 @@ void main() {
         ('a.pdf${' ' * 200}.exe', 'a.pdf.exe'),
         ('con.txt', '_con.txt'),
         ('LPT1', '_LPT1'),
+        ('con .tar.gz', '_con .tar.gz'),
+        ('COM¹.txt', '_COM¹.txt'),
+        (r'CONOUT$', r'_CONOUT$'),
         ('console.txt', 'console.txt'),
         ('a:b|c?.txt', 'a_b_c_.txt'),
         ('\u{1F98A} fox.png', '\u{1F98A} fox.png'),
@@ -165,13 +168,19 @@ void main() {
       final long = safeFileName('${'x' * 100000}.pdf');
       expect(long.length, lessThanOrEqualTo(100));
       expect(long, endsWith('.pdf'));
+      // Four bytes for each. A file system takes 255.
+      final wide = safeFileName('${'\u{1F98A}' * 100}.pdf');
+      expect(utf8.encode(wide).length, lessThanOrEqualTo(200));
+      expect(wide, endsWith('\u{1F98A}.pdf'));
     });
 
     test('that deceive are told apart from ordinary ones', () {
       for (final odd in [
         'invoice.pdf.exe', 'photo.JPG .scr', 'a.docx.html', '../a.pdf', //
         'a\u202Efdp.exe', 'a.pdf${' ' * 30}.exe', 'a\u200B.pdf', 'x' * 300,
-        '\u3164', 'nul.pdf', 'a\tb.pdf',
+        '\u3164', 'nul.pdf', 'a\tb.pdf', 'a.pdf\u3000.exe', 'con .pdf',
+        'a.pdf${'\u2003' * 30}.exe', 'a.pdf${'\u2800' * 30}.exe',
+        'a.pdf\u200C.exe', 'a.pdf\uFE0F.exe', 'a\u2024pdf.exe',
       ]) {
         expect(isOddFileName(odd), isTrue, reason: odd);
       }
@@ -186,6 +195,13 @@ void main() {
   });
 
   group('source', () {
+    test('also shows joiners, which are honest elsewhere', () {
+      expect(
+        readableSource(utf8.encode('a\u200Cb\uFE0Fc\u034F')),
+        'a‹U+200C›b‹U+FE0F›c‹U+034F›',
+      );
+    });
+
     test('writes out what cannot be seen', () {
       expect(
         readableSource(

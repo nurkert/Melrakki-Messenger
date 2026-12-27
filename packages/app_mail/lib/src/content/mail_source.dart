@@ -39,6 +39,9 @@ final class MailSource {
   String pageText(int page) => readableSource(pageBytes(page));
 }
 
+/// Honest in some places, but here everything has to be seen.
+final _joiner = RegExp('[\u180B-\u180F\u200C\u200D\uFE00-\uFE0F]');
+
 /// Line ends stay, other control characters have their pictures (␀), and bytes
 /// that are no UTF-8 and characters that hide something stand in brackets, such
 /// as ‹FF› and ‹U+202E›.
@@ -67,7 +70,7 @@ String readableSource(Uint8List bytes) {
       } else {
         final shown = String.fromCharCode(letter);
         text.write(
-          hidesSomething(shown)
+          hidesSomething(shown) || _joiner.hasMatch(shown)
               ? '‹U+${letter.toRadixString(16).toUpperCase().padLeft(4, '0')}›'
               : shown,
         );

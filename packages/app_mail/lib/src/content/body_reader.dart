@@ -79,6 +79,8 @@ final class _BodyReader {
   final _texts = <int, _Text>{};
   final _pictures = <String>{};
   var _room = ContentLimits.texts;
+
+  /// Whether the mail has words that nothing here shows.
   var _hasLostText = false;
 
   List<NativePart> get _parts => _structure.parts;
@@ -114,22 +116,31 @@ final class _BodyReader {
       }
     }
     final head = readHead(_raw, _structure, _charset);
-    final warnings = {...head.warnings, ..._warnings};
+    SourceOnly sourceOnly(SourceReason reason) => SourceOnly(
+      reason,
+      head: head,
+      warnings: {...head.warnings, ..._warnings},
+    );
     if (_parts.any((part) => part.faults.isAtLimit)) {
-      return SourceOnly(SourceReason.tooMuch, head: head, warnings: warnings);
+      return sourceOnly(SourceReason.tooMuch);
     }
     if (root.type.type == 'multipart' &&
         root.kind != NativePartKind.multipart) {
-      return SourceOnly(SourceReason.broken, head: head, warnings: warnings);
+      return sourceOnly(SourceReason.broken);
     }
 
-    final named = _namedPictures();
+    // An empty HTML beside a plain text that says something: then that one.
+    bool isEmpty(NativePart part) => _texts[part.id]!.text.trim().isEmpty;
+    final showsPlain =
+        leaves.where(_isShownText).every(isEmpty) &&
+        leaves.any((part) => _texts.containsKey(part.id) && !isEmpty(part));
+    final named = _namedPictures(leaves);
     final files = <MailFile>[];
     final body = <BodyPart>[];
     final invitations = <MailInvitation>[];
     for (final part in leaves) {
       final text = _texts[part.id];
-      if (text != null && _isShownText(part)) {
+      if (text != null && (showsPlain ? part.isInText : _isShownText(part))) {
         body.add(text.toPart());
         continue;
       }
@@ -145,9 +156,7 @@ final class _BodyReader {
     final hasNothing =
         files.isEmpty &&
         _texts.values.every((text) => text.text.trim().isEmpty);
-    if (hasNothing && seal == null && _hasLostText) {
-      return SourceOnly(SourceReason.broken, head: head, warnings: warnings);
-    }
+    if (hasNothing && _hasLostText) return sourceOnly(SourceReason.broken);
     return MailContent(
       head: head,
       body: hasNothing ? const [] : body,
@@ -155,7 +164,7 @@ final class _BodyReader {
       files: files,
       invitations: invitations,
       seal: seal,
-      warnings: warnings,
+      warnings: {...head.warnings, ..._warnings},
     );
   }
 
@@ -166,7 +175,15 @@ final class _BodyReader {
 
   void _lookAtStructure() {
     if (_structure.hasNul) _warnings.add(MailWarning.nul);
-    if (_structure.hasMixedLineEnds) _warnings.add(MailWarning.mixedLineEnds);
+    if (_structure.hasMixedLineEnds) {
+      _warnings.add(MailWarning.mixedLineEnds);
+      // With nothing but CR the whole mail is one header.
+      if (!_raw.contains(0x0A)) _hasLostText = true;
+    }
+    if (_hasLooseLines()) {
+      _warnings.add(MailWarning.brokenBorders);
+      _hasLostText = true;
+    }
     for (final part in _parts) {
       if (part.typeCount > 1 ||
           part.dispositionCount > 1 ||
@@ -193,6 +210,18 @@ final class _BodyReader {
         _lookAtAlternative(part);
       }
     }
+  }
+
+  /// Whether words stand between the headers that belong to none, such as a
+  /// text without an empty line in front of it.
+  bool _hasLooseLines() {
+    if (_structure.headerCount > _structure.headers.length) return false;
+    var at = 0;
+    for (final header in _structure.headers) {
+      if (!_isBlank(at, header.start)) return true;
+      at = header.end;
+    }
+    return !_isBlank(at, _parts.first.start);
   }
 
   /// One plain text, then one in HTML, is what programs agree on.
@@ -224,24 +253,28 @@ final class _BodyReader {
   /// a sentence for programs of the last century.
   void _lookAround(NativePart part) {
     final children = _childrenOf(part);
-    if (children.isEmpty) return;
-    final before = _raw.sublist(
-      part.start,
-      min(max(part.start, children.first.headerStart), part.start + 2000),
-    );
-    final after = Uint8List.sublistView(
-      _raw,
-      children.last.end,
-      max(children.last.end, min(part.end, children.last.end + 2000)),
-    );
-    bool isBlank(Iterable<int> bytes) => bytes.every((byte) => byte <= 0x20);
-    // Behind the last part comes its line end, and the border on a line.
-    final border = after.indexWhere((byte) => byte > 0x20);
-    final lineEnd = border < 0 ? -1 : after.indexOf(0x0A, border);
-    if (before.where((byte) => byte > 0x20).length > 300 ||
-        lineEnd >= 0 && !isBlank(after.skip(lineEnd))) {
-      _warnings.add(MailWarning.textOutsideParts);
+    if (children.isEmpty) {
+      if (!_isBlank(part.start, part.end)) _hasLostText = true;
+      return;
     }
+    // The border itself is a part of it.
+    final before = _raw
+        .getRange(part.start, max(part.start, children.first.headerStart))
+        .where((byte) => byte > 0x20)
+        .take(301)
+        .length;
+    // Behind the last part comes its line end, and the border on a line.
+    var after = children.last.end;
+    while (after < part.end && _raw[after] <= 0x20) {
+      after++;
+    }
+    while (after < part.end && _raw[after] != 0x0A) {
+      after++;
+    }
+    final hasAfter = !_isBlank(after, part.end);
+    if (before > 300 || hasAfter) _warnings.add(MailWarning.textOutsideParts);
+    final border = part.type.parameters['boundary']?.length ?? 0;
+    if (before > border + 2 || hasAfter) _hasLostText = true;
   }
 
   _Text _readText(NativePart part) {
@@ -282,13 +315,16 @@ final class _BodyReader {
         );
       }
     }
-    if (text.trim().isEmpty && !_isBlank(part)) _hasLostText = true;
+    if (text.trim().isEmpty && !_isBlank(part.start, part.end)) {
+      _hasLostText = true;
+    }
     return _Text(text, isHtml: isHtml, isCut: read.isCut);
   }
 
-  bool _isBlank(NativePart part) {
-    for (var at = part.start; at < part.end; at++) {
-      if (_raw[at] > 0x20) return false;
+  /// Whether there is nothing but spaces and line ends between two places.
+  bool _isBlank(int start, int end) {
+    for (var at = start; at < end; at++) {
+      if (!const {0x09, 0x0A, 0x0D, 0x20}.contains(_raw[at])) return false;
     }
     return true;
   }
@@ -302,25 +338,34 @@ final class _BodyReader {
           .firstOrNull ??
       '';
 
-  /// The Content-IDs that any HTML of the mail names.
-  Set<String> _namedPictures() => {
-    for (final text in _texts.values)
-      if (text.isHtml)
-        for (final match in _cid.allMatches(text.text)) ?_decoded(match[1]!),
-  };
-
-  static String? _decoded(String id) {
-    try {
-      return Uri.decodeComponent(id);
-    } on Object {
-      return id;
-    }
+  /// The Content-IDs of [leaves] that any HTML of the mail names.
+  Set<String> _namedPictures(List<NativePart> leaves) {
+    final ids = {for (final part in leaves) ?part.contentId};
+    if (ids.isEmpty) return const {};
+    return {
+      for (final text in _texts.values)
+        if (text.isHtml)
+          for (final match in _cid.allMatches(text.text))
+            for (final id in [match[1]!, _decoded(match[1]!)])
+              if (ids.contains(id)) id,
+    };
   }
 
+  static final _percent = RegExp('%([0-9A-Fa-f]{2})');
+
+  /// Whatever is no letter that way stays, and matches nothing.
+  static String _decoded(String id) => id.contains('%')
+      ? id.replaceAllMapped(
+          _percent,
+          (match) => String.fromCharCode(int.parse(match[1]!, radix: 16)),
+        )
+      : id;
+
   MailFile _fileOf(NativePart part, MailSeal? seal, Set<String> named) {
-    final claimed = '${part.type.type}/${part.type.subtype}';
+    final claimed = _typeOf(part);
     final type = part.type.type.isEmpty
-        ? 'text/plain'
+        // In a digest every part is a mail unless it says otherwise.
+        ? (_isText(part) ? 'text/plain' : 'message/rfc822')
         : claimed.length <= 127 && _type.hasMatch(claimed)
         ? claimed
         : 'application/octet-stream';
@@ -378,7 +423,10 @@ final class _BodyReader {
         part.parent == _parts.first.id) {
       return FileKind.signature;
     }
-    if (seal != null && part.id == _parts.first.id) return FileKind.sealed;
+    if (seal != null && part.id == _parts.first.id ||
+        seal == MailSeal.encrypted && part.parent == _parts.first.id) {
+      return FileKind.sealed;
+    }
     return switch (type) {
       'message/rfc822' || 'message/global' => FileKind.mail,
       'text/calendar' => FileKind.invitation,
@@ -390,17 +438,29 @@ final class _BodyReader {
     };
   }
 
+  static String _typeOf(NativePart part) =>
+      '${part.type.type}/${part.type.subtype}';
+
   static bool _isSignature(String? type) =>
       type == 'application/pkcs7-signature' ||
       type == 'application/x-pkcs7-signature';
 
   /// By the mail itself, not by something within it.
   MailSeal? _sealOf(NativePart root) {
-    final type = '${root.type.type}/${root.type.subtype}';
-    if (type == 'multipart/signed' &&
-        root.kind == NativePartKind.multipart &&
-        _isSignature(root.type.parameters['protocol']?.toLowerCase())) {
-      return MailSeal.signed;
+    final type = _typeOf(root);
+    if (_childrenOf(root) case [final first, final second]) {
+      // More parts than these two would be neither signed nor encrypted.
+      if (type == 'multipart/signed' &&
+          _isSignature(root.type.parameters['protocol']?.toLowerCase()) &&
+          _isSignature(_typeOf(second))) {
+        return MailSeal.signed;
+      }
+      // RFC 3156: a part that says which version, and one with everything else.
+      if (type == 'multipart/encrypted' &&
+          _typeOf(first) == 'application/pgp-encrypted' &&
+          _typeOf(second) == 'application/octet-stream') {
+        return MailSeal.encrypted;
+      }
     }
     if (type != 'application/pkcs7-mime' &&
         type != 'application/x-pkcs7-mime') {
@@ -434,19 +494,21 @@ final class _BodyReader {
 
   MailInvitation _invitationOf(NativePart part, MailFile file) {
     final method = part.type.parameters['method']?.toUpperCase();
+    final data = _bytes.text(
+      part.start,
+      part.end,
+      encoding: part.encoding,
+      charset: part.type.parameters['charset'] ?? '',
+      longest: max(16, min(ContentLimits.invitation, _room)),
+    );
+    // All of them together count like texts.
+    _room -= data.text.length;
+    if (data.isCut) _warnings.add(MailWarning.textCut);
     return MailInvitation(
       method: method != null && RegExp(r'^[A-Z-]{1,30}$').hasMatch(method)
           ? method
           : null,
-      data: _bytes
-          .text(
-            part.start,
-            part.end,
-            encoding: part.encoding,
-            charset: part.type.parameters['charset'] ?? '',
-            longest: ContentLimits.invitation,
-          )
-          .text,
+      data: data.text,
       file: file,
     );
   }

@@ -121,10 +121,13 @@ final class _HeadReader {
     }
     if (fields.length > 1) _warnings.add(MailWarning.severalFrom);
     if (count > 1) _warnings.add(MailWarning.severalAuthors);
+    final read = {for (final person in people) person.address};
     if (people.any((person) => !person.isValid) ||
-        fields.any((field) => !_isPlain(field, people))) {
+        _hasOddName() ||
+        fields.any((field) => !_isPlain(field, read))) {
       _warnings.add(MailWarning.brokenFrom);
     }
+    if (people.any(_namesAnother)) _warnings.add(MailWarning.addressInName);
     if (fields.any((field) => hidesSomething(_field(field).text()))) {
       _warnings.add(MailWarning.hiddenCharacters);
     }
@@ -136,16 +139,28 @@ final class _HeadReader {
     return _warnings.any(unclear.contains) ? null : people.single;
   }
 
+  /// Whether a `From` stands behind blanks, or its name is not only that: some
+  /// programs see it, others do not.
+  bool _hasOddName() => _structure.headers.any(
+    (header) => header.name.toLowerCase() == 'from'
+        ? header.valueStart - header.start != 'From:'.length ||
+              header.start > 0 && _raw[header.start - 1] != 0x0A
+        : header.name.toLowerCase().replaceAll(_notLetter, '') == 'from',
+  );
+
+  static bool _namesAnother(MailPerson person) => _addressLike
+      .allMatches(person.name)
+      .any((match) => match[0]!.toLowerCase() != person.address.toLowerCase());
+
   /// Whether [field] is written as programs write it: names and addresses in
   /// brackets, or addresses alone. Everything else is read differently by
   /// somebody, such as two pairs of brackets, or an address within a comment.
-  bool _isPlain(MailHeader field, List<MailPerson> people) {
+  bool _isPlain(MailHeader field, Set<String> read) {
     final value = field.valueIn(_raw);
     if (value.length > ContentLimits.peopleField) return false;
     final written = utf8.decode(value, allowMalformed: true);
     final bare = _withoutQuotes(written);
     if (bare == null) return false;
-    final read = {for (final person in people) person.address};
     return bare.split(',').every((one) {
       final match = _mailbox.firstMatch(one.trim());
       return match != null && read.contains(match[1] ?? match[2]);
@@ -207,6 +222,12 @@ final class _HeadReader {
   }
 }
 
+final _notLetter = RegExp('[^a-z]');
+
+/// Also with the wide and the small copy of its sign.
+final _addressLike = RegExp(
+  '[^\\s<>()"\',;:]+[@\uFF20\uFE6B][^\\s<>()"\',;:]+',
+);
 final _inBrackets = RegExp('<([^<>]*)>');
 final _notInIds = RegExp('[\\s\\u0000-\\u001F\\u007F-\\u009F<>]');
 const _address = r'((?:"[^"]*"@)?[^\s<>():;"]+)';

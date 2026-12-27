@@ -121,6 +121,14 @@ void main() {
         ('From: Us: a@example.org;', MailWarning.brokenFrom),
         ('From: a@example.org\u0000.example.net', MailWarning.brokenFrom),
         ('From: a@exam\u200Bple.org', MailWarning.brokenFrom),
+        (' From: a@example.org', MailWarning.brokenFrom),
+        ('From : a@example.org', MailWarning.brokenFrom),
+        ('no colon\n From: a@example.org', MailWarning.brokenFrom),
+        (
+          'From: a@example.org\nFrom\u0000: b@example.net',
+          MailWarning.brokenFrom,
+        ),
+        ('From: an\u200Cn@example.org', MailWarning.hiddenCharacters),
         ('From:', MailWarning.noFrom),
         ('To: a@example.org', MailWarning.noFrom),
       ]) {
@@ -136,8 +144,30 @@ void main() {
       );
       expect(head.sender!.name, 'Bank moc');
       expect(head.warnings, {MailWarning.hiddenCharacters});
+      for (final hidden in ['\u200C', '\u200D', '\uFE0F', '\u034F', '\u2800']) {
+        expect(headOf('From: Pay${hidden}pal <a@example.net>').warnings, {
+          MailWarning.hiddenCharacters,
+        }, reason: hidden.codeUnits.single.toRadixString(16));
+      }
+      final persian = headOf('From: می\u200Cخواهم <a@example.net>');
+      expect(persian.warnings, isEmpty);
       final emoji = headOf('From: \u{1F469}\u200D\u{1F4BB} <a@example.net>');
       expect(emoji.warnings, isEmpty);
+    });
+
+    test('an address in the name is told, unless it is the same', () {
+      Set<MailWarning> warnings(String name) =>
+          headOf('From: $name <a@example.net>').warnings;
+      for (final name in [
+        '"bank@example.com"',
+        '"Bank <bank@example.com>"',
+        '=?utf-8?q?Bank_=3Cbank=40example.com=3E?=',
+        'bank\uFF20example.com',
+      ]) {
+        expect(warnings(name), {MailWarning.addressInName}, reason: name);
+      }
+      expect(warnings('"A@example.net"'), isEmpty);
+      expect(warnings('"Ann @ Shop"'), isEmpty);
     });
 
     test('other people, also in groups', () {

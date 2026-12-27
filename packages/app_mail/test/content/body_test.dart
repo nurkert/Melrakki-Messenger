@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:app_mail/app_mail.dart';
+import 'package:app_mail/src/content/body_reader.dart';
 import 'package:test/test.dart';
 
 import '../support/reading.dart';
@@ -41,6 +42,16 @@ void main() {
       expect(content.plain, 'Plain');
       expect(content.warnings, isEmpty);
       expect(contentOf('From: a@example.org\n$html').plain, isNull);
+    });
+
+    test('the plain text if the HTML beside it is empty', () {
+      for (final empty in [
+        'Content-Type: text/html\n\n',
+        'Content-Type: text/html\nContent-Transfer-Encoding: base64\n\n****',
+      ]) {
+        final content = contentOf(parted('alternative', [plain, empty]));
+        expect(textOf(content), 'Plain');
+      }
     });
 
     test('the usual mail of a mail program: texts, pictures, files', () {
@@ -164,6 +175,16 @@ void main() {
       );
     });
 
+    test('of a set nobody reads any more the ASCII stays', () {
+      for (final set in ['iso-2022-kr', 'hz-gb-2312']) {
+        final content = contentOf(
+          'Content-Type: text/plain; charset=$set\n\nHello world',
+        );
+        expect(textOf(content), 'Hello world');
+        expect(content.warnings, contains(MailWarning.badLetters));
+      }
+    });
+
     test('mistakes are told, and the text comes anyway', () {
       final letters = contentOfBytes(
         Uint8List.fromList([
@@ -240,6 +261,19 @@ void main() {
       );
     });
 
+    test('one part more, and nothing is said to be signed', () {
+      const signature = 'Content-Type: application/pkcs7-signature\n\nx';
+      final content = contentOf(
+        parted('signed', [
+          plain,
+          html,
+          signature,
+        ], more: '; protocol="application/pkcs7-signature"'),
+      );
+      expect(content.seal, isNull);
+      expect(content.files.single.place, FilePlace.attached);
+    });
+
     test('within a mail it is a file and seals nothing', () {
       final content = contentOf(
         parted('mixed', [
@@ -249,6 +283,24 @@ void main() {
       );
       expect((content.seal, content.files.single.kind), (null, FileKind.file));
     });
+  });
+
+  test('a mail encrypted with PGP is only named', () {
+    const version = 'Content-Type: application/pgp-encrypted\n\nVersion: 1';
+    const data = 'Content-Type: application/octet-stream; name=a.asc\n\nx';
+    final content = contentOf(parted('encrypted', [version, data]));
+    expect(content.seal, MailSeal.encrypted);
+    expect(content.body, isEmpty);
+    expect(content.files.map((file) => file.place), [
+      FilePlace.ofSeal,
+      FilePlace.ofSeal,
+    ]);
+    final more = contentOf(parted('encrypted', [version, data, plain]));
+    expect((more.seal, textOf(more)), (null, 'Plain'));
+    expect(more.files.map((file) => file.place), [
+      FilePlace.attached,
+      FilePlace.attached,
+    ]);
   });
 
   test('a file with two names of different kinds is odd', () {
@@ -283,6 +335,13 @@ void main() {
     );
     expect(kind('Content-Type: image/svg+xml'), FileKind.file);
     expect(kind('Content-Type: message/rfc822'), FileKind.mail);
+    for (final part in [
+      '\nSubject: Inner\n\nText',
+      'Content-Transfer-Encoding: base64\n\nU3ViamVjdDogeAoKeA==',
+    ]) {
+      final file = contentOf(parted('digest', [part])).files.single;
+      expect((file.kind, file.type), (FileKind.mail, 'message/rfc822'));
+    }
     expect(
       kind('Content-Type: text/calendar; method="bad one"'),
       FileKind.invitation,
@@ -301,6 +360,21 @@ void main() {
     expect(content.invitations.single.method, 'REQUEST');
     expect(content.invitations.single.data, 'BEGIN:VCALENDAR');
     expect(content.files.single.kind, FileKind.invitation);
+  });
+
+  test('many large invitations count like texts', () {
+    final content = contentOf(
+      parted('mixed', [
+        for (var i = 0; i < 60; i++)
+          'Content-Type: text/calendar\n\n${'x' * 300000}',
+      ]),
+    );
+    final all = content.invitations.fold(
+      0,
+      (sum, one) => sum + one.data.length,
+    );
+    expect(all, lessThan(ContentLimits.texts + 2000));
+    expect(content.warnings, contains(MailWarning.textCut));
   });
 
   group('hints of a forged structure', () {
@@ -343,6 +417,15 @@ void main() {
       warns('$start--b\n\nText\n--b--\nHidden', MailWarning.textOutsideParts);
       warns(
         '$start${'x' * 400}\n--b\n\nText\n--b--',
+        MailWarning.textOutsideParts,
+      );
+      final far = '\n' * 5000;
+      warns(
+        '$start--b\n\nText\n--b--\n${far}Hidden',
+        MailWarning.textOutsideParts,
+      );
+      warns(
+        '$start$far${'x' * 400}\n--b\n\nText\n--b--',
         MailWarning.textOutsideParts,
       );
       expect(contentOf('$start\n--b\n\nText\n--b--\n\n').warnings, {
@@ -392,6 +475,25 @@ void main() {
       expect(
         sourceOf('Content-Transfer-Encoding: base64\n\n****').reason,
         SourceReason.broken,
+      );
+    });
+
+    test('words that no part and no header has', () {
+      const mixed = 'Content-Type: multipart/mixed; boundary=b\n\n';
+      for (final mail in [
+        '${mixed}Only this\n--b--',
+        '$mixed--b\n\n\n--b--\nOnly this',
+        '${mixed}Only this\n--b\n\n\n--b--',
+        'Subject: x\nOnly this\nand this\n',
+        'Subject: x\n\n\u0001\u0002',
+      ]) {
+        expect(sourceOf(mail).reason, SourceReason.broken, reason: mail);
+      }
+      final old = readContent(ascii.encode('Subject: x\r\rOnly this\r'));
+      expect((old as SourceOnly).reason, SourceReason.broken);
+      expect(
+        contentOf('Subject: x\nbroken\nTo: a@example.org\n\nText').warnings,
+        contains(MailWarning.brokenBorders),
       );
     });
 
