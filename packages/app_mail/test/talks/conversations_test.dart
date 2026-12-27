@@ -510,6 +510,14 @@ void main() {
       expect(await talksOf(box), {
         'person anna.work@example.com': ['question answer'],
       });
+      // The same if nobody has confirmed the question.
+      await verdict(1, VerdictResult.unverified);
+      expect(await talksOf(box), hasLength(1));
+      await box.saveIdentity(MailIdentity(address: 'anna.work@example.com'));
+      expect(await talksOf(box), {
+        'self': ['question'],
+        'person help@shop.example': ['answer'],
+      });
     });
 
     test('an account that is removed takes its addresses along', () async {
