@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:math' as math;
-import 'dart:ui';
+import 'dart:ui' as ui show Gradient;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/widgets.dart';
 
@@ -201,9 +202,6 @@ class AppTopEdge extends StatelessWidget {
   /// It is over so far below the fixed elements.
   static const reach = AppEdge.below + AppEdge.run;
 
-  /// The steps in which the blur runs out.
-  static const _steps = 4;
-
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
@@ -222,56 +220,68 @@ class AppTopEdge extends StatelessWidget {
     }
     final veil = theme.isDark ? AppEdge.veilDark : AppEdge.veilLight;
     final height = whole + AppEdge.run;
-    Widget blurred(double top, double height, double sigma) => Positioned(
-      top: top,
-      left: 0,
-      right: 0,
-      height: height,
+    // One fine blur that reaches down to the end, and the strong one, both
+    // running out by a mask: a hard end of either would be seen as a line.
+    Widget blurred(double sigma, double from, double to) => Positioned.fill(
       child: ClipRect(
-        child: BackdropFilter.grouped(
+        child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-          child: const SizedBox.expand(),
+          child: CustomPaint(painter: _Mask(from, to)),
         ),
       ),
     );
-    const step = AppEdge.run / _steps;
     return IgnorePointer(
       child: SizedBox(
         height: height,
-        child: BackdropGroup(
-          child: Stack(
-            children: [
-              blurred(0, whole, AppEdge.blur),
-              for (var i = 0; i < _steps; i++)
-                blurred(
-                  whole + i * step,
-                  step,
-                  AppEdge.blurEnd * math.pow(1 - i / _steps, 2),
-                ),
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [
-                        whole / height,
-                        (whole + AppEdge.run * 0.35) / height,
-                        (whole + AppEdge.run * 0.7) / height,
-                        1,
-                      ],
-                      colors: [
-                        for (final part in const [1.0, 0.62, 0.18, 0.0])
-                          color.withValues(alpha: veil * part),
-                      ],
-                    ),
+        child: Stack(
+          children: [
+            blurred(AppEdge.blurEnd, whole + AppEdge.run * 0.4, height),
+            blurred(AppEdge.blur, whole, whole + AppEdge.run * 0.8),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: [
+                      whole / height,
+                      (whole + AppEdge.run * 0.35) / height,
+                      (whole + AppEdge.run * 0.7) / height,
+                      1,
+                    ],
+                    colors: [
+                      for (final part in const [1.0, 0.62, 0.18, 0.0])
+                        color.withValues(alpha: veil * part),
+                    ],
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+/// Leaves what the layer around it holds as it is down to [from] and nothing of
+/// it from [to] on.
+class _Mask extends CustomPainter {
+  const _Mask(this.from, this.to);
+
+  final double from, to;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    Offset.zero & size,
+    Paint()
+      ..blendMode = BlendMode.dstIn
+      ..shader = ui.Gradient.linear(Offset(0, from), Offset(0, to), const [
+        Color(0xFF000000),
+        Color(0x00000000),
+      ]),
+  );
+
+  @override
+  bool shouldRepaint(_Mask old) => from != old.from || to != old.to;
 }

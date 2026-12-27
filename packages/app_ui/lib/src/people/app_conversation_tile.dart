@@ -87,9 +87,11 @@ class AppConversationTile extends StatelessWidget {
     final beyond = math.max(
       0.0,
       (AppUnreadMark.sizeOf(context) -
-              MediaQuery.textScalerOf(context).scale(line.fontSize!) *
-                  line.height!) /
-          2,
+                  MediaQuery.textScalerOf(context).scale(line.fontSize!) *
+                      line.height!) /
+              // A line can be a part of a pixel lower than that.
+              2 +
+          0.5,
     );
     final tile = AppPressable(
       onPressed: onPressed,
