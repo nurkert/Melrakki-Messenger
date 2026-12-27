@@ -479,17 +479,12 @@ void main() {
     // It stays, and leads to the others of the thread.
     await app.settle();
     expect(find.byType(PictureViewer), findsOneWidget);
-    for (final way in [
-      LogicalKeyboardKey.arrowLeft,
-      LogicalKeyboardKey.arrowRight,
-    ]) {
-      await tester.sendKeyEvent(way);
-      await app.settle();
-    }
+    final AppViewer(:current, :older, :newer) = tester.widget(
+      find.byType(AppViewer),
+    );
     expect(
-      timeline.attachments.calls.where((c) => c == 'load full'),
-      // With that of the voice.
-      hasLength(3),
+      {current.id, ?older?.id, ?newer?.id},
+      {for (final m in shown) m.key},
     );
     expect(timeline.calls, isNot(contains('loadOlder')));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
