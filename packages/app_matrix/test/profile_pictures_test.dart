@@ -5,7 +5,6 @@ import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
-import 'package:app_matrix/pictures.dart';
 import 'package:app_matrix/src/file_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -199,6 +198,28 @@ void main() {
         storage = await Storage.temporary();
         server = FakeServer();
       }
+    });
+
+    test('a person whom the server has not named is asked for once', () async {
+      final silent = room(ofBob: face, ofRoom: door);
+      (silent['state']! as Map<String, Object?>)['events'] = [
+        for (final e
+            in (silent['state']! as Map<String, Object?>)['events']!
+                as List<Map<String, Object?>>)
+          if (e['state_key'] != bob) e,
+      ];
+      final path = '/rooms/${Uri.encodeComponent(roomId)}/state/m.room.member/';
+      server.overrides[path] = (_) => (
+        200,
+        {'membership': 'join', 'displayname': 'Bob', 'avatar_url': face},
+      );
+      await withRoom(silent);
+      final account = opened!;
+      final chat = await single(account, (chat) => chat.pictureId == face);
+      expect(chat.people, ['Bob']);
+      server.pushRoom(timeline: [text('more', sender: bob)]);
+      await single(account, (chat) => chat.lastMessage?.senderId == bob);
+      expect(server.called(path), hasLength(1));
     });
 
     test('names and pictures are there at once after a restart', () async {

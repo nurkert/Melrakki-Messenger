@@ -1032,6 +1032,56 @@ final class MatrixClient extends Client with IdentityGuard {
     }
   }
 
+  /// A server names only the people who write, and nobody in a room that has a
+  /// name, as many bridges give one. So the person of a private chat can be
+  /// missing here, with their name and picture. Asks for each of them once in a
+  /// session, one after the other. [onFound] is called after some, and at the
+  /// end if there was any.
+  Future<void> askForContacts(void Function() onFound) async {
+    if (_isAsking) return;
+    _isAsking = true;
+    var found = 0;
+    try {
+      while (!_stopped && _hasSynced) {
+        final (room, contact) =
+            [
+              for (final room in rooms)
+                if (room.membership == Membership.join)
+                  if (room.directChatMatrixID case final contact?
+                      when isUserId(contact) &&
+                          room.getState(EventTypes.RoomMember, contact) ==
+                              null &&
+                          !_askedContacts.contains(rowKey(room.id, contact)))
+                    (room, contact),
+            ].firstOrNull ??
+            (null, null);
+        if (room == null) break;
+        final key = rowKey(room.id, contact!);
+        _askedContacts.add(key);
+        final User? user;
+        try {
+          user = await room.requestUser(contact, requestProfile: false);
+        } on MatrixException catch (e) {
+          if (e.error != MatrixError.M_LIMIT_EXCEEDED) continue;
+          _askedContacts.remove(key);
+          break; // with the next news
+        } on Exception {
+          _askedContacts.remove(key);
+          break;
+        }
+        if (user == null) continue;
+        found++;
+        if (found % 20 == 0) onFound();
+      }
+      if (found % 20 != 0) onFound();
+    } finally {
+      _isAsking = false;
+    }
+  }
+
+  final _askedContacts = <String>{};
+  var _isAsking = false;
+
   /// What is there already is newer.
   void _takeNamed(Room room, Event event) {
     if (room.getState(EventTypes.RoomMember, event.stateKey!) != null) return;

@@ -579,6 +579,13 @@ final class MatrixAccount implements ChatAccount {
       }
       if (_overviews != overviews) return;
       _publishChats();
+      unawaited(
+        _client
+            ?.askForContacts(() {
+              if (_overviews == overviews) _publishChats();
+            })
+            .onError((_, _) {}),
+      );
       for (final timeline in _timelines) {
         timeline.showUnread(overviews.unreadIn(timeline.chatId));
       }
