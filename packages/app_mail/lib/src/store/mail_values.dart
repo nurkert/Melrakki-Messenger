@@ -82,14 +82,14 @@ final class MailIdentity {
     this.id = '',
     required String address,
     String name = '',
-    String? replyTo,
+    String? answersTo,
     this.signature = '',
     this.isDefault = false,
   }) : address = nameOrRefuse(address, MailLimits.address),
        name = cleanName(name),
-       replyTo = replyTo == null
+       answersTo = answersTo == null
            ? null
-           : nameOrRefuse(replyTo, MailLimits.address) {
+           : nameOrRefuse(answersTo, MailLimits.address) {
     if (signature.length > MailLimits.signature) refuse(RefusalReason.tooLong);
   }
 
@@ -97,7 +97,9 @@ final class MailIdentity {
   final String id;
   final String address;
   final String name;
-  final String? replyTo;
+
+  /// Where answers go (`Reply-To`), if not to [address].
+  final String? answersTo;
   final String signature;
 
   /// One of each account is.

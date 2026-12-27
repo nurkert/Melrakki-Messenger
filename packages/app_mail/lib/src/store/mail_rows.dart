@@ -100,7 +100,7 @@ MailPart partIn(Row row) => MailPart(
 Row rowOfIdentity(MailIdentity identity) => {
   'address': identity.address,
   'name': identity.name,
-  'reply_to': identity.replyTo,
+  'reply_to': identity.answersTo,
   'signature': identity.signature,
 };
 
@@ -108,7 +108,7 @@ MailIdentity identityIn(Row row) => MailIdentity(
   id: row['id']! as String,
   address: row['address']! as String,
   name: row['name']! as String,
-  replyTo: row['reply_to'] as String?,
+  answersTo: row['reply_to'] as String?,
   signature: row['signature']! as String,
   isDefault: row['is_default'] == 1,
 );

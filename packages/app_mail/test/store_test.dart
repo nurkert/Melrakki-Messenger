@@ -82,7 +82,7 @@ void main() {
       () => server('example.org', 65536),
       () => MailIdentity(address: ''),
       () => MailIdentity(address: 'a@example.org', signature: 'x' * 10001),
-      () => MailIdentity(address: 'a@example.org', replyTo: 'a\n@b'),
+      () => MailIdentity(address: 'a@example.org', answersTo: 'a\n@b'),
     ]) {
       expect(wrong, throwsA(isA<AccountException>()));
     }
@@ -133,7 +133,7 @@ void main() {
       MailIdentity(
         address: 'b@example.org',
         name: 'B',
-        replyTo: 'c@example.org',
+        answersTo: 'c@example.org',
         signature: 'Line\nLine',
       ),
     );

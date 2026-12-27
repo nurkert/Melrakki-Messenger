@@ -10,7 +10,6 @@ library;
 import 'dart:io';
 import 'dart:math';
 
-import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart';
 import 'package:test/test.dart';
 

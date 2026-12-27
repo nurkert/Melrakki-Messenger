@@ -96,7 +96,7 @@ final class MarkedAccount {
       MailIdentity(
         address: '${_of('identities.address')}@example.org',
         name: _of('identities.name'),
-        replyTo: '${_of('identities.reply_to')}@example.org',
+        answersTo: '${_of('identities.reply_to')}@example.org',
         signature: _of('identities.signature'),
       ),
     );
