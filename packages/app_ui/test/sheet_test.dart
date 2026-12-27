@@ -664,13 +664,17 @@ void main() {
       bool isMoment = false,
       bool hidesScene = false,
       bool reduces = false,
+      Brightness? brightness,
     }) async {
       var isOpen = false;
       late StateSetter set;
       await pump(
         tester,
         size: size,
-        settings: AppearanceSettings(reduceMotion: reduces),
+        settings: AppearanceSettings(
+          reduceMotion: reduces,
+          brightness: brightness,
+        ),
         around: (questions) => StatefulBuilder(
           builder: (context, setState) {
             set = setState;
@@ -701,6 +705,38 @@ void main() {
       expect(clear(tester, 'chats'), 1);
       expect(sheet(tester), Offset.zero & phone);
       expect(place.isCovered, isTrue, reason: 'nothing is drawn below them');
+    });
+
+    testWidgets('the sheet has the colour of the chats when they come', (
+      tester,
+    ) async {
+      PaintPattern paintsSheet(Color color) => paints
+        ..something(
+          (method, arguments) =>
+              method == #drawRRect &&
+              (arguments[1] as Paint).color.toARGB32() == color.toARGB32(),
+        );
+      final landscape = find
+          .descendant(
+            of: find.byType(AppPlace),
+            matching: find.byType(CustomPaint),
+          )
+          .first;
+      for (final (size, color) in [
+        (phone, AppColors.dark.window),
+        (laptop, AppColors.dark.pane),
+      ]) {
+        await tester.pumpWidget(const SizedBox());
+        final go = await open(tester, size: size, brightness: Brightness.dark);
+        expect(landscape, paintsSheet(AppColors.dark.dialog));
+        go();
+        await tester.pump();
+        while (clear(tester, 'chats') == 0) {
+          await tester.pump(frame);
+        }
+        expect(landscape, paintsSheet(color));
+        await tester.pumpAndSettle();
+      }
     });
 
     testWidgets('on a computer it is the list beside the landscape', (

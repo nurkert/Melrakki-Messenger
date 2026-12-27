@@ -503,7 +503,6 @@ class AppPlaceState extends State<AppPlace>
                     this,
                     isDark: theme.isDark,
                     sheet: theme.colors.dialog,
-                    chats: _chats,
                     shadow: theme.shadow(theme.colors.sheetShadow),
                   ),
                 ),
@@ -553,14 +552,12 @@ class _PlacePainter extends CustomPainter {
     this.place, {
     required this.isDark,
     required this.sheet,
-    required this.chats,
     required this.shadow,
   }) : super(repaint: place.motion);
 
   final AppPlaceState place;
   final bool isDark;
   final Color sheet;
-  final Color? chats;
   final List<BoxShadow> shadow;
 
   void _paint(Canvas canvas, Size size, _Look look) {
@@ -591,7 +588,12 @@ class _PlacePainter extends CustomPainter {
         );
       }
     }
-    final ground = Color.lerp(sheet, chats ?? sheet, look.tone)!;
+    final ground = Color.lerp(
+      sheet,
+      // Asked for now: it is known only when they are about to come.
+      place._chats ?? sheet,
+      look.tone,
+    )!;
     canvas.drawRRect(
       shape,
       Paint()..color = ground.withValues(alpha: look.presence),
@@ -619,7 +621,7 @@ class _PlacePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PlacePainter old) =>
-      isDark != old.isDark || sheet != old.sheet || chats != old.chats;
+      isDark != old.isDark || sheet != old.sheet;
 }
 
 class _PlaceScope extends InheritedWidget {
