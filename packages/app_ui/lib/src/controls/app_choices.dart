@@ -121,6 +121,75 @@ class AppChoices<T> extends StatelessWidget {
   }
 }
 
+/// Something to agree to, off until it is pressed.
+class AppCheckRow extends StatelessWidget {
+  const AppCheckRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.focusNode,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    final colors = theme.colors;
+    final style = theme.text(AppTextSizes.body, weight: FontWeight.w600);
+    // The mark stands in the middle of the first line, however large it is.
+    final line =
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+    return MergeSemantics(
+      child: Semantics(
+        checked: value,
+        child: AppPressable(
+          focusNode: focusNode,
+          onPressed: onChanged == null ? null : () => onChanged!(!value),
+          radius: AppRadii.l,
+          minSize: AppControlSizes.touch,
+          shrinks: false,
+          builder: (context, state) => AnimatedContainer(
+            duration: theme.duration(AppDurations.fast),
+            constraints: const BoxConstraints(minHeight: AppControlSizes.touch),
+            padding: EdgeInsetsDirectional.fromSTEB(
+              12,
+              theme.space(10),
+              14,
+              theme.space(10),
+            ),
+            decoration: BoxDecoration(
+              color: state.hovered || state.pressed
+                  ? Color.alphaBlend(colors.hover, colors.tint)
+                  : colors.tint,
+              borderRadius: theme.radius(AppRadii.l),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: line),
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: AppCheckMark(isOn: value),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text(label, style: style)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A ring, filled with a check while something is chosen. The control around
 /// it says so to screen readers.
 class AppCheckMark extends StatelessWidget {

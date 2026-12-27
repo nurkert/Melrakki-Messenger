@@ -74,8 +74,35 @@ void main() {
     Future<Set<SignInMethod>> ways() async =>
         (await (account ?? await open()).findServer('example.test')).methods;
 
-    test('only the browser where it is offered as Matrix has it now', () async {
-      expect(await ways(), {SignInMethod.browser});
+    test('a password beside the browser, if the server lists one', () async {
+      expect(await ways(), {SignInMethod.browser, SignInMethod.password});
+      for (final answer in <(int, Object)>[
+        (
+          200,
+          {
+            'flows': [
+              {'type': 'm.login.sso'},
+            ],
+          },
+        ),
+        (200, {'flows': 'all'}),
+        // What it does not say is no reason to ask for one.
+        (404, {'errcode': 'M_UNRECOGNIZED'}),
+        (429, {'errcode': 'M_LIMIT_EXCEEDED'}),
+        (502, 'nobody there'),
+      ]) {
+        server.overrides['/login'] = (_) => answer;
+        expect(await ways(), {SignInMethod.browser}, reason: '$answer');
+      }
+    });
+
+    test('a session from the browser goes on there', () async {
+      final account = await signedIn();
+      expect((await account.findServer('example.test')).methods, {
+        SignInMethod.browser,
+        SignInMethod.password,
+      });
+      expect((await account.ownServer()).methods, {SignInMethod.browser});
     });
 
     test('a description this app cannot use counts as none', () async {

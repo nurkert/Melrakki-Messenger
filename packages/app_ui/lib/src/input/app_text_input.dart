@@ -71,10 +71,10 @@ class AppTextInput extends StatefulWidget {
   final ValueChanged<String>? onSubmitted;
 
   @override
-  State<AppTextInput> createState() => _AppTextInputState();
+  State<AppTextInput> createState() => AppTextInputState();
 }
 
-class _AppTextInputState extends State<AppTextInput>
+class AppTextInputState extends State<AppTextInput>
     implements TextSelectionGestureDetectorBuilderDelegate {
   @override
   final editableTextKey = GlobalKey<EditableTextState>();
@@ -106,6 +106,18 @@ class _AppTextInputState extends State<AppTextInput>
         (byTouch || _showsHandles && cause != SelectionChangedCause.keyboard) &&
         widget.controller.text.isNotEmpty;
     if (shows != _showsHandles) setState(() => _showsHandles = shows);
+  }
+
+  /// As if the person had pasted [text] in place of what is there.
+  void replaceWith(String text) {
+    _focus.requestFocus();
+    editableTextKey.currentState?.userUpdateTextEditingValue(
+      TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      ),
+      SelectionChangedCause.toolbar,
+    );
   }
 
   void _onChanged(String text) {
@@ -157,10 +169,12 @@ class _AppTextInputState extends State<AppTextInput>
       onSubmitted: widget.onSubmitted,
       // Keeps the focus: whether a field is done is up to the screen.
       onEditingComplete: () {},
-      contextMenuBuilder: (context, state) => AppTextMenu(
-        anchors: state.contextMenuAnchors,
-        items: state.contextMenuButtonItems,
-      ),
+      contextMenuBuilder: (context, state) => AppFillMenu.fits(state)
+          ? AppFillMenu(field: state)
+          : AppTextMenu(
+              anchors: state.contextMenuAnchors,
+              items: state.contextMenuButtonItems,
+            ),
     );
     final isMac = defaultTargetPlatform == TargetPlatform.macOS;
     // Flutter 3.50.2 for macOS crashes if a field is switched off and changes

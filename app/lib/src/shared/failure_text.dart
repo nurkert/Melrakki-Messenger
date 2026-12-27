@@ -29,6 +29,17 @@ extension FailureTexts on AppLocalizations {
 
   /// The same, more exactly where the reason is known.
   String problem(AccountException problem) => switch (problem.reason) {
+    RefusalReason.otherServer => refusedOtherServer,
+    RefusalReason.accountLocked => refusedAccountLocked,
+    RefusalReason.passwordNotTaken => refusedPassword,
+    RefusalReason.nameTaken => refusedNameTaken,
+    RefusalReason.nameNotAllowed => refusedName,
+    RefusalReason.weakPassword => refusedWeakPassword,
+    RefusalReason.wrongCode => refusedCode,
+    RefusalReason.mailTaken => refusedMailTaken,
+    RefusalReason.mailNotAllowed => refusedMail,
+    RefusalReason.mailNotConfirmed => refusedMailOpen,
+    RefusalReason.awaitsApproval => refusedApproval,
     RefusalReason.notFound => refusedNotFound,
     RefusalReason.notAllowed => refusedNotAllowed,
     RefusalReason.invalidInput => refusedInvalid,
@@ -39,7 +50,29 @@ extension FailureTexts on AppLocalizations {
     RefusalReason.addressTaken => refusedAddressTaken,
     RefusalReason.notEncrypted => refusedNotEncrypted,
     RefusalReason.notSupported => refusedNotSupported,
-    null => failure(problem.failure),
+    null => switch (problem.wait) {
+      null => failure(problem.failure),
+      final wait when wait.inSeconds < 60 => failureWaitSeconds(
+        (wait.inMilliseconds / 1000).ceil(),
+      ),
+      final wait => failureWaitMinutes((wait.inSeconds / 60).ceil()),
+    },
+  };
+
+  /// Why a password did not sign anybody in. Not every account has one.
+  String signInProblem(
+    AccountException problem, {
+    required bool offersBrowser,
+  }) => switch (problem) {
+    AccountException(reason: RefusalReason.passwordNotTaken)
+        when offersBrowser =>
+      refusedPasswordBrowser,
+    AccountException(failure: AccountFailure.wrongCredentials)
+        when offersBrowser =>
+      failureCredentialsBrowser,
+    // With a wrong address, too, nobody answers.
+    AccountException(failure: AccountFailure.unreachable) => signInUnreachable,
+    _ => this.problem(problem),
   };
 }
 

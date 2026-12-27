@@ -31,6 +31,7 @@ final class BrowserAttempt {
         state: json['state']! as String,
         until: DateTime.fromMillisecondsSinceEpoch(json['until']! as int),
         isRenewal: json['is_renewal']! as bool,
+        isNewAccount: json['is_new_account'] == true,
       ),
       returnTo: address('return_to'),
       deviceId: json['device_id']! as String,
@@ -61,6 +62,7 @@ final class BrowserAttempt {
       state: shown.state,
       until: DateTime.fromMillisecondsSinceEpoch(0),
       isRenewal: shown.isRenewal,
+      isNewAccount: shown.isNewAccount,
     ),
     returnTo: returnTo,
     deviceId: deviceId,
@@ -93,6 +95,7 @@ final class BrowserAttempt {
     'state': shown.state,
     'until': shown.until.millisecondsSinceEpoch,
     'is_renewal': shown.isRenewal,
+    if (shown.isNewAccount) 'is_new_account': true,
     'return_to': '$returnTo',
     'device_id': deviceId,
     'device_name': deviceName,
@@ -114,6 +117,7 @@ final class BrowserAttempt {
     required AppIntroduction app,
     required String? deviceId,
     required DateTime now,
+    bool isNewAccount = false,
   }) async {
     final server = info.address;
     final device = deviceId ?? generateRandomDeviceId();
@@ -123,6 +127,7 @@ final class BrowserAttempt {
       state: state,
       until: now.add(patience),
       isRenewal: deviceId != null,
+      isNewAccount: isNewAccount,
     );
     final oauth = await OAuthServer.find(network, server);
     if (oauth == null) {
@@ -137,6 +142,8 @@ final class BrowserAttempt {
             queryParameters: {
               'redirectUrl':
                   '${returnTo.replace(queryParameters: {'state': state})}',
+              // From Matrix 1.18 on. Others do not mind it.
+              if (isNewAccount) 'action': 'register',
             },
           );
       return BrowserAttempt(
@@ -154,6 +161,7 @@ final class BrowserAttempt {
       app: app,
       returnTo: returnTo,
       deviceId: device,
+      isNewAccount: isNewAccount,
       hasStableScopes: versions.versions.any(_hasStableScopes),
     );
     return BrowserAttempt(
