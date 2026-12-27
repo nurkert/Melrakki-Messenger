@@ -9,6 +9,7 @@ import '../input/app_text_input.dart' show isTouchPlatform;
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
+import 'app_unread_mark.dart';
 
 /// One conversation in the list.
 class AppConversationTile extends StatelessWidget {
@@ -27,6 +28,7 @@ class AppConversationTile extends StatelessWidget {
     this.muted = false,
     this.mutedLabel,
     this.selected = false,
+    this.focusNode,
     required this.onPressed,
     this.onMenu,
     this.menuHint,
@@ -58,6 +60,7 @@ class AppConversationTile extends StatelessWidget {
   final bool muted;
   final String? mutedLabel;
   final bool selected;
+  final FocusNode? focusNode;
   final VoidCallback onPressed;
 
   /// Right click and long press. Gets the place that the menu belongs to.
@@ -77,6 +80,7 @@ class AppConversationTile extends StatelessWidget {
     final tile = AppPressable(
       onPressed: onPressed,
       selected: selected,
+      focusNode: focusNode,
       radius: AppRadii.l,
       label: [
         name,
@@ -167,20 +171,9 @@ class AppConversationTile extends StatelessWidget {
                           style: quiet,
                         ),
                       ),
-                      if (unread > 0) ...[
+                      if (unread > 0 || isMarked) ...[
                         const SizedBox(width: 8),
-                        _UnreadCount(unread, muted: muted),
-                      ] else if (isMarked) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          width: 10,
-                          height: 10,
-                          margin: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: muted ? colors.textMuted : colors.unreadDot,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
+                        AppUnreadMark(unread, muted: muted),
                       ],
                     ],
                   ),
@@ -220,35 +213,5 @@ class AppConversationTile extends StatelessWidget {
   static Rect _placeOf(BuildContext context) {
     final box = context.findRenderObject()! as RenderBox;
     return box.localToGlobal(Offset.zero) & box.size;
-  }
-}
-
-class _UnreadCount extends StatelessWidget {
-  const _UnreadCount(this.count, {required this.muted});
-
-  final int count;
-  final bool muted;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = AppTheme.of(context);
-    final colors = theme.colors;
-    return Container(
-      constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-      padding: const EdgeInsets.symmetric(horizontal: 5),
-      decoration: BoxDecoration(
-        color: muted ? colors.fill : colors.badge,
-        borderRadius: theme.radius(AppRadii.full),
-      ),
-      child: Text(
-        count > 999 ? '999+' : '$count',
-        textAlign: TextAlign.center,
-        style: theme.text(
-          AppTextSizes.caption,
-          weight: FontWeight.w600,
-          color: muted ? colors.text : colors.onColor,
-        ),
-      ),
-    );
   }
 }

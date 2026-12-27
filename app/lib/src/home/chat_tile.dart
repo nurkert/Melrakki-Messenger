@@ -14,18 +14,100 @@ import '../media/recording.dart';
 import '../people/chat_dialog.dart';
 import '../shared/chat_texts.dart';
 
+/// What can be done with a chat in the list, by its menu, by a screen reader
+/// and in part by a swipe.
+List<AppContextMenuEntry> _entriesFor(
+  BuildContext context,
+  WidgetRef ref,
+  Chat chat,
+) {
+  final texts = AppLocalizations.of(context);
+  final actions = ref.read(chatToastProvider.notifier);
+  final isUnread = actions.isUnread(chat);
+  final isMuted = chat.notices == ChatNotices.none;
+  return [
+    AppContextMenuEntry(
+      isUnread ? texts.menuMarkRead : texts.menuMarkUnread,
+      isUnread ? AppIcons.check : AppIcons.unread,
+      () => unawaited(actions.toggleRead(chat)),
+    ),
+    AppContextMenuEntry(
+      isMuted ? texts.menuUnmute : texts.menuMute,
+      isMuted ? AppIcons.bell : AppIcons.bellOff,
+      () => unawaited(actions.toggleMute(chat)),
+    ),
+    AppContextMenuEntry(
+      chat.isPinned ? texts.menuUnpinChat : texts.menuPinChat,
+      AppIcons.top,
+      () => unawaited(actions.setPinned(chat.id, isPinned: !chat.isPinned)),
+    ),
+    for (final (label, icon, by) in [
+      (texts.menuPinForward, AppIcons.above, -1),
+      (texts.menuPinBack, AppIcons.below, 1),
+    ])
+      if (actions.canMovePin(chat.id, by))
+        AppContextMenuEntry(
+          label,
+          icon,
+          () => unawaited(actions.movePin(chat.id, by)),
+        ),
+    AppContextMenuEntry(
+      texts.actionChatDetails,
+      AppIcons.info,
+      () => unawaited(
+        showAppDialog<void>(
+          context,
+          closeLabel: texts.close,
+          builder: (_) => ChatDialog(chatId: chat.id),
+        ),
+      ),
+    ),
+  ];
+}
+
+/// Opens the menu of a chat of the list beside [place].
+void openChatMenu(BuildContext context, WidgetRef ref, Chat chat, Rect place) {
+  final texts = AppLocalizations.of(context);
+  unawaited(
+    showAppContextMenu(
+      context,
+      place: place,
+      label: texts.chatName(chat),
+      closeLabel: texts.close,
+      // The row can go while the menu is open, to the top or altogether.
+      entries: _entriesFor(Navigator.of(context).context, ref, chat),
+    ),
+  );
+}
+
 /// One chat in the list, with all that can be done with it there.
 class ChatTile extends ConsumerStatefulWidget {
+  /// A row with the newest message.
   const ChatTile({
     super.key,
     required this.chat,
     required this.isNarrow,
     required this.now,
-  });
+    this.nodes,
+  }) : isRow = true;
 
+  /// Only the picture and the name, for the chats at the top.
+  const ChatTile.pinned({
+    super.key,
+    required this.chat,
+    required this.isNarrow,
+    required this.now,
+    required this.nodes,
+  }) : isRow = false;
+
+  final bool isRow;
   final Chat chat;
   final bool isNarrow;
   final DateTime now;
+
+  /// Holds the one of this tile, by the ID of the chat, so that the keyboard
+  /// can follow a chat from a row to the top and back.
+  final Map<String, FocusNode>? nodes;
 
   @override
   ConsumerState<ChatTile> createState() => _ChatTileState();
@@ -33,11 +115,13 @@ class ChatTile extends ConsumerStatefulWidget {
 
 class _ChatTileState extends ConsumerState<ChatTile> {
   late final FocusedChat _focused;
+  final _node = FocusNode();
   bool _hasFocus = false;
 
   @override
   void initState() {
     super.initState();
+    widget.nodes?[widget.chat.id] = _node;
     _focused = ref.read(focusedChatProvider.notifier);
   }
 
@@ -49,6 +133,9 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     if (_hasFocus) {
       scheduleMicrotask(() => focused.leave(id));
     }
+    // The other tile of the same chat may be there already.
+    if (widget.nodes?[id] == _node) widget.nodes!.remove(id);
+    _node.dispose();
     super.dispose();
   }
 
@@ -56,14 +143,6 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     _hasFocus = hasFocus;
     hasFocus ? _focused.focus(widget.chat.id) : _focused.leave(widget.chat.id);
   }
-
-  void _openDetails() => unawaited(
-    showAppDialog<void>(
-      context,
-      closeLabel: AppLocalizations.of(context).close,
-      builder: (_) => ChatDialog(chatId: widget.chat.id),
-    ),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -90,74 +169,90 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final actions = ref.read(chatToastProvider.notifier);
     final unread = isWatched ? 0 : chat.unread;
     final isUnread = actions.isUnread(chat);
+    final isMarked = chat.isMarkedUnread && !isWatched;
     final isMuted = chat.notices == ChatNotices.none;
-    void toggleRead() => unawaited(actions.toggleRead(chat));
-    void toggleMute() => unawaited(actions.toggleMute(chat));
-    final readLabel = isUnread ? texts.menuMarkRead : texts.menuMarkUnread;
-    final readIcon = isUnread ? AppIcons.check : AppIcons.unread;
-    final muteLabel = isMuted ? texts.menuUnmute : texts.menuMute;
-    final muteIcon = isMuted ? AppIcons.bell : AppIcons.bellOff;
+    final entries = _entriesFor(context, ref, chat);
+    final spokenActions = {
+      for (final entry in entries) entry.label: entry.onPressed,
+    };
+    final preview = draft.isEmpty
+        ? texts.preview(chat)
+        : texts.previewDraft(draft);
+    final timeLabel = last == null
+        ? null
+        : texts.listTimeSpoken(last.time, widget.now);
+    final pinnedSize = AppPinnedGrid.avatarSize(touch: isNarrow);
+    void open() => ref.read(openChatProvider.notifier).open(chat.id);
+    void openMenu(Rect place) => openChatMenu(context, ref, chat, place);
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
       onFocusChange: _onFocus,
-      child: AppSwipeActions(
-        towardsEnd: AppSwipeAction(
-          isUnread ? texts.swipeRead : texts.swipeUnread,
-          readIcon,
-          toggleRead,
-        ),
-        towardsStart: AppSwipeAction(
-          isMuted ? texts.swipeUnmute : texts.swipeMute,
-          muteIcon,
-          toggleMute,
-        ),
-        child: AppConversationTile(
-          avatar: ChatAvatar(chat: chat, size: isNarrow ? 52 : 40),
-          name: texts.chatName(chat),
-          address: address,
-          preview: draft.isEmpty
-              ? texts.preview(chat)
-              : texts.previewDraft(draft),
-          time: last == null
-              ? ''
-              : texts.listTime(context, last.time, widget.now),
-          timeLabel: last == null
-              ? null
-              : texts.listTimeSpoken(last.time, widget.now),
-          unread: unread,
-          unreadLabel: texts.unread(unread),
-          isMarked: chat.isMarkedUnread && !isWatched,
-          markedLabel: texts.markedUnread,
-          muted: isMuted,
-          mutedLabel: texts.noticesNone,
-          selected: !isNarrow && isOpen,
-          onPressed: () => ref.read(openChatProvider.notifier).open(chat.id),
-          menuHint: texts.messageMenu,
-          spokenActions: {
-            readLabel: toggleRead,
-            muteLabel: toggleMute,
-            texts.actionChatDetails: _openDetails,
-          },
-          onMenu: (place) => unawaited(
-            showAppContextMenu(
-              context,
-              place: place,
-              label: texts.chatName(chat),
-              closeLabel: texts.close,
-              entries: [
-                AppContextMenuEntry(readLabel, readIcon, toggleRead),
-                AppContextMenuEntry(muteLabel, muteIcon, toggleMute),
-                AppContextMenuEntry(
-                  texts.actionChatDetails,
-                  AppIcons.info,
-                  _openDetails,
-                ),
+      child: !widget.isRow
+          ? AppPinnedTile(
+              avatar: ChatAvatar(chat: chat, size: pinnedSize),
+              avatarSize: pinnedSize,
+              name: texts.chatName(chat),
+              address: address,
+              unread: unread,
+              isMarked: isMarked,
+              muted: isMuted,
+              hasDraft: draft.isNotEmpty,
+              spoken: [
+                if (isMuted) texts.noticesNone,
+                if (unread > 0)
+                  texts.unread(unread)
+                else if (isMarked)
+                  texts.markedUnread,
+                preview,
+                ?timeLabel,
               ],
+              selected: !isNarrow && isOpen,
+              focusNode: _node,
+              onPressed: open,
+              onMenu: openMenu,
+              menuHint: texts.messageMenu,
+              spokenActions: spokenActions,
+            )
+          : AppSwipeActions(
+              towardsEnd: AppSwipeAction(
+                isUnread ? texts.swipeRead : texts.swipeUnread,
+                isUnread ? AppIcons.check : AppIcons.unread,
+                () => unawaited(actions.toggleRead(chat)),
+              ),
+              furtherTowardsEnd: AppSwipeAction(
+                chat.isPinned ? texts.swipeUnpinChat : texts.swipePinChat,
+                AppIcons.top,
+                () => unawaited(actions.togglePin(chat.id)),
+              ),
+              towardsStart: AppSwipeAction(
+                isMuted ? texts.swipeUnmute : texts.swipeMute,
+                isMuted ? AppIcons.bell : AppIcons.bellOff,
+                () => unawaited(actions.toggleMute(chat)),
+              ),
+              child: AppConversationTile(
+                avatar: ChatAvatar(chat: chat, size: isNarrow ? 52 : 40),
+                name: texts.chatName(chat),
+                address: address,
+                preview: preview,
+                time: last == null
+                    ? ''
+                    : texts.listTime(context, last.time, widget.now),
+                timeLabel: timeLabel,
+                unread: unread,
+                unreadLabel: texts.unread(unread),
+                isMarked: isMarked,
+                markedLabel: texts.markedUnread,
+                muted: isMuted,
+                mutedLabel: texts.noticesNone,
+                selected: !isNarrow && isOpen,
+                focusNode: _node,
+                onPressed: open,
+                menuHint: texts.messageMenu,
+                spokenActions: spokenActions,
+                onMenu: openMenu,
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }

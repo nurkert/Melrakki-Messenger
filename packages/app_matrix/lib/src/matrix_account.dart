@@ -37,6 +37,7 @@ import 'read_marks.dart';
 import 'scheduled_messages.dart';
 import 'schema_steps.dart' show deleteForGood;
 import 'secure_http.dart';
+import 'shared_store.dart';
 import 'trust_store.dart';
 import 'work_store.dart';
 import 'workplace.dart';
@@ -401,6 +402,11 @@ final class MatrixAccount implements ChatAccount {
         queue.changes.listen((id) => _look([?client.getRoomById(RoomId(id))])),
       )
       ..add(client.onCancelSendEvent.stream.listen((_) => _publishChats()))
+      ..add(
+        _work.shared.changes
+            .where((place) => place.kind == SharedKind.pins)
+            .listen((_) => _publishSoon()),
+      )
       ..add(client.onSyncStatus.stream.listen(_onSyncStatus));
     client.onEntered = keptChats?.onEntered;
     if (_limits == null) {
@@ -570,17 +576,33 @@ final class MatrixAccount implements ChatAccount {
   void _publishChats() {
     if (_chatUpdates.isClosed) return;
     final client = _client;
+    final pins = <String, int>{
+      if (_identity case final identity?)
+        for (final (i, id) in _work.pinsOf(identity.userId).ids.indexed) id: i,
+    };
     chats = List.unmodifiable([
       if (client != null)
         for (final room in client.rooms)
           if (room.membership == Membership.join && !room.isSpace)
-            _toChat(client, room),
+            _toChat(client, room, pinOrder: pins[room.id]),
     ]);
     _chatUpdates.add(chats);
     directory.refresh(client);
   }
 
-  Chat _toChat(MatrixClient client, Room room) {
+  bool _publishesSoon = false;
+
+  /// Many pins can arrive one after the other. The list is shown once.
+  void _publishSoon() {
+    if (_publishesSoon) return;
+    _publishesSoon = true;
+    Timer.run(() {
+      _publishesSoon = false;
+      _publishChats();
+    });
+  }
+
+  Chat _toChat(MatrixClient client, Room room, {required int? pinOrder}) {
     final name = cleanName(room.name);
     final contact = room.directChatMatrixID;
     final isDirect = contact != null && client.isOnlyWith(room, contact);
@@ -603,6 +625,7 @@ final class MatrixAccount implements ChatAccount {
       mentions: _overviews!.mentions(room),
       isMarkedUnread: _queue!.isMarkedUnread(room),
       notices: _noticeRules.of(client, room.id),
+      pinOrder: pinOrder,
       lastMessage: _overviews!.lastMessage(room),
     );
   }
@@ -1287,6 +1310,27 @@ final class MatrixAccount implements ChatAccount {
   @override
   StateSharing? get sharing => _sharing.isAttached ? _sharing : null;
 
+  @override
+  Future<void> pin(String chatId, {required String? after}) =>
+      quietly(() async {
+        _joined(chatId);
+        if (!_mayKeep(chatId) ||
+            after == chatId ||
+            after != null && !_work.pinsOf(_writer).ids.contains(after)) {
+          throw const AccountException(AccountFailure.wrongState);
+        }
+        final writing = _work.pin(_writer, chatId, after: after);
+        _publishChats();
+        await writing;
+      });
+
+  @override
+  Future<void> unpin(String chatId) => quietly(() async {
+    final writing = _work.unpin(_writer, chatId);
+    _publishChats();
+    await writing;
+  });
+
   /// Also while the account is closing: a message that was just stored takes its
   /// draft along.
   String get _writer {
@@ -1389,6 +1433,9 @@ final class MatrixAccount implements ChatAccount {
   /// For tests that act as the server or another device.
   @visibleForTesting
   Client? get sdkClient => _client;
+
+  @visibleForTesting
+  SharedStore get sharedStore => _work.shared;
 
   @override
   Future<void> close() => _closing ??= quietly(() async {

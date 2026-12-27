@@ -30,6 +30,7 @@ class ChatToastView extends ConsumerWidget {
       ChatNote.declined ||
       ChatNote.failed ||
       ChatNote.notDeleted ||
+      ChatNote.pinsFull ||
       ChatNote.notPossible => false,
       _ => true,
     };
@@ -46,6 +47,13 @@ class ChatToastView extends ConsumerWidget {
           ChatNote.muted => texts.toastMuted,
           ChatNote.unmuted => texts.toastUnmuted,
           ChatNote.onlyMentions => texts.toastUnmutedMentions,
+          ChatNote.pinned => texts.toastPinned,
+          ChatNote.unpinned => texts.toastUnpinned,
+          ChatNote.pinMoved => texts.toastPinMoved(
+            toast.place!.place,
+            toast.place!.count,
+          ),
+          ChatNote.pinsFull => texts.toastPinsFull(mostPins),
           ChatNote.declined => texts.toastDeclined,
           ChatNote.ignored => texts.toastIgnored(person),
           ChatNote.notDeleted => texts.deleteFailed,
@@ -56,6 +64,7 @@ class ChatToastView extends ConsumerWidget {
           ChatNote.declined => texts.toastIgnore,
           ChatNote.failed ||
           ChatNote.notDeleted ||
+          ChatNote.pinsFull ||
           ChatNote.notPossible => texts.close,
           _ => texts.undo,
         },

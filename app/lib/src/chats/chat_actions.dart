@@ -17,6 +17,14 @@ enum ChatNote {
 
   /// Not muted any more, but only for mentions, as before.
   onlyMentions,
+  pinned,
+  unpinned,
+
+  /// To [ChatToast.place].
+  pinMoved,
+
+  /// There are [mostPins] already.
+  pinsFull,
   declined,
   ignored,
   notDeleted,
@@ -28,12 +36,21 @@ enum ChatNote {
 
 @immutable
 final class ChatToast {
-  const ChatToast(this.note, {this.person, this.problem, this.onAction});
+  const ChatToast(
+    this.note, {
+    this.person,
+    this.place,
+    this.problem,
+    this.onAction,
+  });
 
   final ChatNote note;
 
   /// Whom it is about, with [ChatNote.declined] and [ChatNote.ignored].
   final Person? person;
+
+  /// With [ChatNote.pinMoved]: the first is 1.
+  final ({int place, int count})? place;
 
   /// With [ChatNote.failed].
   final AccountException? problem;
@@ -129,17 +146,17 @@ final class ChatActions extends Notifier<ChatToast?> {
     final store = ref.read(localStoreProvider);
     await _account.setNotices(chatId, next);
     if (next != ChatNotices.none) {
-      store['$_before$chatId'] = null;
+      store['$_noticesBefore$chatId'] = null;
     } else if (now != ChatNotices.none) {
-      store['$_before$chatId'] = now.name;
+      store['$_noticesBefore$chatId'] = now.name;
     }
   }
 
-  static const _before = 'notices_before:';
+  static const _noticesBefore = 'notices_before:';
 
   Future<void> toggleMute(Chat chat) {
     final store = ref.read(localStoreProvider);
-    final before = store['$_before${chat.id}'];
+    final before = store['$_noticesBefore${chat.id}'];
     final isMuted = chat.notices == ChatNotices.none;
     final next = !isMuted
         ? ChatNotices.none
@@ -156,8 +173,95 @@ final class ChatActions extends Notifier<ChatToast?> {
         },
         onAction: () async {
           await setNotices(chat.id, next, chat.notices);
-          if (isMuted) store['$_before${chat.id}'] = before;
+          if (isMuted) store['$_noticesBefore${chat.id}'] = before;
         },
+      ),
+    );
+  }
+
+  List<Chat> get _pinned => ref.read(pinnedChatsProvider);
+
+  /// The pinned chats before [chatId].
+  List<String> _before(String chatId) => [
+    for (final chat in _pinned.takeWhile((chat) => chat.id != chatId)) chat.id,
+  ];
+
+  /// Behind the last one of [before] that is still pinned.
+  Future<void> _putBack(String chatId, List<String> before) {
+    final pinned = {for (final chat in _pinned) chat.id}..remove(chatId);
+    return _account.pin(
+      chatId,
+      after: before.where(pinned.contains).lastOrNull,
+    );
+  }
+
+  bool _isPinned(String chatId) => _pinned.any((chat) => chat.id == chatId);
+
+  Future<void> togglePin(String chatId) =>
+      setPinned(chatId, isPinned: !_isPinned(chatId));
+
+  /// A new one comes last: nothing that was put in order moves. Does nothing if
+  /// it is so already, such as through another device.
+  Future<void> setPinned(String chatId, {required bool isPinned}) async {
+    if (_isPinned(chatId) == isPinned) return;
+    final pinned = _pinned;
+    if (!isPinned) {
+      final before = _before(chatId);
+      return _try(
+        () => _account.unpin(chatId),
+        ChatToast(ChatNote.unpinned, onAction: () => _putBack(chatId, before)),
+      );
+    }
+    if (pinned.length >= mostPins) {
+      return show(const ChatToast(ChatNote.pinsFull));
+    }
+    return _try(
+      () => _account.pin(chatId, after: pinned.lastOrNull?.id),
+      ChatToast(ChatNote.pinned, onAction: () => _account.unpin(chatId)),
+    );
+  }
+
+  /// Where a chat was before it was moved, perhaps in several steps.
+  ({String chatId, List<String> before})? _moved;
+
+  bool canMovePin(String chatId, int by) {
+    final pinned = _pinned;
+    final at = pinned.indexWhere((chat) => chat.id == chatId);
+    return at >= 0 && at + by >= 0 && at + by < pinned.length;
+  }
+
+  /// Moves a pinned chat [by] places back, or forward if that is negative.
+  Future<void> movePin(String chatId, int by) async {
+    if (!canMovePin(chatId, by)) return;
+    final others = [
+      for (final chat in _pinned)
+        if (chat.id != chatId) chat.id,
+    ];
+    final to = _before(chatId).length + by;
+    return placePin(chatId, after: to == 0 ? null : others[to - 1]);
+  }
+
+  /// Moves a pinned chat directly behind [after], or before all others.
+  Future<void> placePin(String chatId, {required String? after}) {
+    final others = [
+      for (final chat in _pinned)
+        if (chat.id != chatId) chat.id,
+    ];
+    final last = state?.note == ChatNote.pinMoved ? _moved : null;
+    final before = last?.chatId == chatId ? last!.before : _before(chatId);
+    _moved = (chatId: chatId, before: before);
+    return _try(
+      () => _account.pin(chatId, after: after),
+      ChatToast(
+        ChatNote.pinMoved,
+        place: (
+          place: after == null ? 1 : others.indexOf(after) + 2,
+          count: others.length + 1,
+        ),
+        onAction: () async => _isPinned(chatId)
+            ? await _putBack(chatId, before)
+            // Another device has let it go meanwhile.
+            : show(const ChatToast(ChatNote.notPossible)),
       ),
     );
   }

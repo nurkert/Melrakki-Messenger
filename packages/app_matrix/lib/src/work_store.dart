@@ -71,7 +71,7 @@ final class StoredAction {
 
 /// Our own unfinished work of an account: drafts, what the server has not been
 /// told yet, what goes out later, the chats the user has asked to join, those that
-/// others have ended, and what is remembered of the lanes.
+/// others have ended, the pinned chats, and what is remembered of the lanes.
 final class WorkStore {
   WorkStore._(
     this._db,
@@ -330,6 +330,45 @@ final class WorkStore {
     );
   }
 
+  static SharedPlace _pinOf(String accountId, String chatId) =>
+      (accountId: accountId, kind: SharedKind.pins, key: chatId);
+
+  /// Also of chats that are not on this device yet.
+  PinOrder pinsOf(String accountId) => PinOrder({
+    for (final MapEntry(key: chatId, value: row)
+        in shared.of(accountId, SharedKind.pins).entries)
+      chatId: ?row.record.value,
+  });
+
+  /// See [PinOrder.place]. Holds at once and completes once it is written.
+  Future<void> pin(String accountId, String chatId, {required String? after}) {
+    final numbers = pinsOf(accountId).place(chatId, after: after);
+    for (final MapEntry(key: id, value: number) in numbers.entries) {
+      final place = _pinOf(accountId, id);
+      final value = PinOrder.valueOf(number);
+      final (:device, :now) = (device: shared.device, now: _now());
+      shared
+          .put(
+            place,
+            shared[place]?.changed(value, device: device, now: now) ??
+                LocalRecord.first(id, value, device: device, now: now),
+          )
+          .ignore();
+    }
+    // All of them in one step.
+    return shared.flush();
+  }
+
+  Future<void> unpin(String accountId, String chatId) {
+    final place = _pinOf(accountId, chatId);
+    if (shared[place] case final row? when !row.record.isDeleted) {
+      shared
+          .put(place, row.changed(null, device: shared.device, now: _now()))
+          .ignore();
+    }
+    return shared.flush();
+  }
+
   /// Takes over what an earlier version kept in another database file. That it
   /// is done is noted together with the drafts: whoever is stopped before the
   /// other file is cleared must not get older texts back over newer ones.
@@ -487,13 +526,14 @@ final class WorkStore {
   }
 
   /// Nothing of a chat that the user is no longer in stays, except for an
-  /// ending and that a draft was deleted. With [keepsDraft] the draft stays too.
-  /// What was to go out later stays: `scheduled_messages.dart` finds out what
-  /// became of it.
+  /// ending and that its draft and its pin were deleted. With [keepsDraft] the
+  /// draft stays too. What was to go out later stays: `scheduled_messages.dart`
+  /// finds out what became of it.
   Future<void> removeChat(String chatId, {bool keepsDraft = false}) async {
     if (!keepsDraft) {
       shared.deleteAll(SharedKind.drafts, chatId, now: _now());
     }
+    shared.deleteAll(SharedKind.pins, chatId, now: _now());
     actions.removeWhere((action) => action.chatId == chatId);
     asked.remove(chatId);
     await shared.flush(
@@ -518,7 +558,7 @@ final class WorkStore {
       (place, _) =>
           place.kind != SharedKind.shortcuts &&
           goes(place.key) &&
-          !endings.containsKey(place.key),
+          !(place.kind == SharedKind.drafts && endings.containsKey(place.key)),
     );
     // As the draft: whoever wrote it still has to know that it did not go out.
     await scheduled.removeChats(

@@ -24,6 +24,9 @@ extension ActionLabels on AppLocalizations {
     AppAction.openPins => actionOpenPins,
     AppAction.markUnread => actionMarkUnread,
     AppAction.muteChat => actionMuteChat,
+    AppAction.pinChat => actionPinChat,
+    AppAction.pinnedChatForward => actionPinnedChatForward,
+    AppAction.pinnedChatBack => actionPinnedChatBack,
     AppAction.chatDetails => actionChatDetails,
     AppAction.showBars => actionShowBars,
     AppAction.attachFiles => actionAttachFiles,
@@ -72,6 +75,14 @@ extension ActionLabels on AppLocalizations {
     AppAction.closeWindow => actionCloseWindow,
     AppAction.minimizeWindow => actionMinimizeWindow,
     AppAction.toggleFullScreen => actionToggleFullScreen,
+  };
+
+  /// What other programs call an action, for whoever looks for that.
+  String? otherWords(AppAction action) => switch (action) {
+    AppAction.pinChat ||
+    AppAction.pinnedChatForward ||
+    AppAction.pinnedChatBack => otherWordsPinChat,
+    _ => null,
   };
 
   /// The names of [held] on a keyboard of this system.
