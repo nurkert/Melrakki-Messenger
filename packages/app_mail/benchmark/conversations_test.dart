@@ -42,8 +42,9 @@ Future<void> _measure(
     '${ms(all[(all.length * 95) ~/ 100])}, slowest of $times ${ms(all.last)}, '
     'last ${ms(last)}',
   );
-  if (limit != null)
+  if (limit != null) {
     expect(all[all.length ~/ 2], lessThan(limit), reason: name);
+  }
 }
 
 /// A few people write much and most write little. Every third mail begins a

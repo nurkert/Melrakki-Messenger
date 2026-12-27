@@ -438,6 +438,22 @@ void main() {
     });
   });
 
+  test('an account that was closed hears of it when it opens', () async {
+    await arrive(const Letter(from: 'ben@example.org', to: _bob, subject: '1'));
+    final other = await store.addAccount(inventedAccount('ben'));
+    expect((await talksOf(box)).keys, {'person bob@example.net'});
+    final id = box.accountId;
+    await store.close();
+    await storage.closeAll();
+    store = await storage.openStore();
+    await store.removeAccount(other.id);
+    // Not even here the address of a removed account stays.
+    final rows = await dumpOf(storage.opened['mail']!);
+    expect('$rows', isNot(contains('ben@')));
+    box = await store.box(id);
+    expect((await talksOf(box)).keys, {'person ben@example.org'});
+  });
+
   group('lanes', () {
     test('hold together over mails that are missing', () async {
       await arrive(

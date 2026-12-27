@@ -203,6 +203,9 @@ final class _HeadReader {
     } on ArgumentError {
       // A percent sign that stands for nothing.
       return null;
+    } on FormatException {
+      // Bytes that are no letters.
+      return null;
     }
   }
 
