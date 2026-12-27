@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
 import 'support/fake_identity.dart';
+import 'support/fake_sign_up.dart';
 import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
 import 'support/sample_pictures.dart';
@@ -282,6 +283,24 @@ void main() {
     act: (at) async {
       await at.app.press(at.texts.welcomeBegin);
       await at.type(find.byType(AppTextField), 'four invented test words');
+    },
+  );
+
+  picture(
+    'new-account',
+    Topic.safety,
+    'An account is made in the app, and a name says at once whether it is free.',
+    places: [onPhone, onComputer.dark.german],
+    prepare: (app, story) => story.account
+      ..desk = FakeSignUp()
+      ..state = AccountState.signedOut,
+    act: (at) async {
+      // The one of the story belongs to the time before the test.
+      at.story.account.delay = Future.value();
+      await at.app.press(at.texts.accountCreate);
+      await at.type(find.byType(AppTextField).first, 'anna.berg');
+      await at.type(find.byType(AppTextField).last, 'four invented test words');
+      await at.tester.pump(const Duration(seconds: 1));
     },
   );
 

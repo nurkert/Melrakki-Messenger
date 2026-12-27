@@ -70,8 +70,10 @@ void main() {
   });
 
   _testApp('first run', skip: isSecondRun, (tester) async {
+    // The first one is made by the app.
     final names = [
-      for (final n in ['anna', 'ben']) await _register(n),
+      'anna-${DateTime.now().microsecondsSinceEpoch}',
+      await _register('ben'),
     ];
     final app = _App(tester);
     await app.start();
@@ -86,42 +88,45 @@ void main() {
     await tester.enterText(find.byType(EditableText), key);
     await app.press('Finish');
 
-    // Sign-in.
-    await app.waitFor(find.text('Server or Matrix ID'));
-    await tester.enterText(find.byType(EditableText), homeserver);
-    await app.press('Continue');
+    // Somebody who has an account, and one slip.
+    await app.useProvider(homeserver);
+    await app.press('I have one');
     await app.waitFor(find.text('User name'));
-    await tester.enterText(find.byType(EditableText).first, names.first);
+    await tester.enterText(find.byType(EditableText).first, names.last);
     await tester.enterText(find.byType(EditableText).last, 'wrong');
     await app.press('Sign in');
     await app.waitFor(find.textContaining('is not right'));
-    await tester.enterText(find.byType(EditableText).last, password);
-    await app.press('Sign in');
+    await app.tap(find.byType(BackCorner));
 
-    // The identity of the new account, with a key of its own.
-    await app.press('Set up');
-    await app.waitFor(find.byType(AppKeySheet));
+    // A new account, made here. A name that somebody has shows while it is typed.
+    await app.press('Create an account');
+    await app.waitFor(find.text('New account'));
+    await tester.enterText(find.byType(EditableText).first, names.last);
+    await app.waitFor(find.textContaining('This name is taken'));
+    await tester.enterText(find.byType(EditableText).first, names.first);
+    await app.waitFor(find.textContaining('is free'));
+    await tester.enterText(find.byType(EditableText).last, password);
+    await app.press('Create an account');
+
+    // Its identity comes without a question. The key is put off, and then kept.
+    await app.waitFor(find.text('So that you lose nothing'));
     final accountKey = tester
         .widget<AppKeySheet>(find.byType(AppKeySheet))
         .text;
     expect(accountKey, isNot(key));
+    await app.press('Later');
+    final reminder = find.text('Write down the key of your account');
+    await app.tap(reminder);
+    await app.waitFor(find.byType(AppKeySheet));
+    expect(
+      tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text,
+      accountKey,
+    );
     await app.press('I have written it down');
     await tester.enterText(find.byType(EditableText), accountKey);
-    await app.press('Set up');
-    final ready = find.text('This device is confirmed');
-    await app.waitForValue(
-      () => [ready, find.byType(AppDialog)].any((f) => f.evaluate().isNotEmpty)
-          ? true
-          : null,
-    );
-    // Whether the server asks for the password again is up to its version.
-    if (find.byType(AppDialog).evaluate().isNotEmpty) {
-      await tester.enterText(find.byType(EditableText).last, password);
-      await app.press('Continue');
-    }
-    await app.waitFor(ready);
-    await app.waitFor(find.textContaining('Encrypted on your server'));
     await app.press('Done');
+    await app.waitFor(find.byType(AppSheetOpened));
+    await app.waitFor(reminder, isGone: true);
     final keys = [
       key,
       for (final between in ['-', ' ', '']) accountKey.split('-').join(between),
@@ -600,12 +605,12 @@ void main() {
     await app.waitForValue(
       () =>
           lose.evaluate().isNotEmpty ||
-              find.text('Server or Matrix ID').evaluate().isNotEmpty
+              find.text('Your account').evaluate().isNotEmpty
           ? true
           : null,
     );
     if (lose.evaluate().isNotEmpty) await app.tap(lose);
-    await app.waitFor(find.text('Server or Matrix ID'));
+    await app.waitFor(find.text('Your account'));
     _expectNothingReadable([passphrase]);
     await app.end();
     folder.deleteSync(recursive: true);
@@ -658,9 +663,8 @@ void main() {
     await app.press('I have written it down');
     await tester.enterText(find.byType(EditableText), key);
     await app.press('Finish');
-    await app.waitFor(find.text('Server or Matrix ID'));
-    await tester.enterText(find.byType(EditableText), homeserver);
-    await app.press('Continue');
+    await app.useProvider(homeserver);
+    await app.press('I have one');
     await app.waitFor(find.text('User name'));
     await tester.enterText(find.byType(EditableText).first, names.first);
     await tester.enterText(find.byType(EditableText).last, password);
@@ -795,13 +799,13 @@ void main() {
     await app.waitFor(find.text('Waiting to be sent'), isGone: true);
     await app.scrollTo(find.text(root), -60);
     // More than fits into the window.
+    final sending = Stopwatch()..start();
     for (var i = 0; i < 30; i++) {
       await ben.sendTo(kept, '$marker much later $i');
-      // Whoever reads touches the app now and then. On a busy computer this
-      // takes longer than the minute after which a workplace device locks. This
-      // key alone does nothing, so what is on the screen stays there.
-      if (i % 3 == 0) await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
+      // Somebody is there: without a key such a device locks after a minute.
+      await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
     }
+    debugPrint('sent in ${sending.elapsed.inSeconds} s');
     await app.waitFor(find.byType(AppLaneBar));
     await app.scrollTo(find.text('$marker much later 29'), 600);
     await isUnread(main: 0, thread: 2);
@@ -1215,6 +1219,20 @@ final class _App {
       }
     }
     await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  /// On the first page about the account.
+  Future<void> useProvider(String address) async {
+    await tap(
+      find.descendant(
+        of: find.byType(AppCornerSetting),
+        matching: find.byType(AppPressable),
+      ),
+    );
+    await waitFor(find.text('Another provider'));
+    await tester.enterText(find.byType(EditableText), address);
+    await press('Use this one');
+    await waitFor(find.text('Your account'));
   }
 
   /// Both pages of a new passphrase.

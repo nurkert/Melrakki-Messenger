@@ -65,6 +65,9 @@ mixin FakeCalls {
   /// With [AccountFailure.refused].
   RefusalReason? reason;
 
+  /// With [AccountFailure.tooManyAttempts].
+  Duration? wait;
+
   /// Calls wait for this.
   Future<void> delay = Future.value();
 
@@ -73,8 +76,9 @@ mixin FakeCalls {
     await delay;
     final now = failure;
     final why = reason;
-    failure = reason = null;
-    if (now != null) throw AccountException(now, why);
+    final pause = wait;
+    if (now != null) failure = reason = wait = null;
+    if (now != null) throw AccountException(now, why, pause);
   }
 }
 

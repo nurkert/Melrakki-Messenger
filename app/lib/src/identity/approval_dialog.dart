@@ -118,17 +118,20 @@ class _ApprovalDialogState extends ConsumerState<ApprovalDialog> {
             ),
           ),
           if (page == null)
-            AppTextField(
-              label: texts.password,
-              controller: _password,
-              hint: texts.signInPasswordHint(Brand.shortName),
-              error: isRepeated ? texts.approvePasswordWrong : null,
-              revealLabel: texts.reveal,
-              concealLabel: texts.conceal,
-              autofocus: true,
-              action: TextInputAction.done,
-              autofillHints: const [AutofillHints.password],
-              onSubmitted: (_) => _give(),
+            AppSecretGroup(
+              account: ref.read(userIdProvider),
+              child: AppTextField(
+                label: texts.password,
+                controller: _password,
+                hint: texts.signInPasswordHint(Brand.shortName),
+                error: isRepeated ? texts.approvePasswordWrong : null,
+                revealLabel: texts.reveal,
+                concealLabel: texts.conceal,
+                autofocus: true,
+                action: TextInputAction.done,
+                autofillHints: const [AutofillHints.password],
+                onSubmitted: (_) => _give(),
+              ),
             )
           else ...[
             AppFact(label: texts.linkServer, value: page.host),

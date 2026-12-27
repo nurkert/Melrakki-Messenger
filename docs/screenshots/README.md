@@ -148,6 +148,13 @@ The fox looks away while a passphrase is typed.
 <a href="passphrase-phone-dark.webp"><img src="small/passphrase-phone-dark.webp" width="250" alt="The fox looks away while a passphrase is typed. (phone, dark)"></a>
 </p>
 
+An account is made in the app, and a name says at once whether it is free.
+
+<p>
+<a href="new-account-phone.webp"><img src="small/new-account-phone.webp" width="250" alt="An account is made in the app, and a name says at once whether it is free. (phone)"></a>
+<a href="new-account-computer-dark-german.webp"><img src="small/new-account-computer-dark-german.webp" width="520" alt="An account is made in the app, and a name says at once whether it is free. (computer, dark, German)"></a>
+</p>
+
 While it is locked, nothing can be read, not even who has written.
 
 <p>
