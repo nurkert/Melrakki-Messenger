@@ -439,7 +439,7 @@ final class Story {
     account.directory.people = [
       const Person(lena, 'Lena Fischer'),
       const Person('@helena:example.net', 'Helena Krüger'),
-      const Person('@leonie:example.org', 'Leonie Sommer'),
+      const Person('@lena.vogt:example.net', 'Lena Vogt'),
       const Person(mira, 'Mira Yılmaz'),
       const Person(jonas, 'Jonas Weber'),
     ];

@@ -52,15 +52,17 @@ void main() {
     act: (at) async {
       at.sound.length = const Duration(seconds: 23);
       await at.open(Story.hut);
-      await at.scrollTo(find.byType(AppVoiceMessage));
-      await at.tap(
+      final voice = find.byType(AppVoiceMessage);
+      await at.scrollTo(voice, height: 0.56);
+      // It stops by itself when it does not go on for a while.
+      await at.tester.tap(
         find.descendant(
-          of: find.byType(AppVoiceMessage),
+          of: voice,
           matching: find.bySemanticsLabel(at.texts.playPlay),
         ),
       );
+      await at.app.settle();
       await at.sound.playTo(const Duration(seconds: 11));
-      await at.scrollTo(find.byType(AppVoiceMessage), height: 0.45);
     },
   );
 
@@ -137,7 +139,7 @@ void main() {
       await at.open(Story.hut);
       await at.scrollTo(
         find.textContaining('potatoes and cheese'),
-        height: 0.56,
+        height: at.place.isPhone ? 0.525 : 0.515,
       );
     },
   );
@@ -186,7 +188,7 @@ void main() {
     places: [onPhone, onPhone.german],
     act: (at) async {
       await at.run(AppAction.newConversation);
-      await at.type(find.byType(AppTextField), 'le');
+      await at.type(find.byType(AppTextField), 'lena');
     },
   );
 
