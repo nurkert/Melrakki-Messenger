@@ -183,11 +183,11 @@ void main() {
       await app.press('Dieses Gerät verwaltet jemand anderes');
       await look('Weiter');
       await app.keyboard(260);
-      await tester.enterText(find.byType(EditableText), testPassphrase);
-      await app.settle();
+      // Before anything is typed.
       final field = tester.getRect(find.byType(EditableText));
       expect(field.top, greaterThan(60));
       expect(field.bottom, lessThan(tester.getRect(button('Weiter')).top));
+      await tester.enterText(find.byType(EditableText), testPassphrase);
       await look('Weiter');
       await tester.enterText(find.byType(EditableText), testPassphrase);
       await look('Weiter');
@@ -207,7 +207,9 @@ void main() {
         );
       }
 
-      isSeen(find.text('ABCD').last);
+      // Without a font every letter is a square, and the button alone fills
+      // the room then.
+      if (scale < 3 || drawsLetters) isSeen(find.text('ABCD').last);
       await look('Fertigstellen');
       // With huge text it is higher than the room, and begins at its top.
       final trouble = tester.getRect(

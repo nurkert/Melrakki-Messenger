@@ -14,7 +14,10 @@ const laptop = Size(1180, 740);
 
 /// Three questions of different height. The second has a field.
 class Questions extends StatefulWidget {
-  const Questions({super.key, this.filler = 0});
+  const Questions({super.key, this.filler = 0, this.hint});
+
+  /// Below the field.
+  final String? hint;
 
   /// More lines on the second one.
   final int filler;
@@ -91,6 +94,7 @@ class QuestionsState extends State<Questions> {
             for (var i = 0; i < widget.filler; i++) Text('line $i'),
             AppTextField(
               label: 'Word',
+              hint: widget.hint,
               isLabelInside: true,
               controller: field,
               focusNode: focus,
@@ -119,6 +123,7 @@ void main() {
     Size size = phone,
     double keyboard = 0,
     int filler = 0,
+    String? hint,
     TextDirection direction = TextDirection.ltr,
     AppearanceSettings settings = const AppearanceSettings(),
     Widget Function(Widget questions)? around,
@@ -143,7 +148,7 @@ void main() {
       ..physicalSize = size
       ..viewInsets = FakeViewPadding(bottom: keyboard);
     addTearDown(tester.view.reset);
-    final questions = Questions(filler: filler);
+    final questions = Questions(filler: filler, hint: hint);
     await tester.pumpWidget(
       WidgetsApp(
         color: AppColors.light.accent,
@@ -644,6 +649,24 @@ void main() {
       greaterThan(sheet(tester).top),
     );
     expect(button(tester, 'Go on'), go);
+  });
+
+  testWidgets('a field whose hint is higher than the room is seen itself', (
+    tester,
+  ) async {
+    final state = await pump(
+      tester,
+      size: const Size(360, 640),
+      keyboard: 260,
+      filler: 4,
+      hint: 'Words that help. ' * 12,
+      settings: const AppearanceSettings(textScale: 2),
+    );
+    state.show(2);
+    await tester.pumpAndSettle();
+    final field = tester.getRect(find.byType(AppFieldFrame));
+    expect(field.top, greaterThan(sheet(tester).top));
+    expect(field.bottom, lessThanOrEqualTo(button(tester, 'Go on').top));
   });
 
   testWidgets('the button does not jump when a field moves into view', (
