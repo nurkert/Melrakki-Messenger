@@ -1472,5 +1472,6 @@
   "keepWhich": "Er gehört zu deinem Konto. Der mit 13 Gruppen öffnet nur {appName} auf diesem Gerät.",
   "keepLater": "Machst du es später, bleibt er verschlüsselt auf diesem Gerät. Geht das vorher verloren, sind auch deine Nachrichten weg.",
   "keepTypeTitle": "Tipp ihn von deiner Abschrift ab",
-  "keepNote": "Notiere den Schlüssel deines Kontos"
+  "keepNote": "Notiere den Schlüssel deines Kontos",
+  "setupLongAway": "Du warst eine Weile weg, deshalb beginnt die Einrichtung von vorn. Ein Schlüssel, den du schon notiert hast, gilt nicht."
 }

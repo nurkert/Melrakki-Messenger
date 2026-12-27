@@ -9,6 +9,7 @@ import '../brand.g.dart';
 import '../chats/session_providers.dart';
 import '../shared/clock.dart';
 import '../start/environment.dart';
+import '../start/left_place.dart';
 
 /// The questions on the way to an account, each on the page before it.
 enum SignInStep {
@@ -41,6 +42,7 @@ final class SignInState {
   const SignInState({
     this.steps = const [SignInStep.start],
     this.provider = Brand.provider,
+    String? address,
     this.server,
     this.user = '',
     this.signUp,
@@ -51,13 +53,16 @@ final class SignInState {
     this.isLost = false,
     this.name = NameState.unknown,
     this.isSentAgain = false,
-  });
+  }) : address = address ?? provider;
 
   /// The one that is shown is the last.
   final List<SignInStep> steps;
 
   /// As people call it, such as `example.org`.
   final String provider;
+
+  /// What is asked for it: the same, or an address as it was typed.
+  final String address;
 
   /// Found when somebody has said what they want there. What is typed goes to
   /// this one and no other.
@@ -93,6 +98,7 @@ final class SignInState {
   SignInState _with({
     List<SignInStep>? steps,
     String? provider,
+    String? address,
     ServerInfo? Function()? server,
     String? user,
     SignUp? Function()? signUp,
@@ -106,6 +112,7 @@ final class SignInState {
   }) => SignInState(
     steps: steps ?? this.steps,
     provider: provider ?? this.provider,
+    address: address ?? provider ?? this.address,
     server: server == null ? this.server : server(),
     user: user ?? this.user,
     signUp: signUp == null ? this.signUp : signUp(),
@@ -143,8 +150,23 @@ final class SignInController extends Notifier<SignInState> {
 
   @override
   SignInState build() {
-    ref.onDispose(() => _nameTimer?.cancel());
-    return switch (ref.read(accountProvider).begunSignUp) {
+    final place = ref.read(leftPlaceProvider);
+    ref
+      ..onDispose(() => _nameTimer?.cancel())
+      ..listen(accountStateProvider, (_, next) {
+        if (next != AccountState.signedOut) place.signIn = null;
+      });
+    // They belonged to an account that is not here any more.
+    place
+      ..identityStep = null
+      ..isRenewing = false;
+    listenSelf((_, next) => _note(place, next));
+    final account = ref.read(accountProvider);
+    final begun = account.begunSignUp;
+    if (begun?.name == null) {
+      if (_comeBack(account, place.signIn) case final state?) return state;
+    }
+    return switch (begun) {
       null => const SignInState(),
       BegunSignUp(:final server, :final name?) => SignInState(
         provider: server,
@@ -156,6 +178,43 @@ final class SignInController extends Notifier<SignInState> {
       ),
     };
   }
+
+  /// Where somebody was when a phone closed everything a moment ago.
+  static SignInState? _comeBack(ChatAccount account, SignInPlace? place) {
+    if (place == null) return null;
+    final steps = [
+      for (final name in place.steps) ?SignInStep.values.asNameMap()[name],
+    ];
+    final before = place.signUp;
+    final signUp = before == null ? null : account.continueSignUp(before);
+    final lacksSignUp = signUp == null && steps.any(_ofSignUp.contains);
+    return SignInState(
+      steps: lacksSignUp || steps.isEmpty ? const [SignInStep.start] : steps,
+      provider: place.provider,
+      address: place.address,
+      server: place.server,
+      signUp: signUp,
+      isNew: place.isNew,
+    );
+  }
+
+  static const _ofSignUp = {
+    SignInStep.code,
+    SignInStep.terms,
+    SignInStep.mail,
+    SignInStep.mailSent,
+    SignInStep.create,
+  };
+
+  static void _note(LeftPlace place, SignInState state) =>
+      place.signIn = SignInPlace(
+        steps: [for (final step in state.steps) step.name],
+        provider: state.provider,
+        address: state.address,
+        server: state.server,
+        signUp: state.signUp,
+        isNew: state.isNew,
+      );
 
   /// Runs [action] once at a time, and shows why it failed.
   Future<bool> _run(Future<void> Function() action, {bool? isNew}) async {
@@ -177,7 +236,7 @@ final class SignInController extends Notifier<SignInState> {
     ServerInfo? found;
     SignUp? signUp;
     final isDone = await _run(() async {
-      found = await _account.findServer(state.provider);
+      found = await _account.findServer(state.address);
       if (isNew) signUp = await _account.beginSignUp(found!);
     }, isNew: isNew);
     final server = found;
@@ -237,6 +296,7 @@ final class SignInController extends Notifier<SignInState> {
     state = state._with(
       steps: const [SignInStep.start],
       provider: found!.name,
+      address: address,
       server: () => null,
       user: user,
     );

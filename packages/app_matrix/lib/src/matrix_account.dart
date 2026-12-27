@@ -904,19 +904,29 @@ final class MatrixAccount implements ChatAccount {
   Future<SignUp?> beginSignUp(ServerInfo server) => quietly(() async {
     _require(AccountState.signedOut);
     return MatrixSignUp.begin(
-      _http,
       server,
+      _desk(server),
       before: _signUpNote,
       now: _now(),
-      save: (note) => _trust.noteOwn(OwnNote.signUp, note?.toJson()),
-      run: (step) => _step(() {
-        _require(AccountState.signedOut);
-        return step();
-      }),
-      enter: (session, deviceName) =>
-          _begin(server.address, session, deviceName, origin: Origin.app),
     );
   });
+
+  @override
+  SignUp? continueSignUp(SignUp signUp) =>
+      signUp is MatrixSignUp && state == AccountState.signedOut
+      ? signUp.at(_desk(signUp.server))
+      : null;
+
+  SignUpDesk _desk(ServerInfo server) => (
+    network: _http,
+    save: (note) => _trust.noteOwn(OwnNote.signUp, note?.toJson()),
+    run: (step) => _step(() {
+      _require(AccountState.signedOut);
+      return step();
+    }),
+    enter: (session, deviceName) =>
+        _begin(server.address, session, deviceName, origin: Origin.app),
+  );
 
   @override
   Future<SignUp?> resumeSignUp() => quietly(() async {

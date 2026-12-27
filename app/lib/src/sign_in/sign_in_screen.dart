@@ -14,6 +14,7 @@ import '../home/link_dialog.dart';
 import '../shared/action_button.dart';
 import '../shared/failure_text.dart';
 import '../shared/sheet_parts.dart';
+import '../start/left_place.dart';
 import '../start/start_parts.dart';
 import '../workplace/kept_chats.dart';
 import 'browser_sign_in_controller.dart';
@@ -53,6 +54,14 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   bool _isShort = false;
   bool _lacksName = false;
 
+  late final _kept = {
+    'address': _address,
+    'user': _user,
+    'name': _name,
+    'code': _code,
+    'mail': _mail,
+  };
+  late final LeftPlace _place = ref.read(leftPlaceProvider);
   late final _fields = [_address, _user, _name, _code, _mail, _password];
   late final _focuses = [
     _addressFocus,
@@ -66,6 +75,14 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   void initState() {
     super.initState();
+    // Whoever comes back from another app finds what was typed. Only the
+    // password is gone, which is kept nowhere.
+    for (final MapEntry(key: name, value: field) in _kept.entries) {
+      field
+        ..text = _place.typed(name)
+        ..addListener(() => _place.type(name, field.text));
+    }
+    _nameBefore = _name.text;
     _password.addListener(_onTyped);
     _name.addListener(_onName);
   }
@@ -95,10 +112,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   void dispose() {
     _password.removeListener(_onTyped);
     _name.removeListener(_onName);
+    // The others keep their text for a moment, see [LeftPlace].
+    _password.clear();
     for (final field in _fields) {
-      field
-        ..clear()
-        ..dispose();
+      field.dispose();
     }
     for (final focus in _focuses) {
       focus.dispose();
@@ -162,7 +179,17 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           .requestFocus();
     }
     _browser.clearProblem();
-    unawaited(_signIn.create(name: name, password: _password.text));
+    unawaited(_send(name, _password.text));
+  }
+
+  /// The fields stay usable meanwhile, because a phone would close its keyboard
+  /// and a password manager would lose them. If the answer gets lost, they hold
+  /// again what was sent: only that can find the account.
+  Future<void> _send(String name, String password) async {
+    await _signIn.create(name: name, password: password);
+    if (!mounted || !ref.read(signInProvider).isLost) return;
+    if (_name.text.trim() != name) _name.text = name;
+    if (_password.text != password) _password.text = password;
   }
 
   /// One page back, whichever is in front.
@@ -528,7 +555,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             controller: _user,
             focusNode: _userFocus,
             autofillHints: const [AutofillHints.username],
-            enabled: !isBusy,
             onSubmitted: (_) => _passwordFocus.requestFocus(),
           ),
           const SizedBox(height: 10),
@@ -542,7 +568,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             revealLabel: texts.reveal,
             concealLabel: texts.conceal,
             onReveal: _onReveal,
-            enabled: !isBusy,
             action: TextInputAction.done,
             autofillHints: const [AutofillHints.password],
             onSubmitted: (_) => _submit(),
@@ -562,8 +587,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     final provider = foreignName(state.provider);
     final problem = state.step == SignInStep.create ? state.problem : null;
     final isBusy = state.isBusy || browser.isBusy;
-    // Until it is clear what came of them, they stay as they are.
-    final isFixed = isBusy || state.isLost;
     final name = _name.text.trim();
     final nameError = switch (nameProblem(name)) {
       NameProblem.letters => texts.nameLetters,
@@ -603,7 +626,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         if (state.offersBrowser)
           SheetWay(
             texts.browserInstead,
-            onPressed: isFixed
+            onPressed: isBusy || state.isLost
                 ? null
                 : () => _openBrowser(server!, isNew: true),
           ),
@@ -635,9 +658,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 ? texts.newAccountFree(foreignName(name))
                 : texts.newAccountNameHint,
             error: nameError,
-            enabled: !isFixed,
+            enabled: !state.isLost,
             formatters: const [_SmallLetters()],
-            autofillHints: const [AutofillHints.newUsername],
+            // iOS reads only the first one, and does not know the other.
+            autofillHints: const [
+              AutofillHints.username,
+              AutofillHints.newUsername,
+            ],
             onSubmitted: (_) => _passwordFocus.requestFocus(),
           ),
           const SizedBox(height: 10),
@@ -654,7 +681,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             revealLabel: texts.reveal,
             concealLabel: texts.conceal,
             onReveal: _onReveal,
-            enabled: !isFixed,
+            enabled: !state.isLost,
             action: TextInputAction.done,
             autofillHints: const [AutofillHints.newPassword],
             onSubmitted: (_) => _create(),
@@ -666,10 +693,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   void _onReveal(bool isRevealed) => setState(() => _isRevealed = isRevealed);
 
-  /// Name and password, which a password manager fills at once. What did not
-  /// work is not offered for keeping, see [_onAccount].
-  static Widget _together(List<Widget> fields) => AutofillGroup(
-    onDisposeAction: AutofillContextAction.cancel,
+  /// Name and password, which a password manager fills at once. What has worked
+  /// is offered for keeping by [_onAccount].
+  static Widget _together(List<Widget> fields) => AppSecretGroup(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: fields,

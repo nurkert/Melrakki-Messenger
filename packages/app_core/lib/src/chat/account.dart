@@ -261,6 +261,10 @@ abstract interface class ChatAccount {
   Future<SignUp?> resumeSignUp();
   Future<void> forgetSignUp();
 
+  /// Goes on with [signUp], which began before the app was left and this account
+  /// opened again. Asks nobody. Null if it belongs to something else.
+  SignUp? continueSignUp(SignUp signUp);
+
   /// Begins a sign-in on a page of [server], which leads back to [returnTo].
   /// While somebody is signed in it continues their session, and [server] has
   /// to be the own one. It takes the place of an earlier one.

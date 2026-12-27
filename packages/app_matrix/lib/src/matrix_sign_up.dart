@@ -91,19 +91,22 @@ final class SignUpNote {
 /// A mail that a server has sent. The secret proves that it was asked for here.
 typedef SentMail = ({String address, String secret, String id, int times});
 
+/// What an open account does for a sign-up. [save] keeps what must outlive the
+/// app, [run] does nothing beside another step of the account, and [enter]
+/// begins the session.
+typedef SignUpDesk = ({
+  SecureHttpClient network,
+  Future<void> Function(SignUpNote? note) save,
+  Future<void> Function(Future<void> Function() step) run,
+  Future<void> Function(NewSession session, String deviceName) enter,
+});
+
 /// Makes an account the way Matrix calls user-interactive authentication: the
 /// server names lists of stages, and one of them has to be gone through.
 final class MatrixSignUp implements SignUp {
-  MatrixSignUp._(
-    this.server,
-    this._talk,
-    this._offer, {
-    required SignUpNote note,
-    required this._save,
-    required this._run,
-    required this._enter,
-  }) : _note = note,
-       _acceptsTerms = note.acceptsTerms;
+  MatrixSignUp._(this.server, this._desk, this._offer, this._note)
+    : _talk = ServerTalk(_desk.network, server.address),
+      _acceptsTerms = _note.acceptsTerms;
 
   static const _dummy = 'm.login.dummy';
   static const _token = 'm.login.registration_token';
@@ -121,27 +124,21 @@ final class MatrixSignUp implements SignUp {
   /// Asks [server] what it wants. Null if that is something this app does not
   /// know, or if it lets no app make an account.
   ///
-  /// [before] is what is left of an earlier try. [save] keeps what must
-  /// outlive the app, [run] does nothing beside another step of the account, and
-  /// [enter] begins the session.
+  /// [before] is what is left of an earlier try.
   static Future<MatrixSignUp?> begin(
-    SecureHttpClient network,
-    ServerInfo server, {
+    ServerInfo server,
+    SignUpDesk desk, {
     required SignUpNote? before,
     required DateTime now,
-    required Future<void> Function(SignUpNote? note) save,
-    required Future<void> Function(Future<void> Function() step) run,
-    required Future<void> Function(NewSession session, String deviceName) enter,
   }) async {
-    final talk = ServerTalk(network, server.address);
-    final offer = await _ask(talk);
+    final offer = await _ask(ServerTalk(desk.network, server.address));
     if (offer == null) return null;
     final isSame = before != null && before.address == server.address;
     final signUp = MatrixSignUp._(
       server,
-      talk,
+      desk,
       offer,
-      note: SignUpNote(
+      SignUpNote(
         name: server.name,
         address: server.address,
         deviceId: isSame ? before.deviceId : generateRandomDeviceId(),
@@ -151,14 +148,16 @@ final class MatrixSignUp implements SignUp {
         acceptsTerms: isSame && before.acceptsTerms,
         user: isSame ? before.user : null,
       ),
-      save: save,
-      run: run,
-      enter: enter,
     );
     // Whoever leaves the app to read something finds the way back.
     if (signUp.needs.isNotEmpty) await signUp._change();
     return signUp;
   }
+
+  /// The same with another account behind it, once the vault was closed and
+  /// opened again.
+  MatrixSignUp at(SignUpDesk desk) =>
+      MatrixSignUp._(server, desk, _offer, _note);
 
   static Future<_Offer?> _ask(ServerTalk talk) async {
     final answer = await talk.post('v3/register', {
@@ -172,13 +171,10 @@ final class MatrixSignUp implements SignUp {
 
   @override
   final ServerInfo server;
+  final SignUpDesk _desk;
   final ServerTalk _talk;
   _Offer _offer;
   SignUpNote _note;
-  final Future<void> Function(SignUpNote? note) _save;
-  final Future<void> Function(Future<void> Function() step) _run;
-  final Future<void> Function(NewSession session, String deviceName) _enter;
-
   bool _acceptsTerms;
 
   @override
@@ -225,7 +221,7 @@ final class MatrixSignUp implements SignUp {
       acceptsTerms: acceptsTerms,
       user: user == null ? _note.user : user(),
     );
-    return _save(_note);
+    return _desk.save(_note);
   }
 
   @override
@@ -311,8 +307,9 @@ final class MatrixSignUp implements SignUp {
       },
     );
     if (lacksSomething) throw const AccountException(AccountFailure.wrongState);
-    await _run(
-      () async => _enter(await _make(name, password, deviceName), deviceName),
+    await _desk.run(
+      () async =>
+          _desk.enter(await _make(name, password, deviceName), deviceName),
     );
   }
 

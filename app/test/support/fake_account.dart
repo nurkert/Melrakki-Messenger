@@ -336,6 +336,10 @@ final class FakeAccount with FakeCalls implements ChatAccount {
   }
 
   @override
+  SignUp? continueSignUp(SignUp signUp) =>
+      signUp is FakeSignUp ? (signUp..account = this) : null;
+
+  @override
   Future<void> forgetSignUp() async {
     await call('forgetSignUp');
     begunSignUp = null;

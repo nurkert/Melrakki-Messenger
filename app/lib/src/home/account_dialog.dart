@@ -25,6 +25,7 @@ import '../sharing/sharing_dialog.dart';
 import '../sign_in/browser_sign_in_controller.dart';
 import '../sign_in/browser_steps.dart';
 import '../sign_in/sign_in_controller.dart';
+import '../start/left_place.dart';
 import '../workplace/fewer_days.dart';
 import '../workplace/kept_chats.dart';
 import '../workplace/kept_chats_dialog.dart';
@@ -258,6 +259,19 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
   }
 }
 
+/// Opens the [RenewDialog]. On a phone it comes back after somebody has left the
+/// app for their password.
+Future<void> openRenewal(BuildContext context, WidgetRef ref) async {
+  final place = ref.read(leftPlaceProvider)..isRenewing = true;
+  await showAppDialog<void>(
+    context,
+    closeLabel: AppLocalizations.of(context).close,
+    builder: (_) => const RenewDialog(),
+  );
+  // Only if somebody closes it. When the app is left, this never comes.
+  place.isRenewing = false;
+}
+
 /// Signs in again in the way the server offers now. The session and its messages
 /// stay.
 class RenewDialog extends ConsumerStatefulWidget {
@@ -397,22 +411,25 @@ class _RenewDialogState extends ConsumerState<RenewDialog> {
             else if (_server == null)
               const Center(child: AppSpinner())
             else if (offersPassword)
-              AppTextField(
-                label: texts.password,
-                controller: _password,
-                hint: texts.signInPasswordHint(Brand.shortName),
-                error: problem == null
-                    ? null
-                    : texts.signInProblem(
-                        problem,
-                        offersBrowser: offersBrowser,
-                      ),
-                revealLabel: texts.reveal,
-                concealLabel: texts.conceal,
-                autofocus: true,
-                action: TextInputAction.done,
-                autofillHints: const [AutofillHints.password],
-                onSubmitted: (_) => unawaited(_renew()),
+              AppSecretGroup(
+                account: user,
+                child: AppTextField(
+                  label: texts.password,
+                  controller: _password,
+                  hint: texts.signInPasswordHint(Brand.shortName),
+                  error: problem == null
+                      ? null
+                      : texts.signInProblem(
+                          problem,
+                          offersBrowser: offersBrowser,
+                        ),
+                  revealLabel: texts.reveal,
+                  concealLabel: texts.conceal,
+                  autofocus: true,
+                  action: TextInputAction.done,
+                  autofillHints: const [AutofillHints.password],
+                  onSubmitted: (_) => unawaited(_renew()),
+                ),
               )
             else
               AppNotice(

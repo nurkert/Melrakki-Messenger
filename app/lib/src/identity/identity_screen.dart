@@ -13,6 +13,7 @@ import '../shared/action_button.dart';
 import '../shared/failure_text.dart';
 import '../shared/sheet_parts.dart';
 import '../sharing/sharing_providers.dart';
+import '../start/left_place.dart';
 import '../start/start_parts.dart';
 import 'approval_dialog.dart';
 import 'comparison_session.dart';
@@ -66,6 +67,17 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
   AccountFailure? _failure;
 
   OwnIdentity get _identity => ref.read(accountProvider).ownIdentity;
+  late final LeftPlace _place = ref.read(leftPlaceProvider);
+
+  /// Where a key comes from another app or goes there. Whoever leaves for that
+  /// comes back to the same page.
+  static const _lasting = {
+    _Step.key,
+    _Step.backupKey,
+    _Step.renewKey,
+    _Step.keep,
+    _Step.keepType,
+  };
   IdentityPage get _page => ref.read(identityPageProvider.notifier);
 
   @override
@@ -73,7 +85,11 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     super.initState();
     final wantsNewKey = _page.takeRenewal();
     final status = ref.read(identityStatusProvider);
-    if (status.isNewAccount) {
+    final left = _Step.values.asNameMap()[_place.identityStep];
+    if (left != null &&
+        (status.holdsKey || left != _Step.keep && left != _Step.keepType)) {
+      _step = left;
+    } else if (status.isNewAccount) {
       _step = _Step.fresh;
       WidgetsBinding.instance.addPostFrameCallback((_) => _setUp());
     } else if (status.holdsKey) {
@@ -82,7 +98,11 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     } else if (wantsNewKey) {
       _step = _Step.renewKey;
     }
+    _noteStep();
   }
+
+  void _noteStep() =>
+      _place.identityStep = _lasting.contains(_step) ? _step.name : null;
 
   /// Without a question: nobody else can have been in this account.
   Future<void> _setUp() async {
@@ -148,6 +168,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
       _typed.clear();
     }
     _step = step;
+    _noteStep();
     _failure = null;
   });
 
@@ -633,6 +654,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
           controller: _typed,
           focusNode: _typedFocus,
           label: texts.identityKeyField,
+          account: ref.read(userIdProvider),
           shown: groups,
           count: groups.length,
           keepsCase: true,
@@ -724,6 +746,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
         controller: _typed,
         focusNode: _typedFocus,
         label: texts.identityKeyField,
+        account: ref.read(userIdProvider),
         shown: _shownGroups,
         count: _shownGroups.length,
         keepsCase: true,
@@ -775,6 +798,7 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
       ],
       children: [
         RecoveryKeyField(
+          account: ref.read(userIdProvider) ?? '',
           label: texts.identityEnterField,
           controller: _typed,
           focusNode: _typedFocus,

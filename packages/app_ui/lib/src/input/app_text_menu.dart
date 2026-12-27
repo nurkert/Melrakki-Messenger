@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../controls/app_pressable.dart';
@@ -35,6 +38,55 @@ class AppTextMenu extends StatelessWidget {
     return entries.isEmpty
         ? const SizedBox()
         : _MenuPanel(anchors: anchors, entries: entries);
+  }
+}
+
+/// The menu of the system for a field that a password manager can fill. On iOS
+/// it leads to the saved passwords, which no app can offer itself. Only where
+/// text would come in: what is selected is for the [AppTextMenu], because the
+/// system would also hand it to a search engine.
+class AppFillMenu extends StatefulWidget {
+  const AppFillMenu({super.key, required this.field});
+
+  final EditableTextState field;
+
+  static bool fits(EditableTextState field) =>
+      SystemContextMenu.isSupportedByField(field) &&
+      (field.widget.autofillHints?.isNotEmpty ?? false) &&
+      field.textEditingValue.selection.isCollapsed;
+
+  @override
+  State<AppFillMenu> createState() => _AppFillMenuState();
+}
+
+class _AppFillMenuState extends State<AppFillMenu> {
+  late final _menu = SystemContextMenuController(
+    onSystemHide: () => widget.field.hideToolbar(false),
+  );
+
+  @override
+  void dispose() {
+    _menu.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final field = widget.field;
+    final heights = field.getGlyphHeights();
+    final place = TextSelectionToolbarAnchors.getSelectionRect(
+      field.renderEditable,
+      heights.startGlyphHeight,
+      heights.endGlyphHeight,
+      field.renderEditable.getEndpointsForSelection(
+        field.textEditingValue.selection,
+      ),
+    );
+    // With a list of entries the engine leaves out every other one, among them
+    // that for passwords. Without a list the system chooses.
+    // ignore: deprecated_member_use
+    unawaited(_menu.show(place));
+    return const SizedBox.shrink();
   }
 }
 

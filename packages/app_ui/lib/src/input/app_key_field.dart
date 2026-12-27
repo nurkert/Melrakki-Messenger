@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../layers/covered_below.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
+import 'app_secret.dart';
 import 'app_text_field.dart';
 import 'app_text_input.dart';
 
@@ -181,6 +182,7 @@ class AppKeyField extends StatefulWidget {
     this.hint,
     this.error,
     this.enabled = true,
+    this.autofillHints,
     required this.onSubmitted,
   });
 
@@ -201,6 +203,9 @@ class AppKeyField extends StatefulWidget {
   final String? hint;
   final String? error;
   final bool enabled;
+
+  /// See [AppTextInput.autofillHints].
+  final List<String>? autofillHints;
   final VoidCallback onSubmitted;
 
   @override
@@ -210,7 +215,7 @@ class AppKeyField extends StatefulWidget {
 class _AppKeyFieldState extends State<AppKeyField> {
   static const _letters = 4;
 
-  final _input = GlobalKey();
+  final _input = GlobalKey<AppTextInputState>();
   final _grid = GlobalKey();
   final _message = GlobalKey();
   late List<AppKeyGroup> _states = _statesNow();
@@ -452,9 +457,10 @@ class _AppKeyFieldState extends State<AppKeyField> {
                   child: _ShownAtGroup(
                     group: () => _cellAt(math.max(0, _at)),
                     seen: _seen,
-                    child: KeyedSubtree(
-                      key: _input,
+                    child: SizedBox(
                       child: AppTextInput(
+                        key: _input,
+                        autofillHints: widget.autofillHints,
                         isUnseen: true,
                         controller: widget.controller,
                         focusNode: widget.focusNode,
@@ -512,6 +518,30 @@ class _AppKeyFieldState extends State<AppKeyField> {
             AppFieldMessage(error, key: _message, tone: AppFieldTone.warning)
           else if (widget.hint case final hint?)
             AppFieldMessage(hint),
+          // A whole key at once. The room stays, so that nothing jumps with the
+          // first letter.
+          ValueListenableBuilder(
+            valueListenable: widget.controller,
+            builder: (context, value, button) => Visibility.maintain(
+              visible: value.text.isEmpty,
+              child: ExcludeFocus(
+                excluding: value.text.isNotEmpty,
+                child: IgnorePointer(
+                  ignoring: value.text.isNotEmpty,
+                  child: ExcludeSemantics(
+                    excluding: value.text.isNotEmpty,
+                    child: button,
+                  ),
+                ),
+              ),
+            ),
+            child: AppPasteButton(
+              isWide: true,
+              onPaste: widget.enabled
+                  ? (text) => _input.currentState?.replaceWith(text)
+                  : null,
+            ),
+          ),
         ],
       ),
     );
