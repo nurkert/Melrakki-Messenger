@@ -36,19 +36,8 @@ echo "== what the package says about itself"
 "$tools/aapt2" dump badging "$apk" >"$out/badging.txt"
 grep -q "^package: name='$id' " "$out/badging.txt" || { echo "the package is not $id" >&2; exit 1; }
 if grep -q '^application-debuggable' "$out/badging.txt"; then echo "anybody could look into this build" >&2; exit 1; fi
-# Two apps with the same name of a provider or a permission cannot be installed beside each other.
 "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk" >"$out/manifest.txt"
-python3 - "$out/manifest.txt" "$id" <<'P'
-import re, sys
-text, own = open(sys.argv[1], encoding="utf-8").read(), sys.argv[2]
-names = [n for all_ in re.findall(r':authorities\([^)]*\)="([^"]*)"', text) for n in all_.split(";")]
-names += re.findall(r'E: permission \(line=\d+\)\n(?:\s+A: .*\n)*?\s+A: [^\n]*:name\([^)]*\)="([^"]*)"', text)
-if not names:
-    sys.exit("no provider was found, so this looked at nothing")
-if foreign := [n for n in names if not n.startswith(own + ".")]:
-    sys.exit(f"names that another channel would have too: {foreign}")
-print("only its own:", *names)
-P
+python3 packaging/android/check_manifest.py "$out/manifest.txt" "$id"
 "$tools/apksigner" verify --print-certs "$apk" | grep 'certificate SHA-256'
 
 "$adb" uninstall "$id" >/dev/null 2>&1 || true

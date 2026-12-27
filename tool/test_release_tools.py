@@ -12,10 +12,11 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT / "tool"), str(ROOT / "packaging/macos"), str(ROOT / "packaging/linux")]
+sys.path[:0] = [str(ROOT / "tool"), str(ROOT / "packaging/macos"), str(ROOT / "packaging/linux"), str(ROOT / "packaging/android")]
 import build_deb  # noqa: E402
 import build_dmg  # noqa: E402
 import check_channel  # noqa: E402
+import check_manifest  # noqa: E402
 import draw_window  # noqa: E402
 import generate_brand  # noqa: E402
 import prepare_release  # noqa: E402
@@ -96,6 +97,35 @@ class Channels(unittest.TestCase):
                           for package in ("app_matrix", "app_vault", "app_player", "app_mail_native"))
         for name in ("SQLCipher", "OpenSSL", "curve25519-dalek", "mail-parser", "opus"):
             self.assertIn(name, texts.splitlines())
+
+
+class Manifest(unittest.TestCase):
+    ID = "x.preview.app"
+
+    def manifest(self, app="", more=""):
+        def line(depth, name, value):
+            return f"{' ' * depth}A: http://schemas.android.com/apk/res/android:{name}(0x01010003)={value}\n"
+        text = f'  E: manifest (line=1)\n    A: package="{self.ID}" (Raw: "{self.ID}")\n'
+        text += "      E: uses-permission (line=2)\n" + line(8, "name", '"android.permission.INTERNET" (Raw: "x")')
+        text += "      E: application (line=3)\n" + line(8, "allowBackup", "false") + line(8, "dataExtractionRules", "@0x7f0f0000") + app
+        text += "          E: activity (line=4)\n" + line(12, "name", '"app.messenger.MainActivity" (Raw: "x")') + line(12, "exported", "true")
+        return text + "".join(f"          E: {kind} (line=5)\n" + "".join(line(12, *one) for one in about) for kind, about in more or [])
+
+    def test_the_own_one_passes(self):
+        self.assertEqual(check_manifest.faults(self.manifest(), self.ID), [])
+        self.assertTrue(check_manifest.faults(self.manifest(), "x.other.app"))
+        self.assertTrue(check_manifest.faults("", self.ID))
+
+    def test_what_a_library_or_a_slip_brings_is_noticed(self):
+        for name in ("debuggable", "testOnly", "usesCleartextTraffic"):
+            self.assertEqual(check_manifest.faults(self.manifest(f"        A: {name}(0x0101000f)=true\n"), self.ID), [f"{name} is on"])
+        self.assertTrue(check_manifest.faults(self.manifest().replace("allowBackup(0x01010003)=false", "allowBackup(0x01010003)=true"), self.ID))
+        for kind, *about in (("uses-permission", ("name", '"android.permission.READ_CONTACTS"')),
+                             ("receiver", ("name", '"a.Open"'), ("exported", "true")),
+                             ("receiver", ("name", '"androidx.profileinstaller.ProfileInstallReceiver"'), ("exported", "true")),
+                             ("provider", ("name", '"a.Files"'), ("authorities", '"a.files"')),
+                             ("permission", ("name", '"a.SHARED"'))):
+            self.assertEqual(len(check_manifest.faults(self.manifest(more=[(kind, about)]), self.ID)), 1, about)
 
 
 class MacRights(unittest.TestCase):
