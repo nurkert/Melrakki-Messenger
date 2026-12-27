@@ -40,7 +40,7 @@ def settings(channel):
     brand, ids = load("brand.yaml"), load(file)
     if prefix:
         brand["name"] = brand["short_name"] = brand[f"{prefix}name"]
-        brand["package"] = brand[f"{prefix}package"]
+        brand["package"], brand["description"] = brand[f"{prefix}package"], brand[f"{prefix}description"]
     return brand, ids
 
 

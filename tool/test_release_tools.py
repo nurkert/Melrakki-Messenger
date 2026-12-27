@@ -12,7 +12,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT / "tool"), str(ROOT / "packaging/macos")]
+sys.path[:0] = [str(ROOT / "tool"), str(ROOT / "packaging/macos"), str(ROOT / "packaging/linux")]
+import build_deb  # noqa: E402
 import build_dmg  # noqa: E402
 import check_channel  # noqa: E402
 import draw_window  # noqa: E402
@@ -53,6 +54,10 @@ class Channels(unittest.TestCase):
         brand, ids = generate_brand.settings("stable")
         self.assertTrue(refused(generate_brand.validate, brand, {**ids, "status": "preview"}, "stable"))
         self.assertIn("isFinal = false", generate_brand.outputs(*generate_brand.settings("preview"))["packages/app_core/lib/src/ids.g.dart"])
+
+    def test_a_preview_promises_no_bridges_and_no_mail(self):
+        brand, _ = generate_brand.settings("preview")
+        self.assertNotRegex(f"{brand['description']} {build_deb.ABOUT['preview']}".lower(), r"mail|bridge|service")
 
     def test_the_real_app_is_refused_while_its_ids_are_provisional(self):
         done = subprocess.run([sys.executable, ROOT / "tool/generate_brand.py", "--release", "--check"], capture_output=True, text=True)
