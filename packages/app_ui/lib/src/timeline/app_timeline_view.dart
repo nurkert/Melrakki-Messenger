@@ -13,6 +13,7 @@ import '../icons/icons.g.dart';
 import '../lanes/app_lane_field.dart';
 import '../lanes/app_lane_gutter.dart';
 import '../lanes/app_lane_lines.dart';
+import '../lanes/app_lane_look.dart';
 import '../layers/app_glass.dart';
 import '../layers/app_measured.dart';
 import '../theme/app_theme.dart';
@@ -855,7 +856,15 @@ class _AppTimelineViewState extends State<AppTimelineView> {
               row: lanes.rowAt(index),
               rows: _rows,
               inset: lanes.inset,
-              child: item,
+              child: switch (lanes.look) {
+                final look? => AppLaneFade(
+                  look: look,
+                  graph: lanes.rowAt(index).graph,
+                  isShared: lanes.isShared,
+                  child: item,
+                ),
+                null => item,
+              },
             ),
             null => item,
           };

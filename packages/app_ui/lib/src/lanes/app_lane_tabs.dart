@@ -12,12 +12,16 @@ import '../controls/app_pressable.dart';
 import '../controls/app_tooltip.dart';
 import '../icons/app_icon.dart';
 import '../icons/icon_data.dart';
+import '../icons/icons.g.dart';
 import '../input/app_text_input.dart' show isTouchPlatform;
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
 import 'app_lane_lines.dart';
 import 'lane_colors.dart';
+
+/// What waits in a lane that is hidden, besides a number.
+enum AppLaneSign { mention, problem }
 
 /// A lane that a text can go to.
 @immutable
@@ -30,6 +34,8 @@ final class AppLaneTab {
     required this.icon,
     this.letter,
     this.count = 0,
+    this.isHidden = false,
+    this.sign,
   });
 
   /// The same as long as it is the same lane.
@@ -50,6 +56,12 @@ final class AppLaneTab {
 
   /// Unread messages.
   final int count;
+
+  /// Whether its messages are not shown now. It keeps its place and its count.
+  final bool isHidden;
+
+  /// Stands in front of the count.
+  final AppLaneSign? sign;
 }
 
 /// The button for the lanes that share one place, such as "+3".
@@ -60,7 +72,13 @@ final class AppLaneRest {
     required this.label,
     required this.onPressed,
     this.count = 0,
+    this.isHidden = false,
+    this.sign,
   });
+
+  /// As with a tab. Hidden only if all of them are.
+  final bool isHidden;
+  final AppLaneSign? sign;
 
   final String text;
 
@@ -86,6 +104,8 @@ class AppLaneTabs extends StatefulWidget {
     required this.onSelected,
     this.onMenu,
     this.menuLabel = '',
+    this.onLook,
+    this.onHold,
     this.rest,
     this.isStill = false,
     this.link,
@@ -101,10 +121,18 @@ class AppLaneTabs extends StatefulWidget {
   /// Also for the one that is chosen already.
   final ValueChanged<Object> onSelected;
 
-  /// By the other mouse button, a long press, the menu key or a screen reader,
-  /// with the place of the tab on the screen.
+  /// By the other mouse button, a finger that stays for long, the menu key or a
+  /// screen reader, with the place of the tab on the screen.
   final void Function(Object id, Rect place)? onMenu;
   final String menuLabel;
+
+  /// The pointer is on this tab, or on none any more. After a press it says so
+  /// only when the pointer comes back.
+  final ValueChanged<Object?>? onLook;
+
+  /// A finger has stayed on this tab for a moment, or has left it. Before the
+  /// menu.
+  final ValueChanged<Object?>? onHold;
   final AppLaneRest? rest;
 
   /// What is there now was there before anybody looked, so nothing moves.
@@ -430,11 +458,18 @@ class AppLaneTabsState extends State<AppLaneTabs> {
       return width;
     }
 
-    double badge(int count) => count == 0
+    double badge(int count, AppLaneSign? sign) => count == 0 && sign == null
         ? 0
         : math.max(
             sizes.badge,
-            wide('$count', style.copyWith(fontSize: AppTextSizes.caption)) + 10,
+            wide(
+                  _Count.textOf(count, sign),
+                  style.copyWith(fontSize: AppTextSizes.caption),
+                ) +
+                10 +
+                (sign == AppLaneSign.problem && count > 0
+                    ? _Count.iconSize(sizes.badge)
+                    : 0),
           );
 
     final tabs = [
@@ -448,7 +483,9 @@ class AppLaneTabsState extends State<AppLaneTabs> {
             AppControlSizes.touch,
             wide(rest.text, style) +
                 24 +
-                (rest.count == 0 ? 0 : badge(rest.count) + 6),
+                (badge(rest.count, rest.sign) == 0
+                    ? 0
+                    : badge(rest.count, rest.sign) + 6),
           );
     final widths = _widths(
       [
@@ -458,7 +495,7 @@ class AppLaneTabsState extends State<AppLaneTabs> {
               AppControlSizes.touch,
               2 * _Sizes.edge +
                   sizes.symbol +
-                  (tab.count == 0 ? 0 : badge(tab.count) - _Sizes.cover),
+                  math.max(0, badge(tab.count, tab.sign) - _Sizes.cover),
             ),
             // A long name does not take the place of the others.
             full:
@@ -466,7 +503,9 @@ class AppLaneTabsState extends State<AppLaneTabs> {
                 sizes.symbol +
                 7 +
                 math.min(wide(tab.name, style), 200 * sizes.scale) +
-                (tab.count == 0 ? 0 : badge(tab.count) + 7 - 5) +
+                (badge(tab.count, tab.sign) == 0
+                    ? 0
+                    : badge(tab.count, tab.sign) + 7 - 5) +
                 _Sizes.end,
           ),
       ],
@@ -516,7 +555,7 @@ class AppLaneTabsState extends State<AppLaneTabs> {
                         key: _keys[shown.tab.id] ??= GlobalKey(),
                         tab: shown.tab,
                         sizes: sizes,
-                        badge: badge(shown.tab.count),
+                        badge: badge(shown.tab.count, shown.tab.sign),
                         style: style,
                         width: shown.isLeaving ? 0 : width[shown.tab.id]!,
                         isFirst: identical(shown, _shown.first),
@@ -533,6 +572,11 @@ class AppLaneTabsState extends State<AppLaneTabs> {
                         onMenu: widget.onMenu == null
                             ? null
                             : (place) => widget.onMenu!(shown.tab.id, place),
+                        onLook: (isLooking) => widget.onLook?.call(
+                          isLooking ? shown.tab.id : null,
+                        ),
+                        onHold: (isHeld) =>
+                            widget.onHold?.call(isHeld ? shown.tab.id : null),
                         onGone: () => setState(
                           () => _shown.removeWhere(
                             (s) => s.isLeaving && s.tab.id == shown.tab.id,
@@ -550,7 +594,7 @@ class AppLaneTabsState extends State<AppLaneTabs> {
                   sizes: sizes,
                   style: style,
                   width: restWidth,
-                  badge: badge(rest.count),
+                  badge: badge(rest.count, rest.sign),
                   node: _nodeOf(_rest)..skipTraversal = stop != _rest,
                 ),
               ],
@@ -620,19 +664,22 @@ class AppLaneTabsState extends State<AppLaneTabs> {
 /// What moves in a tab.
 @immutable
 final class _Look {
-  const _Look(this.width, this.chosen);
+  const _Look(this.width, this.chosen, this.hidden);
 
   final double width;
 
   /// From 0 to 1.
-  final double chosen;
+  final double chosen, hidden;
 
   @override
   bool operator ==(Object other) =>
-      other is _Look && other.width == width && other.chosen == chosen;
+      other is _Look &&
+      other.width == width &&
+      other.chosen == chosen &&
+      other.hidden == hidden;
 
   @override
-  int get hashCode => Object.hash(width, chosen);
+  int get hashCode => Object.hash(width, chosen, hidden);
 }
 
 class _LookTween extends Tween<_Look> {
@@ -642,6 +689,7 @@ class _LookTween extends Tween<_Look> {
   _Look lerp(double t) => _Look(
     lerpDouble(begin!.width, end!.width, t)!,
     lerpDouble(begin!.chosen, end!.chosen, t)!,
+    lerpDouble(begin!.hidden, end!.hidden, t)!,
   );
 }
 
@@ -662,6 +710,8 @@ class _Tab extends StatelessWidget {
     required this.menuLabel,
     required this.onPressed,
     required this.onMenu,
+    required this.onLook,
+    required this.onHold,
     required this.onGone,
   });
 
@@ -675,16 +725,20 @@ class _Tab extends StatelessWidget {
   final String menuLabel;
   final VoidCallback onPressed;
   final ValueChanged<Rect>? onMenu;
+  final ValueChanged<bool> onLook, onHold;
   final VoidCallback onGone;
 
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
-    final target = _Look(width, isChosen ? 1 : 0);
+    final target = _Look(width, isChosen ? 1 : 0, tab.isHidden ? 1 : 0);
     final look = TweenAnimationBuilder(
       // Every change begins where the last one is, so a quick second choice
       // turns it round.
-      tween: _LookTween(begin: grows ? const _Look(0, 0) : target, end: target),
+      tween: _LookTween(
+        begin: grows ? _Look(0, 0, target.hidden) : target,
+        end: target,
+      ),
       duration: jumps ? Duration.zero : theme.duration(AppDurations.base),
       curve: Curves.easeOutCubic,
       onEnd: isLeaving ? onGone : null,
@@ -730,13 +784,10 @@ class _Tab extends StatelessWidget {
           child: GestureDetector(
             excludeFromSemantics: true,
             onSecondaryTapUp: onMenu == null ? null : (_) => onMenu!(place()),
-            child: GestureDetector(
-              excludeFromSemantics: true,
-              supportedDevices: const {
-                PointerDeviceKind.touch,
-                PointerDeviceKind.stylus,
-              },
-              onLongPress: onMenu == null
+            child: _Held(
+              onLook: onLook,
+              onHold: onHold,
+              onMenu: onMenu == null
                   ? null
                   : () {
                       AppHaptics.of(context).mark();
@@ -760,13 +811,24 @@ class _Tab extends StatelessWidget {
   }) {
     final colors = theme.colors;
     final lane = tab.color;
-    final quiet = theme.laneGround(lane);
+    final quiet = Color.lerp(
+      theme.laneGround(lane),
+      colors.window,
+      look.hidden,
+    )!;
     final onLane = theme.onLane(lane);
     final ground = Color.lerp(quiet, lane, look.chosen)!;
-    final ink = Color.lerp(colors.text, onLane, look.chosen)!;
-    final symbol = Color.lerp(lane, onLane, look.chosen)!;
-    final onSymbol = Color.lerp(onLane, lane, look.chosen)!;
-    final hasCount = tab.count > 0;
+    final ink = Color.lerp(
+      Color.lerp(colors.text, colors.textMuted, look.hidden),
+      onLane,
+      look.chosen,
+    )!;
+    // What is new keeps the colour of its lane, also in a hidden one.
+    final countGround = Color.lerp(lane, onLane, look.chosen)!;
+    final onCount = Color.lerp(onLane, lane, look.chosen)!;
+    final symbol = Color.lerp(countGround, colors.fill, look.hidden)!;
+    final onSymbol = Color.lerp(onCount, colors.textMuted, look.hidden)!;
+    final hasCount = badge > 0;
     final forName =
         width -
         _Sizes.edge -
@@ -781,6 +843,15 @@ class _Tab extends StatelessWidget {
         color: state.hovered ? Color.alphaBlend(colors.hover, ground) : ground,
         borderRadius: theme.radius(AppRadii.full),
       ),
+      // Without a fill only its edge says where it is.
+      foregroundDecoration: look.hidden == 0
+          ? null
+          : BoxDecoration(
+              border: Border.all(
+                color: colors.textMuted.withValues(alpha: 0.45 * look.hidden),
+              ),
+              borderRadius: theme.radius(AppRadii.full),
+            ),
       child: OverflowBox(
         alignment: AlignmentDirectional.centerStart,
         minWidth: math.max(width, least),
@@ -841,11 +912,12 @@ class _Tab extends StatelessWidget {
                 ),
                 child: _Count(
                   count: tab.count,
+                  sign: tab.sign,
                   width: badge,
                   height: sizes.badge,
                   style: style,
-                  ground: symbol,
-                  ink: onSymbol,
+                  ground: countGround,
+                  ink: onCount,
                   // Keeps the two apart where one covers the other.
                   rim: forName >= 12 ? null : ground,
                 ),
@@ -858,9 +930,80 @@ class _Tab extends StatelessWidget {
   }
 }
 
+/// A pointer that rests, and a finger that stays: first a look, then the menu.
+class _Held extends StatefulWidget {
+  const _Held({
+    required this.onLook,
+    required this.onHold,
+    required this.onMenu,
+    required this.child,
+  });
+
+  final ValueChanged<bool> onLook, onHold;
+  final VoidCallback? onMenu;
+  final Widget child;
+
+  @override
+  State<_Held> createState() => _HeldState();
+}
+
+class _HeldState extends State<_Held> {
+  Timer? _menu;
+
+  void _begin() {
+    widget.onHold(true);
+    _menu = Timer(AppDurations.held - AppDurations.look, () {
+      _end();
+      widget.onMenu?.call();
+    });
+  }
+
+  void _end() {
+    if (_menu == null) return;
+    _menu!.cancel();
+    _menu = null;
+    widget.onHold(false);
+  }
+
+  @override
+  void dispose() {
+    _menu?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    opaque: false,
+    onEnter: (_) => widget.onLook(true),
+    onExit: (_) => widget.onLook(false),
+    child: RawGestureDetector(
+      excludeFromSemantics: true,
+      gestures: {
+        LongPressGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+              () => LongPressGestureRecognizer(
+                duration: AppDurations.look,
+                supportedDevices: const {
+                  PointerDeviceKind.touch,
+                  PointerDeviceKind.stylus,
+                },
+                debugOwner: this,
+              ),
+              (press) => press
+                ..onLongPressStart = ((_) => _begin())
+                ..onLongPressEnd = ((_) => _end())
+                ..onLongPressCancel = _end,
+            ),
+      },
+      child: widget.child,
+    ),
+  );
+}
+
 class _Count extends StatelessWidget {
   const _Count({
     required this.count,
+    this.sign,
     required this.width,
     required this.height,
     required this.style,
@@ -870,10 +1013,20 @@ class _Count extends StatelessWidget {
   });
 
   final int count;
+  final AppLaneSign? sign;
   final double width, height;
   final TextStyle style;
   final Color ground, ink;
   final Color? rim;
+
+  static String textOf(int count, AppLaneSign? sign) => switch (sign) {
+    AppLaneSign.mention when count == 0 => '@',
+    AppLaneSign.mention => '@ $count',
+    AppLaneSign.problem when count == 0 => '',
+    _ => '$count',
+  };
+
+  static double iconSize(double height) => height * 0.72;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -887,15 +1040,23 @@ class _Count extends StatelessWidget {
         if (rim case final rim?) BoxShadow(color: rim, spreadRadius: 1.5),
       ],
     ),
-    child: Text(
-      '$count',
-      maxLines: 1,
-      softWrap: false,
-      style: style.copyWith(
-        fontSize: AppTextSizes.caption,
-        height: 1.2,
-        color: ink,
-      ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (sign == AppLaneSign.problem)
+          AppIcon(AppIcons.warning, size: iconSize(height), color: ink),
+        if (textOf(count, sign) case final text when text.isNotEmpty)
+          Text(
+            text,
+            maxLines: 1,
+            softWrap: false,
+            style: style.copyWith(
+              fontSize: AppTextSizes.caption,
+              height: 1.2,
+              color: ink,
+            ),
+          ),
+      ],
     ),
   );
 }
@@ -922,6 +1083,7 @@ class _RestButton extends StatelessWidget {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
     final lane = theme.laneColor(null);
+    final ground = rest.isHidden ? colors.window : theme.laneGround(lane);
     return SizedBox(
       width: width,
       height: sizes.height,
@@ -937,18 +1099,28 @@ class _RestButton extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: state.hovered
-                  ? Color.alphaBlend(colors.hover, theme.laneGround(lane))
-                  : theme.laneGround(lane),
+                  ? Color.alphaBlend(colors.hover, ground)
+                  : ground,
+              border: rest.isHidden
+                  ? Border.all(color: colors.textMuted.withValues(alpha: 0.45))
+                  : null,
               borderRadius: theme.radius(AppRadii.full),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(rest.text, maxLines: 1, style: style),
-                if (rest.count > 0) ...[
+                Text(
+                  rest.text,
+                  maxLines: 1,
+                  style: rest.isHidden
+                      ? style.copyWith(color: colors.textMuted)
+                      : style,
+                ),
+                if (badge > 0) ...[
                   const SizedBox(width: 6),
                   _Count(
                     count: rest.count,
+                    sign: rest.sign,
                     width: badge,
                     height: sizes.badge,
                     style: style,

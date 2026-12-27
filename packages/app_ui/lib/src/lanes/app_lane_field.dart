@@ -12,6 +12,7 @@ import '../layers/app_split.dart';
 import '../theme/app_theme.dart';
 import 'app_lane_gutter.dart';
 import 'app_lane_lines.dart';
+import 'app_lane_look.dart';
 import 'app_lane_symbol.dart';
 import 'lane_colors.dart';
 import 'lane_geometry.dart';
@@ -156,9 +157,19 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
   /// The symbols at the upper edge as they were drawn last.
   var _pins = <(Offset, LaneId)>[];
 
-  late final _tap = TapGestureRecognizer(debugOwner: this)..onTapUp = _onTap;
+  late final _tap = TapGestureRecognizer(debugOwner: this)
+    ..onTapUp = _onTap
+    ..onSecondaryTapUp = _onMenu;
+
+  /// Where the lines are, for the pointer.
+  LanePlan? _plan;
+  LaneId? _pointed;
 
   void update(AppLaneLines lanes, LaneLook look, double top, double bottom) {
+    if (attached && lanes.look != _lanes.look) {
+      _lanes.look?.removeListener(markNeedsPaint);
+      lanes.look?.addListener(markNeedsPaint);
+    }
     if (attached && lanes.tabs != _lanes.tabs) {
       _lanes.tabs?.removeListener(markNeedsPaint);
       lanes.tabs?.addListener(markNeedsPaint);
@@ -176,12 +187,14 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
     super.attach(owner);
     _moves.addListener(markNeedsPaint);
     _lanes.tabs?.addListener(markNeedsPaint);
+    _lanes.look?.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
     _moves.removeListener(markNeedsPaint);
     _lanes.tabs?.removeListener(markNeedsPaint);
+    _lanes.look?.removeListener(markNeedsPaint);
     super.detach();
   }
 
@@ -206,10 +219,28 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
     return null;
   }
 
+  /// The lane whose line is close to [position]. The pointer need not hit a line
+  /// that is one pixel wide. Lanes that share one have no line that is theirs.
+  LaneId? _lineAt(Offset position) {
+    final plan = _plan;
+    if (plan == null || !isAbove) return null;
+    if (position.dy < math.max(_top, _lanes.top)) return null;
+    final from = _look.isRtl ? size.width - position.dx : position.dx;
+    final place = ((from - _lanes.start) / _lanes.gap).round();
+    if (place < 0 || place >= _lanes.columns.length) return null;
+    final away = (from - _lanes.start - place * _lanes.gap).abs();
+    return away > _lineReach
+        ? null
+        : plan.passing(place, position.dy)?.lane.lane;
+  }
+
+  static const _lineReach = 7.0;
+
   /// What lies below hears of it too: scrolling begins at a symbol as well.
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    if (_pinAt(position) != null) {
+    _pointed = _lineAt(position);
+    if (_pointed != null || _pinAt(position) != null) {
       result.add(BoxHitTestEntry(this, position));
     }
     return false;
@@ -217,7 +248,27 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
-    if (event is PointerDownEvent) _tap.addPointer(event);
+    if (event is PointerHoverEvent) {
+      _isOnPin = _pinAt(entry.localPosition) != null;
+      _lanes.look?.rest(_lineAt(entry.localPosition));
+    }
+    if (event is! PointerDownEvent) return;
+    _lanes.look?.end();
+    if (event.buttons == kSecondaryButton
+        ? _lanes.onMenu != null
+        : _pinAt(entry.localPosition) != null) {
+      _tap.addPointer(event);
+    }
+  }
+
+  var _isOnPin = false;
+
+  void _onMenu(TapUpDetails details) {
+    final at = details.globalPosition;
+    final position = globalToLocal(at);
+    if (_pinAt(position) ?? _lineAt(position) case final lane?) {
+      _lanes.onMenu?.call(lane, at & Size.zero);
+    }
   }
 
   void _onTap(TapUpDetails details) {
@@ -226,11 +277,15 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
   }
 
   @override
-  MouseCursor get cursor => SystemMouseCursors.click;
+  MouseCursor get cursor =>
+      _isOnPin ? SystemMouseCursors.click : MouseCursor.defer;
   @override
   PointerEnterEventListener? get onEnter => null;
   @override
-  PointerExitEventListener? get onExit => null;
+  PointerExitEventListener? get onExit => (_) {
+    _isOnPin = false;
+    _lanes.look?.rest(null);
+  };
   @override
   bool get validForMouseTracker => attached;
 
@@ -254,9 +309,9 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
       ..translate(offset.dx, offset.dy);
     if (isAbove) {
       // The other one was drawn just before: both lie in one layer.
-      _pins = (_rows._drawing ?? _Drawing(this, _planned())).above(
-        context.canvas,
-      );
+      final drawing = _rows._drawing ?? _Drawing(this, _planned());
+      _pins = drawing.above(context.canvas);
+      _plan = drawing.plan;
       _rows._drawing = null;
     } else {
       _rows._drawing = _Drawing(this, _planned())..behind(context.canvas);
@@ -347,8 +402,15 @@ final class _Drawing {
 
   Color get ground => look.theme.colors.window;
 
-  Color _colorOf(RowLane lane) =>
-      look.theme.laneColor(lane.lane == null ? null : lane.column);
+  Color _colorOf(RowLane lane) {
+    final color = look.theme.laneColor(lane.lane == null ? null : lane.column);
+    final looked = lanes.look?.lane;
+    final isIn =
+        looked == null ||
+        looked == lane.lane ||
+        lane.lane == null && lanes.isShared(looked);
+    return isIn ? color : Color.lerp(ground, color, AppLaneLook.faded)!;
+  }
 
   bool _isSelected(RowLane lane) =>
       lanes.columns.length > 1 && lanes.isSelected(lane);
