@@ -367,6 +367,7 @@ void main() {
           profile: book['keeper']!,
           room: bot,
           bot: InventedBot.bot,
+          holds: () => true,
           looksLikeOwnKey: (entry) => entry.startsWith('EsTx'),
         );
         body(Scene(async, bot, talk));
@@ -454,6 +455,7 @@ void main() {
           profile: testBook()['mautrix-discord-legacy']!,
           room: bot,
           bot: InventedBot.bot,
+          holds: () => true,
           looksLikeOwnKey: (_) => false,
           prefix: InventedBot.prefix,
         );

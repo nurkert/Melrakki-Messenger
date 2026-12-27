@@ -7,6 +7,7 @@ import 'bot_profile.dart';
 import 'bot_reply.dart';
 import 'bot_room.dart';
 import 'bot_sign_in.dart';
+import 'bridge_registry.dart' show BridgeRegistry;
 import 'bridge_text.dart';
 import 'connector.dart';
 import 'entry.dart';
@@ -19,13 +20,16 @@ import 'sign_in.dart';
 /// command at a time, and an answer that never came is waited for before the
 /// same is asked again.
 final class BotTalk {
-  /// [bot] is the full Matrix ID. [looksLikeOwnKey] recognises the recovery
-  /// keys of the app and of the Matrix account. [prefix] is the one that was
-  /// learned earlier.
+  /// [bot] is the full Matrix ID. [holds] says at every moment whether the user
+  /// has confirmed it as it is now, see [BridgeRegistry.holds]; without that
+  /// nothing leaves, also in a sign-in that has begun. [looksLikeOwnKey]
+  /// recognises the recovery keys of the app and of the Matrix account.
+  /// [prefix] is the one that was learned earlier.
   BotTalk({
     required this.profile,
     required this.room,
     required String bot,
+    required this.holds,
     required this.looksLikeOwnKey,
     String? prefix,
     DateTime Function()? now,
@@ -42,6 +46,7 @@ final class BotTalk {
 
   final BotProfile profile;
   final BotRoom room;
+  final bool Function() holds;
   final bool Function(String entry) looksLikeOwnKey;
   final DateTime Function() now;
   final String _server;
@@ -442,6 +447,7 @@ final class BotTalk {
     _sent = Completer();
     final held = _held = [];
     var isInTime = true;
+    var isStopped = false;
     // From the yes on, silence of the server does not mean that it is not sent.
     var isAway = false;
     SentLine sent = (id: null, isAway: false);
@@ -450,12 +456,16 @@ final class BotTalk {
         line,
         mustVanish: mustVanish,
         mayBeReadable: mayBeReadable,
-        isWanted: () =>
-            isAway = isInTime && isWanted(isQuiet: !held.any(_isNews)),
+        isWanted: () {
+          isStopped = !holds();
+          return isAway =
+              !isStopped && isInTime && isWanted(isQuiet: !held.any(_isNews));
+        },
       );
       try {
         final id = await sending.timeout(sendLimit);
         sent = (id: id, isAway: id != null);
+        if (isStopped) throw const BridgeFailure(FailReason.notConfirmed);
       } on TimeoutException {
         isInTime = false;
         if (!isAway) throw const BridgeFailure(FailReason.unreachable);

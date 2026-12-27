@@ -22,6 +22,7 @@ import 'fresh_tokens.dart';
 import 'kept_clock.dart';
 import 'kept_days.dart';
 import 'links.dart';
+import 'matrix_bridges.dart';
 import 'matrix_client.dart';
 import 'matrix_directory.dart';
 import 'matrix_kept_chats.dart';
@@ -136,6 +137,9 @@ final class MatrixAccount implements ChatAccount {
     _publishChats,
   );
   final _noticeRules = NoticeRules();
+
+  /// For whoever looks for bridges and keeps those that the user confirms.
+  late final bridges = MatrixBridges(() => _signedIn, _work.bridges);
 
   @override
   late final MatrixScheduledMessages scheduled = MatrixScheduledMessages(
@@ -417,6 +421,7 @@ final class MatrixAccount implements ChatAccount {
       }
     }
     _own.attach(client);
+    bridges.attach(client);
     _setState(AccountState.connecting);
     _publishChats();
     _look([...client.rooms]);
@@ -1108,6 +1113,7 @@ final class MatrixAccount implements ChatAccount {
     await scheduled.detach();
     await search.detach();
     _sharing.detach();
+    bridges.detach();
     await _own.detach();
     final client = _client;
     _client = null;

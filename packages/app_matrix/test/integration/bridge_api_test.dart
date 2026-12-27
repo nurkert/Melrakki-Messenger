@@ -44,6 +44,7 @@ void main() {
   late String user;
   late ConfirmedBridge bridge;
   final ways = <BridgeConnector>[];
+  var isConfirmed = true;
   final lines = <WatchedLine>[];
   final rooms = <TalkRoom>[];
 
@@ -64,6 +65,7 @@ void main() {
     for (final room in rooms) {
       await room.close();
     }
+    isConfirmed = true;
     ways.clear();
     lines.clear();
     rooms.clear();
@@ -85,6 +87,7 @@ void main() {
       profile: book['example']!,
       line: line,
       tokens: tokens ?? account.apiTokens,
+      holds: () => isConfirmed,
       looksLikeOwnKey: (_) => false,
       hasPasskeys: true,
       consent: ApiConsent(
@@ -318,6 +321,26 @@ void main() {
     expect(retried, isA<SignInDone>());
   });
 
+  test('a stop in the middle of a sign-in', () async {
+    final way = await opened();
+    late int sent;
+    final end = await signIn(
+      way,
+      'phone',
+      entries: {
+        'phone': [number()],
+      },
+      onStep: (_, step) async {
+        if (step is! AskStep) return;
+        isConfirmed = false;
+        sent = lines.single.paths.length;
+      },
+    );
+    expect((end as SignInFailed).reason, FailReason.notConfirmed);
+    expect(lines.single.paths, hasLength(sent));
+    expect(((await open()) as ApiNotOpened).reason, FailReason.notConfirmed);
+  });
+
   test('people, chats, a group, and a session that ends', () async {
     final way = await opened();
     final phone = number();
@@ -391,6 +414,7 @@ void main() {
       profile: book['example']!,
       room: room,
       bot: exampleBot,
+      holds: () => true,
       looksLikeOwnKey: (_) => false,
     );
     await talk.learn();

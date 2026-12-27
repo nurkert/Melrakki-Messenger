@@ -7,6 +7,7 @@ import 'api_consent.dart';
 import 'api_port.dart';
 import 'api_reader.dart';
 import 'bot_profile.dart';
+import 'bridge_registry.dart' show BridgeRegistry, ConfirmedBridge;
 import 'bridge_text.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
@@ -21,12 +22,14 @@ final class AccessTokenWanted implements Exception {
 typedef _Token = ({Secret value, DateTime? until, bool isAccess});
 
 /// Requests to the API of one confirmed bridge. Sends nothing without the
-/// consent for it, and nothing to an address that names another bot.
+/// consent for it, nothing to an address that names another bot, and nothing
+/// once the bridge is not what the user has confirmed any more.
 final class ApiTalk {
   ApiTalk({
     required this.bridge,
     required this.address,
     required this.consent,
+    required this.holds,
     required this.profile,
     required this.hasPasskeys,
     required this._line,
@@ -37,6 +40,10 @@ final class ApiTalk {
   final ConfirmedBridge bridge;
   final ApiAddress address;
   final ApiConsent? consent;
+
+  /// Whether the user has confirmed [bridge] as it is now, see
+  /// [BridgeRegistry.holds].
+  final bool Function() holds;
   final BotProfile profile;
   final bool hasPasskeys;
   final ApiLine _line;
@@ -228,7 +235,10 @@ final class ApiTalk {
           throw const ApiLineBroken(isSent: false);
         }
       }
+      // Nothing is even asked for, and asking can take a while.
+      _requireHold();
       final token = await _currentToken();
+      _requireHold();
       if (_isOther) throw const BridgeFailure(FailReason.otherBridge);
       if (isClosed && !isLast) throw const ApiLineBroken(isSent: false);
       if (!(isWanted?.call() ?? true)) {
@@ -271,6 +281,11 @@ final class ApiTalk {
       _usesAccess = true;
       isRenewed = false;
     }
+  }
+
+  /// Also for the last request: a cancel carries a token too.
+  void _requireHold() {
+    if (!holds()) throw const BridgeFailure(FailReason.notConfirmed);
   }
 
   /// Makes sure that the confirmed bot is still behind the address.

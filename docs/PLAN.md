@@ -42,7 +42,7 @@ For video and sound: AVPlayer on Apple systems, GStreamer (LGPL-2.1, from the Li
 ### Matrix first, bridges around it
 
 - `app_matrix` knows no bridge and no service. `app_bridges` adds to a Matrix room what it knows about it: service, person, capabilities. Without that, a room is simply a Matrix chat.
-- `app_bridges` depends on `app_core` only. It defines two narrow interfaces: one for chats (open a private chat, send, watch, delete, members, bridge markers) and one for HTTPS. `app_matrix` implements both and depends on `app_bridges` for that alone; `app` joins them.
+- `app_bridges` depends on `app_core` only and defines the narrow interfaces that it needs: for chats and for what can be learned about bots (members, bridge markers, profiles, identities), for the encrypted place of its records, and for HTTPS and the tokens that go with it. `app_matrix` implements them and depends on `app_bridges` for that alone; `app` joins them.
 - A bridge can be connected, lose its connection or disappear at any time. Its chats keep their history and say what is missing; Matrix chats and mail notice nothing.
 - Interface, lanes, search and notices work with capabilities, so a further service needs no change there. A service is an open text value, never an enumeration or the key of stored data.
 - No Matrix feature is left out or weakened because a bridge lacks it. It is missing only in that bridge's chats.
@@ -202,7 +202,7 @@ Nobody has to dig out a bot. "Connect a service" shows the services, those with 
 - **Never a suggestion:** a match by display name, a bot on another server, or a bot that invites the user.
 - **Changing it later:** under "Services" the user connects another bot, sets which one is used for new chats, or removes one. Existing chats stay with the bridge that made them.
 
-**Trust.** Room state and a bot's greeting are claims, not proof. A bridge counts only after the user has confirmed it. The confirmed bridge is stored as a record with a random ID of its own, tied to the bot ID. If the bot later announces another service or its encryption identity changes, Melrakki stops and asks again.
+**Trust.** Room state and a bot's greeting are claims, not proof. A bridge counts only after the user has confirmed it. The confirmed bridge is stored as a record with a random ID of its own, tied to the bot ID. If the bot later announces another service, its encryption identity changes, or an imported profile that describes it is not the same any more, Melrakki stops and asks again. Nothing more goes to the bot then, also in a sign-in that has begun.
 
 **First contact** happens only after the choice. Melrakki uses an existing private chat with the bot only if it is encrypted, has exactly the two members and lets the bot delete messages. Otherwise it opens a new encrypted one, which works beside the old one because of the prefix. Then it reads the greeting, and asks for version, prefix, accounts and ways to sign in, all without starting a sign-in. Where a bot has no harmless question for that, as with Discord, the profile names the ways. It always sends the prefix, because a second chat with the same bot otherwise stays silent. If accounts are connected already, they are shown and nothing has to be signed in.
 
@@ -213,7 +213,7 @@ Nobody has to dig out a bot. "Connect a service" shows the services, those with 
 | It declines | The server does not allow this user to use the bridge |
 | It says that this device is not trusted | Leads to the verification of the device |
 
-Reading the markers for all rooms at start needs an entry in the SDK's list of important state. Its effect on the first sync is measured, see 3a.
+The markers of rooms that nobody has opened are read from the database when they are needed. They need no entry in the SDK's list of important state, which would load them at every start; both ways are measured in 3a. Markers that come with an invitation count for nothing: the inviter's server can put any sender into them.
 
 **The API, where it is reachable.** Melrakki calls `whoami`, and the bot ID in the answer must be the confirmed one. It sends a Matrix OpenID token (`openid:...`), which proves who the user is and gives no access to the Matrix account. The token is not bound to one bridge: until it expires, whoever receives it can use it at the user's other bridges. A bridge keeps accepting a token it has checked for up to an hour longer, so one can stay usable for about two hours, and bridges may write it to their log when a check fails. A bridge outside the user's own server therefore gets one only after a warning that says this; without consent the bot chat is used. The access token is used only if a bridge on the user's own server rejects the OpenID token, and after a warning; third-party bridges never get it. HTTPS only, no redirect at all, nothing logged. The bot is checked again at least every minute, after every break and before every entry. An address counts as one of the user's own server if it lies on the server's domain or the server names it in its public file `/.well-known/matrix/mautrix`; that file is a hint, and each address is still confirmed.
 
@@ -348,6 +348,8 @@ The Matrix SDK has no sliding sync, so we use classic sync with lazy-loaded memb
 - A slim filter for the very first request only, and decoding the answer outside the interface isolate.
 - Readiness comes from the sync events, not from the login call: the SDK gives its first request 10 seconds and hides a failure.
 - Repeated in the real app with the encrypted database and on an iPhone before 1a is done.
+
+**Bridge markers** do not touch this. With 1,000 bridged rooms in the encrypted database, asking for all markers takes 23 ms (22 to 26) on the thread of the database and holds up the interface for at most 6 ms, whenever somebody needs them. As important state of the SDK they would make every start read the rooms in 39 instead of 17 ms, and block the interface for 25 ms (20 to 41), more than one frame; storing the first sync takes the same time either way, about 1.3 s. Measured on the Mac as JIT code (`packages/app_matrix/benchmark/bridge_marks_test.dart`), not on a phone.
 
 ## 4. A complete email client
 

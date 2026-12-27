@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'api_address.dart';
+import 'bridge_registry.dart' show ConfirmedBridge;
 import 'connector.dart';
 
 /// What the user has to know and agree to before something is sent to the API

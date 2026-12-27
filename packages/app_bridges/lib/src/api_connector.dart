@@ -10,6 +10,7 @@ import 'api_reader.dart';
 import 'api_sign_in.dart';
 import 'api_talk.dart';
 import 'bot_profile.dart';
+import 'bridge_registry.dart' show BridgeRegistry, ConfirmedBridge;
 import 'bridge_text.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
@@ -42,6 +43,10 @@ final class ApiNotOpened extends ApiOpening {
 /// [consent] that is needed nothing at all is sent. [line] belongs to the
 /// connector from then on and is closed if there is none.
 ///
+/// [holds] says at every moment whether the user has confirmed [bridge] as it is
+/// now, see [BridgeRegistry.holds]. Without that nothing leaves, also in a
+/// sign-in that has begun, not even a cancel.
+///
 /// [profile] is the one of the bot; its pages limit those that the API names.
 /// [looksLikeOwnKey] recognises the recovery keys of the app and of the Matrix
 /// account. [hasPasskeys] says whether the app can ask for a passkey here.
@@ -51,6 +56,7 @@ Future<ApiOpening> openApi({
   required BotProfile profile,
   required ApiLine line,
   required ApiTokens tokens,
+  required bool Function() holds,
   required bool Function(String entry) looksLikeOwnKey,
   required bool hasPasskeys,
   ApiConsent? consent,
@@ -60,6 +66,7 @@ Future<ApiOpening> openApi({
     bridge: bridge,
     address: address,
     consent: consent,
+    holds: holds,
     profile: profile,
     hasPasskeys: hasPasskeys,
     line: line,
@@ -77,6 +84,10 @@ Future<ApiOpening> openApi({
       },
     ),
   );
+  if (!holds()) {
+    talk.close();
+    return const ApiNotOpened(FailReason.notConfirmed);
+  }
   if (tokens.user != bridge.account) {
     talk.close();
     return const ApiNotOpened(FailReason.notAllowed);

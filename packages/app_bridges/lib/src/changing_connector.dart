@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 
+import 'bridge_registry.dart' show ConfirmedBridge;
 import 'connector.dart';
 import 'fail_reason.dart';
 import 'sign_in.dart';

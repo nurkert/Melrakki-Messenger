@@ -482,6 +482,39 @@ void main() {
       expect(s.api.open, 1);
     });
 
+    changeScene('gives a stopped sign-in no new way', (s, next, way) {
+      s.start('phone');
+      // The user has confirmed the bridge again, which makes a new connector.
+      s.api.isConfirmed = false;
+      way.change(next.connector);
+      final sent = s.api.sent.length;
+      s.answer({'phone': '+15550100'});
+      expect(s.failure, FailReason.notConfirmed);
+      s.pass();
+      expect(s.api.sent, hasLength(sent));
+      expect(s.api.isClosed, isTrue);
+      expect(next.requests('/login/'), isEmpty);
+      next.api.nextAccount = '15550122';
+      s
+        ..start('approve')
+        ..pass();
+      expect(next.requests('/login/start'), hasLength(1));
+      expect(s.done, '15550122');
+    });
+
+    changeScene('can be taken over from a stopped one', (s, next, way) {
+      s.start('phone');
+      s.api.isConfirmed = false;
+      way.change(next.connector);
+      final sent = s.api.sent.length;
+      const method = SignInMethod(id: 'phone', kind: SignInKind.phone);
+      s.wait(way.signIn(method, takeOver: true));
+      s.pass();
+      expect(s.failure, FailReason.cancelled);
+      expect(s.api.sent, hasLength(sent));
+      expect(next.requests('/login/start'), hasLength(1));
+    });
+
     changeScene('closes both', (s, next, way) {
       s.start('phone');
       way.change(next.connector);
@@ -493,7 +526,7 @@ void main() {
 
     apiScene('is that of the same bridge', (s) {
       final way = ChangingConnector(s.connector);
-      final other = s.sibling(id: 'bridge-2');
+      final other = s.sibling(isOther: true);
       expect(() => way.change(other.connector), throwsArgumentError);
       way.change(s.connector);
       unawaited(other.connector.close());

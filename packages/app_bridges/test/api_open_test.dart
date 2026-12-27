@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
 import 'package:app_bridges/app_bridges.dart';
+import 'package:app_bridges/testing.dart';
 import 'package:test/test.dart';
 
 import 'api_scene.dart';
@@ -31,6 +34,7 @@ void main() {
       profile: book[profile]!,
       line: api,
       tokens: tokens,
+      holds: () => api.isConfirmed,
       looksLikeOwnKey: isInventedKey,
       hasPasskeys: false,
       consent:
@@ -70,7 +74,7 @@ void main() {
       agreedTo(bridge, {
         ...ApiRisk.values,
       }, address: ApiAddress('https://bridges.matrix.test/other')),
-      agreedTo(await bridgeFor(id: 'bridge-2'), {...ApiRisk.values}),
+      agreedTo(await bridgeFor(isSecond: true), {...ApiRisk.values}),
       agreedTo(await bridgeFor(bot: '@otherbot:matrix.test'), {
         ...ApiRisk.values,
       }),
@@ -371,6 +375,7 @@ void main() {
         profile: book['example']!,
         line: api,
         tokens: tokens,
+        holds: () => api.isConfirmed,
         looksLikeOwnKey: isInventedKey,
         hasPasskeys: false,
         consent: agreedTo(bridge, newAddress),
@@ -446,6 +451,157 @@ void main() {
       expect('$thing', isNot(contains('invented')));
       expect('$thing', isNot(contains('1555')));
     }
+  });
+
+  group('a bridge that has stopped', () {
+    test('is not opened, and no token is asked for', () async {
+      api.isConfirmed = false;
+      for (final risks in [null, newAddress]) {
+        final opening = await open(risks: risks);
+        expect((opening as ApiNotOpened).reason, FailReason.notConfirmed);
+        expectSilence();
+      }
+    });
+
+    test('while a token is on its way does not get it', () async {
+      final given = Completer<void>();
+      tokens.patience = given.future;
+      final opening = open(risks: newAddress);
+      while (tokens.identities == 0) {
+        await Future<void>.value();
+      }
+      api.isConfirmed = false;
+      given.complete();
+      expect((await opening as ApiNotOpened).reason, FailReason.notConfirmed);
+      expect(api.sent, isEmpty);
+    });
+
+    test('between the two tokens does not cause the second one', () async {
+      api
+        ..takesIdentity = false
+        ..instead = (_) {
+          if (tokens.identities == 2) api.isConfirmed = false;
+          return null;
+        };
+      final opening = await open(risks: {...ApiRisk.values});
+      expect((opening as ApiNotOpened).reason, FailReason.notConfirmed);
+      expect(tokens.accesses, 0);
+    });
+
+    test('is known from the registry itself', () async {
+      final (registry, bridge) = await confirmedForTest(
+        account: alice,
+        bot: exampleBot,
+      );
+      final opened = await openApi(
+        bridge: bridge,
+        address: testAddress,
+        profile: book['example']!,
+        line: api,
+        tokens: tokens,
+        holds: () => registry.holds(bridge),
+        looksLikeOwnKey: isInventedKey,
+        hasPasskeys: false,
+        consent: agreedTo(bridge, newAddress),
+      );
+      final way = (opened as ApiOpened).connector;
+      final before = api.sent.length;
+      await registry.remove(bridge.id);
+      await expectLater(
+        way.abilities(),
+        throwsA(
+          isA<BridgeFailure>().having(
+            (failure) => failure.reason,
+            'reason',
+            FailReason.notConfirmed,
+          ),
+        ),
+      );
+      expect(api.sent, hasLength(before));
+      await way.close();
+    });
+
+    /// Stops it, and checks at the end that nothing went there afterwards.
+    void stopScene(
+      String what,
+      void Function(ApiScene s, void Function() stop) body, {
+      Map<String, String> accounts = const {},
+    }) => apiScene(what, (s) {
+      int? sent;
+      late int given;
+      body(s, () {
+        s.api.isConfirmed = false;
+        sent = s.api.sent.length;
+        given = s.tokens.identities + s.tokens.accesses;
+      });
+      s.pass(const Duration(hours: 2));
+      unawaited(s.connector.close());
+      s.pass(const Duration(minutes: 1));
+      expect(s.api.sent, hasLength(sent!), reason: 'no cancel either');
+      expect(s.tokens.identities + s.tokens.accesses, given);
+    }, accounts: accounts);
+
+    stopScene('gets no entry of a sign-in that has begun', (s, stop) {
+      s
+        ..start('phone')
+        ..answer({'phone': '+15550100'});
+      stop();
+      s.answer({'code': '12345'});
+      expect(s.failure, FailReason.notConfirmed);
+    });
+
+    stopScene('gets no entry again after a lost answer', (s, stop) {
+      s.start('phone');
+      s.api.instead = (request) {
+        if (!request.path.contains('/step/')) return null;
+        stop();
+        throw const ApiLineBroken();
+      };
+      s
+        ..answer({'phone': '+15550100'})
+        ..pass();
+      expect(s.failure, FailReason.notConfirmed);
+    });
+
+    stopScene('is not asked for the next code', (s, stop) {
+      s.start('qr', time: const Duration(milliseconds: 500));
+      expect(s.step, isA<ShowStep>());
+      stop();
+      s.pass();
+      expect(s.failure, FailReason.notConfirmed);
+    });
+
+    stopScene('is not believed when it says that it is done', (s, stop) {
+      s.start('approve', time: const Duration(milliseconds: 500));
+      stop();
+      s.pass(const Duration(seconds: 3));
+      expect(s.failure, FailReason.notConfirmed);
+    });
+
+    stopScene('is not told of a cancel, which is said', (s, stop) {
+      s.start('phone');
+      stop();
+      expect(s.wait(s.signIn.cancel()), CancelResult.mayRunOutLater);
+    });
+
+    stopScene('is asked nothing by the status or a sign-out', (s, stop) {
+      final news = <BridgeStatus>[];
+      s.connector.status.listen(news.add);
+      s.pass(const Duration(seconds: 1));
+      stop();
+      s.pass(const Duration(minutes: 5));
+      expect(news.last.isReachable, isFalse);
+      expect(
+        () => s.wait(s.connector.signOut(_login)),
+        throwsA(
+          isA<BridgeFailure>().having(
+            (failure) => failure.reason,
+            'reason',
+            FailReason.notConfirmed,
+          ),
+        ),
+      );
+    }, accounts: {'15550100': 'CONNECTED'});
   });
 
   group('an address', () {

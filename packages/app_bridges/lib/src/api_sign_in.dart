@@ -520,6 +520,13 @@ final class ApiSignIn implements SignIn {
     final AccountList now;
     try {
       now = await _talk.accounts();
+    } on BridgeFailure catch (failure) {
+      // It gets no further question, so waiting would change nothing.
+      const isFinal = {FailReason.notConfirmed, FailReason.otherBridge};
+      if (isFinal.contains(failure.reason)) {
+        _fail(failure.reason, isOpen: true);
+      }
+      return _Look.failed;
     } on Exception {
       return _Look.failed;
     }

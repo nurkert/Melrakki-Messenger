@@ -4,22 +4,26 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:app_bridges/app_bridges.dart';
+import 'package:app_bridges/testing.dart';
 
 const alice = '@alice:matrix.test';
 const exampleBot = '@examplebot:matrix.test';
 
 /// A confirmed bridge for tests, all in one place.
+/// [isSecond] gives it another ID.
 Future<ConfirmedBridge> bridgeFor({
   String account = alice,
   String bot = exampleBot,
-  String id = 'bridge-1',
-}) async => ConfirmedBridge(
-  id: BridgeId(id),
-  account: account,
-  bot: bot,
-  service: const ServiceId('example'),
-  confirmedAt: DateTime(2026),
-);
+  bool isSecond = false,
+}) async {
+  final records = MemoryRecords();
+  if (isSecond) records.newBridgeId();
+  return (await confirmedForTest(
+    account: account,
+    bot: bot,
+    records: records,
+  )).$2;
+}
 
 /// What goes wrong on the way, as shares of all requests.
 final class ApiWeather {
@@ -57,6 +61,9 @@ final class InventedTokens implements ApiTokens {
   int identities = 0;
   int accesses = 0;
 
+  /// What the server waits for before it gives a token, if set.
+  Future<void>? patience;
+
   /// Thrown instead of a token, if set.
   Object? fault;
 
@@ -65,8 +72,10 @@ final class InventedTokens implements ApiTokens {
   @override
   Future<IdentityToken> identity() async {
     if (fault case final fault?) throw fault;
+    final number = ++identities;
+    await patience;
     return IdentityToken(
-      Secret('invented-identity-${++identities}'),
+      Secret('invented-identity-$number'),
       validFor: validFor,
     );
   }
@@ -142,6 +151,8 @@ final class InventedApi implements ApiLine {
   final _processes = <String, _Process>{};
   var _ids = 0;
 
+  /// What the registry says of its bridge.
+  bool isConfirmed = true;
   bool takesIdentity = true;
   bool takesAccess = true;
   bool isDown = false;

@@ -38,18 +38,19 @@ final class ApiScene {
   final steps = <SignInStep>[];
 
   /// Another way to the same bridge, or to another one.
-  ApiScene sibling({String? id}) {
+  ApiScene sibling({bool isOther = false}) {
     final api = InventedApi(accounts: this.api.accounts, now: _now);
     final old = connector.bridge;
     ApiOpening? opening;
     Future<void> open() async {
-      final bridge = id == null ? old : await bridgeFor(id: id);
+      final bridge = isOther ? await bridgeFor(isSecond: true) : old;
       opening = await openApi(
         bridge: bridge,
         address: testAddress,
         profile: testBook()['example']!,
         line: api,
         tokens: tokens,
+        holds: () => api.isConfirmed,
         looksLikeOwnKey: isInventedKey,
         hasPasskeys: true,
         consent: agreedTo(bridge, newAddress),
@@ -166,6 +167,7 @@ void apiScene(
           profile: testBook()[profile]!,
           line: api,
           tokens: tokens,
+          holds: () => api.isConfirmed,
           looksLikeOwnKey: isInventedKey,
           hasPasskeys: hasPasskeys,
           consent: agreedTo(bridge, risks),

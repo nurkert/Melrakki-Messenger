@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'bridge_registry.dart' show ConfirmedBridge;
 import 'bridge_text.dart';
 import 'fail_reason.dart';
 import 'sign_in.dart';
@@ -11,27 +12,6 @@ extension type const BridgeId(String value) {}
 
 /// What the bridge calls an account at the service.
 extension type const LoginId(String value) {}
-
-/// A bridge that the user has confirmed.
-final class ConfirmedBridge {
-  const ConfirmedBridge({
-    required this.id,
-    required this.account,
-    required this.bot,
-    required this.service,
-    required this.confirmedAt,
-  });
-
-  final BridgeId id;
-
-  /// The Matrix account through which it was confirmed.
-  final String account;
-
-  /// The full Matrix ID. Every message is checked against it.
-  final String bot;
-  final ServiceId service;
-  final DateTime confirmedAt;
-}
 
 /// Where an entry of the user lies until it is deleted. A fact about the way
 /// to the bridge, shown to the user, not a setting.

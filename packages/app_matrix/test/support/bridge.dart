@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:app_bridges/app_bridges.dart';
+import 'package:app_bridges/testing.dart';
 import 'package:app_matrix/app_matrix.dart';
 
 import 'homeserver.dart';
@@ -34,13 +35,7 @@ ProfileBook testProfiles() {
 Future<ConfirmedBridge> bridgeFor(
   String account, {
   String bot = exampleBot,
-}) async => ConfirmedBridge(
-  id: const BridgeId('bridge-1'),
-  account: account,
-  bot: bot,
-  service: const ServiceId('example'),
-  confirmedAt: DateTime(2026),
-);
+}) async => (await confirmedForTest(account: account, bot: bot)).$2;
 
 /// Everything that the bridge has written to its log.
 Future<String> bridgeLog() async {

@@ -118,6 +118,7 @@ List<String> play(int seed, ProfileBook book, ConfirmedBridge bridge) {
         profile: book['example']!,
         line: api,
         tokens: tokens,
+        holds: () => api.isConfirmed,
         looksLikeOwnKey: isInventedKey,
         hasPasskeys: true,
         consent: agreedTo(bridge, newAddress),
@@ -133,6 +134,16 @@ List<String> play(int seed, ProfileBook book, ConfirmedBridge bridge) {
       twice: share(0.4),
       hostile: share(0.15),
     );
+    int? sentAtStop;
+    int given() => tokens.identities + tokens.accesses;
+    var givenAtStop = 0;
+    if (random.nextInt(10) == 0) {
+      Timer(Duration(seconds: random.nextInt(120)), () {
+        api.isConfirmed = false;
+        sentAtStop = api.sent.length;
+        givenAtStop = given();
+      });
+    }
     if (random.nextInt(3) == 0) way.status.listen((_) {});
 
     for (var round = 1 + random.nextInt(3); round > 0; round--) {
@@ -225,6 +236,10 @@ List<String> play(int seed, ProfileBook book, ConfirmedBridge bridge) {
     }
     unawaited(way.close());
     async.elapse(const Duration(minutes: 3));
+    if (sentAtStop case final sent?) {
+      expect(api.sent, hasLength(sent), reason: 'seed $seed: after a stop');
+      expect(given(), givenAtStop, reason: 'seed $seed: after a stop');
+    }
   });
   return ends;
 }
