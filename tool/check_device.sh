@@ -64,8 +64,8 @@ case "$kind" in
     choice="$(xcrun simctl list runtimes --json | python3 -c 'import json, sys
 known = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["name"].startswith("iOS")]
 newest = max(known, key=lambda r: [int(n) for n in r["version"].split(".")])
-phones = [t for t in newest["supportedDeviceTypes"] if t.get("productFamily") == "iPhone"]
-print(phones[-1]["identifier"], newest["identifier"], newest["name"].replace(" ", "_"))')"
+phones = [t["identifier"] for t in newest["supportedDeviceTypes"] if t["identifier"].split(".iPhone-")[-1].isdigit()]
+print(max(phones, key=lambda t: int(t.split("-")[-1])), newest["identifier"], newest["name"].replace(" ", "_"))')"
     # shellcheck disable=SC2086
     set -- $choice
     echo "${1##*.} with $3"
@@ -110,7 +110,7 @@ for part in first second; do
     if [ "$tries" -gt 150 ]; then
       echo "the $part start did not end. It said:" >&2
       cat "$out/check.txt" >&2 || echo "nothing at all: the app ended before its first line" >&2
-      [ "$kind" != android ] || "$adb" logcat -d -s flutter:V AndroidRuntime:E DEBUG:F | grep -v gms | tail -60 >&2
+      [ "$kind" != android ] || "$adb" logcat -d -s flutter:V AndroidRuntime:E | tail -60 >&2
       exit 1
     fi
     sleep 2

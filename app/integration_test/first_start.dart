@@ -33,19 +33,20 @@ Future<Directory> _folder() async =>
     (Platform.isAndroid ? await getExternalStorageDirectory() : null) ??
     await getApplicationDocumentsDirectory();
 
-Future<void> main() async {
+void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
       LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
-  final folder = await _folder();
-  final said = File('${folder.path}/check.txt');
-  final key = File('${folder.path}/check-key');
-  void say(String line) =>
-      said.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
-  final isFirst = !key.existsSync();
-  if (isFirst && said.existsSync()) said.deleteSync();
-  say(isFirst ? 'begun' : 'begun again');
-
+  // Declared at once: what waits before it can come too late, and then a
+  // program without a test would end well.
   testWidgets('first start', (tester) async {
+    final folder = await _folder();
+    final said = File('${folder.path}/check.txt');
+    final key = File('${folder.path}/check-key');
+    void say(String line) =>
+        said.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
+    final isFirst = !key.existsSync();
+    if (isFirst && said.existsSync()) said.deleteSync();
+    say(isFirst ? 'begun' : 'begun again');
     final at = _At(tester, folder, say);
     try {
       // This program erases the vault at the end.
