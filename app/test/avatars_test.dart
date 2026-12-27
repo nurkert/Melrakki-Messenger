@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:app/src/media/avatar_store.dart';
 import 'package:app/src/notices/notice_center.dart';
@@ -11,6 +10,7 @@ import 'package:app/src/shared/avatars.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -407,6 +407,73 @@ void main() {
     expect(find.text('The picture is changed.'), findsNothing);
     await app.press('Remove');
     expect(pictures.calls.last, 'setMine null');
+  });
+
+  testApp('the own one stands for the account at the head of the list', (
+    tester,
+  ) async {
+    final app = await open(
+      tester,
+      size: phone,
+      prepare: (a) => a.pictures.server['mine'] = face,
+    );
+    final button = find
+        .ancestor(
+          of: find.bySemanticsLabel('Account').first,
+          matching: find.byType(AppIconButton),
+        )
+        .first;
+    Finder symbol() => find.descendant(
+      of: button,
+      matching: find.byWidgetPredicate(
+        (w) => w is AppIcon && w.icon == AppIcons.person,
+      ),
+    );
+    final pictures = app.account.pictures;
+    pictures.me = const Person(anna, 'Anna');
+    await app.settle();
+    expect(symbol(), findsOneWidget);
+    final before = tester.getRect(button);
+
+    pictures.me = const Person(anna, 'Anna', pictureId: 'mine');
+    await app.until(
+      () => find
+          .descendant(of: button, matching: find.byType(RawImage))
+          .evaluate()
+          .isNotEmpty,
+    );
+    expect(symbol(), findsNothing);
+    expect(tester.getRect(button), before);
+    expect(find.bySemanticsLabel('Account'), findsOneWidget);
+    await app.tap(button);
+    expect(find.text('Change picture'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await app.settle();
+
+    pictures.me = const Person(anna, 'Anna');
+    await app.settle();
+    expect(symbol(), findsOneWidget);
+  });
+
+  testApp('the part can be chosen on a small phone with 200 % text', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final app = await open(tester, size: const Size(360, 640));
+    app.picked = other;
+    await app.tap(find.bySemanticsLabel('Account').first);
+    await app.tap(find.text('Change picture'));
+    await app.press('Choose picture');
+    await app.until(() => find.byType(AppPictureCut).evaluate().isNotEmpty);
+    expect(tester.takeException(), isNull);
+    await app.press('Use picture');
+    await app.until(
+      () => find.text('The picture is changed.').evaluate().isNotEmpty,
+    );
+    await app.press('Undo');
+    expect(app.account.pictures.calls.last, startsWith('putMineBack'));
+    expect(tester.takeException(), isNull);
   });
 
   testApp('a file that is no picture is said, and nothing is sent', (
