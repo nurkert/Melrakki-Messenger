@@ -2258,5 +2258,234 @@
   "pollSpokenOwnWaits": "your vote, not sent yet",
   "pollChangeNote": "Some apps go on showing the words from before. A vote for words that are gone does not count.",
   "pollNoStart": "You are not allowed to start polls here.",
-  "pollEndNotNow": "This poll cannot be ended any more."
+  "pollEndNotNow": "This poll cannot be ended any more.",
+  "actionScheduleMessage": "Schedule message",
+  "actionOpenScheduled": "Scheduled messages",
+  "scheduleTitle": "Send later",
+  "scheduleThisMorning": "This morning",
+  "scheduleEvening": "This evening",
+  "scheduleTomorrowMorning": "Tomorrow morning",
+  "scheduleMonday": "Monday morning",
+  "scheduleOther": "Another time",
+  "scheduleWhen": "When?",
+  "scheduleToday": "today",
+  "scheduleTomorrow": "tomorrow",
+  "scheduleFor": "Schedule for {when}",
+  "@scheduleFor": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduleHow": "Your server sends it, even if all your devices are off.",
+  "scheduleOffline": "There is no connection. The message goes to your server once there is one. Keep the app open until then.",
+  "scheduleAbout": "What that means",
+  "scheduleAboutEncrypted": "The message is encrypted now and waits on your server. It cannot read it, but it knows when it is due and in which chat.",
+  "scheduleAboutPlain": "This chat is not encrypted. Your server can already read the message.",
+  "scheduleAboutLater": "People or devices that join later may not be able to read it.",
+  "scheduleAboutFails": "If it does not go out, this device says so the next time the app is open.",
+  "scheduleAboutFiles": "Only text can be sent later. Pictures, files and voice messages cannot yet.",
+  "scheduleOnlyHere": "You can change it only on this device.",
+  "scheduleClock": "The clock of this device is off by {minutes, plural, =1{a minute} other{{minutes} minutes}}. The clock of your server counts.",
+  "@scheduleClock": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduleBusy": "Your server takes only a few messages in one minute. The next free time is {when}.",
+  "@scheduleBusy": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduleTake": "Take this time",
+  "scheduleLimit": "{days, plural, =1{Your server keeps messages for one day at most.} other{Your server keeps messages for {days} days at most.}}",
+  "@scheduleLimit": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduleNeedsText": "Write the text first, then choose when it goes out. Pictures, files and voice messages cannot be sent later yet.",
+  "scheduleMenu": "Ways to send",
+  "scheduledFor": "Scheduled for {when}",
+  "@scheduledFor": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledStrip": "{count, plural, =1{Scheduled for {when}} other{{count} scheduled, the next for {when}}}",
+  "@scheduledStrip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledStripWaits": "Not with your server yet: {when}",
+  "@scheduledStripWaits": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledStripOld": "{text}. Not encrypted for everybody who is here now",
+  "@scheduledStripOld": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledShow": "Show",
+  "scheduledBarGone": "{count, plural, =1{A scheduled message is gone} other{{count} scheduled messages are gone}}",
+  "@scheduledBarGone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledBarPlain": "{count, plural, =1{A scheduled message waits unencrypted} other{{count} scheduled messages wait unencrypted}}",
+  "@scheduledBarPlain": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledBarLine": "Check scheduled",
+  "scheduledBarName": "Scheduled messages",
+  "scheduledUndecided": "Needs you",
+  "scheduledHere": "In this chat",
+  "scheduledElsewhere": "In other chats",
+  "scheduledWaiting": "Waiting",
+  "scheduledEmpty": "Nothing is waiting.",
+  "scheduledOld": "Without a connection this list may be out of date.",
+  "scheduledUnlisted": "Your server does not say what your other devices have scheduled.",
+  "scheduledChosenOnly": "Only the chats that you chose for this device are listed.",
+  "scheduledMessage": "Scheduled message",
+  "scheduledGoesOut": "Goes out",
+  "scheduledWasDue": "Was due",
+  "scheduledWords": "Text",
+  "scheduledUnreadable": "Cannot be read on this device",
+  "scheduledZone": "It was {chosen} when you chose it. Here it is {here}.",
+  "@scheduledZone": {
+    "placeholders": {
+      "chosen": {
+        "type": "String"
+      },
+      "here": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledFromElsewhere": "Scheduled on another device",
+  "scheduledNewText": "Change text",
+  "scheduledNewTime": "Change time",
+  "scheduledNow": "Send now",
+  "scheduledCancel": "Cancel message",
+  "scheduledCancelText": "It cannot be brought back afterwards, because only text returns to the field.",
+  "scheduledKeep": "Keep it",
+  "scheduledPutAway": "Put away",
+  "scheduledRenew": "Update it",
+  "scheduledShortWaits": "Not with your server yet",
+  "scheduledShortUnclear": "Not confirmed by your server",
+  "scheduledShortReplacing": "Is being changed",
+  "scheduledShortSending": "Is being sent",
+  "scheduledShortCancelling": "Is being cancelled",
+  "scheduledShortChecking": "Is due now",
+  "scheduledShortMissed": "Not sent",
+  "scheduledShortUnknown": "Perhaps sent, perhaps not",
+  "scheduledShortChangeLost": "Sent without your change",
+  "scheduledShortGone": "Not with your server any more",
+  "scheduledShortEarly": "Sent too early",
+  "scheduledShortPlain": "Waits unencrypted",
+  "scheduledStateWaits": "It is not with your server yet. Keep the app open until it is.",
+  "scheduledStateUnclear": "Your server did not answer when it was asked to keep this message. Whether it did shows when its time has come. Until then nothing can be changed.",
+  "scheduledStateReplacing": "The change is on its way. Until your server has answered, the message can still go out as it was before.",
+  "scheduledStateSending": "It is on its way into the chat.",
+  "scheduledStateCancelling": "Your server has not confirmed yet that it is cancelled. Until then it can still go out.",
+  "scheduledStateChecking": "Its time has come. Whether it went out will be known in a few minutes.",
+  "scheduledStateMissed": "It was not with your server in time, so it was not sent.",
+  "scheduledStateNotSent": "It did not go out, and your server gave no reason. Perhaps it was cancelled on another device.",
+  "scheduledStateRefused": "It did not go out. Your server refused it.",
+  "scheduledStateNoRight": "It did not go out, because you are not allowed to write there.",
+  "scheduledStateNoChat": "It did not go out, because you are not in this chat any more.",
+  "scheduledStateIdentity": "It did not go out, because somebody there has a new identity. Check it in the chat first.",
+  "scheduledStateUnknown": "Nobody knows whether it went out: your server did not say. Look into the chat before you send it again.",
+  "scheduledStateChangeLost": "It went out as it was before. Your change came too late, and this is what it said.",
+  "scheduledStateGone": "Your server does not have it any more. Did you cancel it on another device? Then put it away. If not, you can send it now or choose a new time.",
+  "scheduledStateEarly": "Your server sent it before its time. It is in the chat.",
+  "scheduledStatePlain": "It waits unencrypted, so your server can read it. The chat is encrypted by now. Updating encrypts it, but does not take back what your server has seen.",
+  "scheduledStateUnowned": "Nobody can prove that this message is from you. You can only cancel it.",
+  "scheduledStaleJoined": "{names} came later and may not be able to read it.",
+  "@scheduledStaleJoined": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledStaleLeft": "{names} left, but could still read it with the help of your server.",
+  "@scheduledStaleLeft": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledStaleDevice": "A new device may not be able to read it: {names}.",
+  "@scheduledStaleDevice": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledStaleIdentity": "{names}: new identity. The message is still for the devices from before.",
+  "@scheduledStaleIdentity": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledReturned": "Not scheduled any more. The text is back in the field.",
+  "scheduledCancelled": "Not scheduled any more.",
+  "scheduledUnsure": "Your server has not confirmed that it is cancelled. The text is back in the field, but the message can still go out.",
+  "scheduledTooLate": "Too late: it was just sent, or changed on another device.",
+  "scheduledTooClose": "Less than two minutes are left. You can only send it now or cancel it.",
+  "scheduledPutAwayDone": "Put away.",
+  "scheduledIntoField": "Text into the field",
+  "scheduledInField": "The text is in the field.",
+  "scheduledSentNow": "It is sent now.",
+  "scheduledChanged": "Changed.",
+  "scheduledRenewed": "Updated for everybody who is here now.",
+  "scheduledOver": "This message is not waiting any more. It was sent, or cancelled on another device.",
+  "technical": "Technical",
+  "technicalNone": "Your server does not offer them, as far as this app knows.",
+  "technicalScheduled": "Up to {days, plural, =1{one day} other{{days} days}} ahead, at most {most} at once",
+  "@technicalScheduled": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "most": {
+        "type": "int"
+      }
+    }
+  }
 }

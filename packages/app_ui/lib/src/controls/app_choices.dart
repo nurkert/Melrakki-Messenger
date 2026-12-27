@@ -18,6 +18,7 @@ class AppChoices<T> extends StatelessWidget {
     required this.choices,
     required this.value,
     required this.onChanged,
+    this.autofocus = false,
   });
 
   /// Read aloud for all of them.
@@ -27,6 +28,9 @@ class AppChoices<T> extends StatelessWidget {
   /// Null while nothing is chosen.
   final T? value;
   final ValueChanged<T>? onChanged;
+
+  /// The keyboard begins at the first one, which chooses nothing yet.
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -44,10 +48,11 @@ class AppChoices<T> extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final choice in choices)
+          for (final (i, choice) in choices.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: AppPressable(
+                autofocus: autofocus && i == 0,
                 selected: choice.value == value,
                 onPressed: onChanged == null
                     ? null

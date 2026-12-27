@@ -52,6 +52,8 @@ enum AppAction {
   recordVoiceMessage(ActionGroup.conversation, 'primary+shift+R'),
   shareLocation(ActionGroup.conversation, 'primary+shift+O'),
   newPoll(ActionGroup.conversation, 'primary+shift+Y'),
+  scheduleMessage(ActionGroup.conversation, 'primary+shift+Enter'),
+  openScheduled(ActionGroup.conversation, 'primary+shift+D'),
   searchChat(ActionGroup.conversation, 'primary+F'),
   nextHit(ActionGroup.conversation, 'primary+G'),
   previousHit(ActionGroup.conversation, 'primary+shift+G'),
@@ -134,6 +136,9 @@ enum AppAction {
 
   /// Only on a device that somebody else manages.
   bool get isForWorkplace => this == openWorkplaceChats || this == eraseDevice;
+
+  /// Only where the server can send messages later.
+  bool get isForScheduling => this == scheduleMessage || this == openScheduled;
 
   final ActionGroup group;
   final String? _defaultCombo;

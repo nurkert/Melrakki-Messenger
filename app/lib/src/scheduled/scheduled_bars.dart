@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
+import 'package:app_core/app_core.dart';
+import 'package:app_ui/app_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../l10n/generated/app_localizations.dart';
+import '../chats/session_providers.dart';
+import '../home/composer_bars.dart';
+import 'every_minute.dart';
+import 'schedule_texts.dart';
+import 'scheduled_dialog.dart';
+import 'scheduled_note.dart';
+import 'scheduled_providers.dart';
+
+/// Something is wrong with a scheduled message of this chat. One line that
+/// opens the list, where it says what and what can be done.
+ComposerBar? scheduledTroubleBar(WidgetRef ref, String chatId) {
+  final texts = AppLocalizations.of(ref.context);
+  final said = texts.scheduledWarning(
+    trouble: _here(ref.watch(scheduledTroubleProvider), chatId),
+    plain: _here(ref.watch(scheduledPlainProvider), chatId),
+    isShort: true,
+  );
+  if (said == null) return null;
+  return (
+    rank: BarRank.notSent,
+    bar: AppComposerBar(
+      id: 'scheduled trouble',
+      name: said,
+      room: 44,
+      warns: true,
+      build: (context, {required isTight}) => AppNoticeLine(
+        icon: AppIcon(AppIcons.warning),
+        tone: AppNoticeTone.warning,
+        isTight: isTight,
+        text: isTight ? texts.scheduledBarLine : said,
+        onPressed: () => unawaited(openScheduled(context, chatId: chatId)),
+      ),
+    ),
+  );
+}
+
+/// What goes out later in this chat: how many, and when the next one.
+ComposerBar? scheduledBar(WidgetRef ref, String chatId) {
+  final waiting = [
+    for (final message in _here(ref.watch(scheduledProvider), chatId))
+      if (_waits(message)) message,
+  ];
+  if (waiting.isEmpty) return null;
+  final isOnline = ref.watch(accountStateProvider) == AccountState.online;
+  return (
+    rank: BarRank.scheduled,
+    bar: AppComposerBar(
+      id: 'scheduled',
+      name: AppLocalizations.of(ref.context).scheduledBarName,
+      room: 44,
+      build: (context, {required isTight}) => EveryMinute(
+        builder: (context, now) => AppNoticeLine(
+          icon: AppIcon(AppIcons.clock),
+          isTight: isTight,
+          text: isTight
+              // Beside the clock that is enough.
+              ? AppLocalizations.of(context)
+                    .aheadAlone(context, waiting.first.time, now)
+              : _line(context, waiting, now, isOnline: isOnline),
+          onPressed: () => unawaited(openScheduled(context, chatId: chatId)),
+        ),
+      ),
+    ),
+  );
+}
+
+List<ScheduledMessage> _here(List<ScheduledMessage> all, String chatId) => [
+  for (final message in all)
+    if (message.chatId == chatId) message,
+];
+
+/// Not once its time has come, or while the user is taking it back.
+bool _waits(ScheduledMessage message) => switch (message.state) {
+  ScheduleState.waitingForServer ||
+  ScheduleState.scheduled ||
+  ScheduleState.unclear ||
+  ScheduleState.replacing => true,
+  _ => false,
+};
+
+String _line(
+  BuildContext context,
+  List<ScheduledMessage> waiting,
+  DateTime now, {
+  required bool isOnline,
+}) {
+  final texts = AppLocalizations.of(context);
+  final next = waiting.first;
+  final when = texts.ahead(context, next.time, now);
+  // With a connection it takes a second or two, and nobody has to know.
+  if (next.state == ScheduleState.waitingForServer &&
+      (!isOnline || next.problem != null)) {
+    return texts.scheduledStripWaits(when);
+  }
+  final line = texts.scheduledStrip(waiting.length, when);
+  return waiting.any((message) => message.staleRecipients.isNotEmpty)
+      ? texts.scheduledStripOld(line)
+      : line;
+}

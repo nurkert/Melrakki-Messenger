@@ -264,6 +264,22 @@ final class Drafts {
     _tell(chatId);
   }
 
+  /// [text] does not go out after all. It comes back behind what was begun
+  /// meanwhile. If that is nothing, it is again for what it was for before.
+  void bringBack(String chatId, String text, SendTarget target) {
+    final next = _newIn(chatId);
+    _saveNew(
+      chatId,
+      hasNew(chatId)
+          ? next.withText(
+              [next.text, text].where((t) => t.isNotEmpty).join('\n'),
+            )
+          : Draft(text, replyTo: target.replyTo, threadId: target.threadId),
+      isUrgent: true,
+    );
+    _tell(chatId);
+  }
+
   /// The message got its final ID.
   void moveTarget(String chatId, String messageId) {
     final now = _of(chatId);

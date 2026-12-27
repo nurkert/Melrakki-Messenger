@@ -2,10 +2,13 @@
 //
 // What stands above the chats when a scheduled message did not go out, in the
 // looks of screens_test.dart, which also says how to see the pictures.
+import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/scheduled/scheduled_note.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +22,19 @@ void main() {
   setUpAll(loadPictureFont);
   for (final look in looks) {
     _pictures(look);
+  }
+  for (final look in [
+    ...looks,
+    // The largest text that a system commonly offers.
+    (
+      name: 'phone-huge',
+      locale: const Locale('de'),
+      size: const Size(360, 640),
+      scale: 2.0,
+      brightness: Brightness.dark,
+    ),
+  ]) {
+    _screens(look);
   }
 
   testWidgets('the note is there only with a reason, and mirrored', (
@@ -41,7 +57,7 @@ void main() {
     ];
     await app.settle();
     expect(tester.takeException(), isNull);
-    final button = find.widgetWithText(AppButton, 'Go to the chat');
+    final button = find.widgetWithText(AppButton, 'Show');
     expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
     await app.picture('scheduled-failed-phone-huge');
     // The longest one.
@@ -164,4 +180,157 @@ void _pictures(Look look) {
     await app.picture('scheduled-gone-${look.name}');
     expect(tester.takeException(), isNull);
   });
+}
+
+/// A Wednesday.
+final _now = DateTime(2027, 1, 6, 14, 31);
+
+void _screens(Look look) {
+  final texts = lookupAppLocalizations(look.locale);
+  final isGerman = look.locale.languageCode == 'de';
+  String t(String en, String de) => isGerman ? de : en;
+
+  testWidgets(
+    'scheduling, ${look.name}',
+    variant: TargetPlatformVariant.only(
+      look.size == desktop ? TargetPlatform.macOS : TargetPlatform.iOS,
+    ),
+    (tester) async {
+      final app = await AppTester.create(tester);
+      await app.createVault();
+      final account = app.account = sampleAccount();
+      app.clock = () => _now;
+      final later = account.scheduled
+        ..now = (() => _now)
+        ..limits = FakeScheduled.usual;
+      await app.start(
+        locale: look.locale,
+        size: look.size,
+        textScale: look.scale,
+        brightness: look.brightness,
+      );
+      await app.unlock();
+      var count = 0;
+      Future<void> picture(String name, {bool isCut = false}) async {
+        expect(tester.takeException(), isNull, reason: name);
+        await app.picture(
+          'plan-${'${++count}'.padLeft(2, '0')}-$name-${look.name}',
+          isCut: isCut,
+        );
+      }
+
+      Finder button(String label) => find.widgetWithText(AppButton, label);
+      Future<void> close() async {
+        await app.tap(find.bySemanticsLabel(texts.close).last);
+      }
+
+      await app.tap(find.text('Ben Brandt'));
+      final words = t(
+        'Happy birthday! I will call you in the evening, once you are home.',
+        'Alles Gute zum Geburtstag! Ich rufe dich abends an, wenn du zu '
+            'Hause bist.',
+      );
+      await tester.enterText(find.byType(EditableText).last, words);
+      await app.settle();
+      await tester.tap(
+        find.bySemanticsLabel(texts.send),
+        buttons: kSecondaryButton,
+      );
+      await app.settle();
+      await picture('menu');
+      await app.tap(find.text(texts.actionScheduleMessage));
+      await picture('times');
+      await app.tap(find.text(texts.scheduleTomorrowMorning));
+      await picture('chosen', isCut: true);
+      await app.tap(find.text(texts.scheduleAbout));
+      await picture('about');
+      await app.tap(find.bySemanticsLabel(texts.back).last);
+      await app.tap(find.text(texts.scheduleOther));
+      await picture('field', isCut: true);
+      await tester.enterText(find.byType(EditableText).last, '7:30');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await app.settle();
+      await picture('typed', isCut: true);
+      await app.tap(find.bySemanticsLabel(texts.back).last);
+      await app.tap(
+        button(
+          texts.scheduleFor(
+            '${texts.scheduleTomorrow}, ${t('9:00\u202fAM', '09:00')}',
+          ),
+        ),
+      );
+      await picture('toast');
+      await app.until(() => find.byType(AppToast).evaluate().isEmpty);
+      await picture('strip');
+
+      final tomorrow = DateTime(2027, 1, 7, 9);
+      later.all = [
+        ...later.all,
+        scheduled(
+          'b',
+          t('Who takes the big pan?', 'Wer nimmt die große Pfanne mit?'),
+          DateTime(2027, 1, 11, 9),
+          id: 'stale',
+          staleRecipients: [
+            StaleRecipient(person(mira), StaleReason.joined),
+            StaleRecipient(person(ben), StaleReason.newDevice),
+          ],
+        ),
+        scheduled(
+          'a',
+          t('Is the hut warm by now?', 'Ist die Hütte schon warm?'),
+          DateTime(2027, 1, 6, 9),
+          id: 'gone',
+          state: ScheduleState.gone,
+        ),
+        scheduled(
+          'c',
+          t('Thank you for yesterday', 'Danke für gestern'),
+          DateTime(2027, 1, 5, 18),
+          id: 'unknown',
+          state: ScheduleState.notSent,
+          problem: const AccountException(AccountFailure.unreachable),
+        ),
+        scheduled(
+          'd',
+          '',
+          tomorrow.add(const Duration(days: 40)),
+          id: 'unread',
+          isReadable: false,
+          isFromHere: false,
+          canChange: false,
+        ),
+      ];
+      await app.settle();
+      await picture('trouble');
+      await app.tap(find.text(texts.scheduledBarGone(1)).hitTestable().first);
+      await picture('list', isCut: true);
+      await app.tap(
+        find
+            .textContaining(t('Thank you for yesterday', 'Danke für gestern'))
+            .last,
+      );
+      await picture('unknown', isCut: true);
+      await app.tap(find.bySemanticsLabel(texts.back).last);
+      await app.tap(find.textContaining(t('Is the hut', 'Ist die Hütte')).last);
+      await picture('gone', isCut: true);
+      await app.tap(find.text(texts.scheduledPutAway));
+      await picture('away', isCut: true);
+      await app.tap(find.textContaining(t('big pan?', 'Pfanne mit?')).last);
+      await picture('stale', isCut: true);
+      await app.tap(find.text(texts.scheduledNewText));
+      await picture('words');
+      await app.tap(find.bySemanticsLabel(texts.back).last);
+      await app.tap(find.text(texts.scheduledNewTime));
+      await picture('retime', isCut: true);
+      await close();
+      await app.tap(find.bySemanticsLabel(texts.back).last);
+      await app.tap(find.textContaining(texts.scheduledUnreadable).last);
+      await app.tap(find.text(texts.scheduledCancel));
+      await picture('loss');
+      await close();
+      later.all = const [];
+      await app.settle();
+    },
+  );
 }
