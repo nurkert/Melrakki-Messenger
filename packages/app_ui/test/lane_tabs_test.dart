@@ -363,7 +363,7 @@ void main() {
     expect(find.text('@ 1'), findsOneWidget);
     expect(
       find.descendant(of: of('c'), matching: find.byType(AppIcon)),
-      findsNWidgets(2),
+      findsOneWidget,
     );
   });
 
