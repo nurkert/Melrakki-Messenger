@@ -216,7 +216,7 @@ void main() {
       await look('Fertigstellen');
       // With huge text it is higher than the room, and begins at its top.
       final trouble = tester.getRect(
-        find.textContaining('Vergleiche Gruppe 1'),
+        find.textContaining('ist nicht die gezeigte'),
       );
       expect(trouble.top, inInclusiveRange(60, 240));
       await tester.enterText(find.byType(EditableText), key);

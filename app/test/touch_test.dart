@@ -223,8 +223,9 @@ void main() {
     await app.press('Continue');
     expect(tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text, key);
     await app.press('I have kept it');
-    expect(typed(), key.substring(0, 9));
-    for (var i = 0; i < 5; i++) {
+    // Other groups are asked for after a look at the key.
+    expect(typed(), isEmpty);
+    for (var i = 0; i < 6; i++) {
       await swipeBack(app);
     }
     expect(find.text('Get started'), findsOneWidget);

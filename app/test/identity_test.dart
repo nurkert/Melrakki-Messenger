@@ -150,7 +150,7 @@ void main() {
       shownKey: ShownKey.works,
     );
     await app.settle();
-    expect(find.textContaining('wrote down last counts'), findsOneWidget);
+    expect(find.textContaining('shown last counts'), findsOneWidget);
     expect(find.text('Enter recovery key'), findsOneWidget);
 
     identity.status = const IdentityStatus(

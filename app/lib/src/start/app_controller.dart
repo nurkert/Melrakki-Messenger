@@ -16,6 +16,7 @@ import '../commands/shortcuts.dart';
 import '../lock/unlock_controller.dart';
 import '../media/chosen_files.dart';
 import '../media/file_drops.dart';
+import '../media/playing.dart';
 import '../media/recording.dart';
 import '../media/system_files.dart';
 import '../notices/notice_center.dart';
@@ -668,6 +669,7 @@ final class AppController extends Notifier<AppPhase> {
       );
       await _enter();
     } catch (_) {
+      ref.read(protectingProvider.notifier).end();
       reportEvent(AppEvent.startFailed);
       state = const StartFailed();
     }
@@ -926,6 +928,11 @@ final class AppController extends Notifier<AppPhase> {
   /// To the pages that add the protection.
   void beginProtection() {
     if (_session?.isProtected ?? true) return;
+    // Those pages have no bar to pause what plays.
+    if (_content?.container case final content?
+        when content.exists(playingProvider)) {
+      content.read(playingProvider.notifier).pause();
+    }
     _place.isProtecting = true;
     ref.read(protectingProvider.notifier).begin();
   }

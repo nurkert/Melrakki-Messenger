@@ -80,7 +80,7 @@
   "setupPassDiffer": "The two do not match.",
   "setupDevice": "{kind, select, face{Open with Face ID} touch{Open with Touch ID} optic{Open with Optic ID} other{Open with biometrics}}",
   "setupDeviceHint": "The passphrase keeps working as well.",
-  "setupKeyTitle": "Keep your recovery key",
+  "setupKeyTitle": "Keep this key safe",
   "setupKeyText": "It opens {appName} if you forget the passphrase. It is shown only now. Without either, nobody can open your messages, not even we can.",
   "recoveryKey": "Recovery key",
   "setupKeyKeep": "On paper away from this device, or in a password manager that you can open without it.",
@@ -3320,7 +3320,7 @@
   "protectKeyVoid": "Everything is as it was before. If you stop here, the recovery key you have just kept does not count: delete it.",
   "unprotectStaysText": "Everything is as it was before. Your passphrase and your recovery key still count.",
   "protectStopped": "The device was locked in the middle of it.",
-  "protectDiskFull": "There is not enough free space. About {size} more are needed for a moment.",
+  "protectDiskFull": "There is not enough free space. For a moment about {size} have to be free.",
   "@protectDiskFull": {
     "placeholders": {
       "size": {

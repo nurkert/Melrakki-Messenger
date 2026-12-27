@@ -5,7 +5,6 @@
 // and a finger needs room. With PICTURES they are written to that folder.
 import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/protection/protection.dart';
-import 'package:app/src/protection/protection_screens.dart';
 import 'package:app/src/protection/unprotect_dialog.dart';
 import 'package:app/src/setup/setup_screen.dart';
 import 'package:app/src/start/app_controller.dart';
@@ -180,65 +179,49 @@ void main() {
     ) async {
       final app = await begin(tester);
       await start(app);
-      Future<void> show(String name, Widget screen) async {
-        await app.showAlone(
-          AppTheme(
-            settings: AppearanceSettings(brightness: look.brightness),
-            child: AppPlace(child: AppStage(child: screen)),
-          ),
-          locale: look.locale,
-        );
+      Future<void> show(String name, AppPhase phase) async {
+        // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+        app.controller!.state = phase;
+        await app.settle();
         await shoot(app, name);
       }
 
       for (final isAdding in [true, false]) {
         await show(
           '12-changing-${isAdding ? 'add' : 'remove'}',
-          ChangingProtectionScreen(isAdding: isAdding),
+          ChangingProtection(isAdding: isAdding),
         );
       }
-      Future<void> said(String name, ProtectionNews news) => show(
-        name,
-        ProtectionSaidScreen(
-          news: news,
-          onRead: () async {},
-          onRetry: () async {},
+      for (final (name, news) in const [
+        (
+          '13-no-room',
+          ProtectionNews(
+            ProtectionOutcome.diskFull,
+            wasAdding: true,
+            room: 2100000000,
+            canRetry: true,
+          ),
         ),
-      );
-      await said(
-        '13-protected',
-        const ProtectionNews(ProtectionOutcome.added, wasAdding: true),
-      );
-      await said(
-        '14-old-key-left',
-        const ProtectionNews(
-          ProtectionOutcome.added,
-          wasAdding: true,
-          hasRemains: true,
+        (
+          '14-protected',
+          ProtectionNews(ProtectionOutcome.added, wasAdding: true),
         ),
-      );
-      await said(
-        '15-no-room',
-        const ProtectionNews(
-          ProtectionOutcome.diskFull,
-          wasAdding: true,
-          room: 2100000000,
-          canRetry: true,
-          goesWithoutDevice: true,
+        (
+          '15-old-key-left',
+          ProtectionNews(
+            ProtectionOutcome.added,
+            wasAdding: true,
+            hasRemains: true,
+          ),
         ),
-      );
-      await said(
-        '16-gone',
-        const ProtectionNews(ProtectionOutcome.removed, wasAdding: false),
-      );
-      await show(
-        '17-key-not-released',
-        KeyNotReleasedScreen(
-          eraseFailed: false,
-          onRetry: () async {},
-          onErase: () async {},
+        (
+          '16-gone',
+          ProtectionNews(ProtectionOutcome.removed, wasAdding: false),
         ),
-      );
+      ]) {
+        await show(name, ProtectionSaid(news));
+      }
+      await show('17-key-not-released', const KeyNotReleased());
     });
 
     testWidgets('taking it away, ${look.name}', variant: only, (tester) async {

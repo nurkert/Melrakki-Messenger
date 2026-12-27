@@ -8,7 +8,6 @@ import 'dart:io';
 import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/home/account_dialog.dart';
 import 'package:app/src/protection/protection.dart';
-import 'package:app/src/protection/protection_screens.dart';
 import 'package:app/src/protection/protection_texts.dart';
 import 'package:app/src/setup/setup_controller.dart';
 import 'package:app/src/setup/setup_screen.dart';
@@ -322,9 +321,9 @@ void main() {
     ) async {
       final app = await AppTester.create(tester);
       await app.start();
-      await app.showAlone(
-        const AppPlace(child: ChangingProtectionScreen(isAdding: true)),
-      );
+      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+      app.controller!.state = const ChangingProtection(isAdding: true);
+      await app.settle();
       expect(
         tester.widget<AppProgressLine>(find.byType(AppProgressLine)).isRunning,
         isTrue,
@@ -647,19 +646,15 @@ void main() {
   ) async {
     final app = await AppTester.create(tester);
     await app.start();
-    await app.showAlone(
-      AppPlace(
-        child: ProtectionSaidScreen(
-          news: const ProtectionNews(
-            ProtectionOutcome.added,
-            wasAdding: true,
-            hasRemains: true,
-          ),
-          onRead: () async {},
-          onRetry: () async {},
-        ),
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    app.controller!.state = const ProtectionSaid(
+      ProtectionNews(
+        ProtectionOutcome.added,
+        wasAdding: true,
+        hasRemains: true,
       ),
     );
+    await app.settle();
     expect(find.textContaining('The old key is still there'), findsOneWidget);
   });
 }

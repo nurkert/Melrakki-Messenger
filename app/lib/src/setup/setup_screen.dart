@@ -106,6 +106,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     if (!ref.read(appControllerProvider.notifier).closesWhenLeft) return;
     final state = ref.read(setupProvider);
     if (state.isBusy || state.step == SetupStep.welcome) return;
+    // Behind an open vault `LeftPlace` forgets it.
+    if (state.way == SetupWay.later) return;
     for (final field in [_first, _second, _typedKey]) {
       field.clear();
     }

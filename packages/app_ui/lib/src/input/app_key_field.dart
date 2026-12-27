@@ -70,6 +70,7 @@ class KeyGrid extends StatelessWidget {
     required this.count,
     this.letters = 4,
     this.gap = 8,
+    this.only,
     required this.builder,
   });
 
@@ -78,6 +79,10 @@ class KeyGrid extends StatelessWidget {
 
   /// Between two rows.
   final double gap;
+
+  /// Where the lines of the key do not fit any more, only these stand there,
+  /// each with its number. Nobody has to look for them between the others.
+  final List<int>? only;
   final Widget Function(BuildContext context, int index) builder;
 
   @override
@@ -91,6 +96,42 @@ class KeyGrid extends StatelessWidget {
           box.maxWidth / rows.reduce(math.max),
           math.max(least, size * 5),
         );
+        if (only case final only? when rows.length > 5) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (n, place) in only.indexed)
+                Padding(
+                  padding: EdgeInsets.only(top: n == 0 ? 0 : gap),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      ExcludeSemantics(
+                        child: SizedBox(
+                          width: size * 1.6,
+                          child: Text(
+                            '${place + 1}',
+                            maxLines: 1,
+                            style: AppTheme.of(context).text(
+                              AppTextSizes.title,
+                              color: AppTheme.of(context).colors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: math.min(
+                          math.max(least, size * 5),
+                          math.max(0, box.maxWidth - size * 1.6),
+                        ),
+                        child: builder(context, place),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        }
         var next = 0;
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -539,6 +580,7 @@ class _AppKeyFieldState extends State<AppKeyField> {
                     child: KeyGrid(
                       key: _grid,
                       count: widget.count,
+                      only: _isWhole ? null : widget.places,
                       builder: (context, i) => MetaData(
                         metaData: i,
                         child: _isAsked(i)
