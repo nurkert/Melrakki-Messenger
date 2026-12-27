@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// What the place of the first start shows, and what never stays in it.
+import 'package:app/src/setup/setup_controller.dart';
+import 'package:app/src/start/app_controller.dart';
+import 'package:app/src/start/start_parts.dart';
+import 'package:app_core/app_core.dart';
+import 'package:app_ui/app_ui.dart';
+import 'package:app_vault/testing_vault.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_tester.dart';
+import 'support/fake_account.dart';
+import 'support/fake_identity.dart';
+
+void main() {
+  AppPlaceScene scene(WidgetTester tester) =>
+      tester.widgetList<AppSheet>(find.byType(AppSheet)).last.pages.last.scene;
+
+  List<int> lanes(AppPlaceScene scene) => [
+    for (final (i, isDone) in scene.lanes.indexed)
+      if (isDone) i + 1,
+  ];
+
+  test('a lane belongs to its part, not to a count', () {
+    expect(lanes(startScene(const {})), isEmpty);
+    // Without a passphrase, which will be possible, the first two stay grey.
+    expect(lanes(startScene(const {StartPart.account})), [3]);
+    expect(
+      lanes(startScene(const {StartPart.passphrase, StartPart.identity})),
+      [1, 4],
+    );
+  });
+
+  test('a question that is left out is never done', () {
+    const all = SetupStep.values;
+    expect(SetupState.doneBefore(all, SetupStep.passphrase), isEmpty);
+    expect(SetupState.doneBefore(all, SetupStep.repeat), isEmpty);
+    expect(SetupState.doneBefore(all, SetupStep.showKey), {
+      StartPart.passphrase,
+    });
+    final short = [
+      for (final step in all)
+        if (step.part != StartPart.passphrase) step,
+    ];
+    expect(SetupState.doneBefore(short, SetupStep.confirmKey), isEmpty);
+    expect(const SetupState().plan, isNot(contains(SetupStep.workplace)));
+    expect(
+      const SetupState(isWorkplace: true, step: SetupStep.passphrase).path,
+      [SetupStep.welcome, SetupStep.workplace, SetupStep.passphrase],
+    );
+  });
+
+  testWidgets('each part that is done colours its lane, and the fox looks away '
+      'from a hidden passphrase', (tester) async {
+    final app = await AppTester.create(tester);
+    app
+      ..deviceKeys = TestDeviceKeys()
+      ..account = FakeAccount(state: AccountState.signedOut);
+    app.account.ownIdentity.status = const IdentityStatus(
+      state: IdentityState.missing,
+      backup: BackupState.missing,
+    );
+    await app.start();
+    expect(scene(tester).look, AppFoxLook.ahead);
+    await app.press('Get started');
+    expect(scene(tester).isShy, isFalse);
+    await tester.enterText(find.byType(EditableText), 'f');
+    await tester.pump();
+    expect(scene(tester).isShy, isTrue);
+    await app.tap(find.bySemanticsLabel('Show what is typed'));
+    expect(scene(tester).isShy, isFalse);
+    await tester.enterText(find.byType(EditableText), testPassphrase);
+    await app.press('Continue');
+    expect(scene(tester).isShy, isFalse, reason: 'nothing is typed here yet');
+    expect(lanes(scene(tester)), isEmpty);
+    await tester.enterText(find.byType(EditableText), testPassphrase);
+    await tester.pump();
+    expect(scene(tester).isShy, isTrue);
+    await app.press('Continue');
+    expect(lanes(scene(tester)), [1]);
+    final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
+    await app.press('I have written it down');
+    expect(lanes(scene(tester)), [1]);
+    await tester.enterText(find.byType(EditableText), key);
+    await app.press('Finish');
+    await app.until(() => app.phase is Unlocked);
+    expect(lanes(scene(tester)), [1, 2]);
+    app.account.state = AccountState.online;
+    await app.settle();
+    expect(lanes(scene(tester)), [1, 2, 3]);
+
+    // Who does it later has three lanes, and one stays grey.
+    await app.press('Later');
+    await app.arrive();
+    AppPlaceScene chats() =>
+        tester.widget<AppSheetOpened>(find.byType(AppSheetOpened)).scene;
+    expect(lanes(chats()), [1, 2, 3]);
+    app.account.ownIdentity.status = allDone;
+    await app.settle();
+    expect(lanes(chats()), [1, 2, 3, 4]);
+
+    await app.lock();
+    await app.settle();
+    expect(scene(tester).isAsleep, isTrue);
+  });
+
+  testWidgets('only the first arrival has its moment', (tester) async {
+    final app = await AppTester.create(tester);
+    await app.createVault();
+    app.account = FakeAccount(state: AccountState.signedOut);
+    await app.start(size: phone);
+    await app.unlock();
+    app.account.state = AccountState.online;
+    await app.settle();
+    bool isMoment() =>
+        tester.widget<AppSheetOpened>(find.byType(AppSheetOpened)).isMoment;
+    expect(isMoment(), isTrue);
+    await app.arrive();
+    app.newAccount = FakeAccount.new;
+    await app.lock();
+    await app.unlock();
+    expect(isMoment(), isFalse);
+  });
+
+  testWidgets('a key on the sheet is gone in the frame in which the app locks, '
+      'also while it fades', (tester) async {
+    for (final fades in [false, true]) {
+      final app = await AppTester.create(tester);
+      await app.createVault();
+      app.account.ownIdentity.status = const IdentityStatus(
+        state: IdentityState.missing,
+        backup: BackupState.missing,
+      );
+      await app.start(size: phone);
+      await app.unlock();
+      await app.press('Set up');
+      final group = testRecoveryKey.split(' ').first;
+      expect(find.text(group), findsOneWidget);
+      if (fades) {
+        await tester.tap(find.bySemanticsLabel('Back'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(find.text(group), findsOneWidget, reason: 'it fades');
+      }
+      app.controller!.lock().ignore();
+      await tester.pump();
+      expect(app.phase, isA<Locked>());
+      expect(find.text(group), findsNothing);
+      expect(
+        find.bySemanticsLabel(RegExp(group.split('').join(' '))),
+        findsNothing,
+      );
+      await app.lock();
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('no frame is drawn while a page of the app stands still', (
+    tester,
+  ) async {
+    final app = await AppTester.create(tester);
+    await app.start(size: phone, brightness: Brightness.dark);
+    await app.arrive();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+}
