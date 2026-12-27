@@ -5,6 +5,7 @@
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/media/chosen_files.dart';
+import 'package:app/src/start/start_record.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/testing_vault.dart';
@@ -278,6 +279,16 @@ void main() {
     'While it is locked, nothing can be read, not even who has written.',
     places: [onPhone, onComputer.dark],
     isLocked: true,
+  );
+
+  picture(
+    'last-end',
+    Topic.safety,
+    'After an end that nobody chose, the next start says so once.',
+    places: [onPhone],
+    isLocked: true,
+    prepare: (app, story) =>
+        StartRecord(app.root, now: () => storyNow, processId: 1).opened(null),
   );
 
   picture(
