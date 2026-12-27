@@ -836,9 +836,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final height =
         media.size.height -
         media.viewInsets.bottom -
-        safe.top -
-        _besideTop(safe, f) -
-        _playing -
+        _coveredTop(safe, f) -
+        AppTopEdge.reach -
         // The bends of the lanes, unless a bar covers them.
         (_room.columns.isEmpty || _aboveTabs > 0
             ? 0

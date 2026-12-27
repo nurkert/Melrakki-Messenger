@@ -394,6 +394,12 @@ final class AppTester {
     await settle();
   }
 
+  /// Runs a command that has no button here.
+  Future<void> run(AppAction action) async {
+    ActionScope.registryOf(tester.element(find.byType(AppSplit))).run(action);
+    await settle();
+  }
+
   Future<void> press(String label) =>
       tap(find.widgetWithText(AppButton, label));
 
