@@ -106,6 +106,13 @@ Future<void> main(List<String> args) async {
       '$what: ${names.isEmpty ? 'none' : names.join(', ')}',
   ];
   lines.forEach(stdout.writeln);
+  // The page of a run on GitHub.
+  if (Platform.environment['GITHUB_STEP_SUMMARY'] case final summary?) {
+    File(summary).writeAsStringSync(
+      lines.map((line) => '- $line\n').join(),
+      mode: FileMode.append,
+    );
+  }
 
   if (isCheck) {
     if (news.isNotEmpty || changed.isNotEmpty || gone.isNotEmpty) {
