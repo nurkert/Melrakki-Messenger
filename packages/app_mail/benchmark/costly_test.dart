@@ -6,6 +6,7 @@
 library;
 
 import 'dart:io';
+import 'dart:math';
 
 import 'package:app_mail/app_mail.dart';
 import 'package:test/test.dart';
@@ -136,9 +137,21 @@ void main() {
       await box.arrive(inbox, {++uid: const Letter(id: 'hub@x').toMail(uid)});
     });
     await measure('another address of the user', 2, (i) async {
-      i.isEven
-          ? await box.saveIdentity(MailIdentity(address: 'bob@example.net'))
-          : await box.removeIdentity((await box.identities()).last.id);
+      final ids = [for (final one in await box.identities()) one.id];
+      var isDone = false;
+      final work =
+          (i.isEven
+                  ? box.saveIdentity(MailIdentity(address: 'bob@example.net'))
+                  : box.removeIdentity(ids.last))
+              .whenComplete(() => isDone = true);
+      var longest = 0;
+      while (!isDone) {
+        final watch = Stopwatch()..start();
+        await box.conversations.page();
+        longest = max(longest, watch.elapsedMilliseconds);
+      }
+      await work;
+      stdout.writeln('  the longest wait for a page meanwhile: $longest ms');
     });
   });
 

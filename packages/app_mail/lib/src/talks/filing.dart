@@ -604,8 +604,8 @@ final class Filing {
   }
 
   /// The numbers of a lane stay with what is left of it: they are lent to other
-  /// mails of it, see [_bringHome]. If the lane falls apart, each
-  /// part has the smallest of the numbers that are with its mails, or a new one.
+  /// mails of it, see [_bringHome]. If the lane falls apart, each part has the
+  /// smallest of the numbers that are with its mails, or a new one.
   ///
   /// A number belongs to one conversation. While its mail is in another one, it
   /// leads there, but the lane there has a number of its own.
@@ -679,8 +679,8 @@ final class Filing {
 
   /// Whether what is left of a lane is certain to hold together without [gone],
   /// so that nobody has to read it all: they had no number, and what they had in
-  /// common with the others is in one mail that is left. That is so for nearly
-  /// every mail of an honest thread, because an answer names all before it.
+  /// common with the others is in a few mails that hang together. That is so for
+  /// nearly every mail of an honest thread, because an answer names those before.
   Future<bool> _staysWhole(List<_Mail> gone) async {
     final conversation = gone.first.oldConversation;
     final numbers = await _t.rawQuery(
@@ -708,23 +708,30 @@ final class Filing {
     if (common.length < 2) return true;
     // Its answers have the first one, and what it has answered has the last one.
     final rows = await _t.rawQuery(
-      'SELECT m.mail_id FROM ('
+      'SELECT m.message_id, l.refs FROM ('
       'SELECT * FROM (SELECT mail_id FROM knots WHERE ref = ? AND $where '
       'LIMIT $_enough) UNION '
       'SELECT * FROM (SELECT mail_id FROM knots WHERE ref = ? AND $where '
-      'LIMIT $_enough)) m WHERE NOT EXISTS (SELECT 1 FROM json_each(?) j '
-      'WHERE NOT EXISTS (SELECT 1 FROM knots k WHERE k.ref = j.value '
-      'AND k.$where AND k.mail_id = m.mail_id)) LIMIT 1',
-      [
-        common.first,
-        conversation,
-        common.last,
-        conversation,
-        jsonEncode(common),
-        conversation,
-      ],
+      'LIMIT $_enough)) k JOIN mails m ON m.id = k.mail_id '
+      'JOIN links l ON l.mail_id = k.mail_id',
+      [common.first, conversation, common.last, conversation],
     );
-    return rows.isNotEmpty;
+    final groups = Groups();
+    final firstWith = <String, int>{};
+    for (final row in rows) {
+      final at = groups.add();
+      for (final ref in [
+        ?row['message_id'] as String?,
+        ...textsIn(row['refs']),
+      ]) {
+        groups.join(at, firstWith.putIfAbsent(ref, () => at));
+      }
+    }
+    return {
+          for (final ref in common)
+            if (firstWith[ref] case final at?) groups.of(at) else null,
+        }.length ==
+        1;
   }
 
   static const _enough = 10;
