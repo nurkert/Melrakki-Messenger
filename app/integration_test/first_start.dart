@@ -12,6 +12,7 @@
 // A program of its own, so that it can be a release build like the one that
 // people get, where no computer can drive a test from outside. What it says
 // lies in a file, see tool/check_device.sh.
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
 
@@ -22,6 +23,9 @@ import 'package:app/src/start/device_check.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/app_vault.dart';
+// To ask the system itself, see _told.
+// ignore: depend_on_referenced_packages
+import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode, mapEquals;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/widgets.dart';
@@ -42,6 +46,21 @@ Future<Directory> _folder() async =>
     (Platform.isAndroid ? await getExternalStorageDirectory() : null) ??
     await getApplicationDocumentsDirectory();
 
+/// What the computer has told this start. Dart says on iOS that there is
+/// nothing, whatever there is.
+String? _told(String name) {
+  if (!Platform.isIOS) return Platform.environment[name];
+  final ask = DynamicLibrary.process()
+      .lookupFunction<
+        Pointer<Utf8> Function(Pointer<Utf8>),
+        Pointer<Utf8> Function(Pointer<Utf8>)
+      >('getenv');
+  return using((arena) {
+    final answer = ask(name.toNativeUtf8(allocator: arena));
+    return answer == nullptr ? null : answer.toDartString();
+  });
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
       LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
@@ -56,26 +75,32 @@ void main() {
     final key = File('${folder.path}/check-key');
     void say(String line) =>
         said.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
-    final part = Platform.environment['CHECK_PART'];
+    final part = _told('CHECK_PART');
     if (Platform.isIOS && part == null) {
       // Somebody has opened it by hand.
       await tester.pumpWidget(const _InstallAgain());
       await tester.pump(const Duration(minutes: 5));
       return;
     }
-    switch (part) {
-      case 'plant':
+    final other = switch (part) {
+      'plant' => () async {
         await _plant();
-        return say('planted');
-      case 'clean':
-        // It says something only if it failed: nothing may be left.
-        await _clean(folder).onError((Object error, _) {
-          say('failed: $error');
-          throw error;
-        });
-        return;
-      case 'compare':
-        return say(await _isPlantUntouched() ? 'untouched' : 'failed: touched');
+        say('planted');
+      },
+      // Says something only if it failed: nothing may be left.
+      'clean' => () => _clean(folder),
+      'compare' => () async => say(
+        await _isPlantUntouched() ? 'untouched' : 'failed: touched',
+      ),
+      _ => null,
+    };
+    if (other != null) {
+      try {
+        return await other();
+      } catch (error, stack) {
+        say('failed: $error\n$stack');
+        rethrow;
+      }
     }
     final isFirst = part == null ? !key.existsSync() : part == 'first';
     if (isFirst && said.existsSync()) said.deleteSync();
@@ -151,7 +176,7 @@ const _realKeys = IOSOptions(
 );
 
 FlutterSecureStorage _realStore() {
-  if (!Platform.environment.containsKey('SIMULATOR_UDID')) {
+  if (_told('SIMULATOR_UDID') == null) {
     fail('nothing real is touched outside a simulator');
   }
   return const FlutterSecureStorage(iOptions: _realKeys);

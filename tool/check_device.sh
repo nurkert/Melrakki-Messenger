@@ -173,6 +173,7 @@ take_away() {
     if [ "$tries" -gt 30 ]; then
       echo "the check has left something behind:" >&2
       echo "$left" | grep check >&2 || true
+      ! load check.txt || cat "$out/check.txt" >&2
       exit 1
     fi
     sleep 2
