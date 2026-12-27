@@ -95,15 +95,18 @@ class OtherDraftDialog extends ConsumerStatefulWidget {
 }
 
 class _OtherDraftDialogState extends ConsumerState<OtherDraftDialog> {
+  /// Held, because news can come in the moment after a lock, when the providers
+  /// are gone and no frame has taken this away yet.
+  late final _drafts = ref.read(draftsProvider);
   late final StreamSubscription<String> _changes;
   late Draft? _shown = _other;
 
-  Draft? get _other => ref.read(draftsProvider).otherOf(widget.chatId);
+  Draft? get _other => _drafts.otherOf(widget.chatId);
 
   @override
   void initState() {
     super.initState();
-    _changes = ref.read(draftsProvider).changes.listen((chatId) {
+    _changes = _drafts.changes.listen((chatId) {
       if (chatId != widget.chatId || !mounted) return;
       final other = _other;
       if (other != null) return setState(() => _shown = other);
@@ -131,9 +134,8 @@ class _OtherDraftDialogState extends ConsumerState<OtherDraftDialog> {
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final theme = AppTheme.of(context);
-    final drafts = ref.read(draftsProvider);
     final draft = _shown ?? const Draft('');
-    final hasText = drafts.of(widget.chatId).trim().isNotEmpty;
+    final hasText = _drafts.of(widget.chatId).trim().isNotEmpty;
     final about = [
       if (hasText) texts.draftOtherWhy,
       if (draft.editOf != null)
@@ -150,7 +152,7 @@ class _OtherDraftDialogState extends ConsumerState<OtherDraftDialog> {
         AppButton(
           label: texts.menuDelete,
           kind: AppButtonKind.danger,
-          onPressed: () => _decide(() => drafts.dropOther(widget.chatId)),
+          onPressed: () => _decide(() => _drafts.dropOther(widget.chatId)),
         ),
         AppButton(
           label: hasText ? texts.draftSwap : texts.draftTake,

@@ -145,6 +145,15 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
           _chatId,
           field: widget.controller,
           onSwapped: () {
+            if (!mounted) return;
+            // Its thread comes along by itself, the message that it changes
+            // does not.
+            if (_drafts.targetOf(_chatId) case (
+              use: DraftUse.edit,
+              :final messageId,
+            )) {
+              ref.read(lanesProvider(_chatId).notifier).showMessage(messageId);
+            }
             // The button takes it with the press.
             if (!isTouchPlatform) {
               _afterwards(widget.focusNode.requestFocus);
