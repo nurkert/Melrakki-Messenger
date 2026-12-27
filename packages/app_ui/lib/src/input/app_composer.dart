@@ -5,11 +5,13 @@ import 'package:flutter/widgets.dart';
 import '../controls/app_pressable.dart';
 import '../controls/app_tooltip.dart';
 import '../icons/app_icon.dart';
+import '../icons/icon_data.dart';
 import '../icons/icons.g.dart';
 import '../lanes/lane_colors.dart';
 import '../layers/app_glass.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
+import '../touch/app_haptics.dart';
 import 'app_text_input.dart';
 import 'app_voice_recorder.dart';
 
@@ -30,6 +32,8 @@ class AppComposer extends StatefulWidget {
     this.onEscape,
     this.isChanging = false,
     this.color,
+    this.onSendMenu,
+    this.sendMenuLabel = '',
     this.onAttach,
     this.attachLabel = '',
     this.attachShortcut = const [],
@@ -57,6 +61,12 @@ class AppComposer extends StatefulWidget {
   /// Of the send button: the lane that the text goes to. Never the only sign of
   /// it, [label] says it in words.
   final Color? color;
+
+  /// Other ways to send the text, beside the place of the button: a long press,
+  /// the other button of the mouse and an action for screen readers, which
+  /// calls it [sendMenuLabel]. Null while there are none.
+  final ValueChanged<Rect>? onSendMenu;
+  final String sendMenuLabel;
 
   /// Lets somebody choose files. It gets the place of its button on the
   /// screen. Null while none can be sent, such as during a change.
@@ -253,24 +263,13 @@ class _AppComposerState extends State<AppComposer> {
                   // Its button lies above, because it is larger than the field
                   // while a finger holds it.
                   ? const SizedBox.square(dimension: AppControlSizes.touch)
-                  : AppPressable(
+                  : _SendButton(
                       label: sendLabel,
+                      icon: isChanging ? AppIcons.check : AppIcons.send,
+                      color: lane,
                       onPressed: _canSend(value) ? onSend : null,
-                      builder: (context, state) => AnimatedContainer(
-                        duration: theme.duration(AppDurations.fast),
-                        width: AppControlSizes.touch,
-                        height: AppControlSizes.touch,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: lane,
-                          shape: BoxShape.circle,
-                        ),
-                        child: AppIcon(
-                          isChanging ? AppIcons.check : AppIcons.send,
-                          size: AppTextSizes.heading,
-                          color: theme.onLane(lane),
-                        ),
-                      ),
+                      menuLabel: widget.sendMenuLabel,
+                      onMenu: _canSend(value) ? widget.onSendMenu : null,
                     ),
             ),
         ],
@@ -302,6 +301,62 @@ class _AppComposerState extends State<AppComposer> {
   bool _isVoice(TextEditingValue value) =>
       widget.voice != null &&
       (widget.voice!.isHeld || value.text.trim().isEmpty);
+}
+
+class _SendButton extends StatelessWidget {
+  const _SendButton({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+    required this.menuLabel,
+    required this.onMenu,
+  });
+
+  final String label;
+  final AppIconData icon;
+  final Color color;
+  final VoidCallback? onPressed;
+  final String menuLabel;
+  final ValueChanged<Rect>? onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    void open() {
+      final box = context.findRenderObject()! as RenderBox;
+      onMenu!(box.localToGlobal(Offset.zero) & box.size);
+    }
+
+    return GestureDetector(
+      excludeFromSemantics: true,
+      onSecondaryTapUp: onMenu == null ? null : (_) => open(),
+      // With any pointer: a press that lasts never sends.
+      onLongPress: onMenu == null
+          ? null
+          : () {
+              AppHaptics.of(context).mark();
+              open();
+            },
+      child: AppPressable(
+        label: label,
+        onPressed: onPressed,
+        spokenActions: {if (onMenu != null) menuLabel: open},
+        builder: (context, state) => AnimatedContainer(
+          duration: theme.duration(AppDurations.fast),
+          width: AppControlSizes.touch,
+          height: AppControlSizes.touch,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          child: AppIcon(
+            icon,
+            size: AppTextSizes.heading,
+            color: theme.onLane(color),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Follows the finger a little, and goes as it comes near.
