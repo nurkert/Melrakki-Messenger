@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
-import { fetchPage, loadImprint, readPage } from '../../src/lib/imprint.ts';
+import { fetchPage, hasContact, loadImprint, readPage } from '../../src/lib/imprint.ts';
 import { invented, inventedLong, serve } from '../https.mjs';
 
 const html = { 'content-type': 'text/html; charset=utf-8' };
@@ -155,4 +155,13 @@ test('odd but honest pages work', () => {
   assert.equal(section.heading, 'Kopf');
   assert.equal(section.blocks[1].html, '<ul><li>eins</li><li>zwei</li></ul>');
   assert.equal(readPage(`<h1>Impressum</h1>${address}<p><strong>${long}</strong></p>`)[0].heading, null, 'bold text without anything after it is no heading');
+});
+
+test('a page without a usable mail address is noticed, and nothing is guessed', () => {
+  assert.equal(hasContact(page(`${long}<p>erika@beispiel.example</p>`)), true);
+  assert.equal(hasContact(page(`${long}<p><a href="mailto:erika@beispiel.example">Schreib mir</a></p>`)), true);
+  const without = page(`${long}<p>erika (at) beispiel.example</p>`);
+  assert.equal(hasContact(without), false);
+  assert.match(JSON.stringify(without), /erika \(at\) beispiel\.example/);
+  assert.equal(hasContact(page(`${long}<p><a href="mailto:erika.beispiel.example">erika</a></p>`)), false);
 });

@@ -12,8 +12,9 @@ const root = resolve(process.argv[2] ?? 'dist');
 const brand = parseBrand(readFileSync(new URL('../../brand.yaml', import.meta.url), 'utf8'));
 const site = new URL(process.env.SITE_ADDRESS || brand.website);
 const PAIRS = [['', 'en/'], ['impressum/', 'en/imprint/'], ['datenschutz/', 'en/privacy/']];
-// Bytes after compression, for one page with everything it loads.
-const BUDGET = { home: 30_000, other: 15_000 };
+// Bytes after compression, for one page with everything it loads: text, styles, scripts and icons; and the pictures of its
+// styles. still: the largest finished picture of the first section, of which visitors without script or WebGL load one.
+const BUDGET = { home: 195_000, other: 21_000, pictures: 190_000, still: 110_000 };
 
 const errors = [];
 const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(root, join(f.parentPath, f.name)));
@@ -23,12 +24,21 @@ const pages = new Map(files.filter((f) => f.endsWith('.html')).map((f) => {
   return [f, { tags, ids: new Set(tags.map((t) => t.properties.id).filter(Boolean)) }];
 }));
 const zipped = (f) => gzipSync(readFileSync(join(root, f))).length;
+const isFile = (f) => existsSync(join(root, f)) && statSync(join(root, f)).isFile();
+/** The pictures of a style file. Rules for :not(.live) stand in where the lights cannot be drawn. */
+const picturesOf = (css) => [...readFileSync(join(root, css), 'utf8').matchAll(/([^{}]*)\{([^{}]*)\}/g)].flatMap(([, selector, rule]) =>
+  [...rule.matchAll(/url\(\s*["']?(?!data:|#)([^"')]+)/g)].map(([, target]) => ({ target, still: selector.includes(':not(.live)') })));
+const inSite = (target, from) => {
+  const url = new URL(target, new URL(from, site));
+  return url.origin === site.origin && url.pathname.startsWith(site.pathname) ? decodeURIComponent(url.pathname.slice(site.pathname.length)) : null;
+};
 
 for (const [file, { tags }] of pages) {
   const fail = (message) => errors.push(`${file}: ${message}`);
   const address = new URL(file.replace(/index\.html$/, ''), site);
   const loaded = new Set([file]);
   for (const { tagName, properties: p } of tags) {
+    if (tagName === 'meta' && p.property === 'og:image' && !isFile(inSite(p.content, '') ?? '')) fail('the picture for links is missing');
     if (['iframe', 'object', 'embed', 'base'].includes(tagName)) fail(`<${tagName}> is not allowed`);
     if (Object.keys(p).some((key) => /^on[A-Z]/.test(key))) fail(`<${tagName}> has an event attribute`);
     const target = p.src ?? p.href;
@@ -43,11 +53,11 @@ for (const [file, { tags }] of pages) {
     }
     const path = decodeURIComponent(url.pathname.slice(site.pathname.length));
     const goal = path === '' || path.endsWith('/') ? `${path}index.html` : path;
-    if (!existsSync(join(root, goal)) || !statSync(join(root, goal)).isFile()) fail(`broken link to ${path || '/'}`);
+    if (!isFile(goal)) fail(`broken link to ${path || '/'}`);
     else if (loads) loaded.add(goal);
     if (url.hash && pages.has(goal) && !pages.get(goal).ids.has(url.hash.slice(1))) fail(`no ${url.hash} on ${goal}`);
   }
-  // Scripts load further scripts; styles must not load anything.
+  // Scripts load further scripts.
   for (const f of loaded) {
     if (!f.endsWith('.js')) continue;
     for (const [, next] of readFileSync(join(root, f), 'utf8').matchAll(/(?:from|import)\s*["']\.\/([\w.-]+\.js)["']/g)) loaded.add(join(f, '..', next));
@@ -55,10 +65,18 @@ for (const [file, { tags }] of pages) {
   const size = [...loaded].reduce((n, f) => n + zipped(f), 0);
   const limit = file === 'index.html' || file === join('en', 'index.html') ? BUDGET.home : BUDGET.other;
   if (size > limit) fail(`${size} bytes compressed, more than ${limit}`);
-  console.log(`${file}: ${size} bytes compressed`);
+  const pictures = new Set([...loaded].filter((f) => f.endsWith('.css')).flatMap((f) => picturesOf(f).filter((q) => !q.still).map((q) => inSite(q.target, f))));
+  const heavy = [...pictures].reduce((n, f) => n + (f && isFile(f) ? statSync(join(root, f)).size : 0), 0);
+  if (heavy > BUDGET.pictures) fail(`${heavy} bytes of pictures, more than ${BUDGET.pictures}`);
+  console.log(`${file}: ${size} bytes compressed, and ${heavy} bytes of pictures at most`);
 }
 for (const f of files.filter((f) => f.endsWith('.css'))) {
-  if (/url\(\s*["']?(?!data:|#)|@import|@font-face/.test(readFileSync(join(root, f), 'utf8'))) errors.push(`${f}: a style loads another file`);
+  if (/@import|@font-face/.test(readFileSync(join(root, f), 'utf8'))) errors.push(`${f}: a style loads another style or a font`);
+  for (const { target, still } of picturesOf(f)) {
+    const picture = inSite(target, f);
+    if (!picture || !picture.endsWith('.webp') || !isFile(picture)) errors.push(`${f}: a style loads something that is no picture of this site`);
+    else if (still && statSync(join(root, picture)).size > BUDGET.still) errors.push(`${picture}: larger than ${BUDGET.still} bytes`);
+  }
 }
 for (const pair of PAIRS) {
   const [de, en] = pair.map((path) => pages.get(`${path}index.html`));

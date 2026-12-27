@@ -9,4 +9,4 @@ const [first, ...rest] = brand.name.split(' ');
 const apart = (word: string) => word.split(/(kk|s(?=s))/).filter(Boolean);
 const dotted = first.endsWith('i');
 ---
-<h1 aria-label={brand.name}><span aria-hidden="true">{apart(dotted ? first.slice(0, -1) : first).map((part) => /^(kk|s)$/.test(part) ? <u>{part}</u> : part)}{dotted && <b>ı<i class="disc1"></i></b>}</span> <span aria-hidden="true">{apart(rest.join(' ')).map((part) => /^(kk|s)$/.test(part) ? <u>{part}</u> : part)}</span></h1><script is:inline set:html={inline(title)} />
+<h1><span aria-hidden="true">{apart(dotted ? first.slice(0, -1) : first).map((part) => /^(kk|s)$/.test(part) ? <u>{part}</u> : part)}{dotted && <b>ı<i class="disc1"></i></b>}</span> <span aria-hidden="true">{apart(rest.join(' ')).map((part) => /^(kk|s)$/.test(part) ? <u>{part}</u> : part)}</span><em class="sr">{brand.name}</em></h1><script is:inline set:html={inline(title)} />

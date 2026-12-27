@@ -27,6 +27,11 @@
 .hero h1 {
   font-weight: 750;
 }
+/* the name in ordinary letters, for screen readers */
+.hero h1 em {
+  top: 0;
+  left: 0;
+}
 .lede p:first-child {
   font-size: var(--t-lede);
   line-height: 1.36;

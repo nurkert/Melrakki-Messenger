@@ -15,7 +15,7 @@ for (const [name, url] of all) {
         const limit = document.documentElement.clientWidth;
         scrollTo(500, 0);
         const cut = [...document.querySelectorAll('h1,h2,h3,p,a,button,li,.prose > *')].filter((e) => {
-          if (e.closest('.locked, .side, .skip')) return false;
+          if (e.closest('.locked, .side, .skip, .dev, .mdv, .desk')) return false;
           const box = e.getBoundingClientRect();
           // Text that is wider than its own box would run over its neighbour.
           const spills = e.matches('main h2, .prose > *') && e.scrollWidth > e.clientWidth + 1;
@@ -83,14 +83,14 @@ test('the imprint is typeset, German and marked as German', async ({ page }) => 
   await expect(page.locator('.lede')).toContainText('in German');
 });
 
-test('glass blurs what passes under it', async ({ page }) => {
-  for (const url of [home.de, imprint.de]) {
-    await page.goto(url);
-    for (const glass of await page.locator('.glass').all()) {
-      const filter = await glass.evaluate((e) => getComputedStyle(e).backdropFilter ?? getComputedStyle(e).webkitBackdropFilter);
-      expect(filter).toContain('blur(14px)');
-    }
-  }
+test('glass blurs what passes under it, but not over the moving lights', async ({ page }) => {
+  const filters = () => page.evaluate(() => [...document.querySelectorAll('.glass')].map((e) => getComputedStyle(e).backdropFilter ?? getComputedStyle(e).webkitBackdropFilter));
+  await page.goto(imprint.de);
+  for (const filter of await filters()) expect(filter).toContain('blur(14px)');
+  await page.goto(home.de);
+  for (const filter of await filters()) expect(filter).toBe('none');
+  await page.evaluate(() => document.querySelector('#security').scrollIntoView({ behavior: 'instant' }));
+  await expect.poll(async () => (await filters()).every((filter) => filter.includes('blur(14px)'))).toBe(true);
 });
 
 test('at the top of a page no lane runs behind the header', async ({ page }) => {
@@ -124,13 +124,23 @@ test('a wide substitute font fits', async ({ page }) => {
   }
 });
 
-test('the name stays on one line where there is room', async ({ page }) => {
-  test.skip(process.platform !== 'darwin', 'only a Mac has the font the layout is drawn for');
-  await page.goto(home.de);
-  for (const width of [700, 768, 900, 1100, 1440, 1920]) {
-    await page.setViewportSize({ width, height: 850 });
-    const lines = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('main h1')); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; });
-    expect(lines, `at ${width} px`).toBe(1);
+test('both lines of the name end on the same edge', async ({ page }) => {
+  for (const [width, height] of [[360, 780], [820, 1180], [1100, 800], [1440, 900], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(home.de);
+    const name = await page.evaluate(() => {
+      const range = document.createRange();
+      return { text: document.querySelector('h1 em').textContent, lines: [...document.querySelectorAll('h1 > span')].map((e) => {
+        range.selectNodeContents(e);
+        const b = range.getBoundingClientRect();
+        return { right: b.right, height: e.getBoundingClientRect().height, size: parseFloat(getComputedStyle(e).fontSize) };
+      }) };
+    });
+    expect(name.text).toBe('Melrakki Messenger');
+    const [first, second] = name.lines;
+    // Without the white space beside the last letters, so a small difference is right.
+    expect(Math.abs(first.right - second.right), `at ${width} px`).toBeLessThan(second.size * 0.12);
+    for (const line of name.lines) expect(line.height, `one line at ${width} px`).toBeLessThan(line.size * 1.3);
   }
 });
 
@@ -294,4 +304,87 @@ test('reduced motion: the picture is finished at once and stays still', async ({
   await page.locator('#join').click();
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   await context.close();
+});
+
+/** What the first section shows at one size: nothing may lie on the text. */
+const overlaps = (page) => page.evaluate(() => {
+  const box = (e) => e.getBoundingClientRect();
+  const hit = (a, b, m = 0) => a.left + m < b.right && b.left + m < a.right && a.top + m < b.bottom && b.top + m < a.bottom;
+  const lines = (e) => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()].filter((b) => b.width > 4); };
+  const words = [...document.querySelectorAll('.lede p')].flatMap(lines);
+  const title = box(document.querySelector('h1'));
+  const devices = [...document.querySelectorAll('.mdv-dev')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => box(e.querySelector('.mdv-scr')));
+  const fox = box(document.querySelector('#fox1 .neck'));
+  const end = box(document.querySelector('.hero')).bottom;
+  return [
+    devices.some((d) => words.some((w) => hit(d, w))) && 'device over text',
+    devices.some((d) => hit(d, title, 12)) && 'device over the name',
+    words.some((w) => hit(w, fox)) && 'fox over text',
+    hit(title, fox, 8) && 'fox over the name',
+    words.some((w) => w.bottom > end) && 'text below the section',
+    document.documentElement.scrollWidth > innerWidth && 'sideways',
+  ].filter(Boolean);
+});
+const SIZES = [[3440, 1440], [2560, 1300], [1920, 1080], [1920, 700], [1440, 900], [1366, 1024], [1280, 720], [1100, 800], [1024, 768], [1024, 1366], [900, 700], [844, 390], [820, 1180], [768, 600], [700, 1000], [699, 1000], [600, 900], [430, 932], [390, 844], [360, 640]];
+for (const javaScriptEnabled of [true, false]) {
+  test(`the first section holds at every size, ${javaScriptEnabled ? 'with' : 'without'} script`, async ({ browser }) => {
+    for (const [width, height] of SIZES) {
+      const context = await browser.newContext({ viewport: { width, height }, javaScriptEnabled, reducedMotion: 'reduce' });
+      const page = await context.newPage();
+      await page.goto(home.de);
+      expect(await overlaps(page), `${width} x ${height}`).toEqual([]);
+      await context.close();
+    }
+  });
+}
+
+test('one button holds everything that moves in the first section', async ({ page, browserName }) => {
+  await page.goto(home.de);
+  const hush = page.locator('#hush');
+  test.skip(!(await page.evaluate(() => document.documentElement.classList.contains('live'))), `${browserName} draws no lights here`);
+  await expect(hush).toHaveAttribute('aria-label', 'Bewegung anhalten');
+  const moving = () => page.evaluate(() => document.querySelector('#devices').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length);
+  await expect.poll(moving).toBeGreaterThan(0);
+  await hush.click();
+  await expect(hush).toHaveAttribute('aria-label', 'Bewegung fortsetzen');
+  await expect.poll(moving).toBe(0);
+  await hush.press('Enter');
+  await expect.poll(moving).toBeGreaterThan(0);
+});
+
+test('the story on the phone can be held', async ({ page }) => {
+  await page.goto(home.en);
+  const hold = page.locator('#hold');
+  await hold.scrollIntoViewIfNeeded();
+  await expect(hold).toHaveAttribute('aria-label', 'Pause animation');
+  await hold.click();
+  await expect(hold).toHaveAttribute('aria-label', 'Play animation');
+});
+
+test('the devices are described, and their screens are silent', async ({ page }) => {
+  await page.goto(home.en);
+  await expect(page.locator('.mdv-text')).toContainText('Example: a laptop');
+  await expect(page.locator('.mdv-stage')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName('Melrakki Messenger');
+});
+
+test('without a release nothing can be downloaded, and the page says so', async ({ page }) => {
+  await page.goto(home.de);
+  await expect(page.locator('#download h2')).toHaveText('Noch gibt es nichts herunterzuladen');
+  await expect(page.locator('#download a')).toHaveCount(0);
+  await expect(page.locator('.lede')).toContainText('noch nicht erschienen');
+});
+
+test('a release lists its files, and only those', async ({ page }) => {
+  await page.goto(address.full);
+  await expect(page.locator('#download h2')).toHaveText('Eine frühe Vorschau');
+  await expect(page.locator('#download .text')).toContainText('Version 0.0.9');
+  const links = page.locator('#sys a');
+  await expect(links).toHaveText(['Debian-Paket für Intel und AMD', 'Image für den Mac', 'APK für Android']);
+  for (const href of await links.evaluateAll((all) => all.map((a) => a.href))) expect(href).toContain('/releases/download/v0.0.9/');
+  await expect(page.locator('#sys')).toContainText('24,3');
+  await expect(page.locator('#sys code').first()).toHaveText('0123456789abcdef'.repeat(4));
+  await expect(page.locator('#sys li').nth(2)).toContainText('in Entwicklung');
+  await expect(page.locator('.lede')).toContainText('frühe Vorschau');
+  await expect(page.locator('.lede')).not.toContainText('noch nicht erschienen');
 });

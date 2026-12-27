@@ -133,7 +133,6 @@
   width: calc(15 * var(--p));
   height: calc(var(--u) * 230);
   background: linear-gradient(90deg, #b07cff00, #b07cff 34%, #5b8cff 44%, #22c3e6 53%, #3ddc97 63%, #3ddc9700);
-  -webkit-mask: linear-gradient(#0000 2%, #000 22% 55%, #0000);
   mask: linear-gradient(#0000 2%, #000 22% 55%, #0000);
 }
 .dusk1 {

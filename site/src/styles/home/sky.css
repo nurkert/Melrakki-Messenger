@@ -229,7 +229,6 @@
 /* no blur anywhere while the lights are in view: it would have to be computed again for every picture of the lights */
 :root:not(.past) .glass {
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 .bar .glass {
   transition: background-color var(--base-t);
