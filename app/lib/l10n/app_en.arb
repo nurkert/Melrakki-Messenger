@@ -2119,35 +2119,44 @@
       }
     }
   },
-  "actionPinChat": "Keep the chat at the top or not",
-  "actionPinnedChatForward": "Move a chat at the top forward",
-  "actionPinnedChatBack": "Move a chat at the top back",
-  "otherWordsPinChat": "pin unpin pinned favourite",
-  "@otherWordsPinChat": {
-    "description": "Never shown. What people type into the command palette when they look for the commands about chats at the top; the words of other programs, in all their forms."
-  },
-  "pinnedChats": "Chats at the top",
-  "menuPinChat": "Keep at the top",
-  "menuUnpinChat": "Remove from the top",
-  "menuPinForward": "Move forward",
-  "menuPinBack": "Move back",
-  "swipePinChat": "To the top",
-  "swipeUnpinChat": "Off the top",
-  "toastPinned": "Stays at the top",
-  "toastUnpinned": "No longer at the top",
-  "toastPinMoved": "Place {place} of {count}",
-  "@toastPinMoved": {
+  "failureOffline": "This needs a connection. Nothing has changed.",
+  "refusedTimeTaken": "Your server takes only a few messages in one minute. Choose another one.",
+  "refusedTooManyWaiting": "Too many messages are waiting. Your server allows no more.",
+  "scheduledFailed": "{count, plural, =1{A scheduled message did not go out} other{{count} scheduled messages did not go out}}",
+  "@scheduledFailed": {
     "placeholders": {
-      "place": {
-        "type": "int"
-      },
       "count": {
         "type": "int"
       }
     }
   },
-  "toastPinsFull": "Up to {count} chats can stay at the top. Remove one first.",
-  "@toastPinsFull": {
+  "scheduledEarly": "{count, plural, =1{A scheduled message went out too early} other{{count} scheduled messages went out too early}}",
+  "@scheduledEarly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledGone": "{count, plural, =1{A scheduled message is gone. Cancelled on another device?} other{{count} scheduled messages are gone. Cancelled on another device?}}",
+  "@scheduledGone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledPlain": "{count, plural, =1{A scheduled message waits unencrypted. The chat is encrypted by now} other{{count} scheduled messages wait unencrypted. Their chats are encrypted by now}}",
+  "@scheduledPlain": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledOpenChat": "Go to the chat",
+  "removeChatScheduled": "{count, plural, =1{1 scheduled message. If your server has it, it still goes out} other{{count} scheduled messages. Those your server has still go out}}",
+  "@removeChatScheduled": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -2250,46 +2259,241 @@
   "pollChangeNote": "Some apps go on showing the words from before. A vote for words that are gone does not count.",
   "pollNoStart": "You are not allowed to start polls here.",
   "pollEndNotNow": "This poll cannot be ended any more.",
-  "failureOffline": "This needs a connection. Nothing has changed.",
-  "refusedTimeTaken": "Your server takes only a few messages in one minute. Choose another one.",
-  "refusedTooManyWaiting": "Too many messages are waiting. Your server allows no more.",
-  "scheduledFailed": "{count, plural, =1{A scheduled message did not go out} other{{count} scheduled messages did not go out}}",
-  "@scheduledFailed": {
+  "actionScheduleMessage": "Schedule message",
+  "actionOpenScheduled": "Scheduled messages",
+  "scheduleTitle": "Send later",
+  "scheduleThisMorning": "This morning",
+  "scheduleEvening": "This evening",
+  "scheduleTomorrowMorning": "Tomorrow morning",
+  "scheduleMonday": "Monday morning",
+  "scheduleOther": "Another time",
+  "scheduleWhen": "When?",
+  "scheduleToday": "today",
+  "scheduleTomorrow": "tomorrow",
+  "scheduleFor": "Schedule for {when}",
+  "@scheduleFor": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduleHow": "Your server sends it, even if all your devices are off.",
+  "scheduleOffline": "There is no connection. The message goes to your server once there is one. Keep the app open until then.",
+  "scheduleAbout": "What that means",
+  "scheduleAboutEncrypted": "The message is encrypted now and waits on your server. It cannot read it, but it knows when it is due and in which chat.",
+  "scheduleAboutPlain": "This chat is not encrypted. Your server can already read the message.",
+  "scheduleAboutLater": "People or devices that join later may not be able to read it.",
+  "scheduleAboutFails": "If it does not go out, this device says so the next time the app is open.",
+  "scheduleAboutFiles": "Only text can be sent later. Pictures, files and voice messages cannot yet.",
+  "scheduleOnlyHere": "You can change it only on this device.",
+  "scheduleClock": "The clock of this device is off by {minutes, plural, =1{a minute} other{{minutes} minutes}}. The clock of your server counts.",
+  "@scheduleClock": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduleBusy": "Your server takes only a few messages in one minute. The next free time is {when}.",
+  "@scheduleBusy": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduleTake": "Take this time",
+  "scheduleLimit": "{days, plural, =1{Your server keeps messages for one day at most.} other{Your server keeps messages for {days} days at most.}}",
+  "@scheduleLimit": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduleNeedsText": "Write the text first, then choose when it goes out. Pictures, files and voice messages cannot be sent later yet.",
+  "scheduleMenu": "Ways to send",
+  "scheduledFor": "Scheduled for {when}",
+  "@scheduledFor": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledStrip": "{count, plural, =1{Scheduled for {when}} other{{count} scheduled, the next for {when}}}",
+  "@scheduledStrip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledStripWaits": "Not confirmed by your server yet: {when}",
+  "@scheduledStripWaits": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledStripCancelling": "Not cancelled yet: {when}",
+  "@scheduledStripCancelling": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledStripOld": "{text}. Who can read here has changed since",
+  "@scheduledStripOld": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledShow": "Show",
+  "scheduledBarGone": "{count, plural, =1{A scheduled message is gone} other{{count} scheduled messages are gone}}",
+  "@scheduledBarGone": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "scheduledEarly": "{count, plural, =1{A scheduled message went out too early} other{{count} scheduled messages went out too early}}",
-  "@scheduledEarly": {
+  "scheduledBarPlain": "{count, plural, =1{A scheduled message waits unencrypted} other{{count} scheduled messages wait unencrypted}}",
+  "@scheduledBarPlain": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "scheduledGone": "{count, plural, =1{A scheduled message is gone. Cancelled on another device?} other{{count} scheduled messages are gone. Cancelled on another device?}}",
-  "@scheduledGone": {
+  "scheduledBarLine": "Check scheduled",
+  "scheduledBarName": "Scheduled messages",
+  "scheduledUndecided": "Needs you",
+  "scheduledHere": "In this chat",
+  "scheduledElsewhere": "In other chats",
+  "scheduledWaiting": "Waiting",
+  "scheduledEmpty": "Nothing is waiting.",
+  "scheduledOld": "Without a connection this list may be out of date.",
+  "scheduledUnlisted": "Your server does not say what your other devices have scheduled.",
+  "scheduledChosenOnly": "Only the chats that you chose for this device are listed.",
+  "scheduledMessage": "Scheduled message",
+  "scheduledGoesOut": "Goes out",
+  "scheduledWasDue": "Was due",
+  "scheduledWords": "Text",
+  "scheduledUnreadable": "Cannot be read on this device",
+  "scheduledZone": "It was {chosen} when you chose it. Here it is {here}.",
+  "@scheduledZone": {
     "placeholders": {
-      "count": {
-        "type": "int"
+      "chosen": {
+        "type": "String"
+      },
+      "here": {
+        "type": "String"
       }
     }
   },
-  "scheduledPlain": "{count, plural, =1{A scheduled message waits unencrypted. The chat is encrypted by now} other{{count} scheduled messages wait unencrypted. Their chats are encrypted by now}}",
-  "@scheduledPlain": {
+  "scheduledFromElsewhere": "Scheduled on another device",
+  "scheduledNewText": "Change text",
+  "scheduledNewTime": "Change time",
+  "scheduledNow": "Send now",
+  "scheduledCancel": "Cancel message",
+  "scheduledCancelText": "It cannot be brought back afterwards, because only text returns to the field.",
+  "scheduledCancelNoChat": "Its text goes with it, because you are not in this chat any more. Copy it first if you still need it.",
+  "scheduledKeep": "Keep it",
+  "scheduledPutAway": "Put away",
+  "scheduledRenew": "Update it",
+  "scheduledShortWaits": "Not confirmed yet",
+  "scheduledShortUnclear": "Unclear whether your server has it",
+  "scheduledShortReplacing": "Is being changed",
+  "scheduledShortSending": "Is being sent",
+  "scheduledShortCancelling": "Is being cancelled",
+  "scheduledShortChecking": "Is due now",
+  "scheduledShortMissed": "Not sent",
+  "scheduledShortUnknown": "Perhaps sent, perhaps not",
+  "scheduledShortChangeLost": "Sent without your change",
+  "scheduledShortGone": "Not with your server any more",
+  "scheduledShortEarly": "Sent too early",
+  "scheduledShortPlain": "Waits unencrypted",
+  "scheduledStateWaits": "Your server has not confirmed yet that it has this message. Keep the app open until then.",
+  "scheduledStateUnclear": "Your server did not answer when it was asked to keep this message. Whether it did shows when its time has come. Until then nothing can be changed.",
+  "scheduledStateReplacing": "The change is on its way. Until your server has answered, the message can still go out as it was before.",
+  "scheduledStateSending": "It is on its way into the chat.",
+  "scheduledStateCancelling": "Your server has not confirmed yet that it is cancelled. Until then it can still go out.",
+  "scheduledStateChecking": "Its time has come. Whether it went out shows once your server answers, usually within a few minutes.",
+  "scheduledStateMissed": "It was not with your server in time, so it was not sent.",
+  "scheduledStateNotSent": "It did not go out, and your server gave no reason. Perhaps it was cancelled on another device.",
+  "scheduledStateRefused": "It did not go out. Your server refused it.",
+  "scheduledStateNoRight": "It did not go out, because you are not allowed to write there.",
+  "scheduledStateNoChat": "It did not go out, because you are not in this chat any more.",
+  "scheduledStateIdentity": "It did not go out, because somebody there has a new identity. Check it in the chat first.",
+  "scheduledStateUnknown": "Nobody knows whether it went out: your server did not say. Look into the chat before you send it again.",
+  "scheduledStateChangeLost": "It went out as it was before. Your change came too late, and this is what it said.",
+  "scheduledStateGone": "Your server does not have it any more. Did you cancel, change or send it on another device? Then put it away. If not, you can send it now or choose a new time.",
+  "scheduledStateEarly": "Your server sent it before its time. It is in the chat.",
+  "scheduledStatePlain": "It waits unencrypted, so your server can read it. The chat is encrypted by now. Updating encrypts it, but does not take back what your server has seen.",
+  "scheduledStateUnowned": "Nobody can prove that this message is from you. You can only cancel it.",
+  "scheduledStaleJoined": "{names} came later and may not be able to read it.",
+  "@scheduledStaleJoined": {
     "placeholders": {
-      "count": {
-        "type": "int"
+      "names": {
+        "type": "String"
       }
     }
   },
-  "scheduledOpenChat": "Go to the chat",
-  "removeChatScheduled": "{count, plural, =1{1 scheduled message. If your server has it, it still goes out} other{{count} scheduled messages. Those your server has still go out}}",
-  "@removeChatScheduled": {
+  "scheduledStaleLeft": "{names} left, but could still read it with the help of your server.",
+  "@scheduledStaleLeft": {
     "placeholders": {
-      "count": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledStaleDevice": "A new device may not be able to read it: {names}.",
+  "@scheduledStaleDevice": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledStaleIdentity": "{names}: new identity. The message is still for the devices from before.",
+  "@scheduledStaleIdentity": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledReturned": "Not scheduled any more. The text is back in the field.",
+  "scheduledCancelled": "Not scheduled any more.",
+  "scheduledUnsure": "Your server has not confirmed that it is cancelled. The text is back in the field, but the message can still go out.",
+  "scheduledBehind": "The text comes into the field once you are done with the change.",
+  "scheduledTooLate": "Too late: it was just sent, or changed on another device.",
+  "scheduledTooClose": "Less than two minutes are left. You can only send it now or cancel it.",
+  "scheduledPutAwayDone": "Put away.",
+  "scheduledIntoField": "Text into the field",
+  "scheduledInField": "The text is in the field.",
+  "scheduledSentNow": "It is sent now.",
+  "scheduledChanged": "Changed.",
+  "scheduledRenewed": "Updated for everybody who is here now.",
+  "scheduledOver": "This message is not waiting any more. It was sent, or changed or cancelled on another device.",
+  "technical": "Technical",
+  "technicalNone": "Your server does not offer them, as far as this app knows.",
+  "technicalScheduled": "Up to {days, plural, =1{one day} other{{days} days}} ahead, at most {most} at once",
+  "@technicalScheduled": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "most": {
         "type": "int"
       }
     }
@@ -2316,5 +2520,40 @@
   "threadPrevious": "Previous message in this thread",
   "laneMainNext": "Next message in the conversation",
   "laneMainPrevious": "Previous message in the conversation",
-  "laneNoMore": "There is no other message there."
+  "laneNoMore": "There is no other message there.",
+  "actionPinChat": "Keep the chat at the top or not",
+  "actionPinnedChatForward": "Move a chat at the top forward",
+  "actionPinnedChatBack": "Move a chat at the top back",
+  "otherWordsPinChat": "pin unpin pinned favourite",
+  "@otherWordsPinChat": {
+    "description": "Never shown. What people type into the command palette when they look for the commands about chats at the top; the words of other programs, in all their forms."
+  },
+  "pinnedChats": "Chats at the top",
+  "menuPinChat": "Keep at the top",
+  "menuUnpinChat": "Remove from the top",
+  "menuPinForward": "Move forward",
+  "menuPinBack": "Move back",
+  "swipePinChat": "To the top",
+  "swipeUnpinChat": "Off the top",
+  "toastPinned": "Stays at the top",
+  "toastUnpinned": "No longer at the top",
+  "toastPinMoved": "Place {place} of {count}",
+  "@toastPinMoved": {
+    "placeholders": {
+      "place": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toastPinsFull": "Up to {count} chats can stay at the top. Remove one first.",
+  "@toastPinsFull": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

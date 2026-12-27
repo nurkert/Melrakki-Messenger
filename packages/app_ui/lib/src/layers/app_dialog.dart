@@ -593,17 +593,7 @@ class _AppDialogState extends State<AppDialog>
                   ),
                   const SizedBox(width: 6),
                 ],
-                Expanded(
-                  child: ExcludeSemantics(
-                    child: Text(
-                      page.title,
-                      style: theme.text(
-                        AppTextSizes.heading,
-                        weight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
+                Expanded(child: ExcludeSemantics(child: _Title(page.title))),
                 AppIconButton(
                   icon: AppIcon(AppIcons.close),
                   label: widget.closeLabel,
@@ -668,6 +658,42 @@ class _AppDialogState extends State<AppDialog>
             ),
           ),
       ],
+    );
+  }
+}
+
+/// As large as every title, unless its longest word would not fit in one piece.
+class _Title extends StatelessWidget {
+  const _Title(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = AppTheme.of(context)
+        .text(AppTextSizes.heading, weight: FontWeight.w700);
+    return LayoutBuilder(
+      builder: (context, room) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: text,
+            style: DefaultTextStyle.of(context).style.merge(style),
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        final word = painter.minIntrinsicWidth;
+        painter.dispose();
+        return Text(
+          text,
+          style: word <= room.maxWidth
+              ? style
+              // A pixel less, because widths are rounded.
+              : style.copyWith(
+                  fontSize: style.fontSize! * (room.maxWidth - 1) / word,
+                ),
+        );
+      },
     );
   }
 }

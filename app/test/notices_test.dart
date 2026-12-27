@@ -13,6 +13,7 @@ import 'package:app/src/notices/notice_center.dart';
 import 'package:app/src/notices/notices_dialog.dart';
 import 'package:app/src/notices/system_notices.dart';
 import 'package:app/src/people/requests.dart';
+import 'package:app/src/scheduled/scheduled_dialog.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -438,8 +439,12 @@ void main() {
       await wait(app);
       app.notices.click('A scheduled message did not go out');
       await app.settle();
-      expect(reader(app)(openChatProvider), isNull);
-      await app.press('Go to the chat');
+      // It stands above whatever was open.
+      expect(find.byType(ScheduledDialog), findsOneWidget);
+      expect(reader(app)(openChatProvider), 'a');
+      await app.tap(find.byType(AppPersonRow));
+      await app.tap(find.widgetWithText(AppRow, 'Go to the chat'));
+      expect(find.byType(ScheduledDialog), findsNothing);
       expect(reader(app)(openChatProvider), 'b');
     });
 
@@ -450,7 +455,13 @@ void main() {
       ];
       await app.settle();
       expect(find.text('A scheduled message did not go out'), findsOneWidget);
+      // It can still be read and put away.
+      await app.press('Show');
+      await app.tap(find.byType(AppPersonRow));
       expect(find.text('Go to the chat'), findsNothing);
+      expect(find.text('Copy text'), findsOneWidget);
+      await app.tap(find.text('Put away'));
+      expect(app.account.scheduled.all, isEmpty);
       expect(tester.takeException(), isNull);
     });
   });

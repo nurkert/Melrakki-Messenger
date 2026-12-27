@@ -40,6 +40,8 @@ import '../people/matrix_link_dialog.dart';
 import '../place/map_address.dart';
 import '../place/place_dialog.dart';
 import '../polls/poll_handling.dart';
+import '../scheduled/scheduled_providers.dart';
+import '../scheduled/scheduling.dart';
 import '../search/chat_finder.dart';
 import '../search/find_bar.dart';
 import '../shared/action_button.dart';
@@ -77,7 +79,7 @@ typedef _Said = ({
 });
 
 class _ConversationViewState extends ConsumerState<ConversationView>
-    with FileSending, PollHandling
+    with FileSending, PollHandling, Scheduling
     implements MessageActions, ComposerActions {
   static const _headerHeight = 74.0;
 
@@ -402,6 +404,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         say(texts.failure(next.failure!));
       }
     });
+    // Its command comes and goes with the server.
+    ref.watch(scheduleLimitsProvider);
     final lanes = ref.watch(lanesProvider(widget.chatId));
     ref.listen(lanesProvider(widget.chatId), (last, next) {
       if (next.lost > (last?.lost ?? 0)) say(texts.threadLost);
@@ -536,6 +540,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       AppAction.recordVoiceMessage: canAttach(view) ? _voice.start : null,
       AppAction.shareLocation: canAttach(view) ? _sharePlace : null,
       AppAction.newPoll: canStartPoll(view) ? startPoll : null,
+      AppAction.scheduleMessage: canSchedule(view) ? schedule : null,
       AppAction.playVoiceMessage: _playByKey(view, focused),
       AppAction.openAttachment: on(focused, _hasFile, openAttachment),
       AppAction.saveAttachment: system.canSave
@@ -1180,6 +1185,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   void openAttachMenu(Rect place) => openSources(
     place,
     others: [
+      ?scheduleSource(AppLocalizations.of(context)),
       ?pollSource(AppLocalizations.of(context)),
       AppContextMenuEntry(
         AppLocalizations.of(context).placeOther,

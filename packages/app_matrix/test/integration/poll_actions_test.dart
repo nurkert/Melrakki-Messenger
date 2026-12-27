@@ -169,6 +169,34 @@ void main() {
       for (final timeline in [atAlice, atBob]) {
         await timeline.shows((_) => poll(timeline)!.options[2].text == 'Pasta');
       }
+      // Never the former words again, also while the server confirms the new ones.
+      for (var i = 0; i < 12; i++) {
+        final shown = <String>[];
+        final watching = atAlice.states.listen(
+          (_) => shown.add(poll(atAlice)!.options[2].text),
+        );
+        await atAlice.polls.edit(
+          id,
+          NewPoll(
+            question: 'Lunch?',
+            options: ['Soup', 'Bread', i.isEven ? 'Rice' : 'Pasta'],
+            results: PollResults.visible,
+          ),
+        );
+        final words = i.isEven ? 'Rice' : 'Pasta';
+        for (final timeline in [atAlice, atBob]) {
+          await timeline.shows((_) => poll(timeline)!.options[2].text == words);
+        }
+        // The next correction comes when the server has told this one.
+        await atAlice.shows(
+          (_) => !atAlice.state.messages.any(
+            (m) => m.delivery == Delivery.sending,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        await watching.cancel();
+        expect(shown.skipWhile((text) => text != words).toSet(), {words});
+      }
       expect(poll(atBob)!.options, poll(atAlice)!.options);
 
       // Several presses within a second are one vote.

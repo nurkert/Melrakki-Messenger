@@ -219,6 +219,9 @@ ComposerBar? identityBar(WidgetRef ref, String chatId) {
   );
 }
 
+/// The bar about the text in the field itself.
+const failureBarId = 'failure';
+
 /// The text in the field could not be stored for sending. The title says what
 /// the text is, because the answer or edit itself waits behind this.
 ComposerBar? failureBar(WidgetRef ref, String chatId, {VoidCallback? onAgain}) {
@@ -229,7 +232,7 @@ ComposerBar? failureBar(WidgetRef ref, String chatId, {VoidCallback? onAgain}) {
   final use = drafts.targetOf(chatId)?.use;
   return noticeBar(
     BarRank.notSent,
-    id: 'failure',
+    id: failureBarId,
     icon: AppIcons.warning,
     tone: AppNoticeTone.warning,
     title: switch (use) {

@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Mail to the invented domains goes to Dovecot. Nothing else is ever delivered.
+compatibility_level = 3.11
+maillog_file = /dev/stdout
+myhostname = mail.example.org
+mydestination =
+alias_maps =
+alias_database =
+local_recipient_maps =
+mynetworks = 127.0.0.1/32
+inet_protocols = ipv4
+virtual_mailbox_domains = example.org, example.com, example.net, xn--mnchen-3ya.test, münchen.test
+virtual_transport = lmtp:inet:dovecot:24
+default_transport = error:this server delivers nothing outside
+relay_transport = error:this server delivers nothing outside
+relayhost =
+smtputf8_enable = yes
+smtputf8_autodetect_classes = all
+message_size_limit = 31457280
+mailbox_size_limit = 0
+virtual_mailbox_limit = 0
+smtpd_tls_cert_file = /etc/postfix/test/server.crt
+smtpd_tls_key_file = /etc/postfix/test/server.key
+smtpd_tls_auth_only = yes
+smtpd_sasl_auth_enable = yes
+smtpd_sasl_type = dovecot
+smtpd_sasl_path = inet:dovecot:12345
+smtpd_sasl_security_options = noanonymous
+smtpd_relay_restrictions = permit_sasl_authenticated, reject
+smtpd_recipient_restrictions = reject_unauth_destination, check_recipient_access inline:{ {nobody@example.org = REJECT unknown person} }, permit
+smtpd_client_connection_count_limit = 0
+smtpd_client_connection_rate_limit = 0
+smtpd_error_sleep_time = 0
+# No name of a client is looked up, and Dovecot only as the system knows it.
+smtpd_peername_lookup = no
+lmtp_host_lookup = native
