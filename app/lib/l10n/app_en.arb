@@ -2293,5 +2293,28 @@
         "type": "int"
       }
     }
-  }
+  },
+  "silenceHours": "{count, plural, =1{No messages for 1 hour} other{No messages for {count} hours}}",
+  "@silenceHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "silenceDays": "{count, plural, =1{No messages for 1 day} other{No messages for {count} days}}",
+  "@silenceDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadStartsHere": "A thread starts here",
+  "threadEndsHere": "The thread ends here",
+  "threadNext": "Next message in this thread",
+  "threadPrevious": "Previous message in this thread",
+  "laneMainNext": "Next message in the conversation",
+  "laneMainPrevious": "Previous message in the conversation",
+  "laneNoMore": "There is no other message there."
 }

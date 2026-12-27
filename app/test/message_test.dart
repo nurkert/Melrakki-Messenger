@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/home/message_dialogs.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
@@ -11,6 +12,7 @@ import 'package:app_ui/app_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
@@ -117,6 +119,47 @@ void main() {
       )
       .evaluate()
       .isNotEmpty;
+
+  testApp('the time stands below its message, from right to left too', (
+    tester,
+  ) async {
+    final app = await open(
+      tester,
+      FakeTimeline([
+        message('mine', sender: anna, time: _start),
+        message('theirs', time: _start.subtract(const Duration(hours: 1))),
+      ]),
+    );
+    // The newest comes first. The outer edges of a bubble and of the note below it are close together.
+    void check({required bool mirrored}) {
+      final notes = find.byType(AppMessageNote);
+      for (final (i, text) in ['mine', 'theirs'].indexed) {
+        final look = tester.getRect(
+          find.descendant(
+            of: bubble(text),
+            matching: find.byType(AppBubbleLook),
+          ),
+        );
+        final note = tester.getRect(notes.at(i));
+        (text == 'mine') != mirrored
+            ? expect(note.right, closeTo(look.right, 1), reason: text)
+            : expect(note.left, closeTo(look.left, 1), reason: text);
+      }
+    }
+
+    check(mirrored: false);
+    await app.showMirrored(
+      UncontrolledProviderScope(
+        container: (app.phase as Unlocked).content,
+        child: ActionScope(
+          registry: ActionRegistry(),
+          keymap: Keymap.defaults,
+          child: const ConversationView(chatId: 'a'),
+        ),
+      ),
+    );
+    check(mirrored: true);
+  });
 
   group('replying', () {
     testApp('from the menu, with the quote and the draft kept', (tester) async {

@@ -1175,5 +1175,14 @@
   "scheduledGone": "{count, plural, =1{Eine geplante Nachricht ist weg. Auf einem anderen Gerät zurückgenommen?} other{{count} geplante Nachrichten sind weg. Auf einem anderen Gerät zurückgenommen?}}",
   "scheduledPlain": "{count, plural, =1{Eine geplante Nachricht wartet unverschlüsselt. Die Unterhaltung ist inzwischen verschlüsselt} other{{count} geplante Nachrichten warten unverschlüsselt. Ihre Unterhaltungen sind inzwischen verschlüsselt}}",
   "scheduledOpenChat": "Zur Unterhaltung",
-  "removeChatScheduled": "{count, plural, =1{1 geplante Nachricht. Hat dein Server sie schon, geht sie trotzdem hinaus} other{{count} geplante Nachrichten. Die dein Server schon hat, gehen trotzdem hinaus}}"
+  "removeChatScheduled": "{count, plural, =1{1 geplante Nachricht. Hat dein Server sie schon, geht sie trotzdem hinaus} other{{count} geplante Nachrichten. Die dein Server schon hat, gehen trotzdem hinaus}}",
+  "silenceHours": "{count, plural, =1{1 Stunde keine Nachrichten} other{{count} Stunden keine Nachrichten}}",
+  "silenceDays": "{count, plural, =1{1 Tag keine Nachrichten} other{{count} Tage keine Nachrichten}}",
+  "threadStartsHere": "Hier beginnt ein Thread",
+  "threadEndsHere": "Hier endet der Thread",
+  "threadNext": "Nächste Nachricht in diesem Thread",
+  "threadPrevious": "Vorige Nachricht in diesem Thread",
+  "laneMainNext": "Nächste Nachricht in der Unterhaltung",
+  "laneMainPrevious": "Vorige Nachricht in der Unterhaltung",
+  "laneNoMore": "Dort gibt es keine weitere Nachricht."
 }

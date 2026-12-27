@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -16,6 +16,7 @@ import '../input/app_text_input.dart' show isTouchPlatform;
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
+import 'app_lane_lines.dart';
 import 'lane_colors.dart';
 
 /// A lane that a text can go to.
@@ -87,6 +88,7 @@ class AppLaneTabs extends StatefulWidget {
     this.menuLabel = '',
     this.rest,
     this.isStill = false,
+    this.link,
   });
 
   /// What all of them are, read aloud.
@@ -108,6 +110,23 @@ class AppLaneTabs extends StatefulWidget {
   /// What is there now was there before anybody looked, so nothing moves.
   final bool isStill;
 
+  /// Leads the lanes of the conversation here.
+  final AppLaneTabsLink? link;
+
+  /// The [AppLaneTab.id] of [rest].
+  static const Object restId = _RestId();
+
+  /// From the beginning of the row to the middle of the first symbol, where the
+  /// first lane arrives.
+  static double firstSymbol(BuildContext context) =>
+      _Sizes.edge + _Sizes.of(context).symbol / 2;
+
+  /// Between the upper edge of the row and what is drawn of a tab.
+  static double rimOf(BuildContext context) {
+    final sizes = _Sizes.of(context);
+    return (sizes.height - sizes.pill) / 2;
+  }
+
   /// Between two tabs, and between them and the field.
   static const gap = 6.0;
 
@@ -117,6 +136,10 @@ class AppLaneTabs extends StatefulWidget {
 
   @override
   State<AppLaneTabs> createState() => AppLaneTabsState();
+}
+
+final class _RestId {
+  const _RestId();
 }
 
 /// Sizes that follow the text.
@@ -169,7 +192,7 @@ class AppLaneTabsState extends State<AppLaneTabs> {
   /// everything is at its place at once.
   (double, double)? _room;
 
-  static const _rest = Object();
+  static const _rest = AppLaneTabs.restId;
 
   /// Whether the row comes up beside a field that was there without it.
   bool _opens = false;
@@ -190,14 +213,48 @@ class AppLaneTabsState extends State<AppLaneTabs> {
     final context => _placeOf(context),
   };
 
+  /// Where the lane of a tab arrives on the screen: at the upper edge of what is
+  /// drawn, above its symbol. Null if there is no such tab.
+  Offset? endOf(Object id) {
+    final tab = _keys[id]?.currentContext;
+    if (tab == null) return null;
+    final place = _placeOf(tab);
+    final sizes = _Sizes.of(context);
+    final symbol = _Sizes.edge + sizes.symbol / 2;
+    return Offset(
+      id == _rest
+          ? place.center.dx
+          : Directionality.of(context) == TextDirection.rtl
+          ? place.right - symbol
+          : place.left + symbol,
+      place.center.dy - sizes.pill / 2,
+    );
+  }
+
+  /// The part of the screen in which tabs can be seen, if they do not all fit.
+  Rect get visible => _placeOf(context);
+
   static Rect _placeOf(BuildContext context) {
     final box = context.findRenderObject()! as RenderBox;
     return box.localToGlobal(Offset.zero) & box.size;
   }
 
   @override
+  void initState() {
+    super.initState();
+    widget.link?.attach(this);
+    _scroll.addListener(_moved);
+  }
+
+  void _moved() => widget.link?.moved();
+
+  @override
   void didUpdateWidget(AppLaneTabs oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.link != widget.link) {
+      oldWidget.link?.detach(this);
+      widget.link?.attach(this);
+    }
     final tabs = widget.tabs;
     if (tabs.isEmpty) return;
     final wasEmpty = oldWidget.tabs.isEmpty;
@@ -232,7 +289,9 @@ class AppLaneTabsState extends State<AppLaneTabs> {
       WidgetsBinding.instance.addPostFrameCallback((_) => node.dispose());
       return true;
     });
-    _keys.removeWhere((id, _) => _shown.every((s) => s.tab.id != id));
+    _keys.removeWhere(
+      (id, _) => id != _rest && _shown.every((s) => s.tab.id != id),
+    );
     if (oldWidget.selected != widget.selected ||
         oldWidget.tabs.length != tabs.length) {
       _reveal();
@@ -259,6 +318,7 @@ class AppLaneTabsState extends State<AppLaneTabs> {
 
   @override
   void dispose() {
+    widget.link?.detach(this);
     for (final node in _nodes.values) {
       node.dispose();
     }
@@ -440,58 +500,62 @@ class AppLaneTabsState extends State<AppLaneTabs> {
         scrollDirection: Axis.horizontal,
         primary: false,
         clipBehavior: sum > box.maxWidth + 0.01 ? Clip.hardEdge : Clip.none,
-        child: Row(
-          children: [
-            Semantics(
-              container: true,
-              explicitChildNodes: true,
-              role: SemanticsRole.tabBar,
-              label: widget.label,
-              child: Row(
-                children: [
-                  for (final shown in _shown)
-                    _Tab(
-                      key: _keys[shown.tab.id] ??= GlobalKey(),
-                      tab: shown.tab,
-                      sizes: sizes,
-                      badge: badge(shown.tab.count),
-                      style: style,
-                      width: shown.isLeaving ? 0 : width[shown.tab.id]!,
-                      isFirst: identical(shown, _shown.first),
-                      isLeaving: shown.isLeaving,
-                      grows: shown.grows,
-                      jumps: !isSame,
-                      isChosen: shown.tab.id == widget.selected,
-                      node: shown.isLeaving
-                          ? null
-                          : (_nodeOf(shown.tab.id)
-                              ..skipTraversal = shown.tab.id != stop),
-                      menuLabel: widget.menuLabel,
-                      onPressed: () => widget.onSelected(shown.tab.id),
-                      onMenu: widget.onMenu == null
-                          ? null
-                          : (place) => widget.onMenu!(shown.tab.id, place),
-                      onGone: () => setState(
-                        () => _shown.removeWhere(
-                          (s) => s.isLeaving && s.tab.id == shown.tab.id,
+        child: _Moves(
+          onLayout: _moved,
+          child: Row(
+            children: [
+              Semantics(
+                container: true,
+                explicitChildNodes: true,
+                role: SemanticsRole.tabBar,
+                label: widget.label,
+                child: Row(
+                  children: [
+                    for (final shown in _shown)
+                      _Tab(
+                        key: _keys[shown.tab.id] ??= GlobalKey(),
+                        tab: shown.tab,
+                        sizes: sizes,
+                        badge: badge(shown.tab.count),
+                        style: style,
+                        width: shown.isLeaving ? 0 : width[shown.tab.id]!,
+                        isFirst: identical(shown, _shown.first),
+                        isLeaving: shown.isLeaving,
+                        grows: shown.grows,
+                        jumps: !isSame,
+                        isChosen: shown.tab.id == widget.selected,
+                        node: shown.isLeaving
+                            ? null
+                            : (_nodeOf(shown.tab.id)
+                                ..skipTraversal = shown.tab.id != stop),
+                        menuLabel: widget.menuLabel,
+                        onPressed: () => widget.onSelected(shown.tab.id),
+                        onMenu: widget.onMenu == null
+                            ? null
+                            : (place) => widget.onMenu!(shown.tab.id, place),
+                        onGone: () => setState(
+                          () => _shown.removeWhere(
+                            (s) => s.isLeaving && s.tab.id == shown.tab.id,
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            if (rest != null) ...[
-              const SizedBox(width: AppLaneTabs.gap),
-              _RestButton(
-                rest: rest,
-                sizes: sizes,
-                style: style,
-                width: restWidth,
-                badge: badge(rest.count),
-                node: _nodeOf(_rest)..skipTraversal = stop != _rest,
-              ),
+              if (rest != null) ...[
+                const SizedBox(width: AppLaneTabs.gap),
+                _RestButton(
+                  key: _keys[_rest] ??= GlobalKey(),
+                  rest: rest,
+                  sizes: sizes,
+                  style: style,
+                  width: restWidth,
+                  badge: badge(rest.count),
+                  node: _nodeOf(_rest)..skipTraversal = stop != _rest,
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -838,6 +902,7 @@ class _Count extends StatelessWidget {
 
 class _RestButton extends StatelessWidget {
   const _RestButton({
+    super.key,
     required this.rest,
     required this.sizes,
     required this.style,
@@ -897,5 +962,32 @@ class _RestButton extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Says when what is in it was laid out, during that layout.
+class _Moves extends SingleChildRenderObjectWidget {
+  const _Moves({required this.onLayout, required super.child});
+
+  final VoidCallback onLayout;
+
+  @override
+  _RenderMoves createRenderObject(BuildContext context) =>
+      _RenderMoves(onLayout);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMoves box) =>
+      box.onLayout = onLayout;
+}
+
+class _RenderMoves extends RenderProxyBox {
+  _RenderMoves(this.onLayout);
+
+  VoidCallback onLayout;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    onLayout();
   }
 }

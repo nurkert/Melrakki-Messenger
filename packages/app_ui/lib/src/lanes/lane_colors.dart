@@ -30,6 +30,10 @@ extension LaneColors on AppThemeData {
     colors.background,
   );
 
+  /// The ground of a message of a lane, where it is usually [on].
+  Color laneTrace(Color lane, {required Color on}) =>
+      Color.alphaBlend(lane.withValues(alpha: isDark ? 0.1 : 0.08), on);
+
   static double _contrast(Color a, Color b) {
     final (one, other) = (a.computeLuminance(), b.computeLuminance());
     return one > other

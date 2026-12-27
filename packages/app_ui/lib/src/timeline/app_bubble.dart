@@ -10,6 +10,8 @@ import '../icons/app_icon.dart';
 import '../icons/icon_data.dart';
 import '../icons/icons.g.dart';
 import '../input/app_text_input.dart' show isTouchPlatform;
+import '../lanes/app_lane_gutter.dart';
+import '../lanes/lane_colors.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
@@ -87,6 +89,7 @@ class AppBubble extends StatefulWidget {
     required this.isMine,
     this.sender,
     this.lane,
+    this.tint,
     this.isLast = true,
     this.isQuiet = false,
     this.isPending = false,
@@ -120,6 +123,9 @@ class AppBubble extends StatefulWidget {
   /// Beside [sender], above the first message of a block. Part of
   /// [semanticLabel].
   final AppBubbleLane? lane;
+
+  /// The colour of the lane beside it, of which its ground has a trace.
+  final Color? tint;
 
   /// Whether the next message belongs to another block. The last one points to
   /// its writer.
@@ -205,6 +211,10 @@ class AppBubble extends StatefulWidget {
 
   /// The bubble below [context], or null.
   static AppBubble? below(BuildContext context) => _find(context)?.widget;
+
+  /// What is drawn of it, for a view that has to hold its place.
+  static RenderBox? boxBelow(BuildContext context) =>
+      _find(context)?._look.currentContext?.findRenderObject() as RenderBox?;
 
   /// Where it is on the screen.
   static Rect? placeBelow(BuildContext context) => _find(context)?.place;
@@ -319,6 +329,8 @@ class _AppBubbleState extends State<AppBubble> {
     ) = widget;
     final theme = AppTheme.of(context);
     final colors = theme.colors;
+    final gutter = LaneRowScope.maybeOf(context);
+    gutter?.places.bubble = _look;
     Widget bubble = Padding(
       padding: EdgeInsets.symmetric(vertical: AppBubble.reach),
       child: AppFocusRing(
@@ -355,19 +367,18 @@ class _AppBubbleState extends State<AppBubble> {
     if (onDoublePress != null) {
       bubble = Listener(onPointerDown: _onDown, child: bubble);
     }
-    final tools = _hasMouse && widget.tools.isNotEmpty
-        ? ExcludeSemantics(
-            child: ExcludeFocus(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: widget.tools,
-                ),
-              ),
-            ),
-          )
-        : null;
+    Widget? tools;
+    if (_hasMouse && widget.tools.isNotEmpty) {
+      tools = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(mainAxisSize: MainAxisSize.min, children: widget.tools),
+      );
+      // The line from the lane to the message ends beside them.
+      if (gutter != null) {
+        tools = ColoredBox(color: colors.window, child: tools);
+      }
+      tools = ExcludeSemantics(child: ExcludeFocus(child: tools));
+    }
     final spoken = Semantics(
       container: true,
       label: widget.semanticLabel,
@@ -435,13 +446,19 @@ class _AppBubbleState extends State<AppBubble> {
         LayoutBuilder(
           builder: (context, box) {
             // Room for the tools, so that the text never moves for them.
-            final room = widget.tools.isEmpty
+            var room = widget.tools.isEmpty
                 ? box.maxWidth
                 : box.maxWidth - 2 * AppControlSizes.compact - 12;
-            final widest = math.max(
-              0,
-              math.min(math.min(box.maxWidth * 0.78, room), 460),
-            );
+            var share = box.maxWidth * 0.78;
+            if (gutter != null) {
+              // As wide as without lanes, as far as one still sees who wrote
+              // it: then most texts keep their lines when the first one opens.
+              share = (box.maxWidth + gutter.inset) * 0.78;
+              if (isTouchPlatform || widget.tools.isEmpty) {
+                room = box.maxWidth - 24;
+              }
+            }
+            final widest = math.max(0, math.min(math.min(share, room), 460));
             final line = [
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: widest.toDouble()),
@@ -589,9 +606,12 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
         : colors.text;
     final ground = isQuiet
         ? null
-        : isMine
-        ? colors.accent
-        : colors.bubbleTheirs;
+        : switch (isMine ? colors.accent : colors.bubbleTheirs) {
+            final plain => switch (widget.bubble.tint) {
+              final lane? => theme.laneTrace(lane, on: plain),
+              null => plain,
+            },
+          };
     final small = theme.text(
       AppTextSizes.caption,
       // On the dark bubble the muted colour would be hard to read.
@@ -890,13 +910,23 @@ class AppMessageNote extends StatelessWidget {
 
 /// The day of the messages below it.
 class AppDayLabel extends StatelessWidget {
-  const AppDayLabel(this.text, {super.key});
+  const AppDayLabel(this.text, {super.key, this.isSilence = false});
 
   final String text;
+
+  /// It says that nobody wrote for hours. The lanes beside it are dashed.
+  final bool isSilence;
 
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
+    if (LaneRowScope.maybeOf(context)?.places case final places?) {
+      if (isSilence) {
+        places.silence = context;
+      } else if (places.silence == context) {
+        places.silence = null;
+      }
+    }
     return Padding(
       padding: EdgeInsets.only(top: theme.space(26), bottom: 4),
       child: Center(
@@ -904,6 +934,7 @@ class AppDayLabel extends StatelessWidget {
           header: true,
           child: Text(
             text,
+            textAlign: TextAlign.center,
             style: theme.text(
               AppTextSizes.caption,
               weight: FontWeight.w600,

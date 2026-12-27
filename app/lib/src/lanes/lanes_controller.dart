@@ -71,6 +71,8 @@ final class LanesView {
     this.isFirst = true,
     this.lost = 0,
     this.choice = 0,
+    this.columns = const [],
+    this.lines = 0,
     this._names = const {},
     this._twins = const {},
   });
@@ -100,6 +102,12 @@ final class LanesView {
   /// Counts up when the field writes to another lane, but not when its thread
   /// only gets the final ID.
   final int choice;
+
+  /// The columns that are in use, one beside the other. Empty without lanes.
+  final List<int> columns;
+
+  /// Counts up when what [LanesController.graphOf] says can have changed.
+  final int lines;
 
   final Map<String, Message> _names;
 
@@ -159,6 +167,11 @@ final class LanesController extends Notifier<LanesView> {
   /// The thread that was last shown as chosen, to count [LanesView.choice].
   String? _shownThread;
   bool _isUpdating = false;
+
+  /// What the lines were last worked out from, and how often the user finished
+  /// a lane.
+  (List<Message>, Map<String?, int>, String?, int)? _linesOf;
+  int _finished = 0;
 
   /// What the names were last read from, and for which chosen thread.
   (List<Message>, String?)? _namesOf;
@@ -289,6 +302,13 @@ final class LanesController extends Notifier<LanesView> {
     _drafts.setThread(chatId, null, keepsAnswer: false);
   }
 
+  /// What stands beside a message, or null in a chat without lanes. It counts
+  /// until the next [LanesView.lines].
+  RowGraph? graphOf(String messageId) => _state?.graphOf(messageId);
+
+  /// The first message of a thread. Null for the main lane.
+  String? rootOf(LaneId lane) => _source.rootOf(lane);
+
   /// The thread is called after its first message, whose ID changes once. True
   /// if that one was taken back and the field, which is empty, left the thread.
   /// Something that was begun stays where it is, see [LaneBlock.isGone].
@@ -381,8 +401,13 @@ final class LanesController extends Notifier<LanesView> {
         : null;
     final isOther = _shownThread != threadId;
     _shownThread = threadId;
+    final linesOf = (view.messages, view.state.unreadOf, threadId, _finished);
+    final hasNewLines = now.columns.isNotEmpty && linesOf != _linesOf;
+    _linesOf = linesOf;
     if (state.isReady &&
         !isOther &&
+        !hasNewLines &&
+        listEquals(now.columns, state.columns) &&
         listEquals(open, state.tabs) &&
         selected == state.selected &&
         block == state.block &&
@@ -399,6 +424,10 @@ final class LanesController extends Notifier<LanesView> {
       isFirst: !state.isReady,
       lost: state.lost + (isLost ? 1 : 0),
       choice: state.choice + (isOther ? 1 : 0),
+      columns: listEquals(now.columns, state.columns)
+          ? state.columns
+          : List.unmodifiable(now.columns),
+      lines: state.lines + (hasNewLines ? 1 : 0),
       names: names,
       twins: identical(names, state._names) ? state._twins : _twinsIn(names),
     );
@@ -424,10 +453,15 @@ final class LanesController extends Notifier<LanesView> {
   /// Letters, digits or signs, so that something is left of it as a name.
   static final _visible = RegExp(r'[\p{L}\p{N}\p{P}\p{S}]', unicode: true);
 
-  static bool _canName(Message message) => switch (message.content) {
-    TextContent(:final text) => _visible.hasMatch(text),
-    final content => saysSomething(content),
-  };
+  /// Asked for thousands of messages with every new one, and the answer is
+  /// always the same.
+  static final _named = Expando<bool>();
+
+  static bool _canName(Message message) =>
+      _named[message] ??= switch (message.content) {
+        TextContent(:final text) => _visible.hasMatch(text),
+        final content => saysSomething(content),
+      };
 
   Map<String, Message> _namesIn(List<Message> messages) {
     final chosen = _drafts.threadOf(chatId);
@@ -435,7 +469,44 @@ final class LanesController extends Notifier<LanesView> {
         when identical(messages, last) && chosen == thread) {
       return state._names;
     }
+    final before = _namesOf;
     _namesOf = (messages, chosen);
+    if (before case (final last, final thread)
+        when chosen == thread && _bringsNoName(messages, last, chosen)) {
+      assert(identical(_allNames(messages, chosen), state._names));
+      return state._names;
+    }
+    return _allNames(messages, chosen);
+  }
+
+  /// Whether [messages] are those of [last] with newer ones that no thread is
+  /// called after. Then thousands need not be looked through again.
+  bool _bringsNoName(
+    List<Message> messages,
+    List<Message> last,
+    String? chosen,
+  ) {
+    final count = messages.length - last.length;
+    if (count <= 0 || last.isEmpty) return false;
+    final names = state._names;
+    for (var i = 0; i < count; i++) {
+      final Message(:id, :key, :threadId) = messages[i];
+      if (key != id ||
+          id == chosen ||
+          names.containsKey(id) ||
+          !_canName(messages[i])) {
+        return false;
+      }
+      // Its first message is there, and no answer takes its place.
+      if (threadId != null && names[threadId]?.id != threadId) return false;
+    }
+    for (var i = 0; i < last.length; i++) {
+      if (!identical(messages[i + count], last[i])) return false;
+    }
+    return true;
+  }
+
+  Map<String, Message> _allNames(List<Message> messages, String? chosen) {
     // Of whom nothing is shown, no thread is called after either.
     final ignored = ref.read(ignoredProvider);
     bool canName(Message message) =>
@@ -552,6 +623,7 @@ final class LanesController extends Notifier<LanesView> {
     final isChosen = _drafts.threadOf(chatId) == tab.threadId;
     if (isChosen && _isInUse) return LaneEnd.isInUse;
     _lanes?.finish(tab.lane);
+    _finished++;
     isChosen ? _drafts.setThread(chatId, null, keepsAnswer: false) : _update();
     return state.tabs.any((other) => other.lane == tab.lane)
         ? LaneEnd.later

@@ -6,6 +6,7 @@ class AppMeasured extends StatefulWidget {
   const AppMeasured({
     super.key,
     required this.onHeight,
+    this.onLayout,
     this.of,
     required this.child,
   });
@@ -13,6 +14,10 @@ class AppMeasured extends StatefulWidget {
   /// What is measured. Something else is reported even if it is as high.
   final Object? of;
   final ValueChanged<double> onHeight;
+
+  /// Called during the layout in which the size changes, before anything is
+  /// drawn. Nothing can be built then.
+  final VoidCallback? onLayout;
   final Widget child;
 
   @override
@@ -48,6 +53,7 @@ class _AppMeasuredState extends State<AppMeasured> {
   Widget build(BuildContext context) =>
       NotificationListener<SizeChangedLayoutNotification>(
         onNotification: (_) {
+          widget.onLayout?.call();
           WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
           return true;
         },
