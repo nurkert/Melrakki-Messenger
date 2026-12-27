@@ -936,7 +936,7 @@
   "backupRenewWithheld": "The server does not show the backup that exists. A new one replaces it: older messages that are only there can then never be read again.",
   "identityRecoveryTitle": "Set up recovery",
   "identityRecoveryText": "This device is confirmed, but your account has no recovery key. To confirm others and to read older messages, set up recovery in your other app. Then check again here.",
-  "identityShownUndecided": "The set-up was interrupted. Keep the key you wrote down last. Whether it counts shows once the server answers.",
+  "identityShownUndecided": "This was interrupted. Keep the key you wrote down last, and any from before. Which one counts shows once the server answers.",
   "identityShownWorks": "The set-up was interrupted, but the key you wrote down last counts. Enter it to go on.",
   "identityShownWorthless": "The key you wrote down last does not count. Cross it out. Next time you get a new one.",
   "noticeMessages": "{count, plural, =1{New message} other{{count} new messages}}",
@@ -2119,29 +2119,41 @@
       }
     }
   },
-  "silenceHours": "{count, plural, =1{No messages for 1 hour} other{No messages for {count} hours}}",
-  "@silenceHours": {
+  "actionPinChat": "Keep the chat at the top or not",
+  "actionPinnedChatForward": "Move a chat at the top forward",
+  "actionPinnedChatBack": "Move a chat at the top back",
+  "otherWordsPinChat": "pin unpin pinned favourite",
+  "@otherWordsPinChat": {
+    "description": "Never shown. What people type into the command palette when they look for the commands about chats at the top; the words of other programs, in all their forms."
+  },
+  "pinnedChats": "Chats at the top",
+  "menuPinChat": "Keep at the top",
+  "menuUnpinChat": "Remove from the top",
+  "menuPinForward": "Move forward",
+  "menuPinBack": "Move back",
+  "swipePinChat": "To the top",
+  "swipeUnpinChat": "Off the top",
+  "toastPinned": "Stays at the top",
+  "toastUnpinned": "No longer at the top",
+  "toastPinMoved": "Place {place} of {count}",
+  "@toastPinMoved": {
+    "placeholders": {
+      "place": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toastPinsFull": "Up to {count} chats can stay at the top. Remove one first.",
+  "@toastPinsFull": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "silenceDays": "{count, plural, =1{No messages for 1 day} other{No messages for {count} days}}",
-  "@silenceDays": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "threadStartsHere": "A thread starts here",
-  "threadEndsHere": "The thread ends here",
-  "threadNext": "Next message in this thread",
-  "threadPrevious": "Previous message in this thread",
-  "laneMainNext": "Next message in the conversation",
-  "laneMainPrevious": "Previous message in the conversation",
-  "laneNoMore": "There is no other message there.",
   "actionNewPoll": "New poll",
   "pollContinue": "Continue poll",
   "pollChange": "Change poll",
@@ -2282,143 +2294,142 @@
       }
     }
   },
-  "actionShowAllLanes": "Show all threads",
-  "actionToggleLane": "Show or hide tab {number}",
-  "@actionToggleLane": {
-    "placeholders": {
-      "number": {
-        "type": "int"
-      }
-    }
-  },
-  "laneOnlyMain": "Only the conversation",
-  "laneOnlyThis": "Only this thread",
-  "laneOnlyNamed": "Only the thread: {name}",
-  "@laneOnlyNamed": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "laneHide": "Hide",
-  "laneShow": "Show",
-  "laneShowAll": "Show all",
-  "laneHidden": "hidden",
-  "laneHiddenThreads": "{count, plural, =1{1 thread hidden} other{{count} threads hidden}}",
-  "@laneHiddenThreads": {
+  "silenceHours": "{count, plural, =1{No messages for 1 hour} other{No messages for {count} hours}}",
+  "@silenceHours": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "laneHiddenMain": "Conversation hidden",
-  "laneHiddenBoth": "{count, plural, =1{Conversation and 1 thread hidden} other{Conversation and {count} threads hidden}}",
-  "@laneHiddenBoth": {
+  "silenceDays": "{count, plural, =1{No messages for 1 day} other{No messages for {count} days}}",
+  "@silenceDays": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "laneMentionsYou": "mentions you",
-  "laneHasRefused": "something was not sent",
-  "laneMention": "{lane}: you were mentioned",
-  "@laneMention": {
+  "threadStartsHere": "A thread starts here",
+  "threadEndsHere": "The thread ends here",
+  "threadNext": "Next message in this thread",
+  "threadPrevious": "Previous message in this thread",
+  "laneMainNext": "Next message in the conversation",
+  "laneMainPrevious": "Previous message in the conversation",
+  "laneNoMore": "There is no other message there.",
+  "sharingTitle": "Shared between devices",
+  "sharingText": "Sharing keeps drafts and the chats at the top the same on all your devices. They are encrypted before they leave this one.",
+  "sharingServer": "Your server sees when drafts or the chats at the top change and roughly how much, but not what is in them.",
+  "sharingUnknown": "Not known yet",
+  "sharingUnknownText": "Your server has not answered yet. Until then, what you write stays on this device.",
+  "sharingUnconfirmed": "This device is not confirmed",
+  "sharingUnconfirmedText": "Only confirmed devices share. What you write stays here until this one is confirmed.",
+  "sharingOff": "Off on this device",
+  "sharingOffText": "What you write here stays here. Your other devices go on sharing with each other.",
+  "sharingOffEverywhere": "Off on all your devices",
+  "sharingOffEverywhereText": "Each device keeps what it has. To begin again, enter the recovery key of your account.",
+  "sharingNeedsKey": "Your recovery key is needed",
+  "sharingNeedsKeyText": "Sharing begins once you enter it. Did it work before? Then your server no longer shows what belongs to it. Your texts are not lost, they are still on this device.",
+  "sharingWaiting": "Waiting for one of your other devices",
+  "sharingWaitingText": "Open {appName} there. If you do not have it at hand, the recovery key of your account does the same.",
+  "@sharingWaitingText": {
     "placeholders": {
-      "lane": {
+      "appName": {
         "type": "String"
       }
     }
   },
-  "laneRefused": "{lane}: a message was not sent",
-  "@laneRefused": {
+  "sharingOn": "On",
+  "sharingSince": "Last synced: {time}",
+  "@sharingSince": {
     "placeholders": {
-      "lane": {
+      "time": {
         "type": "String"
       }
     }
   },
-  "laneNew": "{count, plural, =1{1 new message further up} other{{count} new messages further up}}",
-  "@laneNew": {
+  "sharingFirst": "Your devices are being brought together.",
+  "sharingOffline": "Without a connection, what you write stays here. It goes out as soon as there is one.",
+  "sharingFull": "No room for more",
+  "sharingFullText": "{kinds}: what is new stays on this device. It is shared as soon as there is room again, for example after you have sent a long draft.",
+  "@sharingFullText": {
     "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "laneAllShown": "Everything is shown again",
-  "laneLast": "The last one that is shown stays.",
-  "laneMainInUse": "There is still something in the field for the conversation. Send it or delete it first.",
-  "laneSeenBy": "{name} has read up to here",
-  "@laneSeenBy": {
-    "placeholders": {
-      "name": {
+      "kinds": {
         "type": "String"
       }
     }
   },
-  "laneHintTap": "Tap again: {lane}",
-  "@laneHintTap": {
+  "sharingNewer": "Another device has a newer version",
+  "sharingNewerText": "{kinds}: not shared on this device until you update {appName} here. Nothing is lost.",
+  "@sharingNewerText": {
     "placeholders": {
-      "lane": {
+      "kinds": {
         "type": "String"
-      }
-    }
-  },
-  "laneHintClick": "Click again: {lane}",
-  "@laneHintClick": {
-    "placeholders": {
-      "lane": {
-        "type": "String"
-      }
-    }
-  },
-  "loadOlder": "Load older messages",
-  "actionPinChat": "Keep the chat at the top or not",
-  "actionPinnedChatForward": "Move a chat at the top forward",
-  "actionPinnedChatBack": "Move a chat at the top back",
-  "otherWordsPinChat": "pin unpin pinned favourite",
-  "@otherWordsPinChat": {
-    "description": "Never shown. What people type into the command palette when they look for the commands about chats at the top; the words of other programs, in all their forms."
-  },
-  "pinnedChats": "Chats at the top",
-  "menuPinChat": "Keep at the top",
-  "menuUnpinChat": "Remove from the top",
-  "menuPinForward": "Move forward",
-  "menuPinBack": "Move back",
-  "swipePinChat": "To the top",
-  "swipeUnpinChat": "Off the top",
-  "toastPinned": "Stays at the top",
-  "toastUnpinned": "No longer at the top",
-  "toastPinMoved": "Place {place} of {count}",
-  "@toastPinMoved": {
-    "placeholders": {
-      "place": {
-        "type": "int"
       },
-      "count": {
-        "type": "int"
+      "appName": {
+        "type": "String"
       }
     }
   },
-  "toastPinsFull": "Up to {count} chats can stay at the top. Remove one first.",
-  "@toastPinsFull": {
+  "sharingUnreadable": "Something cannot be read",
+  "sharingUnreadableText": "{kinds}: what your server shows is damaged. One of your other devices puts it right as soon as it is online. What is on this device stays.",
+  "@sharingUnreadableText": {
     "placeholders": {
-      "count": {
-        "type": "int"
+      "kinds": {
+        "type": "String"
       }
     }
   },
-  "laneUnread": "{count} unread",
-  "@laneUnread": {
+  "sharingNewKey": "Your recovery key has changed",
+  "sharingNewKeyText": "Your devices go on sharing. Enter the new key once, so that a new device gets all of it too.",
+  "sharingKinds": "{first} and {second}",
+  "@sharingKinds": {
     "placeholders": {
-      "count": {
-        "type": "int"
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
       }
     }
   },
+  "sharedDrafts": "Drafts",
+  "sharedShortcuts": "Shortcuts",
+  "sharingShortWaiting": "Waiting",
+  "sharingShortKey": "Key needed",
+  "sharingTurnOn": "Turn on",
+  "sharingStop": "Stop sharing",
+  "sharingStopQuestion": "Where should it stop?",
+  "sharingStopHere": "Only on this device",
+  "sharingStopHereText": "Nothing is deleted. What you write here from now on stays here. Your other devices go on.",
+  "sharingStopAll": "On all your devices",
+  "sharingStopAllText": "Each device keeps what it has. The copy on your server is emptied, but old backups of the server may still hold it, encrypted. To begin again you need your recovery key.",
+  "sharingSentence": "Your devices also share drafts and the chats at the top, encrypted. You can change that under “Account”.",
+  "draftOther": "There is another version of your text",
+  "draftOtherLine": "Other version",
+  "draftOtherTitle": "The other version",
+  "draftOtherWhy": "Two of your devices have changed the draft. The later text is in the field, and this one waits until you decide.",
+  "draftSwap": "Swap",
+  "draftTake": "Put in the field",
+  "draftOtherReply": "It answers a message.",
+  "draftOtherEdit": "It changes a message that was sent.",
+  "draftOtherThread": "It is for a thread.",
+  "renewTitleKey": "New recovery key",
+  "renewKeyText": "For when somebody may have seen the old one, or a device is gone. Your identity, your devices and your messages stay. If somebody has already used the old one, only a new identity helps. First enter the key that counts now.",
+  "renewKeyLost": "I do not have it any more",
+  "renewSheetTitle": "Keep the new key safe",
+  "renewSheetText": "The old one still counts. Do not throw it away before you are told to.",
+  "renewSheetAccount": "For your Matrix account",
+  "renewTypeTitle": "Type the new key",
+  "renewUse": "Use the new key",
+  "renewUnfinished": "This is not finished. Keep both keys for now. Wait a moment, check your connection and try again.",
+  "renewOvertaken": "Another device or app has changed the recovery key at the same moment. Use the one that was shown there.",
+  "identityShownReplaced": "Your new recovery key counts",
+  "identityShownOldCounts": "The key you were shown last does not count. Throw it away. The one from before counts, or a newer one that another app has shown you.",
+  "deviceGone": "Is that device lost, or could somebody open it?",
+  "deviceGoneText": "Then make a new recovery key as well. With it, what your devices share gets a new key that the lost one does not have. If somebody has already opened it, only a new identity helps.",
+  "identityShownReplacedText": "Throw the old one away, your account no longer takes it. Your devices may ask for the new one once more, under “Account”.",
+  "sharingUseKey": "Enter the key",
   "actionScheduleMessage": "Schedule message",
   "actionOpenScheduled": "Scheduled messages",
   "scheduleTitle": "Send later",
@@ -2654,6 +2665,108 @@
         "type": "int"
       },
       "most": {
+        "type": "int"
+      }
+    }
+  },
+  "actionShowAllLanes": "Show all threads",
+  "actionToggleLane": "Show or hide tab {number}",
+  "@actionToggleLane": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "laneOnlyMain": "Only the conversation",
+  "laneOnlyThis": "Only this thread",
+  "laneOnlyNamed": "Only the thread: {name}",
+  "@laneOnlyNamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "laneHide": "Hide",
+  "laneShow": "Show",
+  "laneShowAll": "Show all",
+  "laneHidden": "hidden",
+  "laneHiddenThreads": "{count, plural, =1{1 thread hidden} other{{count} threads hidden}}",
+  "@laneHiddenThreads": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "laneHiddenMain": "Conversation hidden",
+  "laneHiddenBoth": "{count, plural, =1{Conversation and 1 thread hidden} other{Conversation and {count} threads hidden}}",
+  "@laneHiddenBoth": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "laneMentionsYou": "mentions you",
+  "laneHasRefused": "something was not sent",
+  "laneMention": "{lane}: you were mentioned",
+  "@laneMention": {
+    "placeholders": {
+      "lane": {
+        "type": "String"
+      }
+    }
+  },
+  "laneRefused": "{lane}: a message was not sent",
+  "@laneRefused": {
+    "placeholders": {
+      "lane": {
+        "type": "String"
+      }
+    }
+  },
+  "laneNew": "{count, plural, =1{1 new message further up} other{{count} new messages further up}}",
+  "@laneNew": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "laneAllShown": "Everything is shown again",
+  "laneLast": "The last one that is shown stays.",
+  "laneMainInUse": "There is still something in the field for the conversation. Send it or delete it first.",
+  "laneSeenBy": "{name} has read up to here",
+  "@laneSeenBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "laneHintTap": "Tap again: {lane}",
+  "@laneHintTap": {
+    "placeholders": {
+      "lane": {
+        "type": "String"
+      }
+    }
+  },
+  "laneHintClick": "Click again: {lane}",
+  "@laneHintClick": {
+    "placeholders": {
+      "lane": {
+        "type": "String"
+      }
+    }
+  },
+  "loadOlder": "Load older messages",
+  "laneUnread": "{count} unread",
+  "@laneUnread": {
+    "placeholders": {
+      "count": {
         "type": "int"
       }
     }
