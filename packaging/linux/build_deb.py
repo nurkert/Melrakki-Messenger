@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[2]
 # The GStreamer packages play sound and video; parecord and pactl of pulseaudio-utils record.
 RUNTIME_PACKAGES = ["gstreamer1.0-libav", "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good",
                     "libegl1", "libgl1", "libgles2", "pulseaudio-utils"]
+# Only the page of a service needs it, and the app says so where it is missing. The library that uses it is
+# opened with the first page.
+WEB_ENGINE, WEB_PACKAGE = "libapp_web_engine.so", "libwebkit2gtk-4.1-0"
 sys.path.insert(0, str(ROOT / "tool"))
 from generate_brand import load  # noqa: E402
 
@@ -47,7 +50,7 @@ def dependencies(tree, program):
     """Asks Debian's own tool which packages the program and its libraries need."""
     with tempfile.TemporaryDirectory() as work:
         write(Path(work) / "debian/control", "Source: app\n\nPackage: app\nArchitecture: any\n")
-        libraries = [str(p) for p in sorted((program / "lib").glob("*.so"))]
+        libraries = [str(p) for p in sorted((program / "lib").glob("*.so")) if p.name != WEB_ENGINE]
         out = run("dpkg-shlibdeps", "-O", f"-l{program / 'lib'}", "--ignore-missing-info",
                   str(program / "app"), *libraries, cwd=work)
     found = out.removeprefix("shlibs:Depends=").split(", ")
@@ -90,8 +93,6 @@ def main():
             target = hicolor / f"{size}x{size}/apps/{app_id}.png"
             target.parent.mkdir(parents=True)
             shutil.copyfile(icons / f"app-{size}.png", target)
-        (hicolor / "scalable/apps").mkdir(parents=True)
-        shutil.copyfile(icons / "app.svg", hicolor / f"scalable/apps/{app_id}.svg")
 
         docs = tree / "usr/share/doc" / package
         write(docs / "copyright", "\n".join([
@@ -113,6 +114,7 @@ def main():
             f"Package: {package}", f"Version: {version}", f"Architecture: {architecture}",
             f"Maintainer: {brand['publisher']} <noreply@users.noreply.github.com>",
             f"Installed-Size: {size}", f"Depends: {dependencies(tree, program)}",
+            f"Recommends: {WEB_PACKAGE}",
             "Section: net", "Priority: optional", f"Homepage: {brand['website']}",
             f"Description: {brand['description'].rstrip('.')}",
             " Reads and writes Matrix chats, including chats from other services that",

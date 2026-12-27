@@ -12,13 +12,17 @@ import '../brand.g.dart';
 import '../shared/action_button.dart';
 import '../shared/sheet_parts.dart';
 import '../start/start_parts.dart';
+import 'biometry.dart';
 import 'erase_dialog.dart';
 import 'unlock_controller.dart';
 
 class LockScreen extends ConsumerStatefulWidget {
-  const LockScreen({super.key, required this.ways});
+  const LockScreen({super.key, required this.ways, this.wasOpen = false});
 
   final Set<Slot> ways;
+
+  /// Whether the app was in front when it locked.
+  final bool wasOpen;
 
   @override
   ConsumerState<LockScreen> createState() => _LockScreenState();
@@ -29,12 +33,47 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   final _passphraseFocus = FocusNode();
   final _recoveryKey = TextEditingController();
   final _keyFocus = FocusNode();
+  bool _withPassphrase = false;
   bool _withKey = false;
+  late final AppLifecycleListener _lifecycle;
 
+  /// Whether the system is still to be asked, once for each time that the app
+  /// comes to the front.
+  late bool _mayAsk = _hasDevice && !widget.wasOpen;
+
+  /// Whether somebody has pressed for it. A refusal of what was asked by
+  /// itself needs no words: the ways in stand there.
+  bool _wasPressed = false;
+
+  bool get _hasDevice => widget.ways.contains(Slot.device);
   bool get _hasPassphrase => widget.ways.contains(Slot.passphrase);
 
   @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      // The question of the system itself only makes the app inactive.
+      onHide: () => _mayAsk = _hasDevice,
+      onResume: _askAtOnce,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _askAtOnce());
+  }
+
+  /// Whoever opens the app wants to come in: no press is needed. After a
+  /// refusal nothing asks again by itself.
+  void _askAtOnce() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final isInFront =
+        lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    if (!mounted || !_mayAsk || !isInFront) return;
+    _mayAsk = false;
+    if (_withPassphrase || _withKey) return;
+    unawaited(_unlock.withDevice());
+  }
+
+  @override
   void dispose() {
+    _lifecycle.dispose();
     _passphrase
       ..clear()
       ..dispose();
@@ -64,11 +103,17 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     final texts = AppLocalizations.of(context);
     final state = ref.watch(unlockProvider);
     return AppSheet(
-      onBack: state.isBusy ? null : () => setState(() => _withKey = false),
+      onBack: state.isBusy
+          ? null
+          : () => setState(
+              () => _withKey ? _withKey = false : _withPassphrase = false,
+            ),
       backCorner: (back) => BackCorner(onPressed: back),
       pages: [
-        if (_hasPassphrase) _passphrasePage(texts, state),
-        if (_withKey || !_hasPassphrase) _keyPage(texts, state),
+        if (_hasDevice) _devicePage(texts, state),
+        if (_hasPassphrase && (_withPassphrase || !_hasDevice))
+          _passphrasePage(texts, state),
+        if (_withKey || !_hasPassphrase && !_hasDevice) _keyPage(texts, state),
       ],
     );
   }
@@ -83,15 +128,43 @@ class _LockScreenState extends ConsumerState<LockScreen> {
         UnlockProblem.eraseFailed || null => null,
       };
 
-  /// Possible on both pages.
-  List<Widget> _device(AppLocalizations texts, UnlockState state) => [
-    if (widget.ways.contains(Slot.device))
-      SheetWay(
-        texts.lockOpenDevice,
-        icon: AppIcon(AppIcons.fingerprint),
-        onPressed: state.isBusy ? null : () => unawaited(_unlock.withDevice()),
+  /// Without a field: while the system asks, there is nothing to do here.
+  AppSheetPage _devicePage(AppLocalizations texts, UnlockState state) {
+    final biometry = ref.watch(biometryProvider).value ?? Biometry.other;
+    return AppSheetPage(
+      key: const ValueKey('device'),
+      scene: asleep,
+      title: texts.lockTitle(Brand.shortName),
+      children: [
+        if (!state.isBusy &&
+            (_wasPressed || state.problem != UnlockProblem.deviceRefused))
+          if (_problem(texts, state.problem) case final problem?)
+            SheetNotice(problem),
+        ..._eraseTrouble(texts, state),
+      ],
+      button: AppSheetButton(
+        label: texts.lockOpenDevice(biometry.name),
+        busy: state.isBusy,
+        onPressed: () {
+          _wasPressed = true;
+          unawaited(_unlock.withDevice());
+        },
       ),
-  ];
+      below: [
+        if (!state.isBusy)
+          if (_hasPassphrase)
+            SheetWay(
+              texts.lockUsePassphrase,
+              onPressed: () => setState(() => _withPassphrase = true),
+            )
+          else if (widget.ways.contains(Slot.recovery))
+            SheetWay(
+              texts.lockUseRecovery,
+              onPressed: () => setState(() => _withKey = true),
+            ),
+      ],
+    );
+  }
 
   List<Widget> _eraseTrouble(AppLocalizations texts, UnlockState state) => [
     if (state.problem == UnlockProblem.eraseFailed)
@@ -136,7 +209,6 @@ class _LockScreenState extends ConsumerState<LockScreen> {
         onPressed: mustWait ? null : () => unawaited(_tryPassphrase()),
       ),
       below: [
-        ..._device(texts, state),
         if (widget.ways.contains(Slot.recovery))
           SheetWay(
             texts.lockUseKey,
@@ -175,13 +247,15 @@ class _LockScreenState extends ConsumerState<LockScreen> {
         onPressed: open,
       ),
       below: [
-        ..._device(texts, state),
         if (_hasPassphrase)
           SheetWay(
             texts.lockUsePassphrase,
             onPressed: state.isBusy
                 ? null
-                : () => setState(() => _withKey = false),
+                : () => setState(() {
+                    _withPassphrase = true;
+                    _withKey = false;
+                  }),
           ),
         SheetWay(
           texts.lockErase,

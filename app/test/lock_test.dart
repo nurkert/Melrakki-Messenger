@@ -123,19 +123,105 @@ void main() {
     expect(app.phase, isA<Unlocked>());
   });
 
-  testWidgets('opens with the device', (tester) async {
-    final app = await AppTester.create(tester);
-    app.deviceKeys = TestDeviceKeys();
-    await app.createVault(deviceSlot: true);
-    await app.start();
-    app.deviceKeys!.refuses = true;
-    await app.press('Use fingerprint or face');
-    await app.until(
-      () => find.textContaining('did not confirm').evaluate().isNotEmpty,
-    );
-    app.deviceKeys!.refuses = false;
-    await app.press('Use fingerprint or face');
-    await app.until(() => app.phase is Unlocked);
+  group('with what the device recognises its owner by', () {
+    void go(WidgetTester tester, List<AppLifecycleState> states) =>
+        states.forEach(tester.binding.handleAppLifecycleStateChanged);
+    const away = [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ];
+    const back = [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ];
+    Finder refusal() => find.textContaining('did not confirm');
+
+    testWidgets('opens by itself when the app starts', (tester) async {
+      final app = await AppTester.create(tester);
+      app.deviceKeys = TestDeviceKeys();
+      await app.createVault(deviceSlot: true);
+      await app.start();
+      expect(find.byType(EditableText), findsNothing, reason: 'no field');
+      expect(find.text('Use the passphrase'), findsNothing);
+      await app.until(() => app.phase is Unlocked);
+    });
+
+    testWidgets('asks once, and leaves the other ways after a refusal', (
+      tester,
+    ) async {
+      final app = await AppTester.create(tester);
+      app.deviceKeys = TestDeviceKeys();
+      await app.createVault(deviceSlot: true);
+      app.deviceKeys!.refuses = true;
+      await app.start();
+      final other = find.text('Use the passphrase');
+      await app.until(() => other.evaluate().isNotEmpty);
+      expect(refusal(), findsNothing, reason: 'nobody pressed yet');
+      await app.press('Open with biometrics');
+      await app.until(() => refusal().evaluate().isNotEmpty);
+      app.deviceKeys!.refuses = false;
+      // The question of the system makes the app inactive, no more.
+      go(tester, [AppLifecycleState.inactive, AppLifecycleState.resumed]);
+      await app.settle();
+      expect(app.phase, isA<Locked>(), reason: 'nobody pressed anything');
+      await app.press('Use the passphrase');
+      expect(find.byType(EditableText), findsOneWidget);
+      await tester.enterText(find.byType(EditableText), testPassphrase);
+      await app.press('Unlock');
+      await app.until(() => app.phase is Unlocked);
+    });
+
+    testWidgets('waits for a press after a lock by hand, and asks when the app '
+        'comes back', (tester) async {
+      final app = await AppTester.create(tester);
+      app.deviceKeys = TestDeviceKeys();
+      await app.createVault(deviceSlot: true);
+      await app.start();
+      await app.until(() => app.phase is Unlocked);
+      await app.lock();
+      await app.settle();
+      expect(app.phase, isA<Locked>());
+      go(tester, away);
+      await tester.pump();
+      expect(app.phase, isA<Locked>(), reason: 'nobody is there');
+      go(tester, back);
+      await app.until(() => app.phase is Unlocked);
+      await app.lock();
+      await app.press('Open with biometrics');
+      await app.until(() => app.phase is Unlocked);
+    });
+
+    for (final (kind, words) in [
+      ('face', 'Open with Face ID'),
+      ('touch', 'Open with Touch ID'),
+      ('something new', 'Open with biometrics'),
+    ]) {
+      testWidgets(
+        'is called what it is: $kind',
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+        (tester) async {
+          const channel = MethodChannel('app/biometry');
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            channel,
+            (_) async => kind,
+          );
+          addTearDown(
+            () => tester.binding.defaultBinaryMessenger
+                .setMockMethodCallHandler(channel, null),
+          );
+          final app = await AppTester.create(tester);
+          app.deviceKeys = TestDeviceKeys();
+          await app.createVault(deviceSlot: true);
+          app.deviceKeys!.refuses = true;
+          await app.start(size: phone);
+          final other = find.text('Use the passphrase');
+          await app.until(() => other.evaluate().isNotEmpty);
+          expect(find.text(words), findsOneWidget);
+        },
+      );
+    }
   });
 
   testWidgets('erases only after the word was typed', (tester) async {
