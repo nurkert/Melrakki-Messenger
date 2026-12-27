@@ -254,6 +254,8 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 - A page never takes the screen from somebody who writes because the identity changed. That is a notice in `warning`.
 - Whoever wrote a recovery key down is told what it is worth when the set-up did not end: keep it, enter it, or cross it out. This stays until it was read.
 - **A new recovery key** begins with the present one, and its sheet names only the new one: the key for this device stays as it is. The words hold wherever somebody keeps a key, on paper or in a password manager. The old one is not to be thrown away until the last page says so; without a connection in the middle both are to be kept. If the app was closed in between, a quiet line above the chats says it, leads to the page with the rest, and stays until that was read. The list of devices offers it after a sign-out, for the case that the device is lost.
+- The groups of a key stand symmetrically in every width: four are two and two or four in a row, never three and one. An odd number has its odd row in the middle.
+- If no key opens everything, for example because the server lost something, the app tells nobody to throw one away: both are to be kept.
 - The two recovery keys are never called just "recovery key" on the same page: one is for this device, the other for the Matrix account.
 - Creating a new identity over an old one is the least visible way and lists its consequences. The keyboard is on "Cancel".
 - The identity of the other person is a line in the details of the chat: compared or not. A changed one is a warning there too, and is accepted before it can be compared.
