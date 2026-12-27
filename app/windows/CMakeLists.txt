@@ -2,19 +2,6 @@
 cmake_minimum_required(VERSION 3.14)
 project(app LANGUAGES CXX)
 
-# Flutter asks CMake before every build. As tool/check_room.sh does elsewhere:
-# on a full disk libraries are built wrongly without a word.
-set(ROOM_NEEDED_GB 5)
-if(DEFINED ENV{ROOM_NEEDED_GB})
-  set(ROOM_NEEDED_GB $ENV{ROOM_NEEDED_GB})
-endif()
-execute_process(COMMAND powershell -NoProfile -Command
-  "[math]::Floor([IO.DriveInfo]::new([IO.Path]::GetPathRoot('${CMAKE_CURRENT_SOURCE_DIR}')).AvailableFreeSpace / 1GB)"
-  OUTPUT_VARIABLE ROOM_GB OUTPUT_STRIP_TRAILING_WHITESPACE)
-if("${ROOM_GB}" STREQUAL "" OR ROOM_GB LESS ROOM_NEEDED_GB)
-  message(FATAL_ERROR "Only ${ROOM_GB} GB of the disk are free, and a build needs ${ROOM_NEEDED_GB}. Make room first.")
-endif()
-
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "app")
@@ -119,3 +106,18 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
+
+# === Room ===
+# Flutter asks CMake before every build. At the end: a refusal earlier would
+# leave half an answer in the cache of CMake, and the next build would fail.
+# As tool/check_room.sh does elsewhere: on a full disk libraries are built wrongly without a word.
+set(ROOM_NEEDED_GB 5)
+if(DEFINED ENV{ROOM_NEEDED_GB})
+  set(ROOM_NEEDED_GB $ENV{ROOM_NEEDED_GB})
+endif()
+execute_process(COMMAND powershell -NoProfile -Command
+  "[math]::Floor([IO.DriveInfo]::new([IO.Path]::GetPathRoot('${CMAKE_CURRENT_SOURCE_DIR}')).AvailableFreeSpace / 1GB)"
+  OUTPUT_VARIABLE ROOM_GB OUTPUT_STRIP_TRAILING_WHITESPACE)
+if("${ROOM_GB}" STREQUAL "" OR ROOM_GB LESS ROOM_NEEDED_GB)
+  message(FATAL_ERROR "Only ${ROOM_GB} GB of the disk are free, and a build needs ${ROOM_NEEDED_GB}. Make room first.")
+endif()

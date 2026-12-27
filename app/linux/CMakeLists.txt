@@ -2,13 +2,6 @@
 cmake_minimum_required(VERSION 3.13)
 project(runner LANGUAGES CXX)
 
-# Flutter asks CMake before every build.
-execute_process(COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/../../tool/check_room.sh"
-  RESULT_VARIABLE HAS_NO_ROOM ERROR_VARIABLE ROOM_PROBLEM)
-if(HAS_NO_ROOM)
-  message(FATAL_ERROR "${ROOM_PROBLEM}")
-endif()
-
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "app")
@@ -140,4 +133,13 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
+endif()
+
+# === Room ===
+# Flutter asks CMake before every build. At the end: a refusal earlier would
+# leave half an answer in the cache of CMake, and the next build would fail.
+execute_process(COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/../../tool/check_room.sh"
+  RESULT_VARIABLE HAS_NO_ROOM ERROR_VARIABLE ROOM_PROBLEM)
+if(HAS_NO_ROOM)
+  message(FATAL_ERROR "${ROOM_PROBLEM}")
 endif()

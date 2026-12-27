@@ -11,6 +11,8 @@ if said="$(flutter build "$@" --release 2>&1)"; then
   echo "it was built without room" >&2
   exit 1
 fi
+# CMake breaks its lines.
+said="$(echo "$said" | tr -s '\r\n ' '   ')"
 case "$said" in
   *"Make room first"*) echo "without room $1 is not built" ;;
   *) echo "$said" >&2; echo "it failed for another reason" >&2; exit 1 ;;
