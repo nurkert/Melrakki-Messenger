@@ -779,7 +779,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               right: safe.right + 14,
               child: AppMeasured(
                 onHeight: (height) => setState(() => _playing = height),
-                child: const PlayingBar(padding: EdgeInsets.only(bottom: 8)),
+                child: PlayingBar(
+                  slot: widget.chatId,
+                  padding: const EdgeInsets.only(bottom: 8),
+                ),
               ),
             ),
           Positioned(

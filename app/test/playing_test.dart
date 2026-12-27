@@ -453,6 +453,48 @@ void main() {
         expect(find.byType(AppPlayingBar), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'glides between the list and a chat instead of jumping',
+      variant: _phone,
+      (tester) async {
+        final app = await open(tester, [
+          spoken(const Duration(seconds: 42), time: _at(0)),
+        ], size: phone);
+        await app.tap(labelled('Play'));
+        await app.tap(labelled('Back'));
+        await app.settle();
+        final bar = find.byType(AppPlayingBar);
+        var heard = 0;
+        Future<double> watch(Finder press) async {
+          // It goes on, or the player gives up after a while.
+          await sound.playTo(Duration(seconds: ++heard));
+          final before = tester.getRect(bar);
+          await tester.tap(press);
+          var last = before.top;
+          for (var i = 0; i < 50; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            expect(bar, findsOneWidget, reason: 'one at every moment');
+            final now = tester.getRect(bar);
+            expect((now.top - last).abs(), lessThan(110), reason: 'frame $i');
+            expect(now.left, before.left);
+            last = now.top;
+          }
+          return last;
+        }
+
+        final below = tester.getRect(bar).top;
+        expect(below, greaterThan(phone.height / 2));
+        final above = await watch(find.text('Somewhere else'));
+        expect(above, lessThan(phone.height / 4));
+        // On its page nothing lies below it: the room is kept there.
+        expect(
+          tester.getRect(find.byType(AppGlideSlot)).top,
+          moreOrLessEquals(above, epsilon: 0.5),
+        );
+        expect(await watch(labelled('Back')), moreOrLessEquals(below));
+      },
+    );
   });
 
   group('a sound', () {
