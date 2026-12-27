@@ -167,6 +167,13 @@ Who cannot read along, why, and what helps, without a word about keys.
 <a href="who-cannot-read-phone-dark.webp"><img src="small/who-cannot-read-phone-dark.webp" width="250" alt="Who cannot read along, why, and what helps, without a word about keys. (phone, dark)"></a>
 </p>
 
+Face ID opens the app by itself; the other ways come only when they are needed.
+
+<p>
+<a href="face-id-phone.webp"><img src="small/face-id-phone.webp" width="250" alt="Face ID opens the app by itself; the other ways come only when they are needed. (phone)"></a>
+<a href="face-id-phone-dark.webp"><img src="small/face-id-phone-dark.webp" width="250" alt="Face ID opens the app by itself; the other ways come only when they are needed. (phone, dark)"></a>
+</p>
+
 A new device is confirmed by comparing seven pictures.
 
 <p>

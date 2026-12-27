@@ -1,0 +1,543 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
+import 'package:app_bridges/app_bridges.dart';
+import 'package:app_web/app_web.dart';
+import 'package:flutter/foundation.dart';
+
+/// Why a page cannot be used on this device at all. The sign-in goes on on
+/// another one: the bridge keeps the account for all of them.
+enum WebObstacle {
+  /// This system shows no pages, or not within the limits.
+  noPages,
+
+  /// The engine that Linux needs is not installed.
+  noEngine,
+
+  /// The page opens, but a value that the bridge needs cannot be read here.
+  notReadable,
+}
+
+/// Whether [page] can be used where [abilities] are given. Asked before the way
+/// is offered, so that nobody signs in for nothing.
+WebObstacle? webObstacle(WebPage page, WebAbilities abilities) {
+  if (abilities.lack case final lack?) {
+    return lack == WebLack.noEngine
+        ? WebObstacle.noEngine
+        : WebObstacle.noPages;
+  }
+  final canRun = abilities.reads.contains(WebReading.scripts);
+  final scripts = page.scripts;
+  final byScript = canRun && scripts?.collect != null;
+  if (scripts != null && scripts.isNeeded && !byScript) {
+    return WebObstacle.notReadable;
+  }
+  final isThere = page.values.every(
+    (value) =>
+        value.isOptional ||
+        byScript ||
+        value.places.any(
+          (place) => switch (place.source) {
+            WebSource.cookie || WebSource.cookieHeader =>
+              abilities.reads.contains(WebReading.cookies),
+            WebSource.header => abilities.reads.contains(WebReading.headers),
+            WebSource.userAgent => abilities.reads.contains(
+              WebReading.userAgent,
+            ),
+            WebSource.redirectUrl => true,
+            WebSource.storage ||
+            WebSource.requestBody ||
+            WebSource.special => false,
+          },
+        ),
+  );
+  return isThere ? null : WebObstacle.notReadable;
+}
+
+/// Where else the same page can be used, so that nobody is sent to a device on
+/// which it does not work either.
+enum WebElsewhere { appleOrLinux, linux, nowhere }
+
+WebElsewhere webElsewhere(WebPage page) =>
+    webObstacle(page, WebAbilities.onLinux) != null
+    ? WebElsewhere.nowhere
+    : webObstacle(page, WebAbilities.onApple) != null
+    ? WebElsewhere.linux
+    : WebElsewhere.appleOrLinux;
+
+enum WebSignInPhase {
+  /// Finding out what this device can do.
+  starting,
+
+  /// No profile limits the page. The user has to see where it leads and what is
+  /// taken from it, and agree.
+  review,
+
+  /// See [WebSignIn.obstacle].
+  impossible,
+
+  /// The page is there to be used.
+  open,
+
+  /// It is over without a result, see [WebSignIn.end].
+  ended,
+
+  /// All values are there and the window is gone.
+  done,
+}
+
+enum WebSignInEnd {
+  /// The bridge does not wait any longer.
+  expired,
+  unreachable,
+
+  /// The system does not trust the certificate of the server.
+  notSecure,
+
+  /// The page shows an address that is not allowed. The engine asks before, so
+  /// this is a fault of it.
+  ledOut,
+  crashed,
+}
+
+/// One sign-in on the page of a service. Watches over where the page goes,
+/// takes the values the bridge has asked for and nothing else, and erases
+/// everything at its end. Never prints anything.
+final class WebSignIn extends ChangeNotifier implements WebWatcher {
+  WebSignIn({
+    required this.page,
+    required this._engine,
+    this.expiresAt,
+    this._now = DateTime.now,
+  });
+
+  final WebPage page;
+  final DateTime? expiresAt;
+  final WebEngine _engine;
+  final DateTime Function() _now;
+
+  /// How often it looks whether the page has set a cookie by itself, and whether
+  /// the time is over.
+  static const lookEvery = Duration(seconds: 1);
+
+  /// How long a page that says "signed in" may take until all values are there.
+  static const patience = Duration(seconds: 10);
+
+  /// Longer than any cookie or header a browser would send.
+  static const maxValue = 16 * 1024;
+
+  WebSignInPhase get phase => _phase;
+  var _phase = WebSignInPhase.starting;
+
+  WebObstacle? get obstacle => _obstacle;
+  WebObstacle? _obstacle;
+
+  WebSignInEnd? get end => _end;
+  WebSignInEnd? _end;
+
+  /// The window of the engine, while [phase] is [WebSignInPhase.open].
+  WebVisit? get visit => _phase == WebSignInPhase.open ? _visit : null;
+  WebVisit? _visit;
+
+  /// Whether the app is dark. The page is asked to be so too.
+  bool get isDark => _isDark;
+  var _isDark = false;
+  set isDark(bool isDark) {
+    if (isDark == _isDark) return;
+    _isDark = isDark;
+    _visit?.setDark(isDark: isDark);
+  }
+
+  /// Where the page is: the whole host, since nobody but the user knows
+  /// whether it is the right one. Empty until the first page is there.
+  String get host => _hostOf(_address);
+  var _address = '';
+
+  bool get isLoading => _isLoading;
+  var _isLoading = true;
+
+  /// The host that the page last wanted to open and may not, until the page
+  /// goes on. Empty for an address that has none.
+  String? get refusedHost => _refusedHost;
+  String? _refusedHost;
+
+  /// Whether the page says that it is done, but something is missing that the
+  /// bridge needs.
+  bool get isMissing => _isMissing;
+  var _isMissing = false;
+
+  /// Somebody at the keyboard wants to leave the page.
+  VoidCallback? onLeavePage;
+
+  /// The values by their IDs, or null if it was cancelled or cannot be. Comes
+  /// once, after everything on the page was erased.
+  Future<Map<String, Secret>?> get result => _result.future;
+  final _result = Completer<Map<String, Secret>?>();
+
+  /// Each beginning has a number of its own, so that nothing of an earlier one
+  /// counts.
+  var _round = 0;
+  Timer? _looking;
+  Timer? _patience;
+  var _fromRequests = <String, String>{};
+  var _fromScript = <String, String>{};
+
+  /// The round in which it looks for the values. An engine that never answers
+  /// must hold up neither the end of the time nor a new beginning.
+  int? _lookingIn;
+  var _lookAgain = false;
+  var _isDisposed = false;
+
+  Future<void> start() async {
+    _obstacle = webObstacle(page, await _engine.look());
+    if (_isOver) return;
+    if (_obstacle != null) return _go(WebSignInPhase.impossible);
+    if (page.needsReview) return _go(WebSignInPhase.review);
+    await _open();
+  }
+
+  /// The user has seen where the page leads, and what is taken from it.
+  Future<void> agree() async {
+    if (_phase == WebSignInPhase.review) await _open();
+  }
+
+  /// From the beginning, with a fresh profile.
+  Future<void> again() async {
+    if (_phase != WebSignInPhase.open && _phase != WebSignInPhase.ended) return;
+    await _open();
+  }
+
+  /// Ends it here. Everything the page has left is erased.
+  Future<void> cancel() async {
+    if (_isOver) return;
+    await _closeVisit();
+    _finish(null);
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    unawaited(_closeVisit());
+    _finish(null);
+    super.dispose();
+  }
+
+  bool get _isOver => _isDisposed || _result.isCompleted;
+
+  bool get _isExpired => expiresAt != null && !_now().isBefore(expiresAt!);
+
+  void _go(WebSignInPhase phase) {
+    if (_isDisposed) return;
+    _phase = phase;
+    notifyListeners();
+  }
+
+  void _changed() {
+    if (!_isDisposed) notifyListeners();
+  }
+
+  void _finish(Map<String, Secret>? values) {
+    if (!_result.isCompleted) _result.complete(values);
+  }
+
+  Future<void> _open() async {
+    _go(WebSignInPhase.starting);
+    await _closeVisit();
+    if (_isOver) return;
+    if (_isExpired) return _stop(WebSignInEnd.expired);
+    final round = _round;
+    _address = '';
+    _isLoading = true;
+    _refusedHost = null;
+    _isMissing = false;
+    _end = null;
+    _looking = Timer.periodic(lookEvery, (_) {
+      if (_isExpired) return _stop(WebSignInEnd.expired);
+      unawaited(_look());
+    });
+    final WebVisit visit;
+    try {
+      visit = await _engine.open(_wishes, this);
+    } on WebUnavailable {
+      if (round == _round) _stop(WebSignInEnd.crashed);
+      return;
+    }
+    // Cancelled or expired meanwhile.
+    if (round != _round || _isOver) return visit.close();
+    _visit = visit;
+    // It may have changed while the window opened.
+    visit.setDark(isDark: _isDark);
+    _go(WebSignInPhase.open);
+    if (mayOpen('${page.start}', isFrame: false)) {
+      visit.load('${page.start}');
+    } else {
+      _stop(WebSignInEnd.unreachable);
+    }
+  }
+
+  WebWishes get _wishes => WebWishes(
+    // A service that turns away a browser with another name gets none.
+    userAgent: page.asItself ? null : page.userAgent,
+    asDesktop: page.asDesktop && !page.asItself,
+    isDark: _isDark,
+    scriptAtStart: page.scripts?.atStart,
+    headers: {
+      for (final value in page.values)
+        for (final place in value.places)
+          if (place.source == WebSource.header) place.key.toLowerCase(),
+    },
+    cookies: [
+      for (final cookie in page.cookies)
+        if (page.allows('https://${cookie.domain}/'))
+          PageCookie(
+            name: cookie.name,
+            value: cookie.value.use((value) => value),
+            domain: cookie.domain,
+            path: cookie.path,
+            isHttpOnly: cookie.isHttpOnly,
+          ),
+    ],
+  );
+
+  Future<void> _closeVisit() async {
+    _round++;
+    _looking?.cancel();
+    _patience?.cancel();
+    _patience = null;
+    _fromRequests = {};
+    _fromScript = {};
+    final visit = _visit;
+    _visit = null;
+    await visit?.close();
+  }
+
+  void _stop(WebSignInEnd end) {
+    if (_isOver) return;
+    unawaited(_closeVisit());
+    _end = end;
+    _go(WebSignInPhase.ended);
+  }
+
+  // What the page does.
+
+  @override
+  bool mayOpen(String address, {required bool isFrame}) =>
+      page.allows(address) ||
+      // Empty, or written by a page that was allowed. Never the page itself.
+      isFrame && (address == 'about:blank' || address == 'about:srcdoc');
+
+  @override
+  void onWindow(String address) {
+    // Nothing opens beside the window. A page of the service opens in it.
+    if (page.allows(address)) return _visit?.load(address);
+    onRefused(WebRefusal.window, address);
+  }
+
+  @override
+  void onRefused(WebRefusal what, String address) {
+    _refusedHost = _hostOf(address);
+    _changed();
+  }
+
+  @override
+  void onAddress(String address) {
+    if (_visit == null) return;
+    if (!page.allows(address)) {
+      return _stop(WebSignInEnd.ledOut);
+    }
+    if (address == _address) return;
+    _address = address;
+    _refusedHost = null;
+    if (page.finishedAt == null || page.isFinishedAt(address)) {
+      unawaited(_look());
+    } else {
+      _patience?.cancel();
+      _patience = null;
+      _isMissing = false;
+    }
+    _changed();
+  }
+
+  @override
+  void onLoading({required bool isLoading}) {
+    _isLoading = isLoading;
+    _changed();
+  }
+
+  @override
+  void onLoaded() => unawaited(_runScript());
+
+  @override
+  void onRequest(String address, Map<String, String> headers) {
+    if (_visit == null) return;
+    var isNew = false;
+    for (final value in page.values) {
+      for (final place in value.places) {
+        final found = headers[place.key.toLowerCase()];
+        if (place.source == WebSource.header &&
+            found != null &&
+            page.mayRead(place, address) &&
+            _isGood(value, found)) {
+          // The last one counts: the first ones are often from before.
+          _fromRequests[value.id] = found;
+          isNew = true;
+        }
+      }
+    }
+    if (isNew) unawaited(_look());
+  }
+
+  @override
+  void onProblem(WebProblem problem) {
+    if (_visit == null) return;
+    _stop(switch (problem) {
+      WebProblem.unreachable => WebSignInEnd.unreachable,
+      WebProblem.notSecure => WebSignInEnd.notSecure,
+      WebProblem.crashed => WebSignInEnd.crashed,
+    });
+  }
+
+  @override
+  void onLeave() => onLeavePage?.call();
+
+  // The values.
+
+  static bool _isGood(WebValue value, String found) =>
+      found.length <= maxValue && value.accepts(found);
+
+  Future<void> _runScript() async {
+    final script = page.scripts?.collect;
+    final visit = _visit;
+    final address = _address;
+    if (script == null || visit == null || !page.allows(address)) return;
+    final said = await visit.run(script);
+    // The answer of a page that has gone since counts only within the limits.
+    if (visit != _visit || !page.allows(_address)) return;
+    if (said is! Map<String, Object?>) return;
+    for (final value in page.values) {
+      if (said[value.id] case final String found when _isGood(value, found)) {
+        _fromScript[value.id] = found;
+      }
+    }
+    await _look();
+  }
+
+  /// Takes what is there. Ends the sign-in if that is everything.
+  Future<void> _look() async {
+    if (_lookingIn == _round) {
+      _lookAgain = true;
+      return;
+    }
+    final round = _lookingIn = _round;
+    try {
+      do {
+        _lookAgain = false;
+        await _lookOnce();
+      } while (_lookAgain && round == _round);
+    } finally {
+      if (_lookingIn == round) _lookingIn = null;
+    }
+  }
+
+  Future<void> _lookOnce() async {
+    final visit = _visit;
+    if (visit == null) return;
+    if (_isExpired) return _stop(WebSignInEnd.expired);
+    if (page.finishedAt != null && !page.isFinishedAt(_address)) return;
+    if (!page.allows(_address)) return;
+    final cookies = await visit.cookies();
+    final address = _address;
+    if (visit != _visit || !page.allows(address)) return;
+    if (page.finishedAt != null && !page.isFinishedAt(address)) return;
+    final values = <String, Secret>{};
+    var isAll = true;
+    for (final value in page.values) {
+      final found = _find(value, visit, address, cookies);
+      if (found != null) {
+        values[value.id] = Secret(found);
+      } else if (!value.isOptional) {
+        isAll = false;
+      }
+    }
+    if (isAll) {
+      await _closeVisit();
+      if (_isOver) return;
+      _go(WebSignInPhase.done);
+      return _finish(values);
+    }
+    if (page.finishedAt != null) {
+      _patience ??= Timer(patience, () {
+        _isMissing = true;
+        _changed();
+      });
+    }
+  }
+
+  String? _find(
+    WebValue value,
+    WebVisit visit,
+    String address,
+    List<PageCookie> cookies,
+  ) {
+    for (final place in value.places) {
+      final found = switch (place.source) {
+        WebSource.cookie => _cookie(place, address, cookies),
+        WebSource.cookieHeader when page.mayRead(place, address) => cookieLine(
+          address,
+          cookies,
+        ),
+        WebSource.userAgent when page.mayRead(place, address) =>
+          visit.userAgent,
+        WebSource.redirectUrl when page.mayRead(place, address) => address,
+        // These have come with the requests.
+        _ => null,
+      };
+      if (found != null && _isGood(value, found)) return found;
+    }
+    return _fromRequests[value.id] ?? _fromScript[value.id];
+  }
+
+  String? _cookie(WebPlace place, String address, List<PageCookie> cookies) {
+    // The one that the page would send now goes before one of another part of
+    // the service.
+    for (final (list, at) in [
+      (_sentTo(address, cookies), (PageCookie _) => address),
+      (cookies, (PageCookie cookie) => 'https://${cookie.domain}/'),
+    ]) {
+      for (final cookie in list) {
+        if (cookie.name == place.key && page.mayRead(place, at(cookie))) {
+          return cookie.value;
+        }
+      }
+    }
+    return null;
+  }
+
+  /// What a browser would send to [address] in one line. Null without any.
+  @visibleForTesting
+  static String? cookieLine(String address, List<PageCookie> cookies) {
+    final sent = _sentTo(address, cookies);
+    return sent.isEmpty
+        ? null
+        : sent.map((cookie) => '${cookie.name}=${cookie.value}').join('; ');
+  }
+
+  /// Longer paths first, as RFC 6265 says.
+  static List<PageCookie> _sentTo(String address, List<PageCookie> cookies) {
+    final uri = Uri.parse(address);
+    final path = uri.path.isEmpty ? '/' : uri.path;
+    return [
+      for (final cookie in cookies)
+        if ((uri.host == cookie.domain ||
+                cookie.isForSubdomains &&
+                    uri.host.endsWith('.${cookie.domain}')) &&
+            (path == cookie.path ||
+                path.startsWith(
+                  cookie.path.endsWith('/') ? cookie.path : '${cookie.path}/',
+                )))
+          cookie,
+    ]..sort((a, b) => b.path.length.compareTo(a.path.length));
+  }
+
+  static String _hostOf(String address) => Uri.tryParse(address)?.host ?? '';
+}
