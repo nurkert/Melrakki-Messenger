@@ -85,7 +85,7 @@ A build that says "success" can still end the app after somebody has typed a pas
 1. **Room.** At least 5 GB free. The builds and scripts refuse below that; make room, never lower the number.
 2. **Build** a release from a clean commit, never a debug build.
 3. **Look into it:** `python3 tool/check_native.py <built app>`. If it finds a fault, it deletes what the build kept; build again. A new library that belongs to the app is added to the script, with the functions it must have.
-4. **Try it on a real device:** `sh tool/check_device.sh` with an iPhone or an Android phone on the cable. It installs an app with an ID of its own beside the real one, goes through the first start, opens the vault in both ways, erases it and removes itself. `simulator` and an emulator are what CI uses; they do not replace this step for iPhones, whose release builds run nowhere else.
+4. **Try it on a real device:** `sh tool/check_device.sh` with an iPhone or an Android phone on the cable. It goes through the first start, opens the vault in both ways and erases it. On an iPhone it runs in the place of the real app, because a free Apple account may have only three; the files and keys of the real app have other names and stay. Afterwards install the real app over it, and never delete it first: that deletes the vault. `simulator` and an emulator are what CI uses; they do not replace this step for iPhones, whose release builds run nowhere else.
 5. **Only then** install or publish it.
 
 Signing teams, device IDs and names of devices stay out of the repository, the logs and pull requests.

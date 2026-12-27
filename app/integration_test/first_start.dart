@@ -5,6 +5,10 @@
 // passphrase and key to the sign-in. Started a second time, it finds what the
 // first one left, opens it in both ways and erases it.
 //
+// On an iPhone it stands in the place of the real app. So its files and keys
+// have names of their own, see StorageNames, it does nothing unless it is told
+// which part it is, and a last start takes away all that it has left.
+//
 // A program of its own, so that it can be a release build like the one that
 // people get, where no computer can drive a test from outside. What it says
 // lies in a file, see tool/check_device.sh.
@@ -15,11 +19,16 @@ import 'package:app/src/app.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/data_directory.dart';
 import 'package:app/src/start/device_check.dart';
+import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
-import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:app_vault/app_vault.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode, mapEquals;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+// Of the vault, to put something under the names of the real app in a simulator.
+// ignore: depend_on_referenced_packages
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
@@ -39,12 +48,36 @@ void main() {
   // Declared at once: what waits before it can come too late, and then a
   // program without a test would end well.
   testWidgets('first start', (tester) async {
+    if (!StorageNames.areForCheck) {
+      fail('built without names of its own, it could touch the real vault');
+    }
     final folder = await _folder();
     final said = File('${folder.path}/check.txt');
     final key = File('${folder.path}/check-key');
     void say(String line) =>
         said.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
-    final isFirst = !key.existsSync();
+    final part = Platform.environment['CHECK_PART'];
+    if (Platform.isIOS && part == null) {
+      // Somebody has opened it by hand.
+      await tester.pumpWidget(const _InstallAgain());
+      await tester.pump(const Duration(minutes: 5));
+      return;
+    }
+    switch (part) {
+      case 'plant':
+        await _plant();
+        return say('planted');
+      case 'clean':
+        // It says something only if it failed: nothing may be left.
+        await _clean(folder).onError((Object error, _) {
+          say('failed: $error');
+          throw error;
+        });
+        return;
+      case 'compare':
+        return say(await _isPlantUntouched() ? 'untouched' : 'failed: touched');
+    }
+    final isFirst = part == null ? !key.existsSync() : part == 'first';
     if (isFirst && said.existsSync()) said.deleteSync();
     say(isFirst ? 'begun' : 'begun again');
     final at = _At(tester, folder, say);
@@ -68,6 +101,71 @@ void main() {
     await tester.pump(const Duration(minutes: 5));
   }, timeout: const Timeout(Duration(minutes: 8)));
 }
+
+class _InstallAgain extends StatelessWidget {
+  const _InstallAgain();
+
+  @override
+  Widget build(BuildContext context) => const Directionality(
+    textDirection: TextDirection.ltr,
+    child: Center(
+      child: Padding(
+        padding: EdgeInsets.all(32),
+        child: Text(
+          'This program only checks the device. Install the app again: it '
+          'finds everything as it was.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 18, color: Color(0xFFFFFFFF)),
+        ),
+      ),
+    ),
+  );
+}
+
+const _prompt = BiometricPromptText(title: '', subtitle: '', cancel: '');
+
+/// Takes away what the parts before have left, wherever they were ended.
+Future<void> _clean(Directory folder) async {
+  final directory = await vaultDirectory();
+  final vault = await platformVault(directory, _prompt);
+  await vault.isCreated();
+  await vault.erase();
+  const keys = PluginKeyStore(_prompt);
+  await keys.deleteAll();
+  expect(await keys.names(), isEmpty);
+  // Never that of the app, whatever the build says.
+  expect(directory.parent.path, endsWith('.check'));
+  if (directory.parent.existsSync()) {
+    directory.parent.deleteSync(recursive: true);
+  }
+  for (final file in folder.listSync().whereType<File>()) {
+    if (file.uri.pathSegments.last.startsWith('check')) file.deleteSync();
+  }
+}
+
+/// A key as the real app would have one. Only in a simulator, which holds
+/// nothing of anybody.
+const _planted = {'passphrase.1': 'aW52ZW50ZWQ=', 'device.invented': ''};
+const _realKeys = IOSOptions(
+  accountName: PermanentIds.keychainGroup,
+  accessibility: KeychainAccessibility.unlocked_this_device,
+);
+
+FlutterSecureStorage _realStore() {
+  if (!Platform.environment.containsKey('SIMULATOR_UDID')) {
+    fail('nothing real is touched outside a simulator');
+  }
+  return const FlutterSecureStorage(iOptions: _realKeys);
+}
+
+Future<void> _plant() async {
+  for (final MapEntry(:key, :value) in _planted.entries) {
+    await _realStore().write(key: key, value: value);
+  }
+}
+
+Future<bool> _isPlantUntouched() async =>
+    mapEquals(await _realStore().readAll(), _planted);
 
 /// How long the test before the first page takes here.
 Future<String> _measure() async {
