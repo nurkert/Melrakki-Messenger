@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Added to compose.yaml by with_bridge.py: only the simulated bridge, on ports of
+# its own and in a network of its own, so it runs beside a reference server.
+services:
+  synapse:
+    ports: !override ["127.0.0.1:${HOMESERVER_PORT}:8008"]
+  simulated:
+    ports: !override ["127.0.0.1:${BRIDGE_PORT}:8080"]
+networks:
+  default:
+    ipam: !override
+      config:
+        # Another documentation range (RFC 5737), see compose.yaml.
+        - subnet: 203.0.113.0/24

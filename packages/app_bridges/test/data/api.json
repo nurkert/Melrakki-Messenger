@@ -1,0 +1,563 @@
+{
+ "instagram": {
+  "whoami": {
+   "network": {
+    "displayname": "Instagram",
+    "network_url": "https://instagram.com",
+    "network_icon": "mxc://maunium.net/JxjlbZUlCPULEeHZSwleUXQv",
+    "network_id": "instagram",
+    "beeper_bridge_type": "instagramgo",
+    "default_port": 29330,
+    "default_command_prefix": "!ig"
+   },
+   "login_flows": [
+    {
+     "name": "Native Android",
+     "description": "Log in with your username and password using the Instagram Android API",
+     "id": "android"
+    },
+    {
+     "name": "Cookies",
+     "description": "Login using cookies from instagram.com",
+     "id": "instagram"
+    },
+    {
+     "name": "Native Web",
+     "description": "Log in with your username and password using the Instagram web API",
+     "id": "instagram-password"
+    }
+   ],
+   "homeserver": "matrix.test",
+   "bridge_bot": "@instagrambot:matrix.test",
+   "command_prefix": "!ig",
+   "logins": []
+  },
+  "capabilities": {
+   "resolve_identifier": {
+    "create_dm": true,
+    "lookup_phone": false,
+    "lookup_email": false,
+    "lookup_username": false,
+    "any_phone": false,
+    "contact_list": false,
+    "search": true
+   },
+   "group_creation": {
+    "group": {
+     "type_description": "a group",
+     "name": {
+      "allowed": false
+     },
+     "username": {
+      "allowed": false
+     },
+     "avatar": {
+      "allowed": false
+     },
+     "topic": {
+      "allowed": false
+     },
+     "disappear": {
+      "allowed": false
+     },
+     "participants": {
+      "allowed": true,
+      "required": true,
+      "min_length": 2,
+      "max_length": 250
+     },
+     "parent": {
+      "allowed": false
+     }
+    }
+   }
+  }
+ },
+ "linkedin": {
+  "whoami": {
+   "network": {
+    "displayname": "LinkedIn",
+    "network_url": "https://linkedin.com",
+    "network_icon": "mxc://maunium.net/CqzBEHjrLsfdqixWZgNHMlRT",
+    "network_id": "linkedin",
+    "beeper_bridge_type": "linkedin",
+    "default_port": 29341
+   },
+   "login_flows": [
+    {
+     "name": "Cookies",
+     "description": "Log in using cookies from linkedin.com",
+     "id": "cookies"
+    },
+    {
+     "name": "Email and password",
+     "description": "Log in using your email/phone and password",
+     "id": "password"
+    }
+   ],
+   "homeserver": "matrix.test",
+   "bridge_bot": "@linkedinbot:matrix.test",
+   "command_prefix": "!linkedin",
+   "logins": []
+  },
+  "capabilities": {
+   "resolve_identifier": {
+    "create_dm": true,
+    "lookup_phone": false,
+    "lookup_email": false,
+    "lookup_username": false,
+    "any_phone": false,
+    "contact_list": false,
+    "search": true
+   },
+   "group_creation": {
+    "group": {
+     "type_description": "a group chat",
+     "name": {
+      "allowed": true,
+      "required": true,
+      "max_length": 300
+     },
+     "username": {
+      "allowed": false
+     },
+     "avatar": {
+      "allowed": false
+     },
+     "topic": {
+      "allowed": false
+     },
+     "disappear": {
+      "allowed": false
+     },
+     "participants": {
+      "allowed": true,
+      "required": true,
+      "min_length": 2
+     },
+     "parent": {
+      "allowed": false
+     }
+    }
+   }
+  }
+ },
+ "meta": {
+  "whoami": {
+   "network": {
+    "displayname": "Facebook Messenger",
+    "network_url": "https://www.facebook.com/messenger",
+    "network_icon": "mxc://maunium.net/ygtkteZsXnGJLJHRchUwYWak",
+    "network_id": "facebook",
+    "beeper_bridge_type": "facebookgo",
+    "default_port": 29319,
+    "default_command_prefix": "!fb"
+   },
+   "login_flows": [
+    {
+     "name": "facebook.com",
+     "description": "Login using cookies from facebook.com",
+     "id": "facebook"
+    },
+    {
+     "name": "messenger.com",
+     "description": "Login using cookies from messenger.com",
+     "id": "messenger"
+    },
+    {
+     "name": "Messenger iOS",
+     "description": "Login with username/password using Messenger iOS API",
+     "id": "messenger-lite"
+    },
+    {
+     "name": "Messenger Android",
+     "description": "Login with username/password using Messenger Android API",
+     "id": "messenger-lite-android"
+    }
+   ],
+   "homeserver": "matrix.test",
+   "bridge_bot": "@facebookbot:matrix.test",
+   "command_prefix": "!fb",
+   "logins": []
+  },
+  "capabilities": {
+   "resolve_identifier": {
+    "create_dm": true,
+    "lookup_phone": false,
+    "lookup_email": false,
+    "lookup_username": false,
+    "any_phone": false,
+    "contact_list": false,
+    "search": true
+   },
+   "group_creation": {
+    "group": {
+     "type_description": "a group",
+     "name": {
+      "allowed": false
+     },
+     "username": {
+      "allowed": false
+     },
+     "avatar": {
+      "allowed": false
+     },
+     "topic": {
+      "allowed": false
+     },
+     "disappear": {
+      "allowed": false
+     },
+     "participants": {
+      "allowed": true,
+      "required": true,
+      "min_length": 2,
+      "max_length": 250
+     },
+     "parent": {
+      "allowed": false
+     }
+    }
+   }
+  }
+ },
+ "signal": {
+  "whoami": {
+   "network": {
+    "displayname": "Signal",
+    "network_url": "https://signal.org",
+    "network_icon": "mxc://maunium.net/wPJgTQbZOtpBFmDNkiNEMDUp",
+    "network_id": "signal",
+    "beeper_bridge_type": "signal",
+    "default_port": 29328
+   },
+   "login_flows": [
+    {
+     "name": "QR",
+     "description": "Scan a QR code to pair the bridge to your Signal app",
+     "id": "qr"
+    }
+   ],
+   "homeserver": "matrix.test",
+   "bridge_bot": "@signalbot:matrix.test",
+   "command_prefix": "!signal",
+   "logins": []
+  },
+  "capabilities": {
+   "resolve_identifier": {
+    "create_dm": true,
+    "lookup_phone": true,
+    "lookup_email": false,
+    "lookup_username": true,
+    "any_phone": false,
+    "contact_list": true,
+    "search": false
+   },
+   "group_creation": {
+    "group": {
+     "type_description": "a group chat",
+     "name": {
+      "allowed": true,
+      "required": true,
+      "max_length": 32
+     },
+     "username": {
+      "allowed": false
+     },
+     "avatar": {
+      "allowed": true
+     },
+     "topic": {
+      "allowed": false
+     },
+     "disappear": {
+      "allowed": true,
+      "settings": {
+       "types": [
+        "after_read"
+       ]
+      }
+     },
+     "participants": {
+      "allowed": true
+     },
+     "parent": {
+      "allowed": false
+     }
+    }
+   },
+   "image_pack_import": true
+  }
+ },
+ "simulated": {
+  "whoami": {
+   "network": {
+    "displayname": "Example",
+    "network_url": "https://example.com",
+    "network_icon": "",
+    "network_id": "example",
+    "beeper_bridge_type": "example.invalid/simulated",
+    "default_command_prefix": "!ex"
+   },
+   "login_flows": [
+    {
+     "name": "qr",
+     "description": "Example flow qr",
+     "id": "qr"
+    },
+    {
+     "name": "qr-timeout",
+     "description": "Example flow qr-timeout",
+     "id": "qr-timeout"
+    },
+    {
+     "name": "code",
+     "description": "Example flow code",
+     "id": "code"
+    },
+    {
+     "name": "phone",
+     "description": "Example flow phone",
+     "id": "phone"
+    },
+    {
+     "name": "cookies",
+     "description": "Example flow cookies",
+     "id": "cookies"
+    },
+    {
+     "name": "select",
+     "description": "Example flow select",
+     "id": "select"
+    },
+    {
+     "name": "approve",
+     "description": "Example flow approve",
+     "id": "approve"
+    },
+    {
+     "name": "passkey",
+     "description": "Example flow passkey",
+     "id": "passkey"
+    },
+    {
+     "name": "late",
+     "description": "Example flow late",
+     "id": "late"
+    },
+    {
+     "name": "fail",
+     "description": "Example flow fail",
+     "id": "fail"
+    }
+   ],
+   "homeserver": "matrix.test",
+   "bridge_bot": "@examplebot:matrix.test",
+   "command_prefix": "!ex",
+   "logins": []
+  },
+  "capabilities": {
+   "resolve_identifier": {
+    "create_dm": true,
+    "lookup_phone": true,
+    "lookup_email": false,
+    "lookup_username": false,
+    "any_phone": false,
+    "contact_list": true,
+    "search": true
+   },
+   "group_creation": {
+    "group": {
+     "type_description": "a group",
+     "name": {
+      "allowed": true,
+      "required": true,
+      "max_length": 30
+     },
+     "username": {
+      "allowed": false
+     },
+     "avatar": {
+      "allowed": false
+     },
+     "topic": {
+      "allowed": false
+     },
+     "disappear": {
+      "allowed": false
+     },
+     "participants": {
+      "allowed": true,
+      "required": true,
+      "min_length": 2
+     },
+     "parent": {
+      "allowed": false
+     }
+    }
+   }
+  }
+ },
+ "telegram": {
+  "whoami": {
+   "network": {
+    "displayname": "Telegram",
+    "network_url": "https://telegram.org/",
+    "network_icon": "mxc://maunium.net/tJCRmUyJDsgRNgqhOgoiHWbX",
+    "network_id": "telegram",
+    "beeper_bridge_type": "telegram",
+    "default_port": 29317,
+    "default_command_prefix": "!tg"
+   },
+   "login_flows": [
+    {
+     "name": "Phone Number",
+     "description": "Login using your Telegram phone number",
+     "id": "phone"
+    },
+    {
+     "name": "QR Code",
+     "description": "Login by scanning a QR code from your phone",
+     "id": "qr"
+    },
+    {
+     "name": "Bot token",
+     "description": "Log in as a bot using the bot token provided by BotFather",
+     "id": "bot"
+    },
+    {
+     "name": "Manual",
+     "description": "Log in using existing session credentials (advanced, do not use)",
+     "id": "manual"
+    }
+   ],
+   "homeserver": "matrix.test",
+   "bridge_bot": "@telegrambot:matrix.test",
+   "command_prefix": "!tg",
+   "logins": []
+  },
+  "capabilities": {
+   "resolve_identifier": {
+    "create_dm": true,
+    "lookup_phone": true,
+    "lookup_email": false,
+    "lookup_username": true,
+    "any_phone": false,
+    "contact_list": true,
+    "search": true
+   },
+   "group_creation": {
+    "group": {
+     "type_description": "a normal group",
+     "name": {
+      "allowed": true,
+      "required": true,
+      "max_length": 255
+     },
+     "username": {
+      "allowed": false
+     },
+     "avatar": {
+      "allowed": false
+     },
+     "topic": {
+      "allowed": false
+     },
+     "disappear": {
+      "allowed": false
+     },
+     "participants": {
+      "allowed": true,
+      "required": true,
+      "min_length": 1,
+      "max_length": 200
+     },
+     "parent": {
+      "allowed": false
+     }
+    }
+   },
+   "image_pack_import": true
+  }
+ },
+ "whatsapp": {
+  "whoami": {
+   "network": {
+    "displayname": "WhatsApp",
+    "network_url": "https://whatsapp.com",
+    "network_icon": "mxc://maunium.net/NeXNQarUbrlYBiPCpprYsRqr",
+    "network_id": "whatsapp",
+    "beeper_bridge_type": "whatsapp",
+    "default_port": 29318,
+    "default_command_prefix": "!wa"
+   },
+   "login_flows": [
+    {
+     "name": "QR",
+     "description": "Scan a QR code to pair the bridge to your WhatsApp account",
+     "id": "qr"
+    },
+    {
+     "name": "Pairing code",
+     "description": "Input your phone number to get a pairing code, to pair the bridge to your WhatsApp account",
+     "id": "phone"
+    }
+   ],
+   "homeserver": "matrix.test",
+   "bridge_bot": "@whatsappbot:matrix.test",
+   "command_prefix": "!wa",
+   "logins": []
+  },
+  "capabilities": {
+   "resolve_identifier": {
+    "create_dm": true,
+    "lookup_phone": true,
+    "lookup_email": false,
+    "lookup_username": false,
+    "any_phone": false,
+    "contact_list": true,
+    "search": false
+   },
+   "group_creation": {
+    "group": {
+     "type_description": "a group chat",
+     "name": {
+      "allowed": true,
+      "max_length": 100
+     },
+     "username": {
+      "allowed": false
+     },
+     "avatar": {
+      "allowed": false
+     },
+     "topic": {
+      "allowed": false
+     },
+     "disappear": {
+      "allowed": true,
+      "settings": {
+       "types": [
+        "after_send"
+       ],
+       "timers": [
+        86400000,
+        604800000,
+        7776000000
+       ]
+      }
+     },
+     "participants": {
+      "allowed": true,
+      "required": true,
+      "min_length": 1
+     },
+     "parent": {
+      "allowed": true
+     }
+    }
+   },
+   "image_pack_import": true
+  }
+ }
+}
