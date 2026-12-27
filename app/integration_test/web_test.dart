@@ -10,7 +10,9 @@ import 'dart:math';
 import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/web_sign_in/web_sign_in.dart';
 import 'package:app/src/web_sign_in/web_sign_in_page.dart';
+import 'package:app/src/window/window_frame.dart';
 import 'package:app_bridges/app_bridges.dart';
+import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_web/app_web.dart';
 import 'package:app_web/testing.dart';
@@ -89,6 +91,24 @@ String _read(String path) {
   }
 }
 
+/// Somebody may sit at this computer.
+class _WhatThisIs extends StatelessWidget {
+  const _WhatThisIs();
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: IgnorePointer(
+      child: ExcludeSemantics(
+        child: Text(
+          'Automatic test with an invented page. Closes by itself.',
+          style: AppTheme.of(context).text(AppTextSizes.caption),
+        ),
+      ),
+    ),
+  );
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
       LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
@@ -101,6 +121,7 @@ void main() {
   late InventedWeb web;
   WebSignIn? last;
   late WebEngine engine;
+  final actions = ActionRegistry();
 
   setUpAll(() async {
     web = await InventedWeb.start(
@@ -166,14 +187,26 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         debugShowCheckedModeBanner: false,
         builder: (_, _) => AppTheme(
-          // As a page of the app has it, so that the keys do something.
-          child: FocusScope(
-            autofocus: true,
-            child: Overlay.wrap(
-              child: WebSignInPage(
-                signIn: signIn,
-                service: 'Invented Service',
-                isChecked: true,
+          // The frame of the real app, with its place for the buttons.
+          child: ActionScope(
+            registry: actions,
+            keymap: Keymap.defaults,
+            child: WindowFrame(
+              child: Stack(
+                children: [
+                  // As a page of the app has it, so that the keys do something.
+                  FocusScope(
+                    autofocus: true,
+                    child: Overlay.wrap(
+                      child: WebSignInPage(
+                        signIn: signIn,
+                        service: 'Invented Service',
+                        isChecked: true,
+                      ),
+                    ),
+                  ),
+                  const _WhatThisIs(),
+                ],
               ),
             ),
           ),

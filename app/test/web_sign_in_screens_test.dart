@@ -251,7 +251,7 @@ void main() {
         find.text('www\u200B.service\u200B.test'),
       );
       expect(text.textDirection, TextDirection.ltr);
-      expect(tester.getCenter(_icon('Cancel')).dx, greaterThan(300));
+      expect(tester.getCenter(_icon('Cancel')).dx, lessThan(60));
       expect(tester.takeException(), isNull);
     },
   );

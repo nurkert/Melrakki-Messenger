@@ -26,7 +26,8 @@ set -- --debug --target integration_test/web_test.dart \
 # The tests as a program of its own, which starts by itself.
 if [ "$(uname -s)" = Darwin ]; then
   (cd app && flutter build macos "$@")
-  # A copy, in which the system leaves the check of this certificate to the app.
+  # A copy, in which the system leaves the check of this certificate to the app,
+  # and which never comes to the front by itself: somebody may be at work.
   # Without it App Transport Security refuses every one that it does not know.
   cp -R app/build/macos/Build/Products/Debug/app.app "$work/app.app"
   bundle="$work/app.app"
@@ -34,7 +35,8 @@ if [ "$(uname -s)" = Darwin ]; then
   rule=":NSAppTransportSecurity:NSExceptionDomains"
   /usr/libexec/PlistBuddy \
     -c "Add $rule:service.test:NSIncludesSubdomains bool true" \
-    -c "Add $rule:service.test:NSExceptionAllowsInsecureHTTPLoads bool true" "$bundle/Contents/Info.plist"
+    -c "Add $rule:service.test:NSExceptionAllowsInsecureHTTPLoads bool true" \
+    -c "Add :LSUIElement bool true" "$bundle/Contents/Info.plist"
   codesign --sign - --force --entitlements "$work/rights.plist" "$bundle"
   program="$bundle/Contents/MacOS/app"
 else

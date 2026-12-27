@@ -35,10 +35,10 @@ class AppServicePage extends StatelessWidget {
   /// Something is on its way. Read out, and shown while there is no [host] yet.
   final String? loadingLabel;
 
-  /// The way out.
+  /// What else there is to know.
   final Widget leading;
 
-  /// What else there is to know.
+  /// The way out.
   final Widget trailing;
 
   /// Fills the rest, down to the round corners.

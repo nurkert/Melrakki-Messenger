@@ -2,6 +2,7 @@
 #include <flutter_linux/flutter_linux.h>
 #include <webkit2/webkit2.h>
 
+#include <cmath>
 #include <map>
 #include <set>
 #include <string>
@@ -175,16 +176,17 @@ gboolean on_menu(WebKitWebView*, WebKitContextMenu* menu, GdkEvent*, WebKitHitTe
 // lies below is seen until then.
 void show_page(Visit* visit) { gtk_widget_set_opacity(GTK_WIDGET(visit->view), 1); }
 
+// Line by line, because the engine draws with GL, and there GTK takes only whole
+// rectangles as a border.
 gboolean on_draw(GtkWidget* view, cairo_t* cairo, gpointer data) {
-  double radius = static_cast<Visit*>(data)->radius;
-  double width = gtk_widget_get_allocated_width(view), height = gtk_widget_get_allocated_height(view);
-  if (radius <= 0) return FALSE;
-  cairo_new_path(cairo);
-  cairo_move_to(cairo, 0, 0);
-  cairo_line_to(cairo, width, 0);
-  cairo_arc(cairo, width - radius, height - radius, radius, 0, G_PI_2);
-  cairo_arc(cairo, radius, height - radius, radius, G_PI_2, G_PI);
-  cairo_close_path(cairo);
+  int width = gtk_widget_get_allocated_width(view), height = gtk_widget_get_allocated_height(view);
+  double radius = MIN(static_cast<Visit*>(data)->radius, MIN(width, height) / 2.0);
+  int round = static_cast<int>(radius);
+  cairo_rectangle(cairo, 0, 0, width, height - round);
+  for (int y = 0; y < round; y++) {
+    int inset = static_cast<int>(radius - sqrt(radius * radius - (y + 0.5) * (y + 0.5)) + 0.5);
+    cairo_rectangle(cairo, inset, height - round + y, width - 2 * inset, 1);
+  }
   cairo_clip(cairo);
   return FALSE;
 }

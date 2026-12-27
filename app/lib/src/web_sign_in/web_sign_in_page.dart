@@ -269,22 +269,24 @@ class _WebSignInPageState extends State<WebSignInPage> {
                     loadingLabel: _signIn.isLoading || visit == null
                         ? _texts.webLoading
                         : null,
-                    leading: Focus(
-                      focusNode: _close,
-                      child: AppIconButton(
-                        icon: AppIcon(AppIcons.close),
-                        label: _texts.cancel,
-                        touch: isTouchPlatform,
-                        onPressed: _cancel,
-                      ),
-                    ),
-                    trailing: Semantics(
+                    leading: Semantics(
                       expanded: _tellsMore,
                       child: AppIconButton(
                         icon: AppIcon(AppIcons.info),
                         label: _texts.webInfo,
                         touch: isTouchPlatform,
                         onPressed: _tellMore,
+                      ),
+                    ),
+                    // Where every dialog has it, and away from the buttons of a
+                    // Mac's window.
+                    trailing: Focus(
+                      focusNode: _close,
+                      child: AppIconButton(
+                        icon: AppIcon(AppIcons.close),
+                        label: _texts.cancel,
+                        touch: isTouchPlatform,
+                        onPressed: _cancel,
                       ),
                     ),
                     child:
