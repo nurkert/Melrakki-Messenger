@@ -60,6 +60,7 @@ final header = WebValue(
 
 WebPage service(
   String path, {
+  String at = own,
   List<WebValue> values = const [session],
   Set<String> domains = const {'service.test'},
   bool needsReview = false,
@@ -68,7 +69,7 @@ WebPage service(
   List<WebCookie> cookies = const [],
   String? userAgent,
 }) => WebPage(
-  start: Uri.parse('$own$path'),
+  start: Uri.parse('$at$path'),
   domains: domains,
   values: values,
   finishedAt: isLinked ? home : null,
@@ -406,10 +407,16 @@ void main() {
     final strict = SystemWebEngine(
       invented: InventedService(port: web.port, certificate: otherCertificate),
     );
-    final signIn = await open(tester, service('/strict'), by: strict);
+    // On a host of its own: where a certificate was taken once in this test, the
+    // TLS library of Linux goes on with that session and does not ask again.
+    final signIn = await open(
+      tester,
+      service('/strict', at: 'https://strange.service.test'),
+      by: strict,
+    );
     await until(tester, () => signIn.end != null, what: 'the end');
     expect(signIn.end, WebSignInEnd.notSecure);
-    expect(web.hasSeen('/strict'), isFalse);
+    expect(web.seen.where((request) => request.path == '/strict'), isEmpty);
   });
 
   testWidgets('a server that is not there', (tester) async {

@@ -70,6 +70,7 @@ The documentation of Android says the same: `shouldInterceptRequest` hears only 
 - On Linux, a question for cookies whose context goes meanwhile ends the process. The plugin keeps the context until the answer is there.
 - The memory of a crashed process holds all values. Where a Linux system writes core files, one would lie on disk. The app does not change that setting; the threat model names it.
 - The engine of Linux can put its processes into a sandbox (bubblewrap). Where the system does not allow that, WebKitGTK ends the whole app. In our container it did, also with more rights. So the plugin leaves it off, as WebKitGTK does by itself.
+- On Linux, GnuTLS as GLib uses it goes on with an earlier TLS session to the same host, for a few minutes and also from another window, and does not check its certificate again. It was checked when the session began, so nothing untrusted gets in, but the server can tell that two sign-ins came from the same app. It misled our test once: there the certificate had been taken on purpose before.
 - WebView on Android loads nothing in the first seconds behind a proxy of the system. This concerns only the test.
 
 ## Own plugin or a package
