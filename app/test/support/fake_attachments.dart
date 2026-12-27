@@ -76,12 +76,11 @@ final class FakeAttachments with FakeCalls implements ChatAttachments {
   _Place _place(String id, AttachmentPart part) =>
       (_message(id)?.key ?? id, part);
 
-  Message? _message(String id) => _timeline.state.messages
-      .where((m) => m.id == id || m.key == id)
-      .firstOrNull;
+  Message? _message(String id) =>
+      _timeline.everywhere.where((m) => m.id == id || m.key == id).firstOrNull;
 
   /// Of the preview that came with the message or edit [source].
-  AttachmentContent? _linkPicture(String source) => _timeline.state.messages
+  AttachmentContent? _linkPicture(String source) => _timeline.everywhere
       .map((m) => m.content)
       .whereType<TextContent>()
       .map((content) => content.preview)

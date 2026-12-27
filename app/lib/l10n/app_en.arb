@@ -56,6 +56,16 @@
   "inUseText": "Only one copy at a time can use your messages. Go on in the other window, or close it and try again.",
   "startFailedTitle": "{appName} could not start",
   "startFailedText": "A part of the program is missing, or its data cannot be read. Nothing was changed or deleted. If trying again does not help, install {appName} again.",
+  "unsafeTitle": "{appName} cannot protect anything here",
+  "unsafeText": "Before {appName} asks you for anything, it tries the parts that encrypt. One of them does not work on this device, so nothing would be safe here. That is a fault in {appName}, not yours. Nothing was changed or deleted. A newer version may help.",
+  "fullTitle": "{appName} cannot store anything here",
+  "fullText": "Writing on this device failed. It is probably full. Make some room and try again. Nothing was changed or deleted.",
+  "details": "Technical details",
+  "copyDetails": "Copy the details",
+  "lastEndWay": "{appName} ended unexpectedly last time",
+  "lastEndTitle": "Ended unexpectedly",
+  "lastEndText": "This is all that is known about it. It holds nothing that you wrote or read. Nobody gets it unless you copy it and send it yourself. It is gone when the app is closed.",
+  "lastEndDelete": "Delete",
   "welcomeTitle": "Welcome to {appName}",
   "welcomeText": "First we protect what will be stored on this device. That takes a few minutes, a pen and paper.",
   "welcomeBegin": "Get started",
@@ -2858,6 +2868,51 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "actionOpenThreads": "Threads in this conversation",
+  "threadsEmpty": "There are no threads here yet.",
+  "threadsStored": "The server did not name the threads. These are the ones this device knows.",
+  "threadsMore": "Show more threads",
+  "threadsAnswers": "{count, plural, =1{1 reply} other{{count} replies}}",
+  "@threadsAnswers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "threadPeopleMore": "{names} and perhaps others",
+  "@threadPeopleMore": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "threadEnded": "ended",
+  "threadLoading": "Loading the thread",
+  "threadEmpty": "Nothing of this thread is here.",
+  "threadRootMissing": "The first message of this thread is not here.",
+  "threadStored": "Messages of this thread may be missing.",
+  "threadChangesMissing": "The server does not name all reactions and earlier versions here.",
+  "threadTooLong": "This thread is too long to be shown whole.",
+  "threadFurtherUp": "This message is further up in a thread.",
+  "threadOpen": "Open the thread",
+  "hitInThread": "{name}, in a thread",
+  "@hitInThread": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "noticeInThread": "In a thread: {text}",
+  "@noticeInThread": {
+    "placeholders": {
+      "text": {
+        "type": "String"
       }
     }
   },

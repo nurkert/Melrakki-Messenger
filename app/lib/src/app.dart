@@ -49,9 +49,10 @@ class _AppState extends ConsumerState<App> {
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
         // Closes the files and stores what is unfinished.
-        await _controller.lock();
+        await _controller.end();
         return AppExitResponse.exit;
       },
+      onStateChange: (state) => _controller.showed(state),
     );
     HardwareKeyboard.instance.addHandler(_onKey);
     SemanticsBinding.instance.addSemanticsActionListener(_onScreenReader);
@@ -201,6 +202,14 @@ class _PhasesState extends ConsumerState<_Phases> {
           StartFailed() => AppStage(
             key: const ValueKey('failed'),
             child: StartFailedScreen(onRetry: _start),
+          ),
+          Unsafe() => AppStage(
+            key: const ValueKey('unsafe'),
+            child: UnsafeScreen(
+              report: phase.report,
+              isFull: phase.isFull,
+              onRetry: _start,
+            ),
           ),
           FirstStart() => const AppStage(
             key: ValueKey('first start'),
