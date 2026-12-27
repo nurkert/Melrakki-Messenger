@@ -37,6 +37,30 @@ Row rowOfMail(NewMail mail, int received) => {
   'subject': mail.subject,
 };
 
+Row rowOfLinks(int mailId, MailLinks links) => {
+  'mail_id': mailId,
+  'refs': jsonEncode(links.references),
+  'list_id': links.listId,
+  'list_name': links.listName,
+  'answers_to': jsonEncode(links.answersTo),
+};
+
+/// A list of texts, as it is in the columns `refs` and `answers_to`.
+List<String> textsIn(Object? json) => json == null
+    ? const []
+    : [
+        for (final one in jsonDecode(json as String) as List<Object?>)
+          one! as String,
+      ];
+
+/// The addresses in `to_people` or `cc_people`.
+List<MailAddress> peopleIn(Object? json) => _peopleIn(json);
+
+/// What a list shows for a mail that is in several folders at once: of two
+/// places an unread one counts.
+MailFlags bothFlags(MailFlags a, MailFlags b) =>
+    (a + b) - MailFlags.fromBits(~(a.bits & b.bits) & MailFlags.seen.bits);
+
 StoredMail mailIn(Row row) => StoredMail(
   id: row['id']! as int,
   received: timeOf(row['received_at']! as int),

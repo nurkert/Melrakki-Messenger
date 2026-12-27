@@ -83,6 +83,7 @@ final class MailChange {
     this.folders = const {},
     this.mails = const {},
     this.entries = const {},
+    this.conversations = const {},
   });
 
   final String accountId;
@@ -101,4 +102,7 @@ final class MailChange {
 
   /// Of the queue, also those that are gone.
   final Set<int> entries;
+
+  /// In which anything is different, with their lanes, also those that are gone.
+  final Set<int> conversations;
 }

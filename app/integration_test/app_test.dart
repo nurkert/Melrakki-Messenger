@@ -799,9 +799,13 @@ void main() {
     await app.waitFor(find.text('Waiting to be sent'), isGone: true);
     await app.scrollTo(find.text(root), -60);
     // More than fits into the window.
+    final sending = Stopwatch()..start();
     for (var i = 0; i < 30; i++) {
       await ben.sendTo(kept, '$marker much later $i');
+      // Somebody is there: without a key such a device locks after a minute.
+      await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
     }
+    debugPrint('sent in ${sending.elapsed.inSeconds} s');
     await app.waitFor(find.byType(AppLaneBar));
     await app.scrollTo(find.text('$marker much later 29'), 600);
     await isUnread(main: 0, thread: 2);
