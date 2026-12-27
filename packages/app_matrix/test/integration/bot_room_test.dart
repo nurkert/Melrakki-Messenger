@@ -132,7 +132,7 @@ void main() {
   test('a bridge that wants encryption says so in a readable chat', () async {
     final account = await signedIn('readable');
     final none = await contactWith(account, mayBeReadable: true) as NoContact;
-    expect(none.problem, ContactProblem.cannotRead);
+    expect(none.problem, ContactProblem.wantsEncryption);
     expect(none.text!.value, contains('not encrypted'));
   });
 

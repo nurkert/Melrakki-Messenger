@@ -116,6 +116,9 @@ final class MatrixBotRoom implements BotRoom {
   bool _isRead = true;
   final _spoken = Completer<BotMessage?>();
 
+  /// Whether a readable message was left out, see [BotChatOpened].
+  bool hasReadable = false;
+
   /// Completes once the bot has said anything, with it if it could be read.
   Future<BotMessage?> get firstMessage => _spoken.future;
 
@@ -174,6 +177,7 @@ final class MatrixBotRoom implements BotRoom {
       if (!isCertain &&
           (event.originalSource != null || !_isComplaint(message))) {
         // Whoever it is from, nobody will look at it.
+        if (event.originalSource == null) hasReadable = true;
         _sweep.onUnreadable(event.eventId);
         continue;
       }

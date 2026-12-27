@@ -280,6 +280,7 @@ final class MatrixBotChats implements BotChats {
         isNew: chat.isFresh,
         greeting: greeting,
         hasSpoken: hasSpoken,
+        answersReadable: () => opened.hasReadable,
       );
     } finally {
       if (!isKept) opened.close();

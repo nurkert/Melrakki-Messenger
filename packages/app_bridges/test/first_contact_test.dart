@@ -124,6 +124,15 @@ void main() {
     );
   });
 
+  test('a bot whose answers cannot be believed is told apart', () {
+    BotChatOpened open() => BotChatOpened(
+      InventedBot()..isSilent = true,
+      isNew: true,
+      answersReadable: () => true,
+    );
+    expect(problem(contact(_Chats(open))), ContactProblem.answersReadable);
+  });
+
   test('a bot that neither greets nor answers is silent', () {
     final bot = InventedBot()..isSilent = true;
     expect(

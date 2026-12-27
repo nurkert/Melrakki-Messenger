@@ -60,6 +60,7 @@ sealed class FirstContact {
         :final greeting,
         :final isNew,
         :final hasSpoken,
+        :final answersReadable,
       ):
         final talk = BotTalk(
           profile: profile,
@@ -83,10 +84,14 @@ sealed class FirstContact {
           );
         } catch (error) {
           unawaited(talk.close());
-          return NoContact(
-            _problemOf(error),
-            text: error is BridgeFailure ? error.text : null,
-          );
+          final problem = _problemOf(error);
+          return NoContact(switch (problem) {
+            ContactProblem.silent when answersReadable() =>
+              ContactProblem.answersReadable,
+            ContactProblem.cannotRead when mayBeReadable =>
+              ContactProblem.wantsEncryption,
+            _ => problem,
+          }, text: error is BridgeFailure ? error.text : null);
         }
     }
   }

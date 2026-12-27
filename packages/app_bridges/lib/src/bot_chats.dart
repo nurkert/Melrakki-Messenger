@@ -15,6 +15,14 @@ enum ContactProblem {
   /// It cannot read encrypted chats: it has no device that could.
   cannotRead,
 
+  /// It takes nothing that is not encrypted, so a readable chat is of no use.
+  wantsEncryption,
+
+  /// It reads encrypted messages and answers with readable ones, as the Discord
+  /// bridge 0.7.7 does. Nobody can tell whether those are from the bot, and the
+  /// server could read every code, so they are left out.
+  answersReadable,
+
   /// The server does not allow this user to use the bridge.
   declined,
 
@@ -74,7 +82,10 @@ final class BotChatOpened extends BotChatOpening {
     required this.isNew,
     this.greeting,
     this.hasSpoken = false,
+    this.answersReadable = _never,
   });
+
+  static bool _never() => false;
 
   final BotRoom room;
 
@@ -86,6 +97,10 @@ final class BotChatOpened extends BotChatOpening {
 
   /// Whether it has said anything, also if that could not be read.
   final bool hasSpoken;
+
+  /// Whether something has come until now that was left out because it was not
+  /// encrypted, although the chat is.
+  final bool Function() answersReadable;
 }
 
 final class BotChatNotOpened extends BotChatOpening {

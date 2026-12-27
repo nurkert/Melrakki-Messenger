@@ -150,6 +150,22 @@ void main() {
       expect((contact as NoContact).problem, ContactProblem.silent);
     });
 
+    test('with a bot that answers without encryption', () async {
+      final account = await alice();
+      final bot = await signedBot();
+      final (contact, _) = await (
+        contactWith(account, bot: bot.userID!),
+        // As the Discord bridge 0.7.7 does it.
+        comesIn(bot).then(
+          (room) => RawUser.of(bot).send(room.id, 'm.room.message', {
+            'msgtype': 'm.text',
+            'body': "Hello, I'm a Example bridge bot.",
+          }),
+        ),
+      ).wait;
+      expect((contact as NoContact).problem, ContactProblem.answersReadable);
+    });
+
     test('with a bot that has no keys at all', () async {
       final account = await alice();
       final bot = await RawUser.signUp('plainbot');
