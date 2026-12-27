@@ -666,8 +666,20 @@ void main() {
       await fresh.store(type, await old.getStored(type));
     }
     await ssss.setDefaultKeyId(fresh.keyId);
-    // The secrets change one after the other. A sync in between finds none that
-    // one key opens.
+    // They still fit the identity and the backup, so this device keeps them.
+    await eventually(
+      'the new recovery key',
+      () async => alice.sdkClient!.encryption!.ssss.defaultKeyId == fresh.keyId
+          ? true
+          : null,
+    );
+    await alice.ownIdentity.refresh();
+    expect(alice.ownIdentity.status.isComplete, isTrue);
+    expect(alice.ownIdentity.status.backup, BackupState.active);
+
+    // Now they are gone here.
+    await alice.sdkClient!.encryption!.ssss.clearCache();
+    await alice.ownIdentity.refresh();
     await alice.ownIdentity.shows((s) => !s.hasSecrets && s.takesKey);
     // Nothing brings them meanwhile.
     await Future<void>.delayed(const Duration(seconds: 2));

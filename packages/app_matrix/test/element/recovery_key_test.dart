@@ -84,6 +84,7 @@ void main() {
     expect(alice.identityKey, identity);
 
     // The session of Element that was there all the time goes on.
+    await element.openChat(chat);
     await atBob.send('after all keys');
     await element.message('after all keys');
     await element.sendText('still confirmed');
