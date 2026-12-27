@@ -1,0 +1,30 @@
+name: Screenshots
+# Draws docs/screenshots again and says when the committed pictures look different. It never writes to
+# the repository: whoever changes a screen runs tool/screenshots.sh and commits the pictures.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  draw:
+    # The committed ones are drawn on a Mac, and every system smooths letters in its own way.
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - run: sh tool/screenshots.sh check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots
+          path: build/screenshots/*.png
+          if-no-files-found: error
+          retention-days: 14

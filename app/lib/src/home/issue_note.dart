@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
+import '../lanes/lanes_controller.dart';
 import '../shared/chat_texts.dart';
 import 'composer_bars.dart';
 
@@ -96,6 +97,9 @@ class _IssueNoteState extends ConsumerState<IssueNote> {
       return AppNoticeLine(
         icon: AppIcon(AppIcons.info),
         isTight: widget.isTight,
+        isWide: ref.watch(
+          lanesProvider(widget.chatId).select((lanes) => lanes.tabs.isNotEmpty),
+        ),
         text: texts.issueTitle,
         onPressed: () => unawaited(_explain(texts)),
       );

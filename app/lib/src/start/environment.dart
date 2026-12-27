@@ -18,6 +18,7 @@ import '../browser/browser_trips.dart';
 import '../media/file_drops.dart';
 import '../media/system_files.dart';
 import '../notices/system_notices.dart';
+import '../shared/clock.dart';
 import 'data_directory.dart';
 import 'system_links.dart';
 
@@ -38,7 +39,7 @@ final class AppEnvironment {
     this.notices,
     this.uptime = timeSinceBoot,
     this.newStopwatch = Stopwatch.new,
-    this.now = DateTime.now,
+    this.now = clockTime,
     this.policy,
     this.computerLocks,
     this.suspendsInBackground,

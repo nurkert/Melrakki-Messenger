@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/action_labels.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../scheduled/scheduled_providers.dart';
 import '../shared/action_button.dart';
 import '../workplace/kept_chats.dart';
 import 'shortcuts.dart';
@@ -101,13 +102,21 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
   /// away without a word.
   String _done(KeymapChange change, String said) {
     final other = change.swappedWith;
-    if (other == null || !other.isOffered) return said;
+    if (other == null || !_isOffered(other)) return said;
     final name = _texts.action(other);
     final keys = _keys(change.keymap.comboFor(other));
     return keys.isEmpty
         ? '$said ${_texts.shortcutLost(name)}'
         : _texts.shortcutSwapped(name, keys);
   }
+
+  /// Whether this command can be found here. One that its device or its server
+  /// does not have would only raise questions.
+  bool _isOffered(AppAction action) =>
+      action.isOffered &&
+      !(action.isForWindow && isTouchPlatform) &&
+      !(action.isForWorkplace && ref.read(keptChatsProvider) == null) &&
+      !(action.isForScheduling && !ref.read(hasScheduledProvider));
 
   void _restore(AppAction action) {
     final change = _shortcuts.keymap.restore(action, system: keySystem);
@@ -167,12 +176,12 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
     final theme = AppTheme.of(context);
     final keymap = _shortcuts.keymap;
     final hasFilter = MediaQuery.sizeOf(context).height >= _roomForFilter;
+    // The server can begin or stop to offer them.
+    ref.watch(hasScheduledProvider);
     final wanted = hasFilter ? SearchText.fold(_filter.text.trim()) : '';
     final shown = [
       for (final action in AppAction.values)
-        if (action.isOffered &&
-            !(action.isForWindow && isTouchPlatform) &&
-            !(action.isForWorkplace && ref.read(keptChatsProvider) == null) &&
+        if (_isOffered(action) &&
             SearchText.fold(texts.action(action)).contains(wanted))
           action,
     ];

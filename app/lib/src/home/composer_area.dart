@@ -17,6 +17,8 @@ import '../lanes/lanes_controller.dart';
 import '../media/paste_files.dart';
 import '../media/recording.dart';
 import '../media/voice_field.dart';
+import '../scheduled/scheduled_bars.dart';
+import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
@@ -37,6 +39,12 @@ abstract interface class ComposerActions implements LaneActions {
 
   /// Shows what can be sent besides a text.
   void openAttachMenu(Rect place);
+
+  /// Whether the text can be sent later.
+  bool canSchedule(TimelineView view);
+
+  /// Shows the other ways to send the text.
+  void openSendMenu(Rect place);
   Future<bool> pasteFiles();
 
   /// Something of the user is in the chat now.
@@ -127,6 +135,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
         _chatId,
         onAgain: _canSend(view) ? widget.actions.send : null,
       ),
+      ?scheduledTroubleBar(ref, _chatId),
       ?_threadBar(),
       if (!view.isOpen || view.state.rights.canSend) ?_targetBar(),
       ?issueBar(ref, _chatId),
@@ -137,6 +146,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
           if (mounted) widget.actions.say(text);
         },
       ),
+      ?scheduledBar(ref, _chatId),
     ];
     final before = _arrived;
     final arrived = _arrived = [
@@ -292,10 +302,8 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
     if (bars.length > 1 && ref.watch(openBarsProvider) == _chatId)
       EscapeStep.bars,
     if (_drafts.targetOf(_chatId) != null &&
-        const [
-          BarRank.target,
-          BarRank.notSent,
-        ].contains(bars.firstOrNull?.rank))
+        (bars.firstOrNull?.rank == BarRank.target ||
+            bars.firstOrNull?.bar.id == failureBarId))
       EscapeStep.target,
     if (ref.watch(
       chatFinderProvider.select((finder) => finder?.chatId == _chatId),
@@ -412,6 +420,13 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
               onArrowUp: ownLast == null ? null : () => actions.edit(ownLast),
               onEscape: step == null ? null : () => _escape(step),
               onSend: _canSend(view) ? actions.send : null,
+              sendMenuLabel: texts.actionScheduleMessage,
+              onSendMenu:
+                  ref.watch(scheduleLimitsProvider) != null &&
+                      _canSend(view) &&
+                      actions.canSchedule(view)
+                  ? actions.openSendMenu
+                  : null,
             ),
           ),
           tabs: laneTabs(

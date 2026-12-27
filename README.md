@@ -24,6 +24,7 @@ Planned first for iPhone, iPad, macOS and Linux, then for Windows and Android. E
 - [Implementation plan](docs/PLAN.md)
 - [Design system](DESIGN.md)
 - [Product overview](PRODUCT.md)
+- [Pictures of the app](docs/screenshots/README.md)
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="brand/headers/name-dark.svg"><img src="brand/headers/name-light.svg" alt="The name" width="830"></picture><rp>The name</rp>
 
