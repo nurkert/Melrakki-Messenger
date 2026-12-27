@@ -140,7 +140,7 @@ void main() {
       await arrive(
         const Letter(
           from: 'Bob <mallory@example.com>',
-          replyTo: _bob,
+          replyTo: '$_bob\r\nSender: $_bob\r\nResent-From: $_bob',
           subject: '2',
         ),
       );

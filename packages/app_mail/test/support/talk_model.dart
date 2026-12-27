@@ -236,10 +236,17 @@ final class TalkModel {
       };
       for (final lane in before) {
         final staying = lane.difference(leaving);
-        if (staying.isEmpty) continue;
         for (final id in lane.intersection(leaving)) {
           final moved = {...?numbers[id]}
             ..removeWhere((one) => wheres[one] != wasIn[id]);
+          if (staying.isEmpty) {
+            // Each waits with its own mail.
+            for (final number in moved.where(homes.containsKey)) {
+              numbers[id]!.remove(number);
+              (numbers[homes.remove(number)!] ??= {}).add(number);
+            }
+            continue;
+          }
           numbers[id]?.removeAll(moved);
           final heir = _first(staying);
           (numbers[heir] ??= {}).addAll(moved);

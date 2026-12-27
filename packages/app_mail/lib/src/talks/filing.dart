@@ -603,23 +603,23 @@ final class Filing {
   /// A number belongs to one conversation. While its mail is in another one, it
   /// leads there, but the lane there has a number of its own.
   Future<void> _shrink(int lane, List<_Mail> gone) async {
-    // If nothing is left, the numbers stay with the mails that have left, for
-    // when they are back.
     final [left] = await _t.rawQuery(
-      'SELECT min(mail_id) AS id, conversation_id FROM filed WHERE lane_id = ?',
+      'SELECT min(mail_id) AS id FROM filed WHERE lane_id = ?',
       [lane],
     );
-    if (left['id'] case final int heir) {
-      if (!_isRebuilding) {
-        await _t.rawUpdate(
-          'UPDATE topics SET home_id = nullif(coalesce(home_id, mail_id), ?1), '
-          'mail_id = ?1 WHERE mail_id IN (SELECT value FROM json_each(?2)) '
-          'AND conversation_id = ?3',
-          [heir, idList(gone.map((mail) => mail.id)), left['conversation_id']],
-        );
-      }
-      await divide(lane);
+    final heir = left['id'] as int?;
+    if (!_isRebuilding) {
+      await _t.rawUpdate(
+        // If nothing is left, each number waits with its own mail.
+        'UPDATE topics SET mail_id = coalesce(?1, home_id, mail_id), '
+        'home_id = CASE WHEN ?1 IS NOT NULL '
+        'THEN nullif(coalesce(home_id, mail_id), ?1) END '
+        'WHERE mail_id IN (SELECT value FROM json_each(?2)) '
+        'AND conversation_id = ?3',
+        [heir, idList(gone.map((mail) => mail.id)), gone.first.oldConversation],
+      );
     }
+    if (heir != null) await divide(lane);
   }
 
   /// Numbers of lanes that were lent while their mail was away go back to it
