@@ -61,6 +61,11 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
   static const _look = Duration(milliseconds: 100);
   static const _bufferingAfter = Duration(milliseconds: 400);
 
+  /// For tests: hears why a player failed, in codes, with what the player of
+  /// the system says about itself.
+  @visibleForTesting
+  static void Function(String why)? onFailed;
+
   /// How long closing may take. A lock waits for it, and has two seconds.
   static const _closingTime = Duration(milliseconds: 1500);
 
@@ -285,7 +290,7 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
       waited = _reads > 0 ? Duration.zero : waited + _look;
       if (waited < patience || done.isCompleted) return;
       done.complete();
-      _fail(PlayerProblem.gaveUp);
+      _fail(PlayerProblem.gaveUp, 'no answer to a jump');
     });
     await done.future;
     timer.cancel();
@@ -347,8 +352,9 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
     if (!_opened.isCompleted) _opened.complete();
   }
 
-  void _fail(PlayerProblem problem) {
+  void _fail(PlayerProblem problem, [String how = '']) {
     if (!_isOpen) return;
+    if (onFailed != null) unawaited(_tellWhy(problem, how));
     _problem = problem;
     _phase = PlayerPhase.failed;
     _end();
@@ -357,11 +363,30 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
     unawaited(_released);
   }
 
+  Future<void> _tellWhy(PlayerProblem problem, String how) async {
+    final here =
+        '${problem.name} $how; ${_phase.name}, reads $_reads, '
+        'at ${_position.value.inMilliseconds} ms, still for '
+        '${_still.inMilliseconds} ms';
+    Object? system;
+    try {
+      // Before it is closed, because calls keep their order.
+      if (_id case final id?) {
+        system = await PlayerChannel.invoke<String>(id, 'state');
+      }
+    } catch (_) {
+      // Only Apple's side can say it.
+    }
+    onFailed?.call('$here; system: $system');
+  }
+
   /// While it opens: fails if nothing happens for too long.
   void _waitForNative() {
     _patience?.cancel();
     if (_phase != PlayerPhase.opening || _reads > 0) return;
-    _patience = Timer(patience, () => _fail(PlayerProblem.gaveUp));
+    _patience = Timer(patience, () {
+      _fail(PlayerProblem.gaveUp, 'nothing happened while it opened');
+    });
   }
 
   void _startLooking() {
@@ -373,7 +398,9 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
     if (_seeking != null) return;
     // Also counts while the player does not even answer.
     _still = _reads > 0 && _still >= _bufferingAfter ? _still : _still + _look;
-    if (_still >= patience) return _fail(PlayerProblem.gaveUp);
+    if (_still >= patience) {
+      return _fail(PlayerProblem.gaveUp, 'the position stood still');
+    }
     if (_still >= _bufferingAfter != _isBuffering) {
       _isBuffering = !_isBuffering;
       notifyListeners();

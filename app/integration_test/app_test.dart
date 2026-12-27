@@ -1073,8 +1073,21 @@ void _expectNothingReadable(List<String> secrets) {
   }
 }
 
+/// Why players failed, for a message about a failure. Codes, no content.
+final _failedPlayers = <String>[];
+
+String _load() {
+  try {
+    return '${Process.runSync('uptime', []).stdout}'.trim();
+  } on ProcessException {
+    return 'unknown';
+  }
+}
+
 final class _App {
-  _App(this.tester);
+  _App(this.tester) {
+    MediaPlayer.onFailed = _failedPlayers.add;
+  }
 
   final WidgetTester tester;
   final container = ProviderContainer(
@@ -1129,7 +1142,8 @@ final class _App {
       if (value != null) return value;
       if (DateTime.now().isAfter(end)) {
         fail(
-          'waited too long, on the screen: ${[for (final text in tester.widgetList<Text>(find.byType(Text))) text.data]}',
+          'waited too long, on the screen: ${[for (final text in tester.widgetList<Text>(find.byType(Text))) text.data]}\n'
+          'players that failed: $_failedPlayers\nload: ${_load()}',
         );
       }
       await tester.pump(const Duration(milliseconds: 50));
