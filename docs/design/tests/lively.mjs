@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The lights rest, what floats at the top has one height, the list goes away behind the head
-const run=(name,w,h,file,media)=>tab=>tab(name,w,h,file,async t=>{const must=(n,x)=>{if(!x)throw Error(name+': '+n)},box=q=>t.ev(`(()=>{const b=document.querySelector('${q}').getBoundingClientRect();return [b.left,b.top,b.width,b.height,b.bottom]})()`),moment=()=>t.ev("+document.querySelector('#sky').dataset.t"),still=!!media;
+const run=(name,w,h,file,media)=>tab=>tab(name,w,h,file,async t=>{const must=(n,x)=>{if(!x)throw Error(name+': '+n)},box=q=>t.ev(`(()=>{const b=document.querySelector('${q}').getBoundingClientRect();return [b.left,b.top,b.width,b.height,b.bottom]})()`),moment=()=>t.ev("+document.querySelector('#lights').dataset.t"),still=!!media;
 await t.W(600);const a=await moment();await t.W(700);const b=await moment();must('the lights '+(still?'stand':'wander')+': '+a+' '+b,still?a===b:b>a);
 const sizes=await t.ev("[...document.querySelectorAll('#bar .ib')].filter(b=>b.offsetWidth).map(b=>[b.offsetWidth,b.offsetHeight].join('x')).join()");must('round and equal: '+sizes,new Set(sizes.split(',')).size===1&&sizes.startsWith('44x44'));
 must('the fox',(await box('#bar .fx'))[3]>35);const head=await box('#bar'),sl=await box('#side #sl');must('the list begins at the edge',sl[1]<=head[1]&&sl[4]>=h-20);

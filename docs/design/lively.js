@@ -2,7 +2,7 @@
 
 /* The livelier list: the northern lights wander slowly, rest after a while and with reduced motion, and the layer behind the fixed elements follows their real height. */
 {const side=$('#side'),bar=$('#bar'),el=(t,c)=>{const e=document.createElement(t);e.className=c;e.setAttribute('aria-hidden','true');return e},layer=()=>{const e=el('div','edge');e.innerHTML='<i></i><i></i>';return e};
-const sky=el('canvas','');sky.id='sky';sky.width=78;sky.height=164;side.prepend(sky);
+const sky=el('canvas','');sky.id='lights';sky.width=78;sky.height=164;side.prepend(sky);
 $('#sl').before(layer(),el('i','fill'));$('#scroll').after(layer());
 const look=bar.querySelector('[data-a=look]');bar.querySelector('h1 svg').outerHTML=FOX;look.className='ib quiet';side.append(look);
 const me=document.createElement('button');me.className='ib me';me.setAttribute('aria-label','Konto');me.innerHTML=av({ini:'AK',c:['#8fd0e8','#2f87b0'],nets:['']},44,0);bar.append(me);

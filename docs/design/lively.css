@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The livelier list: northern lights below it, one layer behind the fixed elements at the top, green for what is new */
 #side{position:relative;isolation:isolate}
-#sky{position:absolute;inset:0;width:100%;height:100%;z-index:-1;border-radius:inherit;pointer-events:none}
+#lights{position:absolute;inset:0;width:100%;height:100%;z-index:-1;border-radius:inherit;pointer-events:none}
 #side #sl{position:absolute;inset:0;padding-top:calc(var(--top,120px) + var(--edge-below)*1px + var(--edge-run)*1px - 12px);padding-bottom:90px}
 #side .fill{flex:1;pointer-events:none}
 #bar,#sf,#seg,#ex,#now{z-index:3}#bar,#seg,#ex{position:relative}
@@ -9,8 +9,8 @@
 .edge i{position:absolute;inset:0;backdrop-filter:blur(calc(var(--edge-blur-end)*1px));mask:linear-gradient(#000 calc(100% - var(--edge-run)*.6px),transparent)}
 .edge i+i{backdrop-filter:blur(calc(var(--edge-blur)*1px));mask:linear-gradient(#000 calc(100% - var(--edge-run)*1px),transparent calc(100% - var(--edge-run)*.2px));background:color-mix(in srgb,var(--ground) calc(var(--veil-edge)*100%),transparent)}
 #side .edge{--ground:var(--pane)}#main .edge{--ground:var(--base)}
-#app[data-glas=voll] .edge i{backdrop-filter:none;mask:none;background:var(--ground)}#app[data-glas=voll] #sky{display:none}
-@media(prefers-contrast:more){.edge i{backdrop-filter:none;mask:none;background:var(--ground)}#sky{display:none}}
+#app[data-glas=voll] .edge i{backdrop-filter:none;mask:none;background:var(--ground)}#app[data-glas=voll] #lights{display:none}
+@media(prefers-contrast:more){.edge i{backdrop-filter:none;mask:none;background:var(--ground)}#lights{display:none}}
 #bar h1 .fx{width:36px;height:36px;flex:none;transform:rotate(-3deg);margin-left:-6px}#app[data-mode=light] .fx{filter:drop-shadow(0 0 .5px var(--scene-fur-deep))}
 #bar{gap:6px}#bar .ib{width:44px;height:44px;border-radius:50%;flex:none}#bar .ib:not(.me){background:var(--glass);box-shadow:var(--rim),var(--flo)}
 #bar .me{padding:0;overflow:hidden}#bar .me .av{--z:44px!important;width:44px;height:44px}

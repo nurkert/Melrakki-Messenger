@@ -165,7 +165,9 @@ class _ChatListState extends ConsumerState<ChatList> {
         clearLabel: texts.searchClear,
         touch: isNarrow,
         place: isNarrow ? AppFieldPlace.floating : AppFieldPlace.onEdge,
-        trailing: isTouchPlatform
+        trailing:
+            // In very large text they would take the room of the word.
+            isTouchPlatform || MediaQuery.textScalerOf(context).scale(1) > 1.5
             ? null
             : ExcludeSemantics(
                 child: AppKeyCaps(shortcutOf(context, AppAction.searchList)),

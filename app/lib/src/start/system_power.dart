@@ -5,8 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'environment.dart';
-
 /// Whether the system saves power. What moves only to look nice stands still
 /// then, and until the system has answered.
 final class SystemPower extends ValueNotifier<bool> {
@@ -36,13 +34,18 @@ final class SystemPower extends ValueNotifier<bool> {
   }
 }
 
+/// What the system says about power, kept while the app runs.
+final systemPowerProvider = Provider<SystemPower>(
+  (_) => throw StateError('the vault is locked'),
+);
+
 /// Whether something may move that only looks nice.
 final mayWanderProvider = NotifierProvider<MayWander, bool>(MayWander.new);
 
 final class MayWander extends Notifier<bool> {
   @override
   bool build() {
-    final power = ref.watch(environmentProvider).power ?? SystemPower();
+    final power = ref.watch(systemPowerProvider);
     void onChange() => state = !power.value;
     power.addListener(onChange);
     ref.onDispose(() => power.removeListener(onChange));
