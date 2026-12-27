@@ -584,7 +584,16 @@ final class _History {
     for (final MapEntry(key: lane, value: number)
         in numbered.entries.toList()
           ..sort((a, b) => a.value.compareTo(b.value))) {
-      expect(model.wrongNumber(lane, number), isNull, reason: '$lane');
+      final [topic] = await storage.opened['mail_1']!.query(
+        'topics',
+        where: 'id = ?',
+        whereArgs: [number],
+      );
+      expect(
+        model.wrongNumber(lane, number, topic['mail_id']! as int),
+        isNull,
+        reason: '$lane',
+      );
     }
     // Every number that a lane ever had still leads to it.
     for (final MapEntry(key: id, value: numbers) in model.numbers.entries) {

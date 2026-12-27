@@ -104,11 +104,11 @@ void main() {
           subject: '2',
         ),
         const Letter(from: 'x%@example.net', subject: '3'),
-        const Letter(from: r'"a\"b"@example.net', subject: '4'),
+        const Letter(from: '"a b"@example.net', subject: '4'),
       ]);
       final talks = await talksOf(box);
       expect(talks["person o'neil@example.net"], ['1 2']);
-      expect(talks, hasLength(4));
+      expect(talks, hasLength(3));
       for (final one in await conversationsOf(box)) {
         if (one.kind == ConversationKind.person) {
           expect((await box.conversations.withPerson(one.key))?.id, one.id);

@@ -194,9 +194,10 @@ final class TalkModel {
   /// How often [wrongNumber] met a number that it could not know.
   var surprises = 0;
 
-  /// Checks the number that a lane was given, and takes note of a new one.
-  /// Returns what is wrong with it.
-  String? wrongNumber(Set<int> lane, int number) {
+  /// Checks the number that a lane was given, and takes note of a new one, which
+  /// can be with any mail of the lane: [heldBy] says with which. Returns what is
+  /// wrong with it.
+  String? wrongNumber(Set<int> lane, int number, int heldBy) {
     final known = {for (final id in lane) ...?numbers[id]};
     if (known.isNotEmpty) {
       if (number == _first(known)) return null;
@@ -208,7 +209,8 @@ final class TalkModel {
       surprises++;
     }
     if (!_seen.add(number)) return 'has $number, which was another one';
-    (numbers[_first(lane)] ??= {}).add(number);
+    if (!lane.contains(heldBy)) return 'has $number, which is with $heldBy';
+    (numbers[heldBy] ??= {}).add(number);
     return null;
   }
 

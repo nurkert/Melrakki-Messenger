@@ -366,7 +366,7 @@ final class MailConversations {
       'JOIN filed c ON c.mail_id = k.mail_id AND c.state = ${FiledState.copy} '
       'JOIN mails s ON s.id = k.mail_id AND s.subject = m.subject '
       'AND s.from_address = m.from_address AND s.written_at IS m.written_at '
-      'WHERE m.id $_in ORDER BY k.mail_id',
+      'WHERE m.id $_in',
       [list],
     )) {
       (copies[row['id']! as int] ??= []).add(row['mail_id']! as int);
@@ -382,7 +382,7 @@ final class MailConversations {
             conversationId: row['conversation_id']! as int,
             laneId: row['lane_id']! as int,
             isOwn: _isOwn(mail, own, identities),
-            copies: copies[mail.id] ?? const [],
+            copies: [...?copies[mail.id]]..sort(),
           ),
     ];
   }

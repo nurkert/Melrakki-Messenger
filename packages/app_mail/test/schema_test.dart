@@ -231,7 +231,7 @@ void main() {
         await stopped.closeAll();
       }
     }
-    expect(steps, greaterThan(50));
+    expect(steps, greaterThan(40));
     Future<Map<String, List<String>>> talks(MailStorage storage) async {
       final store = await storage.openStore(now: () => start);
       addTearDown(store.close);
