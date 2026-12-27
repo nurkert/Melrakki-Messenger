@@ -301,7 +301,7 @@
       }
     }
   },
-  "issueNoDeviceWay": "{count, plural, other{What you write before they sign in with an app that can do that stays closed for them.}}",
+  "issueNoDeviceWay": "{count, plural, other{What you write now stays closed for them. They have to sign in with an app that can.}}",
   "@issueNoDeviceWay": {
     "placeholders": {
       "count": {
@@ -2980,7 +2980,7 @@
   },
   "unreachedBridge": "Does not arrive on the other side yet",
   "unreachedNobody": "Nobody else can read this chat yet",
-  "unreachedCard": "The bridge on your server is missing a setting.",
+  "unreachedCard": "A setting on your server is missing.",
   "unreachedWhy": "A bridge on your server connects you with other services. It does not identify itself yet, so it gets no keys for your messages. One setting fixes this for all chats.",
   "unreachedWhyNoDevice": "A bridge on your server connects you with other services. It is not set up for encrypted messages yet. Its settings fix this for all chats.",
   "unreachedHelp": "What to do",
@@ -3017,7 +3017,7 @@
   "compareBridgeGone": "This device or its key has changed. Go back and look again.",
   "compareBridgeUndo": "Take back the comparison",
   "compareBridgeUndoText": "The bridge then gets no keys any more",
-  "compareBridgeWhere": "The bridge keeps its own key in its database. Whoever runs the server has to run this query there. Exactly one line comes. If none does, do not go on. Do not take the key from anywhere else on the server: that is what you are checking.",
+  "compareBridgeWhere": "The bridge keeps its own key in its database. Run this query there. If no line comes, stop. Do not take the key from anywhere else: the server is what you are checking.",
   "compareBridgeCopy": "Copy database query",
   "compareBridgeDevice": "Device",
   "compareBridgeKey": "Key of the device",

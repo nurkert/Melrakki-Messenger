@@ -144,7 +144,10 @@ void main() {
     await go(app, 'Lena');
     expect(card(), findsOneWidget);
     expect(find.text('Does not reach WhatsApp yet'), findsOneWidget);
-    expect(find.textContaining('is missing a setting'), findsOneWidget);
+    expect(
+      find.textContaining('A setting on your server is missing'),
+      findsOneWidget,
+    );
     expectNoIds();
     await app.press('Got it');
     expect(card(), findsNothing);
@@ -349,6 +352,33 @@ void main() {
     timeline('lena').unreached = Unreached.service;
     await app.settle();
     expect(find.textContaining('can then be sent again'), findsNothing);
+  });
+
+  testApp('several at once keep their order', (tester) async {
+    final app = await open(tester);
+    // Pictures sent together are one row with one "Send again".
+    final files = [
+      for (var i = 0; i < 3; i++)
+        message(
+          '',
+          sender: anna,
+          content: AttachmentContent(
+            kind: AttachmentKind.picture,
+            name: 'p$i.jpg',
+            type: 'image/jpeg',
+            size: 1000,
+            width: 400,
+            height: 300,
+          ),
+          unreached: Unreached.everybody,
+        ),
+    ];
+    files.forEach(timeline('mira').receive);
+    await go(app, 'Mira');
+    await app.tap(find.widgetWithText(AppTextLink, 'Send again').first);
+    expect(timeline('mira').calls.where((c) => c.startsWith('sendAgain')), [
+      for (final file in files) 'sendAgain ${file.id}',
+    ]);
   });
 
   testApp('new words that did not arrive', (tester) async {

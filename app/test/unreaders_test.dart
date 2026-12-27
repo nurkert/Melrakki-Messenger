@@ -191,7 +191,7 @@ void main() {
     for (final (text, one, many) in [
       (texts.issueNotConfirmedText, 'kann ihr Gerät', 'können ihre Geräte'),
       (texts.issueNoDeviceText, 'Person hat', 'Sie haben'),
-      (texts.issueNoDeviceWay, 'anmeldet', 'anmelden'),
+      (texts.issueNoDeviceWay, 'Sie muss', 'Sie müssen'),
       (texts.issueNoDeviceBridge, 'Nutzt', 'Nutzen'),
       (texts.issueSome, 'Kann', 'Können'),
       (texts.issueSomeText, 'Person hat', 'Sie haben'),
