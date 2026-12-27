@@ -213,7 +213,7 @@
     "previewText": "Version {version} is there to try out and is not a finished product. Expect faults, and do not rely on it yet.",
     "todayTitle": "What works today",
     "today": [
-      "You sign in to your Matrix server and write encrypted messages, to one person or in groups.",
+      "You make a Matrix account or sign in with your own, and write encrypted messages to one person or in groups.",
       "You can send pictures, files, voice messages, polls and places. Threads run side by side as lines of their own.",
       "You search your chats on the device, and you can write without a connection.",
       "Notices only arrive while the app is open and unlocked."
