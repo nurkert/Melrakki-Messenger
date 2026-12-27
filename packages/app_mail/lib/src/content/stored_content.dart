@@ -29,6 +29,18 @@ extension StoredHead on MailHead {
     to: _stored(to),
     cc: _stored(cc),
     subject: subject,
+    links: links,
+  );
+
+  /// What decides about the conversation and the lane of the mail.
+  MailLinks get links => MailLinks(
+    references: [...references, ...inReplyTo],
+    listId: list?.id,
+    listName: list?.name ?? '',
+    answersTo: [
+      for (final person in [...replyTo, ?list?.post])
+        if (person.identity != sender?.identity) ?person.identity,
+    ],
   );
 
   static List<MailAddress> _stored(List<MailPerson> people) => [

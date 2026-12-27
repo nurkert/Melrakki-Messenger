@@ -235,6 +235,53 @@ final class MailAddress {
   int get hashCode => Object.hash(address, name);
 }
 
+/// What the header block says about the mails and people that a mail belongs to.
+/// All of it is what the sender claims.
+final class MailLinks {
+  /// [answersTo] are identities, see `MailPerson.identity`.
+  MailLinks({
+    Iterable<String> references = const [],
+    String? listId,
+    String listName = '',
+    Iterable<String> answersTo = const [],
+  }) : references = List.unmodifiable(_few(references)),
+       listId = nameOrNull(listId, 255),
+       listName = cleanName(listName),
+       answersTo = List.unmodifiable(
+         {for (final one in answersTo) ?nameOrNull(one, MailLimits.address)}
+             .take(MailLimits.answersTo),
+       );
+
+  const MailLinks.none()
+    : references = const [],
+      listId = null,
+      listName = '',
+      answersTo = const [];
+
+  /// Message IDs of earlier mails: `References`, then `In-Reply-To`.
+  final List<String> references;
+
+  /// `List-Id`, in small letters.
+  final String? listId;
+  final String listName;
+
+  /// Where answers go besides the sender: `Reply-To`, and the address of the
+  /// list. For writing only, never to tell who somebody is.
+  final List<String> answersTo;
+
+  static List<String> _few(Iterable<String> references) {
+    // The last place of an ID counts, that is where the thread goes on.
+    final all = {
+      for (final one in [...references].reversed)
+        ?nameOrNull(one, MailLimits.messageId),
+    }.toList().reversed.toList();
+    const most = MailLimits.references;
+    return all.length <= most
+        ? all
+        : [all.first, ...all.skip(all.length - most + 1)];
+  }
+}
+
 /// A mail that is not stored yet, with what its header block says. Texts are
 /// cleaned and cut here, see [MailLimits].
 final class NewMail {
@@ -249,6 +296,7 @@ final class NewMail {
     List<MailAddress> to = const [],
     List<MailAddress> cc = const [],
     String subject = '',
+    this.links = const MailLinks.none(),
   }) : headSize = head.length,
        head = head.length > MailLimits.head
            ? Uint8List.sublistView(head, 0, MailLimits.head)
@@ -294,6 +342,7 @@ final class NewMail {
   final List<MailAddress> cc;
   final int peopleCount;
   final String subject;
+  final MailLinks links;
 }
 
 enum VerdictResult { verified, unverified, failed }

@@ -8,6 +8,11 @@ import 'package:app_core/stored.dart';
 import 'package:meta/meta.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
+import '../content/mail_reader.dart';
+import '../content/stored_content.dart';
+import '../talks/filing.dart';
+import '../talks/filing_rules.dart';
+import '../talks/mail_conversations.dart';
 import 'mail_entries.dart';
 import 'mail_limits.dart';
 import 'mail_mirror.dart';
@@ -17,6 +22,13 @@ import 'mail_rows.dart';
 import 'mail_steps.dart';
 import 'mail_values.dart';
 import 'raw_store.dart';
+
+/// Takes the addresses of one account and returns those of all of them. With
+/// [isOpen] the mails of all open accounts are filed with them before it ends.
+typedef TakeAddresses = Future<Set<String>> Function(
+  Set<String> own, {
+  required bool isOpen,
+});
 
 /// All that the vault holds of one mail account. It lies in database files of
 /// its own, so nothing here can reach the mails of another account.
@@ -31,6 +43,7 @@ final class MailBox {
     this._composed,
     this._tell,
     this._now,
+    this._takeAddresses,
   );
 
   final String accountId;
@@ -38,6 +51,14 @@ final class MailBox {
   final RawStore _raw;
   final void Function(MailChange change) _tell;
   final DateTime Function() _now;
+
+  final TakeAddresses _takeAddresses;
+
+  /// The addresses of the user in all accounts, see [ownIn].
+  Set<String> _own = const {};
+
+  /// The mails by the people and lists they are from, instead of by folders.
+  late final conversations = MailConversations(_read, _write, () => _own);
 
   /// On a workplace device: mails from before are neither stored nor kept.
   DateTime? _oldest;
@@ -57,6 +78,7 @@ final class MailBox {
     required DateTime? oldest,
     required void Function(MailChange change) tell,
     required DateTime Function() now,
+    required TakeAddresses takeAddresses,
   }) async {
     // These hold for this connection and cannot be set within a transaction.
     await box.execute('PRAGMA foreign_keys = ON');
@@ -99,10 +121,84 @@ final class MailBox {
           ? files.removeMails(orphans)
           : files.removeForGood(orphans));
     }
-    final result = MailBox._(accountId, box, files, composed, tell, now);
+    final result = MailBox._(
+      accountId,
+      box,
+      files,
+      composed,
+      tell,
+      now,
+      takeAddresses,
+    );
+    result._own = ownIn(
+      await takeAddresses(await result._addresses(), isOpen: false),
+    );
     if (oldest != null) await result.dropOld(oldest);
+    await result._fileOlder();
     return result;
   }
+
+  /// Files the mails that were stored before there were conversations, in the
+  /// order of their numbers and before any new one comes. Whoever is stopped goes
+  /// on from there the next time.
+  Future<void> _fileOlder() async {
+    while (true) {
+      final rows = await _read(
+        (db) => db.rawQuery(
+          'SELECT m.id, h.bytes FROM mails m JOIN heads h ON h.mail_id = m.id '
+          'WHERE m.id > (SELECT coalesce(max(mail_id), 0) FROM links) '
+          'ORDER BY m.id LIMIT 200',
+        ),
+      );
+      if (rows.isEmpty) return;
+      final heads = await readHeads([
+        for (final row in rows) row['bytes']! as Uint8List,
+      ]);
+      await _write((t, changes) async {
+        final links = t.batch();
+        for (final (i, row) in rows.indexed) {
+          final id = row['id']! as int;
+          links.insert(
+            'links',
+            rowOfLinks(id, heads[i]?.links ?? const MailLinks.none()),
+          );
+          changes.mails.add(id);
+        }
+        await links.commit(noResult: true);
+        // The folders do not know yet which of them hide something.
+        changes.hasNewFolders = true;
+      });
+    }
+  }
+
+  /// The user has these addresses, in all accounts together. [changed] are those
+  /// that came or went since the mails were filed. Can be many mails, so other
+  /// steps come between; whoever is stopped has to do it once more.
+  @internal
+  Future<void> setOwnAddresses(
+    Set<String> addresses,
+    Set<String> changed,
+  ) async {
+    // Whatever comes from here on is filed with them.
+    _own = ownIn(addresses);
+    final mails = [
+      ...await _write(
+        (t, changes) => Filing(t, changes, _own).decidedBy(changed),
+      ),
+    ]..sort();
+    // Small ones: a page asks several times, and waits for one each time.
+    final portion = min(Filing.portion, 50);
+    for (var at = 0; at < mails.length; at += portion) {
+      await _write(
+        (t, changes) =>
+            Filing(t, changes, _own).refile(mails.skip(at).take(portion)),
+      );
+    }
+  }
+
+  Future<Set<String>> _addresses() async => {
+    for (final one in await identities()) one.address,
+  };
 
   Future<T> _read<T>(Future<T> Function(Database db) work) => guarded(() {
     if (_isClosed) throw const AccountException(AccountFailure.wrongState);
@@ -113,7 +209,15 @@ final class MailBox {
     Future<T> Function(Transaction t, Changes changes) work,
   ) => _read((db) async {
     final changes = Changes();
-    final result = await db.transaction((t) => work(t, changes));
+    final result = await db.transaction((t) async {
+      final result = await work(t, changes);
+      // In the same step, so that no list ever disagrees with the mails.
+      await Filing(t, changes, _own).refile({
+        ...changes.mails,
+        if (changes.hasNewFolders) ...await _noteHiding(t),
+      });
+      return result;
+    });
     if (!changes.isEmpty) _tell(changes.of(accountId));
     return result;
   });
@@ -132,7 +236,13 @@ final class MailBox {
 
   /// Adds one without an ID, otherwise changes the one with it. The first one
   /// is the default until another one is saved as it.
-  Future<String> saveIdentity(MailIdentity identity) => _write((
+  Future<String> saveIdentity(MailIdentity identity) async {
+    final id = await _saveIdentity(identity);
+    await _takeAddresses(await _addresses(), isOpen: true);
+    return id;
+  }
+
+  Future<String> _saveIdentity(MailIdentity identity) => _write((
     t,
     changes,
   ) async {
@@ -170,7 +280,12 @@ final class MailBox {
     return id;
   });
 
-  Future<void> removeIdentity(String id) => _write((t, changes) async {
+  Future<void> removeIdentity(String id) async {
+    await _removeIdentity(id);
+    await _takeAddresses(await _addresses(), isOpen: true);
+  }
+
+  Future<void> _removeIdentity(String id) => _write((t, changes) async {
     final count = await t.delete(
       'identities',
       where: 'id = ?',
@@ -201,22 +316,14 @@ final class MailBox {
       ))
         row['id']! as int: (row['n']! as int, row['unread']! as int),
     };
-    FolderRole? named(Object? name) => FolderRole.values.asNameMap()[name];
-    final taken = {
-      for (final row in rows)
-        if (named(row['chosen_role']) case final role?) role,
-    };
+    final roles = _rolesOf(rows);
     return [
       for (final row in rows)
         MailFolder(
           id: row['id']! as int,
           path: row['path']! as String,
           delimiter: row['delimiter'] as String?,
-          role: switch ((named(row['chosen_role']), named(row['role']))) {
-            (final chosen?, _) => chosen,
-            (_, final role?) when taken.add(role) => role,
-            _ => null,
-          },
+          role: roles[row['id']],
           isRoleChosen: row['chosen_role'] != null,
           canOpen: row['can_open'] == 1,
           uidValidity: row['uid_validity'] as int?,
@@ -227,6 +334,58 @@ final class MailBox {
         ),
     ];
   });
+
+  /// By the number of the folder. [rows] are all folders, by their paths.
+  static Map<int, FolderRole?> _rolesOf(List<Row> rows) {
+    FolderRole? named(Object? name) => FolderRole.values.asNameMap()[name];
+    final taken = {
+      for (final row in rows)
+        if (named(row['chosen_role']) case final role?) role,
+    };
+    return {
+      for (final row in rows)
+        row['id']! as int: switch ((
+          named(row['chosen_role']),
+          named(row['role']),
+        )) {
+          (final chosen?, _) => chosen,
+          (_, final role?) when taken.add(role) => role,
+          _ => null,
+        },
+    };
+  }
+
+  /// What is only in one of these stands in no conversation.
+  static const _hiding = {FolderRole.junk, FolderRole.trash, FolderRole.drafts};
+
+  /// Notes for each folder whether it hides its mails, and returns the mails of
+  /// those where that is different now.
+  static Future<Set<int>> _noteHiding(Transaction t) async {
+    final rows = await t.query('folders', orderBy: 'path');
+    final roles = _rolesOf(rows);
+    final changed = <int>[];
+    for (final row in rows) {
+      final id = row['id']! as int;
+      final hides = _hiding.contains(roles[id]) ? 1 : 0;
+      if (row['hides'] == hides) continue;
+      await t.rawUpdate('UPDATE folders SET hides = ? WHERE id = ?', [
+        hides,
+        id,
+      ]);
+      changed.add(id);
+    }
+    if (changed.isEmpty) return const {};
+    return {
+      for (final row in await t.rawQuery(
+        'SELECT mail_id FROM places '
+        'WHERE folder_id IN (SELECT value FROM json_each(?1)) '
+        'UNION SELECT mail_id FROM entries '
+        'WHERE to_folder IN (SELECT value FROM json_each(?1))',
+        [idList(changed)],
+      ))
+        row['mail_id']! as int,
+    };
+  }
 
   /// The whole list of the server. Folders that are not in it go, with their
   /// places. Refused if it cannot be whole: it is empty, or the inbox is missing.
@@ -357,11 +516,7 @@ final class MailBox {
           final one = MailFlags.fromBits(row['shown_flags']! as int);
           flags[id] = switch (flags[id]) {
             null => one,
-            final other =>
-              (other + one) -
-                  MailFlags.fromBits(
-                    ~(other.bits & one.bits) & MailFlags.seen.bits,
-                  ),
+            final other => bothFlags(other, one),
           };
         }
         return (
@@ -688,6 +843,8 @@ final class MailBox {
       final [id] = await _mirror(t, changes).addMails([mail]);
       _composed.add(id);
       changes.mails.add(id);
+      // Until it waits to be sent it stands nowhere.
+      await _hide(t, [id]);
       return id;
     });
     try {
@@ -710,6 +867,14 @@ final class MailBox {
       _composed.remove(mailId);
     }
   }
+
+  /// The mails [ids] stand in no conversation as long as they are in no folder.
+  static Future<void> _hide(Transaction t, Iterable<int> ids) => t.rawUpdate(
+    'UPDATE mails SET is_hidden = 1 '
+    'WHERE id IN (SELECT value FROM json_each(?)) '
+    'AND NOT EXISTS (SELECT 1 FROM places WHERE mail_id = mails.id)',
+    [idList(ids)],
+  );
 
   /// Writes down that the server is about to be told. Only after this may the
   /// first byte leave. All of [ids] or none: fails with
@@ -865,14 +1030,17 @@ final class MailBox {
   /// Takes entries out of the queue, all of [ids] or none. What had not begun
   /// has never happened. Not possible while one is on its way.
   Future<void> cancel(List<int> ids) => _write((t, changes) async {
-    final mails = <int>{};
+    final mails = <int>{}, unsent = <int>{};
     for (final id in ids) {
       final rows = await t.query('entries', where: 'id = ?', whereArgs: [id]);
       if (rows.isEmpty || rows.single['state'] == EntryState.onItsWay.name) {
         await _refuseEntry(t, id);
       }
-      mails.add(rows.single['mail_id']! as int);
+      final mail = rows.single['mail_id']! as int;
+      mails.add(mail);
+      if (rows.single['kind'] == EntryKind.send) unsent.add(mail);
     }
+    await _hide(t, unsent);
     await _removeEntries(t, ids, mails);
     changes.entries.addAll(ids);
     await _mirror(t, changes).showWithEntries(mails, wasChanged: true);
@@ -930,12 +1098,13 @@ final class MailBox {
   /// Mails in one transaction when many go.
   static const _atOnce = 1000;
 
-  static Future<void> _deleteMails(
+  Future<void> _deleteMails(
     Transaction t,
     Changes changes,
     Set<int> mails,
   ) async {
     if (mails.isEmpty) return;
+    await Filing(t, changes, _own).remove(mails);
     for (final table in ['parts', 'heads', 'mails']) {
       await t.rawDelete(
         'DELETE FROM $table WHERE ${table == 'mails' ? 'id' : 'mail_id'} '
@@ -1001,6 +1170,14 @@ final class MailBox {
       final now = millisOf(_now());
       final latest = now + MailLimits.ahead.inMilliseconds;
       await db.transaction((t) async {
+        await Filing(t, changes, _own).removeEmptyForGood();
+        final early = {
+          for (final row in await t.rawQuery(
+            'SELECT id FROM mails WHERE received_at > ?',
+            [latest],
+          ))
+            row['id']! as int,
+        };
         for (final row in await t.rawQuery(
           'SELECT DISTINCT folder_id FROM places WHERE received_at > ?',
           [latest],
@@ -1013,6 +1190,7 @@ final class MailBox {
             [now, latest],
           );
         }
+        await Filing(t, changes, _own).refile(early);
       });
     });
     await _raw.removeForGood(gone);
