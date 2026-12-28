@@ -271,7 +271,9 @@ extension ChatTexts on AppLocalizations {
   String preview(Chat chat) {
     final message = chat.lastMessage;
     if (chat.isWithBot) return bridgeBotChat;
-    if (message == null) return conversationEmpty;
+    if (message == null) {
+      return chat.isLastUnknown ? chatNotLooked : conversationEmpty;
+    }
     if (message.delivery == Delivery.failed) return sendFailed;
     final text = content(message.content).replaceAll(RegExp(r'\s+'), ' ');
     return message.unreached != null

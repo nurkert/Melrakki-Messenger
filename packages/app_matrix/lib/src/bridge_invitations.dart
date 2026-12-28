@@ -99,13 +99,15 @@ final class BridgeInvitations {
     return true;
   }
 
+  /// Whether a bridge has brought [chatId], and not the user themself.
+  bool hasBrought(String chatId) =>
+      _brought.contains(chatId) || _bridged[chatId] != null;
+
   /// When the user came into [chatId], if a bridge has brought it: it fills
   /// such a chat with messages from before, also long after a start of the app.
   /// Null if that is not known.
   DateTime? addedAt(String chatId) =>
-      _brought.contains(chatId) || _bridged[chatId] != null
-      ? _entries[chatId] ?? _storedEntry(chatId)
-      : null;
+      hasBrought(chatId) ? _entries[chatId] ?? _storedEntry(chatId) : null;
 
   DateTime? _storedEntry(String chatId) {
     final client = _client;

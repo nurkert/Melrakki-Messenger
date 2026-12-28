@@ -28,10 +28,11 @@ import 'delayed_events.dart' show delayIdIn;
 import 'file_transfers.dart';
 import 'fresh_tokens.dart';
 import 'identity_guard.dart';
+import 'last_event.dart';
 import 'link_preview_event.dart';
 import 'links.dart';
 import 'matrix_store.dart';
-import 'message_index.dart' show newsTypes;
+import 'message_index.dart' show MessageIndex, newsTypes;
 import 'oauth.dart';
 import 'scheduled_store.dart' show Recipients;
 import 'search_notes.dart' show rowKey;
@@ -197,6 +198,9 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// What the server called the events sent from here, by their transaction.
   final _sentIds = <String, EventId>{};
+
+  /// Whether a bridge has brought the chat, and not the user themself.
+  bool Function(String chatId)? isBrought;
 
   /// Told about a reaction or an edit that the server got although it was
   /// taken back. Unlike a message nobody would notice it.
@@ -993,6 +997,11 @@ final class MatrixClient extends Client with IdentityGuard {
     int? limit,
     String? filter,
   }) async {
+    // The SDK asks so for each chat of which a sync has left something out, for
+    // all of them at once and only once. See [findLast] instead.
+    if (from == null && limit == 1 && filter == _sdkFilterForLast) {
+      throw const AccountException(AccountFailure.wrongState);
+    }
     // Not through the generated method, which reads the deletions itself.
     final json = await ask(
       'v3/rooms/${Uri.encodeComponent(roomId)}/messages',
@@ -2612,6 +2621,120 @@ final class MatrixClient extends Client with IdentityGuard {
       ),
     ),
   );
+
+  late final _sdkFilterForLast = jsonEncode(
+    StateFilter(types: roomPreviewLastEvents.toList()).toJson(),
+  );
+  static const _lastAtOnce = 10;
+  static const _pagesForLast = 3;
+
+  /// Finds the last message of [room], of which none is known, and notes it in
+  /// its place, or that there is none. Asks the server only for what is not
+  /// here. False if something else has come in between.
+  Future<bool> findLast(Room room) async {
+    final before = room.lastEvent?.eventId;
+    final (:event, :state) = await _lastIn(room);
+    return _noteLast(
+      room,
+      before,
+      event ??
+          LastEvent.none(
+            room,
+            isBrought:
+                LastEvent.isBrought(room) ||
+                (isBrought?.call(room.id) ?? false),
+          ),
+      state,
+    );
+  }
+
+  Future<({Event? event, List<MatrixEvent> state})> _lastIn(Room room) async {
+    // What is stored has no hole up to now.
+    Future<Event?> storedLast() async {
+      final events = await store.getEventList(room, limit: 100);
+      final last = LastEvent.among(events, MessageIndex(this, room));
+      return last?.edit ?? last?.message;
+    }
+
+    if (await storedLast() case final event?) {
+      return (event: event, state: const <MatrixEvent>[]);
+    }
+    final stored = await store.getEventList(room, limit: 100);
+    if (stored.any((e) => e.type == EventTypes.RoomCreate)) {
+      return (event: null, state: const <MatrixEvent>[]);
+    }
+
+    final events = <Event>[];
+    final state = <MatrixEvent>[];
+    final index = MessageIndex(this, room);
+    String? from;
+    for (var pages = 0; pages < _pagesForLast; pages++) {
+      final page = await getRoomEvents(
+        room.id,
+        Direction.b,
+        from: from,
+        limit: _lastAtOnce,
+        filter: jsonEncode(
+          StateFilter(types: [...newsTypes], lazyLoadMembers: true).toJson(),
+        ),
+      );
+      state.addAll(page.state ?? const []);
+      for (final event in page.chunk) {
+        // Whatever else a server sends is not what was asked for.
+        if (!newsTypes.contains(event.type) || event.stateKey != null) continue;
+        events.add(await _readable(Event.fromMatrixEvent(event, room)));
+      }
+      if (LastEvent.among(events, index) case (:final message, :final edit)) {
+        if (edit == null) return (event: message, state: state);
+        // The list shows its newest words only with both of them here.
+        for (var tries = 0; tries < _pagesForLast; tries++) {
+          await loadHistory(room);
+          if (await storedLast() case final event?) {
+            return (event: event, state: state);
+          }
+        }
+        return (event: message, state: state);
+      }
+      from = page.end;
+      if (from == null || page.chunk.isEmpty) break;
+    }
+    return (event: null, state: state);
+  }
+
+  Future<bool> _noteLast(
+    Room room,
+    String? before,
+    Event event,
+    List<MatrixEvent> state,
+  ) async {
+    var isNoted = false;
+    await store.transaction(() async {
+      if (_stopped ||
+          !identical(getRoomById(room.id), room) ||
+          room.lastEvent?.eventId != before) {
+        return;
+      }
+      isNoted = true;
+      // ignore: invalid_use_of_internal_member, nothing else can put it there
+      room.lastEvent = event;
+      // Stores it with the chat. As history nothing newer is written over.
+      await handleSync(
+        SyncUpdate(
+          nextBatch: '',
+          rooms: RoomsUpdate(
+            join: {
+              room.id: JoinedRoomUpdate(
+                state: state,
+                timeline: TimelineUpdate(limited: false),
+              ),
+            },
+          ),
+        ),
+        direction: Direction.b,
+      );
+    });
+    return isNoted;
+  }
 
   /// Fetches and stores a page of older messages.
   ///

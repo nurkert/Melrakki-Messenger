@@ -17,7 +17,9 @@ import 'bot_chat_store.dart';
 import 'bridge_marks.dart';
 import 'delayed_events.dart' show delayIdIn;
 import 'file_transfers.dart';
+import 'last_event.dart';
 import 'link_preview_event.dart';
+import 'matrix_client.dart' show MatrixClient;
 import 'message_index.dart';
 import 'room_people.dart';
 import 'search_notes.dart';
@@ -484,7 +486,46 @@ final class MatrixStore extends MatrixSdkDatabase {
       return;
     }
     if (_limits != null && lastEvent != null) _cutPreviews(lastEvent);
+    if (roomUpdate is JoinedRoomUpdate) {
+      lastEvent = await _knownLast(roomId, roomUpdate, lastEvent, client);
+    }
     await super.storeRoomUpdate(roomId, roomUpdate, lastEvent, client);
+  }
+
+  /// The SDK puts something with the time of now in the place of a message that a
+  /// sync has left out, and forgets the one before. See [LastEvent].
+  Future<Event?> _knownLast(
+    RoomId roomId,
+    JoinedRoomUpdate update,
+    Event? last,
+    Client client,
+  ) async {
+    final room = client.getRoomById(roomId);
+    if (room == null || LastEvent.isOurs(last)) return last;
+    final isBrought = (client as MatrixClient).isBrought?.call(roomId) ?? false;
+    if (last == null ? !isBrought : !LastEvent.isPlaceholder(last)) return last;
+    final before = await super.getSingleRoom(
+      client,
+      roomId,
+      loadImportantStates: false,
+    );
+    final known = before?.lastEvent;
+    // Nothing was left out this time: what was to be asked still is.
+    if (LastEvent.isOurs(known) && !(update.timeline?.limited ?? false)) {
+      // ignore: invalid_use_of_internal_member, the SDK would ask again
+      return room.lastEvent = Event.fromJson(known!.toJson(), room);
+    }
+    // ignore: invalid_use_of_internal_member, as above
+    return room.lastEvent = LastEvent.unknown(
+      room,
+      isBrought: isBrought || before != null && LastEvent.isBrought(before),
+      // A workplace device keeps nothing beside what its days are counted for.
+      former: _limits != null || before == null
+          ? null
+          : LastEvent.isPlaceholder(known)
+          ? LastEvent.formerIn(before)
+          : known,
+    );
   }
 
   @override

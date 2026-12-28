@@ -211,23 +211,27 @@ void main() {
       },
     );
     expect(
-      await order({
-        '!react:example.test': chat('Reacted', [
-          at(
-            today.add(const Duration(minutes: 1)),
-            event('m.reaction', {
-              'm.relates_to': {
-                'rel_type': 'm.annotation',
-                'event_id': r'$older',
-                'key': '+',
-              },
-            }, sender: bob),
-          ),
-        ], isLimited: true),
-        '!new:example.test': chat('New', [
-          at(today, text('just now', sender: bob)),
-        ]),
-      }, until_: (all) => all.every((c) => c.lastMessage != null)),
+      await order(
+        {
+          '!react:example.test': chat('Reacted', [
+            at(
+              today.add(const Duration(minutes: 1)),
+              event('m.reaction', {
+                'm.relates_to': {
+                  'rel_type': 'm.annotation',
+                  'event_id': r'$older',
+                  'key': '+',
+                },
+              }, sender: bob),
+            ),
+          ], isLimited: true),
+          '!new:example.test': chat('New', [
+            at(today, text('just now', sender: bob)),
+          ]),
+        },
+        until_: (all) =>
+            all.length == 2 && all.every((c) => c.lastMessage != null),
+      ),
       ['New', 'Reacted'],
     );
   });
