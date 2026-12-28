@@ -86,6 +86,9 @@ void main() {
           () => find.textContaining('is not right').evaluate().isNotEmpty,
         );
         expect(word, findsNothing);
+      } else {
+        await app.settle();
+        expect(word, findsNothing);
       }
       await app.lock();
       expect(seen, everyElement(isA<Locked>()));
