@@ -860,6 +860,23 @@ void main() {
         expect(account.botChat(_talk), isNull);
       });
 
+      test(
+        'comes back at once if a stranger writes in place of the bot',
+        () async {
+          await begin();
+          world.answers = false;
+          final watch = Stopwatch()..start();
+          world.happens(
+            _talk,
+            hasGap: true,
+            changes: {bot: 'leave', mallory: 'join'},
+            events: [text('later', sender: mallory)],
+          );
+          await account.looks(_talk, (_) => true);
+          expect(watch.elapsed, lessThan(const Duration(milliseconds: 2500)));
+        },
+      );
+
       test('comes back if somebody was there meanwhile', () async {
         await begin();
         world.happens(
