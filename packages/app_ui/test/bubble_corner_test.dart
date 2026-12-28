@@ -164,6 +164,28 @@ void main() {
     }
   });
 
+  testWidgets('the sign is as large as the time beside it', (tester) async {
+    for (final scale in [1.0, 2.0, 3.0]) {
+      Future<double> width(AppBubbleSign? sign) async {
+        await tester.pumpWidget(
+          _around(
+            scale: scale,
+            AppCornerText(
+              AppBubbleCorner(time: '12:30', sign: sign),
+              color: const Color(0xFF000000),
+            ),
+          ),
+        );
+        return tester.getSize(find.byType(AppCornerText)).width;
+      }
+
+      expect(
+        await width(AppBubbleSign.sent) - await width(null),
+        closeTo(AppTextSizes.caption * scale + 3, 0.01),
+      );
+    }
+  });
+
   testWidgets('a press on the mark and one on a link both arrive', (
     tester,
   ) async {

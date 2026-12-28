@@ -91,10 +91,15 @@ class _WithSign extends SingleChildRenderObjectWidget {
   final AppIconData? icon;
   final Color color;
 
+  /// As high as the letters beside it: whoever needs those large needs it too.
+  static double _sizeOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(AppTextSizes.caption);
+
   @override
   _RenderWithSign createRenderObject(BuildContext context) => _RenderWithSign(
     icon,
     color,
+    _sizeOf(context),
     isRtl: Directionality.of(context) == TextDirection.rtl,
   );
 
@@ -103,22 +108,31 @@ class _WithSign extends SingleChildRenderObjectWidget {
       renderObject.update(
         icon,
         color,
+        _sizeOf(context),
         isRtl: Directionality.of(context) == TextDirection.rtl,
       );
 }
 
 class _RenderWithSign extends RenderShiftedBox {
-  _RenderWithSign(this._icon, this._color, {required this._isRtl})
+  _RenderWithSign(this._icon, this._color, this._size, {required this._isRtl})
     : super(null);
 
   AppIconData? _icon;
   Color _color;
   bool _isRtl;
 
-  static const _size = AppTextSizes.caption;
+  double _size;
 
-  void update(AppIconData? icon, Color color, {required bool isRtl}) {
-    if ((icon == null) != (_icon == null) || isRtl != _isRtl) markNeedsLayout();
+  void update(
+    AppIconData? icon,
+    Color color,
+    double size, {
+    required bool isRtl,
+  }) {
+    if ((icon == null) != (_icon == null) || isRtl != _isRtl || size != _size) {
+      markNeedsLayout();
+    }
+    _size = size;
     _icon = icon;
     _color = color;
     _isRtl = isRtl;
@@ -168,7 +182,7 @@ class _RenderWithSign extends RenderShiftedBox {
     paintAppIcon(
       context.canvas,
       icon,
-      offset + place & const Size.square(_size),
+      offset + place & Size.square(_size),
       _color,
     );
   }

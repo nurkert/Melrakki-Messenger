@@ -2555,11 +2555,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   String _aboutMessage(
     AppLocalizations texts,
     Message message, {
-    required Chat? chat,
+    required bool isMember,
   }) => [
     texts.moment(context, message.time, clockTime()),
     switch (message.delivery) {
-      Delivery.sending => texts.sending,
+      // In a chat that has ended nothing waits any more.
+      Delivery.sending => isMember ? texts.sending : null,
       Delivery.failed => texts.sendFailed,
       Delivery.sent when message.unreached == null => texts.messageSent,
       _ => null,
@@ -2670,11 +2671,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         context,
         place: place,
         bubble: bubble,
-        about: _aboutMessage(
-          texts,
-          message,
-          chat: _chatIn(ref.read(chatsProvider)),
-        ),
+        about: _aboutMessage(texts, message, isMember: view.state.isMember),
         atEnd: message.isMine,
         reactions: _reactionsTo(message),
         closeLabel: texts.close,

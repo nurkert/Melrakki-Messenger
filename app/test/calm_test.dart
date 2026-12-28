@@ -5,6 +5,7 @@ import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/gestures.dart' show HitTestTarget;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/app_tester.dart';
 import 'support/busy_chats.dart';
 import 'support/fake_account.dart';
+
+bool _isIn(HitTestTarget target, RenderObject all) {
+  RenderObject? at = target is RenderObject ? target : null;
+  while (at != null && at != all) {
+    at = at.parent;
+  }
+  return at != null;
+}
 
 void main() {
   setUpAll(loadGalleryFonts);
@@ -132,6 +141,60 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(looks(tester), before);
+    },
+  );
+
+  testWidgets(
+    'a finger and a screen reader find each message in its place',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester);
+      final view = tester.widget<AppTimelineView>(find.byType(AppTimelineView));
+      for (var turn = 0; turn < 4; turn++) {
+        // Their places overlap, because one line is too low for a finger.
+        for (final MapEntry(key: text, value: look) in looks(tester).entries) {
+          if (look.top < view.topPadding ||
+              look.bottom > phone.height - view.bottomPadding) {
+            continue;
+          }
+          final bubble = tester.renderObject(
+            find.byWidgetPredicate((w) => w is AppBubble && w.text == text),
+          );
+          // Beside the button that floats in the middle.
+          final x = look.center.dx > phone.width / 2
+              ? look.right - 14
+              : look.left + 14;
+          for (var y = look.top + 0.25; y < look.bottom; y += 0.5) {
+            expect(
+              tester
+                  .hitTestOnBinding(Offset(x, y))
+                  .path
+                  .any((entry) => _isIn(entry.target, bubble)),
+              isTrue,
+              reason: '$text at ${y - look.top}',
+            );
+          }
+        }
+        final said = tester.semantics
+            .simulatedAccessibilityTraversal()
+            .map((node) => node.label)
+            .toList();
+        final order = [
+          for (final m in timeline.state.messages.reversed)
+            said.indexWhere(
+              (label) => label.endsWith((m.content as TextContent).text),
+            ),
+        ].where((i) => i >= 0).toList();
+        expect(order.length, greaterThan(6));
+        expect(order, [...order]..sort());
+        await tester.drag(find.byType(AppTimelineView), const Offset(0, 333));
+        await tester.pumpAndSettle();
+      }
+      handle.dispose();
     },
   );
 
