@@ -198,6 +198,12 @@ void _screens(Look look) {
             )
             .last,
       );
+      // Nobody signs out without having seen that this has an answer.
+      final sends = find.descendant(
+        of: find.byType(AppChoices<bool>),
+        matching: find.byType(AppPressable),
+      );
+      expect(sends.first.hitTestable(), findsOneWidget);
       await picture('8-sign-out$way', isCut: true);
       await close();
       await ask(const LeaveDeviceDialog());

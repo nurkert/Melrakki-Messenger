@@ -299,13 +299,8 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                   ),
                   const SizedBox(height: 14),
                 ],
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    texts.signOutText,
-                    style: theme.text(AppTextSizes.body),
-                  ),
-                ),
+                // Before the rest, so that nobody signs out without having
+                // seen what goes on without this device.
                 ScheduledBeforeEnding(
                   cancels: _cancelsScheduled,
                   hasFailed: isNotCancelled,
@@ -313,6 +308,15 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                       ? null
                       : (cancels) =>
                             setState(() => _cancelsScheduled = cancels),
+                ),
+                if (ref.watch(scheduledProvider).any((m) => m.isFromHere))
+                  const SizedBox(height: 14),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    texts.signOutText,
+                    style: theme.text(AppTextSizes.body),
+                  ),
                 ),
               ],
             ),

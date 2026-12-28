@@ -1046,22 +1046,8 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Words(texts.leaveText(state.access, chat)),
-              if (hasUnsent(ref.read(accountProvider), chat) ||
-                  ref.watch(
-                    recordingProvider.select(
-                      (view) => view.kept.containsKey(widget.chatId),
-                    ),
-                  )) ...[
-                const SizedBox(height: 14),
-                AppNotice(
-                  icon: AppIcon(AppIcons.warning),
-                  tone: AppNoticeTone.warning,
-                  text: texts.leavingUnsent,
-                ),
-              ],
+              // First: it is why a swipe leads here.
               if (_scheduledHere() case final count when count > 0) ...[
-                const SizedBox(height: 14),
                 AppNotice(
                   icon: AppIcon(AppIcons.clock),
                   tone: AppNoticeTone.warning,
@@ -1076,6 +1062,21 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                             ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 14),
+              ],
+              _Words(texts.leaveText(state.access, chat)),
+              if (hasUnsent(ref.read(accountProvider), chat) ||
+                  ref.watch(
+                    recordingProvider.select(
+                      (view) => view.kept.containsKey(widget.chatId),
+                    ),
+                  )) ...[
+                const SizedBox(height: 14),
+                AppNotice(
+                  icon: AppIcon(AppIcons.warning),
+                  tone: AppNoticeTone.warning,
+                  text: texts.leavingUnsent,
                 ),
               ],
               if (state.isOnlyAdmin) ...[
