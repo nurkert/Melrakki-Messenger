@@ -4,9 +4,11 @@ import 'package:flutter/widgets.dart';
 import '../controls/app_pressable.dart';
 import '../icons/app_icon.dart';
 import '../icons/icons.g.dart';
+import '../input/app_text_input.dart' show isTouchPlatform;
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import 'app_bubble.dart';
+import 'app_bubble_corner.dart';
 import 'app_timeline_view.dart';
 
 /// How many chose an answer, in numbers and as a part of all.
@@ -126,125 +128,133 @@ class AppPoll extends StatelessWidget {
     final ground = onAccent ? colors.quoteOnAccent : colors.quoteTheirs;
     final small = theme.text(AppTextSizes.small, color: muted);
     final hasMarks = options.any((o) => o.isOwn || o.onPressed != null);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ExcludeSemantics(
-            child: _Words(
-              question,
-              found: found,
-              style: theme.text(
-                AppTextSizes.title,
-                weight: FontWeight.w600,
-                color: color,
-              ),
-            ),
-          ),
-          Semantics(container: true, child: Text(rule, style: small)),
-          SizedBox(height: theme.space(6)),
-          LayoutBuilder(
-            builder: (context, box) {
-              final size = MediaQuery.textScalerOf(context)
-                  .scale(AppTextSizes.body);
-              return Column(
-                children: [
-                  for (final option in options)
-                    _Option(
-                      option,
-                      hasMark: hasMarks,
-                      isWaiting: isWaiting,
-                      isSquare: takesSeveral,
-                      isNarrow: box.maxWidth < 14 * size,
-                      color: color,
-                      track: ground,
-                    ),
-                ],
-              );
-            },
-          ),
-          SizedBox(height: theme.space(6)),
-          if (onVotes == null)
-            Semantics(container: true, child: Text(status, style: small))
-          else
-            AppPressable(
-              label: [status, votesLabel!].join(', '),
-              onPressed: onVotes,
-              radius: AppRadii.s,
-              minSize: AppControlSizes.touch,
-              builder: (context, state) => _LeadingLine(
-                text: status,
-                label: votesLabel!,
-                color: muted,
-                labelColor: color,
-                line: state.hovered ? color : muted,
-              ),
-            ),
-          if (ownNote case final note?)
-            Padding(
-              padding: EdgeInsets.only(top: theme.space(4)),
-              child: Semantics(
-                container: true,
-                child: Text(
-                  note,
-                  style: theme.text(
-                    AppTextSizes.small,
-                    weight: FontWeight.w600,
-                    color: color,
-                  ),
+    return AppCornerSpot(
+      rise:
+          isTouchPlatform &&
+              onShow == null &&
+              (onMore != null || onVotes != null && ownNote == null)
+          ? 10
+          : 0,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: _Words(
+                question,
+                found: found,
+                style: theme.text(
+                  AppTextSizes.title,
+                  weight: FontWeight.w600,
+                  color: color,
                 ),
               ),
             ),
-          if (onMore != null)
-            AppPressable(
-              label: [?doubt, moreLabel!].join(', '),
-              onPressed: onMore,
-              radius: AppRadii.s,
-              minSize: AppControlSizes.touch,
-              builder: (context, state) => _LeadingLine(
-                text: doubt,
-                warns: doubt != null,
-                label: moreLabel!,
-                color: color,
-                line: state.hovered ? color : muted,
-              ),
+            Semantics(container: true, child: Text(rule, style: small)),
+            SizedBox(height: theme.space(6)),
+            LayoutBuilder(
+              builder: (context, box) {
+                final size = MediaQuery.textScalerOf(context)
+                    .scale(AppTextSizes.body);
+                return Column(
+                  children: [
+                    for (final option in options)
+                      _Option(
+                        option,
+                        hasMark: hasMarks,
+                        isWaiting: isWaiting,
+                        isSquare: takesSeveral,
+                        isNarrow: box.maxWidth < 14 * size,
+                        color: color,
+                        track: ground,
+                      ),
+                  ],
+                );
+              },
             ),
-          if (onShow != null)
-            Padding(
-              padding: EdgeInsets.only(top: theme.space(10)),
-              child: AppPressable(
-                onPressed: onShow,
-                radius: AppRadii.m,
-                builder: (context, state) => Container(
-                  constraints: const BoxConstraints(
-                    minHeight: AppControlSizes.touch,
-                  ),
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: state.hovered
-                        ? Color.alphaBlend(colors.hover, ground)
-                        : ground,
-                    borderRadius: theme.radius(AppRadii.m),
-                  ),
+            SizedBox(height: theme.space(6)),
+            if (onVotes == null)
+              Semantics(container: true, child: Text(status, style: small))
+            else
+              AppPressable(
+                label: [status, votesLabel!].join(', '),
+                onPressed: onVotes,
+                radius: AppRadii.s,
+                minSize: AppControlSizes.touch,
+                builder: (context, state) => _LeadingLine(
+                  text: status,
+                  label: votesLabel!,
+                  color: muted,
+                  labelColor: color,
+                  line: state.hovered ? color : muted,
+                ),
+              ),
+            if (ownNote case final note?)
+              Padding(
+                padding: EdgeInsets.only(top: theme.space(4)),
+                child: Semantics(
+                  container: true,
                   child: Text(
-                    showLabel!,
-                    textAlign: TextAlign.center,
+                    note,
                     style: theme.text(
-                      AppTextSizes.body,
+                      AppTextSizes.small,
                       weight: FontWeight.w600,
                       color: color,
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+            if (onMore != null)
+              AppPressable(
+                label: [?doubt, moreLabel!].join(', '),
+                onPressed: onMore,
+                radius: AppRadii.s,
+                minSize: AppControlSizes.touch,
+                builder: (context, state) => _LeadingLine(
+                  text: doubt,
+                  warns: doubt != null,
+                  label: moreLabel!,
+                  color: color,
+                  line: state.hovered ? color : muted,
+                ),
+              ),
+            if (onShow != null)
+              Padding(
+                padding: EdgeInsets.only(top: theme.space(10)),
+                child: AppPressable(
+                  onPressed: onShow,
+                  radius: AppRadii.m,
+                  builder: (context, state) => Container(
+                    constraints: const BoxConstraints(
+                      minHeight: AppControlSizes.touch,
+                    ),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: state.hovered
+                          ? Color.alphaBlend(colors.hover, ground)
+                          : ground,
+                      borderRadius: theme.radius(AppRadii.m),
+                    ),
+                    child: Text(
+                      showLabel!,
+                      textAlign: TextAlign.center,
+                      style: theme.text(
+                        AppTextSizes.body,
+                        weight: FontWeight.w600,
+                        color: color,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

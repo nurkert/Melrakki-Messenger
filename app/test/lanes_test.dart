@@ -388,7 +388,13 @@ void main() {
           if (!before.contains(_tab('Thread $i'))) i,
       ];
       expect(hidden, hasLength(3));
-      await app.tap(find.text(_tab('Thread ${hidden.first}')));
+      // The first message of a thread says its name as well.
+      await app.tap(
+        find.descendant(
+          of: find.byType(AppMenuEntries),
+          matching: find.text(_tab('Thread ${hidden.first}')),
+        ),
+      );
       expect(selected(tester), _tab('Thread ${hidden.first}'));
       final after = tester.widget<AppLaneTabs>(find.byType(AppLaneTabs));
       expect(after.tabs, hasLength(4));

@@ -73,6 +73,7 @@ AppBubbleMedia? mediaOf(
     if (content.kind == AttachmentKind.voice) {
       return AppBubbleMedia(
         speaks: true,
+        placesCorner: true,
         width: (widest) => math.min(widest, 320),
         builder: (context, width) =>
             VoiceView(chatId: chatId, message: message, presses: presses),
@@ -81,12 +82,14 @@ AppBubbleMedia? mediaOf(
     if (content.kind == AttachmentKind.sound) {
       return AppBubbleMedia(
         speaks: true,
+        placesCorner: true,
         width: (widest) => math.min(widest, 300),
         builder: (context, width) =>
             SoundView(chatId: chatId, message: message, presses: presses),
       );
     }
     return AppBubbleMedia(
+      placesCorner: true,
       width: (widest) => math.min(widest, 300),
       builder: (context, width) =>
           FileRowView(chatId: chatId, message: message, presses: presses),

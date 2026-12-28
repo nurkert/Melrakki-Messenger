@@ -51,6 +51,7 @@ final class Story {
   static const hut = 'hut';
   static const withBen = 'ben';
   static const garden = 'garden';
+  static const house = 'house';
 
   /// The thread about the train in [hut].
   late final String trainThread;
@@ -740,14 +741,52 @@ final class Story {
       'Danke für das Buch!',
       bridge: _through('signal', 'Signal'),
     );
-    one(
-      'house',
+    // Hardly anybody says two things in a row.
+    _chat(
+      house,
       t('Neighbours', 'Hausgemeinschaft'),
-      hana,
-      _at(2, 9.10),
-      'The lift works again',
-      'Der Aufzug fährt wieder',
+      [
+        for (final (i, (id, en, de, likes)) in [
+          (omar, 'Is the lift stuck again?', 'Steckt der Aufzug wieder?', 0),
+          (lena, 'Yes, on the third floor', 'Ja, im dritten Stock', 0),
+          (ben, 'Nobody in it, I hope', 'Hoffentlich niemand drin', 0),
+          (lena, 'Only my shopping 😄', 'Nur mein Einkauf 😄', 4),
+          (
+            anna,
+            'I have called them. They come this evening',
+            'Ich habe angerufen. Sie kommen heute Abend',
+            2,
+          ),
+          (hana, 'Thank you!', 'Danke dir!', 0),
+          (omar, 'How long did they say?', 'Wie lange dauert es?', 0),
+          (anna, 'An hour, perhaps two', 'Eine Stunde, vielleicht zwei', 0),
+          (
+            mira,
+            'I can carry something up for anybody who needs it',
+            'Ich trage gern etwas hoch, wenn jemand Hilfe braucht',
+            3,
+          ),
+          (lena, 'My shopping, please', 'Meinen Einkauf, bitte', 0),
+          (ben, 'Ha', 'Ha', 0),
+          (hana, 'Any news?', 'Gibt es etwas Neues?', 0),
+          (omar, 'They have just left', 'Sie sind gerade weg', 0),
+          (hana, 'The lift works again', 'Der Aufzug fährt wieder', 0),
+        ].indexed)
+          _say(
+            id,
+            _at(2, 17).add(Duration(minutes: i * 9)),
+            t(en, de),
+            reactions: [
+              if (likes > 0)
+                _reaction('👍', [ben, mira, omar, hana].take(likes).toList()),
+            ],
+            readBy: [
+              if (i == 7) ...[ben, lena, mira],
+            ],
+          ),
+      ],
       isDirect: false,
+      people: [omar, lena, ben, hana, mira],
     );
     one(
       'lena',

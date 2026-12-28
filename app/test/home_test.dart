@@ -607,7 +607,16 @@ void main() {
         final bubble = bubbles.singleWhere(
           (b) => b.semanticLabel.contains(text),
         );
-        expect(bubble.sender, contains(id));
+        expect(bubble.sender!.name, contains('Ben'));
+        expect(bubble.sender!.id, contains(id));
+        // Its end says whose it is.
+        expect(
+          find.descendant(
+            of: find.byWidget(bubble),
+            matching: find.textContaining(id),
+          ),
+          findsOneWidget,
+        );
         expect(bubble.semanticLabel, contains(id));
       }
     });
@@ -627,7 +636,8 @@ void main() {
       for (final bubble in tester.widgetList<AppBubble>(find.byType(AppBubble)))
         bubble.text: bubble.sender,
     };
-    expect(senders['from Mira'], contains('Mira'));
+    expect(senders['from Mira']!.name, contains('Mira'));
+    expect(senders['from Mira']!.id, isNull);
     expect(senders['from Ben'], isNull);
   });
 

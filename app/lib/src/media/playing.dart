@@ -59,6 +59,7 @@ final class PlayingView {
     this.problems = const {},
     this.places = const {},
     this.lengths = const {},
+    this.voiceSpeed = 1,
   });
 
   final NowPlaying? now;
@@ -71,6 +72,9 @@ final class PlayingView {
 
   /// What the player has found out about messages that it had open.
   final Map<String, Duration> lengths;
+
+  /// At which speed the next voice message begins.
+  final double voiceSpeed;
 }
 
 /// Plays voice messages and sounds, one at a time. It belongs to the open vault
@@ -121,7 +125,10 @@ final class Playing extends Notifier<PlayingView> {
         _player = null;
         _kept.clear();
       });
-    return const PlayingView();
+    return PlayingView(
+      voiceSpeed:
+          double.tryParse(ref.read(localStoreProvider)[_speedName] ?? '') ?? 1,
+    );
   }
 
   void _set({
@@ -129,17 +136,17 @@ final class Playing extends Notifier<PlayingView> {
     Map<String, PlayerProblem>? problems,
     Map<String, Duration>? places,
     Map<String, Duration>? lengths,
+    double? voiceSpeed,
   }) => state = PlayingView(
     now: now == null ? state.now : now(),
     problems: problems ?? state.problems,
     places: places ?? state.places,
     lengths: lengths ?? state.lengths,
+    voiceSpeed: voiceSpeed ?? state.voiceSpeed,
   );
 
   /// Only voices: music at another speed is no music.
-  double _speedFor(Message message) => isVoice(message)
-      ? double.tryParse(ref.read(localStoreProvider)[_speedName] ?? '') ?? 1
-      : 1;
+  double _speedFor(Message message) => isVoice(message) ? state.voiceSpeed : 1;
 
   /// Plays or pauses [message]. Whatever else plays is put away.
   Future<void> toggle(String chatId, Message message) async {
@@ -392,13 +399,17 @@ final class Playing extends Notifier<PlayingView> {
     _set(places: {...state.places, message.key: to});
   }
 
+  /// For all voice messages, also while none plays.
   void nextSpeed() {
-    final now = state.now;
-    if (now == null || !isVoice(now.message)) return;
-    final at = MediaPlayer.speeds.indexOf(now.speed);
+    final at = MediaPlayer.speeds.indexOf(state.voiceSpeed);
     final next = MediaPlayer.speeds[(at + 1) % MediaPlayer.speeds.length];
     ref.read(localStoreProvider)[_speedName] = '$next';
-    _set(now: () => now._with(speed: next));
+    final now = state.now;
+    if (now == null || !isVoice(now.message)) return _set(voiceSpeed: next);
+    _set(
+      now: () => now._with(speed: next),
+      voiceSpeed: next,
+    );
     unawaited(_player?.setSpeed(next));
   }
 }

@@ -47,7 +47,19 @@ void main() {
           final messages = [...now.messages];
           for (var n = random.nextInt(3); n >= 0; n--) {
             final i = messages.isEmpty ? 0 : random.nextInt(messages.length);
-            switch (random.nextInt(4)) {
+            switch (random.nextInt(5)) {
+              // The key of a message comes late, and from the backup.
+              case 4 when messages.isNotEmpty:
+                final old = messages[i];
+                messages[i] = message(
+                  old.id,
+                  sender: old.senderId,
+                  time: old.time,
+                  protection: [
+                    Protection.restored,
+                    Protection.confirmed,
+                  ][random.nextInt(2)],
+                );
               case 0:
                 messages.insert(0, at(minute += random.nextInt(9), sender()));
               case 1:
@@ -75,6 +87,11 @@ void main() {
             expect(
               (row.message, row.startsDay, row.isFirst, row.isLast),
               (all[i].message, all[i].startsDay, all[i].isFirst, all[i].isLast),
+              reason: 'seed $seed, step $step, row $i',
+            );
+            expect(
+              (row.startsBackup, row.isLoneBackup),
+              (all[i].startsBackup, all[i].isLoneBackup),
               reason: 'seed $seed, step $step, row $i',
             );
           }
