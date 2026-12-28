@@ -22,6 +22,23 @@ for try in 1 2; do
   while [ "$tries" -lt 120 ]; do
     if [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] &&
       "$adb" shell pm path android >/dev/null 2>&1; then
+      # Android says that it has started, and may still start its own services
+      # again after that. Then everything that is asked for in between breaks off.
+      # So the same process has to answer for 20 s.
+      services() { "$adb" shell pidof system_server 2>/dev/null | tr -d '\r'; }
+      before="$(services)" calm=0
+      while [ "$calm" -lt 10 ] && [ "$tries" -lt 120 ]; do
+        sleep 2
+        now="$(services)"
+        if [ -n "$now" ] && [ "$now" = "$before" ] && "$adb" shell pm path android >/dev/null 2>&1; then
+          calm=$((calm + 1))
+        else
+          calm=0
+        fi
+        before="$now"
+        tries=$((tries + 1))
+      done
+      [ "$calm" -eq 10 ] || break
       "$adb" shell input keyevent 82
       # A service of Google crashed there once, and the window that says so stood
       # above the app. Whether ours crashes is looked up in the log instead:
