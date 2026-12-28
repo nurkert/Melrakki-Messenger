@@ -1722,14 +1722,190 @@ abstract final class AppIcons {
   static final telegram = AppIconData('telegram', [
     IconLayer(
       Path()
-        ..moveTo(20, 5)
-        ..lineTo(4, 11.5)
-        ..lineTo(9, 13.5)
-        ..lineTo(11, 19)
-        ..lineTo(13.8, 15.4)
-        ..lineTo(17.8, 18.4)
+        ..moveTo(5.6, 4.9)
+        ..lineTo(20, 11.1)
+        ..arcToPoint(
+          const Offset(20, 12.9),
+          radius: const Radius.elliptical(1, 1),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(5.6, 19.1)
+        ..arcToPoint(
+          const Offset(4.5, 18.1),
+          radius: const Radius.elliptical(0.8, 0.8),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(6.8, 12)
+        ..lineTo(4.5, 5.9)
+        ..arcToPoint(
+          const Offset(5.6, 4.9),
+          radius: const Radius.elliptical(0.8, 0.8),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
         ..close(),
       fill: true,
+    ),
+    IconLayer(
+      Path()
+        ..moveTo(6.5, 12)
+        ..lineTo(13, 12),
+      fill: false,
+      strokeWidth: 1.8,
+      cut: true,
+    ),
+  ]);
+  static final instagram = AppIconData('instagram', [
+    IconLayer(
+      Path()
+        ..moveTo(8.8, 6.2)
+        ..lineTo(9.8, 4.8)
+        ..arcToPoint(
+          const Offset(11.3, 4),
+          radius: const Radius.elliptical(1.8, 1.8),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(12.7, 4)
+        ..arcToPoint(
+          const Offset(14.2, 4.8),
+          radius: const Radius.elliptical(1.8, 1.8),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(15.2, 6.2)
+        ..lineTo(17.3, 6.2)
+        ..arcToPoint(
+          const Offset(20.3, 9.2),
+          radius: const Radius.elliptical(3, 3),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(20.3, 16.5)
+        ..arcToPoint(
+          const Offset(17.3, 19.5),
+          radius: const Radius.elliptical(3, 3),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(6.7, 19.5)
+        ..arcToPoint(
+          const Offset(3.7, 16.5),
+          radius: const Radius.elliptical(3, 3),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(3.7, 9.2)
+        ..arcToPoint(
+          const Offset(6.7, 6.2),
+          radius: const Radius.elliptical(3, 3),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..close(),
+      fill: true,
+    ),
+    IconLayer(
+      Path()
+        ..addOval(Rect.fromCircle(center: const Offset(12, 12.8), radius: 3.3)),
+      fill: false,
+      strokeWidth: 2,
+      cut: true,
+    ),
+  ]);
+  static final messenger = AppIconData('messenger', [
+    IconLayer(
+      Path()..addRRect(
+        RRect.fromLTRBR(3.8, 5, 20.2, 16.5, const Radius.circular(5)),
+      ),
+      fill: true,
+    ),
+    IconLayer(
+      Path()
+        ..moveTo(8, 15)
+        ..lineTo(8, 19.5)
+        ..lineTo(13, 15.5)
+        ..close(),
+      fill: true,
+    ),
+  ]);
+  static final discord = AppIconData('discord', [
+    IconLayer(
+      Path()
+        ..moveTo(5.2, 13.5)
+        ..lineTo(5.2, 12)
+        ..arcToPoint(
+          const Offset(18.8, 12),
+          radius: const Radius.elliptical(6.8, 6.8),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(18.8, 13.5),
+      fill: false,
+      strokeWidth: 2.2,
+    ),
+    IconLayer(
+      Path()..addRRect(
+        RRect.fromLTRBR(3.8, 12.5, 8.8, 19.7, const Radius.circular(2.3)),
+      ),
+      fill: true,
+    ),
+    IconLayer(
+      Path()..addRRect(
+        RRect.fromLTRBR(15.2, 12.5, 20.2, 19.7, const Radius.circular(2.3)),
+      ),
+      fill: true,
+    ),
+  ]);
+  static final linkedin = AppIconData('linkedin', [
+    IconLayer(
+      Path()
+        ..moveTo(9, 8)
+        ..lineTo(9, 6.6)
+        ..arcToPoint(
+          const Offset(10.6, 5),
+          radius: const Radius.elliptical(1.6, 1.6),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(13.4, 5)
+        ..arcToPoint(
+          const Offset(15, 6.6),
+          radius: const Radius.elliptical(1.6, 1.6),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(15, 8),
+      fill: false,
+      strokeWidth: 2,
+    ),
+    IconLayer(
+      Path()..addRRect(
+        RRect.fromLTRBR(3.8, 7.8, 20.2, 19.4, const Radius.circular(2.8)),
+      ),
+      fill: true,
+    ),
+    IconLayer(
+      Path()
+        ..moveTo(4, 12.8)
+        ..lineTo(20, 12.8),
+      fill: false,
+      strokeWidth: 1.7,
+      cut: true,
     ),
   ]);
   static final mail = AppIconData('mail', [
