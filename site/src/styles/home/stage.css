@@ -433,7 +433,8 @@ html {
   .tail,
   .fox,
   .house,
-  .stand,
+  .dev,
+  #hold,
   .talk,
   .pile,
   .lockbox,
@@ -444,7 +445,7 @@ html {
   #nodes,
   #sheen,
   .nl,
-  .disc1,
+  .disc1::before,
   .join {
     display: none !important;
   }
@@ -477,6 +478,18 @@ html {
     color-scheme: light !important;
     color: CanvasText !important;
     text-shadow: none !important;
+  }
+  .hero .wrap {
+    padding-inline: var(--m) !important;
+  }
+  .disc1 {
+    background: CanvasText !important;
+    print-color-adjust: exact;
+  }
+  .stand,
+  .hold {
+    position: static !important;
+    height: auto !important;
   }
   .swing,
   .swing1 {

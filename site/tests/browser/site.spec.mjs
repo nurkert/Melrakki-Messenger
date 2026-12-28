@@ -190,8 +190,8 @@ test('on paper: dark text, no floating header, no scene', async ({ page }) => {
   for (const hidden of ['.skip', '.tools', '.view']) await expect(page.locator(hidden)).toBeHidden();
   await expect(page.locator('.bar')).toHaveCSS('position', 'static');
   await expect(page.locator('.lines').first()).toBeVisible();
-  const [r, g, b] = await page.evaluate(() => getComputedStyle(document.querySelector('.lines')).color.match(/[\d.]+/g).map(Number));
-  expect(Math.max(r, g, b)).toBeLessThan(80);
+  // Day comes with a transition.
+  await expect.poll(() => page.evaluate(() => Math.max(...getComputedStyle(document.querySelector('.lines')).color.match(/[\d.]+/g).slice(0, 3).map(Number)))).toBeLessThan(80);
 });
 
 test('the home page on paper is its words, also for somebody who reads by night', async ({ page }) => {
@@ -203,8 +203,8 @@ test('the home page on paper is its words, also for somebody who reads by night'
     // Day comes with a transition.
     await expect.poll(() => page.locator(place).first().evaluate((e) => Math.max(...getComputedStyle(e).color.match(/[\d.]+/g).slice(0, 3).map(Number))), place).toBeLessThan(80);
   };
-  for (const place of ['h1 span', '.lede p', '#chat h2', '#download h2', '#download .about', '.dusk p', '.home']) await dark(place);
-  for (const picture of ['.cl', '.land', '.fox', '#devices', '.stand']) expect(await page.locator(picture).evaluateAll((all) => all.filter((e) => e.getClientRects().length).length), picture).toBe(0);
+  for (const place of ['h1 span', '.lede p', '#chat h2', '#download h2', '#download .about', '.hold p', '.dusk p', '.home']) await dark(place);
+  for (const picture of ['.cl', '.land', '.fox', '#devices', '.dev', '#hold']) expect(await page.locator(picture).evaluateAll((all) => all.filter((e) => e.getClientRects().length).length), picture).toBe(0);
 });
 
 test('with colours of the system every button has an edge', async ({ page, browserName }) => {
