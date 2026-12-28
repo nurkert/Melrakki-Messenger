@@ -16,6 +16,8 @@ import '../corpus/hostile.dart';
 import '../corpus/later_probes.dart';
 import '../corpus/ordinary.dart';
 import '../corpus/programs.dart';
+import '../corpus/review_mails.dart';
+import '../corpus/review_probes.dart';
 
 HtmlView _view(String html) =>
     readHtml(html, links: LinkReader(), pathOf: (_) => null);
@@ -96,7 +98,7 @@ void main() {
             if (_view(mail.html!).mayHide) mail.name,
       ];
       // Of 196, most of them made to look like a mail that hides something.
-      expect(needless, hasLength(107));
+      expect(needless, hasLength(109));
       expect(needless, containsAll(_dropped));
       expect(needless.where((name) => name.startsWith('style of')), isEmpty);
     });
@@ -108,10 +110,26 @@ void main() {
     });
   });
 
+  test('the note stands on few ordinary mails', () {
+    for (final MapEntry(key: name, value: (reason, html))
+        in ordinaryMails.entries) {
+      final view = _view(html);
+      expect(plainTextOf(view.blocks), contains(marker), reason: name);
+      expect(
+        view.mayHide && !view.hidesOnlyPreview,
+        reason != null,
+        reason: name,
+      );
+    }
+    final quiet = ordinaryMails.values.where((mail) => mail.$1 == null);
+    expect((quiet.length, ordinaryMails.length), (17, 22));
+  });
+
   test('no probe is in two lists', () {
     final all = [
       ...attacks.values,
       ...laterProbes.values,
+      ...reviewProbes.values,
     ].expand((probes) => probes).toList();
     expect(all.toSet(), hasLength(all.length));
     expect(all.where((probe) => !probe.contains(marker)), isEmpty);
@@ -120,12 +138,15 @@ void main() {
     // Whether one is missed now is known only to whoever looks for it.
     expect(attacks[Outcome.missed], isEmpty);
     expect(laterProbes[Outcome.missed], isEmpty);
+    expect(reviewProbes.keys, Outcome.values);
+    expect(reviewProbes[Outcome.missed], hasLength(1));
   });
 
   for (final MapEntry(key: outcome, value: probes)
       in <MapEntry<Outcome, List<String>>>[
         ...attacks.entries,
         ...laterProbes.entries,
+        ...reviewProbes.entries,
       ]) {
     test('${outcome.name}: ${probes.length} probes', () {
       for (final probe in probes) {
