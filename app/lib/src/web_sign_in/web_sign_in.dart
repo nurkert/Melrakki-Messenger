@@ -246,7 +246,6 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     final held = HeldPage._(page, visit, line, _address, _isLoading);
     _visit = null;
     _line = null;
-    onLeavePage = null;
     unawaited(_closeVisit());
     _phase = WebSignInPhase.done;
     _finish(null);
