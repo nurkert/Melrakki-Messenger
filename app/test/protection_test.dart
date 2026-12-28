@@ -24,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
+import 'support/fake_sound.dart';
 
 const _note = 'This device is not protected yet';
 
@@ -483,6 +484,26 @@ void main() {
       app.computerLocks.add(null);
       await app.until(() => app.phase is Locked || app.phase is ProtectionSaid);
       expect(app.phase, isA<Locked>());
+    });
+
+    testWidgets('no microphone stays on behind the pages', (tester) async {
+      final app = await AppTester.create(tester);
+      final sound = app.sound = FakeSound(tester);
+      app.newAccount = () => FakeAccount(
+        chats: [chat('a', name: 'Ben Brandt', last: message('last'))],
+        messages: {
+          'a': [message('Hello')],
+        },
+      );
+      await app.createOpenVault();
+      await app.start();
+      await app.until(() => app.phase is Unlocked);
+      await app.tap(find.text('Ben Brandt').first);
+      await app.tap(find.bySemanticsLabel('Record a voice message'));
+      await app.until(() => sound.microphone.isOn);
+      app.controller!.beginProtection();
+      await app.until(() => !sound.microphone.isOn);
+      expect(find.byType(SetupScreen), findsOneWidget);
     });
 
     testWidgets('while it runs there is movement and no number', (

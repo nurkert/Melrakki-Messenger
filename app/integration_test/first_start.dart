@@ -28,6 +28,7 @@ import 'package:app_vault/app_vault.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode, mapEquals;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Of the vault, to put something under the names of the real app in a simulator.
@@ -222,7 +223,18 @@ Future<String> _choose(_At at) async {
   }
   await at.waitFor(find.byType(AppKeySheet));
   final text = at.tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
+  final copy = find.widgetWithText(AppButton, 'Copy for a password manager');
+  if (copy.evaluate().isNotEmpty) {
+    // The clipboard of the system itself.
+    await at.tap(copy);
+    await at.waitFor(find.text('Copied'));
+    expect((await Clipboard.getData(Clipboard.kTextPlain))?.text, text);
+  }
   await at.press('I have kept it');
+  if (Platform.isIOS || Platform.isMacOS || Platform.isAndroid) {
+    final left = await Clipboard.getData(Clipboard.kTextPlain);
+    expect(left?.text ?? '', isNot(contains(text)));
+  }
   await at.waitFor(find.byType(EditableText));
   await at.type(text);
   return text;

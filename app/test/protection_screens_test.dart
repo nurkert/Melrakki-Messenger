@@ -5,7 +5,9 @@
 // and a finger needs room. With PICTURES they are written to that folder.
 import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/protection/protection.dart';
+import 'package:app/src/protection/protection_screens.dart';
 import 'package:app/src/protection/unprotect_dialog.dart';
+import 'package:app/src/setup/setup_controller.dart';
 import 'package:app/src/setup/setup_screen.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/start_record.dart';
@@ -81,6 +83,50 @@ const _looks = <_Look>[
 
 void main() {
   setUpAll(loadPictureFont);
+
+  testWidgets(
+    'from right to left the pages hold as well',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
+      final app = await AppTester.create(tester);
+      await app.start(size: phone);
+      for (final (name, page) in [
+        (
+          'said',
+          ProtectionSaidScreen(
+            news: const ProtectionNews(
+              ProtectionOutcome.added,
+              wasAdding: true,
+              hasRemains: true,
+            ),
+            onRead: () async {},
+            onRetry: () async {},
+          ),
+        ),
+        ('ended', EndedAgainScreen(onOpen: () async {}, onErase: () async {})),
+        ('changing', const ChangingProtectionScreen(isAdding: true)),
+      ]) {
+        await app.showMirrored(page);
+        expect(tester.takeException(), isNull, reason: name);
+        await app.picture('23-mirrored-$name');
+      }
+      final setup = app.container!.listen(setupProvider, (_, _) {});
+      app.container!.read(setupProvider.notifier)
+        ..begin()
+        ..protectNow()
+        ..choosePassphrase(testPassphrase)
+        ..repeatPassphrase(testPassphrase)
+        ..keyKept();
+      await app.showMirrored(const SetupScreen());
+      // The groups of a key are read from left to right everywhere.
+      final field = tester.widget<AppKeyField>(find.byType(AppKeyField));
+      final dots = find.text('····');
+      expect(dots, findsNWidgets(13 - field.places!.length));
+      expect(Directionality.of(tester.element(dots.first)), TextDirection.ltr);
+      await app.picture('23-mirrored-check');
+      setup.close();
+    },
+  );
 
   for (final look in _looks) {
     final only = TargetPlatformVariant.only(look.system);
@@ -222,6 +268,13 @@ void main() {
         await show(name, ProtectionSaid(news));
       }
       await show('17-key-not-released', const KeyNotReleased());
+      await show('20-not-all-gone', const KeyNotReleased(eraseFailed: true));
+      await show('21-cannot-read', const StartFailed(canErase: true));
+      app.container!
+          .read(lastEndProvider.notifier)
+          .say(const LastEnd(report: 'invented'));
+      await show('22-ended-again', const EndedAgain());
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('taking it away, ${look.name}', variant: only, (tester) async {
