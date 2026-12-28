@@ -17,6 +17,7 @@ import '../commands/shortcuts.dart';
 import '../lock/unlock_controller.dart';
 import '../media/avatar_store.dart';
 import '../media/chosen_files.dart';
+import '../media/ear_setting.dart';
 import '../media/file_drops.dart';
 import '../media/playing.dart';
 import '../media/recording.dart';
@@ -951,7 +952,9 @@ final class AppController extends Notifier<AppPhase> {
       now: ref.read(environmentProvider).now,
       openLink: ref.read(environmentProvider).openLink,
       pickPicture: ref.read(environmentProvider).pickPicture,
-      player: ref.read(environmentProvider).openPlayer(),
+      // The screen is dark at the ear and nobody touches it. Without this a
+      // long message would lock the app in the middle.
+      player: ref.read(environmentProvider).openPlayer()..onUse = used,
       links: _links ??= ref.read(environmentProvider).links ?? SystemLinks(),
       power: _power ??= ref.read(environmentProvider).power ?? SystemPower(),
       trips: _trips ??= _newTrips(),
@@ -1195,6 +1198,12 @@ final class _Content {
     container.listen(
       hidesBotsProvider,
       (_, hides) => _account.hidesBots = hides,
+      fireImmediately: true,
+    );
+    // Before anything plays.
+    container.listen(
+      listensAtEarProvider,
+      (_, listens) => _player.listensAtEar = listens,
       fireImmediately: true,
     );
     // So does a chat that goes, on a workplace device.

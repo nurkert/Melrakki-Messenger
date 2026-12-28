@@ -12,6 +12,11 @@ public final class PlayerPlugin: NSObject, FlutterPlugin {
   private let channel: FlutterMethodChannel
   private let screens: Screens
   private var players: [Int: Player] = [:]
+  #if os(iOS)
+    private var ear: Ear?
+    /// The settings for the ear could not be taken back yet.
+    private var isEarLeftOver = false
+  #endif
 
   init(channel: FlutterMethodChannel, textures: FlutterTextureRegistry) {
     self.channel = channel
@@ -27,14 +32,22 @@ public final class PlayerPlugin: NSObject, FlutterPlugin {
       let textures = registrar.textures
     #endif
     let channel = FlutterMethodChannel(name: "app/player", binaryMessenger: messenger)
-    registrar.addMethodCallDelegate(
-      PlayerPlugin(channel: channel, textures: textures), channel: channel)
+    let plugin = PlayerPlugin(channel: channel, textures: textures)
+    #if os(iOS)
+      plugin.ear = Ear(
+        messenger: messenger, onLoud: { [weak plugin] in plugin?.stopAll() },
+        onGivenBack: { [weak plugin] in plugin?.leftEar() })
+    #endif
+    registrar.addMethodCallDelegate(plugin, channel: channel)
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     if call.method == "reset" {
       for player in players.values { player.close() }
       players = [:]
+      #if os(iOS)
+        ear?.reset()
+      #endif
       updateSession()
       return result(Self.readsOgg)
     }
@@ -63,6 +76,7 @@ public final class PlayerPlugin: NSObject, FlutterPlugin {
     case "pause":
       player.pause()
       updateSession()
+    case "hold": player.setHeld(arguments["value"] as? Bool ?? false)
     case "mute":
       player.setMuted(arguments["value"] as? Bool ?? false)
       updateSession()
@@ -89,19 +103,62 @@ public final class PlayerPlugin: NSObject, FlutterPlugin {
 
   /// Tells iOS that sound is wanted also while the phone is set to silent, and
   /// lets other programs go on afterwards. A recording has its own settings,
-  /// which stay.
+  /// which stay, and so does the earpiece until it is given back.
   private func updateSession() {
     #if os(iOS)
       let session = AVAudioSession.sharedInstance()
-      if session.category == .playAndRecord { return }
-      if players.values.contains(where: { $0.isWanted && !$0.isMuted }) {
-        try? session.setCategory(.playback)
+      if ear?.isAtEar ?? false { return }
+      if session.category == .playAndRecord && !isEarLeftOver { return }
+      if isHeard {
+        takeCategory(session)
         try? session.setActive(true)
       } else if session.category == .playback {
-        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        rest(session)
       }
     #endif
   }
+
+  #if os(iOS)
+    private var isHeard: Bool { players.values.contains { $0.isWanted && !$0.isMuted } }
+
+    private func leftEar() {
+      let session = AVAudioSession.sharedInstance()
+      // It goes on only in headphones, never aloud.
+      if ear?.isFree ?? true { stopAll() }
+      // First, so that nothing reaches the loudspeaker in between.
+      if !isHeard { rest(session) }
+      takeCategory(session)
+      if isHeard { try? session.setActive(true) }
+    }
+
+    private func takeCategory(_ session: AVAudioSession) {
+      do {
+        try session.setCategory(.playback)
+        isEarLeftOver = false
+      } catch {
+        isEarLeftOver = session.category == .playAndRecord
+      }
+    }
+
+    /// By the system, so Dart does not know it yet.
+    private func stopAll() {
+      for player in players.values where player.isWanted && !player.isMuted { player.stop() }
+    }
+
+    /// Right after a pause the system can still be busy with the last sound. Then
+    /// other programs would never hear that they may go on.
+    private func rest(_ session: AVAudioSession, isLast: Bool = false) {
+      do {
+        try session.setActive(false, options: .notifyOthersOnDeactivation)
+      } catch {
+        if isLast { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+          guard let self, !self.isHeard, session.category == .playback else { return }
+          self.rest(session, isLast: true)
+        }
+      }
+    }
+  #endif
 }
 
 /// How large a picture may be.
@@ -188,6 +245,8 @@ private final class Player: NSObject {
   private(set) var isMuted: Bool
   /// Whether it should play, whatever the system does.
   var isWanted = false
+  /// Stands still on its way to the ear, although it is wanted.
+  private var isHeld = false
 
   private let id: Int
   private let loader: Loader
@@ -205,6 +264,8 @@ private final class Player: NSObject {
   private var pausedAt = -Double.infinity
   private var isOver = false
   private var isReady = false
+  /// Stopped before Dart could be told.
+  private var isRefused = false
   private var hasPicture = false
   private var timer: Timer?
   /// Until when to look for pictures although it is paused.
@@ -277,14 +338,34 @@ private final class Player: NSObject {
 
   func play() {
     isWanted = true
-    player.rate = speed
+    isRefused = false
+    if !isHeld { player.rate = speed }
     look(for: 2)
+  }
+
+  func setHeld(_ value: Bool) {
+    if isHeld == value { return }
+    isHeld = value
+    if value {
+      player.pause()
+    } else {
+      // The pause can still be on its way, see `lookForPause`.
+      pausedAt = CACurrentMediaTime()
+      if isWanted { player.rate = speed }
+    }
   }
 
   func pause() {
     isWanted = false
     pausedAt = CACurrentMediaTime()
     player.pause()
+  }
+
+  /// Not by Dart, which has to hear of it.
+  func stop() {
+    pause()
+    isRefused = !isReady
+    send("paused")
   }
 
   func setMuted(_ value: Bool) {
@@ -295,7 +376,7 @@ private final class Player: NSObject {
 
   func setSpeed(_ value: Float) {
     speed = value
-    if isWanted { player.rate = value }
+    if isWanted && !isHeld { player.rate = value }
   }
 
   func seek(milliseconds: Int, done: @escaping () -> Void) {
@@ -380,6 +461,8 @@ private final class Player: NSObject {
         "ms": milliseconds(item.duration) ?? -1, "width": size.width, "height": size.height,
         "turns": (turns + 4) % 4,
       ])
+    if isRefused { send("paused") }
+    isRefused = false
     if size == .zero { return }
     let output = AVPlayerItemVideoOutput(pixelBufferAttributes: attributes(for: whole))
     self.output = output
@@ -441,7 +524,7 @@ private final class Player: NSObject {
       }
     // While it starts after a jump it can say paused for a moment, with its rate
     // already set. A real pause has none.
-    case .paused where isWanted && isReady && player.rate == 0:
+    case .paused where isWanted && !isHeld && isReady && player.rate == 0:
       if player.automaticallyWaitsToMinimizeStalling {
         lookForPause()
       } else {
@@ -458,7 +541,7 @@ private final class Player: NSObject {
   /// late, and then AVPlayer goes on by itself a moment later.
   private func lookForPause() {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-      guard let self, !self.isOver, self.isWanted, self.player.rate == 0,
+      guard let self, !self.isOver, self.isWanted, !self.isHeld, self.player.rate == 0,
         self.player.timeControlStatus == .paused
       else { return }
       // On a slow Mac our own pause can last longer than that. So soon after it
@@ -468,8 +551,7 @@ private final class Player: NSObject {
         self.player.rate = self.speed
         return self.lookForPause()
       }
-      self.pause()
-      self.send("paused")
+      self.stop()
     }
   }
 

@@ -20,11 +20,38 @@ import 'media_chat.dart';
 final class FakeSound {
   FakeSound(this.tester) {
     PlayerChannel.forget();
-    _messenger.setMockMethodCallHandler(_channel, _handle);
-    addTearDown(() => _messenger.setMockMethodCallHandler(_channel, null));
+    _messenger
+      ..setMockMethodCallHandler(_channel, _handle)
+      ..setMockMethodCallHandler(_ear, _handleEar);
+    addTearDown(
+      () => _messenger
+        ..setMockMethodCallHandler(_channel, null)
+        ..setMockMethodCallHandler(_ear, null),
+    );
   }
 
   static const _channel = MethodChannel('app/player');
+  static const _ear = MethodChannel('app/ear');
+
+  /// Whether this is a phone with the sensor beside its earpiece.
+  bool hasEar = false;
+
+  /// What was said to the sensor and the earpiece.
+  final earCalls = <String>[];
+
+  Future<Object?> _handleEar(MethodCall call) async {
+    if (call.method == 'isThere') return hasEar;
+    earCalls.add('${call.method} ${call.arguments}');
+    return true;
+  }
+
+  /// Somebody holds the phone to the ear, or takes it away.
+  Future<void> near({required bool isNear}) => _messenger.handlePlatformMessage(
+    _ear.name,
+    const StandardMethodCodec().encodeMethodCall(MethodCall('near', isNear)),
+    (_) {},
+  );
+
   TestDefaultBinaryMessenger get _messenger =>
       tester.binding.defaultBinaryMessenger;
 
@@ -40,6 +67,9 @@ final class FakeSound {
 
   /// Why nothing can be opened, in the words of the native side.
   String? reason;
+
+  /// What is opened next is ready only after this.
+  Future<void>? reading;
 
   /// The last one that was opened.
   int? id;
@@ -95,6 +125,7 @@ final class FakeSound {
   }
 
   Future<void> _opened(int id) async {
+    if (reading case final reading?) await reading;
     if (reason case final reason?) {
       return tell('failed', {'reason': reason});
     }

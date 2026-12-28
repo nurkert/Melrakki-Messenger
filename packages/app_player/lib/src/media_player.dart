@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'ear/ear_listening.dart';
 import 'media_source.dart';
 import 'player_channel.dart';
 import 'voice/voice_file.dart';
@@ -43,6 +44,7 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
     this._source,
     this._isPreview,
     this._longest,
+    this._ear,
     this._onPlay,
     this._onClosed,
   );
@@ -86,6 +88,12 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
 
   /// The longest side that the picture gets. Null for the one it has.
   final int? _longest;
+
+  /// Only for a voice message.
+  final EarListening? _ear;
+  late final _earSound = _EarSound(this);
+  var _isHeld = false;
+  var _endedAtEar = false;
   final void Function(MediaPlayer) _onPlay;
   final void Function(MediaPlayer) _onClosed;
   VoiceFile? _voice;
@@ -146,6 +154,10 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
   /// Played to the end. [play] begins again.
   bool get hasEnded => _hasEnded;
 
+  /// Whether its end was heard at the ear. What follows should not be loud then
+  /// if the phone has left the ear.
+  bool get endedAtEar => _endedAtEar;
+
   double get speed => _speed;
 
   bool get isMuted => _isMuted;
@@ -163,10 +175,18 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
     MediaSource source, {
     required bool isMuted,
     int? longest,
+    EarListening? ear,
     required void Function(MediaPlayer) onPlay,
     required void Function(MediaPlayer) onClosed,
   }) {
-    final player = MediaPlayer._(source, isMuted, longest, onPlay, onClosed);
+    final player = MediaPlayer._(
+      source,
+      isMuted,
+      longest,
+      ear,
+      onPlay,
+      onClosed,
+    );
     unawaited(player._open());
     return player;
   }
@@ -194,6 +214,7 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
         'largestSide': largestSide,
         'mostPixels': mostPixels,
         'longest': ?_longest,
+        if (_ear != null) 'isVoice': true,
       });
       if (!_isOpen) return;
       if (texture == null) return _fail(PlayerProblem.notAvailable);
@@ -243,14 +264,32 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
     _still = Duration.zero;
     _startLooking();
     notifyListeners();
-    await _send<void>('play');
+    final sent = _send<void>('play');
+    _tellEar();
+    await sent;
+  }
+
+  /// Only what is ready can be held and moved.
+  void _tellEar() {
+    if (_isPlaying && _phase == PlayerPhase.ready) _ear?.begins(_earSound);
   }
 
   Future<void> pause() async {
     if (!_isPlaying) return;
     _stopped();
     notifyListeners();
-    await _send<void>('pause');
+    final sent = _send<void>('pause');
+    // Afterwards, so that nothing is heard anywhere else for a moment.
+    _ear?.stops(_earSound);
+    await sent;
+  }
+
+  void _hold({required bool isHeld}) {
+    _isHeld = isHeld;
+    _still = Duration.zero;
+    unawaited(
+      _send<void>('hold', {'value': isHeld}).then((_) {}, onError: (_) {}),
+    );
   }
 
   void _stopped() {
@@ -353,11 +392,18 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
   }();
 
   void _end() {
+    if (_id case final id? when _isPlaying && _ear != null) {
+      // Before it leaves the ear: until it is closed it would be loud.
+      unawaited(
+        PlayerChannel.invoke<void>(id, 'pause').then((_) {}, onError: (_) {}),
+      );
+    }
     _stopped();
     _patience?.cancel();
     _seekTarget = null;
     _textureId = null;
     _hasPicture = false;
+    _ear?.stops(_earSound);
     if (!_ended.isCompleted) _ended.complete();
     if (!_opened.isCompleted) _opened.complete();
   }
@@ -405,7 +451,7 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
   }
 
   Future<void> _lookAtPosition() async {
-    if (_seeking != null) return;
+    if (_seeking != null || _isHeld) return;
     // Also counts while the player does not even answer.
     _still = _reads > 0 && _still >= _bufferingAfter ? _still : _still + _look;
     if (_still >= patience) {
@@ -466,14 +512,18 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
         _quarterTurns = (values['turns']! as int) % 4;
         if (!_opened.isCompleted) _opened.complete();
         if (_isPlaying) _startLooking();
+        _tellEar();
       case 'picture':
         _hasPicture = true;
       case 'paused' when _isPlaying && _phase == PlayerPhase.ready:
         // By the system: a call, other headphones, another program.
         _stopped();
+        _ear?.stops(_earSound);
       case 'ended' when _phase == PlayerPhase.ready:
         _stopped();
         _hasEnded = true;
+        _endedAtEar = _ear?.isAtEar ?? false;
+        _ear?.stops(_earSound, hasEnded: true);
         _position.value = _duration ?? _position.value;
       case 'failed':
         return _fail(_problemOf(values['reason']));
@@ -503,4 +553,23 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
 
   /// The pixels that are shown now, see `AppPlayer.firstPicture`.
   Future<Map<Object?, Object?>?> picture() => _send('picture');
+}
+
+/// What [EarListening] sees of a player.
+final class _EarSound implements EarSound {
+  _EarSound(this._player);
+
+  final MediaPlayer _player;
+
+  @override
+  Duration get place => _player.position.value;
+
+  @override
+  void hold({required bool isHeld}) => _player._hold(isHeld: isHeld);
+
+  @override
+  Future<void> seek(Duration to) => _player.seek(to);
+
+  @override
+  Future<void> pause() => _player.pause();
 }
