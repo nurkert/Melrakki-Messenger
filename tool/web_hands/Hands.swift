@@ -134,12 +134,43 @@ final class Hands: XCTestCase {
   private func press(_ button: String) throws {
     let button = page.buttons[button]
     try until("the button \(button)") { button.exists && button.isHittable }
-    button.tap()
+    try tap(button)
   }
+
+  /// Once it has come to rest.
+  private func tap(_ one: XCUIElement) throws {
+    var last = CGRect.null
+    try until("\(one) to stand still") {
+      let now = one.frame
+      defer { last = now }
+      if now != last { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2)) }
+      return now == last
+    }
+    one.tap()
+  }
+
+  /// Before each touch the system waits up to a minute until nothing in the app
+  /// moves, and with a page in it there is sometimes no end to that. These
+  /// tests wait for what they need themselves.
+  private static let isImpatient: Bool = {
+    let process: AnyClass? = NSClassFromString("XCUIApplicationProcess")
+    let one: @convention(block) (AnyObject, Bool) -> Bool = { _, _ in true }
+    let two: @convention(block) (AnyObject, Bool, Bool) -> Bool = { _, _, _ in true }
+    for (name, block) in [
+      ("waitForQuiescenceIncludingAnimationsIdle:", one as Any),
+      ("waitForQuiescenceIncludingAnimationsIdle:isPreEvent:", two as Any),
+    ] {
+      if let method = class_getInstanceMethod(process, NSSelectorFromString(name)) {
+        method_setImplementation(method, imp_implementationWithBlock(block))
+      }
+    }
+    return true
+  }()
 
   override func setUp() async throws {
     if Self.isBroken { throw XCTSkip("the app did not start") }
     continueAfterFailure = true
+    _ = Self.isImpatient
     XCUIDevice.shared.orientation = .portrait
     try help("light")
     if app.state != .runningForeground { try start() }
@@ -195,7 +226,7 @@ final class Hands: XCTestCase {
   }
 
   private func type(_ text: String, into field: XCUIElement, id: String, _ name: String) throws {
-    field.tap()
+    try tap(field)
     try until("the keyboard for \(id)") { self.keyboard.exists && self.keyboard.frame.height > 50 }
     // What the system says once about its keyboard.
     let hint = app.buttons["Continue"]
@@ -254,11 +285,14 @@ final class Hands: XCTestCase {
       drags += 1
       let seen = page.frame
       let (top, bottom) = (max(seen.minY, close.frame.maxY) + 4, min(seen.maxY, keyboardTop) - 4)
+      // As far as it is away, but no further than the finger can go.
+      let away = one.exists && one.frame.height > 0 ? one.frame.midY - (top + bottom) / 2 : .infinity
+      let way = min(max(abs(away), 20), bottom - top)
       func point(_ y: CGFloat) -> XCUICoordinate {
         window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.frame.width / 2, dy: y))
       }
-      point(bottom).press(forDuration: 0.05, thenDragTo: point(top))
-      if drags == 1 { note("\(name): the finger goes from \(bottom) to \(top)") }
+      let (from, to) = away > 0 ? (bottom, bottom - way) : (top, top + way)
+      point(from).press(forDuration: 0.05, thenDragTo: point(to), withVelocity: .default, thenHoldForDuration: 0.1)
     }
     note("\(name): \(drags) drags, \(state()?.reports["view"] ?? "")")
     XCTAssertTrue(isSeen(one), "\(name): the page cannot be scrolled to \(one)")
@@ -282,7 +316,8 @@ final class Hands: XCTestCase {
       for name in names {
         let one = kind == "button" ? page.buttons[name] : page.links[name]
         try until("\(name) to be there") { one.exists }
-        one.tap()
+        scroll(to: one, name)
+        try tap(one)
         do {
           try until("the finger on \(name)", 10) { $0.reports["pressed"] == name }
         } catch {
