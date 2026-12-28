@@ -68,7 +68,7 @@ void main() {
   Future<void> settle([MatrixAccount? of]) async {
     final done = '!done${server.calls.length}:example.test';
     world.push({
-      done: world.room(done, others: [ben], marks: []),
+      done: world.room(done, others: [ben], marks: [], creator: ben),
     });
     await until(
       (of ?? account).chatUpdates.map((_) => (of ?? account).chat(done)),
@@ -757,6 +757,158 @@ void main() {
         contains(const TextContent('needle in the talk')),
       );
       await timeline.close();
+    });
+
+    // The server names nobody in a room that has a name, and an old room can be
+    // without a count.
+    for (final (what, name, hasSummary) in [
+      ('a name', 'WhatsApp bridge bot', true),
+      ('no count of its people', null, false),
+      ('a name and no count', 'WhatsApp bridge bot', false),
+    ]) {
+      test('is in no list if it has $what, without being opened', () async {
+        final talk = world.room(
+          _talk,
+          others: [bot],
+          marks: [],
+          name: name,
+          creator: userId,
+        );
+        if (!hasSummary) talk.remove('summary');
+        server.push({
+          'rooms': {
+            'join': {_dm: world.room(_dm), _talk: talk},
+          },
+        });
+        // The account is older than the yes to the bridge.
+        await account.signInTo(server);
+        await settle();
+        expect(account.chat(_talk), isNotNull);
+        await account.confirm();
+        await until<Object?>(
+          account.chatUpdates.map((_) => account.botChat(_talk)),
+          () => account.botChat(_talk),
+          (chat) => chat != null,
+        );
+        expect(account.chat(_talk), isNull);
+
+        // From then on it is never seen, also not in the first moment.
+        await account.close();
+        await open();
+        final seen = <String>{};
+        final all = account.chatUpdates.listen(
+          (_) => seen.addAll(account.chats.map((chat) => chat.id)),
+        );
+        seen.addAll(account.chats.map((chat) => chat.id));
+        await settle();
+        expect(seen, contains(_dm));
+        expect(seen, isNot(contains(_talk)));
+        await all.cancel();
+      });
+    }
+
+    group('after a gap in the sync', () {
+      Future<Set<String>> begin() async {
+        await start({
+          _dm: world.room(_dm),
+          _talk: world.room(
+            _talk,
+            others: [bot],
+            marks: [],
+            name: 'WhatsApp bridge bot',
+            creator: userId,
+          ),
+        });
+        await until<Object?>(
+          account.chatUpdates.map((_) => account.botChat(_talk)),
+          () => account.botChat(_talk),
+          (chat) => chat != null,
+        );
+        final seen = <String>{};
+        final all = account.chatUpdates.listen(
+          (_) => seen.addAll(account.chats.map((chat) => chat.id)),
+        );
+        addTearDown(all.cancel);
+        return seen;
+      }
+
+      test('stays out of the list while the server is slow', () async {
+        final seen = await begin();
+        world.answers = false;
+        world.happens(
+          _talk,
+          hasGap: true,
+          events: [text('much was said', sender: bot)],
+        );
+        await settle();
+        // Longer than a chat with people keeps its look.
+        await Future<void>.delayed(const Duration(seconds: 4));
+        await settle();
+        expect(seen, isNot(contains(_talk)));
+      });
+
+      test('comes back at once if somebody else is there', () async {
+        await begin();
+        world.answers = false;
+        world.happens(
+          _talk,
+          hasGap: true,
+          changes: {mallory: 'join'},
+          events: [text('later', sender: bot)],
+        );
+        await account.looks(_talk, (_) => true);
+        expect(account.botChat(_talk), isNull);
+      });
+
+      test('comes back if somebody was there meanwhile', () async {
+        await begin();
+        world.happens(
+          _talk,
+          hasGap: true,
+          changes: {mallory: 'leave'},
+          events: [text('later', sender: bot)],
+        );
+        await account.looks(_talk, (_) => true);
+        expect(account.botChat(_talk), isNull);
+      });
+    });
+
+    test('people in a chat with a name are asked for once', () async {
+      server.push({
+        'rooms': {
+          'join': {
+            // Cannot be the chat with a bot, whoever is in it.
+            _group: world.room(
+              _group,
+              others: [mallory],
+              marks: [],
+              creator: mallory,
+            ),
+            for (var i = 0; i < 5; i++)
+              '!named$i:example.test': world.room(
+                '!named$i:example.test',
+                others: [mallory],
+                marks: [],
+              ),
+          },
+        },
+      });
+      await account.signInTo(server);
+      await settle();
+      world.questions.clear();
+      await account.confirm();
+      await settle();
+      expect(world.questions, hasLength(1));
+      final body = server.calls
+          .lastWhere((call) => call.path.endsWith('/filter'))
+          .body;
+      expect((body['room']! as Map)['rooms'], hasLength(5));
+      await account.close();
+      world.questions.clear();
+      await open();
+      await settle();
+      expect(world.questions, isEmpty);
+      expect(account.chats, hasLength(greaterThanOrEqualTo(5)));
     });
 
     test('is an ordinary chat if somebody else was in it', () async {
