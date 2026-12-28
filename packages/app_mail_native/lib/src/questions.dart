@@ -29,6 +29,14 @@ enum Question { structure, text, bytes, field, domain }
 /// ended: Dart 3.14 enters a finalizer into a list in two steps, and crashes if
 /// the isolate is ended between them.
 final class NativeRoom {
+  NativeRoom() {
+    _open++;
+  }
+
+  /// Rooms of this isolate that are not closed yet. For tests.
+  static int get open => _open;
+  static var _open = 0;
+
   final Pointer<Room> _room = openRoom();
   var _isClosed = false;
 
@@ -44,6 +52,7 @@ final class NativeRoom {
   void close() {
     if (_isClosed) return;
     _isClosed = true;
+    _open--;
     closeRoom(_room);
   }
 }
