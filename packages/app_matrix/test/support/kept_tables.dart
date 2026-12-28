@@ -720,7 +720,8 @@ const Map<String, Map<String, KeptTable>> keptTables = {
         'changed_at': 'when',
         'device_id': 'where',
         'is_deleted': 'yes or no',
-        'finished_after': 'ID of the last message then',
+        'finished_after':
+            'ID of the last message then, or of those that waited to be sent',
       },
     ),
     'lane_columns': (

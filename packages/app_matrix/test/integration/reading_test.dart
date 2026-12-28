@@ -33,6 +33,35 @@ void main() {
               .onError((_, _) => timeline.state))
           .unreadOf;
 
+  for (final isEncrypted in [true, false]) {
+    test('an accepted invitation is no unread message, '
+        '${isEncrypted ? 'encrypted' : 'open'}', () async {
+      final bob = await RawUser.signUp('bob');
+      final account = await signedIn(bob.name);
+      final alice = await signedIn(await register('alice'));
+      if (isEncrypted) await alice.createIdentity();
+      final chat = await RawUser.of(alice.sdkClient!)
+          .createRoom(name: 'New', invite: [bob.id], isEncrypted: isEncrypted);
+      await enter(account.sdkClient!, RoomId(chat));
+      final Room there = alice.sdkClient!.getRoomById(RoomId(chat))!;
+      await there.requestParticipants();
+      // Synapse counts the invitation once it has summed up.
+      await Future<void>.delayed(const Duration(seconds: 65));
+      final writer = await alice.openTimeline(chat);
+      await writer.send('hello');
+      final id = (await writer.message('hello', Delivery.sent)).id;
+      final shown = await until(
+        account.chatUpdates,
+        () => account.chats,
+        (chats) => chats.any((c) => c.lastMessage?.id == id && c.unread == 1),
+        describe: (chats) => '${chats.map((c) => c.unread)}',
+      );
+      expect(shown.single.unread, 1);
+      // Control: without a look at the messages it would be two.
+      expect((await bob.unreadIn(chat)).main, 2);
+    });
+  }
+
   for (final (isEncrypted, isSummedUp) in [
     (true, false),
     (false, false),
