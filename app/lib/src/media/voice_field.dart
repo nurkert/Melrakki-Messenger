@@ -177,10 +177,15 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
     });
   }
 
-  FilePlan _planFor(Duration duration) => ref
-      .read(timelineProvider(_chatId))
-      .abilities
-      .planFor(FileUse.voice, type: VoiceRecording.type, duration: duration);
+  /// As of the last build. The recorder still speaks while the app closes, and
+  /// then there is nobody left to ask.
+  late ChatAbilities _abilities;
+
+  FilePlan _planFor(Duration duration) => _abilities.planFor(
+    FileUse.voice,
+    type: VoiceRecording.type,
+    duration: duration,
+  );
 
   bool _isLongIn(Duration duration) =>
       _planFor(duration).use != _planFor(Duration.zero).use ||
@@ -194,7 +199,7 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
 
   /// How long one may be, and what becomes of a longer one, or of any.
   ComposerBar? _lengthBar(AppLocalizations texts) {
-    final abilities = ref.read(timelineProvider(_chatId)).abilities;
+    final abilities = _abilities;
     if (_isPlain && !_isLong) {
       final text = texts.abilityVoicePlain(abilities.service ?? '');
       return noticeBar(
@@ -325,6 +330,9 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final view = ref.watch(recordingProvider);
+    _abilities = ref.watch(
+      timelineProvider(_chatId).select((view) => view.abilities),
+    );
     ref.listen(recordingProvider.select((view) => view.problem), (_, problem) {
       if (problem == null) return;
       _onProblem(problem);
