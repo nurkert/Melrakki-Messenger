@@ -250,7 +250,7 @@ void main() {
         await tester.pump();
         expect(shown(), {there.first.name});
       }
-      expect(combinations, 1023);
+      expect(combinations, 2047);
     });
 
     testWidgets('holds in the app for all that is built', variant: _linux, (

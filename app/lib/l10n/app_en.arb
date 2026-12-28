@@ -3876,7 +3876,7 @@
   "@serviceConnecting": {"placeholders": {"name": {"type": "String"}}},
   "serviceStarting": "Your server prepares the sign-in",
   "serviceGoesOn": "This can take a minute. You can close this, it goes on.",
-  "serviceStays": "Leave the app open until it is done. If you go to another app, you have to start again.",
+  "serviceStays": "Stay in the app until it is done. Leaving it ends the sign-in.",
   "serviceServerSays": "Your server says",
   "serviceAskCode": "Enter the code",
   "serviceAskPassword": "Enter the password",

@@ -1798,7 +1798,7 @@
   "serviceConnecting": "{name} wird verbunden",
   "serviceStarting": "Dein Server bereitet die Anmeldung vor",
   "serviceGoesOn": "Das kann eine Minute dauern. Du kannst das hier schließen, es geht weiter.",
-  "serviceStays": "Lass die App offen, bis es fertig ist. Wechselst du in eine andere App, musst du neu beginnen.",
+  "serviceStays": "Bleib in der App, bis es fertig ist. Wechselst du, endet die Anmeldung.",
   "serviceServerSays": "Dein Server sagt",
   "serviceAskCode": "Gib den Code ein",
   "serviceAskPassword": "Gib das Passwort ein",

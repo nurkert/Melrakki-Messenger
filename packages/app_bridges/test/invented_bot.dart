@@ -456,7 +456,7 @@ final class InventedBot implements BotRoom {
   }
 
   void _login(String flow) {
-    if (flow != '?' && isSignInOpen) {
+    if (isSignInOpen) {
       say(
         'You already have an ongoing login. You can use `$prefix cancel` to '
         'cancel it.',

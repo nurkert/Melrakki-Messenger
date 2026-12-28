@@ -180,16 +180,25 @@ final class BotTalk {
     _ => null,
   };
 
-  /// The ways to sign in that the bot offers, the best one first.
+  /// The ways to sign in that the bot offers, the best one first. While another
+  /// sign-in is open it does not name them, and then those of the profile count:
+  /// the user has to be able to end that one.
   Future<List<SignInMethod>> signInMethods() async {
+    final known = <String, BridgeText?>{
+      for (final login in profile.logins) login.flow: null,
+    };
     final names = profile.actions.containsKey('flows')
         ? await _run(
             'flows',
-            pick: (reply, _) => reply is ItemsReply
-                ? {for (final item in reply.items) item.id: item.name}
-                : null,
+            pick: (reply, _) => switch (reply) {
+              ItemsReply(:final items) => {
+                for (final item in items) item.id: item.name,
+              },
+              FailedReply(reason: FailReason.busy) => known,
+              _ => null,
+            },
           )
-        : {for (final login in profile.logins) login.flow: null};
+        : known;
     return profile.methodsFor(names);
   }
 

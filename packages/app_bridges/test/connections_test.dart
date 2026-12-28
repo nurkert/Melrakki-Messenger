@@ -376,6 +376,18 @@ void main() {
     expect(state, LoginState.signInAgain);
   });
 
+  _test('one that was open before can be found and ended', (world) {
+    // Of another device, or of this app before it was killed.
+    world.bot.forgeCommand('login page');
+    world
+      ..wait(5)
+      ..open()
+      ..begin();
+    expect(reason(world), FailReason.busy);
+    world.begin(takeOver: true, within: 20);
+    expect(world.now.step, isA<WebStep>());
+  });
+
   _test('a second factor is asked for after the page', (world) {
     world
       ..open()
