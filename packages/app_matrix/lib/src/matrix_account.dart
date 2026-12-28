@@ -451,11 +451,20 @@ final class MatrixAccount implements ChatAccount {
     }
     // An address and a code are not kept longer than they are good for.
     if (_signUpNote == null) await _trust.noteOwn(OwnNote.signUp, null);
-    // In case it could not be deleted when the user signed out.
+    // In case the program ended while the user signed out.
     unawaited(search.clear());
-    await (_limits == null ? _work.clear() : _work.clearForGood()).onError(
-      (_, _) {},
-    );
+    for (final clear in [
+      () => _trust.clearSession(keep: const {OwnNote.signUp}),
+      _limits == null ? _work.clear : _work.clearForGood,
+      _clearFiles,
+    ]) {
+      await clear().onError((_, _) {});
+    }
+  }
+
+  Future<void> _clearFiles() async {
+    await _files.clear();
+    if (_limits != null) await _files.keepOnly(const {}, oldest: _now());
   }
 
   /// Everything here would go at once if a clock that is wrong counted. So the
@@ -1706,15 +1715,14 @@ final class MatrixAccount implements ChatAccount {
       await MatrixStore.wipe(_messages);
       await _trust.clear(keep: keep);
       await _work.clear();
-      return _files.clear();
+      return _clearFiles();
     }
     // The app says that everything is gone, so this waits until it is.
     await deleteForGood(_messages, () => MatrixStore.wipe(_messages));
     await _trust.clear(keep: keep);
     await _trust.keepOnly(chosen: const {}, known: (_) => false);
     await _work.clearForGood();
-    await _files.clear();
-    await _files.keepOnly(const {}, oldest: _now());
+    await _clearFiles();
   }
 
   Future<void> _step(Future<void> Function() step) =>

@@ -235,6 +235,104 @@ void main() {
       expect(tabs(lanes.next(chat(more), all)), {null: 0, 'a': 1});
     });
 
+    group('what waited when it was finished, and the chat was closed', () {
+      Message waiting(String id, [int hour = 4]) =>
+          at(hour, id, thread: 'a', delivery: Delivery.sending);
+      Message sent(String id, String key, [int hour = 5]) =>
+          at(hour, id, key: key, thread: 'a', delivery: Delivery.sent);
+
+      /// What is stored after the lane was finished with [unsent].
+      List<LaneNote> finishedWith(
+        List<Message> unsent, {
+        List<Message>? before,
+      }) {
+        final lanes = open(4);
+        final shown = chat([...before ?? messages, ...unsent]);
+        lanes.next(shown, all);
+        expect(lanes.finish(threadOf('a')), isTrue);
+        return lanes.next(shown, all).changedNotes;
+      }
+
+      test('is sent and leaves it finished', () {
+        final notes = finishedWith([waiting('x')]);
+        expect(notes, [
+          LaneNote(
+            threadOf('a'),
+            column: 1,
+            finishedAfter: 'c',
+            waited: const {'x'},
+          ),
+        ]);
+        final lanes = open(6, notes: notes);
+        final state = lanes.next(chat([...messages, sent('s', 'x')]), all);
+        expect(state.open, isEmpty);
+        expect(state.changedNotes, [
+          LaneNote(threadOf('a'), column: 1, finishedAfter: 's'),
+        ]);
+        final more = [...messages, sent('s', 'x'), at(6, 'y', thread: 'a')];
+        expect(tabs(lanes.next(chat(more), all)), {null: 0, 'a': 1});
+      });
+
+      test('still waits, and is sent then', () {
+        final notes = finishedWith([waiting('x'), waiting('y')]);
+        for (final isOneSent in [false, true]) {
+          final lanes = open(6, notes: notes);
+          final first = isOneSent ? sent('s', 'x') : waiting('x');
+          // Unsent it holds the lane.
+          expect(
+            tabs(lanes.next(chat([...messages, first, waiting('y')]), all)),
+            {null: 0, 'a': 1},
+          );
+          final done = [...messages, sent('s', 'x'), sent('t', 'y', 6)];
+          expect(lanes.next(chat(done), all).open, isEmpty);
+        }
+      });
+
+      test('is all there is of the thread', () {
+        final root = [at(0, 'a')];
+        final notes = finishedWith([waiting('x'), waiting('y')], before: root);
+        expect(notes.single.finishedAfter, isNull);
+        final done = [...root, sent('s', 'x'), sent('t', 'y', 6)];
+        expect(open(7, notes: notes).next(chat(done), all).open, isEmpty);
+      });
+
+      test('does not hide what was written after it', () {
+        final notes = finishedWith([waiting('x')]);
+        final after = [...messages, sent('s', 'x'), sent('t', 'y', 6)];
+        expect(tabs(open(7, notes: notes).next(chat(after), all)), {
+          ...{null: 0, 'a': 1},
+        });
+      });
+
+      test('was taken back: nothing of it stays noted', () {
+        final lanes = open(4);
+        final shown = chat([...messages, waiting('x')]);
+        lanes.next(shown, all);
+        lanes.finish(threadOf('a'));
+        lanes.next(shown, all);
+        final gone = lanes.next(chat(messages), all);
+        expect(gone.open, isEmpty);
+        expect(gone.changedNotes.single.waited, isEmpty);
+      });
+
+      test('does not end it if somebody wrote before it was sent', () {
+        final lanes = open(4);
+        final shown = chat([...messages, waiting('x')]);
+        lanes.next(shown, all);
+        lanes.finish(threadOf('a'));
+        lanes.next(shown, all);
+        final other = at(5, 'o', thread: 'a');
+        final notes = lanes
+            .next(chat([...messages, other, waiting('x', 6)]), all)
+            .changedNotes;
+        expect(notes.single.waited, isEmpty);
+        final later = [...messages, other, sent('s', 'x', 6)];
+        expect(tabs(open(7, notes: notes).next(chat(later), all)), {
+          ...{null: 0, 'a': 1},
+        });
+      });
+    });
+
     test('what is written after the finish opens it again', () {
       final lanes = open(4)..next(chat(messages), all);
       lanes.finish(threadOf('a'));

@@ -136,7 +136,10 @@ final class Lanes {
         ..note = note
         ..column = column != null && column > 0 && column < maxColumns
             ? column
-            : null;
+            : null
+        ..isFinished = note.waited.isNotEmpty
+        ..waited = note.waited;
+      _waited.addAll(note.waited);
     }
   }
 
@@ -548,7 +551,10 @@ final class Lanes {
   void _judge(_Lane lane) {
     final last = lane.newestSent;
     // Finished before one of its messages was here.
-    if (last == null || lane.isFinished && lane.note?.finishedAfter == null) {
+    if (last == null ||
+        lane.isFinished &&
+            lane.note?.finishedAfter == null &&
+            lane.waited.isEmpty) {
       return;
     }
     lane.isFinished = _isBeforeFinish(lane, last);
@@ -588,6 +594,7 @@ final class Lanes {
         if (_found.contains(lane)) lane.until ??= oldest;
       }
       _noteFinish(lane);
+      _noteWaiting(lane);
     }
     started.sort((a, b) {
       final first = a.rows.firstOrNull?.place,
@@ -624,6 +631,18 @@ final class Lanes {
       column: lane.note?.column,
       finishedAfter: last,
     );
+    _noted.add(lane);
+  }
+
+  /// What of it is still not sent has to be known after the chat was closed.
+  void _noteWaiting(_Lane lane) {
+    final waited = {
+      if (lane.isFinished)
+        for (final _Row(:message) in lane.rows)
+          if (message.isUnsent && _waited.contains(message.key)) message.key,
+    };
+    if (sameItems([...waited], [...lane.waited])) return;
+    lane.waited = waited;
     _noted.add(lane);
   }
 
@@ -754,7 +773,15 @@ final class Lanes {
       open: _tabs(state.unreadOf, isNeeded: _derived > 0 && !filter.isAll),
       columns: _derived == 0 ? const [] : _map.columnsShown,
       filter: filter,
-      changedNotes: [for (final lane in notes) lane.note!],
+      changedNotes: [
+        for (final _Lane(:id, :note, :waited) in notes)
+          LaneNote(
+            id,
+            column: note?.column,
+            finishedAfter: note?.finishedAfter,
+            waited: waited,
+          ),
+      ],
     );
   }
 

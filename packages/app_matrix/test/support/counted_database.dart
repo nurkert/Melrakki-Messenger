@@ -9,6 +9,7 @@ final class CountedDatabase extends SteppedDatabase {
   CountedDatabase(Database to) : super(to, _none);
 
   static Future<void> _none() async {}
+  static const _events = 'box_events';
 
   /// How many questions there were, by the table.
   final queries = <String, int>{};
@@ -19,8 +20,9 @@ final class CountedDatabase extends SteppedDatabase {
   /// How many characters they had, in all tables.
   int written = 0;
 
-  /// How many batches were written.
-  int commits = 0;
+  /// How many batches and single writes had events of chats in them. The search
+  /// writes others afterwards, more of them the more there is.
+  int eventWrites = 0;
 
   /// Called before each of them.
   Future<void> Function()? beforeCommit;
@@ -28,7 +30,7 @@ final class CountedDatabase extends SteppedDatabase {
   void reset() {
     queries.clear();
     writes.clear();
-    written = commits = 0;
+    written = eventWrites = 0;
   }
 
   static void _add(Map<String, int> counts, String table) =>
@@ -77,6 +79,7 @@ final class CountedDatabase extends SteppedDatabase {
     ConflictAlgorithm? conflictAlgorithm,
   }) {
     _write(table, values);
+    if (table == _events) eventWrites++;
     return super.insert(table, values, conflictAlgorithm: conflictAlgorithm);
   }
 
@@ -89,6 +92,7 @@ final class _CountedBatch implements Batch {
 
   final Batch _to;
   final CountedDatabase _counts;
+  bool _hasEvents = false;
 
   @override
   void execute(String sql, [List<Object?>? arguments]) =>
@@ -102,6 +106,7 @@ final class _CountedBatch implements Batch {
     ConflictAlgorithm? conflictAlgorithm,
   }) {
     _counts._write(table, values);
+    _hasEvents |= table == CountedDatabase._events;
     _to.insert(table, values, conflictAlgorithm: conflictAlgorithm);
   }
 
@@ -115,7 +120,7 @@ final class _CountedBatch implements Batch {
     bool? noResult,
     bool? continueOnError,
   }) async {
-    _counts.commits++;
+    if (_hasEvents) _counts.eventWrites++;
     await _counts.beforeCommit?.call();
     return _to.commit(noResult: noResult);
   }
