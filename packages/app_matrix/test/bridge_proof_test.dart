@@ -6,7 +6,7 @@ import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:matrix/matrix.dart' show AlgorithmTypes, RoomId;
+import 'package:matrix/matrix.dart' show AlgorithmTypes, EventId, RoomId;
 import 'package:vodozemac/vodozemac.dart' show PkSigning;
 
 import 'support/bridged_world.dart';
@@ -14,6 +14,7 @@ import 'support/fake_device.dart';
 import 'support/fake_server.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const _dm = '!dm:example.test';
 const _group = '!group:example.test';
@@ -213,7 +214,19 @@ void main() {
     bool isIt(Message m) =>
         m.content == TextContent(words) && m.id.startsWith(r'$sent-');
     await timeline.shows((s) => s.messages.any(isIt));
-    await Future<void>.delayed(const Duration(milliseconds: 100));
+    final id = timeline.state.messages.firstWhere(isIt).id;
+    // The copy of the server takes the place of ours.
+    final client = account.sdkClient!;
+    final room = client.getRoomById(const RoomId(_dm))!;
+    await comes(
+      'the copy of the server',
+      () async =>
+          (await client.database.getEventById(
+            EventId(id),
+            room,
+          ))?.originalSource !=
+          null,
+    );
     return timeline.state.messages.firstWhere(isIt);
   }
 
@@ -522,13 +535,6 @@ void main() {
       _ => null,
     };
 
-    Future<void> seen(String what, bool Function() test) async {
-      for (var i = 0; i < 500 && !test(); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(test(), isTrue, reason: what);
-    }
-
     Future<void> prepare() async {
       registry = await start({_dm: world.room(_dm, isEncrypted: true)});
       notices = {};
@@ -568,7 +574,7 @@ void main() {
         },
       });
       await reaches(timeline, 'Hello', Protection.bridged);
-      await seen(
+      await comes(
         'the notice with the words',
         () => quoted() == const TextContent('Hello'),
       );
@@ -586,7 +592,7 @@ void main() {
         _dm,
         (chat) => chat.lastMessage?.protection == Protection.unconfirmed,
       );
-      await seen(
+      await comes(
         'the notice without the words',
         () => notices.containsKey(_dm) && quoted() == null,
       );
@@ -627,7 +633,7 @@ void main() {
       final device = timeline.state.bridge!.unsigned.single;
       await timeline.trustBridge(device);
       await reaches(timeline, 'Hello', Protection.bridged);
-      await seen(
+      await comes(
         'the notice with the words',
         () => quoted() == const TextContent('Hello'),
       );
@@ -721,6 +727,63 @@ void main() {
       );
       expect(said(last, 'three')!.protection, Protection.confirmed);
       expect(timeline.versionsOf(mine.id), hasLength(3));
+    });
+
+    test('dated into the future', () async {
+      final mine = await send(timeline, 'one');
+      final early = {
+        ...say(session, 'two', by: userId, replaces: mine.id),
+        'origin_server_ts': DateTime.now()
+            .add(const Duration(days: 300))
+            .millisecondsSinceEpoch,
+      };
+      world.happens(
+        _dm,
+        events: [
+          early,
+          say(session, 'last', by: lena),
+        ],
+      );
+      await hears(timeline, 'last');
+      expect(said(timeline.state, 'one')!.edit!.hidesNewer, isTrue);
+      expect(said(timeline.state, 'one')!.protection, Protection.confirmed);
+      // What the user changes here stands above it.
+      await timeline.edit(mine.id, 'three');
+      final now = await timeline.shows(
+        (s) => said(s, 'three')?.pending.isEmpty ?? false,
+      );
+      expect(said(now, 'three')!.protection, Protection.confirmed);
+      expect(said(now, 'two'), isNull);
+      expect(await found('two'), isEmpty);
+      expect(await found('three'), ['three']);
+    });
+
+    test('that have to wait a little for their time', () async {
+      final mine = await send(timeline, 'one');
+      // A minute counts as a clock that is wrong.
+      final early = {
+        ...say(session, 'two', by: userId, replaces: mine.id),
+        'origin_server_ts': DateTime.now()
+            .add(const Duration(seconds: 62))
+            .millisecondsSinceEpoch,
+      };
+      world.happens(
+        _dm,
+        events: [
+          early,
+          say(session, 'last', by: lena),
+        ],
+      );
+      await hears(timeline, 'last');
+      expect(said(timeline.state, 'two'), isNull);
+      // Each sync looks again.
+      final syncs = Timer.periodic(
+        const Duration(milliseconds: 200),
+        (_) => server.push({}),
+      );
+      addTearDown(syncs.cancel);
+      await comes('the change', () => said(timeline.state, 'two') != null);
+      syncs.cancel();
     });
 
     test('that nobody may make', () async {
@@ -819,6 +882,58 @@ void main() {
     expect(shown(mine.id)!.question, 'Soup?');
     final now = timeline.state.messages.firstWhere((m) => m.id == mine.id);
     expect(now.protection, Protection.confirmed);
+  });
+
+  test('on a workplace device', () async {
+    await account.close();
+    Future<void> openAtWork() async => account = await storage.openAccount(
+      profile: const WorkplaceProfile(KeptDays.seven),
+      chosenChats: {_dm},
+      httpClient: server,
+      loadProfiles: loadBook,
+    );
+    await openAtWork();
+    final room = world.room(_dm, isEncrypted: true);
+    // It asks for the state of its chats with all members.
+    ((room['state']! as Map)['events']! as List<Map<String, Object?>>).addAll([
+      being(bot),
+      being(lena),
+    ]);
+    await start({_dm: room});
+    final timeline = await openChat();
+    final session = share(bridge);
+    final passedOn = bridge.newSession();
+    bridge.send(server, 'm.forwarded_room_key', {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+      'room_id': _dm,
+      'session_id': passedOn.id,
+      'session_key': passedOn.exported,
+      'sender_key': 'invented',
+      'sender_claimed_ed25519_key': 'invented',
+      'forwarding_curve25519_key_chain': <String>[],
+    });
+    final stranger = owner(mallory).add('MALLORY');
+    world.happens(
+      _dm,
+      events: [
+        say(share(stranger), 'forged', by: lena),
+        say(passedOn, 'passed on', by: lena),
+        say(session, 'Hello', by: lena),
+      ],
+    );
+    await reaches(timeline, 'Hello', Protection.bridged);
+    expect(said(timeline.state, 'forged')!.protection, Protection.unconfirmed);
+    expect(said(timeline.state, 'passed on'), isNull);
+
+    // The same after a restart, at which it shortens its keys.
+    await timeline.close();
+    await account.close();
+    await openAtWork();
+    final again = await account.openTimeline(_dm);
+    await reaches(again, 'Hello', Protection.bridged);
+    final registry = await account.bridgeRegistry();
+    await registry.remove(registry.bridges.single.bridge.id);
+    await reaches(again, 'Hello', Protection.unconfirmed);
   });
 
   test('the user at the service stands on their side', () async {

@@ -876,6 +876,10 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
     _add(ChangeKind.edit, messageId, text);
   }
 
+  /// The versions of the message with this [key], the newest among them.
+  void setVersions(String key, List<MessageVersion> versions) =>
+      _versions[key] = versions;
+
   @override
   List<MessageVersion> versionsOf(String messageId) {
     final stored = _stored(messageId);

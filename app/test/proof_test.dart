@@ -2,6 +2,7 @@
 import 'package:app/src/chats/timeline_rows.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -224,18 +225,22 @@ void main() {
     );
     const together = [false, true];
     const apart = [true, true];
-    for (final a in Protection.values) {
-      for (final b in Protection.values) {
-        final isQuiet = {
-          a,
-          b,
-        }.difference({Protection.bridged, Protection.confirmed}).isEmpty;
-        expect(
-          ends(mine(a), mine(b)),
-          a == b || isQuiet ? together : apart,
-          reason: '$a $b',
-        );
-      }
+    // What came through the bridge cuts no more than what is confirmed.
+    const (bridged, confirmed) = (Protection.bridged, Protection.confirmed);
+    expect(ends(mine(bridged), mine(confirmed)), together);
+    expect(ends(mine(confirmed), mine(bridged)), together);
+    expect(ends(mine(bridged), mine(Protection.unconfirmed)), apart);
+    for (final other in Protection.values) {
+      expect(
+        ends(mine(bridged), mine(other)),
+        ends(mine(confirmed), mine(other)),
+        reason: other.name,
+      );
+      expect(
+        ends(mine(other), mine(bridged)),
+        ends(mine(other), mine(confirmed)),
+        reason: other.name,
+      );
     }
     expect(
       ends(
@@ -245,6 +250,45 @@ void main() {
       apart,
     );
   });
+
+  for (final look in looks) {
+    testApp('the details look right: ${look.name}', (tester) async {
+      final app = await open(tester, [
+        message(
+          'New words',
+          sender: anna,
+          protection: Protection.bridged,
+          edit: MessageEdit(DateTime.now(), isBridged: true),
+        ),
+        hers('Hello'),
+      ], look: look);
+      final timeline = app.account.timelines['lena']!;
+      timeline.setVersions(timeline.state.messages.first.key, [
+        MessageVersion(
+          const TextContent('Old words'),
+          DateTime.now(),
+          Protection.confirmed,
+        ),
+        MessageVersion(
+          const TextContent('New words'),
+          DateTime.now(),
+          Protection.bridged,
+        ),
+      ]);
+      for (final words in ['Hello', 'New words']) {
+        await tester.longPress(
+          find.textContaining(words, findRichText: true).last,
+        );
+        await app.settle();
+        await app.tap(find.text('Details').last);
+        await app.settle();
+        expect(tester.takeException(), isNull);
+        await app.picture('details-$words-${look.name}');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await app.settle();
+      }
+    });
+  }
 
   // With PICTURES=<folder> to look at.
   for (final look in looks) {

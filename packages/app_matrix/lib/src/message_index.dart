@@ -486,6 +486,13 @@ final class MessageIndex {
         _touch(id, entry);
       }
     }
+    final now = _dueUntil(_client);
+    _early.removeWhere((id, time) {
+      if (time.isAfter(now)) return false;
+      _dirty.add(id);
+      _touchShowing(id);
+      return true;
+    });
     for (final MapEntry(key: id, value: fetched) in _fetched.entries) {
       final before = _fetchedOrigins[id];
       if (before != null &&
@@ -495,6 +502,9 @@ final class MessageIndex {
       }
     }
   }
+
+  /// Messages with a change that is dated into the future, and until when.
+  final _early = <String, DateTime>{};
 
   List<WhoWrote> _originsOf(FetchedMessage fetched) => [
     _client.whoWrote(fetched.event),
@@ -1252,6 +1262,7 @@ final class MessageIndex {
         final isAllowed =
             isReadable &&
             _protectionOf(edit).mayReplace(protection, isOwnText: isOwnText) &&
+            _isDue(edit.event, _protectionOf(edit), protection) &&
             _keepsKind(edit.event, event);
         final isInTime = isPoll && isAllowed
             ? _isInTime(edit.event, event, protection)
@@ -1260,8 +1271,12 @@ final class MessageIndex {
           wasChangedLate = true;
         } else if (isInTime ?? false) {
           if (newest == null || _isNewer(edit, newest)) newest = edit;
-        } else if (hidden == null || _isNewer(edit, hidden)) {
-          hidden = edit;
+        } else {
+          if (hidden == null || _isNewer(edit, hidden)) hidden = edit;
+          if (isReadable &&
+              edit.event.originServerTs.isAfter(_dueUntil(_client))) {
+            _early[event.eventId] = edit.event.originServerTs;
+          }
         }
       }
     }
@@ -1316,6 +1331,17 @@ final class MessageIndex {
       event.senderId == event.room.client.userID &&
       event.type == EventTypes.Message;
 
+  /// Whether the time has come that a bridge gives its change of what the user
+  /// has written here. It chooses that time itself. A later one would put its
+  /// words above everything that the user changes here until then.
+  static bool _isDue(Event edit, Protection ofEdit, Protection ofEvent) =>
+      ofEdit.index >= ofEvent.index ||
+      !edit.originServerTs.isAfter(_dueUntil(edit.room.client as MatrixClient));
+
+  /// By the clock of the server, which can be a little wrong.
+  static DateTime _dueUntil(MatrixClient client) =>
+      DateTime.now().add(client.clockError).add(const Duration(minutes: 1));
+
   /// By the server's clock, which orders edits for every app. One that is not
   /// sent yet is the newest.
   static bool _isNewer(_Entry a, _Entry b) {
@@ -1337,6 +1363,7 @@ final class MessageIndex {
       edit.type == event.type &&
       !edit.status.isError &&
       ofEdit().mayReplace(ofEvent, isOwnText: _isOwnText(event)) &&
+      _isDue(edit, ofEdit(), ofEvent) &&
       _keepsKind(edit, event);
 
   /// Whether an edit leaves what the message is: a poll stays one, and the same
