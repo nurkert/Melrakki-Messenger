@@ -800,7 +800,7 @@ void _view(
     final view = tester.element(find.byType(AppTimelineView));
     final theme = AppTheme.of(view);
     final text = MediaQuery.textScalerOf(view).scale(AppTextSizes.body);
-    final line = (theme.space(9) + theme.space(10) + text * 1.4) / 2;
+    final line = (theme.space(8) + theme.space(9) + text * 1.4) / 2;
     // Clear of the symbols above and the button below.
     final (top, end) = (80, shot.height - 50);
     final drawn = [
@@ -870,6 +870,9 @@ void _view(
       }
       tester.platformDispatcher.textScaleFactorTestValue = 1.7;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      // One message can fill the view now: to where the next one begins.
+      await tester.drag(list, const Offset(0, -150));
       await tester.pumpAndSettle();
       await together(tester, 'larger text');
     },

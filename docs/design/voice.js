@@ -11,8 +11,8 @@ function paint(){
 let vtick=setInterval(()=>{if(!now?.on)return;now.at+=.1*now.sp;if(now.at>=now.len)now=null;paint()},100);
 new MutationObserver(()=>voices().some(e=>!e.querySelector('.pl').dataset.p)&&paint()).observe($('#msgs'),{childList:true,subtree:true});
 const goC=go;go=k=>{goC(k);paint()};
-A.play=b=>{const e=b.closest('.vo'),n=+e.dataset.n;if(now&&now.k===s.cur&&now.n===n)now.on=!now.on;else now={k:s.cur,n,at:0,len:+e.dataset.len,on:true,sp:{'1x':1,'1,5x':1.5,'2x':2}[e.querySelector('.sp').textContent]};if(shown[n])shown[n].heard=1;e.querySelector('.un')?.remove();paint()};
-const speedC=A.speed;A.speed=b=>{speedC(b);if(now)now.sp={'1x':1,'1,5x':1.5,'2x':2}[b.textContent]};
+A.play=b=>{const e=b.closest('.vo'),n=+e.dataset.n;if(now&&now.k===s.cur&&now.n===n)now.on=!now.on;else now={k:s.cur,n,at:0,len:+e.dataset.len,on:true,sp:{'1×':1,'1,5×':1.5,'2×':2}[e.querySelector('.sp').textContent]};if(shown[n])shown[n].heard=1;e.querySelector('.un')?.remove();paint()};
+const speedC=A.speed;A.speed=b=>{speedC(b);if(now)now.sp={'1×':1,'1,5×':1.5,'2×':2}[b.textContent]};
 A.pbp=()=>{now.on=!now.on;paint()};A.pbx=()=>{now=null;paint()};A.pbo=()=>go(now.k);
 document.addEventListener('pointerdown',e=>{const w=e.target.closest('.wv');if(!w)return;const v=w.closest('.vo');if(!now||now.k!==s.cur||now.n!==+v.dataset.n){A.play(v.querySelector('.pl'));now.on=false}const to=x=>{if(!now)return;const r=w.getBoundingClientRect();now.at=Math.max(0,Math.min(.999,(x-r.left)/r.width))*now.len;paint()};to(e.clientX);const mv=m=>to(m.clientX),up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up)};addEventListener('pointermove',mv);addEventListener('pointerup',up)});
 // Recording: the panel takes the place of the field, and stands above it once it only waits. Nothing of it is sent by leaving.

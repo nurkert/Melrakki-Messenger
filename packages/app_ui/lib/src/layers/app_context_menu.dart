@@ -130,6 +130,7 @@ class AppMenuEntries extends StatelessWidget {
     required this.entries,
     required this.takesFocus,
     required this.run,
+    this.about,
   });
 
   final List<AppContextMenuEntry> entries;
@@ -139,6 +140,9 @@ class AppMenuEntries extends StatelessWidget {
 
   /// Closes the menu and does what was chosen.
   final void Function(VoidCallback) run;
+
+  /// Said above them about what they are for, such as the time of a message.
+  final String? about;
 
   @override
   Widget build(BuildContext context) {
@@ -156,6 +160,17 @@ class AppMenuEntries extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (about case final about?)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 7, 14, 6),
+                    child: Text(
+                      about,
+                      style: theme.text(
+                        AppTextSizes.caption,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  ),
                 for (final (i, entry) in entries.indexed)
                   AppPressable(
                     autofocus: takesFocus && i == 0,

@@ -7,6 +7,7 @@ import '../controls/app_pressable.dart';
 import '../icons/app_icon.dart';
 import '../icons/icon_data.dart';
 import '../theme/app_theme.dart';
+import '../timeline/app_bubble_corner.dart';
 import '../timeline/app_voice_message.dart';
 import '../tokens.g.dart';
 import 'app_picture.dart';
@@ -63,6 +64,13 @@ class AppFileRow extends StatelessWidget {
     final muted = onAccent ? color.withValues(alpha: 0.78) : colors.textMuted;
     final action = this.action;
     const side = AppControlSizes.touch;
+    final facts = Text(
+      text,
+      style: theme.text(AppTextSizes.small, color: muted),
+    );
+    // Something at the end needs the place, and what plays has another line.
+    final hasTimeInside =
+        play == null && track == null && warning == null && action == null;
     final row = Row(
       children: [
         ?play,
@@ -109,7 +117,13 @@ class AppFileRow extends StatelessWidget {
                   color: color,
                 ),
               ),
-              Text(text, style: theme.text(AppTextSizes.small, color: muted)),
+              if (hasTimeInside)
+                SizedBox(
+                  width: double.infinity,
+                  child: AppCornerLine(child: facts),
+                )
+              else
+                facts,
               if (warning case final warning? when play == null)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
@@ -129,8 +143,8 @@ class AppFileRow extends StatelessWidget {
         ],
       ],
     );
-    if (track == null && play == null) return row;
-    return Column(
+    if (hasTimeInside) return row;
+    final all = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -143,6 +157,7 @@ class AppFileRow extends StatelessWidget {
         ?track,
       ],
     );
+    return track == null ? AppCornerSpot(child: all) : all;
   }
 }
 

@@ -144,8 +144,8 @@ void main() {
     tester,
   ) async {
     for (final child in [
-      const AppTitlePill(
-        avatar: SizedBox(),
+      AppTitlePill(
+        avatar: (size) => SizedBox.square(dimension: size),
         title: 'Harz',
         subtitle: 'not encrypted',
       ),

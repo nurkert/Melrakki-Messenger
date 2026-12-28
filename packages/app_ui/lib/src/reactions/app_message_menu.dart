@@ -45,7 +45,7 @@ final class AppReactionChoice {
 
 /// Everything that can be done with one message. Its [bubble] rises from
 /// [place] while the rest steps back; [reactions] stand above it and [entries]
-/// below. Without a bubble only the reactions appear, beside the message.
+/// below, after what is said [about] the message. Without a bubble only the reactions appear, beside the message.
 ///
 /// Esc and a press beside it close it. The arrows and Tab move in it.
 Future<void> showAppMessageMenu(
@@ -55,6 +55,7 @@ Future<void> showAppMessageMenu(
   required bool atEnd,
   AppReactionChoice? reactions,
   List<AppContextMenuEntry> entries = const [],
+  String? about,
   required String closeLabel,
 }) {
   final theme = AppTheme.of(context);
@@ -80,6 +81,7 @@ Future<void> showAppMessageMenu(
         isRight: atEnd == (Directionality.of(context) == TextDirection.ltr),
         reactions: reactions,
         entries: entries,
+        about: about,
       ),
     ),
   );
@@ -93,6 +95,7 @@ class _MessageMenu extends StatefulWidget {
     required this.isRight,
     required this.reactions,
     required this.entries,
+    required this.about,
   });
 
   final Animation<double> animation;
@@ -101,6 +104,7 @@ class _MessageMenu extends StatefulWidget {
   final bool isRight;
   final AppReactionChoice? reactions;
   final List<AppContextMenuEntry> entries;
+  final String? about;
 
   @override
   State<_MessageMenu> createState() => _MessageMenuState();
@@ -203,6 +207,7 @@ class _MessageMenuState extends State<_MessageMenu> {
                   opacity: _value,
                   child: AppMenuEntries(
                     entries: entries,
+                    about: widget.about,
                     takesFocus: reactions == null,
                     run: _run,
                   ),

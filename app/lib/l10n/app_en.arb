@@ -1218,6 +1218,8 @@
   "identityNoteBackup": "Your message keys are not backed up.",
   "identityNoteOpen": "See what to do",
   "messageRestored": "from the backup",
+  "backupStarts": "Messages from the backup",
+  "messageSent": "sent",
   "failureRecoveryKey": "That does not open this account. Compare every group, also small and capital letters.",
   "failureMismatch": "The key is right, but the server names an identity that does not belong to it. Nothing was confirmed. The server may be faulty or dishonest.",
   "failureExists": "This account has an identity by now, perhaps from another device. Nothing was replaced.",
@@ -1772,7 +1774,7 @@
       }
     }
   },
-  "playSpeed": "{speed}x",
+  "playSpeed": "{speed}×",
   "@playSpeed": {
     "placeholders": {
       "speed": {
