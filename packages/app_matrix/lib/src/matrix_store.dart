@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:app_core/app_core.dart';
 // Needed for overrides, but not exported.
@@ -112,6 +113,24 @@ final class MatrixStore extends MatrixSdkDatabase {
     await store._recallMembers();
     return store;
   }
+
+  /// The stored memberships by their [keys], see [rowKey], in few questions.
+  Future<Map<String, Map<String, Object?>>> membersAt(
+    List<String> keys,
+  ) async => {
+    for (var at = 0; at < keys.length; at += _keysAtOnce)
+      for (final row in await _access.query(
+        'box_room_members',
+        where:
+            'k IN (${List.filled(min(_keysAtOnce, keys.length - at), '?').join(',')})',
+        whereArgs: [...keys.skip(at).take(_keysAtOnce)],
+      ))
+        row['k']! as String:
+            jsonDecode(row['v']! as String) as Map<String, Object?>,
+  };
+
+  /// SQLite takes no more than some hundreds everywhere.
+  static const _keysAtOnce = 500;
 
   /// The answers of the server say only who is new or has left.
   Future<void> _recallMembers() async {

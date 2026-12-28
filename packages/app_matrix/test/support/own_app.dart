@@ -7,10 +7,14 @@ import 'homeserver.dart';
 import 'storage.dart';
 
 /// Our own app with a new device of [user]. It ends with the test.
-Future<MatrixAccount> signedIn(String user, {String? server}) async {
+Future<MatrixAccount> signedIn(
+  String user, {
+  String? server,
+  PreparePicture? preparePicture,
+}) async {
   final storage = await Storage.temporary();
   addTearDown(storage.delete);
-  final account = await storage.openAccount();
+  final account = await storage.openAccount(preparePicture: preparePicture);
   addTearDown(account.close);
   await account.signInAs(user, server: server);
   await account.reaches(AccountState.online);

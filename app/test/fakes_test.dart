@@ -274,7 +274,12 @@ void main() {
       );
       await settings.setPicture(Uint8List(3));
       expect(settings.state.pictureId, isNotNull);
-      expect(await settings.loadPicture(), hasLength(3));
+      expect(
+        account.chats.singleWhere((c) => c.id == 'a').pictureId,
+        settings.state.pictureId,
+      );
+      await settings.putPictureBack(null);
+      expect(settings.state.pictureId, isNull);
       await account.leave('a');
       expect(settings.state.isMember, isFalse);
     });

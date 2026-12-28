@@ -20,17 +20,21 @@ class ActionButton extends StatelessWidget {
     required this.action,
     required this.icon,
     this.label,
+    this.face,
   });
 
   final AppAction action;
   final AppIconData icon;
+
+  /// Stands in place of the [icon], such as the picture of somebody.
+  final Widget? face;
 
   /// Where the name of the action does not say what happens next.
   final String? label;
 
   @override
   Widget build(BuildContext context) => AppIconButton(
-    icon: AppIcon(icon),
+    icon: face ?? AppIcon(icon),
     label: label ?? AppLocalizations.of(context).action(action),
     shortcut: isTouchPlatform ? const [] : shortcutOf(context, action),
     touch: isTouchPlatform,

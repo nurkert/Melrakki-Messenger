@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/new_chat_controller.dart';
 import '../chats/session_providers.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 
@@ -171,9 +172,9 @@ class _IgnoredDialogState extends ConsumerState<IgnoredDialog> {
           for (final id in ids)
             AppPersonRow(
               key: ValueKey(id),
-              avatar: AppAvatar(
-                id: id,
-                name: contacts[id]?.shownName ?? id.substring(1),
+              avatar: PersonAvatar(
+                contacts[id] ?? Person(id, id.substring(1)),
+                chatId: null,
                 size: 32,
               ),
               title: contacts[id] == null

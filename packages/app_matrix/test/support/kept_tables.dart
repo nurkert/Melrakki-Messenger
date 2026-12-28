@@ -95,6 +95,12 @@ const List<Kept> keptOnWorkplaceDevice = [
     goes: '',
   ),
   (
+    feature: 'Pictures of people and chats',
+    offered: 'of chosen chats; others are shown, but not kept',
+    stored: 'profile_pictures, profile_picture_chats',
+    goes: 'with the chat, or when not seen for the chosen days',
+  ),
+  (
     feature: 'Rule of the account for previews of media',
     offered: 'respected',
     stored: 'account data m.media_preview_config',
@@ -759,6 +765,28 @@ const Map<String, Map<String, KeptTable>> keptTables = {
       why: 'whose files are looked for when a chat goes',
       goes: 'with the chat',
       columns: {'account_id': 'the account', 'chat_id': 'the chat'},
+    ),
+    'profile_pictures': (
+      why: 'pictures of people and chats that were seen in a chosen chat',
+      goes:
+          'with the last chosen chat they were seen in, when nobody has looked '
+          'at them for the chosen days, or when there is no room',
+      columns: {
+        'account_id': 'the account',
+        'picture_id': 'its address on the server',
+        'pixels': 'how large',
+        'used_at': 'when it was seen last',
+        'data': 'the bytes',
+      },
+    ),
+    'profile_picture_chats': (
+      why: 'so that such a picture goes with its chat',
+      goes: 'with the chat or the picture',
+      columns: {
+        'account_id': 'the account',
+        'picture_id': 'its address on the server',
+        'chat_id': 'the chat',
+      },
     ),
     'sqlite_sequence': (
       why: 'numbers that are never given twice',

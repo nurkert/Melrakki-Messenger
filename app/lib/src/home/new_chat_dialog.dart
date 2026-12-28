@@ -14,6 +14,7 @@ import '../people/contact_dialog.dart';
 import '../people/people_chooser.dart';
 import '../people/people_finder.dart';
 import '../people/room_page.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import '../shared/people_texts.dart';
@@ -441,9 +442,9 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
             ),
             for (final MapEntry(:key, :value) in state.notInvited.entries)
               AppPersonRow(
-                avatar: AppAvatar(
-                  id: key,
-                  name: _input.people[key]?.shownName ?? '',
+                avatar: PersonAvatar(
+                  _input.people[key] ?? Person(key, ''),
+                  chatId: null,
                   size: 32,
                 ),
                 title: foreignId(key),

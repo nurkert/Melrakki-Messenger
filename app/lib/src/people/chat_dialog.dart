@@ -19,12 +19,15 @@ import '../identity/identity_providers.dart';
 import '../identity/person_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import '../shared/people_texts.dart';
+import 'avatar_viewer.dart';
 import 'contact_dialog.dart';
 import 'member_pages.dart';
 import 'people_chooser.dart';
+import 'picture_dialog.dart';
 
 /// A page above the first one. [_Member] and [_Out] say whom they are about.
 sealed class _Page {
@@ -68,22 +71,16 @@ final class _Out extends _Page {
 
 /// Everything about a chat but its messages. Shows only what the user may do.
 class ChatDialog extends ConsumerStatefulWidget {
-  const ChatDialog({super.key, required this.chatId, this.picture});
+  const ChatDialog({super.key, required this.chatId});
 
   final String chatId;
-
-  /// Chosen before, while the app was covered. The user is asked again.
-  final Uint8List? picture;
 
   @override
   ConsumerState<ChatDialog> createState() => _ChatDialogState();
 }
 
 class _ChatDialogState extends ConsumerState<ChatDialog> {
-  late final _pages = <_Page>[
-    if (widget.picture != null) const _Simple(_Plain.edit),
-  ];
-  late Uint8List? _chosenPicture = widget.picture;
+  final _pages = <_Page>[];
 
   /// Whom to invite, in the order they were chosen.
   Map<String, Person> _invited = const {};
@@ -380,26 +377,6 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     if (mounted && link != null) setState(() => _link = link);
   }
 
-  Future<void> _pickPicture() async {
-    final userId = ref.read(userIdProvider);
-    final waiting = ref.read(waitingPictureProvider);
-    final file = await ref.read(pickPictureProvider)();
-    if (file == null) return;
-    if (!mounted) {
-      // On a phone the chooser covers the app, which closes what is open.
-      if (userId != null) {
-        waiting.put((userId: userId, chatId: widget.chatId, file: file));
-      }
-      return;
-    }
-    await _setPicture(file);
-  }
-
-  Future<void> _setPicture(Uint8List? file) async {
-    final isDone = await _change((s) => s.setPicture(file), pagesBack: 0);
-    if (isDone && mounted) setState(() => _chosenPicture = null);
-  }
-
   /// One after the other. Who could not be invited stays chosen.
   Future<void> _invite() async {
     if (_isBusy) return;
@@ -543,7 +520,16 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     final bridge = chat.bridge;
     final head = Row(
       children: [
-        ChatPicture(chat: chat, picture: view.picture, size: 60),
+        if (chat.pictureId case final id?)
+          AvatarButton(
+            label: texts.pictureShow,
+            pictureId: id,
+            chatId: chat.id,
+            title: texts.chatName(chat),
+            child: ChatAvatar(chat: chat, size: 60),
+          )
+        else
+          ChatAvatar(chat: chat, size: 60),
         const SizedBox(width: 14),
         Expanded(
           child: Column(
@@ -934,6 +920,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
           _Plain.members,
           texts.membersTitle,
           MembersView(
+            chatId: widget.chatId,
             view: view,
             hidden: {...?chat.bridge?.hidden.map((p) => p.id)},
             footer: switch (chat.bridge) {
@@ -1178,55 +1165,34 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_chosenPicture case final file? when rights.canSetPicture)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 18),
-              child: AppNotice(
-                icon: AppIcon(AppIcons.info),
-                text: texts.pictureWaiting,
-                actions: [
-                  AppButton(
-                    label: texts.changeDrop,
-                    onPressed: _isBusy
-                        ? null
-                        : () => setState(() => _chosenPicture = null),
-                  ),
-                  AppButton(
-                    label: texts.pictureUse,
-                    kind: AppButtonKind.primary,
-                    busy: _isBusy,
-                    onPressed: () => unawaited(_setPicture(file)),
-                  ),
-                ],
-              ),
-            ),
           if (rights.canSetPicture)
             Padding(
               padding: const EdgeInsets.only(bottom: 18),
               child: Row(
                 children: [
-                  ChatPicture(chat: chat, picture: view.picture, size: 72),
+                  PictureAvatar(
+                    id: chat.id,
+                    name: '',
+                    // Its own, also in a chat with one person.
+                    pictureId: state.pictureId,
+                    chatId: chat.id,
+                    icon: AppIcons.group,
+                    size: 72,
+                  ),
                   const SizedBox(width: 14),
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        AppButton(
-                          label: texts.pictureChoose,
-                          onPressed: _isBusy
-                              ? null
-                              : () => unawaited(_pickPicture()),
-                        ),
-                        if (state.pictureId != null)
-                          AppButton(
-                            label: texts.pictureRemove,
-                            kind: AppButtonKind.quiet,
-                            onPressed: _isBusy
-                                ? null
-                                : () => unawaited(_setPicture(null)),
-                          ),
-                      ],
+                  Flexible(
+                    child: AppButton(
+                      label: texts.pictureChange,
+                      onPressed: _isBusy
+                          ? null
+                          : () => unawaited(
+                              showAppDialog<void>(
+                                context,
+                                closeLabel: texts.close,
+                                builder: (_) =>
+                                    PictureDialog(chatId: widget.chatId),
+                              ),
+                            ),
                     ),
                   ),
                 ],
@@ -1299,28 +1265,4 @@ class _Quiet extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The picture of a chat the user is in, or its initials.
-class ChatPicture extends StatelessWidget {
-  const ChatPicture({
-    super.key,
-    required this.chat,
-    required this.picture,
-    required this.size,
-  });
-
-  final Chat chat;
-  final Uint8List? picture;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => picture == null
-      ? ChatAvatar(chat: chat, size: size)
-      : AppAvatar(
-          id: chat.id,
-          name: '',
-          image: MemoryImage(picture!),
-          size: size,
-        );
 }

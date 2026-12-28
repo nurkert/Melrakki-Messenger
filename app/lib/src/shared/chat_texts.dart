@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
-import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
@@ -358,42 +357,4 @@ extension ChatTexts on AppLocalizations {
       b.day,
     ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
   }
-}
-
-class ChatAvatar extends StatelessWidget {
-  const ChatAvatar({
-    super.key,
-    required this.chat,
-    this.id = '',
-    this.size = 40,
-  });
-
-  final Chat? chat;
-
-  /// If the chat is not in the list yet.
-  final String id;
-  final double size;
-
-  /// The name without the marks around each part, which are no initials.
-  /// Bridges often add a word such as "(WA)" to it, which is none either: the
-  /// sign of the service says it already.
-  String _letters(String name) {
-    final clean = name.replaceAll(RegExp('[\u2068\u2069]'), '');
-    if (chat?.bridge == null) return clean;
-    final bare = clean.replaceFirst(RegExp(r'\s*\([^()]*\)$'), '');
-    return bare.isEmpty ? clean : bare;
-  }
-
-  @override
-  Widget build(BuildContext context) => AppAvatar(
-    // The colour somebody has everywhere else too.
-    id: chat?.contactId ?? chat?.id ?? id,
-    name: _letters(AppLocalizations.of(context).chatName(chat)),
-    size: size,
-    service: switch (chat?.bridge) {
-      null => ServiceLook.matrix,
-      final bridge => ServiceLook.named(bridge.service),
-    },
-    icon: chat == null || chat!.isDirect ? null : AppIcons.group,
-  );
 }

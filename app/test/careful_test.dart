@@ -3,12 +3,12 @@
 // What must not happen in chats: a name that poses as somebody else, a text
 // or a deletion that is lost, a key that does more than can be seen.
 import 'dart:async';
+import 'dart:io';
 
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/chats/timeline_controller.dart';
 import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/home/message_dialogs.dart';
-import 'package:app/src/people/chat_dialog.dart';
 import 'package:app/src/people/contact_dialog.dart';
 import 'package:app/src/people/matrix_link_dialog.dart';
 import 'package:app/src/people/requests.dart';
@@ -915,6 +915,7 @@ void main() {
     await app.unlock();
     await openDetails(app, 'Harz');
     await app.tap(find.text('Name, topic and picture'));
+    await app.press('Change picture');
     await app.press('Choose picture');
     for (final s in [
       AppLifecycleState.inactive,
@@ -924,7 +925,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(s);
     }
     await app.settle();
-    chosen.complete(Uint8List.fromList([1, 2, 3]));
+    chosen.complete(File('linux/icons/app-256.png').readAsBytesSync());
     await app.settle();
     for (final s in [
       AppLifecycleState.hidden,
@@ -935,9 +936,12 @@ void main() {
     }
     await app.until(() => app.phase is Unlocked);
     await app.settle();
-    expect(find.byType(ChatDialog), findsOneWidget);
-    expect(account.calls, isNot(contains(startsWith('setPicture'))));
+    await app.until(() => find.byType(AppPictureCut).evaluate().isNotEmpty);
+    expect(account.settings['g']!.calls, isNot(contains('setPicture file')));
     await app.press('Use picture');
+    await app.until(
+      () => account.settings['g']!.calls.contains('setPicture file'),
+    );
     expect(account.settings['g']!.calls, contains(startsWith('setPicture')));
   }, platform: TargetPlatform.android);
 
