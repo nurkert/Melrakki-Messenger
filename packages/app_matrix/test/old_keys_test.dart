@@ -7,6 +7,7 @@ import 'package:app_matrix/src/matrix_client.dart';
 import 'package:app_matrix/src/old_keys.dart';
 import 'package:app_matrix/src/trust_store.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/matrix.dart' show RoomId;
 import 'package:vodozemac/vodozemac.dart' show PkSigning;
 
 import 'support/bridged_world.dart';
@@ -260,6 +261,24 @@ void main() {
     await comes('the last', () async => asked().length == OldKeys.mostAsked);
     world.happens(_dm, events: [lost('last').event]);
     await staysSo(() => asked().length, OldKeys.mostAsked, time: _while);
+  });
+
+  test('a chat that is opened meanwhile has its turn afterwards', () async {
+    await open([lost('One')]);
+    await comes('a question', () => asked().length == 1);
+    final client = account.sdkClient! as MatrixClient;
+    final room = client.getRoomById(const RoomId(_dm))!;
+    final events = await client.database.getEventList(room);
+    Future<bool> look({required bool isOpening}) => client.oldKeys.look(
+      room,
+      events,
+      isWanted: () => true,
+      isOpening: isOpening,
+    );
+    expect(await look(isOpening: false), isFalse);
+    final opening = look(isOpening: true);
+    refuse(asked().single, 'm.unavailable');
+    expect(await opening, isTrue);
   });
 
   test('nobody is asked for the words of a stranger', () async {

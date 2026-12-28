@@ -51,7 +51,7 @@ final class OldKeys {
   final _clock = Stopwatch()..start();
   final _looked = <String, Duration>{};
   final _bots = <String, _Bot>{};
-  var _isBusy = false;
+  Completer<void>? _running;
 
   /// Whether [bot] gives old keys only to people with more rights at the bridge.
   bool isRefusedBy(String bot) => _bots[bot]?.isRefused ?? false;
@@ -66,7 +66,12 @@ final class OldKeys {
   }) async {
     // A workplace device takes no old keys. Before the user has confirmed this
     // one, there is no backup for it, and a bridge would refuse.
-    if (_isBusy || _client.limits != null || !_client.isOwnProven) return false;
+    if (_client.limits != null || !_client.isOwnProven) return false;
+    // A chat that somebody opens has its turn after the one before.
+    while (isOpening && _running != null) {
+      await _running!.future;
+    }
+    if (_running != null || !isWanted()) return false;
     final last = _looked[room.id];
     final isDue =
         last == null ||
@@ -75,7 +80,7 @@ final class OldKeys {
     if (!isDue && bridge == null) return false;
     final locked = _lockedIn(events);
     if (locked.isEmpty) return false;
-    _isBusy = true;
+    final running = _running = Completer<void>();
     final found = <String>{};
     final keys = room.onSessionKeyReceived.stream.listen(found.add);
     try {
@@ -94,7 +99,8 @@ final class OldKeys {
     } catch (_) {
       return true; // offline, or closed meanwhile
     } finally {
-      _isBusy = false;
+      _running = null;
+      running.complete();
       unawaited(keys.cancel());
     }
   }

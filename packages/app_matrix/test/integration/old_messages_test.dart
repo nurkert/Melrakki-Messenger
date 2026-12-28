@@ -85,7 +85,7 @@ void main() {
     client.oldKeys = OldKeys(
       client,
       pause: const Duration(milliseconds: 100),
-      backupAgain: const Duration(seconds: 5),
+      backupAgain: Duration.zero,
     );
     final registry = await account.bridgeRegistry();
     final one = await BridgeSearch(
@@ -132,10 +132,19 @@ void main() {
     );
     expect(locked(timeline.state), 1);
 
-    // The older device got the key, and puts it into the backup.
+    // The older device got the key, and puts it into the backup. Whoever opens
+    // the chat then has it at once; one that stays open looks after a sync.
+    final client = account.sdkClient!;
+    final had = (await client.getRoomKeysVersionCurrent()).count;
     await open(older);
+    await eventually(
+      'the key in the backup',
+      () async =>
+          (await client.getRoomKeysVersionCurrent()).count > had ? true : null,
+    );
+    await timeline.close();
     final late = await shows(
-      timeline,
+      await account.openTimeline(chat),
       'the key of the older device',
       (s) => said(s, 'late') != null,
     );
