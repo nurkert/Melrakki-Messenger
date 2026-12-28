@@ -2,7 +2,6 @@
 import 'dart:math';
 
 import 'package:app_bridges/app_bridges.dart';
-import 'package:app_bridges/src/telephone_number.dart';
 import 'package:app_bridges/testing.dart';
 import 'package:app_core/app_core.dart';
 import 'package:test/test.dart';

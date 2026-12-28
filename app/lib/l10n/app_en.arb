@@ -680,15 +680,51 @@
   "linkCopied": "Copied",
   "contactTitle": "Person without a name",
   "personUnnamed": "Person without a name ·{tail}",
-  "@personUnnamed": {"description": "tail: the last characters of the ID, to tell two of them apart", "placeholders": {"tail": {"type": "String"}}},
+  "@personUnnamed": {
+    "description": "tail: the last characters of the ID, to tell two of them apart",
+    "placeholders": {
+      "tail": {
+        "type": "String"
+      }
+    }
+  },
   "personShort": "Person ·{tail}",
-  "@personShort": {"description": "In the list of chats, where the sign of the service stands beside it", "placeholders": {"tail": {"type": "String"}}},
+  "@personShort": {
+    "description": "In the list of chats, where the sign of the service stands beside it",
+    "placeholders": {
+      "tail": {
+        "type": "String"
+      }
+    }
+  },
   "personAtService": "Person on {service} ·{tail}",
-  "@personAtService": {"placeholders": {"service": {"type": "String"}, "tail": {"type": "String"}}},
+  "@personAtService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "tail": {
+        "type": "String"
+      }
+    }
+  },
   "apartLast": "last message {time}",
-  "@apartLast": {"description": "Below the name of a chat, to tell it from another one with the same name", "placeholders": {"time": {"type": "String"}}},
+  "@apartLast": {
+    "description": "Below the name of a chat, to tell it from another one with the same name",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "apartNumber": "no. {number}",
-  "@apartNumber": {"placeholders": {"number": {"type": "int"}}},
+  "@apartNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "contactIsMe": "That is you",
   "contactOpenChat": "Open chat",
   "contactStartChat": "Write a message",
@@ -796,7 +832,13 @@
   "deleting": "“{name}” and its messages are being deleted. The other person keeps them.",
   "leavingGroup": "You are leaving “{name}”.",
   "leavingService": "It normally stays at {service}.",
-  "@leavingService": {"placeholders": {"service": {"type": "String"}}},
+  "@leavingService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "leavingAsks": "Checking who else can manage it …",
   "leavingLast": "Nobody else can manage it then.",
   "leavingUnknown": "Whether somebody else can manage it could not be checked.",
@@ -3242,15 +3284,46 @@
   },
   "servicesEach": "Services",
   "personStatedNumber": "{service} passes on this number as their name. Whether it is their telephone number has not been checked.",
-  "@personStatedNumber": {"description": "On the page about somebody whose name is a telephone number in quotation marks", "placeholders": {"service": {"type": "String"}}},
+  "@personStatedNumber": {
+    "description": "On the page about somebody whose name is a telephone number in quotation marks",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "ignoreTextService": "Nothing new from them is shown here. On {service} they are not blocked: what they write still arrives there. Block them there if you want that.",
-  "@ignoreTextService": {"placeholders": {"service": {"type": "String"}}},
+  "@ignoreTextService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "leaveTextService": "It is deleted on this device, and the messages with it. The chat on {service} normally stays, and a new message can bring it back here.",
-  "@leaveTextService": {"placeholders": {"service": {"type": "String"}}},
+  "@leaveTextService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "leaveTextServiceGroup": "It is deleted on this device, and the messages with it. Normally you stay in the group on {service}: leave it there as well if you want to be out. Some servers pass the leaving on, and then you are out there too.",
-  "@leaveTextServiceGroup": {"placeholders": {"service": {"type": "String"}}},
+  "@leaveTextServiceGroup": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "noticesNoneService": "New messages are only counted quietly in the list. {service} itself normally goes on notifying you.",
-  "@noticesNoneService": {"placeholders": {"service": {"type": "String"}}},
+  "@noticesNoneService": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "bridgeBotChat": "Only for the connection to a service",
   "encryptedBridged": "Encrypted up to the bridge",
   "encryptedBridgedText": "The bridge on your server opens the messages to pass them on to {service}. Whoever runs it could read them.",
@@ -4563,8 +4636,8 @@
       }
     }
   },
-  "serviceFailOtherWay": "The connection wants to go on in a way that this app cannot show yet. The sign-in was ended.",
-  "serviceFailNotSupported": "The connection does not offer to sign in on the page of {name}. Perhaps it is too old or too new for this app.",
+  "serviceFailOtherWay": "The connection wants to go on in a way that this app cannot show yet, such as a code to scan or a passkey. The sign-in was ended.",
+  "serviceFailNotSupported": "The connection does not offer this way to sign in to {name}. Perhaps it is too old or too new for this app.",
   "@serviceFailNotSupported": {
     "placeholders": {
       "name": {
@@ -4595,6 +4668,106 @@
   "serviceEntryOwnKey": "This looks like a recovery key. No service needs it, so it was not sent.",
   "serviceEntryNotAnOption": "Choose one of these.",
   "serviceEntryWrongForm": "This does not have the right form.",
+  "serviceSignOut": "Sign out",
+  "serviceSignOutTitle": "Sign out of {name}?",
+  "@serviceSignOutTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceSignOutText": "Your server ends the sign-in of {account} at {name}. After that nothing new comes from there, and nothing you write there arrives. Normally your chats stay here. You can sign in again at any time.",
+  "@serviceSignOutText": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceSignedOut": "{account} is signed out.",
+  "@serviceSignedOut": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceChooseAgain": "Several accounts are signed out. Choose the one you want to sign in to again.",
+  "serviceOtherWay": "Another way",
+  "serviceWaysTitle": "How do you want to sign in?",
+  "serviceWaysExperts": "For experts",
+  "serviceWayPhone": "With your telephone number",
+  "serviceWayPhoneText": "A code follows",
+  "serviceWayPage": "On the page of {name}",
+  "@serviceWayPage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceWayPageText": "Opens in a window of this app",
+  "serviceWayPassword": "With name and password",
+  "serviceWayPasswordText": "Both go to your server, which signs you in with them",
+  "serviceWayToken": "With a token",
+  "serviceWayTokenText": "Only if you know what that is",
+  "serviceWayScan": "With a code to scan",
+  "serviceWayScanText": "This app cannot show such a code yet",
+  "serviceWayOther": "As your server offers it",
+  "serviceWayOtherText": "This app does not know this way",
+  "serviceOnlyScan": "One signs in to {name} with a code to scan, and this app cannot show one yet.",
+  "@serviceOnlyScan": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceNoWay": "The connection offers no way to sign in that this app can go.",
+  "servicePhoneTitle": "What is your telephone number?",
+  "servicePhone": "Telephone number",
+  "servicePhoneHint": "With the code of the country, for example +49",
+  "servicePhoneGoes": "Goes out as {number}",
+  "@servicePhoneGoes": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "servicePhoneBad": "This is not a whole number yet. Begin with the code of the country, for example +49.",
+  "serviceStaysPhone": "Stay in the app until it is done: leaving it ends the sign-in. If you need {name} on this same phone for it, sign in on a computer instead. Once is enough for all your devices.",
+  "@serviceStaysPhone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceShowWaits": "{count, plural, =0{The app waits less than a minute more. The code can run out sooner.} =1{The app waits one more minute. The code can run out sooner.} other{The app waits {count} more minutes. The code can run out sooner.}}",
+  "@serviceShowWaits": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceStartAgain": "Start again",
+  "serviceNewCode": "Get a new code",
+  "serviceAccountsRow": "Your account there",
+  "serviceNoChatsRow": "No chats from there yet. Sign in",
+  "servicesMissing": "There is no sign yet of a connection to {names} on your server. Whoever runs it can set one up.",
+  "@servicesMissing": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "webNotOpenedPart": "{host} was not opened. If the page does not go on, that is why.",
   "@webNotOpenedPart": {
     "placeholders": {

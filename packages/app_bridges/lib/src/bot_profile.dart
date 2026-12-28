@@ -310,12 +310,21 @@ final class BotProfile {
   (String, WebPage)? get recommendedPage {
     for (final login in logins) {
       if (login.kind != SignInKind.web || !login.isRecommended) continue;
-      final page =
-          web[login.flow] ?? (web.length == 1 ? web.values.single : null);
-      if (page != null) return (login.flow, page);
+      if (pageOf(login.flow) case final page?) return (login.flow, page);
     }
     return null;
   }
+
+  /// The page to which the way [flow] leads. Null if it leads to none, or if
+  /// nobody can tell which one it is.
+  WebPage? pageOf(String flow) =>
+      logins.any((one) => one.flow == flow && one.kind == SignInKind.web)
+      ? web[flow] ?? (web.length == 1 ? web.values.single : null)
+      : null;
+
+  /// Whether the app can go one of the ways to sign in that are known here. It
+  /// cannot draw a code to scan yet.
+  bool get hasWayHere => logins.any((login) => login.kind != SignInKind.qr);
 
   LoginState stateOf(String? word) => states[word] ?? LoginState.unknown;
 

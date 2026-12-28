@@ -58,14 +58,25 @@ final class BridgeAbilities {
 
   /// Those of [signInMethods] that can be used on this device. [hasWindow] says
   /// whether the app can show the page of this service in a window of its own.
-  /// Where it can and the bridge offers a page, name and password are entered
-  /// there and nowhere else.
+  /// Where it can and the bridge offers a page, that comes before any fields of
+  /// the app for name and password.
   List<SignInMethod> waysHere({required bool hasWindow}) {
     bool isPage(SignInMethod method) => method.kind == SignInKind.web;
     final showsPage = hasWindow && signInMethods.any(isPage);
-    return [
+    final here = [
       for (final method in signInMethods)
         if (showsPage ? !method.isWithoutWindow : !isPage(method)) method,
+    ];
+    if (!showsPage) return here;
+    bool isLater(SignInMethod method) =>
+        method.kind == SignInKind.password && !method.isForExperts;
+    final firstPage = here.indexWhere(isPage);
+    final moved = here.take(firstPage).where(isLater).toList();
+    return [
+      ...here.take(firstPage).where((method) => !isLater(method)),
+      here[firstPage],
+      ...moved,
+      ...here.skip(firstPage + 1),
     ];
   }
 }

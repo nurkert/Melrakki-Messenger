@@ -67,6 +67,7 @@ final class _World {
   final chats = _Chats();
   final seen = <ConnectionNow>[];
   final proven = <BridgeLogin>[];
+  final signedOut = <BridgeLogin>[];
   late InventedBot bot;
   late final BridgeRegistry registry;
   late final ConfirmedBridge bridge;
@@ -76,6 +77,7 @@ final class _World {
     chats: chats,
     looksLikeOwnKey: (entry) => entry.startsWith('EsTx'),
     onProven: (_, login) => proven.add(login),
+    onSignedOut: (_, login) => signedOut.add(login),
     now: () => bot.time,
   );
   BridgeConnection get connection => connections[bridge.id]!;
@@ -143,7 +145,13 @@ void main() {
   _test('nobody is written to before it is opened', (world) {
     expect(world.now.phase, ConnectionPhase.closed);
     expect(world.now.logins, isNull);
-    expect(world.connection.page!.start.host, 'www.service.test');
+    expect(
+      world.connection
+          .pageOf(const SignInMethod(id: 'page', kind: SignInKind.web))!
+          .start
+          .host,
+      'www.service.test',
+    );
     world.wait(60);
     expect(world.chats.opened, 0);
     expect(world.connections[const BridgeId('other')], isNull);
@@ -598,6 +606,90 @@ void main() {
       ..give(_right);
     world.wait(5);
     expect(world.now.leftovers.isEmpty, isFalse);
+  });
+
+  group('signing out', () {
+    const two = {_account: 'CONNECTED', '15550199': 'CONNECTED'};
+
+    /// What came of it. Null while it runs.
+    List<Object?> Function() begin(_World world, [int which = 0]) {
+      final ends = <Object?>[];
+      unawaited(
+        world.connection
+            .signOut(world.now.logins![which])
+            .then<void>(
+              (_) => ends.add(null),
+              onError: (Object fault) =>
+                  ends.add((fault as BridgeFailure).reason),
+            ),
+      );
+      return () => ends;
+    }
+
+    _test('is over when the list says so', accounts: two, (world) {
+      world.open();
+      final ends = begin(world);
+      world.wait(20);
+      expect(ends(), [null]);
+      expect(world.now.logins!.single.id.value, '15550199');
+      expect(world.signedOut.single.id.value, _account);
+      expect(world.bot.accounts.keys, ['15550199']);
+    });
+
+    _test('without an answer it fails, once', accounts: two, (world) {
+      world
+        ..open()
+        ..bot.isSilent = true;
+      final ends = begin(world);
+      world.wait(10 * 60);
+      expect(ends(), [FailReason.noAnswer]);
+      expect(world.signedOut, isEmpty);
+      expect(
+        world.bot.sent.where((one) => one.startsWith('logout')).length,
+        lessThan(2),
+      );
+    });
+
+    _test('not while somebody signs in', accounts: two, (world) {
+      world
+        ..open()
+        ..begin();
+      final ends = begin(world);
+      world.wait(20);
+      expect(ends(), [FailReason.busy]);
+      expect(world.bot.accounts, hasLength(2));
+    });
+
+    _test('one that is gone already is not named to the bot', accounts: two, (
+      world,
+    ) {
+      world.open();
+      final gone = world.now.logins!.first;
+      world.bot.accounts.remove(_account);
+      unawaited(world.connection.open());
+      world.wait(5);
+      unawaited(world.connection.signOut(gone));
+      world.wait(20);
+      expect(world.bot.sent.where((one) => one.startsWith('logout')), isEmpty);
+    });
+  });
+
+  _test('goes the way that was chosen, and tells which', (world) {
+    expect(world.connection.ways, isEmpty, reason: 'nobody has said it yet');
+    world.open();
+    final ways = world.connection.ways;
+    expect(ways.map((way) => way.id), ['page', 'code', 'qr', 'new']);
+    unawaited(world.connection.signIn(way: ways[1]));
+    world.wait(10);
+    expect(world.bot.sent.last, 'login code');
+    expect(world.connection.way!.id, 'code');
+    expect(world.now.step, isA<AskStep>());
+    unawaited(world.connection.cancel());
+    world.wait(10);
+    world.connection.leave();
+    expect(world.connection.way, isNull);
+    expect(world.connection.pageOf(ways[0]), isNotNull);
+    expect(world.connection.pageOf(ways[1]), isNull);
   });
 
   _test('without the profiles there is no contact', (world) {

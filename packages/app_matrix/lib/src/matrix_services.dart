@@ -32,6 +32,9 @@ final class MatrixServices implements ChatServices {
   /// The bots that have marked rooms here, whether confirmed or not.
   var _bots = const <String>{};
   Map<String, BridgeCandidate>? _candidates;
+
+  /// The services that a profile of the app describes, with their names.
+  var _known = const <(String, String)>{};
   Future<void>? _looking;
   Future<void> _reading = Future.value();
   var _hasRead = false;
@@ -130,7 +133,8 @@ final class MatrixServices implements ChatServices {
             service: bridge.service.value,
             name: shown.serviceName.value,
             bot: bridge.bot,
-            canSignIn: registry!.profileOf(bridge)?.recommendedPage != null,
+            canSignIn: registry!.profileOf(bridge)?.hasWayHere ?? false,
+            hasAccounts: registry.profileOf(bridge) != null,
             stop: stop == null ? null : _shownStop(bridge.id, stop),
           ),
       ],
@@ -138,9 +142,22 @@ final class MatrixServices implements ChatServices {
       unreadable: _client == null ? const [] : _logins?.unreadable ?? const [],
       out: _client == null ? const {} : _logins?.out ?? const {},
       arriving: _arriving.waiting,
+      missing: _candidates == null
+          ? const []
+          : _missing({
+              for (final one in known) one.bridge.service.value,
+              for (final one in _candidates!.values)
+                BridgeQuestion.describe(one).service,
+            }),
     );
     _changes.add(now);
   }
+
+  /// What the app could connect, but for [there].
+  List<String> _missing(Set<String> there) => {
+    for (final (id, name) in _known)
+      if (!there.contains(id)) name,
+  }.toList()..sort();
 
   ServiceStop _shownStop(BridgeId id, BridgeStop stop) {
     if (_stops[id] case (final seen, final shown)? when seen == stop) {
@@ -175,12 +192,15 @@ final class MatrixServices implements ChatServices {
     scheduleMicrotask(publish);
     try {
       final registry = await _bridged.registry();
-      final found = await BridgeSearch(
-        _bridges,
-        await _bridged.profiles(),
-        registry,
-      ).inRooms();
+      final profiles = await _bridged.profiles();
+      final found = await BridgeSearch(_bridges, profiles, registry).inRooms();
       if (_client != client) return;
+      _known = {
+        for (final BotProfile(:service, :serviceName, :isAdded)
+            in profiles.profiles)
+          if (!isAdded && service != null && serviceName != null)
+            (service.value, serviceName),
+      };
       _candidates = {
         for (final one in BridgeQuestion.among(found.candidates))
           BridgeQuestion.describe(one).id: one,

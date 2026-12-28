@@ -496,7 +496,8 @@ final class BotLogins {
     };
   }
 
-  /// The list of [bridge] shows [login] as signed in. Counts from right after
+  /// The list of [bridge] shows [login] as signed in, or not any more after the
+  /// user has signed it out here. Neither is news from the service. Counts from right after
   /// what was said before, so that anything later still tells of it.
   void prove(ConfirmedBridge bridge, String login) {
     var isNews = false;
