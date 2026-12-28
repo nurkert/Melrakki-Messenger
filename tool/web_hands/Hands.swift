@@ -304,6 +304,30 @@ final class Hands: XCTestCase {
     XCTAssertEqual(state()!.seen.filter { $0.contains("hit") }, [])
   }
 
+  /// What a long press offers is for text, and leads nowhere else.
+  func test13Menus() throws {
+    try open("/asking")
+    let words = page.staticTexts["Invented Service"].firstMatch
+    try until("the words") { words.exists }
+    words.press(forDuration: 1.2)
+    let copy = app.menuItems["Copy"].firstMatch
+    try until("the menu") { copy.exists }
+    picture("menu-text")
+    note("menu: \(app.menuItems.allElementsBoundByIndex.map(\.label))")
+    for name in ["Share…", "Share...", "Look Up", "Translate", "Search Web"] {
+      XCTAssertFalse(app.menuItems[name].exists, name)
+    }
+    let link = page.links["outside"]
+    try until("the link") { link.exists }
+    link.press(forDuration: 1.5)
+    picture("menu-link")
+    for name in ["Open Link", "Open", "Copy Link", "Share…", "Add to Reading List", "Download Linked File"] {
+      XCTAssertFalse(app.buttons[name].exists || app.menuItems[name].exists, name)
+    }
+    XCTAssertEqual(state()!.seen.filter { $0.contains("hit") }, [])
+    XCTAssertEqual(state()!.phase, "open")
+  }
+
   // MARK: Leaving and coming back
 
   func test08Background() throws {

@@ -260,7 +260,11 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     channel.invokeMethod(
       "ask", arguments: ["id": id, "address": address, "frame": !frame.isMainFrame]
     ) { answer in
-      guard answer as? Bool == true else { return decisionHandler(.cancel) }
+      guard answer as? Bool == true else {
+        // It may have been what we load, and nobody tells the end of that.
+        if frame.isMainFrame { self.ours = nil }
+        return decisionHandler(.cancel)
+      }
       // The system can open an address of another host in the app of the
       // service, if that is installed, and the sign-in would go on there without
       // us. It does so for a link, and also for what a form or a script leads on
