@@ -244,14 +244,14 @@ final class _Connection implements BridgeConnection {
   // The contact
 
   @override
-  Future<void> open() => _opening ??= _open().whenComplete(() {
-    _opening = null;
-  });
-
-  Future<void> _open() async {
+  Future<void> open() async {
     // Its accounts are asked for once it is over.
     if (_isClosed || now.isSigningIn) return;
     if (_way case final way?) return _look(way);
+    await (_opening ??= _open().whenComplete(() => _opening = null));
+  }
+
+  Future<void> _open() async {
     _set(now._with(phase: ConnectionPhase.opening));
     final made = await _contact();
     if (_isClosed) {
@@ -260,10 +260,7 @@ final class _Connection implements BridgeConnection {
     }
     switch (made) {
       case (final bridge, final Contact contact):
-        _use(
-          ChatConnector(bridge, contact, now: _home._now),
-          contact.accounts.logins,
-        );
+        _use(ChatConnector(bridge, contact, now: _home._now));
       case (_, NoContact(:final problem, :final text, :final devices)):
         _fail(problem, words: text, devices: devices);
     }
@@ -299,7 +296,7 @@ final class _Connection implements BridgeConnection {
     );
   }
 
-  void _use(ChatConnector way, List<BridgeLogin> logins) {
+  void _use(ChatConnector way) {
     _way = way;
     final connector = _connector;
     if (connector == null || connector.bridge.bot != way.bridge.bot) {
@@ -317,13 +314,15 @@ final class _Connection implements BridgeConnection {
     unawaited(_left?.cancel());
     _left = way.leftovers.listen((left) => _set(now._with(leftovers: left)));
     unawaited(way.ended.then((_) => _onEnded(way)));
-    _set(now._with(phase: ConnectionPhase.open, logins: logins));
+    _set(now._with(phase: ConnectionPhase.open, logins: way.logins));
   }
 
   Future<void> _look(ChatConnector way) async {
     try {
       await way.look();
-      if (_way == way) _set(now._with(phase: ConnectionPhase.open));
+      if (_way == way) {
+        _set(now._with(phase: ConnectionPhase.open, logins: way.logins));
+      }
     } on BridgeFailure catch (failure) {
       if (_way != way || now.isSigningIn) return;
       _fail(FirstContact.problemOf(failure), words: failure.text);

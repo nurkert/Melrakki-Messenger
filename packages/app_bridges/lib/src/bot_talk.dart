@@ -599,6 +599,7 @@ final class BotTalk {
         return;
       }
     }
+    if (signIn != null && _isForAnother(said, signIn)) return;
     final reply = _read(said, action: signIn?.action);
     if (reply is AccountReply) _hint(reply.login);
     if ((signIn == null || reply is! ShowReply) && _takesOldCode(said, reply)) {
@@ -609,6 +610,21 @@ final class BotTalk {
       return;
     }
     if (reply is DoneReply) _hint(null);
+  }
+
+  /// Whether [said] is the answer to a question that begins no sign-in, and that
+  /// this talk has not asked: another device of the user looks at the accounts
+  /// in the same chat. Without this its look would end a sign-in here.
+  bool _isForAnother(BotSaid said, BotSignIn signIn) {
+    bool fits(String name, bool Function(BotReply reply) isAnswer) {
+      final action = profile.actions[name];
+      return action != null && isAnswer(_read(said, action: action));
+    }
+
+    return fits('accounts', (reply) => reply is ItemsReply) ||
+        fits('version', (reply) => _own(reply)?.version != null) ||
+        // While the command is on its way it can be the refusal of that.
+        !signIn.isStarting && fits('flows', (reply) => reply is ItemsReply);
   }
 
   /// No question to answer, no code to show and no result: whatever it was

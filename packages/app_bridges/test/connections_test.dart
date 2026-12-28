@@ -336,6 +336,46 @@ void main() {
     expect(world.now.step, isA<WebStep>());
   });
 
+  _test('another device that looks at the same chat disturbs nothing', (world) {
+    world
+      ..open()
+      ..begin();
+    void look() {
+      for (final line in ['help', 'version', 'list-logins', 'login ?']) {
+        world.bot.forgeCommand(line);
+        world.wait(1);
+      }
+    }
+
+    look();
+    expect(world.now.step, isA<WebStep>());
+    world.give(_right);
+    expect(world.now.step, isA<SignInDone>());
+    // Also while the command is on its way.
+    world.connection.leave();
+    world.wait(20);
+    unawaited(world.connection.signIn());
+    world.async.elapse(const Duration(milliseconds: 150));
+    world.bot.forgeCommand('list-logins');
+    world.wait(10);
+    expect(world.now.step, isA<WebStep>());
+  });
+
+  _test('a look that is asked for is never older than the wish', (world) {
+    world.open();
+    unawaited(world.connection.open());
+    world.async.elapse(const Duration(milliseconds: 115));
+    world.bot.accounts[_account] = 'BAD_CREDENTIALS';
+    LoginState? state;
+    unawaited(
+      world.connection.open().then(
+        (_) => state = world.now.logins!.firstOrNull?.state,
+      ),
+    );
+    world.wait(5);
+    expect(state, LoginState.signInAgain);
+  });
+
   _test('a second factor is asked for after the page', (world) {
     world
       ..open()

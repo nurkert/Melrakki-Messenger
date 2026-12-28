@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import 'dart:async';
-
 import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/services/services_texts.dart';
 import 'package:app/src/web_sign_in/web_sign_in.dart';
@@ -15,6 +13,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'home_test.dart' show testApp;
+import 'screens_test.dart' show looks;
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
 import 'support/fake_web.dart';
@@ -551,7 +550,7 @@ void main() {
         tester.widget<AppTitlePill>(find.byType(AppTitlePill)).subtitle,
         '$_photos is not connected',
       );
-      await app.tap(line);
+      await app.tap(find.descendant(of: line, matching: find.byType(Text)));
       expect(connection.calls, ['open']);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await app.settle();
@@ -613,6 +612,95 @@ void main() {
       expect(texts.serviceRisk(RiskLevel.high, 'Photos'), isNotNull);
     }
   });
+
+  for (final look in looks) {
+    testWidgets(
+      'pictures, ${look.name}',
+      (tester) async {
+        final connection = FakeConnection(
+          logins: [
+            login('17', name: 'anna_example', state: LoginState.signInAgain),
+          ],
+        );
+        final account = _account(
+          chats: [for (var i = 1; i <= 20; i++) _chat(i, isDirect: i % 4 != 0)],
+          connection: connection,
+          isOut: true,
+        );
+        final app = await AppTester.create(tester);
+        await app.createVault();
+        app
+          ..account = account
+          ..suspendsInBackground = look.size == phone;
+        await app.start(
+          locale: look.locale,
+          size: look.size,
+          textScale: look.scale,
+          brightness: look.brightness,
+        );
+        await app.unlock();
+        await app.settle();
+        final texts = lookupAppLocalizations(look.locale);
+        Future<void> shot(String name) =>
+            app.picture('service $name ${look.name}', isCut: true);
+        await shot('list');
+        await app.run(AppAction.openServices);
+        await shot('services');
+        await app.tap(inDialog(find.widgetWithText(AppRow, _photos)).first);
+        await shot('accounts');
+        await say(app, texts.serviceSignInAgain);
+        await shot('waits');
+        await app.tester.pump(const Duration(seconds: 4));
+        await shot('waits long');
+        connection.go(page(1));
+        await app.settle();
+        await shot('page');
+        await give(app, {'session': 'one'});
+        connection.go(
+          AskStep(
+            id: const StepId(4),
+            problem: const SignInProblem(FailReason.wrongInput),
+            instructions: BridgeText('Enter the code from your app'),
+            fields: [
+              SignInField(
+                id: 'entry',
+                kind: FieldKind.code,
+                label: _FieldName.code,
+              ),
+            ],
+          ),
+        );
+        await app.settle();
+        await shot('code');
+        connection.go(
+          SignInFailed(
+            id: const StepId(5),
+            reason: FailReason.bridgeError,
+            text: _FieldName.words,
+          ),
+        );
+        await app.settle();
+        await shot('failed');
+        connection.go(
+          SignInDone(
+            id: const StepId(6),
+            login: login('17', name: 'anna_example'),
+          ),
+        );
+        await app.settle();
+        await shot('done');
+        await say(app, texts.serviceDone);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await app.settle();
+        await app.tap(find.text('Person 1').first);
+        await shot('chat');
+        expect(tester.takeException(), isNull);
+      },
+      variant: TargetPlatformVariant.only(
+        look.size == desktop ? TargetPlatform.macOS : TargetPlatform.iOS,
+      ),
+    );
+  }
 
   for (final reason in FailReason.values) {
     testApp('after ${reason.name} the page says it and leads on', (

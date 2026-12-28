@@ -3,6 +3,8 @@
 # Signs in on the page of an invented service with the real web engine of this
 # system, and looks for what is left of it on the disk:
 #   sh tool/test_web.sh
+# With WEB_TARGET another test of the app runs with the same page, see
+# app/integration_test/bridge_sign_in_test.dart.
 # Needs openssl and a screen. On Linux without one, put xvfb-run before it:
 #   dbus-run-session -- xvfb-run -a sh tool/test_web.sh
 set -eu
@@ -17,12 +19,14 @@ for name in service other; do
     2>/dev/null
 done
 one_line() { base64 <"$1" | tr -d '\n'; }
-set -- --debug --target integration_test/web_test.dart \
+set -- --debug --target "${WEB_TARGET:-integration_test/web_test.dart}" \
   --dart-define=WEB_PORT="${WEB_PORT:-0}" \
   --dart-define=WEB_CERTIFICATE="$(one_line "$work/service.pem")" \
   --dart-define=WEB_KEY="$(one_line "$work/service.key")" \
   --dart-define=WEB_OTHER="$(one_line "$work/other.pem")" \
-  --dart-define=WEB_ONLY="${WEB_ONLY:-}"
+  --dart-define=WEB_ONLY="${WEB_ONLY:-}" \
+  --dart-define=HOMESERVER="${HOMESERVER:-}" --dart-define=BRIDGE_API="${BRIDGE_API:-}" \
+  --dart-define=WEB_PROFILE="$(one_line packages/app_bridges/test/data/example.json)"
 # The tests as a program of its own, which starts by itself.
 if [ "$(uname -s)" = Darwin ]; then
   (cd app && flutter build macos "$@")

@@ -311,12 +311,6 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
     return AppDialogPage(
       key: const ValueKey('accounts'),
       title: cleanName(widget.service.name),
-      head: risk == null
-          ? null
-          : Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _words(risk),
-            ),
       foot: _words(texts.servicesReads, isQuiet: true),
       actions: [
         if (problem != null && problem != ContactProblem.notConfirmed)
@@ -350,6 +344,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (risk != null) ...[_words(risk), const SizedBox(height: 14)],
           if (_now.step != null) ...[
             _words(
               [
@@ -368,7 +363,6 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
               icon: AppIcons.person,
               title: _nameOf(one),
               text: texts.loginState(one.state),
-              warns: out.contains(one),
               leads: false,
               // Only where there is something to choose.
               value: out.length > 1 && one == again ? '✓' : null,

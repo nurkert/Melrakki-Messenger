@@ -36,6 +36,7 @@ final class ChatConnector implements BridgeConnector {
   late DateTime _asOf;
   var _isOver = false;
   Future<void>? _looking;
+  Future<void>? _again;
   final _status = StreamController<BridgeStatus>.broadcast(sync: true);
   final _ended = Completer<void>();
 
@@ -43,6 +44,9 @@ final class ChatConnector implements BridgeConnector {
 
   /// Completes when the chat cannot be used any more, also without [close].
   Future<void> get ended => _ended.future;
+
+  /// As the bridge has listed them last.
+  List<BridgeLogin> get logins => _logins.logins;
 
   /// What still lies in the chat although it should be gone.
   Stream<Leftovers> get leftovers => _contact.room.leftovers;
@@ -70,9 +74,18 @@ final class ChatConnector implements BridgeConnector {
 
   /// Asks the bridge for its accounts now. Fails with `BridgeFailure`, also
   /// while a sign-in runs.
-  Future<void> look() => _looking ??= _look().whenComplete(() {
-    _looking = null;
-  });
+  /// An answer that is on its way already can be older than the wish, so then
+  /// it is asked once more.
+  Future<void> look() {
+    final running = _looking;
+    if (running == null) {
+      return _looking = _look().whenComplete(() => _looking = null);
+    }
+    return _again ??= running.then((_) {}, onError: (_) {}).then((_) {
+      _again = null;
+      return look();
+    });
+  }
 
   Future<void> _look() async {
     _logins = await _talk.accounts();

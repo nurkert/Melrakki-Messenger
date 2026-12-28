@@ -313,6 +313,9 @@ final class BotSignIn implements SignIn {
 
   bool get isOver => _at == _At.over;
 
+  /// Whether the bot has not answered to the command yet.
+  bool get isStarting => _at == _At.starting;
+
   /// Ends when it is over and the bot has had its time to end it as well.
   Future<void> run() async {
     if (_at == _At.over) return;

@@ -651,7 +651,6 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
                     text: now.out.containsKey(one.id)
                         ? texts.serviceNotConnectedRow
                         : texts.serviceOpenRow,
-                    warns: now.out.containsKey(one.id),
                     onPressed: () => unawaited(openService(context, one)),
                   ),
               if (all.isNotEmpty) AppSectionLabel(texts.servicesEach),
