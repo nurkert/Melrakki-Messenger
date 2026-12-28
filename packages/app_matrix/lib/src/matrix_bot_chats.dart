@@ -143,63 +143,28 @@ final class MatrixBotChats implements BotChats {
         );
       }
       final timeline = update.timeline;
+      final isLimited = timeline?.limited ?? false;
+      final isOurs = sync.nextBatch.isEmpty;
       // Our own deletion is shown at once. On the server it stands behind what
       // no sync has brought yet, so a gap cannot be read up to it.
-      if (sync.nextBatch.isEmpty && !(timeline?.limited ?? false)) continue;
+      if (isOurs && !isLimited) continue;
       final last = sweep.newest;
+      final isHere = timeline?.events?.any((e) => e.eventId == last) ?? false;
       if (timeline?.events?.lastOrNull?.eventId case final newest?
           when BotChatSweep.isServerId(newest)) {
         sweep.onRead(newest);
       }
-      if ((timeline?.limited ?? false) && last.isNotEmpty) {
-        unawaited(
-          quietly(() => _fillGap(client, chatId, timeline!.prevBatch, last)),
-        );
-      }
-    }
-  }
-
-  static const _mostPages = 20;
-
-  /// Reads what a sync has left out since the event [last], and asks until the
-  /// server says it: something in it may have to be deleted.
-  Future<void> _fillGap(
-    MatrixClient client,
-    String chatId,
-    String? from,
-    String last,
-  ) async {
-    for (var failures = 1; _client == client; failures++) {
-      try {
-        return await _readGap(client, chatId, from, last);
-      } catch (error) {
-        await Future<void>.delayed(limitOf(error) ?? waitAfter(failures));
-      }
-    }
-  }
-
-  Future<void> _readGap(
-    MatrixClient client,
-    String chatId,
-    String? from,
-    String last,
-  ) async {
-    final missed = <MatrixEvent>[];
-    for (var i = 0; i < _mostPages && from != null; i++) {
-      final page = await client
-          .getRoomEvents(RoomId(chatId), Direction.b, from: from, limit: 100)
-          .timeout(_requestTimeout);
-      final events = page.chunk.takeWhile((e) => e.eventId != last).toList();
-      missed.addAll(events);
-      if (events.length < page.chunk.length) break;
-      from = page.end;
-    }
-    final room = client.getRoomById(RoomId(chatId));
-    if (room == null) return;
-    for (final event in missed.reversed) {
-      final opened = await client.readHere(Event.fromMatrixEvent(event, room));
-      _sweeps[chatId]?.onEvent(opened);
-      _rooms[chatId]?.onEvent(opened, isOld: true);
+      // The newest messages, read once more: nothing is missing before them.
+      if (!isLimited || isOurs && isHere) continue;
+      unawaited(
+        quietly(
+          () => sweep.readGap(
+            timeline!.prevBatch,
+            last,
+            (event) => _rooms[chatId]?.onEvent(event, isOld: true),
+          ),
+        ).onError((_, _) {}),
+      );
     }
   }
 

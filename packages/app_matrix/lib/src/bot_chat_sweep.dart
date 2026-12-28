@@ -56,6 +56,12 @@ final class BotChatSweep {
   String? _scanFrom;
   Timer? _formerEnd;
 
+  /// Whether the chat was looked through after its time.
+  bool _isScanned = false;
+
+  /// What syncs have left out since [guard] and nobody has read.
+  final _gaps = <Object>{};
+
   /// Whether its time has run out. The timer knows it too, because the clock of
   /// the computer can be set back.
   bool _isFormerPast = false;
@@ -73,14 +79,21 @@ final class BotChatSweep {
   Future<void> start() async {
     final room = _client.getRoomById(RoomId(chatId));
     if (room != null) {
+      var other = '';
       for (final id in await _client.store.eventIds(room)) {
         if (!isServerId(id)) continue;
         // One of our own is stored before what stands in front of it.
         final event = await _client.store.getEventById(EventId(id), room);
-        if (event?.type == EventTypes.Redaction) continue;
+        if (event != null &&
+            (event.type == EventTypes.Redaction || !event.status.isSynced)) {
+          if (other.isEmpty) other = id;
+          continue;
+        }
         _newest = id;
         break;
       }
+      // Better than none, which would mean the whole chat.
+      if (_newest.isEmpty) _newest = other;
     }
     _rows.addAll(await _store.deletions(chatId));
     // It may be allowed by now.
@@ -102,6 +115,8 @@ final class BotChatSweep {
   // What a talk asks for
 
   void guard() {
+    // What was left out before it is none of its concern.
+    if (_guard == null) _gaps.clear();
     _guard = (
       since: _guard?.since ?? _newest,
       until: _now().toUtc().add(guardTime),
@@ -110,11 +125,18 @@ final class BotChatSweep {
   }
 
   void release() {
-    if (_guard == null) return;
+    final guard = _guard;
+    if (guard == null) return;
     _guard = null;
     // Nobody can tell any more what they were.
     _unread.forEach(delete);
     _unread.clear();
+    // The same goes for what is still missing: the chat is looked through once.
+    if (_gaps.isNotEmpty) {
+      _gaps.clear();
+      _takeOver((since: guard.since, until: _former?.until ?? _now().toUtc()));
+      _wake();
+    }
     _writeGuard();
   }
 
@@ -137,7 +159,8 @@ final class BotChatSweep {
     _former = (since: _scanFrom!, until: until);
     _formerEnd?.cancel();
     final rest = until.difference(_now());
-    _isFormerPast = false;
+    _isFormerPast = rest <= Duration.zero;
+    _isScanned = false;
     _formerEnd = Timer(rest.isNegative ? Duration.zero : rest, () {
       _isFormerPast = true;
       _endFormer();
@@ -155,6 +178,12 @@ final class BotChatSweep {
     _isFormerPast = _isFormerPast || !former.until.isAfter(_now());
     // What was said before has to be found first.
     if (!_isFormerPast || _scanFrom != null) return;
+    // What it has said in that time can come here later: the computer slept, or
+    // a sync has left it out.
+    if (!_isScanned) {
+      _scanFrom = former.since;
+      return _wake();
+    }
     _former = null;
     _formerEnd?.cancel();
     _writeGuard();
@@ -274,6 +303,49 @@ final class BotChatSweep {
   void onRead(String newest) => _newest = newest;
 
   String get newest => _newest;
+
+  /// Reads what a sync has left out after the event [last] and before the
+  /// position [from], and hands it to [tell], the oldest first. It asks until the
+  /// server says it. If that comes too late, or if nobody can tell what is
+  /// missing, [release] looks through the chat; after a restart, [start] does.
+  Future<void> readGap(
+    String? from,
+    String last,
+    void Function(Event event) tell,
+  ) async {
+    final gap = Object();
+    if (_guard != null) _gaps.add(gap);
+    if (from == null || last.isEmpty) return;
+    for (var failures = 1; !_isStopped; failures++) {
+      final List<MatrixEvent> missed;
+      var isFound = false;
+      try {
+        final page = _after(last, from: from, onFound: () => isFound = true);
+        missed = await page.toList();
+      } catch (error) {
+        await Future<void>.delayed(limitOf(error) ?? waitAfter(failures));
+        continue;
+      }
+      // Without its end it is no gap but the whole chat, with every old
+      // invitation and all that may stay.
+      if (!isFound) return;
+      for (final one in missed.reversed) {
+        final room = _client.getRoomById(RoomId(chatId));
+        if (room == null || _isStopped) return;
+        var event = Event.fromMatrixEvent(one, room);
+        try {
+          event = await _client.readHere(event);
+        } catch (_) {
+          // It stays closed, and what follows it counts all the same.
+        }
+        if (_isStopped) return;
+        onEvent(event);
+        tell(event);
+      }
+      _gaps.remove(gap);
+      return;
+    }
+  }
 
   bool _isLine(BotDeletion row, MatrixEvent event) {
     final transaction = event.unsigned?['transaction_id'];
@@ -488,15 +560,22 @@ final class BotChatSweep {
 
   /// What was said in the chat after the event [until], newest first. The
   /// server is asked, since not everything has to be stored here.
-  Stream<MatrixEvent> _after(String until) async* {
-    String? from;
+  /// It starts at the position [from], or else at the end of the chat.
+  Stream<MatrixEvent> _after(
+    String until, {
+    String? from,
+    void Function()? onFound,
+  }) async* {
     for (var i = 0; i < _mostPages; i++) {
       final page = await _client.ask(
         'v3/rooms/${Uri.encodeComponent(chatId)}/messages',
         query: {'dir': 'b', 'limit': '100', 'from': ?from},
       );
       for (final event in _eventsIn(page)) {
-        if (event.eventId == until) return;
+        if (event.eventId == until) {
+          onFound?.call();
+          return;
+        }
         yield event;
       }
       final next = page['end'];
@@ -508,6 +587,7 @@ final class BotChatSweep {
   /// Notes everything that the bot has said since [_scanFrom].
   Future<void> _scan() async {
     final since = _scanFrom!;
+    final wasPast = _isFormerPast;
     final said = <String>[];
     String? newest;
     await for (final event in _after(since)) {
@@ -523,6 +603,7 @@ final class BotChatSweep {
     // Another one can have begun earlier meanwhile.
     if (_scanFrom != since) return;
     _scanFrom = null;
+    _isScanned = wasPast && _isFormerPast;
     if (_former case final former?) {
       _former = (since: newest ?? since, until: former.until);
     }
@@ -572,6 +653,7 @@ final class BotChatSweep {
   /// Tries once to delete everything, since nobody can do it later.
   Future<void> finish() async {
     takeOver();
+    _scanFrom ??= _former?.since;
     for (final row in _rows) {
       row.isDue = true;
     }
