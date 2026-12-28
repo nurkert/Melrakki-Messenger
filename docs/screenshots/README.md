@@ -41,6 +41,14 @@ The evening before a trip, with everything a group needs in one place.
 <a href="conversation-phone-dark.webp"><img src="small/conversation-phone-dark.webp" width="250" alt="The evening before a trip, with everything a group needs in one place. (phone, dark)"></a>
 </p>
 
+Many people, and still easy to follow.
+
+<p>
+<a href="group-phone.webp"><img src="small/group-phone.webp" width="250" alt="Many people, and still easy to follow. (phone)"></a>
+<a href="group-phone-dark.webp"><img src="small/group-phone-dark.webp" width="250" alt="Many people, and still easy to follow. (phone, dark)"></a>
+<a href="group-computer.webp"><img src="small/group-computer.webp" width="520" alt="Many people, and still easy to follow. (computer)"></a>
+</p>
+
 A poll settles when everybody leaves.
 
 <p>
