@@ -17,6 +17,7 @@ import 'support/fake_identity.dart';
 import 'support/fake_sign_up.dart';
 import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
+import 'support/sample_mail.dart';
 import 'support/sample_pictures.dart';
 import 'support/story.dart';
 
@@ -102,6 +103,17 @@ void main() {
     act: (at) async {
       await at.open(Story.hut);
       await at.openMenu(find.textContaining('Thirty').last);
+    },
+  );
+
+  picture(
+    'mail',
+    Topic.conversation,
+    'A mail in calm letters: no picture is loaded from the web without a press, '
+        'and a link that leads elsewhere says so.',
+    places: [onPhone, onPhone.german, onComputer.dark],
+    act: (at) async {
+      await showMail(at.tester, mailWith(hutMail(at.story.t)));
     },
   );
 

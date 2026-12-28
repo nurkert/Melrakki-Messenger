@@ -33,6 +33,7 @@ Names in this list leave out the `App` prefix that the classes carry, such as `A
 - **Controls:** `Button` (primary, secondary, danger, quiet, icon; wide on a sheet, where its words fade over when they change), `TextLink`, `Segmented`, `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `ProgressLine` along an edge, `Tooltip` with the shortcut (never for what comes up below a resting pointer; also for a name that is cut), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `CheckRow` (something to agree to), `CornerSetting` (what is set now, small in the corner of a sheet, and the way to change it), `PasteButton`, `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
 - **People:** `Avatar`, `ServiceBadge`, `ServiceMark`, `ConversationTile`, `SearchHit` (a found message in the list), `TitlePill` (opens everything about the chat), `ComparedPictures`, `Readers`, `PersonRow`, `PersonGroup` (people of whom the same is true) and `SectionLabel` for dialogs, `PersonChip` (somebody who was chosen), `Request` (somebody waits for an answer), `PinnedGrid` with `PinnedTile` (what stays at the top of the list)
 - **Timeline:** `TimelineView`, `Bubble`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`, the lanes beside them all (`LaneLines`) and the look at one (`LaneLook`), `LaneBar` (not all lanes are shown); later `MailCard`, `OrderCard`, `JoiningLane`
+- **Mail:** `MailView` (what somebody wrote, in its frame), `MailPiece`, `MailPicture` and `MailSource`
 - **Pictures and files:** `Picture` with `PictureRoom`, `PictureTag`, `PictureButton` and `PictureProblem`, `Album`, `FileRow`, `PictureCut` (the round part that stands for somebody), `Viewer` (one picture or film in large), `PlayerBar` (the controls of a film), `PlayingBar` (what plays elsewhere), `DropTarget`
 - **Reactions:** `Reactions`, `MessageMenu` with the row of symbols, `EmojiPicker`
 - **Connecting:** `ServicePage` (a page of somebody else and its address); later `ScanCode`, `PairingCode`, `StepList`, `ChoiceRow`
@@ -201,6 +202,17 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 - While files hang over the window, the conversation is one large target that names the chat, or the preview if it is open. The window takes them only where something can be sent.
 - Saving, sharing and opening elsewhere are the only ways out, each a choice of its own. A program is never opened, only saved, after a sentence about what it can do, also if it claims to be a picture. What claims to be a picture and is not recognised as one opens elsewhere only after a sentence. Where the system does not ask before a file is replaced, the app does. What was opened elsewhere is a copy, and that is said.
 - An arrow out of a box means that something leaves the app. Two arrows that part mean that it opens large.
+
+## Reading a mail
+
+- **Two voices, never mixed.** What the sender wrote stands within a frame, in the app's own letters and in no colour, size or font of the sender. What the app says about it stands outside: who sent it, the note, the choice of a version, the files. The only sign of the app within the frame is the mark behind a link that deceives. A mail cannot make a button, a symbol or a coloured ground.
+- **The note** says that a mail hides text or could not be judged, in one quiet line that opens the source. It is common, so it does not alarm. It never appears as its opposite: no word, colour or check mark says that a mail is clean. "Show source" stands at the end of every mail.
+- **Links** are underlined. One whose text names another place, or whose domain imitates another one, says behind it where it really leads. Every link shows its whole address before it opens, and with a warning the keyboard is not at "Open". With the keyboard a text takes the focus once, and Enter opens its link or a list of them.
+- **Pictures** have a frame. Those from the web wait for a press, one by one or all together, and the notice says what the sender can learn. A picture that came with the mail is simply there.
+- The quote at the end of a mail is folded behind "Show the quoted mail". One between words of an answer stays, because the answer needs it.
+- A table keeps its columns while each has room for a word. On a phone or with large letters its cells stand below each other.
+- Plain text and HTML are offered side by side only if their words differ.
+- An encrypted mail says so, with "Save mail". A signature that nobody checked is named as such. Neither gets a sign of trust.
 
 ## Voice messages, sound and films
 

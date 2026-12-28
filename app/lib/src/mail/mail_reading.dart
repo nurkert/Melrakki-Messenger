@@ -18,11 +18,6 @@ import '../media/handing_out.dart';
 import '../media/system_files.dart';
 import '../people/matrix_link_dialog.dart';
 
-/// Loads what a mail names in the web, and only after a press.
-final webPicturesProvider = Provider<Future<Uint8List> Function(Uri)>(
-  (_) => WebPictures().load,
-);
-
 /// Shows [viewed], the mail with the bytes [raw]: what the sender wrote, or its
 /// source, or that it is encrypted. Its source is one press away on every mail.
 class MailReading extends ConsumerStatefulWidget {
@@ -30,6 +25,7 @@ class MailReading extends ConsumerStatefulWidget {
     super.key,
     required this.viewed,
     required this.raw,
+    required this.loadPicture,
     this.padding = EdgeInsets.zero,
     this.above = const [],
     this.below = const [],
@@ -38,6 +34,10 @@ class MailReading extends ConsumerStatefulWidget {
 
   final ViewedMail viewed;
   final Uint8List raw;
+
+  /// Loads what the mail names in the web, see [WebPictures.load]. Called only
+  /// after a press.
+  final Future<Uint8List> Function(Uri address) loadPicture;
   final EdgeInsets padding;
 
   /// What else is said about the mail, such as who sent it, and its files.
@@ -108,7 +108,7 @@ class _MailReadingState extends ConsumerState<MailReading> {
   Future<Uint8List> _load(Uri address) async {
     try {
       if (_size > _mostLoaded) throw const WebPictureFailure();
-      final bytes = await ref.read(webPicturesProvider)(address);
+      final bytes = await widget.loadPicture(address);
       _size += bytes.length;
       return bytes;
     } on Object {

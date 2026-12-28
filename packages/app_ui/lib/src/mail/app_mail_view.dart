@@ -142,9 +142,13 @@ class _AppMailViewState extends State<AppMailView> {
         final side = free > AppMailView.widest
             ? (free - AppMailView.widest) / 2
             : 0.0;
+        final sides = EdgeInsets.only(
+          left: padding.left + side,
+          right: padding.right + side,
+        );
         final edge = free < 480 ? 12.0 : 20.0;
         Widget ours(List<Widget> children) => SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: side),
+          padding: sides,
           sliver: SliverToBoxAdapter(
             child: SelectionContainer.disabled(
               child: Column(
@@ -172,11 +176,25 @@ class _AppMailViewState extends State<AppMailView> {
                     const SizedBox(height: 8),
                   ],
                   if (widget.mayHideText) ...[
-                    AppNoticeLine(
-                      icon: AppIcon(AppIcons.eyeOff),
-                      text: texts.mayHide,
-                      onPressed: widget.onSource,
-                    ),
+                    // In the round line, many lines of large words would
+                    // reach over its corners.
+                    if (MediaQuery.textScalerOf(context).scale(1) > 1.4)
+                      AppNotice(
+                        icon: AppIcon(AppIcons.eyeOff),
+                        text: texts.mayHide,
+                        actions: [
+                          AppButton(
+                            label: texts.source,
+                            onPressed: widget.onSource,
+                          ),
+                        ],
+                      )
+                    else
+                      AppNoticeLine(
+                        icon: AppIcon(AppIcons.eyeOff),
+                        text: texts.mayHide,
+                        onPressed: widget.onSource,
+                      ),
                     const SizedBox(height: 8),
                   ],
                   if (widget.plain != null) ...[
@@ -228,7 +246,7 @@ class _AppMailViewState extends State<AppMailView> {
                 ]),
               ),
               SliverPadding(
-                padding: EdgeInsets.symmetric(horizontal: side),
+                padding: sides,
                 sliver: DecoratedSliver(
                   decoration: BoxDecoration(
                     border: Border.all(color: colors.separator),

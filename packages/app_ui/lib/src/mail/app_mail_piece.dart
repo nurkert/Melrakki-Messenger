@@ -344,7 +344,10 @@ class _MailTextState extends State<_MailText> {
         parts.add(
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
-            child: _LinkDoubt(link: link, texts: widget.texts),
+            // A text makes what stands in it larger by itself.
+            child: MediaQuery.withNoTextScaling(
+              child: _LinkDoubt(link: link, texts: widget.texts),
+            ),
           ),
         );
       }
@@ -385,7 +388,7 @@ class _MailTextState extends State<_MailText> {
     endLink();
     final direction = _directionOf(widget.text);
     final text = Semantics(
-      headingLevel: heading,
+      headingLevel: heading == 0 ? null : heading,
       child: Text.rich(
         TextSpan(children: parts),
         textDirection: direction,
