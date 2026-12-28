@@ -113,10 +113,11 @@ void main() {
       final few = await workFor(timeline, some(0, 100));
       final many = await workFor(timeline, some(100, 400));
       // Shown a few times and stored at once, whatever there is.
-      for (final work in [few, many]) {
+      for (final (work, events) in [(few, 100), (many, 400)]) {
         expect(work.states, lessThan(8), reason: '$work');
         expect(work.lists, lessThan(8), reason: '$work');
-        expect(work.commits, lessThan(20), reason: '$work');
+        // One is the sync. The search index follows in parts of many events.
+        expect(work.commits, lessThan(15 + events ~/ 20), reason: '$work');
       }
       // Four times as many events. The list of all IDs is written once more.
       expect(many.writes, lessThan(few.writes * 4 + 50), reason: '$few $many');
