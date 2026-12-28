@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -39,7 +40,11 @@ const (
 	rightCookie   = "invented-right"
 )
 
-type connector struct{ br *bridgev2.Bridge }
+type connector struct {
+	br *bridgev2.Bridge
+	// By the user who has said it.
+	features sync.Map
+}
 
 func (c *connector) Init(br *bridgev2.Bridge) {
 	c.br = br
@@ -56,7 +61,32 @@ func (c *connector) Init(br *bridgev2.Bridge) {
 			}
 			ce.Reply("Forgotten")
 		}},
+		// What the chats of the user take, as JSON in the words of the event, until
+		// this says something else.
+		&commands.FullHandler{Name: "take", Func: c.setFeatures},
 	)
+}
+
+func (c *connector) setFeatures(ce *commands.Event) {
+	said := &event.RoomFeatures{}
+	if err := json.Unmarshal([]byte(ce.RawArgs), said); err != nil {
+		ce.Reply("No JSON")
+		return
+	}
+	c.features.Store(ce.User.MXID, said)
+	for _, login := range ce.User.GetUserLogins() {
+		chats, err := c.br.DB.UserPortal.GetAllForLogin(ce.Ctx, login.UserLogin)
+		if err != nil {
+			ce.Reply("Failed")
+			return
+		}
+		for _, chat := range chats {
+			if portal, err := c.br.GetExistingPortalByKey(ce.Ctx, chat.Portal); err == nil && portal != nil {
+				portal.UpdateCapabilities(ce.Ctx, login, true)
+			}
+		}
+	}
+	ce.Reply("Taken")
 }
 func (c *connector) Start(context.Context) error        { return nil }
 func (c *connector) GetDBMetaTypes() database.MetaTypes { return database.MetaTypes{} }
@@ -83,7 +113,7 @@ func (c *connector) GetCapabilities() *bridgev2.NetworkGeneralCapabilities {
 	}}
 }
 func (c *connector) LoadUserLogin(_ context.Context, ul *bridgev2.UserLogin) error {
-	a := &account{ul: ul}
+	a := &account{ul: ul, connector: c}
 	a.isIn.Store(true)
 	ul.Client = a
 	return nil
@@ -100,7 +130,7 @@ func (c *connector) listCommands(ce *commands.Event) {
 		}
 	}
 	names = slices.DeleteFunc(names, func(name string) bool {
-		return name == "all-commands" || name == "restart" || name == "forget"
+		return name == "all-commands" || name == "restart" || name == "forget" || name == "take"
 	})
 	slices.Sort(names)
 	ce.Reply("All commands: %s", strings.Join(names, " "))
@@ -282,8 +312,9 @@ func (l *login) done(ctx context.Context) (*bridgev2.LoginStep, error) {
 }
 
 type account struct {
-	ul   *bridgev2.UserLogin
-	isIn atomic.Bool
+	ul        *bridgev2.UserLogin
+	connector *connector
+	isIn      atomic.Bool
 }
 
 // The person that stands for the account. It is not called like the account, which
@@ -306,6 +337,9 @@ func (a *account) GetUserInfo(_ context.Context, ghost *bridgev2.Ghost) (*bridge
 	return &bridgev2.UserInfo{Name: &name}, nil
 }
 func (a *account) GetCapabilities(context.Context, *bridgev2.Portal) *event.RoomFeatures {
+	if said, ok := a.connector.features.Load(a.ul.UserMXID); ok {
+		return said.(*event.RoomFeatures)
+	}
 	return &event.RoomFeatures{}
 }
 
@@ -314,26 +348,37 @@ func (a *account) GetCapabilities(context.Context, *bridgev2.Portal) *event.Room
 func (a *account) HandleMatrixMessage(_ context.Context, msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 	now := time.Now()
 	number := networkid.MessageID(fmt.Sprint(now.UnixNano()))
-	other := msg.Portal.OtherUserID
-	if other != "" {
-		go func() {
-			time.Sleep(pause / 5)
-			a.ul.QueueRemoteEvent(&simplevent.PreConvertedMessage{
-				EventMeta: simplevent.EventMeta{
-					Type: bridgev2.RemoteEventMessage, PortalKey: msg.Portal.PortalKey,
-					Sender: bridgev2.EventSender{Sender: other}, Timestamp: time.Now(),
-				},
-				ID: number + "-answer",
-				Data: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{
-					Type:    event.EventMessage,
-					Content: &event.MessageEventContent{MsgType: event.MsgText, Body: "Got: " + msg.Content.Body},
-				}}},
-			})
-		}()
-	}
+	a.repeat(msg.Portal, number, "Got: "+msg.Content.Body)
 	return &bridgev2.MatrixMessageResponse{DB: &database.Message{
 		ID: number, SenderID: networkid.UserID(a.ul.ID), Timestamp: now,
 	}}, nil
+}
+
+func (a *account) repeat(portal *bridgev2.Portal, number networkid.MessageID, text string) {
+	other := portal.OtherUserID
+	if other == "" {
+		return
+	}
+	go func() {
+		time.Sleep(pause / 5)
+		a.ul.QueueRemoteEvent(&simplevent.PreConvertedMessage{
+			EventMeta: simplevent.EventMeta{
+				Type: bridgev2.RemoteEventMessage, PortalKey: portal.PortalKey,
+				Sender: bridgev2.EventSender{Sender: other}, Timestamp: time.Now(),
+			},
+			ID: number + "-answer",
+			Data: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{
+				Type:    event.EventMessage,
+				Content: &event.MessageEventContent{MsgType: event.MsgText, Body: text},
+			}}},
+		})
+	}()
+}
+
+// The framework asks for this only where the chat takes a change.
+func (a *account) HandleMatrixEdit(_ context.Context, msg *bridgev2.MatrixEdit) error {
+	a.repeat(msg.Portal, networkid.MessageID(fmt.Sprint(time.Now().UnixNano())), "Changed: "+msg.Content.Body)
+	return nil
 }
 
 func (a *account) chat(kind database.RoomType, people ...networkid.UserID) *bridgev2.ChatInfo {

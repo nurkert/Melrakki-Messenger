@@ -185,6 +185,10 @@ Future<NewAttachment> preparedPicture(
   );
 }
 
+/// What [prepared] is, which came from here. The file may have been something
+/// else.
+String typeOfPrepared(NewAttachment prepared) => typeByName(prepared.name);
+
 /// The longest side of a sticker that is sent.
 const _stickerSide = 512;
 
@@ -220,7 +224,7 @@ Future<NewSticker> preparedSticker(
       name: name,
       picture: NewAttachment(
         kind: AttachmentKind.picture,
-        name: '',
+        name: _withExtension('', result.type),
         bytes: Stream.value(result.bytes),
         width: result.width,
         height: result.height,

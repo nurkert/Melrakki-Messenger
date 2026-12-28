@@ -168,6 +168,13 @@ A chat from another service looks like any other. How it gets there is said open
 <a href="service-chat-phone.webp"><img src="small/service-chat-phone.webp" width="250" alt="A chat from another service looks like any other. How it gets there is said openly. (phone)"></a>
 </p>
 
+What another service no longer takes is said in time, and no word of it is lost.
+
+<p>
+<a href="too-late-to-change-phone.webp"><img src="small/too-late-to-change-phone.webp" width="250" alt="What another service no longer takes is said in time, and no word of it is lost. (phone)"></a>
+<a href="too-late-to-change-phone-dark-german.webp"><img src="small/too-late-to-change-phone-dark-german.webp" width="250" alt="What another service no longer takes is said in time, and no word of it is lost. (phone, dark, German)"></a>
+</p>
+
 ## Private by default
 
 The first start leads through one landscape, one question at a time.

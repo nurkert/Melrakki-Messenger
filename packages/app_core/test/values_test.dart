@@ -95,6 +95,7 @@ void main() {
       MessageEdit(time),
       MessageEdit(later),
       MessageEdit(time, hidesNewer: true),
+      MessageEdit(time, count: 2),
     ],
     'PendingChange': () => [
       change(),
