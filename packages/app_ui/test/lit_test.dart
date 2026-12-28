@@ -246,7 +246,11 @@ void main() {
     final first = await shoot(tester);
     final beside = place.centerLeft - const Offset(3, 0);
     expect(at(first, beside), isNot(at(before, beside)));
-    await tester.pump(top);
+    // Where it would be lifted most.
+    await tester.pump(AppDurations.lit * 0.18);
+    final lifted = await shoot(tester);
+    expect(lifted.buffer.asUint8List(), first.buffer.asUint8List());
+    await tester.pump(AppDurations.lit * 0.3);
     final later = await shoot(tester);
     expect(later.buffer.asUint8List(), first.buffer.asUint8List());
   });
@@ -282,14 +286,22 @@ void main() {
     Offset beside(int i) => placeOf(tester, i).centerLeft - const Offset(3, 0);
     expect(at(now, beside(2)), at(before, beside(2)));
     expect(at(now, beside(4)), isNot(at(before, beside(4))));
-    // Away while it is lit, and back.
-    controller.show('50');
+    // Far away and back, by scrolling alone.
     await tester.pumpAndSettle();
+    controller.toOldest();
+    await tester.pumpAndSettle();
+    expect(find.text('message 4'), findsNothing);
     controller.toNewest();
+    while (find.text('message 4').evaluate().isEmpty) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    Iterable<int?> shows() => tester
+        .widgetList<AppLightUp>(find.byType(AppLightUp))
+        .map((light) => light.shows);
+    expect(shows(), everyElement(isNull));
     await tester.pumpAndSettle();
     final after = await shoot(tester);
     expect(at(after, beside(4)), at(before, beside(4)));
-    expect(tester.hasRunningAnimations, isFalse);
   });
 
   for (final target in ['3', '40']) {

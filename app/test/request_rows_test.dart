@@ -334,6 +334,27 @@ void main() {
     expect(find.byType(RequestsDialog), findsOneWidget);
   }, platform: TargetPlatform.iOS);
 
+  testApp('three strangers are one row, three people one knows are not', (
+    tester,
+  ) async {
+    final app = await open(
+      tester,
+      invitations: [
+        for (final id in ['i', 'j', 'k']) _from(id, id: '@$id:other.example'),
+      ],
+    );
+    expect(find.byType(AppRequest), findsOneWidget);
+    expect(request('3 requests'), findsOneWidget);
+    app.account.directory.entries = Entries(
+      invitations: [
+        for (final id in ['i', 'j', 'k'])
+          _from(id, id: ben, name: 'Ben', group: 'Group $id'),
+      ],
+    );
+    await app.settle();
+    expect(find.byType(AppRequest), findsNWidgets(3));
+  }, platform: TargetPlatform.iOS);
+
   testApp('a declined one closes its gap', (tester) async {
     final app = await open(tester, invitations: [_from('i')]);
     final below = tester.getRect(tile('Ben')).top;

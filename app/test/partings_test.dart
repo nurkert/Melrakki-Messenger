@@ -218,6 +218,47 @@ void main() {
     expect(left(app), ['leave h']);
   }, platform: TargetPlatform.iOS);
 
+  testApp('one that is still checked holds back the time of the others', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    final chat = app.account.chats.firstWhere((c) => c.id == 'h');
+    final server = Completer<void>();
+    app.account.settings['h'] = FakeSettings(app.account, chat)
+      ..delay = server.future;
+    await swipe(tester, 'Hut', -300);
+    await swipe(tester, 'Ben', -300);
+    await tester.pump(AppDurations.undo * 3);
+    expect(left(app), isEmpty);
+    server.complete();
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(inToast('Nobody else can manage one of them'), findsOneWidget);
+    await tester.pump(AppDurations.undo);
+    await app.settle();
+    expect(left(app), unorderedEquals(['leave h', 'leave b']));
+  }, platform: TargetPlatform.iOS);
+
+  testApp('an answer while the app is away starts no time', (tester) async {
+    final app = await open(tester);
+    final chat = app.account.chats.firstWhere((c) => c.id == 'h');
+    final server = Completer<void>();
+    app.account.settings['h'] = FakeSettings(app.account, chat)
+      ..delay = server.future;
+    await swipe(tester, 'Hut', -300);
+    await away(tester);
+    server.complete();
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pump(AppDurations.undo * 3);
+    expect(left(app), isEmpty);
+    await back(tester);
+    expect(inToast('Nobody else can manage it'), findsOneWidget);
+    await tester.pump(AppDurations.undo);
+    await tester.pump();
+    expect(left(app), ['leave h']);
+  });
+
   testApp('says if that could not be checked', (tester) async {
     final app = await open(tester);
     final chat = app.account.chats.firstWhere((c) => c.id == 'h');
