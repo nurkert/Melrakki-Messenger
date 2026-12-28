@@ -272,7 +272,10 @@ void main() {
         received: received,
         flags: MailFlags(i.isEven ? const [MailFlag.junk] : const []),
       );
-      if (i.isEven) continue;
+      if (i.isEven) {
+        expect(await box.checks.due(now), isNot(contains(id)));
+        continue;
+      }
       // It lies in both folders.
       final head = (await box.head(id))!;
       await box.arrive(junk, {
