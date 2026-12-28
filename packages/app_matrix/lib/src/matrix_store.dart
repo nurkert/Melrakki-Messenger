@@ -424,6 +424,7 @@ final class MatrixStore extends MatrixSdkDatabase {
     await people.drop(roomId);
     await super.forgetRoom(roomId);
     _limits?.forget(roomId);
+    await _trust.forgetArrivalsIn(roomId);
     await _files.forgetChat(roomId);
   }
 

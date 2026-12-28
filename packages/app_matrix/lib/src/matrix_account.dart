@@ -798,7 +798,11 @@ final class MatrixAccount implements ChatAccount {
             if (_toChat(client, room, pinOrder: pins[room.id]) case final chat)
               (
                 chat: chat,
-                time: chat.lastMessage?.time ?? _beginOf(client, room),
+                time: _cameAt(
+                  room,
+                  chat.lastMessage?.id,
+                  chat.lastMessage?.time ?? _beginOf(client, room),
+                ),
               ),
     ];
     // The newest activity first: that of the message which the list shows. The
@@ -812,6 +816,27 @@ final class MatrixAccount implements ChatAccount {
     chats = List.unmodifiable([for (final (:chat, time: _) in all) chat]);
     _chatUpdates.add(chats);
     directory.refresh(client);
+  }
+
+  /// How far ahead the clocks of others may be.
+  static const _aheadAtMost = Duration(minutes: 5);
+
+  /// The [time] of what the list shows of [room]. Who wrote it can have named any
+  /// time, and with one in the future the chat would stand above all others until
+  /// then. So when it was here first counts instead.
+  DateTime _cameAt(Room room, String? messageId, DateTime time) {
+    final now = _now();
+    if (!time.isAfter(now.add(_aheadAtMost))) return time;
+    final id = messageId ?? room.lastEvent?.eventId ?? '';
+    if (_trust.arrivalOf(room.id, id) case final known?) {
+      return known.isAfter(now) ? now : known;
+    }
+    unawaited(
+      _trust
+          .noteArrival(room.id, id, now, isOnly: _limits == null)
+          .onError((_, _) {}),
+    );
+    return now;
   }
 
   /// For a chat without a message: when the user came in, or when it was made.
