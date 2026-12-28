@@ -125,6 +125,27 @@ void main() {
     expect((quiet.length, ordinaryMails.length), (17, 22));
   });
 
+  test('what nearly every mail has sets no note', () {
+    for (final html in [
+      // The size is said after the line, and larger letters stand in a body.
+      '<p style="line-height:1.1;font-size:40px">OTTER</p>',
+      '<body style="line-height:1.5"><h1 style="font-size:45px">OTTER</h1>',
+      '<table><tr><td nowrap bgcolor="#0a66c2"><a href=x style="color:#fff">'
+          'OTTER</a></table>',
+      '<table><tr><td style="background:#222;color:#fff;white-space:nowrap">'
+          '<b>OTTER</b></table>',
+      // The words of a picture that is still to be loaded.
+      '<div style="background:#000"><img src="https://a.example/l.png" '
+          'alt="Shop"></div><p>OTTER</p>',
+      '<table style="line-height:0"><tr><td><img src="https://a.example/l.png">'
+          '</table><p>OTTER</p>',
+    ]) {
+      final view = _view('<!doctype html>$html');
+      expect(plainTextOf(view.blocks), contains(marker), reason: html);
+      expect(view.mayHide, isFalse, reason: html);
+    }
+  });
+
   test('no probe is in two lists', () {
     final all = [
       ...attacks.values,

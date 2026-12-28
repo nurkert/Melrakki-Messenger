@@ -599,6 +599,9 @@ final class _Box {
   double _radius = 0;
   double _border = 0;
   bool _isNoWrap;
+
+  /// Said about this element. A cell gets as wide as its words then.
+  bool _setsNoWrap = false;
   double _opacity = 1;
 
   /// As a part of the size of the letters, which may be said later, or in points.
@@ -642,7 +645,7 @@ final class _Box {
       case 'pre':
         _isPreformatted = true;
       case 'nobr':
-        _isNoWrap = true;
+        _setsNoWrap = _isNoWrap = true;
       case 'mark':
         _ground = const Colour(255, 255, 0);
         _ink = Colour.black;
@@ -837,7 +840,7 @@ final class _Box {
         _floats = value != 'none';
         return const {'none', 'left', 'right'}.contains(value);
       case 'white-space':
-        _isNoWrap = value == 'nowrap' || value == 'pre';
+        _setsNoWrap = _isNoWrap = value == 'nowrap' || value == 'pre';
         _isPreformatted = value.startsWith('pre') && value != 'pre-line';
         return const {
           'normal', 'nowrap', 'pre', 'pre-wrap', 'pre-line', 'break-spaces', //
@@ -1209,7 +1212,7 @@ final class _Box {
           isWideTable ||
           parent.groundRoom < viewWidth &&
               (_isPreformatted || beside > parent.groundRoom * .3) ||
-          _isNoWrap,
+          _setsNoWrap && !isOfTable,
       ink: _ink,
       fill: _fill,
       link: _tag == 'body' && _link != null ? _link : parent.link,
