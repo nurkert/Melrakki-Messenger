@@ -5,12 +5,14 @@ library;
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart' hide Entries, SignInMethod;
 import 'package:app_matrix/app_matrix.dart';
+import 'package:app_matrix/src/matrix_client.dart' show MatrixClient;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/bot_talk.dart' show Entries, goThrough;
 import '../support/bridge.dart';
 import '../support/bridge_book.dart';
 import '../support/homeserver.dart';
+import '../support/reached.dart' show callGhost;
 import '../support/storage.dart';
 import '../support/test_accounts.dart';
 
@@ -266,6 +268,88 @@ void main() {
       (chat) => chat.bridge?.people.contains(own) ?? false,
     );
     expect(its.ownOf(same), isEmpty);
+  });
+
+  test('people have clean names here, and get them late', () async {
+    final account = await open(await accounts.newStorage());
+    final user = await register('named');
+    await account.signInAs(user);
+    await account.reaches(AccountState.online);
+    final (registry, bridge, connector, login) = await connect(account);
+    final private = await connector.people!.startChat(login, '15550123');
+    const ghost = '@example_15550123:matrix.test';
+    await looks(account, private, (chat) => chat.isDirect);
+
+    // Without a name the server calls them by their ID, which is a telephone
+    // number at this service.
+    await callGhost(ghost, 'example_15550123');
+    final before = await looks(
+      account,
+      private,
+      (chat) => chat.people.singleOrNull == '+155 501 23',
+    );
+    expect(before.name, isNull);
+    // As from the service.
+    for (final (said, shown) in [
+      ('Lena (EX)', 'Lena'),
+      ('Unknown user (EX)', '+155 501 23'),
+      ('@mallory:matrix.test (EX)', '+155 501 23'),
+      ('+1 202 555 0143 (EX)', '+155 501 23'),
+      ('Lena Brandt (EX)', 'Lena Brandt'),
+    ]) {
+      await callGhost(ghost, said);
+      await looks(account, private, (chat) => chat.people.single == shown);
+    }
+
+    // A group with a person whose ID says nothing, on a new device.
+    final group = (await connector.groups!.create(login, [
+      ghost,
+      _ben,
+    ], name: 'Hiking')).chat;
+    final second = await open(await accounts.newStorage());
+    await second.signInAs(user);
+    await second.reaches(AccountState.online);
+    await looks(second, group, (_) => true);
+    for (final chat in second.chats) {
+      expect(
+        '${chat.name} ${chat.people} ${chat.lastMessage?.senderName}',
+        isNot(contains('example_')),
+      );
+    }
+    await confirm(second);
+    final there = await looks(
+      second,
+      group,
+      (chat) => chat.people.contains('Lena Brandt'),
+    );
+    expect(there.nameless, isEmpty);
+    expect(registry.holds(bridge), isTrue);
+  });
+
+  test('who wrote last is asked for by a real server', () async {
+    final account = await open(await accounts.newStorage());
+    await account.signInAs(await register('asks'));
+    await account.reaches(AccountState.online);
+    final mallory = await RawUser.signUp('writer');
+    final rooms = <String>[];
+    for (var i = 0; i < 4; i++) {
+      final room = await mallory.createRoom(
+        invite: [account.identity!.userId],
+        name: 'Room $i',
+      );
+      await account.directory.accept(room);
+      rooms.add(room);
+    }
+    final client = account.sdkClient! as MatrixClient;
+    final asked = await client.fetchPeople({...rooms}, writers: {mallory.id});
+    expect(asked, {...rooms});
+    // Nobody else is known by that.
+    final known = await client.store.people.of(rooms);
+    expect(known.values.map((people) => people.isWhole), everyElement(isFalse));
+    expect(
+      known.values.map((people) => people.present.keys),
+      everyElement(contains(mallory.id)),
+    );
   });
 
   test('the forgeries of a member hide nobody', () async {

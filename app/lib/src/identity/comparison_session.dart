@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
-import '../shared/failure_text.dart';
+import '../shared/chat_texts.dart';
 import 'identity_texts.dart';
 import 'owner_question.dart';
 

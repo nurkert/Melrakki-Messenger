@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import 'dart:io';
-
-import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/bridge_book.dart';
 import 'support/bridged_world.dart';
 import 'support/fake_server.dart';
 import 'support/storage.dart';
@@ -28,13 +26,7 @@ void main() {
   late BridgedWorld world;
   late MatrixAccount account;
 
-  final profiles = ProfileBook.read({
-    for (final file in Directory(
-      '../app_bridges/profiles',
-    ).listSync().whereType<File>())
-      if (!file.path.endsWith('schema.json'))
-        file.uri.pathSegments.last: file.readAsStringSync(),
-  });
+  final profiles = appBook();
 
   setUpAll(loadLibrary);
   setUp(() async {

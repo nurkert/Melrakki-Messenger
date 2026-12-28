@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:app_bridges/app_bridges.dart';
@@ -110,4 +111,30 @@ Future<String> _inBridgeDatabase(String query) async {
   ]);
   if (done.exitCode != 0) throw StateError('${done.stderr}');
   return '${done.stdout}'.trim();
+}
+
+/// Calls the [ghost] of the bridge [name], as the bridge does when it hears of
+/// another name at the service.
+Future<void> callGhost(String ghost, String name) async {
+  final container = Platform.environment['BRIDGE_CONTAINER']!;
+  final done = await Process.run('docker', [
+    ...['exec', container, 'sh', '-c'],
+    r"sed -n 's/^ *as_token: *//p' /data/config.yaml | tr -d '\042\047'",
+  ]);
+  final client = HttpClient();
+  try {
+    final request = await client.putUrl(
+      Uri.parse(homeserver!).replace(
+        path: '/_matrix/client/v3/profile/$ghost/displayname',
+        queryParameters: {'user_id': ghost},
+      ),
+    );
+    request.headers.set('authorization', 'Bearer ${'${done.stdout}'.trim()}');
+    request.write(jsonEncode({'displayname': name}));
+    final answer = await request.close();
+    await answer.drain<void>();
+    if (answer.statusCode != 200) throw StateError('${answer.statusCode}');
+  } finally {
+    client.close();
+  }
 }
