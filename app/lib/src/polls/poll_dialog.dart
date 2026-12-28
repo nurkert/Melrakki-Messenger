@@ -341,7 +341,11 @@ class _PollDialogState extends ConsumerState<PollDialog> {
             onPressed: _isStoring ? null : _discard,
           ),
         AppButton(
-          label: isNew ? texts.pollStart : texts.editSave,
+          label: isText
+              ? texts.send
+              : isNew
+              ? texts.pollStart
+              : texts.editSave,
           kind: AppButtonKind.primary,
           busy: _isStoring,
           onPressed: barrier != null || !view.isOpen

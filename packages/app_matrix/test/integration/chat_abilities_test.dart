@@ -45,6 +45,8 @@ void main() {
     accounts.accounts.add(account);
     await account.signInAs(await register('able'));
     await account.reaches(AccountState.online);
+    // The bridge reads only what comes from a signed device.
+    await account.createIdentity();
     final registry = await account.bridgeRegistry();
     final one = await BridgeSearch(
       account.bridges,
@@ -127,6 +129,7 @@ void main() {
         },
       })}',
     );
+    await arrives('Taken');
     await eventually(
       'its word',
       () async =>

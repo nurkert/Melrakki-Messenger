@@ -393,7 +393,7 @@ void main() {
       );
       expect(find.byType(AppChoices<bool>), findsNothing);
       await write(app, ['Where to?', 'x' * 21, 'Lake']);
-      await app.press('Start poll');
+      await app.press('Send');
       expect(timeline.sentNew.single, isA<NewPoll>());
     });
 

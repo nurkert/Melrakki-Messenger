@@ -160,7 +160,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
     _tooOld?.cancel();
     _tooOldAt = end;
     final rest = end?.difference(clockTime());
-    _tooOld = rest == null || rest.isNegative || rest > const Duration(days: 1)
+    _tooOld = rest == null || rest.isNegative
         ? null
         : Timer(rest, () => setState(() {}));
   }

@@ -166,7 +166,7 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
     }
     final isNearEnd = recorder.limit - recorder.duration <= Recording.warning;
     final hasEnded = recorder.phase == RecorderPhase.full;
-    final isLong = _isLongIn(recorder.duration + _soon);
+    final isLong = _isLongIn(recorder.duration + Recording.soon);
     if ((isNearEnd, hasEnded, isLong) == (_isNearEnd, _hasEnded, _isLong)) {
       return;
     }
@@ -176,9 +176,6 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
       _hasEnded = hasEnded;
     });
   }
-
-  /// So long before somebody is told.
-  static const _soon = Duration(seconds: 10);
 
   FilePlan _planFor(Duration duration) => ref
       .read(timelineProvider(_chatId))
@@ -195,7 +192,7 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
     final longest = abilities.files?[_planFor(Duration.zero).use]?.longest;
     if (longest == null) return null;
     final text =
-        (_planFor(longest + _soon).barrier == null
+        (_planFor(longest + Recording.soon).barrier == null
         ? texts.abilityVoiceAsFile
         : texts.abilityVoiceNot)(
           abilities.service ?? '',
