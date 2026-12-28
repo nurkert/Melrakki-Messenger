@@ -25,8 +25,11 @@ void main() {
 
   setUpAll(loadLibrary);
 
-  DateTime after(int seconds) =>
-      DateTime.now().toUtc().add(Duration(seconds: seconds));
+  /// Servers know no more than milliseconds.
+  DateTime after(int seconds) => DateTime.fromMillisecondsSinceEpoch(
+    DateTime.now().millisecondsSinceEpoch + seconds * 1000,
+    isUtc: true,
+  );
 
   Uint8List jpeg(int seed) => Uint8List.fromList([
     ...[0xFF, 0xD8, 0xFF, 0xE0],
