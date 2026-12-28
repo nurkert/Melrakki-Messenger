@@ -449,7 +449,7 @@ People want their chats, not a bridge. The main path therefore never says bridge
 
 **Where.** "Connect a service" is the last row of the chat list, a command in the action registry, and the way back from every notice about a service. It opens a dialog with several pages, on a phone a sheet over almost the whole screen. The app stays visible behind it, because the new chats arrive there.
 
-**A service** is a round mark in its own colour with a plain symbol for what it is, never its logo. Names, symbols, colours, ways to sign in and texts are data. A service without its own look gets the neutral mark.
+**A service** is a round mark in its own colour with a plain symbol for what it is, never its logo. Names, symbols, colours, ways to sign in and texts are data. A service without its own look gets the neutral mark. The symbols are our own drawings of ordinary things: a speech bubble, a paper plane, a camera, headphones, a briefcase. None may be a logo, trace one, or repeat what makes one known, such as its cut-out, its gradient or its exact colour. The name of a service is only said to tell where a chat comes from.
 
 | Page | Rule |
 |---|---|
