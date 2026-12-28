@@ -160,5 +160,22 @@
       "state": {},
       "member_actions": {}
     }
+  },
+  "delivery": {
+    "refused": "⚠️? Your (?:message|reaction|redaction) was not bridged: (?P<why>(?s:.*))",
+    "unsure": "⚠️? Your (?:message|reaction|redaction) may not have been bridged: (?P<why>(?s:.*))",
+    "reasons": [
+      { "when": "Attachment is too large", "is": "tooLarge" },
+      { "when": "Message is too long: (?s:.*)", "is": "tooLong" },
+      { "when": "Unsupported emoji|unknown msgtype|You can't send messages in a non-text channel", "is": "notSupported" },
+      { "when": "You don't have the permissions to do that|You can't (?:message users who aren't on your friends list\\..*|send messages to this user)", "is": "notAllowed" },
+      { "when": "HTTP request timed out|context deadline exceeded|connection reset|HTTP 50[234](?: .*)?", "is": "unreachable" }
+    ],
+    "codes": {
+      "com.beeper.undecryptable_event": "noKeys",
+      "com.beeper.unsupported_event": "notSupported",
+      "m.event_too_old": "unreachable",
+      "m.no_permission": "notAllowed"
+    }
   }
 }

@@ -373,6 +373,8 @@ type account struct {
 	ul        *bridgev2.UserLogin
 	connector *connector
 	isIn      atomic.Bool
+	// What was refused once.
+	refused sync.Map
 }
 
 // The person that stands for the account. It is not called like the account, which
@@ -406,6 +408,13 @@ func (a *account) GetCapabilities(context.Context, *bridgev2.Portal) *event.Room
 func (a *account) HandleMatrixMessage(_ context.Context, msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
 	now := time.Now()
 	number := networkid.MessageID(fmt.Sprint(now.UnixNano()))
+	if err := a.refuse(msg.Content.Body); err != nil {
+		return nil, err
+	}
+	if msg.Content.Body == staySilent {
+		// Neither taken nor refused, and nobody will say more.
+		return &bridgev2.MatrixMessageResponse{Pending: true}, nil
+	}
 	a.obey(msg.Portal, number, msg.Content.Body)
 	a.repeat(msg.Portal, number, "Got: "+msg.Content.Body)
 	return &bridgev2.MatrixMessageResponse{DB: &database.Message{
@@ -419,6 +428,37 @@ const (
 	correctMine   = "Correct mine: "
 	correctTheirs = "Correct yours: "
 )
+
+// What a message can ask for that keeps it from the service, as the whole text.
+const (
+	staySilent      = "Say nothing"
+	refuseLarge     = "Refuse: too large"
+	refuseSignedOut = "Refuse: signed out"
+	refuseOnce      = "Refuse once: " // and take the same words the next time
+	refusePerhaps   = "Lose the answer"
+)
+
+func (a *account) refuse(body string) error {
+	switch body {
+	case refuseLarge:
+		// As the framework words it.
+		return fmt.Errorf("%w: 240.0 MiB is larger than the maximum of 100.0 MiB", bridgev2.ErrMediaTooLarge)
+	case refuseSignedOut:
+		return bridgev2.WrapErrorInStatus(fmt.Errorf("you're %w", bridgev2.ErrNotLoggedIn)).
+			WithSendNotice(true).WithIsCertain(true).WithErrorAsMessage()
+	case refusePerhaps:
+		return bridgev2.WrapErrorInStatus(errors.New("connection reset")).
+			WithMessage("failed to reach Example").WithErrorReason(event.MessageStatusNetworkError).
+			WithSendNotice(true).WithIsCertain(false)
+	}
+	if strings.HasPrefix(body, refuseOnce) {
+		if _, again := a.refused.LoadOrStore(body, true); !again {
+			return bridgev2.WrapErrorInStatus(errors.New("not today")).
+				WithErrorAsMessage().WithSendNotice(true).WithIsCertain(true)
+		}
+	}
+	return nil
+}
 
 // The user writes or corrects something with the app of the service, or the
 // person there corrects their answer.

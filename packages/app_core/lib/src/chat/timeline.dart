@@ -412,10 +412,21 @@ final class TimelineState {
   /// thread, which would be left without its beginning, and not one that is
   /// already on its way again and could only not be deleted.
   bool canSendAgain(Message message) =>
+      message.unreached == Unreached.everybody && _canGoAgain(message);
+
+  /// The same for what others here can have read, but its service has not taken.
+  /// The first one goes, so that it does not stand here twice. With
+  /// [ServiceAnswer.unsure] it may stand there twice for a moment. Not while the
+  /// bridge gets no keys: that would only repeat it.
+  bool canTryAgain(Message message) =>
+      message.unreached == null &&
+      (message.report?.helpsAgain ?? false) &&
+      _canGoAgain(message);
+
+  bool _canGoAgain(Message message) =>
       unreached == null &&
       rights.canSend &&
       rights.canDeleteOwn &&
-      message.unreached == Unreached.everybody &&
       message.delivery == Delivery.sent &&
       switch (message.content) {
         TextContent() ||
@@ -664,8 +675,10 @@ abstract interface class ChatTimeline {
   /// Sends a failed message again, or does a failed [PendingChange] again.
   Future<void> retry(String id);
 
-  /// Sends a message again that has reached nobody, and deletes the first one.
-  /// Refused unless [TimelineState.canSendAgain].
+  /// Sends a message again that has reached nobody or not the service, and
+  /// deletes the first one.
+  /// Refused unless [TimelineState.canSendAgain] or
+  /// [TimelineState.canTryAgain].
   Future<void> sendAgain(String messageId);
 
   /// The user has compared [device] of the bridge of this chat with what the

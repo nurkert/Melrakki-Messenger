@@ -102,5 +102,11 @@
       "state": { "m.room.name": {"level": 2}, "m.room.avatar": {"level": 2}, "m.room.topic": {"level": 2} },
       "member_actions": { "invite": 2, "kick": 2, "ban": 2 }
     }
+  },
+  "delivery": {
+    "reasons": [
+      { "when": "failed to reach Telegram", "is": "unreachable" },
+      { "when": "messages can't be sent to spaces|Unsupported reaction", "is": "notSupported" }
+    ]
   }
 }

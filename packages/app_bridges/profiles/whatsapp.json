@@ -103,5 +103,13 @@
       "state": { "m.room.name": {"level": 2}, "m.room.avatar": {"level": 2}, "m.room.topic": {"level": 2} },
       "member_actions": { "invite": 2, "kick": 2 }
     }
+  },
+  "delivery": {
+    "reasons": [
+      { "when": "(?:not connected to|no response from) WhatsApp", "is": "unreachable" },
+      { "when": "rate limited by WhatsApp", "is": "limited" },
+      { "when": "you don't have permission to do that on WhatsApp|only community admins can send announcements", "is": "notAllowed" },
+      { "when": "sending status messages is disabled|reacting to status messages is not currently supported", "is": "notSupported" }
+    ]
   }
 }

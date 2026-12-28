@@ -10,6 +10,7 @@ import 'package:app_core/app_core.dart';
 import 'bridge_registry.dart';
 import 'bridge_text.dart';
 import 'conversation_resolver.dart';
+import 'message_words.dart';
 
 /// One event of a room, as the server gave it out: a claim of [sender].
 final class RoomWord {
@@ -59,6 +60,53 @@ final class RoomReader {
   ) => word.sender == bridge.bot && _registry.holds(bridge)
       ? read(RoomContent(word.content))
       : null;
+
+  /// What the bot of [bridge] says in [word] about an own message, by the
+  /// sentences and codes of its program. With [isCorrection] it is a new version
+  /// of an earlier notice, which alone names the message. Null for everything
+  /// else that the bot says.
+  MessageWord? messageWord(
+    ConfirmedBridge bridge,
+    RoomWord word, {
+    required DateTime time,
+    bool isCorrection = false,
+  }) {
+    final rules = _registry.deliveryOf(bridge);
+    if (rules == null || word.stateKey != null) return null;
+    final isStatus = MessageWord.statusTypes.contains(word.type);
+    if (!isStatus && word.type != MessageWord.noticeType) return null;
+    return said(bridge, word, (content) {
+      if (isStatus) {
+        return isCorrection
+            ? null
+            : MessageWord.readStatus(content, rules, time);
+      }
+      final now = isCorrection ? content.part('m.new_content') : content;
+      return now == null ? null : MessageWord.readNotice(now, rules, time);
+    });
+  }
+
+  /// Whether the program of [bridge] takes a message with [text] as a command. It
+  /// says of one that it was taken, and passes nothing on.
+  bool isCommand(ConfirmedBridge bridge, String text) =>
+      switch (_registry.profileOf(bridge)?.prefix) {
+        null || '' => false,
+        final prefix => text.startsWith(prefix),
+      };
+
+  /// That [reader] has read a message at [time]. Of the bot it means that the
+  /// service has taken this one, of nobody else anything about the service. It
+  /// says nothing about those before it: the programs send one for each message
+  /// that has arrived, and often no word about one that has not.
+  MessageWord? receiptWord(
+    ConfirmedBridge bridge,
+    String reader,
+    DateTime time,
+  ) => said(
+    bridge,
+    RoomWord(type: 'm.receipt', sender: reader, content: const {}),
+    (_) => MessageWord.taken(time),
+  );
 
   /// What can be done in a room that [bridge] has made, by its own word in
   /// [state], and where that is missing by what its profile knows.
@@ -166,6 +214,13 @@ final class RoomContent {
     final String text
         when text.isNotEmpty && text.length <= most && isVisibleLine(text) =>
       text,
+    _ => null,
+  };
+
+  /// The first [most] characters of a text of any number of lines.
+  String? text(String key, {required int most}) => switch (_parts[key]) {
+    '' => null,
+    final String text => text.length <= most ? text : text.substring(0, most),
     _ => null,
   };
 

@@ -30,6 +30,7 @@ export 'src/chat/pins.dart';
 export 'src/chat/profile_pictures.dart';
 export 'src/chat/scheduled.dart';
 export 'src/chat/send_target.dart';
+export 'src/chat/service_report.dart';
 export 'src/chat/sign_up.dart';
 export 'src/chat/thread.dart';
 export 'src/chat/timeline.dart';

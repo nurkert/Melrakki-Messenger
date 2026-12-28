@@ -13,7 +13,14 @@ import '../tokens.g.dart';
 
 /// How far an own message is. All signs are equally wide, so nothing moves when
 /// one takes the place of another.
-enum AppBubbleSign { waiting, sent, problem }
+enum AppBubbleSign {
+  waiting,
+  sent,
+
+  /// Also at the service behind the chat.
+  arrived,
+  problem,
+}
 
 /// Time and state of a message, in the lower corner of its bubble.
 @immutable
@@ -50,6 +57,7 @@ class AppCornerText extends StatelessWidget {
       icon: switch (sign) {
         AppBubbleSign.waiting => AppIcons.clock,
         AppBubbleSign.sent => AppIcons.check,
+        AppBubbleSign.arrived => AppIcons.checks,
         AppBubbleSign.problem => AppIcons.warning,
         null => null,
       },

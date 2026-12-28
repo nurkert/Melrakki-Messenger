@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
 
+import 'package:app_core/app_core.dart' show ServiceFault;
+
 import 'bot_profile.dart';
 import 'bridge_text.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
+import 'message_words.dart';
 import 'room_words.dart';
 import 'safe_pattern.dart';
 import 'sign_in.dart';
@@ -38,6 +41,14 @@ const _failures = [
   'Error: no',
   'You already have an ongoing login. You can use `!x cancel` to cancel it.',
   'Please enter your Password',
+];
+
+/// What no profile may take for a word about a message.
+const _otherWords = [
+  ..._failures,
+  'Hello',
+  'You were logged out',
+  'Your message',
 ];
 
 final _id = RegExp(r'^[a-z0-9][a-z0-9-]{0,39}$');
@@ -110,6 +121,17 @@ final class ProfileReader {
     }
     result['reserved'] = _joined(base['reserved'], own['reserved']);
     result['replies'] = _joined(own['replies'], base['replies']);
+    if ((base['delivery'], own['delivery']) case (
+      final Map<String, Object?> before,
+      final Map<String, Object?> now,
+    )) {
+      result['delivery'] = {
+        ...before,
+        ...now,
+        'reasons': _joined(now['reasons'], before['reasons']),
+        'codes': _over(before['codes'], now['codes']),
+      }..removeWhere((_, part) => part == null);
+    }
     final actions = _over(base['actions'], own['actions']);
     if (actions is Map<String, Object?>) {
       for (final MapEntry(:key, :value) in actions.entries.toList()) {
@@ -302,6 +324,7 @@ final class _Build {
       risk: _top.oneOf('risk', RiskLevel.values) ?? RiskLevel.normal,
       people: _people(),
       chats: _chats(_top.node('chats')),
+      delivery: _delivery(_top.node('delivery')),
       isAdded: isAdded,
     );
     _top.done();
@@ -457,6 +480,40 @@ final class _Build {
     );
     node.done();
     return chats;
+  }
+
+  DeliveryRules? _delivery(_Node? node) {
+    if (node == null) return null;
+    SafePattern notice(String key) =>
+        node.need(key, _pattern(node, key, groups: {'why'}));
+    final rules = DeliveryRules(
+      refused: notice('refused'),
+      unsure: notice('unsure'),
+      trying: _pattern(node, 'trying'),
+      reasons: [for (final reason in node.nodes('reasons')) _reason(reason)],
+      codes: node.each(
+        'codes',
+        (all, name) => all.need(name, all.oneOf(name, ServiceFault.values)),
+      ),
+    );
+    // Otherwise a message of the bot could disappear that says something else.
+    for (final text in _otherWords) {
+      if (rules.refused.matches(text) || rules.unsure.matches(text)) {
+        node.fail('refused', 'fits other messages');
+      }
+    }
+    node.done();
+    return rules;
+  }
+
+  (SafePattern, ServiceFault) _reason(_Node node) {
+    final reason = (
+      node.need('when', _pattern(node, 'when')),
+      node.need('is', node.oneOf('is', ServiceFault.values)),
+    );
+    if (reason.$1.matches('')) node.fail('when', 'fits everything');
+    node.done();
+    return reason;
   }
 
   GroupNeeds? _group(_Node? node) {

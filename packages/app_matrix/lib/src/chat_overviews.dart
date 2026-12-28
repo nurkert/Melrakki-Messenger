@@ -112,7 +112,7 @@ final class ChatOverviews {
     var (settled, looks) = (0, 0);
     for (final (room, last) in byTime) {
       if (settled == _settledFirst || looks == _mostFirst) return;
-      if (needsOthers(last) && _overviews[room.id] == null) {
+      if (_needsOthers(last) && _overviews[room.id] == null) {
         looks++;
         await refresh([room]);
         final shown = lastMessage(room)?.time;
@@ -237,8 +237,13 @@ final class ChatOverviews {
   static _Counts _serverNow(Room room) =>
       (messages: room.notificationCount, mentions: room.highlightCount);
 
+  /// Also what the bot of a bridge says: it can belong to a message before it.
+  bool _needsOthers(Event event) =>
+      needsOthers(event) ||
+      _client.bridged?.madeBy(event.room.id)?.bot == event.senderId;
+
   bool _needsLook(Room room, Event last) =>
-      needsOthers(last) ||
+      _needsOthers(last) ||
       _client.ignored.contains(last.senderId) ||
       room.notificationCount > 0 ||
       room.highlightCount > 0 ||
@@ -253,7 +258,7 @@ final class ChatOverviews {
         ? LastEvent.formerIn(room)
         : room.lastEvent;
     if (last == null) return null;
-    return (needsOthers(last) && !last.redacted
+    return (_needsOthers(last) && !last.redacted
         ? null
         : messageOf(_client, last));
   }

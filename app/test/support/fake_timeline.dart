@@ -41,6 +41,8 @@ Message message(
   Unreached? unreached,
   bool isBridgeUnsigned = false,
   bool isAtService = false,
+  ServiceReport? report,
+  List<PendingChange> pending = const [],
 }) => Message(
   id: newId('m'),
   senderId: sender,
@@ -61,6 +63,8 @@ Message message(
   unreached: unreached,
   isBridgeUnsigned: isBridgeUnsigned,
   isAtService: isAtService,
+  report: report,
+  pending: pending,
 );
 
 /// What every part of the invented account can do: note what is called, wait,
@@ -1071,7 +1075,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   Future<void> sendAgain(String messageId) async {
     await call('sendAgain $messageId');
     final old = _stored(messageId)!;
-    require(state.canSendAgain(old));
+    require(state.canSendAgain(old) || state.canTryAgain(old));
     _set(() {
       _replace(old, _deleted(old, null));
       _messages = [
