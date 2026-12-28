@@ -167,7 +167,7 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 | Read up to here | Line below, while one lane is shown | |
 | Not sent, and why | Sign of a warning behind the time, words and buttons below | Menu, screen reader |
 | Not arrived | The same | Screen reader |
-| Edited | Before the time | Details with all versions |
+| Edited | Before the time. An own message that was changed at a service says where: "changed in WhatsApp" | Details with all versions |
 | Edit waits | In place of "edited" | Screen reader |
 | A change was refused | Words and buttons below | |
 | Deleted | In place of the words; "Being deleted" with a clock in place of the time | Screen reader |
