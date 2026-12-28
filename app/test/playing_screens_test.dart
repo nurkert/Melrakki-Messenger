@@ -147,7 +147,9 @@ void _screens(Look look) {
       await app.tap(voice);
       await app.sound!.playTo(const Duration(seconds: 11));
       await app.picture('3-playing-${look.name}');
-      await app.tap(find.byType(AppSpeedButton));
+      await app.tap(
+        find.byWidgetPredicate((w) => w is AppSpeedButton && !w.isQuiet),
+      );
       app.sound!.reason = 'unsupported';
       await show(oldest);
       await app.tap(oldest);

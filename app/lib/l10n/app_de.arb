@@ -948,7 +948,7 @@
   "playMinutes": "{count, plural, =1{1 Minute} other{{count} Minuten}}",
   "playHours": "{count, plural, =1{1 Stunde} other{{count} Stunden}}",
   "playPlace": "{place} von {length}",
-  "playSpeed": "{speed}x",
+  "playSpeed": "{speed}×",
   "playSpeedLabel": "Tempo: {speed}-fach",
   "playUnheard": "noch nicht gehört",
   "playShow": "Zur Nachricht",

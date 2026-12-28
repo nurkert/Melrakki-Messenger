@@ -1771,7 +1771,7 @@
       }
     }
   },
-  "playSpeed": "{speed}x",
+  "playSpeed": "{speed}×",
   "@playSpeed": {
     "placeholders": {
       "speed": {

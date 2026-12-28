@@ -199,20 +199,25 @@ class AppCornerScope extends InheritedWidget {
   bool updateShouldNotify(AppCornerScope old) => old.corner != corner;
 }
 
-/// Puts the corner of the bubble around it at the end of [child].
-class AppCornerSpot extends StatelessWidget {
-  const AppCornerSpot({
-    super.key,
-    this.isFree = false,
-    this.least = 0,
-    this.rise = 0,
-    required this.child,
-  });
+/// A line of a bubble with the corner of that at its end, or below it if both do
+/// not fit. For what knows itself which line that is.
+class AppCornerLine extends StatelessWidget {
+  const AppCornerLine({super.key, required this.child});
 
-  /// Whether the end of the last line of [child] is free if it is at least
-  /// [least] wide, at the usual size of the text.
-  final bool isFree;
-  final double least;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AppTextWithCorner(
+    text: child,
+    corner: context
+        .dependOnInheritedWidgetOfExactType<AppCornerScope>()
+        ?.corner,
+  );
+}
+
+/// Puts the corner of the bubble around it below [child], at its end.
+class AppCornerSpot extends StatelessWidget {
+  const AppCornerSpot({super.key, this.rise = 0, required this.child});
 
   /// How much below its last line is empty, such as in a button for a finger.
   final double rise;
@@ -224,29 +229,19 @@ class AppCornerSpot extends StatelessWidget {
         .dependOnInheritedWidgetOfExactType<AppCornerScope>()
         ?.corner;
     if (corner == null) return child;
-    final scale = MediaQuery.textScalerOf(context).scale(1);
-    return LayoutBuilder(
-      builder: (context, box) => isFree && box.maxWidth >= least * scale
-          ? Stack(
-              children: [
-                child,
-                PositionedDirectional(end: 0, bottom: 0, child: corner),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                child,
-                AppOverlap(
-                  above: rise,
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: corner,
-                  ),
-                ),
-              ],
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        child,
+        AppOverlap(
+          above: rise,
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: corner,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -267,7 +262,7 @@ class AppTextWithCorner
   /// One line above the text, if there is one.
   final Widget? name;
 
-  /// Holds one paragraph.
+  /// One paragraph, or anything else on a single line.
   final Widget text;
   final Widget? corner;
 
@@ -325,17 +320,11 @@ class RenderTextWithCorner extends RenderBox
   RenderBox? get _corner => childForSlot(AppCornerSlot.corner);
   RenderBox? get _name => childForSlot(AppCornerSlot.name);
 
-  static RenderParagraph? _paragraphIn(RenderObject box) {
-    if (box is RenderParagraph) return box;
-    RenderParagraph? found;
-    box.visitChildren((child) => found ??= _paragraphIn(child));
-    return found;
-  }
-
   /// From where to where the last line reaches, in either direction of writing.
   (double, double) _lastLine() {
-    final paragraph = _paragraphIn(_text);
-    if (paragraph == null) return (0, _text.size.width);
+    final paragraph = _text;
+    // Something else is a single line, see [AppCornerLine].
+    if (paragraph is! RenderParagraph) return (0, _text.size.width);
     // One line, as in most messages, is as wide as all of it.
     if (paragraph.size.height < 2 * _lowestLine * _scale) {
       return (0, paragraph.size.width);
