@@ -103,16 +103,30 @@ Future<ReadMail?> _apart(
   ReadMail Function(Uint8List) read,
   Duration limit,
 ) async {
+  final room = NativeRoom();
   final port = ReceivePort();
   final done = Completer<Object?>();
+  void ended() {
+    port.close();
+    room.close();
+  }
+
   port.listen((message) {
     if (!done.isCompleted) done.complete(message);
+    // The last message of an isolate, also of one that was ended. Until then it
+    // may still be in the library.
+    if (message == null) ended();
   });
   Isolate? isolate;
   try {
     isolate = await Isolate.spawn(
       _work,
-      (port.sendPort, TransferableTypedData.fromList([raw]), read),
+      (
+        port.sendPort,
+        TransferableTypedData.fromList([raw]),
+        read,
+        room.address,
+      ),
       onError: port.sendPort,
       onExit: port.sendPort,
     );
@@ -121,15 +135,16 @@ Future<ReadMail?> _apart(
   } on TimeoutException {
     return null;
   } finally {
-    isolate?.kill(priority: Isolate.immediate);
-    port.close();
+    // Safe anywhere, because nothing on it makes a finalizer: see [NativeRoom].
+    isolate == null ? ended() : isolate.kill(priority: Isolate.immediate);
   }
 }
 
 void _work(
-  (SendPort, TransferableTypedData, ReadMail Function(Uint8List)) work,
+  (SendPort, TransferableTypedData, ReadMail Function(Uint8List), int) work,
 ) {
-  final (port, raw, read) = work;
+  final (port, raw, read, room) = work;
+  NativeRoom.enter(room);
   Isolate.exit(port, read(raw.materialize().asUint8List()));
 }
 

@@ -13,8 +13,26 @@ final class Given extends Struct {
   // Behind these the library keeps what is its own.
 }
 
-@Native<Pointer<Given> Function()>(symbol: 'app_mail_new')
-external Pointer<Given> newGiven();
+final class Room extends Opaque {}
+
+@Native<Pointer<Room> Function()>(symbol: 'app_mail_open_room')
+external Pointer<Room> openRoom();
+
+@Native<Void Function(Pointer<Room>)>(symbol: 'app_mail_close_room')
+external void closeRoom(Pointer<Room> room);
+
+@Native<Pointer<Uint8> Function(Pointer<Room>, Size)>(
+  symbol: 'app_mail_new_copy',
+)
+external Pointer<Uint8> newCopy(Pointer<Room> room, int size);
+
+@Native<Void Function(Pointer<Room>, Pointer<Uint8>)>(
+  symbol: 'app_mail_free_copy',
+)
+external void freeCopy(Pointer<Room> room, Pointer<Uint8> copy);
+
+@Native<Pointer<Given> Function(Pointer<Room>)>(symbol: 'app_mail_new')
+external Pointer<Given> newGiven(Pointer<Room> room);
 
 @Native<
   Uint32 Function(
@@ -35,5 +53,7 @@ external int ask(
   Pointer<Given> given,
 );
 
-@Native<Void Function(Pointer<Given>)>(symbol: 'app_mail_give_back')
-external void giveBack(Pointer<Given> given);
+@Native<Void Function(Pointer<Room>, Pointer<Given>)>(
+  symbol: 'app_mail_give_back',
+)
+external void giveBack(Pointer<Room> room, Pointer<Given> given);

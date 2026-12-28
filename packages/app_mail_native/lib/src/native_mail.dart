@@ -156,8 +156,9 @@ typedef NativeText = ({
   bool isCut,
 });
 
-/// The bytes of a mail, copied once to where the library can read them.
-final class NativeMail implements Finalizable {
+/// The bytes of a mail, copied once to where the library can read them. [free]
+/// has to be called.
+final class NativeMail {
   NativeMail(Uint8List bytes) : _copy = NativeCopy(bytes);
 
   final NativeCopy _copy;
