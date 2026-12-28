@@ -753,6 +753,14 @@ void main() {
     await alice.ownIdentity.shows((s) => s.isComplete);
     expect(signer(), isNot(before));
 
+    // Each secret was asked for more than once, and the right ones may come once
+    // more. Nobody answers from now on, what is on its way counts for nothing,
+    // and what has just arrived is stored.
+    other.backgroundSync = false;
+    await other.abortSync();
+    ssss.pendingShareRequests.clear();
+    await pumpEventQueue();
+    await client.database.transaction(() async {});
     // As if the new ones had not arrived yet, and the old ones still lay there.
     await ssss.clearCache();
     for (final MapEntry(key: type, value: secret) in old.entries) {
