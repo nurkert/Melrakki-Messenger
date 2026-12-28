@@ -228,7 +228,7 @@ button{width:100%;padding:12px;margin-top:6px;border:0;border-radius:9px;backgro
           'autocomplete=current-password></label>'
           '<label>Country<select id=country aria-label=Country>'
           '<option>Norway<option>Iceland<option>Finland</select></label></div>'
-          '<p style="margin:60vh 0">Further down</p>'
+          '<p style="margin:500px 0">Further down</p>'
           '<div class=small><label>Code<input id=code inputmode=numeric '
           'autocomplete=one-time-code></label></div>',
     _ => '<p>$path</p>',

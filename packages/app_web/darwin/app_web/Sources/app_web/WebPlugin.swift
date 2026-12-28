@@ -112,18 +112,22 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     if #available(iOS 16.0, macOS 13.0, *) {
       settings.defaultWebpagePreferences.isLockdownModeEnabled = true
     }
-    var name = arguments["agent"] as? String
+    #if os(iOS)
+      var name = arguments["agent"] as? String
+    #else
+      let name = arguments["agent"] as? String
+    #endif
     if arguments["desktop"] as? Bool == true {
+      settings.defaultWebpagePreferences.preferredContentMode = .desktop
       #if os(iOS)
         // On a phone the engine would draw the page as wide as a computer and
         // make it so small that nobody can read it. The name is what a service
         // looks at.
-        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-      #else
-        let isPhone = false
+        if UIDevice.current.userInterfaceIdiom == .phone {
+          settings.defaultWebpagePreferences.preferredContentMode = .mobile
+          name = name ?? Name.onComputer
+        }
       #endif
-      if isPhone { name = name ?? Name.onComputer }
-      else { settings.defaultWebpagePreferences.preferredContentMode = .desktop }
     }
     if let script = arguments["script"] as? String {
       settings.userContentController.addUserScript(

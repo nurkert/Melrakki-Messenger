@@ -229,20 +229,8 @@ final class Hands: XCTestCase {
     XCTAssertTrue(app.buttons["Passwords"].firstMatch.waitForExistence(timeout: 5), "\(name): no passwords offered")
     try type("pass", into: page.secureTextFields["Password"], id: "secret", name)
     picture("\(name)-typed")
-    // By the finger, between the address and the keys.
     let last = page.textFields["Code"]
-    let window = app.windows.firstMatch
-    let (top, bottom) = (close.frame.maxY + 6, keyboardTop - 6)
-    func point(_ y: CGFloat) -> XCUICoordinate {
-      window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.frame.width / 2, dy: y))
-    }
-    var drags = 0
-    while !isSeen(last), drags < 40 {
-      drags += 1
-      point(bottom).press(forDuration: 0.05, thenDragTo: point(top))
-    }
-    note("\(name): \(drags) drags of \(bottom - top)")
-    XCTAssertTrue(isSeen(last), "\(name): the page cannot be scrolled to its end")
+    scroll(to: last, name)
     try type("204", into: last, id: "code", name)
     let done = app.toolbars.buttons["Done"].exists ? app.toolbars.buttons["Done"] : app.buttons["Done"]
     if done.exists { done.tap() } else { note("\(name): nothing puts the keyboard away") }
@@ -253,8 +241,27 @@ final class Hands: XCTestCase {
       XCTFail("\(name): the page stays larger, \(state()?.reports["view"] ?? ""), before \(before)")
     }
     picture("\(name)-after")
+    scroll(to: page.buttons["Sign in"], name)
     try press("Sign in")
     try until("the values") { $0.result == "session" }
+  }
+
+  /// By the finger, on what is seen of the page between the address and the keys.
+  private func scroll(to one: XCUIElement, _ name: String) {
+    let window = app.windows.firstMatch
+    var drags = 0
+    while !isSeen(one), drags < 40 {
+      drags += 1
+      let seen = page.frame
+      let (top, bottom) = (max(seen.minY, close.frame.maxY) + 4, min(seen.maxY, keyboardTop) - 4)
+      func point(_ y: CGFloat) -> XCUICoordinate {
+        window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.frame.width / 2, dy: y))
+      }
+      point(bottom).press(forDuration: 0.05, thenDragTo: point(top))
+      if drags == 1 { note("\(name): the finger goes from \(bottom) to \(top)") }
+    }
+    note("\(name): \(drags) drags, \(state()?.reports["view"] ?? "")")
+    XCTAssertTrue(isSeen(one), "\(name): the page cannot be scrolled to \(one)")
   }
 
   func test02KeyboardUpright() throws { try fill(across: false, text: 1, desktop: false, dark: false) }
@@ -295,7 +302,17 @@ final class Hands: XCTestCase {
           }
         }
         expectNoQuestion(name)
-        XCTAssertFalse(now.reports[name]?.hasPrefix("granted") ?? false, "\(name) was granted")
+        // A dialog of the page gets no answer, and the others say only that
+        // the attempt was made. What came of it is asked below.
+        if ["dialog", "print", "opened", "left", "app", "choose"].contains(name) {
+          let said = ["dialog": "granted false null", "opened": "granted null"][name] ?? "granted undefined"
+          XCTAssertEqual(now.reports[name], said, name)
+        } else {
+          XCTAssertFalse(now.reports[name]?.hasPrefix("granted") ?? false, "\(name) was granted")
+        }
+        if ["opened", "left", "outside", "beside"].contains(name) {
+          XCTAssertEqual(now.refused, "www.foreign.test", name)
+        }
         XCTAssertEqual(now.phase, "open", name)
         XCTAssertEqual(now.host, "www.service.test", name)
         XCTAssertTrue(close.isHittable, "\(name) lies over the way out")

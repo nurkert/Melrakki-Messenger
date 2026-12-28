@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-QUIET, ALL = 300, 1500
+QUIET, ALL = 300, 1800
 here = Path(__file__).resolve().parent
 simulator, app_id, folder = sys.argv[1], sys.argv[2], Path(sys.argv[3]).resolve()
 device = Path.home() / "Library/Developer/CoreSimulator/Devices" / simulator
@@ -46,19 +46,10 @@ def end(what):
 def search():
     """Also what the system itself writes down about its programs."""
     began = time.time()
-    marks = folder / "marks"
-    first = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(marks.stat().st_mtime - 2))
-    said = folder / "system-log"
-    with open(said, "w", encoding="utf-8") as file:
-        subprocess.run(["xcrun", "simctl", "spawn", simulator, "log", "show", "--start", first, "--info",
-                        "--style", "compact"], stdout=file, stderr=subprocess.DEVNULL, timeout=200, check=False)
-    (folder / "searched").mkdir(exist_ok=True)
-    said.replace(folder / "searched/system-log")
-    logged = time.time()
-    result = subprocess.run([str(folder / "build/find_left"), str(marks), str(device / "data"), str(logs), str(folder / "searched")],
+    result = subprocess.run([str(folder / "build/find_left"), str(folder / "marks"), str(device / "data"), str(logs), str(folder / "searched")],
                             capture_output=True, text=True, check=True, timeout=230)
     say(f"  {result.stderr.strip()}, {(folder / 'searched/system-log').stat().st_size} bytes of log, "
-        f"{logged - began:.0f} and {time.time() - logged:.0f} seconds")
+        f"{time.time() - began:.0f} seconds")
     return json.loads(result.stdout)
 
 
@@ -135,7 +126,10 @@ def main():
     environment = {**os.environ, "TEST_RUNNER_WEB_STAGE": str(folder), "TEST_RUNNER_WEB_APP": app_id}
     began = heard = time.time()
     helped, size = 0, 0
-    with open(log, "wb") as out:
+    (folder / "searched").mkdir(exist_ok=True)
+    with open(log, "wb") as out, open(folder / "searched/system-log", "wb") as system_log:
+        listener = subprocess.Popen(["xcrun", "simctl", "spawn", simulator, "log", "stream", "--level", "info",
+                                     "--style", "compact"], stdout=system_log, stderr=subprocess.DEVNULL)
         hands = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, env=environment)
         try:
             while hands.poll() is None:
@@ -163,6 +157,7 @@ def main():
                 (folder / "helped.new").write_text(json.dumps({"number": helped, "result": result}))
                 (folder / "helped.new").replace(folder / "helped")
         finally:
+            listener.terminate()
             if hands.poll() is None:
                 hands.terminate()
                 hands.wait(30)
