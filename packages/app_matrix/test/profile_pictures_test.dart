@@ -506,6 +506,9 @@ void main() {
 
     test('few at once, the last wish first, and none that is over', () async {
       final account = await signedIn();
+      // Whoever asks first what the server can do also waits until that is
+      // stored, and the others would overtake it.
+      await account.sdkClient!.getVersions();
       final gates = <String, Completer<void>>{};
       final order = <String>[];
       var running = 0;
