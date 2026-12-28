@@ -70,6 +70,7 @@ AppIconData iconOf(AppAction action) => switch (action) {
   AppAction.openIgnored => AppIcons.eyeOff,
   AppAction.toggleBrightness => AppIcons.moon,
   AppAction.lock => AppIcons.lock,
+  AppAction.protect => AppIcons.shieldOpen,
   AppAction.openWorkplaceChats => AppIcons.check,
   AppAction.focusComposer || AppAction.openShortcuts => AppIcons.keys,
   AppAction.minimizeWindow => AppIcons.minimize,

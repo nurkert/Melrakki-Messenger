@@ -17,6 +17,8 @@ import 'chats/session_providers.dart';
 import 'commands/shortcuts.dart';
 import 'home/home_screen.dart';
 import 'lock/lock_screen.dart';
+import 'protection/protection.dart';
+import 'protection/protection_screens.dart';
 import 'setup/setup_screen.dart';
 import 'start/app_controller.dart';
 import 'start/appearance.dart';
@@ -158,7 +160,7 @@ class _PhasesState extends ConsumerState<_Phases> {
           .read(appControllerProvider.notifier)
           .start(
             BiometricPromptText(
-              title: texts.lockTitle(Brand.shortName),
+              title: texts.promptTitle(Brand.shortName),
               subtitle: texts.lockText,
               cancel: texts.lockUsePassphrase,
             ),
@@ -183,9 +185,16 @@ class _PhasesState extends ConsumerState<_Phases> {
   Widget build(BuildContext context) {
     final phase = ref.watch(appControllerProvider);
     final controller = ref.read(appControllerProvider.notifier);
+    final isProtecting = ref.watch(protectingProvider);
     return AppActions(
       handlers: {
-        AppAction.lock: () => unawaited(controller.lock()),
+        AppAction.lock: phase is Unlocked && !phase.isProtected
+            ? null
+            : () => unawaited(controller.lock()),
+        AppAction.protect:
+            phase is Unlocked && !phase.isProtected && !isProtecting
+            ? controller.beginProtection
+            : null,
         AppAction.toggleBrightness: _toggleBrightness,
       },
       // The place stays in every phase, so that nothing jumps between them. It
@@ -194,14 +203,46 @@ class _PhasesState extends ConsumerState<_Phases> {
         // A new key for every phase: dialogs, focus, scroll positions and every
         // word on the sheet end with it.
         child: switch (phase) {
-          Starting() || Covered() => const AppPlaceAlone(),
+          Starting() ||
+          Covered() ||
+          ChangingProtection(isCovered: true) => const AppPlaceAlone(),
+          ChangingProtection(:final isAdding) => AppStage(
+            key: const ValueKey('changing'),
+            child: ChangingProtectionScreen(isAdding: isAdding),
+          ),
+          ProtectionSaid(:final news) => AppStage(
+            key: const ValueKey('said'),
+            child: ProtectionSaidScreen(
+              news: news,
+              onRead: controller.readNews,
+              onRetry: controller.changeAgain,
+            ),
+          ),
+          EndedAgain() => AppStage(
+            key: const ValueKey('ended again'),
+            child: EndedAgainScreen(
+              onOpen: controller.openAnyway,
+              onErase: controller.eraseUnprotected,
+            ),
+          ),
+          KeyNotReleased(:final eraseFailed) => AppStage(
+            key: const ValueKey('not released'),
+            child: KeyNotReleasedScreen(
+              eraseFailed: eraseFailed,
+              onRetry: controller.tryKeyAgain,
+              onErase: controller.eraseUnprotected,
+            ),
+          ),
           InUseElsewhere() => AppStage(
             key: const ValueKey('in use'),
             child: InUseScreen(onRetry: _start),
           ),
-          StartFailed() => AppStage(
+          StartFailed(:final canErase) => AppStage(
             key: const ValueKey('failed'),
-            child: StartFailedScreen(onRetry: _start),
+            child: StartFailedScreen(
+              onRetry: _start,
+              onErase: canErase ? controller.eraseUnprotected : null,
+            ),
           ),
           Unsafe() => AppStage(
             key: const ValueKey('unsafe'),
@@ -225,8 +266,14 @@ class _PhasesState extends ConsumerState<_Phases> {
             child: AccountNotOpenedScreen(
               failure: phase.failure,
               onRetry: controller.openAgain,
-              onLock: controller.lock,
+              onLock: phase.isProtected ? controller.lock : null,
+              onErase: controller.eraseUnprotected,
             ),
+          ),
+          // The chats go on behind it.
+          Unlocked(isProtected: false) when isProtecting => const AppStage(
+            key: ValueKey('protecting'),
+            child: SetupScreen(),
           ),
           Unlocked(:final content) => UncontrolledProviderScope(
             key: ObjectKey(content),

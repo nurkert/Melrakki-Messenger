@@ -71,10 +71,15 @@ final _odd = RegExp(
 
 final _hidden = RegExp(
   '[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F-\\u009F\\u00AD\\u061C'
-  '\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180E\\u2800\\u200B\\u200E\\u200F\\u2028-\\u202E\\u2060-\\u206F'
-  '\\u3164\\uFEFF\\uFFA0\\uFFF9-\\uFFFB]',
+  '\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u2800\\u200B\\u200E\\u200F\\u2028-\\u202E\\u2060-\\u206F'
+  '\\u3164\\uFEFF\\uFFA0\\uFFF0-\\uFFFB]',
 );
-final _tags = RegExp(r'[\u{E0000}-\u{E0FFF}]', unicode: true);
+
+/// Also the signs that only programs for shorthand and music need.
+final _tags = RegExp(
+  r'[\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}]',
+  unicode: true,
+);
 
 /// Joiners and choices between two forms of a letter, where no letter has them.
 final _joined = RegExp(

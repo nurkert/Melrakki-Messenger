@@ -56,6 +56,27 @@ List<String> textsIn(Object? json) => json == null
 /// The addresses in `to_people` or `cc_people`.
 List<MailAddress> peopleIn(Object? json) => _peopleIn(json);
 
+/// What each folder is for, by its number. What the user has chosen counts first,
+/// and no two have the same one. [rows] are all folders, by their paths.
+Map<int, FolderRole?> rolesIn(List<Row> rows) {
+  FolderRole? named(Object? name) => FolderRole.values.asNameMap()[name];
+  final taken = {
+    for (final row in rows)
+      if (named(row['chosen_role']) case final role?) role,
+  };
+  return {
+    for (final row in rows)
+      row['id']! as int: switch ((
+        named(row['chosen_role']),
+        named(row['role']),
+      )) {
+        (final chosen?, _) => chosen,
+        (_, final role?) when taken.add(role) => role,
+        _ => null,
+      },
+  };
+}
+
 /// What a list shows for a mail that is in several folders at once: of two
 /// places an unread one counts.
 MailFlags bothFlags(MailFlags a, MailFlags b) =>
@@ -86,12 +107,30 @@ StoredMail mailIn(Row row) => StoredMail(
       VerdictResult.values.byName(result),
       basis: VerdictBasis.values.asNameMap()[row['verdict_basis']],
       domain: row['verdict_domain'] as String?,
+      reasons: [
+        for (final name in textsIn(row['verdict_reasons']))
+          ?VerdictReason.values.asNameMap()[name],
+      ],
+      covered: textsIn(row['verdict_covered']),
       checked: timeOf(row['verdict_at']! as int),
       wasAskedFor: row['verdict_asked_for'] == 1,
     ),
     _ => null,
   },
+  wasSent: row['was_sent'] == 1,
 );
+
+/// [again] is when to look once more, if something was missing.
+Row rowOfVerdict(SenderVerdict verdict, {DateTime? again}) => {
+  'verdict': verdict.result.name,
+  'verdict_basis': verdict.basis?.name,
+  'verdict_domain': verdict.domain,
+  'verdict_reasons': jsonEncode([for (final one in verdict.reasons) one.name]),
+  'verdict_covered': jsonEncode([...verdict.covered]),
+  'verdict_at': millisOf(verdict.checked),
+  'verdict_asked_for': verdict.wasAskedFor ? 1 : 0,
+  'check_due': again == null ? null : millisOf(again),
+};
 
 MailPlace placeIn(Row row) => MailPlace(
   folderId: row['folder_id']! as int,
@@ -152,7 +191,10 @@ Row rowOfAccount(MailAccount account) => {
   },
   'sign_in': account.signIn.name,
   'sent_copy': account.sentCopy.name,
-  'trusted_servers': jsonEncode(account.trustedServers),
+  'trusted_servers': jsonEncode([
+    for (final server in account.trustedServers)
+      [server.name, server.receivedAbove],
+  ]),
   'checks_senders': account.checksSenders ? 1 : 0,
 };
 
@@ -174,9 +216,10 @@ MailAccount accountIn(Row row) {
     signIn: SignInKind.values.byName(row['sign_in']! as String),
     sentCopy: SentCopy.values.byName(row['sent_copy']! as String),
     trustedServers: [
-      for (final name
+      for (final server
           in jsonDecode(row['trusted_servers']! as String) as List<Object?>)
-        name! as String,
+        if (server case [final String name, final int above])
+          TrustedServer(name, receivedAbove: above),
     ],
     checksSenders: row['checks_senders'] == 1,
   );

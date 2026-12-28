@@ -302,7 +302,20 @@ Everything between the first start and the chats happens in one place, and so do
 - **Reduced motion.** What is seen fades over to what comes (`fast`): no way, no blink, no moment. **High contrast** gives the sheet an edge. From right to left the sheet stands at the other side; the landscape is never mirrored.
 - The landscape is decoration. It is never read aloud, and the text says everything.
 
-**Recovery keys.** The 13 groups of the key for this device stand as 4, 5 and 4, the 12 of the Matrix key as 4, 4 and 4, the same when shown and when typed: a place on the screen is a place on the paper. Where five do not fit they stand as 3, 2, 3, 2, 3, then one below the other. While a key is typed that was just shown, each group says when it is complete whether it is right: by its ground, a wrong one also by a frame, and to a screen reader. On the lock screen nobody can know that yet. A touch on a group replaces it, a longer one offers to paste.
+**Now or later.** The second page offers "Protect now", which is the button, and "Later" quietly below it.
+
+- "Later" leads to one page with one sentence: who can read everything then, and what is lost if the key store loses the key. A phone, a computer and a computer without a key store each have their own sentence. A device that somebody else manages is never asked.
+- Without protection nothing speaks of a lock. In the head of the list the open shield stands where the lock was, and leads to "Protect this device". The command for it is in the palette, and the one for the lock is not.
+- One line above the chats reminds of it. Its cross sends it away for good; the row in the account stays. Whoever has just taken the protection away gets no reminder. More important lines come first.
+- An app that ended unexpectedly says so in that place, because there is no lock page that could. After the second time in a row a page waits for a press before anything opens, or nobody would ever read it where opening is what ends the app.
+- Protecting later asks the same questions on the same sheet, while the chats go on behind it. The first two lanes stay grey until then.
+- **While everything is encrypted anew** the sheet says that the app has to stay open. A thin line runs, and there is no number, because nobody knows how long one file takes. With reduced motion the line stands still. The screen stays on, and covers itself at once when the computer locks or the app is left.
+- **Afterwards** one page says how it went, also after a lock. A failure says that everything is as before, and that the key which was just kept does not count; the next try asks for nothing again. A page never says that all is done while the old key is still there.
+- Taking the protection away is a row in the account. Its dialog says what follows and asks for the passphrase or the recovery key.
+
+**Recovery keys.** The 13 groups of the key for this device stand as 4, 5 and 4, the 12 of the Matrix key as 4, 4 and 4, the same when shown and when typed: a place on the screen is a place on the paper. Where five do not fit they stand as 3, 2, 3, 2, 3, then one below the other. The title of the page is about keeping the key, on paper or in a password manager. Where the system can hold a secret apart, a quiet button copies it for a manager and says when the copy goes. It is missing where the key stops counting once somebody leaves the app.
+
+**Whether it was kept** is asked on the next page, and never by typing all of it: three groups chosen by chance, one of each line, stand as fields in the place where they are on the paper, the others as dots. The text names their numbers. The whole key is taken as well, pasted or filled in at once, and then every group shows itself. A look back at the key brings three other groups and an empty field, a finger that only begins to go back sees dots instead of the key, and what the app had copied is gone from the clipboard by then, so it has to come from where it was kept. Each group says when it is complete whether it is right: by its ground, a wrong one also by a frame, and to a screen reader. On the lock screen the whole key is typed or pasted, and nobody can know there whether a group is right. A touch on a group replaces it, a longer one offers to paste.
 
 **The account.**
 

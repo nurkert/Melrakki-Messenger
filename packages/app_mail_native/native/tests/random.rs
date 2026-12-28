@@ -50,6 +50,8 @@ const NAMES: &[&str] = &[
     "Content-Disposition",
     "Content-ID",
     "List-Id",
+    "DKIM-Signature",
+    "dkim-signature ",
     "X-\u{fc}",
     "",
     ":",
@@ -80,6 +82,9 @@ const VALUES: &[&str] = &[
     "Tue, 32 Dec 99999 99:99:99 +9999",
     "Tue, 1 Dec 2026 10:00:00 +0100",
     "<a@b> <c@d>",
+    "v=1; a=rsa-sha256; d=example.org; s=k; h=from; bh=47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=; b=AAAA",
+    "v=1; a=ed25519-sha256; c=relaxed/relaxed; d=example.org; s=k; h=from:x; bh=47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=; b=AAAA",
+    "v=1; a=rsa-sha256; d=; s=; h=::; bh==; b=; l=99999999999999999999; x=1; t=-1; r=y",
     ";;;=;=\"",
     "\u{202e}\u{0}\u{1f600}",
     "",
@@ -143,6 +148,27 @@ fn mail(random: &mut Random) -> Vec<u8> {
     mail
 }
 
+/// Limits, and one record for the only key that the values above name.
+fn keys(random: &mut Random) -> Vec<u8> {
+    let record = random.of(&[
+        "v=DKIM1; k=rsa; p=AAAA",
+        "k=ed25519; p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+        "p=",
+        ";;;=",
+        "",
+    ]);
+    let name = "k._domainkey.example.org.";
+    let mut keys = Vec::new();
+    for number in [1_000_000, 2000, 1, name.len()] {
+        keys.extend((number as u32).to_le_bytes());
+    }
+    keys.extend(name.bytes());
+    keys.extend(1u32.to_le_bytes());
+    keys.extend((record.len() as u32).to_le_bytes());
+    keys.extend(record.bytes());
+    keys
+}
+
 fn number(name: &str) -> Option<u64> {
     std::env::var(name).ok()?.parse().ok()
 }
@@ -189,7 +215,14 @@ fn no_mail_breaks_it() {
         }
         assert_ne!(answer(4, &mail, &[]), Err(Refusal::Crashed), "seed {seed}");
         assert_ne!(
-            answer(random.below(8) as u32, &mail, &mail),
+            answer(5, &mail, &keys(&mut random)),
+            Err(Refusal::Crashed),
+            "seed {seed}"
+        );
+        let text = String::from_utf8_lossy(&mail);
+        assert!(answer(8, text.as_bytes(), &[]).is_ok(), "seed {seed}");
+        assert_ne!(
+            answer(random.below(10) as u32, &mail, &mail),
             Err(Refusal::Crashed),
             "seed {seed}"
         );

@@ -12,7 +12,6 @@ import '../store/mail_values.dart';
 import 'conversation_values.dart';
 import 'filing.dart';
 import 'filing_rules.dart';
-import 'personal_domains.g.dart';
 
 typedef BoxRead = Future<T> Function<T>(Future<T> Function(Database db) work);
 typedef BoxWrite = Future<T> Function<T>(
@@ -585,16 +584,6 @@ final class MailConversations {
     ], isCut: isCut);
   });
 
-  static final Set<String> _personal = personalDomainLines
-      .trim()
-      .split('\n')
-      .toSet();
-
-  /// Whether addresses there belong to people who have nothing to do with each
-  /// other. Only a list, so it can miss one.
-  @visibleForTesting
-  static bool isPersonal(String domain) => _personal.contains(domain);
-
   /// What the user may want to see as one: several addresses at the domain of
   /// one owner. Never people of a provider of personal mail, nor those at the own
   /// domain, who are colleagues.
@@ -614,7 +603,7 @@ final class MailConversations {
     final chosen = [
       for (final row in domains)
         if (row['domain'] case final String domain
-            when !isPersonal(domain) && !own.contains(domain))
+            when !isPersonalDomain(domain) && !own.contains(domain))
           domain,
     ].take(count);
     final result = <JoinSuggestion>[];

@@ -26,7 +26,7 @@ Every message, email included, lands in a conversation with a person or a thing.
 - Private chats look like private chats; the bridge bot is not shown as a participant.
 - Senders can be assigned to topics and to any number of groups; Melrakki suggests rules after several similar mails.
 - No home-made cryptography, only established, reviewed libraries.
-- Local data is encrypted and locked, released through Face ID, Touch ID, strong biometrics on Android, Windows Hello, a passphrase or the recovery key.
+- Local data is always encrypted. Protection is recommended at the first start and can be added later; with it the app locks, and is released through Face ID, Touch ID, strong biometrics on Android, Windows Hello, a passphrase or the recovery key.
 - A complete email client. OpenPGP through established tools follows after the first release, 0.1.0.
 - Secure by default: encryption is on for every new chat.
 - English and German from the start; further languages need no code changes.

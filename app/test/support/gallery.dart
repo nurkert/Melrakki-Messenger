@@ -244,6 +244,8 @@ void picture(
         otherClock = () => storyNow;
         addTearDown(() => otherClock = null);
         final app = await AppTester.create(tester);
+        // As on a real one, which closes the vault when the app is left.
+        app.suspendsInBackground = place.isPhone;
         if (hasFaceId) {
           app.deviceKeys = TestDeviceKeys();
           tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
