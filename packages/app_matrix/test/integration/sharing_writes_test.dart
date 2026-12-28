@@ -598,8 +598,17 @@ void main() {
       expect(isOver, isFalse, reason: 'the loop of the SDK has an end now');
       // Only so that the test can end. The loop looks again after a sync.
       other.accountData[type] = mine!;
-      await other.setAccountData(other.userID!, 'org.example.app.wake', {});
-      await stored.timeout(const Duration(seconds: 40));
+      // One piece of news can go to a sync that was on its way, and the next
+      // one waits half a minute for more.
+      var wakes = 0;
+      await comes('the end of the loop', () async {
+        await other.setAccountData(other.userID!, 'org.example.app.wake', {
+          'number': wakes++,
+        });
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        return isOver;
+      });
+      await stored;
 
       // Ours does not wait for the sync: here no news come at all.
       phone.line.holds = (request) =>
