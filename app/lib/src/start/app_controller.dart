@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:app_core/app_core.dart';
 import 'package:app_player/app_player.dart';
 import 'package:app_vault/app_vault.dart';
+import 'package:app_web/app_web.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -26,6 +27,7 @@ import '../notices/system_notices.dart';
 import '../protection/protection.dart';
 import '../shared/device_help.dart';
 import '../sign_in/browser_sign_in_controller.dart';
+import '../web_sign_in/web_engine.dart';
 import '../workplace/kept_chats.dart';
 import '../workplace/kept_notes.dart';
 import 'appearance.dart';
@@ -952,6 +954,7 @@ final class AppController extends Notifier<AppPhase> {
       openLink: ref.read(environmentProvider).openLink,
       pickPicture: ref.read(environmentProvider).pickPicture,
       player: ref.read(environmentProvider).openPlayer(),
+      webEngine: ref.read(environmentProvider).openWebEngine(),
       links: _links ??= ref.read(environmentProvider).links ?? SystemLinks(),
       power: _power ??= ref.read(environmentProvider).power ?? SystemPower(),
       trips: _trips ??= _newTrips(),
@@ -1136,6 +1139,7 @@ final class _Content {
     this._account,
     this._store, {
     required this._player,
+    required WebEngine webEngine,
     required this._profile,
     required AppShortcuts shortcuts,
     required DateTime Function() now,
@@ -1166,6 +1170,7 @@ final class _Content {
            openLinkProvider.overrideWithValue(openLink),
            pickPictureProvider.overrideWithValue(pickPicture),
            playerProvider.overrideWithValue(_player),
+           webEngineProvider.overrideWithValue(webEngine),
            systemLinksProvider.overrideWithValue(links),
            systemPowerProvider.overrideWithValue(power),
            browserTripsProvider.overrideWithValue(trips),

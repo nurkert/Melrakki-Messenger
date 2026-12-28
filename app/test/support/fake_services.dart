@@ -59,6 +59,7 @@ final class FakeServices with FakeCalls implements ChatServices {
     shown: _shown,
     signedOut: _out,
     unreadable: _unreadable,
+    out: _goneOut,
     arriving: _arriving,
   );
 
@@ -86,6 +87,12 @@ final class FakeServices with FakeCalls implements ChatServices {
 
   set unreadable(List<UnreadableService> value) {
     _unreadable = value;
+    tell();
+  }
+
+  Map<String, AccountsOut> _goneOut = const {};
+  set out(Map<String, AccountsOut> value) {
+    _goneOut = value;
     tell();
   }
 

@@ -252,9 +252,12 @@ void main() {
       final done = await give(connection, _values('other'));
       expect(done.step, isA<SignInDone>(), reason: '${reason(done)}');
       expect(done.isOther, isTrue);
-      await connection.open();
-      expect(connection.now.logins, hasLength(1));
-      expect(connection.now.logins!.single.id, isNot(login.id));
+      // The bridge takes the first one away after it has said that it worked.
+      await eventually('that the first one is gone', () async {
+        await connection.open();
+        final logins = connection.now.logins!;
+        return logins.length == 1 && logins.single.id != login.id ? true : null;
+      });
     },
   );
 

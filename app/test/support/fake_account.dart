@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 
+import 'package:app_bridges/app_bridges.dart' show HasConnections;
 import 'package:app_core/app_core.dart';
 
+import 'fake_connections.dart';
 import 'fake_directory.dart';
 import 'fake_identity.dart';
 import 'fake_kept_chats.dart';
@@ -15,6 +17,7 @@ import 'fake_sharing.dart';
 import 'fake_sign_up.dart';
 import 'fake_timeline.dart';
 
+export 'fake_connections.dart';
 export 'fake_directory.dart';
 export 'fake_kept_chats.dart';
 export 'fake_pictures.dart';
@@ -62,7 +65,7 @@ Chat chat(
 
 /// An account without a server. Everything it answers can be set, and what is
 /// done with it shows as with a real one.
-final class FakeAccount with FakeCalls implements ChatAccount {
+final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
   FakeAccount({
     this._state = AccountState.online,
     this._chats = const [],
@@ -109,6 +112,9 @@ final class FakeAccount with FakeCalls implements ChatAccount {
 
   @override
   final FakeServices services = FakeServices();
+
+  @override
+  final FakeConnections connections = FakeConnections();
 
   /// Null as on a device of the user's own.
   @override

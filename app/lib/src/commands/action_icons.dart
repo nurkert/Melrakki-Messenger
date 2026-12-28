@@ -67,6 +67,7 @@ AppIconData iconOf(AppAction action) => switch (action) {
   AppAction.stopPlaying => AppIcons.soundOff,
   AppAction.openLastMail => AppIcons.mail,
   AppAction.openAccount => AppIcons.person,
+  AppAction.openServices => AppIcons.link,
   AppAction.openAppearance => AppIcons.sun,
   AppAction.openIgnored => AppIcons.eyeOff,
   AppAction.toggleBrightness => AppIcons.moon,

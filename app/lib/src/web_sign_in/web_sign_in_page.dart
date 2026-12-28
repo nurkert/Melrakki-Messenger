@@ -338,6 +338,8 @@ class _WebSignInPageState extends State<WebSignInPage> {
             tone: AppNoticeTone.warning,
             text: refused.isEmpty
                 ? _texts.webNotAllowed
+                : _signIn.isPartRefused
+                ? _texts.webNotOpenedPart(_plain(refused))
                 : _texts.webNotOpened(_plain(refused)),
             onPressed: _tellMore,
           ),
@@ -376,6 +378,8 @@ class _WebSignInPageState extends State<WebSignInPage> {
                   tone: AppNoticeTone.warning,
                   text: refused.isEmpty
                       ? _texts.webRefusedOther
+                      : _signIn.isPartRefused
+                      ? _texts.webRefusedPart(_plain(refused), widget.service)
                       : _texts.webRefused(_plain(refused)),
                 ),
               ),

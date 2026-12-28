@@ -1,0 +1,799 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
+import 'package:app_bridges/app_bridges.dart';
+import 'package:app_core/app_core.dart' hide SignInMethod;
+import 'package:app_ui/app_ui.dart';
+import 'package:flutter/services.dart' show TextInputAction, TextInputType;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../l10n/generated/app_localizations.dart';
+import '../chats/session_providers.dart';
+import '../home/bridge_compare.dart';
+import '../shared/failure_text.dart';
+import '../web_sign_in/web_engine.dart';
+import '../web_sign_in/web_sign_in.dart';
+import '../web_sign_in/web_sign_in_page.dart';
+import 'service_providers.dart';
+import 'services_texts.dart';
+
+/// The page of a service that the user has confirmed: the accounts there, and
+/// signing in. [login] is the account that it is about, in the words of the
+/// bridge.
+Future<void> openService(
+  BuildContext context,
+  ShownService service, {
+  String? login,
+}) => showAppDialog<void>(
+  context,
+  closeLabel: AppLocalizations.of(context).close,
+  builder: (_) => ServiceDialog(service: service, login: login),
+);
+
+class ServiceDialog extends ConsumerStatefulWidget {
+  const ServiceDialog({super.key, required this.service, this.login});
+
+  final ShownService service;
+  final String? login;
+
+  @override
+  ConsumerState<ServiceDialog> createState() => _ServiceDialogState();
+}
+
+class _ServiceDialogState extends ConsumerState<ServiceDialog> {
+  late final BridgeConnection? _connection = ref.read(
+    connectionsProvider,
+  )?[BridgeId(widget.service.id)];
+  StreamSubscription<ConnectionNow>? _changes;
+  late ConnectionNow _now = _connection?.now ?? const ConnectionNow();
+
+  /// Why the page of the service cannot be shown here. Known before the way is
+  /// offered.
+  WebObstacle? _obstacle;
+  var _hasLooked = false;
+
+  /// The user has just asked for the page, so it opens by itself.
+  var _wantsPage = false;
+  WebSignIn? _window;
+  StepId? _shown;
+
+  /// Out of several accounts that are signed out.
+  LoginId? _chosen;
+  CancelResult? _cancelled;
+  BotDevice? _comparing;
+  var _isComparing = false;
+  var _hasChanged = false;
+
+  /// What a bridge says before its question is only about how to talk to it. It
+  /// shows once nothing follows.
+  Timer? _patience;
+  var _isLate = false;
+
+  String get _name => foreignName(widget.service.name);
+
+  @override
+  void initState() {
+    super.initState();
+    final connection = _connection;
+    if (connection == null) return;
+    _changes = connection.changes.listen(_onNow);
+    _wait();
+    // Not while this is built.
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      unawaited(connection.open());
+      unawaited(_look(connection));
+    });
+  }
+
+  @override
+  void dispose() {
+    _patience?.cancel();
+    unawaited(_changes?.cancel());
+    // The page and what is typed there go with the screen.
+    _window?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _look(BridgeConnection connection) async {
+    final page = connection.page;
+    final abilities = await ref.read(webEngineProvider).look();
+    if (!mounted) return;
+    setState(() {
+      _hasLooked = true;
+      _obstacle = page == null ? null : webObstacle(page, abilities);
+    });
+  }
+
+  void _onNow(ConnectionNow next) {
+    if (!mounted) return;
+    final isOther = next.step?.id != _now.step?.id;
+    setState(() => _now = next);
+    if (isOther) _wait();
+    // The bridge does not wait for the page any more.
+    if (_window != null && next.step?.id != _shown) {
+      unawaited(_window!.cancel());
+    }
+    if (next.step case final WebStep step when _wantsPage) {
+      unawaited(_openPage(step));
+    }
+  }
+
+  void _wait() {
+    _patience?.cancel();
+    _isLate = false;
+    _patience = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _isLate = true);
+    });
+  }
+
+  // What the user does
+
+  void _begin({BridgeLogin? renew, bool takeOver = false}) {
+    setState(() {
+      _wantsPage = true;
+      _cancelled = null;
+    });
+    unawaited(_connection!.signIn(renew: renew, takeOver: takeOver));
+  }
+
+  Future<void> _openPage(WebStep step) async {
+    if (_window != null) return;
+    _wantsPage = false;
+    final window = _window = WebSignIn(
+      page: step.page,
+      engine: ref.read(webEngineProvider),
+      expiresAt: step.expiresAt,
+      now: ref.read(clockProvider),
+    );
+    _shown = step.id;
+    final navigator = Navigator.of(context);
+    final theme = AppTheme.of(context);
+    final route = PageRouteBuilder<void>(
+      transitionDuration: theme.duration(AppDurations.fast),
+      reverseTransitionDuration: theme.duration(AppDurations.fast),
+      pageBuilder: (_, _, _) => PopScope(
+        canPop: false,
+        // The back button of a system.
+        onPopInvokedWithResult: (_, _) => unawaited(window.cancel()),
+        child: WebSignInPage(
+          signIn: window,
+          service: _name,
+          isChecked: _connection!.isChecked,
+        ),
+      ),
+      transitionsBuilder: (_, animation, _, child) =>
+          FadeTransition(opacity: animation, child: child),
+    );
+    unawaited(navigator.push(route));
+    unawaited(window.start());
+    final values = await window.result;
+    if (route.isActive) navigator.removeRoute(route);
+    if (!mounted) return;
+    _window = null;
+    _shown = null;
+    // Its page still looks at it until the route has gone.
+    WidgetsBinding.instance.addPostFrameCallback((_) => window.dispose());
+    if (values == null) return _cancel();
+    try {
+      await _connection!.answer(step.id, SignInAnswer(values));
+    } on EntryException {
+      // The bridge has gone on meanwhile, which the next step says. If not, it
+      // still waits for a page that cannot give it what it needs.
+      if (_connection!.now.step?.id == step.id) await _cancel();
+    } on BridgeFailure {
+      // Said by the step.
+    }
+  }
+
+  Future<void> _cancel() async {
+    final result = await _connection!.cancel();
+    if (mounted && result != null) setState(() => _cancelled = result);
+  }
+
+  /// Back to the accounts, as they are now.
+  void _leave() {
+    setState(() => _cancelled = null);
+    _connection!.leave();
+    unawaited(_connection.open());
+  }
+
+  Future<void> _compared(BotDevice device) async {
+    setState(() => _isComparing = true);
+    final isThere = await _connection!.checkByHand(device);
+    if (!mounted) return;
+    setState(() {
+      _isComparing = false;
+      _hasChanged = !isThere;
+      if (isThere) _comparing = null;
+    });
+  }
+
+  // What it looks like
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    final step = _now.step;
+    final comparing = _comparing;
+    return AppDialog.pages(
+      closeLabel: texts.close,
+      backLabel: texts.back,
+      onBack: _isComparing ? null : () => setState(() => _comparing = null),
+      pages: [
+        switch (step) {
+          null => _accounts(texts),
+          SignInFailed(reason: FailReason.cancelled) => _accounts(texts),
+          SignInFailed() => _failed(texts, step),
+          SignInDone() => _done(texts, step),
+          AskStep() => _ask(texts, step),
+          ShowStep() => _show(texts, step),
+          WebStep() => _page(texts, step),
+          WaitStep() || PasskeyStep() => _waits(texts, step),
+        },
+        if (comparing != null)
+          compareBridgePage(
+            context,
+            bot: widget.service.bot,
+            device: comparing.id,
+            fingerprint: comparing.fingerprint,
+            isThere: !_hasChanged,
+            isBusy: _isComparing,
+            onCancel: () => setState(() => _comparing = null),
+            onSame: () => unawaited(_compared(comparing)),
+          ),
+      ],
+    );
+  }
+
+  Widget _words(String text, {bool isQuiet = false}) {
+    final theme = AppTheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Text(
+        text,
+        style: isQuiet
+            ? theme.text(AppTextSizes.small, color: theme.colors.textMuted)
+            : theme.text(AppTextSizes.body),
+      ),
+    );
+  }
+
+  Widget _warning(String text) => AppNotice(
+    icon: AppIcon(AppIcons.warning),
+    tone: AppNoticeTone.warning,
+    text: text,
+  );
+
+  /// Of the words of a bridge a few lines are enough.
+  List<Widget> _said(AppLocalizations texts, BridgeText? words) => [
+    if (words != null && !words.isEmpty) ...[
+      const SizedBox(height: 14),
+      AppFact(
+        label: texts.serviceServerSays,
+        value: '\u2068${BridgeText(words.value, max: 300).value}\u2069',
+      ),
+    ],
+  ];
+
+  List<Widget> _left(AppLocalizations texts) => [
+    if (_now.leftovers.refused > 0) ...[
+      const SizedBox(height: 14),
+      _warning(texts.serviceLeftRefused(_name)),
+    ] else if (_now.leftovers.waiting > 0 && _isLate) ...[
+      const SizedBox(height: 14),
+      _words(texts.serviceLeftWaiting, isQuiet: true),
+    ],
+  ];
+
+  AppDialogPage _accounts(AppLocalizations texts) {
+    final connection = _connection;
+    final logins = _now.logins;
+    final out = [
+      for (final one in logins ?? const <BridgeLogin>[])
+        if (one.state == LoginState.signInAgain ||
+            one.state == LoginState.signedOut)
+          one,
+    ];
+    final wanted = _chosen?.value ?? widget.login;
+    final again =
+        out.where((one) => one.id.value == wanted).firstOrNull ??
+        out.firstOrNull;
+    final isOpen = _now.phase == ConnectionPhase.open;
+    final problem = _now.problem;
+    final canBegin =
+        isOpen && _hasLooked && _obstacle == null && connection?.page != null;
+    final risk = connection == null
+        ? null
+        : texts.serviceRisk(connection.risk, _name);
+    final theme = AppTheme.of(context);
+    return AppDialogPage(
+      key: const ValueKey('accounts'),
+      title: cleanName(widget.service.name),
+      head: risk == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _words(risk),
+            ),
+      foot: _words(texts.servicesReads, isQuiet: true),
+      actions: [
+        if (problem != null && problem != ContactProblem.notConfirmed)
+          AppButton(
+            label: texts.tryAgain,
+            onPressed: () => unawaited(connection!.open()),
+          ),
+        if (problem == ContactProblem.botNotChecked && _now.devices.isNotEmpty)
+          AppButton(
+            label: texts.compareBridge,
+            kind: AppButtonKind.primary,
+            onPressed: () => setState(() {
+              _hasChanged = false;
+              _comparing = _now.devices.first;
+            }),
+          ),
+        if (canBegin)
+          AppButton(
+            label: again != null
+                ? texts.serviceSignInAgain
+                : logins?.isEmpty ?? true
+                ? texts.serviceSignIn
+                : texts.serviceAddAccount,
+            // Nothing is wrong with an account that works.
+            kind: again == null && (logins?.isNotEmpty ?? false)
+                ? AppButtonKind.secondary
+                : AppButtonKind.primary,
+            onPressed: () => _begin(renew: again),
+          ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_now.step != null) ...[
+            _words(
+              [
+                texts.serviceFailCancelled,
+                if (_cancelled == CancelResult.mayRunOutLater)
+                  texts.serviceMayRunOut,
+              ].join(' '),
+              isQuiet: true,
+            ),
+            ..._left(texts),
+            const SizedBox(height: 14),
+          ],
+          for (final one in logins ?? const <BridgeLogin>[])
+            AppRow(
+              key: ValueKey(one.id.value),
+              icon: AppIcons.person,
+              title: _nameOf(one),
+              text: texts.loginState(one.state),
+              warns: out.contains(one),
+              leads: false,
+              // Only where there is something to choose.
+              value: out.length > 1 && one == again ? '✓' : null,
+              onPressed: out.length > 1 && out.contains(one)
+                  ? () => setState(() => _chosen = one.id)
+                  : null,
+            ),
+          if (isOpen && (logins?.isEmpty ?? false))
+            _words(texts.serviceNoAccount),
+          if (_now.phase == ConnectionPhase.opening && logins == null)
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Center(
+                child: Semantics(
+                  label: texts.serviceAsking,
+                  child: const AppLateSpinner(),
+                ),
+              ),
+            ),
+          if (problem != null) ...[
+            const SizedBox(height: 10),
+            _warning(texts.contactProblem(problem)),
+            if (problem == ContactProblem.notUnderstood)
+              ..._said(texts, _now.words),
+          ],
+          if (isOpen && _obstacle != null) ...[
+            const SizedBox(height: 10),
+            AppNotice(
+              icon: AppIcon(AppIcons.info),
+              text: [
+                switch (_obstacle!) {
+                  WebObstacle.noPages => texts.webNoPages(_name),
+                  WebObstacle.noEngine => texts.webNoEngine(_name),
+                  WebObstacle.notReadable => texts.webNotReadable(_name),
+                },
+                if (_obstacle != WebObstacle.noEngine)
+                  switch (webElsewhere(connection!.page!)) {
+                    WebElsewhere.appleOrLinux => texts.webElsewhere,
+                    WebElsewhere.linux => texts.webElsewhereLinux,
+                    WebElsewhere.nowhere => texts.webNowhere,
+                  },
+              ].join(' '),
+            ),
+          ],
+          if (canBegin) ...[
+            const SizedBox(height: 14),
+            if (again != null) _words(texts.serviceReplaces, isQuiet: true),
+            // Otherwise somebody goes to look for a code and has to begin anew.
+            if (ref.watch(closesWhenLeftProvider)) ...[
+              const SizedBox(height: 6),
+              DefaultTextStyle.merge(
+                style: theme.text(AppTextSizes.small),
+                child: _words(texts.serviceStays, isQuiet: true),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _nameOf(BridgeLogin login) =>
+      foreignName(login.name.isEmpty ? login.id.value : login.name.value);
+
+  AppDialogPage _waits(AppLocalizations texts, SignInStep step) {
+    final said = step.instructions;
+    return AppDialogPage(
+      key: const ValueKey('waits'),
+      title: texts.serviceConnecting(cleanName(widget.service.name)),
+      actions: [_cancelButton(texts)],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 18),
+            child: Center(child: AppSpinner()),
+          ),
+          Semantics(
+            liveRegion: true,
+            child: _words(
+              _isLate ? texts.serviceGoesOn : texts.serviceStarting,
+            ),
+          ),
+          if (_isLate) ..._said(texts, said),
+        ],
+      ),
+    );
+  }
+
+  Widget _cancelButton(AppLocalizations texts) =>
+      AppButton(label: texts.cancel, onPressed: () => unawaited(_cancel()));
+
+  /// The window is not open: the user has come back, or something was refused.
+  AppDialogPage _page(AppLocalizations texts, WebStep step) => AppDialogPage(
+    key: const ValueKey('page'),
+    title: cleanName(widget.service.name),
+    actions: [
+      _cancelButton(texts),
+      AppButton(
+        label: texts.servicePageOpen,
+        kind: AppButtonKind.primary,
+        onPressed: () => unawaited(_openPage(step)),
+      ),
+    ],
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (step.problem case final problem?) ...[
+          _warning(texts.failReason(problem.reason, _name)),
+          ..._said(texts, problem.text),
+          const SizedBox(height: 14),
+        ],
+        _words(texts.servicePageWaits(_name)),
+      ],
+    ),
+  );
+
+  AppDialogPage _show(AppLocalizations texts, ShowStep step) => AppDialogPage(
+    key: const ValueKey('show'),
+    title: step.kind == ShowKind.emoji
+        ? texts.serviceShowEmoji(cleanName(widget.service.name))
+        : texts.serviceShowCode(cleanName(widget.service.name)),
+    actions: [_cancelButton(texts)],
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              step.data.use((code) => code),
+              textAlign: TextAlign.center,
+              textDirection: TextDirection.ltr,
+              style: AppTheme.of(context)
+                  .text(AppTextSizes.display, weight: FontWeight.w700),
+            ),
+          ),
+        ),
+        ..._said(texts, step.instructions),
+      ],
+    ),
+  );
+
+  AppDialogPage _ask(AppLocalizations texts, AskStep step) {
+    final kinds = {for (final field in step.fields) field.kind};
+    return AppDialogPage(
+      key: ValueKey('ask ${step.id.value}'),
+      title: step.fields.any((field) => field.options.isNotEmpty)
+          ? texts.serviceAskChoice
+          : kinds.contains(FieldKind.code)
+          ? texts.serviceAskCode
+          : kinds.contains(FieldKind.password)
+          ? texts.serviceAskPassword
+          : texts.serviceAskOther,
+      child: _Questions(
+        key: ValueKey(step.id.value),
+        step: step,
+        service: _name,
+        said: _said(texts, step.instructions),
+        onAnswer: (answer) => _connection!.answer(step.id, answer),
+        onCancel: () => unawaited(_cancel()),
+      ),
+    );
+  }
+
+  AppDialogPage _done(AppLocalizations texts, SignInDone step) => AppDialogPage(
+    key: const ValueKey('done'),
+    title: texts.serviceDoneTitle(cleanName(widget.service.name)),
+    actions: [
+      AppButton(
+        label: texts.serviceDone,
+        kind: AppButtonKind.primary,
+        autofocus: true,
+        onPressed: () {
+          _connection!.leave();
+          Navigator.pop(context);
+        },
+      ),
+    ],
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppRow(
+          icon: AppIcons.check,
+          title: _nameOf(step.login),
+          text: texts.loginState(step.login.state),
+          leads: false,
+        ),
+        if (_now.isOther) ...[
+          const SizedBox(height: 10),
+          _warning(texts.serviceDoneOther(_nameOf(_now.renew!))),
+        ],
+        const SizedBox(height: 10),
+        _words(texts.serviceDoneText(_name)),
+        ..._left(texts),
+      ],
+    ),
+  );
+
+  AppDialogPage _failed(AppLocalizations texts, SignInFailed step) {
+    final reason = step.reason;
+    final renew = _now.renew;
+    return AppDialogPage(
+      key: const ValueKey('failed'),
+      title: texts.serviceFailedTitle(cleanName(widget.service.name)),
+      actions: [
+        AppButton(
+          label: reason == FailReason.busy ? texts.cancel : texts.back,
+          autofocus: true,
+          onPressed: _leave,
+        ),
+        if (reason == FailReason.busy)
+          AppButton(
+            label: texts.serviceSignInHere,
+            onPressed: () => _begin(renew: renew, takeOver: true),
+          )
+        else if (reason == FailReason.notFound)
+          AppButton(
+            label: texts.serviceSignIn,
+            kind: AppButtonKind.primary,
+            onPressed: _begin,
+          )
+        else if (canRepeat(reason))
+          AppButton(
+            label: texts.tryAgain,
+            kind: AppButtonKind.primary,
+            onPressed: () => _begin(renew: renew),
+          ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: _words(texts.failReason(reason, _name)),
+          ),
+          if (saysMore(reason)) ..._said(texts, step.text),
+          ..._left(texts),
+        ],
+      ),
+    );
+  }
+}
+
+/// The questions of one step. What is typed here is a secret: it lives in the
+/// fields alone, goes to the bridge once, and is cleared with them.
+class _Questions extends StatefulWidget {
+  const _Questions({
+    super.key,
+    required this.step,
+    required this.service,
+    required this.said,
+    required this.onAnswer,
+    required this.onCancel,
+  });
+
+  final AskStep step;
+  final String service;
+  final List<Widget> said;
+  final Future<void> Function(SignInAnswer answer) onAnswer;
+  final VoidCallback onCancel;
+
+  @override
+  State<_Questions> createState() => _QuestionsState();
+}
+
+class _QuestionsState extends State<_Questions> {
+  late final _fields = {
+    for (final field in widget.step.fields)
+      field.id: TextEditingController(text: field.initial?.value),
+  };
+  EntryException? _problem;
+  var _isBusy = false;
+
+  @override
+  void dispose() {
+    for (final field in _fields.values) {
+      field
+        ..clear()
+        ..dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _give() async {
+    if (_isBusy) return;
+    setState(() {
+      _isBusy = true;
+      _problem = null;
+    });
+    try {
+      await widget.onAnswer(
+        SignInAnswer({
+          for (final MapEntry(:key, :value) in _fields.entries)
+            key: Secret(value.text),
+        }),
+      );
+    } on EntryException catch (problem) {
+      if (mounted) setState(() => _problem = problem);
+    } on BridgeFailure {
+      // Said by the next step, or the question is open as before.
+    }
+    if (mounted) setState(() => _isBusy = false);
+  }
+
+  String? _errorOf(AppLocalizations texts, SignInField field) {
+    if (_problem case final problem?
+        when problem.field == field.id || problem.field == null) {
+      return texts.entryProblem(problem.problem);
+    }
+    return switch (widget.step.problem) {
+      final problem? when field == widget.step.fields.last => texts.failReason(
+        problem.reason,
+        widget.service,
+      ),
+      _ => null,
+    };
+  }
+
+  static TextInputType _keyboard(FieldKind kind) => switch (kind) {
+    FieldKind.phone => TextInputType.phone,
+    FieldKind.email => TextInputType.emailAddress,
+    // Backup codes have letters.
+    FieldKind.code ||
+    FieldKind.username ||
+    FieldKind.password ||
+    FieldKind.token ||
+    FieldKind.choice ||
+    FieldKind.text ||
+    FieldKind.unknown => TextInputType.visiblePassword,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    final theme = AppTheme.of(context);
+    final fields = widget.step.fields;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final field in fields) ...[
+          if (field.options.isNotEmpty) ...[
+            AppChoices<String>(
+              label: _label(field),
+              value: _fields[field.id]!.text,
+              autofocus: field == fields.first,
+              choices: [
+                for (final option in field.options)
+                  (
+                    value: option.value,
+                    title: '\u2068${option.label.value}\u2069',
+                    text: null,
+                  ),
+              ],
+              onChanged: (value) =>
+                  setState(() => _fields[field.id]!.text = value),
+            ),
+            if (_errorOf(texts, field) case final error?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    error,
+                    style: theme.text(
+                      AppTextSizes.small,
+                      color: theme.colors.warning,
+                    ),
+                  ),
+                ),
+              ),
+          ] else
+            AppTextField(
+              label: _label(field),
+              controller: _fields[field.id]!,
+              autofocus: field == fields.first,
+              hint: field.isOptional
+                  ? texts.serviceAskSkip
+                  : switch (field.hint) {
+                      final hint? when !hint.isEmpty =>
+                        '\u2068${BridgeText(hint.value, max: 200).value}\u2069',
+                      _ => null,
+                    },
+              error: _errorOf(texts, field),
+              revealLabel: field.kind.isHidden ? texts.reveal : null,
+              concealLabel: field.kind.isHidden ? texts.conceal : null,
+              keyboardType: _keyboard(field.kind),
+              action: field == fields.last
+                  ? TextInputAction.done
+                  : TextInputAction.next,
+              onSubmitted: (_) => field == fields.last ? _give() : null,
+            ),
+          const SizedBox(height: 14),
+        ],
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            texts.serviceAskWhy(widget.service),
+            style: theme.text(
+              AppTextSizes.small,
+              color: theme.colors.textMuted,
+            ),
+          ),
+        ),
+        ...widget.said,
+        const SizedBox(height: 18),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            AppButton(label: texts.cancel, onPressed: widget.onCancel),
+            AppButton(
+              label: texts.next,
+              kind: AppButtonKind.primary,
+              busy: _isBusy,
+              onPressed: () => unawaited(_give()),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static String _label(SignInField field) =>
+      BridgeText(field.label.value, max: 80).value;
+}

@@ -260,7 +260,10 @@ final class _Connection implements BridgeConnection {
     }
     switch (made) {
       case (final bridge, final Contact contact):
-        _use(ChatConnector(bridge, contact, now: _home._now));
+        _use(
+          ChatConnector(bridge, contact, now: _home._now),
+          contact.accounts.logins,
+        );
       case (_, NoContact(:final problem, :final text, :final devices)):
         _fail(problem, words: text, devices: devices);
     }
@@ -296,7 +299,7 @@ final class _Connection implements BridgeConnection {
     );
   }
 
-  void _use(ChatConnector way) {
+  void _use(ChatConnector way, List<BridgeLogin> logins) {
     _way = way;
     final connector = _connector;
     if (connector == null || connector.bridge.bot != way.bridge.bot) {
@@ -314,7 +317,7 @@ final class _Connection implements BridgeConnection {
     unawaited(_left?.cancel());
     _left = way.leftovers.listen((left) => _set(now._with(leftovers: left)));
     unawaited(way.ended.then((_) => _onEnded(way)));
-    _set(now._with(phase: ConnectionPhase.open));
+    _set(now._with(phase: ConnectionPhase.open, logins: logins));
   }
 
   Future<void> _look(ChatConnector way) async {

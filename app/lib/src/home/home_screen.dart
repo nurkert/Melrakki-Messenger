@@ -34,6 +34,7 @@ import '../protection/unprotect_dialog.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
+import '../services/services_dialog.dart';
 import '../shared/action_button.dart';
 import '../sign_in/sign_in_screen.dart';
 import '../start/left_place.dart';
@@ -312,6 +313,9 @@ class _ChatsState extends ConsumerState<_Chats> {
         AppAction.openAccount: unlessDialog(
           () => unawaited(_open(const AccountDialog())),
         ),
+        AppAction.openServices: ref.watch(hasServicesProvider)
+            ? unlessDialog(() => unawaited(_open(const ServicesDialog())))
+            : null,
         AppAction.openPalette: unlessDialog(() => unawaited(_openPalette())),
         AppAction.openShortcuts: unlessDialog(
           () => unawaited(_open(const ShortcutsDialog())),

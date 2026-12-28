@@ -10,6 +10,8 @@ import '../chats/drafts.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../identity/identity_providers.dart';
+import '../services/service_dialog.dart';
+import '../services/service_providers.dart';
 import '../services/services_dialog.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
@@ -37,6 +39,9 @@ enum BarRank {
 
   /// A voice message that waits to be sent, or one that has ended by itself.
   recording,
+
+  /// Nothing goes out or comes in, because the service has signed the user out.
+  signedOut,
 
   /// What is written here does not arrive, or nobody else can read it.
   unreached,
@@ -287,5 +292,37 @@ ComposerBar? ignoredBar(
         },
       ),
     ],
+  );
+}
+
+/// The service of this chat has signed the user out. The text stays, and one
+/// press leads to signing in again.
+ComposerBar? signedOutBar(WidgetRef ref, String chatId) {
+  final service = ref.watch(outServiceProvider(chatId));
+  if (service == null) return null;
+  final texts = AppLocalizations.of(ref.context);
+  final name = texts.serviceNotConnected(foreignName(service.name));
+  final botChat = ref.watch(
+    chatsProvider.select(
+      (all) =>
+          all.where((one) => one.id == chatId).firstOrNull?.bridge?.botChatId,
+    ),
+  );
+  return (
+    rank: BarRank.signedOut,
+    bar: AppComposerBar(
+      id: 'signed out ${service.id}',
+      name: name,
+      build: (context, {required isTight}) => AppNoticeLine(
+        icon: AppIcon(AppIcons.link),
+        isTight: isTight,
+        text: name,
+        onPressed: service.canSignIn
+            ? () => unawaited(openService(context, service))
+            : botChat == null
+            ? null
+            : () => ref.read(openChatProvider.notifier).open(botChat),
+      ),
+    ),
   );
 }

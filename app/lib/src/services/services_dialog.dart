@@ -10,6 +10,8 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/bridge_bots.dart';
 import '../chats/session_providers.dart';
 import '../shared/failure_text.dart';
+import 'service_dialog.dart';
+import 'service_providers.dart';
 import 'services_providers.dart';
 import 'services_texts.dart';
 
@@ -501,6 +503,19 @@ class _StoppedServiceDialogState extends ConsumerState<StoppedServiceDialog> {
   }
 }
 
+/// Whether there is anything about other services to be looked at or changed.
+final hasServicesProvider = Provider<bool>((ref) {
+  final now = ref.watch(servicesProvider);
+  return now.unanswered.isNotEmpty ||
+      now.shown.isNotEmpty ||
+      ref.watch(
+        chatsProvider.select((all) => all.any((c) => c.bridge != null)),
+      ) ||
+      ref.watch(chatsWithBotsProvider.select((all) => all.isNotEmpty)) ||
+      // Whoever has switched it off must find the way back.
+      !ref.watch(hidesBotsProvider);
+});
+
 /// The line in the settings, for whoever has chats of other services. It keeps
 /// what the note above the chats has asked, also after "Later".
 class ServicesRow extends ConsumerWidget {
@@ -508,16 +523,8 @@ class ServicesRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(hasServicesProvider)) return const SizedBox();
     final now = ref.watch(servicesProvider);
-    final hasAny =
-        now.unanswered.isNotEmpty ||
-        now.shown.isNotEmpty ||
-        ref.watch(
-          chatsProvider.select((all) => all.any((c) => c.bridge != null)),
-        ) ||
-        ref.watch(chatsWithBotsProvider.select((all) => all.isNotEmpty));
-    // Whoever has switched it off must find the way back.
-    if (!hasAny && ref.watch(hidesBotsProvider)) return const SizedBox();
     return AppRow(
       icon: AppIcons.group,
       title: AppLocalizations.of(context).bridgeChatsTitle,
@@ -635,6 +642,18 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
                 onChanged: (hides) =>
                     ref.read(hidesBotsProvider.notifier).set(hides: hides),
               ),
+              for (final one in now.shown)
+                if (serviceToSignIn(now, one.id) != null)
+                  AppRow(
+                    key: ValueKey('accounts ${one.id}'),
+                    icon: AppIcons.person,
+                    title: foreignName(one.name),
+                    text: now.out.containsKey(one.id)
+                        ? texts.serviceNotConnectedRow
+                        : texts.serviceOpenRow,
+                    warns: now.out.containsKey(one.id),
+                    onPressed: () => unawaited(openService(context, one)),
+                  ),
               if (all.isNotEmpty) AppSectionLabel(texts.servicesEach),
               for (final line in all) ...[
                 _line(texts, line, hides: hides),

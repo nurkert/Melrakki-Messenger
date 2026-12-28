@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:app_bridges/app_bridges.dart';
+import 'package:app_ui/app_ui.dart' show isTouchPlatform;
 import 'package:app_web/app_web.dart';
 import 'package:flutter/foundation.dart';
 
@@ -165,6 +166,10 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   String? get refusedHost => _refusedHost;
   String? _refusedHost;
 
+  /// Whether that was only a part of the page, such as a security check.
+  bool get isPartRefused => _isPartRefused;
+  var _isPartRefused = false;
+
   /// Whether the page says that it is done, but something is missing that the
   /// bridge needs.
   bool get isMissing => _isMissing;
@@ -283,7 +288,13 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   WebWishes get _wishes => WebWishes(
     // A service that turns away a browser with another name gets none.
     userAgent: page.asItself ? null : page.userAgent,
-    asDesktop: page.asDesktop && !page.asItself,
+    // On a touch screen a page that takes the window for one of a computer can
+    // refuse its form. A bridge that knows of that brings a script along, which
+    // the way through the chat does not have.
+    asDesktop:
+        page.asDesktop &&
+        !page.asItself &&
+        (!isTouchPlatform || page.scripts?.atStart != null),
     isDark: _isDark,
     scriptAtStart: page.scripts?.atStart,
     headers: {
@@ -341,6 +352,7 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   @override
   void onRefused(WebRefusal what, String address) {
     _refusedHost = _hostOf(address);
+    _isPartRefused = what == WebRefusal.frame;
     _changed();
   }
 
