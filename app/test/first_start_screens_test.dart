@@ -339,6 +339,13 @@ void main() {
 
   for (final (name, size, locale, scale, brightness) in [
     ('phone', const Size(360, 740), const Locale('de'), 2.0, Brightness.dark),
+    (
+      'phone en',
+      const Size(360, 740),
+      const Locale('en'),
+      2.0,
+      Brightness.light,
+    ),
     ('desktop', desktop, const Locale('en'), 1.0, Brightness.light),
   ]) {
     testWidgets('the lock says that it was interrupted, $name', (tester) async {
@@ -358,10 +365,13 @@ void main() {
           locale: locale,
         );
         expect(find.byType(AppNotice), findsOneWidget);
-        await app.picture('interrupted-$name-${ways.length}', isCut: true);
+        await app.picture(
+          'interrupted-${name.replaceAll(' ', '-')}-${ways.length}',
+          isCut: true,
+        );
         expect(tester.takeException(), isNull);
       }
-    }, variant: name == 'phone' ? onPhone : onMac);
+    }, variant: name == 'desktop' ? onMac : onPhone);
   }
 
   testWidgets('from right to left the sheet stands at the left', (
