@@ -274,6 +274,12 @@ class _ChatsState extends ConsumerState<_Chats> {
   @override
   Widget build(BuildContext context) {
     ref.listen(accountStateProvider, (_, next) => _renewAgain(next));
+    ref.listen(leavingQuestionProvider, (_, chat) {
+      if (chat == null) return;
+      // A provider may not change while it tells of a change.
+      scheduleMicrotask(ref.read(leavingQuestionProvider.notifier).take);
+      unawaited(_open(ChatDialog(chatId: chat.id, asksToLeave: true)));
+    });
     final texts = AppLocalizations.of(context);
     final openId = ref.watch(openChatProvider);
     final open = ref.read(openChatProvider.notifier);

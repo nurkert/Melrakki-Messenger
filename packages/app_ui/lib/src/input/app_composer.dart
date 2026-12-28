@@ -11,9 +11,9 @@ import '../lanes/lane_colors.dart';
 import '../layers/app_glass.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
-import '../touch/app_haptics.dart';
 import 'app_text_input.dart';
 import 'app_voice_recorder.dart';
+import 'send_menu.dart';
 
 /// The field for a new message with its send button.
 ///
@@ -323,25 +323,13 @@ class _SendButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
-    void open() {
-      final box = context.findRenderObject()! as RenderBox;
-      onMenu!(box.localToGlobal(Offset.zero) & box.size);
-    }
-
-    return GestureDetector(
-      excludeFromSemantics: true,
-      onSecondaryTapUp: onMenu == null ? null : (_) => open(),
-      // With any pointer: a press that lasts never sends.
-      onLongPress: onMenu == null
-          ? null
-          : () {
-              AppHaptics.of(context).mark();
-              open();
-            },
-      child: AppPressable(
+    return SendMenu(
+      label: menuLabel,
+      onMenu: onMenu,
+      builder: (spokenActions) => AppPressable(
         label: label,
         onPressed: onPressed,
-        spokenActions: {if (onMenu != null) menuLabel: open},
+        spokenActions: spokenActions,
         builder: (context, state) => AnimatedContainer(
           duration: theme.duration(AppDurations.fast),
           width: AppControlSizes.touch,

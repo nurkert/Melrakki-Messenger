@@ -59,8 +59,12 @@ final class FakeKeptChats with FakeCalls implements KeptChats {
       unsent[chatId] ?? const UnsentWork();
 
   @override
-  Future<void> remove(String chatId, {bool loseUnsent = false}) async {
-    await call('remove $chatId');
+  Future<void> remove(
+    String chatId, {
+    bool loseUnsent = false,
+    bool cancelsScheduled = false,
+  }) async {
+    await call('remove $chatId${cancelsScheduled ? ' cancels' : ''}');
     if (!loseUnsent && unsent.containsKey(chatId)) {
       throw const AccountException(AccountFailure.unsentMessages);
     }

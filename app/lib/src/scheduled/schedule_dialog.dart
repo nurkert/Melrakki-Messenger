@@ -25,6 +25,7 @@ class ScheduleDialog extends ConsumerStatefulWidget {
     required this.to,
     required this.onTime,
     this.before,
+    this.count = 1,
   });
 
   final String chatId;
@@ -38,6 +39,9 @@ class ScheduleDialog extends ConsumerStatefulWidget {
 
   /// The time of a message that is scheduled already and gets another one.
   final DateTime? before;
+
+  /// How many messages go out one after the other, from that time on.
+  final int count;
 
   @override
   ConsumerState<ScheduleDialog> createState() => _ScheduleDialogState();
@@ -73,7 +77,20 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog>
 
   DateTime _now() => ref.read(serverClockProvider)();
 
-  DateTime _free(DateTime wish) => _scheduled.freeTimes(wish).single;
+  DateTime _free(DateTime wish) =>
+      _scheduled.freeTimes(wish, count: widget.count).first;
+
+  /// That not all of them fit into the minute of [time], or null.
+  Widget? _spread(AppLocalizations texts, DateTime? time, DateTime now) {
+    if (widget.count == 1 || time == null) return null;
+    final times = _scheduled.freeTimes(time, count: widget.count);
+    final last = times.last.toLocal();
+    if (last.difference(times.first) < const Duration(minutes: 1)) return null;
+    return AppNotice(
+      icon: AppIcon(AppIcons.info),
+      text: texts.scheduleMany(widget.count, texts.ahead(context, last, now)),
+    );
+  }
 
   Future<void> _confirm(DateTime time, Duration longest) async {
     if (_isStoring || isSlip) return;
@@ -200,7 +217,9 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog>
       title: widget.before == null
           ? texts.scheduleTitle
           : texts.scheduledNewTime,
-      foot: _page == null ? _failure(texts, longest) : null,
+      foot: _page == null
+          ? _failure(texts, longest) ?? _spread(texts, chosen, now)
+          : null,
       actions: [_button(texts, now, chosen, longest)],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -301,7 +320,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog>
                     ),
                   ],
                 )
-              : null),
+              : _spread(texts, time, now)),
       actions: [
         _button(
           texts,

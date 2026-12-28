@@ -51,6 +51,7 @@ final class LocalStore {
     'request_since:',
     'leaving:',
     'hidden:',
+    'new_words:',
     'full_swipe',
     'notice_level',
     'notice_asked',

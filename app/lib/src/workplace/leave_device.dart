@@ -9,6 +9,8 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_providers.dart';
 import '../lock/erase_dialog.dart';
+import '../scheduled/before_ending.dart';
+import '../scheduled/scheduled_providers.dart';
 import '../shared/failure_text.dart';
 import 'kept_chats.dart';
 
@@ -25,6 +27,7 @@ class LeaveDeviceDialog extends ConsumerStatefulWidget {
 class _LeaveDeviceDialogState extends ConsumerState<LeaveDeviceDialog> {
   AccountFailure? _failure;
   bool _isBusy = false;
+  bool _cancelsScheduled = false;
 
   Future<void> _leave() async {
     if (_isBusy) return;
@@ -35,19 +38,32 @@ class _LeaveDeviceDialogState extends ConsumerState<LeaveDeviceDialog> {
     final known = _failure;
     if (known == null || known == AccountFailure.keysNotBackedUp) {
       final failure = await failureIn(
-        () => account.signOut(loseKeys: known != null),
+        () => account.signOut(
+          loseKeys: known != null,
+          cancelsScheduled: _cancelsScheduled,
+        ),
       );
       // Without the page nobody knows what is left to decide.
       if (failure != null) {
         if (!mounted) return;
         return setState(() {
-          _failure = failure;
           _isBusy = false;
+          // Then nothing goes on without it.
+          _isNotCancelled = _isWaiting(failure);
+          if (!_isNotCancelled) _failure = failure;
         });
       }
     }
     await erase();
   }
+
+  /// The server has not confirmed that everything is cancelled.
+  bool _isNotCancelled = false;
+
+  bool _isWaiting(AccountFailure failure) =>
+      _cancelsScheduled &&
+      failure == AccountFailure.unreachable &&
+      scheduledFromHere(ref.read(scheduledProvider)).atServer > 0;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +84,15 @@ class _LeaveDeviceDialogState extends ConsumerState<LeaveDeviceDialog> {
               : texts.signOutKeysText,
         final failure => '${texts.failure(failure)} ${texts.leaveDeviceListed}',
       },
+      choice: signsOut
+          ? ScheduledBeforeEnding(
+              cancels: _cancelsScheduled,
+              hasFailed: _isNotCancelled,
+              onChanged: _isBusy
+                  ? null
+                  : (cancels) => setState(() => _cancelsScheduled = cancels),
+            )
+          : null,
       isBusy: _isBusy,
       onErase: () => unawaited(_leave()),
     );

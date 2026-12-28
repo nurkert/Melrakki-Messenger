@@ -1938,10 +1938,12 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     return has();
   }
 
-  /// Cancels everything that this device has scheduled, before the user signs
-  /// out. Fails as long as the server has not said that of each.
-  Future<void> cancelFromHere() async {
-    for (final ScheduledRow(:id) in [..._store.rows]) {
+  /// Cancels everything that this device has scheduled, or only in [chatId],
+  /// before nobody here can any more. Fails as long as the server has not said
+  /// that of each.
+  Future<void> cancelFromHere({String? chatId}) async {
+    bool isMeant(ScheduledRow row) => chatId == null || row.chatId == chatId;
+    for (final ScheduledRow(:id) in [..._store.rows.where(isMeant)]) {
       final row = _store[id];
       if (row == null || row.sealed == null) continue;
       try {
@@ -1954,7 +1956,9 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       }
     }
     // One whose request can still arrive.
-    if (_store.rows.any((row) => row.state == RowState.cancelling)) {
+    if (_store.rows.any(
+      (row) => isMeant(row) && row.state == RowState.cancelling,
+    )) {
       throw const AccountException(AccountFailure.unreachable);
     }
   }

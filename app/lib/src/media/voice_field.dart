@@ -45,6 +45,7 @@ class VoiceField extends ConsumerStatefulWidget {
     required this.onBegin,
     required this.onSay,
     required this.onSent,
+    required this.onSendMenu,
     required this.onDone,
     required this.builder,
   });
@@ -64,6 +65,9 @@ class VoiceField extends ConsumerStatefulWidget {
   onSay;
 
   final VoidCallback onSent;
+
+  /// Opens other ways to send, null where there is none.
+  final ValueChanged<Rect>? onSendMenu;
 
   /// The field is free again.
   final VoidCallback onDone;
@@ -361,6 +365,7 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
       canPlay: canPlay,
       onDiscard: () => unawaited(_discard()),
       onSend: widget.canRecord ? () => unawaited(_send()) : null,
+      onSendMenu: widget.onSendMenu,
       onPause: _recording.pause,
       onGoOn: () => unawaited(_recording.goOn()),
       onPlay: () => unawaited(_recording.listen(_chatId)),
@@ -474,6 +479,7 @@ class _Panel extends StatelessWidget {
     required this.canPlay,
     required this.onDiscard,
     required this.onSend,
+    required this.onSendMenu,
     required this.onPause,
     required this.onGoOn,
     required this.onPlay,
@@ -490,6 +496,7 @@ class _Panel extends StatelessWidget {
   final bool canPlay;
   final VoidCallback onDiscard;
   final VoidCallback? onSend;
+  final ValueChanged<Rect>? onSendMenu;
   final VoidCallback onPause;
   final VoidCallback onGoOn;
   final VoidCallback onPlay;
@@ -572,6 +579,8 @@ class _Panel extends StatelessWidget {
               : (share) => unawaited(preview.seek(length * share)),
           onStep: preview == null ? null : step,
           onSend: onSend,
+          sendMenuLabel: texts.actionScheduleMessage,
+          onSendMenu: onSendMenu,
         );
         return live == null
             ? AppUnsentVoice(recorder: controls, isTight: isTight)

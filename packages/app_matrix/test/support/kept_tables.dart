@@ -982,6 +982,8 @@ const Map<String, Map<String, String>> keptKinds = {
     'request_since:': 'when an invitation was seen first, by its chat',
     'leaving:': 'that a chat is to be left once nobody takes it back',
     'hidden:': 'since when a chat of a bridge is hidden, by its chat',
+    'new_words:':
+        'words typed for a scheduled message and not saved, by its chat',
     'full_swipe': 'what a swipe all the way does',
     'notice_level': 'how much a notice shows',
     'notice_asked': 'whether the user was asked',

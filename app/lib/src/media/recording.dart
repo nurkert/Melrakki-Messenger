@@ -285,10 +285,31 @@ final class Recording extends Notifier<RecordingView> {
     _arrived(chatId);
   }
 
-  /// Sends the recording of a chat under [name]. False if it could not be
+  /// Puts a recording that was sent into its chat again, not sent yet. What it
+  /// returns takes it out. Null if there is no room, because there is another
+  /// one.
+  void Function()? restore(String chatId, VoiceRecording recording) {
+    if (!_isFree(chatId)) return null;
+    _keep(chatId, recording);
+    return () {
+      if (ref.mounted && state.kept[chatId] == recording) _settled(chatId);
+    };
+  }
+
+  /// Sends the recording of a chat under [name], or gives it to [store], which
+  /// says whether it could be stored. False if it could not be
   /// stored: then it is still there. Null if there was nothing to send, or if
   /// the lock came first.
-  Future<bool?> send(String chatId, {required String name}) async {
+  Future<bool?> send(
+    String chatId, {
+    required String name,
+    Future<bool> Function(
+      NewAttachment file,
+      Destination to,
+      VoiceRecording recording,
+    )?
+    store,
+  }) async {
     if (state.onWay.contains(chatId)) return null;
     // The chat may be left meanwhile.
     final open = ref.listen(timelineProvider(chatId), (_, _) {});
@@ -298,17 +319,16 @@ final class Recording extends Notifier<RecordingView> {
       final to = timeline.destination;
       final voice = await _take(chatId);
       if (voice == null || !ref.mounted) return null;
-      final isStored = await timeline.sendVoice(
-        NewAttachment(
-          kind: AttachmentKind.voice,
-          name: '$name.ogg',
-          bytes: Stream.value(voice.bytes),
-          size: voice.bytes.length,
-          duration: voice.duration,
-          waveform: voice.waveform,
-        ),
-        to,
+      final file = NewAttachment(
+        kind: AttachmentKind.voice,
+        name: '$name.ogg',
+        bytes: Stream.value(voice.bytes),
+        size: voice.bytes.length,
+        duration: voice.duration,
+        waveform: voice.waveform,
       );
+      final isStored =
+          await (store?.call(file, to, voice) ?? timeline.sendVoice(file, to));
       isStored ? _settled(chatId) : _keep(chatId, voice);
       return isStored;
     } finally {

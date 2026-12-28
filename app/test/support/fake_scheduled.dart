@@ -104,6 +104,41 @@ final class FakeScheduled with FakeCalls implements ScheduledMessages {
   }
 
   @override
+  Future<List<String>> addFiles(
+    String chatId,
+    DateTime time,
+    List<NewAttachment> files, {
+    SendTarget target = SendTarget.main,
+  }) async {
+    await call('addFiles $chatId ${files.map((f) => f.name).join(' ')}');
+    _requireAhead(time);
+    final times = freeTimes(time, count: files.length);
+    final ids = [for (final _ in files) 'scheduled ${_count++}'];
+    all = [
+      ..._all,
+      for (final (i, file) in files.indexed)
+        scheduled(
+          chatId,
+          '',
+          times[i],
+          id: ids[i],
+          target: i == 0 ? target : target.withoutAnswer,
+          state: fileState,
+          content: AttachmentContent(
+            kind: file.kind,
+            name: file.name,
+            caption: file.caption,
+            size: file.size,
+          ),
+        ),
+    ];
+    return ids;
+  }
+
+  /// How far the files of the next ones have come.
+  var fileState = ScheduleState.scheduled;
+
+  @override
   Future<void> change(String id, {String? text, DateTime? time}) async {
     await call('change $id $text');
     final old = _of(id);
@@ -116,7 +151,11 @@ final class FakeScheduled with FakeCalls implements ScheduledMessages {
         time: time ?? old.time,
         state: ScheduleState.scheduled,
         isFromHere: true,
-        content: text == null ? old.content : TextContent(text),
+        content: switch (old.content) {
+          final content when text == null => content,
+          final AttachmentContent content => content.withCaption(text),
+          _ => TextContent(text),
+        },
         target: old.target,
         canChange: true,
         chosenOffset: old.chosenOffset,

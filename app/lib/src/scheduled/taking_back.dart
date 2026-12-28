@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
+import 'package:app_ui/app_ui.dart' show AppDurations;
 import 'package:flutter/foundation.dart' show VoidCallback;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/drafts.dart';
@@ -18,14 +22,91 @@ enum TakenBack {
   failed,
 }
 
+/// What is being taken back, as long as the app is unlocked.
+final takingBackProvider = Provider<TakingBack>((ref) {
+  ref.watch(userIdProvider);
+  return TakingBack();
+});
+
+/// Keeps a text that has come back into the field from being sent from there
+/// while the scheduled message can still go out by itself.
+final class TakingBack {
+  /// By their chats.
+  final _running = <String, ({String id, Future<TakenBack> end})>{};
+
+  /// Messages of which the user knows that they may still go out.
+  final _known = <String>{};
+
+  void _begin(String chatId, String id, Future<TakenBack> end) {
+    final one = _running[chatId] = (id: id, end: end);
+    unawaited(
+      end.whenComplete(() {
+        if (_running[chatId] == one) _running.remove(chatId);
+      }),
+    );
+  }
+
+  /// Whether [text] may not leave the field of [chatId] yet, as it could be
+  /// there twice then. Waits a moment for the server, and gives how that ended.
+  /// Null once it may, which is also so when the user was told of it before.
+  Future<TakenBack?> holds(
+    ScheduledMessages scheduled,
+    String chatId,
+    String text,
+  ) async {
+    if (_running[chatId] case (:final id, :final end)?) {
+      final now = await end.timeout(
+        AppDurations.linger,
+        onTimeout: () => TakenBack.unsure,
+      );
+      if (now == TakenBack.failed) return now;
+      if (now == TakenBack.unsure && _known.add(id)) return now;
+    }
+    // Also one from before the app was locked or ended.
+    for (final message in scheduled.all) {
+      if (message.chatId == chatId &&
+          message.state == ScheduleState.cancelling &&
+          switch (message.content) {
+            TextContent(text: final words) => text.contains(words.trim()),
+            _ => false,
+          } &&
+          _known.add(message.id)) {
+        return TakenBack.unsure;
+      }
+    }
+    return null;
+  }
+}
+
 /// Puts the [text] of the message [id] back into the field of its chat, and
-/// cancels it.
+/// cancels it. Until that has ended [takingBack] holds the text there.
 ///
 /// In this order, because the account forgets the text as soon as the server
 /// has cancelled it, also after an end of the program or of its session in
 /// between. If it is not cancelled the field is as before, unless somebody has
 /// written on in it.
 Future<({TakenBack end, AccountException? problem})> takeBackScheduled(
+  ScheduledMessages scheduled,
+  Drafts drafts,
+  String id, {
+  required TakingBack takingBack,
+  required String chatId,
+  required String text,
+  required SendTarget target,
+}) {
+  final all = _takeBack(
+    scheduled,
+    drafts,
+    id,
+    chatId: chatId,
+    text: text,
+    target: target,
+  );
+  takingBack._begin(chatId, id, all.then((result) => result.end));
+  return all;
+}
+
+Future<({TakenBack end, AccountException? problem})> _takeBack(
   ScheduledMessages scheduled,
   Drafts drafts,
   String id, {

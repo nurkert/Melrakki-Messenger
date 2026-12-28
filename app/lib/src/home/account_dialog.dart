@@ -22,6 +22,7 @@ import '../notices/notices_dialog.dart';
 import '../people/picture_dialog.dart';
 import '../protection/protect_notes.dart';
 import '../protection/protection.dart';
+import '../scheduled/before_ending.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../services/services_dialog.dart';
@@ -51,10 +52,13 @@ class AccountDialog extends ConsumerStatefulWidget {
 class _AccountDialogState extends ConsumerState<AccountDialog> {
   bool _isLeaving = false;
 
+  /// Whether what is scheduled is cancelled before the user is signed out.
+  bool _cancelsScheduled = false;
+
   Future<void> _signOut({required bool loseKeys}) async {
     final isDone = await ref
         .read(sessionRenewalProvider.notifier)
-        .signOut(loseKeys: loseKeys);
+        .signOut(loseKeys: loseKeys, cancelsScheduled: _cancelsScheduled);
     if (isDone && mounted) Navigator.pop(context);
   }
 
@@ -65,6 +69,11 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
     final identity = ref.read(accountProvider).identity;
     final (:isBusy, :failure, problem: _) = ref.watch(sessionRenewalProvider);
     final losesKeys = failure == AccountFailure.keysNotBackedUp;
+    // That one is said beside the choice.
+    final isNotCancelled =
+        _cancelsScheduled &&
+        failure == AccountFailure.unreachable &&
+        scheduledFromHere(ref.watch(scheduledProvider)).atServer > 0;
     final holdsKey = ref.watch(
       identityStatusProvider.select((s) => s.holdsKey),
     );
@@ -276,7 +285,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // First: large words push the rest out of sight.
-                if (failure != null) ...[
+                if (failure != null && !isNotCancelled) ...[
                   AppNotice(
                     icon: AppIcon(AppIcons.warning),
                     tone: AppNoticeTone.warning,
@@ -294,6 +303,14 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                     texts.signOutText,
                     style: theme.text(AppTextSizes.body),
                   ),
+                ),
+                ScheduledBeforeEnding(
+                  cancels: _cancelsScheduled,
+                  hasFailed: isNotCancelled,
+                  onChanged: isBusy
+                      ? null
+                      : (cancels) =>
+                            setState(() => _cancelsScheduled = cancels),
                 ),
               ],
             ),

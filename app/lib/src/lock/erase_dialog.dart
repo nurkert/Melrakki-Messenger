@@ -37,6 +37,7 @@ class EraseDialog extends StatefulWidget {
     this.text,
     this.label,
     this.warning,
+    this.choice,
     this.isBusy = false,
     this.onErase,
   });
@@ -47,6 +48,9 @@ class EraseDialog extends StatefulWidget {
   /// On the button that does it.
   final String? label;
   final String? warning;
+
+  /// Something to decide before the word.
+  final Widget? choice;
   final bool isBusy;
 
   /// Without it, the dialog closes and gives true.
@@ -112,6 +116,7 @@ class _EraseDialogState extends State<EraseDialog> {
                   text: warning,
                 ),
               ],
+              ?widget.choice,
               const SizedBox(height: 20),
               AppTextField(
                 label: texts.eraseField(texts.eraseWord),

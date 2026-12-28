@@ -169,7 +169,6 @@ final class Partings extends Notifier<Map<String, Parting>> {
     lastMessage: last == _noMessage ? null : last,
     losesUnsent:
         (_account.draftOf(chat.id)?.text.trim().isNotEmpty ?? false) ||
-        _account.scheduled.all.any((m) => m.chatId == chat.id) ||
         switch (chat.lastMessage?.delivery) {
           Delivery.sending || Delivery.failed => true,
           _ => false,
@@ -197,12 +196,33 @@ final class Partings extends Notifier<Map<String, Parting>> {
 
   Iterable<Parting> get _waiting => state.values.where((p) => !p.isSent);
 
+  bool _hasScheduled(String id) =>
+      _account.scheduled.all.any((message) => message.chatId == id);
+
+  /// The chat stays, and it is asked in full what is to happen: what waits
+  /// there could go out before the time to undo is over, or while the app is
+  /// covered.
+  void _askInFull(Chat chat) {
+    if (state.containsKey(chat.id)) _forget(chat.id);
+    if (_waiting.isEmpty) {
+      _timer?.cancel();
+      _endToast();
+    }
+    ref.read(leavingQuestionProvider.notifier).ask(chat);
+  }
+
   /// Takes [chat] out of the list, and leaves it once the time to undo is over.
   /// One that came through a bridge is only hidden: whether leaving it would
-  /// also leave the group at the other service, nobody can know here.
+  /// also leave the group at the other service, nobody can know here. Where
+  /// something is scheduled, the user is asked first and in full.
   Future<void> leave(Chat chat) async {
     final id = chat.id;
     if (state.containsKey(id)) return;
+    if (_hasScheduled(id) && !await _isFromBridge(chat)) {
+      if (ref.mounted && !state.containsKey(id)) _askInFull(chat);
+      return;
+    }
+    if (!ref.mounted || state.containsKey(id)) return;
     _timer?.cancel();
     final wasOpen = ref.read(openChatProvider) == id;
     final last = chat.lastMessage?.id ?? _noMessage;
@@ -226,22 +246,25 @@ final class Partings extends Notifier<Map<String, Parting>> {
     if (ref.mounted) _wait();
   }
 
+  Future<bool> _isFromBridge(Chat chat) async {
+    if (chat.bridge != null || chat.isWithBot) return true;
+    try {
+      // Asked anew: a mark can have come since the row was drawn.
+      return await _account.isFromBridge(chat.id);
+    } on AccountException {
+      // Nobody can tell, so nothing is done that cannot be undone.
+      return true;
+    }
+  }
+
   Future<void> _ask(Chat chat) async {
     final id = chat.id;
-    var isFromBridge = chat.bridge != null || chat.isWithBot;
-    if (!isFromBridge) {
-      _unsorted++;
-      try {
-        // Asked anew: a mark can have come since the row was drawn.
-        isFromBridge = await _account.isFromBridge(id);
-      } on AccountException {
-        // Nobody can tell, so nothing is done that cannot be undone.
-        isFromBridge = true;
-      } finally {
-        _unsorted--;
-      }
-    }
+    _unsorted++;
+    final isFromBridge = await _isFromBridge(chat);
+    _unsorted--;
     if (!_isStillWaiting(id)) return;
+    // Since the user let go of it, as after a restart.
+    if (!isFromBridge && _hasScheduled(id)) return _askInFull(chat);
     if (isFromBridge) {
       final wasOpen = state[id]!.wasOpen;
       _forget(id);
@@ -250,6 +273,7 @@ final class Partings extends Notifier<Map<String, Parting>> {
         ChatToast(
           ChatNote.hidden,
           chat: chat,
+          hasScheduled: _hasScheduled(id),
           onAction: () async {
             ref.read(hiddenChatsProvider.notifier).show(id);
             if (wasOpen) ref.read(openChatProvider.notifier).open(id);
@@ -385,6 +409,11 @@ final class Partings extends Notifier<Map<String, Parting>> {
         if (!_isThere(chat.id)) _forget(chat.id);
         continue;
       }
+      // Another device has scheduled something there.
+      if (problem.failure == AccountFailure.unsentMessages) {
+        _askInFull(chat);
+        continue;
+      }
       // The app is locking. It is asked again after that.
       if (problem.failure == AccountFailure.wrongState) return;
       _forget(chat.id);
@@ -439,6 +468,24 @@ final class Partings extends Notifier<Map<String, Parting>> {
     state = {...state, for (final parting in late) parting.chat.id: parting};
     unawaited(_askAll(late));
   }
+}
+
+/// A chat that the user wants to leave although something is scheduled there.
+/// Whoever shows the question takes it.
+final leavingQuestionProvider = NotifierProvider<LeavingQuestion, Chat?>(
+  LeavingQuestion.new,
+);
+
+final class LeavingQuestion extends Notifier<Chat?> {
+  @override
+  Chat? build() {
+    ref.watch(userIdProvider);
+    return null;
+  }
+
+  void ask(Chat chat) => state = chat;
+
+  void take() => state = null;
 }
 
 /// Up to where the user knew a chat that was put out of the list.

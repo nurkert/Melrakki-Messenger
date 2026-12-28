@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_player/app_player.dart' show VoiceRecording;
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,7 +13,10 @@ import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../lanes/lane_texts.dart';
 import '../lanes/lanes_controller.dart';
+import '../media/chosen_files.dart';
 import '../media/file_sending.dart';
+import '../media/recording.dart';
+import '../media/send_dialog.dart' show ScheduleFiles;
 import '../shared/failure_text.dart';
 import 'schedule_dialog.dart';
 import 'schedule_texts.dart';
@@ -20,7 +24,7 @@ import 'scheduled_dialog.dart';
 import 'scheduled_providers.dart';
 import 'taking_back.dart';
 
-/// Sends the text of the field later.
+/// Sends the text of the field, chosen files or a recording later.
 mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
   /// Whether something new can be sent later from here. While a message is
   /// changed that is not so: a change cannot wait.
@@ -56,11 +60,43 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
 
   void showScheduled() => unawaited(openScheduled(context, chatId: chatId));
 
-  void schedule() {
+  /// Says why [text] cannot go out yet, if the message that it comes from can
+  /// still go out by itself. Null if it can.
+  @override
+  Future<String?> whyHeld(String text) async {
+    final held = await ref
+        .read(takingBackProvider)
+        .holds(ref.read(accountProvider).scheduled, chatId, text);
+    if (held == null || !mounted) return null;
     final texts = AppLocalizations.of(context);
-    if (drafts.of(chatId).trim().isEmpty) {
+    return held == TakenBack.failed
+        ? texts.scheduledTooLate
+        : texts.scheduledUnsure;
+  }
+
+  void schedule() => unawaited(_openSchedule());
+
+  Future<void> _openSchedule() async {
+    final texts = AppLocalizations.of(context);
+    final text = drafts.of(chatId);
+    final recording = ref.read(recordingProvider);
+    final isLive = recording.live?.chatId == chatId;
+    final isVoice =
+        isLive || text.trim().isEmpty && recording.kept.containsKey(chatId);
+    if (!isVoice && text.trim().isEmpty) {
       say(texts.scheduleNeedsText);
       return composerFocus.requestFocus();
+    }
+    if (isLive) {
+      // Nothing more is recorded while somebody chooses.
+      ref.read(recordingProvider.notifier)
+        ..lock()
+        ..pause();
+    }
+    if (!isVoice) {
+      final held = await whyHeld(text);
+      if (!mounted) return;
+      if (held != null) return say(held);
     }
     final name = chatName;
     unawaited(
@@ -74,7 +110,7 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
             return AppLocalizations.of(context)
                 .goesTo(context, name, lanes, lanes.selected?.threadId);
           },
-          onTime: _schedule,
+          onTime: isVoice ? _scheduleVoice : _schedule,
         ),
       ),
     );
@@ -99,9 +135,19 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
     );
     if (problem != null) return problem;
     drafts.onSent(chatId, text, answered);
-    if (!mounted) return null;
+    _sayScheduled(id, time, () => _undo(id, text.trim(), target));
+    return null;
+  }
+
+  void _sayScheduled(String id, DateTime time, Future<void> Function() undo) {
+    if (!mounted) return;
     var isTakenBack = false;
-    final stored = scheduled.all.where((m) => m.id == id).firstOrNull;
+    final stored = ref
+        .read(accountProvider)
+        .scheduled
+        .all
+        .where((m) => m.id == id)
+        .firstOrNull;
     say(
       AppLocalizations.of(context).scheduledFor(
         AppLocalizations.of(
@@ -112,10 +158,150 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
       undo: () {
         if (isTakenBack) return;
         isTakenBack = true;
-        unawaited(_undo(id, text.trim(), target));
+        unawaited(undo());
       },
     );
+  }
+
+  @override
+  ScheduleFiles? get laterFiles =>
+      canSchedule(ref.read(timelineProvider(chatId))) ? _scheduleFiles : null;
+
+  Future<AccountException?> _scheduleFiles(
+    List<NewAttachment> files,
+    String caption,
+    Destination to,
+    DateTime time,
+    ChosenFiles chosen,
+  ) async {
+    // This view may be gone when they are stored.
+    final drafts = this.drafts;
+    final scheduled = ref.read(accountProvider).scheduled;
+    var ids = const <String>[];
+    final problem = await problemIn(
+      () async => ids = await scheduled.addFiles(
+        chatId,
+        time,
+        files,
+        target: to.target,
+      ),
+    );
+    if (problem != null) return problem;
+    drafts.onSent(chatId, caption, to.answer);
+    _sayScheduled(
+      ids.first,
+      time,
+      () => _undoFiles(ids, chosen, caption.trim(), to.target),
+    );
     return null;
+  }
+
+  /// Shows the files again as they were chosen, once none of them can go out by
+  /// itself any more.
+  Future<void> _undoFiles(
+    List<String> ids,
+    ChosenFiles chosen,
+    String caption,
+    SendTarget target,
+  ) async {
+    say(null);
+    // This view may be gone meanwhile.
+    final (drafts, waiting) = (this.drafts, waitingFiles);
+    final (:kept, :problem) = await _cancelAll(ids);
+    final back = chosen.without([
+      for (final (i, file) in chosen.files.indexed)
+        if (kept.contains(ids[i])) file,
+    ]);
+    void show() {
+      if (caption.isNotEmpty && !kept.contains(ids.first)) {
+        drafts.bringBack(chatId, caption, target).ignore();
+      }
+      waiting.change(back);
+    }
+
+    if (problem == null) return show();
+    if (!mounted) return;
+    final texts = AppLocalizations.of(context);
+    _sayNotCancelled(
+      problem,
+      way: back.files.isEmpty
+          ? null
+          : (
+              label: texts.scheduledFilesAgain,
+              go: () {
+                say(null);
+                show();
+              },
+            ),
+    );
+  }
+
+  void _sayNotCancelled(
+    AccountException problem, {
+    ({String label, VoidCallback go})? way,
+  }) {
+    final texts = AppLocalizations.of(context);
+    say(switch (problem.failure) {
+      AccountFailure.unreachable => texts.scheduledFilesUnsure,
+      AccountFailure.wrongState => texts.scheduledTooLate,
+      _ => texts.problem(problem),
+    }, way: way);
+  }
+
+  /// Cancels [ids], and returns those that were not cancelled, with the reason.
+  Future<({Set<String> kept, AccountException? problem})> _cancelAll(
+    List<String> ids,
+  ) async {
+    final scheduled = ref.read(accountProvider).scheduled;
+    final kept = <String>{};
+    AccountException? why;
+    for (final id in ids) {
+      final problem = await problemIn(() => scheduled.cancel(id));
+      if (problem == null) continue;
+      kept.add(id);
+      why ??= problem;
+    }
+    return (kept: kept, problem: why);
+  }
+
+  Future<AccountException?> _scheduleVoice(DateTime time) async {
+    final recording = ref.read(recordingProvider.notifier);
+    final scheduled = ref.read(accountProvider).scheduled;
+    AccountException? problem;
+    var id = '';
+    VoiceRecording? voice;
+    final isStored = await recording.send(
+      chatId,
+      name: AppLocalizations.of(context).attachmentVoice,
+      store: (file, to, recorded) async {
+        voice = recorded;
+        problem = await problemIn(
+          () async => id = (await scheduled.addFiles(chatId, time, [
+            file,
+          ], target: to.target)).first,
+        );
+        if (problem == null) drafts.onSent(chatId, '', to.answer);
+        return problem == null;
+      },
+    );
+    if (isStored != true) {
+      return problem ?? const AccountException(AccountFailure.wrongState);
+    }
+    _sayScheduled(id, time, () => _undoVoice(id, voice!));
+    return null;
+  }
+
+  /// The recording is nowhere else, so it is stored before it is cancelled.
+  Future<void> _undoVoice(String id, VoiceRecording voice) async {
+    say(null);
+    final recording = ref.read(recordingProvider.notifier);
+    final takeOut = recording.restore(chatId, voice);
+    // Another one has taken its place meanwhile. It stays scheduled.
+    if (takeOut == null) return showScheduled();
+    final (kept: _, :problem) = await _cancelAll([id]);
+    if (problem == null) return;
+    if (problem.failure != AccountFailure.unreachable) takeOut();
+    if (mounted) _sayNotCancelled(problem);
   }
 
   Future<void> _undo(String id, String text, SendTarget target) async {
@@ -125,6 +311,7 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
       scheduled,
       drafts,
       id,
+      takingBack: ref.read(takingBackProvider),
       chatId: chatId,
       text: text,
       target: target,

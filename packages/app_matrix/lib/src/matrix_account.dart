@@ -148,6 +148,7 @@ final class MatrixAccount implements ChatAccount {
       draftOf: (chatId) => draftOf(chatId) ?? otherDraftOf(chatId),
       scheduledIn: (chatId) =>
           scheduled.all.where((m) => m.isFromHere && m.chatId == chatId).length,
+      cancelScheduled: (chatId) => scheduled.cancelFromHere(chatId: chatId),
       publish: _publishChats,
     ),
   };

@@ -478,6 +478,12 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
         .where(view.canEdit)
         .firstOrNull;
     final theme = AppTheme.of(context);
+    final onSendMenu =
+        ref.watch(scheduleLimitsProvider) != null &&
+            _canSend(view) &&
+            actions.canSchedule(view)
+        ? actions.openSendMenu
+        : null;
     return VoiceField(
       chatId: _chatId,
       controller: widget.voice,
@@ -486,6 +492,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
       onBegin: () => actions.say(null),
       onSay: actions.say,
       onSent: actions.onStored,
+      onSendMenu: onSendMenu,
       onDone: () {
         if (!isTouchPlatform) widget.focusNode.requestFocus();
       },
@@ -525,12 +532,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
               onEscape: step == null ? null : () => _escape(step),
               onSend: _canSend(view) ? actions.send : null,
               sendMenuLabel: texts.actionScheduleMessage,
-              onSendMenu:
-                  ref.watch(scheduleLimitsProvider) != null &&
-                      _canSend(view) &&
-                      actions.canSchedule(view)
-                  ? actions.openSendMenu
-                  : null,
+              onSendMenu: onSendMenu,
             ),
           ),
           tabs: laneTabs(

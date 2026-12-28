@@ -68,13 +68,16 @@ class ChatToastView extends ConsumerWidget {
             texts.problem(toast.problem!),
           ),
           ChatNote.wanted => texts.wantedChat(texts.shortChatName(toast.chat!)),
-          ChatNote.hidden => switch (toast.chat!.bridge?.name) {
-            final service? => texts.hiddenOf(
-              texts.shortChatName(toast.chat!),
-              service,
-            ),
-            null => texts.hidden(texts.shortChatName(toast.chat!)),
-          },
+          ChatNote.hidden => [
+            switch (toast.chat!.bridge?.name) {
+              final service? => texts.hiddenOf(
+                texts.shortChatName(toast.chat!),
+                service,
+              ),
+              null => texts.hidden(texts.shortChatName(toast.chat!)),
+            },
+            if (toast.hasScheduled) texts.hiddenScheduled,
+          ].join(' '),
           ChatNote.notPossible => texts.notPossible,
           ChatNote.failed => texts.problem(toast.problem!),
         },

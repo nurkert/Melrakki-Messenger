@@ -473,8 +473,11 @@ final class FakeAccount with FakeCalls implements ChatAccount {
   }
 
   @override
-  Future<void> signOut({bool loseKeys = false}) async {
-    await call('signOut $loseKeys');
+  Future<void> signOut({
+    bool loseKeys = false,
+    bool cancelsScheduled = false,
+  }) async {
+    await call('signOut $loseKeys${cancelsScheduled ? ' cancels' : ''}');
     state = AccountState.signedOut;
   }
 
@@ -509,9 +512,18 @@ final class FakeAccount with FakeCalls implements ChatAccount {
   }
 
   @override
-  Future<void> leave(String chatId) async {
+  Future<void> leave(String chatId, {bool losesScheduled = false}) async {
     await call('leave $chatId');
     _chat(chatId);
+    if (scheduled.all.any((m) => m.chatId == chatId)) {
+      if (!losesScheduled) {
+        throw const AccountException(AccountFailure.unsentMessages);
+      }
+      scheduled.all = [
+        for (final message in scheduled.all)
+          if (message.chatId != chatId) message,
+      ];
+    }
     if (_drafts.remove(chatId) != null) _draftChanges.add(chatId);
     await removeChat(chatId);
   }
