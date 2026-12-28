@@ -232,7 +232,6 @@ final class StartRecord {
   /// Right before the app ends in order.
   void ended() {
     _isOpen = false;
-    _ends = 0;
     if (_part != null) {
       // In the middle of a try, which then says nothing.
       _part = null;

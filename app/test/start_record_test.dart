@@ -97,6 +97,14 @@ void main() {
       ..opened(AppLifecycleState.resumed)
       ..ended();
     expect(count(), 0);
+    // Left and opened again within one start, which ends then.
+    end();
+    end();
+    (start(isPhone: true)..takeLast())
+      ..opened(AppLifecycleState.resumed)
+      ..show(AppLifecycleState.hidden)
+      ..show(AppLifecycleState.resumed);
+    expect(count(), 1);
     // One that was written before anybody counted, or by somebody else.
     for (final ends in [null, -5, 'many', 1 << 40]) {
       end();

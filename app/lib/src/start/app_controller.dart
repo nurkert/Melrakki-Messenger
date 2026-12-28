@@ -991,11 +991,6 @@ final class AppController extends Notifier<AppPhase> {
         when content.exists(playingProvider)) {
       content.read(playingProvider.notifier).pause();
     }
-    // Nor one that says that the microphone is on. What was said stays.
-    if (_content?.container case final content?
-        when content.exists(recordingProvider)) {
-      unawaited(content.read(recordingProvider.notifier).finish());
-    }
     _place.isProtecting = true;
     ref.read(protectingProvider.notifier).begin();
   }
