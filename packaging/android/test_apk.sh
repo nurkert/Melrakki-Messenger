@@ -66,7 +66,7 @@ for start in first second; do
   [ -n "$("$adb" shell pidof "$id" | tr -d '\r')" ] || { echo "the app ended by itself" >&2; exit 1; }
   "$adb" shell am force-stop "$id"
 done
-if "$adb" logcat -d -b crash | grep -F "$id"; then echo "it crashed" >&2; exit 1; fi
+ADB="$adb" sh tool/check_android_end.sh "$id"
 
 echo "== removed"
 "$adb" uninstall "$id" >/dev/null

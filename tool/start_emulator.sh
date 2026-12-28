@@ -23,6 +23,10 @@ for try in 1 2; do
     if [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] &&
       "$adb" shell pm path android >/dev/null 2>&1; then
       "$adb" shell input keyevent 82
+      # A service of Google crashed there once, and the window that says so stood
+      # above the app. Whether ours crashes is looked up in the log instead:
+      # check_android_end.sh.
+      "$adb" shell settings put global hide_error_dialogs 1
       echo "the emulator is ready"
       exit 0
     fi
