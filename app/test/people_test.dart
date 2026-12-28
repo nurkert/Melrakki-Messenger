@@ -283,6 +283,16 @@ void main() {
   });
 
   group('requests', () {
+    /// The round button of the first row that has it.
+    Finder answer(String label) => find
+        .descendant(
+          of: find.byType(AppRequest),
+          matching: find.byWidgetPredicate(
+            (w) => w is AppPressable && w.label == label,
+          ),
+        )
+        .first;
+
     void two(FakeAccount account) => account.directory.entries = Entries(
       invitations: [
         invitation('i1'),
@@ -294,15 +304,19 @@ void main() {
       final app = await open(tester, prepare: two);
       expect(find.textContaining(fake), findsNWidgets(2));
       expect(app.account.directory.calls, isEmpty);
-      await app.tap(find.widgetWithText(AppButton, 'Accept').first);
+      await app.tap(answer('Accept'));
       expect(app.account.directory.calls, ['accept i1']);
-      expect(openChat(tester), 'i1');
+      // It becomes a chat of the list, and nobody is taken there.
+      expect(openChat(tester), isNull);
+      await tester.pump(AppDurations.joined);
+      await app.settle();
       expect(find.byType(AppRequest), findsOneWidget);
+      expect(tile('Ben'), findsNWidgets(2));
     });
 
     testApp('declining offers to ignore the person', (tester) async {
       final app = await open(tester, prepare: two);
-      await app.tap(find.widgetWithText(AppButton, 'Decline').first);
+      await app.tap(answer('Decline'));
       expect(find.text('Invitation declined'), findsOneWidget);
       // The key that undoes other things does not ignore anybody.
       await keys(tester, LogicalKeyboardKey.keyZ, alt: true);
@@ -327,7 +341,7 @@ void main() {
     testApp('a failure stays at its request', (tester) async {
       final app = await open(tester, prepare: two);
       app.account.directory.failure = AccountFailure.unreachable;
-      await app.tap(find.widgetWithText(AppButton, 'Accept').first);
+      await app.tap(answer('Accept'));
       expect(
         find.descendant(
           of: find.byType(AppRequest).first,
@@ -344,9 +358,9 @@ void main() {
           invitations: [for (var i = 0; i < 40; i++) invitation('i$i')],
         ),
       );
-      expect(find.byType(AppRequest), findsNWidgets(2));
+      expect(find.byType(AppRequest), findsOneWidget);
       expect(tile('Harz').hitTestable(), findsOneWidget);
-      await app.tap(find.text('Show 38 more'));
+      await app.tap(find.text('40 requests'));
       // The others stand by themselves, and step by step.
       expect(find.byType(RequestsDialog), findsOneWidget);
       expect(inDialogAll(find.byType(AppRequest)), findsNWidgets(20));
@@ -373,9 +387,9 @@ void main() {
       );
       expect(find.textContaining('removed you'), findsOneWidget);
       expect(find.textContaining('moved away'), findsOneWidget);
-      await app.press('Got it');
+      await app.tap(answer('Got it'));
       expect(app.account.directory.calls, ['dismissEnding x']);
-      await app.press('Withdraw request');
+      await app.tap(answer('Withdraw request'));
       expect(find.byType(AppRequest), findsNothing);
     });
   });
@@ -485,8 +499,11 @@ void main() {
       await app.tap(find.text('Undo'));
       expect(app.account.chats.last.isMarkedUnread, isFalse);
 
+      // The other way the row stays open for a press.
       await drag(tester, tile('Harz'), -140);
       await app.settle();
+      expect(app.account.chats.last.notices, ChatNotices.all);
+      await app.tap(find.text('Mute'));
       expect(app.account.chats.last.notices, ChatNotices.none);
       await app.tap(find.text('Undo'));
       expect(app.account.chats.last.notices, ChatNotices.all);

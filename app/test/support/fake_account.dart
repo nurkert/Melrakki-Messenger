@@ -511,6 +511,15 @@ final class FakeAccount with FakeCalls implements ChatAccount {
     await removeChat(chatId);
   }
 
+  /// Chats that a bridge has marked, confirmed or not.
+  final fromBridge = <String>{};
+
+  @override
+  Future<bool> isFromBridge(String chatId) async {
+    await call('isFromBridge $chatId');
+    return fromBridge.contains(chatId);
+  }
+
   @override
   Future<void> setNotices(String chatId, ChatNotices notices) async {
     await call('setNotices $chatId ${notices.name}');
