@@ -427,6 +427,7 @@ const (
 	writeAsMe     = "On the phone: "
 	correctMine   = "Correct mine: "
 	correctTheirs = "Correct yours: "
+	writeLater    = "In a while: " // the person there does, when whoever asked for it can be gone
 )
 
 // What a message can ask for that keeps it from the service, as the whole text.
@@ -486,6 +487,12 @@ func (a *account) obey(portal *bridgev2.Portal, number networkid.MessageID, body
 	}
 	if words, ok := strings.CutPrefix(body, correctTheirs); ok {
 		go correct(bridgev2.EventSender{Sender: portal.OtherUserID}, number+"-answer", words)
+	}
+	if words, ok := strings.CutPrefix(body, writeLater); ok {
+		go func() {
+			time.Sleep(10 * pause)
+			a.repeat(portal, number+"-later", words)
+		}()
 	}
 	if words, ok := strings.CutPrefix(body, writeAsMe); ok {
 		a.ul.QueueRemoteEvent(&simplevent.PreConvertedMessage{

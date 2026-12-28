@@ -15,6 +15,7 @@ on:
       - packages/app_matrix/lib/src/room_people.dart
       - packages/app_matrix/test/integration/bridge_api_test.dart
       - packages/app_matrix/test/integration/bridge_proof_test.dart
+      - packages/app_matrix/test/integration/old_messages_test.dart
       - packages/app_matrix/test/integration/bridge_reach_test.dart
       - packages/app_matrix/test/integration/bridged_chats_test.dart
       - packages/app_matrix/test/integration/chat_abilities_test.dart
@@ -47,7 +48,7 @@ jobs:
       # the other, because one of them starts the bridge again.
       - uses: ./.github/actions/flutter
       - run: sh tool/fetch_vodozemac.sh
-      - run: python3 server/with_bridge.py sh -c 'cd packages/app_matrix && flutter test --no-pub --concurrency 1 test/integration/bridge_api_test.dart test/integration/simulated_bridge_test.dart test/integration/bot_room_test.dart test/integration/bridge_sign_in_test.dart test/integration/bridged_chats_test.dart test/integration/chat_abilities_test.dart test/integration/services_test.dart test/integration/bridge_proof_test.dart test/integration/message_reports_test.dart'
+      - run: python3 server/with_bridge.py sh -c 'cd packages/app_matrix && flutter test --no-pub --concurrency 1 test/integration/bridge_api_test.dart test/integration/simulated_bridge_test.dart test/integration/bot_room_test.dart test/integration/bridge_sign_in_test.dart test/integration/bridged_chats_test.dart test/integration/chat_abilities_test.dart test/integration/services_test.dart test/integration/bridge_proof_test.dart test/integration/old_messages_test.dart test/integration/message_reports_test.dart'
       # A bridge that does not sign its device, as many are. The test then has it sign.
       - run: BRIDGE_SELF_SIGN=false python3 server/with_bridge.py sh -c 'cd packages/app_matrix && flutter test --no-pub --concurrency 1 test/integration/bridge_reach_test.dart'
       # The same bridge with events and receipts for each message, which most have off.
