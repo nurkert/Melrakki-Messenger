@@ -698,7 +698,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 : typing ??
                       address ??
                       (out != null
-                          ? texts.serviceNotConnected(foreignName(out.name))
+                          ? (scale >= 1.3
+                                ? texts.serviceNotConnectedRow
+                                : texts.serviceNotConnected(
+                                    foreignName(out.name),
+                                  ))
                           : chat == null || chat.isDirect
                           ? chat?.bridge?.name
                           : texts.members(chat)),
