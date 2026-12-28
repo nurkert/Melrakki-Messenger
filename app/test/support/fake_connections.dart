@@ -78,6 +78,10 @@ final class FakeConnection with FakeCalls implements BridgeConnection {
   @override
   WebPage? pageOf(SignInMethod way) => way.kind == SignInKind.web ? page : null;
 
+  /// Those of a test that brings some.
+  @override
+  BridgeStarts? starts;
+
   /// What the next sign-out comes to, and whether the account goes with it.
   FailReason? signOutProblem;
   bool signsOut = true;

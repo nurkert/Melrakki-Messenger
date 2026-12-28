@@ -140,6 +140,22 @@ extension SigningInTexts on AppLocalizations {
     FailReason.notUnderstood => serviceFailNotUnderstood,
   };
 
+  /// Why nothing was begun. The sentences of [failReason] are about signing in.
+  String startProblem(FailReason reason, String service) => switch (reason) {
+    FailReason.notFound => startNobody(service),
+    FailReason.wrongInput => startRefused(service),
+    FailReason.declined || FailReason.notAllowed => startNotAllowed(service),
+    FailReason.limitedByService => startLimited(service),
+    FailReason.notSignedIn => startNoAccount(service),
+    FailReason.expired => startExpired,
+    FailReason.noAnswer || FailReason.lost => startNoAnswer,
+    FailReason.bridgeError || FailReason.notUnderstood => startFailed(service),
+    FailReason.notSupported ||
+    FailReason.unknownCommand ||
+    FailReason.needsOtherMethod => startNotPossible,
+    _ => failReason(reason, service),
+  };
+
   String entryProblem(EntryProblem problem) => switch (problem) {
     EntryProblem.questionClosed => serviceEntryClosed,
     EntryProblem.missing => serviceEntryMissing,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 
+import 'package:app_bridges/app_bridges.dart' show StartKind;
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +15,7 @@ import '../people/contact_dialog.dart';
 import '../people/people_chooser.dart';
 import '../people/people_finder.dart';
 import '../people/room_page.dart';
+import '../services/service_start.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
@@ -41,6 +43,10 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
   final _steps = <_Step>[];
   RoomLink? _room;
   Person? _person;
+
+  /// Something to begin at a connected service.
+  ServiceTask? _task;
+  var _isTaskBusy = false;
   bool _showsMore = false;
 
   /// Something is still missing in what was typed, and was asked for.
@@ -79,7 +85,9 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
   void _back() => setState(() {
     ref.read(newChatProvider.notifier).clearProblem();
     _isChecked = false;
-    if (_room != null || _person != null) {
+    if (_task != null) {
+      _task = null;
+    } else if (_room != null || _person != null) {
       _room = null;
       _person = null;
     } else {
@@ -87,7 +95,16 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
     }
   });
 
+  void _ask(ServiceTask task) => setState(() => _task = task);
+
   Future<void> _begin(Person person) async {
+    if (!ref.read(contactsProvider).containsKey(person.id)) {
+      // An invitation from here would leave open what the service makes of it.
+      if (placeOf(ref.read(startPlacesProvider), person.id) case final place?) {
+        final wish = place.starts.wishOf(person.id);
+        return wish == null ? null : _ask(WishTask(place, wish));
+      }
+    }
     final isOpen = await ref
         .read(newChatProvider.notifier)
         .startChat(person.id);
@@ -111,7 +128,7 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
     return AppDialog.pages(
       closeLabel: texts.close,
       backLabel: texts.back,
-      onBack: state.isBusy || isReady ? null : _back,
+      onBack: state.isBusy || isReady || _isTaskBusy ? null : _back,
       pages: [
         if (isReady)
           _readyPage(texts, state)
@@ -126,10 +143,40 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
           if (_room case final room?)
             roomPage(context, ref, room, onDone: _end),
           if (_person case final person?) _personPage(texts, person),
+          if (_task case final task?) _servicePage(texts, task),
         ],
       ],
     );
   }
+
+  AppDialogPage _servicePage(AppLocalizations texts, ServiceTask task) {
+    final service = foreignName(task.place.name);
+    final isChoosing = _steps.contains(_Step.people) && task is WishTask;
+    return AppDialogPage(
+      key: const ValueKey('service'),
+      title: task is GroupTask
+          ? texts.startGroupTitle(service)
+          : texts.startTitle(service),
+      child: ServiceStartView(
+        task: task,
+        onOpened: _end,
+        onBusy: (isBusy) => setState(() => _isTaskBusy = isBusy),
+        onPerson: isChoosing
+            ? (person) => setState(() {
+                _input.people[person.id] = person;
+                _task = null;
+              })
+            : null,
+      ),
+    );
+  }
+
+  /// The service at which the group would be. Null if it is one of Matrix.
+  StartPlace? _groupPlace(List<StartPlace> places) =>
+      switch (_input.people.keys.firstOrNull) {
+        null => null,
+        final first => placeOf(places, first),
+      };
 
   Widget _problem(AppLocalizations texts, AccountException problem) => Padding(
     padding: const EdgeInsets.only(top: 12),
@@ -151,7 +198,9 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
         children: [
           PeopleFinder(
             label: texts.finderLabel,
-            hint: texts.finderHint,
+            hint: ref.watch(startPlacesProvider).isEmpty
+                ? texts.finderHint
+                : '${texts.finderHint} ${texts.startHint}',
             initial: _input.search,
             onChanged: (text) {
               _input.search = text;
@@ -162,6 +211,7 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
                 contacts.containsKey(id) ? texts.finderHasChat : null,
             busyId: state.personId,
             onRoom: (link) => setState(() => _room = link),
+            onService: _ask,
             whenEmpty: [
               AppRow(
                 icon: AppIcons.group,
@@ -195,6 +245,9 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
     );
   }
 
+  static bool _joins(StartPlace place, String text) =>
+      place.starts.wishesFor(text).any((wish) => wish.kind != StartKind.search);
+
   AppDialogPage _linkPage(AppLocalizations texts) {
     final directory = ref.read(accountProvider).directory;
     void look() {
@@ -208,7 +261,11 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
       setState(() => _isChecked = true);
     }
 
-    final isWrong = _isChecked && directory.readLink(_link.text) == null;
+    final isAtService = ref
+        .watch(startPlacesProvider)
+        .any((place) => _joins(place, _link.text));
+    final isWrong =
+        _isChecked && !isAtService && directory.readLink(_link.text) == null;
     return AppDialogPage(
       key: const ValueKey('link'),
       title: texts.newByLink,
@@ -219,16 +276,23 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
           onPressed: look,
         ),
       ],
-      child: AppTextField(
-        label: texts.newLinkField,
-        controller: _link,
-        placeholder: '#garden:example.org',
-        hint: texts.newLinkHint,
-        error: isWrong ? texts.newLinkWrong : null,
-        autofocus: true,
-        keyboardType: TextInputType.url,
-        action: TextInputAction.done,
-        onSubmitted: (_) => look(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppTextField(
+            label: texts.newLinkField,
+            controller: _link,
+            placeholder: '#garden:example.org',
+            hint: texts.newLinkHint,
+            error: isWrong ? texts.newLinkWrong : null,
+            autofocus: true,
+            keyboardType: TextInputType.url,
+            action: TextInputAction.done,
+            onSubmitted: (_) => look(),
+          ),
+          if (isAtService && directory.readLink(_link.text) == null)
+            ServiceWishes(typed: _link.text, onTask: _ask),
+        ],
       ),
     );
   }
@@ -243,6 +307,16 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
 
   AppDialogPage _peoplePage(AppLocalizations texts) {
     final people = _input.people;
+    final places = ref.watch(startPlacesProvider);
+    final group = _groupPlace(places);
+    bool canChoose(String id) {
+      if (people.containsKey(id)) return true;
+      final place = placeOf(places, id);
+      return people.isEmpty
+          ? place == null || place.starts.groups != null
+          : place?.service.id == group?.service.id;
+    }
+
     return AppDialogPage(
       key: const ValueKey('people'),
       title: texts.newGroup,
@@ -252,11 +326,32 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
           kind: people.isEmpty
               ? AppButtonKind.secondary
               : AppButtonKind.primary,
-          onPressed: () => _go(_Step.group),
+          onPressed: () => group == null
+              ? _go(_Step.group)
+              : _ask(GroupTask(group, {...people})),
         ),
       ],
+      foot: group == null
+          ? null
+          : Text(
+              texts.startGroupOne,
+              style: AppTheme.of(context).text(
+                AppTextSizes.small,
+                color: AppTheme.of(context).colors.textMuted,
+              ),
+            ),
       child: PeopleChooser(
         people: people,
+        canChoose: canChoose,
+        noteOf: (id) => canChoose(id)
+            ? null
+            : people.isEmpty
+            ? texts.startGroupNone
+            : texts.startGroupNot,
+        onService: people.isEmpty || group != null ? _ask : null,
+        isAsked: (place) =>
+            place.starts.groups != null &&
+            (group == null || group.service.id == place.service.id),
         search: _input.peopleSearch,
         onSearch: (text) => _input.peopleSearch = text,
         onChanged: (next) => setState(

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../services/service_start.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
@@ -28,6 +29,8 @@ class PeopleFinder extends ConsumerStatefulWidget {
     this.canPress,
     this.busyId,
     this.onRoom,
+    this.onService,
+    this.isAsked,
     this.whenEmpty = const [],
   });
 
@@ -51,6 +54,13 @@ class PeopleFinder extends ConsumerStatefulWidget {
 
   /// If links to chats have a use here.
   final ValueChanged<RoomLink>? onRoom;
+
+  /// If something can be begun at a connected service here. Links to its groups
+  /// have a use where [onRoom] is.
+  final ValueChanged<WishTask>? onService;
+
+  /// Which services can be asked. Without it all of them.
+  final bool Function(StartPlace place)? isAsked;
 
   /// Below the field while it is empty, before the known people.
   final List<Widget> whenEmpty;
@@ -339,6 +349,14 @@ class _PeopleFinderState extends ConsumerState<PeopleFinder> {
                   own,
                   isFirst: i == 0,
                   isNext: found.person == next,
+                ),
+              if (widget.onService case final onService?
+                  when words.isNotEmpty && link == null)
+                ServiceWishes(
+                  typed: words,
+                  onTask: onService,
+                  isAsked: widget.isAsked,
+                  onlyPeople: widget.onRoom == null,
                 ),
               if (isWaiting)
                 Padding(
