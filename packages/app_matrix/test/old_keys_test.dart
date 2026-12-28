@@ -269,16 +269,19 @@ void main() {
     final client = account.sdkClient! as MatrixClient;
     final room = client.getRoomById(const RoomId(_dm))!;
     final events = await client.database.getEventList(room);
+    var turns = 0;
     Future<bool> look({required bool isOpening}) => client.oldKeys.look(
       room,
       events,
-      isWanted: () => true,
+      isWanted: () => ++turns > 0,
       isOpening: isOpening,
     );
-    expect(await look(isOpening: false), isFalse);
+    await look(isOpening: false);
+    expect(turns, 0);
     final opening = look(isOpening: true);
     refuse(asked().single, 'm.unavailable');
-    expect(await opening, isTrue);
+    await opening;
+    expect(turns, isPositive);
   });
 
   test('nobody is asked for the words of a stranger', () async {
@@ -308,6 +311,138 @@ void main() {
 
   test('not before the user has confirmed this device', () async {
     await open([lost('One')], isProven: false);
+    await staysSo(asked, isEmpty, time: _while);
+  });
+
+  /// Asks once more, as an opened chat does. Whether anything was asked.
+  Future<bool> askAgain({OldKeys? keys}) async {
+    final client = account.sdkClient! as MatrixClient;
+    final room = client.getRoomById(const RoomId(_dm))!;
+    return (keys ?? client.oldKeys).look(
+      room,
+      await client.database.getEventList(room),
+      isWanted: () => true,
+      isOpening: true,
+    );
+  }
+
+  test('a key that comes after the question has ended is not taken', () async {
+    final one = lost('One');
+    final timeline = await open([
+      one,
+    ], answerWithin: const Duration(milliseconds: 100));
+    await comes('a question', () => asked().length == 1);
+    // Waits for the end of the one before, and the bridge now rests.
+    await askAgain();
+    final registry = await account.bridgeRegistry();
+    await registry.remove(registry.bridges.single.bridge.id);
+    give(one);
+    await staysSo(() => said(timeline.state, 'One'), null, time: _while);
+  });
+
+  test('a bridge that is stopped meanwhile gets no further question', () async {
+    await open([for (var i = 0; i < 3; i++) lost('$i', by: userId)]);
+    await comes('a question', () => asked().length == 1);
+    final registry = await account.bridgeRegistry();
+    await registry.remove(registry.bridges.single.bridge.id);
+    refuse(asked().single, 'm.unavailable');
+    await staysSo(() => asked().length, 1, time: _while);
+  });
+
+  test('a key straight from the bridge is not given up for one that is '
+      'passed on', () async {
+    final session = bridge.newSession();
+    Map<String, Object?> say(String words) => session.hide(
+      'm.room.message',
+      {'msgtype': 'm.text', 'body': words},
+      sender: lena,
+      chat: _dm,
+    );
+    final whole = session.exported;
+    final early = say('Early');
+    final late = session.keyFromNow;
+    final timeline = await open([]);
+    answer = (_) => give((session: session, key: whole, event: early));
+    bridge.share(session, server, chat: _dm, extra: {'session_key': late});
+    world.happens(_dm, events: [early, say('Late')]);
+    final state = await timeline.shows((s) => said(s, 'Late') != null);
+    expect(said(state, 'Late')!.protection, Protection.bridged);
+    await staysSo(
+      () => (asked().length, said(timeline.state, 'Late')!.protection),
+      (0, Protection.bridged),
+      time: _while,
+    );
+  });
+
+  test('says that it has asked only if it has', () async {
+    answer = (id) => refuse(id, 'm.unavailable');
+    await open([lost('One')]);
+    await comes('a question', () => asked().length == 1);
+    await askAgain();
+    expect(await askAgain(), isFalse);
+  });
+
+  test('the backup is asked for all of them in turn', () async {
+    const type = 'm.megolm_backup.v1';
+    var changes = 0;
+    server.overrides['/room_keys/version'] = (_) => (
+      200,
+      {
+        'algorithm': 'm.megolm_backup.v1.curve25519-aes-sha2',
+        'auth_data': {'public_key': 'invented'},
+        'count': 1,
+        'etag': '${changes++}',
+        'version': '1',
+      },
+    );
+    server.overrides['/room_keys/keys/'] = (_) =>
+        (404, {'errcode': 'M_NOT_FOUND', 'error': ''});
+    final old = [for (var i = 0; i < 50; i++) lost('$i')];
+    await open(old, isConfirmed: false);
+    server.push({
+      'account_data': {
+        'events': [
+          {
+            'type': type,
+            'content': {
+              'encrypted': {
+                'key': {'ciphertext': 'x', 'iv': 'x', 'mac': 'x'},
+              },
+            },
+          },
+        ],
+      },
+    });
+    final client = account.sdkClient! as MatrixClient;
+    await comes('the note', () => client.accountData[type] != null);
+    await client.database.storeSSSSCache(type, 'key', 'x', 'secret');
+    final keys = OldKeys(client, backupAgain: Duration.zero);
+    Set<String> looked() => {
+      for (final call in server.called('/room_keys/keys/'))
+        Uri.decodeComponent(call.path.split('/').last),
+    };
+    final before = looked().length;
+    expect(await askAgain(keys: keys), isTrue);
+    expect(looked().length - before, lessThanOrEqualTo(20));
+    await askAgain(keys: keys);
+    await askAgain(keys: keys);
+    expect(looked(), {for (final one in old) one.session.id});
+  });
+
+  test('a workplace device asks neither the backup nor the bridge', () async {
+    await account.close();
+    account = await storage.openAccount(
+      profile: const WorkplaceProfile(KeptDays.seven),
+      chosenChats: {_dm},
+      httpClient: server,
+      loadProfiles: loadBook,
+    );
+    await open([lost('One')]);
+    final client = account.sdkClient! as MatrixClient;
+    // Nothing but the kind of the device stands in the way.
+    expect(client.isOwnProven, isTrue);
+    expect(client.bridged!.madeBy(_dm), isNotNull);
+    expect(await askAgain(), isFalse);
     await staysSo(asked, isEmpty, time: _while);
   });
 
