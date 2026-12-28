@@ -28,33 +28,40 @@ final takingBackProvider = Provider<TakingBack>((ref) {
   return TakingBack();
 });
 
-/// Keeps a text that has come back into the field from being sent from there
-/// while the scheduled message can still go out by itself.
+/// Keeps a text or a recording that has come back to the field from being sent
+/// from there while the scheduled message can still go out by itself.
 final class TakingBack {
-  /// By their chats.
-  final _running = <String, ({String id, Future<TakenBack> end})>{};
+  /// By their chats, and whether it is a recording.
+  final _running =
+      <(String chatId, bool isVoice), ({String id, Future<TakenBack> end})>{};
 
   /// Messages of which the user knows that they may still go out.
   final _known = <String>{};
 
-  void _begin(String chatId, String id, Future<TakenBack> end) {
-    final one = _running[chatId] = (id: id, end: end);
+  void begin(
+    String chatId,
+    String id,
+    Future<TakenBack> end, {
+    bool isVoice = false,
+  }) {
+    final place = (chatId, isVoice);
+    final one = _running[place] = (id: id, end: end);
     unawaited(
       end.whenComplete(() {
-        if (_running[chatId] == one) _running.remove(chatId);
+        if (_running[place] == one) _running.remove(place);
       }),
     );
   }
 
-  /// Whether [text] may not leave the field of [chatId] yet, as it could be
+  /// Whether [text], or without it the recording, may not leave the field of [chatId] yet, as it could be
   /// there twice then. Waits a moment for the server, and gives how that ended.
   /// Null once it may, which is also so when the user was told of it before.
   Future<TakenBack?> holds(
     ScheduledMessages scheduled,
     String chatId,
-    String text,
+    String? text,
   ) async {
-    if (_running[chatId] case (:final id, :final end)?) {
+    if (_running[(chatId, text == null)] case (:final id, :final end)?) {
       final now = await end.timeout(
         AppDurations.linger,
         onTimeout: () => TakenBack.unsure,
@@ -67,7 +74,9 @@ final class TakingBack {
       if (message.chatId == chatId &&
           message.state == ScheduleState.cancelling &&
           switch (message.content) {
-            TextContent(text: final words) => text.contains(words.trim()),
+            TextContent(text: final words) =>
+              text != null && text.contains(words.trim()),
+            AttachmentContent(kind: AttachmentKind.voice) => text == null,
             _ => false,
           } &&
           _known.add(message.id)) {
@@ -102,7 +111,7 @@ Future<({TakenBack end, AccountException? problem})> takeBackScheduled(
     text: text,
     target: target,
   );
-  takingBack._begin(chatId, id, all.then((result) => result.end));
+  takingBack.begin(chatId, id, all.then((result) => result.end));
   return all;
 }
 

@@ -46,6 +46,7 @@ class VoiceField extends ConsumerStatefulWidget {
     required this.onSay,
     required this.onSent,
     required this.onSendMenu,
+    required this.whyHeld,
     required this.onDone,
     required this.builder,
   });
@@ -68,6 +69,9 @@ class VoiceField extends ConsumerStatefulWidget {
 
   /// Opens other ways to send, null where there is none.
   final ValueChanged<Rect>? onSendMenu;
+
+  /// Why the recording that waits cannot go out now, or null.
+  final Future<String?> Function() whyHeld;
 
   /// The field is free again.
   final VoidCallback onDone;
@@ -246,6 +250,11 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
 
   Future<void> _send() async {
     final texts = AppLocalizations.of(context);
+    if (ref.read(recordingProvider).kept.containsKey(_chatId)) {
+      final held = await widget.whyHeld();
+      if (!mounted) return;
+      if (held != null) return widget.onSay(held);
+    }
     final isStored = await _recording.send(
       _chatId,
       name: texts.attachmentVoice,

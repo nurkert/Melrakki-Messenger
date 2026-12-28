@@ -48,6 +48,10 @@ abstract interface class ComposerActions implements LaneActions {
 
   /// Shows the other ways to send the text.
   void openSendMenu(Rect place);
+
+  /// Why the recording cannot go out yet: it has come back from a scheduled
+  /// message that can still go out by itself. Null if it can.
+  Future<String?> whyVoiceHeld();
   Future<bool> pasteFiles();
 
   /// Something of the user is in the chat now.
@@ -493,6 +497,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
       onSay: actions.say,
       onSent: actions.onStored,
       onSendMenu: onSendMenu,
+      whyHeld: actions.whyVoiceHeld,
       onDone: () {
         if (!isTouchPlatform) widget.focusNode.requestFocus();
       },

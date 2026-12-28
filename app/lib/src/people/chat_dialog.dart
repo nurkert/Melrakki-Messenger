@@ -11,12 +11,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/chat_actions.dart';
 import '../chats/chat_settings_controller.dart';
+import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../home/identity_dialog.dart';
 import '../home/reach_note.dart';
 import '../identity/identity_providers.dart';
 import '../identity/person_dialog.dart';
+import '../media/recording.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
@@ -1045,6 +1047,19 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _Words(texts.leaveText(state.access, chat)),
+              if (hasUnsent(ref.read(accountProvider), chat) ||
+                  ref.watch(
+                    recordingProvider.select(
+                      (view) => view.kept.containsKey(widget.chatId),
+                    ),
+                  )) ...[
+                const SizedBox(height: 14),
+                AppNotice(
+                  icon: AppIcon(AppIcons.warning),
+                  tone: AppNoticeTone.warning,
+                  text: texts.leavingUnsent,
+                ),
+              ],
               if (_scheduledHere() case final count when count > 0) ...[
                 const SizedBox(height: 14),
                 AppNotice(

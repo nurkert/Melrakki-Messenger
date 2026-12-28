@@ -80,6 +80,14 @@ final isFromBridgeProvider = FutureProvider.family<bool, String>((
   }
 });
 
+/// Whether something that the user wrote in [chat] has not been sent.
+bool hasUnsent(ChatAccount account, Chat chat) =>
+    (account.draftOf(chat.id)?.text.trim().isNotEmpty ?? false) ||
+    switch (chat.lastMessage?.delivery) {
+      Delivery.sending || Delivery.failed => true,
+      _ => false,
+    };
+
 /// Whether putting [chat] out of the list only hides it, as far as this is
 /// known by now. Its button, its menu and what happens go by the same.
 bool onlyHides(Chat chat, AsyncValue<bool> isFromBridge) =>
@@ -167,12 +175,7 @@ final class Partings extends Notifier<Map<String, Parting>> {
     successor: Successor.asking,
     wasOpen: wasOpen,
     lastMessage: last == _noMessage ? null : last,
-    losesUnsent:
-        (_account.draftOf(chat.id)?.text.trim().isNotEmpty ?? false) ||
-        switch (chat.lastMessage?.delivery) {
-          Delivery.sending || Delivery.failed => true,
-          _ => false,
-        },
+    losesUnsent: hasUnsent(_account, chat),
   );
 
   /// Whether the other person has written since. Nobody has read that, and it

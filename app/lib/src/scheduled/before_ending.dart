@@ -8,22 +8,25 @@ import '../../l10n/generated/app_localizations.dart';
 import 'scheduled_providers.dart';
 
 /// What this device has scheduled, all of it or only in one chat: how many the
-/// server may send, and how many it does not have.
-({int atServer, int notThere}) scheduledFromHere(
+/// server may send, and how many it does not have. Of the first, how many the
+/// user has cancelled or changed without an answer of the server.
+({int atServer, int notThere, int cancelling, int changing}) scheduledFromHere(
   List<ScheduledMessage> all, {
   String? chatId,
 }) {
   final here = [
     for (final message in all)
       if (message.isFromHere && (chatId == null || message.chatId == chatId))
-        message.state,
+        message,
   ];
-  final notThere = here
-      .where(
-        (state) => state.needsUser || state == ScheduleState.waitingForServer,
-      )
-      .length;
-  return (atServer: here.length - notThere, notThere: notThere);
+  int count(bool Function(ScheduledMessage message) isMeant) =>
+      here.where(isMeant).length;
+  return (
+    atServer: count((m) => m.mayGoOut),
+    notThere: count((m) => !m.mayGoOut),
+    cancelling: count((m) => m.state == ScheduleState.cancelling),
+    changing: count((m) => m.state == ScheduleState.replacing),
+  );
 }
 
 /// What becomes of the scheduled messages before this device lets go of them,
@@ -54,7 +57,7 @@ class ScheduledBeforeEnding extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final texts = AppLocalizations.of(context);
-    final (:atServer, :notThere) = scheduledFromHere(
+    final (:atServer, :notThere, :cancelling, :changing) = scheduledFromHere(
       ref.watch(scheduledProvider),
       chatId: chatId,
     );
@@ -91,6 +94,20 @@ class ScheduledBeforeEnding extends ConsumerWidget {
               ),
             ],
           ),
+          for (final text in [
+            if (!cancels && cancelling > 0)
+              texts.scheduledStillCancelling(cancelling),
+            if (!cancels && changing > 0)
+              texts.scheduledStillChanging(changing),
+          ]) ...[
+            const SizedBox(height: 10),
+            AppNotice(
+              icon: AppIcon(AppIcons.warning),
+              tone: AppNoticeTone.warning,
+              isNews: true,
+              text: text,
+            ),
+          ],
           if (hasFailed && cancels) ...[
             const SizedBox(height: 10),
             AppNotice(

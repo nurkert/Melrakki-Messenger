@@ -154,7 +154,7 @@
   "lockUnexpected": "That did not work. Nothing was changed. Try again.",
   "lockErase": "Erase everything",
   "eraseTitle": "Erase everything on this device?",
-  "eraseText": "Do this only if you have neither the passphrase nor the recovery key, or if you want to start again here. Messages and keys stored here are gone for good. What is stored nowhere else cannot be brought back. Your account on the server stays.",
+  "eraseText": "Do this only if you have neither the passphrase nor the recovery key, or if you want to start again here. Messages and keys stored here are gone for good. What is stored nowhere else cannot be brought back. Your account on the server stays, and what it was asked to send later still goes out.",
   "eraseWord": "ERASE",
   "eraseField": "Type {word} to confirm",
   "eraseFailed": "Not everything could be erased. The keys go first, so try again to remove the rest.",
@@ -2906,9 +2906,25 @@
       }
     }
   },
+  "scheduledStillCancelling": "{count, plural, =1{You have cancelled 1 of them. Your server has not confirmed that, so it can still go out.} other{You have cancelled {count} of them. Your server has not confirmed that, so they can still go out.}}",
+  "@scheduledStillCancelling": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledStillChanging": "{count, plural, =1{You have changed 1 of them. Your server has not confirmed that, so it goes out as it was before or not at all.} other{You have changed {count} of them. Your server has not confirmed that, so they go out as they were before or not at all.}}",
+  "@scheduledStillChanging": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "scheduledNotSendText": "It is cancelled on your server first, and then gone.",
   "scheduledNotSend": "Do not send",
-  "scheduledStillSendText": "Your server sends at the chosen time. If that fails, this device cannot tell you any more.",
+  "scheduledStillSendText": "Your server sends at the chosen time, also without this device. From here you can then neither cancel it nor learn that it failed.",
   "scheduledStillSend": "Still send",
   "scheduledWhatNow": "{count, plural, =1{1 message is scheduled. What happens to it?} other{{count} messages are scheduled. What happens to them?}}",
   "@scheduledWhatNow": {

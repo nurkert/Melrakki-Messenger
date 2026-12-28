@@ -166,25 +166,43 @@ void _screens(Look look) {
     );
     await picture('6-cancel');
     await close();
-    later.all = all;
+    // With everything that these questions can have to say.
+    later.all = [
+      ...all,
+      waiting(4, ScheduleState.cancelling),
+      waiting(5, ScheduleState.replacing),
+    ];
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AppComposer),
+        matching: find.byType(EditableText),
+      ),
+      'Not sent',
+    );
     await app.settle();
 
-    await dialog(ChatDialog(chatId: chat.id, asksToLeave: true));
-    await picture('7-leave');
-    await close();
+    for (final direction in TextDirection.values) {
+      final way = direction == TextDirection.rtl ? '-mirrored' : '';
+      Future<void> ask(Widget question) =>
+          dialog(Directionality(textDirection: direction, child: question));
+      await ask(ChatDialog(chatId: chat.id, asksToLeave: true));
+      await picture('7-leave$way');
+      await close();
 
-    await dialog(const AccountDialog());
-    await app.tap(
-      find
-          .descendant(
-            of: find.byType(AccountDialog),
-            matching: find.byType(AppButton),
-          )
-          .last,
-    );
-    await picture('8-sign-out');
-    await close();
-    await dialog(const LeaveDeviceDialog());
-    await picture('9-erase');
+      await ask(const AccountDialog());
+      await app.tap(
+        find
+            .descendant(
+              of: find.byType(AccountDialog),
+              matching: find.byType(AppButton),
+            )
+            .last,
+      );
+      await picture('8-sign-out$way', isCut: true);
+      await close();
+      await ask(const LeaveDeviceDialog());
+      await picture('9-erase$way', isCut: true);
+      await close();
+    }
   });
 }

@@ -226,6 +226,59 @@ void main() {
       expect(find.textContaining('plan 1.pdf'), findsWidgets);
     }, variant: _mac);
 
+    testWidgets(
+      'that come back leave others alone that were chosen meanwhile',
+      (tester) async {
+        final app = await open(tester);
+        await choose(app, 1);
+        await app.tap(button(texts.scheduleTitle));
+        await forTomorrow(app);
+        final answer = Completer<void>();
+        later().delay = answer.future;
+        await app.tap(find.text(texts.undo));
+        content(app)
+            .read(waitingFilesProvider)
+            .put(
+              content(app).read(userIdProvider)!,
+              'a',
+              PickedFiles([file(7)]),
+            );
+        await app.settle();
+        answer.complete();
+        await app.settle();
+        expect(
+          content(app)
+              .read(waitingFilesProvider)
+              .value!
+              .files
+              .map((f) => f.name),
+          ['plan 7.pdf', 'plan 0.pdf'],
+        );
+      },
+      variant: _mac,
+    );
+
+    testWidgets('that were cancelled are there again, also if their chat was '
+        'closed before the server had answered', (tester) async {
+      final app = await open(tester);
+      await choose(app, 2);
+      await app.tap(button(texts.scheduleTitle));
+      await forTomorrow(app);
+      final answer = Completer<void>();
+      later()
+        ..delay = answer.future
+        ..failure = AccountFailure.wrongState;
+      await app.tap(find.text(texts.undo));
+      content(app).read(openChatProvider.notifier).open('z');
+      await app.settle();
+      answer.complete();
+      await app.settle();
+      expect(
+        content(app).read(waitingFilesProvider).value!.files.map((f) => f.name),
+        ['plan 1.pdf'],
+      );
+    }, variant: _mac);
+
     testWidgets('that nobody takes stay in the dialog with the reason', (
       tester,
     ) async {
@@ -492,6 +545,62 @@ void main() {
       expect(find.byType(AppVoiceRecorder), findsOneWidget);
     }, variant: _mac);
 
+    Future<void> pressSend(AppTester app) async {
+      app.tester
+          .widget<AppVoiceRecorder>(find.byType(AppVoiceRecorder))
+          .onSend!();
+      await app.settle();
+    }
+
+    testWidgets(
+      'that comes back is sent only once the other one is cancelled',
+      (tester) async {
+        final app = await open(tester);
+        await record(app);
+        await schedule(app);
+        final answer = Completer<void>();
+        later().delay = answer.future;
+        await app.tap(find.text(texts.undo));
+        await app.until(() => asked().length == 2);
+        await app.settle();
+        app.tester
+            .widget<AppVoiceRecorder>(find.byType(AppVoiceRecorder))
+            .onSend!();
+        await tester.pump();
+        expect(timeline.attachments.sent, isEmpty);
+        answer.complete();
+        await app.until(() => timeline.attachments.sent.isNotEmpty);
+        expect(timeline.attachments.sent, hasLength(1));
+        expect(later().all, isEmpty);
+      },
+      variant: _mac,
+    );
+
+    testWidgets(
+      'that nobody has confirmed to be cancelled is sent only after a '
+      'warning',
+      (tester) async {
+        final app = await open(tester);
+        await record(app);
+        await schedule(app);
+        final voice = later().all.single.content;
+        later()
+          ..failure = AccountFailure.unreachable
+          ..onFailure = () => later().all = [
+            waiting('', state: ScheduleState.cancelling, content: voice),
+          ];
+        await app.tap(find.text(texts.undo));
+        await app.until(() => asked().length == 2);
+        await app.settle();
+        await pressSend(app);
+        expect(timeline.attachments.sent, isEmpty);
+        expect(find.text(texts.scheduledFilesUnsure), findsOneWidget);
+        await pressSend(app);
+        await app.until(() => timeline.attachments.sent.isNotEmpty);
+      },
+      variant: _mac,
+    );
+
     testWidgets('that has gone out does not come back as well', (tester) async {
       final app = await open(tester);
       await record(app);
@@ -651,6 +760,27 @@ void main() {
       expect(find.byType(AppToast), findsNothing);
     }, variant: _mac);
 
+    testWidgets('also names what was not sent there, in the same question', (
+      tester,
+    ) async {
+      final app = await open(
+        tester,
+        opens: false,
+        prepare: (a) => a.scheduled.all = [waiting('one')],
+      );
+      await leave(app);
+      expect(find.text(texts.leavingUnsent), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await app.settle();
+      await app.tap(find.text('Ben'));
+      await tester.enterText(field(), 'half a thought');
+      await app.settle();
+      await leave(app);
+      expect(find.byType(ChatDialog), findsOneWidget);
+      expect(find.text(texts.leavingUnsent), findsOneWidget);
+      expect(find.text(texts.leaveScheduled(1)), findsOneWidget);
+    }, variant: _mac);
+
     testWidgets('without anything scheduled is as before', (tester) async {
       final app = await open(
         tester,
@@ -695,14 +825,18 @@ void main() {
   group('signing out', () {
     Future<AppTester> atQuestion(
       WidgetTester tester,
-      List<ScheduledMessage> all,
-    ) async {
+      List<ScheduledMessage> all, {
+      TextDirection direction = TextDirection.ltr,
+    }) async {
       final app = await open(tester, prepare: (a) => a.scheduled.all = all);
       unawaited(
         showAppDialog<void>(
           tester.element(field()),
           closeLabel: 'Close',
-          builder: (_) => const AccountDialog(),
+          builder: (_) => Directionality(
+            textDirection: direction,
+            child: const AccountDialog(),
+          ),
         ),
       );
       await app.settle();
@@ -725,6 +859,88 @@ void main() {
       await app.tap(button(texts.signOut).last);
       expect(of('signOut'), ['signOut false']);
     }, variant: _mac);
+
+    testWidgets('says what still can go out although it was cancelled or '
+        'changed, and calls nothing lost that the server may have', (
+      tester,
+    ) async {
+      final app = await atQuestion(tester, [
+        waiting('one', state: ScheduleState.cancelling),
+        waiting('two', state: ScheduleState.replacing),
+        ScheduledMessage(
+          id: 'three',
+          chatId: 'a',
+          time: tomorrow,
+          state: ScheduleState.waitingForServer,
+          isFromHere: true,
+          mayGoOut: true,
+          content: const TextContent('three'),
+        ),
+      ]);
+      expect(find.text(texts.scheduledWhatNow(3)), findsOneWidget);
+      expect(find.text(texts.scheduledNotConfirmed(1)), findsNothing);
+      final notes = [
+        texts.scheduledStillCancelling(1),
+        texts.scheduledStillChanging(1),
+      ];
+      for (final note in notes) {
+        expect(find.text(note), findsOneWidget);
+      }
+      await app.tap(find.text(texts.scheduledNotSend));
+      for (final note in notes) {
+        expect(find.text(note), findsNothing);
+      }
+    }, variant: _mac);
+
+    for (final direction in TextDirection.values) {
+      testWidgets('is read from the question to its answers to the button, and '
+          'goes by keyboard, ${direction.name}', (tester) async {
+        final handle = tester.ensureSemantics();
+        final app = await atQuestion(tester, [
+          waiting('one'),
+          waiting('two', state: ScheduleState.waitingForServer),
+        ], direction: direction);
+        final read = [
+          for (final node in tester.semantics.simulatedAccessibilityTraversal())
+            node.label,
+        ].join('\n');
+        final order = [
+          texts.scheduledWhatNow(1),
+          texts.scheduledStillSend,
+          texts.scheduledNotSend,
+          texts.scheduledNotConfirmed(1),
+        ].map(read.indexOf).toList();
+        expect(order, isNot(contains(-1)), reason: read);
+        expect(order, [...order]..sort(), reason: read);
+        // Tab and the space bar reach the other answer.
+        final other = find.ancestor(
+          of: find.text(texts.scheduledNotSend),
+          matching: find.byType(AppPressable),
+        );
+        bool isReached() {
+          final context = FocusManager.instance.primaryFocus?.context;
+          final pressable = context
+              ?.findAncestorWidgetOfExactType<AppPressable>();
+          return pressable == tester.widget(other.first);
+        }
+
+        for (var i = 0; i < 12 && !isReached(); i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+        }
+        expect(isReached(), isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await app.settle();
+        expect(
+          tester.widget<AppChoices<bool>>(find.byType(AppChoices<bool>)).value,
+          isTrue,
+        );
+        expect(of('signOut'), isEmpty);
+        await app.tap(button(texts.signOut).last);
+        expect(of('signOut'), ['signOut false cancels']);
+        handle.dispose();
+      }, variant: _mac);
+    }
 
     testWidgets('cancels first if one chooses it, and says if that failed', (
       tester,

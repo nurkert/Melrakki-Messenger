@@ -74,6 +74,19 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
         : texts.scheduledUnsure;
   }
 
+  /// The same for the recording above the field, see
+  /// [ComposerActions.whyVoiceHeld].
+  Future<String?> whyVoiceHeld() async {
+    final held = await ref
+        .read(takingBackProvider)
+        .holds(ref.read(accountProvider).scheduled, chatId, null);
+    if (held == null || !mounted) return null;
+    final texts = AppLocalizations.of(context);
+    return held == TakenBack.failed
+        ? texts.scheduledTooLate
+        : texts.scheduledFilesUnsure;
+  }
+
   void schedule() => unawaited(_openSchedule());
 
   Future<void> _openSchedule() async {
@@ -93,8 +106,8 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
         ..lock()
         ..pause();
     }
-    if (!isVoice) {
-      final held = await whyHeld(text);
+    if (!isLive) {
+      final held = await (isVoice ? whyVoiceHeld() : whyHeld(text));
       if (!mounted) return;
       if (held != null) return say(held);
     }
@@ -219,11 +232,15 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
       if (caption.isNotEmpty && !kept.contains(ids.first)) {
         drafts.bringBack(chatId, caption, target).ignore();
       }
-      waiting.change(back);
+      final others = waiting.of(back.userId, chatId);
+      // Somebody can have chosen more while the server was asked.
+      others == null
+          ? waiting.change(back)
+          : waiting.put(back.userId, chatId, PickedFiles(back.files));
     }
 
-    if (problem == null) return show();
-    if (!mounted) return;
+    // Without this view nobody could say that they are to be had again.
+    if (problem == null || !mounted) return show();
     final texts = AppLocalizations.of(context);
     _sayNotCancelled(
       problem,
@@ -300,14 +317,21 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
     // This view may be gone meanwhile.
     final scheduled = ref.read(accountProvider).scheduled;
     final recording = ref.read(recordingProvider.notifier);
+    // Before it stands above the field: until the server has answered, it could
+    // be there twice.
+    final end = Completer<TakenBack>();
+    ref.read(takingBackProvider).begin(chatId, id, end.future, isVoice: true);
     final takeOut = await recording.restore(chatId, voice);
     if (takeOut == null) {
+      end.complete(TakenBack.done);
       // Another one has taken its place meanwhile. It stays scheduled.
       return mounted ? showScheduled() : null;
     }
     final (kept: _, :problem) = await _cancelAll(scheduled, [id]);
-    if (problem == null) return;
-    if (problem.failure != AccountFailure.unreachable) takeOut();
+    if (problem == null) return end.complete(TakenBack.done);
+    final isUnsure = problem.failure == AccountFailure.unreachable;
+    if (!isUnsure) takeOut();
+    end.complete(isUnsure ? TakenBack.unsure : TakenBack.failed);
     if (mounted) _sayNotCancelled(problem);
   }
 
