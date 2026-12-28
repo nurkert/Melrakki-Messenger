@@ -90,6 +90,33 @@ final class ChatOverviews {
     }
   }
 
+  /// Looks into those of [rooms] first that would stand high in the list for
+  /// something that is no message, such as an edit of a message of weeks ago.
+  /// Otherwise they would stand there for a moment and then jump away. Ends once
+  /// the first [_settledFirst] places are certain, and after [_mostFirst] looks.
+  Future<void> settleFirst(Iterable<Room> rooms) async {
+    final byTime = [
+      for (final room in rooms)
+        if (room.membership == Membership.join && !room.isSpace)
+          if (room.lastEvent case final last?) (room, last),
+    ]..sort((a, b) => b.$2.originServerTs.compareTo(a.$2.originServerTs));
+    var (settled, looks) = (0, 0);
+    for (final (room, last) in byTime) {
+      if (settled == _settledFirst || looks == _mostFirst) return;
+      if (needsOthers(last) && _overviews[room.id] == null) {
+        looks++;
+        await refresh([room]);
+        final shown = lastMessage(room)?.time;
+        if (shown?.isBefore(last.originServerTs) ?? false) continue;
+      }
+      settled++;
+    }
+  }
+
+  /// More than a screen shows.
+  static const _settledFirst = 20;
+  static const _mostFirst = 40;
+
   static Message? _lastIn(MessageIndex index) =>
       index.messages.where((m) => m.content.isNews).firstOrNull;
 

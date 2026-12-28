@@ -46,6 +46,7 @@ import '../scheduled/scheduling.dart';
 import '../search/chat_finder.dart';
 import '../search/find_bar.dart';
 import '../shared/action_button.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
 import '../shared/failure_text.dart';

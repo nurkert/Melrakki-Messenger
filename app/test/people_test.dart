@@ -677,22 +677,29 @@ void main() {
       final app = await openDetails(tester);
       final settings = settingsOf(app, 'g');
       await app.tap(find.text('Name, topic and picture'));
+      await app.press('Change picture');
       // Nobody chose one.
       await app.press('Choose picture');
-      expect(settings.calls, isNot(contains(startsWith('setPicture'))));
+      expect(find.byType(AppPictureCut), findsNothing);
       final file = app.picked = File('linux/icons/app-256.png')
           .readAsBytesSync();
       await app.press('Choose picture');
-      expect(settings.calls, contains('setPicture ${file.length}'));
+      await app.until(() => find.byType(AppPictureCut).evaluate().isNotEmpty);
+      expect(settings.calls, isNot(contains(startsWith('setPicture'))));
+      await app.press('Use picture');
+      await app.until(() => settings.calls.contains('setPicture file'));
+      // Cut and drawn again.
+      expect(app.account.pictures.server.values.single, isNot(file));
       Iterable<AppAvatar> pictures() => tester
           .widgetList<AppAvatar>(inDialog(find.byType(AppAvatar)))
-          .where((avatar) => avatar.image != null);
+          .where((avatar) => avatar.picture != null);
       await app.until(() => pictures().isNotEmpty);
-      // What came from the server is never decoded as it is.
-      expect((pictures().first.image! as MemoryImage).bytes, isNot(file));
       await app.press('Remove');
       expect(settings.calls.last, 'setPicture null');
       expect(pictures(), isEmpty);
+      await app.press('Undo');
+      expect(settings.calls.last, startsWith('putPictureBack picture'));
+      await app.until(() => pictures().isNotEmpty);
     });
 
     testApp('who may join, and encryption only after a question', (

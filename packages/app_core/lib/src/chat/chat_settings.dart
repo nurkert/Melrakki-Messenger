@@ -182,8 +182,8 @@ final class ChatSettingsState {
   /// Such as `#garden:example.org`.
   final String? address;
 
-  /// Another one when the picture has changed. Null without a picture. See
-  /// [ChatSettings.loadPicture].
+  /// The picture of the chat itself, see `ProfilePictures`. Null without one,
+  /// also in a chat with one person who has one.
   final String? pictureId;
   final bool isEncrypted;
   final ChatAccess access;
@@ -243,17 +243,20 @@ abstract interface class ChatSettings {
   /// Fetches everybody, also those who are banned.
   Future<void> loadMembers();
 
-  /// A small version of the picture, as the server gives it: decode it like
-  /// something from a stranger. Null without a picture.
-  Future<Uint8List?> loadPicture();
-
   /// Null or an empty text removes the name.
   Future<void> setName(String? name);
   Future<void> setTopic(String? topic);
 
   /// Null removes the picture. A new one is drawn again at a small size, so
   /// that nothing hidden in the file, such as a place, leaves the device.
-  Future<void> setPicture(Uint8List? file);
+  /// [onProgress] hears how much was sent, from 0 to 1.
+  Future<void> setPicture(
+    Uint8List? file, {
+    void Function(double share)? onProgress,
+  });
+
+  /// Takes a change back: [pictureId] is the one from before.
+  Future<void> putPictureBack(String? pictureId);
 
   Future<void> setAccess(ChatAccess access);
   Future<void> setHistory(ChatHistory history);

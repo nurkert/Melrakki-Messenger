@@ -72,8 +72,6 @@ final class FakeSettings with FakeCalls implements ChatSettings {
   /// Members who show only after [loadMembers].
   List<ChatMember> others = const [];
 
-  Uint8List? _picture;
-
   @override
   ChatSettingsState state;
 
@@ -166,12 +164,6 @@ final class FakeSettings with FakeCalls implements ChatSettings {
   }
 
   @override
-  Future<Uint8List?> loadPicture() async {
-    await call('loadPicture');
-    return _picture;
-  }
-
-  @override
   Future<void> setName(String? name) async {
     _require(state.rights.canSetName);
     await call('setName $name');
@@ -187,11 +179,27 @@ final class FakeSettings with FakeCalls implements ChatSettings {
   }
 
   @override
-  Future<void> setPicture(Uint8List? file) async {
+  Future<void> setPicture(
+    Uint8List? file, {
+    void Function(double share)? onProgress,
+  }) async {
     _require(state.rights.canSetPicture);
-    await call('setPicture ${file?.length}');
-    _picture = file;
+    if (file != null) onProgress?.call(1);
+    await call('setPicture ${file == null ? null : 'file'}');
     final id = file == null ? null : newId('picture');
+    if (file != null) _account.pictures.server[id!] = file;
+    _showPicture(id);
+  }
+
+  @override
+  Future<void> putPictureBack(String? pictureId) async {
+    _require(state.rights.canSetPicture);
+    await call('putPictureBack $pictureId');
+    _showPicture(pictureId);
+  }
+
+  void _showPicture(String? id) {
+    _account.changeChat(_chatId, pictureId: () => id);
     show(_next(pictureId: () => id));
   }
 

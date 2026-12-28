@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/action_labels.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_names.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';

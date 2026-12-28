@@ -413,7 +413,11 @@ final contactsProvider = Provider<Map<String, Person>>(
   (ref) => {
     for (final chat in ref.watch(chatsProvider).reversed)
       if (chat.contactId case final id?)
-        id: Person(id, chat.people.firstOrNull ?? chat.name ?? id),
+        id: Person(
+          id,
+          chat.people.firstOrNull ?? chat.name ?? id,
+          pictureId: chat.pictureId,
+        ),
   },
 );
 

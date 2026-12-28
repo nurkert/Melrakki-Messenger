@@ -764,6 +764,10 @@ final class KeptDay {
     await _use(outRoom, Word.out);
     // On a workplace device there is no such chat to open.
     if (!isWorkplace) await _use(neverRoom, Word.never);
+    await _lookAt(roomId, Word.fresh);
+    await _lookAt(outRoom, Word.out);
+    // As a list does that has not heard of the choice yet.
+    await _lookAt(neverRoom, Word.never);
     final plain = Word.never.plain;
     await account.directory.findPeople('${plain}found');
     final link = RoomLink('#${plain}wished:example.test');
@@ -795,6 +799,28 @@ final class KeptDay {
     _sayKeys();
     await settled();
     await storage.isIndexed(account);
+  }
+
+  /// The picture of whoever writes in the [chat] of [word], as a list shows it.
+  Future<void> _lookAt(String chat, Word word) async {
+    final marks = [
+      Mark('${word.name} picture', '${word.plain}picture'),
+      Mark('${word.name} picture address', '${word.plain}avatar'),
+    ];
+    if (word == Word.never) said.addAll({for (final m in marks) m.name: m});
+    if (word == Word.out) saidOut.addAll({for (final m in marks) m.name: m});
+    server.overrides['/media/thumbnail/example.test/${word.plain}avatar'] = (
+      _,
+    ) => (200, 'GIF89a ${word.plain}picture');
+    final id = 'mxc://example.test/${word.plain}avatar';
+    await account.pictures.load(id, ProfileSize.small, chatId: chat).picture;
+    if (!isWorkplace || word != Word.never) {
+      for (var i = 0; !account.pictures.has(id, ProfileSize.small); i++) {
+        if (i > 500) throw StateError('The picture was not kept');
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    }
+    await account.pictures.read(id, ProfileSize.small, chatId: chat);
   }
 
   /// Others and the user write in the chat that stays, and think better of it.

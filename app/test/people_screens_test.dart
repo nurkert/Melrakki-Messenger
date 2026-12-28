@@ -14,6 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'screens_test.dart' show Look, looks;
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
+import 'support/sample_faces.dart';
+import 'support/sample_pictures.dart';
 
 const _garden = '#garden:example.org';
 final _link = RoomLink(_garden);
@@ -156,6 +158,28 @@ void _pictures(Look look) {
 
   Finder inDialog(Finder finder) =>
       find.descendant(of: find.byType(AppDialog), matching: finder);
+
+  testWidgets('the own picture ${look.name}', (tester) async {
+    final app = await open(tester);
+    app.account.pictures
+      ..server['me'] = (await tester.runAsync(() => facePng(Face.anna)))!
+      ..me = const Person(anna, 'Anna', pictureId: 'me');
+    app.picked = await tester.runAsync(() => paintedPng(Scene.lake, 900, 500));
+    await app.tap(find.bySemanticsLabel(t('Account', 'Konto')).first);
+    await app.picture('account-picture-${look.name}');
+    await app.tap(find.text(t('Change picture', 'Bild ändern')));
+    await app.until(
+      () => tester
+          .widgetList<AppAvatar>(inDialog(find.byType(AppAvatar)))
+          .every((avatar) => avatar.picture != null),
+    );
+    await app.picture('own-picture-${look.name}');
+    await app.press(t('Remove', 'Entfernen'));
+    await app.picture('own-picture-removed-${look.name}');
+    await app.press(t('Choose picture', 'Bild wählen'));
+    await app.until(() => find.byType(AppPictureCut).evaluate().isNotEmpty);
+    await app.picture('own-picture-cut-${look.name}');
+  }, variant: platform);
 
   testWidgets('list ${look.name}', (tester) async {
     final app = await open(

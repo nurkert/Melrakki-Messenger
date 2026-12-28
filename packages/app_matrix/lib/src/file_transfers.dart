@@ -14,6 +14,7 @@ import 'file_crypto.dart';
 import 'file_store.dart';
 import 'links.dart';
 import 'matrix_client.dart';
+import 'media_types.dart';
 import 'quiet.dart';
 
 /// Ends a transfer for a reason the user is told.
@@ -122,6 +123,9 @@ final class FileTransfers {
   /// Not the one of the SDK, which ends every request after a while.
   final http.Client _http;
   final FileCrypto _crypto;
+
+  /// For whoever else loads something that can take a while.
+  http.Client get line => _http;
 
   /// So long a transfer may stand still.
   final Duration _patience;
@@ -579,6 +583,42 @@ final class FileTransfers {
     final address = answer is Map ? mediaAddress(answer['content_uri']) : null;
     if (address == null) throw const _Problem(AttachmentProblem.refused);
     return encrypted == null ? '$address' : describe(encrypted, address);
+  }
+
+  /// Sends a picture that everybody may see, of a person or a chat. Ends when
+  /// the session does.
+  Future<String> uploadProfile(
+    Uint8List bytes, {
+    void Function(double share)? onProgress,
+  }) async {
+    final (:kind, :type) = typeOf(bytes, AttachmentKind.picture);
+    if (kind != AttachmentKind.picture) {
+      throw const AccountException.refused(RefusalReason.invalidInput);
+    }
+    final limit = await uploadLimit();
+    if (limit != null && bytes.length > limit) {
+      throw const AccountException.refused(RefusalReason.tooLong);
+    }
+    final transfer = _Transfer(bytes.length);
+    unawaited(_stopped.future.then((_) => transfer.cancel()));
+    final request =
+        _UploadRequest(
+            client.baseUri!.resolve('_matrix/media/v3/upload'),
+            Stream.value(bytes),
+            bytes.length,
+            transfer,
+            _patience,
+            _answerPatience,
+            (done) => onProgress?.call(done / bytes.length),
+          )
+          ..headers['authorization'] = 'Bearer ${client.bearerToken!}'
+          ..headers['content-type'] = type!;
+    final response = await request.watched(_http.send(request));
+    if (response.statusCode != 200) await _fail(response);
+    final answer = jsonDecode(utf8.decode(await _readError(response)));
+    return (answer is Map ? mediaAddress(answer['content_uri']) : null)
+            ?.toString() ??
+        (throw const AccountException(AccountFailure.unexpected));
   }
 
   int? _limit;

@@ -17,10 +17,13 @@ import '../commands/shortcuts_dialog.dart';
 import '../identity/devices_dialog.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_texts.dart';
+import '../media/avatar_store.dart';
 import '../messages/link_previews.dart';
 import '../notices/notices_dialog.dart';
+import '../people/picture_dialog.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
+import '../shared/avatars.dart';
 import '../shared/failure_text.dart';
 import '../sharing/sharing_dialog.dart';
 import '../sign_in/browser_sign_in_controller.dart';
@@ -95,6 +98,21 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (ref.watch(meProvider) case final me?) ...[
+                AppPersonRow(
+                  avatar: PersonAvatar(me, chatId: null, size: 44),
+                  title: me.shownName.isEmpty ? me.id : me.shownName,
+                  text: texts.pictureChange,
+                  onPressed: () => unawaited(
+                    showAppDialog<void>(
+                      context,
+                      closeLabel: texts.close,
+                      builder: (_) => const PictureDialog(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
               AppFact(label: texts.accountId, value: identity?.userId ?? ''),
               const SizedBox(height: 14),
               AppFact(

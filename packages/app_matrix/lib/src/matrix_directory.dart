@@ -10,6 +10,7 @@ import 'matrix_settings.dart';
 import 'message_index.dart';
 import 'quiet.dart';
 import 'untrusted.dart';
+import 'whose_picture.dart';
 import 'work_store.dart';
 
 final class MatrixDirectory implements ChatDirectory {
@@ -139,6 +140,7 @@ final class MatrixDirectory implements ChatDirectory {
             : room != null
             ? nameOf(room, sender)
             : nameFrom(null, sender),
+        pictureId: client.pictureOfKnown(sender),
       ),
       reason: cleanLines(last.content['reason'], maxReason),
       time: sent.isAfter(now) ? now : sent,
@@ -222,7 +224,12 @@ final class MatrixDirectory implements ChatDirectory {
     }
     return Invitation(
       chatId: room.id,
-      inviter: Person(inviter, nameOf(room, inviter)),
+      // What the invitation says about a picture comes from a stranger.
+      inviter: Person(
+        inviter,
+        nameOf(room, inviter),
+        pictureId: client.pictureOfKnown(inviter),
+      ),
       name: _shownName(room.name),
       topic: cleanLines(room.topic, maxTopic),
       isDirect: invitation!.content['is_direct'] == true,
@@ -264,7 +271,11 @@ final class MatrixDirectory implements ChatDirectory {
               id != client.userID &&
               !(client.bridged?.isHiddenBot(id) ?? false)) {
         found[id] ??= FoundPerson(
-          Person(id, nameFrom(result['display_name'], id)),
+          Person(
+            id,
+            nameFrom(result['display_name'], id),
+            pictureId: client.pictureOfFound(id, result['avatar_url']),
+          ),
         );
         if (found.length == _maxPeople) break;
       }
@@ -275,7 +286,13 @@ final class MatrixDirectory implements ChatDirectory {
   Future<FoundPerson> _profile(MatrixClient client, String id) async {
     try {
       final profile = await client.ask('v3/profile/${Uri.encodeComponent(id)}');
-      return FoundPerson(Person(id, nameFrom(profile['displayname'], id)));
+      return FoundPerson(
+        Person(
+          id,
+          nameFrom(profile['displayname'], id),
+          pictureId: client.pictureOfFound(id, profile['avatar_url']),
+        ),
+      );
     } on MatrixException catch (e) {
       if (e.error == MatrixError.M_LIMIT_EXCEEDED) rethrow;
     } on AccountException {
