@@ -189,6 +189,48 @@ void main() {
       '\u2068Ben\u2069 (\u2068$ben\u2069)',
     );
     expect(texts.sender(message('x', name: '\u200B')), '\u2068$ben\u2069');
+    final group = chat('a', isDirect: false);
+    expect(texts.nameInBubble(group, message('x')).id, isNull);
+    // Whoever calls themselves "You" is not the user.
+    for (final name in ['You', 'y\u200Bou', 'YOU ']) {
+      final sender = message('x', name: name);
+      expect(texts.sender(sender), contains(ben));
+      expect(texts.nameInBubble(group, sender).id, contains(ben));
+    }
+    // Nothing that a name can hold makes a second line, a time or a sign of it.
+    final shown = texts.nameInBubble(
+      group,
+      message('x', name: 'Ben\n5:45 PM\u2028\u202E✓\u0000'),
+    );
+    expect(shown.name, '\u2068Ben 5:45 PM ✓\u2069');
+    // An ID in the name of somebody else is no name, and only the own one is
+    // left. Both of its ends stay, however long it is.
+    for (final name in ['@anna:example.org', '', '\u2800\u200B']) {
+      final nameless = texts.nameInBubble(group, message('x', name: name));
+      expect((nameless.name, nameless.id), ('', '\u2068$ben\u2069'));
+    }
+    final long = '@ben${'n' * 180}:evil.example.net';
+    expect(
+      texts
+          .nameInBubble(
+            group,
+            Message(
+              id: 'x',
+              senderId: long,
+              senderName: 'Ben',
+              isNameShared: true,
+              time: DateTime(2026),
+              content: const TextContent('x'),
+              protection: Protection.confirmed,
+            ),
+          )
+          .id,
+      allOf(
+        contains('@bennn'),
+        contains(':evil.example.net'),
+        hasLength(lessThan(60)),
+      ),
+    );
   });
 
   group('links', () {

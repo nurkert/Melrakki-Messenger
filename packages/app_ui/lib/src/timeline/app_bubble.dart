@@ -76,13 +76,15 @@ final class AppBubbleMedia {
 final class AppBubbleSender {
   const AppBubbleSender(this.name, {required this.color, this.id});
 
+  /// Empty if there is none, and only the [id] says it.
   final String name;
 
   /// The one that somebody has everywhere, see `personText`. Never the only
   /// sign: the name says it.
   final Color color;
 
-  /// Only where the name does not tell two people apart. It gives way first.
+  /// Only where the name does not tell two people apart. It is never cut: its
+  /// end says whose it is, and whoever takes a name also takes a similar ID.
   final String? id;
 }
 
@@ -958,7 +960,8 @@ class _OnPicture extends StatelessWidget {
   }
 }
 
-/// Always one line: the ID gives way before the name.
+/// The name is one line. An ID stands behind it, or below it if it does not fit
+/// there as a whole.
 class _Name extends StatelessWidget {
   const _Name(this.sender);
 
@@ -970,31 +973,27 @@ class _Name extends StatelessWidget {
     final style = theme
         .text(AppTextSizes.small, weight: FontWeight.w600, color: sender.color)
         .copyWith(height: 1.3);
+    final name = Text(
+      sender.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
     final id = sender.id;
-    return id == null
-        ? Text(
-            sender.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-          )
-        : Text.rich(
-            TextSpan(
-              text: sender.name,
-              children: [
-                TextSpan(
-                  text: '  $id',
-                  style: theme.text(
-                    AppTextSizes.caption,
-                    color: theme.colors.textMuted,
-                  ),
-                ),
-              ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-          );
+    if (id == null) return name;
+    if (sender.name.isEmpty) return Text(id, style: style);
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Padding(padding: const EdgeInsetsDirectional.only(end: 6), child: name),
+        Text(
+          id,
+          style: theme
+              .text(AppTextSizes.caption, color: theme.colors.textMuted)
+              .copyWith(height: 1.2),
+        ),
+      ],
+    );
   }
 }
 

@@ -66,10 +66,15 @@ extension ChatTexts on AppLocalizations {
   /// Who wrote a message. The ID stands there where the name does not say it.
   String sender(Message message) {
     final name = cleanPersonName(message.senderName, message.senderId);
-    return name.isEmpty || message.isNameShared
+    return name.isEmpty || _needsId(message, name)
         ? person(name, message.senderId)
         : foreignName(name);
   }
+
+  /// Whether [name] does not say who wrote it: somebody else has it as well, or
+  /// it is the word for the user, who can have written at the service.
+  bool _needsId(Message message, String name) =>
+      message.isNameShared || comparableName(name) == comparableName(you);
 
   /// The same in [chat], where the user can have written at the service itself.
   String senderIn(Chat? chat, Message message) =>
@@ -78,16 +83,16 @@ extension ChatTexts on AppLocalizations {
       : sender(message);
 
   /// The same for the first line of a bubble, which has little room: the ID
-  /// comes only where two people in [chat] have the same name, or where there
-  /// is no name. Every name beside a message is asked for here.
+  /// comes only where the name does not say who it is, and alone where there is
+  /// none. Every name beside a message is asked for here.
   ({String name, String? id}) nameInBubble(Chat? chat, Message message) {
-    final id = foreignId(message.senderId);
+    final id = shortId(message.senderId);
     final own = chat?.bridge?.own.contains(message.senderId) ?? false;
     if (own) return (name: you, id: null);
     final name = cleanPersonName(message.senderName, message.senderId);
     return name.isEmpty || name == message.senderId
-        ? (name: id, id: null)
-        : (name: foreignName(name), id: message.isNameShared ? id : null);
+        ? (name: '', id: id)
+        : (name: foreignName(name), id: _needsId(message, name) ? id : null);
   }
 
   /// Whether a message needs the name of its sender. In a chat with one person

@@ -609,6 +609,14 @@ void main() {
         );
         expect(bubble.sender!.name, contains('Ben'));
         expect(bubble.sender!.id, contains(id));
+        // Its end says whose it is.
+        expect(
+          find.descendant(
+            of: find.byWidget(bubble),
+            matching: find.textContaining(id),
+          ),
+          findsOneWidget,
+        );
         expect(bubble.semanticLabel, contains(id));
       }
     });

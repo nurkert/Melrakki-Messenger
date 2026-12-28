@@ -273,6 +273,61 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  for (final (width, scale) in [(393.0, 1.0), (360.0, 2.0), (360.0, 3.0)]) {
+    testWidgets('an ID is there as a whole, $width at $scale', (tester) async {
+      // A message can be higher than the screen.
+      await tester.binding.setSurfaceSize(const Size(400, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const id = '@somebody.with.a.name:somewhere.example.org';
+      for (final direction in TextDirection.values) {
+        for (final name in ['Ben', 'Maximilian Alexander of the Hills', '']) {
+          for (final media in [false, true]) {
+            await tester.pumpWidget(
+              _around(
+                width: width,
+                scale: scale,
+                direction: direction,
+                AppBubble(
+                  text: 'x',
+                  isMine: false,
+                  sender: AppBubbleSender(
+                    name,
+                    id: id,
+                    color: const Color(0xFF000000),
+                  ),
+                  corner: const AppBubbleCorner(time: '12:30'),
+                  media: !media
+                      ? null
+                      : AppBubbleMedia(
+                          width: (widest) => math.min(widest, 220),
+                          builder: (_, width) => const SizedBox(height: 80),
+                        ),
+                  semanticLabel: 'x',
+                ),
+              ),
+            );
+            expect(tester.takeException(), isNull);
+            final said = tester.renderObject<RenderParagraph>(
+              find.descendant(
+                of: find.text(id),
+                matching: find.byType(RichText),
+              ),
+            );
+            expect(said.didExceedMaxLines, isFalse);
+            final place = tester.getRect(find.text(id));
+            final bubble = tester.getRect(find.byType(AppBubbleLook));
+            expect(bubble.intersect(place), place);
+            // Nothing lies on the words of the message.
+            expect(
+              tester.getRect(find.text('x')).top,
+              greaterThanOrEqualTo(place.bottom),
+            );
+          }
+        }
+      }
+    });
+  }
+
   test('names of people can be read on every bubble', () {
     double contrast(Color a, Color b) {
       final (one, other) = (a.computeLuminance(), b.computeLuminance());
