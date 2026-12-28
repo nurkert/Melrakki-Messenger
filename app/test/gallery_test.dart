@@ -48,7 +48,7 @@ void main() {
     'request',
     Topic.chats,
     'Somebody new waits quietly between the chats until you answer.',
-    places: [onPhone, onPhone.dark.german],
+    places: [onPhone],
     prepare: (app, story) => app.account.directory.entries = Entries(
       invitations: [
         const Invitation(
@@ -280,7 +280,7 @@ void main() {
     'thread-answer',
     Topic.threads,
     'The tabs above the field say where the next message goes.',
-    places: [onPhone, onComputer.dark],
+    places: [onPhone],
     act: (at) async {
       await at.open(Story.hut);
       at.content
@@ -315,7 +315,7 @@ void main() {
     Topic.threads,
     'All threads of a chat in one place. Old ones open whole, without loading '
         'the chat.',
-    places: [onPhone, onComputer.dark, onPhone.german],
+    places: [onPhone, onComputer.dark],
     act: (at) async {
       await at.open(Story.hut);
       at.content.read(threadsAskedProvider.notifier).ask(Story.hut);
@@ -403,7 +403,7 @@ void main() {
     'service-names',
     Topic.people,
     'People from another service by name or number, and never by an ID.',
-    places: [onPhone, onPhone.dark.german],
+    places: [onPhone],
     prepare: (app, story) => story.addClimbing(),
     act: (at) => at.open(Story.climbing),
   );
@@ -413,7 +413,7 @@ void main() {
     Topic.people,
     'What another service no longer takes is said in time, and no word of it '
         'is lost.',
-    places: [onPhone, onPhone.german.dark],
+    places: [onPhone],
     prepare: (app, story) => story.account.timelines['mum']!.receive(
       message(
         story.t('Yes, there is a stove', 'Ja, es gibt einen Ofen'),
@@ -463,7 +463,7 @@ void main() {
     'now-or-later',
     Topic.safety,
     'Protecting the device can wait, and the app says what that means.',
-    places: [onPhone, onPhone.dark.german],
+    places: [onPhone],
     hasVault: false,
     isLocked: true,
     act: (at) => at.app.press(at.texts.welcomeBegin),
@@ -499,7 +499,7 @@ void main() {
     'not-arrived',
     Topic.safety,
     'What a bridge cannot read is never shown as if it had arrived.',
-    places: [onPhone, onPhone.german.dark, onComputer.dark],
+    places: [onPhone],
     prepare: (app, story) {
       final timeline = story.account.timelines['mum']!;
       timeline
@@ -527,7 +527,7 @@ void main() {
     'not-taken',
     Topic.conversation,
     'What a service has not taken says so, and why, at the message itself.',
-    places: [onPhone, onPhone.german.dark, onComputer.dark],
+    places: [onPhone],
     prepare: (app, story) {
       Message own(int ago, String en, String de, ServiceReport report) =>
           message(
@@ -670,7 +670,7 @@ void main() {
     'other-services',
     Topic.settings,
     'One question for all services that the server is connected to.',
-    places: [onPhone, onPhone.dark.german, onComputer],
+    places: [onPhone, onComputer],
     prepare: (app, story) => story.account.services.there = [
       foundService('whatsapp', 'WhatsApp', chats: 48, isReserved: true),
       foundService('signal', 'Signal', chats: 12, isReserved: true),

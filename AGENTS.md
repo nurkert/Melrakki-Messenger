@@ -118,7 +118,7 @@ picture(
 - All pictures tell one story, in `app/test/support/story.dart`, at one moment that never changes. Put new people, chats and messages there, in English and German. Everything is invented.
 - Screens ask `clockTime()` for the time, not the system; otherwise the pictures would change every day.
 - An emoji that the gallery does not know yet is added in `tool/generate_emoji_font.py`.
-- Choose what a newcomer should see, not every state. All files together stay below 8 MB.
+- Choose what a newcomer should see, not every state. All files together stay below 8 MB; `tool/check_rules.py` fails above that.
 
 ## Git
 
