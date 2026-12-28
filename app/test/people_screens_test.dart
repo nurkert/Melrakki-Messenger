@@ -249,10 +249,14 @@ void _pictures(Look look) {
       await app.picture('swipe ${look.name}');
       await finger.up();
       await app.settle();
+      // The row stays open for a press.
+      await app.picture('swiped ${look.name}');
+      await app.tap(find.text(t('Mute', 'Stumm')));
       await app.picture('muted ${look.name}');
       await tester.longPress(tile);
     }
     await app.settle();
+    expect(find.byType(AppMenuEntries), findsOneWidget);
     await app.picture('chat menu ${look.name}');
   }, variant: platform);
 
