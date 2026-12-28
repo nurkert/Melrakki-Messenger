@@ -5,10 +5,12 @@ import 'package:app/src/brand.g.dart';
 import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/shared/action_button.dart';
+import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'home_test.dart' show testApp;
@@ -373,6 +375,43 @@ void main() {
       await tester.binding.delayed(const Duration(milliseconds: 900));
       expect(tester.binding.hasScheduledFrame, isFalse);
     }
+  }, platform: TargetPlatform.iOS);
+
+  testApp('from right to left the head and the title are mirrored', (
+    tester,
+  ) async {
+    final app = await open(tester, textScale: 1.6);
+    Future<void> show(Widget child) => app.showMirrored(
+      UncontrolledProviderScope(
+        container: (app.phase as Unlocked).content,
+        child: ActionScope(
+          registry: ActionRegistry(),
+          keymap: Keymap.defaults,
+          child: child,
+        ),
+      ),
+    );
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    await show(ChatList(searchFocus: focus));
+    expect(tester.takeException(), isNull);
+    final places = [
+      for (final finder in [
+        find.text(Brand.shortName),
+        button(AppAction.lock),
+        button(AppAction.newConversation),
+        button(AppAction.openAccount),
+      ])
+        -tester.getRect(finder).right,
+    ];
+    expect(places, [...places]..sort());
+
+    await show(const ConversationView(chatId: 'c0'));
+    expect(tester.takeException(), isNull);
+    final back = tester.getRect(inChat(BackCorner));
+    final title = tester.getRect(inChat(AppTitlePill));
+    expect(back.left, greaterThan(title.right));
+    expect(back.height, title.height);
   }, platform: TargetPlatform.iOS);
 
   testApp('what is hidden behind the title of a chat takes no touch', (
