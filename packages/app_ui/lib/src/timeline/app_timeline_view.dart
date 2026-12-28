@@ -21,6 +21,7 @@ import '../tokens.g.dart';
 import '../touch/app_keyboard_space.dart';
 import 'app_bubble.dart' show AppDaySign;
 import 'app_lit.dart';
+import 'row_motion.dart';
 
 /// Scrolls messages with the newest at the bottom.
 ///
@@ -158,14 +159,20 @@ class AppTimelineController {
   /// come were only hidden, [hasHidden] says so: they have not arrived now. With [showsAll]
   /// the held one gives way as far as needed if all items together fit into the
   /// view.
+  ///
+  /// With [moves] the items that go fade and the others glide to their new
+  /// places, see [RowMotion]. Everything is there at once all the same: only the
+  /// painting takes its time.
   void hold({
     RenderBox? Function(BuildContext item)? part,
     String? first,
     AppTimelinePlace? backTo,
     bool showsAll = false,
     bool hasHidden = false,
+    bool moves = false,
   }) => _view?._hold(
     part,
+    moves: moves,
     first: first,
     backTo: backTo,
     showsAll: showsAll,
@@ -173,7 +180,10 @@ class AppTimelineController {
   );
 
   /// The same, but the view shows the newest of the other items.
-  void holdNewest() => _view?._holdNewest();
+  void holdNewest({
+    RenderBox? Function(BuildContext item)? part,
+    bool moves = false,
+  }) => _view?._holdNewest(part, moves: moves);
 
   /// Where the items stand now, to go [hold] back to it. Null before there are
   /// any.
@@ -223,7 +233,8 @@ final class AppTimelinePlace {
   final bool isAtNewest, isAtEnd;
 }
 
-class _AppTimelineViewState extends State<AppTimelineView> {
+class _AppTimelineViewState extends State<AppTimelineView>
+    with SingleTickerProviderStateMixin {
   static const _near = 600.0;
 
   /// Room above the beginning of an item that somebody went to.
@@ -257,7 +268,63 @@ class _AppTimelineViewState extends State<AppTimelineView> {
   }
 
   /// Tells the lanes where the items are.
-  final _rows = LaneRows();
+  late final _rows = LaneRows(_motion);
+
+  /// Lets the items glide while others go or come.
+  late final _motion = RowMotion(this, () => _rowsNow(hasPictures: false));
+
+  /// What is on the screen before that. Only until the next frame.
+  List<RowSight>? _before;
+  double _heightBefore = 0;
+
+  void _lookBefore({required bool moves}) {
+    _forget();
+    if (!moves || AppTheme.of(context).reduceMotion) return _motion.stop();
+    _before = _rowsNow(hasPictures: true);
+    _heightBefore = context.size!.height;
+  }
+
+  void _forget() {
+    for (final row in _before ?? const <RowSight>[]) {
+      row.dispose();
+    }
+    _before = null;
+  }
+
+  /// The built items as they are painted now, or with their place in the layout
+  /// alone.
+  List<RowSight> _rowsNow({required bool hasPictures}) {
+    final view = context.findRenderObject()! as RenderBox;
+    return [
+      for (final MapEntry(key: id, value: item) in _items.entries)
+        if (!_spotOf(id).keptAlive && _isPainted(id))
+          () {
+            final row = _rowOf(id)!;
+            final part = _heldPart?.call(item.context);
+            final shift = hasPictures ? _motion.shiftOf(id) : Offset.zero;
+            return RowSight(
+              id,
+              _placeOf(id)!.shift(shift),
+              part: part == null
+                  ? null
+                  : (part.localToGlobal(Offset.zero, ancestor: view) &
+                            part.size)
+                        .shift(shift),
+              opacity: hasPictures ? _motion.opacityOf(id) : 1,
+              layer: hasPictures ? row.picture : null,
+            );
+          }(),
+    ];
+  }
+
+  /// Whether the list of the item is in view at all.
+  bool _isPainted(String id) {
+    RenderObject? up = _rowOf(id);
+    while (up != null && up is! RenderSliver) {
+      up = up.parent;
+    }
+    return up is RenderSliver && (up.geometry?.visible ?? false);
+  }
 
   /// The list that begins at the fixed point.
   var _center = GlobalKey();
@@ -500,8 +567,19 @@ class _AppTimelineViewState extends State<AppTimelineView> {
       _scroll.position.correctBy(grown);
       _glide?.move(grown);
     }
-    if (_goesToNewest) return _startAtNewest();
-    if (_holdable?.isNotEmpty ?? false) return _keepPlace(old.ids);
+    if (_goesToNewest || (_holdable?.isNotEmpty ?? false)) {
+      if (_before case final before?) {
+        _before = null;
+        _rows.fade();
+        _motion.begin(
+          before,
+          last: old.ids,
+          next: widget.ids,
+          height: _heightBefore,
+        );
+      }
+      return _goesToNewest ? _startAtNewest() : _keepPlace(old.ids);
+    }
     if (identical(old.ids, widget.ids)) return;
     final ids = widget.ids;
     final known = ids.indexWhere(_above.contains);
@@ -516,9 +594,11 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     required AppTimelinePlace? backTo,
     required bool showsAll,
     required bool hasHidden,
+    required bool moves,
   }) {
     if (!_scroll.hasClients) return;
     _heldPart = part;
+    _lookBefore(moves: moves);
     _backTo = backTo;
     _showsAll = showsAll;
     _hasHidden = hasHidden;
@@ -532,13 +612,22 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _holdable = null;
       _backTo = null;
+      _forget();
     });
   }
 
-  void _holdNewest() {
+  void _holdNewest(
+    RenderBox? Function(BuildContext item)? part, {
+    required bool moves,
+  }) {
     if (!_scroll.hasClients) return;
+    _heldPart = part;
+    _lookBefore(moves: moves);
     _goesToNewest = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _goesToNewest = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _goesToNewest = false;
+      _forget();
+    });
   }
 
   AppTimelinePlace? _placeNow(RenderBox? Function(BuildContext item)? part) {
@@ -723,7 +812,9 @@ class _AppTimelineViewState extends State<AppTimelineView> {
   void dispose() {
     if (widget.controller?._view == this) widget.controller?._view = null;
     _scroll.dispose();
+    _forget();
     _rows.dispose();
+    _motion.dispose();
     _day.dispose();
     super.dispose();
   }
@@ -953,6 +1044,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
           final item = widget.itemBuilder(context, index);
           return switch (widget.lanes) {
             final lanes? => AppLaneGutter(
+              id: id,
               row: lanes.rowAt(index),
               rows: _rows,
               inset: lanes.inset,
@@ -1045,12 +1137,16 @@ class _AppTimelineViewState extends State<AppTimelineView> {
                       // the other way round.
                       _Messages(
                         key: ValueKey(_center),
+                        motion: _motion,
+                        idAt: (i) => widget.ids.elementAtOrNull(_newer - 1 - i),
                         itemCount: _newer,
                         itemBuilder: (context, i) =>
                             _item(context, _newer - 1 - i),
                       ),
                       _Messages(
                         key: _center,
+                        motion: _motion,
+                        idAt: (i) => widget.ids.elementAtOrNull(_newer + i),
                         itemCount: widget.ids.length - _newer,
                         itemBuilder: (context, i) => _item(context, _newer + i),
                       ),
@@ -1239,12 +1335,30 @@ class _ToNewest extends StatelessWidget {
 }
 
 class _Messages extends SliverList {
-  _Messages({super.key, required super.itemBuilder, required super.itemCount})
-    : super.builder();
+  _Messages({
+    super.key,
+    required this.motion,
+    required this.idAt,
+    required super.itemBuilder,
+    required super.itemCount,
+    // Each row is one by itself.
+  }) : super.builder(addRepaintBoundaries: false);
+
+  final RowMotion motion;
+
+  /// The item at an index of this list.
+  final String? Function(int index) idAt;
 
   @override
-  RenderSliverList createRenderObject(BuildContext context) =>
-      _RenderMessages(childManager: context as SliverMultiBoxAdaptorElement);
+  RenderSliverList createRenderObject(BuildContext context) => _RenderMessages(
+    motion,
+    idAt,
+    childManager: context as SliverMultiBoxAdaptorElement,
+  );
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMessages renderObject) =>
+      renderObject.idAt = idAt;
 }
 
 /// Somebody jumps far away from this list, and items at its beginning have
@@ -1253,7 +1367,91 @@ class _Messages extends SliverList {
 /// same answer until the view gives up. Nobody sees it, so it puts its items
 /// right by itself.
 class _RenderMessages extends RenderSliverList {
-  _RenderMessages({required super.childManager});
+  _RenderMessages(this._motion, this.idAt, {required super.childManager});
+
+  /// The same as long as the view is there.
+  final RowMotion _motion;
+  String? Function(int index) idAt;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _motion.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _motion.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  /// Rows on their way are painted beside their place in the layout. What is
+  /// drawn of them stays as it is.
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    _motion.settle();
+    if (!_motion.isRunning) return super.paint(context, offset);
+    final isDown =
+        applyGrowthDirectionToAxisDirection(
+          constraints.axisDirection,
+          constraints.growthDirection,
+        ) ==
+        AxisDirection.down;
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      final id = idAt(indexOf(child));
+      if (id == null) continue;
+      final from = childMainAxisPosition(child);
+      final top = isDown
+          ? from
+          : geometry!.paintExtent - from - child.size.height;
+      final at = offset + Offset(0, top) + _motion.shiftOf(id);
+      final alpha = (_motion.opacityOf(id) * 255).round();
+      if (alpha == 255) {
+        context.paintChild(child, at);
+      } else if (alpha > 0) {
+        context.pushOpacity(at, alpha, (context, at) {
+          context.paintChild(child!, at);
+        });
+      }
+    }
+  }
+
+  /// A press meets what is seen there.
+  @override
+  bool hitTestChildren(
+    SliverHitTestResult result, {
+    required double mainAxisPosition,
+    required double crossAxisPosition,
+  }) {
+    if (!_motion.isRunning) {
+      return super.hitTestChildren(
+        result,
+        mainAxisPosition: mainAxisPosition,
+        crossAxisPosition: crossAxisPosition,
+      );
+    }
+    final isDown =
+        applyGrowthDirectionToAxisDirection(
+          constraints.axisDirection,
+          constraints.growthDirection,
+        ) ==
+        AxisDirection.down;
+    final box = BoxHitTestResult.wrap(result);
+    for (var child = lastChild; child != null; child = childBefore(child)) {
+      final id = idAt(indexOf(child));
+      if (id == null || _motion.opacityOf(id) < 0.5) continue;
+      final shift = _motion.shiftOf(id);
+      if (hitTestBoxChild(
+        box,
+        child,
+        mainAxisPosition: mainAxisPosition - (isDown ? shift.dy : -shift.dy),
+        crossAxisPosition: crossAxisPosition - shift.dx,
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   @override
   void performLayout() {
@@ -1423,6 +1621,12 @@ class _Row extends SingleChildRenderObjectWidget {
 /// from outside during the layout.
 class _RenderRow extends RenderProxyBox {
   double height = 0;
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  /// What was drawn of it last.
+  Layer? get picture => layer;
 
   @override
   void performLayout() {

@@ -353,6 +353,12 @@ final class WatchedChat extends Notifier<({String id, int unread})?> {
       watched?.id == chat.id ? watched!.unread : chat.unread;
 }
 
+/// The chats whose lanes have grown since the app was unlocked. Only in memory.
+final grownChatsProvider = Provider<Set<String>>((ref) {
+  ref.watch(userIdProvider);
+  return {};
+});
+
 /// Which messages of the open chat nobody can see, because their lane is hidden.
 /// Null while all are shown.
 final hiddenLanesProvider = NotifierProvider<HiddenLanes, HiddenIn?>(

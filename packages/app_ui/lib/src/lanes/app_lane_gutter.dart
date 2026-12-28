@@ -45,12 +45,15 @@ class LaneRowScope extends InheritedWidget {
 class AppLaneGutter extends StatefulWidget {
   const AppLaneGutter({
     super.key,
+    required this.id,
     required this.row,
     required this.rows,
     required this.inset,
     required this.child,
   });
 
+  /// Of the item.
+  final String id;
   final AppLaneRow row;
   final LaneRows rows;
   final double inset;
@@ -73,6 +76,7 @@ class _AppLaneGutterState extends State<AppLaneGutter> {
             MediaQuery.textScalerOf(context).scale(AppTextSizes.body) * 1.4) /
         2;
     return _Gutter(
+      id: widget.id,
       row: widget.row,
       rows: widget.rows,
       inset: widget.inset,
@@ -90,6 +94,7 @@ class _AppLaneGutterState extends State<AppLaneGutter> {
 
 class _Gutter extends SingleChildRenderObjectWidget {
   const _Gutter({
+    required this.id,
     required this.row,
     required this.rows,
     required this.inset,
@@ -99,6 +104,7 @@ class _Gutter extends SingleChildRenderObjectWidget {
     required super.child,
   });
 
+  final String id;
   final AppLaneRow row;
   final LaneRows rows;
   final double inset, line;
@@ -107,16 +113,17 @@ class _Gutter extends SingleChildRenderObjectWidget {
 
   @override
   RenderLaneGutter createRenderObject(BuildContext context) =>
-      RenderLaneGutter(row, rows, inset, line, places, isRtl: isRtl);
+      RenderLaneGutter(id, row, rows, inset, line, places, isRtl: isRtl);
 
   @override
   void updateRenderObject(BuildContext context, RenderLaneGutter gutter) =>
-      gutter.update(row, inset, line, isRtl: isRtl);
+      gutter.update(id, row, inset, line, isRtl: isRtl);
 }
 
 /// One row, as the field finds it.
 class RenderLaneGutter extends RenderShiftedBox {
   RenderLaneGutter(
+    this._id,
     this._row,
     this._rows,
     this._inset,
@@ -125,6 +132,7 @@ class RenderLaneGutter extends RenderShiftedBox {
     required this._isRtl,
   }) : super(null);
 
+  String _id;
   AppLaneRow _row;
   double _inset, _line;
   bool _isRtl;
@@ -137,6 +145,7 @@ class RenderLaneGutter extends RenderShiftedBox {
   SliverMultiBoxAdaptorParentData? _item;
   RenderSliver? _list;
 
+  String get id => _id;
   AppLaneRow get row => _row;
 
   /// Whether it is only kept, such as a row in which somebody types while it is
@@ -166,12 +175,14 @@ class RenderLaneGutter extends RenderShiftedBox {
   ({double node, double? edge, (double, double)? silence})? _marks;
 
   void update(
+    String id,
     AppLaneRow row,
     double inset,
     double line, {
     required bool isRtl,
   }) {
     // The field is drawn anew with every new set of rows.
+    _id = id;
     _row = row;
     _marks = null;
     if (inset == _inset && line == _line && isRtl == _isRtl) return;
