@@ -721,7 +721,14 @@ void main() {
     ]);
     final button = find.text(texts.pollShowResult).hitTestable();
     final above = find.text('Above').hitTestable();
-    for (var i = 0; i < 60 && above.evaluate().isEmpty; i++) {
+    // Also clear of the layer behind the title: there nobody reads it.
+    bool isSeen() =>
+        above.evaluate().isNotEmpty &&
+        tester.getTopLeft(above).dy >
+            tester
+                .widget<AppTimelineView>(find.byType(AppTimelineView))
+                .topPadding;
+    for (var i = 0; i < 60 && !isSeen(); i++) {
       await tester.drag(find.byType(AppTimelineView), const Offset(0, 100));
       await app.settle();
     }

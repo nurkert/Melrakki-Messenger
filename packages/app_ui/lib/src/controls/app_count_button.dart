@@ -33,8 +33,9 @@ class AppCountButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
+    final size = AppFloat.heightOf(context);
     return AppGlass(
-      isSolid: true,
+      isOnEdge: true,
       child: AppTooltip(
         text: label,
         shortcut: shortcut,
@@ -42,10 +43,8 @@ class AppCountButton extends StatelessWidget {
           label: label,
           onPressed: onPressed,
           builder: (context, state) => Container(
-            constraints: const BoxConstraints(
-              minWidth: AppControlSizes.touch,
-              minHeight: AppControlSizes.touch,
-            ),
+            height: size,
+            constraints: BoxConstraints(minWidth: size),
             padding: const EdgeInsets.symmetric(horizontal: 13),
             decoration: BoxDecoration(
               color: state.hovered ? colors.hover : null,

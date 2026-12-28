@@ -182,7 +182,7 @@ class NoticesNote extends ConsumerWidget {
       return const SizedBox();
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
       child: AppNotice(
         icon: AppIcon(AppIcons.bell),
         title: texts.noticesAskTitle,

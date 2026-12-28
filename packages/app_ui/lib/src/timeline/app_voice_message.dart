@@ -185,6 +185,7 @@ class AppPlayButton extends StatelessWidget {
             AnimatedSwitcher(
               duration: theme.duration(AppDurations.fast),
               child: AppIcon(
+                inCircle: true,
                 isLoading
                     ? AppIcons.close
                     : isPlaying
@@ -392,7 +393,7 @@ class AppVoiceMessage extends StatelessWidget {
                             height: 7,
                             margin: const EdgeInsetsDirectional.only(start: 7),
                             decoration: BoxDecoration(
-                              color: colors.unreadDot,
+                              color: colors.news,
                               shape: BoxShape.circle,
                             ),
                           ),

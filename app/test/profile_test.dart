@@ -557,7 +557,7 @@ void main() {
         if (!isWorkplace) await app.press('Protect now');
         if (isWorkplace) await app.press('Continue');
         await finishSetup(app);
-        await app.tap(find.bySemanticsLabel('Dark'));
+        await app.run(AppAction.toggleBrightness);
         await app.lock();
         await app.unlock();
         await endApp(app);

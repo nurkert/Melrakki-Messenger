@@ -425,7 +425,7 @@ void main() {
     app.account = oneChat();
     await app.start();
     await app.unlock();
-    await app.tap(find.bySemanticsLabel('Dark'));
+    await app.run(AppAction.toggleBrightness);
     bool isDark() => AppTheme.of(tester.element(find.byType(AppSheet))).isDark;
     await app.lock();
     expect(isDark(), isTrue);

@@ -192,7 +192,7 @@ class _ChatsState extends ConsumerState<_Chats> {
         // On a phone an open chat hides the list.
         if (AppSplit.isNarrow(context)) open.open(null);
         if (key == InvitationNotice.only &&
-            ref.read(entriesProvider).invitations.isNotEmpty) {
+            ref.read(requestsProvider).isNotEmpty) {
           unawaited(_open(const RequestsDialog()));
         }
       case final chatId:

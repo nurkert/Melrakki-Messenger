@@ -55,6 +55,10 @@ The chat with Jonas Weber holds a link with the preview of its sender. The quest
 
 `pins.js`: the open chat stays at the top of the list with `Alt+Shift+U`, and moves there with `Alt+Shift+↑` and `Alt+Shift+↓`. The menu, the swipe and dragging are only in the app.
 
+## The list
+
+`lively.js` and `lively.css`: the northern lights below the list, the layer behind what floats at the top, green for what is new, and the head of the fox. "Aussehen" stands at the lower end of the list on a computer and is only in the draft.
+
 ## Window frame
 
 The app has no title bar; `DESIGN.md` describes the frame. Its sizes are `winband`, `winmid`, `winctl`, `winicon`, `wincapw` and `wincaph` in `tokens.json`, its symbols `minimize`, `maximize`, `restore` and `leaveFullScreen` in `icons.json`. The draft does not show it yet.

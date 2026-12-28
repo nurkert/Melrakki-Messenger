@@ -7,8 +7,8 @@
 1. No screen contains its own colors, sizes, radii or durations. A lint test in CI rejects them outside `app_ui`.
 2. Screens only assemble components from `app_ui`. A missing component is built there and gets a catalog entry.
 3. Every component covers normal, pressed, keyboard focus, disabled, light, dark, 130 % text and reduced motion. Tests run every component and screen through these. They compare no stored pictures, because macOS and Linux draw edges and text differently; `app/test/screens_test.dart` writes pictures to look at instead.
-4. Color carries meaning: service, warning, selection. It is never the only cue.
-5. Glass is for floating controls only. Content sits on solid surfaces without gradients. The only fade is at a scroll edge, into the background. The sky of the first start, with its northern lights and its morning, is a picture and not a surface.
+4. Color carries meaning: service, warning, selection, and green for what is new. It is never the only cue.
+5. Glass is for floating controls only. Content sits on calm surfaces without gradients. There are two exceptions: the quiet northern lights below the list of chats, and the layer behind the fixed elements at the top. Both are in "What floats, and the lights". The sky of the first start, with its northern lights and its morning, is a picture and not a surface.
 6. Layouts survive text that is 40 % longer, so translations fit.
 7. Section banners in `brand/headers/` announce the README's sections and the titles of main documents: letters of the wordmark, four lanes, one small motif, no background. Headings inside long documents stay plain text.
 
@@ -18,7 +18,7 @@
 |---|---|
 | Type | caption 12, small 13, body 15, title 17, heading 20, large 24, display 28, hero 34 |
 | Radii | xs 6, s 10, m 14, l 18, xl 22, xxl 28, full |
-| Durations | press 80 ms, fast 160 ms, base 300 ms, slow 450 ms, grow 520 ms, wake 700 ms, draw 1050 ms, moment 1450 ms, late 400 ms, look 250 ms, hint 500 ms, held 800 ms, spin 900 ms, glow 1600 ms, linger 2600 ms, undo 5000 ms, typing 80 ms, wait 8000 ms |
+| Durations | press 80 ms, fast 160 ms, base 300 ms, slow 450 ms, grow 520 ms, wake 700 ms, draw 1050 ms, moment 1450 ms, late 400 ms, look 250 ms, hint 500 ms, held 800 ms, spin 900 ms, glow 1600 ms, linger 2600 ms, undo 5000 ms, typing 80 ms, wait 8000 ms, wander 100 ms, settle 4000 ms, rest 30000 ms |
 | Springs | soft (damping 1, response 0.38 s) for everything; drift (1 / 0.62 s) for the landscape behind a sheet; pop (0.78 / 0.36 s) only for momentum or delight |
 
 ## Global controls
@@ -29,7 +29,7 @@ Text size, roundness, density, glass and motion are factors on top of all tokens
 
 Names in this list leave out the `App` prefix that the classes carry, such as `AppButton`.
 
-- **Surface:** `Glass` (frosted, solid; refracting follows; solid where text has to be read on it), `ScrollEdge`, `Split` (list beside or before what is open)
+- **Surface:** `Glass` (frosted, or solid), `TopEdge` (the layer behind the fixed elements at the top), `Floating` with `CoveredScroll` and `CoveredList` (a list and what floats above it), `NorthernLights`, `OverLights` (colours for what stands on them), `FoxHead`, `ScrollEdge` (the fade in dialogs and sheets), `Split` (list beside or before what is open)
 - **Controls:** `Button` (primary, secondary, danger, quiet, icon; wide on a sheet, where its words fade over when they change), `TextLink`, `Segmented`, `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `ProgressLine` along an edge, `Tooltip` with the shortcut (never for what comes up below a resting pointer; also for a name that is cut), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `CheckRow` (something to agree to), `CornerSetting` (what is set now, small in the corner of a sheet, and the way to change it), `PasteButton`, `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
 - **People:** `Avatar`, `ServiceBadge`, `ServiceMark`, `ConversationTile`, `SearchHit` (a found message in the list), `TitlePill` (opens everything about the chat), `ComparedPictures`, `Readers`, `PersonRow` and `SectionLabel` for dialogs, `PersonChip` (somebody who was chosen), `Request` (somebody waits for an answer), `PinnedGrid` with `PinnedTile` (what stays at the top of the list)
 - **Timeline:** `TimelineView`, `Bubble`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`, the lanes beside them all (`LaneLines`) and the look at one (`LaneLook`), `LaneBar` (not all lanes are shown); later `MailCard`, `OrderCard`, `JoiningLane`
@@ -40,6 +40,34 @@ Names in this list leave out the `App` prefix that the classes carry, such as `A
 - **Layers:** `Place` (the one landscape and the one sheet of the first start and the lock), `Sheet` (one question after the other on it), `PlaceAlone` (no sheet: nothing is open), `SheetOpened` (the chats, which the sheet becomes), `SceneCard` (what can be done while no chat is open), `Dialog` (its title gets smaller rather than break within a word), `ContextMenu` (beside a row or the pointer), `Notice` and its short form `NoticeLine`, `Toast` with one action such as undo, `KeySheet`, `Fact`, `PageStack` (screens lying on one another, with every way back), `Palette`, `FindBar`, `Stage` (one part of the app at a time, such as set-up or lock); later `Panel`, `Assistant`
 - **Touch:** `SwipeRecognizer`, `SwipeToReply`, `SwipeActions`, `KeyboardSpace` with `KeyboardHandle`, `Haptics`
 - **Window:** `WindowFrame`, `WindowColumn`, `WindowRow`, `WindowSpace`
+
+## What floats, and the lights
+
+A style of our own between the systems: blurred, calm, a hairline and a soft shadow. No refraction and no gloss, so it is not a copy of the glass of one system. The tokens are the groups `edge`, `aurora` and `over`.
+
+| Part | Rule |
+|---|---|
+| Height | What floats at the top has one height, `AppFloat.heightOf`, round or long: the way back, the title, the count of pins, the search in a chat, and the buttons above the list. It is 44, and grows with the text because a title has two lines. The buttons above the list have no words and stop at 64, or very large text would leave no room for the name. A sign grows with its circle |
+| Signs in circles | Stand by their weight and not by their outline: the arrow back 0.9 of 24 further out. `optical` in `icons.json` has the list. Beside words they stay where they are; from right to left it is mirrored |
+| Below | Nothing fades. The list goes on to the edge of the screen and passes behind the search or the field. In a chat with lanes the messages end above the bends, because the lines need clear ground |
+| Above | One layer behind the fixed elements blurs what passes (`blur`) and covers it with the ground (`veil`). It is whole down to 6 below the lowest fixed element, whatever its real height is, and runs out over the next 34. Content begins where it is over, and a row that gets the keyboard or a screen reader comes out down to there. What is hidden behind the fixed elements takes no press |
+| Glass | Of what lies behind, a fifth shows (`shine`), blurred and more colourful, on the ground of the mode. So words on it keep 4.5 above a white picture as above a black one. On the layer it needs no blur of its own. A blur is the most expensive thing on the screen, more than all the rows together: one for the layer, one for the field below, never two on each other, and all in one `BackdropGroup` |
+| Dialogs and sheets | Their buttons stand still below the content and do not float. There the short fade into their ground stays |
+| Less transparency, more contrast | Solid, with a line below the layer, and no lights |
+
+**The northern lights** stand below the list of chats, on a phone and in the pane of a computer, and nowhere else: inside a chat, a dialog or a warning reading stays calm. The empty pane beside the list is the landscape, which has a sky of its own.
+
+- Two curtains, 0.27 in dark and 0.50 in light at their strongest. They wander so slowly that nobody sees them move, only that they have.
+- **They cost almost nothing.** They are drawn ten times a second, not with every frame. They stop while the app is not in front, while a chat covers the list, below a dialog, and in the low power mode. 30 seconds after the last touch they settle and no frame is drawn; the next touch wakes them. With reduced motion they stand still.
+- Quiet and green words on them have colours of their own (`over`), so that everything keeps 4.5 at their brightest moment. A test goes through all moments.
+
+**Green means new** (`news`), everywhere the same: the number in the list and at the chats at the top, the time of such a chat, the line "New messages", the button that leads down to them, and a voice message that was not heard. Red stays for what is alarming or running, such as a recording (`alert`). Green never stands alone: there is a number, a point, or words.
+
+- A chat with something new has a bolder name, its text in the full colour, a green time and the number. One that was marked by hand has a disc as large as the number, with a point in it. No row changes its height by it.
+- In a silent chat the number and the time stay grey.
+- Tabs of lanes keep the colour of their lane for the count: there it says which one.
+
+**The head of the list:** the head of the fox, 36 high, the name of the app, then lock, new chat and the own picture. In little room the fox gives way first, then the name gets smaller; it is never cut. A screen reader and the Tab key go through the head first, then through the chats; on a phone the search comes last, as it stands there. Notes about the connection or the keys stand 10 below the head. There is no button for light and dark: the app follows the system, and the command is in the palette, in the menu bar of the Mac and has keys.
 
 ## Conversation
 
@@ -89,10 +117,9 @@ Names in this list leave out the `App` prefix that the classes carry, such as `A
 - "Link previews" in the account has two switches, for encrypted chats (off at first) and for all others (on). They work at once. A device at work has none.
 - What can be done with a message is in its menu: right click, long press, or Enter or the space bar on the focused message.
 - A toast at the bottom lifts the newest messages by its height, so that it lies on none of them. Whoever reads further up is not moved.
-- The title, the count of pins and the way back lie on text, so their ground is solid.
+- The title, the count of pins and the way back float on the layer that blurs the messages below them, see "What floats, and the lights".
 - Somebody who cannot read along is explained in full once, afterwards on one line that opens the explanation.
 - Below 760 px the list and the conversation take turns, and the search moves to the bottom. Both keep their place when the window changes between the two.
-- The scroll edge is 28 px high, at the top and at the bottom. It covers no more, or it would smear dark bubbles.
 
 The draft shows call buttons in the header. Version 1.0 leaves them out; they return with calls.
 
@@ -172,7 +199,7 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 
 ## Voice messages, sound and films
 
-- **A voice message** is a button, the waveform with the time below it, and one place at its end: the speed once it plays, "Send again" if it failed, and nothing before: what looks like a button is one. That place is always kept, so the waveform never changes its width. What was not heard yet is quieter, but stands out with at least 3:1 on every bubble. A red point beside the time says that it was not heard yet, and a screen reader says so in words. A line below the waveform is kept free for the text of the message.
+- **A voice message** is a button, the waveform with the time below it, and one place at its end: the speed once it plays, "Send again" if it failed, and nothing before: what looks like a button is one. That place is always kept, so the waveform never changes its width. What was not heard yet is quieter, but stands out with at least 3:1 on every bubble. A green point beside the time says that it was not heard yet, and a screen reader says so in words. A line below the waveform is kept free for the text of the message.
 - The waveform is the way through it: a press goes there, a finger or the mouse drags, the arrow keys step by five seconds. While it is held it shows the place of the finger. Drags begin a little earlier than the swipe to answer, so both work.
 - 1x, 1.5x and 2x hold for all voice messages and are remembered. Music and films always play as they are.
 - One thing plays at a time. After a voice message follows the next one of the same side directly below; anything else in between ends the row.
@@ -206,7 +233,7 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 - **Letters or a symbol stand there first,** on the colour that belongs to the person. A picture that comes from the server fades in over them (`fast`), once. One that is on the device is there in the first frame, or a moment later on the empty ground: letters that vanish at once would flicker. Another picture takes the place of the old one without letters in between. Nothing ever changes its size.
 - They are round and filled, with the middle of the picture. High contrast gives them an edge. Beside a name they are decoration; one that stands alone has words for a screen reader.
 - A chat with one person shows the person, a group its own picture. Groups without one keep the symbol. Beside messages stand no pictures: the lanes are there, and the name above a block says who it is.
-- At the head of the list the own picture stands in place of the symbol for the account, as a button of the same size. Without one the symbol stays.
+- At the head of the list the own picture stands in place of the symbol for the account and fills its circle. Without one the symbol stays.
 - Strangers who invite show none, unless the user has a chat with them already. Ignored people show none.
 - A press on the picture in the details of a chat shows it large. It grows out of its circle and goes back.
 - **An own picture** and that of a group have the same page: it says who sees them and that they are not encrypted. After choosing, the part is moved below a circle by finger, mouse or arrow keys and zoomed with two fingers, the wheel, plus and minus. Nothing leaves before "Use picture". Then "Undo" brings the old one back as long as the page is open.
@@ -327,7 +354,7 @@ Everything between the first start and the chats happens in one place, and so do
 | Light | One hard crescent on the side of the northern lights, in their green, that runs out at both ends. Where there are none, there is no crescent |
 | Detail | Two tufts of hair in each ear, one shaded plane on the cheek away from the light, one small gleam on the nose. Not more: no whiskers, no mouth, no single hairs, no tufts at the cheeks |
 | Around it | The sky may be soft and glow. Mountains and snow are flat and calm, in few blues. No rainbow of colours behind the head |
-| Small sizes | At 32 pixels and below, details may go. The eyes, the nose and the white mask stay |
+| Small sizes | At 32 pixels and below, details may go. The eyes, the nose and the white mask stay. Above the list of chats the head stands without the crescent; on a light ground it has a hard edge in a grey of its fur. `tool/generate_scenes.py` takes it from `brand/app-icon.svg` |
 
 `brand/banner.svg`, the picture at the top of the README, is the whole scene, and the app icon is exactly a square cut out of it. Whoever changes one changes the other. `tool/generate_app_icon.sh` makes the icons of all platforms from the square.
 
@@ -520,7 +547,7 @@ There is no title bar. Content reaches the top edge and the window's controls fl
 - `WindowFrame` surrounds the whole app once, also the lock screen, and adds the controls to the safe area. Screens never ask for the platform.
 - Columns side by side are each a `WindowColumn`, so only the one below the controls makes room.
 - A row beside the controls is a `WindowRow`. It stands on their line: 26 below the edge on macOS, where the system decides, 24 on Windows, 36 on Linux and wherever nothing is beside it. Where the line is tight, the row is at most 44 high.
-- The controls are translucent and hide nothing. What scrolls below them fades out completely down to `WindowSpace.bottom`.
+- The controls are translucent and hide nothing. What scrolls below them is blurred and covered by the layer at the top, down to `WindowSpace.bottom` at least.
 - In a window that fills the screen the outer control reacts up to the corner.
 - The upper 60 move the window wherever nothing else reacts. Whatever reacts there must change the pointer's shape; that is how the frame recognises it.
 - Behind another window the controls lose their ground until the pointer comes. High contrast gives them an edge.

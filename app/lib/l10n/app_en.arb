@@ -281,8 +281,6 @@
   "linkAddress": "Whole address",
   "linkOpen": "Open",
   "linkCopy": "Copy address",
-  "toDark": "Dark",
-  "toLight": "Light",
   "signInUnreachable": "This server cannot be reached. Is the address right? If so, check your connection.",
   "endedDrafts": "Texts you had not sent",
   "endedAskTitle": "Delete everything of this session?",

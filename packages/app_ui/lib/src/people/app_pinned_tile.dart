@@ -140,9 +140,7 @@ class _AppPinnedTileState extends State<AppPinnedTile> {
                           child: DecoratedBox(
                             // The quiet one lets through what is below it.
                             decoration: BoxDecoration(
-                              color: widget.unread > 0 && widget.muted
-                                  ? colors.card
-                                  : null,
+                              color: widget.muted ? colors.card : null,
                               borderRadius: theme.radius(AppRadii.full),
                             ),
                             child: AppUnreadMark(
@@ -190,7 +188,9 @@ class _AppPinnedTileState extends State<AppPinnedTile> {
                           overflow: TextOverflow.ellipsis,
                           style: theme.text(
                             AppTextSizes.small,
-                            weight: FontWeight.w600,
+                            weight: widget.unread > 0 || widget.isMarked
+                                ? FontWeight.w800
+                                : FontWeight.w600,
                           ),
                         ),
                       ),

@@ -20,13 +20,24 @@ import 'unprotect_dialog.dart';
 
 /// The lock in the head of the list. Where there is none, the way to one.
 class LockPlace extends ConsumerWidget {
-  const LockPlace({super.key});
+  const LockPlace({super.key, required this.size});
+
+  /// As high as everything else that floats at the top.
+  final double size;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
       ref.watch(protectionProvider).isProtected
-      ? ActionButton(action: AppAction.lock, icon: AppIcons.lock)
-      : ActionButton(action: AppAction.protect, icon: AppIcons.shieldOpen);
+      ? ActionButton.floating(
+          action: AppAction.lock,
+          icon: AppIcons.lock,
+          size: size,
+        )
+      : ActionButton.floating(
+          action: AppAction.protect,
+          icon: AppIcons.shieldOpen,
+          size: size,
+        );
 }
 
 /// Whether somebody has sent the reminder away.
@@ -54,7 +65,7 @@ class ProtectNotes extends ConsumerWidget {
     final texts = AppLocalizations.of(context);
     if (ref.watch(lastEndProvider) != null) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
         child: AppNoticeLine(
           icon: AppIcon(AppIcons.info),
           text: texts.lastEndWay(Brand.shortName),
@@ -70,7 +81,7 @@ class ProtectNotes extends ConsumerWidget {
       return const SizedBox();
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
       child: Row(
         children: [
           Flexible(
