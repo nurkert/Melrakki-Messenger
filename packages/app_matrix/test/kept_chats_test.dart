@@ -282,13 +282,13 @@ void main() {
       isBot: (id) => id == bot,
     );
     final private = choose(name: 'Lena (WA)');
-    expect((private.name, private.people), (null, ['Lena']));
+    expect((private.name, private.people.single), (null, 'Lena'));
     expect((private.others, private.isDirect), (1, true));
     // The name of the room is the only one that the bridge has said.
     final late = choose(name: 'Ben (WA)', people: {bot: 'Bridge', ghost: null});
-    expect((late.name, late.people), (null, ['Ben']));
+    expect((late.name, late.people.single), (null, 'Ben'));
     final own = choose(name: 'My sister', namedBy: userId);
-    expect((own.name, own.people), ('My sister', ['Lena']));
+    expect((own.name, own.people.single), ('My sister', 'Lena'));
     final stranger = choose(
       name: '+49 171 3920012',
       namedBy: bob,
