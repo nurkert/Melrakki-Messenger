@@ -327,6 +327,40 @@ void main() {
     });
   });
 
+  testWidgets('the words name a thread where it begins, then its line does', (
+    tester,
+  ) async {
+    final roots = [say('question', 0), say('other', 1, who: mira)];
+    await open(tester, [
+      ...roots,
+      say('one', 10, thread: roots.first),
+      say('two', 20, thread: roots.first, who: mira),
+      say('three', 30, thread: roots.first),
+      // One answer has no line of its own.
+      say('alone', 40, thread: roots.last, who: mira),
+    ]);
+    final named = {
+      for (final bubble in tester.widgetList<AppBubble>(find.byType(AppBubble)))
+        bubble.text: bubble.lane != null,
+    };
+    expect(named, {
+      'question': false,
+      'other': false,
+      'one': true,
+      'two': false,
+      'three': false,
+      'alone': true,
+    });
+    // Somebody who only hears it is told with every message.
+    for (final bubble in tester.widgetList<AppBubble>(find.byType(AppBubble))) {
+      expect(
+        bubble.semanticLabel.contains('Thread: '),
+        !['question', 'other'].contains(bubble.text),
+        reason: bubble.text,
+      );
+    }
+  }, variant: _mac);
+
   testWidgets('the first lane stands exactly above its tab', variant: _both, (
     tester,
   ) async {

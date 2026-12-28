@@ -246,6 +246,33 @@ void main() {
     }),
   );
 
+  testWidgets('only the sticker lights up, not its name and time', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _around(
+        AppLightUp(
+          shows: 1,
+          child: AppBubble(
+            text: '',
+            isMine: false,
+            sender: const AppBubbleSender('Mira', color: Color(0xFF000000)),
+            corner: const AppBubbleCorner(time: '12:30'),
+            media: AppBubbleMedia(
+              isBare: true,
+              width: (widest) => 100,
+              builder: (_, width) => const SizedBox.square(dimension: 100),
+            ),
+            semanticLabel: 'x',
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getSize(find.byType(AppLit)), const Size.square(100));
+    await tester.pumpAndSettle();
+  });
+
   test('names of people can be read on every bubble', () {
     double contrast(Color a, Color b) {
       final (one, other) = (a.computeLuminance(), b.computeLuminance());

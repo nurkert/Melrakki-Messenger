@@ -147,7 +147,11 @@ void main() {
         .state<ScrollableState>(find.byType(Scrollable).first)
         .position;
     var signs = 0;
-    for (var at = 0.0; at < 3000; at += 17) {
+    for (final at in [
+      for (var at = 0.0; at < 3000; at += 17) at,
+      // And back, so that the items were built in the other order.
+      for (var at = 3000.0; at > 0; at -= 41) at,
+    ]) {
       position.jumpTo(at);
       await tester.pumpAndSettle();
       final sign = find.byType(AppDaySign).evaluate().isEmpty

@@ -135,6 +135,28 @@ void main() {
     },
   );
 
+  testWidgets(
+    'the sign at the top says the day of what is there',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
+      await open(tester);
+      final said = <String>[];
+      for (var i = 0; i < 30; i++) {
+        if (tester.widgetList<AppDaySign>(find.byType(AppDaySign)).firstOrNull
+            case final sign? when sign.text != said.lastOrNull) {
+          said.add(sign.text);
+        }
+        await tester.drag(find.byType(AppTimelineView), const Offset(0, 120));
+        await tester.pumpAndSettle();
+      }
+      expect(said, hasLength(2));
+      expect(said.first, isNot(said.last));
+      // At the beginning the label of the day can be seen.
+      expect(find.byType(AppDaySign), findsNothing);
+      expect(find.textContaining(said.last), findsOneWidget);
+    },
+  );
+
   for (final direction in TextDirection.values) {
     testWidgets(
       'everything has room at 360 and 200 %, ${direction.name}',
