@@ -256,7 +256,12 @@ void main() {
       await Future<void>.delayed(const Duration(seconds: 2));
       final unnamed = account.chats.singleWhere((c) => c.id == pair);
       // Without the summary nobody says who gives a chat its name.
-      expect(unnamed.people, late ? [world.people['pair']!.name] : isEmpty);
+      // They have only an ID that nobody can read.
+      expect(unnamed.people, isEmpty);
+      expect(
+        unnamed.nameless,
+        late ? [PersonMark.of(world.people['pair']!.id)] : isEmpty,
+      );
       expect(
         [for (final chat in account.chats) chat.id],
         unorderedEquals([

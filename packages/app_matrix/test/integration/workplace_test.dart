@@ -140,10 +140,11 @@ void main() {
     expect([
       for (final chat in work.chats) chat.id,
     ], unorderedEquals([world.chosen, pair]));
-    // Its name comes from the person in it.
-    expect(work.chats.singleWhere((c) => c.id == pair).people, [
-      world.people['pair']!.name,
-    ]);
+    // Its name comes from the person in it, who has only an ID that nobody can
+    // read.
+    final unnamed = work.chats.singleWhere((c) => c.id == pair);
+    expect(unnamed.people, isEmpty);
+    expect(unnamed.nameless, [PersonMark.of(world.people['pair']!.id)]);
     expect(work.directory.entries.invitations, isEmpty);
     expect(work.directory.entries.requests, isEmpty);
     // The space that a chosen chat belongs to waits for a decision.
