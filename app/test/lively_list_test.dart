@@ -45,7 +45,7 @@ void main() {
           'c$i': [for (var j = 0; j < 30; j++) message('text $j of $i')],
       },
     );
-    app.account!.state = state;
+    app.account.state = state;
     app.power.value = !movesLights;
     await app.start(size: size, textScale: textScale, safe: safe);
     await app.unlock();
@@ -353,6 +353,26 @@ void main() {
       tester.getRect(find.byWidget(hidden.widget)).top,
       greaterThanOrEqualTo(covered - 0.5),
     );
+  }, platform: TargetPlatform.iOS);
+
+  testApp('news that come while the lights rest do not wake them', (
+    tester,
+  ) async {
+    final app = await open(tester, movesLights: true);
+    await tester.pump(AppDurations.rest * 1.2);
+    for (var i = 0; i < 5; i++) {
+      app.account.chats = [
+        for (final old in app.account.chats)
+          old.id == 'c7'
+              ? chat('c7', name: 'Chat 7', last: message('news $i'))
+              : old,
+      ];
+      await tester.binding.delayed(const Duration(seconds: 1));
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      await tester.pump();
+      await tester.binding.delayed(const Duration(milliseconds: 900));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    }
   }, platform: TargetPlatform.iOS);
 
   testApp('what is hidden behind the title of a chat takes no touch', (
