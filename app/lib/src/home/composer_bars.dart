@@ -34,16 +34,14 @@ enum BarRank {
   /// What the text answers or changes.
   target,
 
-  /// The service behind the chat takes less than what is being written.
-  service,
-
   /// What the text will bring along.
   preview,
 
   /// A voice message that waits to be sent, or one that has ended by itself.
   recording,
 
-  /// What is written here does not arrive, or nobody else can read it.
+  /// What is written here does not arrive, or nobody else can read it, or its
+  /// service takes not much more of it.
   unreached,
 
   /// Another version of the text.
@@ -305,7 +303,7 @@ ComposerBar? serviceBar(
       return left == null
           ? null
           : noticeBar(
-              BarRank.service,
+              BarRank.unreached,
               id: 'service left',
               icon: AppIcons.info,
               title: texts.abilityTextNear(left, service),

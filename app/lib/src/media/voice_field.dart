@@ -202,7 +202,7 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
           texts.spokenLength(longest),
         );
     return noticeBar(
-      BarRank.service,
+      BarRank.unreached,
       id: 'service voice',
       icon: AppIcons.clock,
       title: text,
