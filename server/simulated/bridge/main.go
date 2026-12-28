@@ -315,6 +315,7 @@ func (a *account) HandleMatrixMessage(_ context.Context, msg *bridgev2.MatrixMes
 	now := time.Now()
 	number := networkid.MessageID(fmt.Sprint(now.UnixNano()))
 	other := msg.Portal.OtherUserID
+	a.obey(msg.Portal, number, msg.Content.Body)
 	if other != "" {
 		go func() {
 			time.Sleep(pause / 5)
@@ -334,6 +335,50 @@ func (a *account) HandleMatrixMessage(_ context.Context, msg *bridgev2.MatrixMes
 	return &bridgev2.MatrixMessageResponse{DB: &database.Message{
 		ID: number, SenderID: networkid.UserID(a.ul.ID), Timestamp: now,
 	}}, nil
+}
+
+// What a message can ask for that happens at the service, by its first words.
+const (
+	writeAsMe     = "On the phone: "
+	correctMine   = "Correct mine: "
+	correctTheirs = "Correct yours: "
+)
+
+// The user writes or corrects something with the app of the service, or the
+// person there corrects their answer.
+func (a *account) obey(portal *bridgev2.Portal, number networkid.MessageID, body string) {
+	me := bridgev2.EventSender{IsFromMe: true, SenderLogin: a.ul.ID, Sender: a.self()}
+	meta := func(kind bridgev2.RemoteEventType, sender bridgev2.EventSender) simplevent.EventMeta {
+		return simplevent.EventMeta{Type: kind, PortalKey: portal.PortalKey, Sender: sender, Timestamp: time.Now()}
+	}
+	correct := func(sender bridgev2.EventSender, target networkid.MessageID, words string) {
+		// Once the message is there.
+		time.Sleep(2 * pause)
+		a.ul.QueueRemoteEvent(&simplevent.Message[string]{
+			EventMeta: meta(bridgev2.RemoteEventEdit, sender), Data: words,
+			ID: target + "-corrected", TargetMessage: target,
+			ConvertEditFunc: func(_ context.Context, _ *bridgev2.Portal, _ bridgev2.MatrixAPI, existing []*database.Message, words string) (*bridgev2.ConvertedEdit, error) {
+				return &bridgev2.ConvertedEdit{ModifiedParts: []*bridgev2.ConvertedEditPart{{
+					Part: existing[0], Type: event.EventMessage,
+					Content: &event.MessageEventContent{MsgType: event.MsgText, Body: words},
+				}}}, nil
+			},
+		})
+	}
+	if words, ok := strings.CutPrefix(body, correctMine); ok {
+		go correct(me, number, words)
+	}
+	if words, ok := strings.CutPrefix(body, correctTheirs); ok {
+		go correct(bridgev2.EventSender{Sender: portal.OtherUserID}, number+"-answer", words)
+	}
+	if words, ok := strings.CutPrefix(body, writeAsMe); ok {
+		a.ul.QueueRemoteEvent(&simplevent.PreConvertedMessage{
+			EventMeta: meta(bridgev2.RemoteEventMessage, me), ID: number + "-phone",
+			Data: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{
+				Type: event.EventMessage, Content: &event.MessageEventContent{MsgType: event.MsgText, Body: words},
+			}}},
+		})
+	}
 }
 
 func (a *account) chat(kind database.RoomType, people ...networkid.UserID) *bridgev2.ChatInfo {
