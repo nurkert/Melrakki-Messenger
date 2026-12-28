@@ -96,6 +96,17 @@ final class Colour {
     ].any((by) => by.abs() > 40);
   }
 
+  @override
+  bool operator ==(Object other) =>
+      other is Colour &&
+      other.red == red &&
+      other.green == green &&
+      other.blue == blue &&
+      other.alpha == alpha;
+
+  @override
+  int get hashCode => Object.hash(red, green, blue, alpha);
+
   /// The names of CSS.
   static final _names = {
     for (final [name, value] in _written.split(' ').map((e) => e.split(':')))

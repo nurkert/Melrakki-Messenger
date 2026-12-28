@@ -13,6 +13,7 @@ import 'package:html/dom.dart';
 
 import 'colour.dart';
 import 'style_sheet.dart';
+import 'view_limits.dart';
 
 /// What comes of a text.
 enum Sight { shown, doubtful, hidden }
@@ -43,6 +44,9 @@ final class Look {
     this.inset = 0,
     this.groundRoom = double.infinity,
     this.bodyInk = Colour.black,
+    this.shift = 0,
+    this.hasOddFont = false,
+    this.line = double.infinity,
   });
 
   static const _unset = Colour(0, 0, 0, -1);
@@ -91,6 +95,19 @@ final class Look {
   final double groundRoom;
   final Colour? bodyInk;
 
+  /// By how much it and those around it are moved over others. Each of many can
+  /// do so by a little.
+  final double shift;
+
+  /// Its letters may have no form, or that of a sign.
+  final bool hasOddFont;
+
+  /// Height of a line.
+  final double line;
+
+  /// Whether large letters reach far over the lines around theirs.
+  bool get towers => (size ?? 0) * 1.15 - line > 16;
+
   /// Below [_unreadable] nobody can read a text, and below [_faint] hardly.
   static const _unreadable = 1.2;
   static const _faint = 1.5;
@@ -131,6 +148,40 @@ final class Styles {
     for (final element in document.querySelectorAll('style,link')) {
       _add(element);
     }
+    document.children.forEach(_measure);
+  }
+
+  /// What the elements hold, counted once: asking each of many nested ones for
+  /// all of its text would take the square of their number.
+  final _held = Expando<_Held>();
+
+  _Held _measure(Element element) {
+    var letters = 0;
+    var breaks = 0;
+    var isLine = true;
+    for (final child in element.nodes) {
+      if (child is Text) letters += child.data.trim().length;
+      if (child is! Element) continue;
+      final held = _measure(child);
+      letters += held.letters;
+      breaks += held.breaks + (_newLines.contains(child.localName) ? 1 : 0);
+      isLine &= held.isLine && !_highParts.contains(child.localName);
+    }
+    return _held[element] = (letters: letters, breaks: breaks, isLine: isLine);
+  }
+
+  static const _newLines = {'br', 'p', 'div', 'tr', 'li', 'h1', 'h2', 'h3'};
+
+  /// They can be higher than a line, or begin one.
+  static const _highParts = {
+    'p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'img', 'br', //
+    'table', 'ul', 'ol', 'pre', 'center', 'button', 'blockquote', 'iframe',
+    'input', 'video', 'object',
+  };
+
+  var _steps = 0;
+  void _step(int count) {
+    if ((_steps += count) > ViewLimits.steps) throw const TooMuchHtml();
   }
 
   /// Without a doctype, or with an old one, some rules are others.
@@ -195,7 +246,7 @@ final class Styles {
       final weight = a.$2.selector.weight.compareTo(b.$2.selector.weight);
       return weight != 0 ? weight : a.$1.compareTo(b.$1);
     });
-    final box = _Box(element, parent, isOld: isOld);
+    final box = _Box(element, parent, _held[element], isOld: isOld);
     final written = readDeclarations(element.attributes['style'] ?? '');
     if (!written.isClear) hasDoubt = true;
     final own = [
@@ -203,6 +254,7 @@ final class Styles {
         if (rule.selector.element == null) ...rule.declarations,
       ...written.found,
     ];
+    _step(4 * (rules.length + own.length));
     own.where((one) => !one.isImportant).forEach(box.apply);
     own.where((one) => one.isImportant).forEach(box.apply);
     final look = box.look();
@@ -238,12 +290,9 @@ final class Styles {
       if (index == 0) return true;
       final combinator = steps[index].combinator;
       if (combinator == '+' || combinator == '~') {
-        for (
-          Element? other = element.previousElementSibling;
-          other != null;
-          other = other.previousElementSibling
-        ) {
-          if (from(index - 1, other)) return true;
+        final all = _siblings(element);
+        for (var at = _place(element) - 2; at >= 0; at--) {
+          if (from(index - 1, all[at])) return true;
           if (combinator == '+') return false;
         }
         return false;
@@ -260,9 +309,11 @@ final class Styles {
   }
 
   bool _fits(SelectorStep step, Element element) {
+    _step(1);
     if (step.type != null && step.type != element.localName) return false;
     for (final (:kind, :name, :value) in step.conditions) {
       final written = element.attributes[name];
+      _step(1 + (written?.length ?? 0) ~/ 8);
       final fits = switch (kind) {
         ConditionKind.id => _isSame(element.attributes['id'], name),
         ConditionKind.ofClass => _classesOf(
@@ -279,8 +330,8 @@ final class Styles {
           value != '' && (written?.split(' ').contains(value) ?? false),
         ConditionKind.link =>
           element.localName == 'a' && element.attributes.containsKey('href'),
-        ConditionKind.first => element.previousElementSibling == null,
-        ConditionKind.last => element.nextElementSibling == null,
+        ConditionKind.first => _place(element) == 1,
+        ConditionKind.last => identical(_siblings(element).last, element),
         ConditionKind.odd => _place(element).isOdd,
         ConditionKind.even => _place(element).isEven,
       };
@@ -302,13 +353,24 @@ final class Styles {
   }
 
   final _placesOf = Expando<int>();
+  final _siblingsOf = Expando<List<Element>>();
+
+  /// The children of its parent. The library makes the list anew each time.
+  List<Element> _siblings(Element element) {
+    final parent = element.parent;
+    if (parent == null) return [element];
+    return _siblingsOf[parent] ??= () {
+      final all = [...parent.children];
+      for (final (index, one) in all.indexed) {
+        _placesOf[one] = index + 1;
+      }
+      return all;
+    }();
+  }
+
+  /// From 1.
   int _place(Element element) {
-    final known = _placesOf[element];
-    if (known != null) return known;
-    final all = element.parent?.children ?? [element];
-    for (final (index, one) in all.indexed) {
-      _placesOf[one] = index + 1;
-    }
+    _siblings(element);
     return _placesOf[element] ?? 1;
   }
 }
@@ -321,7 +383,10 @@ bool _isHarmless(Declaration one) =>
       'display' => one.value != 'none' && _displays.contains(one.value),
       'visibility' => one.value == 'visible',
       'position' => const {'static', 'relative'}.contains(one.value),
+      'font-family' => !isOddFont(one.value),
+      'vertical-align' => _isLowered(one.value),
       'white-space' => one.value == 'normal',
+      'color-scheme' => one.value.startsWith('light'),
       'width' || 'max-width' || 'min-width' => (_length(one.value) ?? 0) > 40,
       'padding' || 'margin' => _lengths(
         one.value,
@@ -333,18 +398,32 @@ bool _isHarmless(Declaration one) =>
       _ => false,
     };
 
+/// Whether the first of the fonts has signs or nothing where others have letters.
+/// Those behind it are only for letters that it does not have.
+bool isOddFont(String families) => _oddFont.hasMatch(
+  families.split(',').first.replaceAll(RegExp('[ ._-]'), ''),
+);
+final _oddFont = RegExp(
+  'lastresort|blank|redact|dings|ornament|symbol|barcode|code39|code128'
+  '|libre39|icon|notdef',
+);
+
+/// `vertical-align`, if it leaves the text about where it is.
+bool _isLowered(String value) =>
+    !value.contains(RegExp('[0-9(]')) || (_length(value)?.abs() ?? 99) <= 8;
+
 /// Of other programs than browsers, or of browsers that are gone.
 final _foreign = RegExp('^(?:mso-|-ms-|-moz-|-o-|-premailer-|_|tab-interval)');
 
 const _harmless = {
   // Letters.
-  'font-family', 'font-style', 'font-weight', 'font-variant', 'font-display',
+  'font-style', 'font-weight', 'font-variant', 'font-display',
   'font-variant-caps', 'font-variant-ligatures', 'font-stretch', 'src',
   'font-feature-settings', 'font-variant-numeric', 'font-variant-east-asian',
   'font-kerning', 'font-optical-sizing', 'font-variation-settings',
   'text-decoration-line', 'text-decoration-color',
   'text-decoration-style', 'text-transform',
-  'text-rendering', 'text-underline-offset', '-webkit-font-smoothing',
+  'text-rendering', '-webkit-font-smoothing',
   '-webkit-text-size-adjust', 'text-size-adjust', 'caret-color', 'quotes',
   // Lines.
   'text-align', 'text-align-last', 'text-justify', 'word-break', 'word-wrap',
@@ -353,7 +432,7 @@ const _harmless = {
   'direction', 'layout-grid-mode', 'punctuation-wrap', 'text-autospace',
   'text-wrap', 'text-wrap-mode', 'text-wrap-style',
   // Boxes and tables.
-  'border-collapse', 'border-spacing', 'border-color', 'border-style',
+  'border-collapse', 'border-color', 'border-style',
   'border-top-color', 'border-right-color', 'border-bottom-color',
   'border-left-color', 'border-top-style', 'border-right-style',
   'border-bottom-style',
@@ -361,7 +440,7 @@ const _harmless = {
   'box-sizing',
   '-webkit-box-sizing',
   'table-layout',
-  'empty-cells', 'caption-side', 'clear', 'vertical-align',
+  'empty-cells', 'caption-side', 'clear',
   'list-style-position', 'list-style-image',
   // Flexible boxes, as long as nothing is cut off.
   'align-items', 'align-self', 'align-content', 'justify-content',
@@ -444,13 +523,17 @@ List<double?> _lengths(String value, {double em = 16}) => [
     part == 'auto' ? 0 : _length(part, em: em),
 ];
 
+/// Letters, new lines, and whether nothing in it is higher than a line.
+typedef _Held = ({int letters, int breaks, bool isLine});
+
 /// Collects what is said about one element.
 final class _Box {
-  _Box(this.element, this.parent, {required bool isOld})
+  _Box(this.element, this.parent, this._held, {required bool isOld})
     : _ink = parent.ink,
       _fill = parent.fill,
       _size = parent.size,
       _isUnseen = parent.isUnseen,
+      _hasOddFont = parent.hasOddFont,
       _isBold = parent.isBold,
       _isItalic = parent.isItalic,
       _isStruck = parent.isStruck,
@@ -461,6 +544,7 @@ final class _Box {
 
   final Element element;
   final Look parent;
+  final _Held? _held;
   bool _isRtl = false;
 
   /// It may lie over the text of others.
@@ -490,6 +574,7 @@ final class _Box {
   bool _floats = false;
   bool _cuts = false;
   bool _scrolls = false;
+  bool _hasOddFont;
 
   /// `width`, `max-height`, `margin-left`, `top` and the like, in points.
   final _lengthsOf = <String, double>{};
@@ -500,9 +585,15 @@ final class _Box {
     switch (_tag) {
       case 'a' when element.attributes.containsKey('href'):
         _ink = parent.link;
-      case 'b' || 'strong' || 'th' || 'h1' || 'h2' || 'h3' || 'h4':
-      case 'h5' || 'h6':
+      case 'b' || 'strong' || 'th':
         _isBold = true;
+      case 'h1' || 'h2' || 'h3' || 'h4' || 'h5' || 'h6':
+        _isBold = true;
+        _grow(const [2, 1.5, 1.17, 1, .83, .67][int.parse(_tag[1]) - 1]);
+      case 'small' || 'sub' || 'sup':
+        _grow(1 / 1.2);
+      case 'big':
+        _grow(1.2);
       case 'i' || 'em' || 'cite' || 'dfn' || 'var' || 'address':
         _isItalic = true;
       case 's' || 'strike' || 'del':
@@ -527,6 +618,10 @@ final class _Box {
         _size = 16;
     }
   }
+
+  /// Some browsers stop at 6 points, others never.
+  void _grow(num factor) =>
+      _size = _size == null ? null : max(_size! * factor, min(_size!, 5));
 
   void _byAttributes() {
     final attributes = element.attributes;
@@ -566,8 +661,31 @@ final class _Box {
       final space = int.tryParse(attributes[name] ?? '') ?? 0;
       if (space > (parent.isClipped ? 25 : 100)) mayCover = true;
     }
-    if (_tag == 'font') colour('color', (value) => _ink = value);
+    if (_tag == 'font') {
+      colour('color', (value) => _ink = value);
+      final written = _fontSize.firstMatch(attributes['size'] ?? '');
+      if (written != null) {
+        final number = int.parse(written[2]!);
+        final step = switch (written[1]) {
+          '+' => 3 + number,
+          '-' => 3 - number,
+          _ => number,
+        };
+        _size = const [
+          10.0,
+          13.0,
+          16.0,
+          18.0,
+          24.0,
+          32.0,
+          48.0,
+        ][step.clamp(1, 7) - 1];
+      }
+      if (isOddFont(lower(attributes['face'] ?? ''))) _hasOddFont = true;
+    }
   }
+
+  static final _fontSize = RegExp(r'^\s*([+-]?)(\d{1,3})');
 
   void apply(Declaration one) {
     final (:name, :value, isImportant: _) = one;
@@ -628,6 +746,15 @@ final class _Box {
         return true;
       case 'font':
         return _font(value);
+      case 'font-family':
+        _hasOddFont = isOddFont(value);
+        return true;
+      case 'vertical-align':
+        return _isLowered(value);
+      case 'border-spacing':
+        return _isAtMost(value, parent.isClipped ? 25 : 100);
+      case 'text-underline-offset':
+        return value == 'auto' || !value.startsWith('-') && _isAtMost(value, 9);
       case 'line-height':
         _line = double.tryParse(value) != null
             ? double.parse(value) * (_size ?? 16)
@@ -788,6 +915,7 @@ final class _Box {
     _size = _letters(match[2]!);
     _isBold = match[1]!.contains(RegExp('bold|[6-9]00'));
     _isItalic = match[1]!.contains('italic');
+    _hasOddFont = isOddFont(match[4]!);
     _line = null;
     final line = match[3];
     return line == null ||
@@ -885,18 +1013,35 @@ final class _Box {
           of('$name-$side') ?? 0,
       ],
     );
-    final moved = [
-      if (_position == 'relative')
-        for (final side in ['top', 'left', 'right', 'bottom']) of(side) ?? 0,
-    ];
+    double back(Iterable<double> lengths) =>
+        lengths.fold(0, (sum, by) => by < 0 ? sum - by : sum);
+    final shift =
+        parent.shift +
+        max(
+          back([
+            of('margin-top') ?? 0,
+            of('margin-bottom') ?? 0,
+            if (_position == 'relative') ...[
+              -(of('top') ?? 0).abs(),
+              -(of('bottom') ?? 0).abs(),
+            ],
+          ]),
+          back([
+            of('margin-left') ?? 0,
+            of('margin-right') ?? 0,
+            if (_position == 'relative') ...[
+              -(of('left') ?? 0).abs(),
+              -(of('right') ?? 0).abs(),
+            ],
+          ]),
+        );
     final hasGround = _hasPicture || _ground != Colour.clear;
     if (_position == 'relative' && hasGround ||
         _unclear.isNotEmpty ||
         isOut ||
         // They paint or move the cells below them.
         _tag.startsWith('col') && (_isUnseen || _lengthsOf['width'] == 0) ||
-        sides.any((length) => length < -4) ||
-        moved.any((length) => length.abs() > 5)) {
+        shift > 6) {
       mayCover = true;
     }
 
@@ -929,7 +1074,7 @@ final class _Box {
     final isDoubtful =
         parent.isDoubtful ||
         cuts &&
-            (height != null && (_cuts || height < 40) ||
+            (height != null ||
                 width != null && width < 300 ||
                 isOfTable && _cuts ||
                 parent.isRow ||
@@ -940,6 +1085,11 @@ final class _Box {
         _isUnseen ||
         indent < 0 && -indent > beside + 8 ||
         indent > 300 ||
+        // What pushes the words on within a line.
+        isPart &&
+            (isClipped || parent.groundRoom < viewWidth) &&
+            sides.any((length) => length > 16) ||
+        indent > 60 && (isClipped || parent.groundRoom < viewWidth) ||
         sides.any((length) => length > 400) ||
         (of('letter-spacing') ?? 0) < -1 ||
         (of('letter-spacing') ?? 0) > 10 ||
@@ -949,7 +1099,9 @@ final class _Box {
                 isWideTable ||
                 _isPreformatted ||
                 parent.inset + beside > min(parent.room, viewWidth) * .4 ||
-                (ownWidth ?? 0) > min(parent.room, viewWidth) * 1.1 ||
+                _display.contains('flex') ||
+                _display.contains('grid') ||
+                (ownWidth ?? 0) > min(parent.room, viewWidth) ||
                 sides.any((length) => length > 80) ||
                 (_line ?? 0) > 80);
 
@@ -989,7 +1141,7 @@ final class _Box {
                     parent.grounds.length == 1 &&
                     identical(parent.grounds.first, Colour.white)
           ? [ground]
-          : [...parent.grounds, ground],
+          : _with(parent.grounds, ground),
       opacity: parent.opacity * _opacity,
       size: _size,
       isBold: _isBold,
@@ -1003,8 +1155,19 @@ final class _Box {
       inset: cuts || !isClipped ? 0 : parent.inset + beside,
       room: cuts && width != null ? min(parent.room, width) : parent.room,
       bodyInk: _tag == 'body' ? _ink : parent.bodyInk,
+      shift: shift,
+      hasOddFont: _hasOddFont,
+      line: _line ?? parent.line,
     );
   }
+
+  /// The last one is the one behind the text; of the others the order does not
+  /// matter, and nobody has more than a few.
+  static List<Colour?> _with(List<Colour?> all, Colour? one) => [
+    for (final other in all.length > 12 ? const <Colour?>[null] : all)
+      if (other != one) other,
+    one,
+  ];
 
   double? get _width => double.tryParse(element.attributes['width'] ?? '');
 
@@ -1012,17 +1175,12 @@ final class _Box {
   bool _isLine(double height) =>
       (_size ?? 99) <= height &&
       (_line ?? 0) <= height * 1.2 &&
-      element
-          .querySelectorAll(
-            'p,div,h1,h2,h3,h4,h5,h6,hr,img,br,table,ul,ol,pre,center,button,'
-            'blockquote,iframe,input,video,object',
-          )
-          .isEmpty;
+      (_held?.isLine ?? false);
 
   /// Whether the words need more lines than fit into [height], by a rough count.
   bool _needsMore(double height) {
-    final letters = element.text.trim().length;
-    final breaks = element.querySelectorAll('br,p,div,tr,li,h1,h2,h3').length;
+    final (:letters, :breaks, isLine: _) =
+        _held ?? (letters: 0, breaks: 0, isLine: true);
     final width = _lengthsOf['width'] ?? viewWidth;
     final lines = (letters * 9 / max(width, 1)).ceil() + breaks;
     return lines * 18 > height + 10;

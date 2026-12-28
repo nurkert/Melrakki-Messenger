@@ -251,7 +251,7 @@ class _MailReadingState extends ConsumerState<MailReading> {
       return AppMailView(
         pieces: view.pieces,
         plain: view.plain,
-        mayHideText: mayHideText,
+        mayHideText: mayHideText && !widget.viewed.hidesOnlyPreview,
         isCut: view.isCut,
         texts: _textsOf(texts),
         pictures: _pictures,

@@ -18,7 +18,12 @@ import 'view_limits.dart';
 
 /// A mail and what is shown of it. Its source can be shown beside it always.
 final class ViewedMail {
-  const ViewedMail(this.mail, this.view, {this.mayHideText = false});
+  const ViewedMail(
+    this.mail,
+    this.view, {
+    this.mayHideText = false,
+    this.hidesOnlyPreview = false,
+  });
 
   final ReadMail mail;
 
@@ -29,6 +34,10 @@ final class ViewedMail {
   /// Something in the mail hides text, or was not understood and could. That it
   /// is false proves nothing, and nobody may be told so.
   final bool mayHideText;
+
+  /// All of it is the short text for the list of mails, see [HtmlView]. If the
+  /// note stood on each of these, nobody would read it any more.
+  final bool hidesOnlyPreview;
 }
 
 /// What the reading view shows, cut into pieces that are laid out one by one.
@@ -125,6 +134,7 @@ ViewedMail _view(
       if (file.kind == FileKind.picture) ?file.contentId: file.path,
   };
   var mayHide = false;
+  var hidesMore = false;
   var isMissing = false;
   // Each part becomes blocks of its own, so no markup reaches from one into
   // another.
@@ -140,6 +150,7 @@ ViewedMail _view(
           }
           final view = readHtml(html, links: links, pathOf: (id) => paths[id]);
           mayHide |= view.mayHide;
+          hidesMore |= view.mayHide && !view.hidesOnlyPreview;
           blocks.addAll(view.blocks);
         } on TooMuchHtml {
           isMissing = true;
@@ -183,6 +194,7 @@ ViewedMail _view(
       text: text,
     ),
     mayHideText: mayHide,
+    hidesOnlyPreview: mayHide && !hidesMore && !isMissing && hasWords,
   );
 }
 

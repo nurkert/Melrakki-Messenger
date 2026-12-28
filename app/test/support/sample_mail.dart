@@ -10,7 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// An invented mail from the people of the hut, as their program would write it.
-/// Its first line is hidden, one link leads elsewhere, and a picture lies in the
+/// A line at its end is white on white, one link leads elsewhere, and a picture lies in the
 /// web.
 String hutMail(String Function(String en, String de) t) =>
     '''
@@ -26,6 +26,7 @@ String hutMail(String Function(String en, String de) t) =>
 <ul><li>${t('The key is in the box beside the door', 'Der Schlüssel liegt im Kasten neben der Tür')}</li><li>${t('Take your rubbish with you', 'Nehmt euren Müll wieder mit')}</li></ul>
 <p>${t('The way', 'Der Weg')}: <a href="https://huts.example.org/way">huts.example.org/way</a><br>
 ${t('Pay here', 'Hier bezahlen')}: <a href="https://pay.example.net/x">www.huts.example.org/pay</a></p>
+<p style="color:#ffffff">huts-4711-winter</p>
 <blockquote><p>${t('Can we come at three?', 'Können wir um drei kommen?')}</p></blockquote></div></body></html>''';
 
 Uint8List mailWith(String html, {String? plain}) {

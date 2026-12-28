@@ -8,6 +8,7 @@ import 'package:app_mail/app_mail.dart';
 import 'package:app_mail/src/view/html_reader.dart';
 import 'package:app_mail/src/view/links.dart';
 import 'package:app_mail/src/view/mail_view.dart';
+import 'package:app_mail/src/view/view_limits.dart';
 import 'package:test/test.dart';
 
 import '../corpus/attacks.dart';
@@ -162,6 +163,41 @@ void main() {
     expect(viewed.view!.preview, 'First words');
   });
 
+  test('the text for the list of mails gets no note of its own', () {
+    ViewedMail of(String html) => view(mime(html));
+    const peek = '<div style="display:none;max-height:0">Peek at it</div>';
+    for (final (html, isQuiet) in [
+      ('$peek<p>First words</p>', true),
+      ('<img src="https://a.example/x.png"><p>Hi</p>', false),
+      // Behind a word that is seen it could change what that says.
+      ('<p>First words</p>$peek<p>more</p>', false),
+      ('<img src="https://a.example/x.png">$peek<p>Hi</p>', false),
+      ('$peek<p>First words</p>$peek', false),
+      // Longer than anybody would show.
+      ('<p hidden>${'word ' * 80}</p><p>First words</p>', false),
+      // Something else is not understood.
+      ('$peek<p style="opacity:var(--x)">First words</p>', false),
+    ]) {
+      final viewed = of(html);
+      expect(viewed.hidesOnlyPreview, isQuiet, reason: html);
+      expect(
+        viewed.mayHideText,
+        isQuiet || html.contains(RegExp('hidden|Peek')),
+      );
+      expect(viewed.view!.text, isNot(contains('Peek')));
+    }
+    // Nothing is left to see: that is no preview.
+    expect(of(peek).hidesOnlyPreview, isFalse);
+    // Two parts, of which one hides more.
+    final two = view(
+      multipart('mixed', [
+        part('text/html', '$peek<p>a</p>'),
+        part('text/html', '<p>b</p>$peek'),
+      ]),
+    );
+    expect((two.mayHideText, two.hidesOnlyPreview), (true, false));
+  });
+
   test('a sealed mail is no view and no error', () {
     final sealed = view(
       bytes(
@@ -295,6 +331,44 @@ void main() {
       );
       expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
     }, timeout: const Timeout(Duration(minutes: 1)));
+
+    test('styles that are made to keep the rules busy end soon', () {
+      String many(int count, String Function(int) of) =>
+          Iterable.generate(count, of).join();
+      final words = '<p title="${'a' * 100}">x</p>' * 50000;
+      for (final (name, html) in [
+        (
+          'rules for all',
+          '<style>${many(5000, (i) => '*{color:#${100 + i % 800}}')}</style>$words',
+        ),
+        (
+          'rules with steps',
+          '<style>${many(3000, (_) => 'b * * * * p{color:red}')}</style>${'<div>' * 200}$words',
+        ),
+        (
+          'rules for what is beside',
+          '<style>u ~ p ~ p ~ p{color:red}</style>$words',
+        ),
+        (
+          'rules for parts of a text',
+          '<style>${many(2000, (_) => '[title*="${'a' * 50}b"]{color:red}')}</style>$words',
+        ),
+      ]) {
+        // Counted and not measured, so it is the same on a slow computer.
+        expect(
+          () => readHtml(html, links: LinkReader()),
+          throwsA(isA<TooMuchHtml>()),
+          reason: name,
+        );
+      }
+      // Far from it: as many rules and elements as the largest newsletters have.
+      final view = readHtml(
+        '<style>${many(600, (i) => '.c$i,.c$i td{color:#333}')}</style>'
+        '${many(20000, (i) => '<div class="c${i % 600}"><b>x</b></div>')}',
+        links: LinkReader(),
+      );
+      expect(view.blocks, hasLength(20000));
+    }, timeout: const Timeout(Duration(minutes: 2)));
 
     test('pictures within the HTML have a limit together', () {
       final data = base64.encode(Uint8List(ViewLimits.pictures ~/ 5 * 2));

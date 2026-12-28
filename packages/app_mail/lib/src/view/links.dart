@@ -54,13 +54,6 @@ final class LinkReader {
     );
   }
 
-  static final _host = RegExp(
-    r'(https?://|www\.)?((?:[\p{L}\p{N}-]+\.)+[\p{L}][\p{L}\p{N}-]+)'
-    r'(?![\p{L}\p{N}@-])',
-    unicode: true,
-    caseSensitive: false,
-  );
-
   /// The domains in the beginning of [text]. All of them, because one that is
   /// hidden in front of the others could be the right one. An address of a person
   /// names none.
@@ -70,18 +63,32 @@ final class LinkReader {
     final words = text.replaceAll(_spaces, ' ').trimLeft();
     final start = words.length > 500 ? words.substring(0, 500) : words;
     final found = <_Domain>{};
-    for (final match in _host.allMatches(start)) {
-      if (match.start > 0 && start[match.start - 1] == '@') continue;
-      final domain = _domainOf(
-        '${match[1] == 'www.' ? 'www.' : ''}${match[2]}',
-      );
+    // Whole runs of letters first, or many hyphens would take the square of
+    // their number.
+    for (final match in _run.allMatches(start)) {
+      final before = start.substring(0, match.start);
+      final name = match[0]!.replaceAll(_edges, '');
+      if (before.endsWith('@') ||
+          start.startsWith('@', match.end) ||
+          !_name.hasMatch(name)) {
+        continue;
+      }
+      final isAddress = _scheme.hasMatch(before);
+      final domain = _domainOf(name);
       // Without a rule in the list it may be a file, such as "Offer.pdf".
-      if (match[1] != null || domain.isListed) found.add(domain);
+      if (isAddress || name.startsWith(_www) || domain.isListed) {
+        found.add(domain);
+      }
       if (found.length == 8) break;
     }
     return found;
   }
 
+  static final _run = RegExp(r'[\p{L}\p{N}\p{M}.-]+', unicode: true);
+  static final _edges = RegExp(r'^[.-]+|[.-]+$');
+  static final _name = RegExp(r'\.[\p{L}][^.]+$', unicode: true);
+  static final _scheme = RegExp(r'https?://$', caseSensitive: false);
+  static final _www = RegExp(r'www\.', caseSensitive: false);
   static final _spaces = RegExp(r'\s+');
   static final _mail = RegExp(r'[^\s<>@:]+@[^\s<>@]+[^\s<>@.,;:)]');
 

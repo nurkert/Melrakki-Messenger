@@ -44,6 +44,12 @@ void main() {
       await app.settle();
       expect(tester.takeException(), isNull);
       await app.picture('mail-${size.width.round()}-$locale');
+      await tester.tap(
+        find.text(locale == 'de' ? 'Versteckter Text?' : 'Hidden text?'),
+      );
+      await app.settle();
+      expect(tester.takeException(), isNull);
+      await app.picture('mail-${size.width.round()}-$locale-open');
       // To its end, so that every part was built once.
       for (var i = 0; i < 12; i++) {
         await tester.drag(
@@ -151,6 +157,19 @@ void main() {
     await tester.tap(find.text('Open'));
     await app.settle();
     expect(app.opened, [Uri.parse('https://evil.example.net/x')]);
+  });
+
+  testWidgets('a line for the list of mails alone gets no note', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    await showMail(
+      tester,
+      mailWith('<div style="display:none">Peek</div><p>Hello</p>'),
+    );
+    await app.settle();
+    expect(find.text('Hidden text?'), findsNothing);
+    expect(find.text('Original'), findsOneWidget);
   });
 
   testWidgets('the source is there and leads back', (tester) async {

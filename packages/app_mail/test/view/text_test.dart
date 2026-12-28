@@ -54,6 +54,14 @@ void main() {
     expect(_read('\u200B\n\u2060'), isEmpty);
   });
 
+  test('no tower of signs stands on a letter', () {
+    final tower = 'a${'\u0300' * 300}b';
+    expect(plainTextOf(_read(tower)), 'a${'\u0300' * 4}b');
+    // Words that need some keep them: Hebrew with points, and Thai.
+    const words = 'שָּׁלוֹם ที่นี่ é';
+    expect(plainTextOf(_read(words)), words);
+  });
+
   group('pieces', () {
     test('a long text is cut between words and loses none', () {
       final words = [for (var i = 0; i < 5000; i++) 'word$i'].join(' ');

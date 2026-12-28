@@ -51,13 +51,15 @@ Uint8List _raw(String html) => utf8.encode(
 
 final _texts = AppMailTexts(
   content: 'content',
+  hidden: 'may hide',
   mayHide: 'may hide',
   source: 'source',
   formatted: 'formatted',
   plain: 'plain',
+  twoVersions: 'versions',
   versions: 'versions',
+  waiting: (count) => '$count',
   pictures: 'pictures',
-  loadPicture: 'load',
   loadPictures: (count) => 'load $count',
   picture: 'picture',
   pictureFailed: 'failed',
@@ -112,7 +114,7 @@ void main() {
           pauses.add(longest);
         });
         final view = viewed.view!;
-        final pictures = AppMailPictures((_) => throw StateError('no'));
+        final pictures = AppMailPictures((_, _) => throw StateError('no'));
         final controller = ScrollController();
         final watch = Stopwatch()..start();
         await tester.pumpWidget(
@@ -154,7 +156,9 @@ void main() {
       debugPrint(
         '$name: ${viewed.view!.pieces.length} pieces of ${html.length} letters, '
         'ready after ${sorted.first ~/ 1000} to ${sorted.last ~/ 1000} ms\n'
-        '  pauses: ${_says(pauses)}\n  frames: ${_says(frames)}',
+        '  pauses: ${_says(pauses)}\n  frames: ${_says(frames)}\n'
+        // The first pass is that of a program that is still being compiled.
+        '  pauses of each pass: ${pauses.map((time) => time ~/ 1000).join(' ')} ms',
       );
     }, timeout: const Timeout(Duration(minutes: 30)));
   }

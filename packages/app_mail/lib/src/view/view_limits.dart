@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+/// HTML with more in it than is read.
+final class TooMuchHtml implements Exception {
+  const TooMuchHtml();
+}
+
 /// How much of a mail is turned into something to look at. Beyond that its plain
 /// text or its source is shown.
 abstract final class ViewLimits {
@@ -25,8 +30,16 @@ abstract final class ViewLimits {
   /// Pieces of a mail. A hundred thousand lines are more than anybody reads.
   static const pieces = 100000;
 
+  /// Letters of the text for the list of mails that a mail may hide without more
+  /// words. Programs show about a hundred.
+  static const preview = 300;
+
   /// Domains of the user that links are compared with.
   static const domains = 500;
+
+  /// Comparisons of selectors with elements. A second of a fast computer; the
+  /// largest newsletters need a tenth of it.
+  static const steps = 20 * 1000 * 1000;
 
   /// Reading the mail and working out what is seen, together.
   static const time = Duration(seconds: 10);

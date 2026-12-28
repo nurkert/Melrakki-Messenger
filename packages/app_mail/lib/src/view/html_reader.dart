@@ -16,12 +16,15 @@ import 'style_sheet.dart' show lower, viewWidth;
 import 'view_limits.dart';
 
 /// What [readHtml] found.
-typedef HtmlView = ({List<ShownBlock> blocks, bool mayHide});
-
-/// HTML with more in it than is read.
-final class TooMuchHtml implements Exception {
-  const TooMuchHtml();
-}
+///
+/// With [hidesOnlyPreview] all that was left out is a short text before the
+/// first word, as nearly every letter to many people has one for the list of
+/// mails. It is certain that nobody sees it, and nothing else is in doubt.
+typedef HtmlView = ({
+  List<ShownBlock> blocks,
+  bool mayHide,
+  bool hidesOnlyPreview,
+});
 
 /// Turns the HTML of one part of a mail into blocks, by a list of what is
 /// allowed: elements that are named here have a meaning, all others are only
@@ -35,7 +38,7 @@ HtmlView readHtml(
 }) {
   final parser = _BoundedParser(source);
   final document = parser.parse();
-  _checkSize(document);
+  final aside = _checkSize(document);
   final styles = Styles(document, isOld: parser.compatMode == 'quirks');
   // It can forbid styles, or ask for a dark page.
   for (final meta in document.querySelectorAll('meta')) {
@@ -49,12 +52,20 @@ HtmlView readHtml(
     }
   }
   // The parser and the browsers of today do not agree on where these end.
-  if (_oddMarkup.hasMatch(source)) styles.hasDoubt = true;
+  if (_oddMarkup.allMatches(source).length > aside) styles.hasDoubt = true;
   final reader = _HtmlReader(styles, links, pathOf);
   final root = document.documentElement;
   if (root != null) reader.element(root, const Look(), const _Around());
   reader.endText();
-  return (blocks: reader.blocks, mayHide: styles.hasDoubt);
+  return (
+    blocks: reader.blocks,
+    mayHide: styles.hasDoubt || reader.leftOut > 0,
+    hidesOnlyPreview:
+        !styles.hasDoubt &&
+        reader.leftOut > 0 &&
+        reader.leftOut <= ViewLimits.preview &&
+        !reader.leavesOutLater,
+  );
 }
 
 /// Stops while the tree still grows. Letters such as `<b>` that are never closed
@@ -80,7 +91,9 @@ final class _BoundedParser extends HtmlParser {
   }
 }
 
-void _checkSize(Document document) {
+/// How many odd elements stand in comments only, where Outlook reads them.
+int _checkSize(Document document) {
+  var aside = 0;
   var count = 0;
   var depth = 0;
   for (var level = <Node>[document]; level.isNotEmpty; depth++) {
@@ -88,8 +101,14 @@ void _checkSize(Document document) {
     if (depth > ViewLimits.depth || count > ViewLimits.nodes) {
       throw const TooMuchHtml();
     }
+    for (final node in level) {
+      if (node is Comment) {
+        aside += _oddMarkup.allMatches(node.data ?? '').length;
+      }
+    }
     level = [for (final node in level) ...node.nodes];
   }
+  return aside;
 }
 
 final _oddMarkup = RegExp(
@@ -151,8 +170,13 @@ final _unseen = RegExp(
   unicode: true,
 );
 
-/// [text] without letters that nobody sees.
-String seenLetters(String text) => text.replaceAll(_unseen, '');
+/// [text] without letters that nobody sees, and without towers of signs above or
+/// below a letter: four are more than any language needs.
+String seenLetters(String text) =>
+    text.replaceAll(_unseen, '').replaceAllMapped(towers, (match) => match[1]!);
+
+/// They reach over the lines around them.
+final towers = RegExp(r'(\p{M}{4})\p{M}+', unicode: true);
 
 final _gaps = RegExp(r'[ \t\r\n\f]+');
 
@@ -183,7 +207,20 @@ final class _HtmlReader {
   /// Of the pictures within the HTML.
   var _room = ViewLimits.pictures;
 
+  /// Letters that certainly nobody sees, and whether some of them stand behind a
+  /// text that is seen.
+  var leftOut = 0;
+  var leavesOutLater = false;
+  var _hasBegun = false;
+
   void _note() => _styles.hasDoubt = true;
+
+  void _leaveOut(String text) {
+    leftOut += max(_signs.allMatches(text).length, 1);
+    leavesOutLater |= _hasBegun;
+  }
+
+  static final _signs = RegExp(r'[\p{L}\p{N}]', unicode: true);
 
   void element(Element element, Look parent, _Around around) {
     final tag = element.localName ?? '';
@@ -235,6 +272,7 @@ final class _HtmlReader {
 
     switch (tag) {
       case 'br':
+        _word = 0;
         if (!look.isHidden) _add(ShownSpan('\n', link: around.link));
       case 'hr':
         endText();
@@ -300,27 +338,33 @@ final class _HtmlReader {
     }
   }
 
-  /// Whether a text at this place is shown. Notes what is not sure.
-  bool _isSeen(Look look, {bool isAlone = false}) {
+  /// Whether [text] is shown at this place. Notes what is not sure.
+  bool _isSeen(String text, Look look, {bool isAlone = false}) {
     final sight = look.sight(isAlone: isAlone);
-    if (sight != Sight.shown) _note();
-    return sight != Sight.hidden;
+    if (sight == Sight.hidden) {
+      _leaveOut(text);
+      return false;
+    }
+    if (sight == Sight.doubtful) _note();
+    return _hasBegun = true;
   }
 
   void _text(String data, Look look, _Around around) {
     final text = seenLetters(data);
     final isBlank = text.trim().isEmpty;
     if (isBlank && _spans.isEmpty) return;
-    if (isBlank ? look.sight() == Sight.hidden : !_isSeen(look)) return;
+    if (isBlank ? look.sight() == Sight.hidden : !_isSeen(text, look)) return;
     if (!isBlank) {
+      if (look.towers ||
+          towers.hasMatch(data) ||
+          look.hasOddFont && _letters.allMatches(text).length > 2) {
+        _note();
+      }
       final room = min(
         look.isClipped ? min(look.room, viewWidth) : look.room,
         look.groundRoom,
       );
-      if (room.isFinite && _isWide(text, look, room) ||
-          _longGap.hasMatch(text)) {
-        _note();
-      }
+      if (_isWide(text, look, room) || _longGap.hasMatch(text)) _note();
       _heading = around.heading;
       _isPreformatted |= look.isPreformatted;
     }
@@ -338,15 +382,47 @@ final class _HtmlReader {
     );
   }
 
-  /// Whether a word is wider than the box that cuts it off.
-  static bool _isWide(String text, Look look, double room) {
+  static final _letters = RegExp(r'\p{L}', unicode: true);
+
+  /// How wide the word is that goes on in the next text.
+  var _word = 0.0;
+
+  /// Whether a word is wider than the box that cuts it off. It can go on through
+  /// many elements.
+  bool _isWide(String text, Look look, double room) {
+    if (!room.isFinite) return false;
+    final size = look.size ?? 16;
+    var isWide = false;
+    void add(String part) {
+      // Nobody has to know how wide a megabyte is.
+      final counted = part.length > 2000 ? part.substring(0, 2000) : part;
+      for (final rune in counted.runes) {
+        _word += size * _widthOf(rune, isBold: look.isBold);
+      }
+      isWide |= _word > room;
+    }
+
     var start = 0;
-    final most = room / ((look.size ?? 16) * .5);
     for (final gap in _gaps.allMatches(text)) {
-      if (gap.start - start > most) return true;
+      add(text.substring(start, gap.start));
+      _word = 0;
       start = gap.end;
     }
-    return text.length - start > most;
+    add(text.substring(start));
+    return isWide;
+  }
+
+  /// A little more than in the usual fonts, as a part of their size.
+  static double _widthOf(int rune, {required bool isBold}) {
+    final width = switch (rune) {
+      0x69 || 0x6A || 0x6C || 0x2E || 0x2C || 0x3A || 0x3B || 0x27 => .3,
+      0x57 || 0x4D || 0x6D || 0x77 || 0x40 => .92,
+      >= 0x61 && <= 0x7A || >= 0x30 && <= 0x39 || < 0x41 => .54,
+      < 0x7F => .7,
+      < 0x2000 => .65,
+      _ => 1.0,
+    };
+    return isBold ? width * 1.07 : width;
   }
 
   void _add(ShownSpan span) {
@@ -375,6 +451,7 @@ final class _HtmlReader {
       );
     }
     _spans = [];
+    _word = 0;
     _heading = 0;
     _isPreformatted = false;
   }
@@ -399,7 +476,8 @@ final class _HtmlReader {
 
   void _picture(Element element, Look look, _Around around) {
     if (look.isHidden || look.isUnseen) {
-      if ((element.attributes['alt'] ?? '').trim().isNotEmpty) _note();
+      final alt = (element.attributes['alt'] ?? '').trim();
+      if (alt.isNotEmpty) _leaveOut(alt);
       return;
     }
     int? size(String name) {
@@ -417,7 +495,10 @@ final class _HtmlReader {
     final written = seenLetters(element.attributes['alt'] ?? '')
         .replaceAll(_gaps, ' ')
         .trim();
-    if (look.isClipped && (width ?? 0) > min(look.room, viewWidth) * .8) {
+    final beside = 2 * (int.tryParse(element.attributes['hspace'] ?? '') ?? 0);
+    if ((look.isClipped || look.groundRoom < viewWidth) &&
+        (width ?? 0) + beside >
+            min(min(look.room, look.groundRoom), viewWidth) * .8) {
       _note();
     }
     if ((width ?? 99) <= 2 || (height ?? 99) <= 2) {
@@ -426,7 +507,9 @@ final class _HtmlReader {
       return;
     }
     // It has the look of a text at this place.
-    final alt = written.isEmpty || !_isSeen(look, isAlone: true) ? '' : written;
+    final alt = written.isEmpty || !_isSeen(written, look, isAlone: true)
+        ? ''
+        : written;
     final source = (element.attributes['src'] ?? '').trim();
     final uri = source.startsWith(RegExp('data:', caseSensitive: false))
         ? null
@@ -444,6 +527,7 @@ final class _HtmlReader {
       remote = uri.isScheme('https') ? uri : uri.replace(scheme: 'https');
     }
     if (path == null && remote == null && bytes == null && alt.isEmpty) return;
+    _hasBegun = true;
     endText();
     int? shown(int? points) => points?.clamp(3, 4000);
     blocks.add(
