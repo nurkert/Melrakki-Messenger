@@ -405,6 +405,14 @@ void main() {
       );
     });
 
+    test('whose ID is odd', () {
+      expect(_plain(_en.personAddress(const Person('@1234567', ''))), '@…4567');
+      expect(
+        _plain(_en.personAddress(const Person('@1234567:[2001:db8::7]:1', ''))),
+        '@…4567:[2001:db8::7]:1',
+      );
+    });
+
     test('in both languages', () {
       const nobody = Person(_lid, '', mark: mark);
       expect(_plain(_de.personName(nobody)), 'Person bei WhatsApp ·1234');

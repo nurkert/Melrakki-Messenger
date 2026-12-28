@@ -91,7 +91,7 @@ extension ChatTexts on AppLocalizations {
       '${foreignName(service)} ·${foreignId(tail)}',
     // With the server: it must not look like somebody at a service.
     PersonMark(:final tail) => foreignId(
-      '@…$tail${person.id.substring(person.id.indexOf(':').clamp(0, person.id.length))}',
+      ['@…$tail', ...person.id.split(':').skip(1)].join(':'),
     ),
   };
 
