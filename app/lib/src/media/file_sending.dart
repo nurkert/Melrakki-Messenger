@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_player/app_player.dart' show VoiceRecording;
@@ -14,6 +15,7 @@ import '../chats/timeline_controller.dart';
 import '../lanes/lanes_controller.dart';
 import 'chosen_files.dart';
 import 'file_drops.dart';
+import 'recording.dart';
 import 'send_dialog.dart';
 import 'system_files.dart';
 
@@ -152,7 +154,7 @@ mixin FileSending<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     if (userId == null || picked.isNothing) {
       return false;
     }
-    if (picked.files.isEmpty) {
+    if (picked.files.isEmpty && waiting.of(userId, id) == null) {
       if (mounted) {
         final texts = AppLocalizations.of(context);
         say(
@@ -175,6 +177,36 @@ mixin FileSending<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   Future<bool> pasteFiles() async {
     if (!canAttach(ref.read(timelineProvider(chatId)))) return false;
     return _take(system.paste(AppLocalizations.of(context).attachmentPicture));
+  }
+
+  /// What the keyboard gave waits like everything else that is chosen, and is
+  /// shown before anybody can send it. Only what it is by its content counts.
+  void takeInserted(Uint8List? bytes) {
+    if (!mounted) return;
+    final texts = AppLocalizations.of(context);
+    final view = ref.read(timelineProvider(chatId));
+    if (ref.read(recordingProvider).live?.chatId == chatId) {
+      return say(texts.insertedWhileRecording);
+    }
+    if (!canAttach(view)) {
+      return say(
+        drafts.targetOf(chatId)?.use == DraftUse.edit
+            ? texts.insertedWhileEditing
+            : texts.insertedNotNow,
+      );
+    }
+    final picture = ChosenFile.inserted(bytes, texts.attachmentPicture);
+    if (picture == null && !isPreviewing) return say(texts.insertedNoPicture);
+    // In the preview, that is where it has to be said.
+    unawaited(
+      _take(
+        Future.value(
+          picture == null
+              ? const PickedFiles([], unreadable: 1)
+              : PickedFiles([picture]),
+        ),
+      ),
+    );
   }
 
   /// Shows what waits here, whoever chose it and when.
@@ -206,6 +238,7 @@ mixin FileSending<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         },
         onMore: attach,
         onPaste: pasteFiles,
+        onInserted: takeInserted,
         onSend: (files, draft, to) => _sendFiles(files, draft, to, again),
         // What the server did not take goes out in the place of that.
         onSchedule: again == null ? laterFiles : null,

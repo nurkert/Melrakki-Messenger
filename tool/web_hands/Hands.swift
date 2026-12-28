@@ -387,9 +387,18 @@ final class Hands: XCTestCase {
     try open("/asking")
     let words = page.staticTexts["Invented Service"].firstMatch
     try until("the words") { words.exists }
-    words.press(forDuration: 1.2)
     let copy = app.menuItems["Copy"].firstMatch
-    try until("the menu") { copy.exists }
+    // Whoever presses and sees nothing presses once more: a page that has just
+    // come can miss the first one.
+    var pressed = Date.distantPast
+    try until("the menu") {
+      if copy.exists { return true }
+      if Date().timeIntervalSince(pressed) > 12 {
+        words.press(forDuration: 1.2)
+        pressed = Date()
+      }
+      return copy.exists
+    }
     picture("menu-text")
     note("menu: \(app.menuItems.allElementsBoundByIndex.map(\.label))")
     for name in ["Share…", "Share...", "Look Up", "Translate", "Search Web"] {

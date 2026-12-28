@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -36,6 +37,10 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
 
   /// What held before everything was reset, as long as that can be undone.
   Keymap? _before;
+
+  /// What held right after that. Once another device has changed something, it
+  /// cannot be undone any more: that would take its change back too.
+  Keymap? _after;
   Timer? _undoing;
 
   @override
@@ -145,8 +150,23 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
       isApplePlatform ? Keymap.appleDefaults : Keymap.defaults,
       _texts.shortcutsResetDone,
     );
+    _undoUntil(before);
+  }
+
+  void _undoUntil(Keymap before) {
     _before = before;
+    _after = _shortcuts.keymap;
     _undoing = Timer(AppDurations.undo, () => setState(() => _before = null));
+  }
+
+  /// What another device has changed is as it was before.
+  void _bringBack() {
+    final before = _shortcuts.keymap;
+    _undoing?.cancel();
+    _record(null);
+    _shortcuts.bringBack();
+    _say(_texts.shortcutsBroughtBack);
+    _undoUntil(before);
   }
 
   void _undo() {
@@ -196,7 +216,8 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
           action,
     ];
     final isChanged = AppAction.values.any(keymap.isChanged);
-    final undo = _before == null ? null : _undo;
+    final undo = _before == null || _after != keymap ? null : _undo;
+    final changed = _shortcuts.before.keys.where(_isOffered).length;
     final said =
         _said ??
         (_shortcuts.isKept
@@ -211,7 +232,7 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
         AppAction.undo: undo,
       },
       child: AppDialog.pages(
-        width: 520,
+        width: _width,
         isHigh: true,
         closeLabel: texts.close,
         backLabel: texts.back,
@@ -268,6 +289,24 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (changed > 0)
+                  Semantics(
+                    liveRegion: true,
+                    child: AppNotice(
+                      icon: AppIcon(AppIcons.info),
+                      text: texts.shortcutsChangedThere(changed),
+                      actions: [
+                        AppButton(
+                          label: texts.shortcutsBringBack,
+                          onPressed: _bringBack,
+                        ),
+                        AppButton(
+                          label: texts.shortcutsKeep,
+                          onPressed: _shortcuts.keepChanged,
+                        ),
+                      ],
+                    ),
+                  ),
                 if (shown.isEmpty)
                   Text(
                     texts.searchNothing,
@@ -296,54 +335,95 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
     final name = texts.action(action);
     final keys = shortcutOf(context, action);
     final first = action.defaultCombo(isApple: isApplePlatform);
+    final before = _shortcuts.before.containsKey(action)
+        ? texts.shortcutChangedThere(switch (_keys(_shortcuts.before[action])) {
+            '' => texts.shortcutNone,
+            final keys => keys,
+          })
+        : null;
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: Text(name, style: theme.text(AppTextSizes.body)),
+        ),
+        if (before != null)
+          Text(
+            before,
+            // The name above is only to be seen.
+            semanticsLabel: '$name. $before',
+            style: theme.text(
+              AppTextSizes.small,
+              color: theme.colors.textMuted,
+            ),
+          ),
+      ],
+    );
+    final controls = [
+      if (keymap.isChanged(action))
+        AppIconButton(
+          icon: AppIcon(AppIcons.retry, size: AppTextSizes.title),
+          label: texts.shortcutRestore(
+            name,
+            first == null ? texts.shortcutNone : _keys(first),
+          ),
+          touch: isTouchPlatform,
+          onPressed: () => _restore(action),
+        ),
+      AppKeyRecorder(
+        label: _recording == action
+            ? '$name, ${texts.shortcutPress}'
+            : keys.isEmpty
+            ? texts.shortcutChangeNone(name)
+            : texts.shortcutChange(name, keys.join(' ')),
+        keys: keys,
+        noneLabel: texts.shortcutNone,
+        recordingLabel: texts.shortcutPress,
+        keysOf: (held) => texts.modifiers(held, onApple: isApplePlatform),
+        isRecording: _recording == action,
+        onRecording: (isOn) {
+          if (isOn) return _record(action);
+          // Another one may record already.
+          if (_recording != action) return;
+          _record(null);
+          _say(texts.shortcutUnchanged);
+        },
+        onCombo: (combo) => _onCombo(action, combo),
+        onClear: () => _change(keymap.clear(action), texts.shortcutLost(name)),
+        onUnusable: (problem) => _say(_refusal(problem, const {})),
+        onWaiting: () => _say(texts.shortcutWaiting),
+      ),
+    ];
     return Container(
       key: ValueKey(action),
       constraints: const BoxConstraints(minHeight: 44),
       padding: const EdgeInsetsDirectional.only(start: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: ExcludeSemantics(
-              child: Text(name, style: theme.text(AppTextSizes.body)),
+      child: _isNarrow(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                words,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: controls,
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: words),
+                const SizedBox(width: 10),
+                ...controls,
+              ],
             ),
-          ),
-          const SizedBox(width: 10),
-          if (keymap.isChanged(action))
-            AppIconButton(
-              icon: AppIcon(AppIcons.retry, size: AppTextSizes.title),
-              label: texts.shortcutRestore(
-                name,
-                first == null ? texts.shortcutNone : _keys(first),
-              ),
-              touch: isTouchPlatform,
-              onPressed: () => _restore(action),
-            ),
-          AppKeyRecorder(
-            label: _recording == action
-                ? '$name, ${texts.shortcutPress}'
-                : keys.isEmpty
-                ? texts.shortcutChangeNone(name)
-                : texts.shortcutChange(name, keys.join(' ')),
-            keys: keys,
-            noneLabel: texts.shortcutNone,
-            recordingLabel: texts.shortcutPress,
-            keysOf: (held) => texts.modifiers(held, onApple: isApplePlatform),
-            isRecording: _recording == action,
-            onRecording: (isOn) {
-              if (isOn) return _record(action);
-              // Another one may record already.
-              if (_recording != action) return;
-              _record(null);
-              _say(texts.shortcutUnchanged);
-            },
-            onCombo: (combo) => _onCombo(action, combo),
-            onClear: () =>
-                _change(keymap.clear(action), texts.shortcutLost(name)),
-            onUnusable: (problem) => _say(_refusal(problem, const {})),
-            onWaiting: () => _say(texts.shortcutWaiting),
-          ),
-        ],
-      ),
     );
   }
+
+  static const _width = 520.0;
+
+  /// Large letters leave no room for keys beside a name, also in a large window.
+  static bool _isNarrow(BuildContext context) =>
+      math.min(MediaQuery.sizeOf(context).width, _width) <
+      MediaQuery.textScalerOf(context).scale(300);
 }

@@ -650,7 +650,7 @@ Scheduled **mail** waits in the vault and needs a running, unlocked Melrakki; th
 
 Whether a picture or a sticker of others loads by itself follows the stricter of two rules: ours, which never loads in chats with strangers, and the setting of the account (`m.media_preview_config`, and its earlier name `io.element.msc4278.media_preview_config`, the only one that Element Web still writes). A value that is not known counts as no. This holds on a workplace device too.
 
-**GIFs** are uploaded as encrypted media in encrypted chats, so recipients never contact a provider. They come from files, the clipboard and the keyboard. GIF search is off until the user enters the address of a small proxy on their own server; the search service then sees only that server.
+**GIFs** are uploaded as encrypted media in encrypted chats, so recipients never contact a provider. They come from files, the clipboard and the keyboard. What a keyboard gives, also its stickers, is shown before it is sent; only PNG, JPEG, GIF and WebP count, by their content, and an address beside them is never followed. Only keyboards of Android can hand over a picture; elsewhere they copy it, and the menu of the field offers to paste it. On iPhones and Macs the app reads a copied GIF, WebP, PNG or JPEG as it was copied, so one that moves still does; iOS can ask first. Other kinds and other systems give a still picture. A GIF or WebP goes before text that is only its address; other text goes first. GIF search is off until the user enters the address of a small proxy on their own server; the search service then sees only that server.
 
 **Location** sends one position after a tap, exact or as an area of about one kilometre, and shows coordinates with "Open in maps". Coordinates can also be typed; that is sent as a place and not as where somebody is. No map tiles are loaded, and live location is not in version 1.
 
@@ -759,7 +759,7 @@ Every command is registered once in the action layer (see 5d) with a name, a gro
 - Ctrl/Cmd+K finds chats and commands.
 - Every binding can be changed or removed. A binding already in use is swapped, and the app says so. One button restores the defaults.
 - Configurable bindings need Ctrl/Cmd, Alt, a function key or Page Up/Down, so they never collide with typing. A few context keys are fixed and not configurable, such as arrow up in an empty composer, Esc, and Enter on a focused message.
-- What was changed is kept in the vault, one row for each command and family of systems, ready for the later sync. While the app is locked the defaults hold.
+- What was changed is kept in the vault, one row for each command and family of systems, and shared as "State across devices" says. While the app is locked the defaults hold.
 - Defaults differ per platform where the system reserves a combination. Bindings store the logical key, so other keyboard layouts work; on a layout without Latin letters the place of the key counts.
 - A test fails when a command has no name in every language or two defaults collide.
 
@@ -1052,7 +1052,7 @@ Confirmed bridges, rules, merged people, topics, groups, order-card choices, dra
 - **Only the entry of the key says which key counts.** A device that sees another entry than the one its key came from writes nothing until a full device or the recovery key has given it the new one. A device never goes back to an earlier key.
 - **A new recovery key always brings a new sharing key,** because the old recovery key opens the old one. A new identity ends the old sharing key on every device, also where no new one could be made yet. After a loss both change together: a new sharing key alone protects nothing, as the server can bring the old entry back, and a new device would take it. The app makes a new recovery key for the identity as it is. That needs the present one, because the master key is on no device; without it only a new identity helps. The secrets are stored for the new key beside the old one, checked, and only then taken from the old one, so that at each moment one of the two opens all of them.
 - **As long as the neutral domain is not chosen,** nothing is shared in a release build. A development build does it only with a server on the same computer, where all accounts are invented: an entry can be emptied on a server, but its name never goes.
-- Shortcuts sync per platform family, because the defaults differ. Appearance, push, lock timeout, lane columns and confirmed cloud consents stay per device.
+- Shortcuts sync per platform family (Apple, Linux, Windows, Android), because the defaults differ; they never mix. They stay in the vault as well, as they belong to the person and outlast a sign-out. If two commands were given the same keys on two devices, the later choice has them, and the other command goes back to its first keys or has none. Keys that are reserved or needed to type are not taken over, and what only a newer version understands is kept. The editor says what another device has changed and offers the keys from before. Appearance, push, lock timeout, lane columns and confirmed cloud consents stay per device.
 - The later change wins. Conflicting edits to a rule or a merge are shown, never silently combined.
 - Matrix read receipts and IMAP flags sync through their own protocols.
 - A workplace device takes no part in this sync.

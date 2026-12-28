@@ -1,7 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import '../sharing/shared_record.dart';
 import 'app_action.dart';
+import 'key_choices.dart';
 import 'key_combo.dart';
 import 'key_rules.dart';
+
+/// The keys that [choice] asks for, or none. Null if it cannot be used for
+/// [action] on [system].
+({KeyCombo? combo})? wishOf(
+  AppAction action,
+  KeyChoice choice,
+  KeySystem system,
+) {
+  if (choice.isFirst) {
+    return (combo: action.defaultCombo(isApple: system.isApple));
+  }
+  final text = choice.combo;
+  if (text == null) return (combo: null);
+  final combo = KeyCombo.tryParse(text);
+  return combo == null || problemOf(action, combo, system) != null
+      ? null
+      : (combo: combo);
+}
 
 /// The result of assigning a combination.
 final class KeymapChange {
@@ -24,54 +44,43 @@ final class Keymap {
   /// The same on the systems of Apple, see [AppAction.defaultCombo].
   static const appleDefaults = Keymap._({}, isApple: true);
 
-  /// Restores stored changes. Entries that are unknown, not assignable or
-  /// already taken are skipped, so a damaged file never blocks the keyboard.
-  factory Keymap.fromJson(Map<String, Object?> json, {bool isApple = false}) {
-    final overrides = <AppAction, KeyCombo?>{};
-    for (final MapEntry(:key, :value) in json.entries) {
-      final action = AppAction.values.asNameMap()[key];
+  /// What holds after all [choices] for a [system], in whatever order they
+  /// come. If two commands want the same keys, the later choice has them. The
+  /// other one goes back to its first keys, or has none if they are taken too.
+  ///
+  /// Choices that are unknown here or that [problemOf] refuses are passed over,
+  /// so neither a damaged file nor another device can take a key that is needed
+  /// to type.
+  factory Keymap.of(Iterable<KeyChoice> choices, KeySystem system) {
+    final isApple = system.isApple;
+    final actions = AppAction.values.asNameMap();
+    final sorted = [...choices]
+      ..sort((a, b) {
+        final order = b.stamp.compareTo(a.stamp);
+        return order != 0 ? order : a.action.compareTo(b.action);
+      });
+    final result = <AppAction, KeyCombo?>{};
+    final used = <KeyCombo>{};
+    for (final choice in sorted) {
+      final action = actions[choice.action];
       if (action == null) continue;
-      if (value == null) {
-        overrides[action] = null;
-      } else if (value is String) {
-        final combo = KeyCombo.tryParse(value);
-        if (combo != null && combo.isAssignable) overrides[action] = combo;
-      }
+      final wish = wishOf(action, choice, system);
+      if (wish == null) continue;
+      final combo = wish.combo;
+      if (combo == null || used.add(combo)) result[action] = combo;
     }
-    // Drop overrides until no combination is used twice. Dropping one can
-    // bring back a default that collides with another override.
-    while (true) {
-      final seen = <KeyCombo, AppAction>{};
-      AppAction? clash;
-      for (final action in AppAction.values) {
-        final combo = overrides.containsKey(action)
-            ? overrides[action]
-            : action.defaultCombo(isApple: isApple);
-        if (combo == null) continue;
-        final other = seen[combo];
-        if (other != null) {
-          clash = overrides.containsKey(action) ? action : other;
-          break;
-        }
-        seen[combo] = action;
-      }
-      if (clash == null) {
-        return Keymap._(Map.unmodifiable(overrides), isApple: isApple);
-      }
-      overrides.remove(clash);
+    for (final action in AppAction.values) {
+      if (result.containsKey(action)) continue;
+      final first = action.defaultCombo(isApple: isApple);
+      result[action] = first != null && used.add(first) ? first : null;
     }
+    return Keymap._({}, isApple: isApple)._normalized(result);
   }
 
   final Map<AppAction, KeyCombo?> _overrides;
 
   /// Whose defaults hold where nothing was changed.
   final bool isApple;
-
-  /// Only the differences from the defaults; null means no shortcut.
-  Map<String, String?> toJson() => {
-    for (final MapEntry(:key, :value) in _overrides.entries)
-      key.name: value?.toString(),
-  };
 
   KeyCombo? comboFor(AppAction action) => _overrides.containsKey(action)
       ? _overrides[action]
@@ -113,6 +122,31 @@ final class Keymap {
         null => KeymapChange(clear(action)),
         final combo => assign(action, combo, system: system),
       };
+
+  /// With [combos], also if other commands have them now: those go back to their
+  /// first keys, or have none.
+  Keymap withAll(Map<AppAction, KeyCombo?> combos, KeySystem system) =>
+      Keymap.of([
+        for (final action in AppAction.values)
+          KeyChoice(
+            action.name,
+            Stamp(combos.containsKey(action) ? 2 : 1, ''),
+            combo:
+                (combos.containsKey(action) ? combos[action] : comboFor(action))
+                    ?.toString(),
+          ),
+      ], system);
+
+  /// Whether every action has the same combination.
+  @override
+  bool operator ==(Object other) =>
+      other is Keymap &&
+      other.isApple == isApple &&
+      AppAction.values.every((a) => other.comboFor(a) == comboFor(a));
+
+  @override
+  int get hashCode =>
+      Object.hashAll([isApple, for (final a in AppAction.values) comboFor(a)]);
 
   Keymap clear(AppAction action) => _normalized({..._overrides, action: null});
 

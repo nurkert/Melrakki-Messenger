@@ -216,6 +216,15 @@ const Map<String, Map<String, KeptTable>> keptTables = {
         'is_deleted': 'yes or no',
       },
     ),
+    'shortcuts_before': (
+      why: 'the keys from before another device changed them',
+      goes: 'never here: shortcuts are not shared',
+      columns: {
+        'system': 'the kind of computer',
+        'action': 'the command',
+        'combo': 'the keys from before',
+      },
+    ),
   },
   'matrix': {
     'box_client': (
@@ -946,7 +955,7 @@ const Map<String, Map<String, String>> keptKinds = {
   'matrix_work.shared': {
     'drafts': 'only for chosen chats',
     'pins': 'only of chosen chats',
-    'shortcuts': 'not used yet',
+    'shortcuts': 'never here: they are not shared',
   },
   'matrix_work.scheduled': {
     'waiting': 'the server does not have it',

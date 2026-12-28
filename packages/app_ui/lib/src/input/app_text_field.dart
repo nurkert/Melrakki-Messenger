@@ -41,6 +41,7 @@ class AppTextField extends StatefulWidget {
     this.onReveal,
     this.onChanged,
     this.onSubmitted,
+    this.onInserted,
   }) : assert((revealLabel == null) == (concealLabel == null));
 
   final String label;
@@ -88,6 +89,9 @@ class AppTextField extends StatefulWidget {
   final ValueChanged<bool>? onReveal;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+
+  /// See [AppTextInput.onInserted].
+  final ValueChanged<Uint8List?>? onInserted;
 
   @override
   State<AppTextField> createState() => _AppTextFieldState();
@@ -170,6 +174,7 @@ class _AppTextFieldState extends State<AppTextField> {
                         formatters: widget.formatters,
                         onChanged: widget.onChanged,
                         onSubmitted: widget.onSubmitted,
+                        onInserted: widget.onInserted,
                       ),
                     ),
                   ),

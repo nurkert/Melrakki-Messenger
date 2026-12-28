@@ -7,10 +7,12 @@ import 'dart:io';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/media/system_files.dart';
 import 'package:app_core/app_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_attachments.dart';
+import 'support/sample_pictures.dart';
 
 /// The vault closes while the second piece is read.
 final class _Closing extends FakeFile {
@@ -162,6 +164,103 @@ void main() {
       // None there is no failure.
       await files().forgetCopies();
     }, skip: Platform.isWindows ? 'needs chmod' : null);
+  });
+
+  group('pasting', () {
+    const own = MethodChannel('app/device_help');
+    const plugin = MethodChannel('pasteboard');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final asked = <String>[];
+    final still = Uint8List.fromList([0x89, ...'PNG\r\n'.codeUnits, 26, 10]);
+
+    /// A clipboard with [text] and [kinds]. What the plugin makes of a picture
+    /// is always a still.
+    void copy({String? text, Map<String, Uint8List> kinds = const {}}) {
+      asked.clear();
+      messenger
+        ..setMockMethodCallHandler(own, (call) async {
+          for (final kind in (call.arguments as List).cast<String>()) {
+            if (kinds[kind] case final bytes?) {
+              asked.add(kind);
+              return bytes;
+            }
+          }
+          return null;
+        })
+        ..setMockMethodCallHandler(plugin, (call) async {
+          if (call.method != 'image') return null;
+          asked.add('still');
+          return kinds.isEmpty && text != null ? null : still;
+        })
+        ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.hasStrings') {
+            return {'value': text != null};
+          }
+          if (call.method != 'Clipboard.getData') return null;
+          asked.add('text');
+          return {'text': text};
+        });
+    }
+
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.iOS);
+    tearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      for (final channel in [own, plugin, SystemChannels.platform]) {
+        messenger.setMockMethodCallHandler(channel, null);
+      }
+    });
+
+    const gif = 'com.compuserve.gif';
+    const address = 'https://example.org/cat.gif';
+    Future<PickedFiles> paste() => files().paste('Picture');
+
+    test('a GIF comes as it was copied, and still moves', () async {
+      for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+        debugDefaultTargetPlatformOverride = platform;
+        copy(kinds: {'public.png': still, gif: movingGif()});
+        final file = (await paste()).files.single;
+        expect(await file.readAll(), movingGif());
+        expect((file.name, file.type), ('Picture.gif', 'image/gif'));
+        expect(asked, [gif], reason: 'only what is needed is read');
+      }
+    });
+
+    test('goes before its own address, but not before other text', () async {
+      copy(text: ' $address\n', kinds: {gif: movingGif()});
+      expect((await paste()).files.single.type, 'image/gif');
+      for (final text in ['See $address', 'a\tb', '$address $address', '']) {
+        copy(text: text, kinds: {gif: movingGif(), 'public.png': still});
+        expect((await paste()).isNothing, isTrue, reason: text);
+      }
+      // A table is there as a still picture too. Nothing of it is read.
+      copy(text: address, kinds: {'public.png': still});
+      expect((await paste()).isNothing, isTrue);
+      expect(asked, isEmpty);
+    });
+
+    test('its content counts, not its kind', () async {
+      copy(kinds: {gif: still});
+      expect((await paste()).files.single.name, 'Picture.png');
+      copy(kinds: {gif: words});
+      final PickedFiles(files: taken, :unreadable) = await paste();
+      expect((taken.length, unreadable), (0, 1));
+    });
+
+    test('a no to the question of iOS is the end of it', () async {
+      copy(kinds: {gif: Uint8List(0)});
+      expect((await paste()).isNothing, isTrue);
+      expect(asked, [gif]);
+    });
+
+    test('other kinds and other systems get a still as before', () async {
+      copy(kinds: {'public.heic': words});
+      expect((await paste()).files.single.name, 'Picture.png');
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      copy(kinds: {gif: movingGif()});
+      expect(await (await paste()).files.single.readAll(), still);
+      expect(asked, ['still']);
+    });
   });
 
   test('folders are told apart from what cannot be read', () async {

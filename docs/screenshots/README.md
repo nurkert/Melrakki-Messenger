@@ -18,7 +18,6 @@ Somebody new waits quietly between the chats until you answer.
 
 <p>
 <a href="request-phone.webp"><img src="small/request-phone.webp" width="250" alt="Somebody new waits quietly between the chats until you answer. (phone)"></a>
-<a href="request-phone-dark-german.webp"><img src="small/request-phone-dark-german.webp" width="250" alt="Somebody new waits quietly between the chats until you answer. (phone, dark, German)"></a>
 </p>
 
 A chat is muted or deleted with one finger, and there is a way back.
@@ -109,8 +108,6 @@ What a service has not taken says so, and why, at the message itself.
 
 <p>
 <a href="not-taken-phone.webp"><img src="small/not-taken-phone.webp" width="250" alt="What a service has not taken says so, and why, at the message itself. (phone)"></a>
-<a href="not-taken-phone-dark-german.webp"><img src="small/not-taken-phone-dark-german.webp" width="250" alt="What a service has not taken says so, and why, at the message itself. (phone, dark, German)"></a>
-<a href="not-taken-computer-dark.webp"><img src="small/not-taken-computer-dark.webp" width="520" alt="What a service has not taken says so, and why, at the message itself. (computer, dark)"></a>
 </p>
 
 ## Threads as lanes
@@ -127,7 +124,6 @@ The tabs above the field say where the next message goes.
 
 <p>
 <a href="thread-answer-phone.webp"><img src="small/thread-answer-phone.webp" width="250" alt="The tabs above the field say where the next message goes. (phone)"></a>
-<a href="thread-answer-computer-dark.webp"><img src="small/thread-answer-computer-dark.webp" width="520" alt="The tabs above the field say where the next message goes. (computer, dark)"></a>
 </p>
 
 One thread by itself. The others wait behind their tabs.
@@ -141,7 +137,6 @@ All threads of a chat in one place. Old ones open whole, without loading the cha
 <p>
 <a href="thread-list-phone.webp"><img src="small/thread-list-phone.webp" width="250" alt="All threads of a chat in one place. Old ones open whole, without loading the chat. (phone)"></a>
 <a href="thread-list-computer-dark.webp"><img src="small/thread-list-computer-dark.webp" width="520" alt="All threads of a chat in one place. Old ones open whole, without loading the chat. (computer, dark)"></a>
-<a href="thread-list-phone-german.webp"><img src="small/thread-list-phone-german.webp" width="250" alt="All threads of a chat in one place. Old ones open whole, without loading the chat. (phone, German)"></a>
 </p>
 
 ## Finding things
@@ -191,14 +186,12 @@ People from another service by name or number, and never by an ID.
 
 <p>
 <a href="service-names-phone.webp"><img src="small/service-names-phone.webp" width="250" alt="People from another service by name or number, and never by an ID. (phone)"></a>
-<a href="service-names-phone-dark-german.webp"><img src="small/service-names-phone-dark-german.webp" width="250" alt="People from another service by name or number, and never by an ID. (phone, dark, German)"></a>
 </p>
 
 What another service no longer takes is said in time, and no word of it is lost.
 
 <p>
 <a href="too-late-to-change-phone.webp"><img src="small/too-late-to-change-phone.webp" width="250" alt="What another service no longer takes is said in time, and no word of it is lost. (phone)"></a>
-<a href="too-late-to-change-phone-dark-german.webp"><img src="small/too-late-to-change-phone-dark-german.webp" width="250" alt="What another service no longer takes is said in time, and no word of it is lost. (phone, dark, German)"></a>
 </p>
 
 ## Private by default
@@ -220,7 +213,6 @@ Protecting the device can wait, and the app says what that means.
 
 <p>
 <a href="now-or-later-phone.webp"><img src="small/now-or-later-phone.webp" width="250" alt="Protecting the device can wait, and the app says what that means. (phone)"></a>
-<a href="now-or-later-phone-dark-german.webp"><img src="small/now-or-later-phone-dark-german.webp" width="250" alt="Protecting the device can wait, and the app says what that means. (phone, dark, German)"></a>
 </p>
 
 An account is made in the app, and a name says at once whether it is free.
@@ -241,8 +233,6 @@ What a bridge cannot read is never shown as if it had arrived.
 
 <p>
 <a href="not-arrived-phone.webp"><img src="small/not-arrived-phone.webp" width="250" alt="What a bridge cannot read is never shown as if it had arrived. (phone)"></a>
-<a href="not-arrived-phone-dark-german.webp"><img src="small/not-arrived-phone-dark-german.webp" width="250" alt="What a bridge cannot read is never shown as if it had arrived. (phone, dark, German)"></a>
-<a href="not-arrived-computer-dark.webp"><img src="small/not-arrived-computer-dark.webp" width="520" alt="What a bridge cannot read is never shown as if it had arrived. (computer, dark)"></a>
 </p>
 
 Old messages without a key are one quiet line that says what helps.
@@ -296,7 +286,6 @@ One question for all services that the server is connected to.
 
 <p>
 <a href="other-services-phone.webp"><img src="small/other-services-phone.webp" width="250" alt="One question for all services that the server is connected to. (phone)"></a>
-<a href="other-services-phone-dark-german.webp"><img src="small/other-services-phone-dark-german.webp" width="250" alt="One question for all services that the server is connected to. (phone, dark, German)"></a>
 <a href="other-services-computer.webp"><img src="small/other-services-computer.webp" width="520" alt="One question for all services that the server is connected to. (computer)"></a>
 </p>
 

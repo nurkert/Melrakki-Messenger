@@ -112,13 +112,23 @@ abstract interface class StateSharing {
   /// The values of [kind] by their keys, whoever has written them.
   Map<String, Map<String, Object?>> valuesOf(SharedKind kind);
 
+  /// The last version of everything of [kind], also of what was deleted.
+  Map<String, SharedRecord> recordsOf(SharedKind kind);
+
+  /// The name of this device in what it writes.
+  String get device;
+
   /// Null deletes it. Fields that [value] does not name stay as they are.
   /// Holds at once and completes when it is stored here.
+  ///
+  /// With [at] it is an older change that others have not heard of. It does
+  /// nothing if there is a version from then or later.
   Future<void> setValue(
     SharedKind kind,
     String key,
-    Map<String, Object?>? value,
-  );
+    Map<String, Object?>? value, {
+    DateTime? at,
+  });
 
   /// What was changed by another device, or by the account itself.
   Stream<({SharedKind kind, String key})> get changes;
