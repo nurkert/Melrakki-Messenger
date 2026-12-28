@@ -7,9 +7,11 @@ import '../controls/app_pressable.dart';
 import '../controls/app_slider.dart';
 import '../icons/app_icon.dart';
 import '../icons/icons.g.dart';
+import '../layers/app_overlap.dart';
 import '../media/app_picture.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
+import 'app_bubble_corner.dart';
 
 /// How loud something is over its time, as a row of bars.
 class AppWaveform extends StatelessWidget {
@@ -38,21 +40,74 @@ class AppWaveform extends StatelessWidget {
   /// stand out with at least 3:1: new messages are not to look switched off.
   static const quiet = 0.5;
 
+  /// Nobody knows how loud it is, or it is the same everywhere. A row of equal
+  /// points would look broken.
+  bool get isUnknown =>
+      !isLive && (levels.isEmpty || levels.every((l) => l == levels.first));
+
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: height,
-    width: double.infinity,
-    child: CustomPaint(
-      painter: _Bars(
-        levels: levels,
-        count: levels.length,
-        color: color,
-        value: value,
-        isLive: isLive,
-        isRtl: Directionality.of(context) == TextDirection.rtl,
+  Widget build(BuildContext context) {
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    return SizedBox(
+      height: height,
+      width: double.infinity,
+      child: CustomPaint(
+        painter: isUnknown
+            ? _CalmLine(color: color, value: value, isRtl: isRtl)
+            : _Bars(
+                levels: levels,
+                count: levels.length,
+                color: color,
+                value: value,
+                isLive: isLive,
+                isRtl: isRtl,
+              ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+/// A slim line with the place on it, where no waveform is known.
+class _CalmLine extends CustomPainter {
+  const _CalmLine({
+    required this.color,
+    required this.value,
+    required this.isRtl,
+  });
+
+  static const _width = 3.0, _knob = 5.0;
+
+  final Color color;
+  final double value;
+  final bool isRtl;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 2 * _knob) return;
+    // Its ends stand where the first and the last bar would.
+    const end = _width / 2;
+    final y = size.height / 2;
+    double x(double share) =>
+        end + (size.width - 2 * end) * (isRtl ? 1 - share : share);
+    final share = value.clamp(0.0, 1.0);
+    final at = x(share).clamp(_knob, size.width - _knob);
+    final line = Paint()
+      ..strokeWidth = _width
+      ..strokeCap = StrokeCap.round;
+    // Two parts that never lie on each other, or their colours would add up.
+    canvas
+      ..drawLine(
+        Offset(at, y),
+        Offset(x(1), y),
+        line..color = color.withValues(alpha: AppWaveform.quiet),
+      )
+      ..drawLine(Offset(x(0), y), Offset(at, y), line..color = color)
+      ..drawCircle(Offset(at, y), _knob, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_CalmLine old) =>
+      color != old.color || value != old.value || isRtl != old.isRtl;
 }
 
 class _Bars extends CustomPainter {
@@ -66,7 +121,7 @@ class _Bars extends CustomPainter {
   });
 
   static const _width = 3.0;
-  static const _step = 5.0;
+  static const _least = 5.0;
 
   final List<double> levels;
 
@@ -96,8 +151,12 @@ class _Bars extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bars = ((size.width + _step - _width) / _step).floor();
+    final bars = ((size.width + _least - _width) / _least).floor();
     if (bars <= 0) return;
+    // From one end of the place to the other, whatever its width is.
+    final step = isLive || bars == 1
+        ? _least
+        : (size.width - _width) / (bars - 1);
     final heard = value * size.width;
     final quiet = color.withValues(alpha: AppWaveform.quiet);
     for (var i = 0; i < bars; i++) {
@@ -105,7 +164,7 @@ class _Bars extends CustomPainter {
       final height = isEmpty
           ? _width
           : _width + (size.height - _width) * _level(i, bars).clamp(0.0, 1.0);
-      final left = i * _step;
+      final left = i * step;
       final x = isRtl ? size.width - left - _width : left;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
@@ -119,7 +178,7 @@ class _Bars extends CustomPainter {
               : Color.lerp(
                   quiet,
                   color,
-                  ((heard - left) / _step).clamp(0.0, 1.0),
+                  ((heard - left) / step).clamp(0.0, 1.0),
                 )!,
       );
     }
@@ -212,6 +271,7 @@ class AppSpeedButton extends StatelessWidget {
     required this.onPressed,
     this.color,
     this.ground,
+    this.isQuiet = false,
     this.touch = false,
   });
 
@@ -224,6 +284,9 @@ class AppSpeedButton extends StatelessWidget {
   final VoidCallback onPressed;
   final Color? color;
   final Color? ground;
+
+  /// Nothing plays at this speed yet.
+  final bool isQuiet;
   final bool touch;
 
   @override
@@ -234,10 +297,8 @@ class AppSpeedButton extends StatelessWidget {
       label: label,
       minSize: touch ? AppControlSizes.touch : 0,
       builder: (context, state) => Container(
-        // The same width for every speed.
-        constraints: BoxConstraints(
-          minWidth: MediaQuery.textScalerOf(context).scale(width),
-        ),
+        // The same for every speed and in every font.
+        width: MediaQuery.textScalerOf(context).scale(width),
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
         decoration: BoxDecoration(
@@ -247,12 +308,17 @@ class AppSpeedButton extends StatelessWidget {
           ),
           borderRadius: theme.radius(AppRadii.full),
         ),
-        child: Text(
-          text,
-          style: theme.text(
-            AppTextSizes.caption,
-            weight: FontWeight.w700,
-            color: color,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            text,
+            // "1.5×" in every direction of writing.
+            textDirection: TextDirection.ltr,
+            style: theme.text(
+              AppTextSizes.caption,
+              weight: isQuiet ? FontWeight.w600 : FontWeight.w700,
+              color: color,
+            ),
           ),
         ),
       ),
@@ -265,9 +331,10 @@ class AppSpeedButton extends StatelessWidget {
 TextStyle countingStyle(TextStyle style) =>
     style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
-/// A voice message in its bubble: a button, its waveform to move through it,
-/// and the time. Everything else appears once it is used, at a place that is
-/// empty until then.
+/// A voice message in its bubble: a button, its waveform to move through it and
+/// the speed on one line through their middles, and below the waveform how long
+/// it is. The time of the message stands at the end of that line, see
+/// [AppCornerLine]. Nothing moves when it is played.
 class AppVoiceMessage extends StatelessWidget {
   const AppVoiceMessage({
     super.key,
@@ -284,6 +351,7 @@ class AppVoiceMessage extends StatelessWidget {
     this.progress,
     this.isUnheard = false,
     this.speed,
+    this.isActive = false,
     this.warning,
     this.onAccent = false,
     this.touch = false,
@@ -309,8 +377,11 @@ class AppVoiceMessage extends StatelessWidget {
   /// A quiet point beside the time. The label of the message says it in words.
   final bool isUnheard;
 
-  /// While it is the one that plays.
+  /// Quiet until it is [isActive]. Null where it cannot be played.
   final ({String text, String label, VoidCallback onPressed})? speed;
+
+  /// Whether it is the one that plays or is paused.
+  final bool isActive;
 
   /// What is wrong with it, below everything.
   final String? warning;
@@ -333,6 +404,7 @@ class AppVoiceMessage extends StatelessWidget {
     final color = onAccent ? colors.onAccent : colors.text;
     final muted = onAccent ? color.withValues(alpha: 0.78) : colors.textMuted;
     final ground = onAccent ? colors.quoteOnAccent : colors.quoteTheirs;
+    const button = AppControlSizes.touch, gap = 11.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -348,63 +420,26 @@ class AppVoiceMessage extends StatelessWidget {
               color: color,
               ground: ground,
             ),
-            const SizedBox(width: 11),
+            const SizedBox(width: gap),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppScrub(
+              child: AppScrub(
+                value: value,
+                texts: texts,
+                onChanged: onSeek,
+                onStep: onStep,
+                builder: (context, value, {required isHeld}) => Padding(
+                  // Fingers reach it a little above and below.
+                  padding: EdgeInsets.symmetric(vertical: touch ? 9 : 5),
+                  child: AppWaveform(
+                    levels: levels,
+                    color: color,
                     value: value,
-                    texts: texts,
-                    onChanged: onSeek,
-                    onStep: onStep,
-                    builder: (context, value, {required isHeld}) => Padding(
-                      // Fingers reach it a little above and below.
-                      padding: EdgeInsets.symmetric(vertical: touch ? 5 : 2),
-                      child: AppWaveform(
-                        levels: levels,
-                        color: color,
-                        value: value,
-                      ),
-                    ),
+                    height: 26,
                   ),
-                  ExcludeSemantics(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            time,
-                            maxLines: 1,
-                            // Beside lanes there can be a little too little room.
-                            // The place of the dot is free then.
-                            softWrap: false,
-                            overflow: TextOverflow.visible,
-                            style: countingStyle(
-                              theme.text(AppTextSizes.caption, color: muted),
-                            ),
-                          ),
-                        ),
-                        AnimatedOpacity(
-                          opacity: isUnheard ? 1 : 0,
-                          duration: theme.duration(AppDurations.base),
-                          child: Container(
-                            width: 7,
-                            height: 7,
-                            margin: const EdgeInsetsDirectional.only(start: 7),
-                            decoration: BoxDecoration(
-                              color: colors.news,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-            SizedBox(width: touch ? 4 : 8),
+            const SizedBox(width: gap),
             // Always there, so that the waveform keeps its width.
             ConstrainedBox(
               constraints: BoxConstraints(
@@ -415,6 +450,7 @@ class AppVoiceMessage extends StatelessWidget {
               ),
               child: Center(
                 widthFactor: 1,
+                heightFactor: 1,
                 child: switch ((end, speed)) {
                   (final end?, _) => end,
                   (_, (:final text, :final label, :final onPressed)) =>
@@ -422,8 +458,9 @@ class AppVoiceMessage extends StatelessWidget {
                       text: text,
                       label: label,
                       onPressed: onPressed,
-                      color: color,
+                      color: isActive ? color : muted,
                       ground: ground,
+                      isQuiet: !isActive,
                       touch: touch,
                     ),
                   _ => const SizedBox(),
@@ -431,6 +468,48 @@ class AppVoiceMessage extends StatelessWidget {
               ),
             ),
           ],
+        ),
+        AppOverlap(
+          // Into the room that the button has below its middle.
+          above: 5,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(start: button + gap),
+            child: AppCornerLine(
+              child: ExcludeSemantics(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        time,
+                        maxLines: 1,
+                        // Beside lanes there can be a little too little room.
+                        // The place of the dot is free then.
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
+                        style: countingStyle(
+                          theme.text(AppTextSizes.caption, color: muted),
+                        ),
+                      ),
+                    ),
+                    AnimatedOpacity(
+                      opacity: isUnheard ? 1 : 0,
+                      duration: theme.duration(AppDurations.base),
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        margin: const EdgeInsetsDirectional.only(start: 7),
+                        decoration: BoxDecoration(
+                          color: colors.news,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
         if (warning case final warning?)
           Padding(

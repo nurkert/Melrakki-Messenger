@@ -156,6 +156,7 @@ AppBubbleMedia pollMedia(
   required VoidCallback onDetails,
   required SearchQuery? found,
 }) => AppBubbleMedia(
+  placesCorner: true,
   speaks: true,
   fades: true,
   width: (widest) => math.min(widest, AppPoll.width),

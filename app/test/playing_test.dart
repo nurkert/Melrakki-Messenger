@@ -153,15 +153,39 @@ void main() {
         spoken(const Duration(seconds: 42), time: _at(1), sender: anna),
         spoken(const Duration(seconds: 42), time: _at(0)),
       ]);
-      expect(find.byType(AppSpeedButton), findsNothing);
+      // It is there before anything plays, at the same place.
+      AppSpeedButton speed(int i) => tester
+          .widgetList<AppSpeedButton>(find.byType(AppSpeedButton))
+          .elementAt(i);
+      expect(find.text('1×'), findsNWidgets(2));
+      expect(speed(0).isQuiet, isTrue);
+      expect(labelled('Speed: normal'), findsNWidgets(2));
+      final before = tester.getRect(find.byType(AppSpeedButton).first);
+      final wave = tester.getRect(find.byType(AppWaveform).first);
       await app.tap(labelled('Play').first);
-      await app.tap(find.text('1x'));
-      await app.tap(find.text('1.5x'));
-      expect(find.text('2x'), findsOneWidget);
+      expect(speed(0).isQuiet, isFalse);
+      expect(speed(1).isQuiet, isTrue);
+      await app.tap(find.text('1×').first);
+      await app.tap(find.text('1.5×').first);
+      // It holds for all of them.
+      expect(find.text('2×'), findsNWidgets(2));
+      expect(tester.getRect(find.byType(AppSpeedButton).first), before);
+      expect(tester.getRect(find.byType(AppWaveform).first), wave);
       expect(sound.calls, containsAllInOrder(['speed 1.5', 'speed 2.0']));
       await app.tap(labelled('Play'));
-      expect(find.text('2x'), findsOneWidget);
+      expect(find.text('2×'), findsNWidgets(2));
       expect(sound.calls.where((c) => c == 'speed 2.0'), hasLength(2));
+    });
+
+    testWidgets('takes a speed before it plays', variant: _mac, (tester) async {
+      final app = await open(tester, [
+        spoken(const Duration(seconds: 42), time: _at(0)),
+      ]);
+      await app.tap(find.text('1×'));
+      expect(find.text('1.5×'), findsOneWidget);
+      expect(sound.calls, isEmpty, reason: 'nothing plays by that');
+      await app.tap(labelled('Play'));
+      expect(sound.calls, containsAllInOrder(['open', 'speed 1.5']));
     });
 
     testWidgets('is followed by the next of the same side', variant: _mac, (
@@ -547,7 +571,8 @@ void main() {
         await app.tap(labelled('Play'));
         final view = find.byType(AppTimelineView);
         for (var i = 0; i < 12; i++) {
-          await tester.drag(view, const Offset(0, 40));
+          // Soon enough: what does not go on for a while is stopped.
+          await tester.drag(view, const Offset(0, 48));
           await app.settle();
           final field = tester.getRect(find.byType(AppComposer)).top;
           final voice = find.byType(AppVoiceMessage, skipOffstage: false);

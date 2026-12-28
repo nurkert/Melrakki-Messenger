@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../controls/app_pressable.dart';
 import '../controls/app_tooltip.dart';
 import '../input/app_text_input.dart' show isTouchPlatform;
+import '../layers/app_overlap.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import 'app_avatar.dart';
@@ -17,6 +20,7 @@ class AppReaders extends StatelessWidget {
     required this.label,
     required this.names,
     required this.onPressed,
+    this.isBefore = false,
   });
 
   final List<({String id, String name})> people;
@@ -34,14 +38,9 @@ class AppReaders extends StatelessWidget {
   /// Shows who and when.
   final VoidCallback onPressed;
 
-  /// A finger needs more height than the pictures have. They lie at the lower
-  /// end of it, and so much of the rest may lie on what is above: more on a
-  /// bubble than on its reactions, which take presses themselves.
-  static double overlap({required bool onReactions}) => !isTouchPlatform
-      ? 0
-      : onReactions
-      ? 5
-      : 22;
+  /// Whether they stand before the message in the direction of reading, as
+  /// beside an own one.
+  final bool isBefore;
 
   static const _size = 16.0;
   static const _step = 11.0;
@@ -50,15 +49,47 @@ class AppReaders extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
-    final shown = people.take(_most).toList();
+    // Beside a wide bubble there may be room for one only. All are named.
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < _size) return const SizedBox();
+        final shown = _build(
+          theme,
+          math.min(_most, 1 + (box.maxWidth - _size) ~/ _step),
+          isTight: box.maxWidth < AppControlSizes.touch,
+        );
+        // A finger needs more than what is left there. The rest lies on the
+        // bubble, and the pictures stay at the outer end.
+        const touch = AppControlSizes.touch;
+        if (!isTouchPlatform || box.maxWidth >= touch) return shown;
+        final isLeft =
+            isBefore == (Directionality.of(context) == TextDirection.ltr);
+        return AppOverlap(
+          left: isLeft ? 0 : touch - box.maxWidth,
+          right: isLeft ? touch - box.maxWidth : 0,
+          child: shown,
+        );
+      },
+    );
+  }
+
+  Widget _build(AppThemeData theme, int most, {required bool isTight}) {
+    final shown = people.take(most).toList();
     return AppTooltip(
       text: names,
       child: AppPressable(
         onPressed: onPressed,
         label: label,
-        minSize: isTouchPlatform ? AppControlSizes.touch : 0,
-        builder: (context, _) => SizedBox(
+        builder: (context, _) => Container(
           height: isTouchPlatform ? AppControlSizes.touch : null,
+          constraints: BoxConstraints(
+            minWidth: isTouchPlatform ? AppControlSizes.touch : 0,
+          ),
+          alignment: isTouchPlatform
+              ? isBefore == isTight
+                    ? AlignmentDirectional.bottomStart
+                    : AlignmentDirectional.bottomEnd
+              : null,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisSize: MainAxisSize.min,
@@ -93,13 +124,16 @@ class AppReaders extends StatelessWidget {
                   ],
                 ),
               ),
-              if (people.length > _most) ...[
+              if (people.length > _most && most == _most) ...[
                 const SizedBox(width: 4),
-                Text(
-                  '+${people.length - _most}',
-                  style: theme.text(
-                    AppTextSizes.caption,
-                    color: theme.colors.textMuted,
+                Flexible(
+                  child: Text(
+                    '+${people.length - _most}',
+                    maxLines: 1,
+                    style: theme.text(
+                      AppTextSizes.caption,
+                      color: theme.colors.textMuted,
+                    ),
                   ),
                 ),
               ],
