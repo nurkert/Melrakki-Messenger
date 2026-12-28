@@ -35,12 +35,14 @@ import 'links.dart';
 import 'matrix_store.dart';
 import 'message_index.dart' show MessageIndex, newsTypes;
 import 'oauth.dart';
+import 'quiet.dart' show waitAfter;
 import 'scheduled_store.dart' show Recipients;
 import 'search_notes.dart' show rowKey;
 import 'secure_http.dart';
 import 'server_talk.dart';
 import 'trust_store.dart';
 import 'untrusted.dart';
+import 'whose_name.dart';
 import 'workplace.dart';
 
 /// What the chat list needs first: state without members and one message.
@@ -813,8 +815,19 @@ final class MatrixClient extends Client with IdentityGuard {
         ),
       ),
     );
-    return readChatNames(body, userID!);
+    return [
+      for (final chat in await readChatNames(body, userID!))
+        chatNameOf(
+          chat,
+          personOf: personSaid,
+          isBot: (id) => bridged?.isHiddenBot(id) ?? false,
+        ),
+    ];
   }
+
+  /// For `WhoseName`: what stands for somebody at no service, by their ID and
+  /// what they call themselves.
+  final namesOfOthers = <(String, String?), (String name, {bool isReadable})>{};
 
   final _aboutPeople = Expando<bool>();
 
@@ -828,11 +841,15 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// Asks who is in each of [chatIds] and who has left, for many of them with
   /// one question, and stores it. Returns those that are known now: not one
-  /// about which something else came in between.
-  Future<Set<String>> fetchPeople(Set<String> chatIds) async {
+  /// about which something else came in between. With [writers] it asks for these
+  /// alone, and nothing is known of the others.
+  Future<Set<String>> fetchPeople(
+    Set<String> chatIds, {
+    Set<String>? writers,
+  }) async {
     final before = {for (final id in chatIds) id: _news[id]};
     final answer = <String, List<MatrixEvent>>{};
-    if (chatIds.length <= _fewRooms) {
+    if (writers == null && chatIds.length <= _fewRooms) {
       for (final id in chatIds) {
         answer[id] =
             await getMembersByRoom(RoomId(id)).timeout(_requestTimeout) ??
@@ -846,7 +863,12 @@ final class MatrixClient extends Client with IdentityGuard {
           rooms: [for (final id in chatIds) RoomId(id)],
           accountData: StateFilter(notTypes: ['*']),
           ephemeral: StateFilter(notTypes: ['*']),
-          state: StateFilter(types: [EventTypes.RoomMember]),
+          state: StateFilter(
+            types: [EventTypes.RoomMember],
+            senders: writers == null
+                ? null
+                : [for (final id in writers) UserId(id)],
+          ),
           timeline: StateFilter(limit: 0),
         ),
       );
@@ -885,8 +907,10 @@ final class MatrixClient extends Client with IdentityGuard {
         );
         _aboutPeople[update] = true;
         await handleSync(update);
-        for (final id in rooms.keys) {
-          store.notePeople(RoomId(id));
+        if (writers == null) {
+          for (final id in rooms.keys) {
+            store.notePeople(RoomId(id));
+          }
         }
         stored.addAll(rooms.keys);
       });
@@ -1284,6 +1308,64 @@ final class MatrixClient extends Client with IdentityGuard {
       _isAsking = false;
     }
   }
+
+  /// Asks for those among [writers] of whom this device knows nothing, each of
+  /// them once in a session and all with one question. Returns the rooms in
+  /// which somebody is known now.
+  Future<List<Room>> askForWriters(Map<Room, String> writers) async {
+    if (_sinceRefusal.isRunning &&
+        _sinceRefusal.elapsed < waitAfter(_refusals + 2)) {
+      return const [];
+    }
+    final wanted = <Room, String>{};
+    for (final MapEntry(key: room, value: id) in writers.entries) {
+      if (id == userID ||
+          !isUserId(id) ||
+          room.getState(EventTypes.RoomMember, id) != null ||
+          !_askedContacts.add('last ${rowKey(room.id, id)}')) {
+        continue;
+      }
+      wanted[room] = id;
+    }
+    if (wanted.isEmpty) return const [];
+    Future<List<Room>> found() async {
+      for (final MapEntry(key: room, value: id) in wanted.entries) {
+        await loadMembers(room, {id});
+      }
+      return [
+        for (final MapEntry(key: room, value: id) in wanted.entries)
+          if (room.getState(EventTypes.RoomMember, id) != null) room,
+      ];
+    }
+
+    // Perhaps they are on the disk.
+    final here = await found();
+    here.forEach(wanted.remove);
+    if (wanted.isEmpty) return here;
+    try {
+      await fetchPeople(
+        {for (final room in wanted.keys) room.id},
+        writers: {...wanted.values},
+      );
+      _refusals = 0;
+      _sinceRefusal.stop();
+    } catch (_) {
+      // With the next news after a pause, which grows.
+      _refusals++;
+      _sinceRefusal
+        ..reset()
+        ..start();
+      for (final MapEntry(key: room, value: id) in wanted.entries) {
+        _askedContacts.remove('last ${rowKey(room.id, id)}');
+      }
+      if (here.isEmpty) rethrow;
+      return here;
+    }
+    return [...here, ...await found()];
+  }
+
+  var _refusals = 0;
+  final _sinceRefusal = Stopwatch();
 
   final _askedContacts = <String>{};
   var _isAsking = false;

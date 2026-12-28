@@ -7,14 +7,22 @@ extension ChatNames on Chat {
   /// chat like the ID of a person who is not in it.
   String get shownName => cleanPersonName(name ?? '', contactId);
 
-  /// The names of the others. The ID stands for a name that poses as another
-  /// one, and where the ID is not known, nothing does.
+  /// The names of the others, without one that poses as an ID.
   List<String> get shownPeople => [
     for (final person in people)
       if (cleanPersonName(person, contactId) case final name
           when name.isNotEmpty)
-        name
-      else
-        ?contactId,
+        name,
   ];
+
+  /// The person of a chat with one.
+  Person? get contact => switch (contactId) {
+    null => null,
+    final id => Person(
+      id,
+      people.firstOrNull ?? '',
+      mark: contactMark ?? nameless.firstOrNull,
+      pictureId: pictureId,
+    ),
+  };
 }

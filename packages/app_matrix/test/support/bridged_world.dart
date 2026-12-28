@@ -9,15 +9,15 @@ import 'fake_server.dart';
 import 'storage.dart';
 
 const bot = '@whatsappbot:example.test';
-const lena = '@whatsapp_1:example.test';
-const ben = '@whatsapp_2:example.test';
+const lena = '@whatsapp_lid-1:example.test';
+const ben = '@whatsapp_lid-2:example.test';
 
 /// The user, at the service.
-const self = '@whatsapp_9:example.test';
+const self = '@whatsapp_lid-9:example.test';
 const mallory = '@mallory:example.test';
 
 /// Looks like one of the bridge, but is from another server.
-const abroad = '@whatsapp_1:elsewhere.test';
+const abroad = '@whatsapp_lid-1:elsewhere.test';
 const whatsapp = ServiceId('whatsapp');
 
 const names = {
@@ -84,9 +84,13 @@ Map<String, Object?> serviceBy(String sender, List<Object?> users) => event(
   stateKey: '',
 );
 
-Map<String, Object?> being(String id, [String membership = 'join']) => event(
+Map<String, Object?> being(
+  String id, [
+  String membership = 'join',
+  String? name,
+]) => event(
   'm.room.member',
-  {'membership': membership, 'displayname': ?names[id]},
+  {'membership': membership, 'displayname': ?name ?? names[id]},
   sender: id,
   stateKey: id,
 );
@@ -100,7 +104,9 @@ final class BridgedWorld {
       if (!call.path.endsWith('/filter')) return null;
       final room = call.body['room'] as Map<String, Object?>?;
       // A workplace device names its chats in every filter.
-      if ((room?['state'] as Map?)?['types'] == null) return null;
+      final state = room?['state'] as Map?;
+      // Whoever has written last is a question of its own.
+      if (state?['types'] == null || state?['senders'] != null) return null;
       _asked = (room!['rooms']! as List).cast();
       return (200, {'filter_id': 'people'});
     };
@@ -152,8 +158,11 @@ final class BridgedWorld {
 
   List<Map<String, Object?>> _members(String id) => [
     for (final MapEntry(key: user, value: membership) in people[id]!.entries)
-      being(user, membership),
+      being(user, membership, called[user]),
   ];
+
+  /// How people are called now, where that is not in [names].
+  final called = <String, String>{};
 
   Map<String, Object?> _summary(String id, {required bool isNamed}) {
     int count(String membership) =>

@@ -398,6 +398,15 @@ void main() {
   );
 
   picture(
+    'service-names',
+    Topic.people,
+    'People from another service by name or number, and never by an ID.',
+    places: [onPhone, onPhone.dark.german],
+    prepare: (app, story) => story.addClimbing(),
+    act: (at) => at.open(Story.climbing),
+  );
+
+  picture(
     'too-late-to-change',
     Topic.people,
     'What another service no longer takes is said in time, and no word of it '

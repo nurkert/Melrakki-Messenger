@@ -11,6 +11,7 @@ import 'poll_actions.dart';
 import 'quiet.dart';
 import 'server_events.dart';
 import 'untrusted.dart';
+import 'whose_name.dart';
 import 'whose_picture.dart';
 
 /// The polls of an open conversation. What the user does with them is in
@@ -85,7 +86,14 @@ final class TimelinePolls implements ChatPolls {
         for (final voters in tally.voters.values) ...voters,
     };
     await _client.loadMembers(_room, ids);
-    return {for (final id in ids) id: _client.personIn(_room, id)};
+    return {
+      for (final id in ids)
+        id: _client.personIn(
+          _room,
+          id,
+          pictureId: _client.pictureIn(_room, id),
+        ),
+    };
   });
 
   @override

@@ -44,10 +44,13 @@ extension PeopleTexts on AppLocalizations {
     ChatNotices.none => noticesNone,
   };
 
-  String? noticesText(ChatNotices notices) => switch (notices) {
+  String? noticesText(ChatNotices notices, Chat chat) => switch (notices) {
     ChatNotices.all => null,
     ChatNotices.mentions => noticesMentionsText,
-    ChatNotices.none => noticesNoneText,
+    ChatNotices.none => switch (chat.bridge) {
+      null => noticesNoneText,
+      final bridge => noticesNoneService(foreignName(bridge.name)),
+    },
   };
 
   String role(ChatRole role) => switch (role) {
@@ -77,8 +80,11 @@ extension PeopleTexts on AppLocalizations {
     _ => linkShareInvited,
   };
 
-  String leaveText(ChatAccess access, Chat chat) =>
-      access == ChatAccess.everybody || chat.isDirect
+  String leaveText(ChatAccess access, Chat chat) => chat.bridge != null
+      ? (chat.isDirect ? leaveTextService : leaveTextServiceGroup)(
+          foreignName(chat.bridge!.name),
+        )
+      : access == ChatAccess.everybody || chat.isDirect
       ? leaveTextOpen
       : leaveTextInvited;
 
@@ -120,10 +126,8 @@ extension PeopleTexts on AppLocalizations {
   }
 
   /// What a Matrix link leads to.
-  String linkGoal(ChatLink link) => linkMatrix(
-    foreignId(switch (link) {
-      PersonLink(:final userId) => userId,
-      RoomLink(:final address) => address,
-    }),
-  );
+  String linkGoal(ChatLink link) => linkMatrix(switch (link) {
+    PersonLink(:final userId) => personAddress(Person(userId, '')),
+    RoomLink(:final address) => foreignId(address),
+  });
 }

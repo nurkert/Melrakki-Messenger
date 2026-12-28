@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import '../chat/message.dart';
+import '../chat/names.dart';
 import 'search_query.dart';
 
 /// What a name has that can say where a place is: a digit of any script, or a
@@ -39,6 +40,7 @@ final class SearchHit {
     required this.messageId,
     required this.senderId,
     required this.senderName,
+    this.senderMark,
     this.isMine = false,
     this.isNameShared = false,
     required this.time,
@@ -51,7 +53,12 @@ final class SearchHit {
   final String messageId;
   final String senderId;
   final String senderName;
+
+  /// See [Person.mark].
+  final PersonMark? senderMark;
   final bool isMine;
+
+  Person get sender => Person(senderId, senderName, mark: senderMark);
 
   /// Whether somebody else in the chat has the same name.
   final bool isNameShared;
@@ -73,6 +80,7 @@ final class SearchHit {
       other.messageId == messageId &&
       other.senderId == senderId &&
       other.senderName == senderName &&
+      other.senderMark == senderMark &&
       other.isMine == isMine &&
       other.isNameShared == isNameShared &&
       other.time == time &&

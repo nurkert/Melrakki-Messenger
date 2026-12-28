@@ -65,7 +65,8 @@ final class ChatNotice extends Notice {
       other.message == message &&
       other.chat?.name == chat?.name &&
       other.chat?.contactId == chat?.contactId &&
-      sameItems(other.chat?.people ?? const [], chat?.people ?? const []);
+      sameItems(other.chat?.people ?? const [], chat?.people ?? const []) &&
+      sameItems(other.chat?.nameless ?? const [], chat?.nameless ?? const []);
 }
 
 /// Somebody wants the user in a chat.

@@ -13,7 +13,6 @@ import '../chats/timeline_controller.dart';
 import '../messages/poll_view.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
-import '../shared/failure_text.dart';
 
 /// Who voted for what. Every device in the conversation knows it, so it is
 /// better shown than kept quiet about. Follows the votes while it is open.
@@ -163,10 +162,12 @@ class _VotesDialogState extends ConsumerState<VotesDialog> {
       title: id == ownId
           ? texts.you
           : name.isEmpty
-          ? foreignId(id)
+          ? texts.personName(person)
           : name,
       // The ID tells two people with one name apart.
-      text: id != ownId && name.isNotEmpty && isShared ? foreignId(id) : null,
+      text: id == ownId || name.isEmpty
+          ? null
+          : texts.personDetail(person, isShared: isShared),
     );
   }
 }

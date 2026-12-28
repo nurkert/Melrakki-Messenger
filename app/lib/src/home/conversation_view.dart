@@ -47,6 +47,7 @@ import '../search/chat_finder.dart';
 import '../search/find_bar.dart';
 import '../shared/ability_texts.dart';
 import '../shared/action_button.dart';
+import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
@@ -554,7 +555,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         : null;
     final pins = view.state.pins.length;
     // Another chat has the same name.
-    final address = ref.watch(namesakesProvider)[widget.chatId];
+    final address = texts.apart(ref.watch(namesakesProvider)[widget.chatId]);
     final isInside =
         (_chatIn(ref.read(chatsProvider)) ??
             _chatIn(ref.read(chatsWithBotsProvider))) !=
@@ -1470,9 +1471,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           before.delivery != message.delivery ||
           before.unreached != message.unreached ||
           before.protection != message.protection ||
-          // An ID beside the name can take a line of its own.
+          // What stands beside a name can take a line of its own.
           before.isNameShared != message.isNameShared ||
-          before.senderName != message.senderName ||
+          before.sender != message.sender ||
           before.reactions.length != message.reactions.length ||
           !sameItems(before.pending, message.pending)) {
         return _holdPlace();
