@@ -108,6 +108,7 @@ HELP = {
     "light": lambda: look("light"),
     "dark": lambda: look("dark"),
     "end the page": lambda: end(lambda command: "com.apple.WebKit.WebContent" in command),
+    "end the cookies": lambda: end(lambda command: "com.apple.WebKit.Networking" in command),
     "end the app": lambda: end(lambda command: re.search(r"/Runner\.app/Runner(\s|$)", command)),
     "search": search,
     "snapshot": snapshot,
@@ -123,7 +124,8 @@ def main():
     log = folder / "hands.log"
     command = ["xcodebuild", "test", "-project", str(here / "Hands.xcodeproj"), "-scheme", "Hands", "-destination",
                f"id={simulator}", "-derivedDataPath", str(folder / "build"), "-parallel-testing-enabled", "NO", *only]
-    environment = {**os.environ, "TEST_RUNNER_WEB_STAGE": str(folder), "TEST_RUNNER_WEB_APP": app_id}
+    environment = {**os.environ, "TEST_RUNNER_WEB_STAGE": str(folder), "TEST_RUNNER_WEB_APP": app_id,
+                   "TEST_RUNNER_WEB_AWAY": os.environ.get("WEB_AWAY", "0")}
     began = heard = time.time()
     helped, size = 0, 0
     (folder / "searched").mkdir(exist_ok=True)

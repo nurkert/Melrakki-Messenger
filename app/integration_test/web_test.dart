@@ -660,6 +660,38 @@ void _tests() {
     expect(left(), isEmpty);
   });
 
+  testWidgets('the window goes out of sight and comes back with its page', (
+    tester,
+  ) async {
+    final signIn = await open(tester, service('/login#factor'));
+    await press(tester, signIn, '/login');
+    await until(
+      tester,
+      () => web.hasSeen('/factor') && !signIn.isLoading,
+      what: '/factor',
+    );
+    unawaited(
+      signIn.visit!.run("document.querySelector('input').value='typed'"),
+    );
+    // As behind the lock of the app.
+    await tester.pumpWidget(const SizedBox());
+    await rest(tester, 1500);
+    expect(signIn.phase, WebSignInPhase.open);
+    await tester.pumpWidget(WebWindow(signIn: signIn, actions: actions));
+    Object? typed;
+    unawaited(
+      signIn.visit!
+          .run("document.querySelector('input').value")
+          .then((value) => typed = value),
+    );
+    await until(tester, () => typed != null, what: 'what was typed');
+    expect(typed, 'typed');
+    expect(web.seen.where((r) => r.path == '/factor'), hasLength(1));
+    await press(tester, signIn, '/factor');
+    expect(await plain(tester, signIn), {'session': marks.session});
+    expect(left(), isEmpty);
+  });
+
   testWidgets('no address stands there before its page does', (tester) async {
     final signIn = await open(tester, service('/slow'));
     await until(tester, () => web.hasSeen('/slow'), what: 'the request');

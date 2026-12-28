@@ -82,6 +82,13 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   private let id: Int
   private let channel: FlutterMethodChannel
   private var watch: NSKeyValueObservation?
+  private var back: NSObjectProtocol?
+  /// Lies among the cookies as long as they do. The process that keeps them can
+  /// end by itself, mostly while the app is behind; the page would stay, signed
+  /// out without a word. No page is ever at this address.
+  private static let anchor = HTTPCookie(properties: [
+    .name: "here", .value: "1", .domain: "app.invalid", .path: "/", .secure: "TRUE",
+  ])!
   /// Until then the address is that of a page that is not there yet.
   private var isBetween = false
   /// What the app itself loads just now.
@@ -165,6 +172,11 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
       // another page is on its way.
       DispatchQueue.main.async { self?.tellAddress() }
     }
+    #if os(iOS)
+      back = NotificationCenter.default.addObserver(
+        forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+      ) { [weak self] _ in self?.cookies { _ in } }
+    #endif
   }
 
   private func tell(_ method: String, _ more: [String: Any] = [:]) {
@@ -196,6 +208,8 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
       store.setCookie(made) { group.leave() }
     }
     group.enter()
+    store.setCookie(Self.anchor) { group.leave() }
+    group.enter()
     // In the empty document that every view begins with.
     view.evaluateJavaScript("navigator.userAgent", in: nil, in: .defaultClient) { [weak self] result in
       if case .success(let name) = result { self?.userAgent = name as? String ?? "" }
@@ -211,9 +225,11 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   }
 
   func cookies(_ result: @escaping FlutterResult) {
-    view.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+    view.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
+      let isAnchor = { (cookie: HTTPCookie) in cookie.domain == Self.anchor.domain }
+      if !cookies.contains(where: isAnchor) { self?.tell("problem", ["value": "crashed"]) }
       result(
-        cookies.map {
+        cookies.filter { !isAnchor($0) }.map {
           [
             "name": $0.name, "value": $0.value, "domain": $0.domain, "path": $0.path,
             "httpOnly": $0.isHTTPOnly,
@@ -230,6 +246,8 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
 
   func close(_ done: @escaping () -> Void) {
     watch = nil
+    if let back { NotificationCenter.default.removeObserver(back) }
+    back = nil
     view.onLeave = nil
     view.navigationDelegate = nil
     view.uiDelegate = nil

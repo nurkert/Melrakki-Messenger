@@ -285,6 +285,7 @@ ask('notices',async()=>{if(await Notification.requestPermission()!=='granted')th
     // How much of it is seen, and what is typed.
     '/form' =>
       '''
+document.cookie='visible=${marks.visible}; path=/; secure';localStorage.setItem('kept','${marks.storage}');
 const all=()=>{let v=window.visualViewport,o=(n)=>{let r=document.getElementById(n).getBoundingClientRect();
 return[r.top-v.offsetTop,r.bottom-v.offsetTop].map((y)=>Math.round(y*v.scale))};
 report('view',JSON.stringify({scale:v.scale,width:Math.round(v.width),height:Math.round(v.height*v.scale),wide:innerWidth,

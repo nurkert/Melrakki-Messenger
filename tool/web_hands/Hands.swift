@@ -386,6 +386,79 @@ final class Hands: XCTestCase {
     XCTAssertEqual(try help("search"), [:])
   }
 
+  /// The page as it was: what was typed, its cookies, its store, and no request
+  /// for it a second time.
+  private func expectKept(_ after: String) throws {
+    let name = page.textFields["Name"]
+    try until("the page, \(after)") { name.exists && name.isHittable }
+    picture("kept-\(after)")
+    XCTAssertEqual(name.value as? String, "robin", after)
+    let script = "[document.cookie.startsWith('visible='),!!localStorage.getItem('kept'),document.getElementById('name').value].join()"
+    try ask("run", ["script": script])
+    let now = state()!
+    XCTAssertEqual(now.said, "true,true,robin", after)
+    XCTAssertEqual(now.phase, "open", after)
+    XCTAssertEqual(now.seen.filter { $0 == "www.service.test/form" }.count, 1, after)
+  }
+
+  private func leave() throws {
+    XCUIDevice.shared.press(.home)
+    try until("iOS to let the app rest", 120) { self.app.state == .runningBackgroundSuspended }
+  }
+
+  private func comeBack() throws {
+    app.activate()
+    try until("the app to be back") { self.app.state == .runningForeground }
+  }
+
+  /// Somebody fetches a code from a mail: once quickly, and once out of sight
+  /// behind the lock of the app. WEB_AWAY says for how many seconds.
+  func test14FetchingACode() throws {
+    let away = ProcessInfo.processInfo.environment["WEB_AWAY"].flatMap(Double.init) ?? 0
+    try open("/form")
+    try type("robin", into: page.textFields["Name"], id: "name", "fetching")
+    try leave()
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: away))
+    try comeBack()
+    try expectKept("behind")
+    try ask("hide")
+    try until("the page to be out of sight") { !self.page.exists && !self.keyboard.exists }
+    try leave()
+    for (file, colours) in try help("snapshot") { XCTAssertEqual(colours, ["1"], "\(file) shows something") }
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: away))
+    try comeBack()
+    XCTAssertFalse(page.exists)
+    XCTAssertEqual(state()!.phase, "open")
+    try ask("show")
+    try expectKept("hidden")
+    note("away twice for \(away) seconds")
+    try ask("run", ["script": "document.getElementById('next').click()"])
+    try until("the values") { $0.result == "session" }
+    // The time behind the lock is over.
+    try open("/form")
+    try ask("hide")
+    try ask("dispose")
+    XCTAssertEqual(state()!.phase, "none")
+    XCTAssertEqual(try help("search"), [:])
+  }
+
+  /// iOS ends processes of apps that are behind when it needs their memory.
+  func test15EndedBehind() throws {
+    for (what, isHidden) in [("end the page", false), ("end the page", true), ("end the cookies", false)] {
+      let name = "\(what)\(isHidden ? ", hidden" : "")"
+      try open("/form")
+      if isHidden { try ask("hide") }
+      try leave()
+      XCTAssertNotEqual(try help(what), [:], name)
+      try comeBack()
+      if isHidden { try ask("show") }
+      do { try until("the news, \(name)", 30) { $0.end == "crashed" } } catch { XCTFail("\(error)") }
+      picture("ended-behind")
+      XCTAssertTrue(app.buttons["Start again"].waitForExistence(timeout: 10), name)
+      XCTAssertFalse(page.exists, name)
+    }
+  }
+
   // MARK: Closing
 
   func test10Closing() throws {
@@ -460,6 +533,7 @@ final class Hands: XCTestCase {
     try open("/login")
     try until("all of it") { $0.seen.contains("www.service.test/heavy") }
     XCTAssertEqual(try help("search"), [:], "while it is open")
+    try ask("hide")
     XCTAssertNotEqual(try help("end the app"), [:])
     try until("the app to be gone") { self.app.state == .notRunning }
     XCTAssertEqual(try help("search"), [:], "after a sudden end")

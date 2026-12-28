@@ -95,6 +95,9 @@ class WebStage {
 
   final _actions = ActionRegistry();
   WebSignIn? _signIn;
+
+  /// Behind the lock of the app, but not at its end.
+  var _isHidden = false;
   var _settings = const AppearanceSettings();
   var _asked = 0;
   var _isBusy = false;
@@ -118,7 +121,11 @@ class WebStage {
   }
 
   void _show() => runApp(
-    WebWindow(signIn: _signIn, actions: _actions, settings: _settings),
+    WebWindow(
+      signIn: _isHidden ? null : _signIn,
+      actions: _actions,
+      settings: _settings,
+    ),
   );
 
   Future<void> _look() async {
@@ -141,6 +148,7 @@ class WebStage {
     switch (ask['do']) {
       case 'open':
         _signIn = null;
+        _isHidden = false;
         _show();
         await WidgetsBinding.instance.endOfFrame;
         signIn?.dispose();
@@ -195,6 +203,10 @@ class WebStage {
           unawaited(visit?.cookies().whenComplete(() => _answers++));
         }
         await [signIn.cancel(), signIn.cancel()].wait;
+      case 'hide' || 'show':
+        _isHidden = ask['do'] == 'hide';
+        _show();
+        await WidgetsBinding.instance.endOfFrame;
       case 'dispose':
         // As the lock of the app does it.
         _signIn = null;
