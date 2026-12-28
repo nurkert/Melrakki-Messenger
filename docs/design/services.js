@@ -7,12 +7,8 @@
 Object.assign(I,{next:I.next||'<path d="M9.5 5l7 7-7 7"/>',copy:I.copy||'<rect x="8.500" y="8.500" width="11.500" height="11.500" rx="3"/><path d="M15.500 8.500V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v5.500a3 3 0 0 0 3 3h1.500"/>',bell:I.bell||'<path d="M6.5 16V11a5.5 5.5 0 0 1 11 0v5l1.5 2.5h-14zM10.5 21h3"/>',laptop:'<rect x="5" y="5" width="14" height="10" rx="2"/><path d="M2.800 18.500h18.400"/>',spark:'<path d="M12 5v14M5 12h14"/>',qr:'<rect x="4.500" y="4.500" width="6" height="6" rx="1.500"/><rect x="13.500" y="4.500" width="6" height="6" rx="1.500"/><rect x="4.500" y="13.500" width="6" height="6" rx="1.500"/><path d="M13.500 13.500h2.500v2.500M19.500 13.500v.01M19.500 17v2.500h-3M13.500 19.500v.01"/>',globe:I.globe||'<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/>',key:'<circle cx="8.500" cy="14.500" r="4"/><path d="M11.500 11.500L19 4M16 7l2.500 2.500"/>'});
 // Own simple symbols: what the service is for, never its logo.
 for(const [k,x] of Object.entries({
- Instagram:'<rect x="4.5" y="4.5" width="15" height="15" rx="4.6"/><circle cx="12" cy="12" r="3.3" stroke="var(--gi,#fff)" stroke-width="2" fill="none"/><circle cx="16" cy="8" r="1.1" fill="var(--gi,#fff)"/>',
- Discord:'<path d="M5.200 13.500V12a6.800 6.800 0 0 1 13.600 0v1.500" fill="none" stroke="currentColor" stroke-width="2.200"/><rect x="3.800" y="12.500" width="5" height="7.200" rx="2.300"/><rect x="15.200" y="12.500" width="5" height="7.200" rx="2.300"/>',
- LinkedIn:'<path d="M9 8V6.600A1.600 1.600 0 0 1 10.600 5h2.800A1.600 1.600 0 0 1 15 6.600V8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3.800" y="7.800" width="16.400" height="11.600" rx="2.800"/><path d="M4 12.800h16" stroke="var(--gi,#fff)" stroke-width="1.700"/>',
- Messenger:'<rect x="3.800" y="5" width="16.400" height="11.500" rx="5"/><path d="M8 15v4.500l5-4z"/>',
  Matrix:'<rect x="4.500" y="4.500" width="15" height="15" rx="4"/>'}))G[k]=G[k]||x;
-Object.assign(LC,{Instagram:'var(--ig)',Discord:'var(--dc)',LinkedIn:'var(--li)',Matrix:'var(--l2)',Messenger:'var(--mut)',...LC});
+Object.assign(LC,{Instagram:'var(--ig)',Discord:'var(--dc)',LinkedIn:'var(--li)',Matrix:'var(--l2)',Messenger:'var(--me)',...LC});
 
 const HOST='heim.example',num='+49 171 3920012';
 // ways: easiest first; phone: easiest on a phone. next: the step after each step, everything else goes on to "wait".
