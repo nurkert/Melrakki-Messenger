@@ -780,22 +780,44 @@ void main() {
       'org.matrix.msc1767.text': question,
     };
     final session = share(bridge);
+    Map<String, Object?> asks(
+      String question, {
+      required String by,
+      Object? replaces,
+    }) => session.hide(
+      'org.matrix.msc3381.poll.start',
+      {
+        ...poll(question),
+        if (replaces != null) 'm.new_content': poll(question),
+      },
+      sender: by,
+      relation: replaces == null
+          ? null
+          : {'rel_type': 'm.replace', 'event_id': replaces},
+      chat: _dm,
+    );
+    final hers = asks('Tea?', by: lena);
     world.happens(
       _dm,
       events: [
-        session.hide(
-          'org.matrix.msc3381.poll.start',
-          {...poll('Salad?'), 'm.new_content': poll('Salad?')},
-          sender: userId,
-          relation: {'rel_type': 'm.replace', 'event_id': mine.id},
-          chat: _dm,
-        ),
+        hers,
+        asks('Coffee?', by: lena, replaces: hers['event_id']),
+        asks('Salad?', by: userId, replaces: mine.id),
         say(session, 'last', by: lena),
       ],
     );
     await hears(timeline, 'last');
+    PollContent? shown(Object? id) => switch (timeline.state.messages
+        .where((m) => m.id == id)
+        .firstOrNull
+        ?.content) {
+      final PollContent poll => poll,
+      _ => null,
+    };
+    // A person at the service can change theirs, so this is how it is done.
+    await timeline.shows((_) => shown(hers['event_id'])?.question == 'Coffee?');
+    expect(shown(mine.id)!.question, 'Soup?');
     final now = timeline.state.messages.firstWhere((m) => m.id == mine.id);
-    expect((now.content as PollContent).question, 'Soup?');
     expect(now.protection, Protection.confirmed);
   });
 
@@ -859,6 +881,8 @@ void main() {
     });
     await hears(timeline, 'again by her');
     expect(timeline.state.unreadOf[null], 2);
+    // Of the five that the server counts three are by the user.
+    await account.looks(_dm, (chat) => chat.unread == 2);
 
     await account.setOwnAtService(_dm, self, isOwn: false);
     await timeline.shows((s) => !said(s, 'by me')!.isMine);
