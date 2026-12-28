@@ -204,10 +204,14 @@ void main() {
       Color(0xFFFFE000),
     ];
 
-    for (final brightness in Brightness.values) {
-      testWidgets('name and signs can be read above everything, $brightness', (
-        tester,
-      ) async {
+    for (final (brightness, isOverBubbles) in [
+      for (final brightness in Brightness.values) ...[
+        (brightness, false),
+        (brightness, true),
+      ],
+    ]) {
+      testWidgets('name and signs can be read above everything, $brightness '
+          '${isOverBubbles ? 'in a chat' : 'in the list'}', (tester) async {
         const key = ValueKey('all');
         final scroll = ScrollController();
         addTearDown(scroll.dispose);
@@ -233,11 +237,14 @@ void main() {
                         color: stripes[i % stripes.length],
                       ),
                     ),
-                    const Positioned(
+                    Positioned(
                       top: 0,
                       left: 0,
                       right: 0,
-                      child: AppTopEdge(covered: covered),
+                      child: AppTopEdge(
+                        covered: covered,
+                        isOverBubbles: isOverBubbles,
+                      ),
                     ),
                     const Positioned(
                       top: covered - height,
@@ -296,6 +303,94 @@ void main() {
         expect([
           for (var y = 150; y < 290; y++) at(10, y),
         ], contains(isIn(stripes)));
+      });
+    }
+
+    for (final brightness in Brightness.values) {
+      testWidgets('an own bubble goes away calmly behind it, $brightness', (
+        tester,
+      ) async {
+        const key = ValueKey('all');
+        const top = 200.0, long = 220.0, short = 40.0;
+        final scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        final colors = brightness == Brightness.dark
+            ? AppColors.dark
+            : AppColors.light;
+        await tester.binding.setSurfaceSize(const Size(200, 400));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          around(
+            RepaintBoundary(
+              key: key,
+              child: ColoredBox(
+                color: colors.window,
+                child: Stack(
+                  children: [
+                    ListView(
+                      controller: scroll,
+                      padding: const EdgeInsets.only(top: top),
+                      children: [
+                        for (final height in [long, short])
+                          Container(
+                            height: height,
+                            margin: const EdgeInsets.only(left: 60, bottom: 90),
+                            color: colors.accent,
+                          ),
+                        const SizedBox(height: 600),
+                      ],
+                    ),
+                    const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: AppTopEdge(covered: covered, isOverBubbles: true),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            settings: AppearanceSettings(brightness: brightness),
+          ),
+        );
+        // How much of a bubble is there, from 0 to 1.
+        final ground = colors.window.computeLuminance();
+        final whole = colors.accent.computeLuminance();
+        // As the eye sees it, not as the light is.
+        double part(Color color) =>
+            (math.sqrt(color.computeLuminance()) - math.sqrt(ground)) /
+            (math.sqrt(whole) - math.sqrt(ground));
+        for (var offset = 40.0; offset < 420; offset += 7) {
+          scroll.jumpTo(offset);
+          await tester.pump();
+          final at = await drawn(tester, key);
+          final from = top - offset;
+          final next = from + long + 90;
+          bool isBubble(int y) =>
+              y >= from && y < from + long || y >= next && y < next + short;
+          for (var y = 4; y < 180; y++) {
+            final here = part(at(130, y));
+            if (y < covered) {
+              expect(here, lessThan(0.1), reason: 'left at $y, $offset');
+            }
+            // A bar or a glow where no bubble is.
+            if ([for (var i = -4; i <= 4; i++) y + i]
+                .every((y) => !isBubble(y))) {
+              expect(here, lessThan(0.12), reason: 'beside it at $y, $offset');
+            }
+            if ([for (var i = -2; i <= 2; i++) y + i].every(isBubble)) {
+              expect(
+                (part(at(130, y + 1)) - here).abs(),
+                lessThan(0.09),
+                reason: 'an edge at $y, $offset',
+              );
+            }
+          }
+          // Where messages rest nothing lies on them.
+          if (from < 140 && from + long > 145) {
+            expect(part(at(130, 142)), greaterThan(0.95), reason: '$offset');
+          }
+        }
       });
     }
 

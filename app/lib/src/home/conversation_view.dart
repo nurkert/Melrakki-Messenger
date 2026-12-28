@@ -1081,7 +1081,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         toNewestLabel: (arrived) =>
             arrived == 0 ? texts.toNewest : texts.arrived(arrived),
         topPadding: _coveredTop(safe, finder) + AppTopEdge.reach,
-        topEdge: AppTopEdge(covered: _coveredTop(safe, finder)),
+        topEdge: AppTopEdge(
+          covered: _coveredTop(safe, finder),
+          isOverBubbles: true,
+        ),
         dayAt: (i) =>
             (text: day(rows[i].message.time), isLabelled: rows[i].startsDay),
         bottomPadding: bottom,

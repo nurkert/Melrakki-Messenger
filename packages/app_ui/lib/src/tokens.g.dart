@@ -752,6 +752,8 @@ abstract final class AppEdge {
   static const double below = 6;
   static const double run = 34;
   static const double shine = 0.22;
+  static const double bubbleBlur = 9;
+  static const double bubbleVeil = 0.95;
 }
 
 /// The northern lights behind the list of chats.
