@@ -144,7 +144,12 @@ void main() {
     (LogicalKeyboardKey.keyE, '€'),
   ]) {
     testWidgets('$character with AltGr is typed', (tester) async {
-      final typed = Keymap.fromJson({'reply': 'primary+alt+${key.keyLabel}'});
+      final typed = Keymap.defaults
+          .assign(
+            AppAction.reply,
+            KeyCombo.tryParse('primary+alt+${key.keyLabel}')!,
+          )
+          .keymap;
       await tester.pumpWidget(app(keymap: typed));
       const altGr = [
         LogicalKeyboardKey.controlLeft,

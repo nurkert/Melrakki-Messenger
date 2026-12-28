@@ -38,6 +38,7 @@ class AppComposer extends StatefulWidget {
     this.attachLabel = '',
     this.attachShortcut = const [],
     this.voice,
+    this.onInserted,
   });
 
   final TextEditingController controller;
@@ -76,6 +77,9 @@ class AppComposer extends StatefulWidget {
 
   /// The microphone, in the place of the send button while the field is empty.
   final AppVoiceInput? voice;
+
+  /// See [AppTextInput.onInserted].
+  final ValueChanged<Uint8List?>? onInserted;
 
   @override
   State<AppComposer> createState() => _AppComposerState();
@@ -203,6 +207,7 @@ class _AppComposerState extends State<AppComposer> {
                   capitalization: TextCapitalization.sentences,
                   action: TextInputAction.newline,
                   onChanged: widget.onChanged,
+                  onInserted: widget.onInserted,
                 ),
               ),
             ),

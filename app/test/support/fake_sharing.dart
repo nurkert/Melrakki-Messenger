@@ -8,7 +8,7 @@ final class FakeSharing implements StateSharing {
   final _statuses = StreamController<SharingStatus>.broadcast();
   final _changes =
       StreamController<({SharedKind kind, String key})>.broadcast();
-  final _values = <SharedKind, Map<String, Map<String, Object?>>>{};
+  final _records = <SharedKind, Map<String, SharedRecord>>{};
   var _status = const SharingStatus(state: SharingState.active);
 
   /// What opens it with [turnOn].
@@ -60,22 +60,55 @@ final class FakeSharing implements StateSharing {
 
   @override
   Map<String, Map<String, Object?>> valuesOf(SharedKind kind) => {
-    ...?_values[kind],
+    for (final record in recordsOf(kind).values) record.key: ?record.value,
   };
+
+  @override
+  Map<String, SharedRecord> recordsOf(SharedKind kind) => {...?_records[kind]};
+
+  @override
+  final device = 'HERE';
 
   @override
   Future<void> setValue(
     SharedKind kind,
     String key,
-    Map<String, Object?>? value,
-  ) async {
-    final all = _values[kind] ??= {};
-    value == null ? all.remove(key) : all[key] = {...?all[key], ...value};
+    Map<String, Object?>? value, {
+    DateTime? at,
+  }) async {
+    final before = _records[kind]?[key];
+    final time = (at ?? DateTime.now()).millisecondsSinceEpoch;
+    if (before == null && value == null) return;
+    if (at != null && before != null && before.stamp.time >= time) return;
+    _put(
+      kind,
+      SharedRecord(
+        key,
+        Stamp(time, device),
+        value == null ? null : {...?before?.value, ...value},
+      ),
+    );
   }
 
-  /// Another device has changed something.
-  void receive(SharedKind kind, String key, Map<String, Object?>? value) {
-    unawaited(setValue(kind, key, value));
+  void _put(SharedKind kind, SharedRecord record) =>
+      (_records[kind] ??= {})[record.key] = record;
+
+  /// Another device has changed something, now or at [time].
+  void receive(
+    SharedKind kind,
+    String key,
+    Map<String, Object?>? value, {
+    int? time,
+    String device = 'THERE',
+  }) {
+    _put(
+      kind,
+      SharedRecord(
+        key,
+        Stamp(time ?? DateTime.now().millisecondsSinceEpoch, device),
+        value,
+      ),
+    );
     _changes.add((kind: kind, key: key));
   }
 

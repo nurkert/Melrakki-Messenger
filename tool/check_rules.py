@@ -394,6 +394,17 @@ def check_links(path, text):
             fail(path, line_of(text, m.start()), f"broken link {target}")
 
 
+# Every copy of the repository carries the pictures. Which of them to leave out is decided in app/test/gallery_test.dart.
+MOST_SCREENSHOTS = 8_000_000
+
+
+def check_screenshots(paths):
+    size = sum((ROOT / path).stat().st_size for path in paths if path.startswith("docs/screenshots/"))
+    if size > MOST_SCREENSHOTS:
+        fail("docs/screenshots", 0, f"{size / 1e6:.1f} MB, more than {MOST_SCREENSHOTS / 1e6:.0f} MB; take out what "
+             "shows a newcomer least, see places in app/test/gallery_test.dart")
+
+
 def main():
     for sample in DISGUISED:
         if not imprint_lines(sample)[0]:
@@ -403,7 +414,9 @@ def main():
             fail("tool/check_rules.py", 0, f"judges {sample!r} wrong")
     if bridge_names("// WhatsApp\nfinal a = 'com.beeper.x';\nfinal b = 'mautrix';\nfinal c = signal;") != [2, 3]:
         fail("tool/check_rules.py", 0, "does not find the names of bridges")
-    for path in tracked():
+    paths = tracked()
+    check_screenshots(paths)
+    for path in paths:
         if path.startswith("third_party/matrix/"):
             continue  # published code, compared with its source by tool/vendor.py
         text = read(path)

@@ -36,6 +36,9 @@ final class DeviceHelp {
       case "forgetSecret":
         self.forget()
         result(true)
+      case "copiedPicture":
+        let bytes = Self.picture(on: .general, of: call.arguments as? [String] ?? [])
+        result(bytes.map { FlutterStandardTypedData(bytes: $0) })
       case "stayAwake":
         self.stayAwake(call.arguments as? Bool ?? false)
         result(true)
@@ -43,6 +46,14 @@ final class DeviceHelp {
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  /// The bytes of the first of [types] that is there, as they were copied. Nil
+  /// if there is none, for which nothing is read, and empty if they do not come.
+  static func picture(on board: NSPasteboard, of types: [String]) -> Data? {
+    let types = types.map { NSPasteboard.PasteboardType($0) }
+    guard let type = types.first(where: { board.types?.contains($0) ?? false }) else { return nil }
+    return board.data(forType: type) ?? Data()
   }
 
   private func copy(_ text: String) -> Bool {

@@ -37,6 +37,7 @@ class AppTextInput extends StatefulWidget {
     this.formatters,
     this.onChanged,
     this.onSubmitted,
+    this.onInserted,
   });
 
   final TextEditingController controller;
@@ -69,6 +70,25 @@ class AppTextInput extends StatefulWidget {
   final List<TextInputFormatter>? formatters;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+
+  /// Gets the bytes of a picture that the keyboard of the system gives in place
+  /// of text, or null if it gave none. Where it comes from and what the
+  /// keyboard calls it stays here: neither can be trusted, and an address must
+  /// never be followed. Without this, keyboards offer no pictures.
+  ///
+  /// It is called whether or not a picture fits just now: a keyboard is not
+  /// told when that changes. Flutter has this only on Android. Elsewhere a
+  /// keyboard copies its pictures, so the menu then offers to paste also where
+  /// there is no text to paste.
+  final ValueChanged<Uint8List?>? onInserted;
+
+  /// What a keyboard may offer. What it gives is looked at again.
+  static const insertedTypes = [
+    'image/gif',
+    'image/webp',
+    'image/png',
+    'image/jpeg',
+  ];
 
   @override
   State<AppTextInput> createState() => AppTextInputState();
@@ -120,6 +140,30 @@ class AppTextInputState extends State<AppTextInput>
     );
   }
 
+  /// With pictures, all pasting goes the way that keys go, which looks for them.
+  List<ContextMenuButtonItem> _menuItems(EditableTextState field) {
+    final items = field.contextMenuButtonItems;
+    if (widget.onInserted == null || !widget.enabled) return items;
+    final inside = editableTextKey.currentContext;
+    final paste = ContextMenuButtonItem(
+      type: ContextMenuButtonType.paste,
+      onPressed: () {
+        field.hideToolbar();
+        if (inside == null || !inside.mounted) return;
+        Actions.maybeInvoke(
+          _focus.context ?? inside,
+          const PasteTextIntent(SelectionChangedCause.toolbar),
+        );
+      },
+    );
+    final at = items.indexWhere((i) => i.type == ContextMenuButtonType.paste);
+    if (at >= 0) return [...items]..[at] = paste;
+    final all = items.indexWhere(
+      (i) => i.type == ContextMenuButtonType.selectAll,
+    );
+    return [...items]..insert(all < 0 ? items.length : all, paste);
+  }
+
   void _onChanged(String text) {
     const AppTextTyped().dispatch(context);
     widget.onChanged?.call(text);
@@ -167,13 +211,21 @@ class AppTextInputState extends State<AppTextInput>
       onSelectionChanged: _onSelection,
       onChanged: _onChanged,
       onSubmitted: widget.onSubmitted,
+      contentInsertionConfiguration: widget.onInserted == null
+          ? null
+          : ContentInsertionConfiguration(
+              allowedMimeTypes: AppTextInput.insertedTypes,
+              onContentInserted: (content) => widget.onInserted?.call(
+                content.hasData ? content.data : null,
+              ),
+            ),
       // Keeps the focus: whether a field is done is up to the screen.
       onEditingComplete: () {},
       contextMenuBuilder: (context, state) => AppFillMenu.fits(state)
           ? AppFillMenu(field: state)
           : AppTextMenu(
               anchors: state.contextMenuAnchors,
-              items: state.contextMenuButtonItems,
+              items: _menuItems(state),
             ),
     );
     final isMac = defaultTargetPlatform == TargetPlatform.macOS;

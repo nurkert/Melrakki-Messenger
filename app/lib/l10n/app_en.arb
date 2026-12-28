@@ -1357,6 +1357,25 @@
   "shortcutsReset": "Reset all",
   "shortcutsResetDone": "All shortcuts are back to the first ones.",
   "shortcutsNotKept": "This could not be saved. It holds until the app is locked.",
+  "shortcutsChangedThere": "{count, plural, =1{A shortcut was changed on another of your devices.} other{{count} shortcuts were changed on another of your devices.}}",
+  "@shortcutsChangedThere": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shortcutChangedThere": "From another device. Before: {keys}",
+  "@shortcutChangedThere": {
+    "placeholders": {
+      "keys": {
+        "type": "String"
+      }
+    }
+  },
+  "shortcutsBringBack": "Bring back",
+  "shortcutsKeep": "Keep",
+  "shortcutsBroughtBack": "The shortcuts from before hold again.",
   "shortcutNone": "none",
   "shortcutPress": "Press the keys",
   "shortcutRecording": "Press the new keys for “{name}”. Esc cancels, Backspace removes the shortcut.",
@@ -1648,6 +1667,10 @@
   "attachFolders": "Folders cannot be sent. Choose the files in them.",
   "attachNoCamera": "The camera is not allowed. You can change that in the settings of the system.",
   "attachNoPhotos": "The photos are not allowed. You can change that in the settings of the system.",
+  "insertedNoPicture": "The keyboard gave no picture that can be sent. PNG, JPEG, GIF and WebP can.",
+  "insertedWhileEditing": "A picture cannot go into a sent message. Finish the change first.",
+  "insertedWhileRecording": "Send or discard the recording first.",
+  "insertedNotNow": "No picture can be sent here at the moment.",
   "attachMost": "At most {count} at once. The rest was left out.",
   "@attachMost": {
     "placeholders": {
@@ -2670,8 +2693,8 @@
   "laneMainPrevious": "Previous message in the conversation",
   "laneNoMore": "There is no other message there.",
   "sharingTitle": "Shared between devices",
-  "sharingText": "Sharing keeps drafts and the chats at the top the same on all your devices. They are encrypted before they leave this one.",
-  "sharingServer": "Your server sees when drafts or the chats at the top change and roughly how much, but not what is in them.",
+  "sharingText": "Sharing keeps drafts, the chats at the top and shortcuts the same on all your devices. Shortcuts hold on devices of one kind: a Mac and a Linux computer keep their own. Everything is encrypted before it leaves this device.",
+  "sharingServer": "Your server sees when drafts, the chats at the top or shortcuts change and roughly how much, but not what is in them.",
   "sharingUnknown": "Not known yet",
   "sharingUnknownText": "Your server has not answered yet. Until then, what you write stays on this device.",
   "sharingUnconfirmed": "This device is not confirmed",
@@ -2756,7 +2779,7 @@
   "sharingStopHereText": "Nothing is deleted. What you write here from now on stays here. Your other devices go on.",
   "sharingStopAll": "On all your devices",
   "sharingStopAllText": "Each device keeps what it has. The copy on your server is emptied, but old backups of the server may still hold it, encrypted. To begin again you need your recovery key.",
-  "sharingSentence": "Your devices also share drafts and the chats at the top, encrypted. You can change that under “Account”.",
+  "sharingSentence": "Your devices also share drafts, the chats at the top and shortcuts, encrypted. You can change that under “Account”.",
   "draftOther": "There is another version of your text",
   "draftOtherLine": "Other version",
   "draftOtherTitle": "The other version",

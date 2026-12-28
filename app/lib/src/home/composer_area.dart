@@ -55,6 +55,9 @@ abstract interface class ComposerActions implements LaneActions {
   Future<String?> whyVoiceHeld();
   Future<bool> pasteFiles();
 
+  /// The keyboard gave a picture, or something else for which this is null.
+  void takeInserted(Uint8List? bytes);
+
   /// Something of the user is in the chat now.
   void onStored();
 
@@ -520,6 +523,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
                   ? const []
                   : shortcutOf(context, AppAction.attachFiles),
               controller: widget.controller,
+              onInserted: actions.takeInserted,
               focusNode: widget.focusNode,
               // An edit stays with its message, whatever is chosen.
               label: isEdit ? texts.editTitle : texts.fieldLabel(lanes),
