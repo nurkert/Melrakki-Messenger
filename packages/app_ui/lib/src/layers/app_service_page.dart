@@ -81,7 +81,10 @@ class AppServicePage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.all(6),
+                  // Where there is hardly any room, the page gets it.
+                  padding: box.maxHeight < 200
+                      ? const EdgeInsets.symmetric(horizontal: 6)
+                      : const EdgeInsets.all(6),
                   child: Row(
                     children: [
                       leading,

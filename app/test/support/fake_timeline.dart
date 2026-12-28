@@ -39,6 +39,8 @@ Message message(
   List<ReadReceipt> readBy = const [],
   bool mentionsMe = false,
   Unreached? unreached,
+  bool isBridgeUnsigned = false,
+  bool isAtService = false,
 }) => Message(
   id: newId('m'),
   senderId: sender,
@@ -57,6 +59,8 @@ Message message(
   readBy: readBy,
   mentionsMe: mentionsMe,
   unreached: unreached,
+  isBridgeUnsigned: isBridgeUnsigned,
+  isAtService: isAtService,
 );
 
 /// What every part of the invented account can do: note what is called, wait,
@@ -871,6 +875,10 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
     if (_stored(messageId)!.content == TextContent(text)) return _show();
     _add(ChangeKind.edit, messageId, text);
   }
+
+  /// The versions of the message with this [key], the newest among them.
+  void setVersions(String key, List<MessageVersion> versions) =>
+      _versions[key] = versions;
 
   @override
   List<MessageVersion> versionsOf(String messageId) {

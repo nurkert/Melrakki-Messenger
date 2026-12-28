@@ -1,0 +1,53 @@
+name: Page of a service on an iPhone
+# The window in which somebody signs in on the page of a service, with the engine
+# of iOS in a simulator, against an invented service: by a program and by fingers.
+# Only for what can change it, because it takes a Mac for about half an hour.
+on:
+  pull_request:
+    paths: &parts
+      - packages/app_web/**
+      - packages/app_bridges/lib/src/web_page.dart
+      - packages/app_bridges/lib/src/safe_pattern.dart
+      - packages/app_matrix/test/support/disk_search.dart
+      - packages/app_ui/lib/src/layers/app_service_page.dart
+      - app/lib/src/web_sign_in/**
+      - app/integration_test/web_test.dart
+      - app/integration_test/support/**
+      - app/ios/**
+      - pubspec.lock
+      - tool/test_web.sh
+      - tool/new_simulator.sh
+      - tool/web_hands/**
+      - .github/actions/flutter/**
+      - .github/workflows/web_iphone.yml
+  push:
+    branches: [main]
+    paths: *parts
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: web-iphone-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - name: Set up Rust
+        run: sh tool/use_rust.sh
+      - run: WEB_PICTURES="$PWD/build/web_hands" sh tool/test_web.sh iphone
+      # Invented pages only.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: build/web_hands/*.png
+          retention-days: 7

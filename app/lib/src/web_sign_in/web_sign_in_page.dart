@@ -16,6 +16,7 @@ class WebSignInPage extends StatefulWidget {
     required this.signIn,
     required this.service,
     required this.isChecked,
+    this.wasReopened = false,
     this.onOtherWay,
   });
 
@@ -29,6 +30,9 @@ class WebSignInPage extends StatefulWidget {
   /// Whether a profile of the app itself names the service. One that somebody
   /// added can name any, so nothing here vouches for it.
   final bool isChecked;
+
+  /// Whether the user was at a page before that is gone.
+  final bool wasReopened;
 
   /// Leads to the other ways of signing in. Null if there are none, and then
   /// nothing speaks of them.
@@ -235,6 +239,8 @@ class _WebSignInPageState extends State<WebSignInPage> {
     ],
   );
 
+  static const _low = 240.0;
+
   /// The bridge chose these names.
   static String _plain(String text) => BridgeText(text, max: 200).value;
 
@@ -246,6 +252,11 @@ class _WebSignInPageState extends State<WebSignInPage> {
     final visit = _signIn.visit;
     // The page needs the room while somebody types on a phone.
     final isTyping = media.viewInsets.bottom > 0;
+    // On one that lies across, the keyboard leaves hardly more than a field.
+    final isLow =
+        isTyping &&
+        media.size.height - media.viewInsets.bottom - media.padding.vertical <
+            _low;
     // Of another tone than the surface, in the dark below it.
     final around = theme.isDark ? theme.colors.window : theme.colors.pane;
     return Actions(
@@ -258,7 +269,10 @@ class _WebSignInPageState extends State<WebSignInPage> {
       child: ColoredBox(
         color: around,
         child: Padding(
-          padding: media.padding + media.viewInsets + const EdgeInsets.all(12),
+          padding:
+              media.padding +
+              media.viewInsets +
+              (isLow ? EdgeInsets.zero : const EdgeInsets.all(12)),
           child: LayoutBuilder(
             builder: (context, box) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -338,8 +352,22 @@ class _WebSignInPageState extends State<WebSignInPage> {
             tone: AppNoticeTone.warning,
             text: refused.isEmpty
                 ? _texts.webNotAllowed
+                : _signIn.isPartRefused
+                ? _texts.webNotOpenedPart(_plain(refused))
                 : _texts.webNotOpened(_plain(refused)),
             onPressed: _tellMore,
+          ),
+        ),
+      );
+    }
+    if (widget.wasReopened) {
+      return Center(
+        child: Semantics(
+          liveRegion: true,
+          child: AppNoticeLine(
+            icon: AppIcon(AppIcons.info),
+            text: _texts.webReopened,
+            onPressed: null,
           ),
         ),
       );
@@ -376,6 +404,8 @@ class _WebSignInPageState extends State<WebSignInPage> {
                   tone: AppNoticeTone.warning,
                   text: refused.isEmpty
                       ? _texts.webRefusedOther
+                      : _signIn.isPartRefused
+                      ? _texts.webRefusedPart(_plain(refused), widget.service)
                       : _texts.webRefused(_plain(refused)),
                 ),
               ),

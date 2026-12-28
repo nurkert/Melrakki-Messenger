@@ -34,12 +34,15 @@ import '../protection/unprotect_dialog.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
+import '../services/service_dialog.dart';
+import '../services/services_dialog.dart';
 import '../shared/action_button.dart';
 import '../sign_in/sign_in_screen.dart';
 import '../start/left_place.dart';
 import '../start/start_parts.dart';
 import '../start/system_links.dart';
 import '../start/waiting_picture.dart';
+import '../web_sign_in/kept_page.dart';
 import '../workplace/kept_chats.dart';
 import '../workplace/kept_chats_dialog.dart';
 import '../workplace/leave_device.dart';
@@ -136,6 +139,12 @@ class _ChatsState extends ConsumerState<_Chats> {
       _wasRenewing = false;
       _renewAgain(ref.read(accountStateProvider));
     }
+    if (_keptPage && !_isCovered) {
+      _keptPage = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) resumeService(context, ref);
+      });
+    }
     if (_wasUnprotecting && !_isCovered) {
       _wasUnprotecting = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -145,6 +154,7 @@ class _ChatsState extends ConsumerState<_Chats> {
   }
 
   /// Looked at once, when the chats are there again.
+  late bool _keptPage = ref.read(keptPageProvider).waits != null;
   late bool _wasRenewing = ref.read(leftPlaceProvider).isRenewing;
   late bool _wasUnprotecting =
       ref.read(leftPlaceProvider).isUnprotecting &&
@@ -312,6 +322,9 @@ class _ChatsState extends ConsumerState<_Chats> {
         AppAction.openAccount: unlessDialog(
           () => unawaited(_open(const AccountDialog())),
         ),
+        AppAction.openServices: ref.watch(hasServicesProvider)
+            ? unlessDialog(() => unawaited(_open(const ServicesDialog())))
+            : null,
         AppAction.openPalette: unlessDialog(() => unawaited(_openPalette())),
         AppAction.openShortcuts: unlessDialog(
           () => unawaited(_open(const ShortcutsDialog())),

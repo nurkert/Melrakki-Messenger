@@ -229,6 +229,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
           },
         ),
       ],
+      ?signedOutBar(ref, _chatId),
       ?reachBar(ref, _chatId),
       ?issueBar(ref, _chatId),
       ?ignoredBar(

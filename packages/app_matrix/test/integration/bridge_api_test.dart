@@ -163,7 +163,7 @@ void main() {
     final abilities = await way.abilities();
     expect(abilities.signInMethods.map((method) => method.id).toSet(), {
       ...['qr', 'qr-timeout', 'code', 'phone', 'cookies', 'select'],
-      ...['approve', 'passkey', 'late', 'fail'],
+      ...['page', 'approve', 'passkey', 'late', 'fail'],
     });
 
     // A code that is renewed twice, then a password.
@@ -219,6 +219,14 @@ void main() {
         {
           'sessionid': ['invented-right'],
           'csrftoken': ['invented'],
+        },
+      ),
+      (
+        // Connected only after the bridge has said that it worked.
+        'page',
+        {
+          'session': ['invented'],
+          'visible': ['invented'],
         },
       ),
       (

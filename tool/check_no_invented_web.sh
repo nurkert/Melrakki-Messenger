@@ -7,7 +7,7 @@ set -eu
 [ -d "$1" ] || { echo "there is no build in $1" >&2; exit 1; }
 # A folder without the plugin would pass as well.
 grep -rqaE 'WebPlugin|web_plugin_register' "$1" || { echo "the plugin is not in $1" >&2; exit 1; }
-if grep -rlaE 'inventedService(Port|Certificate)' "$1"; then
+if grep -rlaE 'inventedService(Port|Certificate|Keeps)' "$1"; then
   echo "the build takes the certificate of a test" >&2
   exit 1
 fi

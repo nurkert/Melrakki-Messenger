@@ -16,8 +16,10 @@ export 'src/bot_profile.dart';
 export 'src/bot_reply.dart';
 export 'src/bot_room.dart';
 export 'src/bot_talk.dart' show BotTalk;
+export 'src/bridge_connections.dart';
 export 'src/bridge_invitation.dart';
 export 'src/bridge_logins.dart';
+export 'src/bridge_proof.dart';
 export 'src/bridge_question.dart';
 export 'src/bridge_registry.dart'
     show
@@ -33,6 +35,7 @@ export 'src/bridge_settings.dart';
 export 'src/bridge_sources.dart';
 export 'src/bridge_text.dart';
 export 'src/changing_connector.dart';
+export 'src/chat_connector.dart';
 export 'src/connector.dart';
 export 'src/conversation_resolver.dart';
 export 'src/entry.dart';

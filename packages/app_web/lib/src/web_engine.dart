@@ -78,6 +78,9 @@ final class WebWishes {
 enum WebRefusal {
   page,
   frame,
+
+  /// One of the two. Not every engine can say which.
+  pageOrFrame,
   window,
   download,
 

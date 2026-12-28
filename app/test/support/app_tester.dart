@@ -32,6 +32,7 @@ import 'fake_browser.dart';
 import 'fake_notices.dart';
 import 'fake_sound.dart';
 import 'fake_system_files.dart';
+import 'fake_web.dart';
 
 const testPassphrase = 'four invented test words';
 
@@ -108,6 +109,9 @@ final class AppTester {
   final links = SystemLinks.silent();
   final browser = FakeBrowser();
   final notices = FakeNotices();
+
+  /// Shows the pages of services.
+  final web = FakeWebEngine();
 
   /// Files from the system and to it.
   final files = FakeSystemFiles();
@@ -309,6 +313,7 @@ final class AppTester {
                 drops: drops,
                 power: power,
                 openPlayer: sound?.open ?? AppPlayer.new,
+                openWebEngine: () => web,
                 uptime: () => (uptime ?? timeSinceBoot)(),
                 now: () => (clock ?? DateTime.now)(),
                 newStopwatch: newStopwatch,

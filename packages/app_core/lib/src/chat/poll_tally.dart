@@ -281,7 +281,11 @@ PollTally countPoll(
       return order != 0 ? order : a.senderId.compareTo(b.senderId);
     });
   for (final vote in inOrder) {
-    if (vote.protection == Protection.unconfirmed) unconfirmed++;
+    // A bridge can say that the user has voted otherwise than they did here.
+    if (vote.protection == Protection.unconfirmed ||
+        vote.senderId == ownId && vote.protection == Protection.bridged) {
+      unconfirmed++;
+    }
     // What is too much is cut first, by the number its author wrote. What is
     // left has to be right as a whole.
     final chosen = {...vote.optionIds!.take(poll.maxChoices)};

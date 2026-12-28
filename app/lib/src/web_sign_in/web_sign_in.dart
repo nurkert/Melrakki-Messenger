@@ -109,10 +109,39 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     required this._engine,
     this.expiresAt,
     this._now = DateTime.now,
-  });
+  }) : isFromBefore = false,
+       _isHeld = false;
+
+  /// Goes on with a page that has outlived its owner. It can be seen and used as
+  /// soon as [start] has found it, but nothing is taken from it before [adopt].
+  /// If the system has ended the engine meanwhile, this ends as
+  /// [WebSignInEnd.crashed].
+  WebSignIn.from(
+    HeldPage held, {
+    required this._engine,
+    this._now = DateTime.now,
+  }) : page = held.page,
+       expiresAt = null,
+       isFromBefore = true,
+       _isHeld = true {
+    if (held._isClosed) {
+      _phase = WebSignInPhase.ended;
+      _end = WebSignInEnd.crashed;
+      return;
+    }
+    held._isClosed = true;
+    _visit = held._visit;
+    _line = held._line..to = this;
+    _address = held._address;
+    _isLoading = held._isLoading;
+    _phase = WebSignInPhase.open;
+  }
 
   final WebPage page;
-  final DateTime? expiresAt;
+  DateTime? expiresAt;
+
+  /// Whether the page was open before somebody left the app.
+  final bool isFromBefore;
   final WebEngine _engine;
   final DateTime Function() _now;
 
@@ -140,7 +169,12 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   WebSignInEnd? _end;
 
   /// The window of the engine, while [phase] is [WebSignInPhase.open].
-  WebVisit? get visit => _phase == WebSignInPhase.open ? _visit : null;
+  /// Null too as long as nobody knows whether one from before is still there.
+  WebVisit? get visit =>
+      _phase == WebSignInPhase.open && (!isFromBefore || _isFound)
+      ? _visit
+      : null;
+  var _isFound = false;
   WebVisit? _visit;
 
   /// Whether the app is dark. The page is asked to be so too.
@@ -151,6 +185,12 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     _isDark = isDark;
     _visit?.setDark(isDark: isDark);
   }
+
+  /// Whether no bridge waits for the page yet, see [adopt].
+  bool _isHeld;
+
+  /// What the engine speaks to, so that the page can get another owner.
+  _Line? _line;
 
   /// Where the page is: the whole host, since nobody but the user knows
   /// whether it is the right one. Empty until the first page is there.
@@ -164,6 +204,11 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   /// goes on. Empty for an address that has none.
   String? get refusedHost => _refusedHost;
   String? _refusedHost;
+
+  /// Whether that was only a part of the page, such as a security check, or can
+  /// have been one. What is said then has to be true of a whole page too.
+  bool get isPartRefused => _isPartRefused;
+  var _isPartRefused = false;
 
   /// Whether the page says that it is done, but something is missing that the
   /// bridge needs.
@@ -193,12 +238,67 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   var _lookAgain = false;
   var _isDisposed = false;
 
+  /// A bridge has asked for exactly this page, until [expiresAt]. From now on
+  /// what it gives is looked for.
+  void adopt({DateTime? expiresAt}) {
+    if (!_isHeld || _isOver) return;
+    _isHeld = false;
+    this.expiresAt = expiresAt;
+    if (_phase != WebSignInPhase.open) return;
+    _watch();
+    unawaited(_look());
+    if (page.scripts?.collect != null) unawaited(_runScript());
+  }
+
+  /// Gives the open page away and ends this, without a result. What the page has
+  /// given so far is dropped. Null if there is none.
+  HeldPage? letGo() {
+    final visit = _phase == WebSignInPhase.open ? _visit : null;
+    final line = _line;
+    if (_isOver || visit == null || line == null) return null;
+    final held = HeldPage._(page, visit, line, _address, _isLoading);
+    _visit = null;
+    _line = null;
+    unawaited(_closeVisit());
+    _phase = WebSignInPhase.done;
+    _finish(null);
+    return held;
+  }
+
   Future<void> start() async {
+    if (isFromBefore) return _seek();
     _obstacle = webObstacle(page, await _engine.look());
     if (_isOver) return;
     if (_obstacle != null) return _go(WebSignInPhase.impossible);
     if (page.needsReview) return _go(WebSignInPhase.review);
     await _open();
+  }
+
+  /// How long a page from before may take to say where it is, and how often it is
+  /// asked: one that is just going on to the next cannot answer.
+  static const _finding = Duration(seconds: 2);
+  static const _mostTries = 3;
+
+  /// A system that needs memory ends the engine of an app out of sight, and says
+  /// so late or never: the page is then empty. So it is asked for its address,
+  /// and for nothing else, before anybody sees it.
+  Future<void> _seek() async {
+    final visit = _visit;
+    for (var i = 0; i < _mostTries; i++) {
+      if (visit == null || visit != _visit || _isOver) return;
+      final at = await visit
+          .run('location.href')
+          .timeout(_finding, onTimeout: () => null)
+          // An engine that is gone can refuse in any way.
+          .onError((_, _) => null);
+      if (visit != _visit || _isOver) return;
+      if (at is String && page.allows(at)) {
+        _isFound = true;
+        return _changed();
+      }
+      if (i + 1 < _mostTries) await Future<void>.delayed(lookEvery);
+    }
+    if (visit == _visit && !_isOver) _stop(WebSignInEnd.crashed);
   }
 
   /// The user has seen where the page leads, and what is taken from it.
@@ -256,13 +356,10 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     _refusedHost = null;
     _isMissing = false;
     _end = null;
-    _looking = Timer.periodic(lookEvery, (_) {
-      if (_isExpired) return _stop(WebSignInEnd.expired);
-      unawaited(_look());
-    });
+    _watch();
     final WebVisit visit;
     try {
-      visit = await _engine.open(_wishes, this);
+      visit = await _engine.open(_wishes, _line = _Line()..to = this);
     } on WebUnavailable {
       if (round == _round) _stop(WebSignInEnd.crashed);
       return;
@@ -280,10 +377,26 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     }
   }
 
+  void _watch() => _looking = Timer.periodic(lookEvery, (_) {
+    if (_isExpired) return _stop(WebSignInEnd.expired);
+    unawaited(_look());
+  });
+
+  static bool get _isTouch => switch (defaultTargetPlatform) {
+    TargetPlatform.iOS || TargetPlatform.android => true,
+    _ => false,
+  };
+
   WebWishes get _wishes => WebWishes(
     // A service that turns away a browser with another name gets none.
     userAgent: page.asItself ? null : page.userAgent,
-    asDesktop: page.asDesktop && !page.asItself,
+    // On a touch screen a page that takes the window for one of a computer can
+    // refuse its form. A bridge that knows of that brings a script along, which
+    // the way through the chat does not have.
+    asDesktop:
+        page.asDesktop &&
+        !page.asItself &&
+        (!_isTouch || page.scripts?.atStart != null),
     isDark: _isDark,
     scriptAtStart: page.scripts?.atStart,
     headers: {
@@ -327,6 +440,9 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
 
   @override
   bool mayOpen(String address, {required bool isFrame}) =>
+      _mayOpen(page, address, isFrame: isFrame);
+
+  static bool _mayOpen(WebPage page, String address, {required bool isFrame}) =>
       page.allows(address) ||
       // Empty, or written by a page that was allowed. Never the page itself.
       isFrame && (address == 'about:blank' || address == 'about:srcdoc');
@@ -341,6 +457,7 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   @override
   void onRefused(WebRefusal what, String address) {
     _refusedHost = _hostOf(address);
+    _isPartRefused = what == WebRefusal.frame || what == WebRefusal.pageOrFrame;
     _changed();
   }
 
@@ -374,7 +491,7 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
 
   @override
   void onRequest(String address, Map<String, String> headers) {
-    if (_visit == null) return;
+    if (_visit == null || _isHeld) return;
     var isNew = false;
     for (final value in page.values) {
       for (final place in value.places) {
@@ -414,7 +531,8 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     final script = page.scripts?.collect;
     final visit = _visit;
     final address = _address;
-    if (script == null || visit == null || !page.allows(address)) return;
+    if (_isHeld || script == null || visit == null) return;
+    if (!page.allows(address)) return;
     final said = await visit.run(script);
     // The answer of a page that has gone since counts only within the limits.
     if (visit != _visit || !page.allows(_address)) return;
@@ -429,6 +547,7 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
 
   /// Takes what is there. Ends the sign-in if that is everything.
   Future<void> _look() async {
+    if (_isHeld) return;
     if (_lookingIn == _round) {
       _lookAgain = true;
       return;
@@ -544,5 +663,106 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     ]..sort((a, b) => b.path.length.compareTo(a.path.length));
   }
 
-  static String _hostOf(String address) => Uri.tryParse(address)?.host ?? '';
+  /// What a link into another app has in that place is no host.
+  static String _hostOf(String address) => switch (Uri.tryParse(address)) {
+    final uri? when uri.isScheme('https') || uri.isScheme('http') => uri.host,
+    _ => '',
+  };
+}
+
+/// Hands everything on to whoever owns the page now. Nothing opens for a page
+/// without an owner.
+final class _Line implements WebWatcher {
+  WebWatcher? to;
+
+  @override
+  bool mayOpen(String address, {required bool isFrame}) =>
+      to?.mayOpen(address, isFrame: isFrame) ?? false;
+  @override
+  void onWindow(String address) => to?.onWindow(address);
+  @override
+  void onRefused(WebRefusal what, String address) =>
+      to?.onRefused(what, address);
+  @override
+  void onAddress(String address) => to?.onAddress(address);
+  @override
+  void onLoading({required bool isLoading}) =>
+      to?.onLoading(isLoading: isLoading);
+  @override
+  void onLoaded() => to?.onLoaded();
+  @override
+  void onRequest(String address, Map<String, String> headers) =>
+      to?.onRequest(address, headers);
+  @override
+  void onProblem(WebProblem problem) => to?.onProblem(problem);
+  @override
+  void onLeave() => to?.onLeave();
+}
+
+/// A page that is open in the engine while nobody sees it. Holds its limits and
+/// its address, and nothing of whoever had opened it. It takes nothing from the
+/// page: no cookie, no header and no result of a script.
+final class HeldPage implements WebWatcher {
+  HeldPage._(
+    this.page,
+    this._visit,
+    this._line,
+    this._address,
+    this._isLoading,
+  ) {
+    _line.to = this;
+  }
+
+  final WebPage page;
+  final WebVisit _visit;
+  final _Line _line;
+  String _address;
+  bool _isLoading;
+
+  /// Closed, or handed on to a [WebSignIn].
+  var _isClosed = false;
+  bool get isClosed => _isClosed;
+
+  /// Whether it is closed because the system has ended the engine or the line to
+  /// the page. Then the same page can be opened again.
+  var _isGone = false;
+  bool get isGone => _isGone;
+
+  /// Erases everything that the page has left.
+  void close() {
+    if (_isClosed) return;
+    _isClosed = true;
+    _line.to = null;
+    unawaited(_visit.close());
+  }
+
+  @override
+  bool mayOpen(String address, {required bool isFrame}) =>
+      WebSignIn._mayOpen(page, address, isFrame: isFrame);
+
+  @override
+  void onAddress(String address) =>
+      page.allows(address) ? _address = address : close();
+
+  @override
+  void onLoading({required bool isLoading}) => _isLoading = isLoading;
+
+  @override
+  void onProblem(WebProblem problem) {
+    if (_isClosed) return;
+    _isGone = problem != WebProblem.notSecure;
+    close();
+  }
+
+  // Nobody is there who could want or see it.
+  @override
+  void onWindow(String address) {}
+  @override
+  void onRefused(WebRefusal what, String address) {}
+  @override
+  void onLoaded() {}
+  @override
+  void onRequest(String address, Map<String, String> headers) {}
+  @override
+  void onLeave() {}
 }

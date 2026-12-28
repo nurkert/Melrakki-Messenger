@@ -45,6 +45,7 @@ import '../scheduled/scheduled_providers.dart';
 import '../scheduled/scheduling.dart';
 import '../search/chat_finder.dart';
 import '../search/find_bar.dart';
+import '../services/service_providers.dart';
 import '../shared/ability_texts.dart';
 import '../shared/action_button.dart';
 import '../shared/apart.dart';
@@ -527,6 +528,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final safe = media.padding.copyWith(top: space.top);
     // On its own line the title needs no company from the server's side.
     final isUnencrypted = chat != null && !chat.isEncrypted;
+    // Once for the chat, and not below everything that somebody says.
+    final isUnsigned =
+        !isUnencrypted && ChatTexts.saysUnsigned(view.state.bridge);
     final hasFailed = view.state.isMember && view.failed.isNotEmpty;
     final rows = lanes.rows ?? view.rows;
     final row = _focused == null
@@ -673,6 +677,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         width - safe.horizontal - 28 > barWidth + 300 * scale;
     if (lanes.filter.isAll || hasBarInRow) _laneBar = 0;
     final built = <int, Widget>{};
+    final out = ref.watch(outServiceProvider(widget.chatId));
     final title = Row(
       children: [
         if (isNarrow) ...[
@@ -691,15 +696,24 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             title: chat == null && ending != null
                 ? texts.endedName(ending)
                 : texts.chatName(chat),
-            subtitle: isUnencrypted
+            subtitle: isUnsigned
+                ? [texts.chatUnconfirmed, ?typing].join(' · ')
+                : isUnencrypted
                 // The warning never gives way.
                 ? [texts.chatUnencrypted, ?typing].join(' · ')
                 : typing ??
                       address ??
-                      (chat == null || chat.isDirect
+                      (out != null
+                          ? (scale >= 1.3
+                                ? texts.serviceNotConnectedRow
+                                : texts.serviceNotConnected(
+                                    foreignName(out.name),
+                                  ))
+                          : chat == null || chat.isDirect
                           ? chat?.bridge?.name
                           : texts.members(chat)),
-            warns: isUnencrypted,
+            warns: isUnencrypted || isUnsigned,
+            warnIcon: isUnencrypted ? AppIcons.unlocked : AppIcons.warning,
             pressHint: texts.chatOpenDetails,
             onPressed: isInside
                 ? () => _open(ChatDialog(chatId: widget.chatId))

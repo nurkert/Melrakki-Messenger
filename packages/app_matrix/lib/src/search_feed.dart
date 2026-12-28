@@ -321,7 +321,9 @@ final class SearchFeed {
       },
       hidden: [
         for (final MapEntry(:key, :value) in messages.entries)
-          if (value.edit?.hidesNewer ?? false) key,
+          if (value.edit case MessageEdit(:final hidesNewer, :final isBridged)
+              when hidesNewer || isBridged)
+            key,
         ...unclear,
       ],
     );

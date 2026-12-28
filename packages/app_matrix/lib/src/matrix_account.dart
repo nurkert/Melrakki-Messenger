@@ -9,6 +9,8 @@ import 'package:app_bridges/app_bridges.dart'
         BridgeInvitation,
         BridgeRegistry,
         ConfirmedBridge,
+        HasConnections,
+        OpenConnections,
         ResolvedRoom;
 import 'package:app_core/app_core.dart';
 import 'package:http/http.dart' as http;
@@ -21,6 +23,7 @@ import 'action_queue.dart';
 import 'bot_logins.dart';
 import 'bridge_api_tokens.dart';
 import 'bridge_invitations.dart';
+import 'bridge_proof.dart';
 import 'bridged_chats.dart';
 import 'browser_attempt.dart';
 import 'chat_overviews.dart';
@@ -50,6 +53,7 @@ import 'new_session.dart';
 import 'notices.dart';
 import 'oauth.dart';
 import 'own_identity.dart';
+import 'own_keys.dart';
 import 'picture_shelf.dart';
 import 'quiet.dart';
 import 'read_marks.dart';
@@ -69,7 +73,7 @@ import 'workplace.dart';
 typedef OpenDatabase = Future<Database> Function(String name);
 
 /// A [ChatAccount] on a Matrix server.
-final class MatrixAccount implements ChatAccount {
+final class MatrixAccount implements ChatAccount, HasConnections {
   MatrixAccount._(
     this._http,
     this._messages,
@@ -185,9 +189,11 @@ final class MatrixAccount implements ChatAccount {
       }
       _publishChats();
       _countAgain(isAll ? null : chatIds);
+      _lookAtGrounds();
       _logins?.review();
     },
     onBridges: () {
+      connections.review();
       _arriving.look();
       _logins?.review();
       for (final timeline in _timelines) {
@@ -195,8 +201,35 @@ final class MatrixAccount implements ChatAccount {
       }
       // What was brought by itself can be a request again.
       _publishChats();
+      _lookAtGrounds();
     },
   );
+
+  /// What the levels of bridged messages rest on, by chat, as of the last look.
+  /// Null until the first one.
+  Map<String, String>? _grounds;
+
+  /// Looks again at everything that has come through a bridge if the bridge, the
+  /// proof of its device or the word about who the user is there has changed: in
+  /// open conversations, in the list, in what notices say and in the search.
+  void _lookAtGrounds() {
+    final (client, before) = (_client, _grounds);
+    if (client == null || before == null) return;
+    final now = _grounds = _bridged.grounds(client.vouchedDevicesOf);
+    final changed = {
+      for (final id in {...before.keys, ...now.keys})
+        if (before[id] != now[id]) id,
+    };
+    if (changed.isEmpty) return;
+    for (final timeline in _timelines) {
+      if (changed.contains(timeline.chatId)) timeline.refreshBridge();
+    }
+    _publishChats();
+    // In parts, from the top of the list: a yes can concern hundreds of chats.
+    _toCount.addAll(changed);
+    if (!_isCounting) unawaited(_countOn());
+    unawaited(search.lookAtEdits(changed));
+  }
 
   /// The chats into which their bots invite the user.
   late final BridgeInvitations _arriving = BridgeInvitations(
@@ -233,6 +266,17 @@ final class MatrixAccount implements ChatAccount {
   /// session, and it ends with that. The profiles of bridges are read when it
   /// is needed for the first time. Throws `BridgesUnavailable`.
   Future<BridgeRegistry> bridgeRegistry() => _bridged.registry();
+
+  /// The connections to those bridges, for as long as the session.
+  @override
+  late final OpenConnections connections = OpenConnections(
+    registry: () => _bridged.openRegistry,
+    profiles: _bridged.profiles,
+    chats: botChats,
+    looksLikeOwnKey: looksLikeOwnKey,
+    onProven: (bridge, login) => _logins?.prove(bridge, login.id.value),
+    now: _now,
+  );
 
   /// The chats with their bots, which nothing else here shows.
   late final botChats = MatrixBotChats(
@@ -576,6 +620,8 @@ final class MatrixAccount implements ChatAccount {
     bridges.attach(client);
     await botChats.attach(client);
     await _bridged.attach(client);
+    _grounds = _bridged.grounds(client.vouchedDevicesOf);
+    _subscriptions.add(client.compared.listen((_) => _lookAtGrounds()));
     _logins?.attach(client);
     services.attach(client);
     final isAnswered = state == AccountState.online;
@@ -786,6 +832,8 @@ final class MatrixAccount implements ChatAccount {
         unawaited(_lookForPage(client).onError((_, _) {}));
         pictures.onOnline();
       }
+      // The lists of devices are current now.
+      _lookAtGrounds();
       final isAgain = state != AccountState.online;
       _bridged.onOnline(again: isAgain);
       _arriving.onOnline(again: isAgain);
@@ -927,6 +975,7 @@ final class MatrixAccount implements ChatAccount {
     }
     _publishChats();
     _countAgain(null);
+    _lookAtGrounds();
   }
 
   /// Who the user is at a service can have changed, and with it what is unread
@@ -1093,6 +1142,8 @@ final class MatrixAccount implements ChatAccount {
     final ConfirmedBridge(:bot, :service) = look.bridge;
     Person person(String id) => _personIn(client, room, id);
     return ChatBridge(
+      id: look.bridge.id.value,
+      account: _bridged.loginOf(room.id),
       service: service.value,
       name: _bridged.knownOf(look)?.shown.serviceName.value ?? service.value,
       bot: person(bot),
@@ -1583,6 +1634,7 @@ final class MatrixAccount implements ChatAccount {
     }
     // What was written here last is for the other devices.
     await _sharing.finish();
+    await connections.close(patience: const Duration(seconds: 4));
     // Afterwards nobody could delete what was entered there.
     await botChats.finish();
     client.isLeaving = true;
@@ -1681,6 +1733,7 @@ final class MatrixAccount implements ChatAccount {
       unawaited(subscription.cancel());
     }
     _subscriptions.clear();
+    await connections.close();
     await scheduled.detach();
     await search.detach();
     _sharing.detach();
@@ -1688,6 +1741,7 @@ final class MatrixAccount implements ChatAccount {
     _lastMessages.detach();
     _logins?.detach();
     _bridged.detach();
+    _grounds = null;
     services.detach();
     _connections.clear();
     bridges.detach();
@@ -2052,9 +2106,10 @@ final class MatrixAccount implements ChatAccount {
   Future<void> close() => _closing ??= quietly(() async {
     // What was typed is safe before anything can take long.
     await _work.finish().onError((_, _) {});
-    // A sign-in that is running can still end its session on the server. The
-    // lock must not wait longer for it.
+    // A sign-in that is running can still end its session on the server, and
+    // one at a bridge that there too. The lock must not wait longer for it.
     await Future.wait([
+      connections.close(patience: const Duration(seconds: 1)),
       _turn.timeout(const Duration(seconds: 2), onTimeout: () {}),
       _sharing.finish(),
     ]);

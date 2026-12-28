@@ -278,6 +278,19 @@ final class BotProfile {
     ];
   }
 
+  /// The way to sign in on a page of the service that comes first, by the name
+  /// that the bot gives it, with that page. Null where another way does, or
+  /// where nobody can tell which page belongs to it.
+  (String, WebPage)? get recommendedPage {
+    for (final login in logins) {
+      if (login.kind != SignInKind.web || !login.isRecommended) continue;
+      final page =
+          web[login.flow] ?? (web.length == 1 ? web.values.single : null);
+      if (page != null) return (login.flow, page);
+    }
+    return null;
+  }
+
   LoginState stateOf(String? word) => states[word] ?? LoginState.unknown;
 
   /// The word in front of commands that [help] of the bot names, or null.

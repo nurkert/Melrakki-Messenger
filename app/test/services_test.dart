@@ -24,6 +24,7 @@ ShownService _shown({ServiceStop? stop}) => ShownService(
 );
 
 const _out = SignedOutService(
+  id: 'telegram-1',
   service: 'whatsapp',
   name: 'WhatsApp',
   account: '+49 151 0000 0000',
@@ -519,6 +520,7 @@ void main() {
 
   testApp('what the bot said and nobody can read is told once', (tester) async {
     const closed = UnreadableService(
+      id: 'signal-1',
       service: 'whatsapp',
       name: 'WhatsApp',
       chatId: 'talk',
@@ -695,6 +697,7 @@ void main() {
           ..signedOut = []
           ..unreadable = [
             const UnreadableService(
+              id: 'signal-1',
               service: 'whatsapp',
               name: 'WhatsApp',
               chatId: 'talk',
