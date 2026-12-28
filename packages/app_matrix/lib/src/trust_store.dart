@@ -89,6 +89,7 @@ final class TrustStore {
     this._attempt,
     this._keptChats,
     this._lastTime,
+    this._arrivals,
   );
 
   /// New ones go to the end. Their numbers are given at the merge.
@@ -119,6 +120,9 @@ final class TrustStore {
   /// The chosen chats, and whether all of each was fetched.
   final Map<String, bool> _keptChats;
   ({DateTime time, Duration uptime})? _lastTime;
+
+  /// When something came that claims to be from the future, by its chat and ID.
+  final Map<(String, String), DateTime> _arrivals;
 
   static Future<TrustStore> open(Database db) async {
     await takeSteps(db, steps);
@@ -179,6 +183,11 @@ final class TrustStore {
           uptime: Duration(milliseconds: uptime),
         ),
         _ => null,
+      },
+      {
+        for (final row in await db.query('kept_events'))
+          (row['room_id']! as String, row['event_id']! as String):
+              DateTime.fromMillisecondsSinceEpoch(row['arrived']! as int),
       },
     );
   }
@@ -510,13 +519,44 @@ final class TrustStore {
     _confirmedSenders.removeWhere((key, _) => ids.contains(key.$2));
   }
 
-  /// Notes when something came that claims to be from the future.
-  Future<void> noteArrival(String roomId, String eventId, DateTime time) =>
-      _db.insert('kept_events', {
-        'room_id': roomId,
-        'event_id': eventId,
-        'arrived': time.millisecondsSinceEpoch,
-      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  DateTime? arrivalOf(String roomId, String eventId) =>
+      _arrivals[(roomId, eventId)];
+
+  /// Notes when something came that claims to be from the future. The first time
+  /// counts. With [isOnly] nothing else of this chat stays noted.
+  Future<void> noteArrival(
+    String roomId,
+    String eventId,
+    DateTime time, {
+    bool isOnly = false,
+  }) async {
+    _arrivals[(roomId, eventId)] ??= time;
+    final row = {
+      'room_id': roomId,
+      'event_id': eventId,
+      'arrived': time.millisecondsSinceEpoch,
+    };
+    if (!isOnly) {
+      await _db.insert(
+        'kept_events',
+        row,
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      return;
+    }
+    _arrivals.removeWhere((key, _) => key.$1 == roomId && key.$2 != eventId);
+    await _db.transaction((t) async {
+      await t.delete('kept_events', where: 'room_id = ?', whereArgs: [roomId]);
+      await t.insert('kept_events', row);
+    });
+  }
+
+  /// Of a chat that is gone.
+  Future<void> forgetArrivalsIn(String roomId) async {
+    if (!_arrivals.keys.any((key) => key.$1 == roomId)) return;
+    _arrivals.removeWhere((key, _) => key.$1 == roomId);
+    await _db.delete('kept_events', where: 'room_id = ?', whereArgs: [roomId]);
+  }
 
   /// In milliseconds, by [rowKey].
   Future<Map<String, int>> arrivals() async => {
@@ -526,8 +566,10 @@ final class TrustStore {
   };
 
   Future<void> forgetArrivals(Iterable<String> keys) async {
+    final gone = {...keys};
+    _arrivals.removeWhere((key, _) => gone.contains(rowKey(key.$1, key.$2)));
     final batch = _db.batch();
-    for (final key in keys) {
+    for (final key in gone) {
       batch.delete(
         'kept_events',
         where: "room_id || '|' || event_id = ?",
@@ -569,6 +611,7 @@ final class TrustStore {
     strangers.forEach(_identities.remove);
     _encryptedRooms.removeWhere((id) => !chosen.contains(id));
     _confirmedSenders.removeWhere((key, _) => !chosen.contains(key.$1));
+    _arrivals.removeWhere((key, _) => !chosen.contains(key.$1));
     // It is small, and the sweep has deleted here before as well. See
     // [deleteForGood].
     await _db.execute('VACUUM');
@@ -602,6 +645,7 @@ final class TrustStore {
     _comparedDevices.clear();
     _encryptedRooms.clear();
     _confirmedSenders.clear();
+    _arrivals.clear();
     _ownIdentity.removeWhere((note, _) => !keep.contains(note));
     _ended = null;
     _attempt = null;
