@@ -20,6 +20,7 @@ import 'support/fake_device.dart';
 import 'support/fake_server.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 const _unstable = '/_matrix/client/unstable/org.matrix.msc4140';
@@ -652,8 +653,11 @@ void main() {
         await failed;
         await later;
         fresh.complete();
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        expect(scheduled(), isEmpty);
+        await staysSo(
+          () => scheduled(),
+          isEmpty,
+          time: const Duration(milliseconds: 100),
+        );
         expect(server.calls.where((c) => c.path.endsWith('/cancel')), isEmpty);
       });
     }

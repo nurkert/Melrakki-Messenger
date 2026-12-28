@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/fake_device.dart';
 import 'support/fake_server.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 const carol = '@carol:example.test';
@@ -833,8 +834,11 @@ void main() {
     await account!.reaches(AccountState.offline);
     server.isOnline = true;
     await account!.reaches(AccountState.online);
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
-    expect(server.called(_relations), hasLength(1));
+    await staysSo(
+      () => server.called(_relations),
+      hasLength(1),
+      time: const Duration(milliseconds: 1500),
+    );
   });
 
   test('events larger than any can be are not kept', () async {
@@ -909,8 +913,11 @@ void main() {
     final timeline = await chat([start]);
     server.overrides[_relations] = (_) => (404, {'errcode': 'M_UNRECOGNIZED'});
     await loaded(timeline, id, PollVotesState.missing);
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
-    expect(server.called(_relations), hasLength(1));
+    await staysSo(
+      () => server.called(_relations),
+      hasLength(1),
+      time: const Duration(milliseconds: 1500),
+    );
   });
 
   test('pages without an end end, and too many votes say so', () async {
@@ -966,8 +973,11 @@ void main() {
       ..loadVotes('$id');
     await loaded(timeline, id);
     timeline.polls.loadVotes('$id');
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(server.called(_relations), hasLength(1));
+    await staysSo(
+      () => server.called(_relations),
+      hasLength(1),
+      time: const Duration(milliseconds: 50),
+    );
     await timeline.close();
     timeline.polls.loadVotes('$id');
   });
@@ -996,8 +1006,11 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
     await closing;
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
-    expect(server.called(_relations), hasLength(3));
+    await staysSo(
+      () => server.called(_relations),
+      hasLength(3),
+      time: const Duration(milliseconds: 1500),
+    );
   });
 
   group('encrypted', () {

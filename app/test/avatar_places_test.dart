@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:app/src/media/avatar_store.dart';
 import 'package:app/src/shared/avatars.dart';
 import 'package:app_core/app_core.dart';
+import 'package:app_matrix/pictures.dart' show isOpeningPicture;
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -220,10 +221,20 @@ void main() {
         await tester.pump();
         await tester.pump();
       }
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
-      await tester.pump();
+      // The last answers are still decoded.
+      bool isShown() => tester
+          .widgetList<AppAvatar>(find.byType(AppAvatar))
+          .indexed
+          .every(
+            (a) => (a.$2.picture == null) == (now[standing[a.$1]] == null),
+          );
+      for (var i = 0; i < 20 || isOpeningPicture || !isShown(); i++) {
+        if (i > 2000) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump();
+      }
       await look(isLast: true);
       await tester.pumpWidget(const SizedBox());
       stores.last.close();

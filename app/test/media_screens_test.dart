@@ -55,7 +55,7 @@ void _pictures(Look look) {
     );
     await app.unlock();
     await app.tap(find.text('Harz in January'));
-    await _decode(app);
+    await app.pictures();
     return app;
   }
 
@@ -100,7 +100,7 @@ void _pictures(Look look) {
       await app.picture('1-chat-${look.name}');
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 420));
       await app.settle();
-      await _decode(app);
+      await app.pictures();
       await app.picture('2-album-${look.name}');
     });
 
@@ -216,7 +216,7 @@ void _pictures(Look look) {
       await app.picture('5-states-${look.name}');
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 560));
       await app.settle();
-      await _decode(app);
+      await app.pictures();
       await app.picture('6-states-${look.name}');
     });
 
@@ -249,7 +249,7 @@ void _pictures(Look look) {
       await app.picture('7-forms-${look.name}');
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 480));
       await app.settle();
-      await _decode(app);
+      await app.pictures();
       await app.picture('8-forms-${look.name}');
     });
 
@@ -259,7 +259,7 @@ void _pictures(Look look) {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 110));
       await app.picture('9-opening-${look.name}');
-      await _decode(app);
+      await app.pictures();
       await app.picture('10-large-${look.name}');
     });
 
@@ -287,11 +287,11 @@ void _pictures(Look look) {
           AttachmentProblem.unreachable;
       await app.picture('14-broken-${look.name}');
       await app.tap(find.byType(AppPicture).last);
-      await _decode(app);
+      await app.pictures();
       await app.picture('15-small-${look.name}');
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await app.settle();
-      await _decode(app);
+      await app.pictures();
       await app.picture('16-problem-${look.name}');
     });
 
@@ -310,7 +310,7 @@ void _pictures(Look look) {
       );
       app.files.chosen = PickedFiles([pictures!.first]);
       await _attach(app, t('Files', 'Dateien'));
-      await _decode(app);
+      await app.pictures();
       expect(find.byType(SendDialog), findsOneWidget);
       await app.picture('11-send-${look.name}');
       app.files.chosen = PickedFiles([
@@ -325,7 +325,7 @@ void _pictures(Look look) {
         find.widgetWithText(AppButton, t('Add more', 'Mehr hinzufügen')),
       );
       if (!isDesktop) await app.tap(find.text(t('Files', 'Dateien')));
-      await _decode(app);
+      await app.pictures();
       await app.picture('12-send-more-${look.name}');
     });
 
@@ -338,17 +338,6 @@ void _pictures(Look look) {
       });
     }
   });
-}
-
-/// Pictures are opened outside the time of a test.
-Future<void> _decode(AppTester app) async {
-  for (var i = 0; i < 12; i++) {
-    await app.tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await app.tester.pump(const Duration(milliseconds: 20));
-  }
-  await app.settle();
 }
 
 Future<void> _attach(AppTester app, String files) async {

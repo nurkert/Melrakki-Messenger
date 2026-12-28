@@ -14,6 +14,7 @@ import '../support/disk_search.dart';
 import '../support/homeserver.dart';
 import '../support/shared_devices.dart';
 import '../support/storage.dart';
+import '../support/waiting.dart';
 
 const _a = '!a:example.org';
 const _b = '!b:example.org';
@@ -241,8 +242,7 @@ void main() {
     await mac.reaches(SharingState.notConfirmed);
     final writes = mac.writes;
     mac.write(_c, 'on the Mac');
-    await Future<void>.delayed(const Duration(seconds: 1));
-    expect(mac.writes, writes);
+    await staysSo(() => mac.writes, writes, time: const Duration(seconds: 1));
     expect(mac.texts.keys, unorderedEquals([_a, _c]));
     await mac.account.ownIdentity.confirmWithKey(next);
     await agree([phone, mac]);
@@ -491,8 +491,11 @@ void main() {
     };
     await RawUser.of(phone.client).setEntry('org.example.app.wake', {});
     await eventually('the answer', () async => told > 0 ? true : null);
-    await Future<void>.delayed(const Duration(seconds: 1));
-    expect(phone.note.key?.id, key.id);
+    await staysSo(
+      () => phone.note.key?.id,
+      key.id,
+      time: const Duration(seconds: 1),
+    );
     phone.write(_a, 'goes on');
     await agree([phone]);
     expect(phone.sharing.status.state, SharingState.active);
@@ -571,8 +574,7 @@ void main() {
       stranger.sharing.turnOn(recoveryKey: recoveryKey),
       throwsA(isA<AccountException>()),
     );
-    await Future<void>.delayed(const Duration(seconds: 1));
-    expect(stranger.writes, 0);
+    await staysSo(() => stranger.writes, 0, time: const Duration(seconds: 1));
     expect(stranger.line.writes('/sendToDevice/'), isEmpty);
     expect(stranger.texts, {_b: 'mine'});
 

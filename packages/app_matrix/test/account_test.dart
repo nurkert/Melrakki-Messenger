@@ -14,6 +14,7 @@ import 'support/fake_device.dart';
 import 'support/fake_server.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 void main() {
   late FakeServer server;
@@ -310,10 +311,10 @@ void main() {
       await account.signInTo(server);
       signedOut.complete();
       await loading;
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(
-        server.called('/rooms/').where((c) => c.path.contains('/send/')),
+      await staysSo(
+        () => server.called('/rooms/').where((c) => c.path.contains('/send/')),
         hasLength(1),
+        time: const Duration(milliseconds: 300),
       );
       await close();
       final rest = await storage.dump();
