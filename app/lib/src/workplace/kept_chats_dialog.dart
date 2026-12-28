@@ -154,11 +154,29 @@ class _KeptChatsDialogState extends ConsumerState<KeptChatsDialog> {
     final theme = AppTheme.of(context);
     final chosen = ref.watch(chosenChatsProvider);
     final all = _all(texts);
-    // Two of the same name are told apart by their ID, as in the list.
+    // Two of the same name are told apart by who is in them, and by an ID only
+    // where nothing else is different: nobody could choose between them then.
     final names = <String, int>{};
+    final whole = <String, int>{};
     for (final chat in all) {
-      names.update(texts.nameToChoose(chat), (n) => n + 1, ifAbsent: () => 1);
+      final name = texts.nameToChoose(chat);
+      names.update(name, (n) => n + 1, ifAbsent: () => 1);
+      whole.update(
+        '$name\n${texts.peopleToChoose(chat)}',
+        (n) => n + 1,
+        ifAbsent: () => 1,
+      );
     }
+    String? difference(ChatName chat) {
+      final name = texts.nameToChoose(chat);
+      final people = texts.peopleToChoose(chat);
+      return names[name] == 1
+          ? null
+          : whole['$name\n$people'] == 1
+          ? people
+          : foreignId(chat.id);
+    }
+
     Widget note(String text) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Text(
@@ -219,7 +237,7 @@ class _KeptChatsDialogState extends ConsumerState<KeptChatsDialog> {
                 all[i],
                 isChosen:
                     chosen.contains(all[i].id) && !_adding.contains(all[i].id),
-                isShared: names[texts.nameToChoose(all[i])]! > 1,
+                difference: difference(all[i]),
               ),
             ),
           ),
@@ -257,14 +275,14 @@ class _KeptChatsDialogState extends ConsumerState<KeptChatsDialog> {
     AppLocalizations texts,
     ChatName chat, {
     required bool isChosen,
-    required bool isShared,
+    required String? difference,
   }) {
     final name = texts.nameToChoose(chat);
     final isAdding = _adding.contains(chat.id);
     final row = AppPersonRow(
       avatar: ChatAvatar(chat: chat.asInList, size: 36),
       title: name,
-      text: isShared ? foreignId(chat.id) : null,
+      text: difference,
       note: isAdding ? texts.chooseChatsAdding : null,
       isChosen: isChosen,
       onPressed: isAdding
@@ -375,7 +393,18 @@ class _KeptChatsDialogState extends ConsumerState<KeptChatsDialog> {
 
 extension on AppLocalizations {
   /// What the list would call it.
-  String nameToChoose(ChatName chat) => chatName(chat.asInList);
+  String nameToChoose(ChatName chat) => chat.name == null && chat.people.isEmpty
+      ? peopleToChoose(chat) ?? chatNameless
+      : chatName(chat.asInList);
+
+  /// Who is in it, as far as they have names, or else how many.
+  String? peopleToChoose(ChatName chat) =>
+      chat.name != null && chat.people.isNotEmpty
+      ? chat.people.map(foreignName).join(', ')
+      : switch (chat.others) {
+          null => null,
+          final others => membersCount(others),
+        };
 }
 
 extension on ChatName {

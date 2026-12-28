@@ -91,7 +91,18 @@ final class MatrixBridges implements BridgeSources, BridgeRecords {
     ]);
     return [
       for (final MapEntry(key: id, value: others) in others.entries)
-        MarkedRoom(id: id, marks: marks[id]!, others: others),
+        MarkedRoom(
+          id: id,
+          marks: marks[id]!,
+          others: others,
+          spaceName: switch (client.getRoomById(RoomId(id))) {
+            final room? when room.isSpace => (
+              room.getState(EventTypes.RoomName)?.senderId ?? '',
+              room.name,
+            ),
+            _ => null,
+          },
+        ),
     ];
   });
 
@@ -183,9 +194,8 @@ final class MatrixBridges implements BridgeSources, BridgeRecords {
       return switch (e.errcode) {
         'M_EXCLUSIVE' => NameState.reserved,
         'M_USER_IN_USE' => NameState.ordinary,
-        'M_FORBIDDEN' ||
-        'M_LIMIT_EXCEEDED' ||
-        'M_UNRECOGNIZED' => NameState.refused,
+        'M_FORBIDDEN' || 'M_UNRECOGNIZED' => NameState.refused,
+        'M_LIMIT_EXCEEDED' => NameState.limited,
         _ => NameState.unknown,
       };
     }

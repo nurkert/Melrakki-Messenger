@@ -222,6 +222,7 @@ final class SharedSession {
     required String sender,
     Map<String, Object?>? relation,
     String? stateKey,
+    String chat = roomId,
   }) => event(
     'm.room.encrypted',
     {
@@ -230,7 +231,7 @@ final class SharedSession {
       'sender_key': _senderKey,
       'device_id': _device,
       'ciphertext': _group.encrypt(
-        jsonEncode({'type': type, 'room_id': roomId, 'content': content}),
+        jsonEncode({'type': type, 'room_id': chat, 'content': content}),
       ),
       'm.relates_to': ?relation,
     },

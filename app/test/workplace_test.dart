@@ -246,6 +246,38 @@ void main() {
     }, hasLength(2));
   });
 
+  testWidgets(
+    'no chat is called by an ID as long as anything else tells it '
+    'apart',
+    variant: onMac,
+    (tester) async {
+      final app = await _open(
+        tester,
+        prepare: (app) => app.account.keptChats!.names = [
+          ChatName('!a:example.org', others: 2),
+          ChatName('!b:example.org', name: 'Lena', people: ['Lena'], others: 2),
+          ChatName('!c:example.org', name: 'Lena', others: 3),
+        ],
+      );
+      await _choose(app);
+      expect(_row('2 people'), findsOneWidget);
+      expect(
+        {
+          for (final row in tester.widgetList<AppPersonRow>(_row('Lena')))
+            row.text,
+        },
+        {'\u2068Lena\u2069', '3 people'},
+      );
+      expect(
+        find.descendant(
+          of: _dialog,
+          matching: find.textContaining('example.org'),
+        ),
+        findsNothing,
+      );
+    },
+  );
+
   testWidgets('works with the keyboard alone', variant: onMac, (tester) async {
     final app = await _open(tester, chosen: {_ben});
     await _choose(app);

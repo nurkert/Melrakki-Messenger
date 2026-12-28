@@ -7,6 +7,7 @@ import 'package:meta/meta.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
 import 'bot_chat_store.dart';
+import 'bot_login_store.dart';
 import 'bridge_store.dart';
 import 'scheduled_store.dart';
 import 'schema_steps.dart';
@@ -82,6 +83,7 @@ final class WorkStore {
     this.scheduled,
     this.bridges,
     this.botChats,
+    this.botLogins,
     this.actions,
     this.asked,
     this.endings, {
@@ -98,6 +100,7 @@ final class WorkStore {
     ScheduledStore.create,
     BridgeStore.create,
     BotChatStore.create,
+    BotLoginStore.create,
   ];
 
   final Database _db;
@@ -114,6 +117,9 @@ final class WorkStore {
 
   /// The chats with their bots, and what has to be deleted there.
   final BotChatStore botChats;
+
+  /// What those have said about the accounts of the user.
+  final BotLoginStore botLogins;
 
   /// As they were when the store was opened, oldest first.
   final List<StoredAction> actions;
@@ -141,6 +147,7 @@ final class WorkStore {
       await ScheduledStore.open(db, now: now),
       BridgeStore(db, now: now),
       await BotChatStore.open(db),
+      BotLoginStore(db),
       [
         for (final row in await db.query('actions', orderBy: 'position'))
           StoredAction(
@@ -567,6 +574,7 @@ final class WorkStore {
           await t.delete(table, where: 'chat_id = ?', whereArgs: [chatId]);
         }
         await botChats.removeChat(t, chatId);
+        await botLogins.removeChat(t, chatId);
       },
     );
   }
@@ -602,6 +610,7 @@ final class WorkStore {
         );
       }
       await botChats.keepOnly(t, chosen, json);
+      await botLogins.keepOnly(t, json);
     });
   });
 
@@ -654,6 +663,7 @@ final class WorkStore {
     await scheduled.clear();
     await bridges.clear();
     await botChats.clear();
+    await botLogins.clear();
     await clearActions();
     asked.clear();
     await _db.delete('asked_chats');
