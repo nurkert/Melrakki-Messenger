@@ -43,7 +43,8 @@ Future<({bool isInTime, R? answer})> runApart<R extends Object>(
       onExit: port.sendPort,
     );
     final result = await done.future.timeout(limit);
-    return (isInTime: true, answer: result is R ? result : null);
+    // An error comes as a list, which can be an R too.
+    return (isInTime: true, answer: result is (R,) ? result.$1 : null);
   } on TimeoutException {
     return (isInTime: false, answer: null);
   } finally {
@@ -57,5 +58,5 @@ void _work<R extends Object>(
 ) {
   final (port, raw, read, room) = work;
   NativeRoom.enter(room);
-  Isolate.exit(port, read(raw.materialize().asUint8List()));
+  Isolate.exit(port, (read(raw.materialize().asUint8List()),));
 }
