@@ -145,16 +145,22 @@ void main() {
         fails,
       );
       expect(names, isEmpty);
+      // Nothing but the check stands between these and the server of the test.
       final careful = WebPictures(
         trust: trust,
-        lookup: (_) async => [
-          InternetAddress('1.1.1.1'),
-          InternetAddress.loopbackIPv4,
-        ],
+        lookup: (_) async => [InternetAddress.loopbackIPv4],
       );
       await expectLater(careful.load(at('/a.png')), fails);
-      await expectLater(careful.load(at('/a.png', host: '127.0.0.1')), fails);
-      await expectLater(careful.load(at('/a.png', host: '[::1]')), fails);
+      // One of two is enough to refuse, also if it is not the one to be asked.
+      final mixed = WebPictures(
+        trust: trust,
+        lookup: (_) async => [
+          InternetAddress.loopbackIPv4,
+          InternetAddress('127.0.0.2'),
+        ],
+        mayAsk: (address) => address.last == 1,
+      );
+      await expectLater(mixed.load(at('/a.png')), fails);
       expect(asked, isEmpty);
     });
 

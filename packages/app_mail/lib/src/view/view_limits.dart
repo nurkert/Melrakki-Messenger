@@ -8,8 +8,8 @@ abstract final class ViewLimits {
   static const depth = 250;
   static const nodes = 400000;
 
-  /// Letters of the HTML of one part.
-  static const html = 2 * 1000 * 1000;
+  /// Letters of the HTML of one part. Pictures can stand in it.
+  static const html = 4 * 1000 * 1000;
 
   /// Of the pictures that stand in the HTML itself, in bytes.
   static const pictures = 4 * 1000 * 1000;

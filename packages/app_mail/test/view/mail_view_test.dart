@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart';
+import 'package:app_mail/src/view/html_reader.dart';
+import 'package:app_mail/src/view/links.dart';
 import 'package:app_mail/src/view/mail_view.dart';
 import 'package:test/test.dart';
 
@@ -264,11 +266,48 @@ void main() {
       }
     }, timeout: const Timeout(Duration(minutes: 5)));
 
-    test('a large picture in the HTML is not taken', () {
-      final data = base64.encode(Uint8List(ViewLimits.pictures ~/ 6));
+    test('the parser itself stops, long before the time is over', () {
+      final many = StringBuffer();
+      for (var i = 0; i < 3000; i++) {
+        many.write('<b a=$i>');
+      }
+      many.write('</p><p>x' * 2000);
+      // Without a limit within it, the one becomes millions of elements, and
+      // the other takes the square of its depth.
+      for (final html in ['$many', '<div>' * 60000]) {
+        final watch = Stopwatch()..start();
+        expect(
+          () => readHtml(html, links: LinkReader()),
+          throwsA(isA<TooMuchHtml>()),
+        );
+        expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
+      }
+      // Few levels, and still far more elements than letters.
+      final wide = StringBuffer();
+      for (var i = 0; i < 200; i++) {
+        wide.write('<b a=$i>');
+      }
+      wide.write('</p><p>x' * 20000);
+      final watch = Stopwatch()..start();
+      expect(
+        () => readHtml('$wide', links: LinkReader()),
+        throwsA(isA<TooMuchHtml>()),
+      );
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    }, timeout: const Timeout(Duration(minutes: 1)));
+
+    test('pictures within the HTML have a limit together', () {
+      final data = base64.encode(Uint8List(ViewLimits.pictures ~/ 5 * 2));
       final one = '<img alt=a src="data:image/png;base64,$data">';
-      final viewed = view(mime('$one$one'));
-      expect(viewed.view, isNotNull);
+      final view = readHtml('$one$one$one', links: LinkReader());
+      expect(
+        [
+          for (final block in view.blocks)
+            (block as ShownPicture).bytes != null,
+        ],
+        [true, true, false],
+      );
+      expect(view.mayHide, isTrue);
     });
   });
 }
