@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -11,6 +12,13 @@ const _long = Duration(minutes: 1);
 
 int _length(Uint8List raw) => raw.length;
 Object _fails(Uint8List raw) => throw FormatException(utf8.decode(raw));
+
+/// Even a limit of zero is not over before an answer that is there already.
+int _never(Uint8List raw) {
+  while (true) {
+    sleep(const Duration(milliseconds: 1));
+  }
+}
 
 void main() {
   final raw = utf8.encode('ZEBRA');
@@ -33,7 +41,7 @@ void main() {
   });
 
   test('too late is no answer', () async {
-    final result = await runApart(raw, _length, Duration.zero);
+    final result = await runApart(raw, _never, Duration.zero);
     expect(result, (isInTime: false, answer: null));
   });
 
