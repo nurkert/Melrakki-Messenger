@@ -19,6 +19,10 @@ Open it with a hash; reload after changing it:
 - Add `+bar` for a bar that jumps between states and plays the answers of the service, `+en` for English, `+dark`, `+big` for 130 % text, `+calm` for reduced motion.
 - To see refusals: the code `00000` and the password `falsch` are wrong, a password that begins with `help` or another command is not sent. The address `@steambot:heim.example` shows a service Melrakki does not know.
 
+## A calm conversation
+
+`calm.js` and `calm.css`: `fluss.html#see` starts in a group with many changes of person. Time and state stand at the end of the last line, the name in the first one, the picture beside the last bubble of somebody, and the day stays at the top. What the bubble leaves out, such as the time of every single message, is in the menu in the app.
+
 ## Pictures in large
 
 `pictures.js` opens a picture of the album in the chat "Harz im Januar". `fluss.html#gruppe` starts there. Zoom and the preview before sending are only in the app.

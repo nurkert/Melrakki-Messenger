@@ -1189,6 +1189,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               beside: lanesOf(i),
               onPressed: (threadId) => unawaited(_show(threadId)),
             ),
+            startsChat:
+                !view.hasOlder && lanes.rows == null && i == rows.length - 1,
             startsLane: firstOfThread[message.threadId] == message.key,
             // The bar says it once for all.
             showsLane:

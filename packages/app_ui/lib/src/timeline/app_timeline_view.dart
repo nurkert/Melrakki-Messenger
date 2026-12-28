@@ -1016,13 +1016,13 @@ class _AppTimelineViewState extends State<AppTimelineView> {
                       SliverToBoxAdapter(child: SizedBox(height: bottom)),
                       // Laid out away from the fixed point, so the order is
                       // the other way round.
-                      SliverList.builder(
+                      _Messages(
                         key: ValueKey(_center),
                         itemCount: _newer,
                         itemBuilder: (context, i) =>
                             _item(context, _newer - 1 - i),
                       ),
-                      SliverList.builder(
+                      _Messages(
                         key: _center,
                         itemCount: widget.ids.length - _newer,
                         itemBuilder: (context, i) => _item(context, _newer + i),
@@ -1208,6 +1208,34 @@ class _ToNewest extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _Messages extends SliverList {
+  _Messages({super.key, required super.itemBuilder, required super.itemCount})
+    : super.builder();
+
+  @override
+  RenderSliverList createRenderObject(BuildContext context) =>
+      _RenderMessages(childManager: context as SliverMultiBoxAdaptorElement);
+}
+
+/// Somebody jumps far away from this list, and items at its beginning have
+/// another height than before. Then it asks the view to correct its place, but
+/// that changes nothing for a list out of sight, which is asked again with the
+/// same answer until the view gives up. Nobody sees it, so it puts its items
+/// right by itself.
+class _RenderMessages extends RenderSliverList {
+  _RenderMessages({required super.childManager});
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    while (geometry!.scrollOffsetCorrection != null &&
+        constraints.scrollOffset == 0 &&
+        constraints.remainingPaintExtent == 0) {
+      super.performLayout();
+    }
   }
 }
 

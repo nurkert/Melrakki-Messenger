@@ -280,9 +280,14 @@ void main() {
       await tester.pump();
       expect(inset(tester), 0);
       final before = places(tester);
-      final middle = before.entries.reduce(
-        (a, b) => (a.value - 340).abs() < (b.value - 340).abs() ? a : b,
-      );
+      // The message there, not the one whose upper edge is closest.
+      final list = tester.widget<AppTimelineView>(find.byType(AppTimelineView));
+      final free = tester.getRect(find.byType(AppTimelineView));
+      final at =
+          (free.top + list.topPadding + free.bottom - list.bottomPadding) / 2;
+      final middle = before.entries
+          .where((place) => place.value <= at)
+          .reduce((a, b) => a.value > b.value ? a : b);
       // Somebody answers a second time: the first line, and the tabs open.
       timeline.receive(say('two', 51 + 8 * 60, thread: now[35]));
       for (var i = 0; i < 25; i++) {
@@ -306,12 +311,8 @@ void main() {
       expect(inset(tester), greaterThan(0));
       final field = tester.getRect(find.byType(AppLaneTabs));
       final newest = look(tester, bubble('two'));
-      // The time below it stands above the bend into the tab.
-      final time = tester
-          .widgetList<AppMessageNote>(find.byType(AppMessageNote))
-          .map((note) => tester.getRect(find.byWidget(note)).bottom)
-          .reduce(math.max);
-      expect(time, lessThan(field.top - LaneGeometry.turn(1)));
+      // It stands above the bend into the tab.
+      expect(newest.bottom, lessThan(field.top - LaneGeometry.turn(1)));
       expect(field.top - newest.bottom, lessThan(110));
     });
 

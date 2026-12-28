@@ -8,7 +8,7 @@
 .nm{display:block;font-size:var(--t-small);font-weight:600;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--nl)}
 #app[data-mode=dark] .nm{color:var(--nd)}.vo .nm{flex-basis:100%}.vo:has(.nm){flex-wrap:wrap}
 .al{position:relative;max-width:78%;background:var(--them);border-radius:var(--r-xl);overflow:hidden}.al .alb{max-width:none;border-radius:0}.al .nm{padding:7px 13px 5px}
-.al .tm{position:absolute;right:8px;bottom:8px;margin:0;padding:1px 8px;border-radius:var(--r-full);background:rgba(0,0,0,.55);color:#fff}
+.al .tm{position:absolute;right:8px;bottom:8px;margin:0;padding:1px 8px;border-radius:var(--r-full);background:var(--over);color:var(--lite)}
 .fc{border-radius:50%;font-size:calc(var(--z)*.36);position:absolute;left:0;bottom:0}
 .ln:has(.nm):not(.me),.ln:has(.fc):not(.me){--f:1}
 #msgs:has(.fc) .ln:not(.me):not(.wide){padding-left:calc(var(--cx) + 34px)}#msgs:has(.fc) .ln:not(.me) .fc{left:var(--cx)}

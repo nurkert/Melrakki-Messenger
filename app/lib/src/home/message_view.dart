@@ -108,6 +108,7 @@ class MessageView extends ConsumerWidget {
     this.lane,
     this.showsLane = true,
     this.startsLane = false,
+    this.startsChat = false,
     this.beside,
     this.silence,
     this.seenBy,
@@ -155,6 +156,9 @@ class MessageView extends ConsumerWidget {
   /// The oldest message here of its thread. Further on the line beside the
   /// messages says which thread they are in, if there is one.
   final bool startsLane;
+
+  /// Nothing came before it in this chat.
+  final bool startsChat;
 
   /// What the lanes do beside it. Null where none are shown.
   final RowLanes? beside;
@@ -441,7 +445,9 @@ class MessageView extends ConsumerWidget {
     final label = [
       if (row.startsDay) texts.day(message.time, now),
       ?silence,
-      if (row.startsBackup) texts.backupStarts,
+      if (row.startsBackup ||
+          startsChat && isSaid && message.protection == Protection.restored)
+        texts.backupStarts,
     ];
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: side),

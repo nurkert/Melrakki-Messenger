@@ -1214,7 +1214,17 @@ void main() {
                 isMine: mine,
                 isQuiet: quiet,
                 isPending: mine,
-                sender: 'Jemand mit einem langen Namen in der Gruppe',
+                sender: AppBubbleSender(
+                  'Jemand mit einem langen Namen in der Gruppe',
+                  color: AppColors.light.text,
+                  id: '@jemand-mit-langem-namen:example.org',
+                ),
+                hasFaces: true,
+                face: const AppAvatar(
+                  id: 'a',
+                  name: 'Ein Name',
+                  size: AppBubble.faceSize,
+                ),
                 semanticLabel: 'Text',
                 footer: AppMessageNote(
                   text: 'Nicht gesendet und mit weiteren Worten dahinter',
@@ -1239,8 +1249,12 @@ void main() {
                 onAccent: mine,
                 onPressed: () {},
               ),
-              mark: 'bearbeitet, noch nicht gesendet',
-              onMark: () {},
+              corner: AppBubbleCorner(
+                mark: 'bearbeitet, noch nicht gesendet',
+                onMark: () {},
+                time: 'Wird gesendet, 42 %',
+                sign: AppBubbleSign.waiting,
+              ),
               onMenu: (_) {},
               onReply: () {},
               semanticLabel: 'Text',
@@ -1260,7 +1274,8 @@ void main() {
                     ),
                 ],
               ),
-              footer: AppReaders(
+              readers: AppReaders(
+                isBefore: mine,
                 people: [
                   for (var i = 0; i < 9; i++) (id: '$i', name: 'Person $i'),
                 ],

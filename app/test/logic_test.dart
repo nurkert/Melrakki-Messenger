@@ -76,8 +76,57 @@ void main() {
     test('end where something has to be explained', () {
       final failed = at(0, sender: anna, delivery: Delivery.failed);
       expect(marks([at(1, sender: anna), failed]), ['FL', 'DFL']);
+      final refused = at(1, sender: anna, delivery: Delivery.failed);
+      expect(marks([refused, at(0, sender: anna)]), ['FL', 'DFL']);
+      // What is on its way belongs to the others at once, so that nothing moves
+      // when it has arrived.
       final waiting = at(1, sender: anna, delivery: Delivery.sending);
-      expect(marks([waiting, at(0, sender: anna)]), ['FL', 'DFL']);
+      expect(marks([waiting, at(0, sender: anna)]), ['L', 'DF']);
+    });
+
+    test('say once where the backup begins', () {
+      Message by(int minutes, Protection protection, {String sender = ben}) =>
+          message(
+            '$minutes',
+            sender: sender,
+            protection: protection,
+            time: DateTime(2030, 3, 4, 9).add(Duration(minutes: minutes)),
+          );
+      const known = Protection.confirmed, kept = Protection.restored;
+      List<String> oldest(List<Message> talk) => [
+        for (final row in timelineRows([...talk.reversed]).reversed)
+          '${row.startsBackup ? 'B' : ''}${row.isFirst ? 'F' : ''}'
+              '${row.isLast ? 'L' : ''}',
+      ];
+      expect(oldest([by(0, known), by(1, kept), by(2, kept), by(3, known)]), [
+        'FL',
+        'BF',
+        '',
+        'L',
+      ]);
+      // Nobody knows yet what came before.
+      expect(oldest([by(0, kept), by(1, kept)]), ['F', 'L']);
+      // Where people change over one after the other, once is enough.
+      expect(
+        oldest([
+          by(0, known),
+          by(9, kept, sender: mira),
+          by(18, known),
+          by(27, kept, sender: mira),
+        ]),
+        ['FL', 'BFL', 'FL', 'FL'],
+      );
+      // After more than a day without any it is said again.
+      expect(oldest([by(0, kept), by(9, known), by(1500, kept)]), [
+        'FL',
+        'FL',
+        'BFL',
+      ]);
+      // A doubt about the sender still ends a block.
+      expect(oldest([by(0, known), by(1, Protection.unconfirmed)]), [
+        'FL',
+        'FL',
+      ]);
     });
   });
 
