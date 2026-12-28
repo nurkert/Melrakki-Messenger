@@ -697,6 +697,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                           ? chat?.bridge?.name
                           : texts.members(chat)),
             warns: isUnencrypted || isUnsigned,
+            warnIcon: isUnencrypted ? AppIcons.unlocked : AppIcons.warning,
             pressHint: texts.chatOpenDetails,
             onPressed: isInside
                 ? () => _open(ChatDialog(chatId: widget.chatId))

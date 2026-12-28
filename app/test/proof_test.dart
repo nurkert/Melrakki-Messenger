@@ -20,7 +20,8 @@ void main() {
   setUpAll(loadPictureFont);
 
   const unconfirmed = 'Sender not confirmed';
-  const once = 'Senders not confirmed';
+  // Cut off it still says what is wrong.
+  const once = 'Unconfirmed senders';
 
   Message hers(
     String words, {
@@ -84,7 +85,9 @@ void main() {
       find.textContaining(words, findRichText: true).evaluate().isNotEmpty;
 
   Future<void> details(AppTester app, String words) async {
-    await app.tester.longPress(find.text(words, findRichText: true).last);
+    await app.tester.longPress(
+      find.textContaining(words, findRichText: true).last,
+    );
     await app.settle();
     await app.tap(find.text('Details').last);
     await app.settle();
@@ -123,6 +126,11 @@ void main() {
       hers('Forged', protection: Protection.unconfirmed),
     ], trust: BridgeTrust.unsigned);
     expect(find.text(once), findsOneWidget);
+    // The open lock would say that the chat is not encrypted.
+    expect(
+      tester.widget<AppTitlePill>(find.byType(AppTitlePill)).warnIcon,
+      AppIcons.warning,
+    );
     // Something else is missing there.
     expect(find.textContaining(unconfirmed), findsOneWidget);
   });

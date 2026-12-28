@@ -468,7 +468,7 @@
   "protectionConfirmed": "Encrypted, and the sender is confirmed.",
   "protectionUnconfirmed": "Encrypted, but nothing shows for certain that this person wrote it.",
   "protectionNone": "Not encrypted. Others on the way could read or change it.",
-  "chatUnconfirmed": "Senders not confirmed",
+  "chatUnconfirmed": "Unconfirmed senders",
   "anotherService": "another service",
   "editedAt": "changed in {service}",
   "@editedAt": {
