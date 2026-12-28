@@ -79,8 +79,7 @@ jobs:
       - &scanner
         name: Get the vulnerability scanner
         run: |
-          curl -sSfLo osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
-          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  osv-scanner" | sha256sum --check --strict
+          sh tool/download.sh https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64 osv-scanner fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
           chmod +x osv-scanner
       - run: ./osv-scanner scan source --lockfile pubspec.lock
       # The Matrix encryption library is compiled from its own list of packages.
