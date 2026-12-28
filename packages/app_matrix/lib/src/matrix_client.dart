@@ -23,6 +23,7 @@ import 'bot_chat_store.dart';
 import 'bridge_reach.dart';
 import 'bridged_chats.dart';
 import 'careful_encryption.dart';
+import 'chat_abilities.dart';
 import 'chat_names.dart';
 import 'delayed_events.dart' show delayIdIn;
 import 'file_transfers.dart';
@@ -743,11 +744,23 @@ final class MatrixClient extends Client with IdentityGuard {
 
   Future<void> _hear(String date) async {
     try {
-      await limits?.clock?.hear(HttpDate.parse(date));
+      final time = HttpDate.parse(date);
+      final error = time.difference(DateTime.now());
+      // Servers tell only whole seconds, and an answer takes a moment.
+      if ((error - clockError).abs() > _clockStep) {
+        clockError = error.abs() > _clockStep ? error : Duration.zero;
+      }
+      await limits?.clock?.hear(time);
     } on HttpException {
       // No date after all.
     }
   }
+
+  /// How far the clock of this device is behind the one of the server, by the
+  /// last answer to a sync. Zero if it is not known or not worth a word. Only
+  /// for what is offered: nothing safe may hang on it.
+  Duration clockError = Duration.zero;
+  static const _clockStep = Duration(seconds: 3);
 
   /// Makes the server answer: it gives the same answer to the same question for
   /// a while.
@@ -2089,6 +2102,12 @@ final class MatrixClient extends Client with IdentityGuard {
       await beforeReaction?.call(room, message, symbol);
       if (_cancelled.contains(txnId)) throw _refused;
     }
+    if (related['m.relates_to'] case {
+      'rel_type': RelationshipTypes.edit,
+      'event_id': final String message,
+    }) {
+      await _requireInTime(room, EventId(message));
+    }
     if (_stopped) return Completer<EventId>().future;
     try {
       final id = await super
@@ -2124,6 +2143,23 @@ final class MatrixClient extends Client with IdentityGuard {
         _cancellations.stream.first,
       ]);
       throw const AccountException(AccountFailure.unreachable);
+    }
+  }
+
+  /// An edit can wait for days until there is a connection. If the service behind
+  /// the chat takes it no longer, nobody there would get it, while it would look
+  /// changed here. So it fails, says so and keeps its words.
+  Future<void> _requireInTime(Room room, EventId message) async {
+    if (bridged?.connectionOf(room.id) == null) return;
+    await room.postLoad();
+    final event = await store.getEventById(message, room);
+    if (event == null) return;
+    final end = RoomAbilities(
+      this,
+      room,
+    ).now.editsUntilFor(event.originServerTs);
+    if (end != null && !DateTime.now().add(clockError).isBefore(end)) {
+      throw _refused;
     }
   }
 

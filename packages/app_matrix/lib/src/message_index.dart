@@ -1248,7 +1248,18 @@ final class MessageIndex {
       protection: protection,
       edit: last == null
           ? null
-          : MessageEdit(last.event.originServerTs, hidesNewer: hidesNewer),
+          : MessageEdit(
+              last.event.originServerTs,
+              hidesNewer: hidesNewer,
+              count: edits
+                  .where(
+                    (edit) =>
+                        edit.event.senderId == event.senderId &&
+                        !edit.isRedacted &&
+                        !edit.status.isError,
+                  )
+                  .length,
+            ),
       mentionsMe: _mentionsMe(event, content),
     );
   }
@@ -2125,6 +2136,12 @@ final class MessageIndex {
               _isTakenBack(entry) == takenBack)
         entry.event,
   ];
+
+  /// Those with any symbol that still count, the oldest first.
+  List<Event> allOwnReactions(String id) => [
+    for (final entry in _ownRelations(_reactions[_now(id)]))
+      if (entry.symbol != null && !_isTakenBack(entry)) entry.event,
+  ]..sort((a, b) => a.originServerTs.compareTo(b.originServerTs));
 
   /// Own changes of a message that the server has not accepted, and what was
   /// said about a poll.

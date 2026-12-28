@@ -12,6 +12,7 @@ import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../lanes/lane_texts.dart';
 import '../lanes/lanes_controller.dart';
+import '../shared/ability_texts.dart';
 import '../shared/failure_text.dart';
 import 'poll_drafts.dart';
 import 'poll_texts.dart';
@@ -154,8 +155,16 @@ class _PollDialogState extends ConsumerState<PollDialog> {
     _keep();
   }
 
+  ChatAbilities get _abilities =>
+      ref.read(timelineProvider(widget.chatId)).abilities;
+
+  /// What the service behind the chat takes in a poll. Where it takes none, the
+  /// words go as a text, and nothing limits them but the app.
+  PollRule get _rule =>
+      _abilities.poll.works ? _abilities.poll : const PollRule();
+
   void _addAnswer() {
-    if (_answers.length >= NewPoll.mostOptions) return;
+    if (_answers.length >= _rule.most) return;
     final answer = _field();
     _change(() => _answers.add(answer));
     _afterwards(answer.focus.requestFocus);
@@ -178,7 +187,7 @@ class _PollDialogState extends ConsumerState<PollDialog> {
   void _onSubmitted(_Field field) {
     final next = _answers.indexOf(field) + 1;
     if (next < _answers.length) return _answers[next].focus.requestFocus();
-    field.value.isEmpty || _answers.length >= NewPoll.mostOptions
+    field.value.isEmpty || _answers.length >= _rule.most
         ? field.focus.nextFocus()
         : _addAnswer();
   }
@@ -186,9 +195,7 @@ class _PollDialogState extends ConsumerState<PollDialog> {
   String? _problemOf(AppLocalizations texts, _Field field) {
     final value = field.value;
     final isQuestion = field == _question;
-    final longest = isQuestion
-        ? NewPoll.longestQuestion
-        : NewPoll.longestOption;
+    final longest = isQuestion ? NewPoll.longestQuestion : _rule.longest;
     if (NewPoll.isTooLong(value, longest)) {
       return texts.pollTooLong(value.runes.length - longest);
     }
@@ -211,16 +218,19 @@ class _PollDialogState extends ConsumerState<PollDialog> {
         : null;
   }
 
+  _Field? _firstWrong(AppLocalizations texts) => [
+    _question,
+    ..._answers,
+  ].where((field) => _problemOf(texts, field) != null).firstOrNull;
+
   Future<void> _send() async {
     if (_isStoring) return;
     final poll = _draft.poll;
-    if (poll.problem != null) {
+    if (poll.problem != null ||
+        _firstWrong(AppLocalizations.of(context)) != null) {
       setState(() => _wasTried = true);
       final texts = AppLocalizations.of(context);
-      final wrong = [
-        _question,
-        ..._answers,
-      ].where((field) => _problemOf(texts, field) != null).firstOrNull;
+      final wrong = _firstWrong(texts);
       wrong?.focus.requestFocus();
       unawaited(_reveal(wrong));
       return;
@@ -294,6 +304,16 @@ class _PollDialogState extends ConsumerState<PollDialog> {
     }
     if (!view.canSend) return view.isOpen ? texts.readOnly : null;
     if (!view.state.rights.canStartPoll) return texts.pollNoStart;
+    final filled = _answers.where((a) => a.value.isNotEmpty).length;
+    if (filled > _rule.most && filled <= NewPoll.mostOptions) {
+      return texts.abilityPollMost(_rule.most, view.abilities.service ?? '');
+    }
+    if (widget.changes == null && !view.abilities.poll.works) {
+      final excess = view.abilities.excessOf(pollAsText(_draft.poll));
+      if (excess > 0) {
+        return texts.tooLongBy(excess, view.abilities);
+      }
+    }
     return switch (lanes.block) {
       LaneBlock.notAllowed => texts.threadBlockedText,
       LaneBlock.isGone => texts.threadGoneText,
@@ -311,6 +331,9 @@ class _PollDialogState extends ConsumerState<PollDialog> {
     final quiet = theme.text(AppTextSizes.small, color: theme.colors.textMuted);
     final isNew = widget.changes == null;
     final barrier = _barrier(texts, view, lanes);
+    // Without votes there is nothing to choose about them.
+    final isText = isNew && !view.abilities.poll.works;
+    final rule = _rule;
     final several = _limit == null || _limit! >= _answers.length
         ? texts.pollChooseSeveral
         : texts.pollChooseUpTo(_limit!);
@@ -325,7 +348,11 @@ class _PollDialogState extends ConsumerState<PollDialog> {
             onPressed: _isStoring ? null : _discard,
           ),
         AppButton(
-          label: isNew ? texts.pollStart : texts.editSave,
+          label: isText
+              ? texts.send
+              : isNew
+              ? texts.pollStart
+              : texts.editSave,
           kind: AppButtonKind.primary,
           busy: _isStoring,
           onPressed: barrier != null || !view.isOpen
@@ -347,6 +374,18 @@ class _PollDialogState extends ConsumerState<PollDialog> {
                   lanes.selected?.threadId,
                 ),
                 style: quiet,
+              ),
+            ),
+          // Before the fields: a long poll would hide it below them.
+          if (isText)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  texts.abilityPollAsText(view.abilities.service ?? ''),
+                  style: quiet,
+                ),
               ),
             ),
           if (barrier ?? (isNew && lanes.lost > _lost ? texts.threadLost : null)
@@ -398,7 +437,7 @@ class _PollDialogState extends ConsumerState<PollDialog> {
               ),
             ),
           const SizedBox(height: 10),
-          if (_answers.length < NewPoll.mostOptions)
+          if (_answers.length < rule.most)
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: AppButton(
@@ -410,47 +449,57 @@ class _PollDialogState extends ConsumerState<PollDialog> {
           else
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: Text(texts.pollFull(NewPoll.mostOptions), style: quiet),
+              child: Text(texts.pollFull(rule.most), style: quiet),
             ),
-          _Heading(texts.pollHowMany),
-          AppChoices<bool>(
-            label: texts.pollHowMany,
-            value: _most != 1,
-            onChanged: _isStoring
-                ? null
-                : (isSeveral) => _change(() => _most = isSeveral ? _limit : 1),
-            choices: [
-              (value: false, title: texts.pollChooseOne, text: null),
-              (value: true, title: several, text: texts.pollChooseSeveralHint),
-            ],
-          ),
-          _Heading(texts.pollWhenShown),
-          AppChoices<PollResults>(
-            label: texts.pollWhenShown,
-            value: _results,
-            onChanged: _isStoring
-                ? null
-                : (results) => _change(() => _results = results),
-            choices: [
-              (
-                value: PollResults.visible,
-                title: texts.pollShownNow,
-                text: texts.pollShownNowHint,
-              ),
-              (
-                value: PollResults.hidden,
-                title: texts.pollShownAtEnd,
-                text: texts.pollShownAtEndHint,
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-            child: Text(
-              isNew ? texts.pollNamesNote : texts.pollChangeNote,
-              style: quiet,
+          if (!isText && !rule.isAlwaysSeveral) ...[
+            _Heading(texts.pollHowMany),
+            AppChoices<bool>(
+              label: texts.pollHowMany,
+              value: _most != 1,
+              onChanged: _isStoring
+                  ? null
+                  : (isSeveral) =>
+                        _change(() => _most = isSeveral ? _limit : 1),
+              choices: [
+                (value: false, title: texts.pollChooseOne, text: null),
+                (
+                  value: true,
+                  title: several,
+                  text: texts.pollChooseSeveralHint,
+                ),
+              ],
             ),
-          ),
+          ],
+          if (!isText && rule.hidden.works) ...[
+            _Heading(texts.pollWhenShown),
+            AppChoices<PollResults>(
+              label: texts.pollWhenShown,
+              value: _results,
+              onChanged: _isStoring
+                  ? null
+                  : (results) => _change(() => _results = results),
+              choices: [
+                (
+                  value: PollResults.visible,
+                  title: texts.pollShownNow,
+                  text: texts.pollShownNowHint,
+                ),
+                (
+                  value: PollResults.hidden,
+                  title: texts.pollShownAtEnd,
+                  text: texts.pollShownAtEndHint,
+                ),
+              ],
+            ),
+          ],
+          if (!isText)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+              child: Text(
+                isNew ? texts.pollNamesNote : texts.pollChangeNote,
+                style: quiet,
+              ),
+            ),
           if (_failure case final failure?) ...[
             const SizedBox(height: 14),
             AppNotice(

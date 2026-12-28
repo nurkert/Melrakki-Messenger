@@ -1065,8 +1065,9 @@ void main() {
     ];
     await app.tap(find.text('Ben'));
     expect(find.textContaining('from the backup'), findsOneWidget);
+    // Said once for all of them, and at each one in its menu.
     expect(
-      find.bySemanticsLabel(RegExp('From before.*from the backup')),
+      find.bySemanticsLabel(RegExp('Messages from the backup')),
       findsOneWidget,
     );
     await app.tester.tap(

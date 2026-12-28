@@ -5,6 +5,7 @@ import 'bot_profile.dart';
 import 'bridge_text.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
+import 'room_words.dart';
 import 'safe_pattern.dart';
 import 'sign_in.dart';
 import 'web_page.dart';
@@ -40,6 +41,7 @@ const _failures = [
 ];
 
 final _id = RegExp(r'^[a-z0-9][a-z0-9-]{0,39}$');
+final _day = RegExp(r'^20\d\d-[01]\d-[0-3]\d$');
 final _word = RegExp(r'^[!-~]{1,60}$');
 final _flow = RegExp(r'^[A-Za-z0-9_-]{1,40}$');
 final _paramName = RegExp(r'^[a-z]{1,20}$');
@@ -297,6 +299,7 @@ final class _Build {
       ),
       web: web,
       risk: _top.oneOf('risk', RiskLevel.values) ?? RiskLevel.normal,
+      chats: _chats(_top.node('chats')),
       isAdded: isAdded,
     );
     _top.done();
@@ -408,6 +411,33 @@ final class _Build {
     );
     node.done();
     return action;
+  }
+
+  /// Written in the words of a bridge, see [AbilityWords]. A word that they do
+  /// not have, or a value that would not count, is a mistake here.
+  KnownChats? _chats(_Node? node) {
+    if (node == null) return null;
+    Map<String, Object?> table(String key) {
+      final part = node.node(key);
+      if (part == null) return const {};
+      for (final name in part.keys) {
+        if (!AbilityWords.keys.contains(name)) part.fail(name, 'unknown');
+        if (!AbilityWords.isUsable(name, part._json[name])) {
+          part.fail(name, 'not allowed');
+        }
+      }
+      return part._json;
+    }
+
+    final chats = KnownChats(
+      source: node.need('source', node.text('source')),
+      readOn: node.need('readOn', node.text('readOn', like: _day)),
+      all: table('all'),
+      direct: table('direct'),
+      group: table('group'),
+    );
+    node.done();
+    return chats;
   }
 
   GroupNeeds? _group(_Node? node) {

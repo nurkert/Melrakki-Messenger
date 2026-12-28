@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'bridge_registry.dart';
-import 'bridge_sources.dart';
 import 'connector.dart';
+import 'room_words.dart';
 
 /// What is known of a room. All of it is the word of the server, and the marks
 /// that of whoever wrote them.

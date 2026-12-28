@@ -68,8 +68,8 @@ class _AppLaneGutterState extends State<AppLaneGutter> {
     final theme = AppTheme.of(context);
     // The middle of the first line of a text.
     final line =
-        (theme.space(9) +
-            theme.space(10) +
+        (theme.space(8) +
+            theme.space(9) +
             MediaQuery.textScalerOf(context).scale(AppTextSizes.body) * 1.4) /
         2;
     return _Gutter(

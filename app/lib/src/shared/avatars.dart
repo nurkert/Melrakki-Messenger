@@ -19,6 +19,7 @@ class ChatAvatar extends StatelessWidget {
     required this.chat,
     this.id = '',
     this.size = 40,
+    this.isEnd = false,
   });
 
   final Chat? chat;
@@ -26,6 +27,9 @@ class ChatAvatar extends StatelessWidget {
   /// If the chat is not in the list yet.
   final String id;
   final double size;
+
+  /// See [AppAvatar.isEnd].
+  final bool isEnd;
 
   /// The name without the marks around each part, which are no initials.
   /// Bridges often add a word such as "(WA)" to it, which is none either: the
@@ -49,6 +53,7 @@ class ChatAvatar extends StatelessWidget {
     pictureId: chat?.pictureId,
     chatId: chat?.id,
     size: size,
+    isEnd: isEnd,
     icon: chat == null || chat!.isDirect ? null : AppIcons.group,
   );
 }
@@ -68,13 +73,17 @@ class PersonAvatar extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => PictureAvatar(
-    id: person.id,
-    name: person.shownName,
-    pictureId: person.pictureId,
-    chatId: chatId,
-    size: size,
-  );
+  Widget build(BuildContext context) => person.pictureId == null
+      // Nothing can come, so nobody has to wait for it. In a conversation there
+      // is one beside nearly every message.
+      ? AppAvatar(id: person.id, name: person.shownName, size: size)
+      : PictureAvatar(
+          id: person.id,
+          name: person.shownName,
+          pictureId: person.pictureId,
+          chatId: chatId,
+          size: size,
+        );
 }
 
 /// An [AppAvatar] that gets its picture by itself, as long as it is on the
@@ -90,6 +99,7 @@ class PictureAvatar extends ConsumerStatefulWidget {
     this.service = ServiceLook.matrix,
     this.label,
     this.size = 40,
+    this.isEnd = false,
     this.quiet = 0,
   });
 
@@ -104,6 +114,9 @@ class PictureAvatar extends ConsumerStatefulWidget {
   /// Where no name stands beside it.
   final String? label;
   final double size;
+
+  /// See [AppAvatar.isEnd].
+  final bool isEnd;
 
   /// See [AppAvatar.quiet].
   final double quiet;
@@ -265,6 +278,7 @@ class _PictureAvatarState extends ConsumerState<PictureAvatar> {
       service: widget.service,
       label: widget.label,
       size: widget.size,
+      isEnd: widget.isEnd,
       quiet: widget.quiet,
     );
   }

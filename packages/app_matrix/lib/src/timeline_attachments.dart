@@ -6,6 +6,7 @@ import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
 
 import 'attachment_event.dart';
+import 'chat_abilities.dart';
 import 'file_store.dart';
 import 'file_transfers.dart';
 import 'link_preview_event.dart';
@@ -47,7 +48,13 @@ bool canSendStickers(Room room) =>
     room.encrypted || room.canSendEvent(EventTypes.Sticker);
 
 final class TimelineAttachments implements ChatAttachments {
-  TimelineAttachments(this._client, this._room, this._index, this._prepare);
+  TimelineAttachments(
+    this._client,
+    this._room,
+    this._index,
+    this._prepare,
+    this._abilities,
+  );
 
   final MatrixClient _client;
   final Room _room;
@@ -55,6 +62,8 @@ final class TimelineAttachments implements ChatAttachments {
 
   /// What a new message says besides its content. Fails if none can be sent.
   final Future<Map<String, Object?>> Function(SendTarget target) _prepare;
+
+  final ChatAbilities Function() _abilities;
 
   final _watchers =
       <MultiStreamController<AttachmentStatus>, void Function()>{};
@@ -251,19 +260,26 @@ final class TimelineAttachments implements ChatAttachments {
         ? first
         : await _prepare(target.withoutAnswer);
     final waiting = <String, Map<String, Object?>>{};
+    final apart = <String>[];
     try {
       for (final file in files) {
         final id = _client.generateUniqueTransactionId();
         waiting[id] = const {};
-        waiting[id] = {
-          ...await _store(file, id),
-          ...waiting.length == 1 ? first : further,
-        };
+        final (:content, :captionApart) = await _store(file, id);
+        if (captionApart != null) apart.add(captionApart);
+        waiting[id] = {...content, ...waiting.length == 1 ? first : further};
       }
       for (final MapEntry(key: id, value: content)
           in waiting.entries.toList()) {
         await _client.post(_room, content, id: id);
         waiting.remove(id);
+      }
+      for (final text in apart) {
+        await _client.post(_room, {
+          'msgtype': MessageTypes.Text,
+          'body': text,
+          ...further,
+        });
       }
     } finally {
       for (final id in waiting.keys) {
@@ -278,9 +294,6 @@ final class TimelineAttachments implements ChatAttachments {
         // Of a received one, everything but the picture would go with it.
         if (!sticker.picture.isCleaned) throw _refused;
         final said = await _prepare(target);
-        if (!canSendStickers(_room)) {
-          throw const AccountException.refused(RefusalReason.notAllowed);
-        }
         final id = _client.generateUniqueTransactionId();
         var isPosted = false;
         try {
@@ -295,18 +308,31 @@ final class TimelineAttachments implements ChatAttachments {
             AttachmentKind.picture,
           );
           if (kind != AttachmentKind.picture) throw _refused;
+          final plan = _plan(FileUse.sticker, type: type, size: stored.size);
+          final isSticker = plan.use == FileUse.sticker;
+          if (isSticker && !canSendStickers(_room)) {
+            throw const AccountException.refused(RefusalReason.notAllowed);
+          }
           await _client.post(
             _room,
             {
-              ...stickerContentFor(
-                sticker,
-                id: id,
-                size: stored.size,
-                type: type!,
-              ),
+              ...isSticker
+                  ? stickerContentFor(
+                      sticker,
+                      id: id,
+                      size: stored.size,
+                      type: type!,
+                    )
+                  : contentFor(
+                      _asPicture(sticker, type!),
+                      id: id,
+                      size: stored.size,
+                      kind: kindOf(plan.use),
+                      type: type,
+                    ),
               ...said,
             },
-            type: EventTypes.Sticker,
+            type: isSticker ? EventTypes.Sticker : EventTypes.Message,
             id: id,
           );
           isPosted = true;
@@ -319,8 +345,49 @@ final class TimelineAttachments implements ChatAttachments {
 
   static const _refused = AccountException.refused(RefusalReason.invalidInput);
 
-  /// Returns the content of the message.
-  Future<Map<String, Object?>> _store(NewAttachment file, String id) async {
+  /// For a service that has no stickers. Its name is no caption.
+  static NewAttachment _asPicture(NewSticker sticker, String type) =>
+      NewAttachment(
+        kind: AttachmentKind.picture,
+        name: 'sticker.${type.split('/').last}',
+        bytes: const Stream.empty(),
+        width: sticker.picture.width,
+        height: sticker.picture.height,
+        isCleaned: true,
+      );
+
+  /// How a file leaves, now that its size and type are known. Refused if the
+  /// service behind the chat does not take it at all.
+  FilePlan _plan(
+    FileUse use, {
+    required String? type,
+    required int size,
+    Duration? duration,
+    String caption = '',
+  }) {
+    final plan = _abilities().planFor(
+      use,
+      type: type,
+      size: size,
+      duration: duration,
+      caption: caption,
+    );
+    if (plan.barrier case final barrier?) {
+      throw AccountException.refused(
+        barrier == FileBarrier.notTaken
+            ? RefusalReason.notSupported
+            : RefusalReason.tooLong,
+      );
+    }
+    return plan;
+  }
+
+  /// Returns the content of the message, and the caption if it has to go
+  /// without the file.
+  Future<({Map<String, Object?> content, String? captionApart})> _store(
+    NewAttachment file,
+    String id,
+  ) async {
     FileKey key(AttachmentPart part) =>
         (chatId: _room.id, messageId: id, part: part);
     final store = _files.store;
@@ -338,13 +405,28 @@ final class TimelineAttachments implements ChatAttachments {
     }
     final start = await store.read(stored, 0, headerSize) ?? Uint8List(0);
     final (:kind, :type) = typeOf(start, file.kind);
-    return contentFor(
+    final named = type ?? typeByName(cleanFileName(file.name));
+    final caption = file.caption.trim();
+    final plan = _plan(
+      FileUse.of(kind),
+      type: named,
+      size: stored.size,
+      duration: file.duration,
+      caption: caption,
+    );
+    if (plan.isCaptionApart && _abilities().excessOf(caption) > 0) {
+      throw const AccountException.refused(RefusalReason.tooLong);
+    }
+    final content = contentFor(
       file,
       id: id,
       size: stored.size,
-      kind: kind,
-      type: type ?? typeByName(cleanFileName(file.name)),
+      kind: kindOf(plan.use),
+      type: named,
     );
+    return plan.isCaptionApart
+        ? (content: withCaption(content, ''), captionApart: caption)
+        : (content: content, captionApart: null);
   }
 
   void close() {

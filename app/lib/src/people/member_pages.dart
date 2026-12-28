@@ -228,9 +228,15 @@ class MemberView extends StatefulWidget {
     required this.onRemove,
     required this.onBan,
     required this.onUnban,
+    this.takesRemoval = true,
+    this.takesBan = true,
   });
 
   final ChatMember member;
+
+  /// Whether that reaches the service at which this person is.
+  final bool takesRemoval;
+  final bool takesBan;
   final bool isBusy;
   final ValueChanged<ChatRole> onRole;
   final VoidCallback onRemove;
@@ -315,7 +321,7 @@ class _MemberViewState extends State<MemberView> {
           const SizedBox(height: 6),
         ],
         if (!member.isMe) ...[
-          if (member.canRemove)
+          if (member.canRemove && widget.takesRemoval)
             AppRow(
               icon: AppIcons.leave,
               title: switch (member.state) {
@@ -325,7 +331,7 @@ class _MemberViewState extends State<MemberView> {
               },
               onPressed: widget.onRemove,
             ),
-          if (member.canBan)
+          if (member.canBan && widget.takesBan)
             AppRow(
               icon: AppIcons.close,
               title: texts.memberBan,

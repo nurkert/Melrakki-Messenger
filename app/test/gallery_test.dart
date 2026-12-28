@@ -16,10 +16,20 @@ import 'support/app_tester.dart';
 import 'support/fake_identity.dart';
 import 'support/fake_services.dart';
 import 'support/fake_sign_up.dart';
+import 'support/fake_sound.dart';
 import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
+import 'support/media_chat.dart';
 import 'support/sample_pictures.dart';
 import 'support/story.dart';
+
+/// Of what WhatsApp takes only what is seen here.
+const _whatsapp = ChatAbilities(
+  source: AbilitySource.bridge,
+  service: 'WhatsApp',
+  edit: Support.fully,
+  editsFor: Duration(minutes: 15),
+);
 
 void main() {
   setUpAll(loadGalleryFonts);
@@ -68,6 +78,14 @@ void main() {
     'The evening before a trip, with everything a group needs in one place.',
     places: [onComputer, onComputer.dark, onTablet, onPhone, onPhone.dark],
     act: (at) => at.open(Story.hut),
+  );
+
+  picture(
+    'group',
+    Topic.conversation,
+    'Many people, and still easy to follow.',
+    places: [onPhone, onPhone.dark],
+    act: (at) => at.open(Story.house),
   );
 
   picture(
@@ -124,6 +142,46 @@ void main() {
       await at.app.settle();
       await at.sound.playTo(const Duration(seconds: 11));
     },
+  );
+
+  picture(
+    'voice-rest',
+    Topic.conversation,
+    'Voice messages wait calmly, also those that came without a curve.',
+    places: [onPhone, onPhone.dark],
+    prepare: (app, story) {
+      final timeline = story.account.timelines['mum']!;
+      void hear(String who, int minutes, MediaMessage voice) {
+        final said = message(
+          '',
+          sender: who,
+          name: story.who(who).name,
+          time: storyNow.subtract(Duration(minutes: minutes)),
+          content: voice.message.content,
+        );
+        for (final MapEntry(:key, :value) in voice.files.entries) {
+          timeline.attachments.add(said, key, value);
+        }
+        timeline.receive(said);
+      }
+
+      hear(
+        mum,
+        9,
+        spoken(
+          const Duration(seconds: 103),
+          time: storyNow,
+          waveform: const [],
+        ),
+      );
+      hear(anna, 5, spoken(const Duration(seconds: 17), time: storyNow));
+      hear(
+        mum,
+        3,
+        spoken(const Duration(seconds: 48), time: storyNow, seed: 3),
+      );
+    },
+    act: (at) => at.open('mum'),
   );
 
   picture(
@@ -318,10 +376,39 @@ void main() {
     'A chat from another service looks like any other. How it gets there is '
         'said openly.',
     places: [onPhone],
+    prepare: (app, story) =>
+        story.account.timelines['mum']!.abilities = _whatsapp,
     act: (at) async {
       await at.open('mum');
       await at.run(AppAction.chatDetails);
       await at.tap(find.text('Technical'));
+    },
+  );
+
+  picture(
+    'too-late-to-change',
+    Topic.people,
+    'What another service no longer takes is said in time, and no word of it '
+        'is lost.',
+    places: [onPhone, onPhone.german.dark],
+    prepare: (app, story) => story.account.timelines['mum']!.receive(
+      message(
+        story.t('Yes, there is a stove', 'Ja, es gibt einen Ofen'),
+        sender: anna,
+        time: storyNow.subtract(const Duration(minutes: 16)),
+      ),
+    ),
+    act: (at) async {
+      await at.open('mum');
+      await at.run(AppAction.editLastMessage);
+      await at.type(
+        find.byType(AppComposer),
+        at.story.t(
+          'Yes, there is a stove. And wood for a week',
+          'Ja, es gibt einen Ofen. Und Holz für eine Woche',
+        ),
+      );
+      at.story.account.timelines['mum']!.abilities = _whatsapp;
     },
   );
 

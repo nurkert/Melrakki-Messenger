@@ -220,13 +220,14 @@ class _VoiceViewState extends ConsumerState<VoiceView> with ShowsSound {
               : (share) => playing.seek(message, share),
           onStep: (by) => playing.stepBy(message, by),
           isUnheard: isUnheard,
-          speed: now == null
+          speed: problem != null
               ? null
               : (
-                  text: texts.speed(now.speed),
-                  label: texts.speedLabel(now.speed),
+                  text: texts.speed(view.voiceSpeed),
+                  label: texts.speedLabel(view.voiceSpeed),
                   onPressed: playing.nextSpeed,
                 ),
+          isActive: now != null,
           warning: loadProblem != null
               ? texts.loadProblem(loadProblem)
               : problem != null
@@ -364,9 +365,14 @@ class _SoundViewState extends ConsumerState<SoundView> with ShowsSound {
                 valueListenable: now == null
                     ? AlwaysStoppedAnimation(place ?? Duration.zero)
                     : playing.position,
-                builder: (context, at, _) => Row(
+                builder: (context, at, _) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
+                    // Higher for a finger than for the eye.
+                    AppOverlap(
+                      above: isTouchPlatform ? 7 : 0,
+                      below: isTouchPlatform ? 11 : 4,
                       child: AppSlider(
                         value: shareAt(at, length),
                         texts: texts.place(at, length),
@@ -378,12 +384,18 @@ class _SoundViewState extends ConsumerState<SoundView> with ShowsSound {
                         touch: isTouchPlatform,
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    ExcludeSemantics(
-                      child: Text(
-                        texts.playedOf(at, length),
-                        style: countingStyle(
-                          theme.text(AppTextSizes.caption, color: color),
+                    AppCornerLine(
+                      child: ExcludeSemantics(
+                        child: Text(
+                          texts.playedOf(at, length),
+                          style: countingStyle(
+                            theme.text(
+                              AppTextSizes.caption,
+                              color: message.isMine
+                                  ? color.withValues(alpha: 0.78)
+                                  : theme.colors.textMuted,
+                            ),
+                          ),
                         ),
                       ),
                     ),

@@ -317,7 +317,8 @@ void main() {
     }, variant: _both);
 
     testWidgets('is held during a fling in all ways', (tester) async {
-      await open(tester, talk(80));
+      // So many that one lane alone is longer than the fling.
+      await open(tester, talk(140));
       final list = find.byType(AppTimelineView);
 
       /// How far a message goes from frame to frame.
