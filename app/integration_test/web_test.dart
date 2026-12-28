@@ -355,6 +355,8 @@ void main() {
 
     final next = last = WebSignIn.from(kept.take()!, engine: engine);
     await show(tester, next);
+    unawaited(next.start());
+    await until(tester, () => next.visit != null, what: 'the page again');
     // The answer to the second page needs what the first one has set.
     web.seen.clear();
     unawaited(next.visit!.run("document.getElementById('next').click()"));

@@ -364,6 +364,7 @@ final class _Screens {
     await waitForValue(
       () =>
           web.hasSeen('/login') &&
+              page().signIn.visit != null &&
               page().signIn.host.isNotEmpty &&
               !page().signIn.isLoading
           ? true
