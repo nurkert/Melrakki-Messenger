@@ -20,6 +20,7 @@ on:
       - ids*.yaml
       - tool/check_channel.py
       - tool/generate_brand.py
+      - tool/install_apk.sh
       - tool/prepare_release.py
       - tool/release_files.py
       - tool/test_release_tools.py
