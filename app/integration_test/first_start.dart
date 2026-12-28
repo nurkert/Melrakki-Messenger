@@ -12,7 +12,6 @@
 // A program of its own, so that it can be a release build like the one that
 // people get, where no computer can drive a test from outside. What it says
 // lies in a file, see tool/check_device.sh.
-import 'dart:ffi';
 import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
 

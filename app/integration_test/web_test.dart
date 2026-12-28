@@ -146,6 +146,14 @@ void _tests() {
   final actions = ActionRegistry();
 
   setUpAll(() async {
+    // A simulator switches the help for screen readers on by itself, some time
+    // after the start, and the first test would have to answer for it.
+    final watch = Stopwatch()..start();
+    while (Platform.isIOS &&
+        !WidgetsBinding.instance.semanticsEnabled &&
+        watch.elapsed.inSeconds < 30) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
     web = await _startWeb(marks);
     engine = SystemWebEngine(
       invented: InventedService(port: web.port, certificate: certificate),

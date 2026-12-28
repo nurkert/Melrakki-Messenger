@@ -12,6 +12,8 @@ final class Hands: XCTestCase {
   private static var asked = 0
   private static var helped = 0
   private static var pictures = 0
+  /// Without the app every test would wait for it in vain.
+  private static var isBroken = false
 
   private let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
   private var app: XCUIApplication { Self.app }
@@ -115,7 +117,9 @@ final class Hands: XCTestCase {
       "WEB_STAGE": Self.folder.path, "WEB_SAID": Self.folder.appendingPathComponent("said").path,
     ]
     app.launch()
+    Self.isBroken = true
     try until("the stage", 120) { $0.phase == "none" }
+    Self.isBroken = false
   }
 
   private func open(_ path: String, _ more: [String: Any] = [:]) throws {
@@ -130,6 +134,7 @@ final class Hands: XCTestCase {
   }
 
   override func setUp() async throws {
+    if Self.isBroken { throw XCTSkip("the app did not start") }
     continueAfterFailure = true
     XCUIDevice.shared.orientation = .portrait
     XCUIDevice.shared.appearance = .light
