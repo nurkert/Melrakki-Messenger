@@ -9,9 +9,16 @@ final class DeviceHelp {
   /// The state of the clipboard right after a secret was put there.
   private var secret: Int?
   private var activity: NSObjectProtocol?
+  private var ending: NSObjectProtocol?
 
   func connect(_ messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "app/device_help", binaryMessenger: messenger)
+    if ending == nil {
+      // The system deletes nothing by itself here.
+      ending = NotificationCenter.default.addObserver(
+        forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+      ) { [weak self] _ in self?.forget() }
+    }
     channel?.setMethodCallHandler { [weak self] call, result in
       guard let self else { return result(false) }
       switch call.method {
@@ -21,7 +28,8 @@ final class DeviceHelp {
         else { return result(false) }
         let isCopied = self.copy(text)
         let copied = self.secret
-        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(seconds)) { [weak self] in
+        // By the clock: the other one stands still while the Mac sleeps.
+        DispatchQueue.main.asyncAfter(wallDeadline: .now() + .seconds(seconds)) { [weak self] in
           if copied == self?.secret { self?.forget() }
         }
         result(isCopied)
