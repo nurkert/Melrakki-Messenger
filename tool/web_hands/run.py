@@ -40,7 +40,7 @@ def end(what):
     ended = [(pid, command) for pid, command in processes() if what(command)]
     for pid, _ in ended:
         os.kill(pid, signal.SIGKILL)
-    return {"ended": [Path(command.split(" ")[0]).name for _, command in ended]} if ended else {}
+    return {"ended": [command.rsplit("/", 1)[-1] for _, command in ended]} if ended else {}
 
 
 def search():
@@ -109,7 +109,7 @@ HELP = {
     "dark": lambda: look("dark"),
     "end the page": lambda: end(lambda command: "com.apple.WebKit.WebContent" in command),
     "end the cookies": lambda: end(lambda command: "com.apple.WebKit.Networking" in command),
-    "end the app": lambda: end(lambda command: re.search(r"/Runner\.app/Runner(\s|$)", command)),
+    "end the app": lambda: end(lambda command: "/Bundle/Application/" in command and "Hands-Runner" not in command),
     "search": search,
     "snapshot": snapshot,
     "screenshot": screenshot,
@@ -130,7 +130,7 @@ def main():
     helped, size = 0, 0
     (folder / "searched").mkdir(exist_ok=True)
     with open(log, "wb") as out, open(folder / "searched/system-log", "wb") as system_log:
-        listener = subprocess.Popen(["xcrun", "simctl", "spawn", simulator, "log", "stream", "--level", "info",
+        listener = subprocess.Popen(["xcrun", "simctl", "spawn", simulator, "log", "stream", "--level", "default",
                                      "--style", "compact"], stdout=system_log, stderr=subprocess.DEVNULL)
         hands = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, env=environment)
         try:
