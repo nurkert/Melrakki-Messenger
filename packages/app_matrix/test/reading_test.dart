@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/fake_server.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 const carol = '@carol:example.test';
@@ -1106,8 +1107,7 @@ void main() {
       ..pushEphemeral('m.receipt', receipt('root', thread: 'main'))
       ..pushRoom(unread: 1);
     await counts(1);
-    await Future<void>.delayed(NoticeKeeper.pause);
-    expect(said, ['1']);
+    await staysSo(() => said, ['1'], time: NoticeKeeper.pause);
     server.pushEphemeral('m.receipt', receipt('t1', thread: root));
     await eventually(() => said.length > 1);
     expect(said, ['1', 'gone']);

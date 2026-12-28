@@ -15,6 +15,7 @@ import '../support/homeserver.dart' as support show compare;
 import '../support/matchers.dart';
 import '../support/meddler.dart';
 import '../support/storage.dart';
+import '../support/waiting.dart';
 
 /// Against a real server: sh tool/with_homeserver.sh sh tool/check_app.sh
 void main() {
@@ -546,7 +547,7 @@ void main() {
     ];
 
     /// What any client may ask for, and what comes of it.
-    Future<List<bool>> sharedSecrets() async {
+    Future<List<bool>> sharedSecrets({required bool isAnswered}) async {
       final asked = alice.sdkClient!.onToDeviceEvent.stream
           .where((e) => e.type == EventTypes.SecretRequest)
           .take(secrets.length)
@@ -559,8 +560,18 @@ void main() {
       await asked.timeout(const Duration(seconds: 30));
       // It has answered by now. The answers take a moment.
       await alice.ownIdentity.refresh();
-      await Future<void>.delayed(const Duration(seconds: 3));
-      return [for (final type in secrets) await ssss.getCached(type) != null];
+      Future<List<bool>> arrived() async => [
+        for (final type in secrets) await ssss.getCached(type) != null,
+      ];
+      if (isAnswered) {
+        await comes(
+          'the secrets',
+          () async => !(await arrived()).contains(false),
+        );
+      } else {
+        await Future<void>.delayed(const Duration(seconds: 3));
+      }
+      return arrived();
     }
 
     await compareBoth();
@@ -568,12 +579,12 @@ void main() {
       (s) => s.isComplete && s.backup == BackupState.active,
     );
     // Control: until then it gets them whenever it asks.
-    expect(await sharedSecrets(), [true, true, true]);
+    expect(await sharedSecrets(isAnswered: true), [true, true, true]);
 
     await alice.createIdentity(replace: true);
     await alice.ownIdentity.shows((s) => s.backup == BackupState.active);
     await stolen.ownIdentity.reaches(IdentityState.changed);
-    expect(await sharedSecrets(), [false, false, false]);
+    expect(await sharedSecrets(isAnswered: false), [false, false, false]);
     expect((await alice.ownIdentity.devices()).map((d) => d.isConfirmed), [
       true,
       false,

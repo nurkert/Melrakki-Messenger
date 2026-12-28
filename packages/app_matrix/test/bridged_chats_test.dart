@@ -11,6 +11,7 @@ import 'support/bridged_world.dart';
 import 'support/fake_server.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const _dm = '!dm:example.test';
 const _group = '!group:example.test';
@@ -75,7 +76,7 @@ void main() {
       () => (of ?? account).chat(done),
       (chat) => chat != null,
     );
-    await Future<void>.delayed(const Duration(milliseconds: 150));
+    await comesToRest(() => server.calls.length);
   }
 
   group('after signing in', () {

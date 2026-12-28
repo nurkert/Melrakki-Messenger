@@ -18,6 +18,7 @@ import '../support/homeserver.dart';
 import '../support/meddler.dart';
 import '../support/storage.dart';
 import '../support/test_accounts.dart';
+import '../support/waiting.dart';
 
 /// The chat with a bot that does whatever a test wants, against a real server:
 /// sh tool/with_homeserver.sh sh tool/check_app.sh
@@ -627,12 +628,11 @@ void main() {
     final first = await send(room, 'one', mustVanish: false);
     expect(await bodyAt(bot, there, first!), 'one');
     // The rest would go out a little later.
-    await Future<void>.delayed(const Duration(seconds: 1));
-    expect(sent(), [
+    await staysSo(() => sent(), [
       {
         bot.userID!: {bot.deviceID!},
       },
-    ]);
+    ], time: const Duration(seconds: 1));
 
     for (final id in devices) {
       // As after a comparison with each of them.
@@ -644,11 +644,12 @@ void main() {
     line.passed.clear();
     final second = await send(room, 'two', mustVanish: false);
     expect(await bodyAt(bot, there, second!), 'two');
-    await Future<void>.delayed(const Duration(seconds: 1));
+    Set<String> reached() => {for (final one in sent()) ...?one[client.userID]};
+    await comes('every device', () => reached().length >= devices.length);
     expect(sent().first, {
       bot.userID!: {bot.deviceID!},
     });
-    expect({for (final one in sent()) ...?one[client.userID]}, devices);
+    expect(reached(), devices);
   });
 
   group('a chat from before', () {
@@ -1026,7 +1027,6 @@ void main() {
         final again = await accounts.open(storage);
         await isGone(again, room.chatId, 'code');
         await there.sendTextEvent('code 4');
-        await Future<void>.delayed(const Duration(milliseconds: 500));
         await isGone(again, room.chatId, 'code');
         expect(await textsIn(again, room.chatId), contains(contains('stays')));
 

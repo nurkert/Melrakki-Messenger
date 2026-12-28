@@ -13,6 +13,7 @@ import 'package:matrix/matrix.dart' show FixedTimeoutHttpClient;
 
 import 'support/fake_server.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const _bot = '@bot:example.test';
 final _room = '/rooms/${Uri.encodeComponent(roomId)}';
@@ -208,8 +209,11 @@ void main() {
         server.overrides.remove('$_room/send/');
         await restart();
         await account.reaches(AccountState.online);
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-        expect(lines(), hasLength(1));
+        await staysSo(
+          () => lines(),
+          hasLength(1),
+          time: const Duration(milliseconds: 300),
+        );
         expect(deletions(), isEmpty);
       });
     }
@@ -607,8 +611,12 @@ void main() {
       expect(left, [(0, 0), (1, 0), (0, 0)]);
       expect(deleted(), [r'$a', r'$a', r'$a']);
       room.delete(r'$a');
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(deletions(), hasLength(3), reason: 'it is gone');
+      await staysSo(
+        () => deletions(),
+        hasLength(3),
+        time: const Duration(milliseconds: 100),
+        reason: 'it is gone',
+      );
     });
 
     test('is done here as well, before the server tells of it', () async {
@@ -686,8 +694,11 @@ void main() {
       now = now.subtract(const Duration(days: 365));
       await Future<void>.delayed(const Duration(seconds: 3));
       server.push(update(timeline: [text('News', sender: _bot)]));
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-      expect(deletions(), isEmpty);
+      await staysSo(
+        () => deletions(),
+        isEmpty,
+        time: const Duration(milliseconds: 500),
+      );
     });
 
     test('is tried once more before the user signs out', () async {
@@ -732,8 +743,9 @@ void main() {
             null,
       );
       server.push(update(timeline: [text('News', sender: _bot)]));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(deleted(), [r'$code']);
+      await staysSo(() => deleted(), [
+        r'$code',
+      ], time: const Duration(milliseconds: 300));
     });
   });
 

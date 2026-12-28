@@ -17,6 +17,7 @@ import 'support/kept_tables.dart';
 import 'support/kept_vault.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 /// Stands in everything that a workplace device may not keep.
 const mark = 'unwanted';
@@ -1063,6 +1064,8 @@ void main() {
         }
       }
       await settled(work, workServer);
+      await comes('all of them', () => seen.length >= names.length * 2);
+      // Whoever kept one would do it beside the sync.
       await Future<void>.delayed(const Duration(seconds: 1));
       await reading.cancel();
       // They arrived and could be read.
