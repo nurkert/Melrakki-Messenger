@@ -425,7 +425,8 @@ class MessageView extends ConsumerWidget {
           ? AppBubbleSign.problem
           : isSending || isGoing
           ? AppBubbleSign.waiting
-          : isMine
+          // In a chat that has ended some have never left.
+          : messages.every((m) => m.delivery == Delivery.sent)
           ? AppBubbleSign.sent
           : null,
     );
