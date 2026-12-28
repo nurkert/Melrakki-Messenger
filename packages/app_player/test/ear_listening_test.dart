@@ -298,6 +298,27 @@ void main() {
     }
   });
 
+  test('an answer that comes too late changes nothing', () {
+    for (final turns in [true, false]) {
+      run((async, phone, ear) {
+        phone
+          ..turns = turns
+          ..turning = second;
+        final voice = FakeVoice(ear, second * 60)..play();
+        pass(async, voice, second * 5);
+        phone.cover(isNear: true);
+        async.elapse(EarListening.settling + step * 5);
+        expect(ear.isAtEar, isTrue);
+        phone.plugIn(isIn: true);
+        async.elapse(step);
+        final place = voice.place;
+        async.elapse(second * 3);
+        expect(voice.isHeard, isTrue, reason: 'in the headphones');
+        expect(voice.place, place);
+      });
+    }
+  });
+
   test('asks no sensor while it is off or a recording waits', () {
     run((async, phone, ear) {
       ear.isOn = false;
