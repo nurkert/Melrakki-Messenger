@@ -67,6 +67,9 @@ final class MatrixTimeline implements ChatTimeline {
   );
   late final _abilities = RoomAbilities(_client, _room);
   Timer? _update;
+
+  /// Looks again once a bridge has been silent for too long.
+  Timer? _wake;
   Future<void>? _loading;
 
   List<RecipientIssue> _issues = const [];
@@ -337,6 +340,7 @@ final class MatrixTimeline implements ChatTimeline {
     _isBehind = false;
     final before = state;
     _index.update(_timeline.events);
+    _wakeLater();
     attachments.refresh();
     final hasNewMessages = !identical(_published, _index.messages);
     _published = _index.messages;
@@ -387,6 +391,18 @@ final class MatrixTimeline implements ChatTimeline {
     }
     state = next;
     _states.add(next);
+  }
+
+  void _wakeLater() {
+    _wake?.cancel();
+    final end = _index.nextEnd;
+    if (end == null) return _wake = null;
+    final left = end.difference(DateTime.now());
+    // A moment later, so that it is over by then.
+    _wake = Timer(
+      (left.isNegative ? Duration.zero : left) + const Duration(seconds: 1),
+      _publish,
+    );
   }
 
   /// The SDK does not tell the room when it is left, which goes on saying that
@@ -785,7 +801,15 @@ final class MatrixTimeline implements ChatTimeline {
   }
 
   @override
-  Future<void> edit(String messageId, String text) => quietly(() async {
+  Future<void> edit(String messageId, String text) =>
+      quietly(() => _edit(messageId, text));
+
+  /// With [isAgain] also the words that stand there already.
+  Future<void> _edit(
+    String messageId,
+    String text, {
+    bool isAgain = false,
+  }) async {
     final event = _present(messageId);
     final message = _index.message(messageId)!;
     _requireKnownIdentities();
@@ -833,7 +857,7 @@ final class MatrixTimeline implements ChatTimeline {
       final TextContent content => content.text == text,
       _ => false,
     };
-    if (unsent.isEmpty && isSame) return;
+    if (unsent.isEmpty && isSame && !isAgain) return;
     // The new one first: nothing is lost if the program ends in between.
     await _client.post(_room, {
       ...edited,
@@ -847,7 +871,7 @@ final class MatrixTimeline implements ChatTimeline {
       },
     });
     await _cancelAll(unsent);
-  });
+  }
 
   @override
   List<MessageVersion> versionsOf(String messageId) =>
@@ -1007,6 +1031,9 @@ final class MatrixTimeline implements ChatTimeline {
   Future<void> retry(String id) => quietly(() async {
     if (await _queue.retry(id)) return;
     _requireKnownIdentities();
+    if (_index.refusedChange(id) case (:final messageId, :final text)) {
+      return _edit(messageId, text, isAgain: true);
+    }
     final event = await _unsent(id);
     if (event == null || !event.status.isError) return;
     final others = [
@@ -1025,7 +1052,9 @@ final class MatrixTimeline implements ChatTimeline {
   Future<void> sendAgain(String messageId) => quietly(() async {
     final event = _present(messageId);
     final message = _index.message(messageId)!;
-    if (!state.canSendAgain(message)) throw _refused;
+    if (!state.canSendAgain(message) && !state.canTryAgain(message)) {
+      throw _refused;
+    }
     // Tapped twice.
     if (!_again.add(event.eventId)) return;
     try {
@@ -1108,6 +1137,12 @@ final class MatrixTimeline implements ChatTimeline {
   @override
   Future<void> cancel(String id) => quietly(() async {
     if (await _queue.cancel(id)) return;
+    if (_index.refusedChange(id) != null) {
+      // Then everybody here has the words again that are at the service.
+      _requireOpen();
+      if (!_rights.canDeleteOwn) throw _refused;
+      return _queue.add(_room.id, ActionKind.delete, target: id);
+    }
     final event = await _unsent(id);
     if (event == null) return;
     await _cancelAll([..._index.unsentRelations(id), event]);
@@ -1147,6 +1182,7 @@ final class MatrixTimeline implements ChatTimeline {
     if (_ownTyping != null) unawaited(setTyping(false));
     _timeline.cancelSubscriptions();
     _update?.cancel();
+    _wake?.cancel();
     _fetchPause?.cancel();
     // At once, so that no further page is asked for.
     _threads.closeAll();

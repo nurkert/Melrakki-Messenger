@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:math';
 
-import 'package:app_bridges/app_bridges.dart' show WhoWrote;
+import 'package:app_bridges/app_bridges.dart'
+    show ConfirmedBridge, MessageWord, RoomWord, WhoWrote, whatBecameOf;
 import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
 
@@ -170,7 +171,7 @@ const deletedNoMessage = 'deleted_edit';
 /// An event as it was when it was looked at last. The SDK changes some in
 /// place.
 final class _Entry {
-  _Entry(this.event, {_Kind? kind, String? wasIn})
+  _Entry(this.event, {_Kind? kind, String? wasIn, this.word})
     : status = event.status,
       isRedacted = event.redacted,
       kind = kind ?? _kindOf(event),
@@ -187,6 +188,9 @@ final class _Entry {
   final Event event;
   final EventStatus status;
   final bool isRedacted;
+
+  /// What the bridge says with it about an own message.
+  final MessageWord? word;
   final _Kind kind;
 
   /// The message an edit or a reaction belongs to.
@@ -369,6 +373,32 @@ final class MessageIndex {
 
   /// Own events under the ID they had before the server accepted them.
   final _sentIds = <String, String>{};
+
+  /// What the bridge has said, by the event it speaks of.
+  final _said = <String, Set<String>>{};
+
+  /// Events of its bot that are no messages, because they stand at one.
+  final _onlyWords = <String>{};
+
+  /// The bridge by which that was read. It is asked for anew each time, and this
+  /// only tells whether it is still the same.
+  ConfirmedBridge? _readBy;
+  var _isOtherBridge = false;
+
+  /// Up to which event its bot has read, and the place of that one.
+  ({String id, int position})? _taken;
+
+  /// Messages with which the bridge says it tries again, and until when that is
+  /// believed.
+  final _trying = <String, DateTime>{};
+
+  /// When the next one of them has to be looked at again, by this device.
+  DateTime? get nextEnd => _trying.values
+      .fold<DateTime?>(
+        null,
+        (first, time) => first == null || time.isBefore(first) ? time : first,
+      )
+      ?.subtract(_client.clockError);
 
   /// The other way round. The SDK forgets it when an event is deleted.
   final _firstIds = <String, String>{};
@@ -737,8 +767,17 @@ final class MessageIndex {
     // The SDK also loads members without a word, and one of them can have the
     // name of somebody who is shown.
     if (_memberCount != _membersHere) refreshNames();
+    final now = _serverNow;
+    _trying.removeWhere((id, end) {
+      if (end.isAfter(now)) return false;
+      _dirty.add(id);
+      return true;
+    });
     final hasNewOrder = _read(events, inRow ?? events.length);
-    if (hasNewOrder || _hasNewReceipts) _readReceipts();
+    if (hasNewOrder || _hasNewReceipts) {
+      _readReceipts();
+      _readTaken();
+    }
     _readActions();
     // Once for all votes that came together.
     for (final poll in _dirtyPolls) {
@@ -822,8 +861,211 @@ final class MessageIndex {
     _hasNewReceipts = true;
   }
 
+  DateTime get _serverNow => DateTime.now().add(_client.clockError);
+
+  /// What the bridge says about a message with [event].
+  MessageWord? _wordOf(Event event) {
+    final bridge = _readBy;
+    if (bridge == null || event.redacted) return null;
+    return _client.bridged?.reader?.messageWord(
+      bridge,
+      RoomWord(
+        type: event.type,
+        sender: event.senderId,
+        content: event.content,
+        stateKey: event.stateKey,
+      ),
+      time: event.originServerTs,
+      isCorrection: relatedTo(event, RelationshipTypes.edit) != null,
+    );
+  }
+
+  /// The own messages that are here, with their changes and deletions. Only
+  /// there a word of the bridge can be shown.
+  Set<String>? _ownHere;
+
+  bool _isAboutOwn(String? id) =>
+      id != null &&
+      (_ownHere ??= () {
+        final own = <String>{};
+        for (final event in [
+          for (final apart in _apart.values) ...apart.messages.reversed,
+          ..._events.reversed,
+        ]) {
+          if (event.senderId != _me) continue;
+          if (event.type == EventTypes.Redaction
+              ? own.contains(event.redacts)
+              : const {_Kind.message, _Kind.edit}.contains(_kindOf(event))) {
+            own.add(event.eventId);
+          }
+        }
+        return own;
+      }()).contains(id);
+
+  /// What the bridge says about a message is no message itself, once it stands
+  /// there. Nor is what its bot has taken back again.
+  bool _isOnlyWord(Event event, MessageWord? word) {
+    if (_readBy == null || event.senderId != _readBy!.bot) return false;
+    if (!event.redacted) return _isAboutOwn(word?.about);
+    final because = event.unsigned?['redacted_because'];
+    return because is Map && because['sender'] == event.senderId;
+  }
+
+  /// The message at which something about the event [id] is shown.
+  String? _ownerOf(String id) => switch (_entries[_now(id)]) {
+    null => null,
+    _Entry(:final event) when event.type == EventTypes.Redaction =>
+      event.redacts,
+    _Entry(kind: _Kind.edit, :final target?) => _now(target),
+    _ => _now(id),
+  };
+
+  /// The message of which [entry] says something has to be built again.
+  void _touchSaid(_Entry entry) {
+    final target = entry.kind == _Kind.edit ? entry.target : null;
+    final about =
+        entry.word?.about ??
+        (target == null ? null : _entries[_now(target)]?.word?.about);
+    if (about == null) return;
+    if (_ownerOf(about) case final owner?) _dirty.add(owner);
+  }
+
+  /// All that the bridge has said about the event [id].
+  ({ServiceReport report, DateTime? until})? _becameOf(String id) =>
+      whatBecameOf([
+        for (final said in _said[id] ?? const <String>{})
+          if (_entries[said]?.word case final word? when !_isDeleted(said)) ...[
+            word,
+            for (final later in _edits[said] ?? const <String>{})
+              if (!_isDeleted(later)) ?_entries[later]?.word,
+          ],
+        for (final (eventId, word) in _botReceipts)
+          if (eventId == id) word,
+      ], now: _serverNow);
+
+  Iterable<(String, MessageWord)> get _botReceipts sync* {
+    final bridge = _readBy;
+    final reader = _client.bridged?.reader;
+    if (bridge == null || reader == null) return;
+    final state = _room.receiptState;
+    for (final receipts in [state.global, ?state.mainThread]) {
+      final receipt = receipts.otherUsers[bridge.bot];
+      if (receipt == null) continue;
+      final word = reader.receiptWord(bridge, bridge.bot, receipt.timestamp);
+      if (word != null) yield (receipt.eventId, word);
+    }
+  }
+
+  void _readTaken() {
+    ({String id, int position})? next;
+    for (final (id, _) in _botReceipts) {
+      final position = _placeOf(id);
+      if (position != null && position < (next?.position ?? _events.length)) {
+        next = (id: id, position: position);
+      }
+    }
+    if (next?.id != _taken?.id) _touchOwn();
+    _taken = next;
+  }
+
+  void _touchOwn() {
+    for (final MapEntry(:key, :value) in _entries.entries) {
+      if (value.event.senderId == _me && value.kind == _Kind.message) {
+        _dirty.add(key);
+      }
+    }
+  }
+
+  /// What the bridge says about an own message, or about its deletion.
+  ServiceReport? _reportOf(String id, _Entry entry, {required bool isDeleted}) {
+    if (_readBy == null ||
+        entry.event.senderId != _me ||
+        !entry.status.isSent) {
+      return null;
+    }
+    final own = _becameOf(id);
+    if (isDeleted) {
+      final deletion = _deleted[id];
+      // What was not there has not stayed there either.
+      if (deletion?.senderId != _me || (own?.report.isFailure ?? false)) {
+        return null;
+      }
+      final said = _becameOf(deletion!.eventId)?.report;
+      return said != null &&
+              said.isFailure &&
+              said.fault != ServiceFault.notThere
+          ? said
+          : null;
+    }
+    if (own?.until case final end?) _trying[id] = end;
+    if (own != null) return own.report;
+    // A receipt is for everything before it, unless the bridge says otherwise.
+    final taken = _taken;
+    return taken != null && !entry.isApart && entry.position >= taken.position
+        ? const ServiceReport(ServiceAnswer.arrived)
+        : null;
+  }
+
+  /// The newest own change of the message [id], if the bridge says that the
+  /// service has not taken it.
+  PendingChange? _refusedEdit(String id) {
+    if (_readBy == null || _entries[id]?.event.senderId != _me) return null;
+    final newest = _newestOwnEdit(id);
+    if (newest == null || _client.unreachedOf(newest.event) != null) {
+      return null;
+    }
+    final change = newest.event;
+    final report = _becameOf(change.eventId)?.report;
+    return report == null || !report.isFailure
+        ? null
+        : PendingChange(
+            id: change.eventId,
+            kind: ChangeKind.edit,
+            delivery: Delivery.failed,
+            text: _wordsOf(_newContent(change) ?? {}),
+            report: report,
+          );
+  }
+
+  _Entry? _newestOwnEdit(String id) {
+    _Entry? newest;
+    for (final edit in _edits[id] ?? const <String>{}) {
+      if (_entries[edit] case final entry?
+          when entry.event.senderId == _me &&
+              !entry.isRedacted &&
+              !_isDeleted(edit) &&
+              entry.status.isSent &&
+              (newest == null || _isNewer(entry, newest))) {
+        newest = entry;
+      }
+    }
+    return newest;
+  }
+
+  /// The message and the words of the change [id], if the bridge says that its
+  /// service has not taken it.
+  ({String messageId, String text})? refusedChange(String id) {
+    final target = _entries[id]?.target;
+    if (target == null) return null;
+    final change = _entries[_now(target)]?.message?.pending
+        .where((one) => one.id == id && one.report != null)
+        .firstOrNull;
+    return change == null
+        ? null
+        : (messageId: _now(target), text: change.text ?? '');
+  }
+
   bool _read(List<Event> events, int inRow) {
     _round++;
+    _ownHere = null;
+    final bridge = _client.bridged?.madeBy(_room.id);
+    _isOtherBridge = !identical(bridge, _readBy);
+    if (_isOtherBridge) {
+      _readBy = bridge;
+      _trying.clear();
+      _hasNewReceipts = true;
+      _touchOwn();
+    }
     final before = _events;
     _hidden.clear();
     _events = <Event>[];
@@ -865,14 +1107,33 @@ final class MessageIndex {
 
   _Entry _take(Event event, {String? thread}) {
     final old = _entries[event.eventId];
-    if (old != null && old.isStill(event)) return old;
+    final isStill = old != null && old.isStill(event);
+    final isKnownWord = _onlyWords.contains(event.eventId);
+    if (isStill &&
+        old.word == null &&
+        !isKnownWord &&
+        event.senderId != _readBy?.bot) {
+      return old;
+    }
+    final word = isStill && !_isOtherBridge ? old.word : _wordOf(event);
+    // Its message can also have come later than the word about it.
+    final isOnlyWord = _isOnlyWord(event, word);
+    if (isStill && identical(word, old.word) && isOnlyWord == isKnownWord) {
+      return old;
+    }
+    isOnlyWord
+        ? _onlyWords.add(event.eventId)
+        : _onlyWords.remove(event.eventId);
     if (old != null) _unlink(old);
     if (const {_Kind.edit, _Kind.other}.contains(old?.kind) && event.redacted) {
       _deletedOthers.add(event.eventId);
     }
     final entry = _entries[event.eventId] = _Entry(
       event,
-      kind: _deletedOthers.contains(event.eventId) ? _Kind.other : null,
+      word: word,
+      kind: _deletedOthers.contains(event.eventId) || isOnlyWord
+          ? _Kind.other
+          : null,
       wasIn: event.redacted
           ? old?.thread ?? thread ?? _threadOfDeleted(event)
           : null,
@@ -988,10 +1249,13 @@ final class MessageIndex {
     }
     if (event.type == EventTypes.Redaction && event.redacts != null) {
       _deleted[event.redacts!] = event;
+      _dirty.add(event.redacts!);
+      if (_entries[event.redacts!] case final gone?) _touchSaid(gone);
       _touchShowing(event.redacts!);
       if (_pollOfFetched[event.redacts] case final poll?) _dirtyPolls.add(poll);
     }
     _relations(entry)?.add(id);
+    if (entry.word?.about case final about?) (_said[about] ??= {}).add(id);
     if (entry.poll case final poll?) (_polled[_now(poll)] ??= {}).add(id);
     for (final other in _shownIn(entry)) {
       (_answers[_now(other)] ??= {}).add(id);
@@ -1003,6 +1267,7 @@ final class MessageIndex {
   void _unlink(_Entry entry) {
     final id = entry.event.eventId as String;
     _relations(entry)?.remove(id);
+    if (entry.word?.about case final about?) _said[about]?.remove(id);
     if (entry.poll case final poll?) _polled[_now(poll)]?.remove(id);
     for (final other in _shownIn(entry)) {
       _answers[_now(other)]?.remove(id);
@@ -1072,6 +1337,7 @@ final class MessageIndex {
     };
     _dirty.add(shownBy);
     _touchShowing(shownBy);
+    _touchSaid(entry);
   }
 
   /// What shows something of the message [id] has to be built again: its
@@ -1552,6 +1818,7 @@ final class MessageIndex {
     final shown = _shownOf(id, entry);
     final isDeleted = shown.content is RedactedContent;
     final answered = entry.answers;
+    final unreached = isDeleted ? null : _unreachedOf(id, event);
     return Message(
       id: id,
       key: _keyOf(event),
@@ -1579,7 +1846,10 @@ final class MessageIndex {
       reactions: isDeleted ? const [] : _reactionsOn(id),
       readBy: entry.readBy,
       pending: isDeleted ? entry.actions : _pendingOn(id, entry),
-      unreached: isDeleted ? null : _unreachedOf(id, event),
+      unreached: unreached,
+      report: unreached == null
+          ? _reportOf(id, entry, isDeleted: isDeleted)
+          : null,
     );
   }
 
@@ -1587,17 +1857,7 @@ final class MessageIndex {
   Unreached? _unreachedOf(String id, Event event) {
     if (event.senderId != _me) return null;
     if (_client.unreachedOf(event) case final missed?) return missed;
-    _Entry? newest;
-    for (final edit in _edits[id] ?? const <String>{}) {
-      if (_entries[edit] case final entry?
-          when entry.event.senderId == _me &&
-              !entry.isRedacted &&
-              !_isDeleted(edit) &&
-              entry.status.isSent &&
-              (newest == null || _isNewer(entry, newest))) {
-        newest = entry;
-      }
-    }
+    final newest = _newestOwnEdit(id);
     return newest == null || _client.unreachedOf(newest.event) == null
         ? null
         : Unreached.change;
@@ -1759,6 +2019,7 @@ final class MessageIndex {
                 ? null
                 : change.symbol ?? _wordsOf(_newContent(change.event) ?? {}),
           ),
+    ?_refusedEdit(id),
     ...entry.actions,
   ]);
 
@@ -2106,7 +2367,11 @@ final class MessageIndex {
   bool _onlyLooksLikeNews(Event event) =>
       event.senderId != _me &&
       !event.redacted &&
-      (event.type == EventTypes.Encrypted || event.originalSource != null) &&
+      (event.type == EventTypes.Encrypted ||
+          event.originalSource != null ||
+          // The server counts it, and here it stands at its message.
+          event.type == EventTypes.Message &&
+              _onlyWords.contains(event.eventId)) &&
       relatedTo(event, RelationshipTypes.edit) == null &&
       !(_entries[event.eventId]?.message?.content.isNews ?? false);
 

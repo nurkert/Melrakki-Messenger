@@ -8,6 +8,7 @@ import 'bridge_sources.dart';
 import 'bridge_text.dart';
 import 'connector.dart';
 import 'conversation_resolver.dart';
+import 'message_words.dart';
 import 'profile_book.dart';
 import 'room_words.dart';
 import 'user_id.dart';
@@ -419,6 +420,16 @@ final class BridgeRegistry {
     final shown = _all[bridge.id]?.shown;
     return shown == null ? null : _profileOf(bridge.service, shown);
   }
+
+  /// How the bot of [bridge] says what became of a message, by its profile or
+  /// by the one for all bridges of its kind.
+  DeliveryRules? deliveryOf(ConfirmedBridge bridge) =>
+      profileOf(bridge)?.delivery ??
+      _book.profiles
+          .where((one) => one.service == null && !one.isAdded)
+          .map((one) => one.delivery)
+          .nonNulls
+          .firstOrNull;
 
   BotProfile? _profileOf(ServiceId service, ShownBridge shown) {
     final own = shown.profile == null ? null : _book[shown.profile!];

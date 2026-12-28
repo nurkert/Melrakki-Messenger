@@ -2,6 +2,7 @@
 import 'bridge_text.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
+import 'message_words.dart';
 import 'room_words.dart';
 import 'safe_pattern.dart';
 import 'sign_in.dart';
@@ -204,6 +205,7 @@ final class BotProfile {
     required this.risk,
     this.people = const PeopleRules(),
     this.chats,
+    this.delivery,
     this.isAdded = false,
   });
 
@@ -237,6 +239,10 @@ final class BotProfile {
   /// What can be done in the chats of the service, where its bridge does not say
   /// so itself. Null if nothing is known.
   final KnownChats? chats;
+
+  /// How the bot says that a message did not get through. Null if that is not
+  /// known.
+  final DeliveryRules? delivery;
 
   /// Whether the user added it. It can name any service, also one of the app,
   /// so whoever offers it has to say that it did not come with the app.
