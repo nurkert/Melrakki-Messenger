@@ -61,6 +61,8 @@ final class KeptPage {
   /// The app has gone out of sight. Has to be called before its content goes.
   void leave() {
     final held = _open?.letGo();
+    // Its screen goes only with the next picture, and out of sight there is none.
+    if (held == null) unawaited(_open?.cancel());
     _open = null;
     if (held == null) return;
     _held?.close();

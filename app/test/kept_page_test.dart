@@ -263,6 +263,36 @@ void main() {
       held.close();
     });
 
+    test('what cannot be kept ends at once, without a picture', () async {
+      // A phone out of sight draws nothing, so its screen is still there.
+      engine.holds = Completer();
+      final opening = window();
+      unawaited(opening.start());
+      await pumpEventQueue();
+      kept
+        ..opened(opening, _purpose)
+        ..leave();
+      expect(await opening.result, isNull);
+      engine.holds!.complete();
+      await pumpEventQueue();
+      expect(engine.visit.isClosed, isTrue);
+      expect(engine.visit.loaded, isEmpty);
+
+      engine.holds = null;
+      final complete = window();
+      await complete.start();
+      kept.opened(complete, _purpose);
+      engine.visit
+        ..holdsClosing = Completer()
+        ..set('session', 'secret')
+        ..go('https://www.service.test/home');
+      await pumpEventQueue();
+      kept.leave();
+      engine.visit.holdsClosing!.complete();
+      expect(await complete.result, isNull, reason: 'the values go nowhere');
+      expect(kept.waits, isNull);
+    });
+
     test('one that was closed before is not kept', () async {
       final open = window();
       await open.start();
@@ -633,6 +663,24 @@ void main() {
       expect(accounts.last.connections.all['one']!.given, isEmpty);
       expect(visit.isClosed, isTrue);
       expect(window, findsNothing);
+    }, variant: _onPhone);
+
+    testWidgets('one that was gone and then cancelled does not come again', (
+      tester,
+    ) async {
+      final (app, accounts) = await open(tester);
+      await leave(
+        app,
+        meanwhile: () async =>
+            app.web.visit.watcher.onProblem(WebProblem.crashed),
+      );
+      final now = accounts.last.connections.all['one']!;
+      expect(now.calls.last, 'sign in 17 and end the other');
+      await app.tap(find.widgetWithText(AppButton, 'Cancel'));
+      expect(now.calls.last, 'cancel');
+      await leave(app, later: const Duration(seconds: 20));
+      expect(find.byType(AppDialog), findsNothing);
+      expect(accounts.last.connections.all['one']!.calls, isEmpty);
     }, variant: _onPhone);
 
     testWidgets('left again and again, it is still the same page', (
