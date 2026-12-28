@@ -456,6 +456,36 @@ void main() {
     );
   });
 
+  test('on a workplace device a chat keeps its place after a gap', () async {
+    final now = DateTime.now();
+    refuses = (_) => (403, {'errcode': 'M_FORBIDDEN'});
+    account = await storage.openAccount(
+      httpClient: server,
+      profile: const WorkplaceProfile(KeptDays.seven),
+      chosenChats: {old, other},
+    );
+    push({
+      old: chat('Old', [
+        at(now.subtract(const Duration(days: 1)), text('one', sender: bob)),
+      ]),
+      other: chat('Other', [
+        at(now.subtract(const Duration(days: 3)), text('two', sender: bob)),
+      ]),
+    });
+    await account!.signInTo(server);
+    var shown = await shows(
+      (c) => c.length == 2 && c.every((c) => c.lastMessage != null),
+    );
+    expect(names(shown), ['Old', 'Other']);
+    push({
+      old: chat('Old', [renamed('Old')], isFirst: false),
+    });
+    shown = await shows((c) => c.any((c) => c.isLastUnknown));
+    expect(names(shown), ['Old', 'Other']);
+    // Its words are not kept beside those that are counted.
+    expect(shown.first.lastMessage, isNull);
+  });
+
   test('offline it waits, and a server that refuses is left alone', () async {
     await open();
     push({
