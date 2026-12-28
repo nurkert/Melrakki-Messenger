@@ -50,11 +50,14 @@ void main() {
     List<ReadReceipt>? readBy,
     Delivery? delivery,
     Protection? protection,
+    String? senderName,
+    bool? isNameShared,
   }) => Message(
     id: m.id,
     key: m.key,
     senderId: m.senderId,
-    senderName: m.senderName,
+    senderName: senderName ?? m.senderName,
+    isNameShared: isNameShared ?? m.isNameShared,
     time: m.time,
     content: text == null ? m.content : TextContent(text),
     protection: protection ?? m.protection,
@@ -75,27 +78,43 @@ void main() {
       ),
   };
 
-  testWidgets(
-    'a change further down or up leaves what is read where it is',
-    variant: const TargetPlatformVariant({
-      TargetPlatform.iOS,
-      TargetPlatform.linux,
-    }),
-    (tester) async {
-      await open(tester);
-      await tester.drag(find.byType(AppTimelineView), const Offset(0, 700));
-      await tester.pumpAndSettle();
-      final view = tester.getRect(find.byType(AppTimelineView));
-      final like = Reaction('👍', [person(mira)], isMine: false);
-      for (final change in <Message Function(Message)>[
-        (m) => copy(m, reactions: [like]),
-        (m) => copy(m, edit: MessageEdit(m.time)),
-        (m) => copy(m, text: 'Many more words than before ' * 4),
-        (m) => copy(m, protection: Protection.unconfirmed),
-        (m) => copy(m, readBy: [ReadReceipt(person(ben), m.time)]),
-        if (timeline.state.messages.any((m) => m.isMine))
-          (m) => m.isMine ? copy(m, delivery: Delivery.failed) : m,
-      ]) {
+  // Each begins anew: a place that was held before holds still by itself.
+  for (final (name, change) in <(String, Message Function(Message))>[
+    (
+      'a reaction',
+      (m) => copy(
+        m,
+        reactions: [
+          Reaction('👍', [person(mira)], isMine: false),
+        ],
+      ),
+    ),
+    ('an edit', (m) => copy(m, edit: MessageEdit(m.time))),
+    ('another text', (m) => copy(m, text: 'Many more words than before ' * 4)),
+    ('a doubt', (m) => copy(m, protection: Protection.unconfirmed)),
+    // So long that the ID gets a line of its own.
+    (
+      'somebody with the same name',
+      (m) => copy(
+        m,
+        senderName: 'Maximilian Alexander of the Hills',
+        isNameShared: true,
+      ),
+    ),
+    ('a reader', (m) => copy(m, readBy: [ReadReceipt(person(ben), m.time)])),
+    ('a refusal', (m) => m.isMine ? copy(m, delivery: Delivery.failed) : m),
+  ]) {
+    testWidgets(
+      '$name further down or up leaves what is read where it is',
+      variant: const TargetPlatformVariant({
+        TargetPlatform.iOS,
+        TargetPlatform.linux,
+      }),
+      (tester) async {
+        await open(tester);
+        await tester.drag(find.byType(AppTimelineView), const Offset(0, 700));
+        await tester.pumpAndSettle();
+        final view = tester.getRect(find.byType(AppTimelineView));
         final before = looks(tester);
         // The one that holds the middle is not the one that changes.
         final middle = before.entries.reduce(
@@ -119,7 +138,53 @@ void main() {
           replace(m.id, m);
           await tester.pump();
         }
-      }
+      },
+    );
+  }
+
+  testWidgets(
+    'a key that comes late for a message far up moves nothing either',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
+      await open(tester);
+      const low = 5;
+      // Within a few hours, or the line would stand there once more.
+      final newest = timeline.state.messages.first.time;
+      final all = [
+        for (var i = 0; i < 100; i++)
+          message(
+            'words $i',
+            time: newest.subtract(Duration(minutes: 3 * i)),
+            sender: i.isEven ? ben : mira,
+            protection: i == low ? Protection.restored : Protection.confirmed,
+          ),
+      ];
+      timeline.messages = all;
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(AppTimelineView), const Offset(0, 250));
+      await tester.pumpAndSettle();
+      final view = tester.getRect(find.byType(AppTimelineView));
+      // Below the middle, so that this line pushes what is read.
+      final line = find.textContaining('Messages from the backup');
+      final place = tester.getRect(line);
+      expect(place.top, greaterThan(view.center.dy));
+      expect(place.bottom, lessThan(view.bottom - 100));
+      final before = looks(tester);
+      final middle = before.entries.reduce(
+        (a, b) =>
+            (a.value.center.dy - view.center.dy).abs() <
+                (b.value.center.dy - view.center.dy).abs()
+            ? a
+            : b,
+      );
+      expect(middle.value.bottom, lessThan(place.top));
+      // Out of sight, and not only just.
+      final far = all[90];
+      replace(far.id, copy(far, protection: Protection.restored));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(line, findsNothing);
+      expect(looks(tester)[middle.key]!.top, closeTo(middle.value.top, 0.01));
     },
   );
 

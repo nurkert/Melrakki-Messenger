@@ -1423,9 +1423,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   void _holdForChanges(TimelineView last, TimelineView next) {
     if (_isAtNewest || identical(last.messages, next.messages)) return;
     for (final message in next.messages) {
-      if (_scroll.contextOf(_rowOf(message.key)) == null) continue;
       final before = last.find(message.key);
       if (before == null || identical(before, message)) continue;
+      if (_scroll.contextOf(_rowOf(message.key)) == null) {
+        // Where the messages from the backup begin is said at another one.
+        if (before.protection == message.protection) continue;
+        return _holdPlace();
+      }
       final changes = switch ((before.content, message.content)) {
         (final PollContent then, final PollContent now) => changesHeight(
           then,
@@ -1439,6 +1443,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           before.delivery != message.delivery ||
           before.unreached != message.unreached ||
           before.protection != message.protection ||
+          // An ID beside the name can take a line of its own.
+          before.isNameShared != message.isNameShared ||
+          before.senderName != message.senderName ||
           before.reactions.length != message.reactions.length ||
           !sameItems(before.pending, message.pending)) {
         return _holdPlace();
