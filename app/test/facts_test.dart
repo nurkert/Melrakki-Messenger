@@ -49,7 +49,7 @@ const _facts = {
   'sendFailed': 'Not sent, and why',
   'sendProblem': 'Not sent, and why',
   'notReached': 'Not arrived',
-  'edited': 'Edited',
+  'editedMark': 'Edited',
   'editWaits': 'Edit waits',
   'failedChange': 'A change was refused',
   'contentDeleted': 'Deleted',

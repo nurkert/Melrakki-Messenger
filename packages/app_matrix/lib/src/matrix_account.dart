@@ -221,7 +221,9 @@ final class MatrixAccount implements ChatAccount {
       if (changed.contains(timeline.chatId)) timeline.refreshBridge();
     }
     _publishChats();
-    _look([for (final id in changed) ?client.getRoomById(RoomId(id))]);
+    // In parts, from the top of the list: a yes can concern hundreds of chats.
+    _toCount.addAll(changed);
+    if (!_isCounting) unawaited(_countOn());
     unawaited(search.lookAtEdits(changed));
   }
 
