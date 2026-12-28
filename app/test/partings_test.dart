@@ -463,7 +463,7 @@ void main() {
       isDirect: isDirect,
       contactId: isDirect ? ben : null,
       unread: 1,
-      last: message('wait!', id: 'new', time: after),
+      last: message('wait!', time: after),
     );
     await swipe(tester, 'Ben', -300);
     await swipe(tester, 'Hut', -300);

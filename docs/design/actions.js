@@ -12,12 +12,12 @@ const plain=list;list=()=>{plain();const box=$('#list');for(const r of [...box.q
 const shut=(e,then)=>{if(calm.matches)return then();e.style.overflow='hidden';e.animate([{height:e.offsetHeight+'px',opacity:1},{height:0,opacity:0}],{duration:Z('base-t'),easing:'ease-in-out',fill:'forwards'}).onfinish=then};
 const doIt=(w,what)=>{const k=w.dataset.w,x=D[k];if(what==='mute'){x.mute=!x.mute;open(null);setTimeout(list,calm.matches?0:Z('base-t'));return say(x.mute?'Stumm geschaltet':'Nicht mehr stumm',()=>{x.mute=!x.mute;list()})}
  off[k]=1;const row=w.querySelector('.row');row.classList.add('mv');row.style.transform='translateX(-104%)';shut(w,list);say(x.scene?`Du verlässt „${x.name}“.`:`„${x.name}“ wird mit den Nachrichten gelöscht.`,()=>{delete off[k];list()})};
-const box=$('#list'),W=192,COUNTS=76,ALL=.56;let g=null,moved=0;
+const box=$('#list'),W=192,COUNTS=76,ALL=.56,BEYOND=48;let g=null,moved=0;
 const open=w=>box.querySelectorAll('.swrow').forEach(o=>{if(o===w)return;const r=o.querySelector('.row');if(r.dataset.x){r.classList.add('mv');r.style.transform='';delete r.dataset.x}});
 const lay=(a,x,all)=>{const room=Math.max(0,-x-24),[m,d]=a.children;m.style.width=(all?0:room/2)+'px';d.style.width=(all?room:room/2)+'px'};
 box.addEventListener('pointerdown',e=>{moved=0;const w=e.target.closest('.swrow');open(w);if(!w||e.target.closest('.swa'))return;const r=w.querySelector('.row');g={w,r,a:w.querySelector('.swa'),x:e.clientX,y:e.clientY,from:+r.dataset.x||0}});
 addEventListener('pointermove',e=>{if(!g)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!g.on){if(Math.abs(dy)>9&&Math.abs(dy)*1.5>Math.abs(dx))return g=null;if(Math.abs(dx)<10||!g.from&&dx>0)return;g.on=moved=1;g.a.hidden=false;g.r.classList.remove('mv')}
- g.now=Math.min(0,g.from+dx);g.all=-g.now>g.r.offsetWidth*ALL;g.r.style.transform=`translateX(${g.now}px)`;g.a.classList.toggle('all',!!g.all);lay(g.a,g.now,g.all)});
+ g.now=Math.min(0,g.from+dx);g.all=-g.now>Math.max(g.r.offsetWidth*ALL,W+BEYOND,g.from?COUNTS-g.from:0);g.r.style.transform=`translateX(${g.now}px)`;g.a.classList.toggle('all',!!g.all);lay(g.a,g.now,g.all)});
 const end=()=>{if(!g?.on)return g=null;const {w,r,a,now,all}=g;g=null;r.classList.add('mv');if(all)return doIt(w,'away');const o=-now>COUNTS;a.classList.remove('all');lay(a,o?-W:0,0);if(o)r.dataset.x=-W;else delete r.dataset.x;r.style.transform=o?`translateX(${-W}px)`:'';if(!o)setTimeout(()=>{if(!r.style.transform)a.hidden=true},Z('base-t'))};
 addEventListener('pointerup',end);addEventListener('pointercancel',end);
 box.addEventListener('click',e=>{if(moved){moved=0;e.preventDefault();return e.stopImmediatePropagation()}const b=e.target.closest('[data-do]'),w=e.target.closest('.swrow');if(b){e.stopImmediatePropagation();return doIt(w,b.dataset.do)}if(w?.querySelector('.row').dataset.x){e.stopImmediatePropagation();return open(null)}

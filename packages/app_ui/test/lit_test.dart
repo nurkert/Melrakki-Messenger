@@ -13,6 +13,7 @@ const _size = Size(400, 700);
 /// The light around what somebody went to.
 void main() {
   final whole = GlobalKey();
+  late ValueNotifier<List<String>> items;
   // It has come down again, and the ring is whole.
   final top = AppDurations.lit * 0.5;
 
@@ -30,7 +31,7 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final controller = AppTimelineController();
-    final ids = [for (var i = 0; i < count; i++) '$i'];
+    items = ValueNotifier([for (var i = 0; i < count; i++) '$i']);
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
@@ -49,18 +50,21 @@ void main() {
                   child: Builder(
                     builder: (context) => ColoredBox(
                       color: AppTheme.of(context).colors.window,
-                      child: AppTimelineView(
-                        ids: ids,
-                        controller: controller,
-                        toNewestLabel: (_) => 'Newest',
-                        topPadding: topPadding,
-                        bottomPadding: bottomPadding,
-                        itemBuilder: (_, i) => Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 10,
+                      child: ValueListenableBuilder(
+                        valueListenable: items,
+                        builder: (context, ids, _) => AppTimelineView(
+                          ids: ids,
+                          controller: controller,
+                          toNewestLabel: (_) => 'Newest',
+                          topPadding: topPadding,
+                          bottomPadding: bottomPadding,
+                          itemBuilder: (_, i) => Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 10,
+                            ),
+                            child: itemOf(int.parse(ids[i])),
                           ),
-                          child: itemOf(i),
                         ),
                       ),
                     ),
@@ -302,6 +306,62 @@ void main() {
     await tester.pumpAndSettle();
     final after = await shoot(tester);
     expect(at(after, beside(4)), at(before, beside(4)));
+  });
+
+  double beside(ByteData now, ByteData before, Rect place) {
+    final at0 = place.centerLeft - const Offset(3, 0);
+    return greenOf(at(now, at0)) - greenOf(at(before, at0));
+  }
+
+  testWidgets('it stays while messages come and lanes change', (tester) async {
+    final controller = await show(tester, bubble);
+    final before = await shoot(tester);
+    controller.show('40');
+    await tester.pump();
+    items.value = ['61', '60', ...items.value];
+    await tester.pump();
+    await tester.pump();
+    // All of them are built anew at another place.
+    controller.hold();
+    items.value = [
+      for (final id in items.value)
+        if (id != '39') id,
+    ];
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    items.value = ['62', ...items.value];
+    await tester.pump();
+    await tester.pump(AppDurations.lit * 0.4);
+    expect(
+      beside(await shoot(tester), before, placeOf(tester, 40)),
+      greaterThan(0.15),
+    );
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('of two jumps in one moment only the last one is lit', (
+    tester,
+  ) async {
+    final controller = await show(tester, bubble);
+    final before = await shoot(tester);
+    controller
+      ..show('50')
+      ..show('3');
+    await tester.pump();
+    controller.show('30');
+    await tester.pump();
+    await tester.pump(top);
+    expect(
+      beside(await shoot(tester), before, placeOf(tester, 30)),
+      greaterThan(0.15),
+    );
+    expect(
+      tester
+          .widgetList<AppLightUp>(find.byType(AppLightUp))
+          .where((light) => light.shows != null),
+      hasLength(1),
+    );
+    await tester.pumpAndSettle();
   });
 
   for (final target in ['3', '40']) {
