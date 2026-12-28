@@ -2,7 +2,6 @@
 import 'dart:async';
 
 import 'package:app_bridges/app_bridges.dart';
-import 'package:app_ui/app_ui.dart' show isTouchPlatform;
 import 'package:app_web/app_web.dart';
 import 'package:flutter/foundation.dart';
 
@@ -285,6 +284,11 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     }
   }
 
+  static bool get _isTouch => switch (defaultTargetPlatform) {
+    TargetPlatform.iOS || TargetPlatform.android => true,
+    _ => false,
+  };
+
   WebWishes get _wishes => WebWishes(
     // A service that turns away a browser with another name gets none.
     userAgent: page.asItself ? null : page.userAgent,
@@ -294,7 +298,7 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     asDesktop:
         page.asDesktop &&
         !page.asItself &&
-        (!isTouchPlatform || page.scripts?.atStart != null),
+        (!_isTouch || page.scripts?.atStart != null),
     isDark: _isDark,
     scriptAtStart: page.scripts?.atStart,
     headers: {

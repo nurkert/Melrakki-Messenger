@@ -330,7 +330,11 @@ void main() {
     await second.reaches(AccountState.online);
     await second.ownIdentity.confirmWithKey(key);
     final there = await confirm(second);
-    await there.open();
+    // The bridge has to hear first that this device is confirmed. Until then
+    // its answers cannot be read here, and the user would try again.
+    for (var i = 0; i < 3 && there.now.phase != ConnectionPhase.open; i++) {
+      await there.open();
+    }
     expect(there.now.problem, isNull);
     await there.signIn();
     await comes(there, 'the end', (now) => !now.isSigningIn);

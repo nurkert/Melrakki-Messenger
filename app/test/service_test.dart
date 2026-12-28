@@ -137,7 +137,7 @@ void main() {
     expect(connection.calls, ['open']);
     expect(says('\u2068anna_example\u2069'), findsOneWidget);
     expect(says('Signed out'), findsOneWidget);
-    expect(says('can restrict an account'), findsOneWidget);
+    expect(says('does not like unofficial apps'), findsOneWidget);
     expect(says('can read these chats'), findsOneWidget);
     expect(inDialog(find.byType(AppButton)), findsOneWidget);
 

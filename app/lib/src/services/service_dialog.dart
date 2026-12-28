@@ -123,7 +123,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
   void _wait() {
     _patience?.cancel();
     _isLate = false;
-    _patience = Timer(const Duration(seconds: 3), () {
+    _patience = Timer(AppDurations.linger, () {
       if (mounted) setState(() => _isLate = true);
     });
   }
