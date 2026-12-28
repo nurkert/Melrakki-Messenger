@@ -1944,8 +1944,7 @@ final class MessageIndex {
       final event = _events[i];
       final id = event.eventId as String;
       if (_isEntry(event)) {
-        // Nothing older is news to the user. Only the server can count the
-        // invitation.
+        // The server counts an invitation too.
         result.isAll = true;
         first ??= i;
         break;
@@ -1991,16 +1990,26 @@ final class MessageIndex {
     return result;
   }
 
-  /// Whether the user has come into the chat with [event].
-  bool _isEntry(Event event) =>
-      event.type == EventTypes.RoomMember &&
-      event.stateKey == _me &&
-      event.content['membership'] == 'join' &&
+  /// Whether nothing before [event] is news to the user: they were invited with
+  /// it, or came in without an invitation. What was written while the invitation
+  /// waited is new to them, such as the message for which a bridge made the chat.
+  bool _isEntry(Event event) {
+    if (event.type != EventTypes.RoomMember || event.stateKey != _me) {
+      return false;
+    }
+    final before = event.prevContent?['membership'];
+    return switch (event.content['membership']) {
+      'invite' => before != 'invite',
       // A server that does not say what was before can mean a new name.
-      switch (event.prevContent?['membership']) {
-        final String before => before != 'join',
-        _ => false,
-      };
+      'join' =>
+        before is String &&
+            before != 'join' &&
+            (before != 'invite' ||
+                // Then the server shows nothing from before.
+                _room.historyVisibility == HistoryVisibility.joined),
+      _ => false,
+    };
+  }
 
   /// Whether the event [id] is among the events.
   bool has(String id) => switch (_entries[_now(id)]) {

@@ -87,19 +87,30 @@ void main() {
   group('after an invitation was accepted', () {
     // Servers count the invitation itself as something unread, some of them only
     // after half a minute.
-    Map<String, Object?> entry() => {
+    Map<String, Object?> invitation() => {
+      ...member(userId, membership: 'invite'),
+      'sender': bob,
+    };
+    Map<String, Object?> entry({String before = 'invite'}) => {
       ...member(userId, name: 'Alice'),
       'unsigned': {
-        'prev_content': {'membership': 'invite'},
+        'prev_content': {'membership': before},
       },
     };
 
-    Future<void> come(List<Map<String, Object?>> timeline, int unread) async {
+    Future<void> come(
+      List<Map<String, Object?>> timeline,
+      int unread, {
+      String visibility = 'shared',
+    }) async {
       final account = await open();
       await account.signInTo(server);
       server.pushRoom(
         state: [
           event('m.room.create', {}, stateKey: ''),
+          event('m.room.history_visibility', {
+            'history_visibility': visibility,
+          }, stateKey: ''),
           member(bob),
         ],
         timeline: timeline,
@@ -114,6 +125,7 @@ void main() {
     test('it is not one more unread message', () async {
       await come([
         text('before', sender: bob),
+        invitation(),
         entry(),
         text('one', sender: bob),
         text('two', sender: bob),
@@ -125,8 +137,43 @@ void main() {
     });
 
     test('a chat without a message has nothing unread', () async {
-      await come([entry()], 1);
+      await come([invitation(), entry()], 1);
       expect((await listed((c) => c.unread != 1)).unread, 0);
+    });
+
+    test('what was written while it waited is unread', () async {
+      // A bridge invites for a message that has just come. The server counts
+      // only the invitation, because the user was not in the chat yet.
+      await come([
+        text('before', sender: bob),
+        invitation(),
+        text('hello', sender: bob),
+        entry(),
+      ], 1);
+      final timeline = await account!.openTimeline(roomId);
+      expect(timeline.state.unreadOf, {null: 1});
+      expect(account!.chats.single.unread, 1);
+    });
+
+    test('that is not here, the server says the number', () async {
+      await come([text('hello', sender: bob), entry()], 1);
+      final timeline = await account!.openTimeline(roomId);
+      expect(timeline.state.unreadOf, {null: 1});
+      expect(account!.chats.single.unread, 1);
+    });
+
+    test('the user does not see it where only members see something', () async {
+      await come([entry()], 1, visibility: 'joined');
+      expect((await listed((c) => c.unread != 1)).unread, 0);
+    });
+
+    test('whoever came in without one has nothing older to read', () async {
+      await come([
+        text('before', sender: bob),
+        entry(before: 'leave'),
+        text('one', sender: bob),
+      ], 2);
+      expect((await listed((c) => c.unread != 2)).unread, 1);
     });
 
     test('a new name is no way in', () async {
