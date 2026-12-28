@@ -64,6 +64,8 @@ final class KeyChoices {
 
   Iterable<KeyChoice> get all => _all.values;
 
+  KeyChoice? operator [](String action) => _all[action];
+
   /// What is new so that [next] holds, for [and]. All of it has one time, later
   /// than everything it takes the place of. A choice that lost its keys to
   /// another one is settled with it: it must not come back by itself later.
@@ -112,6 +114,9 @@ final class KeyChoices {
 
   String get _prefix => '${system.name}/';
 
+  /// The last one that a [DateTime] knows.
+  static const _lastMoment = 8640000000000000;
+
   /// Compares with what the devices share: what is new for this one, and what
   /// others have not heard of. Of two the later one counts.
   ///
@@ -127,10 +132,13 @@ final class KeyChoices {
       final action = key.substring(_prefix.length);
       final mine = _all[action];
       if (mine == null ||
-          mine.stamp != record.stamp &&
+          (mine.stamp == record.stamp
+              // A deletion that is no longer listed is only supposed, with the
+              // time of what was deleted, see [SharedRecord.compareTo].
+              ? mine.isFirst != record.isDeleted
               // Only a sign that something was there, which has gone.
-              (mine.combo == KeyChoice.unreadable ||
-                  record.stamp.time >= mine.stamp.time)) {
+              : mine.combo == KeyChoice.unreadable ||
+                    record.stamp.time >= mine.stamp.time)) {
         news.add(KeyChoice.ofRecord(action, record));
       }
     }
@@ -139,6 +147,8 @@ final class KeyChoices {
       toTell: [
         for (final choice in all)
           if (choice.combo != KeyChoice.unreadable &&
+              // Only a damaged one is later than every clock.
+              choice.stamp.time <= _lastMoment &&
               choice.stamp.time >
                   (shared[keyOf(choice.action)]?.stamp.time ?? 0))
             choice,

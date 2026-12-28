@@ -137,6 +137,17 @@ final class Keymap {
           ),
       ], system);
 
+  /// Whether every action has the same combination.
+  @override
+  bool operator ==(Object other) =>
+      other is Keymap &&
+      other.isApple == isApple &&
+      AppAction.values.every((a) => other.comboFor(a) == comboFor(a));
+
+  @override
+  int get hashCode =>
+      Object.hashAll([isApple, for (final a in AppAction.values) comboFor(a)]);
+
   Keymap clear(AppAction action) => _normalized({..._overrides, action: null});
 
   Keymap _normalized(Map<AppAction, KeyCombo?> overrides) => Keymap._(

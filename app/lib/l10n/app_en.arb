@@ -2675,7 +2675,7 @@
   "laneMainPrevious": "Previous message in the conversation",
   "laneNoMore": "There is no other message there.",
   "sharingTitle": "Shared between devices",
-  "sharingText": "Sharing keeps drafts, the chats at the top and shortcuts the same on all your devices. Shortcuts hold on devices of one kind: a Mac and a Linux computer keep their own. They are encrypted before they leave this one.",
+  "sharingText": "Sharing keeps drafts, the chats at the top and shortcuts the same on all your devices. Shortcuts hold on devices of one kind: a Mac and a Linux computer keep their own. Everything is encrypted before it leaves this device.",
   "sharingServer": "Your server sees when drafts, the chats at the top or shortcuts change and roughly how much, but not what is in them.",
   "sharingUnknown": "Not known yet",
   "sharingUnknownText": "Your server has not answered yet. Until then, what you write stays on this device.",

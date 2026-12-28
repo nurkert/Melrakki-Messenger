@@ -116,6 +116,33 @@ void main() {
     expect(back.comboFor(AppAction.lock), combo('primary+shift+L'));
   });
 
+  test('a device that was away for long learns of a deletion', () {
+    const there = Stamp(10, 'AWAY');
+    final chosen = SharedRecord('linux/reply', there, const {'combo': 'F6'});
+    final before = KeyChoices(KeySystem.linux);
+    final away = before.and(before.meet({'linux/reply': chosen}).news);
+    expect(away.keymap.comboFor(AppAction.reply), combo('F6'));
+    // The server no longer lists the deletion, only that there was one.
+    final (:rows, toWrite: _) = mergeShared(
+      [LocalRecord(chosen, shared: there)],
+      const SharedState(horizon: 20),
+      device: 'AWAY',
+      now: DateTime(2027),
+    );
+    final records = {for (final row in rows) row.record.key: row.record};
+    expect(records['linux/reply']!.isDeleted, isTrue);
+    final (:news, :toTell) = away.meet(records);
+    final after = away.and(news);
+    expect(after.keymap, Keymap.defaults);
+    expect(toTell, isEmpty);
+    expect(after.meet(records).news, isEmpty, reason: 'only once');
+  });
+
+  test('a damaged time does not keep the others from being told', () {
+    final all = choices({'reply': (Stamp.latest, 'F6'), 'react': (5, 'F7')});
+    expect(all.meet(const {}).toTell.map((c) => c.action), ['react']);
+  });
+
   test('random histories of several devices end equal', () {
     for (var seed = 0; seed < 1500; seed++) {
       _History(seed).run();

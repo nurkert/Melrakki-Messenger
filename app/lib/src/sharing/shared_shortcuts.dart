@@ -44,7 +44,7 @@ final class SharedShortcuts {
     final (:news, :toTell) = _shortcuts.choices.meet(shared);
     _shortcuts.receive(
       news,
-      isForeign: news.any((choice) => choice.stamp.device != sharing.device),
+      isForeign: news.any((choice) => _isForeign(choice, sharing.device)),
     );
     if (!_hasRead(sharing.status)) return;
     for (final choice in toTell) {
@@ -58,6 +58,15 @@ final class SharedShortcuts {
           )
           .ignore();
     }
+  }
+
+  /// Also what was made on this [device] and is gone meanwhile: that has the
+  /// time of what was made.
+  bool _isForeign(KeyChoice choice, String device) {
+    final mine = _shortcuts.choices[choice.action];
+    return choice.stamp.device != device ||
+        mine?.stamp.time == choice.stamp.time &&
+            mine?.isFirst != choice.isFirst;
   }
 
   /// Whether it is known what the server has, see [KeyChoices.meet].

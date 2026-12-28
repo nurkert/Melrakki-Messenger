@@ -99,12 +99,13 @@ final class FakeSharing implements StateSharing {
     String key,
     Map<String, Object?>? value, {
     int? time,
+    String device = 'THERE',
   }) {
     _put(
       kind,
       SharedRecord(
         key,
-        Stamp(time ?? DateTime.now().millisecondsSinceEpoch, 'THERE'),
+        Stamp(time ?? DateTime.now().millisecondsSinceEpoch, device),
         value,
       ),
     );

@@ -1292,7 +1292,7 @@
   "laneMainPrevious": "Vorige Nachricht in der Unterhaltung",
   "laneNoMore": "Dort gibt es keine weitere Nachricht.",
   "sharingTitle": "Zwischen Geräten geteilt",
-  "sharingText": "Entwürfe, oben gehaltene Unterhaltungen und Tastenkürzel bleiben so auf allen deinen Geräten gleich. Tastenkürzel gelten je Art von Gerät: Ein Mac und ein Linux-Computer behalten ihre eigenen. Sie werden verschlüsselt, bevor sie dieses Gerät verlassen.",
+  "sharingText": "Entwürfe, oben gehaltene Unterhaltungen und Tastenkürzel bleiben so auf allen deinen Geräten gleich. Tastenkürzel gelten je Art von Gerät: Ein Mac und ein Linux-Computer behalten ihre eigenen. Alles wird verschlüsselt, bevor es dieses Gerät verlässt.",
   "sharingServer": "Dein Server sieht, wann sich Entwürfe, oben gehaltene Unterhaltungen oder Tastenkürzel ändern und ungefähr wie viel, aber nicht, was darin steht.",
   "sharingUnknown": "Noch nicht bekannt",
   "sharingUnknownText": "Dein Server hat noch nicht geantwortet. Bis dahin bleibt auf diesem Gerät, was du schreibst.",

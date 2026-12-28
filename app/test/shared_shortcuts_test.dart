@@ -174,6 +174,41 @@ void main() {
     expect(_keysOf(app, AppAction.reply), _combo('F7'));
   });
 
+  testApp('undoing a reset does not end when the server has it', (
+    tester,
+  ) async {
+    final (app, sharing) = await _open(tester);
+    choose(app, AppAction.muteChat, 'F6');
+    await openEditor(app);
+    await app.press('Reset all');
+    sharing.status = SharingStatus(
+      state: SharingState.active,
+      lastDone: DateTime(2028),
+    );
+    await app.settle();
+    await app.press('Undo');
+    expect(_keysOf(app, AppAction.muteChat), _combo('F6'));
+  });
+
+  testApp('what was chosen here and has gone meanwhile is said', (
+    tester,
+  ) async {
+    final (app, sharing) = await _open(tester);
+    choose(app, AppAction.muteChat, 'F6');
+    await app.settle();
+    final made = sharing.recordsOf(SharedKind.shortcuts)['linux/muteChat']!;
+    sharing.receive(
+      SharedKind.shortcuts,
+      'linux/muteChat',
+      null,
+      time: made.stamp.time,
+      device: made.stamp.device,
+    );
+    await app.settle();
+    expect(_keysOf(app, AppAction.muteChat), isNot(_combo('F6')));
+    expect(_shortcuts(app).before, {AppAction.muteChat: _combo('F6')});
+  });
+
   testApp('the keys of a Mac and what is unknown change nothing here', (
     tester,
   ) async {
@@ -258,6 +293,34 @@ void main() {
     await app.settle();
     expect(_told(sharing).keys, ['linux/reply']);
     expect(_keysOf(app, AppAction.reply), _combo('alt+A'));
+  });
+
+  testApp('large text and many keys fit on a computer', (tester) async {
+    final (app, sharing) = await _open(
+      tester,
+      textScale: 2,
+      locale: const Locale('de'),
+    );
+    choose(app, AppAction.muteChat, 'primary+alt+shift+PageDown');
+    sharing.receive(SharedKind.shortcuts, 'linux/nextLane', {
+      'combo': 'primary+alt+shift+PageUp',
+    });
+    await app.settle();
+    await openEditor(app);
+    for (final action in [AppAction.nextLane, AppAction.muteChat]) {
+      final name = find.byKey(ValueKey(action));
+      await tester.scrollUntilVisible(
+        name,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(ShortcutsDialog),
+              matching: find.byType(Scrollable),
+            )
+            .last,
+      );
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testApp('the notice fits on a small screen with large text', (tester) async {

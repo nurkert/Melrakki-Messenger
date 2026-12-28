@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -215,7 +216,7 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
           action,
     ];
     final isChanged = AppAction.values.any(keymap.isChanged);
-    final undo = _before == null || !identical(_after, keymap) ? null : _undo;
+    final undo = _before == null || _after != keymap ? null : _undo;
     final changed = _shortcuts.before.keys.where(_isOffered).length;
     final said =
         _said ??
@@ -231,7 +232,7 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
         AppAction.undo: undo,
       },
       child: AppDialog.pages(
-        width: 520,
+        width: _width,
         isHigh: true,
         closeLabel: texts.close,
         backLabel: texts.back,
@@ -417,8 +418,10 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
     );
   }
 
-  /// Large letters on a phone leave no room for keys beside a name.
+  static const _width = 520.0;
+
+  /// Large letters leave no room for keys beside a name, also in a large window.
   static bool _isNarrow(BuildContext context) =>
-      MediaQuery.sizeOf(context).width <
+      math.min(MediaQuery.sizeOf(context).width, _width) <
       MediaQuery.textScalerOf(context).scale(300);
 }
