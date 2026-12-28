@@ -70,6 +70,7 @@ class AppReactions extends StatelessWidget {
     this.arriving,
     this.more = 0,
     this.moreLabel,
+    this.gapBelow = 0,
     required this.onDetails,
   }) : assert(more == 0 || moreLabel != null);
 
@@ -81,6 +82,9 @@ class AppReactions extends StatelessWidget {
   /// Further symbols that are not shown, and their name.
   final int more;
   final String? moreLabel;
+
+  /// What stays free below the message anyway. They hang into it.
+  final double gapBelow;
 
   /// Shows who reacted: a long press, or the other mouse button.
   final VoidCallback onDetails;
@@ -109,8 +113,9 @@ class AppReactions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppOverlap(
-    above: 6 + _slack,
-    below: _slack,
+    above: _Chip.height / 2 + _slack,
+    // Their edge stays clear of the next bubble.
+    below: _slack + math.max(0, gapBelow - 3),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Wrap(
@@ -151,7 +156,7 @@ class _Chip extends StatefulWidget {
     required this.onDetails,
   });
 
-  static const height = 26.0;
+  static const height = 22.0;
 
   final AppReaction reaction;
   final bool isArriving;

@@ -8,14 +8,17 @@
 .edge{position:absolute;inset:0 0 auto;height:calc((var(--edge-below) + var(--edge-run))*1px + var(--top,66px));z-index:2;pointer-events:none;border-radius:inherit}
 .edge i{position:absolute;inset:0;backdrop-filter:blur(calc(var(--edge-blur)*1px));mask:linear-gradient(#000 calc(100% - var(--edge-run)*.55px),transparent);background:color-mix(in srgb,var(--ground) calc(var(--veil-edge)*100%),transparent)}
 #side .edge{--ground:var(--pane)}#main .edge{--ground:var(--base)}
-#app[data-glas=voll] .edge i{backdrop-filter:none;mask:none;background:var(--ground)}#app[data-glas=voll] #lights{display:none}
-@media(prefers-contrast:more){.edge i{backdrop-filter:none;mask:none;background:var(--ground)}#lights{display:none}}
+#main .edge i{backdrop-filter:none;mask:none;background:none}#main .edge i::before,#main .edge i::after{content:"";position:absolute;inset:0}
+#main .edge i::before{backdrop-filter:blur(calc(var(--edge-bubble-blur)*1px));mask:linear-gradient(#000 calc(100% - 24px),transparent calc(100% - 4px))}
+#main .edge i::after{background:color-mix(in srgb,var(--ground) calc(var(--edge-bubble-veil)*100%),transparent);mask:linear-gradient(#000 calc(100% - 40px),rgba(0,0,0,.91) calc(100% - 30px),rgba(0,0,0,.69) calc(100% - 20px),rgba(0,0,0,.32) calc(100% - 10px),transparent)}
+#app[data-glas=voll] .edge i{backdrop-filter:none;mask:none;background:var(--ground)}#app[data-glas=voll] #main .edge i::before,#app[data-glas=voll] #main .edge i::after{display:none}#app[data-glas=voll] #main .edge i{background:var(--ground)}#app[data-glas=voll] #lights{display:none}
+@media(prefers-contrast:more){.edge i,#main .edge i{backdrop-filter:none;mask:none;background:var(--ground)}#main .edge i::before,#main .edge i::after{display:none!important}#lights{display:none}}
 #bar h1 .fx{width:36px;height:36px;flex:none;transform:rotate(-3deg);margin-left:-6px}#app[data-mode=light] .fx{filter:drop-shadow(0 0 .5px var(--scene-fur-deep))}
 #bar{gap:6px}#bar .ib{width:44px;height:44px;border-radius:50%;flex:none}#bar .ib:not(.me){background:var(--glass);box-shadow:var(--rim),var(--flo)}
 #bar .me{padding:0;overflow:hidden}#bar .me .av{--z:44px!important;width:44px;height:44px}
 #app em{background:var(--new);color:var(--onnew);min-width:22px;line-height:22px;font-size:var(--t-small);font-weight:700;border-radius:var(--r-full);margin-block:-2px}
 .row:has(em) strong,#pins button:has(em)>span:last-child{font-weight:800}.row:has(em) time{color:var(--newt);font-weight:600}.row:has(em) .sn>span{color:var(--ink);font-weight:500}
-#head #who,#head #bk,#head .cap{height:44px;margin-top:0;box-sizing:border-box}#head #bk{width:44px}#who #hav .av{--z:34px!important}#who #name,#who #sub{line-height:1.2;margin:0}#head{align-items:center}
+#head #who,#head #bk,#head .cap{height:44px;margin-top:0;box-sizing:border-box}#head #bk{width:44px}#head #who{padding:0 20px 0 0;gap:11px}#who #hav .av{--z:44px!important;border-radius:50%}#who #name,#who #sub{line-height:1.2;margin:0}#head{align-items:center}
 #side .quiet{position:absolute;right:14px;bottom:10px;z-index:3;width:36px;height:36px;border-radius:50%;color:var(--mut)}#scroll{padding-top:108px}
 #bk svg{translate:-.9px 0}
 #app:not(:has(#tabs:not([hidden]))) #scroll{mask-image:none}

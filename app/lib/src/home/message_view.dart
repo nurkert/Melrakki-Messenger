@@ -74,6 +74,12 @@ abstract interface class MessageActions {
   void takeBack(String id);
 }
 
+extension on AttachmentKind {
+  /// Shown as a picture, on which nothing else says how far it is.
+  bool get isSeen =>
+      this == AttachmentKind.picture || this == AttachmentKind.video;
+}
+
 /// Whether another size can help a picture that was too large. An animation
 /// keeps its size.
 bool canBeSmaller(Message message) => switch (message.content) {
@@ -101,6 +107,8 @@ class MessageView extends ConsumerWidget {
     this.canStartThread = false,
     this.lane,
     this.showsLane = true,
+    this.startsLane = false,
+    this.startsChat = false,
     this.beside,
     this.silence,
     this.seenBy,
@@ -142,8 +150,15 @@ class MessageView extends ConsumerWidget {
   /// The thread it stands in. Null in the main lane.
   final MessageLane? lane;
 
-  /// Whether it is written above. A screen reader always hears it.
+  /// Whether it may be written above. A screen reader always hears it.
   final bool showsLane;
+
+  /// The oldest message here of its thread. Further on the line beside the
+  /// messages says which thread they are in, if there is one.
+  final bool startsLane;
+
+  /// Nothing came before it in this chat.
+  final bool startsChat;
 
   /// What the lanes do beside it. Null where none are shown.
   final RowLanes? beside;
@@ -171,8 +186,11 @@ class MessageView extends ConsumerWidget {
   final bool isCurrentHit;
   final MessageActions actions;
 
-  /// What it leaves free on both sides.
-  static const side = 20.0;
+  /// What it leaves free on both sides: as much as the field below.
+  static const side = 14.0;
+
+  /// Between two people, and between messages of the same person.
+  static const _gap = 8.0, _near = 2.0;
 
   /// More would hide the conversation behind them.
   static const _mostReactions = 8;
@@ -243,6 +261,9 @@ class MessageView extends ConsumerWidget {
         isMember && messages.any((m) => m.delivery == Delivery.sending);
     final isGoing = isGone || changes.contains(ChangeKind.delete);
     final time = texts.clock(context, message.time);
+    // Among others that came from people themselves it has to say this.
+    final origin = row.isLoneBackup ? texts.messageRestored : null;
+    final shownTime = [?origin, time].join(' · ');
     // In a chat without encryption the header says it once for all, and a text
     // that is deleted or locked already says what is wrong with it.
     final doubt = !isSaid
@@ -255,10 +276,6 @@ class MessageView extends ConsumerWidget {
           };
     final hidden = isSaid && (message.edit?.hidesNewer ?? false)
         ? texts.editHidden
-        : null;
-    // The server could have put it there, so nobody vouches for the sender.
-    final origin = isSaid && message.protection == Protection.restored
-        ? texts.messageRestored
         : null;
     // The sticker itself has no room for these words.
     final open = sticker?.picture.cameUnencrypted ?? false
@@ -282,6 +299,7 @@ class MessageView extends ConsumerWidget {
       for (final MapEntry(key: m, value: problem) in problems.entries)
         if (problem == AttachmentProblem.tooLarge) m,
     ];
+    final share = isSending ? _share(ref, texts) : null;
     final state = failed
         ? problems[refused.first] == null
               ? texts.sendFailed
@@ -289,7 +307,7 @@ class MessageView extends ConsumerWidget {
         : isGoing
         ? texts.deleteWaits
         : isSending
-        ? _sending(ref, texts)
+        ? share ?? texts.sending
         : null;
     final text = isGone
         ? texts.contentDeleted
@@ -363,71 +381,86 @@ class MessageView extends ConsumerWidget {
           timelineProvider(chatId)
               .select((view) => missed.every(view.canSendAgain)),
         );
-    final warns =
-        failed ||
-        unreached != null ||
-        doubt != null ||
-        hidden != null ||
-        open != null;
-    final note = AppMessageNote(
-      text: [
-        state ?? time,
-        ?unreached,
-        ?doubt,
-        ?hidden,
-        ?origin,
-        ?open,
-      ].join(' · '),
-      icon: warns
-          ? AppIcons.warning
-          : state != null
-          ? AppIcons.clock
-          : null,
-      warns: warns,
-      atEnd: isMine,
-      actions: [
-        if (canSendAgain)
-          AppTextLink(
-            label: texts.retry,
-            onPressed: () => actions.sendAgain(missed),
-          ),
-        if (failed)
-          ..._again(
-            texts,
-            [for (final m in refused) m.id],
-            texts.takeBack,
-            again: [
-              for (final m in refused)
-                if (!tooLarge.contains(m)) m.id,
+    // What needs words stands below the bubble. Everything else is at the end of
+    // its last line, once for each block, and at what is on its way.
+    final reasons = [if (failed) ?state, ?unreached, ?doubt, ?hidden, ?open];
+    final note = reasons.isEmpty
+        ? null
+        : AppMessageNote(
+            text: reasons.join(' · '),
+            icon: AppIcons.warning,
+            warns: true,
+            atEnd: isMine,
+            actions: [
+              if (canSendAgain)
+                AppTextLink(
+                  label: texts.retry,
+                  onPressed: () => actions.sendAgain(missed),
+                ),
+              if (failed)
+                ..._again(
+                  texts,
+                  [for (final m in refused) m.id],
+                  texts.takeBack,
+                  again: [
+                    for (final m in refused)
+                      if (!tooLarge.contains(m)) m.id,
+                  ],
+                  smaller: tooLarge.where(canBeSmaller).toList(),
+                ),
             ],
-            smaller: tooLarge.where(canBeSmaller).toList(),
-          ),
-      ],
+          );
+    final showsTime = isLast || isSending || isGoing;
+    final corner = AppBubbleCorner(
+      mark: mark,
+      onMark: edit == null ? null : () => actions.openDetails(message),
+      time: !showsTime
+          ? null
+          : isGoing
+          ? texts.deleteWaits
+          // A file says it itself.
+          : file == null || file.kind.isSeen
+          ? share ?? shownTime
+          : shownTime,
+      sign: !showsTime
+          ? null
+          : failed || unreached != null
+          ? AppBubbleSign.problem
+          : isSending || isGoing
+          ? AppBubbleSign.waiting
+          // In a chat that has ended some have never left.
+          : messages.every((m) => m.delivery == Delivery.sent)
+          ? AppBubbleSign.sent
+          : null,
     );
+    final isGroup = chat != null && !chat.isDirect;
+    final sender =
+        chat != null && texts.namesSender(chat, message) && !isMine && isFirst
+        ? texts.nameInBubble(chat, message)
+        : null;
     final silence = beside == null || this.silence == null
         ? null
         : texts.silence(this.silence!);
     final own = beside?.own;
     final isInThread = !(own?.lane?.isMain ?? message.threadId == null);
+    final hasLine = beside != null && beside!.isDrawn && beside!.column != null;
+    final hasLaneLine =
+        lane != null && isFirst && showsLane && (startsLane || !hasLine);
+    final label = [
+      if (row.startsDay) texts.day(message.time, now),
+      ?silence,
+      if (row.startsBackup ||
+          startsChat && isSaid && message.protection == Protection.restored)
+        texts.backupStarts,
+    ];
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        side,
-        (isFirst ? theme.space(12) : 3) - AppBubble.reach,
-        side,
-        0,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: side),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (row.startsDay || silence != null)
-            AppDayLabel(
-              [
-                if (row.startsDay) texts.day(message.time, now),
-                ?silence,
-              ].join(' · '),
-              isSilence: silence != null,
-            ),
+          if (label.isNotEmpty)
+            AppDayLabel(label.join(' · '), isSilence: silence != null),
           if (startsNew) AppNewLabel(texts.newMessages),
           AppBubble(
             // A place or a poll stands above it, and a sticker is a picture.
@@ -508,8 +541,34 @@ class MessageView extends ConsumerWidget {
                     onAccent: isMine,
                     onOpen: () => actions.openLink(preview.link),
                   ),
-            mark: mark,
-            onMark: edit == null ? null : () => actions.openDetails(message),
+            corner: corner,
+            gapAbove: theme.space(isFirst ? _gap : _near),
+            hoverTime: showsTime ? null : time,
+            hasFaces: isGroup,
+            face: isGroup && !isMine && isLast
+                ? PersonAvatar(
+                    message.sender,
+                    chatId: chatId,
+                    size: AppBubble.faceSize,
+                  )
+                : null,
+            readers: readers.isEmpty || isGone || !showsReaders
+                ? null
+                : AppReaders(
+                    people: [
+                      for (final r in readers)
+                        (id: r.person.id, name: r.person.shownName),
+                    ],
+                    avatarOf: (i, size) => PersonAvatar(
+                      readers[i].person,
+                      chatId: chatId,
+                      size: size,
+                    ),
+                    label: read,
+                    names: read,
+                    isBefore: isMine,
+                    onPressed: () => actions.openDetails(message),
+                  ),
             found: [
               if (place == null && poll == null && sticker == null)
                 if (ChatTexts.wordsIn(message.content) case final words?
@@ -594,15 +653,15 @@ class MessageView extends ConsumerWidget {
               if (edit != null)
                 texts.versionsTitle: () => actions.openDetails(message),
             },
-            sender:
-                chat != null &&
-                    texts.namesSender(chat, message) &&
-                    !isMine &&
-                    isFirst
-                ? texts.senderIn(chat, message)
-                : null,
+            sender: sender == null
+                ? null
+                : AppBubbleSender(
+                    sender.name,
+                    id: sender.id,
+                    color: theme.personText(message.senderId),
+                  ),
             lane: switch (lane) {
-              final lane? when isFirst && showsLane => AppBubbleLane(
+              final lane? when hasLaneLine => AppBubbleLane(
                 text: lane.text,
                 color: lane.color,
                 onPressed: lane.onPressed,
@@ -640,7 +699,14 @@ class MessageView extends ConsumerWidget {
             ].join('. '),
             reactions: reactions.isEmpty
                 ? null
-                : _reactions(texts, messages, reactions),
+                : _reactions(
+                    texts,
+                    messages,
+                    reactions,
+                    gapBelow: isLast && note == null && seenBy == null
+                        ? theme.space(_gap)
+                        : 0,
+                  ),
           ),
           for (final change in messages.expand((m) => m.pending))
             if (change.delivery == Delivery.failed && !isGone)
@@ -653,42 +719,12 @@ class MessageView extends ConsumerWidget {
                     ? _again(texts, [change.id], texts.changeDrop)
                     : const [],
               ),
-          if (readers.isEmpty || isGone || !showsReaders)
+          if (note != null && isLast)
             Align(
               alignment: isMine
                   ? AlignmentDirectional.centerEnd
                   : AlignmentDirectional.centerStart,
-              child: isLast ? note : null,
-            )
-          else
-            AppOverlap(
-              above: AppReaders.overlap(onReactions: reactions.isNotEmpty),
-              child: Row(
-                mainAxisAlignment: isMine
-                    ? MainAxisAlignment.end
-                    : MainAxisAlignment.start,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (isLast) Flexible(child: note),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 5),
-                    child: AppReaders(
-                      people: [
-                        for (final r in readers)
-                          (id: r.person.id, name: r.person.shownName),
-                      ],
-                      avatarOf: (i, size) => PersonAvatar(
-                        readers[i].person,
-                        chatId: chatId,
-                        size: size,
-                      ),
-                      label: read,
-                      names: read,
-                      onPressed: () => actions.openDetails(message),
-                    ),
-                  ),
-                ],
-              ),
+              child: _aside(note, isGroup: isGroup, isMine: isMine),
             ),
           if (seenBy case final name?)
             AppMessageNote(
@@ -700,6 +736,18 @@ class MessageView extends ConsumerWidget {
       ),
     );
   }
+
+  /// Below the bubble and not below the picture beside it.
+  static Widget _aside(
+    Widget note, {
+    required bool isGroup,
+    required bool isMine,
+  }) => Padding(
+    padding: EdgeInsetsDirectional.only(
+      start: isGroup && !isMine ? AppBubble.faceRoom : 0,
+    ),
+    child: note,
+  );
 
   List<Widget> _again(
     AppLocalizations texts,
@@ -722,7 +770,7 @@ class MessageView extends ConsumerWidget {
   ];
 
   /// How far the first one is that is on its way. Files take a while.
-  String _sending(WidgetRef ref, AppLocalizations texts) {
+  String? _share(WidgetRef ref, AppLocalizations texts) {
     for (final m in row.messages) {
       if (m.delivery != Delivery.sending ||
           m.content is! AttachmentContent && m.content is! StickerContent) {
@@ -739,7 +787,7 @@ class MessageView extends ConsumerWidget {
         return texts.attachmentSendingShare((share * 100).floor());
       }
     }
-    return texts.sending;
+    return null;
   }
 
   static bool _cameUnencrypted(Message m) => switch (m.content) {
@@ -769,8 +817,9 @@ class MessageView extends ConsumerWidget {
   Widget _reactions(
     AppLocalizations texts,
     List<Message> messages,
-    List<Reaction> reactions,
-  ) {
+    List<Reaction> reactions, {
+    required double gapBelow,
+  }) {
     // An own one is taken back where it is, a new one goes to the first.
     Message about(String symbol) => messages.firstWhere(
       (m) => m.reactions.any((r) => r.symbol == symbol && r.isMine),
@@ -786,6 +835,7 @@ class MessageView extends ConsumerWidget {
     final more = reactions.length - _mostReactions;
     return AppReactions(
       arriving: arriving,
+      gapBelow: gapBelow,
       onDetails: () => actions.openDetails(messages.first),
       more: more > 0 ? more : 0,
       moreLabel: texts.reactionsMore(more),

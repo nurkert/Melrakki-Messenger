@@ -472,7 +472,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     );
     ref.listen(timelineProvider(widget.chatId), (last, next) {
       _onTimeline(next);
-      if (last != null) _holdForPolls(last, next);
+      if (last != null) _holdForChanges(last, next);
       if (last?.messages != next.messages || last?.gone != next.gone) {
         _finder.refresh();
       }
@@ -500,8 +500,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       ..listen(heldUnreadProvider, (_, _) => _checkRead())
       ..listen(jumpProvider, (_, _) => _jump())
       ..listen(threadsAskedProvider, (_, _) => _jump())
-      ..listen(shownResultsProvider, (_, _) {
-        if (!_isAtNewest) setState(_holdPlace);
+      ..listen(shownResultsProvider, (last, next) {
+        if (_isAtNewest) return;
+        final poll = next.difference(last ?? const {}).firstOrNull;
+        setState(() => _holdPlace(poll == null ? null : _rowOf(poll)));
       })
       ..listen(chatFinderProvider, (last, next) => _onFinder(last, next));
     if (view.isOpen) {
@@ -679,10 +681,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         Flexible(
           child: AppTitlePill(
             key: _title,
-            avatar: ChatAvatar(
+            avatar: (size) => ChatAvatar(
               chat: chat,
               id: widget.chatId,
-              size: AppTitlePill.avatarSize,
+              size: size,
+              isEnd: true,
             ),
             title: chat == null && ending != null
                 ? texts.endedName(ending)
@@ -1042,6 +1045,14 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final seenUpTo = single == null || !(chat?.isDirect ?? false)
         ? null
         : view.state.seenUpToOf[single.threadId];
+    final firstOfThread = _firstOfThreads(rows.map((row) => row.message));
+    // Asked for in every frame while the messages move.
+    final days = <(int, int, int), String>{};
+    String day(DateTime time) {
+      final DateTime(:year, :month, :day) = time.toLocal();
+      return days[(year, month, day)] ??= texts.day(time, now);
+    }
+
     final query = finder?.query;
     final found = query == null || query.isTooShort ? null : query;
     return FocusTraversalGroup(
@@ -1072,7 +1083,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         toNewestLabel: (arrived) =>
             arrived == 0 ? texts.toNewest : texts.arrived(arrived),
         topPadding: _coveredTop(safe, finder) + AppTopEdge.reach,
-        topEdge: AppTopEdge(covered: _coveredTop(safe, finder)),
+        topEdge: AppTopEdge(
+          covered: _coveredTop(safe, finder),
+          isOverBubbles: true,
+        ),
+        dayAt: (i) =>
+            (text: day(rows[i].message.time), isLabelled: rows[i].startsDay),
         bottomPadding: bottom,
         // After a failure only the button tries again.
         onAtNewest: (isAtNewest) {
@@ -1185,6 +1201,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               beside: lanesOf(i),
               onPressed: (threadId) => unawaited(_show(threadId)),
             ),
+            startsChat:
+                !view.hasOlder && lanes.rows == null && i == rows.length - 1,
+            startsLane: firstOfThread[message.threadId] == message.key,
             // The bar says it once for all.
             showsLane:
                 single?.threadId == null ||
@@ -1405,19 +1424,58 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// What somebody reads stays where it is, from its upper edge on. At the
   /// newest message the view follows by itself.
-  void _holdPlace() =>
-      _scroll.hold(part: (row) => row.findRenderObject() as RenderBox?);
+  void _holdPlace([String? first]) => _scroll.hold(
+    part: (row) => row.findRenderObject() as RenderBox?,
+    first: first,
+  );
 
-  /// The result of a poll comes at any time, and with it a line more.
-  void _holdForPolls(TimelineView last, TimelineView next) {
+  /// The oldest message here of each thread. [messages] begin with the newest.
+  static Map<String, String> _firstOfThreads(Iterable<Message> messages) => {
+    for (final message in messages)
+      if (message.threadId case final thread?) thread: message.key,
+  };
+
+  /// A result, an edit or a reaction comes at any time, and with it a line more.
+  void _holdForChanges(TimelineView last, TimelineView next) {
     if (_isAtNewest || identical(last.messages, next.messages)) return;
+    // Older ones take the words of a thread away from where it seemed to begin.
+    if (last.messages.lastOrNull?.key != next.messages.lastOrNull?.key) {
+      final now = _firstOfThreads(next.messages);
+      if (_firstOfThreads(last.messages).entries.any(
+        (first) =>
+            now[first.key] != first.value &&
+            _scroll.contextOf(_rowOf(first.value)) != null,
+      )) {
+        return _holdPlace();
+      }
+    }
     for (final message in next.messages) {
-      if (message.content case final PollContent now
-          when _scroll.contextOf(_rowOf(message.key)) != null) {
-        final before = last.find(message.key)?.content;
-        if (before is PollContent && changesHeight(before, now)) {
-          return _holdPlace();
-        }
+      final before = last.find(message.key);
+      if (before == null || identical(before, message)) continue;
+      if (_scroll.contextOf(_rowOf(message.key)) == null) {
+        // Where the messages from the backup begin is said at another one.
+        if (before.protection == message.protection) continue;
+        return _holdPlace();
+      }
+      final changes = switch ((before.content, message.content)) {
+        (final PollContent then, final PollContent now) => changesHeight(
+          then,
+          now,
+        ),
+        (final then, final now) => then != now,
+      };
+      // Who has read stands beside a message and never moves anything.
+      if (changes ||
+          before.edit != message.edit ||
+          before.delivery != message.delivery ||
+          before.unreached != message.unreached ||
+          before.protection != message.protection ||
+          // An ID beside the name can take a line of its own.
+          before.isNameShared != message.isNameShared ||
+          before.senderName != message.senderName ||
+          before.reactions.length != message.reactions.length ||
+          !sameItems(before.pending, message.pending)) {
+        return _holdPlace();
       }
     }
   }
@@ -2541,6 +2599,26 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     });
   }
 
+  /// Above the menu of a message: what its bubble leaves out for the sake of
+  /// calm, and what a sign there means.
+  String _aboutMessage(
+    AppLocalizations texts,
+    Message message, {
+    required bool isMember,
+  }) => [
+    texts.moment(context, message.time, clockTime()),
+    switch (message.delivery) {
+      // In a chat that has ended nothing waits any more.
+      Delivery.sending => isMember ? texts.sending : null,
+      Delivery.failed => texts.sendFailed,
+      Delivery.sent when message.unreached == null => texts.messageSent,
+      _ => null,
+    },
+    if (saysSomething(message.content) &&
+        message.protection == Protection.restored)
+      texts.messageRestored,
+  ].nonNulls.join(' · ');
+
   @override
   void openReactions(Message message, Rect place) => unawaited(
     showAppMessageMenu(
@@ -2648,6 +2726,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         context,
         place: place,
         bubble: bubble,
+        about: _aboutMessage(texts, message, isMember: view.state.isMember),
         atEnd: message.isMine,
         reactions: _reactionsTo(message),
         closeLabel: texts.close,
