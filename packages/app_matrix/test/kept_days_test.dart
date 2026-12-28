@@ -851,7 +851,7 @@ void main() {
         open['matrix_files']!,
         budget: FileStore.smallBudget,
       );
-      await files.keepOnly(const {});
+      await files.keepOnly(const {}, oldest: now);
       for (final word in words) {
         expect(filesWith(word), isEmpty, reason: word);
       }

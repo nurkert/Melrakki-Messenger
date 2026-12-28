@@ -1,7 +1,6 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The small logo, taken from brand/ while building. The window cuts its empty margin off.
-import file from '../../../brand/logo-16.svg?raw';
-const drawing = file.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+// The app icon, as tool/generate_app_icon.sh draws it from brand/app-icon.svg.
+import icon from '../../../app/ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-29x29@2x.png?url';
 ---
-<svg viewBox="22 34 980 970" aria-hidden="true" set:html={drawing} />
+<img src={icon} width="28" height="28" alt="" />

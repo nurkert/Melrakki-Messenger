@@ -1,0 +1,8 @@
+---
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// One place of the landscape, drawn while the site is built. See src/drawing.
+import { scenery } from '../../drawing/scenery.mjs';
+interface Props { of: keyof typeof scenery }
+const { of } = Astro.props;
+---
+<Fragment set:html={scenery[of]} />

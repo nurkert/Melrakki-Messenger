@@ -5,8 +5,8 @@
   :root {
     color-scheme: light dark;
     /* lanes: distance, width, page margin, room beside four lanes and beside one */
-    --p: 12px;
-    --w: 8px;
+    --p: 11px;
+    --w: 6px;
     --m: 16px;
     --four: calc(3 * var(--p) + var(--w) + 16px);
     --one: calc(var(--w) + 18px);
@@ -29,8 +29,8 @@
   }
   @media (min-width: 700px) {
     :root {
-      --p: 18px;
-      --w: 13px;
+      --p: 14px;
+      --w: 7px;
       --m: 36px;
       --four: calc(3 * var(--p) + var(--w) + 28px);
       --one: calc(var(--w) + 34px);
@@ -45,8 +45,8 @@
   }
   @media (min-width: 1100px) {
     :root {
-      --p: 25px;
-      --w: 18px;
+      --p: 17px;
+      --w: 8px;
       --m: 72px;
       --four: calc(3 * var(--p) + var(--w) + 40px);
       --one: calc(var(--w) + 46px);

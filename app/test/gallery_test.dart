@@ -5,6 +5,7 @@
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/media/chosen_files.dart';
+import 'package:app/src/start/start_record.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/testing_vault.dart';
@@ -206,6 +207,19 @@ void main() {
   );
 
   picture(
+    'thread-list',
+    Topic.threads,
+    'All threads of a chat in one place. Old ones open whole, without loading '
+        'the chat.',
+    places: [onPhone, onComputer.dark, onPhone.german],
+    act: (at) async {
+      await at.open(Story.hut);
+      at.content.read(threadsAskedProvider.notifier).ask(Story.hut);
+      await at.settle();
+    },
+  );
+
+  picture(
     'search',
     Topic.finding,
     'The search finds chats, people and every message on this device.',
@@ -240,6 +254,22 @@ void main() {
   );
 
   picture(
+    'own-picture',
+    Topic.people,
+    'The part of a picture that stands for somebody is chosen with a finger.',
+    places: [onPhone],
+    act: (at) async {
+      at.app.picked = await at.tester.runAsync(
+        () => paintedPng(StoryScene.hutByDay, 1200, 800),
+      );
+      await at.run(AppAction.openAccount);
+      await at.tap(find.text(at.texts.pictureChange));
+      await at.tap(find.widgetWithText(AppButton, at.texts.pictureChoose));
+      await at.tap(find.byType(AppPictureCut));
+    },
+  );
+
+  picture(
     'chat-info',
     Topic.people,
     'Everything about a group, on one page.',
@@ -247,6 +277,19 @@ void main() {
     act: (at) async {
       await at.open(Story.hut);
       await at.run(AppAction.chatDetails);
+    },
+  );
+
+  picture(
+    'service-chat',
+    Topic.people,
+    'A chat from another service looks like any other. How it gets there is '
+        'said openly.',
+    places: [onPhone],
+    act: (at) async {
+      await at.open('mum');
+      await at.run(AppAction.chatDetails);
+      await at.tap(find.text('Technical'));
     },
   );
 
@@ -297,6 +340,16 @@ void main() {
     'While it is locked, nothing can be read, not even who has written.',
     places: [onPhone, onComputer.dark],
     isLocked: true,
+  );
+
+  picture(
+    'last-end',
+    Topic.safety,
+    'After an end that nobody chose, the next start says so once.',
+    places: [onPhone],
+    isLocked: true,
+    prepare: (app, story) =>
+        StartRecord(app.root, now: () => storyNow, process: '1').opened(null),
   );
 
   picture(

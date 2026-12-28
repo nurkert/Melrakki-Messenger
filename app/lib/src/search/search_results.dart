@@ -12,6 +12,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../home/chat_tile.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
 import '../shared/failure_text.dart';
@@ -239,13 +240,25 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
         .firstOrNull;
     final name = texts.chatName(chat);
     final who = cleanPersonName(hit.senderName, hit.senderId);
-    final sender = hit.isMine
+    final sender =
+        hit.isMine || (chat?.bridge?.own.contains(hit.senderId) ?? false)
         ? texts.you
         : who.isEmpty || hit.isNameShared
         ? texts.person(who, hit.senderId)
         : foreignName(who);
     // In a chat with one person only the own ones need a word about it.
-    final names = hit.isMine || !(chat?.isDirect ?? false);
+    final names =
+        hit.isMine ||
+        chat == null ||
+        !chat.isDirect ||
+        // Such as the bot of a bridge.
+        chat.contactId != null && hit.senderId != chat.contactId;
+    final isInThread = hit.threadId != null;
+    final from = isInThread && names
+        ? texts.hitInThread(sender)
+        : isInThread
+        ? texts.threadCaption
+        : sender;
     final (text: words, found: marks) = hitText(hit.text, view.query!);
     final (text, start) = texts.hit(hit.content, words);
     final found = [
@@ -261,7 +274,7 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
       name: name,
       address: ref.watch(namesakesProvider.select((n) => n[hit.chatId])),
       time: texts.listTime(context, hit.time, now),
-      sender: names ? texts.previewFrom(sender, '') : '',
+      sender: names || isInThread ? texts.previewFrom(from, '') : '',
       text: text,
       found: found,
       selected:
@@ -270,7 +283,7 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
           ref.watch(openChatProvider) == hit.chatId,
       label: texts.searchHitSpoken(
         name,
-        sender,
+        isInThread ? texts.hitInThread(sender) : sender,
         texts.listTimeSpoken(hit.time, now) ??
             texts.moment(context, hit.time, now),
         text,

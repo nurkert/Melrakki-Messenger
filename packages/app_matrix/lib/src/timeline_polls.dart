@@ -5,12 +5,13 @@ import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
 
 import 'action_queue.dart';
-import 'links.dart';
 import 'matrix_client.dart';
 import 'message_index.dart';
 import 'poll_actions.dart';
 import 'quiet.dart';
+import 'server_events.dart';
 import 'untrusted.dart';
+import 'whose_picture.dart';
 
 /// The polls of an open conversation. What the user does with them is in
 /// [PollActions].
@@ -45,12 +46,6 @@ final class TimelinePolls implements ChatPolls {
 
   /// For so many keys at most the backup is asked for each poll.
   static const _mostKeys = 20;
-
-  /// No event may be larger (specification, "Size limits").
-  static const _mostSize = 65536;
-
-  /// How long votes are opened before others get their turn.
-  static const _atOnce = Duration(milliseconds: 6);
 
   final MatrixClient _client;
   final Room _room;
@@ -90,7 +85,7 @@ final class TimelinePolls implements ChatPolls {
         for (final voters in tally.voters.values) ...voters,
     };
     await _client.loadMembers(_room, ids);
-    return {for (final id in ids) id: Person(id, nameOf(_room, id))};
+    return {for (final id in ids) id: _client.personIn(_room, id)};
   });
 
   @override
@@ -137,7 +132,9 @@ final class TimelinePolls implements ChatPolls {
         in _index.unreadableVotes(sessionId).entries) {
       if (votes.isEmpty) continue;
       try {
-        final (:opened, missing: _) = await quietly(() => _open(votes));
+        final (:opened, missing: _) = await quietly(
+          () => openHere(_client, votes),
+        );
         if (_isClosed) return;
         _index.addVotes(poll, opened);
         _publish();
@@ -246,14 +243,15 @@ final class TimelinePolls implements ChatPolls {
       if (chunk is! List<Object?>) return false;
       final events = <Event>[];
       for (final json in chunk.take(mostVotes + 1)) {
-        if (_isTooLarge(json)) {
+        if (isTooLarge(json)) {
           isWhole = false;
-        } else if (_eventIn(json) case final event?
+        } else if (eventIn(json, _room) case final event?
             when seen.add(event.eventId)) {
           events.add(event);
         }
       }
-      final (:opened, :missing) = await _open(
+      final (:opened, :missing) = await openHere(
+        _client,
         events.take(mostVotes - seen.length + events.length).toList(),
       );
       if (_isClosed) return false;
@@ -279,81 +277,7 @@ final class TimelinePolls implements ChatPolls {
     return false;
   }
 
-  /// Whether [json] is larger than any event can be. So many of them would fill
-  /// the memory.
-  static bool _isTooLarge(Object? json) {
-    var left = _mostSize;
-    void weigh(Object? value) {
-      if (left < 0) return;
-      left--;
-      switch (value) {
-        case final String text:
-          left -= text.length;
-        case final Map<Object?, Object?> map:
-          for (final MapEntry(:key, :value) in map.entries) {
-            if (left < 0) return;
-            weigh(key);
-            weigh(value);
-          }
-        case final List<Object?> list:
-          for (final item in list) {
-            if (left < 0) return;
-            weigh(item);
-          }
-      }
-    }
-
-    weigh(json);
-    return left < 0;
-  }
-
   Future<void> _askForKey(Event event) async {
     await _client.encryption?.decryptRoomEvent(event);
-  }
-
-  /// Null if it cannot be shown who wrote what, or if it was deleted. What the
-  /// server adds of its own is left out.
-  Event? _eventIn(Object? json) {
-    if (json is! Map<String, Object?>) return null;
-    if (json['room_id'] case final String room when room != _room.id) {
-      return null;
-    }
-    if (json['unsigned'] case {'redacted_because': _?}) return null;
-    if (!isEventId(json['event_id']) || !isUserId(json['sender'])) return null;
-    try {
-      return Event.fromMatrixEvent(
-        MatrixEvent.fromJson(
-          {...json, 'room_id': _room.id}..remove('unsigned'),
-        ),
-        _room,
-      );
-    } catch (_) {
-      return null; // not an event
-    }
-  }
-
-  /// [events] as far as the keys are here, and one for each key that is not.
-  Future<({List<Event> opened, Map<Object, Event> missing})> _open(
-    List<Event> events,
-  ) async {
-    final opened = <Event>[];
-    final missing = <Object, Event>{};
-    final watch = Stopwatch()..start();
-    for (final event in events) {
-      final session = event.content['session_id'];
-      final isEncrypted = event.type == EventTypes.Encrypted;
-      final read = isEncrypted && !missing.containsKey(session)
-          ? await _client.readHere(event)
-          : event;
-      if (read.type == EventTypes.Encrypted && session is String) {
-        missing[session] ??= event;
-      }
-      opened.add(read);
-      if (watch.elapsed > _atOnce) {
-        await Future<void>.delayed(Duration.zero);
-        watch.reset();
-      }
-    }
-    return (opened: opened, missing: missing);
   }
 }

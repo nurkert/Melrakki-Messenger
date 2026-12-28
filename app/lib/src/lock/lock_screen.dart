@@ -13,6 +13,7 @@ import '../shared/action_button.dart';
 import '../shared/sheet_parts.dart';
 import '../start/app_controller.dart';
 import '../start/environment.dart';
+import '../start/last_end.dart';
 import '../start/left_place.dart';
 import '../start/start_parts.dart';
 import 'biometry.dart';
@@ -177,6 +178,9 @@ class _LockScreenState extends ConsumerState<LockScreen> {
               texts.lockUseRecovery,
               onPressed: () => setState(() => _withKey = true),
             ),
+        // Not while the system asks: a row that comes and goes would only
+        // distract.
+        if (!state.isBusy) const LastEndWay(),
       ],
     );
   }
@@ -237,6 +241,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                 ? null
                 : () => setState(() => _withKey = true),
           ),
+        const LastEndWay(),
       ],
     );
   }

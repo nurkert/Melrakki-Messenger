@@ -18,12 +18,15 @@ import '../identity/identity_providers.dart';
 import '../identity/person_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import '../shared/people_texts.dart';
+import 'avatar_viewer.dart';
 import 'contact_dialog.dart';
 import 'member_pages.dart';
 import 'people_chooser.dart';
+import 'picture_dialog.dart';
 
 /// A page above the first one. [_Member] and [_Out] say whom they are about.
 sealed class _Page {
@@ -67,22 +70,16 @@ final class _Out extends _Page {
 
 /// Everything about a chat but its messages. Shows only what the user may do.
 class ChatDialog extends ConsumerStatefulWidget {
-  const ChatDialog({super.key, required this.chatId, this.picture});
+  const ChatDialog({super.key, required this.chatId});
 
   final String chatId;
-
-  /// Chosen before, while the app was covered. The user is asked again.
-  final Uint8List? picture;
 
   @override
   ConsumerState<ChatDialog> createState() => _ChatDialogState();
 }
 
 class _ChatDialogState extends ConsumerState<ChatDialog> {
-  late final _pages = <_Page>[
-    if (widget.picture != null) const _Simple(_Plain.edit),
-  ];
-  late Uint8List? _chosenPicture = widget.picture;
+  final _pages = <_Page>[];
 
   /// Whom to invite, in the order they were chosen.
   Map<String, Person> _invited = const {};
@@ -240,6 +237,76 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     );
   }
 
+  /// How many who have joined are not among the people that are shown.
+  static int _hiddenJoined(Chat chat, ChatSettingsState state) => [
+    for (final person in chat.bridge?.hidden ?? const <Person>[])
+      if (state.members
+              .where((m) => m.person.id == person.id)
+              .firstOrNull
+              ?.state !=
+          MemberState.invited)
+        person,
+  ].length;
+
+  Future<void> _setOwn(
+    String userId, {
+    required bool isOwn,
+    required ChatBridge bridge,
+  }) async {
+    final texts = AppLocalizations.of(context);
+    await _run(
+      () => ref
+          .read(accountProvider)
+          .setOwnAtService(widget.chatId, userId, isOwn: isOwn),
+      pagesBack: isOwn ? 1 : 0,
+      done: isOwn ? texts.serviceIsMeDone(bridge.name) : null,
+    );
+  }
+
+  /// Through what the chat reaches its service, and who is in it without being
+  /// named among the people.
+  List<Widget> _connection(AppLocalizations texts, ChatBridge bridge) => [
+    AppFact(label: texts.technicalService, value: bridge.name),
+    const SizedBox(height: 10),
+    AppFact(
+      label: texts.technicalBot,
+      value: texts.person(bridge.bot.name, bridge.bot.id),
+    ),
+    if (bridge.hidden.isNotEmpty) ...[
+      const SizedBox(height: 10),
+      AppFact(
+        label: texts.technicalHidden,
+        value: [
+          for (final person in bridge.hidden)
+            texts.person(person.name, person.id),
+        ].join('\n'),
+      ),
+      const SizedBox(height: 4),
+      _Quiet(texts.technicalHiddenText(bridge.name), padding: 4),
+    ],
+    for (final person in bridge.hidden)
+      if (bridge.own.contains(person.id))
+        AppRow(
+          icon: AppIcons.person,
+          title: texts.serviceNotMe,
+          text: texts.person(person.name, person.id),
+          leads: false,
+          onPressed: _isBusy
+              ? null
+              : () =>
+                    unawaited(_setOwn(person.id, isOwn: false, bridge: bridge)),
+        ),
+    if (bridge.botChatId case final chatId? when chatId != widget.chatId)
+      AppRow(
+        icon: AppIcons.chat,
+        title: texts.technicalOpenBot,
+        onPressed: () {
+          Navigator.pop(context);
+          ref.read(openChatProvider.notifier).open(chatId);
+        },
+      ),
+  ];
+
   Future<void> _loadLink() async {
     final directory = ref.read(accountProvider).directory;
     Uri? link;
@@ -249,26 +316,6 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
       pagesBack: 0,
     );
     if (mounted && link != null) setState(() => _link = link);
-  }
-
-  Future<void> _pickPicture() async {
-    final userId = ref.read(userIdProvider);
-    final waiting = ref.read(waitingPictureProvider);
-    final file = await ref.read(pickPictureProvider)();
-    if (file == null) return;
-    if (!mounted) {
-      // On a phone the chooser covers the app, which closes what is open.
-      if (userId != null) {
-        waiting.put((userId: userId, chatId: widget.chatId, file: file));
-      }
-      return;
-    }
-    await _setPicture(file);
-  }
-
-  Future<void> _setPicture(Uint8List? file) async {
-    final isDone = await _change((s) => s.setPicture(file), pagesBack: 0);
-    if (isDone && mounted) setState(() => _chosenPicture = null);
   }
 
   /// One after the other. Who could not be invited stays chosen.
@@ -325,11 +372,11 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
         _topic?.text = topic;
       }
     });
-    final chat = ref.watch(
-      chatsProvider.select(
-        (chats) => chats.where((c) => c.id == widget.chatId).firstOrNull,
-      ),
-    );
+    Chat? find(List<Chat> chats) =>
+        chats.where((c) => c.id == widget.chatId).firstOrNull;
+    final chat =
+        ref.watch(chatsProvider.select(find)) ??
+        ref.watch(chatsWithBotsProvider.select(find));
     final state = view.state;
     if (state == null || !state.isMember || chat == null) {
       return AppDialog.pages(
@@ -411,9 +458,19 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     ref.watch(watchedChatProvider);
     final isUnread = ref.read(chatToastProvider.notifier).isUnread(chat);
     void go(_Plain kind) => _go(_Simple(kind));
+    final bridge = chat.bridge;
     final head = Row(
       children: [
-        ChatPicture(chat: chat, picture: view.picture, size: 60),
+        if (chat.pictureId case final id?)
+          AvatarButton(
+            label: texts.pictureShow,
+            pictureId: id,
+            chatId: chat.id,
+            title: texts.chatName(chat),
+            child: ChatAvatar(chat: chat, size: 60),
+          )
+        else
+          ChatAvatar(chat: chat, size: 60),
         const SizedBox(width: 14),
         Expanded(
           child: Column(
@@ -426,9 +483,15 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                   weight: FontWeight.w700,
                 ),
               ),
-              if (contactId ?? state.address case final id?)
+              if (chat.isDirect && chat.bridge != null
+                      ? chat.bridge!.name
+                      : switch (contactId ?? state.address) {
+                          null => null,
+                          final id => foreignId(id),
+                        }
+                  case final about?)
                 Text(
-                  foreignId(id),
+                  about,
                   style: theme.text(
                     AppTextSizes.small,
                     color: theme.colors.textMuted,
@@ -460,11 +523,15 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             const SizedBox(height: 12),
             AppRow(
               icon: state.isEncrypted ? AppIcons.lock : AppIcons.unlocked,
-              title: state.isEncrypted
-                  ? texts.encrypted
-                  : texts.chatUnencrypted,
+              title: !state.isEncrypted
+                  ? texts.chatUnencrypted
+                  : bridge != null
+                  ? texts.encryptedBridged
+                  : texts.encrypted,
               text: state.isEncrypted
-                  ? texts.encryptedText
+                  ? bridge != null
+                        ? texts.encryptedBridgedText(bridge.name)
+                        : texts.encryptedText
                   : rights.canTurnOnEncryption
                   ? texts.encryptionOffer
                   : texts.unencryptedText,
@@ -484,6 +551,15 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                   ref.read(openChatProvider.notifier).open(chat.id);
                 }
                 ref.read(chatFinderProvider.notifier).open(chat.id);
+              },
+            ),
+            AppRow(
+              icon: AppIcons.thread,
+              title: texts.actionOpenThreads,
+              leads: false,
+              onPressed: () {
+                Navigator.pop(context);
+                ref.read(threadsAskedProvider.notifier).ask(chat.id);
               },
             ),
             AppRow(
@@ -519,7 +595,10 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             AppRow(
               icon: AppIcons.group,
               title: texts.membersTitle,
-              value: state.memberCount == null ? null : '${state.memberCount}',
+              value: switch (state.memberCount) {
+                null => null,
+                final count => '${count - _hiddenJoined(chat, state)}',
+              },
               onPressed: () => go(_Plain.members),
             ),
             if (rights.canInvite)
@@ -709,13 +788,22 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
         return built(
           _Plain.technical,
           texts.technical,
-          AppFact(
-            label: texts.actionOpenScheduled,
-            value: switch (ref.watch(scheduleLimitsProvider)) {
-              null => texts.technicalNone,
-              ScheduleLimits(:final longest, :final most) =>
-                texts.technicalScheduled(math.max(1, longest.inDays), most),
-            },
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (chat.bridge case final bridge?) ...[
+                ..._connection(texts, bridge),
+                const SizedBox(height: 14),
+              ],
+              AppFact(
+                label: texts.actionOpenScheduled,
+                value: switch (ref.watch(scheduleLimitsProvider)) {
+                  null => texts.technicalNone,
+                  ScheduleLimits(:final longest, :final most) =>
+                    texts.technicalScheduled(math.max(1, longest.inDays), most),
+                },
+              ),
+            ],
           ),
         );
       case _Simple(kind: _Plain.link):
@@ -765,7 +853,17 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
           _Plain.members,
           texts.membersTitle,
           MembersView(
+            chatId: widget.chatId,
             view: view,
+            hidden: {...?chat.bridge?.hidden.map((p) => p.id)},
+            footer: switch (chat.bridge) {
+              final bridge? when bridge.hidden.isNotEmpty => AppRow(
+                icon: AppIcons.info,
+                title: texts.membersHidden(bridge.name),
+                onPressed: () => _go(const _Simple(_Plain.technical)),
+              ),
+              _ => null,
+            },
             search: _search,
             onSearch: (text) => setState(() => _search = text),
             isBusy: _isBusy,
@@ -889,6 +987,18 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             canWrite: chat.contactId != userId,
             onOpened: () => Navigator.pop(context),
             children: [
+              // With nobody else there it can only be the other one.
+              if (chat.bridge case final bridge?
+                  when bridge.people.length > 1 &&
+                      bridge.people.contains(userId))
+                AppRow(
+                  icon: AppIcons.person,
+                  title: texts.serviceIsMe,
+                  text: texts.serviceIsMeText(bridge.name),
+                  leads: false,
+                  onPressed: () =>
+                      unawaited(_setOwn(userId, isOwn: true, bridge: bridge)),
+                ),
               if (now != null)
                 MemberView(
                   member: now,
@@ -988,55 +1098,34 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_chosenPicture case final file? when rights.canSetPicture)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 18),
-              child: AppNotice(
-                icon: AppIcon(AppIcons.info),
-                text: texts.pictureWaiting,
-                actions: [
-                  AppButton(
-                    label: texts.changeDrop,
-                    onPressed: _isBusy
-                        ? null
-                        : () => setState(() => _chosenPicture = null),
-                  ),
-                  AppButton(
-                    label: texts.pictureUse,
-                    kind: AppButtonKind.primary,
-                    busy: _isBusy,
-                    onPressed: () => unawaited(_setPicture(file)),
-                  ),
-                ],
-              ),
-            ),
           if (rights.canSetPicture)
             Padding(
               padding: const EdgeInsets.only(bottom: 18),
               child: Row(
                 children: [
-                  ChatPicture(chat: chat, picture: view.picture, size: 72),
+                  PictureAvatar(
+                    id: chat.id,
+                    name: '',
+                    // Its own, also in a chat with one person.
+                    pictureId: state.pictureId,
+                    chatId: chat.id,
+                    icon: AppIcons.group,
+                    size: 72,
+                  ),
                   const SizedBox(width: 14),
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        AppButton(
-                          label: texts.pictureChoose,
-                          onPressed: _isBusy
-                              ? null
-                              : () => unawaited(_pickPicture()),
-                        ),
-                        if (state.pictureId != null)
-                          AppButton(
-                            label: texts.pictureRemove,
-                            kind: AppButtonKind.quiet,
-                            onPressed: _isBusy
-                                ? null
-                                : () => unawaited(_setPicture(null)),
-                          ),
-                      ],
+                  Flexible(
+                    child: AppButton(
+                      label: texts.pictureChange,
+                      onPressed: _isBusy
+                          ? null
+                          : () => unawaited(
+                              showAppDialog<void>(
+                                context,
+                                closeLabel: texts.close,
+                                builder: (_) =>
+                                    PictureDialog(chatId: widget.chatId),
+                              ),
+                            ),
                     ),
                   ),
                 ],
@@ -1093,43 +1182,20 @@ class _Words extends StatelessWidget {
 }
 
 class _Quiet extends StatelessWidget {
-  const _Quiet(this.text);
+  const _Quiet(this.text, {this.padding = 8});
 
   final String text;
+  final double padding;
 
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: EdgeInsets.symmetric(horizontal: padding),
       child: Text(
         text,
         style: theme.text(AppTextSizes.small, color: theme.colors.textMuted),
       ),
     );
   }
-}
-
-/// The picture of a chat the user is in, or its initials.
-class ChatPicture extends StatelessWidget {
-  const ChatPicture({
-    super.key,
-    required this.chat,
-    required this.picture,
-    required this.size,
-  });
-
-  final Chat chat;
-  final Uint8List? picture;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => picture == null
-      ? ChatAvatar(chat: chat, size: size)
-      : AppAvatar(
-          id: chat.id,
-          name: '',
-          image: MemoryImage(picture!),
-          size: size,
-        );
 }

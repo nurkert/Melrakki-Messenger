@@ -8,6 +8,8 @@ if one of our own Cargo.toml files asks for anything but one exact version. Know
 weaknesses are looked up by osv-scanner beside it. Needs the network.
 
 The licences go into the LICENSE of each package, from where the app shows them.
+Those of the crates in the Matrix encryption library go into the one of app_matrix,
+because its own package names only itself. Run after "flutter pub get".
 Fails if that is not what the crates say; --write puts it right.
 """
 import datetime
@@ -21,6 +23,9 @@ import tarfile
 import time
 import tomllib
 import urllib.error
+
+
+import urllib.parse
 import urllib.request
 
 DAYS = 14
@@ -60,22 +65,27 @@ def licence_of(crate):
         texts = {member.name.partition("/")[2]: tar.extractfile(member).read().decode("utf-8") for member in tar
                  if member.isfile() and re.fullmatch(r"[^/]+/(LICEN[CS]E|COPYING|COPYRIGHT|NOTICE)[^/]*", member.name, re.I)
                  or re.fullmatch(r"[^/]+/LICENSES/[^/]+\.txt", member.name)}
-        texts = texts or licence_beside(tar, label)
+        manifest = tar.extractfile(f"{label}/Cargo.toml").read()
+        texts = texts or licence_beside(tar, manifest)
     if any("MIT" in name.upper() for name in texts):
         texts = {name: text for name, text in texts.items() if "APACHE" not in name.upper()}
+    if not texts:
+        return stated(crate, manifest)
     return ["\n".join(line.rstrip() for line in text.strip().splitlines()) for _, text in sorted(texts.items())]
 
 
-def licence_beside(tar, label):
+def licence_beside(tar, manifest):
     """For a crate whose archive has no text of its licence. That is in its repository, and the archive, whose
     checksum is right, says in which commit."""
     files = {member.name.partition("/")[2]: member for member in tar if member.isfile()}
     # r-efi has the terms among its authors.
     if "AUTHORS" in files and "-MIT:" in (text := tar.extractfile(files["AUTHORS"]).read().decode("utf-8")):
         return {"AUTHORS": text}
+    if ".cargo_vcs_info.json" not in files:
+        return {}
     commit = json.load(tar.extractfile(files[".cargo_vcs_info.json"]))["git"]["sha1"]
-    manifest = tomllib.loads(tar.extractfile(files["Cargo.toml"]).read().decode("utf-8"))
-    place = re.fullmatch(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/?", manifest["package"]["repository"])
+    repository = tomllib.loads(manifest.decode("utf-8"))["package"].get("repository", "")
+    place = re.fullmatch(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?(?:/tree/.*)?/?", repository)
     if not place or not re.fullmatch(r"[0-9a-f]{40}", commit):
         return {}
     for name in ("LICENSE-MIT", "license-mit", "LICENSE"):
@@ -86,8 +96,16 @@ def licence_beside(tar, label):
         except urllib.error.HTTPError as error:
             if error.code != 404:
                 raise
-    print(f"{label}: no licence found in its repository")
     return {}
+
+
+def stated(crate, archive):
+    """What a crate without a text says about its licence in its Cargo.toml."""
+    about = tomllib.loads(archive.decode("utf-8"))["package"]
+    if not fits(about.get("license", "")):
+        sys.exit(f"{crate['name']} has no text of its licence, and names {about.get('license')}")
+    return [f"Licence: {about['license']}\nAuthors: {', '.join(about.get('authors', [])) or 'not named'}\n"
+            f"Source: https://crates.io/crates/{crate['name']}/{crate['version']}"]
 
 
 def licences(crates):
@@ -95,8 +113,6 @@ def licences(crates):
     named = {}
     for crate in crates:
         texts = licence_of(crate)
-        if not texts:
-            sys.exit(f"{crate['name']} has no text of its licence")
         for text in texts:
             named.setdefault(text, []).append(crate["name"])
     return f"\n{'-' * 80}\n".join("\n".join(names) + f"\n\n{text}\n" for text, names in named.items())
@@ -115,6 +131,28 @@ def loose(data):
                     yield f"{name} is not held at one version"
                 if wanted.keys() & {"path", "git", "registry", "registry-index"}:
                     yield f"{name} does not come from crates.io"
+
+
+def compare(shown, crates):
+    """Says if [shown] does not hold the licences of [crates], or writes them."""
+    texts = licences(crates)
+    if "--write" in sys.argv:
+        shown.write_text(texts, encoding="utf-8")
+    elif not shown.exists() or shown.read_text(encoding="utf-8") != texts:
+        return [f"{shown.relative_to(ROOT)} is not what the crates say: run this with --write"]
+    return []
+
+
+def matrix_crates():
+    """The crates in the encryption library of the Matrix SDK, which is built from the list in its package."""
+    config = ROOT / ".dart_tool/package_config.json"
+    if not config.exists():
+        sys.exit('run "flutter pub get" first')
+    root = next(p["rootUri"] for p in json.loads(config.read_text())["packages"] if p["name"] == "flutter_vodozemac")
+    lock = pathlib.Path(urllib.parse.unquote(urllib.parse.urlparse(root).path)) / "rust/Cargo.lock"
+    crates = [one for one in tomllib.loads(lock.read_text(encoding="utf-8"))["package"] if "source" in one]
+    # Only bindings to Windows, some hundred megabytes. The packages for Windows will need them.
+    return [one for one in crates if not re.match(r"windows|winapi", one["name"])]
 
 
 def main():
@@ -136,11 +174,7 @@ def main():
             problems += [f"{one['name']} {one['version']} does not come from crates.io" for one in elsewhere]
             continue
         shown = lock.parent.parent / "LICENSE"
-        texts = licences(crates)
-        if "--write" in sys.argv:
-            shown.write_text(texts, encoding="utf-8")
-        elif not shown.exists() or shown.read_text(encoding="utf-8") != texts:
-            problems.append(f"{shown.relative_to(ROOT)} is not what the crates say: run this with --write")
+        problems += compare(shown, crates)
         for crate in crates:
             label = f"{crate['name']} {crate['version']}"
             count += 1
@@ -153,6 +187,7 @@ def main():
                 problems.append(f"{label} was taken back")
             if not fits(facts["license"] or ""):
                 problems.append(f"{label} has the licence {facts['license']}")
+    problems += compare(ROOT / "packages/app_matrix/LICENSE", matrix_crates())
     print(*problems, sep="\n", end="\n" if problems else "")
     print(f"{count} crates checked.")
     sys.exit(bool(problems))

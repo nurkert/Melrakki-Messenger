@@ -320,7 +320,7 @@ void main() {
   });
 
   group('a picture', () {
-    test('is asked only of the own server', () async {
+    test('has an address on a Matrix server or none', () async {
       final settings = await open([]);
       for (final url in [
         'https://evil.test/x.png',
@@ -339,7 +339,6 @@ void main() {
         );
         await shows(settings, (s) => s.topic == '$url');
         expect(settings.state.pictureId, isNull, reason: '$url');
-        expect(await settings.loadPicture(), isNull);
       }
       server.pushRoom(
         timeline: [
@@ -347,20 +346,9 @@ void main() {
         ],
       );
       await shows(settings, (s) => s.pictureId != null);
-      // Only when it is asked for.
-      bool isMedia(Call call) => '${call.url}'.contains('abc');
-      expect(server.calls.where(isMedia), isEmpty);
-      server.overrides['/_matrix/media/'] = (_) => (200, 'picture');
-      server.overrides['/media/'] = (_) => (200, 'picture');
-      expect(await settings.loadPicture(), 'picture'.codeUnits);
-      final call = server.calls.singleWhere(isMedia);
-      expect(call.url.host, server.calls.first.url.host);
-      server.overrides['/_matrix/media/'] = (_) => (200, 'x' * 6000000);
-      server.overrides['/media/'] = (_) => (200, 'x' * 6000000);
-      await expectLater(
-        settings.loadPicture(),
-        failsWith(AccountFailure.unexpected),
-      );
+      expect(settings.state.pictureId, 'mxc://other.test/abc');
+      // Only when it is asked for, see `profile_pictures_test.dart`.
+      expect(server.calls.where((c) => '${c.url}'.contains('abc')), isEmpty);
     });
 
     test('without a way to draw it again none can be set', () async {

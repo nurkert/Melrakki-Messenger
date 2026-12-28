@@ -85,8 +85,16 @@ final class LinuxNotices extends SystemNotices {
   Future<void> openSettings() async {}
 
   @override
-  Future<void> show(String id, NoticeWords words, NoticeAlert alert) =>
-      _run((service) => service.show(id, words, alert));
+  Future<void> show(
+    String id,
+    NoticeWords words,
+    NoticeAlert alert, {
+    Future<NoticePicture?> Function()? picture,
+  }) => _run((service) async {
+    // In its turn, so that nothing overtakes it.
+    final shown = await picture?.call().then((p) => p, onError: (_) => null);
+    await service.show(id, words, alert, shown);
+  });
 
   @override
   Future<void> withdraw(String id) => _run((service) => service.withdraw(id));
@@ -152,7 +160,12 @@ abstract class _Service {
 
   /// Whether there is something to withdraw.
   bool get hasShown;
-  Future<void> show(String id, NoticeWords words, NoticeAlert alert);
+  Future<void> show(
+    String id,
+    NoticeWords words,
+    NoticeAlert alert,
+    NoticePicture? picture,
+  );
   Future<void> withdraw(String id);
   Future<void> withdrawAll();
 
@@ -220,7 +233,12 @@ final class _Desktop extends _Service {
   bool get hasShown => _shown.isNotEmpty;
 
   @override
-  Future<void> show(String id, NoticeWords words, NoticeAlert alert) async {
+  Future<void> show(
+    String id,
+    NoticeWords words,
+    NoticeAlert alert,
+    NoticePicture? picture,
+  ) async {
     final before = _shown[id];
     // It was put away.
     if (alert == NoticeAlert.update && before == null) return;
@@ -238,6 +256,16 @@ final class _Desktop extends _Service {
         // Low ones make no sound and do not pop up.
         'urgency': DBusByte(isQuiet ? 0 : 1),
         if (isQuiet) 'suppress-sound': const DBusBoolean(true),
+        if (picture case (:final side, :final pixels, png: _))
+          'image-data': DBusStruct([
+            DBusInt32(side),
+            DBusInt32(side),
+            DBusInt32(side * 4),
+            const DBusBoolean(true),
+            const DBusInt32(8),
+            const DBusInt32(4),
+            DBusArray.byte(pixels),
+          ]),
       }),
       const DBusInt32(-1),
     ], signature: 'u');
@@ -309,7 +337,12 @@ final class _Portal extends _Service {
   bool get hasShown => _shown.isNotEmpty;
 
   @override
-  Future<void> show(String id, NoticeWords words, NoticeAlert alert) async {
+  Future<void> show(
+    String id,
+    NoticeWords words,
+    NoticeAlert alert,
+    NoticePicture? picture,
+  ) async {
     final isQuiet = alert != NoticeAlert.loud;
     await call('AddNotification', [
       DBusString(id),
@@ -325,6 +358,11 @@ final class _Portal extends _Service {
         },
         'priority': DBusString(isQuiet ? 'low' : 'normal'),
         'default-action': const DBusString(_open),
+        if (picture != null)
+          'icon': DBusStruct([
+            const DBusString('bytes'),
+            DBusVariant(DBusArray.byte(picture.png)),
+          ]),
         if (_version >= 2) ...{
           'category': const DBusString('im.received'),
           'display-hint': DBusArray.string([

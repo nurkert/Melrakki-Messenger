@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The surface of the lanes: a light core and a breath of the neighbouring colour, see build(). The gleam that travels in them: sheen.js */
+:root {
+  --nb-1: var(--lane-2);
+  --nb-2: var(--lane-3);
+  --nb-3: var(--lane-4);
+  --nb-4: var(--lane-3);
+}
+#lanes .l path {
+  fill: none;
+}
+#sheen {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+#sheen div {
+  position: absolute;
+  overflow: hidden;
+  contain: strict;
+  display: none;
+}
+#sheen b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  will-change: transform, opacity;
+}
+#sheen i {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#nodes {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+  fill: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #sheen {
+    display: none;
+  }
+}
+
+/* The light of the lanes (glow.js): over the ground and the hills, under the lanes, the text, the cards and the foxes */
+#aura {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  pointer-events: none;
+  display: none;
+}
+.live #aura {
+  display: block;
+}
+/* A title takes on the colour of the lane beside it while light passes there. Both colours are readable on the ground. */
+.lanelit {
+  background: radial-gradient(
+    circle 9em at var(--gx, 0) var(--gy, 50%),
+    color-mix(in srgb, var(--gc) calc(var(--lanelit) * 88%), var(--ink)),
+    var(--ink)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  padding-bottom: 0.22em;
+  margin-bottom: -0.22em;
+}
+/* the lane goes through the house: its windows are as bright as the light in the lane */
+.house.lit rect[fill='var(--sun)'] {
+  fill: color-mix(in srgb, light-dark(var(--window-day), var(--window-night)) calc(var(--lit) * 100%), var(--sun));
+}
+/* the lane is brighter where the light gathers in a bend */
+.glint {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  fill: none;
+  overflow: visible;
+}
+.glint path {
+  stroke-width: calc(var(--w) - 1px);
+  stroke-linecap: round;
+}
+@media print {
+  #aura,
+  .glint {
+    display: none !important;
+  }
+}

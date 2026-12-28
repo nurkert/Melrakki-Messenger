@@ -1,19 +1,32 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The curled-up fox of the lock screen, cut below its moon.
+// The fox of brand/scenes/locked.svg, cut below its moon, with the head that DESIGN.md asks for.
 ---
 <svg viewBox="150 292 900 608" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-          <path fill="var(--hill-far)" d="M0 590C150 520 330 480 520 520C760 570 960 640 1200 560V900H0Z"/><path fill="var(--hill-near)" d="M0 690C190 610 420 560 640 590C860 620 1000 700 1200 690V900H0Z"/><path fill="var(--snow)" d="M0 762C220 730 420 736 620 752C840 770 1020 776 1200 756V900H0Z"/><ellipse cx="602" cy="794" rx="172" ry="7" fill="var(--snow-shade)"/>
+          <path fill="var(--hill-far)" d="M0 590C150 520 330 480 520 520C760 570 960 640 1200 560V900H0Z"/>
+          <path fill="var(--hill-near)" d="M0 690C190 610 420 560 640 590C860 620 1000 700 1200 690V900H0Z"/>
+          <path fill="var(--snow)" d="M0 762C220 730 420 736 620 752C840 770 1020 776 1200 756V900H0Z"/>
+          <ellipse cx="600" cy="797" rx="186" ry="7" fill="var(--snow-shade)"/>
           <g transform="translate(364.5 597) scale(.92)">
-            <clipPath id="z-body"><path id="z-b" d="M316 213H236A210 210 0 0 1 160 199C150 176 130 150 130 130C132 62 184 14 276 14C372 14 436 44 436 93A120 120 0 0 1 316 213Z"/></clipPath>
-            <g clip-path="url(#z-body)"><use href="#z-b" fill="var(--fur-shade)"/><path fill="var(--fur-light)" d="M100 220V0H460V70C400 26 236 30 214 220Z"/><use href="#skull" fill="var(--fur-shade)" transform="translate(178 114) rotate(-7) scale(.29)"/></g>
-            <path fill="var(--fur-soft)" d="M121 213A14 14 0 0 1 121 185H240V213Z"/>
-            <g transform="translate(166 102) rotate(-7) scale(.29)"><use href="#ear-a"/><use href="#ear-b"/><use href="#head"/><use href="#closed"/></g>
-            <clipPath id="z-tail"><path id="z-t" d="M436 93A120 120 0 0 1 316 213H236C196 213 158 203 132 184C124 177 129 169 139 171C172 178 202 172 230 152C254 134 276 124 312 124H380Z"/></clipPath>
-            <clipPath id="z-cast"><path d="M460 30H396C336 40 278 76 278 108C278 132 306 140 330 140H404C424 140 436 126 436 105L460 90Z"/></clipPath>
-            <g clip-path="url(#z-tail)"><use href="#z-t" fill="var(--fur-shade)"/>
-              <g fill="none" stroke-width="19"><g id="z-l"><path class="c1" id="z-1" d="M357.5 90V93A41.5 41.5 0 0 1 316 134.500H236A131.5 131.5 0 0 1 149.3 101.9"/><path class="c2" d="M380.5 90V93A64.5 64.5 0 0 1 316 157.500H236A154.5 154.5 0 0 1 134.1 119.2"/><path class="c3" d="M403.5 90V93A87.5 87.5 0 0 1 316 180.500H236A177.5 177.5 0 0 1 119 136.4"/><path class="c4" d="M426.5 90V93A110.5 110.5 0 0 1 316 203.500H236A200.5 200.5 0 0 1 103.8 153.7"/></g>
-              <g clip-path="url(#z-cast)" stroke="var(--scene-ink)" stroke-opacity=".26"><path d="M357.5 90V93A41.5 41.5 0 0 1 316 134.500H236A131.5 131.5 0 0 1 149.3 101.900M380.5 90V93A64.5 64.5 0 0 1 316 157.500H236M403.5 90V93A87.5 87.5 0 0 1 316 180.500H236M426.5 90V93A110.5 110.5 0 0 1 316 203.500H236"/></g></g></g>
-            <path fill="var(--fur-soft)" clip-path="url(#z-body)" d="M460 30H396C336 40 292 76 292 104C292 120 306 127 330 127H404C424 127 436 114 436 93L460 90Z"/>
+          <defs>
+          <clipPath id="z-tail"><path transform="translate(409.2 140.0) rotate(-64) scale(-0.31 0.31) translate(-600 -690)" d="M400 900L1000 900L1000 190L953 128C944 112 930 105 912 113C780 170 655 290 655 460C655 500 640 535 600 570Z"/></clipPath>
+          <clipPath id="z-cast"><path transform="translate(-13 -5)" d="M385 104C427 104 450 132 450 162C450 190 428 213 388 213H378C346 213 334 191 334 167C334 134 355 104 385 104Z"/></clipPath>
+          </defs>
+          <clipPath id="z-body"><path d="M150 213C118 206 116 160 130 120C146 58 200 20 284 20C380 20 450 70 450 142C450 186 428 213 388 213Z"/></clipPath>
+          <g clip-path="url(#z-body)">
+          <path fill="var(--fur-shade)" d="M150 213C118 206 116 160 130 120C146 58 200 20 284 20C380 20 450 70 450 142C450 186 428 213 388 213Z"/>
+          <path fill="var(--fur-light)" d="M150 150V0H424C334 30 270 90 246 150Z"/>
+          <use href="#skull" fill="var(--fur-shade)" transform="translate(180 106) rotate(-7) scale(.29)"/>
+          </g>
+          <g transform="translate(166 94) rotate(-7) scale(.29)">
+          <use href="#ear-a"/><use href="#ear-b"/><use href="#head"/><use href="#closed"/>
+          </g>
+          <path fill="var(--fur-soft)" d="M121 213A14 14 0 0 1 121 185H330V213Z"/>
+          <!-- the white tail, laid round the front; the light sleeps with it -->
+          <clipPath id="z-root"><path d="M200 60H430V240H200Z"/></clipPath><g clip-path="url(#z-root)"><g clip-path="url(#z-tail)">
+          <g transform="translate(409.2 140.0) rotate(-64) scale(-0.31 0.31) translate(-600 -690)"><path fill="var(--fur-white)" d="M560.6 782.8A342 342 0 0 0 937.1 317.9A278 278 0 0 1 975.8 42.6L500 -94V782.8Z"/><path fill="var(--fur-soft)" d="M573.5 709.9A268 268 0 0 0 868.5 345.6A352 352 0 0 1 917.5 -3L975.8 42.6A278 278 0 0 0 937.1 317.9A342 342 0 0 1 560.6 782.8Z"/><path fill="var(--fur-deep)" d="M560.6 750A309 309 0 0 0 904 330A311 311 0 0 1 943 23L975.8 42.6A278 278 0 0 0 937.1 317.9A342 342 0 0 1 560.6 782.8Z"/></g>
+          <g clip-path="url(#z-cast)"><path fill="var(--scene-ink)" fill-opacity=".2" d="M300 90H470V230H300Z"/></g></g>
+          </g>
+          <path fill="var(--fur-soft)" d="M385 104C427 104 450 132 450 162C450 190 428 213 388 213H378C346 213 334 191 334 167C334 134 355 104 385 104Z"/>
           </g>
         </svg>

@@ -4,8 +4,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:app_bridges/app_bridges.dart' show ProfileBook;
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
+import 'package:app_matrix/src/matrix_pictures.dart';
 import 'package:app_matrix/src/matrix_sharing.dart' show SharingClock;
 import 'package:app_vault/testing.dart';
 import 'package:http/http.dart' as http;
@@ -86,9 +88,11 @@ final class Storage {
     Duration Function()? uptime,
     int fileBudget = 1000 * 1000 * 1000,
     Duration filePatience = const Duration(seconds: 60),
+    List<Duration> picturePauses = MatrixPictures.standardPauses,
     Future<void> Function() load = loadLibrary,
     SharedTypes? Function(Uri server) sharedTypes = SharedTypes.forServer,
     SharingClock? sharingClock,
+    Future<ProfileBook> Function()? loadProfiles,
   }) => MatrixAccount.open(
     profile: profile,
     chosenChats: chosenChats,
@@ -101,9 +105,11 @@ final class Storage {
     uptime: uptime ?? () => Duration.zero,
     fileBudget: fileBudget,
     filePatience: filePatience,
+    picturePauses: picturePauses,
     loadLibrary: load,
     sharedTypes: sharedTypes,
     sharingClock: sharingClock,
+    loadProfiles: loadProfiles,
   );
 
   /// Waits until the search of [account] knows every change of the messages.

@@ -7,6 +7,7 @@ import 'package:app_core/app_core.dart';
 import 'package:meta/meta.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
+import 'picture_shelf.dart';
 import 'schema_steps.dart' show deleteForGood;
 
 /// One part of the attachment of a message.
@@ -39,9 +40,13 @@ final class _Writing {
 /// answer inside a statement. What an interruption leaves is marked and goes
 /// with the next start.
 final class FileStore {
-  FileStore._(this._db, this._budget);
+  FileStore._(this._db, this._budget, this.pictures) {
+    pictures
+      ..accountOf = (() => accountId)
+      ..takes = ((chatId) => takes(chatId));
+  }
 
-  static const _version = 1;
+  static const _version = 2;
   static const pieceSize = 1024 * 1024;
 
   /// Deleted at once: 4 MB take about 30 ms.
@@ -53,6 +58,9 @@ final class FileStore {
 
   final Database _db;
   final int _budget;
+
+  /// Those of people and chats, which belong to no message.
+  final PictureShelf pictures;
 
   /// Nothing of another account is found, changed or deleted.
   String Function() accountOf = () => '';
@@ -70,6 +78,7 @@ final class FileStore {
   static Future<FileStore> open(
     Database db, {
     int budget = standardBudget,
+    int pictureBudget = PictureShelf.standardBudget,
   }) async {
     final version =
         (await db.rawQuery('PRAGMA user_version')).single.values.single! as int;
@@ -106,10 +115,17 @@ final class FileStore {
           'CREATE TABLE written_chats (account_id TEXT NOT NULL, '
           'chat_id TEXT NOT NULL, PRIMARY KEY (account_id, chat_id))',
         );
-        await t.execute('PRAGMA user_version = $_version');
+        await t.execute('PRAGMA user_version = 1');
       });
     }
-    final store = FileStore._(db, budget);
+    if (version < 2) {
+      await db.transaction((t) async {
+        await PictureShelf.create(t);
+        await t.execute('PRAGMA user_version = 2');
+      });
+    }
+    final store = FileStore._(db, budget, PictureShelf(db, pictureBudget));
+    await store.pictures.look();
     store._clean();
     return store;
   }
@@ -327,22 +343,27 @@ final class FileStore {
 
   Future<void> removeChat(String chatId) async {
     _cancel((key) => key.chatId == chatId);
+    if (await pictures.removeChat(chatId)) _isUntidy = true;
     await _remove('account_id = ? AND chat_id = ?', [accountId, chatId]);
     await _db.delete(
       'written_chats',
       where: 'account_id = ? AND chat_id = ?',
       whereArgs: [accountId, chatId],
     );
+    if (_isUntidy) _clean();
   }
 
   /// For a workplace device: nothing stays of chats that are not [chosen], and
   /// with [isStored] no file whose message is not stored, unless it waits to be
-  /// sent. Of all accounts. Completes when the bytes are gone.
+  /// sent. No picture of a person or chat stays that nobody has looked at since
+  /// [oldest]. Of all accounts. Completes when the bytes are gone.
   Future<void> keepOnly(
     Set<String> chosen, {
+    required DateTime oldest,
     bool Function(String chatId, String messageId)? isStored,
   }) => deleteForGood(_db, () async {
     _cancel((key) => !chosen.contains(key.chatId));
+    await pictures.keepOnly(chosen, oldest);
     final gone = [
       for (final row in await _db.query(
         'files',
@@ -423,9 +444,14 @@ final class FileStore {
     await _db.transaction((t) async {
       await _forget(t, '1 = 1', const []);
       await t.delete('written_chats');
+      await pictures.clear(t);
     });
+    _isUntidy = true;
     _clean();
   }
+
+  /// Something was deleted that is no file.
+  var _isUntidy = false;
 
   void _clean() =>
       _cleaning = _cleaning.then((_) => _cleanUp()).onError((_, _) {});
@@ -433,7 +459,8 @@ final class FileStore {
   /// Deletes what was forgotten or broke off. If there is still too much, what
   /// was not used for the longest time follows.
   Future<void> _cleanUp() async {
-    var hasDeleted = false;
+    var hasDeleted = _isUntidy;
+    _isUntidy = false;
     while (!_isClosed) {
       final rows = await _db.query('unfinished', columns: ['id']);
       final id = rows
@@ -506,8 +533,9 @@ final class FileStore {
   Future<void> get cleaned => _cleaning;
 
   /// Ends after the step that is running. The database is closed by its owner.
-  Future<void> close() {
+  Future<void> close() async {
     _isClosed = true;
-    return _cleaning;
+    await pictures.settled;
+    await _cleaning;
   }
 }

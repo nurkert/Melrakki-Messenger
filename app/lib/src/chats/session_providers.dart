@@ -98,6 +98,23 @@ final class _Chats extends Notifier<List<Chat>> {
   }
 }
 
+/// The chats with the bots of bridges. Only who goes to one of them sees it.
+final chatsWithBotsProvider = NotifierProvider<_ChatsWithBots, List<Chat>>(
+  _ChatsWithBots.new,
+);
+
+final class _ChatsWithBots extends Notifier<List<Chat>> {
+  @override
+  List<Chat> build() {
+    final account = ref.watch(accountProvider);
+    final updates = account.chatUpdates.listen(
+      (_) => state = account.chatsWithBots,
+    );
+    ref.onDispose(updates.cancel);
+    return account.chatsWithBots;
+  }
+}
+
 /// The chats that the user keeps at the top, in the order of the user.
 final pinnedChatsProvider = Provider<List<Chat>>(
   (ref) => [
@@ -347,9 +364,10 @@ String _nameToCompare(Chat chat) {
 }
 
 /// For chats that are called the same as another one: what tells them apart,
-/// by the ID of the chat. The ID of the other person, or else the ID of the
-/// chat itself. Never a name of somebody in it: whoever sends an invitation
-/// could take the name or the ID of a friend.
+/// by the ID of the chat. The service, if only one of them came through it: the
+/// user has confirmed the bridge that says so. Otherwise the ID of the other
+/// person, or else the ID of the chat itself. Never a name of somebody in it:
+/// whoever sends an invitation could take the name or the ID of a friend.
 final namesakesProvider = Provider<Map<String, String>>((ref) {
   final byName = <String, List<Chat>>{};
   for (final chat in ref.watch(chatsProvider)) {
@@ -360,6 +378,13 @@ final namesakesProvider = Provider<Map<String, String>>((ref) {
       if (chats.length > 1)
         for (final chat in chats)
           chat.id: switch (chat.contactId) {
+            _
+                when chat.bridge != null &&
+                    chats
+                            .where((c) => c.bridge?.name == chat.bridge!.name)
+                            .length ==
+                        1 =>
+              chat.bridge!.name,
             final id? when chats.where((c) => c.contactId == id).length == 1 =>
               foreignId(id),
             _ => foreignId(chat.id),
@@ -388,7 +413,11 @@ final contactsProvider = Provider<Map<String, Person>>(
   (ref) => {
     for (final chat in ref.watch(chatsProvider).reversed)
       if (chat.contactId case final id?)
-        id: Person(id, chat.people.firstOrNull ?? chat.name ?? id),
+        id: Person(
+          id,
+          chat.people.firstOrNull ?? chat.name ?? id,
+          pictureId: chat.pictureId,
+        ),
   },
 );
 
@@ -416,6 +445,34 @@ final class Jump extends Notifier<({String chatId, String id})?> {
     final id = state!.id;
     state = null;
     return id;
+  }
+}
+
+/// The chat whose threads somebody wants to see, until its view shows them.
+final threadsAskedProvider = NotifierProvider<ThreadsAsked, String?>(
+  ThreadsAsked.new,
+);
+
+final class ThreadsAsked extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.watch(userIdProvider);
+    return null;
+  }
+
+  /// Opens the chat if it is not open.
+  void ask(String chatId) {
+    state = chatId;
+    if (ref.read(openChatProvider) != chatId) {
+      ref.read(openChatProvider.notifier).open(chatId);
+    }
+  }
+
+  /// Whether [chatId] was asked for. Only one view answers, and only once.
+  bool take(String chatId) {
+    if (state != chatId) return false;
+    state = null;
+    return true;
   }
 }
 

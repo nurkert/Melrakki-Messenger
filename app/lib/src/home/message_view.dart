@@ -19,6 +19,7 @@ import '../messages/link_view.dart';
 import '../messages/place_view.dart';
 import '../messages/poll_view.dart';
 import '../messages/sticker_view.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 
 /// What can be done with the messages of a conversation.
@@ -560,7 +561,7 @@ class MessageView extends ConsumerWidget {
                     texts.namesSender(chat, message) &&
                     !isMine &&
                     isFirst
-                ? texts.sender(message)
+                ? texts.senderIn(chat, message)
                 : null,
             lane: switch (lane) {
               final lane? when isFirst && showsLane => AppBubbleLane(
@@ -579,7 +580,11 @@ class MessageView extends ConsumerWidget {
               // With every message, not only above the first: a screen reader
               // can begin at any of them.
               ?lane?.text,
-              texts.messageSpoken(texts.author(message), time, spoken),
+              texts.messageSpoken(
+                isMine ? texts.you : texts.senderIn(chat, message),
+                time,
+                spoken,
+              ),
               if (quoted != null)
                 quotedMessage == null
                     ? quoted
@@ -633,6 +638,11 @@ class MessageView extends ConsumerWidget {
                         for (final r in readers)
                           (id: r.person.id, name: r.person.shownName),
                       ],
+                      avatarOf: (i, size) => PersonAvatar(
+                        readers[i].person,
+                        chatId: chatId,
+                        size: size,
+                      ),
                       label: read,
                       names: read,
                       onPressed: () => actions.openDetails(message),

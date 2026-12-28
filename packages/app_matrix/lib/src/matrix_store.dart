@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:app_core/app_core.dart';
 // Needed for overrides, but not exported.
@@ -18,6 +19,7 @@ import 'delayed_events.dart' show delayIdIn;
 import 'file_transfers.dart';
 import 'link_preview_event.dart';
 import 'message_index.dart';
+import 'room_people.dart';
 import 'search_notes.dart';
 import 'shared_key.dart';
 import 'thread_notes.dart';
@@ -64,6 +66,20 @@ final class MatrixStore extends MatrixSdkDatabase {
   /// What the rooms say about the bridges that made them.
   late final bridgeMarks = BridgeMarks(_access.require);
 
+  /// Who is in them, and whether that is everybody.
+  late final people = KnownPeople(_access.require);
+
+  /// Within a [transaction] that stores all people of [roomId], also those who
+  /// have left.
+  void notePeople(RoomId roomId) => KnownPeople.note(_access.running!, roomId);
+
+  /// Only called after a gap in the sync.
+  @override
+  Future<void> deleteTimelineForRoom(RoomId roomId) async {
+    await people.drop(roomId);
+    await super.deleteTimelineForRoom(roomId);
+  }
+
   static Future<MatrixStore> init(
     Database db,
     TrustStore trust,
@@ -93,9 +109,28 @@ final class MatrixStore extends MatrixSdkDatabase {
     );
     await store.open();
     await store.threads.install();
+    await store.people.install();
     await store._recallMembers();
     return store;
   }
+
+  /// The stored memberships by their [keys], see [rowKey], in few questions.
+  Future<Map<String, Map<String, Object?>>> membersAt(
+    List<String> keys,
+  ) async => {
+    for (var at = 0; at < keys.length; at += _keysAtOnce)
+      for (final row in await _access.query(
+        'box_room_members',
+        where:
+            'k IN (${List.filled(min(_keysAtOnce, keys.length - at), '?').join(',')})',
+        whereArgs: [...keys.skip(at).take(_keysAtOnce)],
+      ))
+        row['k']! as String:
+            jsonDecode(row['v']! as String) as Map<String, Object?>,
+  };
+
+  /// SQLite takes no more than some hundreds everywhere.
+  static const _keysAtOnce = 500;
 
   /// The answers of the server say only who is new or has left.
   Future<void> _recallMembers() async {
@@ -386,6 +421,7 @@ final class MatrixStore extends MatrixSdkDatabase {
   @override
   Future<void> forgetRoom(RoomId roomId) async {
     _access.require();
+    await people.drop(roomId);
     await super.forgetRoom(roomId);
     _limits?.forget(roomId);
     await _files.forgetChat(roomId);
@@ -740,21 +776,89 @@ final class MatrixStore extends MatrixSdkDatabase {
   @visibleForTesting
   static const inChat = 'k >= ? AND k < ?';
 
+  /// The values for [inChat].
+  static (String, String) _bounds(Room room) {
+    final first = TupleKey(room.id, '').toString();
+    final end = first.length - 1;
+    return (
+      first,
+      first.substring(0, end) + String.fromCharCode(first.codeUnitAt(end) + 1),
+    );
+  }
+
   /// Events of [room] that contain [text] anywhere. The SDK could only load
   /// all.
   Future<List<Event>> _eventsWith(Room room, String text) async {
     // Writes of the SDK that are not finished.
     await transaction(() async {});
-    final first = TupleKey(room.id, '').toString();
-    final end = first.length - 1;
-    final last =
-        first.substring(0, end) +
-        String.fromCharCode(first.codeUnitAt(end) + 1);
+    final (first, last) = _bounds(room);
     final rows = await _access.query(
       'box_events',
       columns: ['v'],
       where: '$inChat AND instr(v, ?) > 0',
       whereArgs: [first, last, text],
+    );
+    return [
+      for (final row in rows)
+        Event.fromJson(
+          jsonDecode(row['v']! as String) as Map<String, Object?>,
+          room,
+        ),
+    ];
+  }
+
+  /// The stored events of [room] with these [ids], by their IDs. With the
+  /// threads of deleted ones.
+  Future<Map<String, Event>> eventsNamed(Room room, List<String> ids) async {
+    await transaction(() async {});
+    final result = <String, Event>{};
+    // SQLite takes only so many values at once.
+    for (var i = 0; i < ids.length; i += 500) {
+      final keys = [
+        for (final id in ids.skip(i).take(500)) rowKey(room.id, id),
+      ];
+      final rows = await _access.query(
+        'box_events',
+        columns: ['v'],
+        where: 'k IN (${List.filled(keys.length, '?').join(', ')})',
+        whereArgs: keys,
+      );
+      for (final row in rows) {
+        final event = Event.fromJson(
+          jsonDecode(row['v']! as String) as Map<String, Object?>,
+          room,
+        );
+        result[event.eventId] = event;
+      }
+    }
+    await threads.recall([
+      for (final event in result.values)
+        if (event.redacted) rowKey(room.id, event.eventId),
+    ]);
+    return result;
+  }
+
+  static const _changesOne = r'''
+CASE WHEN instr(v, 'm.replace') = 0 AND instr(v, 'm.annotation') = 0 THEN 0
+WHEN json_valid(v) THEN json_extract(v, '$.content."m.relates_to".event_id')
+IN (SELECT value FROM json_each(?))
+ELSE 0 END''';
+
+  /// The stored edits of [ids] and the reactions to them, whoever sent them.
+  Future<List<Event>> changesOf(Room room, Set<String> ids) async {
+    if (ids.isEmpty) return const [];
+    await transaction(() async {});
+    final (first, last) = _bounds(room);
+    // Never raises for JSON that SQLite cannot read, see [ThreadNotes].
+    final rows = await _access.query(
+      'box_events',
+      columns: ['v'],
+      where: '$inChat AND $_changesOne',
+      whereArgs: [
+        first,
+        last,
+        jsonEncode([...ids]),
+      ],
     );
     return [
       for (final row in rows)
@@ -814,6 +918,7 @@ final class MatrixStore extends MatrixSdkDatabase {
       await SearchNotes.remove(t);
       // What is kept keeps its threads, which nothing could tell again.
       if (!keepMessages) await ThreadNotes.remove(t);
+      await KnownPeople.remove(t);
       for (final table in tables) {
         if (!keepMessages || !_messageTables.contains(table)) {
           await t.delete(table);
@@ -848,8 +953,13 @@ final class _Access implements Database {
   Database require() =>
       isClosed ? throw const AccountException(AccountFailure.wrongState) : _db;
 
+  /// The transaction of the SDK that is being filled now.
+  _Batch? running;
+
   @override
-  Batch batch() => _Batch(require().batch(), () => onWritten?.call());
+  Batch batch() => running = _Batch(require().batch(), () {
+    running = null;
+  }, () => onWritten?.call());
 
   @override
   Future<int> insert(
@@ -915,9 +1025,10 @@ final class _Access implements Database {
 
 /// Several writes of the SDK, which tells of them once they are done.
 final class _Batch implements Batch {
-  _Batch(this._batch, this._onWritten);
+  _Batch(this._batch, this._onCommit, this._onWritten);
 
   final Batch _batch;
+  final void Function() _onCommit;
   final void Function() _onWritten;
   var _isWatched = false;
 
@@ -953,6 +1064,7 @@ final class _Batch implements Batch {
     bool? noResult,
     bool? continueOnError,
   }) async {
+    _onCommit();
     final result = await _batch.commit(
       exclusive: exclusive,
       noResult: noResult,

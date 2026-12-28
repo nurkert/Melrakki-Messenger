@@ -4,8 +4,12 @@ on:
     paths: &paths
       - site/**
       - docs/design/tokens.json
+      - docs/design/icons.json
+      - app/linux/icons/**
+      - app/ios/Runner/Assets.xcassets/AppIcon.appiconset/**
       - brand/**
       - brand.yaml
+      - docs/releases/**
       - tool/check_npm_age.py
       - .github/workflows/site.yml
   push:
@@ -62,14 +66,15 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The site goes live with the first beta. Until the maintainer sets the repository
+  # The site goes live with preview 0.0.1. Until the maintainer sets the repository
   # variable SITE_LIVE to "true", the three jobs below do nothing.
   build:
     needs: check
-    # The daily run only refreshes the imprint of a site that is already on main. A new advisory
-    # or a failed browser download must not hold a corrected address back.
+    # The daily run, and one that is started by hand, only refresh the imprint and the downloads of a site that is
+    # already on main. A new advisory or a failed browser download must not hold a corrected address back, nor keep
+    # a release on the page that was withdrawn.
     if: >-
-      !cancelled() && (needs.check.result == 'success' || github.event_name == 'schedule')
+      !cancelled() && (needs.check.result == 'success' || github.event_name != 'push')
       && vars.SITE_LIVE == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -87,6 +92,9 @@ jobs:
           # Only this repository, by its number, which survives a new name. Forks set their own variable IMPRINT_URL.
           IMPRINT_URL: ${{ github.repository_id == '1507728816' && 'https://nurkert.de/impressum' || vars.IMPRINT_URL }}
           IMPRINT_TITLE: ${{ vars.IMPRINT_TITLE }}
+          # The downloads of this repository. The token only raises the limit of requests.
+          RELEASES_URL: https://api.github.com/repos/${{ github.repository }}/releases
+          RELEASES_TOKEN: ${{ github.token }}
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         id: upload
         with:

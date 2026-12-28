@@ -11,9 +11,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../browser/browser_trips.dart';
 import '../browser/system_gate.dart';
+import '../chats/bridge_bots.dart';
 import '../chats/session_providers.dart';
 import '../commands/shortcuts.dart';
 import '../lock/unlock_controller.dart';
+import '../media/avatar_store.dart';
 import '../media/chosen_files.dart';
 import '../media/file_drops.dart';
 import '../media/recording.dart';
@@ -24,11 +26,13 @@ import '../sign_in/browser_sign_in_controller.dart';
 import '../workplace/kept_chats.dart';
 import '../workplace/kept_notes.dart';
 import 'appearance.dart';
+import 'device_check.dart';
 import 'environment.dart';
 import 'former_drafts.dart';
 import 'left_place.dart';
 import 'local_store.dart';
 import 'quiet.dart';
+import 'start_record.dart';
 import 'system_links.dart';
 import 'waiting_picture.dart';
 
@@ -51,6 +55,17 @@ final class StartFailed extends AppPhase {
   const StartFailed();
 }
 
+/// Nothing could be kept safe here, so nothing is asked for.
+final class Unsafe extends AppPhase {
+  const Unsafe(this.report, {this.isFull = false});
+
+  /// Technical, to copy.
+  final String report;
+
+  /// Only writing failed. More room may help.
+  final bool isFull;
+}
+
 /// There is no vault yet.
 final class FirstStart extends AppPhase {
   const FirstStart();
@@ -61,8 +76,8 @@ final class Locked extends AppPhase {
 
   final Set<Slot> ways;
 
-  /// Whether the app was in front when it locked. Whoever locked it does not
-  /// want to be let in again at once.
+  /// Whether the app was in front when it locked, or when it ended without
+  /// being asked. Whoever locked it does not want to be let in again at once.
   final bool wasOpen;
 }
 
@@ -84,6 +99,19 @@ final class Unlocked extends AppPhase {
   const Unlocked(this.content);
 
   final ProviderContainer content;
+}
+
+/// What is known about an end of the app that nobody chose, until the person
+/// has deleted it or the app ends.
+final lastEndProvider = NotifierProvider<LastEndNotifier, LastEnd?>(
+  LastEndNotifier.new,
+);
+
+final class LastEndNotifier extends Notifier<LastEnd?> {
+  @override
+  LastEnd? build() => null;
+
+  void say(LastEnd? end) => state = end;
 }
 
 final appControllerProvider = NotifierProvider<AppController, AppPhase>(
@@ -109,6 +137,11 @@ final class AppController extends Notifier<AppPhase> {
   /// Whether the computer locks or sleeps, for the whole life of the app. While
   /// a passphrase is checked there is no session yet that could listen.
   StreamSubscription<void>? _computerLocks;
+
+  /// Null until the first start.
+  StartRecord? _record;
+  bool _hasLooked = false;
+  StreamSubscription<void>? _endSignals;
   SystemLinks? _links;
   FileDrops? _drops;
   BrowserTrips? _trips;
@@ -129,6 +162,7 @@ final class AppController extends Notifier<AppPhase> {
   AppPhase build() {
     ref.onDispose(() {
       unawaited(_computerLocks?.cancel());
+      unawaited(_endSignals?.cancel());
       unawaited(_lockSignals.close());
       _picture.dispose();
       _files.dispose();
@@ -163,26 +197,130 @@ final class AppController extends Notifier<AppPhase> {
     _notices ??= environment.notices ?? SystemNotices.ofThisSystem();
     await ref.read(appearanceProvider.notifier).restore();
     unawaited(_forgetCopies());
+    Unsafe? trouble;
     try {
-      // First, so that a broken build is noticed before there is a vault.
+      final record = _record ??= await environment.startRecord();
+      try {
+        await record.claim();
+      } on FileSystemException {
+        // A full disk. The vault has a claim of its own.
+      }
+      onFault = record.note;
+      if (!_hasLooked) {
+        _hasLooked = true;
+        final last = record.takeLast();
+        if (last?.during != null) {
+          // Trying it again could end the app again, so the person decides.
+          state = Unsafe(last!.report);
+          return;
+        }
+        ref.read(lastEndProvider.notifier).say(last);
+      }
+      // First, so that a broken build is noticed before there is a vault and
+      // before anybody has typed something.
+      trouble = await _tryDevice(record);
+      if (trouble != null && !trouble.isFull) {
+        _withdrawOld();
+        reportEvent(AppEvent.startFailed);
+        state = trouble;
+        return;
+      }
       await environment.loadLibraries();
       final vault = _vault ??= await environment.openVault(prompt);
       final isCreated = await vault.isCreated();
+      record.opened(WidgetsBinding.instance.lifecycleState);
+      _endSignals ??= (environment.endSignals ?? _signalsToEnd()).listen(
+        (_) => unawaited(_endNow()),
+      );
       _withdrawOld();
       if (isCreated) {
         _ways = await vault.waysIn();
-        state = Locked(_ways);
+        // A vault that is there may still open on a full disk.
+        // After an end that nobody chose nothing opens by itself, only once: the
+        // person would never see that it is said, and if opening is what ends
+        // the app, it would end again and again.
+        state = Locked(_ways, wasOpen: ref.read(lastEndProvider) != null);
       } else {
-        state = const FirstStart();
+        state = trouble ?? const FirstStart();
       }
     } on VaultInUse {
       state = const InUseElsewhere();
     } catch (_) {
       _withdrawOld();
       reportEvent(AppEvent.startFailed);
-      state = const StartFailed();
+      // Nothing else opens either where nothing can be written.
+      state = trouble ?? const StartFailed();
     }
   }
+
+  /// How long a part may take, twice. Something that hangs keeps nobody before
+  /// an empty page. But this time also passes while a phone holds the app
+  /// still, and then the answer comes right after the first of the two.
+  static const _patience = Duration(seconds: 10);
+
+  /// Null if everything works that the app needs to keep something safe.
+  Future<Unsafe?> _tryDevice(StartRecord record) async {
+    for (final part in DevicePart.values) {
+      record.begin(part);
+      try {
+        final answer = ref
+            .read(environmentProvider)
+            .tryPart(part, record.tryFolder);
+        await answer.timeout(
+          _patience,
+          onTimeout: () => answer.timeout(_patience),
+        );
+      } catch (error, stack) {
+        record.note(error, stack);
+        if (!part.isNeeded) continue;
+        record.passed();
+        return Unsafe(
+          record.describeFailure(part, error, stack),
+          isFull: error is SafetyNotTried,
+        );
+      }
+    }
+    record.passed();
+    return null;
+  }
+
+  /// An end that somebody or the system has asked for. Windows and phones have
+  /// other ways, which Flutter tells about.
+  static Stream<void> _signalsToEnd() {
+    if (!Platform.isLinux && !Platform.isMacOS) return const Stream.empty();
+    // Lives as long as the program.
+    // ignore: close_sinks
+    final asked = StreamController<void>();
+    final signals = [
+      for (final signal in [
+        ProcessSignal.sigterm,
+        ProcessSignal.sigint,
+        ProcessSignal.sighup,
+      ])
+        signal.watch().listen(asked.add),
+    ];
+    asked.onCancel = () async {
+      for (final signal in signals) {
+        await signal.cancel();
+      }
+    };
+    return asked.stream;
+  }
+
+  Future<void> _endNow() async {
+    await end().timeout(const Duration(seconds: 3), onTimeout: () {});
+    exit(0);
+  }
+
+  /// Right before the program ends in order.
+  Future<void> end() async {
+    // First: closing may hang, and that end was asked for all the same.
+    _record?.ended();
+    await lock();
+  }
+
+  /// The app came to the front or left it.
+  void showed(AppLifecycleState state) => _record?.show(state);
 
   /// What was opened elsewhere is not protected there. Nobody waits for this.
   Future<void> _forgetCopies() async {
@@ -402,6 +540,10 @@ final class AppController extends Notifier<AppPhase> {
       shortenDays: _shortenDays,
       forgetCopies: _forgetCopies,
     );
+    // What the first frame shows is opened before it, as far as it is here.
+    await content.preparePictures();
+    // Whoever locked meanwhile has ended it already.
+    if (isOvertaken()) return;
     state = Unlocked(content.container);
   }
 
@@ -554,6 +696,12 @@ final class _Content {
     _states = _account.states.listen((_) => _belong());
     // An answer from the browser counts whatever is on the screen.
     container.listen(browserSignInProvider, (_, _) {});
+    // How chats look counts before the list is seen for the first time.
+    container.listen(
+      hidesBotsProvider,
+      (_, hides) => _account.hidesBots = hides,
+      fireImmediately: true,
+    );
     // So does a chat that goes, on a workplace device.
     container.listen(chosenChatsProvider, (_, _) {});
     // Whoever looks away may go on writing on another device.
@@ -575,6 +723,13 @@ final class _Content {
   bool _isOver = false;
   Future<void> _finishing = Future.value();
   Future<void> _cleaning = Future.value();
+
+  /// The pictures of the chats at the top of the list. It ends soon, whatever
+  /// happens.
+  Future<void> preparePictures() async {
+    if (_isLeft) return;
+    await container.read(avatarStoreProvider).prepareFirst(_account.chats);
+  }
 
   /// Without a parent: nothing in it can be kept by the rest of the app.
   final ProviderContainer container;

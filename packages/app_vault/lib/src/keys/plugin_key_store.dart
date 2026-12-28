@@ -46,8 +46,8 @@ final class PluginKeyStore implements SystemKeyStore {
   const PluginKeyStore(this._prompt, {this.androidEntries});
 
   static const _storage = FlutterSecureStorage();
-  static const _plain = PermanentIds.keychainGroup;
-  static const _guarded = '${PermanentIds.keychainGroup}.guarded';
+  static const _plain = StorageNames.keyStore;
+  static const _guarded = '${StorageNames.keyStore}.guarded';
 
   // The accessibility levels "this device" never move to another device.
   static const _plainMac = MacOsOptions(

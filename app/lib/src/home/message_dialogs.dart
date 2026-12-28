@@ -12,6 +12,7 @@ import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../messages/poll_view.dart';
 import '../people/contact_dialog.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
 import '../shared/failure_text.dart';
@@ -43,7 +44,7 @@ class MessageDetailsDialog extends ConsumerWidget {
       ),
     );
     Widget avatar(Person person) =>
-        AppAvatar(id: person.id, name: person.shownName, size: 32);
+        PersonAvatar(person, chatId: chatId, size: 32);
     final shared = view.sharedNames;
     String? idOf(Person person) =>
         person.shownName.isEmpty ||
@@ -59,12 +60,10 @@ class MessageDetailsDialog extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 AppPersonRow(
-                  avatar: avatar(Person(message.senderId, message.senderName)),
+                  avatar: avatar(message.sender),
                   title: message.isMine
                       ? texts.you
-                      : texts.personHeading(
-                          Person(message.senderId, message.senderName),
-                        ),
+                      : texts.personHeading(message.sender),
                   text: foreignId(message.senderId),
                   isWhole: true,
                   note: texts.moment(context, message.time, now),
@@ -74,12 +73,8 @@ class MessageDetailsDialog extends ConsumerWidget {
                           showAppDialog<void>(
                             context,
                             closeLabel: texts.close,
-                            builder: (_) => ContactDialog(
-                              person: Person(
-                                message.senderId,
-                                message.senderName,
-                              ),
-                            ),
+                            builder: (_) =>
+                                ContactDialog(person: message.sender),
                           ),
                         ),
                 ),
@@ -250,9 +245,9 @@ class _PinsDialogState extends ConsumerState<PinsDialog> {
             AppPersonRow(
               avatar: message.message == null
                   ? null
-                  : AppAvatar(
-                      id: message.message!.senderId,
-                      name: message.message!.senderName,
+                  : PersonAvatar(
+                      message.message!.sender,
+                      chatId: widget.chatId,
                       size: 32,
                     ),
               title: message.message == null

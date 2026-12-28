@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../shared/avatars.dart';
 import '../shared/failure_text.dart';
 
 /// Finds people by name, full Matrix ID or link while somebody types. Everybody
@@ -221,7 +222,7 @@ class _PeopleFinderState extends ConsumerState<PeopleFinder> {
     final isChosen = isMe ? null : widget.isChosen?.call(person.id);
     return AppPersonRow(
       key: ValueKey(person.id),
-      avatar: AppAvatar(id: person.id, name: name, size: 36),
+      avatar: PersonAvatar(person, chatId: null, size: 36),
       title: name.isEmpty ? foreignId(person.id) : name,
       text: [
         if (name.isNotEmpty) foreignId(person.id),

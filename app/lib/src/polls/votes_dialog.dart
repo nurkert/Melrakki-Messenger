@@ -11,6 +11,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../messages/poll_view.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 
@@ -158,7 +159,7 @@ class _VotesDialogState extends ConsumerState<VotesDialog> {
     final isShared =
         (names[_names[id]] ?? 0) > 1 || view.sharedNames.contains(_names[id]);
     return AppPersonRow(
-      avatar: AppAvatar(id: id, name: name, size: 32),
+      avatar: PersonAvatar(person, chatId: widget.chatId, size: 32),
       title: id == ownId
           ? texts.you
           : name.isEmpty

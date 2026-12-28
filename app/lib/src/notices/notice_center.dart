@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_matrix/pictures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
@@ -194,8 +195,28 @@ final class NoticeCenter {
         ? _ref.read(namesakesProvider)
         : const <String, String>{};
     unawaited(
-      _system.show(_ids.show(notice.key), texts.notice(notice, names), alert),
+      _system.show(
+        _ids.show(notice.key),
+        texts.notice(notice, names),
+        alert,
+        picture: switch (notice) {
+          // Only where names are shown too, and never loaded for a notice.
+          ChatNotice(chat: Chat(:final pictureId?, :final id)) =>
+            () => _picture(pictureId, id),
+          _ => null,
+        },
+      ),
     );
+  }
+
+  Future<NoticePicture?> _picture(String pictureId, String chatId) async {
+    final pictures = _ref.read(accountProvider).pictures;
+    for (final size in [ProfileSize.small, ProfileSize.medium]) {
+      if (!pictures.has(pictureId, size)) continue;
+      final bytes = await pictures.read(pictureId, size, chatId: chatId);
+      return bytes == null ? null : await roundPicture(bytes, side: 96);
+    }
+    return null;
   }
 
   void _withdraw(String key) {
@@ -336,8 +357,10 @@ extension NoticeTexts on AppLocalizations {
     final text = cleanName(content(message.content), longest: 200);
     // Nothing of it could be seen.
     if (text.isEmpty) return noticeMessages(1);
-    return namesSender(chat, message)
-        ? previewFrom(sender(message), text)
+    final said = namesSender(chat, message)
+        ? previewFrom(senderIn(chat, message), text)
         : text;
+    // Only here, where also the words are allowed.
+    return message.threadId == null ? said : noticeInThread(said);
   }
 }

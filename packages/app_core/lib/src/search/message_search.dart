@@ -44,6 +44,7 @@ final class SearchHit {
     required this.time,
     required this.text,
     this.content,
+    this.threadId,
   });
 
   final String chatId;
@@ -62,6 +63,9 @@ final class SearchHit {
   /// What the text is from, so that a poll can be told from a sentence.
   final MessageContent? content;
 
+  /// The first message of the thread it stands in. Null in the main lane.
+  final String? threadId;
+
   @override
   bool operator ==(Object other) =>
       other is SearchHit &&
@@ -73,7 +77,8 @@ final class SearchHit {
       other.isNameShared == isNameShared &&
       other.time == time &&
       other.text == text &&
-      other.content == content;
+      other.content == content &&
+      other.threadId == threadId;
 
   @override
   int get hashCode => Object.hash(chatId, messageId, text);

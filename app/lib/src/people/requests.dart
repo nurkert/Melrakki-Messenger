@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/chat_actions.dart';
 import '../chats/session_providers.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import '../shared/people_texts.dart';
@@ -311,9 +312,12 @@ class InvitationAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Invitation(:isDirect, :inviter, :chatId, :name) = invitation;
-    return AppAvatar(
+    return PictureAvatar(
       id: isDirect ? inviter.id : chatId,
       name: isDirect ? inviter.shownName : name ?? '',
+      // Of somebody the user knows. No picture of an invitation is loaded.
+      pictureId: isDirect ? inviter.pictureId : null,
+      chatId: null,
       icon: isDirect ? null : AppIcons.group,
     );
   }
@@ -369,7 +373,7 @@ class InvitationDialog extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppPersonRow(
-            avatar: AppAvatar(id: inviter.id, name: inviter.shownName),
+            avatar: PersonAvatar(inviter, chatId: null),
             title: texts.personHeading(inviter),
             text: foreignId(inviter.id),
             isWhole: true,

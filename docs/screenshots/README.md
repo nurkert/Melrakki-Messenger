@@ -94,6 +94,14 @@ One thread by itself. The others wait behind their tabs.
 <a href="single-thread-computer.webp"><img src="small/single-thread-computer.webp" width="520" alt="One thread by itself. The others wait behind their tabs. (computer)"></a>
 </p>
 
+All threads of a chat in one place. Old ones open whole, without loading the chat.
+
+<p>
+<a href="thread-list-phone.webp"><img src="small/thread-list-phone.webp" width="250" alt="All threads of a chat in one place. Old ones open whole, without loading the chat. (phone)"></a>
+<a href="thread-list-computer-dark.webp"><img src="small/thread-list-computer-dark.webp" width="520" alt="All threads of a chat in one place. Old ones open whole, without loading the chat. (computer, dark)"></a>
+<a href="thread-list-phone-german.webp"><img src="small/thread-list-phone-german.webp" width="250" alt="All threads of a chat in one place. Old ones open whole, without loading the chat. (phone, German)"></a>
+</p>
+
 ## Finding things
 
 The search finds chats, people and every message on this device.
@@ -119,10 +127,22 @@ A name is enough to find somebody.
 <a href="new-chat-phone-german.webp"><img src="small/new-chat-phone-german.webp" width="250" alt="A name is enough to find somebody. (phone, German)"></a>
 </p>
 
+The part of a picture that stands for somebody is chosen with a finger.
+
+<p>
+<a href="own-picture-phone.webp"><img src="small/own-picture-phone.webp" width="250" alt="The part of a picture that stands for somebody is chosen with a finger. (phone)"></a>
+</p>
+
 Everything about a group, on one page.
 
 <p>
 <a href="chat-info-phone.webp"><img src="small/chat-info-phone.webp" width="250" alt="Everything about a group, on one page. (phone)"></a>
+</p>
+
+A chat from another service looks like any other. How it gets there is said openly.
+
+<p>
+<a href="service-chat-phone.webp"><img src="small/service-chat-phone.webp" width="250" alt="A chat from another service looks like any other. How it gets there is said openly. (phone)"></a>
 </p>
 
 ## Private by default
@@ -152,6 +172,12 @@ While it is locked, nothing can be read, not even who has written.
 <p>
 <a href="locked-phone.webp"><img src="small/locked-phone.webp" width="250" alt="While it is locked, nothing can be read, not even who has written. (phone)"></a>
 <a href="locked-computer-dark.webp"><img src="small/locked-computer-dark.webp" width="520" alt="While it is locked, nothing can be read, not even who has written. (computer, dark)"></a>
+</p>
+
+After an end that nobody chose, the next start says so once.
+
+<p>
+<a href="last-end-phone.webp"><img src="small/last-end-phone.webp" width="250" alt="After an end that nobody chose, the next start says so once. (phone)"></a>
 </p>
 
 Face ID opens the app by itself; the other ways come only when they are needed.

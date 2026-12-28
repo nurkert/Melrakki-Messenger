@@ -295,11 +295,16 @@ The Matrix SDK does not evaluate the necessary markers, so our own `Conversation
 - Ghosts are known by the Matrix IDs the bridge returns, or by the ghost ID pattern on the bridge's own homeserver, which comes from the profile and is confirmed together with the bot. A member from another homeserver is never a ghost. If the pattern is unknown, everybody is shown.
 - `io.element.functional_members` alone never hides anyone.
 - A private chat needs `com.beeper.room_type.v2` = `dm`. The older `com.beeper.room_type` is also `dm` for groups and counts only when exactly one ghost remains.
-- The user's own ghost comes from the bridge's reply for the user's own identifier or is confirmed once, never guessed from the name.
-- Hide management rooms and the bot's join messages.
+- The user's own ghost comes from the bridge's reply for the user's own identifier, from what the bridge wrote into a private chat, or is confirmed once, never guessed from the name. Until then it is shown. What it writes is called "You" and is not counted as unread.
+- The word of the bridge counts in a private chat only if the confirmed bot itself wrote the service members, names the ghost before itself there, made the room for one account at the service (`fi.mau.receiver`), and nobody but the bridge's own people and the user was ever in it. Behind itself the framework names assistants of the service, who are not the user. Somebody else on the server could have invited the user into a chat of their own. "This is not me" stands above the word of the bridge.
+- Hide management rooms and the bot's join messages. A management room is one without a marker in which nobody but the user and the bot has ever been, and which one of the two has made; whoever invites the bot into a chat and leaves must not hide it.
+- Hiding makes nothing look safer: the encryption is called "up to the bridge" in the chat info as soon as a confirmed bridge made the room, warnings about devices go on naming everybody, and a chat with a hidden bot offers no identity to compare. Receipts of a hidden bot say nothing about the person.
+- **"Every other member" needs the whole list,** and the server names only those who write. So `app_matrix` asks once for the people of all rooms of a bridge, with one request for all of them, and notes for which rooms it knows everybody. A gap in the sync takes the note back before the sync is stored. The room keeps its look for three seconds at most, until the server has said who is there now; anybody else who joins, is invited or writes ends it at once, and so does a number of people that is not the one this device knows. Groups of more than 100 people are asked for when they are opened and show everybody until then.
+- **A bridged private chat is a private chat in every place** (decided by the maintainer on 2026-12-27): list, title, conversation, chat info, search, forwarding, chats at the top, "New chat", screen reader, and the colour and letters of its picture. A notice says "Tobi: Hello", never "Tobi in Tobi". What the hidden bot says or the user has written at the service is told by no notice and not counted in one. The rule stands in `app_core` (`Chat.tellsOf`, `Chat.namesSenderOf`), so that push follows it too.
+- **On by default, with one switch for all bridges** in the account, on this device alone. Switched off, everybody is shown as Matrix has it, at once and without a restart. The chat with the bot is then in the list as well, but without its words, and stays out of notices, search and previews. The encryption is called "up to the bridge" either way.
 - The bot stays visible in the chat info under "Technical", and "Open the chat with the bot" is there and under "Services". An invisible participant would be a security problem.
 
-Tests: a stranger forges `m.bridge`, `functional_members` and the room type, also with the ID of the real bot in it; nobody may be hidden.
+Tests: a stranger forges `m.bridge`, `functional_members` and the room type, also with the ID of the real bot in it; nobody may be hidden. The rules are plain Dart (`resolver_test.dart` in `app_bridges`); `bridged_chats_test.dart` in `app_matrix` feeds them from a server in any order, and once more from the simulated bridge.
 
 ### Bridges of our own (prepared, not built)
 
@@ -555,6 +560,16 @@ Tests: access refused, limited and withdrawn; one number in two entries; numbers
 
 If a bridge cannot do something, Melrakki does not show it there.
 
+**Pictures of people and chats** stand wherever somebody is named with room for one. A chat with one person shows that person, a group its own picture, and whoever has none their initials or a symbol. If there are several pictures of a person, the first of these counts:
+
+1. the one the user has chosen for them (stage 4),
+2. the one of the device's address book, if the user has allowed that; off by default (stage 4, or a small piece before),
+3. the one of the service over which the user writes with them most, counted on the device over the last 90 days in both directions. Another service takes over only with a third more messages, so that the picture does not switch back and forth,
+4. any other, the newest first,
+5. the initials.
+
+Until people are joined over several services each private chat is one person, and 3 and 4 are the picture of that person and the one of the room. One function decides, `choosePicture` in `app_core`; whoever knows another picture only adds a candidate. Small versions come from the user's own server and lie in the vault, up to 40 MB, 8 MB on a workplace device. Ones not seen for 90 days go. The user sets, cuts, removes and takes back the own picture and that of a group.
+
 **Native Matrix chats** need no bridge and are complete by themselves:
 
 - **New chat** starts on Matrix. A person is found by name on the user's homeserver, by full Matrix ID, by link or by QR code. Connected services stand beside it as a choice and are never picked silently.
@@ -611,6 +626,17 @@ The merged view is the default. It must be easy to see one conversation as the o
 - **Where we were:** with a single lane shown, a mark says how far the other person has read, if the service reports it. Without a report there is no mark, never a guess. In a thread a report for that thread counts, or one for the whole chat; one for the main lane says nothing about a thread. Only in a chat with one other person.
 - **Nothing gets lost:** hidden lanes keep their tab, muted, with their unread count. A message counts as read only once it was shown. A quote or search hit from a hidden lane shows that lane again. The bar says how many lanes are hidden. A message in a hidden lane gives a notice although its chat is open. What came while a lane was hidden counts as read only once somebody has seen the first of it. Something is hidden only as long as a tab says so: when the last hidden lane ends, all are back.
 - **It is a view, not a setting:** leaving the chat shows all lanes again. Replies go to the shown lane.
+
+### A thread on its own
+
+A thread can be far above what the chat has loaded, or in a part that this device never had.
+
+- **Shown alone it is whole.** Its messages are asked from the server by their relation to the first one, then the edits of them and the reactions, each page checked as if the server lied. One load asks at most 20 times, whatever the answers say; more comes only when somebody asks for it, and never more than 5,000 messages. Of the messages that are answered there and lie elsewhere, at most 50 are asked for while the chat is open. If the server asks for a rest, no thread is asked for before that is over.
+- **It stays in memory** as long as somebody looks at it or the field has an answer to one of its messages. In the stored timeline it has no place: a chat there is one piece with one end where older messages go on, and a guess would hide a gap. So nothing changes in the chat itself, neither what is loaded nor what counts as read. A workplace device shows only what its days allow and stores none of its messages. A picture or a file that somebody opens there lies encrypted among the files like any other, and goes at the next unlock.
+- **What this device has comes first**, from the notes on every stored message. If the database has everything since the first message, no server is asked. A stored message that the server does not name any more was probably deleted: it is asked for by itself, and left out if there is no answer.
+- **Offline** the stored part is shown, and the rest is said. It is asked for as soon as the server answers again. After a gap in the sync the thread is read anew, while what was there stays.
+- **A server without these questions** (Matrix before 1.3) makes the chat load back to the first message, at most 20 pages at once. One that does not go deeper than one step (before 1.10) names the newest edit of each message, but not all reactions; that is said.
+- **The list of all threads** comes from the server, by the newest answer. Without it, from the notes of this device. Only the server says how many answers there are.
 
 Tests: every combination of up to four lanes keeps order and graph rules; no receipt is sent for a hidden message; the anchor message does not move.
 
@@ -855,14 +881,15 @@ Tests check each of these defaults. If one changes, the build fails.
 - Opening a file in another program is an explicit export. A picture, video or sound gets the extension of the type its first bytes say, not the one of its sender: a web page can begin like a picture. Melrakki deletes its copy on lock and on start. A program, by its extension or its first bytes, is never opened: the app says what it can do and only saves it. On Windows the copy carries the mark of a file from the internet.
 - Opened pictures stay in memory only while they are on the screen, and up to 64 MB of those seen last. They go with the lock and when the system needs memory.
 - One-time codes use the system's sensitive clipboard flag and expiry where offered.
-- The logger accepts event codes only. There is no automatic crash upload.
+- The logger accepts event codes only. There is no automatic crash upload. After an end that nobody chose, the next start says so once and shows a report that the user can read, copy and delete. It holds kinds and places of faults, never their text. On phones an end counts only while the app is in front, and after a restart of the computer, a new sign-in to it or an update of the app it does not count.
+- Before the first page and at every start before the lock, the app tries what protects and what opens messages and mails, see T47 in the threat model. If that fails, or ends the app twice in a row, it asks for nothing.
 - Swap and hibernation rely on the system's disk encryption. Melrakki says so and recommends it.
 
 The marker-text test also runs after opening an attachment, playing a video, recording, a crash and a forced kill.
 
 ### Storage
 
-Attachments live inside an encrypted database as well: the Matrix SDK's file cache writes files straight to disk and therefore stays off. They have a database file of their own in the vault, so that storing or deleting a large one does not hold up messages. It keeps up to 2 GB; what was not used for the longest time goes first, but never a file that is not sent yet. One attachment has at most 100 MB, because the Matrix SDK encrypts and checks a file only as a whole. Its library needs four times the size in memory for that, and an encrypted file of 100 MB took up to 520 MB for a moment when measured. Only one is encrypted or opened at a time, and of those over 5 MB only one is loaded and one sent, whatever chats they are in. Files of unencrypted chats pass through piece by piece.
+Attachments live inside an encrypted database as well: the Matrix SDK's file cache writes files straight to disk and therefore stays off. They have a database file of their own in the vault, which also holds the small pictures of people and chats, so that storing or deleting a large one does not hold up messages. It keeps up to 2 GB; what was not used for the longest time goes first, but never a file that is not sent yet. One attachment has at most 100 MB, because the Matrix SDK encrypts and checks a file only as a whole. Its library needs four times the size in memory for that, and an encrypted file of 100 MB took up to 520 MB for a moment when measured. Only one is encrypted or opened at a time, and of those over 5 MB only one is loaded and one sent, whatever chats they are in. Files of unencrypted chats pass through piece by piece.
 
 | Platform | How the key is released |
 |---|---|
@@ -907,6 +934,7 @@ The **workplace profile** is chosen before sign-in and limits what the computer 
 - It is verified from the phone, which then asks "Whose device is this?", see below. It never requests, accepts or stores the key backup key, the Matrix recovery key, cross-signing keys or the key for shared drafts. The user's other Melrakki devices give secrets and older room keys only to devices on a list of full devices; unknown means no. The workplace device is never on it. Older messages stay locked there. Other Matrix clients of the user do not know this mark and may answer such requests; setup says so. A test sends these requests from a manipulated workplace client.
 - It keeps only selected chats, none of them selected beforehand, for 1, 7 or 30 days. Message keys for other chats are discarded, and of the account data of a chosen chat only the read mark, tags, the unread mark and the setting for previews are kept. The server sends such keys, invitations and more even when it is asked for the selected chats alone, so the app itself removes them ([prototype 12](prototypes/12-sharing.md)): the client before the SDK sees them, and the database again when something is written. No request about another chat, a secret or the backup goes out. What the app does not know is removed as well. What is too old goes at each unlock, before anything is shown; while it is locked nothing can be deleted, and the app says so.
 - Deleting old messages also shortens their keys: a key that is still in use opens only the messages that stay and later ones.
+- Of pictures of people and chats it keeps only those seen in a chosen chat, until the chat goes or nobody has looked at them for the chosen days.
 - It shows no invitations, finds no place, has no stickers of its own and fetches no link previews. Scheduled messages are listed only for the selected chats.
 - The choice is made before the vault exists and holds until everything is erased. Only the days can be shortened later, never extended. It lies in the vault and is written in the same step that creates it; nothing outside tells it. A profile that cannot be read opens no account; a vault without one counts as personal only if it shows that it was used before there were profiles. After a sign-out from elsewhere its data goes at once and not after seven days.
 - [One list](../packages/app_matrix/test/support/kept_tables.dart) names for each feature, table, column, kind of value and file why it may be there and when it goes. A test compares it with the databases as they are opened, so a change that stores something new fails until it has its row. A second test lives a day against a server that says everything and searches the bytes of the files, with a personal device as the control.
@@ -990,9 +1018,11 @@ Merges only with green CI. Minimum coverage 90 % in `core`, `vault`, `bridges`, 
 ### Where they run
 
 - **Pull request:** format, analysis, unit, property and golden tests, Docker integration tests on Linux, a debug build per platform. macOS and iOS jobs run only when app or native code changed; newer pushes cancel older runs.
+- **First start on real systems**, when the app, a package or a native part changed: a new iPhone simulator, and an Android emulator with pages of 16 KB. Nothing is replaced. From the first page through passphrase and key to the sign-in, then the app is ended from outside, opened with the passphrase and with the key, and erased. Android runs a release build for the processor of the runner; simulators only take debug builds, so what is special to a release for iPhones is checked by `tool/check_native.py` and by a person with `tool/check_device.sh`. An emulator that does not come up is started once more; a failure of the app is never repeated.
+- **Every build of a system** is looked into by `tool/check_native.py`: needed libraries and functions, processors, lowest system, pages of 16 KB, paths of the computer that built it, SQLCipher, and what libsodium found out about the system.
 - **Merge to main:** end-to-end tests on Linux with Docker, and the Android emulator on the same runner. On macOS and the iOS simulator the homeserver runs as a normal process, because hosted Apple runners cannot run Docker. Stage 0 proves this setup. Windows does the same if it proves stable. Fake servers cover error cases, never encryption.
 - **Against Element Web:** a pinned Element Web with invented accounts beside the throwaway homeserver, driven by a script, on every merge to main and by hand on a branch. Element X is checked on a phone by a person.
-- **Before each release, on real devices with a checklist in the repository:** biometric unlock and changed enrolment, push while locked, frame times at 120 Hz, VoiceOver and Orca.
+- **Before each release, on real devices with a checklist in the repository:** `sh tool/check_device.sh`, biometric unlock and changed enrolment, push while locked, frame times at 120 Hz, VoiceOver and Orca.
 - **Performance:** CI compares with the previous main build on the same runner type. The budgets of 100 ms and 8.3 ms are checked on the reference devices named in `docs/PERFORMANCE.md`.
 - **Golden tests** use fixed component renderings on one Linux image with bundled fonts. Website pictures come from `docs/screenshots/`, see section 8.
 - **Accessibility:** labels, contrast and target size are checked for every component.
@@ -1001,8 +1031,8 @@ Merges only with green CI. Minimum coverage 90 % in `core`, `vault`, `bridges`, 
 
 - GitHub Actions builds all platforms on every merge.
 - Versioned, signed tags; checksums, SBOM and provenance for every release.
-- macOS: signed, notarized DMG. Windows: signed MSIX. Linux: apt repository with `.deb` files, Flatpak, AppImage and an Arch package. Android: APK and Play Store. iOS: TestFlight, then App Store.
-- Channels: nightly, beta, stable.
+- macOS 13 or newer, because Flutter builds the native libraries for that: signed, notarized DMG. Windows: signed MSIX. Linux: apt repository with `.deb` files, Flatpak, AppImage and an Arch package. Android: APK and Play Store. iOS: TestFlight, then App Store.
+- Channels: nightly, beta, stable, and before them the early previews 0.0.x, see [RELEASE.md](RELEASE.md).
 
 This needs the Apple Developer Program and, for stage 7, a Play and a Microsoft account. A Windows signing certificate is needed only for a direct download outside the Microsoft Store. The maintainer creates accounts and keys.
 
@@ -1029,7 +1059,7 @@ This needs the Apple Developer Program and, for stage 7, a Play and a Microsoft 
 - Stores, Flatpak and the apt repository deliver updates through the system. The macOS DMG uses Sparkle with EdDSA signatures in addition to notarization. The AppImage only announces a new version and links to the download. The check sends no identifier and can be switched off.
 - The Sparkle key is separate from the platform certificates and kept offline with a backup. If lost, it is replaced through Sparkle's key rotation under the same Developer ID.
 - Release signing runs only for protected tags in a protected GitHub environment with manual approval. Pull requests, forks and nightlies never see release secrets; `pull_request_target` is not used. Native libraries are pinned by checksum or built from source.
-- Nightly, beta and stable have separate app IDs and data directories.
+- Nightly, beta and stable have separate app IDs and data directories. So do the early previews: their IDs stand in `ids-preview.yaml` and never change, and `tool/check_channel.py` refuses a build that holds IDs of another channel.
 - Windows comes through the Microsoft Store first, which signs MSIX packages at no cost. A direct download follows once a certificate exists, with SignPath Foundation checked first. The Play and Microsoft accounts are needed only for stage 7.
 - `SECURITY.md` names a private reporting channel. `docs/RELEASE.md` covers a stolen key and a withdrawn release.
 
@@ -1047,13 +1077,14 @@ Test before the beta: an update from the previous build on macOS, including reje
 
 ### Website and downloads
 
-An Astro site under `site/`, deployed to GitHub Pages with GitHub Actions. It uses the same tokens as the app: `tokens.json` becomes CSS while it is built. Home, imprint, privacy and the page for wrong addresses are built. Downloads, bridge guides and changelog follow with their content.
+An Astro site under `site/`, deployed to GitHub Pages with GitHub Actions. It uses the same tokens as the app: `tokens.json` becomes CSS while it is built. Home with the downloads, imprint, privacy and the page for wrong addresses are built. Bridge guides and changelog follow with their content.
 
-- **It goes live with the first beta.** The deploy jobs run only when the maintainer sets the repository variable `SITE_LIVE` to `true` and Pages to "GitHub Actions".
-- **Change these texts first**, in `site/src/text/de.json` and `en.json`; they say that nothing is released yet: `meta.home`, `hero.status`, `server.text`, `security.note`, the group `systems` and `privacy.app`.
+- **It goes live with preview 0.0.1** (decided on 2026-12-27; before, it was the first beta). The deploy jobs run only when the maintainer sets the repository variable `SITE_LIVE` to `true` and Pages to "GitHub Actions".
+- **What works and what is planned** are never mixed: the page has a list for each, says at every example that it is the plan for 0.1.0, and calls the preview a preview. The words about the release change by themselves with the first release. Whoever moves something from one list to the other changes `systems.today` and `systems.planned` in `site/src/text/de.json` and `en.json`; `docs/STATUS.md` decides.
 
 - **Content:** home, downloads, security, bridge guides, changelog. English and German.
-- **The download page** detects the system and reads versions, sizes and checksums from the GitHub release at build time. It only lists packages that really exist.
+- **Downloads** are read from the GitHub releases while the site is built: the newest published one, previews included, with its `.deb` for amd64 and arm64, its `.dmg` and its `.apk`. The page lists only files that exist, with their size and the SHA-256 checksum GitHub computed. If the newest release has no files, because it was taken back, the page offers nothing: an older one never stands in for it. Beside the image for the Mac stands that Apple has not checked it, with a link to the steps in the notes of that release (their headings are checked), and beside the `.apk` that a newer version cannot be installed over it. A file without a checksum, or a wrong answer, stops the build, and the old site stays online. Only the official build asks (`RELEASES_URL` in `.github/workflows/site.yml`); after a release the workflow is started by hand, or the daily run brings it.
+- **The scene** of the first section, the landscape and the devices are drawn by the code in `site/src/drawing` while the site is built, and moved by `site/src/scripts/home`. Two kinds of pictures are committed as results: the bodies of the devices (`site/src/pictures/devices/README.md`) and the finished pictures for visitors without script or WebGL (`site/scripts/make-stills.mjs`).
 - **Pictures from the real app:** `tool/screenshots.sh` draws a chosen set of screens as phone, tablet and computer from the real widgets with one invented story, and always gives the same bytes on the same system. They are committed in `docs/screenshots/`, so every change of a screen shows its new pictures in the same pull request. A job on `main` draws them again and says when they are out of date; it never writes. Simulators would be slower, need a server and never give the same picture twice. The pictures are for the documentation and the website, not golden tests. They use the free fonts Inter and Noto Emoji, because Apple allows its own only for drafts and on its own systems. Real user data never appears in them.
 - **Release flow:** test, build and sign packages, capture pictures, create the release, build the site, check links, deploy. If a step fails, the old site stays online.
 - **Pull requests** build the site and attach it as an artifact without publishing it.
@@ -1063,9 +1094,10 @@ An Astro site under `site/`, deployed to GitHub Pages with GitHub Actions. It us
   - HTTPS only, no redirects, 15 seconds, 64 KB. `hast-util-sanitize` reduces the page to a few text tags without attributes; only `https`, `mailto` and `tel` links stay links.
   - If the address does not answer, the page is not titled as an imprint or it has no postal address, the build stops and the old site stays online. A maintenance notice therefore never replaces the imprint.
   - Forks set their own address (`IMPRINT_URL`, and `IMPRINT_TITLE` if the page is not called "Impressum", "Imprint" or "Legal notice") or show a note, so nobody publishes a foreign imprint by accident.
+  - If the page names no usable mail address, the build warns. It never repairs one that is written differently, such as with "(at)".
   - Pull request builds never fetch it, because their files can be downloaded. The site is deployed through the Pages action, never through a branch, so the address does not end up in a commit.
   - The Pages artifact holds the imprint, and anyone signed in to GitHub can download artifacts of a public repository. It is kept for one day at most and deleted right after the deployment.
-  - A daily build keeps the imprint current. The full check runs too, but its failure does not hold this build back; the check of links and files inside the build still does.
+  - A daily build keeps the imprint current. The full check runs too, but its failure does not hold this build back, nor one that is started by hand, for example after a release was taken back; the check of links and files inside the build still does.
 
 ## 9. License
 
@@ -1104,7 +1136,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 
 **Signing may come at any time or never** (decided on 2026-12-23). Nothing else waits for it: whatever depends on it is postponed, stays listed as open in `docs/STATUS.md`, and is kept possible in the design. Every feature has a way that works unsigned or a clear notice why it is missing. The dates for the Apple account in this plan mean "once it exists".
 
-**Until the Apple Developer Program account exists**, Apple builds run on the maintainer's own devices with free development signing. Such a build stops starting after seven days and is then reinstalled over the old one, which keeps its data. These builds use a separate, neutral development app ID, never the final one, because an ID registered under free signing may not be available to the later account. The move to the final ID is a new installation: sign in again and restore from the Matrix recovery key; local-only data moves with the encrypted export file. Push, TestFlight, the notarized DMG and the final keychain setup stay unproven until then. External TestFlight and neutral push follow as soon as the account exists. An unsigned Mac app can be built from the source; a public download for the Mac waits for signing.
+**Until the Apple Developer Program account exists**, Apple builds run on the maintainer's own devices with free development signing. Such a build stops starting after seven days and is then reinstalled over the old one, which keeps its data. These builds use a separate, neutral development app ID, never the final one, because an ID registered under free signing may not be available to the later account. The move to the final ID is a new installation: sign in again and restore from the Matrix recovery key; local-only data moves with the encrypted export file. Push, TestFlight, the notarized DMG and the final keychain setup stay unproven until then. External TestFlight and neutral push follow as soon as the account exists. An unsigned Mac app can be built from the source. The early previews are the only public download for the Mac before signing; their notes say how to open them and what that means.
 
 ## 11. Biggest risks
 
@@ -1120,6 +1152,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 
 ## 12. Decided
 
+- An early preview 0.0.1 comes before the stages are done, as an app of its own beside the later one (wish of the maintainer, 2026-12-27). It is the exception to the rule that nothing stores real data before the neutral domain is chosen: its data never moves to the real app, and its notes say so.
 - Audience: own use first, later public as open source.
 - Server: own homeserver with full access.
 - Bridges in the first version: WhatsApp, Telegram, Signal, Instagram, Discord and LinkedIn, all with mautrix, and Messenger as planned before (2026-12-24; replaces the list without Discord and LinkedIn).
@@ -1147,7 +1180,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - Auto-lock: 5 minutes after last use, 1 minute in the workplace profile, and at once when the computer locks or sleeps. Configurable.
 - Recovery: a recovery key at setup, for a password manager or for paper. Without it and the passphrase, local data is lost; there is no back door.
 - Work happens on branches with pull requests; each task has its own git worktree. A branch is merged into `main` once its checks pass, also by the coding assistant.
-- The website goes public with the first beta. Its pipeline is built earlier.
+- The website goes public with preview 0.0.1 (changed on 2026-12-27, before it was the first beta).
 - Homeserver: the existing Synapse stays; its settings are checked against the server contract (3a).
 - Desktop lock on private computers: 5 minutes without mouse or keyboard, so notices keep arriving during other work. Where Linux reports no idle time, the last use of Melrakki counts. The workplace profile locks 1 minute after the last use of Melrakki.
 - A locked desktop shows no notices; the phone does.
@@ -1177,6 +1210,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - The first start is one place and one sheet instead of pages that slide in. Protecting the app with a passphrase is offered first but can wait; the emergency key may go into a password manager instead of onto paper (wishes of the maintainer, 2026-12-27). Details in section 6.
 - Signing in happens inside the app by default, the browser is the other way; matrix.org is the provider that a new user finds set (2026-12-27; replaces "only the browser" for servers with OAuth). Details in section 3a.
 - DKIM signatures are checked with mail-auth, and the question for the key follows the rule in section 4 (2026-12-27).
+- Private chats over a bridge look and sound like private chats everywhere, without the bot, also in notices and push; on by default, with one switch for all bridges. Where the app is not sure, everybody stays in sight (2026-12-27). Details in section 3, "The bot disappears".
 - Faults found in libraries of others are reported to them, after the maintainer has seen the text (2026-12-27).
 - `docs/screenshots` shows the real app and is drawn anew with every visible change (2026-12-27).
 

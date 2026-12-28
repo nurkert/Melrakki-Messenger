@@ -48,7 +48,8 @@ void _pictures(Look look) {
     );
     await tester.ensureVisible(row);
     await app.settle();
-    await app.picture('notices-row-${look.name}');
+    // The edge of the dialog may cut through the row above.
+    await app.picture('notices-row-${look.name}', isCut: true);
     await app.tap(row);
     await app.picture('notices-refused-${look.name}');
 

@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Tests what a release rests on: the channels, the tags, the window of the disk image and the notes.
+Standard library only; seconds. Run it from anywhere: python3 tool/test_release_tools.py"""
+import gzip
+import plistlib
+import re
+import struct
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "tool"), str(ROOT / "packaging/macos"), str(ROOT / "packaging/linux"), str(ROOT / "packaging/android")]
+import build_deb  # noqa: E402
+import build_dmg  # noqa: E402
+import check_channel  # noqa: E402
+import check_manifest  # noqa: E402
+import draw_window  # noqa: E402
+import generate_brand  # noqa: E402
+import prepare_release  # noqa: E402
+import release_files  # noqa: E402
+import write_sbom  # noqa: E402
+
+
+def refused(function, *arguments):
+    try:
+        function(*arguments)
+    except SystemExit as end:
+        return bool(end.code)
+    return False
+
+
+class Channels(unittest.TestCase):
+    def test_nothing_is_shared(self):
+        stable, preview = (generate_brand.settings(channel) for channel in ("stable", "preview"))
+        self.assertEqual(generate_brand.shared(stable[1], preview[1]), [])
+        self.assertEqual(generate_brand.shared(preview[1], stable[1]), [])
+        for key in ("name", "short_name", "package"):
+            self.assertNotEqual(stable[0][key], preview[0][key])
+
+    def test_a_shared_id_is_noticed(self):
+        _, ids = generate_brand.settings("stable")
+        _, preview = generate_brand.settings("preview")
+        for key in preview:
+            if key != "status":
+                self.assertTrue(generate_brand.shared({**preview, key: ids[key]}, ids), key)
+                self.assertTrue(generate_brand.shared({**preview, key: f"{ids[key]}.preview"}, ids), key)
+
+    def test_a_preview_is_never_final(self):
+        brand, ids = generate_brand.settings("preview")
+        for status in ("final", "provisional"):
+            self.assertTrue(refused(generate_brand.validate, brand, {**ids, "status": status}, "preview"))
+        brand, ids = generate_brand.settings("stable")
+        self.assertTrue(refused(generate_brand.validate, brand, {**ids, "status": "preview"}, "stable"))
+        self.assertIn("isFinal = false", generate_brand.outputs(*generate_brand.settings("preview"))["packages/app_core/lib/src/ids.g.dart"])
+
+    def test_a_preview_promises_no_bridges_and_no_mail(self):
+        brand, _ = generate_brand.settings("preview")
+        self.assertNotRegex(f"{brand['description']} {build_deb.ABOUT['preview']}".lower(), r"mail|bridge|service")
+
+    def test_the_real_app_is_refused_while_its_ids_are_provisional(self):
+        done = subprocess.run([sys.executable, ROOT / "tool/generate_brand.py", "--release", "--check"], capture_output=True, text=True)
+        _, ids = generate_brand.settings("stable")
+        self.assertEqual("provisional" in done.stderr and done.returncode != 0, ids["status"] == "provisional")
+
+    def test_a_build_of_the_wrong_channel_is_noticed(self):
+        def build(channel):
+            brand, ids = generate_brand.settings(channel)
+            return " ".join([brand["name"], *(ids[key] for key in check_channel.USED)])
+        stable, preview = build("stable"), build("preview")
+        self.assertEqual(check_channel.faults([("app", preview.encode())], "preview"), [])
+        self.assertEqual(check_channel.faults([("app", stable.encode())], "stable"), [])
+        self.assertTrue(check_channel.faults([("app", stable.encode())], "preview"))
+        self.assertTrue(check_channel.faults([("app", (preview + stable).encode())], "preview"))
+        self.assertTrue(check_channel.faults([("app", preview.encode()), ("manifest", stable.encode("utf-16-le"))], "preview"))
+        self.assertTrue(check_channel.faults([], "preview"))
+        # What Linux does not need is not missed there, but what belongs to the other channel is still found.
+        brand, ids = generate_brand.settings("preview")
+        linux = " ".join([brand["name"], *(ids[key] for key in check_channel.USED_ON_LINUX)])
+        self.assertTrue(check_channel.faults([("app", linux.encode())], "preview"))
+        self.assertEqual(check_channel.faults([("app", linux.encode())], "preview", check_channel.USED_ON_LINUX), [])
+        self.assertTrue(check_channel.faults([("app", (linux + stable).encode())], "preview", check_channel.USED_ON_LINUX))
+        self.assertTrue(check_channel.faults([("app", brand["name"].encode())], "preview", check_channel.USED_ON_LINUX))
+
+
+    def test_the_keyring_entry_on_linux_has_the_own_id(self):
+        brand, ids = generate_brand.settings("preview")
+        app = ("app", " ".join([brand["name"], *(ids[key] for key in check_channel.USED)]).encode())
+        library = "lib/libflutter_secure_storage_linux_plugin.so"
+        self.assertEqual(check_channel.faults([app, (library, ids["app_id"].encode())], "preview"), [])
+        self.assertTrue(check_channel.faults([app, (library, b"%s.secureStorage")], "preview"))
+
+    def test_a_missing_licence_is_noticed(self):
+        def packed(names):
+            return [("flutter_assets/NOTICES.Z", gzip.compress("\n".join(names).encode()))]
+        self.assertEqual(check_channel.unlicensed(packed(check_channel.LICENSED)), [])
+        for name in check_channel.LICENSED:
+            self.assertEqual(len(check_channel.unlicensed(packed(set(check_channel.LICENSED) - {name}))), 1)
+        self.assertTrue(check_channel.unlicensed([]))
+        # Flutter packs the files with this name of all packages of the app.
+        texts = "\n".join((ROOT / f"packages/{package}/LICENSE").read_text(encoding="utf-8")
+                          for package in ("app_matrix", "app_vault", "app_player", "app_mail_native"))
+        for name in ("SQLCipher", "OpenSSL", "curve25519-dalek", "mail-parser", "aws-lc-sys", "opus"):
+            self.assertIn(name, texts.splitlines())
+
+
+class Manifest(unittest.TestCase):
+    ID = "x.preview.app"
+
+    def manifest(self, app="", more=""):
+        def line(depth, name, value):
+            return f"{' ' * depth}A: http://schemas.android.com/apk/res/android:{name}(0x01010003)={value}\n"
+        text = f'  E: manifest (line=1)\n    A: package="{self.ID}" (Raw: "{self.ID}")\n'
+        text += "      E: uses-permission (line=2)\n" + line(8, "name", '"android.permission.INTERNET" (Raw: "x")')
+        text += "      E: application (line=3)\n" + line(8, "allowBackup", "false") + line(8, "dataExtractionRules", "@0x7f0f0000") + app
+        text += "          E: activity (line=4)\n" + line(12, "name", '"app.messenger.MainActivity" (Raw: "x")') + line(12, "exported", "true")
+        return text + "".join(f"          E: {kind} (line=5)\n" + "".join(line(12, *one) for one in about) for kind, about in more or [])
+
+    def test_the_own_one_passes(self):
+        self.assertEqual(check_manifest.faults(self.manifest(), self.ID), [])
+        self.assertTrue(check_manifest.faults(self.manifest(), "x.other.app"))
+        self.assertTrue(check_manifest.faults("", self.ID))
+
+    def test_what_a_library_or_a_slip_brings_is_noticed(self):
+        for name in ("debuggable", "testOnly", "usesCleartextTraffic"):
+            self.assertEqual(check_manifest.faults(self.manifest(f"        A: {name}(0x0101000f)=true\n"), self.ID), [f"{name} is on"])
+        self.assertTrue(check_manifest.faults(self.manifest().replace("allowBackup(0x01010003)=false", "allowBackup(0x01010003)=true"), self.ID))
+        for kind, *about in (("uses-permission", ("name", '"android.permission.READ_CONTACTS"')),
+                             ("receiver", ("name", '"a.Open"'), ("exported", "true")),
+                             ("receiver", ("name", '"androidx.profileinstaller.ProfileInstallReceiver"'), ("exported", "true")),
+                             ("provider", ("name", '"a.Files"'), ("authorities", '"a.files"')),
+                             ("permission", ("name", '"a.SHARED"'))):
+            self.assertEqual(len(check_manifest.faults(self.manifest(more=[(kind, about)]), self.ID)), 1, about)
+
+
+class MacRights(unittest.TestCase):
+    def test_no_more_than_needed(self):
+        rights = plistlib.loads((ROOT / "app/macos/Runner/Release.entitlements").read_bytes())
+        self.assertEqual({name.removeprefix("com.apple.security.") for name in rights}, {
+            "app-sandbox", "cs.disable-library-validation", "device.audio-input", "files.user-selected.read-write", "network.client"})
+        config = (ROOT / "app/macos/Runner/Configs/Release.xcconfig").read_text(encoding="utf-8")
+        for line in ("CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO", "ENABLE_HARDENED_RUNTIME = YES"):
+            self.assertIn(line, config.splitlines())
+
+    def test_a_signature_without_the_hardened_runtime_is_noticed(self):
+        line = "CodeDirectory v=20500 size=2771 flags={} hashes=76+7 location=embedded\n"
+        self.assertTrue(build_dmg.is_hardened("Format=app\n" + line.format("0x10002(adhoc,runtime)")))
+        self.assertFalse(build_dmg.is_hardened("Executable=/runtime/app\n" + line.format("0x2(adhoc)")))
+
+
+class Workflow(unittest.TestCase):
+    """What nobody may loosen by the way: who can write, and which code runs beside that right."""
+
+    def setUp(self):
+        self.text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        head, jobs = self.text.split("\njobs:\n")
+        self.head = head
+        self.jobs = dict(zip(*[iter(re.split(r"^  ([a-z-]+):\n", jobs, flags=re.M)[1:])] * 2))
+
+    def test_only_the_draft_may_write_and_only_for_a_tag(self):
+        self.assertIn("\npermissions:\n  contents: read\n", self.head)
+        self.assertNotIn("pull_request_target", self.head)
+        for name, job in self.jobs.items():
+            self.assertEqual(bool(re.search(r"permissions:|: write|write-all|github\.token|secrets\.", job)), name == "draft", name)
+        self.assertIn("    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n", self.jobs["draft"])
+        self.assertIn("    needs: [prepare, checks, collect]\n", self.jobs["draft"])
+
+    def test_the_draft_runs_nothing_of_the_repository_and_stays_a_draft(self):
+        draft = self.jobs["draft"]
+        for word in ("checkout", "*", "./", "python", "tool/"):
+            self.assertNotIn(word, re.sub(r"release/files/\*|#.*", "", draft))
+        self.assertEqual(re.findall(r"gh release .*", draft), [line for line in re.findall(r"gh release .*", draft) if "--draft " in line])
+        self.assertNotRegex(draft, r"draft=false|--method (PATCH|PUT)|release edit")
+        self.assertIn('commits/tags/$TAG" --jq .sha)" = "$GITHUB_SHA"', draft)
+
+    def test_actions_are_pinned_and_no_text_from_outside_gets_into_a_script(self):
+        for used in re.findall(r"uses: (\S+)", self.text):
+            self.assertRegex(used, r"^\./|@[0-9a-f]{40}$")
+        scripts, inside = [], None
+        for line in self.text.splitlines():
+            depth = len(line) - len(line.lstrip(" "))
+            if found := re.match(r"( *(?:- )?)run: (.*)", line):
+                inside = len(found[1])
+                scripts.append(found[2])
+            elif inside is not None and (not line.strip() or depth > inside):
+                scripts[-1] += "\n" + line
+            else:
+                inside = None
+        self.assertGreater(len(scripts), 30)
+        self.assertGreater(max(script.count("\n") for script in scripts), 5)
+        for script in scripts:
+            self.assertNotIn("${{", script)
+
+
+class Tags(unittest.TestCase):
+    def test_the_channel_follows_from_the_tag(self):
+        self.assertEqual(prepare_release.release_of("v0.0.1"), ("preview", "0.0.1", 1))
+        self.assertEqual(prepare_release.release_of("v0.0.12"), ("preview", "0.0.12", 12))
+        self.assertEqual(prepare_release.release_of("v0.1.0"), ("stable", "0.1.0", 1000))
+        self.assertEqual(prepare_release.release_of("v1.0.0")[0], "stable")
+
+    def test_numbers_grow_with_versions(self):
+        tags = ["v0.0.1", "v0.0.2", "v0.0.10", "v0.1.0", "v0.1.1", "v0.2.0", "v1.0.0", "v1.0.1", "v2.0.0"]
+        numbers = [prepare_release.release_of(tag)[2] for tag in tags]
+        self.assertEqual(numbers, sorted(set(numbers)))
+
+    def test_other_tags_are_refused(self):
+        for tag in ("0.0.1", "v0.0.0", "v0.0.01", "v0.0", "v0.0.1.2", "v0.0.1-beta", "v0.0.1\n", "v0.0.1; ls", "main", ""):
+            self.assertTrue(refused(prepare_release.release_of, tag), repr(tag))
+
+
+class Window(unittest.TestCase):
+    def read(self, data):
+        """Reads the file again, by its own description of where things are."""
+        self.assertEqual(data[:8], b"\0\0\0\x01Bud1")
+        disk = data[4:]
+        start, size, again = struct.unpack(">III", disk[4:16])
+        self.assertEqual((start, size), (again, 2048))
+        count, = struct.unpack(">I", disk[start:start + 4])
+        places = struct.unpack(f">{count}I", disk[start + 8:start + 8 + 4 * count])
+        self.assertEqual(disk[start + 8 + 1024:start + 8 + 1024 + 13], b"\0\0\0\x01\x04DSDB\0\0\0\x01")
+        # Free and used blocks fill the disk without a gap and without one on top of another.
+        at, blocks = start + 8 + 1024 + 13, [(p & ~31, 1 << (p & 31)) for p in places] + [(0, 32)]
+        for power in range(32):
+            free, = struct.unpack(">I", disk[at:at + 4])
+            blocks += [(p, 1 << power) for p in struct.unpack(f">{free}I", disk[at + 4:at + 4 + 4 * free])]
+            at += 4 + 4 * free
+        end = 0
+        for place, length in sorted(blocks):
+            self.assertEqual(place, end)
+            end += length
+        self.assertEqual(end, 1 << 31)
+        root, _, records, _, _ = struct.unpack(">IIIII", disk[places[1] & ~31:(places[1] & ~31) + 20])
+        at = places[root] & ~31
+        _, count = struct.unpack(">II", disk[at:at + 8])
+        self.assertEqual(count, records)
+        at, found = at + 8, []
+        for _ in range(count):
+            size, = struct.unpack(">I", disk[at:at + 4])
+            name = disk[at + 4:at + 4 + 2 * size].decode("utf-16-be")
+            at += 4 + 2 * size
+            code, kind = disk[at:at + 4], disk[at + 4:at + 8]
+            size = struct.unpack(">I", disk[at + 8:at + 12])[0] if kind == b"blob" else 4
+            at += 12 if kind == b"blob" else 8
+            found.append((name, code, kind, disk[at:at + size]))
+            at += size
+        return found
+
+    def test_what_is_written_can_be_read(self):
+        records = build_dmg.look(b"alias" * 80, "An app.app")
+        found = self.read(build_dmg.ds_store(records))
+        self.assertEqual(sorted(found), sorted(records))
+        self.assertEqual([r[:2] for r in found], sorted((r[:2] for r in found), key=lambda r: (r[0].lower(), r[1])))
+        # The Finder of macOS 26.2 shows no picture beside one of these.
+        self.assertNotIn(b"pBBk", {r[1] for r in found})
+
+    def test_too_much_is_refused(self):
+        self.assertTrue(refused(build_dmg.ds_store, build_dmg.look(b"x" * 4000, "An app.app")))
+
+    def test_the_place_of_the_disk_image_goes(self):
+        def part(number, data):
+            return struct.pack(">hH", number, len(data)) + data + b"\0" * (len(data) % 2)
+        end = struct.pack(">hH", -1, 0)
+        head = b"\0" * 4 + struct.pack(">H", 999) + b"\0" * 144
+        kept = build_dmg.without_image(head + part(14, b"odd") + part(20, b"/a/folder/of/mine") + part(18, b"/.x") + end)
+        wanted = head + part(14, b"odd") + part(18, b"/.x") + end
+        self.assertEqual(kept, wanted[:4] + struct.pack(">H", len(wanted)) + wanted[6:])
+
+    def test_the_pictures_are_those_of_the_banner(self):
+        done = subprocess.run([sys.executable, ROOT / "packaging/macos/draw_window.py", "--check"], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for scale, file in draw_window.PICTURES.items():
+            parts = dict(draw_window.chunks((ROOT / "packaging/macos" / file).read_bytes()))
+            self.assertEqual(struct.unpack(">II", parts[b"IHDR"][:8]), (draw_window.WIDTH * scale, draw_window.HEIGHT * scale))
+
+
+class Parts(unittest.TestCase):
+    def test_libraries_inside_packages_are_listed(self):
+        dart = [{"name": "sqlite3", "version": write_sbom.SQLITE3}]
+        found = {part["name"]: part["version"] for part in write_sbom.bundled(dart, "    ffi: '1.0.22',\n")}
+        self.assertEqual(found, {"sqlcipher": "4.21.0", "openssl": "4.1.1", "libsodium": "1.0.22"})
+        self.assertTrue(refused(lambda: list(write_sbom.bundled([{"name": "sqlite3", "version": "9.9.9"}], "ffi: '1.0.22'"))))
+        self.assertTrue(refused(lambda: list(write_sbom.bundled(dart, ""))))
+        self.assertIn("\n  sqlite3:\n", lock := (ROOT / "pubspec.lock").read_text(encoding="utf-8"))
+        self.assertRegex(lock, rf'name: sqlite3\n(?:      .*\n)*    source: hosted\n    version: "{re.escape(write_sbom.SQLITE3)}"')
+
+    def test_packages_for_tests_stay_out(self):
+        listed = {"packages": [
+            {"name": "app", "source": "root", "version": "1", "directDependencies": ["core"], "dependencies": ["core", "tester"]},
+            {"name": "core", "source": "root", "version": "1", "directDependencies": ["used"], "dependencies": ["used"]},
+            {"name": "used", "source": "hosted", "version": "2.0.0+1", "directDependencies": ["deep"], "dependencies": ["deep"]},
+            {"name": "deep", "source": "hosted", "version": "3.0.0", "directDependencies": [], "dependencies": []},
+            {"name": "tester", "source": "hosted", "version": "4.0.0", "directDependencies": [], "dependencies": []}]}
+        lock = "".join(f'  {name}:\n    dependency: transitive\n    description:\n      name: {name}\n      sha256: {letter * 64}\n'
+                       f'      url: "https://pub.dev"\n    source: hosted\n' for name, letter in (("deep", "a"), ("used", "b")))
+        found = list(write_sbom.dart_packages(listed, lock))
+        self.assertEqual([(p["purl"], p["hashes"][0]["content"][0]) for p in found],
+                         [("pkg:pub/deep@3.0.0", "a"), ("pkg:pub/used@2.0.0%2B1", "b")])
+        self.assertTrue(refused(lambda: list(write_sbom.dart_packages(listed, ""))))
+
+
+class Notes(unittest.TestCase):
+    def test_they_name_the_files_of_their_release(self):
+        notes = sorted((ROOT / "docs/releases").glob("*.md"))
+        self.assertTrue(notes)
+        for path in notes:
+            channel, version, _ = prepare_release.release_of(f"v{path.stem}")
+            package = generate_brand.settings(channel)[0]["package"]
+            named = set(re.findall(rf"\b{re.escape(package)}_[\w.]*\w", path.read_text(encoding="utf-8")))
+            self.assertLessEqual(named, set(release_files.names(package, version)), path.name)
+            for kind in ("_amd64.deb", "_arm64.deb", "_macos.dmg", "_android.apk"):
+                self.assertIn(f"{package}_{version}{kind}", named)
+
+
+if __name__ == "__main__":
+    unittest.main()

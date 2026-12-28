@@ -31,6 +31,8 @@ timeout 20 "$1" > /tmp/second.log 2>&1 || { cat /tmp/second.log; echo "the secon
 test "$(xdotool search --onlyvisible --name "$(xdotool getwindowname "$window")" | wc -l)" -eq 1
 kill -0 "$pid" || { cat /tmp/out.log; echo "the app ended by itself"; exit 1; }
 kill "$pid"
+# It ends in order, so the next start has nothing to say about it.
+wait "$pid" || { cat /tmp/out.log; echo "the app did not end in order"; exit 1; }
 S
 su tester -c "LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a dbus-run-session -- sh /tmp/start.sh $name"
 
@@ -46,13 +48,15 @@ test "$(dpkg-query -W -f '${Version}' "$name")" = "$(dpkg-deb -f "$2" Version)"
 su tester -c "LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a dbus-run-session -- sh /tmp/start.sh $name"
 
 echo "== remove"
+# The program lies in a folder named after the permanent ID, not after the package.
+id=$(basename "$(dirname "$(readlink -f "/usr/bin/$name")")")
 apt-get purge -qq "$name" > /dev/null
 if dpkg -L "$name" 2>/dev/null | grep .; then exit 1; fi
 find / -xdev \( -path /proc -o -path /sys -o -path /tmp -o -path /var -o -path /run \) -prune -o -type f -print | sort > /tmp/after
 # A package never touches what a person has at home. All the app may have put
-# there before the first set-up is the empty file that keeps two copies apart.
-lock=$(find ~tester/.local/share -name vault.lock -size 0)
-if comm -13 /tmp/before /tmp/after | grep -vxF "${lock:-/}" | grep -i "$name\|messenger"; then
+# there before the first set-up are the empty files that keep two copies apart.
+find ~tester/.local/share \( -name vault.lock -o -name running.lock \) -size 0 > /tmp/locks
+if comm -13 /tmp/before /tmp/after | grep -vxFf /tmp/locks | grep -i "$name\|messenger\|$id"; then
   echo "files were left behind"
   exit 1
 fi

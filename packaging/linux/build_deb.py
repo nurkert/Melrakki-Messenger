@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Packs a finished Linux build into a .deb. Runs on Debian or Ubuntu.
 
-Usage: build_deb.py <bundle folder> <output folder> [--version 0.1.0]
+Usage: build_deb.py <bundle folder> <output folder> [--version 0.1.0] [--channel preview]
 The same input gives the same file: owners, times and order are fixed.
 """
 import argparse
@@ -23,7 +23,22 @@ RUNTIME_PACKAGES = ["gstreamer1.0-libav", "gstreamer1.0-plugins-base", "gstreame
 # opened with the first page.
 WEB_ENGINE, WEB_PACKAGE = "libapp_web_engine.so", "libwebkit2gtk-4.1-0"
 sys.path.insert(0, str(ROOT / "tool"))
-from generate_brand import load  # noqa: E402
+from check_channel import USED_ON_LINUX, contents, faults, unlicensed  # noqa: E402
+from generate_brand import CHANNELS, settings  # noqa: E402
+
+
+# What the menu and the package list say: nothing there may promise what a channel does not have yet.
+ABOUT = {
+    "stable": {"comment": ("Chats and email in one place", "Chats und E-Mail an einem Ort"),
+               "categories": "Network;InstantMessaging;Email;", "keywords": "Matrix;Chat;Mail;",
+               "text": [" Reads and writes Matrix chats, including chats from other services that",
+                        " arrive through bridges on your own server, and email. Everything stored on",
+                        " this computer is encrypted."]},
+    "preview": {"comment": ("Early preview of a Matrix messenger", "Frühe Vorschau eines Matrix-Messengers"),
+                "categories": "Network;InstantMessaging;", "keywords": "Matrix;Chat;",
+                "text": [" Reads and writes Matrix chats. What it keeps on this computer is encrypted.",
+                         " It stands beside the later app and shares no data with it."]},
+}
 
 
 def run(*command, **options):
@@ -62,8 +77,12 @@ def main():
     parser.add_argument("bundle", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--version", default=app_version())
+    parser.add_argument("--channel", choices=CHANNELS, default="stable")
     args = parser.parse_args()
-    brand, ids = load("brand.yaml"), load("ids.yaml")
+    # A package under one name with the program of another would use the wrong data.
+    if found := faults(contents(args.bundle), args.channel, USED_ON_LINUX) + unlicensed(contents(args.bundle)):
+        sys.exit("\n".join(found))
+    (brand, ids), about = settings(args.channel), ABOUT[args.channel]
     package, app_id = brand["package"], ids["app_id"]
     version, architecture = debian_version(args.version), run("dpkg", "--print-architecture")
     epoch = os.environ.get("SOURCE_DATE_EPOCH") or run("git", "log", "-1", "--format=%ct", cwd=ROOT)
@@ -81,9 +100,9 @@ def main():
         write(tree / f"usr/share/applications/{app_id}.desktop", "\n".join([
             "[Desktop Entry]", "Type=Application", f"Name={brand['short_name']}",
             f"X-GNOME-FullName={brand['name']}", "GenericName=Messenger", "GenericName[de]=Messenger",
-            "Comment=Chats and email in one place", "Comment[de]=Chats und E-Mail an einem Ort",
+            f"Comment={about['comment'][0]}", f"Comment[de]={about['comment'][1]}",
             f"Exec={package}", f"Icon={app_id}", "Terminal=false",
-            "Categories=Network;InstantMessaging;Email;", "Keywords=Matrix;Chat;Mail;",
+            f"Categories={about['categories']}", f"Keywords={about['keywords']}",
             f"StartupWMClass={app_id}", "StartupNotify=true",
             # Lists the app in the notification settings of GNOME before its first notice.
             "X-GNOME-UsesNotifications=true", ""]))
@@ -117,9 +136,7 @@ def main():
             f"Recommends: {WEB_PACKAGE}",
             "Section: net", "Priority: optional", f"Homepage: {brand['website']}",
             f"Description: {brand['description'].rstrip('.')}",
-            " Reads and writes Matrix chats, including chats from other services that",
-            " arrive through bridges on your own server, and email. Everything stored on",
-            " this computer is encrypted.", ""]))
+            *about["text"], ""]))
         for path in tree.rglob("*"):
             if path.is_dir():
                 path.chmod(0o755)

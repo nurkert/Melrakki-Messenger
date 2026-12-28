@@ -23,6 +23,10 @@ Open it with a hash; reload after changing it:
 
 `pictures.js` opens a picture of the album in the chat "Harz im Januar". `fluss.html#gruppe` starts there. Zoom and the preview before sending are only in the app.
 
+## The picture of somebody
+
+`faces.js` and `faces.css`: `fluss.html#ausschnitt` starts with the choice of the part that stands for somebody. The mouse or a finger moves the picture, the wheel, plus and minus zoom, the arrow keys move it. In the draft most people have initials. Pictures that come from a server, removing one, and the large view from the details of a chat are only in the app.
+
 ## Link previews
 
 The chat with Jonas Weber holds a link with the preview of its sender. The question before a link opens, the small form beside a square picture and the two switches are only in the app.
@@ -38,6 +42,10 @@ The chat with Jonas Weber holds a link with the preview of its sender. The quest
 ## Single lanes
 
 `lanes.js` and `lanes.css`: in `fluss.html#gruppe` the pointer rests on a tab to look at its lane, choosing the selected tab again shows only that one, and a right click or holding it opens the menu. `Alt+S`, `Alt+0` and `Alt+1` to `Alt+4` do the same. Notices, the signs in hidden tabs and what is unread after coming back are only in the app.
+
+## Threads of a conversation
+
+`threads.js` and `threads.css`: `Alt+Shift+L` or the menu of a tab in `fluss.html#gruppe` lists the threads, and one press shows a thread alone. Threads that are far back, which open whole, are only in the app.
 
 ## Sending later
 

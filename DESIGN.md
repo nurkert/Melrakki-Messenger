@@ -33,7 +33,7 @@ Names in this list leave out the `App` prefix that the classes carry, such as `A
 - **Controls:** `Button` (primary, secondary, danger, quiet, icon; wide on a sheet, where its words fade over when they change), `TextLink`, `Segmented`, `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `ProgressLine` along an edge, `Tooltip` with the shortcut (never for what comes up below a resting pointer; also for a name that is cut), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `CheckRow` (something to agree to), `CornerSetting` (what is set now, small in the corner of a sheet, and the way to change it), `PasteButton`, `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
 - **People:** `Avatar`, `ServiceBadge`, `ServiceMark`, `ConversationTile`, `SearchHit` (a found message in the list), `TitlePill` (opens everything about the chat), `ComparedPictures`, `Readers`, `PersonRow` and `SectionLabel` for dialogs, `PersonChip` (somebody who was chosen), `Request` (somebody waits for an answer), `PinnedGrid` with `PinnedTile` (what stays at the top of the list)
 - **Timeline:** `TimelineView`, `Bubble`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`, the lanes beside them all (`LaneLines`) and the look at one (`LaneLook`), `LaneBar` (not all lanes are shown); later `MailCard`, `OrderCard`, `JoiningLane`
-- **Pictures and files:** `Picture` with `PictureRoom`, `PictureTag`, `PictureButton` and `PictureProblem`, `Album`, `FileRow`, `Viewer` (one picture or film in large), `PlayerBar` (the controls of a film), `PlayingBar` (what plays elsewhere), `DropTarget`
+- **Pictures and files:** `Picture` with `PictureRoom`, `PictureTag`, `PictureButton` and `PictureProblem`, `Album`, `FileRow`, `PictureCut` (the round part that stands for somebody), `Viewer` (one picture or film in large), `PlayerBar` (the controls of a film), `PlayingBar` (what plays elsewhere), `DropTarget`
 - **Reactions:** `Reactions`, `MessageMenu` with the row of symbols, `EmojiPicker`
 - **Connecting:** `ServicePage` (a page of somebody else and its address); later `ScanCode`, `PairingCode`, `StepList`, `ChoiceRow`
 - **Input:** `TextField` (with its label inside where the title of a sheet asks already), `KeyField` (a key from paper or a password manager, each group in its place), `SecretGroup` (what a password manager fills at once), `SearchField`, `Composer`, `VoiceButton` and `VoiceRecorder` in it, `UnsentVoice` and `ReplyBar` above it, `ComposerArea` (the field with everything around it), `DateTimeField` (a moment ahead), `TextMenu`, `LaneTabs` (where the text goes); later `ChannelButton`
@@ -201,6 +201,16 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 - A name that looks like a Matrix ID is not shown as a name, unless it is the own ID of that person. Two chats or people with the same name show their ID, in the list, in the title, among the members, and where names stand together. Letters that only look alike are not recognised.
 - Swipe, right click, long press and keys do the same with a chat in the list: read or unread, mute, and keep at the top. Undo stays for five seconds. A chat that was silent goes back to what it was before, such as mentions only. The keys mean the chat with the keyboard focus, otherwise the open one.
 
+## Pictures of people
+
+- **Letters or a symbol stand there first,** on the colour that belongs to the person. A picture that comes from the server fades in over them (`fast`), once. One that is on the device is there in the first frame, or a moment later on the empty ground: letters that vanish at once would flicker. Another picture takes the place of the old one without letters in between. Nothing ever changes its size.
+- They are round and filled, with the middle of the picture. High contrast gives them an edge. Beside a name they are decoration; one that stands alone has words for a screen reader.
+- A chat with one person shows the person, a group its own picture. Groups without one keep the symbol. Beside messages stand no pictures: the lanes are there, and the name above a block says who it is.
+- At the head of the list the own picture stands in place of the symbol for the account, as a button of the same size. Without one the symbol stays.
+- Strangers who invite show none, unless the user has a chat with them already. Ignored people show none.
+- A press on the picture in the details of a chat shows it large. It grows out of its circle and goes back.
+- **An own picture** and that of a group have the same page: it says who sees them and that they are not encrypted. After choosing, the part is moved below a circle by finger, mouse or arrow keys and zoomed with two fingers, the wheel, plus and minus. Nothing leaves before "Use picture". Then "Undo" brings the old one back as long as the page is open.
+
 ## Chats at the top
 
 - The chats that the user keeps at the top stand before all others as tiles: the picture, the name on one line below it, and nothing else. A name that is cut is shown whole below a resting pointer. They stay in the order of the user, whatever happens in them, and stand nowhere else in the list. There is no heading and no line, only a little more room below them.
@@ -308,6 +318,8 @@ Everything between the first start and the chats happens in one place, and so do
 
 `brand/banner.svg`, the picture at the top of the README, is the whole scene, and the app icon is exactly a square cut out of it. Whoever changes one changes the other. `tool/generate_app_icon.sh` makes the icons of all platforms from the square.
 
+The foxes of the website follow this table; `site/src/drawing/fox.mjs` draws them. In its first section the northern lights stand on the right, so the crescent is there and the shaded cheek on the left. The tail is white, and light runs in it only while there are lights.
+
 The pictures in `brand/scenes/`, `brand/logo.svg` and `brand/title.svg` are older. Their head and eyes are right already; tufts, the shaded cheek and the gleam are still to come there.
 
 ## Identity
@@ -393,6 +405,10 @@ Reduced motion shows the final state; the dots stand still.
 
 **Signed out by the service.** Said in the chat above the message field, with "Sign in again"; the text already typed stays. The row in the chat list says it too.
 
+**A chat from a service** looks like every other one. Its picture carries the sign of the service, the title says its name below a private chat, and a screen reader hears it after the name. The bot is not among the people; a quiet line below them, "Also here: the connection to WhatsApp", leads to "Technical", which names everybody who is not listed and opens the chat with the bot. As soon as a stranger is in the chat, everybody is listed. Two chats of the same name are told apart by their services where that is enough, otherwise by the ID. Somebody at a service who is the user themself can be marked with "This is me" on their page; "Technical" takes it back.
+
+"Chats from other services" in the account has the one switch that shows everything as Matrix has it, bots and all. It is there only for whoever has such a chat, and works at once behind the dialog. The chat with a bot is then in the list too and says "Only for the connection to a service" in place of its last message. A word in brackets at the end of a name, as bridges add it, gives the picture no letter.
+
 **Technical** is behind the information symbol: program, bot, and what is said to the bridge. Whatever was entered shows there as "deleted". Here it also says what remains on the server and who else can read this chat.
 
 ## Lanes
@@ -449,6 +465,21 @@ Behaviour: `docs/PLAN.md`, 5b. The tabs are the control, so the chat gets no ext
 | Voice messages | One that is hidden does not follow by itself |
 
 A quote, a pin, a link, a hit or a notice shows the hidden lane it leads into, and that one stays shown. Leaving or locking the chat brings back all.
+
+### A thread on its own
+
+A thread shown alone is always the whole thread, also where the chat has not loaded it. Nothing else of the chat is loaded for it.
+
+| Part | Rule |
+|---|---|
+| Threads of a conversation | A dialog like the pins, from the details of the chat, the menu of a tab and by shortcut. Newest answer first. Each row: the first words, the time of the last answer, what is unread, how many answers, "ended" if it has no tab and is over, and who wrote in it. The names come last, because the largest text cuts the end |
+| Numbers | How many answers there are is said only if the server says it. "and perhaps others" stands behind the names if there can be more |
+| Opening | Shows only this thread, and the field writes to it. A message that is searched for or named by a notice opens its thread if the chat is not loaded that far. If the field holds something, a toast offers it instead: nothing moves a text by itself |
+| Where it begins | At its end. What is new and out of view is said by the toast for new messages |
+| How much is here | Above the oldest message: a spinner while the server is asked, "Load older messages", or in plain words what is missing and why. What this device has is shown at once |
+| Going back | As with every single lane, to where the chat was. A tab stays while the field writes to the thread |
+
+A hit of the search says "Mira, in a thread", and so does the text of a notice, but only where notices may show words.
 
 Chat bubbles of a thread carry a trace of the lane color (8 % light, 10 % dark), own ones too. Those of the main lane and of lanes that share a place stay as they are, and mail cards are neutral.
 

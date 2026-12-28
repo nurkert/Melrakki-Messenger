@@ -1,23 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The home page. Names of the parts follow the page from top to bottom. */
-#server .land > svg {
-  left: auto;
-  right: 0;
-}
-@media (max-width: 899px) {
-  .hero .land > svg:not(.orbs) {
-    left: calc(38% - 621px);
-  }
-  .dusk .land > svg:not(.orbs) {
-    left: calc(36% - 522px);
-  }
-}
-@media (min-width: 700px) and (max-width: 899px) {
-  :is(.hero, .dusk) .land > svg:not(.orbs) {
-    left: auto;
-    right: 0;
-  }
-}
 #lanes {
   position: absolute;
   left: 0;
@@ -60,123 +42,6 @@
   color: var(--n);
 }
 
-/* First screen */
-.hero .land {
-  bottom: -1px;
-}
-.hero {
-  min-height: max(100svh, 690px);
-  background: var(--sky);
-  padding-top: 88px;
-}
-h1 {
-  font-size: var(--t-name);
-  line-height: 0.98;
-  font-weight: 750;
-  letter-spacing: -0.04em;
-  margin-left: -0.04em;
-}
-.run {
-  height: calc(3 * var(--p) + var(--w) + 40px);
-}
-.lede {
-  padding: 0 calc(3 * var(--p) + var(--w) + 12px) 0 var(--four);
-}
-.lede p:first-child {
-  font-size: var(--t-lede);
-  line-height: 1.36;
-  letter-spacing: -0.012em;
-  font-weight: 500;
-  text-wrap: pretty;
-}
-.lede p + p {
-  text-wrap: pretty;
-  margin-top: 14px;
-  font-size: var(--t-body);
-  color: var(--mut);
-}
-.hero .fox {
-  left: 38%;
-  translate: -50% 0;
-  bottom: var(--fb);
-}
-.hero .wrap {
-  padding-bottom: calc(var(--fox) + 100px);
-}
-.land > .orbs {
-  left: 60%;
-  width: 64px;
-  height: 64px;
-  overflow: visible;
-  bottom: calc(var(--fox) - 6px);
-}
-.dusk .land > .orbs {
-  left: 54%;
-  width: 88px;
-  height: 88px;
-}
-@media (min-width: 700px) {
-  .land > .orbs {
-    left: 52%;
-    width: 100px;
-    height: 100px;
-  }
-  .dusk .land > .orbs {
-    left: 31%;
-    width: 170px;
-    height: 170px;
-    bottom: calc(var(--fox) * 0.72);
-  }
-}
-@media (min-width: 1100px) {
-  .hero .land > .orbs {
-    left: 48.5%;
-  }
-}
-@media (min-width: 700px) and (max-width: 899px) {
-  .land > .orbs {
-    left: 38%;
-  }
-  .dusk .land > .orbs {
-    left: 15%;
-  }
-}
-@media (min-width: 700px) {
-  h1 {
-    font-size: var(--t-name-wide);
-  }
-  .hero {
-    padding-top: clamp(88px, 12svh, 132px);
-  }
-  .run {
-    height: calc(3 * var(--p) + var(--w) + 64px);
-  }
-  .hero .wrap {
-    padding-bottom: 60px;
-  }
-  .lede {
-    padding-right: 0;
-    max-width: calc(var(--four) + 24em);
-  }
-  .lede p:first-child {
-    font-size: var(--t-lede-wide);
-  }
-  .lede p + p {
-    font-size: var(--t-title);
-  }
-  .hero .fox {
-    left: 69%;
-  }
-}
-
-@media (min-width: 700px) and (max-height: 819px) {
-  .hero {
-    min-height: 740px !important;
-  }
-  h1 {
-    font-size: var(--t-name-low) !important;
-  }
-}
 /* 1 Conversation */
 /* one pixel over the picture above, so no seam shows at fractional heights */
 #chat {
@@ -831,13 +696,15 @@ h1 {
 #download .wrap {
   padding-left: var(--one);
 }
-.sys {
+.rows {
+  position: relative;
   margin-top: 36px;
 }
 .sys li {
   padding: 30px var(--four) calc(var(--w) / 2 + 16px) 0;
 }
 .sys h3 {
+  min-width: min-content;
   font-size: var(--t-row);
   font-weight: 650;
   letter-spacing: -0.03em;
@@ -866,6 +733,63 @@ h1 {
   height: calc(6 * var(--p) + 90px);
 }
 
+/* what is not there yet says so, below the words about it */
+.text .note {
+  font-size: var(--t-body);
+}
+
+/* what works today and what is planned, side by side and never mixed */
+.now {
+  display: grid;
+  gap: 32px;
+  margin-top: 44px;
+  padding-right: var(--four);
+  max-width: 1000px;
+}
+.now h3 {
+  font-size: var(--t-heading);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.now li {
+  margin-top: 12px;
+  max-width: 33em;
+  text-wrap: pretty;
+}
+@media (min-width: 700px) {
+  .now {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 40px 56px;
+    margin-top: 56px;
+  }
+}
+.files {
+  display: grid;
+  gap: 14px;
+}
+.files a {
+  font-weight: 600;
+}
+.files a,
+.files .about {
+  color: var(--ink);
+}
+.files small {
+  display: block;
+  font-size: var(--t-caption);
+  overflow-wrap: anywhere;
+}
+.files .about {
+  font-size: var(--t-body);
+  max-width: 34em;
+  text-wrap: pretty;
+}
+@media (max-width: 699px) {
+  .files {
+    margin-top: 10px;
+  }
+}
+
 /* 6 Source */
 #source {
   padding: 20px 0 150px;
@@ -881,25 +805,129 @@ h1 {
 }
 
 /* 7 End */
+.land > .orbs {
+  left: 60%;
+  width: 64px;
+  height: 64px;
+  overflow: visible;
+  bottom: calc(var(--fox) - 6px);
+}
+.dusk .land > .orbs {
+  left: 54%;
+  width: 88px;
+  height: 88px;
+}
+@media (min-width: 700px) {
+  .dusk .land > .orbs {
+    left: 31%;
+    width: 170px;
+    height: 170px;
+    bottom: calc(var(--fox) * 0.72);
+  }
+}
+@media (min-width: 700px) and (max-width: 899px) {
+  .dusk .land > .orbs {
+    left: 15%;
+  }
+}
+.edge {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% - 1px);
+  width: 100%;
+  height: clamp(50px, 8vw, 120px);
+  z-index: 0;
+}
+/* --fox here is larger than on the first screen: the tail has to read on its own. --side: how far the lanes come over to its tip */
 .dusk {
-  height: max(94svh, 640px);
+  --fox: clamp(230px, min(36svh, 74vw), 310px);
+  --side: 32px;
+  --wl: max(var(--m), calc(50% - 648px));
+  min-height: max(94svh, 640px);
 }
 .dusk .wrap {
-  padding: 60px var(--four) 0 0;
+  padding: 60px var(--four) calc(var(--fox) + var(--fb2) + 84px) 0;
 }
 .dusk .text {
   max-width: 620px;
 }
 .dusk .fox {
-  left: 36%;
-  translate: -50% 0;
+  right: calc(var(--wl) + 1.5 * var(--p) + var(--w) / 2 + 0.2221 * var(--fox) + var(--side));
   bottom: var(--fb2);
 }
+.tail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  overflow: visible;
+}
+.f1 {
+  fill: var(--lane-1);
+}
+.f2 {
+  fill: var(--lane-2);
+}
+.f3 {
+  fill: var(--lane-3);
+}
+.f4 {
+  fill: var(--lane-4);
+}
 @media (min-width: 700px) {
+  .dusk {
+    --fox: clamp(280px, 38svh, 390px);
+    --side: 58px;
+  }
   .dusk .wrap {
     padding-top: 90px;
   }
-  .dusk .fox {
-    left: 58%;
+}
+@media (min-width: 1100px) {
+  .dusk {
+    --fox: clamp(290px, 46svh, 450px);
+    --side: 76px;
   }
+}
+/* the sun stays below the text, also while it still hangs higher on the way down */
+@media (min-width: 900px), (min-width: 700px) and (max-height: 819px) {
+  .dusk .land > .orbs {
+    bottom: calc(var(--fox) * 0.5);
+  }
+}
+@media (min-width: 900px) {
+  .dusk .land > .orbs {
+    left: 20%;
+  }
+}
+/* The fox falls asleep when the lanes have come home. --doze: 0 awake, 1 asleep */
+@property --doze {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+.shut {
+  display: none;
+}
+#fox2 {
+  --doze: 0;
+  transition: --doze var(--base-t) ease-in-out;
+}
+#fox2.asleep {
+  --doze: 1;
+}
+#fox2 .shut {
+  display: inline;
+  transform-box: fill-box;
+  transform-origin: 50% 60%;
+  transform: scaleY(clamp(0.3, var(--doze) * 1.75 - 0.75, 1));
+  opacity: clamp(0, (var(--doze) - 0.55) * 999, 1);
+}
+#fox2 .lid {
+  transition: none;
+  transform: scaleY(clamp(0.12, 1 - var(--doze) * 1.6, 1));
+  opacity: clamp(0, (0.55 - var(--doze)) * 999, 1);
 }

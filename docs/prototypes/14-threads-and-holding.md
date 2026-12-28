@@ -225,6 +225,15 @@ What we saw, judged by a program and not yet by a person:
 - **These times depend on the computer and on the messages.** Measured again on the same Mac while other programs used it, also with 1,000 messages near the limit in a row: 18 to 21 s in all, the interface held up for at most 15.2 ms, one database step for at most 24.6 ms. The older code needed up to 35.1 ms for a step in the same run. So the 16 ms hold for the interface, but not for every step in the database, for which other messages wait.
 - **The triggers:** 20 messages are written in 1.2 ms instead of 0.7 ms (median).
 
+## Added with a thread on its own
+
+| Checked, encrypted and open | Result |
+|---|---|
+| A thread with 60 answers, 300 messages back, that this device never loaded | Whole and in the right order, with two edits of one message, reactions, and a message that was deleted while the device was off |
+| The same thread begun and continued in Element | Opens whole here; an answer from here stands in it there |
+| Synapse: `/relations/{root}/m.annotation` and `/m.replace` with `recurse=true` | Names the reactions to all messages of the thread, and all their edits, and says how deep it went |
+| Synapse: `/threads` | Counts the answers without the deleted ones |
+
 ## What keeps guarding this
 
 | Test | Runs |
@@ -233,6 +242,8 @@ What we saw, judged by a program and not yet by a person:
 | `packages/app_matrix/test/integration/thread_notes_test.dart`, `thread_receipts_test.dart` | with `tool/with_homeserver.sh`, on every pull request |
 | `packages/app_matrix/test/threads_test.dart` | on every pull request |
 | `packages/app_matrix/test/integration/threads_test.dart` | with `tool/with_homeserver.sh`, on every pull request |
+| `packages/app_matrix/test/whole_thread_test.dart`, `app/test/whole_thread_test.dart` | on every pull request |
+| `packages/app_matrix/test/integration/whole_thread_test.dart` | with `tool/with_homeserver.sh`, on every pull request |
 | `packages/app_matrix/benchmark/thread_notes_test.dart` | by hand, alone on the computer |
 | `packages/app_ui/test/timeline_view_test.dart` | on every pull request |
 | `prototypes/holding/test/` | by hand |
