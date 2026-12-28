@@ -3,10 +3,12 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
+import 'package:app_matrix/src/bot_logins.dart' show BotLogins;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/bridge_book.dart';
 import 'support/bridged_world.dart';
+import 'support/fake_device.dart';
 import 'support/fake_server.dart';
 import 'support/storage.dart';
 
@@ -807,7 +809,6 @@ void main() {
       await open();
       told.clear();
       listen();
-      await account.reaches(AccountState.online);
       says(old('filled in later'));
       await settle();
       expect(told, isEmpty);
@@ -1034,6 +1035,156 @@ void main() {
       expect(account.services.now.signedOut, hasLength(1));
       world.happens(chat('one'), events: [text('Hi', sender: lena)]);
       await services((now) => now.signedOut.isEmpty);
+    });
+
+    group('without a key', () {
+      late FakeDevice device;
+      late SharedSession session;
+
+      Map<String, Object?> closed(String word, {DateTime? at}) {
+        final said = state(word, at: at);
+        return {
+          ...said,
+          ...session.hide(
+            'm.room.message',
+            said['content'],
+            sender: bot,
+            chat: _talk,
+          )..remove('origin_server_ts'),
+        };
+      }
+
+      setUp(() {
+        final usual = BotLogins.patience;
+        BotLogins.patience = const Duration(milliseconds: 600);
+        addTearDown(() => BotLogins.patience = usual);
+        device = FakeDevice(bot, 'BOT');
+        session = device.newSession();
+        older({});
+      });
+
+      Future<UnreadableService> isUnreadable() async =>
+          (await services((now) => now.unreadable.isNotEmpty))
+              .unreadable
+              .single;
+
+      test('is remembered, and read once the key is there', () async {
+        await confirmed({_talk: talk()});
+        world.happens(_talk, events: [closed('BAD_CREDENTIALS')]);
+        // Something that can be read comes after it.
+        world.happens(_talk, events: [text('chatter', sender: bot)]);
+        await settle();
+        expect(account.services.now.signedOut, isEmpty);
+        expect(account.services.now.unreadable, isEmpty, reason: 'not yet');
+        await account.close();
+        await open();
+        await isUnreadable();
+        device.share(session, server, chat: _talk);
+        await isOut();
+        expect(account.services.now.unreadable, isEmpty);
+        await account.close();
+        await open();
+        await isOut();
+        await settle();
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+        expect(account.services.now.unreadable, isEmpty);
+      });
+
+      test('that never comes is said once, for each new message', () async {
+        await confirmed({_talk: talk()});
+        world.happens(_talk, events: [closed('BAD_CREDENTIALS')]);
+        final one = await isUnreadable();
+        expect((one.name, one.chatId), ('WhatsApp', _talk));
+        await account.services.dismissUnreadable(one);
+        expect(account.services.now.unreadable, isEmpty);
+        await settle();
+        await account.close();
+        await open();
+        await settle();
+        await Future<void>.delayed(const Duration(milliseconds: 1000));
+        expect(account.services.now.unreadable, isEmpty);
+        world.happens(_talk, events: [closed('CONNECTED')]);
+        await isUnreadable();
+      });
+
+      test('is no news once somebody has written since', () async {
+        final before = DateTime.now().subtract(const Duration(hours: 1));
+        await confirmed({
+          _talk: talk(timeline: [closed('BAD_CREDENTIALS', at: before)]),
+        });
+        await isUnreadable();
+        world.happens(_dm, events: [text('Hi', sender: lena)]);
+        await services((now) => now.unreadable.isEmpty);
+      });
+
+      test('two accounts: a message through one says nothing of the other, '
+          'and the bot can say it', () async {
+        final before = DateTime.now().subtract(const Duration(hours: 1));
+        const second = '!second:example.test';
+        await confirmed({
+          _group: world.room(_group, marks: [markBy(bot, account: '15550100')]),
+          second: world.room(
+            second,
+            others: [bot, ben],
+            marks: [markBy(bot, account: '15550199')],
+          ),
+          _talk: talk(timeline: [closed('BAD_CREDENTIALS', at: before)]),
+        });
+        await isUnreadable();
+        world.happens(_group, events: [text('Hi', sender: lena)]);
+        await settle();
+        expect(account.services.now.unreadable, hasLength(1));
+        world.happens(
+          _talk,
+          events: [state('CONNECTED', login: '15550199', name: null)],
+        );
+        await services((now) => now.unreadable.isEmpty);
+      });
+
+      test('of anybody else is none of this', () async {
+        await confirmed({_talk: talk()});
+        world.happens(
+          _talk,
+          events: [
+            {...closed('BAD_CREDENTIALS'), 'sender': userId},
+          ],
+        );
+        await settle();
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+        expect(account.services.now.unreadable, isEmpty);
+      });
+    });
+
+    test('leaves nothing of a chat that is left while it is read', () async {
+      final asked = Completer<void>();
+      final answer = Completer<void>();
+      await confirmed({
+        _talk: talk(timeline: [text('Hello', sender: bot)]),
+      });
+      await settle();
+      server.overrides['/rooms/'] = (call) async {
+        if (!call.path.endsWith('/messages')) return world.membersOf(call);
+        if (!asked.isCompleted) asked.complete();
+        await answer.future;
+        return (
+          200,
+          {
+            'chunk': [state('BAD_CREDENTIALS')],
+            'start': 'a',
+          },
+        );
+      };
+      world.happens(
+        _talk,
+        hasGap: true,
+        events: [text('and more', sender: bot)],
+      );
+      await asked.future;
+      server.overrides.remove('/rooms/');
+      await account.leave(_talk);
+      answer.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(await storage.opened['matrix_work']!.query('bot_logins'), isEmpty);
     });
 
     test('is not lost while the bridge had stopped', () async {

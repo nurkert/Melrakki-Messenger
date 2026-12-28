@@ -121,7 +121,9 @@ final class BotLogins {
             (room.timeline?.events?.isNotEmpty ?? false))
           id,
     ]);
-    // Somebody may have written through an account that was signed out.
+    // Somebody may have written, so nothing is wrong there.
+    if (_overdue.isNotEmpty) _onChanged();
+    // Or through an account that was signed out.
     for (final MapEntry(key: id, value: notes) in {..._notes}.entries) {
       final (client, bridge) = (_client, chats[id]);
       if (client == null || bridge == null) continue;
@@ -234,49 +236,64 @@ final class BotLogins {
       await _save(client, chatId, row, readTo, notes, before);
     }
     String? newest = found.firstOrNull?.eventId;
+    // What is here already counts, also if the server has no answer now.
+    (Object, StackTrace)? failure;
     if (readTo == null || found.every((e) => e.eventId != readTo)) {
-      String? from;
-      for (var i = 0; i < _mostPages; i++) {
-        final page = await client
-            .getRoomEvents(
-              RoomId(chatId),
-              Direction.b,
-              from: from,
-              limit: _pageSize,
-            )
-            .timeout(const Duration(seconds: 30));
-        newest ??= page.chunk.firstOrNull?.eventId;
-        final events = page.chunk.takeWhile((e) => e.eventId != readTo);
-        if (_take(
-          client,
-          bridge,
-          notes,
-          await open([
-            for (final event in events) Event.fromMatrixEvent(event, room),
-          ]),
-        )) {
-          hasChanged = true;
+      try {
+        String? from;
+        for (var i = 0; i < _mostPages; i++) {
+          final page = await client
+              .getRoomEvents(
+                RoomId(chatId),
+                Direction.b,
+                from: from,
+                limit: _pageSize,
+              )
+              .timeout(const Duration(seconds: 30));
+          newest ??= page.chunk.firstOrNull?.eventId;
+          final events = page.chunk.takeWhile((e) => e.eventId != readTo);
+          if (_take(
+            client,
+            bridge,
+            notes,
+            await open([
+              for (final event in events) Event.fromMatrixEvent(event, room),
+            ]),
+          )) {
+            hasChanged = true;
+          }
+          if (events.length < page.chunk.length || page.end == null) break;
+          from = page.end;
         }
-        if (events.length < page.chunk.length || page.end == null) break;
-        from = page.end;
+      } catch (error, trace) {
+        failure = (error, trace);
+        newest = readTo;
       }
     }
     if (_take(client, bridge, notes, await open(before))) hasChanged = true;
     if (_seeLife(client, bridge, notes)) hasChanged = true;
     if (!_isWanted(client, chatId)) return;
-    if (hasChanged) _onChanged();
     // The same can be in the database and in the answer of the server.
     final left = _locked[chatId] = [
       ...{for (final event in locked) event.eventId: event}.values
           .take(_mostLocked),
     ];
+    if (hasChanged) _onChanged();
     if (hasChanged || newest != readTo || left.length != wasLocked) {
       await _save(client, chatId, row, newest ?? readTo, notes, left);
     }
     // Something else can have come of it meanwhile.
     if (!_isWanted(client, chatId)) return;
     _waitForKeys(chatId);
+    _askForKeys(client, room, left);
+    if (failure case (final error, final trace)?) {
+      Error.throwWithStackTrace(error, trace);
+    }
+  }
+
+  void _askForKeys(MatrixClient client, Room room, List<Event> left) {
     if (left.isEmpty) return;
+    final chatId = room.id as String;
     _keys[chatId] ??= room.onSessionKeyReceived.stream.listen(
       (_) => _want([chatId]),
     );
