@@ -30,7 +30,12 @@ final class LaneId {
 /// What a device remembers of a lane, because it cannot be worked out from the
 /// messages.
 final class LaneNote {
-  const LaneNote(this.lane, {this.column, this.finishedAfter});
+  const LaneNote(
+    this.lane, {
+    this.column,
+    this.finishedAfter,
+    this.waited = const {},
+  });
 
   final LaneId lane;
 
@@ -42,18 +47,26 @@ final class LaneNote {
   /// opens it again.
   final String? finishedAfter;
 
+  /// The keys of the messages that still waited to be sent then. They belong to
+  /// what was finished, so they do not open the lane again when they go out.
+  final Set<String> waited;
+
   @override
   bool operator ==(Object other) =>
       other is LaneNote &&
       other.lane == lane &&
       other.column == column &&
-      other.finishedAfter == finishedAfter;
+      other.finishedAfter == finishedAfter &&
+      sameItems([...other.waited], [...waited]);
 
   @override
-  int get hashCode => Object.hash(lane, column, finishedAfter);
+  int get hashCode =>
+      Object.hash(lane, column, finishedAfter, Object.hashAll(waited));
 
   @override
-  String toString() => 'LaneNote($lane, $column, $finishedAfter)';
+  String toString() =>
+      'LaneNote($lane, $column, $finishedAfter'
+      '${waited.isEmpty ? '' : ', $waited'})';
 }
 
 /// What one row draws of one lane.

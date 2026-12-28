@@ -59,6 +59,30 @@ void main() {
     });
   });
 
+  test(
+    'know what waited when a lane was finished, until it does not',
+    () async {
+      final waiting = LaneNote(
+        lane('a'),
+        column: 1,
+        finishedAfter: 'last',
+        waited: const {'x', 'y'},
+      );
+      final alone = LaneNote(lane('b'), waited: const {'z'});
+      await withStore((store, _) async {
+        await store.saveLaneNote(anna, chat, waiting);
+        await store.saveLaneNote(anna, chat, alone);
+      });
+      await withStore((store, _) async {
+        expect(await store.laneNotes(anna, chat), {waiting, alone});
+        final sent = LaneNote(lane('a'), column: 1, finishedAfter: 'sent');
+        await store.saveLaneNote(anna, chat, sent);
+        await store.saveLaneNote(anna, chat, LaneNote(lane('b')));
+        expect(await store.laneNotes(anna, chat), {sent});
+      });
+    },
+  );
+
   test('count a new version only when something else was finished', () async {
     await withStore((store, db) async {
       Future<(Object?, Object?)> stamp() async {
