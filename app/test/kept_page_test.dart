@@ -848,6 +848,19 @@ void main() {
       expect(app.web.visit.isClosed, isTrue);
     }, variant: _onPhone);
 
+    testWidgets('while the bridge works, it asks to stay in the app', (
+      tester,
+    ) async {
+      final (app, _) = await open(tester);
+      app.web.visit
+        ..set('session', 'secret')
+        ..go('https://www.service.test/home');
+      await app.settle();
+      await tester.pump(AppDurations.linger);
+      expect(find.textContaining('Stay in the app'), findsOneWidget);
+      expect(find.textContaining('it goes on'), findsNothing);
+    }, variant: _onPhone);
+
     testWidgets('a question of the bridge cannot be kept, and it says so', (
       tester,
     ) async {

@@ -616,7 +616,12 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
           Semantics(
             liveRegion: true,
             child: _words(
-              _isLate ? texts.serviceGoesOn : texts.serviceStarting,
+              !_isLate
+                  ? texts.serviceStarting
+                  // Closing this is not leaving the app, which ends it there.
+                  : ref.watch(closesWhenLeftProvider)
+                  ? texts.serviceStays
+                  : texts.serviceGoesOn,
             ),
           ),
           if (_isLate) ..._said(texts, said),

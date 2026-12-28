@@ -721,7 +721,16 @@ void main() {
     }
   });
 
-  for (final look in looks) {
+  for (final look in [
+    ...looks,
+    (
+      name: 'phone-double',
+      locale: const Locale('de'),
+      size: const Size(360, 640),
+      scale: 2.0,
+      brightness: Brightness.dark,
+    ),
+  ]) {
     testWidgets(
       'pictures, ${look.name}',
       (tester) async {
@@ -739,7 +748,7 @@ void main() {
         await app.createVault();
         app
           ..account = account
-          ..suspendsInBackground = look.size == phone;
+          ..suspendsInBackground = look.size != desktop;
         await app.start(
           locale: look.locale,
           size: look.size,
