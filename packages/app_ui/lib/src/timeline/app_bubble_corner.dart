@@ -318,9 +318,6 @@ class RenderTextWithCorner extends RenderBox
   /// Between the last word and the corner.
   static const gap = 10.0;
 
-  /// How much higher the small text stands to share the line of the large one.
-  static const _raise = 1.0;
-
   /// No line of a message is lower.
   static const _lowestLine = AppTextSizes.body * 1.2;
 
@@ -364,6 +361,21 @@ class RenderTextWithCorner extends RenderBox
     return left > right
         ? (_isRtl ? width : 0, _isRtl ? width : 0)
         : (left, right);
+  }
+
+  /// How much higher the corner stands than the lower edge of the text, so that
+  /// both words stand on one line. The fonts round their heights, so only the
+  /// layout knows it.
+  double _rise(RenderBox corner) {
+    final text = _text.getDistanceToBaseline(TextBaseline.alphabetic);
+    final small = corner.getDistanceToBaseline(TextBaseline.alphabetic);
+    if (text == null || small == null) return 0;
+    final lines = (_text.size.height / (AppTextSizes.body * 1.4 * _scale))
+        .round();
+    final below = _text.size.height / math.max(1, lines) - text;
+    final rise = below - (corner.size.height - small);
+    // Letters of another font, or a corner with two lines, say nothing.
+    return rise.abs() > 3 * _scale ? 0 : rise;
   }
 
   @override
@@ -435,7 +447,7 @@ class RenderTextWithCorner extends RenderBox
       _put(
         corner,
         _isRtl ? 0 : size.width - state.width,
-        size.height - state.height - (fits ? _raise * _scale : 0),
+        size.height - state.height - (fits ? _rise(corner) : 0),
       );
     }
   }

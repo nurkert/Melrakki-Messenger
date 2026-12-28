@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -57,6 +59,13 @@ const _texts = {
 };
 
 void main() {
+  setUpAll(() async {
+    final bytes = File('../../tool/fonts/Inter.ttf').readAsBytesSync();
+    await (FontLoader(
+      'Inter',
+    )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+  });
+
   Widget made(String text, {String time = '12:30 PM', String? mark}) =>
       AppTextWithCorner(
         text: Text(text, style: const TextStyle(fontSize: 15, height: 1.4)),
@@ -163,6 +172,61 @@ void main() {
     final before = await size(AppBubbleSign.waiting);
     for (final sign in AppBubbleSign.values) {
       expect(await size(sign), before);
+    }
+  });
+
+  testWidgets('the time stands on the line of the last words', (tester) async {
+    for (final scale in [1.0, 1.3, 2.0]) {
+      for (final text in [
+        'See you there',
+        'The big blanket and something to',
+      ]) {
+        await tester.pumpWidget(
+          _around(
+            scale: scale,
+            width: 230 * scale,
+            DefaultTextStyle(
+              style: const TextStyle(fontFamily: 'Inter'),
+              child: AppTextWithCorner(
+                text: Text(
+                  text,
+                  style: const TextStyle(fontSize: 15, height: 1.4),
+                ),
+                corner: const AppCornerText(
+                  AppBubbleCorner(time: '12:30', sign: AppBubbleSign.sent),
+                  color: Color(0xFF000000),
+                ),
+              ),
+            ),
+          ),
+        );
+        double line(String text) {
+          final words = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.text(text),
+              matching: find.byType(RichText),
+            ),
+          );
+          // Of the last line, as all are equally high.
+          final first = words.getDryBaseline(
+            words.constraints,
+            TextBaseline.alphabetic,
+          )!;
+          final lines =
+              words.size.height ~/
+              words.getFullHeightForCaret(const TextPosition(offset: 0));
+          final one = words.size.height / math.max(1, lines);
+          return words
+              .localToGlobal(Offset(0, words.size.height - (one - first)))
+              .dy;
+        }
+
+        expect(
+          line('12:30'),
+          closeTo(line(text), 0.34),
+          reason: '$text $scale',
+        );
+      }
     }
   });
 
