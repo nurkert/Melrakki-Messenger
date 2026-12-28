@@ -14,6 +14,8 @@ public final class PlayerPlugin: NSObject, FlutterPlugin {
   private var players: [Int: Player] = [:]
   #if os(iOS)
     private var ear: Ear?
+    /// The settings for the ear could not be taken back yet.
+    private var isEarLeftOver = false
   #endif
 
   init(channel: FlutterMethodChannel, textures: FlutterTextureRegistry) {
@@ -32,7 +34,9 @@ public final class PlayerPlugin: NSObject, FlutterPlugin {
     let channel = FlutterMethodChannel(name: "app/player", binaryMessenger: messenger)
     let plugin = PlayerPlugin(channel: channel, textures: textures)
     #if os(iOS)
-      plugin.ear = Ear(messenger: messenger) { [weak plugin] in plugin?.leftEar() }
+      plugin.ear = Ear(
+        messenger: messenger, onLoud: { [weak plugin] in plugin?.stopAll() },
+        onGivenBack: { [weak plugin] in plugin?.leftEar() })
     #endif
     registrar.addMethodCallDelegate(plugin, channel: channel)
   }
@@ -103,9 +107,10 @@ public final class PlayerPlugin: NSObject, FlutterPlugin {
   private func updateSession() {
     #if os(iOS)
       let session = AVAudioSession.sharedInstance()
-      if ear?.isAtEar ?? false || session.category == .playAndRecord { return }
+      if ear?.isAtEar ?? false { return }
+      if session.category == .playAndRecord && !isEarLeftOver { return }
       if isHeard {
-        try? session.setCategory(.playback)
+        takeCategory(session)
         try? session.setActive(true)
       } else if session.category == .playback {
         rest(session)
@@ -118,10 +123,26 @@ public final class PlayerPlugin: NSObject, FlutterPlugin {
 
     private func leftEar() {
       let session = AVAudioSession.sharedInstance()
+      // It goes on only in headphones, never aloud.
+      if ear?.isFree ?? true { stopAll() }
       // First, so that nothing reaches the loudspeaker in between.
       if !isHeard { rest(session) }
-      try? session.setCategory(.playback)
+      takeCategory(session)
       if isHeard { try? session.setActive(true) }
+    }
+
+    private func takeCategory(_ session: AVAudioSession) {
+      do {
+        try session.setCategory(.playback)
+        isEarLeftOver = false
+      } catch {
+        isEarLeftOver = session.category == .playAndRecord
+      }
+    }
+
+    /// By the system, so Dart does not know it yet.
+    private func stopAll() {
+      for player in players.values where player.isWanted && !player.isMuted { player.stop() }
     }
 
     /// Right after a pause the system can still be busy with the last sound. Then
@@ -243,6 +264,8 @@ private final class Player: NSObject {
   private var pausedAt = -Double.infinity
   private var isOver = false
   private var isReady = false
+  /// Stopped before Dart could be told.
+  private var isRefused = false
   private var hasPicture = false
   private var timer: Timer?
   /// Until when to look for pictures although it is paused.
@@ -315,6 +338,7 @@ private final class Player: NSObject {
 
   func play() {
     isWanted = true
+    isRefused = false
     if !isHeld { player.rate = speed }
     look(for: 2)
   }
@@ -335,6 +359,13 @@ private final class Player: NSObject {
     isWanted = false
     pausedAt = CACurrentMediaTime()
     player.pause()
+  }
+
+  /// Not by Dart, which has to hear of it.
+  func stop() {
+    pause()
+    isRefused = !isReady
+    send("paused")
   }
 
   func setMuted(_ value: Bool) {
@@ -430,6 +461,8 @@ private final class Player: NSObject {
         "ms": milliseconds(item.duration) ?? -1, "width": size.width, "height": size.height,
         "turns": (turns + 4) % 4,
       ])
+    if isRefused { send("paused") }
+    isRefused = false
     if size == .zero { return }
     let output = AVPlayerItemVideoOutput(pixelBufferAttributes: attributes(for: whole))
     self.output = output
@@ -518,8 +551,7 @@ private final class Player: NSObject {
         self.player.rate = self.speed
         return self.lookForPause()
       }
-      self.pause()
-      self.send("paused")
+      self.stop()
     }
   }
 
