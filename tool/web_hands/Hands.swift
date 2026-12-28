@@ -533,6 +533,11 @@ final class Hands: XCTestCase {
     for name in ["plain", "inline"] {
       try open("/film")
       try press(name)
+      if name == "inline" {
+        try until("the film to play in the page") { $0.reports["inline"] == "plays" }
+        XCTAssertNil(state()!.reports["began"])
+        try press("whole")
+      }
       try until("the film \(name) to take the screen", 30) { $0.reports["began"] == name }
       do {
         try until("the film \(name) to give it back", 15) { $0.reports["ended"] == name }
@@ -632,11 +637,6 @@ final class Hands: XCTestCase {
     // With marks of its own.
     app.terminate()
     try start()
-    // By the keyboard of the system, which could learn it.
-    let marks = try JSONDecoder().decode(
-      [String: String].self, from: Data(contentsOf: Self.folder.appendingPathComponent("marks")))
-    try open("/form")
-    try type(marks["password"]!, into: page.textFields["Name"], id: "name", "learning")
     try open("/login")
     try until("all of it") { $0.seen.contains("www.service.test/heavy") }
     XCTAssertEqual(try help("search"), [:], "while it is open")

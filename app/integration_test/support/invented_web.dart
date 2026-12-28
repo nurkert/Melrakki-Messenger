@@ -340,8 +340,8 @@ for(let n of ['plain','inline']){let v=document.createElement('video');v.src='da
 v.loop=true;v.muted=true;v.playsInline=n=='inline';v.style.height='60px';
 v.addEventListener('webkitbeginfullscreen',()=>report('began',n));v.addEventListener('webkitendfullscreen',()=>report('ended',n));
 document.querySelector('main').append(v);
-button(n,()=>{v.play().then(()=>report(n,'plays'),e=>report(n,'refused '+e.name));
-if(v.playsInline)try{v.webkitEnterFullscreen()}catch(e){report('whole','refused '+e.name)}},n)}
+button(n,()=>v.play().then(()=>report(n,'plays'),e=>report(n,'refused '+e.name)),n);
+if(v.playsInline)button('whole',()=>v.webkitEnterFullscreen(),'whole')}
 ''',
     '/drop' =>
       "document.body.insertAdjacentHTML('beforeend','<a href=\"/ok\" style=\"padding:20px\">dragged</a>"
