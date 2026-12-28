@@ -49,7 +49,7 @@ void main() {
     await app.start(size: size);
     await app.unlock();
     await app.tap(find.text('Harz in January'));
-    await decode(app);
+    await app.pictures();
     return app;
   }
 
@@ -113,8 +113,7 @@ void main() {
           AttachmentPart.preview,
         ),
       );
-      await decode(
-        app,
+      await app.pictures(
         until: () => tester.widget<AppPicture>(picture(tiles)).image != null,
       );
       expect(tester.widget<AppPicture>(picture(tiles)).image, isNotNull);
@@ -129,8 +128,7 @@ void main() {
       );
       expect(chat.files.calls, isEmpty);
       await app.tap(find.text('Load'));
-      await decode(
-        app,
+      await app.pictures(
         until: () => tester.widget<AppPicture>(picture(tiles)).image != null,
       );
       expect(chat.files.calls, ['load preview']);
@@ -146,7 +144,7 @@ void main() {
       expect(find.textContaining('could not be reached'), findsOneWidget);
       chat.files.problem = null;
       await app.tap(find.text('Try again'));
-      await decode(app);
+      await app.pictures();
       expect(find.textContaining('could not be reached'), findsNothing);
     });
 
@@ -201,7 +199,7 @@ void main() {
       expect(find.byType(AppViewer), findsNothing);
       // The same way out in large.
       await app.tap(tiles);
-      await decode(app);
+      await app.pictures();
       app.files.calls.clear();
       await app.tap(
         find.descendant(
@@ -248,14 +246,14 @@ void main() {
         findsNothing,
       );
       await app.tap(find.text('Send smaller'));
-      await decode(app);
+      await app.pictures();
       expect(
         tester.widget<SendDialog>(find.byType(SendDialog)).caption,
         'the lake',
       );
       expect(chat.timeline.calls, isNot(contains('cancel $id')));
       await app.press('Send');
-      await decode(app, until: () => chat.files.sent.isNotEmpty);
+      await app.pictures(until: () => chat.files.sent.isNotEmpty);
       expect(chat.files.sent.single.caption, 'the lake');
       expect(chat.timeline.calls, contains('cancel $id'));
       expect(find.text('a draft'), findsOneWidget);
@@ -284,9 +282,9 @@ void main() {
       });
       final asked = chat.timeline.state.messages.last.id;
       await app.tap(find.text('Send smaller'));
-      await decode(app);
+      await app.pictures();
       await app.press('Send');
-      await decode(app, until: () => chat.files.sent.isNotEmpty);
+      await app.pictures(until: () => chat.files.sent.isNotEmpty);
       expect(chat.files.calls, contains('send 1 > $asked'));
     });
 
@@ -351,17 +349,17 @@ void main() {
       // The sign that it could move.
       expect(find.byType(AppPictureTag), findsOneWidget);
       final still = tester.widget<AppPicture>(picture(tiles)).image;
-      await decode(app);
+      await app.pictures();
       expect(tester.widget<AppPicture>(picture(tiles)).image, same(still));
       tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
       await app.settle();
-      await decode(app);
+      await app.pictures();
       expect(
         tester.widget<AppPicture>(picture(tiles)).image,
         isNot(same(still)),
       );
       for (var i = 0; i < 6; i++) {
-        await decode(app);
+        await app.pictures();
       }
       expect(find.byType(AppPictureTag), findsOneWidget);
     });
@@ -431,7 +429,7 @@ void main() {
             .first,
       );
       expect(large().center.dx, closeTo(place.center.dx, 40));
-      await decode(app);
+      await app.pictures();
       expect(large().width, greaterThan(place.width * 2));
       expect(chat.files.calls, contains('load full'));
       await key(app, LogicalKeyboardKey.escape);
@@ -442,7 +440,7 @@ void main() {
     test('goes on by key and button, and is answered', (tester) async {
       final app = await open(tester, album);
       await app.tap(tiles.at(1));
-      await decode(app);
+      await app.pictures();
       final shown = [
         for (final m in chat.timeline.state.messages.reversed) m.key,
       ];
@@ -460,7 +458,7 @@ void main() {
     test('is zoomed by the wheel and by keys', (tester) async {
       final app = await open(tester, one);
       await app.tap(tiles);
-      await decode(app);
+      await app.pictures();
       final view = find.byType(AppViewer);
       Size size() => tester.getSize(
         find.descendant(of: view, matching: find.byType(ClipRRect)).first,
@@ -494,7 +492,7 @@ void main() {
     testWidgets('is put away by a finger', variant: onPhone, (tester) async {
       final app = await open(tester, album, size: phone);
       await app.tap(tiles.at(2));
-      await decode(app);
+      await app.pictures();
       await tester.fling(find.byType(AppViewer), const Offset(-250, 0), 900);
       await app.settle();
       await app.settle();
@@ -514,7 +512,7 @@ void main() {
     test('leaves the screen with the lock', (tester) async {
       final app = await open(tester, one);
       await app.tap(tiles);
-      await decode(app);
+      await app.pictures();
       await app.lock();
       expect(find.byType(AppViewer), findsNothing);
       expect(find.byType(AppPicture), findsNothing);
@@ -524,7 +522,7 @@ void main() {
     test('is saved and opened elsewhere only on request', (tester) async {
       final app = await open(tester, one);
       await app.tap(tiles);
-      await decode(app);
+      await app.pictures();
       expect(app.files.calls.toSet(), {'forget'});
       await tester.tap(find.bySemanticsLabel('Save as …'));
       await app.settle();
@@ -567,7 +565,7 @@ void main() {
         });
         bool isOut() => app.files.calls.any((c) => c != 'forget');
         await app.tap(tiles);
-        await decode(app);
+        await app.pictures();
         // What can be seen stays free.
         expect(find.byType(AppPictureProblem), findsNothing);
         expect(find.textContaining('Only the small version'), findsOneWidget);
@@ -608,7 +606,7 @@ void main() {
         ];
       });
       await app.tap(tiles);
-      await decode(app);
+      await app.pictures();
       await tester.tap(find.bySemanticsLabel('Open in another app'));
       await app.settle();
       expect(find.text('Not recognised as a picture'), findsOneWidget);
@@ -621,12 +619,12 @@ void main() {
       final app = await open(tester, one);
       chat.files.problem = AttachmentProblem.unreachable;
       await app.tap(tiles);
-      await decode(app);
+      await app.pictures();
       expect(find.byType(AppPictureProblem), findsNothing);
       expect(find.textContaining('Only the small version'), findsOneWidget);
       chat.files.problem = null;
       await app.tap(find.text('Try again'));
-      await decode(app);
+      await app.pictures();
       expect(find.textContaining('Only the small version'), findsNothing);
     });
 
@@ -648,7 +646,7 @@ void main() {
       expect(said, findsOneWidget);
       await key(app, LogicalKeyboardKey.escape);
       await app.tap(tiles);
-      await decode(app);
+      await app.pictures();
       expect(said, findsNothing);
       await tester.tap(find.text('File came unencrypted').last);
       await app.settle();
@@ -668,12 +666,12 @@ void main() {
       int large() => alive.where((i) => i.width >= 900).length;
       final app = await open(tester, album);
       await app.tap(tiles.at(0));
-      await decode(app, until: () => large() > 0);
+      await app.pictures(until: () => large() > 0);
       expect(large(), greaterThan(0));
       final before = large();
       for (var i = 0; i < 3; i++) {
         await key(app, LogicalKeyboardKey.arrowRight);
-        await decode(app);
+        await app.pictures();
         expect(large(), lessThanOrEqualTo(before));
       }
       await app.lock();
@@ -734,7 +732,7 @@ void main() {
         LogicalKeyboardKey.keyO,
         held: LogicalKeyboardKey.controlLeft,
       );
-      await decode(app);
+      await app.pictures();
     }
 
     test('shows, orders, and sends with a caption', (tester) async {
@@ -754,7 +752,7 @@ void main() {
       await tester.tap(find.bySemanticsLabel(RegExp('Move .*b.png.* forward')));
       await app.settle();
       await app.press('Send');
-      await decode(app, until: () => chat.files.sent.length == 2);
+      await app.pictures(until: () => chat.files.sent.length == 2);
       expect(find.byType(SendDialog), findsNothing);
       expect(chat.files.sent.map((f) => f.name), ['b.png', 'a.png']);
       expect(chat.files.sent.map((f) => f.caption), ['typed before', '']);
@@ -794,7 +792,7 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 1));
       }
-      await decode(app);
+      await app.pictures();
       expect(chat.files.sent, isEmpty);
       expect(find.byType(SendDialog), findsNothing);
       expect(find.byType(AppTimelineView), findsOneWidget);
@@ -805,7 +803,7 @@ void main() {
       final stored = Completer<void>();
       chat.files.delay = stored.future;
       await beginSending(app);
-      await decode(app, until: () => chat.files.calls.lastOrNull == 'send 1');
+      await app.pictures(until: () => chat.files.calls.lastOrNull == 'send 1');
       expect(chat.files.calls.last, 'send 1');
       await key(app, LogicalKeyboardKey.escape);
       await tester.tapAt(const Offset(5, 5));
@@ -813,7 +811,7 @@ void main() {
       expect(find.byType(SendDialog), findsOneWidget);
       stored.complete();
       chat.files.delay = Future.value();
-      await decode(app);
+      await app.pictures();
       expect(find.byType(SendDialog), findsNothing);
       expect(find.byType(AppTimelineView), findsOneWidget);
       expect(chat.files.sent, hasLength(1));
@@ -827,13 +825,13 @@ void main() {
       app.files.onDisk['/b'] = ChosenFile.ofBytes('b.pdf', Uint8List(5));
       await beginSending(app);
       app.drops.drop(['/b']);
-      await decode(app, until: () => chat.files.sent.isNotEmpty);
+      await app.pictures(until: () => chat.files.sent.isNotEmpty);
       expect(chat.files.sent.map((f) => f.name), ['a.png']);
       expect(find.byType(SendDialog), findsOneWidget);
       expect(find.text('b.pdf'), findsOneWidget);
       expect(find.text('a.png'), findsNothing);
       await app.press('Send');
-      await decode(app, until: () => chat.files.sent.length == 2);
+      await app.pictures(until: () => chat.files.sent.length == 2);
       expect(chat.files.sent.map((f) => f.name), ['a.png', 'b.pdf']);
       expect(find.byType(SendDialog), findsNothing);
     });
@@ -883,7 +881,7 @@ void main() {
       await attach(app);
       await app.tap(find.text('Original'));
       await app.press('Send');
-      await decode(app);
+      await app.pictures();
       expect(chat.files.sent, isEmpty);
       expect(find.textContaining('Too large in this size'), findsOneWidget);
       expect(
@@ -894,13 +892,38 @@ void main() {
       );
       await app.press('Switch to “Normal”');
       await app.press('Send');
-      await decode(app);
+      await app.pictures();
       await app.press('Switch to “Small”');
       await app.press('Send');
-      await decode(app, until: () => chat.files.sent.isNotEmpty);
+      await app.pictures(until: () => chat.files.sent.isNotEmpty);
       expect(chat.files.sent, hasLength(1));
       expect(find.byType(SendDialog), findsNothing);
     });
+
+    for (final (why, rule) in [
+      ('its size', const FileRule(largest: 1000)),
+      ('its kind', const FileRule(types: {'image/jpeg': Support.fully})),
+    ]) {
+      test('one that $why makes a file at the service says so first', (
+        tester,
+      ) async {
+        final app = await withOne(tester);
+        chat.timeline.abilities = ChatAbilities(
+          source: AbilitySource.bridge,
+          service: 'Telegram',
+          files: {FileUse.picture: rule, FileUse.file: const FileRule()},
+        );
+        await app.settle();
+        final said = find.textContaining('Goes to Telegram as a file');
+        expect(said, findsNothing, reason: 'nobody knows it yet');
+        await app.press('Send');
+        await app.pictures(until: () => said.evaluate().isNotEmpty);
+        expect(chat.files.sent, isEmpty);
+        await app.press('Send');
+        await app.pictures(until: () => chat.files.sent.isNotEmpty);
+        expect(chat.files.sent, hasLength(1));
+      });
+    }
 
     test('a large picture of one’s own is cleaned as well', (tester) async {
       final app = await open(tester, one);
@@ -918,7 +941,7 @@ void main() {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(seconds: 3)),
       );
-      await decode(app);
+      await app.pictures();
       expect(find.textContaining('Sent unchanged'), findsNothing);
       await app.tap(find.text('Small'));
       await app.press('Send');
@@ -969,7 +992,7 @@ void main() {
       await mouse.up();
       await app.settle();
       await app.press('Send');
-      await decode(app, until: () => chat.files.sent.isNotEmpty);
+      await app.pictures(until: () => chat.files.sent.isNotEmpty);
       expect(chat.files.sent.first.name, '3.pdf');
     });
 
@@ -985,7 +1008,7 @@ void main() {
         LogicalKeyboardKey.keyV,
         held: LogicalKeyboardKey.controlLeft,
       );
-      await decode(app);
+      await app.pictures();
       expect(find.text('second.pdf'), findsOneWidget);
       app.drops.value = true;
       await app.settle();
@@ -1013,7 +1036,7 @@ void main() {
       await app.settle();
       expect(bar, findsNothing);
       await app.press('Send');
-      await decode(app, until: () => chat.files.calls.lastOrNull == 'send 1');
+      await app.pictures(until: () => chat.files.calls.lastOrNull == 'send 1');
       expect(chat.files.calls.last, 'send 1');
     });
 
@@ -1045,7 +1068,7 @@ void main() {
       await app.settle();
       expect(send().onPressed, isNotNull);
       await app.press('Send');
-      await decode(app, until: () => chat.files.sent.isNotEmpty);
+      await app.pictures(until: () => chat.files.sent.isNotEmpty);
       expect(chat.files.sent.single.name, 'plan.pdf');
       expect(chat.files.sent.single.isCleaned, isFalse);
     });
@@ -1071,7 +1094,7 @@ void main() {
       await attach(app);
       expect(find.textContaining('Sent unchanged'), findsOneWidget);
       await app.press('Send');
-      await decode(app, until: () => chat.files.sent.isNotEmpty);
+      await app.pictures(until: () => chat.files.sent.isNotEmpty);
       expect(chat.files.sent.single.kind, AttachmentKind.file);
     });
 
@@ -1085,7 +1108,7 @@ void main() {
       await app.settle();
       expect(find.textContaining('Drop to send to'), findsOneWidget);
       app.drops.drop(['/a', '/folder']);
-      await decode(app);
+      await app.pictures();
       expect(find.textContaining('Drop to send to'), findsNothing);
       expect(find.byType(SendDialog), findsOneWidget);
       await key(app, LogicalKeyboardKey.escape);
@@ -1101,7 +1124,7 @@ void main() {
         LogicalKeyboardKey.keyV,
         held: LogicalKeyboardKey.controlLeft,
       );
-      await decode(app);
+      await app.pictures();
       expect(find.text('copied.pdf'), findsOneWidget);
       await app.lock();
       expect(find.byType(SendDialog), findsNothing);
@@ -1142,7 +1165,7 @@ void main() {
       await attach(app);
       file.deleteSync();
       await app.press('Send');
-      await decode(app);
+      await app.pictures();
       expect(find.byType(SendDialog), findsOneWidget);
       expect(find.textContaining('could not be read any more'), findsOneWidget);
       expect(find.textContaining('That did not work'), findsNothing);
@@ -1228,15 +1251,3 @@ void main() {
 
 Finder picture(Finder tile) =>
     find.descendant(of: tile, matching: find.byType(AppPicture));
-
-/// Pictures are opened outside the time of a test. How long that takes depends
-/// on the machine, so say with [until] what has to be there afterwards.
-Future<void> decode(AppTester app, {bool Function()? until}) async {
-  for (var i = 0; i < 12; i++) {
-    await app.tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 15)),
-    );
-    await app.tester.pump(const Duration(milliseconds: 20));
-  }
-  until == null ? await app.settle() : await app.until(until);
-}

@@ -10,6 +10,7 @@ import 'package:matrix/matrix.dart'
 import 'support/fake_server.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 void main() {
   late FakeServer server;
@@ -283,8 +284,11 @@ void main() {
     await timeline.cancel(message.id);
     server.isOnline = true;
     await account!.reaches(AccountState.online);
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
-    expect(sent(), isEmpty);
+    await staysSo(
+      () => sent(),
+      isEmpty,
+      time: const Duration(milliseconds: 1500),
+    );
     expect(timeline.state.messages, hasLength(1));
     await close();
     expect(await storage.dump(), isNot(contains('never')));
@@ -445,8 +449,9 @@ void main() {
     unawaited(
       client.sendMessage(const RoomId(roomId), 'm.room.message', 'x', {}),
     );
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
-    expect(sent().map((c) => c.body['body']), ['one']);
+    await staysSo(() => sent().map((c) => c.body['body']), [
+      'one',
+    ], time: const Duration(milliseconds: 1500));
 
     server.overrides.clear();
     final again = await (await open()).openTimeline(roomId);

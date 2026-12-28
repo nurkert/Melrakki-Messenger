@@ -7,8 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/action_labels.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../shared/apart.dart';
 import '../shared/avatars.dart';
-import '../shared/chat_names.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import 'action_icons.dart';
@@ -61,7 +61,7 @@ class _Palette extends ConsumerWidget {
         (
           id: chat.id,
           name: texts.chatName(chat),
-          members: chat.isDirect ? const <String>[] : chat.shownPeople,
+          members: chat.isDirect ? const <String>[] : texts.chatPeople(chat),
         ),
     ];
     final commands = [
@@ -84,7 +84,7 @@ class _Palette extends ConsumerWidget {
         case ChatTarget(:final chatId, :final through):
           final chat = byId[chatId]!;
           final name = texts.chatName(chat);
-          final address = namesakes[chatId];
+          final address = texts.apart(namesakes[chatId]);
           final note = through == null
               ? null
               : texts.paletteThrough(foreignName(through));

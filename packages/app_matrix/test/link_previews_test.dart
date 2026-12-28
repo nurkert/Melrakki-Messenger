@@ -15,6 +15,7 @@ import 'package:matrix/matrix.dart' show RoomId, encryptFile;
 import 'support/fake_device.dart';
 import 'support/fake_server.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 const _link = 'https://example.org/garden';
@@ -245,8 +246,11 @@ void main() {
         _entry('A garden', more: await encrypted()),
       ]);
       final timeline = await known([message], isEncrypted: true);
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(asked(), isEmpty);
+      await staysSo(
+        () => asked(),
+        isEmpty,
+        time: const Duration(milliseconds: 100),
+      );
       final id = message['event_id']! as String;
       final file = (await load(timeline, id))!;
       expect(await file.readAll(), _picture);

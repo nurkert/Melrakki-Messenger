@@ -143,49 +143,28 @@ final class MatrixBotChats implements BotChats {
         );
       }
       final timeline = update.timeline;
+      final isLimited = timeline?.limited ?? false;
+      final isOurs = sync.nextBatch.isEmpty;
+      // Our own deletion is shown at once. On the server it stands behind what
+      // no sync has brought yet, so a gap cannot be read up to it.
+      if (isOurs && !isLimited) continue;
       final last = sweep.newest;
+      final isHere = timeline?.events?.any((e) => e.eventId == last) ?? false;
       if (timeline?.events?.lastOrNull?.eventId case final newest?
           when BotChatSweep.isServerId(newest)) {
         sweep.onRead(newest);
       }
-      if ((timeline?.limited ?? false) && last.isNotEmpty) {
-        unawaited(
-          quietly(() => _fillGap(client, chatId, timeline!.prevBatch, last))
-              .onError((_, _) {}),
-        );
-      }
-    }
-  }
-
-  static const _mostPages = 20;
-
-  /// Reads what a sync has left out since the event [last]. An answer in it is
-  /// lost, but not what has to be deleted.
-  Future<void> _fillGap(
-    MatrixClient client,
-    String chatId,
-    String? from,
-    String last,
-  ) async {
-    final missed = <MatrixEvent>[];
-    for (var i = 0; i < _mostPages && from != null; i++) {
-      final page = await client.getRoomEvents(
-        RoomId(chatId),
-        Direction.b,
-        from: from,
-        limit: 100,
+      // The newest messages, read once more: nothing is missing before them.
+      if (!isLimited || isOurs && isHere) continue;
+      unawaited(
+        quietly(
+          () => sweep.readGap(
+            timeline!.prevBatch,
+            last,
+            (event) => _rooms[chatId]?.onEvent(event, isOld: true),
+          ),
+        ).onError((_, _) {}),
       );
-      final events = page.chunk.takeWhile((e) => e.eventId != last).toList();
-      missed.addAll(events);
-      if (events.length < page.chunk.length) break;
-      from = page.end;
-    }
-    final room = client.getRoomById(RoomId(chatId));
-    if (room == null) return;
-    for (final event in missed.reversed) {
-      final opened = await client.readHere(Event.fromMatrixEvent(event, room));
-      _sweeps[chatId]?.onEvent(opened);
-      _rooms[chatId]?.onEvent(opened, isOld: true);
     }
   }
 

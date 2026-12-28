@@ -64,6 +64,18 @@ final class PollContent extends MessageContent {
   /// How many answers somebody can choose.
   int get choices => math.min(maxChoices, options.length);
 
+  /// With every text of it as [change] makes it.
+  PollContent withWords(String Function(String text) change) => PollContent(
+    question: change(question),
+    options: [
+      for (final option in options) PollOption(option.id, change(option.text)),
+    ],
+    maxChoices: maxChoices,
+    results: results,
+    tally: tally,
+    wasChangedLate: wasChangedLate,
+  );
+
   PollContent withVotes(PollTally? tally, {bool wasChangedLate = false}) =>
       PollContent(
         question: question,

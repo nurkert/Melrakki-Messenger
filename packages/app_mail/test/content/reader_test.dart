@@ -107,10 +107,14 @@ void main() {
       'run',
       'test/support/ended_reader.dart',
     ]);
-    // One answer for each of them would be 320 MB.
-    expect(int.parse('${result.stdout}'.split('\n')[0]), lessThan(160000000));
-    // Five seconds of work for one processor, and more beside other tests.
-  }, timeout: const Timeout(Duration(minutes: 3)));
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    final [grown, end, ...] = '${result.stdout}'.split('\n');
+    expect(end, 'done');
+    // One answer for each of them would be 640 MB. What Dart keeps for itself
+    // changes by up to 140 MB.
+    expect(int.parse(grown), lessThan(320000000));
+    // Many thousand isolates take their time where much else runs.
+  }, timeout: const Timeout(Duration(minutes: 5)));
 
   /// Runs a program that reads a hostile mail with a marker in every place, and
   /// looks at all it wrote.

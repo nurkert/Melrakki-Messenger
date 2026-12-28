@@ -28,6 +28,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from asking import ask
+
 DAYS = 14
 ALLOWED = {}  # "crate 1.2.3": "advisory or reason"
 # Each can be used in a program under the AGPL-3.0-or-later.
@@ -49,16 +51,14 @@ def fits(licence):
 def published(name, version):
     request = urllib.request.Request(f"https://crates.io/api/v1/crates/{name}/{version}",
                                      headers={"User-Agent": "dependency-age-check"})
-    with urllib.request.urlopen(request, timeout=30) as answer:
-        return json.load(answer)["version"]
+    return json.loads(ask(request))["version"]
 
 
 def licence_of(crate):
     """The texts in the archive of a crate. Where MIT can be chosen, it is."""
     label = f"{crate['name']}-{crate['version']}"
     url = f"https://static.crates.io/crates/{crate['name']}/{label}.crate"
-    with urllib.request.urlopen(url, timeout=60) as answer:
-        archive = answer.read()
+    archive = ask(url)
     if hashlib.sha256(archive).hexdigest() != crate["checksum"]:
         sys.exit(f"{label}: the archive has another checksum")
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
@@ -91,8 +91,7 @@ def licence_beside(tar, manifest):
     for name in ("LICENSE-MIT", "license-mit", "LICENSE"):
         try:
             url = f"https://raw.githubusercontent.com/{place[1]}/{commit}/{name}"
-            with urllib.request.urlopen(url, timeout=60) as answer:
-                return {name: answer.read().decode("utf-8")}
+            return {name: ask(url).decode("utf-8")}
         except urllib.error.HTTPError as error:
             if error.code != 404:
                 raise

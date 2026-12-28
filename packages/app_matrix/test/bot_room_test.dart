@@ -13,6 +13,7 @@ import 'package:matrix/matrix.dart' show FixedTimeoutHttpClient;
 
 import 'support/fake_server.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const _bot = '@bot:example.test';
 final _room = '/rooms/${Uri.encodeComponent(roomId)}';
@@ -41,7 +42,8 @@ void main() {
     members = [member(userId), member(_bot)];
     chunk = [];
     server.overrides['$_room/members'] = (_) => (200, {'chunk': members});
-    server.overrides['$_room/messages'] = (_) => (200, {'chunk': chunk});
+    server.overrides['$_room/messages'] = (_) =>
+        (200, {'start': 'here', 'chunk': chunk});
     server.overrides['$_room/state/m.room.join_rules'] = (_) =>
         (200, {'join_rule': 'invite'});
     server.overrides['$_room/state/m.room.power_levels'] = (_) =>
@@ -56,6 +58,7 @@ void main() {
   Map<String, Object?> update({
     List<Map<String, Object?>> state = const [],
     List<Map<String, Object?>> timeline = const [],
+    String? gapUntil,
   }) => {
     'rooms': {
       'join': {
@@ -66,7 +69,11 @@ void main() {
             'm.heroes': [_bot],
           },
           'state': {'events': state},
-          'timeline': {'events': timeline, 'limited': false},
+          'timeline': {
+            'events': timeline,
+            'limited': gapUntil != null,
+            'prev_batch': ?gapUntil,
+          },
         },
       },
     },
@@ -202,8 +209,11 @@ void main() {
         server.overrides.remove('$_room/send/');
         await restart();
         await account.reaches(AccountState.online);
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-        expect(lines(), hasLength(1));
+        await staysSo(
+          () => lines(),
+          hasLength(1),
+          time: const Duration(milliseconds: 300),
+        );
         expect(deletions(), isEmpty);
       });
     }
@@ -423,6 +433,263 @@ void main() {
     }
   });
 
+  group('what a sync has left out', () {
+    late Map<String, Object?> hello;
+
+    List<String> bodies(List<BotRoomEvent> said) => [
+      for (final one in said.whereType<BotSaid>()) ?one.message.body,
+    ];
+
+    Future<Object?> guarded() async =>
+        (await storage.opened['matrix_work']!.query('bot_chats'))
+            .single['guard_since'];
+
+    /// A chat in which a deletion was the last that happened here. The server
+    /// puts it behind what is on its way.
+    Future<(MatrixBotRoom, List<BotRoomEvent>)> afterDeletion() async {
+      final room = await talking();
+      hello = text('Hello', sender: _bot);
+      final code = text('code', sender: _bot);
+      server.push(update(timeline: [hello, code]));
+      final said = <BotRoomEvent>[];
+      room.events.listen(said.add);
+      server.overrides['$_room/redact/'] = (_) =>
+          (200, {'event_id': r'$deletion'});
+      await happens('the code', () => bodies(said).contains('code'));
+      room.delete(code['event_id']! as String);
+      await tidied(room);
+      said.clear();
+      chunk = [
+        text('missed', sender: _bot),
+        code,
+        hello,
+        {
+          ...member(_bot),
+          'content': {'membership': 'invite'},
+          'sender': userId,
+        },
+      ];
+      return (room, said);
+    }
+
+    Map<String, Object?> gap() => update(
+      timeline: [text('after it', sender: _bot)],
+      gapUntil: 'before',
+    );
+
+    test('is read up to the last sync, not up to a deletion of our '
+        'own', () async {
+      final (room, said) = await afterDeletion();
+      room.guard();
+      final before = deleted();
+      server.push(gap());
+      await happens('both', () => bodies(said).contains('missed'));
+      expect(room.isOver, isFalse);
+      expect(bodies(said), isNot(contains('Hello')));
+      expect(deleted(), before);
+    });
+
+    test('is found after a restart, behind a deletion of our own', () async {
+      await afterDeletion();
+      await restart();
+      final room = await open();
+      final said = <BotRoomEvent>[];
+      room.events.listen(said.add);
+      server.push(gap());
+      await happens('both', () => bodies(said).contains('missed'));
+      expect(room.isOver, isFalse);
+      expect(bodies(said), isNot(contains('Hello')));
+    });
+
+    test('is asked for again if the server fails', () async {
+      final (_, said) = await afterDeletion();
+      var tries = 0;
+      server.overrides['$_room/messages'] = (_) => tries++ == 0
+          ? (500, {'errcode': 'M_UNKNOWN'})
+          : (200, {'start': 'here', 'chunk': chunk});
+      server.push(gap());
+      await happens('it', () => bodies(said).contains('missed'));
+    });
+
+    test('goes too if it cannot be read before a sign-in is over', () async {
+      final (room, _) = await afterDeletion();
+      final isBack = Completer<void>();
+      server.overrides['$_room/messages'] = (_) async {
+        await isBack.future;
+        return (200, {'chunk': chunk});
+      };
+      room.guard();
+      server.push(gap());
+      await happens(
+        'the question',
+        () => server.called('$_room/messages').isNotEmpty,
+      );
+      room.release();
+      await happens('the note of it', () async => await guarded() != null);
+      expect(deleted(), hasLength(1));
+      isBack.complete();
+      await happens('the missed one', () => deleted().length == 2);
+      expect(deleted().last, chunk.first['event_id']);
+      await happens('no guard', () async => await guarded() == null);
+      expect(room.isOver, isFalse);
+    });
+
+    test('stays if it was read before a sign-in is over', () async {
+      final (room, said) = await afterDeletion();
+      room.guard();
+      server.push(gap());
+      await happens('it', () => bodies(said).contains('missed'));
+      final before = deleted();
+      room.release();
+      await happens('no guard', () async => await guarded() == null);
+      await staysSo(deleted, before, time: const Duration(milliseconds: 300));
+    });
+
+    test('goes too if the program ends before it is read', () async {
+      final (room, _) = await afterDeletion();
+      server.overrides['$_room/messages'] = (_) => Completer<Never>().future;
+      room.guard();
+      server.push(gap());
+      await happens(
+        'the question',
+        () => server.called('$_room/messages').isNotEmpty,
+      );
+      room.release();
+      await happens('the note of it', () async => await guarded() != null);
+      server.overrides['$_room/messages'] = (_) => (200, {'chunk': chunk});
+      await restart();
+      await happens('the missed one', () => deleted().length == 2);
+      expect(deleted().last, chunk.first['event_id']);
+      await happens('no guard', () async => await guarded() == null);
+    });
+
+    test('goes too if it comes after the time of a guard', () async {
+      final (room, _) = await afterDeletion();
+      room
+        ..guard()
+        ..close();
+      final all = chunk;
+      chunk = all.sublist(1);
+      await happens(
+        'the first look',
+        () => server.called('$_room/messages').isNotEmpty,
+      );
+      // The computer sleeps meanwhile.
+      now = now.add(const Duration(hours: 1));
+      chunk = all;
+      server.push(gap());
+      await happens(
+        'the missed one',
+        () => deleted().contains(all.first['event_id']),
+      );
+      expect(deleted(), isNot(contains(hello['event_id'])));
+      await happens('no guard', () async => await guarded() == null);
+    });
+
+    test('ends nothing and deletes nothing if its end is not there', () async {
+      final (room, said) = await afterDeletion();
+      final before = deleted();
+      chunk = [...chunk]..removeAt(1);
+      server.push(gap());
+      await happens('what came with it', () => said.isNotEmpty);
+      await staysSo(() => [room.isOver, bodies(said), deleted()], [
+        false,
+        ['after it'],
+        before,
+      ], time: const Duration(milliseconds: 300));
+    });
+
+    test('is handed out although something odd stands in it', () async {
+      final (_, said) = await afterDeletion();
+      final all = chunk;
+      server.overrides['$_room/messages'] = (_) => (
+        200,
+        {
+          'chunk': [
+            {'type': 7},
+            'odd',
+            ...all,
+          ],
+        },
+      );
+      server.push(gap());
+      await happens('it', () => bodies(said).contains('missed'));
+    });
+
+    test('is read once for each of several gaps', () async {
+      final (_, said) = await afterDeletion();
+      final between = text('between', sender: _bot);
+      final all = chunk;
+      server.overrides['$_room/messages'] = (call) => (
+        200,
+        {
+          'chunk': call.url.queryParameters['from'] == 'before'
+              ? all
+              : [text('second', sender: _bot), between, ...all],
+        },
+      );
+      server
+        ..push(update(timeline: [between], gapUntil: 'before'))
+        ..push(
+          update(
+            timeline: [text('end', sender: _bot)],
+            gapUntil: 'later',
+          ),
+        );
+      await happens('all', () => bodies(said).length == 4);
+      expect(
+        bodies(said),
+        unorderedEquals(['missed', 'between', 'second', 'end']),
+      );
+    });
+
+    test('is not asked for any more once the user has left', () async {
+      await afterDeletion();
+      server.overrides['$_room/messages'] = (_) =>
+          (403, {'errcode': 'M_FORBIDDEN'});
+      int asked() => server.called('$_room/messages').length;
+      final before = asked();
+      server.push(gap());
+      await happens('the question', () => asked() > before);
+      server.push({
+        'rooms': {
+          'leave': {roomId: <String, Object?>{}},
+        },
+      });
+      await happens('no chat', () => account.chats.isEmpty);
+      final then = asked();
+      await staysSo(asked, then, time: const Duration(milliseconds: 2500));
+    });
+
+    test('a chat of which only deletions are here keeps the rest', () async {
+      final (_, _) = await afterDeletion();
+      Map<String, Object?> deletion(String id) => {
+        ...event('m.room.redaction', {}, sender: _bot),
+        'event_id': id,
+        'redacts': r'$other',
+      };
+      final others = [deletion(r'$one'), deletion(r'$two')];
+      server.push(update(timeline: others, gapUntil: 'before'));
+      await happens(
+        'only them',
+        () async =>
+            '${(await storage.opened['matrix']!.query('box_timeline_fragments', where: 'k LIKE ?', whereArgs: ['%$roomId%'])).map((row) => row['v'])}'
+                .contains(r'$two'),
+      );
+      await restart();
+      final room = await open();
+      final hearing = room.events.listen((_) {});
+      final code = text('new code', sender: _bot);
+      chunk = [code, ...others.reversed, ...chunk];
+      final before = deleted();
+      room.guard();
+      await hearing.cancel();
+      await happens('the code', () => deleted().contains(code['event_id']));
+      await tidied(room);
+      expect(deleted(), [...before, code['event_id']]);
+    });
+  });
+
   group('a line of which nobody knows', () {
     Map<String, Object?> line(String id, {String? transaction}) => {
       ...event(
@@ -526,8 +793,12 @@ void main() {
       expect(left, [(0, 0), (1, 0), (0, 0)]);
       expect(deleted(), [r'$a', r'$a', r'$a']);
       room.delete(r'$a');
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(deletions(), hasLength(3), reason: 'it is gone');
+      await staysSo(
+        () => deletions(),
+        hasLength(3),
+        time: const Duration(milliseconds: 100),
+        reason: 'it is gone',
+      );
     });
 
     test('is done here as well, before the server tells of it', () async {
@@ -605,8 +876,11 @@ void main() {
       now = now.subtract(const Duration(days: 365));
       await Future<void>.delayed(const Duration(seconds: 3));
       server.push(update(timeline: [text('News', sender: _bot)]));
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-      expect(deletions(), isEmpty);
+      await staysSo(
+        () => deletions(),
+        isEmpty,
+        time: const Duration(milliseconds: 500),
+      );
     });
 
     test('is tried once more before the user signs out', () async {
@@ -651,8 +925,9 @@ void main() {
             null,
       );
       server.push(update(timeline: [text('News', sender: _bot)]));
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(deleted(), [r'$code']);
+      await staysSo(() => deleted(), [
+        r'$code',
+      ], time: const Duration(milliseconds: 300));
     });
   });
 

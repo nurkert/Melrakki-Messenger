@@ -129,8 +129,9 @@ print(max(phones, key=lambda t: int(t.split("-")[-1])), newest["identifier"], ne
     python3 tool/check_native.py "$app" --processors "$name"
     # One that was broken off has left its data.
     "$adb" uninstall "$id" >/dev/null 2>&1 || true
-    "$adb" install -r "$app" >/dev/null
+    ADB="$adb" sh tool/install_apk.sh "$app"
     is_installed=yes
+    since="$("$adb" shell date '+%m-%d\ %H:%M:%S.000' | tr -d '\r')"
     echo "Android $("$adb" shell getprop ro.build.version.release | tr -d '\r')," \
       "a page of memory has $("$adb" shell getconf PAGE_SIZE | tr -d '\r') bytes"
     start() {
@@ -151,6 +152,7 @@ run() {
       echo "the part \"$1\" did not end. It said:" >&2
       cat "$out/check.txt" >&2 || echo "nothing at all: the app ended before its first line" >&2
       [ "$kind" != android ] || "$adb" logcat -d -s flutter:V AndroidRuntime:E | tail -60 >&2
+      [ "$kind" != android ] || ADB="$adb" sh tool/check_android_end.sh "$id" "$since" || true
       exit 1
     fi
     sleep 2
@@ -194,6 +196,7 @@ fi
 if [ "$id" = "$real_id" ]; then take_away; fi
 run first "first start passed"
 run second "second start passed"
+if [ "$kind" = android ]; then ADB="$adb" sh tool/check_android_end.sh "$id" "$since"; fi
 if [ "$id" = "$real_id" ]; then
   take_away
   mv "$out/said.txt" "$out/check.txt"

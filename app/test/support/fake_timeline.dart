@@ -14,8 +14,7 @@ const mira = '@mira:example.org';
 const _names = {anna: 'Anna', ben: 'Ben', mira: 'Mira'};
 
 /// [id] with an invented name.
-Person person(String id) =>
-    Person(id, _names[id] ?? id.substring(1).split(':').first);
+Person person(String id) => Person(id, _names[id] ?? nameFrom(null, id));
 
 var _ids = 0;
 
@@ -26,6 +25,7 @@ Message message(
   String text, {
   String sender = ben,
   String? name,
+  PersonMark? mark,
   String? pictureId,
   DateTime? time,
   Delivery? delivery,
@@ -45,6 +45,7 @@ Message message(
   id: newId('m'),
   senderId: sender,
   senderName: name ?? person(sender).name,
+  senderMark: mark,
   senderPictureId: pictureId,
   time: time ?? DateTime.now(),
   isNameShared: isNameShared,
@@ -190,6 +191,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   bool _isMember = true;
   BridgeCheck? _bridge;
   Unreached? _unreached;
+  ChatAbilities _abilities = ChatAbilities.all;
   Set<String> _ignored = const {};
   FakeAnswer _answer = FakeAnswer.accepts;
   final _states = StreamController<TimelineState>.broadcast();
@@ -249,6 +251,9 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   final _open = <String, ThreadReach>{};
 
   /// The pages of [threads], by what comes before them.
+  /// People that are called in another way than [person] says.
+  final called = <String, Person>{};
+
   final threadPages = <String?, ThreadPage>{};
 
   /// Something was found out about the thread while it is open.
@@ -322,6 +327,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   set isMember(bool value) => _set(() => _isMember = value);
   set bridge(BridgeCheck? value) => _set(() => _bridge = value);
   set unreached(Unreached? value) => _set(() => _unreached = value);
+  set abilities(ChatAbilities value) => _set(() => _abilities = value);
 
   /// People of whom nothing is shown.
   set ignored(Set<String> value) => _set(() => _ignored = {...value});
@@ -554,6 +560,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
       isMember: _isMember,
       bridge: _bridge,
       unreached: _unreached,
+      abilities: _abilities,
     );
     if (identical(next.messages, state.messages) &&
         next.hasOlder == state.hasOlder &&
@@ -568,7 +575,8 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
         sameEntries(next.threads, state.threads) &&
         next.isMember == state.isMember &&
         next.bridge == state.bridge &&
-        next.unreached == state.unreached) {
+        next.unreached == state.unreached &&
+        next.abilities == state.abilities) {
       return;
     }
     state = next;

@@ -15,7 +15,7 @@ runs:
         FLUTTER_COMMIT: 7ba05ddf9b7af365a5d690bd7c42718d74a17a75
       run: |
         if [ ! -x ~/flutter/bin/flutter ]; then
-          git clone --quiet --depth 1 --branch 3.50.2 https://github.com/flutter/flutter.git ~/flutter
+          sh tool/again.sh git clone --quiet --depth 1 --branch 3.50.2 https://github.com/flutter/flutter.git ~/flutter
         fi
         test "$(git -C ~/flutter rev-parse HEAD)" = "$FLUTTER_COMMIT"
         if [ "$RUNNER_OS" = Windows ]; then cygpath -w ~/flutter/bin; else echo ~/flutter/bin; fi >> "$GITHUB_PATH"

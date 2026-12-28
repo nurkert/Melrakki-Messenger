@@ -60,6 +60,7 @@ final class AppColors {
     required this.instagram,
     required this.discord,
     required this.linkedin,
+    required this.messenger,
     required this.mail,
     required this.lane1,
     required this.lane2,
@@ -97,7 +98,7 @@ final class AppColors {
     glass: Color(0x80FFFFFF),
     tint: Color(0x21787880),
     lockVeil: Color(0xC7F6F6F9),
-    mediaOverlay: Color(0x7305050A),
+    mediaOverlay: Color(0x8F05050A),
     dialogBackdrop: Color(0x29000000),
     dialog: Color(0xFFFFFFFF),
     artTile: Color(0xFFFFFFFF),
@@ -119,6 +120,7 @@ final class AppColors {
     instagram: Color(0xFFB52F7C),
     discord: Color(0xFF5551C4),
     linkedin: Color(0xFF3C5D86),
+    messenger: Color(0xFF8A3FC0),
     mail: Color(0xFFD1431F),
     lane1: Color(0xFF7A4BD1),
     lane2: Color(0xFF0C7C8A),
@@ -233,7 +235,7 @@ final class AppColors {
     glass: Color(0x8028282C),
     tint: Color(0x40787880),
     lockVeil: Color(0xC716161A),
-    mediaOverlay: Color(0x7305050A),
+    mediaOverlay: Color(0x8F05050A),
     dialogBackdrop: Color(0x6B000000),
     dialog: Color(0xFF1C1C1E),
     artTile: Color(0xFFF5F5F7),
@@ -255,6 +257,7 @@ final class AppColors {
     instagram: Color(0xFFC23F88),
     discord: Color(0xFF6F6ADE),
     linkedin: Color(0xFF557BAB),
+    messenger: Color(0xFFA05FD3),
     mail: Color(0xFFE2553A),
     lane1: Color(0xFF8F66E0),
     lane2: Color(0xFF1F95A3),
@@ -361,7 +364,7 @@ final class AppColors {
     glass: Color(0x80FFFFFF),
     tint: Color(0x21787880),
     lockVeil: Color(0xC7F6F6F9),
-    mediaOverlay: Color(0x7305050A),
+    mediaOverlay: Color(0x8F05050A),
     dialogBackdrop: Color(0x29000000),
     dialog: Color(0xFFFFFFFF),
     artTile: Color(0xFFFFFFFF),
@@ -383,6 +386,7 @@ final class AppColors {
     instagram: Color(0xFFB52F7C),
     discord: Color(0xFF5551C4),
     linkedin: Color(0xFF3C5D86),
+    messenger: Color(0xFF8A3FC0),
     mail: Color(0xFFD1431F),
     lane1: Color(0xFF7A4BD1),
     lane2: Color(0xFF0C7C8A),
@@ -497,7 +501,7 @@ final class AppColors {
     glass: Color(0x8028282C),
     tint: Color(0x40787880),
     lockVeil: Color(0xC716161A),
-    mediaOverlay: Color(0x7305050A),
+    mediaOverlay: Color(0x8F05050A),
     dialogBackdrop: Color(0x6B000000),
     dialog: Color(0xFF1C1C1E),
     artTile: Color(0xFFF5F5F7),
@@ -519,6 +523,7 @@ final class AppColors {
     instagram: Color(0xFFC23F88),
     discord: Color(0xFF6F6ADE),
     linkedin: Color(0xFF557BAB),
+    messenger: Color(0xFFA05FD3),
     mail: Color(0xFFE2553A),
     lane1: Color(0xFF8F66E0),
     lane2: Color(0xFF1F95A3),
@@ -646,6 +651,7 @@ final class AppColors {
       instagram,
       discord,
       linkedin,
+      messenger,
       mail,
       lane1,
       lane2,
@@ -752,6 +758,8 @@ abstract final class AppEdge {
   static const double below = 6;
   static const double run = 34;
   static const double shine = 0.22;
+  static const double bubbleBlur = 9;
+  static const double bubbleVeil = 0.95;
 }
 
 /// The northern lights behind the list of chats.
@@ -768,17 +776,49 @@ abstract final class AppAuroraColors {
   ];
 }
 
-/// Colour pairs for people without a picture.
+/// Colours of a person: of the ground without a picture, and of the name on a light bubble.
 abstract final class AppAvatarColors {
-  static const List<({Color light, Color deep})> pairs = [
-    (light: Color(0xFFFFB199), deep: Color(0xFFE8674F)),
-    (light: Color(0xFF9AA6D6), deep: Color(0xFF58639B)),
-    (light: Color(0xFF8FD0E8), deep: Color(0xFF2F87B0)),
-    (light: Color(0xFFFFC56B), deep: Color(0xFFE08A1E)),
-    (light: Color(0xFFB8DBA0), deep: Color(0xFF5F9A4F)),
-    (light: Color(0xFF86B4FF), deep: Color(0xFF3A69D6)),
-    (light: Color(0xFFF2D75C), deep: Color(0xFFC49A12)),
-    (light: Color(0xFFB9BDC7), deep: Color(0xFF777D8A)),
+  static const List<({Color light, Color deep, Color name})> pairs = [
+    (
+      light: Color(0xFFFFB199),
+      deep: Color(0xFFE8674F),
+      name: Color(0xFF9B4535),
+    ),
+    (
+      light: Color(0xFF9AA6D6),
+      deep: Color(0xFF58639B),
+      name: Color(0xFF525C90),
+    ),
+    (
+      light: Color(0xFF8FD0E8),
+      deep: Color(0xFF2F87B0),
+      name: Color(0xFF246786),
+    ),
+    (
+      light: Color(0xFFFFC56B),
+      deep: Color(0xFFE08A1E),
+      name: Color(0xFF895412),
+    ),
+    (
+      light: Color(0xFFB8DBA0),
+      deep: Color(0xFF5F9A4F),
+      name: Color(0xFF416936),
+    ),
+    (
+      light: Color(0xFF86B4FF),
+      deep: Color(0xFF3A69D6),
+      name: Color(0xFF325AB8),
+    ),
+    (
+      light: Color(0xFFF2D75C),
+      deep: Color(0xFFC49A12),
+      name: Color(0xFF765C0B),
+    ),
+    (
+      light: Color(0xFFB9BDC7),
+      deep: Color(0xFF777D8A),
+      name: Color(0xFF5A5F69),
+    ),
   ];
 }
 

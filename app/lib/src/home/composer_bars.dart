@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 
+import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/drafts.dart';
@@ -11,6 +13,7 @@ import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../identity/identity_providers.dart';
 import '../services/services_dialog.dart';
+import '../shared/ability_texts.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import 'identity_dialog.dart';
@@ -38,7 +41,8 @@ enum BarRank {
   /// A voice message that waits to be sent, or one that has ended by itself.
   recording,
 
-  /// What is written here does not arrive, or nobody else can read it.
+  /// What is written here does not arrive, or nobody else can read it, or its
+  /// service takes not much more of it.
   unreached,
 
   /// Another version of the text.
@@ -202,7 +206,7 @@ ComposerBar? identityBar(WidgetRef ref, String chatId) {
     tone: AppNoticeTone.warning,
     title: isOwn
         ? texts.identityOwnTitle
-        : texts.identityTitle(texts.person(changed.name, changed.userId)),
+        : texts.identityTitle(texts.person(changed.person)),
     text: texts.identityNotice,
     line: texts.barIdentity,
     ways: [
@@ -228,6 +232,94 @@ ComposerBar? identityBar(WidgetRef ref, String chatId) {
       ),
     ],
   );
+}
+
+/// Why the service behind the chat would not take what is in the field.
+sealed class FieldBarrier {
+  const FieldBarrier();
+}
+
+/// The message cannot be changed there any more.
+final class ChangeBarrier extends FieldBarrier {
+  const ChangeBarrier(this.barrier);
+
+  final EditBarrier barrier;
+}
+
+final class LengthBarrier extends FieldBarrier {
+  const LengthBarrier(this.excess, this.most);
+
+  final int excess;
+  final int most;
+}
+
+/// Null if it can go out. The text stays where it is in any case.
+FieldBarrier? barrierIn(TimelineView view, Drafts drafts, String chatId) {
+  final target = drafts.targetOf(chatId);
+  final changed = target?.use == DraftUse.edit
+      ? view.find(target!.messageId)
+      : null;
+  if (changed != null) {
+    if (view.editBarrier(changed) case final barrier?) {
+      return ChangeBarrier(barrier);
+    }
+  }
+  final content = changed?.content;
+  final excess = view.abilities.excessOf(
+    drafts.of(chatId).trim(),
+    changed: content,
+  );
+  return excess == 0
+      ? null
+      : LengthBarrier(excess, view.abilities.longestFor(content)!);
+}
+
+/// Says a [barrier] and the way on, or how many characters are left when they
+/// come to an end.
+ComposerBar? serviceBar(
+  BuildContext context,
+  TimelineView view, {
+  required FieldBarrier? barrier,
+  required int? left,
+  required VoidCallback asNew,
+}) {
+  final texts = AppLocalizations.of(context);
+  final abilities = view.abilities;
+  final service = abilities.service ?? '';
+  switch (barrier) {
+    case ChangeBarrier(:final barrier):
+      return noticeBar(
+        BarRank.blocked,
+        id: 'service change',
+        icon: AppIcons.edit,
+        title: texts.abilityEditOverTitle,
+        line: texts.abilityEditOverLine,
+        text: texts.editBarrierOf(barrier, abilities),
+        ways: [(label: texts.editAsNew, go: asNew)],
+      );
+    case LengthBarrier(:final excess, :final most):
+      return noticeBar(
+        BarRank.blocked,
+        id: 'service length',
+        icon: AppIcons.info,
+        title: texts.abilityTextLong(excess),
+        text: texts.abilityTextLongText(
+          service,
+          NumberFormat.decimalPattern(texts.localeName).format(most),
+        ),
+      );
+    case null:
+      return left == null
+          ? null
+          : noticeBar(
+              BarRank.unreached,
+              id: 'service left',
+              icon: AppIcons.info,
+              title: texts.abilityTextNear(left, service),
+              text: texts.abilityTextNear(left, service),
+              showsTitle: false,
+            );
+  }
 }
 
 /// The bar about the text in the field itself.

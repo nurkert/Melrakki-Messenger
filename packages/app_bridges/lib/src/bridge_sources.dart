@@ -1,109 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'bridge_text.dart';
-import 'conversation_resolver.dart';
-
-/// What a room says about the bridge that made it. A claim of [sender]: anybody
-/// who may change a room can write one, also with the name of a real bot in it.
-final class BridgeMark {
-  const BridgeMark._(
-    this.sender,
-    this.bot,
-    this.protocol,
-    this.name, {
-    required this.isDirect,
-    this.isAccountSpace = false,
-    this.account,
-  });
-
-  /// The user who wrote it, by the word of the server.
-  final String sender;
-
-  /// The bot that it names.
-  final String bot;
-
-  /// How the bridge calls its service.
-  final String protocol;
-
-  /// The same for people, from whoever wrote it.
-  final BridgeText? name;
-
-  /// Whether it calls the room a chat with one person. The older word for that
-  /// also stands at groups, so whoever uses this has to count the people.
-  final bool isDirect;
-
-  /// Whether it calls the room a collection of all chats of one account of the
-  /// user at the service.
-  final bool isAccountSpace;
-
-  /// At a private chat, to which account at the service it belongs. Null where
-  /// only the older word calls it private.
-  final String? account;
-
-  /// Null if a part that is needed is missing or could hide something.
-  static BridgeMark? of({
-    required Object? sender,
-    required Object? bot,
-    required Object? protocol,
-    Object? name,
-    Object? type,
-    Object? olderType,
-    Object? account,
-  }) {
-    if (sender is! String ||
-        bot is! String ||
-        protocol is! String ||
-        protocol.isEmpty ||
-        protocol.length > maxProtocol ||
-        !isVisibleLine(protocol)) {
-      return null;
-    }
-    final text = name is String ? BridgeText(name, max: 40) : null;
-    return BridgeMark._(
-      sender,
-      bot,
-      protocol,
-      text == null || text.isEmpty ? null : text,
-      // The older word counts only where the newer one is missing altogether.
-      isDirect: (type ?? olderType) == 'dm',
-      isAccountSpace: type == 'personal_filtering_space',
-      account:
-          type == 'dm' &&
-              account is String &&
-              account.isNotEmpty &&
-              account.length <= maxAccount
-          ? account
-          : null,
-    );
-  }
-
-  /// From the [content] of a state event of one of the [types].
-  static BridgeMark? read(String sender, Map<Object?, Object?> content) =>
-      switch (content) {
-        {'bridgebot': final bot, 'protocol': final Map<Object?, Object?> of} =>
-          BridgeMark.of(
-            sender: sender,
-            bot: bot,
-            protocol: of['id'],
-            name: of['displayname'],
-            type: content[typeKey],
-            olderType: content[olderTypeKey],
-            account: switch (content['channel']) {
-              final Map<Object?, Object?> channel => channel[accountKey],
-              _ => null,
-            },
-          ),
-        _ => null,
-      };
-
-  static const types = {'m.bridge', 'uk.half-shot.bridge'};
-  static const typeKey = 'com.beeper.room_type.v2';
-  static const olderTypeKey = 'com.beeper.room_type';
-
-  /// Stands in the part about the chat, `channel`.
-  static const accountKey = 'fi.mau.receiver';
-  static const maxProtocol = 100;
-  static const maxAccount = 200;
-}
+import 'room_words.dart';
 
 /// What the account of the user is called for which a bridge has made the
 /// collection [room], or null. The framework of the mautrix bridges calls that
@@ -118,20 +15,6 @@ BridgeText? accountIn(MarkedRoom room, String bot) {
   if (start < 0 || !name.endsWith(')')) return null;
   final text = BridgeText(name.substring(start + 1, name.length - 1), max: 60);
   return text.isEmpty ? null : text;
-}
-
-/// Whom a room calls its service members: a claim of [sender] as well. Alone it
-/// hides nobody. See [ConversationResolver.ownIn].
-final class ServiceMembers {
-  const ServiceMembers(this.sender, this.users);
-
-  final String sender;
-
-  /// In the order in which they stand there. The first two are enough.
-  final List<String> users;
-
-  static const type = 'io.element.functional_members';
-  static const usersKey = 'service_members';
 }
 
 /// A room that the user is in and that has a mark.

@@ -106,7 +106,7 @@ class EntryTile extends ConsumerWidget {
           text: isIn
               ? texts.requestIn
               : texts.invitationText(invitation, isStranger: isStranger),
-          address: shortId(invitation.inviter.id),
+          address: _addressOf(texts, invitation.inviter),
           look: isIn
               ? AppRequestLook.accepted
               : isArriving
@@ -162,7 +162,7 @@ class EntryTile extends ConsumerWidget {
           isRinged: false,
           title: texts.endedName(ending),
           text: texts.ending(ending),
-          address: shortId(ending.by.id),
+          address: _addressOf(texts, ending.by),
           warning: warning,
           slowText: texts.requestSlow,
           onPressed: () => open(EndingDialog(ending: ending)),
@@ -389,7 +389,7 @@ class InvitationDialog extends ConsumerWidget {
           AppPersonRow(
             avatar: PersonAvatar(inviter, chatId: null),
             title: texts.personHeading(inviter),
-            text: foreignId(inviter.id),
+            text: texts.personAddress(inviter),
             isWhole: true,
           ),
           Padding(
@@ -417,6 +417,11 @@ class InvitationDialog extends ConsumerWidget {
                 : texts.unencryptedText,
             warns: !invitation.isEncrypted,
           ),
+          // Whoever answers a stranger can read all of it.
+          if (inviter.mark != null) ...[
+            const SizedBox(height: 10),
+            AppFact(label: texts.accountId, value: foreignId(inviter.id)),
+          ],
           if (isThere)
             AppRow(
               icon: AppIcons.eyeOff,
@@ -446,3 +451,7 @@ class InvitationDialog extends ConsumerWidget {
     );
   }
 }
+
+/// On one line, with the server in sight.
+String _addressOf(AppLocalizations texts, Person person) =>
+    person.mark == null ? shortId(person.id) : texts.personAddress(person);

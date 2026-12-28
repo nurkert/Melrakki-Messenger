@@ -76,8 +76,70 @@ void main() {
     test('end where something has to be explained', () {
       final failed = at(0, sender: anna, delivery: Delivery.failed);
       expect(marks([at(1, sender: anna), failed]), ['FL', 'DFL']);
+      final refused = at(1, sender: anna, delivery: Delivery.failed);
+      expect(marks([refused, at(0, sender: anna)]), ['FL', 'DFL']);
+      // What is on its way belongs to the others at once, so that nothing moves
+      // when it has arrived.
       final waiting = at(1, sender: anna, delivery: Delivery.sending);
-      expect(marks([waiting, at(0, sender: anna)]), ['FL', 'DFL']);
+      expect(marks([waiting, at(0, sender: anna)]), ['L', 'DF']);
+    });
+
+    test('say once where the backup begins', () {
+      Message by(int minutes, Protection protection, {String sender = ben}) =>
+          message(
+            '$minutes',
+            sender: sender,
+            protection: protection,
+            time: DateTime(2030, 3, 4, 9).add(Duration(minutes: minutes)),
+          );
+      const known = Protection.confirmed, kept = Protection.restored;
+      List<String> oldest(List<Message> talk) => [
+        for (final row in timelineRows([...talk.reversed]).reversed)
+          '${row.startsBackup ? 'B' : ''}${row.isLoneBackup ? 'A' : ''}'
+              '${row.isFirst ? 'F' : ''}${row.isLast ? 'L' : ''}',
+      ];
+      expect(oldest([by(0, known), by(1, kept), by(2, kept), by(3, known)]), [
+        'FL',
+        'BF',
+        '',
+        'L',
+      ]);
+      // Nobody knows yet what came before.
+      expect(oldest([by(0, kept), by(1, kept)]), ['F', 'L']);
+      // Where people change over one after the other, one line is enough, and the
+      // message says it itself.
+      expect(
+        oldest([
+          by(0, known),
+          by(9, kept, sender: mira),
+          by(18, known),
+          by(27, kept, sender: mira),
+        ]),
+        ['FL', 'BFL', 'FL', 'AFL'],
+      );
+      // Also beside another one of the same person.
+      expect(
+        oldest([
+          by(0, known),
+          by(1, kept),
+          by(2, known),
+          by(3, kept),
+          by(4, kept),
+          by(5, known),
+        ]),
+        ['FL', 'BF', 'L', 'AF', 'AL', 'FL'],
+      );
+      // After more than a day without any it is said again.
+      expect(oldest([by(0, kept), by(9, known), by(1500, kept)]), [
+        'FL',
+        'FL',
+        'BFL',
+      ]);
+      // A doubt about the sender still ends a block.
+      expect(oldest([by(0, known), by(1, Protection.unconfirmed)]), [
+        'FL',
+        'FL',
+      ]);
     });
   });
 
@@ -132,6 +194,31 @@ void main() {
     );
   });
 
+  test('says that a chat is empty only once that is known', () {
+    Chat empty({required bool isLastUnknown}) => Chat(
+      id: 'a',
+      name: null,
+      people: const ['Ben'],
+      isDirect: true,
+      isEncrypted: true,
+      unread: 0,
+      lastMessage: null,
+      isLastUnknown: isLastUnknown,
+    );
+    for (final (locale, none, unknown) in [
+      ('en', 'No messages yet.', 'The last message is not loaded yet.'),
+      (
+        'de',
+        'Noch keine Nachrichten.',
+        'Die letzte Nachricht ist noch nicht geladen.',
+      ),
+    ]) {
+      final texts = lookupAppLocalizations(Locale(locale));
+      expect(texts.preview(empty(isLastUnknown: false)), none);
+      expect(texts.preview(empty(isLastUnknown: true)), unknown);
+    }
+  });
+
   test('tells people with the same name apart', () {
     final texts = lookupAppLocalizations(const Locale('en'));
     expect(texts.sender(message('x')), '\u2068Ben\u2069');
@@ -140,6 +227,48 @@ void main() {
       '\u2068Ben\u2069 (\u2068$ben\u2069)',
     );
     expect(texts.sender(message('x', name: '\u200B')), '\u2068$ben\u2069');
+    final group = chat('a', isDirect: false);
+    expect(texts.nameInBubble(group, message('x')).id, isNull);
+    // Whoever calls themselves "You" is not the user.
+    for (final name in ['You', 'y\u200Bou', 'YOU ']) {
+      final sender = message('x', name: name);
+      expect(texts.sender(sender), contains(ben));
+      expect(texts.nameInBubble(group, sender).id, contains(ben));
+    }
+    // Nothing that a name can hold makes a second line, a time or a sign of it.
+    final shown = texts.nameInBubble(
+      group,
+      message('x', name: 'Ben\n5:45 PM\u2028\u202E✓\u0000'),
+    );
+    expect(shown.name, '\u2068Ben 5:45 PM ✓\u2069');
+    // An ID in the name of somebody else is no name, and only the own one is
+    // left. Both of its ends stay, however long it is.
+    for (final name in ['@anna:example.org', '', '\u2800\u200B']) {
+      final nameless = texts.nameInBubble(group, message('x', name: name));
+      expect((nameless.name, nameless.id), ('', '\u2068$ben\u2069'));
+    }
+    final long = '@ben${'n' * 180}:evil.example.net';
+    expect(
+      texts
+          .nameInBubble(
+            group,
+            Message(
+              id: 'x',
+              senderId: long,
+              senderName: 'Ben',
+              isNameShared: true,
+              time: DateTime(2026),
+              content: const TextContent('x'),
+              protection: Protection.confirmed,
+            ),
+          )
+          .id,
+      allOf(
+        startsWith('\u2068@…nnnn'),
+        contains(':evil.example.net'),
+        hasLength(lessThan(60)),
+      ),
+    );
   });
 
   group('links', () {

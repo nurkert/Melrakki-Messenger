@@ -174,7 +174,7 @@ void main() {
       isGone: true,
     );
     await app.send('$marker one');
-    await app.waitFor(find.text('Waiting to be sent'), isGone: true);
+    await app.waitFor(_onItsWay, isGone: true);
     expect(find.text('Not sent'), findsNothing);
     await app.waitForValue(
       () => ben.texts.contains('$marker one') ? true : null,
@@ -202,7 +202,7 @@ void main() {
           ? true
           : null,
     );
-    await app.waitFor(find.text('Waiting to be sent'), isGone: true);
+    await app.waitFor(_onItsWay, isGone: true);
     expect(find.text('Not sent'), findsNothing);
 
     // Sent later, by keys alone. Undo brings the text back, and the second time
@@ -315,7 +315,7 @@ void main() {
     // What waits to be sent is in the vault, and needs the file no longer.
     drawing.deleteSync();
     await app.waitFor(find.text('$marker caption'));
-    await app.waitFor(find.text('Waiting to be sent'), isGone: true);
+    await app.waitFor(_onItsWay, isGone: true);
     await app.waitFor(find.textContaining('Being sent, '), isGone: true);
     expect(find.textContaining('Not sent'), findsNothing);
     final got = await app.waitForFile(() => ben.loadFile('$marker.png'));
@@ -348,7 +348,7 @@ void main() {
       await app.waitForFile(() => ben.loadFile('$marker.txt')),
       _file('there'),
     );
-    await app.waitFor(find.text('Waiting to be sent'), isGone: true);
+    await app.waitFor(_onItsWay, isGone: true);
     expect(find.text('Not sent'), findsNothing);
     await ben.sendFile('$marker back.txt', _file('back'));
     expect(
@@ -368,7 +368,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await app.waitFor(find.byType(AppVoiceRecorder), isGone: true);
     await app.waitFor(find.byType(AppVoiceMessage));
-    await app.waitFor(find.text('Waiting to be sent'), isGone: true);
+    await app.waitFor(_onItsWay, isGone: true);
     await app.waitFor(find.textContaining('Being sent, '), isGone: true);
     expect(find.textContaining('Not sent'), findsNothing);
     final voice = await app.waitForFile(ben.loadVoice);
@@ -585,7 +585,7 @@ void main() {
     // Long enough for tool/check_accessibility.swift to read this screen.
     await tester.pump(const Duration(seconds: 2));
     await app.send('$marker three');
-    await app.waitFor(find.text('Waiting to be sent'), isGone: true);
+    await app.waitFor(_onItsWay, isGone: true);
     expect(find.text('Not sent'), findsNothing);
 
     // What the first run has scheduled waits here, and goes out now.
@@ -606,7 +606,7 @@ void main() {
       ),
     );
     await app.waitFor(_strip, isGone: true);
-    await app.waitFor(find.text('Waiting to be sent'), isGone: true);
+    await app.waitFor(_onItsWay, isGone: true);
     expect(find.text('Not sent'), findsNothing);
 
     // The keys that were changed in the first run.
@@ -642,6 +642,15 @@ void main() {
     // The app does this when it starts, and the others are here before it.
     await loadEncryptionLibrary();
     final [anna, ben] = [for (final name in names) await _sideDoor(name)];
+    // Like most people Ben has a name, so the list says who wrote its last line.
+    final benToken = await _tokenOf(names.last);
+    final benId = (await _call('GET', '/account/whoami', benToken))['user_id']!;
+    await _call(
+      'PUT',
+      '/profile/${Uri.encodeComponent('$benId')}/displayname',
+      benToken,
+      {'displayname': 'Ben'},
+    );
     // Anna is in three chats, of which one is never chosen here.
     final token = await _tokenOf(names.first);
     final me = (await _call('GET', '/account/whoami', token))['user_id']!;
@@ -765,7 +774,7 @@ void main() {
       }
       await app.waitFor(find.text('$marker $name while $name'));
       await app.send('$marker $name from here');
-      await app.waitFor(find.text('Waiting to be sent'), isGone: true);
+      await app.waitFor(_onItsWay, isGone: true);
       expect(find.text('Not sent'), findsNothing);
       await tester.enterText(
         find.byType(EditableText).last,
@@ -814,7 +823,7 @@ void main() {
     await app.waitForValue(() => hut()?.unread == 2 ? true : null);
     await isUnread(main: 0, thread: 2);
     await app.send('$marker written meanwhile');
-    await app.waitFor(find.text('Waiting to be sent'), isGone: true);
+    await app.waitFor(_onItsWay, isGone: true);
     await app.scrollTo(find.text(root), -60);
     // More than fits into the window.
     final sending = Stopwatch()..start();
@@ -923,6 +932,12 @@ final _recorded = [
   for (var i = 0; i < 3; i++)
     base64Encode(utf8.encode('${' ' * i}OpusHead')).substring(4, 10),
 ];
+
+/// A message with the clock behind its time.
+final _onItsWay = find.byWidgetPredicate(
+  (w) => w is AppBubble && w.corner.sign == AppBubbleSign.waiting,
+  description: 'a message on its way',
+);
 
 /// The line above the field about what waits.
 final _strip = find.descendant(

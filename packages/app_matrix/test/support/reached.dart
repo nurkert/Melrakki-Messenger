@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_matrix/app_matrix.dart';
-import 'package:http/http.dart' as http;
 
 import 'bot_talk.dart' show Entries, goThrough;
 import 'bridge.dart';
@@ -119,20 +118,51 @@ Future<void> sendAsGhost(
   String chat,
   String ghost,
   Map<String, Object?> content,
+) => _asBridge(
+  ghost,
+  '/_matrix/client/v3/rooms/$chat/send/m.room.encrypted/'
+  '${DateTime.now().microsecondsSinceEpoch}',
+  content,
+);
+
+/// Calls the [ghost] of the bridge [name], as the bridge does when it hears of
+/// another name at the service.
+Future<void> callGhost(String ghost, String name) => _asBridge(
+  ghost,
+  '/_matrix/client/v3/profile/$ghost/displayname',
+  {'displayname': name},
+);
+
+/// Calls the private chat [room] so. The bridge does that together with
+/// [callGhost], as long as `private_chat_portal_meta` is on.
+Future<void> callChat(String bot, String room, String name) => _asBridge(
+  bot,
+  '/_matrix/client/v3/rooms/$room/state/m.room.name/',
+  {'name': name},
+);
+
+Future<void> _asBridge(
+  String user,
+  String path,
+  Map<String, Object?> body,
 ) async {
+  final container = Platform.environment['BRIDGE_CONTAINER']!;
   final done = await Process.run('docker', [
-    ...['exec', Platform.environment['BRIDGE_CONTAINER']!],
-    ...['sed', '-n', r's/^ *as_token: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p'],
-    '/data/config.yaml',
+    ...['exec', container, 'sh', '-c'],
+    r"sed -n 's/^ *as_token: *//p' /data/config.yaml | tr -d '\042\047'",
   ]);
-  final token = '${done.stdout}'.trim().split('\n').first;
-  final answer = await http.put(
-    Uri.parse(
-      '$homeserver/_matrix/client/v3/rooms/${Uri.encodeComponent(chat)}'
-      '/send/m.room.encrypted/${DateTime.now().microsecondsSinceEpoch}',
-    ).replace(queryParameters: {'user_id': ghost}),
-    headers: {'authorization': 'Bearer $token'},
-    body: jsonEncode(content),
-  );
-  if (answer.statusCode != 200) throw StateError(answer.body);
+  final client = HttpClient();
+  try {
+    final request = await client.putUrl(
+      Uri.parse(homeserver!)
+          .replace(path: path, queryParameters: {'user_id': user}),
+    );
+    request.headers.set('authorization', 'Bearer ${'${done.stdout}'.trim()}');
+    request.write(jsonEncode(body));
+    final answer = await request.close();
+    await answer.drain<void>();
+    if (answer.statusCode != 200) throw StateError('${answer.statusCode}');
+  } finally {
+    client.close();
+  }
 }

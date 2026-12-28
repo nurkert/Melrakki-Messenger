@@ -328,6 +328,7 @@ final class MatrixSearch implements MessageSearch {
           messageId: message!.id,
           senderId: message.senderId,
           senderName: message.senderName,
+          senderMark: message.senderMark,
           isMine: message.isMine,
           isNameShared: message.isNameShared,
           time: message.time,

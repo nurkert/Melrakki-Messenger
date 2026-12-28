@@ -44,7 +44,7 @@ final class FakePolls implements ChatPolls {
       if (message.content case PollContent(:final tally?)
           when message.id == pollId)
         for (final ids in tally.voters.values)
-          for (final id in ids) id: person(id),
+          for (final id in ids) id: _timeline.called[id] ?? person(id),
   };
 }
 

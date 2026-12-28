@@ -25,22 +25,26 @@ import 'bridge_proof.dart';
 import 'bridge_reach.dart';
 import 'bridged_chats.dart';
 import 'careful_encryption.dart';
+import 'chat_abilities.dart';
 import 'chat_names.dart';
 import 'delayed_events.dart' show delayIdIn;
 import 'file_transfers.dart';
 import 'fresh_tokens.dart';
 import 'identity_guard.dart';
+import 'last_event.dart';
 import 'link_preview_event.dart';
 import 'links.dart';
 import 'matrix_store.dart';
-import 'message_index.dart' show newsTypes;
+import 'message_index.dart' show MessageIndex, newsTypes;
 import 'oauth.dart';
+import 'quiet.dart' show waitAfter;
 import 'scheduled_store.dart' show Recipients;
 import 'search_notes.dart' show rowKey;
 import 'secure_http.dart';
 import 'server_talk.dart';
 import 'trust_store.dart';
 import 'untrusted.dart';
+import 'whose_name.dart';
 import 'workplace.dart';
 
 /// What the chat list needs first: state without members and one message.
@@ -153,6 +157,14 @@ final class MatrixClient extends Client with IdentityGuard {
        ) {
     files.attach(this);
     limits?.owner = () => userID;
+    // Before everybody else who listens. Both end with the client.
+    onSyncStatus.stream.listen((update) {
+      // With a progress it can also be something that was stored here.
+      isStoringNews =
+          update.status == SyncStatus.processing &&
+          (update.progress == null || isStoringNews);
+    });
+    onSync.stream.listen((_) => isStoringNews = false);
     line
       ..token = _usableToken
       ..refuses = limits?.refuses;
@@ -199,6 +211,10 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// What the server called the events sent from here, by their transaction.
   final _sentIds = <String, EventId>{};
+
+  /// Whether a bridge has brought the chat, and not the user themself. Null if
+  /// that is not known.
+  bool? Function(String chatId)? isBrought;
 
   /// Told about a reaction or an edit that the server got although it was
   /// taken back. Unlike a message nobody would notice it.
@@ -670,6 +686,10 @@ final class MatrixClient extends Client with IdentityGuard {
       }.contains(onSyncStatus.value?.status);
   bool _isReading = false;
 
+  /// Whether the events of an answer are being stored, one after the other. Then
+  /// [onSync] tells of all of them together, or [onSyncStatus] of an error.
+  bool isStoringNews = false;
+
   /// Whether the answer to a sync has arrived and not all of it was handed on:
   /// from its last byte on, until the next one is asked for.
   bool hasUnreadNews = false;
@@ -733,11 +753,23 @@ final class MatrixClient extends Client with IdentityGuard {
 
   Future<void> _hear(String date) async {
     try {
-      await limits?.clock?.hear(HttpDate.parse(date));
+      final time = HttpDate.parse(date);
+      final error = time.difference(DateTime.now());
+      // Servers tell only whole seconds, and an answer takes a moment.
+      if ((error - clockError).abs() > _clockStep) {
+        clockError = error.abs() > _clockStep ? error : Duration.zero;
+      }
+      await limits?.clock?.hear(time);
     } on HttpException {
       // No date after all.
     }
   }
+
+  /// How far the clock of this device is behind the one of the server, by the
+  /// last answer to a sync. Zero if it is not known or not worth a word. Only
+  /// for what is offered: nothing safe may hang on it.
+  Duration clockError = Duration.zero;
+  static const _clockStep = Duration(seconds: 3);
 
   /// Makes the server answer: it gives the same answer to the same question for
   /// a while.
@@ -785,8 +817,19 @@ final class MatrixClient extends Client with IdentityGuard {
         ),
       ),
     );
-    return readChatNames(body, userID!);
+    return [
+      for (final chat in await readChatNames(body, userID!))
+        chatNameOf(
+          chat,
+          personOf: personSaid,
+          isBot: (id) => bridged?.isHiddenBot(id) ?? false,
+        ),
+    ];
   }
+
+  /// For `WhoseName`: what stands for somebody at no service, by their ID and
+  /// what they call themselves.
+  final namesOfOthers = <(String, String?), (String name, {bool isReadable})>{};
 
   final _aboutPeople = Expando<bool>();
 
@@ -800,11 +843,15 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// Asks who is in each of [chatIds] and who has left, for many of them with
   /// one question, and stores it. Returns those that are known now: not one
-  /// about which something else came in between.
-  Future<Set<String>> fetchPeople(Set<String> chatIds) async {
+  /// about which something else came in between. With [writers] it asks for these
+  /// alone, and nothing is known of the others.
+  Future<Set<String>> fetchPeople(
+    Set<String> chatIds, {
+    Set<String>? writers,
+  }) async {
     final before = {for (final id in chatIds) id: _news[id]};
     final answer = <String, List<MatrixEvent>>{};
-    if (chatIds.length <= _fewRooms) {
+    if (writers == null && chatIds.length <= _fewRooms) {
       for (final id in chatIds) {
         answer[id] =
             await getMembersByRoom(RoomId(id)).timeout(_requestTimeout) ??
@@ -818,7 +865,12 @@ final class MatrixClient extends Client with IdentityGuard {
           rooms: [for (final id in chatIds) RoomId(id)],
           accountData: StateFilter(notTypes: ['*']),
           ephemeral: StateFilter(notTypes: ['*']),
-          state: StateFilter(types: [EventTypes.RoomMember]),
+          state: StateFilter(
+            types: [EventTypes.RoomMember],
+            senders: writers == null
+                ? null
+                : [for (final id in writers) UserId(id)],
+          ),
           timeline: StateFilter(limit: 0),
         ),
       );
@@ -857,8 +909,10 @@ final class MatrixClient extends Client with IdentityGuard {
         );
         _aboutPeople[update] = true;
         await handleSync(update);
-        for (final id in rooms.keys) {
-          store.notePeople(RoomId(id));
+        if (writers == null) {
+          for (final id in rooms.keys) {
+            store.notePeople(RoomId(id));
+          }
         }
         stored.addAll(rooms.keys);
       });
@@ -995,6 +1049,11 @@ final class MatrixClient extends Client with IdentityGuard {
     int? limit,
     String? filter,
   }) async {
+    // The SDK asks so for each chat of which a sync has left something out, for
+    // all of them at once and only once. See [findLast] instead.
+    if (from == null && limit == 1 && filter == _sdkFilterForLast) {
+      throw const AccountException(AccountFailure.wrongState);
+    }
     // Not through the generated method, which reads the deletions itself.
     final json = await ask(
       'v3/rooms/${Uri.encodeComponent(roomId)}/messages',
@@ -1251,6 +1310,64 @@ final class MatrixClient extends Client with IdentityGuard {
       _isAsking = false;
     }
   }
+
+  /// Asks for those among [writers] of whom this device knows nothing, each of
+  /// them once in a session and all with one question. Returns the rooms in
+  /// which somebody is known now.
+  Future<List<Room>> askForWriters(Map<Room, String> writers) async {
+    if (_sinceRefusal.isRunning &&
+        _sinceRefusal.elapsed < waitAfter(_refusals + 2)) {
+      return const [];
+    }
+    final wanted = <Room, String>{};
+    for (final MapEntry(key: room, value: id) in writers.entries) {
+      if (id == userID ||
+          !isUserId(id) ||
+          room.getState(EventTypes.RoomMember, id) != null ||
+          !_askedContacts.add('last ${rowKey(room.id, id)}')) {
+        continue;
+      }
+      wanted[room] = id;
+    }
+    if (wanted.isEmpty) return const [];
+    Future<List<Room>> found() async {
+      for (final MapEntry(key: room, value: id) in wanted.entries) {
+        await loadMembers(room, {id});
+      }
+      return [
+        for (final MapEntry(key: room, value: id) in wanted.entries)
+          if (room.getState(EventTypes.RoomMember, id) != null) room,
+      ];
+    }
+
+    // Perhaps they are on the disk.
+    final here = await found();
+    here.forEach(wanted.remove);
+    if (wanted.isEmpty) return here;
+    try {
+      await fetchPeople(
+        {for (final room in wanted.keys) room.id},
+        writers: {...wanted.values},
+      );
+      _refusals = 0;
+      _sinceRefusal.stop();
+    } catch (_) {
+      // With the next news after a pause, which grows.
+      _refusals++;
+      _sinceRefusal
+        ..reset()
+        ..start();
+      for (final MapEntry(key: room, value: id) in wanted.entries) {
+        _askedContacts.remove('last ${rowKey(room.id, id)}');
+      }
+      if (here.isEmpty) rethrow;
+      return here;
+    }
+    return [...here, ...await found()];
+  }
+
+  var _refusals = 0;
+  final _sinceRefusal = Stopwatch();
 
   final _askedContacts = <String>{};
   var _isAsking = false;
@@ -2090,6 +2207,12 @@ final class MatrixClient extends Client with IdentityGuard {
       await beforeReaction?.call(room, message, symbol);
       if (_cancelled.contains(txnId)) throw _refused;
     }
+    if (related['m.relates_to'] case {
+      'rel_type': RelationshipTypes.edit,
+      'event_id': final String message,
+    }) {
+      await _requireInTime(room, EventId(message));
+    }
     if (_stopped) return Completer<EventId>().future;
     try {
       final id = await super
@@ -2125,6 +2248,23 @@ final class MatrixClient extends Client with IdentityGuard {
         _cancellations.stream.first,
       ]);
       throw const AccountException(AccountFailure.unreachable);
+    }
+  }
+
+  /// An edit can wait for days until there is a connection. If the service behind
+  /// the chat takes it no longer, nobody there would get it, while it would look
+  /// changed here. So it fails, says so and keeps its words.
+  Future<void> _requireInTime(Room room, EventId message) async {
+    if (bridged?.connectionOf(room.id) == null) return;
+    await room.postLoad();
+    final event = await store.getEventById(message, room);
+    if (event == null) return;
+    final end = RoomAbilities(
+      this,
+      room,
+    ).now.editsUntilFor(event.originServerTs);
+    if (end != null && !DateTime.now().add(clockError).isBefore(end)) {
+      throw _refused;
     }
   }
 
@@ -2529,6 +2669,14 @@ final class MatrixClient extends Client with IdentityGuard {
   Future<void> _forgetLeft(SyncUpdate sync) async {
     for (final id in sync.rooms?.leave?.keys ?? const <String>[]) {
       await files.forgetChat(id);
+      // Gone from the memory, but not from the database: storing that has
+      // failed. The SDK passes over a chat that it does not know.
+      final roomId = RoomId(id);
+      if (getRoomById(roomId) == null &&
+          await store.getSingleRoom(this, roomId, loadImportantStates: false) !=
+              null) {
+        await store.transaction(() => store.forgetRoom(roomId));
+      }
     }
   }
 
@@ -2626,6 +2774,127 @@ final class MatrixClient extends Client with IdentityGuard {
     ),
   );
 
+  late final _sdkFilterForLast = jsonEncode(
+    StateFilter(types: roomPreviewLastEvents.toList()).toJson(),
+  );
+
+  /// How many events of each page are asked for. Mostly the first one is enough,
+  /// but there can be many edits after a message.
+  static const _pagesForLast = [10, 100, 100];
+
+  /// Finds the last message of [room], of which none is known, and notes it in
+  /// its place, or that there is none. Asks the server only for what is not
+  /// here. False if something else has come in between, or if the message lies
+  /// further back than this looks.
+  Future<bool> findLast(Room room) async {
+    final before = room.lastEvent?.eventId;
+    final (:event, :state, :isSure) = await _lastIn(room);
+    if (!isSure) return false;
+    return _noteLast(
+      room,
+      before,
+      event ??
+          LastEvent.none(
+            room,
+            isBrought: LastEvent.isBrought(room) ?? isBrought?.call(room.id),
+          ),
+      state,
+    );
+  }
+
+  /// Without an event and not sure if the server has older ones.
+  Future<({Event? event, List<MatrixEvent> state, bool isSure})> _lastIn(
+    Room room,
+  ) async {
+    // What is stored has no hole up to now.
+    Future<Event?> storedLast() async {
+      final events = await store.getEventList(room, limit: 100);
+      final last = LastEvent.among(events, MessageIndex(this, room));
+      return last?.edit ?? last?.message;
+    }
+
+    if (await storedLast() case final event?) {
+      return (event: event, state: const <MatrixEvent>[], isSure: true);
+    }
+    final stored = await store.getEventList(room, limit: 100);
+    if (stored.any((e) => e.type == EventTypes.RoomCreate)) {
+      return (event: null, state: const <MatrixEvent>[], isSure: true);
+    }
+
+    final events = <Event>[];
+    final state = <MatrixEvent>[];
+    final index = MessageIndex(this, room);
+    String? from;
+    for (final limit in _pagesForLast) {
+      final page = await getRoomEvents(
+        room.id,
+        Direction.b,
+        from: from,
+        limit: limit,
+        filter: jsonEncode(
+          StateFilter(types: [...newsTypes], lazyLoadMembers: true).toJson(),
+        ),
+      );
+      state.addAll(page.state ?? const []);
+      for (final event in page.chunk) {
+        // Whatever else a server sends is not what was asked for.
+        if (!newsTypes.contains(event.type) || event.stateKey != null) continue;
+        events.add(await _readable(Event.fromMatrixEvent(event, room)));
+      }
+      if (LastEvent.among(events, index) case (:final message, :final edit)) {
+        if (edit == null) return (event: message, state: state, isSure: true);
+        // The list shows its newest words only with both of them here.
+        for (var tries = 0; tries < _pagesForLast.length; tries++) {
+          await loadHistory(room);
+          if (await storedLast() case final event?) {
+            return (event: event, state: state, isSure: true);
+          }
+        }
+        return (event: message, state: state, isSure: true);
+      }
+      // An empty page is not the end: some servers look for the kinds of events
+      // only after they have cut it.
+      from = page.end;
+      if (from == null) return (event: null, state: state, isSure: true);
+    }
+    return (event: null, state: state, isSure: false);
+  }
+
+  Future<bool> _noteLast(
+    Room room,
+    String? before,
+    Event event,
+    List<MatrixEvent> state,
+  ) async {
+    var isNoted = false;
+    await store.transaction(() async {
+      if (_stopped ||
+          !identical(getRoomById(room.id), room) ||
+          room.lastEvent?.eventId != before) {
+        return;
+      }
+      isNoted = true;
+      // ignore: invalid_use_of_internal_member, nothing else can put it there
+      room.lastEvent = event;
+      // Stores it with the chat. As history nothing newer is written over.
+      await handleSync(
+        SyncUpdate(
+          nextBatch: '',
+          rooms: RoomsUpdate(
+            join: {
+              room.id: JoinedRoomUpdate(
+                state: state,
+                timeline: TimelineUpdate(limited: false),
+              ),
+            },
+          ),
+        ),
+        direction: Direction.b,
+      );
+    });
+    return isNoted;
+  }
+
   /// Fetches and stores a page of older messages.
   ///
   /// The SDK's own function overwrites the position that a sync with a gap has
@@ -2643,7 +2912,7 @@ final class MatrixClient extends Client with IdentityGuard {
         filter: jsonEncode(StateFilter(lazyLoadMembers: true).toJson()),
       );
       var isStored = false;
-      await store.transaction(() async {
+      final storing = store.transaction(() async {
         if (room.prev_batch != from || !isOpen()) return;
         isStored = true;
         // ignore: invalid_use_of_internal_member, as the function replaced here
@@ -2669,6 +2938,15 @@ final class MatrixClient extends Client with IdentityGuard {
           direction: Direction.b,
         );
       });
+      try {
+        await storing;
+      } catch (_) {
+        // The page is not here. Going on after it would leave a hole that nobody
+        // fills again.
+        // ignore: invalid_use_of_internal_member, as above
+        if (isStored && room.prev_batch == page.end) room.prev_batch = from;
+        rethrow;
+      }
       if (isStored) return;
     }
   }

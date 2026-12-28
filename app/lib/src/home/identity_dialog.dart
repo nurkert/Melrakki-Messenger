@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/timeline_controller.dart';
+import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 
 /// Explains the changed identity of somebody else and accepts exactly the one it
@@ -59,8 +60,7 @@ class _IdentityDialogState extends ConsumerState<IdentityDialog> {
       _shown = now;
     }
     final issue = _shown;
-    final name = cleanPersonName(issue?.name ?? '', widget.userId);
-    final user = name.isEmpty ? foreignId(widget.userId) : foreignName(name);
+    final user = texts.personName(issue?.person ?? Person(widget.userId, ''));
     return AppDialog(
       title: texts.identityTitle(user),
       closeLabel: texts.close,

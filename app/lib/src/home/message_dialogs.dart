@@ -46,11 +46,10 @@ class MessageDetailsDialog extends ConsumerWidget {
     Widget avatar(Person person) =>
         PersonAvatar(person, chatId: chatId, size: 32);
     final shared = view.sharedNames;
-    String? idOf(Person person) =>
-        person.shownName.isEmpty ||
-            shared.contains(comparableName(person.shownName))
-        ? foreignId(person.id)
-        : null;
+    String? idOf(Person person) => texts.personDetail(
+      person,
+      isShared: shared.contains(comparableName(person.shownName)),
+    );
     return AppDialog(
       title: texts.detailsTitle,
       closeLabel: texts.close,
@@ -64,7 +63,7 @@ class MessageDetailsDialog extends ConsumerWidget {
                   title: message.isMine
                       ? texts.you
                       : texts.personHeading(message.sender),
-                  text: foreignId(message.senderId),
+                  text: texts.personAddress(message.sender),
                   isWhole: true,
                   note: texts.moment(context, message.time, now),
                   onPressed: message.isMine

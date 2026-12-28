@@ -119,7 +119,13 @@ void main() {
       final later = server.calls.skip(calls);
       // The SDK looks after the user's own keys at times.
       expect(
-        later.where((c) => c.path != '/sync' && !c.path.startsWith('/keys/')),
+        later.where(
+          (c) =>
+              c.path != '/sync' &&
+              !c.path.startsWith('/keys/') &&
+              // For the last message of the chat that [settle] writes to.
+              c.path != '/rooms/${Uri.encodeComponent(roomId)}/messages',
+        ),
         isEmpty,
       );
       expect('${later.map((c) => c.body)}', isNot(contains('bob')));

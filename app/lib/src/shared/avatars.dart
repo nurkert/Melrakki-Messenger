@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../media/avatar_store.dart';
+import 'chat_names.dart';
 import 'chat_texts.dart';
 
 /// The picture of a chat in every list and title.
@@ -19,6 +20,7 @@ class ChatAvatar extends StatelessWidget {
     required this.chat,
     this.id = '',
     this.size = 40,
+    this.isEnd = false,
   });
 
   final Chat? chat;
@@ -27,15 +29,12 @@ class ChatAvatar extends StatelessWidget {
   final String id;
   final double size;
 
+  /// See [AppAvatar.isEnd].
+  final bool isEnd;
+
   /// The name without the marks around each part, which are no initials.
-  /// Bridges often add a word such as "(WA)" to it, which is none either: the
-  /// sign of the service says it already.
-  String _letters(String name) {
-    final clean = name.replaceAll(RegExp('[\u2068\u2069]'), '');
-    if (chat?.bridge == null) return clean;
-    final bare = clean.replaceFirst(RegExp(r'\s*\([^()]*\)$'), '');
-    return bare.isEmpty ? clean : bare;
-  }
+  static String _letters(String name) =>
+      name.replaceAll(RegExp('[\u2068\u2069]'), '');
 
   @override
   Widget build(BuildContext context) => PictureAvatar(
@@ -49,9 +48,19 @@ class ChatAvatar extends StatelessWidget {
     pictureId: chat?.pictureId,
     chatId: chat?.id,
     size: size,
-    icon: chat == null || chat!.isDirect ? null : AppIcons.group,
+    isEnd: isEnd,
+    icon: switch (chat) {
+      null => null,
+      Chat(isDirect: false) => AppIcons.group,
+      final chat when chat.shownName.isNotEmpty => null,
+      final chat => _iconOf(chat.shownPeople.firstOrNull ?? ''),
+    },
   );
 }
+
+/// Whoever has no name, or only a number, has no letters.
+AppIconData? _iconOf(String name) =>
+    name.isEmpty || isNumberLike(name) ? AppIcons.person : null;
 
 /// The picture of somebody. [chatId] is the chat in which they are shown, null
 /// outside of all.
@@ -68,13 +77,23 @@ class PersonAvatar extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => PictureAvatar(
-    id: person.id,
-    name: person.shownName,
-    pictureId: person.pictureId,
-    chatId: chatId,
-    size: size,
-  );
+  Widget build(BuildContext context) => person.pictureId == null
+      // Nothing can come, so nobody has to wait for it. In a conversation there
+      // is one beside nearly every message.
+      ? AppAvatar(
+          id: person.id,
+          name: person.shownName,
+          icon: _iconOf(person.shownName),
+          size: size,
+        )
+      : PictureAvatar(
+          id: person.id,
+          name: person.shownName,
+          icon: _iconOf(person.shownName),
+          pictureId: person.pictureId,
+          chatId: chatId,
+          size: size,
+        );
 }
 
 /// An [AppAvatar] that gets its picture by itself, as long as it is on the
@@ -90,6 +109,7 @@ class PictureAvatar extends ConsumerStatefulWidget {
     this.service = ServiceLook.matrix,
     this.label,
     this.size = 40,
+    this.isEnd = false,
     this.quiet = 0,
   });
 
@@ -104,6 +124,9 @@ class PictureAvatar extends ConsumerStatefulWidget {
   /// Where no name stands beside it.
   final String? label;
   final double size;
+
+  /// See [AppAvatar.isEnd].
+  final bool isEnd;
 
   /// See [AppAvatar.quiet].
   final double quiet;
@@ -265,6 +288,7 @@ class _PictureAvatarState extends ConsumerState<PictureAvatar> {
       service: widget.service,
       label: widget.label,
       size: widget.size,
+      isEnd: widget.isEnd,
       quiet: widget.quiet,
     );
   }

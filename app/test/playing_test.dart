@@ -9,6 +9,7 @@ import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/media/playing.dart';
 import 'package:app/src/media/recording.dart';
+import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -40,8 +41,10 @@ void main() {
     List<MediaMessage> messages, {
     Size size = desktop,
     bool opens = true,
+    void Function(AppTester app)? prepare,
   }) async {
     final app = await AppTester.create(tester);
+    prepare?.call(app);
     await app.createVault();
     sound = app.sound = FakeSound(tester);
     media = MediaChat.of(messages);
@@ -150,15 +153,39 @@ void main() {
         spoken(const Duration(seconds: 42), time: _at(1), sender: anna),
         spoken(const Duration(seconds: 42), time: _at(0)),
       ]);
-      expect(find.byType(AppSpeedButton), findsNothing);
+      // It is there before anything plays, at the same place.
+      AppSpeedButton speed(int i) => tester
+          .widgetList<AppSpeedButton>(find.byType(AppSpeedButton))
+          .elementAt(i);
+      expect(find.text('1×'), findsNWidgets(2));
+      expect(speed(0).isQuiet, isTrue);
+      expect(labelled('Speed: normal'), findsNWidgets(2));
+      final before = tester.getRect(find.byType(AppSpeedButton).first);
+      final wave = tester.getRect(find.byType(AppWaveform).first);
       await app.tap(labelled('Play').first);
-      await app.tap(find.text('1x'));
-      await app.tap(find.text('1.5x'));
-      expect(find.text('2x'), findsOneWidget);
+      expect(speed(0).isQuiet, isFalse);
+      expect(speed(1).isQuiet, isTrue);
+      await app.tap(find.text('1×').first);
+      await app.tap(find.text('1.5×').first);
+      // It holds for all of them.
+      expect(find.text('2×'), findsNWidgets(2));
+      expect(tester.getRect(find.byType(AppSpeedButton).first), before);
+      expect(tester.getRect(find.byType(AppWaveform).first), wave);
       expect(sound.calls, containsAllInOrder(['speed 1.5', 'speed 2.0']));
       await app.tap(labelled('Play'));
-      expect(find.text('2x'), findsOneWidget);
+      expect(find.text('2×'), findsNWidgets(2));
       expect(sound.calls.where((c) => c == 'speed 2.0'), hasLength(2));
+    });
+
+    testWidgets('takes a speed before it plays', variant: _mac, (tester) async {
+      final app = await open(tester, [
+        spoken(const Duration(seconds: 42), time: _at(0)),
+      ]);
+      await app.tap(find.text('1×'));
+      expect(find.text('1.5×'), findsOneWidget);
+      expect(sound.calls, isEmpty, reason: 'nothing plays by that');
+      await app.tap(labelled('Play'));
+      expect(sound.calls, containsAllInOrder(['open', 'speed 1.5']));
     });
 
     testWidgets('is followed by the next of the same side', variant: _mac, (
@@ -185,6 +212,128 @@ void main() {
         reason: 'the next one is their own',
       );
       expect(labelled('Pause'), findsNothing);
+    });
+
+    testWidgets(
+      'goes on at the ear, with the next, until the phone leaves',
+      variant: _phone,
+      (tester) async {
+        final app = await open(tester, [
+          spoken(const Duration(seconds: 7), time: _at(3), sender: ben),
+          spoken(const Duration(seconds: 6), time: _at(2), sender: ben),
+          spoken(const Duration(seconds: 5), time: _at(1)),
+        ], size: phone);
+        await app.tap(labelled('Play').last);
+        await sound.near(isNear: true);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump();
+        expect(sound.earCalls, ['watch true', 'ear true']);
+        await sound.end();
+        await app.settle();
+        expect(sound.calls.where((c) => c == 'open'), hasLength(2));
+        expect(labelled('Pause'), findsWidgets);
+        expect(sound.earCalls, hasLength(2), reason: 'it stays there');
+        // It leaves right before the end: the third is not heard aloud.
+        await sound.near(isNear: false);
+        await sound.end();
+        await app.settle();
+        expect(sound.calls.where((c) => c == 'open'), hasLength(2));
+        expect(sound.earCalls.skip(2), ['ear false', 'watch false']);
+        expect(labelled('Pause'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'does not begin the next aloud if the phone left while it was read',
+      variant: _phone,
+      (tester) async {
+        final app = await open(tester, [
+          spoken(const Duration(seconds: 7), time: _at(3), sender: ben),
+          spoken(const Duration(seconds: 6), time: _at(2), sender: ben),
+        ], size: phone);
+        await app.tap(labelled('Play').last);
+        await sound.near(isNear: true);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump();
+        final reading = Completer<void>();
+        sound.reading = reading.future;
+        await sound.end();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(sound.calls.where((c) => c == 'open'), hasLength(2));
+        await sound.near(isNear: false);
+        await tester.pump(const Duration(seconds: 1));
+        expect(sound.earCalls.skip(2), ['ear false', 'watch false']);
+        sound.calls.clear();
+        reading.complete();
+        await app.settle();
+        expect(sound.calls, isNot(contains('play')));
+        expect(labelled('Pause'), findsNothing);
+        // It waits for a finger.
+        await app.tap(labelled('Play').first);
+        expect(sound.calls, contains('play'));
+      },
+    );
+
+    testWidgets(
+      'does not lock the app while it is heard at the ear, but afterwards',
+      variant: _phone,
+      (tester) async {
+        for (final atEar in [false, true]) {
+          var now = Duration.zero;
+          final start = DateTime(2026, 12, 28, 12);
+          final app = await open(
+            tester,
+            [spoken(const Duration(minutes: 20), time: _at(1))],
+            size: phone,
+            prepare: (app) => app
+              ..uptime = (() => now)
+              ..clock = () => start.add(now),
+          );
+          sound.length = const Duration(minutes: 20);
+          await app.tap(labelled('Play'));
+          if (atEar) await sound.near(isNear: true);
+          var place = Duration.zero;
+          Future<void> pass(Duration time) async {
+            for (var t = Duration.zero; t < time;) {
+              const step = Duration(seconds: 1);
+              t += step;
+              now += step;
+              await sound.playTo(place += step);
+              await tester.pump(const Duration(milliseconds: 700));
+            }
+          }
+
+          await pass(const Duration(minutes: 7));
+          expect(app.phase, atEar ? isA<Unlocked>() : isA<Locked>());
+          if (!atEar) continue;
+          // The way back to the hand, and nobody touches it.
+          await sound.near(isNear: false);
+          await pass(const Duration(minutes: 6));
+          expect(app.phase, isA<Locked>());
+          expect(sound.earCalls.skip(2), ['ear false', 'watch false']);
+        }
+      },
+    );
+
+    testWidgets('has a switch where a phone has an ear', variant: _phone, (
+      tester,
+    ) async {
+      for (final hasEar in [false, true]) {
+        final app = await open(tester, [
+          spoken(const Duration(seconds: 5), time: _at(1)),
+        ]);
+        sound.hasEar = hasEar;
+        await app.tap(labelled('Account').first);
+        final line = find.text('Listen at the ear');
+        expect(line, hasEar ? findsOneWidget : findsNothing);
+        if (!hasEar) continue;
+        await tester.ensureVisible(line);
+        await app.tap(line);
+        await app.tap(labelled('Close').last);
+        await app.tap(labelled('Play'));
+        await tester.pump(const Duration(seconds: 1));
+        expect(sound.earCalls, isEmpty, reason: 'the sensor is not asked');
+      }
     });
 
     testWidgets('is not followed by one of a hidden lane', variant: _mac, (
@@ -422,7 +571,8 @@ void main() {
         await app.tap(labelled('Play'));
         final view = find.byType(AppTimelineView);
         for (var i = 0; i < 12; i++) {
-          await tester.drag(view, const Offset(0, 40));
+          // Soon enough: what does not go on for a while is stopped.
+          await tester.drag(view, const Offset(0, 48));
           await app.settle();
           final field = tester.getRect(find.byType(AppComposer)).top;
           final voice = find.byType(AppVoiceMessage, skipOffstage: false);

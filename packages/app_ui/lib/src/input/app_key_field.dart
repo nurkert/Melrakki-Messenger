@@ -46,16 +46,10 @@ List<int> _symmetrical(int count, int fit) {
 }
 
 /// The letters of a key. A fixed width tells I, l and 1 apart.
-TextStyle keyLetters(AppThemeData theme, {Color? color}) => theme
-    .text(AppTextSizes.title, weight: FontWeight.w600, color: color)
-    .copyWith(
-      fontFamily: 'Menlo',
-      fontFamilyFallback: const [
-        'Consolas',
-        'DejaVu Sans Mono',
-        'Liberation Mono',
-        'monospace',
-      ],
+TextStyle keyLetters(AppThemeData theme, {Color? color}) =>
+    inFixedWidth(
+      theme.text(AppTextSizes.title, weight: FontWeight.w600, color: color),
+    ).copyWith(
       letterSpacing: 0.5,
       fontFeatures: const [
         FontFeature.tabularFigures(),

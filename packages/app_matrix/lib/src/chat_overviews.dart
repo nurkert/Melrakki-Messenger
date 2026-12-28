@@ -5,8 +5,10 @@ import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
 
 import 'action_queue.dart';
+import 'last_event.dart';
 import 'matrix_client.dart';
 import 'message_index.dart';
+import 'whose_name.dart';
 import 'work_store.dart';
 
 /// Null [counts] if there can be older ones than the [unread] messages. Then
@@ -120,6 +122,22 @@ final class ChatOverviews {
   static const _settledFirst = 20;
   static const _mostFirst = 40;
 
+  /// Whether the messages of a chat are kept here, with the names of then.
+  bool holds(String chatId) => _overviews.containsKey(chatId);
+
+  /// Whether somebody is called otherwise there by now.
+  bool hasOldNames(Room room) {
+    final overview = _overviews[room.id];
+    if (overview == null) return false;
+    return {
+      for (final message in [?overview.last, ...overview.unread])
+        message.sender,
+    }.any((then) {
+      final now = _client.personIn(room, then.id);
+      return now.name != then.name || now.mark?.service != then.mark?.service;
+    });
+  }
+
   static Message? _lastIn(MessageIndex index) =>
       index.messages.where((m) => m.content.isNews).firstOrNull;
 
@@ -225,10 +243,15 @@ final class ChatOverviews {
       _client.isEncrypted(room) && last.senderId != _client.userID;
 
   Message? lastMessage(Room room) {
-    final last = room.lastEvent;
+    if (_overviews[room.id]?.last case final found?) return found;
+    // Until the newest is known, the one before says more than nothing.
+    final last = LastEvent.isUnknown(room)
+        ? LastEvent.formerIn(room)
+        : room.lastEvent;
     if (last == null) return null;
-    return _overviews[room.id]?.last ??
-        (needsOthers(last) && !last.redacted ? null : messageOf(_client, last));
+    return (needsOthers(last) && !last.redacted
+        ? null
+        : messageOf(_client, last));
   }
 
   /// Those of others among the newest events, newest first.

@@ -19,14 +19,12 @@ Somebody new waits quietly between the chats until you answer.
 <p>
 <a href="request-phone.webp"><img src="small/request-phone.webp" width="250" alt="Somebody new waits quietly between the chats until you answer. (phone)"></a>
 <a href="request-phone-dark-german.webp"><img src="small/request-phone-dark-german.webp" width="250" alt="Somebody new waits quietly between the chats until you answer. (phone, dark, German)"></a>
-<a href="request-computer.webp"><img src="small/request-computer.webp" width="520" alt="Somebody new waits quietly between the chats until you answer. (computer)"></a>
 </p>
 
 A chat is muted or deleted with one finger, and there is a way back.
 
 <p>
 <a href="swiped-chat-phone-dark.webp"><img src="small/swiped-chat-phone-dark.webp" width="250" alt="A chat is muted or deleted with one finger, and there is a way back. (phone, dark)"></a>
-<a href="swiped-chat-phone-german.webp"><img src="small/swiped-chat-phone-german.webp" width="250" alt="A chat is muted or deleted with one finger, and there is a way back. (phone, German)"></a>
 </p>
 
 ## A conversation
@@ -39,6 +37,13 @@ The evening before a trip, with everything a group needs in one place.
 <a href="conversation-tablet.webp"><img src="small/conversation-tablet.webp" width="520" alt="The evening before a trip, with everything a group needs in one place. (tablet)"></a>
 <a href="conversation-phone.webp"><img src="small/conversation-phone.webp" width="250" alt="The evening before a trip, with everything a group needs in one place. (phone)"></a>
 <a href="conversation-phone-dark.webp"><img src="small/conversation-phone-dark.webp" width="250" alt="The evening before a trip, with everything a group needs in one place. (phone, dark)"></a>
+</p>
+
+Many people, and still easy to follow.
+
+<p>
+<a href="group-phone.webp"><img src="small/group-phone.webp" width="250" alt="Many people, and still easy to follow. (phone)"></a>
+<a href="group-phone-dark.webp"><img src="small/group-phone-dark.webp" width="250" alt="Many people, and still easy to follow. (phone, dark)"></a>
 </p>
 
 A poll settles when everybody leaves.
@@ -60,10 +65,25 @@ A voice message plays while the conversation stays in sight.
 <a href="voice-phone-dark.webp"><img src="small/voice-phone-dark.webp" width="250" alt="A voice message plays while the conversation stays in sight. (phone, dark)"></a>
 </p>
 
+Voice messages wait calmly, also those that came without a curve.
+
+<p>
+<a href="voice-rest-phone.webp"><img src="small/voice-rest-phone.webp" width="250" alt="Voice messages wait calmly, also those that came without a curve. (phone)"></a>
+<a href="voice-rest-phone-dark.webp"><img src="small/voice-rest-phone-dark.webp" width="250" alt="Voice messages wait calmly, also those that came without a curve. (phone, dark)"></a>
+</p>
+
 A long press offers the quickest answer first.
 
 <p>
 <a href="reactions-phone.webp"><img src="small/reactions-phone.webp" width="250" alt="A long press offers the quickest answer first. (phone)"></a>
+</p>
+
+A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so.
+
+<p>
+<a href="mail-phone.webp"><img src="small/mail-phone.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone)"></a>
+<a href="mail-phone-german.webp"><img src="small/mail-phone-german.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone, German)"></a>
+<a href="mail-computer-dark.webp"><img src="small/mail-computer-dark.webp" width="520" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (computer, dark)"></a>
 </p>
 
 A picture grows out of its place in the conversation and fills the screen.
@@ -106,7 +126,6 @@ One thread by itself. The others wait behind their tabs.
 
 <p>
 <a href="single-thread-phone.webp"><img src="small/single-thread-phone.webp" width="250" alt="One thread by itself. The others wait behind their tabs. (phone)"></a>
-<a href="single-thread-computer.webp"><img src="small/single-thread-computer.webp" width="520" alt="One thread by itself. The others wait behind their tabs. (computer)"></a>
 </p>
 
 All threads of a chat in one place. Old ones open whole, without loading the chat.
@@ -158,6 +177,20 @@ A chat from another service looks like any other. How it gets there is said open
 
 <p>
 <a href="service-chat-phone.webp"><img src="small/service-chat-phone.webp" width="250" alt="A chat from another service looks like any other. How it gets there is said openly. (phone)"></a>
+</p>
+
+People from another service by name or number, and never by an ID.
+
+<p>
+<a href="service-names-phone.webp"><img src="small/service-names-phone.webp" width="250" alt="People from another service by name or number, and never by an ID. (phone)"></a>
+<a href="service-names-phone-dark-german.webp"><img src="small/service-names-phone-dark-german.webp" width="250" alt="People from another service by name or number, and never by an ID. (phone, dark, German)"></a>
+</p>
+
+What another service no longer takes is said in time, and no word of it is lost.
+
+<p>
+<a href="too-late-to-change-phone.webp"><img src="small/too-late-to-change-phone.webp" width="250" alt="What another service no longer takes is said in time, and no word of it is lost. (phone)"></a>
+<a href="too-late-to-change-phone-dark-german.webp"><img src="small/too-late-to-change-phone-dark-german.webp" width="250" alt="What another service no longer takes is said in time, and no word of it is lost. (phone, dark, German)"></a>
 </p>
 
 ## Private by default

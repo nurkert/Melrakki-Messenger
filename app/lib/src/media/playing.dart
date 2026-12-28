@@ -59,6 +59,7 @@ final class PlayingView {
     this.problems = const {},
     this.places = const {},
     this.lengths = const {},
+    this.voiceSpeed = 1,
   });
 
   final NowPlaying? now;
@@ -71,6 +72,9 @@ final class PlayingView {
 
   /// What the player has found out about messages that it had open.
   final Map<String, Duration> lengths;
+
+  /// At which speed the next voice message begins.
+  final double voiceSpeed;
 }
 
 /// Plays voice messages and sounds, one at a time. It belongs to the open vault
@@ -121,7 +125,10 @@ final class Playing extends Notifier<PlayingView> {
         _player = null;
         _kept.clear();
       });
-    return const PlayingView();
+    return PlayingView(
+      voiceSpeed:
+          double.tryParse(ref.read(localStoreProvider)[_speedName] ?? '') ?? 1,
+    );
   }
 
   void _set({
@@ -129,17 +136,17 @@ final class Playing extends Notifier<PlayingView> {
     Map<String, PlayerProblem>? problems,
     Map<String, Duration>? places,
     Map<String, Duration>? lengths,
+    double? voiceSpeed,
   }) => state = PlayingView(
     now: now == null ? state.now : now(),
     problems: problems ?? state.problems,
     places: places ?? state.places,
     lengths: lengths ?? state.lengths,
+    voiceSpeed: voiceSpeed ?? state.voiceSpeed,
   );
 
   /// Only voices: music at another speed is no music.
-  double _speedFor(Message message) => isVoice(message)
-      ? double.tryParse(ref.read(localStoreProvider)[_speedName] ?? '') ?? 1
-      : 1;
+  double _speedFor(Message message) => isVoice(message) ? state.voiceSpeed : 1;
 
   /// Plays or pauses [message]. Whatever else plays is put away.
   Future<void> toggle(String chatId, Message message) async {
@@ -158,7 +165,13 @@ final class Playing extends Notifier<PlayingView> {
     if (state.now case final now?) await toggle(now.chatId, now.message);
   }
 
-  Future<void> _begin(String chatId, Message message) async {
+  /// [staysAtEar] says that the one before was heard there. If the phone has
+  /// left the ear until this one is ready, nobody shall hear it aloud.
+  Future<void> _begin(
+    String chatId,
+    Message message, {
+    bool staysAtEar = false,
+  }) async {
     _putAway();
     final run = ++_run;
     final key = message.key;
@@ -193,21 +206,22 @@ final class Playing extends Notifier<PlayingView> {
     // The message says why.
     if (loaded == null) return _end();
     if (loaded.type == null) return _fail(PlayerProblem.damaged);
+    if (staysAtEar && !ref.read(playerProvider).isAtEar.value) return _end();
     final player = _player = ref
         .read(playerProvider)
-        .open(sourceOf(loaded, loaded.type!));
+        .open(sourceOf(loaded, loaded.type!), isVoice: isVoice(message));
     unawaited(player.setSpeed(state.now!.speed));
     final place = state.places[key];
     player.addListener(_onPlayer);
     player.position.addListener(_onPosition);
-    if (place == null) {
-      await player.play();
-    } else {
-      await player.opened;
-      if (run != _run || player.phase != PlayerPhase.ready) return;
-      await player.seek(place);
-      if (run == _run) await player.play();
-    }
+    if (place == null && !staysAtEar) return player.play();
+    await player.opened;
+    if (run != _run || player.phase != PlayerPhase.ready) return;
+    if (place != null) await player.seek(place);
+    if (run != _run) return;
+    // It waits, paused, for somebody who presses "Play".
+    if (staysAtEar && !ref.read(playerProvider).isAtEar.value) return;
+    await player.play();
   }
 
   Future<bool> _isOpen(String chatId) async {
@@ -265,11 +279,14 @@ final class Playing extends Notifier<PlayingView> {
 
   void _onEnd(NowPlaying now) {
     final next = isVoice(now.message) ? _following(now) : null;
+    final wasAtEar = _player?.endedAtEar ?? false;
     // From the start the next time.
     _putAway();
     _set(now: () => null, places: {...state.places}..remove(now.key));
     _position.value = Duration.zero;
-    if (next != null) unawaited(_begin(now.chatId, next));
+    if (next != null) {
+      unawaited(_begin(now.chatId, next, staysAtEar: wasAtEar));
+    }
   }
 
   /// The voice message right after [now]. After those of others an own one is
@@ -392,13 +409,17 @@ final class Playing extends Notifier<PlayingView> {
     _set(places: {...state.places, message.key: to});
   }
 
+  /// For all voice messages, also while none plays.
   void nextSpeed() {
-    final now = state.now;
-    if (now == null || !isVoice(now.message)) return;
-    final at = MediaPlayer.speeds.indexOf(now.speed);
+    final at = MediaPlayer.speeds.indexOf(state.voiceSpeed);
     final next = MediaPlayer.speeds[(at + 1) % MediaPlayer.speeds.length];
     ref.read(localStoreProvider)[_speedName] = '$next';
-    _set(now: () => now._with(speed: next));
+    final now = state.now;
+    if (now == null || !isVoice(now.message)) return _set(voiceSpeed: next);
+    _set(
+      now: () => now._with(speed: next),
+      voiceSpeed: next,
+    );
     unawaited(_player?.setSpeed(next));
   }
 }

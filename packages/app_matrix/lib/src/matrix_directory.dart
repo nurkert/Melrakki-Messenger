@@ -7,9 +7,9 @@ import 'package:matrix/matrix.dart';
 import 'links.dart';
 import 'matrix_client.dart';
 import 'matrix_settings.dart';
-import 'message_index.dart';
 import 'quiet.dart';
 import 'untrusted.dart';
+import 'whose_name.dart';
 import 'whose_picture.dart';
 import 'work_store.dart';
 
@@ -19,6 +19,7 @@ final class MatrixDirectory implements ChatDirectory {
     this._work,
     this._publish, {
     required this._takes,
+    required this._onByHand,
   });
 
   static const _requestTimeout = Duration(seconds: 35);
@@ -39,6 +40,9 @@ final class MatrixDirectory implements ChatDirectory {
   /// Whether somebody else answers an invitation, so that it is no question for
   /// the user.
   final bool Function(MatrixClient client, Room room) _takes;
+
+  /// Told of a chat that the user joins themself.
+  final void Function(String chatId) _onByHand;
   final _updates = StreamController<Entries>.broadcast();
 
   /// Chats that are being started, by person. A second tap waits for the
@@ -142,15 +146,18 @@ final class MatrixDirectory implements ChatDirectory {
           ? EndingKind.removed
           : EndingKind.refused,
       name: wasMember ? _nameOf(client, room!) : _work.asked[id],
-      by: Person(
-        sender!,
-        said != null
-            ? nameFrom(said.content['displayname'], sender)
-            : room != null
-            ? nameOf(room, sender)
-            : nameFrom(null, sender),
-        pictureId: client.pictureOfKnown(sender),
-      ),
+      by: room == null
+          ? client.personFound(
+              sender!,
+              said?.content['displayname'],
+              pictureId: client.pictureOfKnown(sender),
+            )
+          : client.personIn(
+              room,
+              sender!,
+              said: said?.content['displayname'],
+              pictureId: client.pictureOfKnown(sender),
+            ),
       reason: cleanLines(last.content['reason'], maxReason),
       time: sent.isAfter(now) ? now : sent,
     );
@@ -162,7 +169,10 @@ final class MatrixDirectory implements ChatDirectory {
       _shownName(
         [
           for (final id in {?room.directChatMatrixID, ...?room.summary.mHeroes})
-            if (id != client.userID) nameOf(room, id),
+            if (id != client.userID)
+              if (client.personIn(room, id).name case final name
+                  when name.isNotEmpty)
+                name,
         ].join(', '),
       );
 
@@ -235,9 +245,9 @@ final class MatrixDirectory implements ChatDirectory {
     return Invitation(
       chatId: room.id,
       // What the invitation says about a picture comes from a stranger.
-      inviter: Person(
+      inviter: client.personIn(
+        room,
         inviter,
-        nameOf(room, inviter),
         pictureId: client.pictureOfKnown(inviter),
       ),
       name: _shownName(room.name),
@@ -281,9 +291,9 @@ final class MatrixDirectory implements ChatDirectory {
               id != client.userID &&
               !(client.bridged?.isHiddenBot(id) ?? false)) {
         found[id] ??= FoundPerson(
-          Person(
+          client.personFound(
             id,
-            nameFrom(result['display_name'], id),
+            result['display_name'],
             pictureId: client.pictureOfFound(id, result['avatar_url']),
           ),
         );
@@ -297,9 +307,9 @@ final class MatrixDirectory implements ChatDirectory {
     try {
       final profile = await client.ask('v3/profile/${Uri.encodeComponent(id)}');
       return FoundPerson(
-        Person(
+        client.personFound(
           id,
-          nameFrom(profile['displayname'], id),
+          profile['displayname'],
           pictureId: client.pictureOfFound(id, profile['avatar_url']),
         ),
       );
@@ -308,7 +318,7 @@ final class MatrixDirectory implements ChatDirectory {
     } on AccountException {
       // The person's server did not answer the own one.
     }
-    return FoundPerson(Person(id, nameFrom(null, id)), isConfirmed: false);
+    return FoundPerson(client.personFound(id, null), isConfirmed: false);
   }
 
   @override
@@ -710,6 +720,7 @@ final class MatrixDirectory implements ChatDirectory {
     if (known?.membership == Membership.invite) {
       return _accept(client, known!.id);
     }
+    if (isChatId(link.address)) _onByHand(link.address);
     return _join(client, link);
   });
 
@@ -788,6 +799,7 @@ final class MatrixDirectory implements ChatDirectory {
     final room = _invited(client, chatId);
     final invitation = room.getState(EventTypes.RoomMember, client.userID!);
     final inviter = invitation?.senderId;
+    _onByHand(chatId);
     final isDirect = invitation?.content['is_direct'] == true;
     final server = inviter?.domain;
     final id = await _join(

@@ -11,6 +11,9 @@ import '../tokens.g.dart';
 
 /// Names the open conversation. Floats above its messages, as high as what
 /// stands beside it, see [AppFloat].
+///
+/// The picture is as high as the pill and is its round end, so it is as large as
+/// the circle beside it. It is always a whole circle.
 class AppTitlePill extends StatelessWidget {
   const AppTitlePill({
     super.key,
@@ -23,8 +26,9 @@ class AppTitlePill extends StatelessWidget {
     this.pressHint,
   });
 
-  /// As large as [avatarSize].
-  final Widget avatar;
+  /// The picture, as large as it is told. A mark on it stays within its height,
+  /// see [AppAvatar.isEnd].
+  final Widget Function(double size) avatar;
   final String title;
   final String? subtitle;
 
@@ -41,15 +45,44 @@ class AppTitlePill extends StatelessWidget {
   /// Read aloud: what a press does.
   final String? pressHint;
 
-  static const avatarSize = 34.0;
+  /// Between the picture and the words, as a part of its size: a mark on it
+  /// reaches in there. After the words the round end needs more.
+  static const _gap = 0.25, _end = 20.0;
+
+  /// The words need so many times their own size, and a warning more. In very
+  /// large text on a small screen the picture gives way before they do.
+  static const _least = 3.7, _leastWarning = 6.0;
 
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
+    final height = AppFloat.heightOf(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, box) => _build(
+        theme,
+        height,
+        sign: scaler.scale(AppTextSizes.small),
+        hasPicture:
+            box.maxWidth - height * (1 + _gap) - _end >=
+            (warns ? _leastWarning : _least) * scaler.scale(AppTextSizes.title),
+      ),
+    );
+  }
+
+  Widget _build(
+    AppThemeData theme,
+    double height, {
+    required double sign,
+    required bool hasPicture,
+  }) {
     final color = warns ? theme.colors.warning : theme.colors.textMuted;
     final pill = AppGlass(
       isOnEdge: true,
-      padding: const EdgeInsetsDirectional.only(start: 5, end: 18),
+      padding: EdgeInsetsDirectional.only(
+        start: hasPicture ? 0 : _end,
+        end: _end,
+      ),
       child: Semantics(
         container: true,
         header: true,
@@ -57,9 +90,11 @@ class AppTitlePill extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             // The height never comes from what the pill says at the moment.
-            SizedBox(height: AppFloat.heightOf(context)),
-            ExcludeSemantics(child: avatar),
-            const SizedBox(width: 10),
+            SizedBox(height: height),
+            if (hasPicture) ...[
+              ExcludeSemantics(child: avatar(height)),
+              SizedBox(width: height * _gap),
+            ],
             Flexible(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -80,7 +115,7 @@ class AppTitlePill extends StatelessWidget {
                         if (warns) ...[
                           AppIcon(
                             warnIcon ?? AppIcons.unlocked,
-                            size: AppTextSizes.small,
+                            size: sign,
                             color: color,
                           ),
                           const SizedBox(width: 4),

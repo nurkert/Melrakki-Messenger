@@ -11,6 +11,7 @@ import 'support/fake_device.dart';
 import 'support/fake_server.dart';
 import 'support/storage.dart';
 import 'support/thread_server.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 const carol = '@carol:example.test';
@@ -773,13 +774,15 @@ void main() {
     threads.events.add(said('newest'));
     final timeline = await chat();
     await timeline.loadThread(root);
-    for (var before = -1; before != threads.asked.length;) {
-      before = threads.asked.length;
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
+    Iterable<Call> asked() =>
+        threads.asked.where((c) => c.path.contains('nowhere'));
+    await comes('every question', () => asked().length >= 50);
+    await staysSo(
+      asked,
+      hasLength(50),
+      time: const Duration(milliseconds: 200),
+    );
     expect(whole(timeline, root)!.messages, hasLength(121));
-    final asked = threads.asked.where((c) => c.path.contains('nowhere'));
-    expect(asked, hasLength(50));
   });
 
   test('a server that asks for a rest gets it', () async {

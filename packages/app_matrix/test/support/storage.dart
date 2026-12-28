@@ -41,6 +41,9 @@ final class Storage {
   /// show what somebody with the key could find in every page and journal.
   final bool isPlain;
 
+  /// Puts something between the account and its databases.
+  Database Function(String name, Database db)? wrap;
+
   Future<Database> open(String name) async {
     final path = '${directory.path}/$name.db';
     if (!isPlain) return EncryptedDatabase.open(path, key);
@@ -96,7 +99,10 @@ final class Storage {
   }) => MatrixAccount.open(
     profile: profile,
     chosenChats: chosenChats,
-    openDatabase: (name) async => opened[name] = await open(name),
+    openDatabase: (name) async {
+      final db = await open(name);
+      return opened[name] = wrap?.call(name, db) ?? db;
+    },
     openSearchIndex: openSearchIndex ?? openIndex,
     httpClient: httpClient,
     preparePicture: preparePicture,

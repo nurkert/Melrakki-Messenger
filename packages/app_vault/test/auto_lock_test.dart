@@ -343,8 +343,11 @@ void main() {
     );
     expect(lock.isLocked, isFalse);
     expect(lock.uptime, same(timeSinceBoot));
+    while (target.calls.isEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    expect(target.calls, ['lock']);
+    expect(target.calls, ['lock'], reason: 'once');
   });
 
   test('the clock that cannot be set counts sleep', () async {

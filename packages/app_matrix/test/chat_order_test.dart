@@ -211,23 +211,27 @@ void main() {
       },
     );
     expect(
-      await order({
-        '!react:example.test': chat('Reacted', [
-          at(
-            today.add(const Duration(minutes: 1)),
-            event('m.reaction', {
-              'm.relates_to': {
-                'rel_type': 'm.annotation',
-                'event_id': r'$older',
-                'key': '+',
-              },
-            }, sender: bob),
-          ),
-        ], isLimited: true),
-        '!new:example.test': chat('New', [
-          at(today, text('just now', sender: bob)),
-        ]),
-      }, until_: (all) => all.every((c) => c.lastMessage != null)),
+      await order(
+        {
+          '!react:example.test': chat('Reacted', [
+            at(
+              today.add(const Duration(minutes: 1)),
+              event('m.reaction', {
+                'm.relates_to': {
+                  'rel_type': 'm.annotation',
+                  'event_id': r'$older',
+                  'key': '+',
+                },
+              }, sender: bob),
+            ),
+          ], isLimited: true),
+          '!new:example.test': chat('New', [
+            at(today, text('just now', sender: bob)),
+          ]),
+        },
+        until_: (all) =>
+            all.length == 2 && all.every((c) => c.lastMessage != null),
+      ),
       ['New', 'Reacted'],
     );
   });
@@ -243,5 +247,71 @@ void main() {
       }),
       ['Joined', 'Old', 'Empty'],
     );
+  });
+
+  test('a message dated in the future counts from when it came', () async {
+    var now = DateTime.now();
+    final future = now.add(const Duration(days: 3000));
+    final opened = account = await storage.openAccount(
+      httpClient: server,
+      now: () => now,
+    );
+    await opened.signInTo(server);
+    Future<List<String?>> after(Map<String, Object?> chats, int count) async {
+      server.push({
+        'rooms': {'join': chats},
+      });
+      final shown = await until(
+        account!.chatUpdates,
+        () => account!.chats,
+        (chats) => chats.length == count,
+      );
+      return [for (final chat in shown) chat.name];
+    }
+
+    final ahead = at(future, text('from the future', sender: bob));
+    expect(
+      await after({
+        '!old:example.test': chat('Old', [at(today, text('old'))]),
+        '!ahead:example.test': chat('Ahead', [ahead]),
+      }, 2),
+      ['Ahead', 'Old'],
+    );
+
+    // Not later than all that comes after it.
+    now = now.add(const Duration(minutes: 20));
+    final later = at(
+      now.subtract(const Duration(minutes: 1)),
+      text('later', sender: bob),
+    );
+    expect(
+      await after({
+        '!new:example.test': chat('New', [later]),
+      }, 3),
+      ['New', 'Ahead', 'Old'],
+    );
+    now = now.add(const Duration(hours: 1));
+    await account!.close();
+    account = await storage.openAccount(httpClient: server, now: () => now);
+    expect(
+      [for (final chat in account!.chats) chat.name],
+      ['New', 'Ahead', 'Old'],
+    );
+
+    // Only what the chat stands by is noted, and only as long as it is here.
+    Future<int> noted() async =>
+        (await storage.opened['matrix_trust']!.query('kept_events')).length;
+    expect(await noted(), 1);
+    server.push({
+      'rooms': {
+        'leave': {'!ahead:example.test': <String, Object?>{}},
+      },
+    });
+    await until(
+      account!.chatUpdates,
+      () => account!.chats,
+      (chats) => chats.length == 2,
+    );
+    expect(await noted(), 0);
   });
 }

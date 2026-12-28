@@ -20,7 +20,9 @@ void main() {
   Widget? notice;
 
   /// Items of different heights, as messages are.
-  double heightOf(String id) => 40.0 + (int.parse(id) % 5) * 13;
+  var more = 0.0;
+  double heightOf(String id) =>
+      40.0 + (int.parse(id) % 5) * 13 + (int.parse(id) <= 60 ? more : 0);
 
   Future<void> pump(
     WidgetTester tester,
@@ -86,6 +88,113 @@ void main() {
     controller.toNewest();
     await tester.pumpAndSettle();
     expect(bottomOf(tester, '900'), 600 - 60);
+  });
+
+  testWidgets('goes far away from items that have changed their height', (
+    tester,
+  ) async {
+    addTearDown(() => more = 0);
+    await pump(tester, newestFirst(1, 60));
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    // Somebody reads further up while many others arrive.
+    position.jumpTo(1500);
+    await tester.pumpAndSettle();
+    update(() => ids = newestFirst(1, 140));
+    await tester.pumpAndSettle();
+    update(() => more = 9);
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 3; i++) {
+      position.jumpTo(position.minScrollExtent);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+    expect(bottomOf(tester, '140'), 600 - 60);
+  });
+
+  testWidgets('the day stays at the top while its label is gone', (
+    tester,
+  ) async {
+    // Ten items a day, each day with a label above its first one.
+    final ids = newestFirst(0, 199);
+    int numberAt(int i) => int.parse(ids[i]);
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: AppColors.light.accent,
+        builder: (_, _) => AppTheme(
+          child: AppTimelineView(
+            ids: ids,
+            toNewestLabel: (n) => '$n',
+            topPadding: 80,
+            dayAt: (i) => (
+              text: 'day ${numberAt(i) ~/ 10}',
+              isLabelled: numberAt(i) % 10 == 0,
+            ),
+            itemBuilder: (_, i) => Column(
+              children: [
+                if (numberAt(i) % 10 == 0)
+                  AppDayLabel('day ${numberAt(i) ~/ 10}'),
+                SizedBox(height: 40, child: Text(ids[i])),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    var signs = 0;
+    for (final at in [
+      for (var at = 0.0; at < 3000; at += 17) at,
+      // And back, so that the items were built in the other order.
+      for (var at = 3000.0; at > 0; at -= 41) at,
+    ]) {
+      position.jumpTo(at);
+      await tester.pumpAndSettle();
+      final sign = find.byType(AppDaySign).evaluate().isEmpty
+          ? null
+          : tester.getRect(find.byType(AppDaySign));
+      final labels = {
+        for (final label in find.byType(AppDayLabel).evaluate())
+          (label.widget as AppDayLabel).text: tester.getRect(
+            find.descendant(
+              of: find.byWidget(label.widget),
+              matching: find.byType(RichText),
+            ),
+          ),
+      };
+      if (sign == null) {
+        // Then the label of the first day can be read.
+        expect(
+          labels.values.any((l) => l.top > 40 && l.top < 140),
+          isTrue,
+          reason: '$at',
+        );
+        continue;
+      }
+      signs++;
+      final text = tester.widget<AppDaySign>(find.byType(AppDaySign)).text;
+      final first = [
+        for (var i = 0; i < 200; i++)
+          if (find.text('$i').evaluate().isNotEmpty)
+            if (tester.getRect(find.text('$i')) case final row
+                when row.top + 40 > sign.bottom)
+              (row.top, i),
+      ]..sort((a, b) => a.$1.compareTo(b.$1));
+      expect(text, 'day ${first.first.$2 ~/ 10}', reason: '$at');
+      // Its own label goes away below it, no other one ever lies there.
+      for (final MapEntry(key: day, value: label) in labels.entries) {
+        if (day == text) {
+          expect(label.top, lessThan(sign.top + 4));
+        } else {
+          expect(label.overlaps(sign), isFalse, reason: '$day at $at');
+        }
+      }
+    }
+    expect(signs, greaterThan(100));
   });
 
   testWidgets('ends at the oldest item, also where that was looked for', (

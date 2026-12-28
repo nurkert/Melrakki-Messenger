@@ -99,6 +99,9 @@ final class VoiceRecorder extends ChangeNotifier {
   Duration get duration =>
       Duration(microseconds: _recorded * 1000000 ~/ opusRate);
 
+  /// Whether it is taken, thrown away or failed, and has no microphone.
+  bool get isOver => _isOver;
+
   bool get _isOver =>
       _phase == RecorderPhase.closed || _phase == RecorderPhase.failed;
 

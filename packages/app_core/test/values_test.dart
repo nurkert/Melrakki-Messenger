@@ -102,6 +102,7 @@ void main() {
       MessageEdit(later),
       MessageEdit(time, hidesNewer: true),
       MessageEdit(time, isBridged: true),
+      MessageEdit(time, count: 2),
     ],
     'PendingChange': () => [
       change(),

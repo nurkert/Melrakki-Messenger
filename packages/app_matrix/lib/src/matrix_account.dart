@@ -31,6 +31,8 @@ import 'file_transfers.dart';
 import 'fresh_tokens.dart';
 import 'kept_clock.dart';
 import 'kept_days.dart';
+import 'last_event.dart';
+import 'last_messages.dart';
 import 'links.dart';
 import 'matrix_bot_chats.dart';
 import 'matrix_bridges.dart';
@@ -44,7 +46,6 @@ import 'matrix_sharing.dart';
 import 'matrix_sign_up.dart';
 import 'matrix_store.dart';
 import 'matrix_timeline.dart';
-import 'message_index.dart';
 import 'message_search.dart';
 import 'new_session.dart';
 import 'notices.dart';
@@ -59,6 +60,7 @@ import 'secure_http.dart';
 import 'server_talk.dart';
 import 'shared_store.dart';
 import 'trust_store.dart';
+import 'whose_name.dart';
 import 'whose_picture.dart';
 import 'work_store.dart';
 import 'workplace.dart';
@@ -165,6 +167,7 @@ final class MatrixAccount implements ChatAccount {
     _work,
     _publishChats,
     takes: _arriving.takes,
+    onByHand: (chatId) => _arriving.onByHand(chatId),
   );
   final _noticeRules = NoticeRules();
 
@@ -228,6 +231,9 @@ final class MatrixAccount implements ChatAccount {
     join: (client, chatId) => directory.bring(client, chatId),
     onChanged: () => services.publish(),
   );
+
+  /// Finds what the list shows of chats that nobody has opened yet.
+  late final _lastMessages = LastMessages(isAsked: (room) => !_isBotRoom(room));
 
   /// What their bots say about accounts. Null on a workplace device, which has
   /// nothing to do with them.
@@ -574,7 +580,10 @@ final class MatrixAccount implements ChatAccount {
             .listen((_) => _publishSoon()),
       )
       ..add(client.onSyncStatus.stream.listen(_onSyncStatus));
-    client.onEntered = keptChats?.onEntered;
+    client
+      ..onEntered = keptChats?.onEntered
+      ..isBrought = _arriving.isBrought;
+    _lastMessages.attach(client);
     if (_limits == null) {
       if (_sharedTypes(client.homeserver!) case final types?) {
         _sharing.attach(client, types);
@@ -589,12 +598,18 @@ final class MatrixAccount implements ChatAccount {
     _subscriptions.add(client.compared.listen((_) => _lookAtGrounds()));
     _logins?.attach(client);
     services.attach(client);
+    final isAnswered = state == AccountState.online;
     _setState(AccountState.connecting);
     // The first list that is seen has its order already.
     await _overviews?.settleFirst(client.rooms).onError((_, _) {});
     _publishChats();
     _look([...client.rooms]);
     _arriving.attach(client);
+    // The first answer can be here before all of that was read. Nothing would
+    // say so again until the next one, half a minute later.
+    if (isAnswered && _client == client) {
+      _onSyncStatus(const SyncStatusUpdate(SyncStatus.finished));
+    }
     if (_limits == null) {
       unawaited(_files.pictures.dropForgotten().onError((_, _) => false));
     }
@@ -739,6 +754,7 @@ final class MatrixAccount implements ChatAccount {
             })
             .onError((_, _) {}),
       );
+      unawaited(_nameWriters(overviews).onError((_, _) {}));
       for (final timeline in _timelines) {
         timeline.showUnread(overviews.unreadIn(timeline.chatId));
       }
@@ -761,6 +777,29 @@ final class MatrixAccount implements ChatAccount {
     });
   }
 
+  /// Those who have written last in the chats at the top of the list can be
+  /// unknown: a server names whoever writes only once. One question for all.
+  Future<void> _nameWriters(ChatOverviews overviews) async {
+    final client = _client;
+    if (client == null || state != AccountState.online) return;
+    final wanted = <Room, String>{};
+    for (final chat in chats.take(_mostWriters)) {
+      final writer = chat.lastMessage?.senderId;
+      final room = client.getRoomById(RoomId(chat.id));
+      if (writer != null &&
+          room != null &&
+          _bridged.nameIn(chat.id, writer) == null) {
+        wanted[room] = writer;
+      }
+    }
+    final named = await client.askForWriters(wanted);
+    if (named.isEmpty || _overviews != overviews) return;
+    _look(named);
+  }
+
+  /// More than a screen shows.
+  static const _mostWriters = 60;
+
   void _onSyncStatus(SyncStatusUpdate update) {
     if (update.status == SyncStatus.finished) {
       if (_client case final client? when state != AccountState.online) {
@@ -772,6 +811,7 @@ final class MatrixAccount implements ChatAccount {
       final isAgain = state != AccountState.online;
       _bridged.onOnline(again: isAgain);
       _arriving.onOnline(again: isAgain);
+      _lastMessages.onOnline(again: isAgain);
       _logins?.onOnline(again: isAgain);
       services.onOnline();
       _setState(AccountState.online);
@@ -789,6 +829,7 @@ final class MatrixAccount implements ChatAccount {
       };
       if (!isExpected) {
         _setState(AccountState.offline);
+        _lastMessages.onOffline();
         keptChats?.onUnreachable();
       }
     }
@@ -820,7 +861,11 @@ final class MatrixAccount implements ChatAccount {
             if (_toChat(client, room, pinOrder: pins[room.id]) case final chat)
               (
                 chat: chat,
-                time: chat.lastMessage?.time ?? _beginOf(client, room),
+                time: _cameAt(
+                  room,
+                  chat.lastMessage?.id,
+                  chat.lastMessage?.time ?? _beginOf(client, room),
+                ),
               ),
     ];
     // The newest activity first: that of the message which the list shows. The
@@ -834,11 +879,41 @@ final class MatrixAccount implements ChatAccount {
     chats = List.unmodifiable([for (final (:chat, time: _) in all) chat]);
     _chatUpdates.add(chats);
     directory.refresh(client);
+    _lastMessages.onList(chats);
   }
 
-  /// For a chat without a message: when the user came in, or when it was made.
-  static DateTime _beginOf(MatrixClient client, Room room) {
-    final known = room.latestEventReceivedTime;
+  /// How far ahead the clocks of others may be.
+  static const _aheadAtMost = Duration(minutes: 5);
+
+  /// The [time] of what the list shows of [room]. Who wrote it can have named any
+  /// time, and with one in the future the chat would stand above all others until
+  /// then. So when it was here first counts instead.
+  DateTime _cameAt(Room room, String? messageId, DateTime time) {
+    final now = _now();
+    if (!time.isAfter(now.add(_aheadAtMost))) return time;
+    final id = messageId ?? room.lastEvent?.eventId ?? '';
+    if (_trust.arrivalOf(room.id, id) case final known?) {
+      return known.isAfter(now) ? now : known;
+    }
+    unawaited(
+      _trust
+          .noteArrival(room.id, id, now, isOnly: _limits == null)
+          .onError((_, _) {}),
+    );
+    return now;
+  }
+
+  /// For a chat without a message that is known: when the user came in, or when
+  /// it was made. Nobody has meant the time at which a bridge has brought it, so
+  /// it stands below all others until there is a message.
+  DateTime _beginOf(MatrixClient client, Room room) {
+    final last = room.lastEvent;
+    final known = last == null || last.originServerTs == _never
+        ? null
+        : last.originServerTs;
+    if (LastEvent.isBrought(room) ?? _arriving.isBrought(room.id) ?? false) {
+      return known ?? _never;
+    }
     final own = room.getState(EventTypes.RoomMember, client.userID!);
     // Not when only the own name or picture has changed.
     final isEntry =
@@ -847,10 +922,17 @@ final class MatrixAccount implements ChatAccount {
           {'membership': 'join'} => false,
           _ => true,
         };
-    return isEntry && own.originServerTs.isAfter(known)
+    final made = switch (room.getState(EventTypes.RoomCreate)) {
+      final MatrixEvent created => created.originServerTs,
+      _ => _never,
+    };
+    final begin = known ?? made;
+    return isEntry && own.originServerTs.isAfter(begin)
         ? own.originServerTs
-        : known;
+        : begin;
   }
+
+  static final _never = DateTime.fromMillisecondsSinceEpoch(0);
 
   bool _isUnlisted(Room room) => _bridged.hides && _isBotRoom(room);
 
@@ -871,15 +953,51 @@ final class MatrixAccount implements ChatAccount {
   }
 
   /// Who the user is at a service can have changed, and with it what is unread
-  /// in [chatIds], in all chats if null.
+  /// in [chatIds], in all chats if null. So can the names in what was read of a
+  /// chat for the list and for notices.
   void _countAgain(Set<String>? chatIds) {
-    final rooms = [
-      for (final room in _client?.rooms ?? const <Room>[])
-        if (room.notificationCount > 0 &&
-            (chatIds?.contains(room.id) ?? _bridged[room.id] != null))
-          room,
-    ];
-    if (rooms.isNotEmpty) _look(rooms);
+    final overviews = _overviews;
+    for (final room in _client?.rooms ?? const <Room>[]) {
+      final isRead = overviews?.holds(room.id) ?? false;
+      final isMeant =
+          chatIds?.contains(room.id) ??
+          (_bridged[room.id] != null ||
+              // One whose bridge is gone has the names of before.
+              isRead && overviews!.hasOldNames(room));
+      if (isMeant && (isRead || room.notificationCount > 0)) {
+        _toCount.add(room.id);
+      }
+    }
+    if (!_isCounting && _toCount.isNotEmpty) unawaited(_countOn());
+  }
+
+  final _toCount = <String>{};
+  var _isCounting = false;
+
+  /// So many at once that a new message does not wait for hundreds of chats.
+  static const _countedAtOnce = 20;
+
+  /// What stands at the top of the list comes first.
+  Future<void> _countOn() async {
+    _isCounting = true;
+    try {
+      while (_toCount.isNotEmpty) {
+        final client = _client;
+        if (client == null) return _toCount.clear();
+        final listed = [
+          for (final chat in chats)
+            if (_toCount.contains(chat.id)) chat.id,
+        ];
+        final part = {
+          ...(listed.isEmpty ? _toCount : listed).take(_countedAtOnce),
+        };
+        _toCount.removeAll(part);
+        _look([for (final id in part) ?client.getRoomById(RoomId(id))]);
+        await _looking;
+      }
+    } finally {
+      _isCounting = false;
+    }
   }
 
   bool _isOwnAtService(String chatId, String userId) =>
@@ -924,20 +1042,39 @@ final class MatrixAccount implements ChatAccount {
   }
 
   Chat _toChat(MatrixClient client, Room room, {required int? pinOrder}) {
-    final name = cleanName(room.name);
     final contact = client.contactIn(room);
     final look = _bridged[room.id];
+    final people = [
+      for (final id
+          in look != null && look.isResolved
+              ? look.people.take(_mostNamed)
+              : {?room.directChatMatrixID, ...?room.summary.mHeroes})
+        if (id != client.userID) _personIn(client, room, id),
+    ];
+    // The name that a bridge gives a private chat is that of the person, who has
+    // one of their own here.
+    final name = contact != null && look != null && client.isNamedByBridge(room)
+        ? ''
+        : switch (cleanName(room.name)) {
+            // As if it were the number of the person.
+            final number when contact != null && isNumberLike(number) =>
+              statedNumber(number),
+            final name => name,
+          };
     final isWithBot = _isBotRoom(room);
-    final shown = look != null && look.isResolved
-        ? look.people.take(_mostNamed)
-        : {?room.directChatMatrixID, ...?room.summary.mHeroes};
     return Chat(
       id: room.id,
       name: name.isEmpty ? null : name,
       people: [
-        for (final id in shown)
-          if (id != client.userID) _nameIn(room, id),
+        for (final person in people)
+          if (person.name.isNotEmpty) person.name,
       ],
+      nameless: [
+        for (final person in people)
+          if (person.name.isEmpty) ?person.mark,
+      ],
+      contactMark: people.where((p) => p.id == contact).firstOrNull?.mark,
+      count: _countIn(room, look),
       isDirect: contact != null,
       contactId: contact,
       pictureId: client.pictureOfChat(room, contactId: contact),
@@ -948,10 +1085,11 @@ final class MatrixAccount implements ChatAccount {
       notices: _noticeRules.of(client, room.id),
       pinOrder: pinOrder,
       lastMessage: isWithBot ? null : _overviews!.lastMessage(room),
+      isLastUnknown: LastEvent.isUnknown(room),
       isWithBot: isWithBot,
       bridge: look == null
           ? null
-          : _connections[room.id] ??= _bridgeOf(room, look),
+          : _connections[room.id] ??= _bridgeOf(client, room, look),
     );
   }
 
@@ -959,18 +1097,24 @@ final class MatrixAccount implements ChatAccount {
   static const _mostNamed = 5;
 
   /// Without its ID nobody could see that a name is not theirs.
-  String _nameIn(Room room, String id) {
-    // After a start only few people are in the memory of the SDK.
-    final name = switch (_bridged.nameIn(room.id, id)) {
-      null => nameOf(room, id),
-      final name => nameFrom(name, id),
-    };
-    return posesAsId(name, userId: id) ? nameFrom(null, id) : name;
+  static Person _personIn(MatrixClient client, Room room, String id) {
+    final person = client.personIn(room, id);
+    return posesAsId(person.name, userId: id)
+        ? client.personFound(id, null)
+        : person;
   }
 
-  ChatBridge _bridgeOf(Room room, ResolvedRoom look) {
+  /// How many are in it with the user, without those who are hidden.
+  static int? _countIn(Room room, ResolvedRoom? look) =>
+      switch (room.summary.mJoinedMemberCount) {
+        final count? when count > (look?.hidden.length ?? 0) =>
+          count - (look?.hidden.length ?? 0),
+        _ => null,
+      };
+
+  ChatBridge _bridgeOf(MatrixClient client, Room room, ResolvedRoom look) {
     final ConfirmedBridge(:bot, :service) = look.bridge;
-    Person person(String id) => Person(id, _nameIn(room, id));
+    Person person(String id) => _personIn(client, room, id);
     return ChatBridge(
       service: service.value,
       name: _bridged.knownOf(look)?.shown.serviceName.value ?? service.value,
@@ -1564,6 +1708,7 @@ final class MatrixAccount implements ChatAccount {
     await search.detach();
     _sharing.detach();
     _arriving.detach();
+    _lastMessages.detach();
     _logins?.detach();
     _bridged.detach();
     _grounds = null;
