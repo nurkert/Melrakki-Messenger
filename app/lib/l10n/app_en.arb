@@ -4247,5 +4247,210 @@
   "mailSave": "Save mail",
   "mailUnreadable": "This mail cannot be shown as usual. This is the original.",
   "mailTookLong": "This mail took too long to read. This is the original.",
-  "mailEmpty": "This mail has no text."
+  "mailEmpty": "This mail has no text.",
+  "serviceArrived": "arrived at {service}",
+  "@serviceArrived": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceTrying": "Is being passed on to {service} …",
+  "@serviceTrying": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceRefused": "Not sent to {service}",
+  "@serviceRefused": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceUnsure": "Perhaps not sent to {service}",
+  "@serviceUnsure": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceChangeRefused": "The change is not at {service}",
+  "@serviceChangeRefused": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceChangeUnsure": "The change is perhaps not at {service}",
+  "@serviceChangeUnsure": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceKept": "Still there at {service}",
+  "@serviceKept": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceKeptUnsure": "Perhaps still there at {service}",
+  "@serviceKeptUnsure": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyButton": "Why?",
+  "whyTrying": "Your connection to {service} tries again by itself. You do not have to do anything.",
+  "@whyTrying": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyNoKeys": "Your connection to {service} did not get the key for this message, so it could not read it. If sending it again does not help, whoever runs your server has to look at the connection.",
+  "@whyNoKeys": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyUntrustedDevice": "Your connection to {service} does not trust this device yet. Confirm it with another device of yours or with your recovery key, and then send the message again.",
+  "@whyUntrustedDevice": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyTooLarge": "The file is larger than {service} takes. Send a smaller one.",
+  "@whyTooLarge": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyTooLong": "This is longer than {service} takes. Send it in parts.",
+  "@whyTooLong": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyNotSupported": "{service} does not take this kind of message here. Send it in another form, for example as text.",
+  "@whyNotSupported": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyChangeTooLate": "The message is too old to be changed at {service}. People there still read the former words. Write the new ones as a message of their own.",
+  "@whyChangeTooLate": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyChangedTooOften": "{service} takes no more changes of this message. People there still read the former words. Write the new ones as a message of their own.",
+  "@whyChangedTooOften": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyChange": "{service} did not take the change. People there still read the former words. You can write the new ones as a message of their own.",
+  "@whyChange": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyKept": "The message is deleted here, but {service} did not take the deletion. People there can still read it. Delete it in the app of {service}.",
+  "@whyKept": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whySignedOut": "You are signed out at {service}. Sign in there again, and then send the message again.",
+  "@whySignedOut": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyNotAllowed": "{service} does not let you write this here. In a group, somebody who runs it can change that.",
+  "@whyNotAllowed": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyLimited": "{service} takes nothing more for a while, because a lot was sent. Wait a little, and then send the message again.",
+  "@whyLimited": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyUnreachable": "{service} did not answer.",
+  "@whyUnreachable": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyUnknown": "{service} did not take it.",
+  "@whyUnknown": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyLookFirst": "It may have arrived all the same. Look in the app of {service} first: sent again, it could stand there twice.",
+  "@whyLookFirst": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceSeveral": "{count, plural, one{1 message was not sent to {service}} other{{count} messages were not sent to {service}}}",
+  "@serviceSeveral": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceSeveralText": "They are still here. Sent again, they arrive in the order you wrote them."
 }

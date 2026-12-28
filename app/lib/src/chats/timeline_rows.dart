@@ -69,6 +69,8 @@ bool _isOpenSticker(MessageContent content) => switch (content) {
 bool _isExplained(Message message) =>
     message.delivery == Delivery.failed ||
     message.unreached != null ||
+    (message.report?.answer ?? ServiceAnswer.arrived) !=
+        ServiceAnswer.arrived ||
     (message.edit?.hidesNewer ?? false) ||
     // A file says it on itself.
     _isOpenSticker(message.content) ||
@@ -172,6 +174,7 @@ bool _joins(Message older, Message newer) =>
     older.protection == newer.protection &&
     older.isBridgeUnsigned == newer.isBridgeUnsigned &&
     older.unreached == newer.unreached &&
+    older.report == newer.report &&
     _isSameDay(older, newer);
 
 /// The rows of a conversation and their stable names. With thousands of

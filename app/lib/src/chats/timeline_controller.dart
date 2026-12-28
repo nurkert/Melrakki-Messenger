@@ -139,6 +139,14 @@ final class TimelineView {
       !gone.contains(m.id) &&
       changedIdentities.isEmpty &&
       state.canSendAgain(m);
+  bool canTryAgain(Message m) =>
+      !gone.contains(m.id) && changedIdentities.isEmpty && state.canTryAgain(m);
+
+  /// What its service has certainly not taken and can take now, oldest first.
+  List<Message> get notTaken => [
+    for (final m in messages.reversed)
+      if (m.report?.answer == ServiceAnswer.refused && canTryAgain(m)) m,
+  ];
   bool canPin(Message m) => !gone.contains(m.id) && state.canPin(m);
   bool canDelete(Message m) => !gone.contains(m.id) && state.canDelete(m);
   bool isPinned(Message m) => state.pins.any(
@@ -157,7 +165,9 @@ final class TimelineView {
   static List<String> failedOf(Message m) => [
     if (m.delivery == Delivery.failed) m.id,
     for (final change in m.pending)
-      if (change.delivery == Delivery.failed) change.id,
+      // What only the service has refused stands at its message.
+      if (change.delivery == Delivery.failed && change.report == null)
+        change.id,
   ];
 
   TimelineView copyWith({

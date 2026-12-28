@@ -7,7 +7,8 @@
 The command finds in HOMESERVER and BRIDGE_API where both can be reached, and in
 BRIDGE_CONTAINER the container of the bridge, for restarting it. The ports are
 those in HOMESERVER_PORT and BRIDGE_PORT. With BRIDGE_SELF_SIGN=false the bridge does
-not sign its device, like many that somebody runs. Needs Docker.
+not sign its device, like many that somebody runs. With BRIDGE_REPORTS=true it says of
+every message what became of it, which is off in most of them. Needs Docker.
 """
 import os
 import signal
@@ -29,6 +30,12 @@ public_baseurl: "http://127.0.0.1:{port}/"
 """
 
 
+REPORTS = """matrix:
+  message_status_events: true
+  delivery_receipts: true
+"""
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit("usage: with_bridge.py <command> [arguments]")
@@ -37,8 +44,10 @@ def main():
     ports = {name: os.environ.get(name, port)
              for name, port in (("HOMESERVER_PORT", "28128"), ("BRIDGE_PORT", "28129"))}
     signs = os.environ.get("BRIDGE_SELF_SIGN", "true")
+    reports = REPORTS if os.environ.get("BRIDGE_REPORTS") == "true" else ""
     with Server(["simulated"], overlay=HERE / "simulated/reachable.yaml",
-                bridges={"  self_sign: true\n": f"  self_sign: {signs}\n"},
+                bridges={"  self_sign: true\n": f"  self_sign: {signs}\n",
+                         "provisioning:\n": f"{reports}provisioning:\n"},
                 settings=OPEN.format(port=ports["HOMESERVER_PORT"]), **ports) as server:
         done = subprocess.run(sys.argv[1:], check=False, env={
             **os.environ,

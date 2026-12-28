@@ -381,7 +381,9 @@ extension ChatTexts on AppLocalizations {
     }
     if (message.delivery == Delivery.failed) return sendFailed;
     final text = content(message.content).replaceAll(RegExp(r'\s+'), ' ');
-    return message.unreached != null
+    return message.unreached != null ||
+            message.report?.answer == ServiceAnswer.refused &&
+                message.content is! RedactedContent
         ? previewNotReached(text)
         : message.delivery != null
         ? previewOwn(text)
@@ -431,6 +433,62 @@ extension ChatTexts on AppLocalizations {
           final service? => notReachedService(service),
           null => notReachedBridge,
         },
+      };
+
+  /// What became of an own message at its service, or of its deletion. Null
+  /// where it has arrived, which its sign says.
+  String? reported(Message message, BridgeCheck? bridge) {
+    final service = bridge?.service ?? anotherService;
+    final isDeleted = message.content is RedactedContent;
+    return switch (message.report?.answer) {
+      null || ServiceAnswer.arrived => null,
+      ServiceAnswer.trying => serviceTrying(service),
+      ServiceAnswer.unsure =>
+        isDeleted ? serviceKeptUnsure(service) : serviceUnsure(service),
+      ServiceAnswer.refused =>
+        isDeleted ? serviceKept(service) : serviceRefused(service),
+    };
+  }
+
+  /// The same for a [change] that the server has, or why it has it not.
+  String changeProblem(PendingChange change, BridgeCheck? bridge) =>
+      switch (change.report?.answer) {
+        null => failedChange(change),
+        ServiceAnswer.unsure => serviceChangeUnsure(
+          bridge?.service ?? anotherService,
+        ),
+        _ => serviceChangeRefused(bridge?.service ?? anotherService),
+      };
+
+  /// Why, and what helps. Never a guess: what is not known is not said.
+  String whyNotThere(ServiceReport report, String service) => [
+    switch (report.fault) {
+      ServiceFault.noKeys => whyNoKeys(service),
+      ServiceFault.untrustedDevice => whyUntrustedDevice(service),
+      ServiceFault.tooLarge => whyTooLarge(service),
+      ServiceFault.tooLong => whyTooLong(service),
+      ServiceFault.notSupported => whyNotSupported(service),
+      ServiceFault.signedOut => whySignedOut(service),
+      ServiceFault.notAllowed => whyNotAllowed(service),
+      ServiceFault.limited => whyLimited(service),
+      ServiceFault.unreachable => whyUnreachable(service),
+      ServiceFault.changeTooLate ||
+      ServiceFault.changedTooOften ||
+      ServiceFault.notThere ||
+      // Then it is not sure either that it did not.
+      null =>
+        report.answer == ServiceAnswer.unsure ? null : whyUnknown(service),
+    },
+    if (report.answer == ServiceAnswer.unsure) whyLookFirst(service),
+  ].nonNulls.join(' ');
+
+  String whyNotChanged(ServiceReport report, String service) =>
+      switch (report.fault) {
+        ServiceFault.changeTooLate => whyChangeTooLate(service),
+        ServiceFault.changedTooOften => whyChangedTooOften(service),
+        ServiceFault.noKeys => whyNoKeys(service),
+        ServiceFault.signedOut => whySignedOut(service),
+        _ => whyChange(service),
       };
 
   /// Whether a clock here goes to 24: the system can ask for it, and some
