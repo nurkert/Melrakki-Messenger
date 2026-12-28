@@ -313,6 +313,21 @@ final class AppTester {
     await settle();
   }
 
+  /// Lets pictures be read and opened, which happens outside of the time of a
+  /// test, however long the computer takes for one. Between reading a file and
+  /// opening it nothing tells that more will come, so say with [until] what has
+  /// to be there afterwards.
+  Future<void> pictures({bool Function()? until}) async {
+    for (var i = 0; i < 12 || isOpeningPicture; i++) {
+      if (i > 2000) fail('a picture is never opened');
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 15)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    until == null ? await settle() : await this.until(until);
+  }
+
   /// A few frames: longer than every animation, but a spinner never ends.
   Future<void> settle() async {
     for (var i = 0; i < 9; i++) {
