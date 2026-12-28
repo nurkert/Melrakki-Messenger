@@ -150,6 +150,14 @@ def check_dart(path, text):
         # screen reader asked for it.
         for m in re.finditer(r"\b(?:OverlayPortal|RawTooltip|RawMenuAnchor|RawAutocomplete|ensureSemantics)\b(?=[.(<])", text):
             fail(path, line_of(text, m.start()), f"{m[0]} breaks screen readers on desktops; see AppTooltip")
+        # Dart 3.14.2 crashes when an isolate is ended while it makes a finalizer. The reader of mails makes
+        # none, see NativeRoom.
+        if not path.startswith("packages/app_mail/lib/src/content/"):
+            for m in re.finditer(r"\bIsolate\.immediate\b", text):
+                fail(path, line_of(text, m.start()), "can crash the app; use Isolate.beforeNextEvent")
+        else:
+            for m in re.finditer(r"\b(?:Native)?Finalizer\(", text):
+                fail(path, line_of(text, m.start()), "a finalizer on an isolate that may be ended; see NativeRoom")
     if "/app_ui/" in f"/{path}" or path.startswith("prototypes/"):
         return
     for pattern, what in (
