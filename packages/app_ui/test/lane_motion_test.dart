@@ -290,6 +290,8 @@ void main() {
       // They may still be on their way out when they come back.
       var gone = <String>{};
       for (var step = 0; step < 200; step++) {
+        if (step % 4 == 0) await tester.pumpAndSettle();
+        if (!motion.isRunning) gone = {};
         final before = {
           for (final row in rows(ids, from, shifted: motion)) row.id: row,
         };
@@ -406,6 +408,32 @@ void main() {
       controller.hold(part: AppBubble.boxBelow, moves: true);
       await tester.pumpWidget(talk({0}, isStill: true));
       expect(field(tester).rowMotion.isRunning, isFalse);
+    });
+
+    testWidgets('go on when something else is held on the way', (tester) async {
+      final controller = AppTimelineController();
+      Widget talk(Set<int> shown) => LaneTalk(
+        rows: turns(40, shown: shown),
+        columns: [...shown]..sort(),
+        controller: controller,
+      );
+      await tester.pumpWidget(talk({0, 1}));
+      controller.holdNewest(part: AppBubble.boxBelow, moves: true);
+      await tester.pumpWidget(talk({0}));
+      await tester.pump(const Duration(milliseconds: 200));
+      final motion = field(tester).rowMotion;
+      final ids = [
+        for (final row in turns(40, shown: {0})) row.id,
+      ];
+      List<Offset> shifts() => [for (final id in ids) motion.shiftOf(id)];
+      final before = shifts();
+      expect(before.any((shift) => shift.dy.abs() > 1), isTrue);
+      // A reaction, or a result.
+      controller.hold(part: AppBubble.boxBelow);
+      await tester.pumpWidget(talk({0}));
+      expect(shifts(), before);
+      await tester.pumpAndSettle();
+      expect(motion.isRunning, isFalse);
     });
 
     testWidgets('leave nothing behind when the view closes on the way', (

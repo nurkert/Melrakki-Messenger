@@ -279,7 +279,9 @@ class _AppTimelineViewState extends State<AppTimelineView>
 
   void _lookBefore({required bool moves}) {
     _forget();
-    if (!moves || AppTheme.of(context).reduceMotion) return _motion.stop();
+    if (AppTheme.of(context).reduceMotion) return _motion.stop();
+    // What moves already goes on.
+    if (!moves) return;
     _before = _rowsNow(hasPictures: true);
     _heightBefore = context.size!.height;
   }

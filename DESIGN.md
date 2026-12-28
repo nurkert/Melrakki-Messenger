@@ -626,12 +626,14 @@ A screen reader does not see the lines. The first message of a thread says "A th
 
 | Event | Motion | Reduced motion |
 |---|---|---|
-| First opening of a chat | Lanes grow top down, nodes appear as the line passes (`grow`); text is readable at once | Final state |
-| Sending | A drop runs from the tab up its lane; the node appears on arrival; the lane swings briefly within that row | Final state |
-| Thread finished | Lane curves back into the main lane, its tab disappears | Final state |
+| First opening of a chat since the app was unlocked | Lanes grow top down into their tabs, nodes appear as the line passes (`grow`); text is readable at once | Final state |
+| Sending | The message is there at once. A drop runs from the tab up its lane (`base`) and becomes the node; the line to the message follows (`fast`), and the lane swings by 3 at most within that row (`pop`). What goes on with a block has no node of its own, so nothing moves for it, nor for what was sent on another device | Final state |
+| Thread finished | The lane curves into the main lane at its lower end, and the curve rises to the last message (`grow`). What is left below goes into the tab, which closes. If the thread goes on after all, it turns round where it is | Final state |
 | Looking at a lane (pointer rests, tab held) | Messages of other lanes fade to 20 % (`fast`), nothing moves | At once |
-| Showing only one lane, hiding a lane | For now at once, around the message in the middle. Later its messages fade, then the rows close up; back the same way | At once |
+| Showing only one lane, hiding a lane | Its messages and lines fade (`fast`), then the rows close up around the message in the middle and the lanes glide aside with them (`base`). Back, the rows open first and what comes fades in at the end of that | At once |
 | Switching the reply tab | The fill moves to the other tab, which gets its name back; line widths swap | Final state |
+
+All of this is only painted: rows are at their last place at once, no message is built, laid out or drawn anew, and a press, a scroll or another change never waits. Whatever begins halfway goes on from what can be seen then.
 
 ## Window frame
 
