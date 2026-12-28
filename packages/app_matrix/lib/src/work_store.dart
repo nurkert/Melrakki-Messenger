@@ -86,7 +86,8 @@ final class WorkStore {
     this.botLogins,
     this.actions,
     this.asked,
-    this.endings, {
+    this.endings,
+    this._unknownEndings, {
     required this._hasMoved,
   });
 
@@ -131,6 +132,13 @@ final class WorkStore {
   /// What the user has not dismissed yet, by the IDs of the chats.
   final Map<String, ChatEnding> endings;
 
+  /// The chats whose ending only a newer version of the app knows. As with
+  /// unknown actions, the rows wait for it, but they go like all others.
+  final Set<String> _unknownEndings;
+
+  bool _hasEnded(String chatId) =>
+      endings.containsKey(chatId) || _unknownEndings.contains(chatId);
+
   /// Whether the drafts of an earlier version were taken over, see
   /// [moveDrafts].
   bool _hasMoved;
@@ -140,6 +148,9 @@ final class WorkStore {
     DateTime Function() now = DateTime.now,
   }) async {
     await takeSteps(db, steps);
+    final actions = ActionKind.values.asNameMap();
+    final kinds = EndingKind.values.asNameMap();
+    final ended = await db.query('ended_chats', orderBy: 'time');
     return WorkStore._(
       db,
       now,
@@ -150,30 +161,36 @@ final class WorkStore {
       BotLoginStore(db),
       [
         for (final row in await db.query('actions', orderBy: 'position'))
-          StoredAction(
-            id: row['id']! as String,
-            chatId: row['chat_id']! as String,
-            kind: ActionKind.values.byName(row['kind']! as String),
-            target: row['target']! as String,
-            value: row['value'] as String?,
-            lane: row['lane'] as String?,
-            hasFailed: row['has_failed'] == 1,
-          ),
+          if (actions[row['kind']] case final kind?)
+            StoredAction(
+              id: row['id']! as String,
+              chatId: row['chat_id']! as String,
+              kind: kind,
+              target: row['target']! as String,
+              value: row['value'] as String?,
+              lane: row['lane'] as String?,
+              hasFailed: row['has_failed'] == 1,
+            ),
       ],
       {
         for (final row in await db.query('asked_chats'))
           row['chat_id']! as String: row['name'] as String?,
       },
       {
-        for (final row in await db.query('ended_chats', orderBy: 'time'))
-          row['chat_id']! as String: ChatEnding(
-            chatId: row['chat_id']! as String,
-            kind: EndingKind.values.byName(row['kind']! as String),
-            name: row['name'] as String?,
-            by: Person(row['by_id']! as String, row['by_name']! as String),
-            reason: row['reason'] as String?,
-            time: DateTime.fromMillisecondsSinceEpoch(row['time']! as int),
-          ),
+        for (final row in ended)
+          if (kinds[row['kind']] case final kind?)
+            row['chat_id']! as String: ChatEnding(
+              chatId: row['chat_id']! as String,
+              kind: kind,
+              name: row['name'] as String?,
+              by: Person(row['by_id']! as String, row['by_name']! as String),
+              reason: row['reason'] as String?,
+              time: DateTime.fromMillisecondsSinceEpoch(row['time']! as int),
+            ),
+      },
+      {
+        for (final row in ended)
+          if (!kinds.containsKey(row['kind'])) row['chat_id']! as String,
       },
       hasMoved: (await db.query('moved')).isNotEmpty,
     );
@@ -536,6 +553,7 @@ final class WorkStore {
 
   Future<void> addEnding(ChatEnding ending) async {
     endings[ending.chatId] = ending;
+    _unknownEndings.remove(ending.chatId);
     await _db.insert('ended_chats', {
       'chat_id': ending.chatId,
       'kind': ending.kind.name,
@@ -548,7 +566,8 @@ final class WorkStore {
   }
 
   Future<void> removeEnding(String chatId) async {
-    if (endings.remove(chatId) == null) return;
+    final isKnown = endings.remove(chatId) != null;
+    if (!_unknownEndings.remove(chatId) && !isKnown) return;
     await _db.delete('ended_chats', where: 'chat_id = ?', whereArgs: [chatId]);
   }
 
@@ -587,12 +606,10 @@ final class WorkStore {
       (place, _) =>
           place.kind != SharedKind.shortcuts &&
           goes(place.key) &&
-          !(place.kind == SharedKind.drafts && endings.containsKey(place.key)),
+          !(place.kind == SharedKind.drafts && _hasEnded(place.key)),
     );
     // As the draft: whoever wrote it still has to know that it did not go out.
-    await scheduled.removeChats(
-      (chatId) => goes(chatId) && !endings.containsKey(chatId),
-    );
+    await scheduled.removeChats((chatId) => goes(chatId) && !_hasEnded(chatId));
     actions.removeWhere((action) => goes(action.chatId));
     asked.removeWhere((chatId, _) => goes(chatId));
     await _db.transaction((t) async {
@@ -648,6 +665,9 @@ final class WorkStore {
         for (final ending in [...endings.values]) {
           if (ending.time.isBefore(oldest)) await removeEnding(ending.chatId);
         }
+        if (_unknownEndings.isNotEmpty) {
+          await _db.delete('ended_chats', where: 'time < ?', whereArgs: [time]);
+        }
       }, isSmall: true);
 
   Future<void> clearActions() async {
@@ -668,6 +688,7 @@ final class WorkStore {
     asked.clear();
     await _db.delete('asked_chats');
     endings.clear();
+    _unknownEndings.clear();
     await _db.delete('ended_chats');
     await _db.delete('lanes');
     await _db.delete('lane_columns');

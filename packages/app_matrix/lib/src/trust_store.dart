@@ -575,27 +575,57 @@ final class TrustStore {
     await emptyJournal(_db);
   }
 
+  static const _sessionTables = [
+    'identities',
+    'full_devices',
+    'refused_devices',
+    'compared_devices',
+    'encrypted_rooms',
+    'confirmed_senders',
+  ];
+
   /// Forgets everything but the notes to [keep].
   Future<void> clear({Set<OwnNote> keep = const {}}) async {
     await _db.transaction((t) async {
-      await t.delete('kept_chats');
-      await t.delete('kept_keys');
-      await t.delete('kept_events');
-      await t.delete('kept_clock');
-      await t.delete('identities');
-      await t.delete('full_devices');
-      await t.delete('refused_devices');
-      await t.delete('compared_devices');
-      await t.delete('encrypted_rooms');
-      await t.delete('confirmed_senders');
-      await t.delete(
-        'own_identity',
-        where: 'name NOT IN (${keep.map((_) => '?').join(', ')})',
-        whereArgs: [for (final note in keep) note.name],
-      );
-      await t.delete('ended_session');
-      await t.delete('browser_sign_in');
+      await _clearSession(t, keep);
+      for (final table in const [
+        'kept_chats',
+        'kept_keys',
+        'kept_events',
+        'kept_clock',
+        'ended_session',
+        'browser_sign_in',
+      ]) {
+        await t.delete(table);
+      }
     });
+    _forgetSession(keep);
+    _ended = null;
+    _attempt = null;
+    _keptChats.clear();
+    _lastTime = null;
+  }
+
+  /// Forgets what a session that is over has learnt, except for the notes to
+  /// [keep]. A sign-in that has begun stays, and so do the time and the chats of
+  /// a workplace device, which count without a session.
+  Future<void> clearSession({Set<OwnNote> keep = const {}}) async {
+    await _db.transaction((t) => _clearSession(t, keep));
+    _forgetSession(keep);
+  }
+
+  static Future<void> _clearSession(Transaction t, Set<OwnNote> keep) async {
+    for (final table in _sessionTables) {
+      await t.delete(table);
+    }
+    await t.delete(
+      'own_identity',
+      where: 'name NOT IN (${keep.map((_) => '?').join(', ')})',
+      whereArgs: [for (final note in keep) note.name],
+    );
+  }
+
+  void _forgetSession(Set<OwnNote> keep) {
     _identities.clear();
     _fullDevices.clear();
     _refusedDevices.clear();
@@ -603,9 +633,5 @@ final class TrustStore {
     _encryptedRooms.clear();
     _confirmedSenders.clear();
     _ownIdentity.removeWhere((note, _) => !keep.contains(note));
-    _ended = null;
-    _attempt = null;
-    _keptChats.clear();
-    _lastTime = null;
   }
 }
