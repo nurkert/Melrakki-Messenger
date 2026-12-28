@@ -252,7 +252,9 @@ class AppTopEdge extends StatelessWidget {
                   sigmaX: AppEdge.blur,
                   sigmaY: AppEdge.blur,
                 ),
-                child: CustomPaint(painter: _Mask(whole + AppEdge.run * 0.45, height)),
+                child: CustomPaint(
+                  painter: _Mask(whole + AppEdge.run * 0.45, height),
+                ),
               ),
             ),
           ),
