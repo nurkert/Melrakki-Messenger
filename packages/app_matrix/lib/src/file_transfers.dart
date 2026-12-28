@@ -159,6 +159,13 @@ final class FileTransfers {
   /// What has begun, gone on, ended, or was deleted.
   Stream<FileKey> get changes => _changes.stream;
 
+  /// Stores a small picture that was made on this device.
+  Future<void> keepPreview(FileKey key, Uint8List bytes) async {
+    if (await store.find(key) != null) return;
+    await store.add(key, Stream.value(bytes));
+    _changed(key);
+  }
+
   AttachmentProgress? progressOf(FileKey key) => _running[key]?.progress;
 
   AttachmentProblem? problemOf(FileKey key) => _problems[key]?.$1;
@@ -240,7 +247,7 @@ final class FileTransfers {
           transfer,
           () async => isAllowed?.call() ?? true
               ? await fetch(
-                  isPreview ? _largestPreview : min(size, largestUnasked),
+                  isPreview ? _largestPreview : min(size, largestVideoUnasked),
                 )
               : null,
         );

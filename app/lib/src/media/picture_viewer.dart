@@ -626,13 +626,17 @@ class _LargePictureState extends ConsumerState<_LargePicture> {
   AttachmentPlace _place(AttachmentPart part) =>
       (chatId: widget.chatId, messageKey: widget.message.key, part: part);
 
+  /// That of a video can have been made here.
+  bool get _hasSmall =>
+      _content.hasPreview || _content.kind == AttachmentKind.video;
+
   @override
   void initState() {
     super.initState();
     _small = _store.findAny(widget.chatId, widget.message.key);
     _tell();
     scheduleMicrotask(() {
-      if (!mounted || !_content.hasPreview) return;
+      if (!mounted || !_hasSmall) return;
       unawaited(
         ref
             .read(
@@ -706,7 +710,7 @@ class _LargePictureState extends ConsumerState<_LargePicture> {
   @override
   Widget build(BuildContext context) {
     final content = _content;
-    if (content.hasPreview) {
+    if (_hasSmall) {
       final preview = ref
           .watch(attachmentStatusProvider(_place(AttachmentPart.preview)))
           ?.file;

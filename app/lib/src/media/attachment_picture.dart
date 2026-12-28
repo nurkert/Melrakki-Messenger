@@ -16,6 +16,7 @@ import 'attachment_status.dart';
 import 'attachment_texts.dart';
 import 'moving_picture.dart';
 import 'picture_store.dart';
+import 'video_pictures.dart';
 
 /// The pictures that are on the screen, so that one can grow out of its place
 /// and go back into it.
@@ -140,8 +141,14 @@ class _AttachmentPictureState extends ConsumerState<AttachmentPicture> {
   AttachmentContent get _content => widget.message.content as AttachmentContent;
   String get _key => widget.message.key;
 
-  AttachmentPart get _part =>
-      _content.hasPreview ? AttachmentPart.preview : AttachmentPart.full;
+  AttachmentPart get _part => _content.hasPreview || _isBareVideo
+      ? AttachmentPart.preview
+      : AttachmentPart.full;
+
+  /// Its sender gave no preview, so the app makes one, see [VideoPictures].
+  bool get _isBareVideo =>
+      _content.kind == AttachmentKind.video && !_content.hasPreview;
+  bool _isSeen = false;
 
   AttachmentPlace _place(AttachmentPart part) =>
       (chatId: widget.chatId, messageKey: _key, part: part);
@@ -195,6 +202,40 @@ class _AttachmentPictureState extends ConsumerState<AttachmentPicture> {
         );
       }
     });
+  }
+
+  /// From a file that is here, or that may come without a click.
+  void _makePreview() {
+    if (!mounted || !_isSeen || !_isBareVideo || widget.isGone) return;
+    if (widget.message.delivery case final state? when state != Delivery.sent) {
+      return;
+    }
+    final place = _place(AttachmentPart.preview);
+    final status = ref.read(attachmentStatusProvider(place));
+    if (status == null || status.file != null) return;
+    final videos = ref.read(videoPicturesProvider);
+    final files = ref
+        .read(timelineProvider(widget.chatId).notifier)
+        .attachments;
+    if (files == null || !videos.canMake(place)) return;
+    const full = AttachmentPart.full;
+    final isHere =
+        ref.read(attachmentStatusProvider(_place(full)))?.file != null;
+    if (!isHere && !(files.loadsByItself && loadsUnasked(_content, full))) {
+      return;
+    }
+    final key = _key;
+    unawaited(
+      videos.make(
+        place,
+        load: () async {
+          await files.loadUnasked(key, full);
+          return (await files.watch(key, full).first).file;
+        },
+        keep: (bytes) => files.keepPreview(key, bytes),
+        isWanted: () => mounted && _isSeen && _key == key,
+      ),
+    );
   }
 
   PictureName _nameOf(AttachmentPart part) {
@@ -270,7 +311,10 @@ class _AttachmentPictureState extends ConsumerState<AttachmentPicture> {
     final isOnWay =
         message.delivery != null && message.delivery != Delivery.sent;
     final needsFull = part == AttachmentPart.full || canMove(content);
-    final full = needsFull || isOnWay
+    final isBareVideo = _isBareVideo;
+    // Whatever changes there can make it possible.
+    if (isBareVideo) scheduleMicrotask(_makePreview);
+    final full = needsFull || isOnWay || isBareVideo
         ? ref.watch(attachmentStatusProvider(_place(AttachmentPart.full)))
         : null;
     // Not again after the moving one, which came later.
@@ -313,6 +357,7 @@ class _AttachmentPictureState extends ConsumerState<AttachmentPicture> {
         progress == null &&
         !_isNone &&
         !isOnWay &&
+        !isBareVideo &&
         status != null &&
         status.file == null &&
         !comes;
@@ -364,7 +409,7 @@ class _AttachmentPictureState extends ConsumerState<AttachmentPicture> {
       );
       // Most are here before anybody could read a ring.
       middle = comes ? AppearsLate(child: button) : button;
-    } else if (_isNone || problem != null) {
+    } else if (_isNone && !isBareVideo || problem != null) {
       final text = _isNone
           ? texts.notShown(system)
           : texts.loadProblem(problem!);
@@ -500,6 +545,15 @@ class _AttachmentPictureState extends ConsumerState<AttachmentPicture> {
         child: result,
       );
     }
+    if (isBareVideo) {
+      result = AppSight(
+        onChanged: (isSeen) {
+          _isSeen = isSeen;
+          _makePreview();
+        },
+        child: result,
+      );
+    }
     return SizedBox.fromSize(size: widget.size, child: result);
   }
 
@@ -548,12 +602,18 @@ class _AttachmentPictureState extends ConsumerState<AttachmentPicture> {
         ),
       ),
     if (content.kind == AttachmentKind.video)
+      // The time of an album stands at the lower end of its last tile.
       PositionedDirectional(
-        bottom: 8,
-        start: 8,
+        top: widget.tile == null ? null : 8,
+        end: widget.tile == null ? null : 8,
+        bottom: widget.tile == null ? 8 : null,
+        start: widget.tile == null ? 8 : null,
         child: AppPictureTag(
           icon: AppIcons.video,
-          text: switch (content.duration) {
+          text: switch (content.duration ??
+              ref
+                  .read(videoPicturesProvider)
+                  .lengthOf(_place(AttachmentPart.preview))) {
             final time? => texts.length(time),
             _ => null,
           },

@@ -41,6 +41,9 @@ final class FakeAttachments with FakeCalls implements ChatAttachments {
   final _states = <_Place, AttachmentStatus>{};
   final _changes = StreamController<_Place>.broadcast(sync: true);
 
+  /// What was given to [keepPreview].
+  final kept = <Uint8List>[];
+
   /// What was given to [send].
   final sent = <NewAttachment>[];
 
@@ -165,6 +168,18 @@ final class FakeAttachments with FakeCalls implements ChatAttachments {
   void cancelLoading(String messageId, AttachmentPart part) {
     calls.add('cancel ${part.name}');
     _set(_place(messageId, part), const AttachmentStatus());
+  }
+
+  @override
+  Future<void> keepPreview(String messageId, Uint8List bytes) async {
+    calls.add('keep preview');
+    kept.add(bytes);
+    _set(
+      _place(messageId, AttachmentPart.preview),
+      AttachmentStatus(
+        file: FakeFile(bytes, kind: AttachmentKind.picture, type: 'image/jpeg'),
+      ),
+    );
   }
 
   @override

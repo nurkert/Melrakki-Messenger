@@ -250,6 +250,20 @@ final class TimelineAttachments implements ChatAttachments {
   }
 
   @override
+  Future<void> keepPreview(String messageId, Uint8List bytes) =>
+      quietly(() async {
+        const part = AttachmentPart.preview;
+        final content = _content(messageId, part);
+        if (_isClosed ||
+            content == null ||
+            content.kind != AttachmentKind.video ||
+            content.hasPreview) {
+          return;
+        }
+        await _files.keepPreview(_key(messageId, part), bytes);
+      });
+
+  @override
   Future<int?> uploadLimit() => quietly(_files.uploadLimit);
 
   @override

@@ -62,13 +62,9 @@ AppBubbleMedia? mediaOf(
       },
     );
   }
-  // One that nobody described has a place of its own only if there is
-  // something to see.
-  final isSeen = switch (content.kind) {
-    AttachmentKind.picture => true,
-    AttachmentKind.video => content.hasPreview,
-    _ => false,
-  };
+  final isSeen =
+      content.kind == AttachmentKind.picture ||
+      content.kind == AttachmentKind.video;
   if (!isSeen) {
     if (content.kind == AttachmentKind.voice) {
       return AppBubbleMedia(

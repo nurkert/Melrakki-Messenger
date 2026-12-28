@@ -6,6 +6,8 @@ import 'dart:async';
 
 import 'package:app/src/chats/timeline_controller.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
+import 'package:app/src/media/attachment_picture.dart';
+import 'package:app/src/media/attachment_status.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/media/playing.dart';
 import 'package:app/src/media/recording.dart';
@@ -20,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
+import 'support/fake_attachments.dart';
 import 'support/fake_sound.dart';
 import 'support/media_chat.dart';
 
@@ -1160,7 +1163,7 @@ void main() {
       sound
         ..length = const Duration(seconds: 20)
         ..size = const Size(1280, 720);
-      await app.tap(find.text('Snow.mp4'));
+      await app.tap(find.byType(AttachmentPicture));
       return app;
     }
 
@@ -1182,6 +1185,152 @@ void main() {
       await key(tester, LogicalKeyboardKey.escape);
       await app.settle();
       expect(sound.calls.last, 'close');
+    });
+
+    group('without a preview from its sender', () {
+      const colors = [Color(0xFF885533), Color(0xFF335588)];
+      const small = 'example.mp4';
+
+      /// On the server, as others see it.
+      MediaMessage sent(int minute, {int size = 2400000, Duration? length}) => (
+        message: message(
+          '',
+          sender: mira,
+          time: _at(minute),
+          content: AttachmentContent(
+            kind: AttachmentKind.video,
+            name: small,
+            type: 'video/mp4',
+            size: size,
+            width: 1280,
+            height: 720,
+            duration: length,
+          ),
+        ),
+        files: {
+          AttachmentPart.full: FakeFile(
+            Uint8List(100),
+            kind: AttachmentKind.video,
+            type: 'video/mp4',
+          ),
+        },
+        states: const {},
+      );
+
+      Future<AppTester> look(
+        WidgetTester tester,
+        List<MediaMessage> all, {
+        void Function()? before,
+      }) async {
+        final app = await open(tester, all, opens: false);
+        sound
+          ..length = const Duration(seconds: 20)
+          ..size = const Size(1280, 720)
+          ..picture = colors;
+        before?.call();
+        await app.tap(find.text('Harz in January'));
+        return app;
+      }
+
+      List<String> calls() => media.files.calls;
+      int count(String call) => calls().where((c) => c == call).length;
+      bool isShown(WidgetTester tester) => tester
+          .widgetList<AppPicture>(find.byType(AppPicture))
+          .any((picture) => picture.image != null);
+
+      testWidgets('it gets one from the file, once', variant: _phone, (
+        tester,
+      ) async {
+        final app = await look(tester, [sent(0)]);
+        expect(find.text(small), findsNothing);
+        final place = tester.getRect(find.byType(AttachmentPicture));
+        await app.until(() => isShown(tester));
+        // Its place was right from the beginning.
+        expect(tester.getRect(find.byType(AttachmentPicture)), place);
+        expect(find.byType(AppPictureButton), findsOneWidget);
+        // The sender did not say how long it is.
+        expect(find.text('0:20'), findsOneWidget);
+        expect(sound.calls, isNot(contains('play')));
+        expect(media.files.kept.single.take(2), [0xFF, 0xD8]);
+
+        // Somewhere else and back.
+        await app.tap(find.text('Somewhere else'));
+        await app.settle();
+        expect(find.byType(AttachmentPicture), findsNothing);
+        await app.tap(find.text('Harz in January').first);
+        await app.until(() => isShown(tester));
+        await app.settle();
+        expect((count('load full'), count('keep preview')), (1, 1));
+      });
+
+      testWidgets(
+        'one after the other, and only those in sight',
+        variant: _phone,
+        (tester) async {
+          final reading = Completer<void>();
+          final app = await look(tester, [
+            for (var i = 0; i < 40; i++) sent(40 - 2 * i),
+          ], before: () => sound.reading = reading.future);
+          await app.until(() => sound.calls.contains('open'));
+          await app.settle();
+          expect(count('load full'), 1, reason: 'the first is still read');
+          reading.complete();
+          await app.until(() => count('keep preview') >= 2);
+          await app.settle();
+          await app.settle();
+          expect(count('load full'), lessThan(8));
+        },
+      );
+
+      for (final (name, change, size) in [
+        ('of a stranger', () => media.files.isWithStrangers = true, 100),
+        (
+          'where the account forbids it',
+          () => media.files.allowsPreviews = false,
+          100,
+        ),
+        ('that is large', () {}, largestVideoUnasked + 1),
+      ]) {
+        testWidgets('nothing is loaded for one $name', variant: _phone, (
+          tester,
+        ) async {
+          final app = await look(tester, [
+            sent(0, size: size, length: const Duration(seconds: 9)),
+          ], before: change);
+          await app.settle();
+          expect(calls(), isEmpty);
+          expect(sound.calls, isNot(contains('open')));
+          expect(find.text(small), findsNothing);
+          expect(find.text('0:09'), findsOneWidget);
+          expect(find.byType(AppPictureButton), findsOneWidget);
+          // Whoever has watched it has the file.
+          await media.files.load(
+            media.timeline.state.messages.first.id,
+            AttachmentPart.full,
+          );
+          await app.until(() => isShown(tester));
+        });
+      }
+
+      testWidgets(
+        'one that is broken or only sound keeps a calm place',
+        variant: _phone,
+        (tester) async {
+          for (final isBroken in [true, false]) {
+            final app = await look(
+              tester,
+              [sent(0)],
+              before: () =>
+                  isBroken ? sound.reason = 'damaged' : sound.size = Size.zero,
+            );
+            await app.until(() => sound.calls.contains('close'));
+            await app.settle();
+            expect(count('keep preview'), 0);
+            expect(find.byType(AppPictureButton), findsOneWidget);
+            expect(sound.calls.where((c) => c == 'open'), hasLength(1));
+          }
+        },
+      );
     });
 
     ChosenFile chosen(String name) => ChosenFile.ofBytes(
@@ -1277,14 +1426,14 @@ void main() {
       tester,
     ) async {
       final app = await open(tester, [film()]);
-      await app.tap(find.text('Snow.mp4'));
+      await app.tap(find.byType(AttachmentPicture));
       expect(find.textContaining('cannot play anything'), findsOneWidget);
     });
 
     testWidgets('that cannot be played says so', variant: _mac, (tester) async {
       final app = await open(tester, [film()]);
       sound.reason = 'unsupported';
-      await app.tap(find.text('Snow.mp4'));
+      await app.tap(find.byType(AttachmentPicture));
       expect(find.textContaining('cannot play this format'), findsOneWidget);
     });
   });
