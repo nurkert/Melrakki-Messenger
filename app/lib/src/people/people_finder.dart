@@ -220,12 +220,15 @@ class _PeopleFinderState extends ConsumerState<PeopleFinder> {
     final FoundPerson(:person, :isConfirmed) = found;
     final isMe = person.id == own;
     final name = person.shownName;
+    final typed = _text.text.trim();
     final isTyped = switch (ref
         .read(accountProvider)
         .directory
-        .readLink(_text.text.trim())) {
+        .readLink(typed)) {
       PersonLink(:final userId) => userId == person.id,
-      _ => false,
+      _ =>
+        typed.isNotEmpty &&
+            person.id.toLowerCase().startsWith('@${typed.toLowerCase()}:'),
     };
     final isChosen = isMe ? null : widget.isChosen?.call(person.id);
     return AppPersonRow(
@@ -233,7 +236,8 @@ class _PeopleFinderState extends ConsumerState<PeopleFinder> {
       avatar: PersonAvatar(person, chatId: null, size: 36),
       title: name.isEmpty ? texts.personName(person) : name,
       text: [
-        // Whoever has typed an ID has to see all of it.
+        // Whoever has typed an ID, or the part of it before the server, has to
+        // see all of it.
         if (isTyped)
           foreignId(person.id)
         else if (name.isNotEmpty)

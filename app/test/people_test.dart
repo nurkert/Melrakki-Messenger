@@ -156,6 +156,19 @@ void main() {
       expect(inDialog(find.text('You have a chat')), findsOneWidget);
     });
 
+    testApp('without a name shows the ID of whom one writes to', (
+      tester,
+    ) async {
+      const id = '@maker-1235270:example.org';
+      final app = await openNewChat(
+        tester,
+        prepare: (a) => a.directory.people = [const Person(id, '')],
+      );
+      // The part of the ID before the server, as people say it.
+      await search(app, 'maker-1235270');
+      expect(inDialog(find.textContaining(id)), findsOneWidget);
+    });
+
     testApp('opens the chat there is instead of a second one', (tester) async {
       final app = await openNewChat(tester);
       await search(app, ben);
