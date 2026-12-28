@@ -655,6 +655,19 @@ void main() {
       expect(line, findsNothing);
     });
 
+    testApp('of a service only if no account there works', (tester) async {
+      final account = _account();
+      final (app, _) = await open(tester, account);
+      await app.run(AppAction.openServices);
+      for (final isAll in [false, true]) {
+        account.services.out = {
+          'one': AccountsOut({'18'}, isAll: isAll),
+        };
+        await app.settle();
+        expect(inDialog(row), isAll ? findsOneWidget : findsNothing);
+      }
+    });
+
     testApp('never for a service that has stopped', (tester) async {
       final account = _account()
         ..services.out = {

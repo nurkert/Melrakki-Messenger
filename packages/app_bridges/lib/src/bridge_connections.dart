@@ -148,8 +148,8 @@ abstract interface class HasConnections {
 /// Nobody else makes a [BridgeConnector].
 final class OpenConnections implements BridgeConnections {
   /// [registry] is the one of this session, or null while there is none.
-  /// [onProven] hears of an account that the list of a bridge shows as signed
-  /// in after a sign-in here.
+  /// [onProven] hears of every account that the list of a bridge shows as
+  /// signed in, whoever has done that.
   OpenConnections({
     required this._registry,
     required this._profiles,
@@ -310,11 +310,20 @@ final class _Connection implements BridgeConnection {
       // An answer that is older than the end of the contact says nothing.
       if (_way != way || !status.isReachable) return;
       _set(now._with(logins: status.logins));
+      _tellProven(way.bridge, status.logins);
     });
     unawaited(_left?.cancel());
     _left = way.leftovers.listen((left) => _set(now._with(leftovers: left)));
     unawaited(way.ended.then((_) => _onEnded(way)));
     _set(now._with(phase: ConnectionPhase.open, logins: way.logins));
+  }
+
+  void _tellProven(ConfirmedBridge bridge, List<BridgeLogin> logins) {
+    for (final login in logins) {
+      if (login.state == LoginState.connected) {
+        _home._onProven?.call(bridge, login);
+      }
+    }
   }
 
   Future<void> _look(ChatConnector way) async {

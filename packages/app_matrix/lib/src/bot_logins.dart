@@ -499,11 +499,13 @@ final class BotLogins {
   /// The list of [bridge] shows [login] as signed in. Counts from right after
   /// what was said before, so that anything later still tells of it.
   void prove(ConfirmedBridge bridge, String login) {
+    var isNews = false;
     for (final MapEntry(key: chatId, value: other)
         in _bridged.botChats.entries) {
       final notes = _notes[chatId];
       final one = notes?.all[login];
       if (other.id != bridge.id || one == null || !one.isOut) continue;
+      isNews = true;
       notes!.take(
         AccountNotice(login: login, state: ''),
         LoginState.connected,
@@ -511,7 +513,7 @@ final class BotLogins {
       );
       unawaited(quietly(() => _saveNotes(chatId)).onError((_, _) {}));
     }
-    _onChanged();
+    if (isNews) _onChanged();
   }
 
   Future<void> tell(SignedOutService service) async {

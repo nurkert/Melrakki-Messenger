@@ -163,6 +163,16 @@ void main() {
     expect(world.now.logins!.single.state, LoginState.connected);
   });
 
+  _test('one that is back without us is told too', accounts: out, (world) {
+    world.open();
+    expect(world.proven, isEmpty);
+    // Another program of the user has signed it in.
+    world.bot.accounts[_account] = 'CONNECTED';
+    unawaited(world.connection.open());
+    world.wait(5);
+    expect(world.proven.single.id.value, _account);
+  });
+
   _test('signs in, and only the list proves it', (world) {
     world
       ..open()
@@ -172,7 +182,7 @@ void main() {
     final step = world.now.step! as SignInDone;
     expect(step.login.id.value, _account);
     expect(world.now.logins!.single.state, LoginState.connected);
-    expect(world.proven.single.id.value, _account);
+    expect(world.proven.last.id.value, _account);
     expect(world.now.isOther, isFalse);
     world.connection.leave();
     expect(world.now.step, isNull);

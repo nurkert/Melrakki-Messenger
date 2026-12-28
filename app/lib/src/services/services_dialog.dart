@@ -648,7 +648,8 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
                     key: ValueKey('accounts ${one.id}'),
                     icon: AppIcons.person,
                     title: foreignName(one.name),
-                    text: now.out.containsKey(one.id)
+                    // Another account there can still work.
+                    text: now.out[one.id]?.isAll ?? false
                         ? texts.serviceNotConnectedRow
                         : texts.serviceOpenRow,
                     onPressed: () => unawaited(openService(context, one)),
