@@ -4,6 +4,7 @@
 // of screens_test.dart, which also says how to see the pictures.
 import 'dart:async';
 
+import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/account_dialog.dart';
 import 'package:app/src/media/chosen_files.dart';
@@ -44,6 +45,7 @@ void _screens(Look look) {
   final platform = TargetPlatformVariant.only(
     isPhone ? TargetPlatform.iOS : TargetPlatform.macOS,
   );
+  final texts = lookupAppLocalizations(look.locale);
   testWidgets('files for later, ${look.name}', variant: platform, (
     tester,
   ) async {
@@ -198,12 +200,12 @@ void _screens(Look look) {
             )
             .last,
       );
-      // Nobody signs out without having seen that this has an answer.
-      final sends = find.descendant(
-        of: find.byType(AppChoices<bool>),
-        matching: find.byType(AppPressable),
+      // It stands before everything else: with large words the rest is out of
+      // sight, and the button can be pressed all the same.
+      expect(
+        tester.getTopLeft(find.byType(AppChoices<bool>)).dy,
+        lessThan(tester.getTopLeft(find.text(texts.signOutText)).dy),
       );
-      expect(sends.first.hitTestable(), findsOneWidget);
       await picture('8-sign-out$way', isCut: true);
       await close();
       await ask(const LeaveDeviceDialog());
