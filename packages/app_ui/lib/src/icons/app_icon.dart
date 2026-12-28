@@ -15,6 +15,7 @@ class AppIcon extends StatelessWidget {
     this.size,
     this.color,
     this.mirrored = false,
+    this.inCircle = false,
   });
 
   final AppIconData icon;
@@ -23,6 +24,10 @@ class AppIcon extends StatelessWidget {
 
   /// Whether the icon points along the reading direction.
   final bool mirrored;
+
+  /// Whether it is alone in a circle: then its weight is in the middle, not its
+  /// outline. In an [AppIconCircle] it always is.
+  final bool inCircle;
 
   @override
   Widget build(BuildContext context) {
@@ -35,26 +40,47 @@ class AppIcon extends StatelessWidget {
           icon,
           color ?? theme.color ?? AppColors.light.text,
           flip,
+          inCircle || AppIconCircle._isAround(context),
         ),
       ),
     );
   }
 }
 
+/// What is below is the only sign in a circle.
+class AppIconCircle extends InheritedWidget {
+  const AppIconCircle({super.key, required super.child});
+
+  static bool _isAround(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppIconCircle>() != null;
+
+  @override
+  bool updateShouldNotify(AppIconCircle old) => false;
+}
+
 class _IconPainter extends CustomPainter {
-  const _IconPainter(this.icon, this.color, this.flip);
+  const _IconPainter(this.icon, this.color, this.flip, this.isCentred);
 
   final AppIconData icon;
   final Color color;
   final bool flip;
+  final bool isCentred;
 
   @override
-  void paint(Canvas canvas, Size size) =>
-      paintAppIcon(canvas, icon, Offset.zero & size, color, flip: flip);
+  void paint(Canvas canvas, Size size) {
+    final by = isCentred
+        ? icon.optical * (size.width / AppIconData.grid)
+        : Offset.zero;
+    final place = Offset(flip ? -by.dx : by.dx, by.dy) & size;
+    paintAppIcon(canvas, icon, place, color, flip: flip);
+  }
 
   @override
   bool shouldRepaint(_IconPainter old) =>
-      icon != old.icon || color != old.color || flip != old.flip;
+      icon != old.icon ||
+      color != old.color ||
+      flip != old.flip ||
+      isCentred != old.isCentred;
 }
 
 /// Draws [icon] into [place], for what paints itself.

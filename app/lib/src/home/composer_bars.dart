@@ -37,6 +37,9 @@ enum BarRank {
   /// A voice message that waits to be sent, or one that has ended by itself.
   recording,
 
+  /// What is written here does not arrive, or nobody else can read it.
+  unreached,
+
   /// Another version of the text.
   otherDraft,
 

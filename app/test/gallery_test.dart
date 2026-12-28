@@ -343,6 +343,65 @@ void main() {
   );
 
   picture(
+    'not-arrived',
+    Topic.safety,
+    'What a bridge cannot read is never shown as if it had arrived.',
+    places: [onPhone, onPhone.german.dark, onComputer.dark],
+    prepare: (app, story) {
+      final timeline = story.account.timelines['mum']!;
+      timeline
+        ..bridge = BridgeCheck(
+          bot: const Person('@whatsappbot:example.org', 'WhatsApp bridge bot'),
+          service: 'WhatsApp',
+          trust: BridgeTrust.unsigned,
+          encrypts: true,
+          startsEncryption: true,
+        )
+        ..unreached = Unreached.everybody
+        ..receive(
+          message(
+            story.t('Yes, there is a stove', 'Ja, es gibt einen Ofen'),
+            sender: anna,
+            time: storyNow.subtract(const Duration(minutes: 4)),
+            unreached: Unreached.everybody,
+          ),
+        );
+    },
+    act: (at) => at.open('mum'),
+  );
+
+  picture(
+    'who-cannot-read',
+    Topic.safety,
+    'Who cannot read along, why, and what helps, without a word about keys.',
+    places: [onPhone.dark],
+    prepare: (app, story) => story.account.timelines[Story.hut]!.issues = [
+      RecipientIssue(
+        mira,
+        RecipientProblem.unconfirmedDevices,
+        name: 'Mira Yılmaz',
+        pictureId: story.who(mira).pictureId,
+      ),
+      RecipientIssue(
+        '@lena:example.org',
+        RecipientProblem.noKeys,
+        name: 'Lena Fischer',
+        pictureId: story.who('@lena:example.org').pictureId,
+      ),
+      RecipientIssue(
+        ben,
+        RecipientProblem.someDevices,
+        name: 'Ben Brandt',
+        pictureId: story.who(ben).pictureId,
+      ),
+    ],
+    act: (at) async {
+      await at.open(Story.hut);
+      await at.app.press(at.texts.issueShow);
+    },
+  );
+
+  picture(
     'last-end',
     Topic.safety,
     'After an end that nobody chose, the next start says so once.',

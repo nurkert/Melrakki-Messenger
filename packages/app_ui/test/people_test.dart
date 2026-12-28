@@ -88,7 +88,61 @@ void main() {
     }
   });
 
-  testWidgets('the title and the count lie on a solid ground', (tester) async {
+  testWidgets('a group shows many step by step, and each with its button', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final asked = <int>[];
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: MediaQuery(
+          data: const MediaQueryData(),
+          child: AppTheme(
+            child: SingleChildScrollView(
+              child: AppPersonGroup(
+                title: 'No device yet',
+                text: 'They have none.',
+                action: const Text('Copy'),
+                moreLabel: (count) => '$count more',
+                rows: [
+                  for (var i = 0; i < 45; i++)
+                    AppPersonRow(
+                      title: 'Person $i',
+                      end: AppTextLink(
+                        label: 'Ask $i',
+                        onPressed: () => asked.add(i),
+                      ),
+                      onPressed: () => asked.add(-i),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(AppPersonRow), findsNWidgets(20));
+    await tester.tap(find.text('Ask 1'));
+    await tester.tap(find.text('Person 2'));
+    expect(asked, [1, -2]);
+    for (final (label, shown) in [('25 more', 40), ('5 more', 45)]) {
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await tester.pump();
+      expect(find.byType(AppPersonRow), findsNWidgets(shown));
+    }
+    expect(find.textContaining(' more'), findsNothing);
+    expect(
+      tester.getSemantics(find.text('No device yet')),
+      isSemantics(isHeader: true),
+    );
+    handle.dispose();
+  });
+
+  testWidgets('the title and the count float on the layer at the top', (
+    tester,
+  ) async {
     for (final child in [
       const AppTitlePill(
         avatar: SizedBox(),
@@ -112,7 +166,7 @@ void main() {
         ),
       );
       final ground = tester.widget<AppGlass>(find.byType(AppGlass).first);
-      expect(ground.isSolid, isTrue);
+      expect(ground.isOnEdge, isTrue);
     }
   });
 

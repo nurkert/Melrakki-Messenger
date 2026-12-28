@@ -1,19 +1,49 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import 'dart:ui';
+import 'dart:math' as math;
+import 'dart:ui' as ui show Gradient;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/widgets.dart';
 
+import '../controls/app_pressable.dart' show AppControlSizes;
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 
+/// The one height of what floats at the top, whether it is round or long: the
+/// way back, the title, a count, and the buttons above the list.
+abstract final class AppFloat {
+  /// Lines this close are read as one block, and two of them fit into the
+  /// height that a finger needs anyway.
+  static const lineHeight = 1.2;
+
+  /// Grows with the text, because a title has two lines.
+  static double heightOf(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final lines =
+        (scaler.scale(AppTextSizes.title) + scaler.scale(AppTextSizes.small)) *
+        lineHeight;
+    return math.max(AppControlSizes.touch, (lines + 6).ceilToDouble());
+  }
+
+  /// Of circles that have no pill beside them, at the head of the list. In very
+  /// large text they would take the room of the name, so they stop there.
+  static double roundOf(BuildContext context) =>
+      math.min(heightOf(context), 64);
+}
+
 /// The surface of a floating control. Frosted, or solid when the person or the
-/// system asks for less transparency. The refracting level follows later.
+/// system asks for less transparency.
+///
+/// What lies behind is blurred and dimmed towards the ground, so words on the
+/// glass can be read whatever passes below it. Glass in one [BackdropGroup]
+/// shares the costly look at what lies behind.
 class AppGlass extends StatelessWidget {
   const AppGlass({
     super.key,
     this.radius = AppRadii.full,
     this.padding = EdgeInsets.zero,
     this.isSolid = false,
+    this.isOnEdge = false,
     required this.child,
   });
 
@@ -22,15 +52,38 @@ class AppGlass extends StatelessWidget {
 
   /// Without anything shining through, for a control that lies on text.
   final bool isSolid;
+
+  /// It lies on an [AppTopEdge], which has blurred everything already.
+  final bool isOnEdge;
   final Widget child;
 
-  // More saturation, as light through real glass has.
-  static const _vivid = ColorFilter.matrix([
-    1.394, -0.358, -0.036, 0, 0, //
-    -0.106, 1.142, -0.036, 0, 0,
-    -0.106, -0.358, 1.464, 0, 0,
-    0, 0, 0, 1, 0,
-  ]);
+  /// More saturation, as light through real glass has, then only so much of it
+  /// as [AppEdge.shine] says, on the darkest or the lightest ground.
+  static ColorFilter _through({required bool isDark}) {
+    const vivid = [
+      [1.394, -0.358, -0.036],
+      [-0.106, 1.142, -0.036],
+      [-0.106, -0.358, 1.464],
+    ];
+    const shine = AppEdge.shine;
+    final rest = isDark ? 0.0 : 255 * (1 - shine);
+    return ColorFilter.matrix([
+      for (final row in vivid) ...[
+        for (final part in row) part * shine,
+        0,
+        rest,
+      ],
+      0, 0, 0, 1, 0, //
+    ]);
+  }
+
+  static final _filters = {
+    for (final isDark in [false, true])
+      isDark: ImageFilter.compose(
+        outer: _through(isDark: isDark),
+        inner: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+      ),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -48,15 +101,12 @@ class AppGlass extends StatelessWidget {
     );
     return CustomPaint(
       painter: _ShadowAround(theme.shadow(colors.floatingShadow), corners),
-      child: solid
+      child: solid || isOnEdge
           ? content
           : ClipRRect(
               borderRadius: corners,
-              child: BackdropFilter(
-                filter: ImageFilter.compose(
-                  outer: _vivid,
-                  inner: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
-                ),
+              child: BackdropFilter.grouped(
+                filter: _filters[theme.isDark]!,
                 child: content,
               ),
             ),
@@ -95,10 +145,9 @@ class _ShadowAround extends CustomPainter {
       corners != old.corners || shadows != old.shadows;
 }
 
-/// Lets content fade into the background at the edge of a scrolling list.
-///
-/// It is short and lies outside the content that is read: over a dark bubble a
-/// long one looks like dirt.
+/// Lets content fade into the ground of a dialog or a sheet, whose buttons stand
+/// still below it. Where something floats, there is an [AppTopEdge] above and
+/// nothing below: the content goes on to the edge of the screen.
 class AppScrollEdge extends StatelessWidget {
   const AppScrollEdge({
     super.key,
@@ -137,4 +186,122 @@ class AppScrollEdge extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Lies between what scrolls and the fixed elements at the top, behind which it
+/// goes away: blurred and covered by the ground as far down as those reach and a
+/// little further, and only then running out.
+///
+/// What cannot be seen cannot be pressed either: behind the fixed elements the
+/// layer takes every touch.
+class AppTopEdge extends StatelessWidget {
+  const AppTopEdge({super.key, required this.covered, this.ground});
+
+  /// From the top to the lowest edge of the fixed elements, as they really are.
+  final double covered;
+
+  /// What it covers with. Null is the window.
+  final Color? ground;
+
+  /// It is over so far below the fixed elements.
+  static const reach = AppEdge.below + AppEdge.run;
+
+  /// A row that begins so far below them, with some room of its own at its top,
+  /// can be read.
+  static const clear = reach - 12;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      IgnorePointer(child: _layer(context)),
+      Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        height: covered,
+        child: const Listener(behavior: HitTestBehavior.opaque),
+      ),
+    ],
+  );
+
+  Widget _layer(BuildContext context) {
+    final theme = AppTheme.of(context);
+    final color = ground ?? theme.colors.window;
+    final whole = covered + AppEdge.below;
+    if (theme.reduceTransparency) {
+      return Container(
+        height: whole,
+        decoration: BoxDecoration(
+          color: color,
+          border: Border(bottom: BorderSide(color: theme.colors.separator)),
+        ),
+      );
+    }
+    final veil = theme.isDark ? AppEdge.veilDark : AppEdge.veilLight;
+    final height = whole + AppEdge.run;
+    return SizedBox(
+      height: height,
+      child: Stack(
+        children: [
+          // One blur that runs out by a mask, or its end would be seen as a
+          // line. Not two: each of them costs as much as all of the list.
+          Positioned.fill(
+            child: ClipRect(
+              child: BackdropFilter.grouped(
+                filter: ImageFilter.blur(
+                  sigmaX: AppEdge.blur,
+                  sigmaY: AppEdge.blur,
+                ),
+                child: CustomPaint(
+                  painter: _Mask(whole + AppEdge.run * 0.45, height),
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [
+                    whole / height,
+                    (whole + AppEdge.run * 0.35) / height,
+                    (whole + AppEdge.run * 0.7) / height,
+                    1,
+                  ],
+                  colors: [
+                    for (final part in const [1.0, 0.62, 0.18, 0.0])
+                      color.withValues(alpha: veil * part),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Leaves what the layer around it holds as it is down to [from] and nothing of
+/// it from [to] on.
+class _Mask extends CustomPainter {
+  const _Mask(this.from, this.to);
+
+  final double from, to;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    Offset.zero & size,
+    Paint()
+      ..blendMode = BlendMode.dstIn
+      ..shader = ui.Gradient.linear(Offset(0, from), Offset(0, to), const [
+        Color(0xFF000000),
+        Color(0x00000000),
+      ]),
+  );
+
+  @override
+  bool shouldRepaint(_Mask old) => from != old.from || to != old.to;
 }

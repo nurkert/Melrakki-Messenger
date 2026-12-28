@@ -5,6 +5,7 @@ import 'message.dart';
 import 'message_change.dart';
 import 'send_target.dart';
 import 'thread.dart';
+import 'values.dart';
 
 enum RecipientProblem {
   /// The identity is not the known one. Nothing is sent to the chat until it
@@ -14,18 +15,31 @@ enum RecipientProblem {
   /// No device with keys: this person cannot read encrypted messages.
   noKeys,
 
-  /// Devices this person has not confirmed. These get no message keys.
+  /// Devices this person has not confirmed, and no other. These get no message
+  /// keys.
   unconfirmedDevices,
+
+  /// This person reads along, but not on a device they have not confirmed.
+  someDevices,
 }
 
 /// Why somebody in an encrypted chat cannot read what is sent now.
 final class RecipientIssue {
-  const RecipientIssue(this.userId, this.problem, {this.name, this.identity});
+  const RecipientIssue(
+    this.userId,
+    this.problem, {
+    this.name,
+    this.pictureId,
+    this.identity,
+  });
 
   final String userId;
 
   /// What this person calls themselves.
   final String? name;
+
+  /// See [Person.pictureId].
+  final String? pictureId;
   final RecipientProblem problem;
 
   /// The new identity key with [RecipientProblem.identityChanged].
@@ -36,11 +50,96 @@ final class RecipientIssue {
       other is RecipientIssue &&
       other.userId == userId &&
       other.name == name &&
+      other.pictureId == pictureId &&
       other.problem == problem &&
       other.identity == identity;
 
   @override
   int get hashCode => Object.hash(userId, problem, identity);
+}
+
+/// Whether the bridge of an encrypted chat gets the keys for what is written.
+enum BridgeTrust {
+  /// Its device is signed, as everybody's has to be.
+  signed,
+
+  /// The user has compared its device by hand.
+  compared,
+
+  /// Its device is not signed, so it gets no keys.
+  unsigned,
+
+  /// Its bot has no device for encrypted messages, or is not in the chat.
+  noDevice;
+
+  bool get getsKeys => this == signed || this == compared;
+}
+
+/// A device of a bridge, to be compared by hand.
+final class BridgeDevice {
+  const BridgeDevice(this.id, this.fingerprint);
+
+  final String id;
+  final String fingerprint;
+
+  @override
+  bool operator ==(Object other) =>
+      other is BridgeDevice &&
+      other.id == id &&
+      other.fingerprint == fingerprint;
+
+  @override
+  int get hashCode => Object.hash(id, fingerprint);
+}
+
+/// The bridge of a chat, as far as encryption goes.
+///
+/// Without [service] the user has not confirmed it: an account calls itself the
+/// bot of a bridge here, and nothing may look safer because of that.
+final class BridgeCheck {
+  BridgeCheck({
+    required this.bot,
+    this.service,
+    this.trust,
+    List<BridgeDevice> unsigned = const [],
+    this.encrypts,
+    this.startsEncryption = false,
+  }) : unsigned = List.unmodifiable(unsigned);
+
+  final Person bot;
+
+  /// What people call the service. Null if the user has not confirmed the
+  /// bridge.
+  final String? service;
+
+  /// Null while it is not known, and in a chat without encryption.
+  final BridgeTrust? trust;
+
+  /// Its devices that get no keys, with [BridgeTrust.unsigned].
+  final List<BridgeDevice> unsigned;
+
+  /// Whether the newest message from the service came encrypted. Null if there
+  /// is none.
+  final bool? encrypts;
+
+  /// Whether the bridge itself has turned on the encryption of the chat.
+  final bool startsEncryption;
+
+  /// It cannot read what is written here now.
+  bool get isDeaf => !(trust?.getsKeys ?? true);
+
+  @override
+  bool operator ==(Object other) =>
+      other is BridgeCheck &&
+      other.bot == bot &&
+      other.service == service &&
+      other.trust == trust &&
+      sameItems(other.unsigned, unsigned) &&
+      other.encrypts == encrypts &&
+      other.startsEncryption == startsEncryption;
+
+  @override
+  int get hashCode => Object.hash(bot, service, trust, encrypts);
 }
 
 /// What the user may do in a chat now. Nothing once they have left it or were
@@ -147,6 +246,8 @@ final class TimelineState {
     Map<String?, String> seenUpToOf = const {},
     Map<String, ThreadHistory> threads = const {},
     this.isMember = true,
+    this.bridge,
+    this.unreached,
   }) : messages = List.unmodifiable(messages),
        issues = List.unmodifiable(issues),
        changes = List.unmodifiable(changes),
@@ -171,6 +272,8 @@ final class TimelineState {
     required Map<String?, String> seenUpToOf,
     required Map<String, ThreadHistory> threads,
     required this.isMember,
+    required this.bridge,
+    required this.unreached,
   }) : messages = messages == null
            ? before.messages
            : List.unmodifiable(messages),
@@ -231,6 +334,13 @@ final class TimelineState {
   /// in `ChatDirectory.entries`.
   final bool isMember;
 
+  /// The bridge of this chat. Null if there is none.
+  final BridgeCheck? bridge;
+
+  /// Whom nothing reaches that is written now. Null if everything is in order
+  /// or not known yet.
+  final Unreached? unreached;
+
   /// The state that follows this one. Without [messages] none has changed. What
   /// else is left out is empty, not as before.
   TimelineState next({
@@ -246,6 +356,8 @@ final class TimelineState {
     Map<String?, String> seenUpToOf = const {},
     Map<String, ThreadHistory> threads = const {},
     bool isMember = true,
+    BridgeCheck? bridge,
+    Unreached? unreached,
   }) => TimelineState._next(
     this,
     messages: messages,
@@ -260,7 +372,30 @@ final class TimelineState {
     seenUpToOf: seenUpToOf,
     threads: threads,
     isMember: isMember,
+    bridge: bridge,
+    unreached: unreached,
   );
+
+  /// Whether [message] can go out once more, for those it has not reached.
+  /// Nobody has read it, so nobody gets it twice. Not the first one of a
+  /// thread, which would be left without its beginning, and not one that is
+  /// already on its way again and could only not be deleted.
+  bool canSendAgain(Message message) =>
+      unreached == null &&
+      rights.canSend &&
+      rights.canDeleteOwn &&
+      message.unreached == Unreached.everybody &&
+      message.delivery == Delivery.sent &&
+      switch (message.content) {
+        TextContent() ||
+        AttachmentContent() ||
+        StickerContent() ||
+        PlaceContent() => true,
+        _ => false,
+      } &&
+      message.pending.every((change) => change.kind != ChangeKind.delete) &&
+      !threads.containsKey(message.id) &&
+      !messages.any((other) => other.threadId == message.id);
 
   bool canReply(Message message) =>
       rights.canSend && message.content is! RedactedContent;
@@ -468,6 +603,19 @@ abstract interface class ChatTimeline {
 
   /// Sends a failed message again, or does a failed [PendingChange] again.
   Future<void> retry(String id);
+
+  /// Sends a message again that has reached nobody, and deletes the first one.
+  /// Refused unless [TimelineState.canSendAgain].
+  Future<void> sendAgain(String messageId);
+
+  /// The user has compared [device] of the bridge of this chat with what the
+  /// bridge itself says, and it is the same. From the next message on it gets
+  /// the keys in every chat. Refused if it is not there any more.
+  Future<void> trustBridge(BridgeDevice device);
+
+  /// Takes that back for every device of the bridge of this chat. From the next
+  /// message on they get no keys any more.
+  Future<void> distrustBridge();
 
   /// Takes back a message that is not sent, or a [PendingChange]. If the server
   /// got a message in the same moment, it stays and shows as sent.

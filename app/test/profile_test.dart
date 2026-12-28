@@ -555,7 +555,7 @@ void main() {
         await app.press(isWorkplace ? _manager : 'Get started');
         if (isWorkplace) await app.press('Continue');
         await finishSetup(app);
-        await app.tap(find.bySemanticsLabel('Dark'));
+        await app.run(AppAction.toggleBrightness);
         await app.lock();
         await app.unlock();
         await endApp(app);

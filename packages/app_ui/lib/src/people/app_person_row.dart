@@ -19,6 +19,7 @@ class AppPersonRow extends StatelessWidget {
     this.isNext = false,
     this.focusNode,
     this.actions = const [],
+    this.end,
     this.onPressed,
   });
 
@@ -43,6 +44,9 @@ class AppPersonRow extends StatelessWidget {
 
   /// Below the text.
   final List<Widget> actions;
+
+  /// The one thing to do with them, beside the row.
+  final Widget? end;
   final VoidCallback? onPressed;
 
   @override
@@ -119,24 +123,32 @@ class AppPersonRow extends StatelessWidget {
       ),
       child: content,
     );
+    final row = onPressed == null
+        ? MergeSemantics(child: padded(null))
+        : AppPressable(
+            onPressed: onPressed,
+            focusNode: focusNode,
+            selected: isChosen,
+            radius: AppRadii.m,
+            shrinks: false,
+            builder: (context, state) => padded(
+              state.hovered || state.pressed || isNext ? colors.hover : null,
+            ),
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        onPressed == null
-            ? MergeSemantics(child: padded(null))
-            : AppPressable(
-                onPressed: onPressed,
-                focusNode: focusNode,
-                selected: isChosen,
-                radius: AppRadii.m,
-                shrinks: false,
-                builder: (context, state) => padded(
-                  state.hovered || state.pressed || isNext
-                      ? colors.hover
-                      : null,
-                ),
-              ),
+        if (end == null)
+          row
+        else
+          Row(
+            children: [
+              Expanded(child: row),
+              const SizedBox(width: 4),
+              end!,
+            ],
+          ),
         if (actions.isNotEmpty)
           Padding(
             padding: EdgeInsetsDirectional.only(start: avatar == null ? 4 : 46),
@@ -149,15 +161,18 @@ class AppPersonRow extends StatelessWidget {
 
 /// Names a part of a dialog.
 class AppSectionLabel extends StatelessWidget {
-  const AppSectionLabel(this.text, {super.key});
+  const AppSectionLabel(this.text, {super.key, this.inset = 8});
 
   final String text;
+
+  /// The same as of what stands below: 8 for rows, 4 for plain text.
+  final double inset;
 
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     return Padding(
-      padding: EdgeInsets.fromLTRB(8, theme.space(16), 8, 4),
+      padding: EdgeInsets.fromLTRB(inset, theme.space(16), inset, 4),
       child: Semantics(
         header: true,
         child: Text(

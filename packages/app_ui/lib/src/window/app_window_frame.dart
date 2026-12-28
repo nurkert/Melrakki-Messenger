@@ -216,10 +216,23 @@ class AppWindowRow extends StatelessWidget {
   static const _gap = 10.0;
   static const _tightGap = 4.0;
 
+  static double _gapOf(AppWindowSpace space) =>
+      space.isTight ? _tightGap : _gap;
+
+  static double _leastOf(AppWindowSpace space) =>
+      math.max(0, 2 * (space.centre - space.top - _gapOf(space)));
+
+  /// From [AppWindowSpace.top] to the lower edge of a [child] that is so high.
+  static double endOf(BuildContext context, double height) {
+    final space = AppWindowSpace.of(context);
+    final room = math.max(height, _leastOf(space));
+    return _gapOf(space) + (room + height) / 2;
+  }
+
   @override
   Widget build(BuildContext context) {
     final space = AppWindowSpace.of(context);
-    final gap = space.isTight ? _tightGap : _gap;
+    final gap = _gapOf(space);
     return Padding(
       padding:
           padding +
@@ -229,9 +242,7 @@ class AppWindowRow extends StatelessWidget {
             top: space.top + gap,
           ),
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minHeight: math.max(0, 2 * (space.centre - space.top - gap)),
-        ),
+        constraints: BoxConstraints(minHeight: _leastOf(space)),
         child: Align(
           alignment: AlignmentDirectional.centerStart,
           heightFactor: 1,
@@ -437,7 +448,7 @@ class _Controls extends StatelessWidget {
     // Translucent, so that it fits whatever lies below: a column, the page or
     // the dimmed app behind a dialog.
     final ground = isAlarm
-        ? Color.lerp(colors.badge, colors.mixDark, isPressed ? 0.2 : 0)
+        ? Color.lerp(colors.alert, colors.mixDark, isPressed ? 0.2 : 0)
         : [
             if (isRound && !isQuiet) colors.tint,
             if (isUsed) colors.hover,

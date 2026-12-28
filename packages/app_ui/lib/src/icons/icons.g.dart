@@ -73,7 +73,7 @@ abstract final class AppIcons {
         ..close(),
       fill: true,
     ),
-  ]);
+  ], optical: const Offset(0.5, 0));
   static final pause = AppIconData('pause', [
     IconLayer(
       Path()
@@ -138,7 +138,7 @@ abstract final class AppIcons {
         ..close(),
       fill: false,
     ),
-  ]);
+  ], optical: const Offset(-0.4, 0.1));
   static final unlocked = AppIconData('unlocked', [
     IconLayer(
       Path()..addRRect(
@@ -371,7 +371,7 @@ abstract final class AppIcons {
         ..lineTo(14.5, 19),
       fill: false,
     ),
-  ]);
+  ], optical: const Offset(-0.9, 0));
   static final close = AppIconData('close', [
     IconLayer(
       Path()
@@ -442,7 +442,7 @@ abstract final class AppIcons {
         ..lineTo(17.5, 11),
       fill: false,
     ),
-  ]);
+  ], optical: const Offset(0, 0.3));
   static final smile = AppIconData('smile', [
     IconLayer(
       Path()
@@ -718,7 +718,7 @@ abstract final class AppIcons {
         ..lineTo(9.5, 19),
       fill: false,
     ),
-  ]);
+  ], optical: const Offset(0.9, 0));
   static final picture = AppIconData('picture', [
     IconLayer(
       Path()

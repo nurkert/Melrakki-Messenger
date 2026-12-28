@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../controls/app_button.dart';
-import '../controls/app_pressable.dart';
 import '../controls/app_spinner.dart';
 import '../icons/app_icon.dart';
 import '../icons/icon_data.dart';
@@ -105,13 +104,13 @@ class AppFindBar extends StatelessWidget {
       skipTraversal: true,
       onKeyEvent: _onEscape,
       child: AppGlass(
-        isSolid: true,
+        isOnEdge: true,
         radius: note == null && noteAction == null
             ? AppRadii.full
             : AppRadii.xl,
         child: Container(
-          constraints: const BoxConstraints(
-            minHeight: AppControlSizes.touch,
+          constraints: BoxConstraints(
+            minHeight: AppFloat.heightOf(context),
             maxWidth: 460,
           ),
           padding: EdgeInsets.symmetric(horizontal: isTouchPlatform ? 0 : 6),
@@ -121,8 +120,8 @@ class AppFindBar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: AppControlSizes.touch,
+                  constraints: BoxConstraints(
+                    minHeight: AppFloat.heightOf(context),
                   ),
                   child: Row(
                     children: [

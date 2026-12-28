@@ -47,3 +47,26 @@ def render():
     z = load("locked", "asleep")
     z = re.sub(r'<rect width="1200" height="900"[^>]*/>', lambda _: SKY + '<g class="stars"></g>', z, count=1)
     return a + z
+
+
+def head():
+    """The head of the fox by itself, from brand/app-icon.svg, without the crescent of light at its edge."""
+    import xml.etree.ElementTree as ET
+    ns = "{http://www.w3.org/2000/svg}"
+    tree = ET.parse(SCENES.parent / "app-icon.svg").getroot()
+    ids = {e.get("id"): e for e in tree.iter() if e.get("id")}
+    (found,) = [g for g in tree.iter(ns + "g") for f in g if len(f.findall(ns + "ellipse")) == 2]
+    clips = {}
+
+    def draw(e):
+        if e.tag == ns + "mask" or e.get("mask"):
+            return ""
+        if e.tag == ns + "g" and (clip := e.get("clip-path")):
+            name = re.search(r"#([\w-]+)", clip)[1]
+            clips[name] = ids[name][0].get("d")
+        attributes = "".join(f' {k}="{v.replace("url(#", "url(#fox-")}"' for k, v in e.attrib.items())
+        return f"<{e.tag[len(ns):]}{attributes}>" + "".join(map(draw, e)) + f"</{e.tag[len(ns):]}>"
+
+    body = "".join(map(draw, found))
+    areas = "".join(f'<clipPath id="fox-{k}"><path d="{d}"/></clipPath>' for k, d in clips.items())
+    return f'<svg class="fx" viewBox="-322 -318 644 644" aria-hidden="true">{areas}{body}</svg>'

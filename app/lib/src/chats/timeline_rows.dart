@@ -58,6 +58,7 @@ bool _isOpenSticker(MessageContent content) => switch (content) {
 /// Something below the message needs its own line.
 bool _isExplained(Message message) =>
     message.delivery == Delivery.failed ||
+    message.unreached != null ||
     (message.edit?.hidesNewer ?? false) ||
     // A file says it on itself.
     _isOpenSticker(message.content) ||
@@ -102,6 +103,7 @@ const _mostInAlbum = 10;
 bool _joins(Message older, Message newer) =>
     continuesAlbum(older, newer) &&
     older.protection == newer.protection &&
+    older.unreached == newer.unreached &&
     _isSameDay(older, newer);
 
 /// The rows of a conversation and their stable names. With thousands of

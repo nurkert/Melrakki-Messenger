@@ -14,6 +14,7 @@ class MainActivity : FlutterActivity() {
     // The way back from a sign-in in the browser, see `AppLinkGate`.
     private val answers = Links("app/browser")
     private val notices by lazy { SystemNotices(this) }
+    private val power by lazy { SystemPower(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,6 +31,12 @@ class MainActivity : FlutterActivity() {
         links.connect(flutterEngine)
         answers.connect(flutterEngine)
         notices.connect(flutterEngine.dartExecutor.binaryMessenger)
+        power.connect(flutterEngine.dartExecutor.binaryMessenger)
+    }
+
+    override fun onDestroy() {
+        power.disconnect()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
