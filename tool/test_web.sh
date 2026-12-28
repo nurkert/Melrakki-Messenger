@@ -53,7 +53,7 @@ trap 'kill "$app" 2>/dev/null || true; rm -rf "$work"' EXIT
 # What each thread waits for, for whoever has to find out why nothing goes on.
 stacks() {
   if [ "$(uname -s)" = Darwin ]; then
-    sample "$app" 1 -mayDie 2>&1 || true
+    sample "$app" 1 -mayDie -file "$work/stacks" >/dev/null 2>&1 && cat "$work/stacks" || true
   elif command -v gdb >/dev/null; then
     # A system can keep a process from looking into one that it did not start.
     may=
