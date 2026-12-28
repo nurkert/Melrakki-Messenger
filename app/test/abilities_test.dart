@@ -232,6 +232,27 @@ void main() {
       expect(timeline.calls, ['send Mine, but better']);
     });
 
+    testApp('that was chosen says why, and no other takes its place', (
+      tester,
+    ) async {
+      final app = await open(
+        tester,
+        messages: [
+          message('Newer', sender: anna),
+          message(
+            'Mine',
+            sender: anna,
+            time: DateTime.now().subtract(const Duration(minutes: 16)),
+          ),
+        ],
+      );
+      await app.run(AppAction.previousMessage);
+      await app.run(AppAction.previousMessage);
+      await app.run(AppAction.editLastMessage);
+      expect(typed(tester), isEmpty);
+      expect(find.textContaining('only within 15 minutes'), findsOneWidget);
+    });
+
     testApp('ends also if the clock is set meanwhile', (tester) async {
       final app = await open(tester);
       await menu(app, 'Mine');
