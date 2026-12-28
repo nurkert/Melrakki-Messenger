@@ -11,7 +11,7 @@ const brand = parseBrand(readFileSync(new URL('../../brand.yaml', import.meta.ur
 const base = new URL(process.env.SITE_ADDRESS || brand.website).pathname;
 const [folder, port] = process.argv.slice(2);
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)), folder);
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
 
 createServer((request, answer) => {
   const { pathname } = new URL(request.url, 'http://localhost');

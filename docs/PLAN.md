@@ -1070,13 +1070,14 @@ Test before the beta: an update from the previous build on macOS, including reje
 
 ### Website and downloads
 
-An Astro site under `site/`, deployed to GitHub Pages with GitHub Actions. It uses the same tokens as the app: `tokens.json` becomes CSS while it is built. Home, imprint, privacy and the page for wrong addresses are built. Downloads, bridge guides and changelog follow with their content.
+An Astro site under `site/`, deployed to GitHub Pages with GitHub Actions. It uses the same tokens as the app: `tokens.json` becomes CSS while it is built. Home with the downloads, imprint, privacy and the page for wrong addresses are built. Bridge guides and changelog follow with their content.
 
-- **It goes live with the first beta.** The deploy jobs run only when the maintainer sets the repository variable `SITE_LIVE` to `true` and Pages to "GitHub Actions".
-- **Change these texts first**, in `site/src/text/de.json` and `en.json`; they say that nothing is released yet: `meta.home`, `hero.status`, `server.text`, `security.note`, the group `systems` and `privacy.app`.
+- **It goes live with preview 0.0.1** (decided on 2026-12-27; before, it was the first beta). The deploy jobs run only when the maintainer sets the repository variable `SITE_LIVE` to `true` and Pages to "GitHub Actions".
+- **What works and what is planned** are never mixed: the page has a list for each, says at every example that it is the plan for 0.1.0, and calls the preview a preview. The words about the release change by themselves with the first release. Whoever moves something from one list to the other changes `systems.today` and `systems.planned` in `site/src/text/de.json` and `en.json`; `docs/STATUS.md` decides.
 
 - **Content:** home, downloads, security, bridge guides, changelog. English and German.
-- **The download page** detects the system and reads versions, sizes and checksums from the GitHub release at build time. It only lists packages that really exist.
+- **Downloads** are read from the GitHub releases while the site is built: the newest published one, previews included, with its `.deb` for amd64 and arm64, its `.dmg` and its `.apk`. The page lists only files that exist, with their size and the SHA-256 checksum GitHub computed. If the newest release has no files, because it was taken back, the page offers nothing: an older one never stands in for it. Beside the image for the Mac stands that Apple has not checked it, with a link to the steps in the notes of that release (their headings are checked), and beside the `.apk` that a newer version cannot be installed over it. A file without a checksum, or a wrong answer, stops the build, and the old site stays online. Only the official build asks (`RELEASES_URL` in `.github/workflows/site.yml`); after a release the workflow is started by hand, or the daily run brings it.
+- **The scene** of the first section, the landscape and the devices are drawn by the code in `site/src/drawing` while the site is built, and moved by `site/src/scripts/home`. Two kinds of pictures are committed as results: the bodies of the devices (`site/src/pictures/devices/README.md`) and the finished pictures for visitors without script or WebGL (`site/scripts/make-stills.mjs`).
 - **Pictures from the real app:** `tool/screenshots.sh` draws a chosen set of screens as phone, tablet and computer from the real widgets with one invented story, and always gives the same bytes on the same system. They are committed in `docs/screenshots/`, so every change of a screen shows its new pictures in the same pull request. A job on `main` draws them again and says when they are out of date; it never writes. Simulators would be slower, need a server and never give the same picture twice. The pictures are for the documentation and the website, not golden tests. They use the free fonts Inter and Noto Emoji, because Apple allows its own only for drafts and on its own systems. Real user data never appears in them.
 - **Release flow:** test, build and sign packages, capture pictures, create the release, build the site, check links, deploy. If a step fails, the old site stays online.
 - **Pull requests** build the site and attach it as an artifact without publishing it.
@@ -1086,9 +1087,10 @@ An Astro site under `site/`, deployed to GitHub Pages with GitHub Actions. It us
   - HTTPS only, no redirects, 15 seconds, 64 KB. `hast-util-sanitize` reduces the page to a few text tags without attributes; only `https`, `mailto` and `tel` links stay links.
   - If the address does not answer, the page is not titled as an imprint or it has no postal address, the build stops and the old site stays online. A maintenance notice therefore never replaces the imprint.
   - Forks set their own address (`IMPRINT_URL`, and `IMPRINT_TITLE` if the page is not called "Impressum", "Imprint" or "Legal notice") or show a note, so nobody publishes a foreign imprint by accident.
+  - If the page names no usable mail address, the build warns. It never repairs one that is written differently, such as with "(at)".
   - Pull request builds never fetch it, because their files can be downloaded. The site is deployed through the Pages action, never through a branch, so the address does not end up in a commit.
   - The Pages artifact holds the imprint, and anyone signed in to GitHub can download artifacts of a public repository. It is kept for one day at most and deleted right after the deployment.
-  - A daily build keeps the imprint current. The full check runs too, but its failure does not hold this build back; the check of links and files inside the build still does.
+  - A daily build keeps the imprint current. The full check runs too, but its failure does not hold this build back, nor one that is started by hand, for example after a release was taken back; the check of links and files inside the build still does.
 
 ## 9. License
 
@@ -1171,7 +1173,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - Auto-lock: 5 minutes after last use, 1 minute in the workplace profile, and at once when the computer locks or sleeps. Configurable.
 - Recovery: a recovery key at setup, for a password manager or for paper. Without it and the passphrase, local data is lost; there is no back door.
 - Work happens on branches with pull requests; each task has its own git worktree. A branch is merged into `main` once its checks pass, also by the coding assistant.
-- The website goes public with the first beta. Its pipeline is built earlier.
+- The website goes public with preview 0.0.1 (changed on 2026-12-27, before it was the first beta).
 - Homeserver: the existing Synapse stays; its settings are checked against the server contract (3a).
 - Desktop lock on private computers: 5 minutes without mouse or keyboard, so notices keep arriving during other work. Where Linux reports no idle time, the last use of Melrakki counts. The workplace profile locks 1 minute after the last use of Melrakki.
 - A locked desktop shows no notices; the phone does.

@@ -40,7 +40,7 @@ const joined = scene === 'house' || scene === 'empty';
     </div>
     <Lanes of={joined ? leaf.door() : scene === 'asleep' ? leaf.tail() : leaf.stop()} />
     {scene !== 'asleep' && <Lanes ends of={joined ? ends.door() : ends.stop()} />}
-    {joined ? <Fragment><Post full={scene === 'house'} /><House light={scene === 'house'} ground="var(--snow)" /></Fragment> : <Fox asleep={scene === 'asleep'} />}
+    {joined ? <Fragment><Post full={scene === 'house'} /><House light={scene === 'house'} ground="var(--snow)" /></Fragment> : <Fox asleep={scene === 'asleep'} tail />}
   </section>
   <script>import '../scripts/page.js';</script>
 </Page>
