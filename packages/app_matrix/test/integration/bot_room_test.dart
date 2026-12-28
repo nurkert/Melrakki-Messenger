@@ -136,7 +136,7 @@ void main() {
     final first = await contact(account);
     expect(first.greeting!.serviceName.value, 'Example');
     expect(first.accounts.logins, isEmpty);
-    expect(first.methods, hasLength(10));
+    expect(first.methods, hasLength(11));
     expect(first.talk.version!.program, 'simulated');
     expect(first.room.secretTrail, SecretTrail.encryptedChat);
     expect(account.chats, isEmpty);

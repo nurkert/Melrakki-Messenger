@@ -253,6 +253,14 @@ One question for all services that the server is connected to.
 <a href="other-services-computer.webp"><img src="small/other-services-computer.webp" width="520" alt="One question for all services that the server is connected to. (computer)"></a>
 </p>
 
+A service has signed the user out: one page, one button, and the chats stay.
+
+<p>
+<a href="service-signed-out-phone.webp"><img src="small/service-signed-out-phone.webp" width="250" alt="A service has signed the user out: one page, one button, and the chats stay. (phone)"></a>
+<a href="service-signed-out-phone-dark-german.webp"><img src="small/service-signed-out-phone-dark-german.webp" width="250" alt="A service has signed the user out: one page, one button, and the chats stay. (phone, dark, German)"></a>
+<a href="service-signed-out-computer-dark.webp"><img src="small/service-signed-out-computer-dark.webp" width="520" alt="A service has signed the user out: one page, one button, and the chats stay. (computer, dark)"></a>
+</p>
+
 All devices of an account, and which of them are confirmed.
 
 <p>
