@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:app_core/app_core.dart';
 import 'package:test/test.dart';
 
+import 'support/run_dart.dart';
+
 final _here = Uri.parse('http://127.0.0.1:8008');
 final _there = Uri.parse('https://matrix.example.org');
 
@@ -56,23 +58,17 @@ void main() {
   test('a compiled release gives no names, not even here', () async {
     final folder = Directory.systemTemp.createTempSync('release-');
     addTearDown(() => folder.deleteSync(recursive: true));
-    Future<String> run(String command, List<String> arguments) async {
-      final result = await Process.run(command, arguments);
+    String answerOf(ProcessResult result) {
       expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
       return '${result.stdout}'.trim();
     }
 
     const program = 'test/support/shared_names.dart';
-    // The program that runs this test can be another one than `dart`.
-    final dart = Platform.resolvedExecutable;
-    if (!dart.endsWith('dart') && !dart.endsWith('dart.exe')) {
-      fail('Run the tests of this package with "dart test"');
-    }
     final release = '${folder.path}/release';
-    await run(dart, ['compile', 'exe', '-o', release, program]);
+    answerOf(await runDart(['compile', 'exe', '-o', release, program]));
     final names = PermanentIds.isFinal ? SharedTypes.standard.key : 'nothing';
-    expect(await run(release, const []), names);
+    expect(answerOf(await runProgram(release, const [])), names);
     // Control: the same program in development.
-    expect(await run(dart, [program]), SharedTypes.standard.key);
+    expect(answerOf(await runDart([program])), SharedTypes.standard.key);
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

@@ -3,10 +3,11 @@
 library;
 
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:app_core/app_core.dart';
 import 'package:test/test.dart';
+
+import 'support/run_dart.dart';
 
 /// A zone whose clocks change once, at [change] in UTC.
 LocalZone changing(DateTime change, Duration before, Duration after) =>
@@ -165,8 +166,7 @@ void main() {
     });
 
     Future<List<String>> inZone(String name, List<String> times) async {
-      final result = await Process.run(
-        Platform.resolvedExecutable,
+      final result = await runDart(
         ['run', 'test/support/read_zone.dart', ...times],
         environment: {'TZ': name},
       );

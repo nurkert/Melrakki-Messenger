@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import 'dart:io';
-
 import 'package:app_core/app_core.dart';
 import 'package:test/test.dart';
+
+import 'support/run_dart.dart';
 
 void main() {
   test('the app has the permanent names', () {
@@ -12,7 +12,7 @@ void main() {
   });
 
   test('a program that checks a device has others', () async {
-    final result = await Process.run(Platform.resolvedExecutable, [
+    final result = await runDart([
       'run',
       '-DCHECKS_DEVICE=true',
       'test/support/print_names.dart',
