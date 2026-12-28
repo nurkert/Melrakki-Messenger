@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart' show Room, RoomId;
 import '../support/homeserver.dart';
 import '../support/own_app.dart';
 import '../support/storage.dart';
+import '../support/waiting.dart';
 
 /// Reading of single lanes on two devices of one person:
 /// sh tool/with_homeserver.sh sh tool/check_app.sh
@@ -45,20 +46,40 @@ void main() {
       await enter(account.sdkClient!, RoomId(chat));
       final Room there = alice.sdkClient!.getRoomById(RoomId(chat))!;
       await there.requestParticipants();
-      // Synapse counts the invitation once it has summed up.
-      await Future<void>.delayed(const Duration(seconds: 65));
       final writer = await alice.openTimeline(chat);
-      await writer.send('hello');
-      final id = (await writer.message('hello', Delivery.sent)).id;
+      Future<String> write(String text) async {
+        await writer.send(text);
+        return (await writer.message(text, Delivery.sent)).id;
+      }
+
+      // Synapse adds the invitation to its number once it has summed up a
+      // message that came after it, and tells that with the next one.
+      await write('hello');
+      final end = DateTime.now().add(const Duration(minutes: 2));
+      while ((await bob.unreadIn(chat)).main != 2) {
+        if (DateTime.now().isAfter(end)) fail('It never counts the invitation');
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+      final id = await write('again');
       final shown = await until(
         account.chatUpdates,
         () => account.chats,
-        (chats) => chats.any((c) => c.lastMessage?.id == id && c.unread == 1),
+        (chats) =>
+            chats.singleOrNull?.lastMessage?.id == id &&
+            account.sdkClient!.getRoomById(RoomId(chat))!.notificationCount ==
+                3,
         describe: (chats) => '${chats.map((c) => c.unread)}',
       );
-      expect(shown.single.unread, 1);
-      // Control: without a look at the messages it would be two.
-      expect((await bob.unreadIn(chat)).main, 2);
+      // What was counted before the messages were looked at can come first.
+      await comes(
+        'the number without the invitation, not ${shown.single.unread}',
+        () => account.chats.single.unread == 2,
+      );
+      await staysSo(
+        () => account.chats.single.unread,
+        2,
+        time: const Duration(seconds: 1),
+      );
     });
   }
 

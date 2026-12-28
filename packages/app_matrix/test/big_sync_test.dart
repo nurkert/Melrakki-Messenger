@@ -39,7 +39,7 @@ void main() {
   ];
 
   /// What it took to take in [events] and one more message.
-  Future<({int states, int lists, int written, int writes, int commits})>
+  Future<({int states, int lists, int written, int writes, int eventWrites})>
   workFor(ChatTimeline timeline, List<Map<String, Object?>> events) async {
     var (states, lists) = (0, 0);
     final subscriptions = [
@@ -63,7 +63,7 @@ void main() {
       lists: lists,
       written: counted.written,
       writes: counted.writes.values.fold(0, (sum, n) => sum + n),
-      commits: counted.commits,
+      eventWrites: counted.eventWrites,
     );
   }
 
@@ -116,7 +116,7 @@ void main() {
       for (final work in [few, many]) {
         expect(work.states, lessThan(8), reason: '$work');
         expect(work.lists, lessThan(8), reason: '$work');
-        expect(work.commits, lessThan(20), reason: '$work');
+        expect(work.eventWrites, 1, reason: '$work');
       }
       // Four times as many events. The list of all IDs is written once more.
       expect(many.writes, lessThan(few.writes * 4 + 50), reason: '$few $many');
