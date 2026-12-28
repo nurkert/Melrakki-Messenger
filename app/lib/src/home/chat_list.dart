@@ -12,6 +12,7 @@ import '../brand.g.dart';
 import '../chats/chat_actions.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_note.dart';
+import '../media/avatar_store.dart';
 import '../media/sound_views.dart';
 import '../notices/notices_dialog.dart';
 import '../people/requests.dart';
@@ -20,6 +21,7 @@ import '../scheduled/scheduled_note.dart';
 import '../search/search_controller.dart';
 import '../search/search_results.dart';
 import '../shared/action_button.dart';
+import '../shared/avatars.dart';
 import '../shared/clock.dart';
 import '../sign_in/browser_sign_in_controller.dart';
 import '../sign_in/browser_steps.dart';
@@ -201,10 +203,7 @@ class _ChatListState extends ConsumerState<ChatList> {
                         ),
                       ),
                     ),
-                    ActionButton(
-                      action: AppAction.openAccount,
-                      icon: AppIcons.person,
-                    ),
+                    const _AccountButton(),
                     ActionButton(
                       action: AppAction.toggleBrightness,
                       icon: isDark ? AppIcons.sun : AppIcons.moon,
@@ -492,6 +491,23 @@ class _NoChats extends ConsumerWidget {
       isWorkplace ? texts.keptNoneTitle : texts.listEmpty,
       textAlign: TextAlign.center,
       style: theme.text(AppTextSizes.small, color: theme.colors.textMuted),
+    );
+  }
+}
+
+/// Shows the own picture, and the symbol for the account while there is none.
+class _AccountButton extends ConsumerWidget {
+  const _AccountButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(meProvider);
+    return ActionButton(
+      action: AppAction.openAccount,
+      icon: AppIcons.person,
+      face: me?.pictureId == null
+          ? null
+          : PersonAvatar(me!, chatId: null, size: isTouchPlatform ? 30 : 24),
     );
   }
 }

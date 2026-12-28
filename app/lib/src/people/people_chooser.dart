@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/chat_settings_controller.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import 'people_finder.dart';
 
@@ -46,11 +47,7 @@ class PeopleChooser extends StatelessWidget {
                 for (final person in people.values)
                   AppPersonChip(
                     key: ValueKey(person.id),
-                    avatar: AppAvatar(
-                      id: person.id,
-                      name: person.shownName,
-                      size: 26,
-                    ),
+                    avatar: PersonAvatar(person, chatId: null, size: 26),
                     name:
                         namesakes.contains(person.id) ||
                             person.shownName.isEmpty

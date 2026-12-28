@@ -3,7 +3,7 @@
   "id": "example",
   "extends": "mautrix-bridgev2",
   "service": { "id": "example", "name": "Example" },
-  "identify": { "bots": ["examplebot"], "programs": ["simbridge"], "ghosts": "example_.+" },
+  "identify": { "bots": ["examplebot"], "protocols": ["example.invalid/simulated"], "programs": ["simbridge"], "ghosts": "example_.+" },
   "prefix": { "default": "!ex" },
   "actions": {
     "createDm": { "params": { "person": { "kind": "person", "accepts": ["phone", "id"] } } },

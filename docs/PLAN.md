@@ -295,11 +295,16 @@ The Matrix SDK does not evaluate the necessary markers, so our own `Conversation
 - Ghosts are known by the Matrix IDs the bridge returns, or by the ghost ID pattern on the bridge's own homeserver, which comes from the profile and is confirmed together with the bot. A member from another homeserver is never a ghost. If the pattern is unknown, everybody is shown.
 - `io.element.functional_members` alone never hides anyone.
 - A private chat needs `com.beeper.room_type.v2` = `dm`. The older `com.beeper.room_type` is also `dm` for groups and counts only when exactly one ghost remains.
-- The user's own ghost comes from the bridge's reply for the user's own identifier or is confirmed once, never guessed from the name.
-- Hide management rooms and the bot's join messages.
+- The user's own ghost comes from the bridge's reply for the user's own identifier, from what the bridge wrote into a private chat, or is confirmed once, never guessed from the name. Until then it is shown. What it writes is called "You" and is not counted as unread.
+- The word of the bridge counts in a private chat only if the confirmed bot itself wrote the service members, names the ghost before itself there, made the room for one account at the service (`fi.mau.receiver`), and nobody but the bridge's own people and the user was ever in it. Behind itself the framework names assistants of the service, who are not the user. Somebody else on the server could have invited the user into a chat of their own. "This is not me" stands above the word of the bridge.
+- Hide management rooms and the bot's join messages. A management room is one without a marker in which nobody but the user and the bot has ever been, and which one of the two has made; whoever invites the bot into a chat and leaves must not hide it.
+- Hiding makes nothing look safer: the encryption is called "up to the bridge" in the chat info as soon as a confirmed bridge made the room, warnings about devices go on naming everybody, and a chat with a hidden bot offers no identity to compare. Receipts of a hidden bot say nothing about the person.
+- **"Every other member" needs the whole list,** and the server names only those who write. So `app_matrix` asks once for the people of all rooms of a bridge, with one request for all of them, and notes for which rooms it knows everybody. A gap in the sync takes the note back before the sync is stored. The room keeps its look for three seconds at most, until the server has said who is there now; anybody else who joins, is invited or writes ends it at once, and so does a number of people that is not the one this device knows. Groups of more than 100 people are asked for when they are opened and show everybody until then.
+- **A bridged private chat is a private chat in every place** (decided by the maintainer on 2026-12-27): list, title, conversation, chat info, search, forwarding, chats at the top, "New chat", screen reader, and the colour and letters of its picture. A notice says "Tobi: Hello", never "Tobi in Tobi". What the hidden bot says or the user has written at the service is told by no notice and not counted in one. The rule stands in `app_core` (`Chat.tellsOf`, `Chat.namesSenderOf`), so that push follows it too.
+- **On by default, with one switch for all bridges** in the account, on this device alone. Switched off, everybody is shown as Matrix has it, at once and without a restart. The chat with the bot is then in the list as well, but without its words, and stays out of notices, search and previews. The encryption is called "up to the bridge" either way.
 - The bot stays visible in the chat info under "Technical", and "Open the chat with the bot" is there and under "Services". An invisible participant would be a security problem.
 
-Tests: a stranger forges `m.bridge`, `functional_members` and the room type, also with the ID of the real bot in it; nobody may be hidden.
+Tests: a stranger forges `m.bridge`, `functional_members` and the room type, also with the ID of the real bot in it; nobody may be hidden. The rules are plain Dart (`resolver_test.dart` in `app_bridges`); `bridged_chats_test.dart` in `app_matrix` feeds them from a server in any order, and once more from the simulated bridge.
 
 ### Bridges of our own (prepared, not built)
 
@@ -547,6 +552,16 @@ Tests: access refused, limited and withdrawn; one number in two entries; numbers
 - **Calls** come after 1.0 (see section 10). Until then the app shows no call buttons.
 
 If a bridge cannot do something, Melrakki does not show it there.
+
+**Pictures of people and chats** stand wherever somebody is named with room for one. A chat with one person shows that person, a group its own picture, and whoever has none their initials or a symbol. If there are several pictures of a person, the first of these counts:
+
+1. the one the user has chosen for them (stage 4),
+2. the one of the device's address book, if the user has allowed that; off by default (stage 4, or a small piece before),
+3. the one of the service over which the user writes with them most, counted on the device over the last 90 days in both directions. Another service takes over only with a third more messages, so that the picture does not switch back and forth,
+4. any other, the newest first,
+5. the initials.
+
+Until people are joined over several services each private chat is one person, and 3 and 4 are the picture of that person and the one of the room. One function decides, `choosePicture` in `app_core`; whoever knows another picture only adds a candidate. Small versions come from the user's own server and lie in the vault, up to 40 MB, 8 MB on a workplace device. Ones not seen for 90 days go. The user sets, cuts, removes and takes back the own picture and that of a group.
 
 **Native Matrix chats** need no bridge and are complete by themselves:
 
@@ -867,7 +882,7 @@ The marker-text test also runs after opening an attachment, playing a video, rec
 
 ### Storage
 
-Attachments live inside an encrypted database as well: the Matrix SDK's file cache writes files straight to disk and therefore stays off. They have a database file of their own in the vault, so that storing or deleting a large one does not hold up messages. It keeps up to 2 GB; what was not used for the longest time goes first, but never a file that is not sent yet. One attachment has at most 100 MB, because the Matrix SDK encrypts and checks a file only as a whole. Its library needs four times the size in memory for that, and an encrypted file of 100 MB took up to 520 MB for a moment when measured. Only one is encrypted or opened at a time, and of those over 5 MB only one is loaded and one sent, whatever chats they are in. Files of unencrypted chats pass through piece by piece.
+Attachments live inside an encrypted database as well: the Matrix SDK's file cache writes files straight to disk and therefore stays off. They have a database file of their own in the vault, which also holds the small pictures of people and chats, so that storing or deleting a large one does not hold up messages. It keeps up to 2 GB; what was not used for the longest time goes first, but never a file that is not sent yet. One attachment has at most 100 MB, because the Matrix SDK encrypts and checks a file only as a whole. Its library needs four times the size in memory for that, and an encrypted file of 100 MB took up to 520 MB for a moment when measured. Only one is encrypted or opened at a time, and of those over 5 MB only one is loaded and one sent, whatever chats they are in. Files of unencrypted chats pass through piece by piece.
 
 | Platform | How the key is released |
 |---|---|
@@ -912,6 +927,7 @@ The **workplace profile** is chosen before sign-in and limits what the computer 
 - It is verified from the phone, which then asks "Whose device is this?", see below. It never requests, accepts or stores the key backup key, the Matrix recovery key, cross-signing keys or the key for shared drafts. The user's other Melrakki devices give secrets and older room keys only to devices on a list of full devices; unknown means no. The workplace device is never on it. Older messages stay locked there. Other Matrix clients of the user do not know this mark and may answer such requests; setup says so. A test sends these requests from a manipulated workplace client.
 - It keeps only selected chats, none of them selected beforehand, for 1, 7 or 30 days. Message keys for other chats are discarded, and of the account data of a chosen chat only the read mark, tags, the unread mark and the setting for previews are kept. The server sends such keys, invitations and more even when it is asked for the selected chats alone, so the app itself removes them ([prototype 12](prototypes/12-sharing.md)): the client before the SDK sees them, and the database again when something is written. No request about another chat, a secret or the backup goes out. What the app does not know is removed as well. What is too old goes at each unlock, before anything is shown; while it is locked nothing can be deleted, and the app says so.
 - Deleting old messages also shortens their keys: a key that is still in use opens only the messages that stay and later ones.
+- Of pictures of people and chats it keeps only those seen in a chosen chat, until the chat goes or nobody has looked at them for the chosen days.
 - It shows no invitations, finds no place, has no stickers of its own and fetches no link previews. Scheduled messages are listed only for the selected chats.
 - The choice is made before the vault exists and holds until everything is erased. Only the days can be shortened later, never extended. It lies in the vault and is written in the same step that creates it; nothing outside tells it. A profile that cannot be read opens no account; a vault without one counts as personal only if it shows that it was used before there were profiles. After a sign-out from elsewhere its data goes at once and not after seven days.
 - [One list](../packages/app_matrix/test/support/kept_tables.dart) names for each feature, table, column, kind of value and file why it may be there and when it goes. A test compares it with the databases as they are opened, so a change that stores something new fails until it has its row. A second test lives a day against a server that says everything and searches the bytes of the files, with a personal device as the control.
@@ -1184,6 +1200,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - The first start is one place and one sheet instead of pages that slide in. Protecting the app with a passphrase is offered first but can wait; the emergency key may go into a password manager instead of onto paper (wishes of the maintainer, 2026-12-27). Details in section 6.
 - Signing in happens inside the app by default, the browser is the other way; matrix.org is the provider that a new user finds set (2026-12-27; replaces "only the browser" for servers with OAuth). Details in section 3a.
 - DKIM signatures are checked with mail-auth, and the question for the key follows the rule in section 4 (2026-12-27).
+- Private chats over a bridge look and sound like private chats everywhere, without the bot, also in notices and push; on by default, with one switch for all bridges. Where the app is not sure, everybody stays in sight (2026-12-27). Details in section 3, "The bot disappears".
 - Faults found in libraries of others are reported to them, after the maintainer has seen the text (2026-12-27).
 - `docs/screenshots` shows the real app and is drawn anew with every visible change (2026-12-27).
 

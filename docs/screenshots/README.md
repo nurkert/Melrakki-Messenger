@@ -127,10 +127,22 @@ A name is enough to find somebody.
 <a href="new-chat-phone-german.webp"><img src="small/new-chat-phone-german.webp" width="250" alt="A name is enough to find somebody. (phone, German)"></a>
 </p>
 
+The part of a picture that stands for somebody is chosen with a finger.
+
+<p>
+<a href="own-picture-phone.webp"><img src="small/own-picture-phone.webp" width="250" alt="The part of a picture that stands for somebody is chosen with a finger. (phone)"></a>
+</p>
+
 Everything about a group, on one page.
 
 <p>
 <a href="chat-info-phone.webp"><img src="small/chat-info-phone.webp" width="250" alt="Everything about a group, on one page. (phone)"></a>
+</p>
+
+A chat from another service looks like any other. How it gets there is said openly.
+
+<p>
+<a href="service-chat-phone.webp"><img src="small/service-chat-phone.webp" width="250" alt="A chat from another service looks like any other. How it gets there is said openly. (phone)"></a>
 </p>
 
 ## Private by default

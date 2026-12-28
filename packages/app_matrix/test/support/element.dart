@@ -71,6 +71,13 @@ final class ElementWeb {
     return result;
   }
 
+  /// The addresses of all pictures of people and chats that it shows now.
+  Future<List<String>> faces() async =>
+      ((await _do('faces'))! as List<Object?>).cast();
+
+  /// Gives the user the picture in the file [path], as a person does it.
+  Future<void> setFace(String path) => _do('setFace', {'path': path});
+
   /// Returns whether it wants this device confirmed before it shows anything.
   Future<bool> signIn(String user) async {
     final answer = await _do('signIn', {

@@ -4,6 +4,7 @@ import 'package:app_core/app_core.dart';
 import 'fake_account.dart';
 import 'fake_sound.dart';
 import 'media_chat.dart';
+import 'sample_faces.dart';
 import 'sample_links.dart';
 import 'sample_pictures.dart';
 import 'sample_polls.dart';
@@ -31,6 +32,7 @@ final class Story {
   /// `WidgetTester.runAsync`.
   static Future<Story> tell({bool isGerman = false}) async {
     final story = Story._(isGerman: isGerman);
+    await story._faces();
     await story._hut();
     await story._garden();
     story
@@ -72,7 +74,35 @@ final class Story {
     omar: 'Omar',
   };
 
-  Person who(String id) => Person(id, _names[id]!);
+  /// Some have no picture, as in every list.
+  static const _drawn = {
+    anna: Face.anna,
+    ben: Face.ben,
+    mira: Face.mira,
+    lena: Face.lena,
+    mum: Face.mum,
+    omar: Face.omar,
+  };
+
+  static String? _faceOf(String? id) => switch (_drawn[id]) {
+    null => null,
+    final face => 'face-${face.name}',
+  };
+
+  Future<void> _faces() async {
+    for (final face in Face.values) {
+      account.pictures.here['face-${face.name}'] = await facePng(face);
+    }
+    account.pictures.here[hut] = await paintedPng(
+      StoryScene.hutByDay,
+      256,
+      256,
+    );
+    account.pictures.here[garden] = await paintedPng(StoryScene.bed, 256, 256);
+    account.pictures.me = who(anna);
+  }
+
+  Person who(String id) => Person(id, _names[id]!, pictureId: _faceOf(id));
   Reaction _reaction(String symbol, List<String> ids) => Reaction(symbol, [
     for (final id in ids) who(id),
   ], isMine: ids.contains(anna));
@@ -112,6 +142,7 @@ final class Story {
     text,
     sender: sender,
     name: _names[sender],
+    pictureId: _faceOf(sender),
     time: time,
     content: content,
     replyTo: to == null
@@ -138,6 +169,7 @@ final class Story {
     int? pinOrder,
     ChatNotices notices = ChatNotices.all,
     List<MediaMessage> files = const [],
+    ChatBridge? bridge,
   }) {
     final timeline = account.timelines[id] = FakeTimeline([...talk.reversed])
       ..rights = _rights;
@@ -155,10 +187,16 @@ final class Story {
         people: [for (final id in people) _names[id]!],
         isDirect: isDirect,
         contactId: contactId,
+        pictureId: isDirect
+            ? _faceOf(contactId)
+            : account.pictures.here.containsKey(id)
+            ? id
+            : null,
         isEncrypted: isEncrypted,
         unread: unread,
         notices: notices,
         last: talk.last,
+        bridge: bridge,
       ),
     ];
   }
@@ -522,10 +560,10 @@ final class Story {
   /// Whom the server knows, and what the group of the hut says about itself.
   void _people() {
     account.directory.people = [
-      const Person(lena, 'Lena Fischer'),
+      Person(lena, 'Lena Fischer', pictureId: _faceOf(lena)),
       const Person('@helena:example.net', 'Helena Krüger'),
       const Person('@lena.vogt:example.net', 'Lena Vogt'),
-      const Person(mira, 'Mira Yılmaz'),
+      Person(mira, 'Mira Yılmaz', pictureId: _faceOf(mira)),
       const Person(jonas, 'Jonas Weber'),
     ];
     ChatMember member(String id, [ChatRole role = ChatRole.member]) =>
@@ -545,6 +583,7 @@ final class Story {
         'From the 9th to the 12th. The key is at the farm.',
         'Vom 9. bis zum 12. Der Schlüssel liegt beim Hof.',
       ),
+      pictureId: hut,
       isEncrypted: true,
       access: ChatAccess.invited,
       history: ChatHistory.sinceInvited,
@@ -598,6 +637,18 @@ final class Story {
           ),
   ]..sort((a, b) => b.time.compareTo(a.time));
 
+  /// The way to a service, with a bot that nobody sees in the chat.
+  static ChatBridge _through(String service, String name) {
+    final bot = Person('@${service}bot:example.org', '$name bridge bot');
+    return ChatBridge(
+      service: service,
+      name: name,
+      bot: bot,
+      hidden: [bot],
+      botChatId: '$service-bot',
+    );
+  }
+
   void _others() {
     void one(
       String id,
@@ -610,6 +661,7 @@ final class Story {
       int unread = 0,
       ChatNotices notices = ChatNotices.all,
       bool isDirect = true,
+      ChatBridge? bridge,
     }) => _chat(
       id,
       name,
@@ -620,6 +672,7 @@ final class Story {
       pinOrder: pinOrder,
       unread: unread,
       notices: notices,
+      bridge: bridge,
     );
 
     _chat(
@@ -656,6 +709,7 @@ final class Story {
       'Is the hut heated? Take warm socks 🧦',
       'Ist die Hütte geheizt? Nimm warme Socken mit 🧦',
       pinOrder: 2,
+      bridge: _through('whatsapp', 'WhatsApp'),
     );
     one(
       'mira',
@@ -675,6 +729,7 @@ final class Story {
       'Nächstes Mal singen wir in der alten Kirche',
       isDirect: false,
       notices: ChatNotices.none,
+      bridge: _through('telegram', 'Telegram'),
     );
     one(
       'jonas',
@@ -683,6 +738,7 @@ final class Story {
       _at(1, 12.40),
       'Thank you for the book!',
       'Danke für das Buch!',
+      bridge: _through('signal', 'Signal'),
     );
     one(
       'house',

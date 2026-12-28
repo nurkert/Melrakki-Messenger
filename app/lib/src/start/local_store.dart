@@ -57,6 +57,7 @@ final class LocalStore {
     'lane_hint',
     'link_previews',
     'link_previews_encrypted',
+    'bridge_bots',
     'thread:',
     'poll:',
     'pollChange:',

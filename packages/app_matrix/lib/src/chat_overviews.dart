@@ -26,7 +26,7 @@ typedef _Look = ({Message? last, Reading reading, bool isAll});
 /// know who is named in one. The SDK shows an edit of the last message as a
 /// message, also by somebody else. So the newest events are looked at here.
 final class ChatOverviews {
-  ChatOverviews(this._client, this._queue);
+  ChatOverviews(this._client, this._queue, this._isOwn);
 
   /// Read again on every news of an unread chat, so not too many.
   static const _maxEvents = 100;
@@ -37,6 +37,10 @@ final class ChatOverviews {
 
   final MatrixClient _client;
   final ActionQueue _queue;
+
+  /// Whether somebody in a chat is the user themself at a service. The server
+  /// counts what they write there like the words of others.
+  final bool Function(String chatId, String userId) _isOwn;
   final _overviews = <String, _Overview>{};
 
   /// What the server counted when a chat was looked at. A sync changes its
@@ -66,11 +70,14 @@ final class ChatOverviews {
         () async => look = await _look(room, index, server),
       );
       final (last: newest, :reading, :isAll) = look;
-      final messages = reading.unread;
+      final messages = [
+        for (final message in reading.unread)
+          if (!_isOwn(room.id, message.senderId)) message,
+      ];
       _overviews[room.id] = (
         last: newest,
         unread: messages,
-        others: reading.others,
+        others: reading.others + reading.unread.length - messages.length,
         counts: isAll
             ? (
                 messages: messages.length,
@@ -82,6 +89,33 @@ final class ChatOverviews {
       await _tellAnswered(room, reading);
     }
   }
+
+  /// Looks into those of [rooms] first that would stand high in the list for
+  /// something that is no message, such as an edit of a message of weeks ago.
+  /// Otherwise they would stand there for a moment and then jump away. Ends once
+  /// the first [_settledFirst] places are certain, and after [_mostFirst] looks.
+  Future<void> settleFirst(Iterable<Room> rooms) async {
+    final byTime = [
+      for (final room in rooms)
+        if (room.membership == Membership.join && !room.isSpace)
+          if (room.lastEvent case final last?) (room, last),
+    ]..sort((a, b) => b.$2.originServerTs.compareTo(a.$2.originServerTs));
+    var (settled, looks) = (0, 0);
+    for (final (room, last) in byTime) {
+      if (settled == _settledFirst || looks == _mostFirst) return;
+      if (needsOthers(last) && _overviews[room.id] == null) {
+        looks++;
+        await refresh([room]);
+        final shown = lastMessage(room)?.time;
+        if (shown?.isBefore(last.originServerTs) ?? false) continue;
+      }
+      settled++;
+    }
+  }
+
+  /// More than a screen shows.
+  static const _settledFirst = 20;
+  static const _mostFirst = 40;
 
   static Message? _lastIn(MessageIndex index) =>
       index.messages.where((m) => m.content.isNews).firstOrNull;

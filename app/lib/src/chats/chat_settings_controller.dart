@@ -2,7 +2,6 @@
 import 'dart:async';
 
 import 'package:app_core/app_core.dart';
-import 'package:app_matrix/pictures.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,7 +11,6 @@ import 'session_providers.dart';
 final class ChatSettingsView {
   const ChatSettingsView({
     this.state,
-    this.picture,
     this.problem,
     this.isLoadingMembers = false,
     this.membersProblem,
@@ -20,9 +18,6 @@ final class ChatSettingsView {
 
   /// Null until it is open.
   final ChatSettingsState? state;
-
-  /// Drawn again here, so nothing of the original file is decoded elsewhere.
-  final Uint8List? picture;
 
   /// Why it could not be opened.
   final AccountException? problem;
@@ -61,7 +56,6 @@ final class ChatSettingsController extends Notifier<ChatSettingsView> {
   ChatSettings? _settings;
   StreamSubscription<void>? _updates;
   bool _isOpening = false;
-  String? _pictureId;
 
   @override
   ChatSettingsView build() {
@@ -96,32 +90,9 @@ final class ChatSettingsController extends Notifier<ChatSettingsView> {
   void _show(ChatSettingsState next) {
     state = ChatSettingsView(
       state: next,
-      picture: next.pictureId == _pictureId ? state.picture : null,
       isLoadingMembers: state.isLoadingMembers,
       membersProblem: state.membersProblem,
     );
-    if (next.pictureId != _pictureId) {
-      _pictureId = next.pictureId;
-      if (next.pictureId != null) unawaited(_loadPicture(next.pictureId!));
-    }
-  }
-
-  /// Without a word if it fails: the initials stay.
-  Future<void> _loadPicture(String id) async {
-    try {
-      final file = await _settings!.loadPicture();
-      if (file == null) return;
-      final picture = await redrawnPicture(file, longest: 256);
-      if (!ref.mounted || _pictureId != id) return;
-      state = ChatSettingsView(
-        state: state.state,
-        picture: picture,
-        isLoadingMembers: state.isLoadingMembers,
-        membersProblem: state.membersProblem,
-      );
-    } on AccountException {
-      return;
-    }
   }
 
   Future<void> loadMembers() async {
@@ -131,7 +102,6 @@ final class ChatSettingsController extends Notifier<ChatSettingsView> {
     void show({required bool isLoading, AccountException? problem}) =>
         state = ChatSettingsView(
           state: settings.state,
-          picture: state.picture,
           isLoadingMembers: isLoading,
           membersProblem: problem,
         );

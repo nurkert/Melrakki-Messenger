@@ -11,9 +11,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../browser/browser_trips.dart';
 import '../browser/system_gate.dart';
+import '../chats/bridge_bots.dart';
 import '../chats/session_providers.dart';
 import '../commands/shortcuts.dart';
 import '../lock/unlock_controller.dart';
+import '../media/avatar_store.dart';
 import '../media/chosen_files.dart';
 import '../media/file_drops.dart';
 import '../media/playing.dart';
@@ -922,6 +924,10 @@ final class AppController extends Notifier<AppPhase> {
         remove: removeProtection,
       ),
     );
+    // What the first frame shows is opened before it, as far as it is here.
+    await content.preparePictures();
+    // Whoever locked meanwhile has ended it already.
+    if (isOvertaken()) return;
     state = Unlocked(content.container, isProtected: session.isProtected);
   }
 
@@ -1128,6 +1134,12 @@ final class _Content {
     _states = _account.states.listen((_) => _belong());
     // An answer from the browser counts whatever is on the screen.
     container.listen(browserSignInProvider, (_, _) {});
+    // How chats look counts before the list is seen for the first time.
+    container.listen(
+      hidesBotsProvider,
+      (_, hides) => _account.hidesBots = hides,
+      fireImmediately: true,
+    );
     // So does a chat that goes, on a workplace device.
     container.listen(chosenChatsProvider, (_, _) {});
     // Whoever looks away may go on writing on another device.
@@ -1149,6 +1161,13 @@ final class _Content {
   bool _isOver = false;
   Future<void> _finishing = Future.value();
   Future<void> _cleaning = Future.value();
+
+  /// The pictures of the chats at the top of the list. It ends soon, whatever
+  /// happens.
+  Future<void> preparePictures() async {
+    if (_isLeft) return;
+    await container.read(avatarStoreProvider).prepareFirst(_account.chats);
+  }
 
   /// Without a parent: nothing in it can be kept by the rest of the app.
   final ProviderContainer container;

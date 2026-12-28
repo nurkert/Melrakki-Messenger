@@ -61,15 +61,18 @@ void main() {
             ),
           ),
         );
-        final ground = tester.widget<ColoredBox>(
+        final ground = tester.widget<DecoratedBox>(
           find.descendant(
             of: find.byType(AppAvatar),
-            matching: find.byType(ColoredBox),
+            matching: find.byType(DecoratedBox),
           ),
         );
         final text = tester.widget<Text>(find.text('AB'));
         expect(
-          contrast(ground.color, text.style!.color!),
+          contrast(
+            (ground.decoration as BoxDecoration).color!,
+            text.style!.color!,
+          ),
           greaterThanOrEqualTo(4.5),
           reason: 'pair $id',
         );

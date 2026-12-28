@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
-import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
@@ -72,11 +71,15 @@ extension ChatTexts on AppLocalizations {
         : foreignName(name);
   }
 
+  /// The same in [chat], where the user can have written at the service itself.
+  String senderIn(Chat? chat, Message message) =>
+      chat?.bridge?.own.contains(message.senderId) ?? false
+      ? you
+      : sender(message);
+
   /// Whether a message needs the name of its sender. In a chat with one person
   /// it does not, unless somebody else wrote it, who has left since.
-  bool namesSender(Chat chat, Message message) =>
-      !chat.isDirect ||
-      chat.contactId != null && message.senderId != chat.contactId;
+  bool namesSender(Chat chat, Message message) => chat.namesSenderOf(message);
 
   /// A message on a line anywhere: in the list, a quote, a notice. Where
   /// somebody is belongs only into the conversation, see [contentInFull].
@@ -267,13 +270,14 @@ extension ChatTexts on AppLocalizations {
   /// The last message for the list, on one line.
   String preview(Chat chat) {
     final message = chat.lastMessage;
+    if (chat.isWithBot) return bridgeBotChat;
     if (message == null) return conversationEmpty;
     if (message.delivery == Delivery.failed) return sendFailed;
     final text = content(message.content).replaceAll(RegExp(r'\s+'), ' ');
     return message.delivery != null
         ? previewOwn(text)
         : namesSender(chat, message)
-        ? previewFrom(sender(message), text)
+        ? previewFrom(senderIn(chat, message), text)
         : text;
   }
 
@@ -339,31 +343,4 @@ extension ChatTexts on AppLocalizations {
       b.day,
     ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
   }
-}
-
-class ChatAvatar extends StatelessWidget {
-  const ChatAvatar({
-    super.key,
-    required this.chat,
-    this.id = '',
-    this.size = 40,
-  });
-
-  final Chat? chat;
-
-  /// If the chat is not in the list yet.
-  final String id;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => AppAvatar(
-    // The colour somebody has everywhere else too.
-    id: chat?.contactId ?? chat?.id ?? id,
-    // Without the marks around each name, which are no initials.
-    name: AppLocalizations.of(context)
-        .chatName(chat)
-        .replaceAll(RegExp('[\u2068\u2069]'), ''),
-    size: size,
-    icon: chat == null || chat!.isDirect ? null : AppIcons.group,
-  );
 }

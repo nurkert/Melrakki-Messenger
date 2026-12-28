@@ -46,6 +46,7 @@ import '../scheduled/scheduling.dart';
 import '../search/chat_finder.dart';
 import '../search/find_bar.dart';
 import '../shared/action_button.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
 import '../shared/failure_text.dart';
@@ -455,7 +456,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final texts = AppLocalizations.of(context);
     final view = ref.watch(timelineProvider(widget.chatId));
     final chat = _lastChat =
-        ref.watch(chatsProvider.select(_chatIn)) ?? _lastChat;
+        ref.watch(chatsProvider.select(_chatIn)) ??
+        ref.watch(chatsWithBotsProvider.select(_chatIn)) ??
+        _lastChat;
     final ending = ref.watch(
       entriesProvider.select(
         (e) => e.endings.where((e) => e.chatId == widget.chatId).firstOrNull,
@@ -539,7 +542,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final pins = view.state.pins.length;
     // Another chat has the same name.
     final address = ref.watch(namesakesProvider)[widget.chatId];
-    final isInside = _chatIn(ref.read(chatsProvider)) != null;
+    final isInside =
+        (_chatIn(ref.read(chatsProvider)) ??
+            _chatIn(ref.read(chatsWithBotsProvider))) !=
+        null;
     VoidCallback? on(
       Message? message,
       bool Function(Message) isPossible,
@@ -678,7 +684,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 : typing ??
                       address ??
                       (chat == null || chat.isDirect
-                          ? null
+                          ? chat?.bridge?.name
                           : texts.members(chat)),
             warns: isUnencrypted,
             pressHint: texts.chatOpenDetails,

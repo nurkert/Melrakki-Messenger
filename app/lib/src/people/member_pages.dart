@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/chat_settings_controller.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import '../shared/people_texts.dart';
@@ -14,6 +15,7 @@ import '../shared/people_texts.dart';
 class MembersView extends StatefulWidget {
   const MembersView({
     super.key,
+    required this.chatId,
     required this.view,
     required this.search,
     required this.onSearch,
@@ -22,9 +24,18 @@ class MembersView extends StatefulWidget {
     required this.onLetIn,
     required this.onRefuse,
     required this.onTryAgain,
+    this.hidden = const {},
+    this.footer,
   });
 
+  final String chatId;
   final ChatSettingsView view;
+
+  /// IDs of those who are named elsewhere.
+  final Set<String> hidden;
+
+  /// Below everybody.
+  final Widget? footer;
   final String search;
   final ValueChanged<String> onSearch;
   final bool isBusy;
@@ -60,9 +71,10 @@ class _MembersViewState extends State<MembersView> {
     final words = widget.search.toLowerCase().trim();
     final found = [
       for (final member in state.members)
-        if ('${member.person.name} ${member.person.id}'.toLowerCase().contains(
-          words,
-        ))
+        if (!widget.hidden.contains(member.person.id) &&
+            '${member.person.name} ${member.person.id}'.toLowerCase().contains(
+              words,
+            ))
           member,
     ];
     var room = _shown;
@@ -79,6 +91,7 @@ class _MembersViewState extends State<MembersView> {
           _Row(
             key: ValueKey(member.person.id),
             member: member,
+            chatId: widget.chatId,
             isNamesake: namesakes.contains(member.person.id),
             isBusy: widget.isBusy,
             onPressed: () => widget.onMember(member.person.id),
@@ -127,6 +140,7 @@ class _MembersViewState extends State<MembersView> {
               ),
             ),
           ),
+        ?widget.footer,
         if (found.length > _shown)
           Center(
             child: AppButton(
@@ -149,6 +163,7 @@ class _Row extends StatelessWidget {
   const _Row({
     super.key,
     required this.member,
+    required this.chatId,
     required this.isNamesake,
     required this.isBusy,
     required this.onPressed,
@@ -157,6 +172,7 @@ class _Row extends StatelessWidget {
   });
 
   final ChatMember member;
+  final String chatId;
   final bool isNamesake;
   final bool isBusy;
   final VoidCallback onPressed;
@@ -176,7 +192,7 @@ class _Row extends StatelessWidget {
       if (said.isNotEmpty) texts.endedReason(said),
     ];
     return AppPersonRow(
-      avatar: AppAvatar(id: person.id, name: name, size: 32),
+      avatar: PersonAvatar(person, chatId: chatId, size: 32),
       title: name.isEmpty ? texts.contactTitle : name,
       text: about.isEmpty ? null : about.join('\n'),
       isWhole: true,

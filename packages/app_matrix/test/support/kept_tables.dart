@@ -95,6 +95,12 @@ const List<Kept> keptOnWorkplaceDevice = [
     goes: '',
   ),
   (
+    feature: 'Pictures of people and chats',
+    offered: 'of chosen chats; others are shown, but not kept',
+    stored: 'profile_pictures, profile_picture_chats',
+    goes: 'with the chat, or when not seen for the chosen days',
+  ),
+  (
     feature: 'Rule of the account for previews of media',
     offered: 'respected',
     stored: 'account data m.media_preview_config',
@@ -133,7 +139,9 @@ const List<Kept> keptOnWorkplaceDevice = [
   (
     feature: 'Confirmed bridges',
     offered: 'yes, so that their chats look native; nothing goes to a bot',
-    stored: 'bridges: bot, service and what was shown; no chat, no person',
+    stored:
+        'bridges: bot, service, what was shown and who the user is there; '
+        'known_people: IDs of chats',
     goes: 'when the user removes one, or at sign-out',
   ),
   (
@@ -428,6 +436,11 @@ const Map<String, Map<String, KeptTable>> keptTables = {
       goes: 'at sign-out',
       columns: {'position': 'a number'},
     ),
+    'known_people': (
+      why: 'of which chats all people are known, so that a bot can be hidden',
+      goes: 'after a gap in the sync, with the chat, or at sign-out',
+      columns: {'room': 'the chat'},
+    ),
     'sqlite_sequence': (
       why: 'numbers that are never given twice',
       goes: 'stays: it says how much there was, not what',
@@ -639,7 +652,9 @@ const Map<String, Map<String, KeptTable>> keptTables = {
         'confirmed_at': 'when the user said yes',
         'is_for_new_chats': 'yes or no',
         'identity': 'the public key of the bot',
-        'shown': 'what spoke for and against it then, without a chat',
+        'shown':
+            'what spoke for and against it then, without a chat, and which of '
+            'its users the user is',
         'stop': 'what has changed since then',
       },
     ),
@@ -750,6 +765,28 @@ const Map<String, Map<String, KeptTable>> keptTables = {
       why: 'whose files are looked for when a chat goes',
       goes: 'with the chat',
       columns: {'account_id': 'the account', 'chat_id': 'the chat'},
+    ),
+    'profile_pictures': (
+      why: 'pictures of people and chats that were seen in a chosen chat',
+      goes:
+          'with the last chosen chat they were seen in, when nobody has looked '
+          'at them for the chosen days, or when there is no room',
+      columns: {
+        'account_id': 'the account',
+        'picture_id': 'its address on the server',
+        'pixels': 'how large',
+        'used_at': 'when it was seen last',
+        'data': 'the bytes',
+      },
+    ),
+    'profile_picture_chats': (
+      why: 'so that such a picture goes with its chat',
+      goes: 'with the chat or the picture',
+      columns: {
+        'account_id': 'the account',
+        'picture_id': 'its address on the server',
+        'chat_id': 'the chat',
+      },
     ),
     'sqlite_sequence': (
       why: 'numbers that are never given twice',
@@ -936,6 +973,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'lane_hint': 'that a hint about hiding threads was shown',
     'link_previews': 'never here: this device shows none and has no switch',
     'link_previews_encrypted': 'the same',
+    'bridge_bots': 'whether the bots of bridges are shown',
     'thread:':
         'ID of the thread that an empty field writes to, and when it was '
         'chosen, by its chat; goes after the days as well',

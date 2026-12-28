@@ -1,0 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+#cut{width:260px;height:260px;margin:14px auto;border-radius:var(--r-m);overflow:hidden;position:relative;cursor:move;touch-action:none}
+#cut .scene{width:100%;height:100%;border-radius:0;pointer-events:none}
+#cut i{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 200px var(--over);border:2px solid var(--on);pointer-events:none}

@@ -13,12 +13,17 @@ class AppReaders extends StatelessWidget {
   const AppReaders({
     super.key,
     required this.people,
+    this.avatarOf,
     required this.label,
     required this.names,
     required this.onPressed,
   });
 
   final List<({String id, String name})> people;
+
+  /// Draws one of [people] at its place in the list, so large. Without it
+  /// their letters are shown.
+  final Widget Function(int index, double size)? avatarOf;
 
   /// Read aloud.
   final String label;
@@ -76,11 +81,13 @@ class AppReaders extends StatelessWidget {
                               ),
                             ],
                           ),
-                          child: AppAvatar(
-                            id: person.id,
-                            name: person.name,
-                            size: _size,
-                          ),
+                          child:
+                              avatarOf?.call(i, _size) ??
+                              AppAvatar(
+                                id: person.id,
+                                name: person.name,
+                                size: _size,
+                              ),
                         ),
                       ),
                   ],
