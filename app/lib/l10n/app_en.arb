@@ -217,6 +217,7 @@
   "noChatText": "Or begin a new one. It is encrypted from the first message.",
   "firstChatTitle": "It is quiet here",
   "firstChatText": "Begin a chat. It is encrypted from the first message.",
+  "chatNotLooked": "The last message is not loaded yet.",
   "conversationEmpty": "No messages yet.",
   "messageField": "Message",
   "send": "Send",

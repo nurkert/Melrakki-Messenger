@@ -26,6 +26,7 @@ final class Chat {
     this.pinOrder,
     this.bridge,
     this.isWithBot = false,
+    this.isLastUnknown = false,
   }) : people = List.unmodifiable(people),
        nameless = List.unmodifiable(nameless);
 
@@ -75,6 +76,10 @@ final class Chat {
   final int? pinOrder;
   bool get isPinned => pinOrder != null;
   final Message? lastMessage;
+
+  /// Whether nobody has looked yet if there is a newer message. Then none is no
+  /// promise, and [lastMessage] is what was known before.
+  final bool isLastUnknown;
 
   /// Set if a bridge that the user has confirmed made this chat.
   final ChatBridge? bridge;

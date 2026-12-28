@@ -17,7 +17,9 @@ import 'bot_chat_store.dart';
 import 'bridge_marks.dart';
 import 'delayed_events.dart' show delayIdIn;
 import 'file_transfers.dart';
+import 'last_event.dart';
 import 'link_preview_event.dart';
+import 'matrix_client.dart' show MatrixClient;
 import 'message_index.dart';
 import 'room_people.dart';
 import 'search_notes.dart';
@@ -99,6 +101,9 @@ final class MatrixStore extends MatrixSdkDatabase {
         throw const AccountException(AccountFailure.startFailed);
       }
     }
+    // The fault could not happen on a workplace device: it keeps no pictures of
+    // links.
+    if (limits == null) await findLostMessages(db);
     final store = MatrixStore._(
       db,
       trust,
@@ -113,6 +118,76 @@ final class MatrixStore extends MatrixSdkDatabase {
     await store._recallMembers();
     return store;
   }
+
+  /// Versions from 26 December 2026 on could store messages without noting them
+  /// in the list of their chat, together with the place in the syncs, so the
+  /// server did not send them again. Looks once for chats with such messages, and
+  /// lets them begin anew as after a gap in the syncs: the server gives their
+  /// history again, in its order. Nothing is deleted but the list.
+  ///
+  /// The rows of the messages are numbered as they came, see [ThreadNotes]. After
+  /// a gap the SDK makes the list anew and leaves the older messages where they
+  /// are. So one without a place in the list, but with a higher number than one
+  /// that has a place, is lost, or an older one that was changed since. For that
+  /// one the way through the server is needless, but does no harm.
+  @visibleForTesting
+  static Future<void> findLostMessages(Database db) =>
+      db.transaction((t) async {
+        final [version] = await t.rawQuery('PRAGMA user_version');
+        if (version.values.single != 0) return;
+        await t.execute('PRAGMA user_version = 1');
+        final tables = await t.query(
+          'sqlite_master',
+          where: "name IN ('box_events', 'box_timeline_fragments')",
+        );
+        if (tables.length < 2) return;
+        final place = await t.query('box_client', where: "k = 'prev_batch'");
+        if (place.isEmpty) return;
+        for (final row in await t.rawQuery(_chatsWithLost)) {
+          final key = row['chat']! as String;
+          final chat = key.substring(0, key.length - 1);
+          final rooms = await t.query(
+            'box_rooms',
+            where: 'k = ?',
+            whereArgs: [chat],
+          );
+          if (rooms.isEmpty) continue;
+          final room = jsonDecode(rooms.single['v']! as String) as Map;
+          await t.update(
+            'box_rooms',
+            {
+              'v': jsonEncode({...room, 'prev_batch': place.single['v']}),
+            },
+            where: 'k = ?',
+            whereArgs: [chat],
+          );
+          await t.delete(
+            'box_timeline_fragments',
+            where: 'k = ?',
+            whereArgs: [key],
+          );
+        }
+      });
+
+  /// Only through the indexes, without reading a message. The keys of a chat are
+  /// those between its ID with "|" and with the sign after it.
+  static const _chatsWithLost = '''
+WITH listed(chat, n) AS MATERIALIZED (
+  SELECT l.k, e.rowid FROM box_timeline_fragments l
+  JOIN json_each(l.v) j JOIN box_events e ON e.k = l.k || j.value
+  WHERE l.k NOT LIKE '%|SENDING'
+), chats(chat, first, count) AS MATERIALIZED (
+  SELECT chat, min(n), count(DISTINCT n) FROM listed GROUP BY chat
+), waiting(k) AS MATERIALIZED (
+  SELECT substr(l.k, 1, length(l.k) - 7) || j.value
+  FROM box_timeline_fragments l JOIN json_each(l.v) j
+  WHERE l.k LIKE '%|SENDING'
+)
+SELECT chat FROM chats WHERE count < (
+  SELECT count(*) FROM box_events e
+  WHERE e.k > chat AND e.k < substr(chat, 1, length(chat) - 1) || '}'
+  AND e.rowid >= first AND e.k NOT IN (SELECT k FROM waiting)
+)''';
 
   /// The stored memberships by their [keys], see [rowKey], in few questions.
   Future<Map<String, Map<String, Object?>>> membersAt(
@@ -424,6 +499,7 @@ final class MatrixStore extends MatrixSdkDatabase {
     await people.drop(roomId);
     await super.forgetRoom(roomId);
     _limits?.forget(roomId);
+    await _trust.forgetArrivalsIn(roomId);
     await _files.forgetChat(roomId);
   }
 
@@ -483,7 +559,71 @@ final class MatrixStore extends MatrixSdkDatabase {
       return;
     }
     if (_limits != null && lastEvent != null) _cutPreviews(lastEvent);
+    if (roomUpdate is JoinedRoomUpdate) {
+      lastEvent = await _knownLast(roomId, roomUpdate, lastEvent, client);
+    }
     await super.storeRoomUpdate(roomId, roomUpdate, lastEvent, client);
+  }
+
+  /// The SDK puts something with the time of now in the place of a message that a
+  /// sync has left out, and forgets the one before. See [LastEvent].
+  Future<Event?> _knownLast(
+    RoomId roomId,
+    JoinedRoomUpdate update,
+    Event? last,
+    Client client,
+  ) async {
+    final room = client.getRoomById(roomId);
+    if (room == null) return last;
+    if (LastEvent.isOurs(last)) return last;
+    final MatrixClient(:isBrought, :isCancelledId) = client as MatrixClient;
+    final mark = isBrought?.call(roomId);
+    if (last == null ? !(mark ?? false) : !LastEvent.isPlaceholder(last)) {
+      return last;
+    }
+    final before = await super.getSingleRoom(
+      client,
+      roomId,
+      loadImportantStates: false,
+    );
+    final known = switch (before?.lastEvent) {
+      final Event event when isCancelledId(event.eventId) => null,
+      final event => event,
+    };
+    // Nothing was left out this time: what was to be asked still is.
+    if (LastEvent.isOurs(known) && !(update.timeline?.limited ?? false)) {
+      // ignore: invalid_use_of_internal_member, the SDK would ask again
+      room.lastEvent = Event.fromJson(known!.toJson(), room);
+      final former = LastEvent.formerIn(room);
+      // The SDK deletes only what stands there itself.
+      if (former != null &&
+          (update.timeline?.events?.any((e) => e.redacts == former.eventId) ??
+              false)) {
+        // ignore: invalid_use_of_internal_member, as above
+        room.lastEvent = LastEvent.unknown(
+          room,
+          isBrought: LastEvent.isBrought(room),
+          former: await getEventById(former.eventId, room),
+          time: former.originServerTs,
+          id: known.eventId,
+        );
+      }
+      return room.lastEvent;
+    }
+    final former = before != null && LastEvent.isPlaceholder(known)
+        ? LastEvent.formerIn(before)
+        : known;
+    // ignore: invalid_use_of_internal_member, as above
+    return room.lastEvent = LastEvent.unknown(
+      room,
+      isBrought: before == null ? mark : LastEvent.isBrought(before) ?? mark,
+      // A workplace device keeps nothing beside what its days are counted for.
+      former: _limits != null || former == null
+          ? null
+          // This sync can have deleted it.
+          : await getEventById(former.eventId, room) ?? former,
+      time: known?.originServerTs,
+    );
   }
 
   @override
