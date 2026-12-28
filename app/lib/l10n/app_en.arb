@@ -604,8 +604,14 @@
   "requestIgnore": "Decline and ignore",
   "requestWithdraw": "Withdraw request",
   "requestWaits": "You asked to join. Somebody inside has to answer.",
-  "invitationDirect": "wants to write with you",
+  "requestSlow": "The server is taking its time. It is still being asked.",
+  "requestIn": "You are connected",
+  "requestsFolded": "{count, plural, =1{1 request} other{{count} requests}}",
+  "requestsFoldedText": "Show all and answer them",
+  "invitationDirect": "Would like to write to you",
+  "invitationDirectNew": "Somebody new would like to write to you",
   "invitationGroup": "{person} invites you",
+  "invitationGroupNew": "{person}, somebody new to you, invites you",
   "invitationAnswer": "{person} lets you in",
   "invitationSpace": "{person} invites you to a collection of chats",
   "invitationExplained": "Names can be chosen freely. Only the full ID says who it really is. If you decline, the servers see that, and so can the person.",
@@ -742,6 +748,32 @@
   "leaveChecking": "Checking who else can manage this chat …",
   "leaveUnchecked": "It could not be checked who else can manage this chat. You may be the only one. Then nobody could change or remove anything here after you leave.",
   "leaveChooseAdmin": "Choose somebody",
+  "menuHideChat": "Hide until somebody writes",
+  "swipeHide": "Hide",
+  "swipeLeave": "Leave",
+  "swipeDelete": "Delete",
+  "deleting": "“{name}” and its messages are being deleted. The other person keeps them.",
+  "leavingGroup": "You are leaving “{name}”.",
+  "leavingAsks": "Checking who else can manage it …",
+  "leavingLast": "Nobody else can manage it then.",
+  "leavingUnknown": "Whether somebody else can manage it could not be checked.",
+  "leavingDoor": "To come back you need somebody who lets you in.",
+  "leavingUnsent": "What you have not sent there goes too.",
+  "leavingMany": "{count, plural, =1{1 chat is} other{{count} chats are}} being deleted or left.",
+  "leavingManyLast": "Nobody else can manage one of them then.",
+  "leavingManyDoor": "To come back you may need somebody who lets you in.",
+  "notLeft": "“{name}” is still there. {problem}",
+  "wantedChat": "“{name}” stays: there is a new message.",
+  "hidden": "“{name}” is hidden until somebody writes. You are still in it.",
+  "hiddenOf": "“{name}” is hidden until somebody writes. Nothing changes at {service}.",
+  "actionLeaveChat": "Delete or leave the chat",
+  "fullSwipeTitle": "Swiping all the way",
+  "fullSwipeText": "What happens to a chat when you swipe it all the way to the left. The way back stays open for five seconds.",
+  "fullSwipeLeave": "Delete",
+  "fullSwipeLeaveText": "A group is left. A chat from another service is only hidden.",
+  "fullSwipeMute": "Mute",
+  "fullSwipeNothing": "Nothing",
+  "fullSwipeNothingText": "Only the two buttons appear.",
   "endedRefused": "You were not let in",
   "@@locale": "en",
   "@noticeMessages": {
@@ -862,10 +894,79 @@
       }
     }
   },
+  "@deleting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@leavingGroup": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@leavingMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@wantedChat": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@notLeft": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "problem": {
+        "type": "String"
+      }
+    }
+  },
+  "@hidden": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@hiddenOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "@requestsFolded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@requestsMore": {
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "@invitationGroupNew": {
+    "placeholders": {
+      "person": {
+        "type": "String"
       }
     }
   },

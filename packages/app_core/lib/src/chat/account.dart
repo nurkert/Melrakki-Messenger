@@ -351,6 +351,11 @@ abstract interface class ChatAccount {
   /// Its open timelines and settings close. Others keep what was written.
   Future<void> leave(String chatId);
 
+  /// Whether a bridge has marked the chat, or somebody who says to be one: the
+  /// user need not have confirmed it. What is done there can then also count at
+  /// the other service, as that server has set it up, and nobody can tell here.
+  Future<bool> isFromBridge(String chatId);
+
   /// About which messages of a chat the user is told, on all devices. The
   /// server knows it. Needs a connection.
   Future<void> setNotices(String chatId, ChatNotices notices);

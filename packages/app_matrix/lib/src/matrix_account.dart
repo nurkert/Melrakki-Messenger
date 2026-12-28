@@ -1734,6 +1734,13 @@ final class MatrixAccount implements ChatAccount {
   });
 
   @override
+  Future<bool> isFromBridge(String chatId) => quietly(() async {
+    if (_bridged[chatId] != null || _bridged.isBotChat(chatId)) return true;
+    final marks = await _signedIn.store.bridgeMarks.read({chatId});
+    return marks[chatId]?.isNotEmpty ?? false;
+  });
+
+  @override
   Future<void> setNotices(String chatId, ChatNotices notices) =>
       quietly(() async {
         await _noticeRules.set(_signedIn, _joined(chatId).id, notices);

@@ -430,7 +430,14 @@ void main() {
         .identity!
         .userId;
     final group = await ben.inviteToGroup('$marker group', anna);
-    final accept = find.widgetWithText(AppButton, 'Accept').hitTestable();
+    final accept = find
+        .descendant(
+          of: find.byType(AppRequest),
+          matching: find.byWidgetPredicate(
+            (w) => w is AppPressable && w.label == 'Accept',
+          ),
+        )
+        .hitTestable();
     if (find.byType(ChatList).evaluate().isEmpty) {
       await app.tap(find.byType(BackCorner));
     }
@@ -438,9 +445,17 @@ void main() {
     while (!await ben.isJoined(group, anna)) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    await app.waitFor(find.byType(AppComposer));
-    // One fades into the other.
+    // The request becomes a chat of the list, and a press opens it.
     await app.waitFor(find.byType(AppRequest), isGone: true);
+    await app.tap(
+      find.widgetWithText(AppConversationTile, '$marker group').hitTestable(),
+    );
+    await app.waitForValue(
+      () => (app.phase as Unlocked).content.read(openChatProvider) == group
+          ? true
+          : null,
+    );
+    await app.waitFor(find.byType(AppComposer));
     // Back to the other chat, which is below it.
     await app.step(LogicalKeyboardKey.arrowDown);
     await app.waitFor(find.text('$marker.txt'));
