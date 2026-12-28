@@ -132,6 +132,11 @@ A style of our own between the systems: blurred, calm, a hairline and a soft sha
 - "Show" is a list and no text: one sentence that is true of everybody, then the people in groups by reason. Only the text of a group says what is closed for them, in the words for one or for several. A row has only what can really be done: "Ask" where a private chat is there in which they can read it, and it puts the words into that field and sends nothing. For all others there is a text to copy, because they could not read it here. IDs come only after a press, under "Technical", or where two have the same name.
 - A changed identity is none of this. It stops sending, stands first with the name, and is never part of a number.
 - **An own message that did not arrive says so below it**, and has no check mark, in `warning` with a symbol: "Did not reach WhatsApp", "Did not arrive" while the bridge is not confirmed, "Nobody else can read this" without one, "The change did not arrive" if only the newest words are missing. Each such message says it itself. The list begins with "Did not arrive". "Send again" is at the message as soon as it would arrive.
+- **What the service has made of a message** stands at the message too, as far as its bridge says so, and never as a message of a bot. Two check marks: the service has it. In a chat without such word there is one, and no hint of a second. "Is being passed on to WhatsApp …" with a clock, while the bridge itself tries again and for two minutes at most. "Not sent to WhatsApp" in `warning`, with "Send again" and "Why?". "Perhaps not sent to WhatsApp" where nobody answered: there only "Why?", which says to look there first, before it offers to send again.
+  - "Why?" is one short text: the reason in our words and what helps. What is not known is not guessed: "WhatsApp did not take it." The words of the bridge stand last, under "Technical". "Send again" is not there where the same would be refused again, and while the bridge gets no keys the way leads to "What to do" instead.
+  - From two such messages on, one line above the field counts those that can go now, and sends them in their order.
+  - A change that was refused is said like one that failed, "The change is not at WhatsApp", with "Leave it", which brings the former words back. A deletion that was refused says "Still there at WhatsApp".
+  - What this device knows itself about the keys always comes first.
 - **What came through the bridge of a chat** has nothing below it, like a confirmed message, and does not cut a block in two. Only its details speak: "It came through your connection to WhatsApp. It is encrypted up to there, and the connection can read it." The words "confirmed" and "end-to-end" and the shield are never used for it. What the user wrote on their phone stands on their side, with "Written in WhatsApp" in the details. An own message that was changed there says "changed in WhatsApp" where others say "edited", and its first version stays in the details.
 - **A bridge that does not identify itself** is said once, in the title of the chat, in `warning` with the warning sign: "Unconfirmed senders". The important word comes first, because large text cuts the end. The open lock stays for a chat without encryption alone. If something else is wrong with a message, it still says so itself.
 - **If nothing arrives,** the line above the field says it before anything is written. The whole notice comes once for all bridges together, not for each: two lines, without the word bridge. "Got it" makes it one line, in every chat and for good; only a bridge that has been in order in between is explained anew. It names the way out and no person: "What to do" has a message to copy for whoever runs the server, the setting itself, and last the comparison by hand. IDs stand only on the page where a key is compared. When all is well again, everything goes without a word.
@@ -163,10 +168,12 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 | Beginning and end of a thread | The lanes | Screen reader |
 | Waiting to be sent | Clock behind the time, paler bubble; how far a picture or file is in words | Menu, screen reader |
 | Sent | Check mark behind the time | Menu |
+| At the service | Two check marks behind the time | Menu, screen reader |
 | Read by | Pictures beside the message | Mouse or press, details |
 | Read up to here | Line below, while one lane is shown | |
 | Not sent, and why | Sign of a warning behind the time, words and buttons below | Menu, screen reader |
 | Not arrived | The same | Screen reader |
+| Not taken by the service | The same | "Why?", menu, screen reader |
 | Edited | Before the time | Details with all versions |
 | Edit waits | In place of "edited" | Screen reader |
 | A change was refused | Words and buttons below | |

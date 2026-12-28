@@ -260,7 +260,13 @@ void main() {
 
   testApp('what the keys say comes first', (tester) async {
     await open(tester, [
-      message('One', sender: anna, time: day, unreached: Unreached.everybody),
+      message(
+        'One',
+        sender: anna,
+        time: day,
+        unreached: Unreached.everybody,
+        report: _refused,
+      ),
     ]);
     expect(find.textContaining('Did not reach WhatsApp'), findsOneWidget);
     expect(find.textContaining('Not sent'), findsNothing);

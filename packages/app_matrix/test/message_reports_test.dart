@@ -332,7 +332,7 @@ void main() {
 
   test('a bridge that says it tries again and falls silent', () async {
     final before = DateTime.now().subtract(
-      bridgePatience - const Duration(seconds: 2),
+      bridgePatience - const Duration(seconds: 4),
     );
     final timeline = await open([
       mine(r'$one', 'One'),
@@ -341,6 +341,16 @@ void main() {
     expect(find(timeline.state)!.report!.answer, ServiceAnswer.trying);
     expect(timeline.state.canTryAgain(find(timeline.state)!), isFalse);
     // By itself, without a word of the server.
+    final answers = server.overrides['/sync']!;
+    var isSilent = false;
+    server.overrides['/sync'] = (call) {
+      if (call.url.queryParameters['filter'] == 'people') return answers(call);
+      isSilent = true;
+      return Completer<(int, Object)?>().future;
+    };
+    world.happens(_dm);
+    await comes('a server that says nothing more', () => isSilent);
+    expect(find(timeline.state)!.report!.answer, ServiceAnswer.trying);
     final report = await says(timeline, ServiceAnswer.unsure);
     expect(report.fault, ServiceFault.noKeys);
   });
@@ -518,6 +528,18 @@ void main() {
     final report = await says(timeline, ServiceAnswer.refused);
     expect(report.fault, ServiceFault.notSupported);
     expect(find(timeline.state)!.content, isA<RedactedContent>());
+  });
+
+  test('a deletion of what was never there', () async {
+    final timeline = await open([
+      // Nobody has said that it was refused.
+      mine(r'$one', 'One'),
+      gone(r'$one', by: userId, as_: r'$gone'),
+      status('FAIL_RETRIABLE', about: r'$gone', message: 'not there'),
+      mine(r'$two', 'Two'),
+    ]);
+    expect(find(timeline.state, r'$two'), isNotNull);
+    expect(find(timeline.state)!.report, isNull);
   });
 
   test('the list: no number, no name and no last line of it', () async {
