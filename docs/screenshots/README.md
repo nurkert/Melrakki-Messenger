@@ -68,6 +68,13 @@ A voice message plays while the conversation stays in sight.
 <a href="voice-phone-dark.webp"><img src="small/voice-phone-dark.webp" width="250" alt="A voice message plays while the conversation stays in sight. (phone, dark)"></a>
 </p>
 
+Voice messages wait calmly, also those that came without a curve.
+
+<p>
+<a href="voice-rest-phone.webp"><img src="small/voice-rest-phone.webp" width="250" alt="Voice messages wait calmly, also those that came without a curve. (phone)"></a>
+<a href="voice-rest-phone-dark.webp"><img src="small/voice-rest-phone-dark.webp" width="250" alt="Voice messages wait calmly, also those that came without a curve. (phone, dark)"></a>
+</p>
+
 A long press offers the quickest answer first.
 
 <p>
