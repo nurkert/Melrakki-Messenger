@@ -67,9 +67,10 @@ void _screens(Look look) {
     await app.tap(find.byType(AppConversationTile).first);
     final content = (app.phase as Unlocked).content;
 
-    Future<void> picture(String name) async {
+    // With [isCut] a row can be scrolled out of sight in part.
+    Future<void> picture(String name, {bool isCut = false}) async {
       expect(tester.takeException(), isNull, reason: name);
-      await app.picture('later-$name-${look.name}');
+      await app.picture('later-$name-${look.name}', isCut: isCut);
     }
 
     Future<void> dialog(Widget dialog) async {
@@ -122,7 +123,7 @@ void _screens(Look look) {
           )
           .at(1),
     );
-    await picture('2-when');
+    await picture('2-when', isCut: true);
     await close();
 
     ScheduledMessage waiting(int i, ScheduleState state) => scheduled(

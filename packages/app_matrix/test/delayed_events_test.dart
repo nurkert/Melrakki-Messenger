@@ -536,13 +536,22 @@ void main() {
         Stream.value(utf8.encode('invented')),
         isUnsent: true,
       );
-      final sealed = await client.sealForLater(room, {
+      final content = <String, Object?>{
         'msgtype': 'm.file',
         'body': 'x.txt',
         'filename': 'x.txt',
         'info': {'mimetype': 'text/plain', 'size': 8},
         waitingFiles: 'local',
-      });
+      };
+      // Nothing is sent while a message is sealed: its file goes before that.
+      await expectLater(
+        client.sealForLater(room, content),
+        failsWith(AccountFailure.unreachable),
+      );
+      expect(server.files, isEmpty);
+      await client.files.uploadForLater(room, content, isEncrypted: false);
+      final sealed = await client.sealForLater(room, content);
+      expect(server.files, hasLength(1));
       await schedule(api, message: sealed);
       final sent = scheduled().single.body['content']! as Map<String, Object?>;
       expect(utf8.decode(server.files[sent['url']]!), 'invented');

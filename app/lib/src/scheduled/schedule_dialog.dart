@@ -80,16 +80,21 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog>
   DateTime _free(DateTime wish) =>
       _scheduled.freeTimes(wish, count: widget.count).first;
 
-  /// That not all of them fit into the minute of [time], or null.
+  /// That not all of them fit into the minute of [time], or null. It scrolls
+  /// with the rest: beside large words there is no room for it to stay.
   Widget? _spread(AppLocalizations texts, DateTime? time, DateTime now) {
     if (widget.count == 1 || time == null) return null;
     final times = _scheduled.freeTimes(time, count: widget.count);
     if (!needsMinutes(times)) return null;
-    return AppNotice(
-      icon: AppIcon(AppIcons.info),
-      text: texts.scheduleMany(
-        widget.count,
-        texts.ahead(context, times.last.toLocal(), now),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: AppNotice(
+        icon: AppIcon(AppIcons.info),
+        isNews: true,
+        text: texts.scheduleMany(
+          widget.count,
+          texts.ahead(context, times.last.toLocal(), now),
+        ),
       ),
     );
   }
@@ -219,9 +224,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog>
       title: widget.before == null
           ? texts.scheduleTitle
           : texts.scheduledNewTime,
-      foot: _page == null
-          ? _failure(texts, longest) ?? _spread(texts, chosen, now)
-          : null,
+      foot: _page == null ? _failure(texts, longest) : null,
       actions: [_button(texts, now, chosen, longest)],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -269,6 +272,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog>
                   ),
               ],
             ),
+          ?_spread(texts, chosen, now),
           AppRow(
             icon: AppIcons.clock,
             title: texts.scheduleOther,
@@ -322,7 +326,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog>
                     ),
                   ],
                 )
-              : _spread(texts, time, now)),
+              : null),
       actions: [
         _button(
           texts,
@@ -331,18 +335,26 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog>
           longest,
         ),
       ],
-      child: MomentField(
-        value: _typed,
-        onChanged: (time) => setState(() {
-          _typed = time;
-          _problem = null;
-        }),
-        now: _now,
-        least: leastAhead,
-        most: longest,
-        limit: longest.inDays < 1 ? null : texts.scheduleLimit(longest.inDays),
-        // Enter leads on and never schedules.
-        onSubmitted: (_) => FocusManager.instance.primaryFocus?.nextFocus(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MomentField(
+            value: _typed,
+            onChanged: (time) => setState(() {
+              _typed = time;
+              _problem = null;
+            }),
+            now: _now,
+            least: leastAhead,
+            most: longest,
+            limit: longest.inDays < 1
+                ? null
+                : texts.scheduleLimit(longest.inDays),
+            // Enter leads on and never schedules.
+            onSubmitted: (_) => FocusManager.instance.primaryFocus?.nextFocus(),
+          ),
+          if (!isFull) ?_spread(texts, time, now),
+        ],
       ),
     );
   }
