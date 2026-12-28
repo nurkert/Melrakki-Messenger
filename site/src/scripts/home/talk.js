@@ -28,6 +28,8 @@ const alive = (b) => {
   b.setAttribute('role', 'button');
   b.setAttribute('aria-pressed', 'false');
   b.ondblclick = () => heart(b);
+  /* a screen reader presses it once, without a pointer */
+  b.onclick = (e) => e.detail === 0 && heart(b);
   b.onkeydown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
