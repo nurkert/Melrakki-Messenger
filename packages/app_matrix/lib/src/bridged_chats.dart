@@ -62,7 +62,8 @@ final class BridgedChats {
   static const _patience = Duration(seconds: 3);
 
   /// The same for a chat with a bot, which shows and hides nobody. If it came
-  /// back into the list for each slow answer, that would only be unrest.
+  /// back into the list for each slow answer, that would only be unrest. Only
+  /// where the server counts the people, so that one more is seen at once.
   static const _botPatience = Duration(seconds: 30);
 
   MatrixClient? _client;
@@ -353,7 +354,12 @@ final class BridgedChats {
         _looks.remove(id);
         _index();
       } else if (hasGap && (look.isResolved || look.isBotChat)) {
-        _kept[id] ??= Timer(look.isBotChat ? _botPatience : _patience, () {
+        final counted = switch (_client?.getRoomById(RoomId(id))) {
+          final known? => _countIn(known) != null,
+          null => false,
+        };
+        final patience = look.isBotChat && counted ? _botPatience : _patience;
+        _kept[id] ??= Timer(patience, () {
           _kept.remove(id);
           _look({id});
         });

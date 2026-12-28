@@ -877,6 +877,31 @@ void main() {
         },
       );
 
+      test(
+        'comes back soon if the server neither counts nor answers',
+        () async {
+          final talk = world.room(
+            _talk,
+            others: [bot],
+            marks: [],
+            name: null,
+            creator: userId,
+          )..remove('summary');
+          await start({_dm: world.room(_dm), _talk: talk});
+          await until<Object?>(
+            account.chatUpdates.map((_) => account.botChat(_talk)),
+            () => account.botChat(_talk),
+            (chat) => chat != null,
+          );
+          world.answers = false;
+          world.people[_talk]![mallory] = 'join';
+          final watch = Stopwatch()..start();
+          world.happens(_talk, hasGap: true, events: [text('x', sender: bot)]);
+          await account.looks(_talk, (_) => true);
+          expect(watch.elapsed, lessThan(const Duration(seconds: 12)));
+        },
+      );
+
       test('comes back if somebody was there meanwhile', () async {
         await begin();
         world.happens(
