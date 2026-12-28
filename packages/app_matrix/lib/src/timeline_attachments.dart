@@ -47,6 +47,9 @@ final class _OpenedFile implements AttachmentFile {
 bool canSendStickers(Room room) =>
     room.encrypted || room.canSendEvent(EventTypes.Sticker);
 
+/// A message that is ready to go out, under the ID that it has here.
+typedef NewMessage = ({String id, Map<String, Object?> content});
+
 final class TimelineAttachments implements ChatAttachments {
   TimelineAttachments(
     this._client,
@@ -254,39 +257,59 @@ final class TimelineAttachments implements ChatAttachments {
     List<NewAttachment> files, {
     SendTarget target = SendTarget.main,
   }) => quietly(() async {
-    if (files.isEmpty) return;
-    final first = await _prepare(target);
-    final further = target.replyTo == null
-        ? first
-        : await _prepare(target.withoutAnswer);
-    final waiting = <String, Map<String, Object?>>{};
-    final apart = <String>[];
+    final waiting = await prepare(files, target);
     try {
-      for (final file in files) {
-        final id = _client.generateUniqueTransactionId();
-        waiting[id] = const {};
-        final (:content, :captionApart) = await _store(file, id);
-        if (captionApart != null) apart.add(captionApart);
-        waiting[id] = {...content, ...waiting.length == 1 ? first : further};
-      }
-      for (final MapEntry(key: id, value: content)
-          in waiting.entries.toList()) {
+      for (final (:id, :content) in [...waiting]) {
         await _client.post(_room, content, id: id);
-        waiting.remove(id);
-      }
-      for (final text in apart) {
-        await _client.post(_room, {
-          'msgtype': MessageTypes.Text,
-          'body': text,
-          ...further,
-        });
+        waiting.removeAt(0);
       }
     } finally {
-      for (final id in waiting.keys) {
+      for (final (:id, content: _) in waiting) {
         await _files.forget(_room.id, id).onError((_, _) {});
       }
     }
   });
+
+  /// Stores [files], and returns the messages that are to carry them, with what
+  /// could not stay below a file at the end. Fails if one cannot go out, and
+  /// then nothing stays stored.
+  Future<List<NewMessage>> prepare(
+    List<NewAttachment> files,
+    SendTarget target,
+  ) async {
+    if (files.isEmpty) return [];
+    final first = await _prepare(target);
+    final further = target.replyTo == null
+        ? first
+        : await _prepare(target.withoutAnswer);
+    final ready = <NewMessage>[];
+    final apart = <String>[];
+    String? now;
+    try {
+      for (final file in files) {
+        final id = now = _client.generateUniqueTransactionId();
+        final (:content, :captionApart) = await _store(file, id);
+        if (captionApart != null) apart.add(captionApart);
+        ready.add((
+          id: id,
+          content: {...content, ...ready.isEmpty ? first : further},
+        ));
+      }
+    } catch (_) {
+      for (final id in {for (final message in ready) message.id, ?now}) {
+        await _files.forget(_room.id, id).onError((_, _) {});
+      }
+      rethrow;
+    }
+    return [
+      ...ready,
+      for (final text in apart)
+        (
+          id: _client.generateUniqueTransactionId(),
+          content: {'msgtype': MessageTypes.Text, 'body': text, ...further},
+        ),
+    ];
+  }
 
   /// It goes out as the files of [send] do.
   Future<void> sendSticker(NewSticker sticker, SendTarget target) =>

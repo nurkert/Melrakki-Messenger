@@ -101,7 +101,9 @@ extension ScheduleTexts on AppLocalizations {
   /// The same in full, and no more than is known. Null while it simply waits.
   String? scheduledState(ScheduledMessage message) => switch (message.state) {
     ScheduleState.waitingForServer => [
-      scheduledStateWaits,
+      message.content is AttachmentContent && message.problem == null
+          ? scheduledStateUploading
+          : scheduledStateWaits,
       if (message.problem case final why?) problem(why),
     ].join(' '),
     ScheduleState.scheduled => null,
@@ -112,6 +114,10 @@ extension ScheduleTexts on AppLocalizations {
     ScheduleState.checking => scheduledStateChecking,
     ScheduleState.missed => scheduledStateMissed,
     ScheduleState.notSent when message.isChangeLost => scheduledStateChangeLost,
+    ScheduleState.notSent
+        when message.content is AttachmentContent &&
+            message.problem?.reason == RefusalReason.tooLong =>
+      scheduledStateTooLarge,
     ScheduleState.notSent => _whyNotSent(message.problem),
     ScheduleState.gone => scheduledStateGone,
     ScheduleState.sentEarly => scheduledStateEarly,

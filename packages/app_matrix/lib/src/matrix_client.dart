@@ -20,6 +20,7 @@ import 'package:matrix/encryption.dart' show Encryption;
 import 'package:matrix/encryption/utils/session_key.dart';
 import 'package:matrix/matrix.dart';
 
+import 'attachment_event.dart' show hasPlainFile;
 import 'bot_chat_store.dart';
 import 'bridge_proof.dart';
 import 'bridge_reach.dart';
@@ -2277,7 +2278,8 @@ final class MatrixClient extends Client with IdentityGuard {
   bool _refusesChat(Room room) => !(limits?.allows(room.id) ?? true);
 
   /// [content] of a new message as the server may have it before its time:
-  /// encrypted where the chat is, with its files sent. It uses up a number of
+  /// encrypted where the chat is. Its files have to be there already, see
+  /// [FileTransfers.uploadForLater]. It uses up a number of
   /// the message key, so the result is kept and handed over as it is. So in a
   /// thread it names the message that is the last one there now, not at its
   /// time.
@@ -2288,10 +2290,19 @@ final class MatrixClient extends Client with IdentityGuard {
     Map<String, Object?> content,
   ) async {
     // What it says about another message is completed in place.
-    final whole = await _withSentIds(room, content.copy());
+    final named = await _withSentIds(room, content.copy());
     final isEncrypted = this.isEncrypted(room);
     if (hasChangedIdentity(room)) {
       throw const AccountException(AccountFailure.identityChanged);
+    }
+    final whole = await files.completeForLater(
+      room,
+      named,
+      isEncrypted: isEncrypted,
+    );
+    // One from before the chat was encrypted, scheduled on another device.
+    if (isEncrypted && hasPlainFile(whole)) {
+      throw const AccountException.refused(RefusalReason.notSupported);
     }
     // A workplace device shortens and deletes its keys with the days. This one
     // has to open the message whenever that comes, and nothing else.
@@ -2303,9 +2314,7 @@ final class MatrixClient extends Client with IdentityGuard {
         type: isEncrypted ? EventTypes.Encrypted : EventTypes.Message,
         content: isEncrypted
             ? await encryption!.encryptGroupMessagePayload(room.id, whole)
-            : withPreviewChoice(
-                await files.complete(room, whole, isEncrypted: false),
-              ),
+            : withPreviewChoice(whole),
       );
     } finally {
       if (ownKey && !_stopped) await _dropWritingKey(room);
@@ -2770,6 +2779,9 @@ final class MatrixClient extends Client with IdentityGuard {
       final sent = room == null ? null : await sentIdOf(room, messageId);
       if (sent != null) {
         await files.markSent(chatId, messageId, sent);
+      } else if (files.store.isHeld(messageId)) {
+        // It goes out later.
+        continue;
       } else if (room == null ||
           await store.getEventById(EventId(messageId), room) == null) {
         // The program ended before the message was stored.

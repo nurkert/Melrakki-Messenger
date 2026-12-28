@@ -251,7 +251,8 @@ final class LaterServer {
   void goOn(Duration time, {bool isTold = true}) {
     passed += time;
     server.date = now = now.add(time);
-    for (final event in [...waiting.values]) {
+    final inOrder = [...waiting.values]..sort((a, b) => a.due.compareTo(b.due));
+    for (final event in inOrder) {
       if (event.due.isAfter(now)) continue;
       waiting.remove(event.id);
       drops ? _dropped[event.id] = event : deliver(event, isTold: isTold);
@@ -288,8 +289,8 @@ final class LaterLine extends http.BaseClient {
     }
   }
 
-  /// Called around each request that has to do with messages for later or puts
-  /// one into the chat. What it throws is what the device sees.
+  /// Called around each request that has to do with messages for later, sends a
+  /// file, or puts a message into the chat. What it throws is what the device sees.
   Future<void> Function(http.BaseRequest request, {required bool isAnswered})?
   onPoint;
   final _cut = Completer<void>();
@@ -301,7 +302,9 @@ final class LaterLine extends http.BaseClient {
   }
 
   static bool _isWatched(Uri url) =>
-      url.path.contains('delayed_event') || url.path.contains('/send/');
+      url.path.contains('delayed_event') ||
+      url.path.contains('/send/') ||
+      url.path.endsWith('/upload') && url.path.contains('/media/');
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
@@ -332,9 +335,12 @@ final class LaterLine extends http.BaseClient {
 /// Tells of every change of the messages for later in a database, once it is
 /// written.
 final class WatchedDatabase implements Database {
-  WatchedDatabase(this._db, this._onWritten);
+  WatchedDatabase(this._db, this._onWritten, {this.isOfFiles = false});
 
   final Database _db;
+
+  /// Then every change counts, also what is done together.
+  final bool isOfFiles;
   final Future<void> Function() _onWritten;
 
   @override
@@ -349,7 +355,33 @@ final class WatchedDatabase implements Database {
       values,
       conflictAlgorithm: conflictAlgorithm,
     );
-    if (table == 'scheduled') await _onWritten();
+    if (table == 'scheduled' || isOfFiles) await _onWritten();
+    return result;
+  }
+
+  @override
+  Future<int> update(
+    String table,
+    Map<String, Object?> values, {
+    String? where,
+    List<Object?>? whereArgs,
+    ConflictAlgorithm? conflictAlgorithm,
+  }) async {
+    final result = await _db.update(
+      table,
+      values,
+      where: where,
+      whereArgs: whereArgs,
+      conflictAlgorithm: conflictAlgorithm,
+    );
+    if (isOfFiles) await _onWritten();
+    return result;
+  }
+
+  @override
+  Future<int> rawInsert(String sql, [List<Object?>? arguments]) async {
+    final result = await _db.rawInsert(sql, arguments);
+    if (sql.startsWith('INSERT INTO scheduled')) await _onWritten();
     return result;
   }
 
@@ -367,7 +399,7 @@ final class WatchedDatabase implements Database {
     List<Object?>? whereArgs,
   }) async {
     final result = await _db.delete(table, where: where, whereArgs: whereArgs);
-    if (table == 'scheduled') await _onWritten();
+    if (table == 'scheduled' || isOfFiles) await _onWritten();
     return result;
   }
 
@@ -375,7 +407,11 @@ final class WatchedDatabase implements Database {
   Future<T> transaction<T>(
     Future<T> Function(Transaction t) action, {
     bool? exclusive,
-  }) => _db.transaction(action, exclusive: exclusive);
+  }) async {
+    final result = await _db.transaction(action, exclusive: exclusive);
+    if (isOfFiles) await _onWritten();
+    return result;
+  }
 
   @override
   Future<List<Map<String, Object?>>> query(
@@ -435,22 +471,50 @@ final class LaterDevice {
   /// Called after each write.
   Future<void> Function()? onWritten;
 
+  /// The same for the files.
+  Future<void> Function()? onFileWritten;
+
+  /// The databases by their names, to look into them.
+  final opened = <String, Database>{};
+
+  /// What lies here of files: which message each belongs to, whether it is
+  /// still to be sent, and its bytes.
+  Future<List<({String messageId, bool isUnsent})>> files() async => [
+    for (final row in await opened['matrix_files']!.query(
+      'files',
+      orderBy: 'id',
+    ))
+      (
+        messageId: row['message_id']! as String,
+        isUnsent: row['is_unsent'] == 1,
+      ),
+  ];
+
   ScheduledMessages get scheduled => account.scheduled;
   MatrixClient get client => account.sdkClient! as MatrixClient;
 
   Future<void> open({
     DeviceProfile profile = const PersonalProfile(),
     Set<String>? chosenChats,
+    int fileBudget = 1000 * 1000 * 1000,
   }) async {
     line = LaterLine(later.server);
     account = await MatrixAccount.open(
       profile: profile,
       chosenChats: chosenChats,
+      fileBudget: fileBudget,
       openDatabase: (name) async {
         final db = await storage.open(name);
-        return name == 'matrix_work'
-            ? WatchedDatabase(db, () async => onWritten?.call())
-            : db;
+        opened[name] = db;
+        return switch (name) {
+          'matrix_work' => WatchedDatabase(db, () async => onWritten?.call()),
+          'matrix_files' => WatchedDatabase(
+            db,
+            () async => onFileWritten?.call(),
+            isOfFiles: true,
+          ),
+          _ => db,
+        };
       },
       openSearchIndex: storage.openIndex,
       httpClient: line,

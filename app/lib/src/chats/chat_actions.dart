@@ -56,6 +56,7 @@ final class ChatToast {
     this.chat,
     this.place,
     this.problem,
+    this.hasScheduled = false,
     this.onAction,
   });
 
@@ -72,6 +73,9 @@ final class ChatToast {
 
   /// With [ChatNote.failed] and [ChatNote.notLeft].
   final AccountException? problem;
+
+  /// With [ChatNote.hidden]: whether something goes out there later.
+  final bool hasScheduled;
 
   /// Takes it back. After [ChatNote.declined] it ignores the person instead.
   /// Null only closes the toast.

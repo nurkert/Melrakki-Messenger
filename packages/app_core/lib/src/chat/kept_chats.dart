@@ -78,5 +78,14 @@ abstract interface class KeptChats {
   /// Deletes everything of a chat here. The user stays in it. Fails with
   /// [AccountFailure.unsentMessages] unless [loseUnsent] if there is something
   /// in [unsentIn].
-  Future<void> remove(String chatId, {bool loseUnsent = false});
+  ///
+  /// The server sends what is scheduled there all the same. With
+  /// [cancelsScheduled] it is asked to cancel it first, and as long as it has
+  /// not said so this fails with [AccountFailure.unreachable] and nothing is
+  /// deleted.
+  Future<void> remove(
+    String chatId, {
+    bool loseUnsent = false,
+    bool cancelsScheduled = false,
+  });
 }

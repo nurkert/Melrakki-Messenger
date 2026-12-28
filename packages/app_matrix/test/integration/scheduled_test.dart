@@ -357,7 +357,15 @@ void main() {
   test(
     'ended at every point, nothing goes out twice and all is told',
     () async {
-      const scenarios = ['add', 'change', 'cancel', 'send now'];
+      const scenarios = [
+        'add',
+        'change',
+        'cancel',
+        'send now',
+        'add a file',
+        'change a file',
+        'send a file now',
+      ];
       final results = await Future.wait([
         for (final scenario in scenarios)
           for (var point = 0; point < 8; point++)
@@ -367,7 +375,7 @@ void main() {
       // ignore: avoid_print
       print('ended at ${tried.length} points: ${tried.join(', ')}');
       // Before and after each request, so some of them for each act.
-      expect(tried.length, greaterThanOrEqualTo(10));
+      expect(tried.length, greaterThanOrEqualTo(20));
     },
   );
 }
@@ -383,7 +391,10 @@ final class _Line extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final path = request.url.path;
-    final isWatched = path.contains('delayed_event') || path.contains('/send/');
+    final isWatched =
+        path.contains('delayed_event') ||
+        path.contains('/send/') ||
+        path.endsWith('/upload') && path.contains('/media/');
     if (isWatched) await _onPoint();
     if (isCut) throw const SocketException('cut');
     final answer = await _inner.send(request);
@@ -434,14 +445,25 @@ Future<String?> _endedAt(
   );
   final due = DateTime.now().toUtc().add(_second * 150);
   String? id;
-  if (scenario != 'add') {
-    id = await account.scheduled.add(chat, due, 'one');
+  final isFile = scenario.contains('file');
+  Future<String> add() async => isFile
+      ? (await account.scheduled.addFiles(chat, due, [
+          NewAttachment(
+            kind: AttachmentKind.file,
+            name: 'plan.bin',
+            bytes: Stream.value(List.filled(3000, 7)),
+            caption: 'one',
+          ),
+        ])).single
+      : await account.scheduled.add(chat, due, 'one');
+  if (!scenario.startsWith('add')) {
+    id = await add();
     await until(account, (all) => all.single.state == ScheduleState.scheduled);
   }
   isWatching = true;
   final done = switch (scenario) {
-    'add' => account.scheduled.add(chat, due, 'one'),
-    'change' => account.scheduled.change(id!, text: 'two'),
+    'add' || 'add a file' => add(),
+    'change' || 'change a file' => account.scheduled.change(id!, text: 'two'),
     'cancel' => account.scheduled.cancel(id!),
     _ => account.scheduled.sendNow(id!),
   };

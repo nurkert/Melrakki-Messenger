@@ -180,15 +180,23 @@ void main() {
         messages: 2,
         changes: 1,
         hasDraft: true,
-        scheduled: 3,
       );
+    app.account.scheduled.all = [
+      for (final (i, state) in const [
+        ScheduleState.scheduled,
+        ScheduleState.scheduled,
+        ScheduleState.waitingForServer,
+      ].indexed)
+        scheduled(_ben, 'later $i', DateTime(2100), state: state),
+    ];
     await _choose(app);
     await app.tap(_row('Ben Brandt'));
     for (final part in [
       '2 messages that were not sent',
       '1 change your server',
       'The text in the field',
-      '3 scheduled messages. Those your server has still go out',
+      '2 messages are scheduled',
+      '1 scheduled message is not with your server',
     ]) {
       expect(find.textContaining(part), findsOneWidget, reason: part);
     }
@@ -197,7 +205,16 @@ void main() {
     await app.press('Remove anyway');
     expect(kept.chosen, {_ben});
     expect(find.text('Remove from this device?'), findsOneWidget);
+    // One question for all of it: what the server has goes out unless somebody
+    // says otherwise.
+    expect(kept.calls.last, 'remove $_ben');
+    await app.tap(find.text('Do not send'));
+    kept.failure = AccountFailure.unreachable;
     await app.press('Remove anyway');
+    expect(kept.chosen, {_ben});
+    expect(find.textContaining('has not confirmed yet'), findsOneWidget);
+    await app.press('Remove anyway');
+    expect(kept.calls.last, 'remove $_ben cancels');
     expect(kept.chosen, isEmpty);
   });
 
@@ -695,9 +712,11 @@ void main() {
     Future<AppTester> ask(
       WidgetTester tester, {
       AccountFailure? failure,
+      List<ScheduledMessage> later = const [],
     }) async {
       final app = await _open(tester, chosen: {_ben, _hut});
       app.account.failure = failure;
+      app.account.scheduled.all = later;
       app.account.calls.clear();
       await openAccount(app);
       expect(find.text('Stored here: 2 chats, 7 days'), findsOneWidget);
@@ -722,6 +741,27 @@ void main() {
       await tester.tap(find.widgetWithText(AppButton, 'Sign out and erase'));
       await isErased(app);
       expect(app.account.calls, contains('signOut false'));
+    });
+
+    testWidgets('cancels what is scheduled first if one says so, and erases '
+        'nothing before that', (tester) async {
+      final app = await ask(
+        tester,
+        failure: AccountFailure.unreachable,
+        later: [scheduled(_ben, 'later', DateTime(2100))],
+      );
+      await app.tap(find.text('Do not send'));
+      await app.press('Sign out and erase');
+      expect(app.phase, isA<Unlocked>());
+      expect(app.account.calls, contains('signOut false cancels'));
+      expect(find.textContaining('has not confirmed yet'), findsOneWidget);
+      // It does not go on without signing out, as it does otherwise.
+      await tester.tap(find.widgetWithText(AppButton, 'Sign out and erase'));
+      await isErased(app);
+      expect(
+        app.account.calls.where((c) => c == 'signOut false cancels'),
+        hasLength(2),
+      );
     });
 
     testWidgets('asks again before keys are lost', (tester) async {

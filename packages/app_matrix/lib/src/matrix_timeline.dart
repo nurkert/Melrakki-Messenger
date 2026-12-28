@@ -738,6 +738,18 @@ final class MatrixTimeline implements ChatTimeline {
     };
   }
 
+  /// The same for [files], which are stored here now.
+  Future<List<NewMessage>> filesForLater(
+    List<NewAttachment> files,
+    SendTarget target,
+  ) async {
+    final replyTo = target.replyTo;
+    if (replyTo != null && _index.answerable(replyTo) == null) {
+      await loadUntil(replyTo);
+    }
+    return attachments.prepare(files, target);
+  }
+
   /// What every new message says besides its content. Fails if none can be sent.
   /// The only place that says what a new message answers and where it stands.
   Future<Map<String, Object?>> _prepareSending(SendTarget target) async {

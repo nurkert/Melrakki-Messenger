@@ -6,11 +6,13 @@ import 'package:matrix/matrix.dart';
 import 'package:meta/meta.dart';
 
 import 'attachment_event.dart';
+import 'chat_abilities.dart';
 import 'delayed_events.dart';
 import 'delayed_events.dart' as delayed show freeTimes;
 import 'matrix_client.dart';
 import 'quiet.dart';
 import 'scheduled_store.dart';
+import 'timeline_attachments.dart' show NewMessage;
 import 'untrusted.dart';
 import 'whose_name.dart';
 import 'whose_picture.dart';
@@ -50,7 +52,14 @@ enum _Fate {
   missing,
 }
 
-typedef _Look = ({_Fate fate, AccountException? problem, bool wasEarly});
+typedef _Look = ({
+  _Fate fate,
+  AccountException? problem,
+  bool wasEarly,
+
+  /// What the server calls it, if it was [_Fate.sent] and that is known.
+  String? sentAs,
+});
 
 /// Messages that the server sends later, see [ScheduledMessages].
 ///
@@ -81,15 +90,25 @@ typedef _Look = ({_Fate fate, AccountException? problem, bool wasEarly});
 /// the first time. And a new version goes out only when the former one is gone
 /// for sure: the server has cancelled it, or it is neither in its list nor in
 /// the chat.
+///
+/// The files of a message lie under its ID, and go to the server while it is
+/// waiting: one after the other, and without holding up any other message. They
+/// stay until its row goes, and are then those of the message in the chat.
 final class MatrixScheduledMessages implements ScheduledMessages {
   MatrixScheduledMessages(
     this._store, {
     required this._prepare,
+    required this._prepareFiles,
     required this._isOnline,
     required this._now,
     this._timing,
   }) {
-    _store.onCleared = _publish;
+    _store.onCleared = () {
+      if (_uploading case final row? when _store[row.id] == null) {
+        _client?.files.stopUpload(row.chatId, row.id);
+      }
+      _publish();
+    };
   }
 
   /// So long the server gives the same answer to the same request. Synapse
@@ -126,6 +145,14 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     SendTarget target,
   )
   _prepare;
+
+  /// The same for files, which it stores.
+  final Future<List<NewMessage>> Function(
+    String chatId,
+    List<NewAttachment> files,
+    SendTarget target,
+  )
+  _prepareFiles;
   final bool Function() _isOnline;
   final DateTime Function() _now;
   final ScheduleTiming? _timing;
@@ -148,6 +175,10 @@ final class MatrixScheduledMessages implements ScheduledMessages {
   /// it has left. Of one that began before nobody knows that.
   final _cancelLeft = <String, bool>{};
 
+  /// The one whose files are on their way to the server.
+  ScheduledRow? _uploading;
+  Future<void> _sending = Future.value();
+
   /// Those that were scheduled once more because the time was wrong.
   final _retimed = <String>{};
 
@@ -167,6 +198,10 @@ final class MatrixScheduledMessages implements ScheduledMessages {
   Future<void>? _running;
   var _runsAgain = false;
   var _isStopped = true;
+
+  /// Whether this device is about to let go of what it has. Then nothing new is
+  /// handed over: the user was told that it is lost.
+  var _isEnding = false;
 
   final _updates = StreamController<List<ScheduledMessage>>.broadcast();
   ScheduleLimits? _shownLimits;
@@ -210,6 +245,9 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     }
     _subscriptions.clear();
     _api?.close();
+    if (_uploading case final row?) {
+      _client?.files.stopUpload(row.chatId, row.id);
+    }
     // What its last answer said is written, unless that takes long.
     await Future.wait([?_running, ..._locks.values])
         .then<void>((_) {}, onError: (_) {})
@@ -292,7 +330,11 @@ final class MatrixScheduledMessages implements ScheduledMessages {
               RowState.handing ||
               RowState.notSent ||
               RowState.gone) {
-        await _wasSent(row!, wasEarly: _isEarly(row, event));
+        await _wasSent(
+          row!,
+          wasEarly: _isEarly(row, event),
+          sentAs: event.eventId,
+        );
       }
     }),
   );
@@ -421,12 +463,25 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     return row;
   }
 
-  Future<void> _remove(ScheduledRow row) async {
+  /// Its files go too, unless they belong to a message in the chat now, see
+  /// [_giveFiles]. If the program ends in between, the next start finds that
+  /// they belong to nothing.
+  Future<void> _remove(ScheduledRow row, {bool keepsFiles = false}) async {
     await _store.remove(row.id);
     _pauses.remove(row.id);
     _cancelLeft.remove(row.id);
     _stale.remove(row.id);
     _publish();
+    if (!keepsFiles && row.hasFiles) {
+      await _client?.files.forget(row.chatId, row.id);
+    }
+  }
+
+  /// The files of [row] are those of the message [sentAs] now, so that nobody
+  /// has to load what was sent from here. Before the row goes.
+  Future<void> _giveFiles(ScheduledRow row, String? sentAs) async {
+    if (sentAs == null || !row.hasFiles) return;
+    await _client!.files.markSent(row.chatId, row.id, sentAs);
   }
 
   /// Brings a message one step further. False if there is nothing more to do
@@ -439,7 +494,8 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     }
     switch (row.state) {
       case RowState.waiting:
-        if (_isOnline()) return _hand(row);
+        if (_isEnding) return false;
+        if (_isOnline()) return !await _isUploading(row) && await _hand(row);
         // Without a connection the clock here has to do.
         if (_guess().isAfter(row.due.add(_exact)) && _hasFailed) {
           await _save(row.become(RowState.missed));
@@ -448,6 +504,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       case RowState.handing:
         return _isOnline() && await _settle(row);
       case RowState.scheduled:
+        if (_isOnline() && _isOut(row.chatId)) return _takeOut(row);
         if (!_isOnline() || _guess().isBefore(row.due.add(_untilSure))) {
           return false;
         }
@@ -534,6 +591,88 @@ final class MatrixScheduledMessages implements ScheduledMessages {
 
   static const _notInChat = AccountException.refused(RefusalReason.notFound);
 
+  /// Whether the user is in [chatId] no more, as the server has said.
+  bool _isOut(String chatId) =>
+      _client!.prevBatch != null &&
+      _roomOf(chatId) == null &&
+      (_client!.limits?.allows(chatId) ?? true);
+
+  /// The user is out of the chat of [row]. The server would not send it there,
+  /// but if they came back it would, and nobody would expect that any more.
+  Future<bool> _takeOut(ScheduledRow row) async {
+    if (!await _api!.cancel(row.delayId!)) {
+      final look = await _look(row);
+      if (look.fate == _Fate.sent) {
+        await _wasSent(row, wasEarly: look.wasEarly, sentAs: look.sentAs);
+        return false;
+      }
+    }
+    await _fail(row, _notInChat);
+    return false;
+  }
+
+  /// Whether the files of [row] still have to get to the server. Then they are
+  /// sent, one message after the other, and this goes on once they are there.
+  /// What speaks against the message is said before that.
+  Future<bool> _isUploading(ScheduledRow row) async {
+    final client = _client!;
+    final room = _roomOf(row.chatId);
+    if (!row.hasFiles ||
+        room == null ||
+        client.hasChangedIdentity(room) ||
+        !(await _serverTime()).isBefore(row.due)) {
+      return false;
+    }
+    final isEncrypted = client.isEncrypted(room);
+    if (await client.files.isUploaded(
+      room,
+      row.content,
+      isEncrypted: isEncrypted,
+    )) {
+      return false;
+    }
+    if (_uploading == null && !_isStopped && !_isEnding) {
+      _uploading = row;
+      unawaited(_upload(client, room, row, isEncrypted: isEncrypted));
+    }
+    return true;
+  }
+
+  Future<void> _upload(
+    MatrixClient client,
+    Room room,
+    ScheduledRow row, {
+    required bool isEncrypted,
+  }) async {
+    AccountException? problem;
+    final sending = client.files.uploadForLater(
+      room,
+      row.content,
+      isEncrypted: isEncrypted,
+    );
+    _sending = sending.then((_) {}, onError: (_) {});
+    try {
+      await sending;
+    } on AccountException catch (e) {
+      problem = e;
+    }
+    _uploading = null;
+    if (_isStopped || _client != client) return;
+    if (problem != null) {
+      final why = problem;
+      await quietly(
+        () => _locked(row.id, () async {
+          final now = _store[row.id];
+          if (now?.state == RowState.waiting &&
+              why.failure != AccountFailure.cancelled) {
+            await _refused(now!, why);
+          }
+        }),
+      ).onError((_, _) {});
+    }
+    _run();
+  }
+
   Future<bool> _hand(ScheduledRow row) async {
     final client = _client!;
     if (!(await _serverTime()).isBefore(row.due)) {
@@ -559,6 +698,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     } catch (e) {
       return _refused(row, AccountException(failureOf(e), reasonOf(e)));
     }
+    if (_isEnding) return false;
     final next = await _save(
       row.become(
         RowState.handing,
@@ -689,7 +829,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     // cancelled it. So it does not go there once more without the user.
     final look = await _look(row);
     look.fate == _Fate.sent
-        ? await _wasSent(row, wasEarly: look.wasEarly)
+        ? await _wasSent(row, wasEarly: look.wasEarly, sentAs: look.sentAs)
         : await _fail(row, const AccountException(AccountFailure.unreachable));
     return false;
   }
@@ -737,7 +877,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     final look = await _look(row);
     switch (look.fate) {
       case _Fate.sent:
-        await _wasSent(row, wasEarly: look.wasEarly);
+        await _wasSent(row, wasEarly: look.wasEarly, sentAs: look.sentAs);
       case _Fate.waiting:
         _pause(row.id);
       case _Fate.cancelled:
@@ -747,13 +887,23 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     }
   }
 
-  Future<void> _wasSent(ScheduledRow row, {bool wasEarly = false}) =>
-      wasEarly ? _save(row.become(RowState.sentEarly)) : _remove(row);
+  Future<void> _wasSent(
+    ScheduledRow row, {
+    required String? sentAs,
+    bool wasEarly = false,
+  }) async {
+    await _giveFiles(row, sentAs);
+    await (wasEarly ? _save(row.become(RowState.sentEarly)) : _remove(row));
+  }
 
   /// What became of [row]. Asks the server until it is known.
   Future<_Look> _look(ScheduledRow row) async {
-    _Look found(MatrixEvent event) =>
-        (fate: _Fate.sent, problem: null, wasEarly: _isEarly(row, event));
+    _Look found(MatrixEvent event) => (
+      fate: _Fate.sent,
+      problem: null,
+      wasEarly: _isEarly(row, event),
+      sentAs: event.eventId,
+    );
     final client = _client!;
     final room = client.getRoomById(RoomId(row.chatId));
     if (row.delayId case final delayId?) {
@@ -776,10 +926,16 @@ final class MatrixScheduledMessages implements ScheduledMessages {
               ? null
               : AccountException(AccountFailure.refused, refusal.reason),
           wasEarly: false,
+          sentAs: end?.sentAs,
         );
       }
     }
-    const gone = (fate: _Fate.missing, problem: _notInChat, wasEarly: false);
+    const gone = (
+      fate: _Fate.missing,
+      problem: _notInChat,
+      wasEarly: false,
+      sentAs: null,
+    );
     // On a workplace device nothing is asked about a chat that has ended.
     if (!(client.limits?.allows(row.chatId) ?? true)) return gone;
     // A deleted message says only there which one it was.
@@ -795,7 +951,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       // The user was never there, as far as the server says.
       if (_roomOf(row.chatId) == null) return gone;
     }
-    return (fate: _Fate.missing, problem: null, wasEarly: false);
+    return (fate: _Fate.missing, problem: null, wasEarly: false, sentAs: null);
   }
 
   Future<DelayedEvent?> _find(String delayId) async {
@@ -849,7 +1005,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     }
     switch (look.fate) {
       case _Fate.sent:
-        await _wentOutBefore(row, isAsked: isAsked);
+        await _wentOutBefore(row, look.sentAs, isAsked: isAsked);
         if (isAsked) throw isLate;
       case _Fate.waiting:
         _pause(row.id);
@@ -916,19 +1072,28 @@ final class MatrixScheduledMessages implements ScheduledMessages {
   }
 
   /// The former version is in the chat already.
-  Future<void> _wentOutBefore(ScheduledRow row, {required bool isAsked}) =>
-      switch (row.next) {
-        // Whoever has just changed it still has the new words.
-        Replace(:final content, :final due, :final offset) when !isAsked =>
-          _isEqual(content, row.content)
-              ? _save(row.become(RowState.sentEarly, due: due, offset: offset))
-              : _save(
-                  row
-                      .anew(content: content, due: due, offset: offset)
-                      .become(RowState.notSent, isChangeLost: true),
-                ),
-        _ => _remove(row),
-      };
+  Future<void> _wentOutBefore(
+    ScheduledRow row,
+    String? sentAs, {
+    required bool isAsked,
+  }) => switch (row.next) {
+    // Whoever has just changed it still has the new words.
+    Replace(:final content, :final due, :final offset) when !isAsked =>
+      _isEqual(content, row.content)
+          ? _wasSent(
+              row.become(row.state, due: due, offset: offset),
+              wasEarly: true,
+              sentAs: sentAs,
+            )
+          // The files stay with the change, which can still be sent as a
+          // message of its own.
+          : _save(
+              row
+                  .anew(content: content, due: due, offset: offset)
+                  .become(RowState.notSent, isChangeLost: true),
+            ),
+    _ => _wasSent(row, sentAs: sentAs),
+  };
 
   // As a usual message
 
@@ -938,15 +1103,23 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     final client = _client!;
     final room = _roomOf(row.chatId);
     if (room == null) return _fail(row.anew(), _notInChat);
+    // The usual queue sends its files itself, if they are not there yet.
+    if (_uploading?.id == row.id) {
+      client.files.stopUpload(row.chatId, row.id);
+      await _sending;
+    }
     final next = await _save(
       row.anew(
         state: RowState.posting,
-        transaction: client.generateUniqueTransactionId(),
+        // Its files lie under its own ID, which no request had before.
+        transaction: row.hasFiles
+            ? row.id
+            : client.generateUniqueTransactionId(),
         leftAt: _guess(),
       ),
     );
     await client.post(room, next.content, id: next.transaction);
-    await _remove(next);
+    await _remove(next, keepsFiles: true);
   }
 
   /// After an end of the program in between.
@@ -960,20 +1133,22 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     }
     if (await client.sentIdOf(room, id) != null ||
         await client.store.getEventById(EventId(id), room) != null) {
-      await _remove(row);
+      await _remove(row, keepsFiles: true);
       return false;
     }
     // It can have been sent and be gone here since.
     if (!_isOnline()) return false;
     final since = row.leftAt!.subtract(const Duration(minutes: 5));
     await for (final page in client.ownEvents(row.chatId, since)) {
-      if (page.any((e) => e.unsigned?['transaction_id'] == id)) {
+      for (final event in page) {
+        if (event.unsigned?['transaction_id'] != id) continue;
+        await _giveFiles(row, event.eventId);
         await _remove(row);
         return false;
       }
     }
     await client.post(room, row.content, id: id);
-    await _remove(row);
+    await _remove(row, keepsFiles: true);
     return false;
   }
 
@@ -1128,7 +1303,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       case _Fate.waiting:
         break;
       case _Fate.sent:
-        await _wasSent(row, wasEarly: look.wasEarly);
+        await _wasSent(row, wasEarly: look.wasEarly, sentAs: look.sentAs);
       case _Fate.cancelled:
         await _remove(row);
       case _Fate.missing:
@@ -1262,7 +1437,13 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       ], count: count);
 
   /// [time] in its place among the others of the same minute.
-  DateTime _requireTime(DateTime time, ScheduleLimits limits, {String? but}) {
+  /// With [count] it is the first of so many that belong together.
+  DateTime _requireTime(
+    DateTime time,
+    ScheduleLimits limits, {
+    String? but,
+    int count = 1,
+  }) {
     // The clocks of servers tell no more than milliseconds.
     final wish = DateTime.fromMillisecondsSinceEpoch(
       time.millisecondsSinceEpoch,
@@ -1275,7 +1456,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     if (wish.isAfter(now.add(limits.longest))) {
       throw const AccountException.refused(RefusalReason.invalidInput);
     }
-    final free = _freeTimes(wish, but: but).single;
+    final free = _freeTimes(wish, but: but, count: count).first;
     if (free.difference(wish) >= _exact) {
       throw const AccountException.refused(RefusalReason.timeTaken);
     }
@@ -1291,38 +1472,97 @@ final class MatrixScheduledMessages implements ScheduledMessages {
   }) => quietly(() async {
     _requireOpen();
     final client = _client!;
+    if (limits == null) {
+      throw const AccountException.refused(RefusalReason.notSupported);
+    }
+    _requireRoom(chatId);
+    if (text.trim().isEmpty) {
+      throw const AccountException.refused(RefusalReason.invalidInput);
+    }
+    _requireTimes(time);
+    final content = await _prepare(chatId, text, target);
+    final id = client.generateUniqueTransactionId();
+    await _addAll(chatId, time, [(id: id, content: content)], target);
+    return id;
+  });
+
+  @override
+  Future<List<String>> addFiles(
+    String chatId,
+    DateTime time,
+    List<NewAttachment> files, {
+    SendTarget target = SendTarget.main,
+  }) => quietly(() async {
+    _requireOpen();
+    final client = _client!;
+    if (limits == null) {
+      throw const AccountException.refused(RefusalReason.notSupported);
+    }
+    _requireRoom(chatId);
+    if (files.isEmpty) {
+      throw const AccountException.refused(RefusalReason.invalidInput);
+    }
+    // Before anything is stored, which can take a while.
+    _requireTimes(time, count: files.length);
+    final messages = await _prepareFiles(chatId, files, target);
+    try {
+      await _addAll(chatId, time, messages, target);
+    } catch (_) {
+      for (final (:id, content: _) in messages) {
+        await client.files.forget(chatId, id).onError((_, _) {});
+      }
+      rethrow;
+    }
+    return [for (final (:id, content: _) in messages) id];
+  });
+
+  /// Stores all [messages] that go out from [time] on, or none.
+  Future<void> _addAll(
+    String chatId,
+    DateTime time,
+    List<NewMessage> messages,
+    SendTarget target,
+  ) async {
+    _requireOpen();
+    // Without a pause from here on, so that two at once see each other.
+    final room = _requireRoom(chatId);
+    if (messages.any((m) => _client!.isTooLongForLater(room, m.content))) {
+      throw const AccountException.refused(RefusalReason.tooLong);
+    }
+    final times = _requireTimes(time, count: messages.length);
+    await _store.add([
+      for (final (i, (:id, :content)) in messages.indexed)
+        ScheduledRow(
+          id: id,
+          chatId: chatId,
+          state: RowState.waiting,
+          due: times[i],
+          offset: _offsetAt(times[i]),
+          content: content,
+          target: i == 0 ? target : target.withoutAnswer,
+        ),
+    ]);
+    _run();
+  }
+
+  /// When [count] new messages go out, from [time] on. Fails if the server does
+  /// not take that many, or not then.
+  List<DateTime> _requireTimes(DateTime time, {int count = 1}) {
     final limits = this.limits;
     if (limits == null) {
       throw const AccountException.refused(RefusalReason.notSupported);
     }
-    final room = _requireRoom(chatId);
-    if (text.trim().isEmpty) {
+    final first = _requireTime(time, limits, count: count);
+    final times = _freeTimes(first, count: count);
+    if (times.last.isAfter(_guess().add(limits.longest))) {
       throw const AccountException.refused(RefusalReason.invalidInput);
     }
-    _requireTime(time, limits);
-    final content = await _prepare(chatId, text, target);
-    if (client.isTooLongForLater(room, content)) {
-      throw const AccountException.refused(RefusalReason.tooLong);
-    }
-    _requireOpen();
-    // Without a pause from here on, so that two at once see each other.
     final waiting = _store.rows.where((row) => !_isOver(row)).length;
-    if (waiting + _foreign.length + _otherTimes.length >= limits.most) {
+    if (waiting + _foreign.length + _otherTimes.length + count > limits.most) {
       throw const AccountException.refused(RefusalReason.tooManyWaiting);
     }
-    final row = ScheduledRow(
-      id: client.generateUniqueTransactionId(),
-      chatId: chatId,
-      state: RowState.waiting,
-      due: _requireTime(time, limits),
-      offset: _offsetAt(time),
-      content: content,
-      target: target,
-    );
-    await _store.add(row);
-    _run();
-    return row.id;
-  });
+    return times;
+  }
 
   static bool _isOver(ScheduledRow row) => const {
     RowState.missed,
@@ -1390,7 +1630,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       sealed: (type: type, content: foreign.event.content!),
       leftAt: since,
     );
-    await _store.add(row);
+    await _store.add([row]);
     _foreign.remove(id);
     return row;
   }
@@ -1423,14 +1663,21 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     if (limits == null) {
       throw const AccountException.refused(RefusalReason.notSupported);
     }
-    if (text != null && !_isText(row.content)) {
+    final isFile = hasAttachment(row.content);
+    if (text != null && !isFile && !_isText(row.content)) {
       throw const AccountException.refused(RefusalReason.notSupported);
     }
-    if (text != null && text.trim().isEmpty) {
+    if (text != null && !isFile && text.trim().isEmpty) {
       throw const AccountException.refused(RefusalReason.invalidInput);
     }
     final room = _requireRoom(row.chatId);
-    final content = text == null ? row.content : _withText(row.content, text);
+    _requireOwnFile(room, row);
+    if (text != null) _requireTaken(room, row.content, text);
+    final content = text == null
+        ? row.content
+        : isFile
+        ? withCaption(row.content, text)
+        : _withText(row.content, text);
     if (_client!.isTooLongForLater(room, content)) {
       throw const AccountException.refused(RefusalReason.tooLong);
     }
@@ -1467,6 +1714,33 @@ final class MatrixScheduledMessages implements ScheduledMessages {
         throw notNow;
     }
   });
+
+  /// One that another device has scheduled before the chat was encrypted names a
+  /// file that the server can read, and only that device has the file.
+  void _requireOwnFile(Room room, ScheduledRow row) {
+    if (_client!.isEncrypted(room) && hasPlainFile(row.content)) {
+      throw const AccountException.refused(RefusalReason.notSupported);
+    }
+  }
+
+  /// Whether the service behind the chat takes [text], also below the file of
+  /// [content].
+  void _requireTaken(Room room, Map<String, Object?> content, String text) {
+    final abilities = RoomAbilities(_client!, room).now;
+    final file = attachmentIn(content, isChatEncrypted: false);
+    final isTaken = file == null
+        ? abilities.excessOf(text) == 0
+        : !abilities
+              .planFor(
+                FileUse.of(file.kind),
+                type: file.type,
+                size: file.size,
+                duration: file.duration,
+                caption: text.trim(),
+              )
+              .isCaptionApart;
+    if (!isTaken) throw const AccountException.refused(RefusalReason.tooLong);
+  }
 
   static bool _isText(Map<String, Object?> content) =>
       content['msgtype'] == MessageTypes.Text && !hasAttachment(content);
@@ -1519,9 +1793,10 @@ final class MatrixScheduledMessages implements ScheduledMessages {
       if (_foreign.remove(delayId) != null) _publish();
       if (wasThere) return;
     }
-    switch ((await _look(last)).fate) {
+    final look = await _look(last);
+    switch (look.fate) {
       case _Fate.sent:
-        await _remove(last);
+        await _wasSent(last, sentAs: look.sentAs);
       case _Fate.waiting:
         await _save(last.become(RowState.scheduled));
       case _Fate.cancelled || _Fate.missing:
@@ -1532,7 +1807,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
 
   @override
   Future<void> sendNow(String id) => _with(id, (row) async {
-    _requireRoom(row.chatId);
+    _requireOwnFile(_requireRoom(row.chatId), row);
     switch (row.state) {
       case RowState.waiting:
         await _post(row);
@@ -1581,8 +1856,11 @@ final class MatrixScheduledMessages implements ScheduledMessages {
             await _takeBackNow(
               await _save(row.become(RowState.cancelling, delayId: found.id)),
             );
-          } else if ((await _look(row)).fate == _Fate.sent) {
-            await _remove(row);
+            return content;
+          }
+          final look = await _look(row);
+          if (look.fate == _Fate.sent) {
+            await _wasSent(row, sentAs: look.sentAs);
             throw const AccountException(AccountFailure.wrongState);
           } else {
             // The request can still get there. Then it is cancelled as soon as it
@@ -1669,10 +1947,91 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     }
   }
 
+  /// Whether something is scheduled in [chatId], also from other devices. Asks
+  /// the server for the news about that if it answers soon.
+  Future<bool> hasIn(String chatId) async {
+    bool has() =>
+        _store.rows.any((row) => row.chatId == chatId) ||
+        _foreign.values.any((foreign) => foreign.event.roomId == chatId);
+    if (!has() && _isOnline() && (limits?.isListed ?? false)) {
+      await _refresh().timeout(const Duration(seconds: 5)).onError((_, _) {});
+    }
+    return has();
+  }
+
+  /// Runs [end], after which nobody here can do anything any more about what is
+  /// scheduled, or only about that in [chatId]. With [cancels] all of it is
+  /// cancelled before, and as long as the server has not said that of each this
+  /// fails and does not run [end].
+  Future<T> letGo<T>(
+    Future<T> Function() end, {
+    required bool cancels,
+    String? chatId,
+  }) async {
+    bool isMeant(ScheduledRow row) => chatId == null || row.chatId == chatId;
+    _isEnding = true;
+    try {
+      await (cancels ? _cancelAll(isMeant) : _askOnceMore(isMeant));
+      return await end();
+    } finally {
+      _isEnding = false;
+      _run();
+    }
+  }
+
+  /// What the user has cancelled should not go out because of an answer that was
+  /// lost. If it does not come now either, the user was told.
+  Future<void> _askOnceMore(bool Function(ScheduledRow row) isMeant) async {
+    Future<void> ask() async {
+      for (final row in [..._store.rows.where(isMeant)]) {
+        if (row.state != RowState.cancelling || row.next != null) continue;
+        await cancel(row.id).then((_) {}, onError: (_) {});
+      }
+    }
+
+    await ask().timeout(const Duration(seconds: 10), onTimeout: () {});
+  }
+
+  Future<void> _cancelAll(bool Function(ScheduledRow row) isMeant) async {
+    for (final ScheduledRow(:id) in [..._store.rows.where(isMeant)]) {
+      // Whoever is just handing it over is done first.
+      await _locked(id, () async {});
+      final row = _store[id];
+      if (row == null || row.sealed == null) continue;
+      try {
+        await cancel(id);
+      } on AccountException catch (e) {
+        // It was sent, or another device was faster.
+        if (e.failure != AccountFailure.wrongState) {
+          throw const AccountException(AccountFailure.unreachable);
+        }
+      }
+    }
+    // One whose request can still arrive, or that a server without a list may
+    // have.
+    if (_store.rows.any(
+      (row) =>
+          isMeant(row) &&
+          const {
+            RowState.handing,
+            RowState.scheduled,
+            RowState.cancelling,
+          }.contains(row.state),
+    )) {
+      throw const AccountException(AccountFailure.unreachable);
+    }
+    // These would go there by themselves if the end does not come.
+    for (final row in [..._store.rows.where(isMeant)]) {
+      if (row.state == RowState.waiting || row.state == RowState.missed) {
+        await cancel(row.id);
+      }
+    }
+  }
+
   /// Completes when there is nothing more to do for now.
   @visibleForTesting
   Future<void> settled() async {
-    while (_running != null || _locks.isNotEmpty) {
+    while (_running != null || _locks.isNotEmpty || _uploading != null) {
       await Future.wait([?_running, ..._locks.values]);
       await Future<void>.delayed(Duration.zero);
     }
@@ -1766,6 +2125,11 @@ final class MatrixScheduledMessages implements ScheduledMessages {
             RowState.gone,
           }.contains(row.state) &&
           state != ScheduleState.checking,
+      mayGoOut: const {
+        RowState.handing,
+        RowState.scheduled,
+        RowState.cancelling,
+      }.contains(row.state),
       problem: row.problem,
       isChangeLost: row.isChangeLost,
       isTold: row.isTold,

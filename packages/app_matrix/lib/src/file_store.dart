@@ -71,6 +71,10 @@ final class FileStore {
   /// still be on its way when its chat goes.
   bool Function(String chatId) takes = (_) => true;
 
+  /// Whether an unsent file belongs to a message that goes out later. Only what
+  /// becomes of that message decides about it.
+  bool Function(String messageId) isHeld = (_) => false;
+
   final _writing = <_Writing>{};
   Future<void> _cleaning = Future.value();
   var _isClosed = false;
@@ -341,10 +345,20 @@ final class FileStore {
     );
   }
 
+  /// But for those that are [isHeld].
   Future<void> removeChat(String chatId) async {
-    _cancel((key) => key.chatId == chatId);
+    _cancel((key) => key.chatId == chatId && !isHeld(key.messageId));
     if (await pictures.removeChat(chatId)) _isUntidy = true;
-    await _remove('account_id = ? AND chat_id = ?', [accountId, chatId]);
+    final held = [
+      for (final waiting in await unsent())
+        if (waiting.chatId == chatId && isHeld(waiting.messageId))
+          waiting.messageId,
+    ];
+    await _remove(
+      'account_id = ? AND chat_id = ? AND message_id NOT IN '
+      '(${held.map((_) => '?').join(', ')})',
+      [accountId, chatId, ...held],
+    );
     await _db.delete(
       'written_chats',
       where: 'account_id = ? AND chat_id = ?',
