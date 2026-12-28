@@ -58,6 +58,7 @@ class AppAvatar extends StatelessWidget {
     this.service = ServiceLook.matrix,
     this.size = 40,
     this.ground,
+    this.isEnd = false,
     this.quiet = 0,
   }) : assert(quiet >= 0 && quiet <= 1);
 
@@ -83,6 +84,10 @@ class AppAvatar extends StatelessWidget {
 
   /// The colour behind the avatar, for the ring around the badge.
   final Color? ground;
+
+  /// Whether it is the round end of something as high as it is. The mark of a
+  /// service stays within that height then, and stands a little further out.
+  final bool isEnd;
 
   /// 1 takes the colour out: nothing connects the user with them yet. 0 is as
   /// everywhere, and in between it is on its way.
@@ -146,6 +151,7 @@ class AppAvatar extends StatelessWidget {
         !isComing &&
         label == null &&
         service.icon == null &&
+        !isEnd &&
         !MediaQuery.highContrastOf(context)) {
       // Letters alone need nothing to lie on each other.
       return ExcludeSemantics(
@@ -211,14 +217,31 @@ class AppAvatar extends StatelessWidget {
                   border: Border.all(color: colors.text),
                 ),
               ),
+            // In the dark the edge of the pill goes on above the picture, or a
+            // black one would have none. In the light its shadow is edge enough,
+            // and a white line on a picture would be a flaw.
+            if (isEnd && theme.isDark)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: colors.glassRim.first.color,
+                    width: 0.5,
+                  ),
+                ),
+              ),
             if (badge != null)
               PositionedDirectional(
-                end: -3,
-                bottom: -3,
+                end: isEnd ? -size * 0.145 : -3,
+                bottom: isEnd ? size * 0.07 : -3,
                 child: AppServiceBadge(
                   service: service,
                   size: size * 0.2 + 9,
-                  ground: ground ?? colors.pane,
+                  ground:
+                      ground ??
+                      (isEnd
+                          ? Color.alphaBlend(colors.glass, colors.window)
+                          : colors.pane),
                 ),
               ),
           ],

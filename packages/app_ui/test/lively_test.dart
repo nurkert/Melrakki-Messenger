@@ -528,9 +528,7 @@ void main() {
                       ),
                       Flexible(
                         child: AppTitlePill(
-                          avatar: const SizedBox.square(
-                            dimension: AppTitlePill.avatarSize,
-                          ),
+                          avatar: (size) => SizedBox.square(dimension: size),
                           title: title,
                           subtitle: subtitle,
                           warns: subtitle == 'not encrypted',
@@ -565,6 +563,85 @@ void main() {
       }
       expect(heights, {height}, reason: 'text at $scale');
       expect(height, greaterThanOrEqualTo(44));
+    }
+  });
+
+  testWidgets('the picture is the round end of the title', (tester) async {
+    for (final direction in TextDirection.values) {
+      for (final (scale, warns, hasPicture) in [
+        (1.0, false, true),
+        (1.0, true, true),
+        (1.3, false, true),
+        (2.0, false, true),
+        // The name and a warning need the room more.
+        (2.0, true, false),
+        (3.0, false, false),
+      ]) {
+        await tester.pumpWidget(
+          around(
+            Directionality(
+              textDirection: direction,
+              child: Center(
+                child: SizedBox(
+                  width: 332,
+                  child: Builder(
+                    builder: (context) => Row(
+                      children: [
+                        AppGlass(
+                          key: const ValueKey('back'),
+                          isOnEdge: true,
+                          child: SizedBox.square(
+                            dimension: AppFloat.heightOf(context),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: AppTitlePill(
+                            avatar: (size) => AppAvatar(
+                              id: 'a',
+                              name: 'Mum',
+                              size: size,
+                              isEnd: true,
+                              service: ServiceLook.named('whatsapp'),
+                            ),
+                            title: 'Somebody with a rather long name',
+                            subtitle: 'WhatsApp',
+                            warns: warns,
+                            onPressed: () {},
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            textScale: scale,
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        final avatar = find.byType(AppAvatar);
+        expect(avatar, hasPicture ? findsOneWidget : findsNothing);
+        if (!hasPicture) continue;
+        final pill = tester.getRect(find.byType(AppTitlePill));
+        final back = tester.getRect(find.byKey(const ValueKey('back')));
+        final picture = tester.getRect(avatar);
+        // A whole circle, as large as the one beside it and on one line with it.
+        expect(picture.size, back.size);
+        expect(picture.width, picture.height);
+        expect(picture.center.dy, back.center.dy);
+        expect(picture.height, pill.height);
+        expect(picture.width, picture.width.roundToDouble());
+        final isLeft = direction == TextDirection.ltr;
+        expect(
+          isLeft ? picture.left : picture.right,
+          isLeft ? pill.left : pill.right,
+        );
+        // The mark with its ring stays in the pill and off the words.
+        final mark = tester.getRect(find.byType(AppServiceBadge)).inflate(2.5);
+        expect(mark.bottom, lessThanOrEqualTo(pill.bottom + 0.1));
+        expect(mark.overlaps(tester.getRect(find.text('WhatsApp'))), isFalse);
+      }
     }
   });
 

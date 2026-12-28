@@ -677,10 +677,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         Flexible(
           child: AppTitlePill(
             key: _title,
-            avatar: ChatAvatar(
+            avatar: (size) => ChatAvatar(
               chat: chat,
               id: widget.chatId,
-              size: AppTitlePill.avatarSize,
+              size: size,
+              isEnd: true,
             ),
             title: chat == null && ending != null
                 ? texts.endedName(ending)

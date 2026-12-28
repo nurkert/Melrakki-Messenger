@@ -213,8 +213,11 @@ void main() {
             TextBaseline.alphabetic,
           )!;
           final lines =
-              words.size.height ~/
-              words.getFullHeightForCaret(const TextPosition(offset: 0));
+              (words.size.height /
+                      words.getFullHeightForCaret(
+                        const TextPosition(offset: 0),
+                      ))
+                  .round();
           final one = words.size.height / math.max(1, lines);
           return words
               .localToGlobal(Offset(0, words.size.height - (one - first)))

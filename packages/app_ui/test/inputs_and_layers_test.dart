@@ -1196,8 +1196,8 @@ void main() {
           AppButton(label: 'Noch etwas anderes', onPressed: () {}),
         ],
       ),
-      'title': (_) => const AppTitlePill(
-        avatar: AppAvatar(id: 'a', name: 'Ein Name'),
+      'title': (_) => AppTitlePill(
+        avatar: (size) => AppAvatar(id: 'a', name: 'Ein Name', size: size),
         title: 'Ein Name, der viel länger ist als der Platz dafür',
         subtitle: 'Nicht verschlüsselt und auch das ist recht lang',
         warns: true,
@@ -1398,7 +1398,7 @@ void main() {
         label: 'Schlüssel',
       ),
       'title to press': (_) => AppTitlePill(
-        avatar: const AppAvatar(id: 'a', name: 'Ein Name'),
+        avatar: (size) => AppAvatar(id: 'a', name: 'Ein Name', size: size),
         title: 'Ein Name, der viel länger ist als der Platz dafür',
         pressHint: 'Identität zeigen',
         onPressed: () {},
