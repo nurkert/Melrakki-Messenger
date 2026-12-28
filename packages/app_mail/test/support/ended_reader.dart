@@ -72,6 +72,26 @@ Future<void> main() async {
     for (var i = 0; i < 2000; i++)
       runApart(signed, check, Duration(microseconds: i * 10)),
   ]);
+  // And for the reading view, which asks for domains and for how they look.
+  final page = utf8.encode(
+    'Content-Type: text/html\n\n'
+    '${[for (var i = 0; i < 40; i++) '<a href="https://a$i.example/">www.b$i.com</a>'].join()}',
+  );
+  const known = ['bank.com', 'lantern.example'];
+  if ((await viewMail(page, knownDomains: known)).view == null) {
+    throw StateError('no view');
+  }
+  for (var i = 0; i < 2500; i++) {
+    await viewMail(page, knownDomains: known, limit: Duration.zero);
+  }
+  await Future.wait([
+    for (var i = 0; i < 2000; i++)
+      viewMail(
+        page,
+        knownDomains: known,
+        limit: Duration(microseconds: i * 10),
+      ),
+  ]);
   await _allGone();
   final before = await _after(5);
   stdout
