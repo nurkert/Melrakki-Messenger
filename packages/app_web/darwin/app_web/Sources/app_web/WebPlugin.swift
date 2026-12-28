@@ -106,9 +106,11 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     settings.websiteDataStore = .nonPersistent()
     settings.mediaTypesRequiringUserActionForPlayback = .all
     settings.preferences.javaScriptCanOpenWindowsAutomatically = false
+    settings.allowsAirPlayForMediaPlayback = false
     settings.applicationNameForUserAgent = Name.ofBrowser
     #if os(iOS)
-      // A film would otherwise take the whole screen, the address included.
+      // Without it every film would take the whole screen, the address included.
+      // With it some still can, see PageView.closeFilm.
       settings.allowsInlineMediaPlayback = true
       settings.allowsPictureInPictureMediaPlayback = false
     #endif
@@ -292,7 +294,10 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
       // us. It does so for a link, and also for what a form or a script leads on
       // to, but never for what an app loads by itself. A form that is sent to
       // another host cannot be loaded that way.
-      if frame.isMainFrame, self.ours == nil, action.request.httpMethod == "GET", action.request.url?.host != self.host {
+      // A second press on a link is none of ours, even while the page of the first
+      // one is on its way.
+      let isOurs = self.ours != nil && action.navigationType != .linkActivated
+      if frame.isMainFrame, !isOurs, action.request.httpMethod == "GET", action.request.url?.host != self.host {
         decisionHandler(.cancel)
         return self.load(action.request)
       }
@@ -393,10 +398,20 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   }
 
   func webView(_ view: WKWebView, didCommit navigation: WKNavigation!) {
-    ours = nil
-    host = view.url?.host
-    isBetween = false
-    tellAddress()
+    #if os(iOS)
+      self.view.refuseDrags()
+    #endif
+    if ours == nil || navigation === ours {
+      ours = nil
+      host = view.url?.host
+      isBetween = false
+      tellAddress()
+    } else if let url = view.backForwardList.currentItem?.url {
+      // The page went on by itself just before what we load. The view names that
+      // already, but this one is there.
+      host = url.host
+      tell("address", ["address": url.absoluteString])
+    }
     // Long enough for a page to draw something, also if a part of it never comes.
     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.view.isShown = true }
   }
@@ -544,6 +559,28 @@ private final class PageView: WKWebView {
       builder.remove(menu: .lookup)
     }
 
+    /// Nothing is dragged out of the page, and no file or text of another app
+    /// dropped on it. The engine makes both anew with each of its processes.
+    func refuseDrags() {
+      for part in scrollView.subviews {
+        for way in part.interactions where way is UIDragInteraction || way is UIDropInteraction {
+          part.removeInteraction(way)
+        }
+      }
+    }
+
+    /// A film may take the whole screen after a press on the page, and nobody is
+    /// asked. It would lie over the address, and over what covers the app in the
+    /// app switcher. It has a window of its own, so it is closed when one comes.
+    private func closeFilm(in other: UIWindow, tries: Int = 40) {
+      guard tries > 0, window != nil, !other.isHidden else { return }
+      closeAllMediaPresentations {}
+      // While it still opens, the engine does not listen.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak other] in
+        if let other { self?.closeFilm(in: other, tries: tries - 1) }
+      }
+    }
+
     /// How large the page was before somebody began to type.
     private var scale: CGFloat?
     private var hears: [NSObjectProtocol] = []
@@ -556,6 +593,14 @@ private final class PageView: WKWebView {
       hears = []
       guard window != nil else { return }
       hears = [
+        NotificationCenter.default.addObserver(
+          forName: UIWindow.didBecomeVisibleNotification, object: nil, queue: .main
+        ) { [weak self] note in
+          // The keyboard and lists of the system have windows too. For them this
+          // does nothing.
+          guard let self, let other = note.object as? UIWindow, other !== self.window else { return }
+          self.closeFilm(in: other)
+        },
         NotificationCenter.default.addObserver(
           forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main
         ) { [weak self] _ in
