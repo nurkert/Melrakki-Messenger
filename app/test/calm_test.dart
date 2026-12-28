@@ -189,6 +189,65 @@ void main() {
   );
 
   testWidgets(
+    'a flick goes on as if nothing had changed',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+    (tester) async {
+      await open(tester);
+      timeline.messages = [
+        for (var i = 0; i < 200; i++)
+          message(
+            'words $i',
+            time: DateTime(2026, 3, 4, 20).subtract(Duration(minutes: 9 * i)),
+            sender: i.isEven ? ben : mira,
+          ),
+      ];
+      await tester.pumpAndSettle();
+      await tester.fling(
+        find.byType(AppTimelineView),
+        const Offset(0, 300),
+        2500,
+      );
+      // The way of one message between two frames, while others change.
+      var last = looks(tester);
+      double? before;
+      for (var i = 0; i < 24; i++) {
+        if (i % 6 == 5) {
+          final low = last.entries.reduce(
+            (a, b) => a.value.top > b.value.top ? a : b,
+          );
+          final m = timeline.state.messages.firstWhere(
+            (m) => (m.content as TextContent).text == low.key,
+          );
+          replace(
+            m.id,
+            copy(
+              m,
+              reactions: [
+                Reaction('👍', [person(mira)], isMine: false),
+              ],
+            ),
+          );
+        }
+        await tester.pump(const Duration(milliseconds: 16));
+        final now = looks(tester);
+        final both = last.keys.where(now.containsKey).toList()
+          ..sort((a, b) => last[a]!.top.compareTo(last[b]!.top));
+        final one = both[both.length ~/ 2];
+        final way = now[one]!.top - last[one]!.top;
+        if (before != null && i > 2) {
+          expect(way, closeTo(before, 2), reason: 'frame $i');
+        }
+        before = way;
+        last = now;
+      }
+      expect(before, greaterThan(1));
+    },
+  );
+
+  testWidgets(
     'readers and what has arrived move nothing at the newest message either',
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     (tester) async {
