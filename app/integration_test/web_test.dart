@@ -340,7 +340,10 @@ void main() {
       what: 'both frames',
     );
     expect(signIn.refusedHost, 'www.foreign.test');
-    expect(find.text('www.foreign.test was not opened'), findsOneWidget);
+    expect(
+      find.textContaining('www.foreign.test was not opened. If the page'),
+      findsOneWidget,
+    );
     await press(tester, signIn, '/check');
     expect(await plain(tester, signIn), {'session': marks.session});
     expect(web.seen.where((r) => r.host.contains('foreign')), isEmpty);
