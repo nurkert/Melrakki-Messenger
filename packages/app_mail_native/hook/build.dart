@@ -62,8 +62,12 @@ void main(List<String> args) => build(args, (input, output) async {
         'CFLAGS_$cName':
             '--target=${_androidClang(code.targetArchitecture)}'
             '${code.android.targetNdkApi}',
-      if (code.targetOS == OS.macOS)
+      if (code.targetOS == OS.macOS) ...{
         'MACOSX_DEPLOYMENT_TARGET': _version(code.macOS.deploymentVersion),
+        // Below Xcode the compiler of its toolchain comes first on the PATH,
+        // and that one finds no header of the system by itself.
+        'SDKROOT': await _macSdk(),
+      },
       if (code.targetOS == OS.iOS)
         'IPHONEOS_DEPLOYMENT_TARGET': _version(code.iOS.deploymentVersion),
     },
@@ -94,6 +98,19 @@ void main(List<String> args) => build(args, (input, output) async {
       file.uri,
   ]);
 });
+
+Future<String> _macSdk() async {
+  final result = await Process.run('/usr/bin/xcrun', [
+    '--sdk',
+    'macosx',
+    '--show-sdk-path',
+  ]);
+  final path = '${result.stdout}'.trim();
+  if (result.exitCode != 0 || path.isEmpty) {
+    throw BuildError(message: 'no SDK for macOS:\n${result.stderr}');
+  }
+  return path;
+}
 
 String _version(AppleVersion version) => '${version.major}.${version.minor}';
 
