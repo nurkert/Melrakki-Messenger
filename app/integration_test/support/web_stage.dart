@@ -213,6 +213,7 @@ class WebStage {
       'end': signIn?.end?.name ?? '',
       'host': signIn?.host ?? '',
       'refused': signIn?.refusedHost ?? 'none',
+      'isDark': signIn?.isDark ?? false,
       'isLoading': signIn?.isLoading ?? false,
       'agent': signIn?.visit?.userAgent ?? '',
       'result': _result ?? '',

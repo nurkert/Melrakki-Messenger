@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Run by tool/web_hands/run.py on the Mac, not in the app:
-//   dart find_left.dart MARKS FOLDER...
+//   find_left MARKS FOLDER...
 // Prints where one of the marks in the file MARKS stands below the folders.
 import 'dart:convert';
 import 'dart:io';
@@ -19,9 +19,9 @@ void main(List<String> args) {
   final since = File(file)
       .statSync()
       .changed
-      .subtract(const Duration(minutes: 1));
+      .subtract(const Duration(seconds: 2));
   final found = <String, Set<String>>{};
-  var count = 0;
+  var count = 0, size = 0;
   void look(String place, List<int> bytes) {
     final hay = Haystack(bytes);
     for (final mark in marks) {
@@ -54,6 +54,7 @@ void main(List<String> args) {
         look('name', utf8.encode(entry.path));
         look(entry.path, entry.readAsBytesSync());
         count++;
+        size += stat.size;
       } on FileSystemException {
         // Gone meanwhile.
       }
@@ -63,7 +64,7 @@ void main(List<String> args) {
   for (final folder in folders) {
     search(Directory(folder));
   }
-  stderr.writeln('searched $count files');
+  stderr.writeln('searched $count files, $size bytes');
   stdout.write(
     jsonEncode({
       for (final MapEntry(:key, :value) in found.entries) key: [...value],

@@ -288,8 +288,10 @@ ask('notices',async()=>{if(await Notification.requestPermission()!=='granted')th
 const all=()=>{let v=window.visualViewport,o=(n)=>{let r=document.getElementById(n).getBoundingClientRect();
 return[r.top-v.offsetTop,r.bottom-v.offsetTop].map((y)=>Math.round(y*v.scale))};
 report('view',JSON.stringify({scale:v.scale,width:Math.round(v.width),height:Math.round(v.height*v.scale),wide:innerWidth,
+dark:matchMedia('(prefers-color-scheme: dark)').matches,
 focus:document.activeElement?.id||'',name:o('name'),code:o('code')}))};
 for(let n of ['resize','scroll'])window.visualViewport.addEventListener(n,all);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',all);
 for(let n of ['focusin','focusout'])document.addEventListener(n,()=>setTimeout(all));
 document.oninput=(e)=>report('typed '+e.target.id,e.target.value);
 all();

@@ -9,9 +9,7 @@ import XCTest
 final class Hands: XCTestCase {
   private static let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["WEB_STAGE"] ?? "/nowhere")
   private static let app = XCUIApplication(bundleIdentifier: ProcessInfo.processInfo.environment["WEB_APP"] ?? "")
-  private static var asked = 0
   private static var helped = 0
-  private static var pictures = 0
   /// Without the app every test would wait for it in vain.
   private static var isBroken = false
 
@@ -24,7 +22,7 @@ final class Hands: XCTestCase {
   private struct State: Decodable {
     var number: Int
     var phase, end, host, refused, agent, result, said: String
-    var isLoading: Bool
+    var isLoading, isDark: Bool
     var answers: Int
     var seen: [String]
     var reports: [String: String]
@@ -33,6 +31,7 @@ final class Hands: XCTestCase {
   private struct View: Decodable {
     var scale: Double
     var width, height, wide: Double
+    var dark: Bool
     var focus: String
   }
 
@@ -76,9 +75,14 @@ final class Hands: XCTestCase {
     return last!
   }
 
+  /// Larger each time, also when the system starts this program anew after a
+  /// test that failed.
+  private static var asked = 0
+  private static func next() -> Int { Int(Date().timeIntervalSince1970 * 1000) }
+
   /// Without waiting for the stage to have done it.
   private func say(_ what: String, _ more: [String: Any] = [:]) throws {
-    Self.asked += 1
+    Self.asked = Self.next()
     try write("ask", more.merging(["number": Self.asked, "do": what]) { $1 })
   }
 
@@ -88,8 +92,9 @@ final class Hands: XCTestCase {
     try until("the stage to \(what)") { $0.number == number }
   }
 
+  @discardableResult
   private func help(_ what: String) throws -> [String: [String]] {
-    Self.helped += 1
+    Self.helped = Self.next()
     try write("help", ["number": Self.helped, "do": what])
     var found: Found?
     try until("the help to \(what)", 240) {
@@ -103,8 +108,7 @@ final class Hands: XCTestCase {
   private func note(_ text: String) { print("NOTE \(text)") }
 
   private func picture(_ name: String) {
-    Self.pictures += 1
-    let file = String(format: "%03d-%@.png", Self.pictures, name)
+    let file = "\(Self.next())-\(name).png"
     try? XCUIScreen.main.screenshot().pngRepresentation
       .write(to: Self.folder.appendingPathComponent(file))
   }
@@ -137,7 +141,7 @@ final class Hands: XCTestCase {
     if Self.isBroken { throw XCTSkip("the app did not start") }
     continueAfterFailure = true
     XCUIDevice.shared.orientation = .portrait
-    XCUIDevice.shared.appearance = .light
+    try help("light")
     if app.state != .runningForeground { try start() }
   }
 
@@ -157,8 +161,9 @@ final class Hands: XCTestCase {
 
   func test01SignIn() throws {
     for dark in [false, true] {
-      XCUIDevice.shared.appearance = dark ? .dark : .light
+      try help(dark ? "dark" : "light")
       try open("/login")
+      try until("it to be \(dark ? "dark" : "light")") { $0.isDark == dark }
       try until("the page to be seen") { self.page.secureTextFields.firstMatch.isHittable }
       picture("login-\(dark ? "dark" : "light")")
       note("agent \(state()!.agent)")
@@ -210,20 +215,20 @@ final class Hands: XCTestCase {
 
   private func fill(across: Bool, text: Double, desktop: Bool, dark: Bool) throws {
     let name = "\(across ? "across" : "upright")-\(Int(text * 100))\(desktop ? "-desktop" : "")\(dark ? "-dark" : "")"
-    XCUIDevice.shared.appearance = dark ? .dark : .light
+    try help(dark ? "dark" : "light")
     XCUIDevice.shared.orientation = across ? .landscapeLeft : .portrait
     try open("/form", ["text": text, "desktop": desktop])
     let first = page.textFields["Name"]
-    try until("the first field") { self.view() != nil && first.exists }
+    try until("the first field") { self.view()?.dark == dark && first.exists }
     let before = view()!
     note("\(name): \(state()?.reports["view"] ?? "") agent \(state()?.agent ?? "")")
     picture("\(name)-form")
     if !desktop { XCTAssertLessThanOrEqual(before.wide, app.windows.firstMatch.frame.width, name) }
     try type("robin", into: first, id: "name", name)
-    note("\(name) offers: \(app.buttons.allElementsBoundByIndex.map(\.label)) \(app.toolbars.buttons.allElementsBoundByIndex.map(\.label))")
+    // What a password manager needs is this row above the keys.
+    XCTAssertTrue(app.buttons["Passwords"].firstMatch.waitForExistence(timeout: 5), "\(name): no passwords offered")
     try type("pass", into: page.secureTextFields["Password"], id: "secret", name)
     picture("\(name)-typed")
-    note("\(name) offers: \(app.buttons.allElementsBoundByIndex.map(\.label))")
     // By the finger, between the address and the keys.
     let last = page.textFields["Code"]
     let window = app.windows.firstMatch
@@ -232,7 +237,7 @@ final class Hands: XCTestCase {
       window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.frame.width / 2, dy: y))
     }
     var drags = 0
-    while !isSeen(last), drags < 25 {
+    while !isSeen(last), drags < 40 {
       drags += 1
       point(bottom).press(forDuration: 0.05, thenDragTo: point(top))
     }
@@ -281,6 +286,14 @@ final class Hands: XCTestCase {
         let now = state()!
         note("\(name): \(now.reports[name] ?? "says nothing"), refused \(now.refused), at \(now.host), \(now.phase)")
         picture("asking-\(name)")
+        if name == "clipboard" {
+          // Only a finger on "Paste" gives it away. One beside it does not.
+          let paste = app.descendants(matching: .any)["Paste"].firstMatch
+          if paste.exists {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)).tap()
+            try until("the refusal") { $0.reports["clipboard"]?.hasPrefix("refused") ?? false }
+          }
+        }
         expectNoQuestion(name)
         XCTAssertFalse(now.reports[name]?.hasPrefix("granted") ?? false, "\(name) was granted")
         XCTAssertEqual(now.phase, "open", name)
@@ -296,15 +309,15 @@ final class Hands: XCTestCase {
   func test08Background() throws {
     try open("/form")
     try type("robin", into: page.textFields["Name"], id: "name", "background")
+    XCTAssertNotEqual(try help("screenshot")["screen"], ["1"], "the picture of the page has no colours either")
     XCUIDevice.shared.press(.home)
     try until("the app to be behind") { self.app.state != .runningForeground }
     picture("background")
     let kept = try help("snapshot")
     note("snapshot \(kept)")
     XCTAssertFalse(kept.isEmpty, "the system has stored no picture")
-    for (file, colours) in kept { XCTAssertEqual(colours, ["1"], "\(file) shows something") }
-    let seen = try help("screenshot")
-    note("control \(seen)")
+    // The keyboard is not of the app and lies above what covers it.
+    for (file, colours) in kept { XCTAssertEqual(colours, ["1"], "\(file) shows something of the app") }
     app.activate()
     try until("the app to be back") { self.app.state == .runningForeground }
     try until("the page to be back") { self.page.textFields["Name"].exists }

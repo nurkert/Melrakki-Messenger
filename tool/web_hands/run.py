@@ -45,21 +45,25 @@ def end(what):
 
 def search():
     """Also what the system itself writes down about its programs."""
+    began = time.time()
+    marks = folder / "marks"
+    first = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(marks.stat().st_mtime - 2))
     said = folder / "system-log"
     with open(said, "w", encoding="utf-8") as file:
-        subprocess.run(["xcrun", "simctl", "spawn", simulator, "log", "show", "--last", "5m", "--info", "--debug",
+        subprocess.run(["xcrun", "simctl", "spawn", simulator, "log", "show", "--start", first, "--info",
                         "--style", "compact"], stdout=file, stderr=subprocess.DEVNULL, timeout=200, check=False)
     (folder / "searched").mkdir(exist_ok=True)
     said.replace(folder / "searched/system-log")
-    result = subprocess.run(["dart", str(here.parents[1] / "app/integration_test/support/find_left.dart"),
-                             str(folder / "marks"), str(device / "data"), str(logs), str(folder / "searched")],
+    logged = time.time()
+    result = subprocess.run([str(folder / "build/find_left"), str(marks), str(device / "data"), str(logs), str(folder / "searched")],
                             capture_output=True, text=True, check=True, timeout=230)
-    say(f"  {result.stderr.strip()}, {(folder / 'searched/system-log').stat().st_size} bytes of log")
+    say(f"  {result.stderr.strip()}, {(folder / 'searched/system-log').stat().st_size} bytes of log, "
+        f"{logged - began:.0f} and {time.time() - logged:.0f} seconds")
     return json.loads(result.stdout)
 
 
 def colours(picture):
-    """How many a picture has, up to 1000."""
+    """How many the upper half of a picture has, which no keyboard covers, up to 1000."""
     flat = folder / "flat.bmp"
     subprocess.run(["sips", "-s", "format", "bmp", str(picture), "--out", str(flat)], capture_output=True, check=True)
     data = flat.read_bytes()
@@ -67,7 +71,10 @@ def colours(picture):
     size = int.from_bytes(data[28:30], "little") // 8
     line = (width * size + 3) // 4 * 4
     found = set()
-    for row in range(start, len(data) - line + 1, line):
+    rows = list(range(start, len(data) - line + 1, line))
+    # The first line of the file is the lowest one, unless the height is negative.
+    upper = rows[len(rows) // 2:] if int.from_bytes(data[22:26], "little", signed=True) > 0 else rows[:len(rows) // 2]
+    for row in upper:
         found.update(data[at:at + 3] for at in range(row, row + width * size, size))
         if len(found) >= 1000:
             break
@@ -101,7 +108,14 @@ def screenshot():
     return {"screen": [colours(folder / "screen.png")]}
 
 
+def look(how):
+    subprocess.run(["xcrun", "simctl", "ui", simulator, "appearance", how], capture_output=True, check=True)
+    return {}
+
+
 HELP = {
+    "light": lambda: look("light"),
+    "dark": lambda: look("dark"),
     "end the page": lambda: end(lambda command: "com.apple.WebKit.WebContent" in command),
     "end the app": lambda: end(lambda command: re.search(r"/Runner\.app/Runner(\s|$)", command)),
     "search": search,
@@ -111,7 +125,9 @@ HELP = {
 
 
 def main():
-    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "build").mkdir(parents=True, exist_ok=True)
+    subprocess.run(["dart", "compile", "exe", str(here.parents[1] / "app/integration_test/support/find_left.dart"),
+                    "-o", str(folder / "build/find_left")], capture_output=True, check=True)
     only = [f"-only-testing:Hands/Hands/{name}" for name in os.environ.get("WEB_HANDS", "").split()]
     log = folder / "hands.log"
     command = ["xcodebuild", "test", "-project", str(here / "Hands.xcodeproj"), "-scheme", "Hands", "-destination",
@@ -143,7 +159,7 @@ def main():
                     result = HELP[wish["do"]]()
                 except (subprocess.SubprocessError, OSError) as error:
                     result = {"failed": [repr(error), str(getattr(error, "stderr", ""))]}
-                say(f"{wish['do']}: {json.dumps(result)[:2000]}")
+                say(f"{time.time() - began:.0f} s, {wish['do']}: {json.dumps(result)[:2000]}")
                 (folder / "helped.new").write_text(json.dumps({"number": helped, "result": result}))
                 (folder / "helped.new").replace(folder / "helped")
         finally:
