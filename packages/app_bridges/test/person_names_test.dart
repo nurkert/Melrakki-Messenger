@@ -210,6 +210,15 @@ void main() {
       expect(nameOf('whatsappbot', 'WhatsApp bridge bot'), isNull);
       expect(nameOf('mallory', 'Lena (WA)'), isNull);
       expect(nameOf('signal_1', 'Lena'), isNull);
+      // Somebody of the server who only begins like one of the bridge.
+      for (final own in [
+        'whatsapp_fan',
+        'whatsapp_support',
+        'whatsapp_0',
+        'whatsapp_lid-',
+      ]) {
+        expect(nameOf(own, 'Lena (WA)'), isNull, reason: own);
+      }
       expect(nameOf('nonsense', null), isNull);
     });
 
@@ -321,6 +330,6 @@ void main() {
     await registry.confirm(one!, accepted: one.warnings);
     expect(nameOf('x_lena.b'), '@lena.b');
     expect(nameOf('x_lena.b', 'Lena'), 'Lena');
-    expect(nameOf('x_=40lena'), isEmpty);
+    expect(nameOf('x_=40lena'), isNull, reason: 'no such ID');
   });
 }

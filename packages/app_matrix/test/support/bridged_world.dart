@@ -9,15 +9,15 @@ import 'fake_server.dart';
 import 'storage.dart';
 
 const bot = '@whatsappbot:example.test';
-const lena = '@whatsapp_1:example.test';
-const ben = '@whatsapp_2:example.test';
+const lena = '@whatsapp_lid-1:example.test';
+const ben = '@whatsapp_lid-2:example.test';
 
 /// The user, at the service.
-const self = '@whatsapp_9:example.test';
+const self = '@whatsapp_lid-9:example.test';
 const mallory = '@mallory:example.test';
 
 /// Looks like one of the bridge, but is from another server.
-const abroad = '@whatsapp_1:elsewhere.test';
+const abroad = '@whatsapp_lid-1:elsewhere.test';
 const whatsapp = ServiceId('whatsapp');
 
 const names = {

@@ -55,6 +55,9 @@ final class PersonNames {
     final service =
         _registry[bridge.id]?.shown.serviceName.value ?? bridge.service.value;
     final first = partsOfUserId(user)!.name;
+    // Somebody of the server can have chosen an ID that only begins like those
+    // of the bridge.
+    if (!(rules.ids?.matches(first) ?? true)) return null;
     final id = rules.ids?.read(first) ?? const <String, String>{};
     final number = switch (id['phone']) {
       null => null,
