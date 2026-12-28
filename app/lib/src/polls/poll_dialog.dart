@@ -376,6 +376,18 @@ class _PollDialogState extends ConsumerState<PollDialog> {
                 style: quiet,
               ),
             ),
+          // Before the fields: a long poll would hide it below them.
+          if (isText)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  texts.abilityPollAsText(view.abilities.service ?? ''),
+                  style: quiet,
+                ),
+              ),
+            ),
           if (barrier ?? (isNew && lanes.lost > _lost ? texts.threadLost : null)
               case final text?) ...[
             AppNotice(
@@ -480,17 +492,14 @@ class _PollDialogState extends ConsumerState<PollDialog> {
               ],
             ),
           ],
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-            child: Text(
-              isText
-                  ? texts.abilityPollAsText(view.abilities.service ?? '')
-                  : isNew
-                  ? texts.pollNamesNote
-                  : texts.pollChangeNote,
-              style: quiet,
+          if (!isText)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+              child: Text(
+                isNew ? texts.pollNamesNote : texts.pollChangeNote,
+                style: quiet,
+              ),
             ),
-          ),
           if (_failure case final failure?) ...[
             const SizedBox(height: 14),
             AppNotice(

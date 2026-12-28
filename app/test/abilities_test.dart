@@ -763,11 +763,15 @@ void main() {
         await app.picture('abilities-long-${look.name}');
         timeline.abilities = whatsapp(poll: Support.lost);
         await app.run(AppAction.newPoll);
+        // In sight at once, whatever the size of the text.
+        final form = find.textContaining(RegExp('Umfrage an|no poll here'));
+        expect(form.hitTestable(), findsOneWidget);
         await app.picture('abilities-poll-${look.name}', isCut: true);
         await close(app);
-        // At least as long as any language, and from the other side.
         timeline.abilities = whatsapp(place: Support.lost);
         await app.run(AppAction.shareLocation);
+        final link = find.textContaining(RegExp('Link zu einer|link to a map'));
+        expect(link.hitTestable(), findsOneWidget);
         await app.picture('abilities-place-${look.name}', isCut: true);
       },
     );
