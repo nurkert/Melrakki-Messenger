@@ -250,6 +250,9 @@ final class _HtmlReader {
         !tag.contains(RegExp('[:-]'))) {
       _note();
     }
+    if (tag == 'table' && !parent.isHidden && _hasCellsOverCells(element)) {
+      _note();
+    }
     _content(element, tag, _styles.lookOf(element, parent), around);
   }
 
@@ -361,8 +364,11 @@ final class _HtmlReader {
         _note();
       }
       final room = min(
-        look.isClipped ? min(look.room, viewWidth) : look.room,
-        look.groundRoom,
+        look.boxRoom * 1.1,
+        min(
+          look.isClipped ? min(look.room, viewWidth) : look.room,
+          look.groundRoom,
+        ),
       );
       if (_isWide(text, look, room) || _longGap.hasMatch(text)) _note();
       _heading = around.heading;
@@ -405,7 +411,7 @@ final class _HtmlReader {
     var start = 0;
     for (final gap in _gaps.allMatches(text)) {
       add(text.substring(start, gap.start));
-      _word = 0;
+      _word = look.isNoWrap ? _word + size * .3 : 0;
       start = gap.end;
     }
     add(text.substring(start));
@@ -506,10 +512,6 @@ final class _HtmlReader {
       if (written.isNotEmpty) _note();
       return;
     }
-    // It has the look of a text at this place.
-    final alt = written.isEmpty || !_isSeen(written, look, isAlone: true)
-        ? ''
-        : written;
     final source = (element.attributes['src'] ?? '').trim();
     final uri = source.startsWith(RegExp('data:', caseSensitive: false))
         ? null
@@ -526,7 +528,15 @@ final class _HtmlReader {
       // Nothing is ever asked for without encryption.
       remote = uri.isScheme('https') ? uri : uri.replace(scheme: 'https');
     }
-    if (path == null && remote == null && bytes == null && alt.isEmpty) return;
+    final hasPlace = path != null || remote != null || bytes != null;
+    // Without a picture it has the look of a text at this place. With one a
+    // browser shows it for a moment at most, so dark words on a dark ground hide
+    // nothing.
+    final isSeen =
+        written.isNotEmpty &&
+        (hasPlace || _isSeen(written, look, isAlone: true));
+    if (!hasPlace && !isSeen) return;
+    final alt = isSeen ? written : '';
     _hasBegun = true;
     endText();
     int? shown(int? points) => points?.clamp(3, 4000);
@@ -597,6 +607,44 @@ final class _HtmlReader {
       }
     }
     return hasHeader || wide > 1;
+  }
+
+  /// Whether a cell that is as wide as many lies over one that is as high as
+  /// many, which browsers allow.
+  static bool _hasCellsOverCells(Element table) {
+    /// For each column, how many of the rows below it are taken.
+    final taken = <int>[];
+    var isOver = false;
+    void row(Element row) {
+      var at = 0;
+      final isOpen = [for (final left in taken) left > 0];
+      for (final cell in row.children) {
+        int span(String name, int most) =>
+            (int.tryParse(cell.attributes[name] ?? '') ?? 1).clamp(1, most);
+        while (at < isOpen.length && isOpen[at]) {
+          at++;
+        }
+        final rows = span('rowspan', 1000);
+        for (final end = at + span('colspan', 50); at < end; at++) {
+          if (at < isOpen.length && isOpen[at]) isOver = true;
+          if (at > 200) return;
+          if (at >= taken.length) taken.add(0);
+          taken[at] = max(taken[at], rows);
+        }
+      }
+      for (var i = 0; i < taken.length; i++) {
+        if (taken[i] > 0) taken[i]--;
+      }
+    }
+
+    for (final part in table.children) {
+      if (part.localName == 'tr') row(part);
+      if (const {'thead', 'tbody', 'tfoot'}.contains(part.localName)) {
+        part.children.where((one) => one.localName == 'tr').forEach(row);
+      }
+      if (isOver) return true;
+    }
+    return false;
   }
 
   void _table(Element table, Look look, _Around around) {

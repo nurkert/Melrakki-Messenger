@@ -25,6 +25,7 @@ final class Look {
     this.isUnseen = false,
     this.isDoubtful = false,
     this.isNarrow = false,
+    this.isShort = false,
     this.isClipped = false,
     this.escapes = false,
     this.ink = Colour.black,
@@ -46,7 +47,10 @@ final class Look {
     this.bodyInk = Colour.black,
     this.shift = 0,
     this.hasOddFont = false,
-    this.line = double.infinity,
+    this.lineShare,
+    this.linePoints,
+    this.boxRoom = double.infinity,
+    this.isNoWrap = false,
   });
 
   static const _unset = Colour(0, 0, 0, -1);
@@ -60,6 +64,9 @@ final class Look {
 
   /// Its text does not fit into it and stands somewhere else.
   final bool isNarrow;
+
+  /// In a box that may be too low for all that it holds.
+  final bool isShort;
 
   /// In a box that cuts off what does not fit.
   final bool isClipped;
@@ -102,11 +109,21 @@ final class Look {
   /// Its letters may have no form, or that of a sign.
   final bool hasOddFont;
 
-  /// Height of a line.
-  final double line;
+  /// Height of a line, as a part of the size of the letters or in points. Null
+  /// for what the font wants.
+  final double? lineShare;
+  final double? linePoints;
+
+  /// Width of the box it is in, over whose edge it goes on if it needs more.
+  final double boxRoom;
+  final bool isNoWrap;
 
   /// Whether large letters reach far over the lines around theirs.
-  bool get towers => (size ?? 0) * 1.15 - line > 16;
+  bool get towers {
+    final size = this.size ?? 0;
+    final line = linePoints ?? (lineShare ?? 2) * size;
+    return size * 1.15 - line > 16;
+  }
 
   /// Below [_unreadable] nobody can read a text, and below [_faint] hardly.
   static const _unreadable = 1.2;
@@ -128,7 +145,7 @@ final class Look {
     }
     final isDoubtful =
         this.isDoubtful ||
-        isNarrow && !isAlone ||
+        (isNarrow || isShort) && !isAlone ||
         opacity < .4 ||
         size == null ||
         size < 6 ||
@@ -311,9 +328,14 @@ final class Styles {
   bool _fits(SelectorStep step, Element element) {
     _step(1);
     if (step.type != null && step.type != element.localName) return false;
-    for (final (:kind, :name, :value) in step.conditions) {
-      final written = element.attributes[name];
-      _step(1 + (written?.length ?? 0) ~/ 8);
+    for (final (:kind, :name, value: asked) in step.conditions) {
+      final given = element.attributes[name];
+      _step(1 + (given?.length ?? 0) ~/ 8);
+      if (asked != null && given == null) return false;
+      // The case of what old HTML has does not matter.
+      final isOld = _anyCase.contains(name);
+      final written = isOld && asked != null ? lower(given!) : given;
+      final value = isOld && asked != null ? lower(asked) : asked;
       final fits = switch (kind) {
         ConditionKind.id => _isSame(element.attributes['id'], name),
         ConditionKind.ofClass => _classesOf(
@@ -321,13 +343,11 @@ final class Styles {
         ).any((own) => _isSame(own, name)),
         ConditionKind.has => written != null,
         ConditionKind.equals => written == value,
-        ConditionKind.starts =>
-          value != '' && (written ?? '').startsWith(value!),
-        ConditionKind.ends => value != '' && (written ?? '').endsWith(value!),
-        ConditionKind.contains =>
-          value != '' && (written ?? '').contains(value!),
+        ConditionKind.starts => value != '' && written!.startsWith(value!),
+        ConditionKind.ends => value != '' && written!.endsWith(value!),
+        ConditionKind.contains => value != '' && written!.contains(value!),
         ConditionKind.word =>
-          value != '' && (written?.split(' ').contains(value) ?? false),
+          value != '' && written!.split(_gaps).contains(value),
         ConditionKind.link =>
           element.localName == 'a' && element.attributes.containsKey('href'),
         ConditionKind.first => _place(element) == 1,
@@ -343,6 +363,14 @@ final class Styles {
   static Iterable<String> _classesOf(Element element) =>
       (element.attributes['class'] ?? '').split(_gaps).where((e) => e != '');
   static final _gaps = RegExp(r'[ \t\r\n\f]+');
+
+  /// By the list of the HTML standard, without those that mails never have.
+  static const _anyCase = {
+    'align', 'alink', 'bgcolor', 'charset', 'clear', 'color', 'compact', 'dir',
+    'direction', 'face', 'frame', 'hreflang', 'http-equiv', 'lang', 'language',
+    'link', 'media', 'nohref', 'noshade', 'nowrap', 'rel', 'rev', 'rules', //
+    'scope', 'shape', 'target', 'text', 'type', 'valign', 'vlink',
+  };
 
   bool _isSame(String? one, String other) {
     if (one == null || one == other) return one != null;
@@ -537,7 +565,10 @@ final class _Box {
       _isBold = parent.isBold,
       _isItalic = parent.isItalic,
       _isStruck = parent.isStruck,
-      _isPreformatted = parent.isPreformatted {
+      _isPreformatted = parent.isPreformatted,
+      _isNoWrap = parent.isNoWrap,
+      _lineShare = parent.lineShare,
+      _linePoints = parent.linePoints {
     _byItself(isOld: isOld);
     _byAttributes();
   }
@@ -566,14 +597,24 @@ final class _Box {
   bool _isHidden = false;
   bool _isRound = false;
   double _radius = 0;
-  bool _isNoWrap = false;
+  double _border = 0;
+  bool _isNoWrap;
   double _opacity = 1;
-  double? _line;
+
+  /// As a part of the size of the letters, which may be said later, or in points.
+  double? _lineShare;
+  double? _linePoints;
+  double? get _line =>
+      _linePoints ?? (_lineShare == null ? null : _lineShare! * (_size ?? 16));
   String _display = '';
   String _position = 'static';
   bool _floats = false;
-  bool _cuts = false;
-  bool _scrolls = false;
+  String _across = 'visible';
+  String _down = 'visible';
+
+  /// With one of the two a browser changes the other one, too.
+  bool get _cuts => [_across, _down].any(const {'hidden', 'clip'}.contains);
+  bool get _scrolls => [_across, _down].any(const {'auto', 'scroll'}.contains);
   bool _hasOddFont;
 
   /// `width`, `max-height`, `margin-left`, `top` and the like, in points.
@@ -638,6 +679,9 @@ final class _Box {
       }.contains(lower(attributes['align'] ?? ''));
     }
     if (attributes.containsKey('popover')) mayCover = true;
+    if (attributes.containsKey('nowrap') && _tag.startsWith('t')) {
+      _isNoWrap = true;
+    }
     _isRtl = switch (lower(attributes['dir'] ?? '')) {
       'rtl' => true,
       'ltr' => false,
@@ -756,10 +800,21 @@ final class _Box {
       case 'text-underline-offset':
         return value == 'auto' || !value.startsWith('-') && _isAtMost(value, 9);
       case 'line-height':
-        _line = double.tryParse(value) != null
-            ? double.parse(value) * (_size ?? 16)
-            : _length(value, em: _size ?? 16, whole: _size ?? 16);
-        return _line != null || value == 'normal' || value == 'inherit';
+        _lineShare = _linePoints = null;
+        final match = _written.firstMatch(value);
+        if (match == null || match[1]!.endsWith('.')) {
+          return value == 'normal' || value == 'inherit';
+        }
+        final number = double.parse(match[1]!);
+        switch (match[2]) {
+          case '' || 'em':
+            _lineShare = number;
+          case '%':
+            _lineShare = number / 100;
+          default:
+            _linePoints = _length(value);
+        }
+        return _line != null;
       case 'display':
         _display = value;
         return _displays.contains(value);
@@ -767,9 +822,12 @@ final class _Box {
         _isUnseen = value == 'hidden' || value == 'collapse';
         return _isUnseen || value == 'visible';
       case 'overflow' || 'overflow-x' || 'overflow-y':
-        _cuts = value.contains('hidden') || value.contains('clip');
-        _scrolls = value.contains('auto') || value.contains('scroll');
-        return _cuts || _scrolls || value == 'visible';
+        final both = value.split(' ');
+        if (name != 'overflow-y') _across = both.first;
+        if (name != 'overflow-x') _down = both.last;
+        return both.every(
+          const {'hidden', 'clip', 'auto', 'scroll', 'visible'}.contains,
+        );
       case 'position':
         _position = value;
         return const {
@@ -822,6 +880,9 @@ final class _Box {
       case 'border-right-width' || 'border-bottom-width':
       case 'border-left-width' || 'outline' || 'outline-width':
       case 'outline-offset':
+        for (final part in value.split(' ')) {
+          _border = max(_border, _length(part) ?? 0);
+        }
         return _isAtMost(value, name.startsWith('outline') ? 4 : 30);
       case 'text-decoration' || 'text-decoration-thickness':
         _isStruck = value.contains('line-through');
@@ -840,7 +901,9 @@ final class _Box {
       case 'box-shadow' || '-webkit-box-shadow':
         return !value.contains('inset') &&
             !value.contains(' -') &&
-            _isAtMost(value, 40);
+            _isAtMost(value, 40) &&
+            // What makes it larger than the box, not what makes it soft.
+            !value.contains(_wideShadow);
       case 'color-scheme':
         return value.startsWith('light') || value == 'normal';
       case '-webkit-text-stroke' || '-webkit-text-stroke-width':
@@ -880,6 +943,9 @@ final class _Box {
     return true;
   }
 
+  static final _wideShadow = RegExp(
+    r'(?:^|[ ,])(?:[\d.]+(?:px)? ){3}(?:[7-9]|\d{2,}|[\d.]+(?!px)[a-z])',
+  );
   static final _worked = RegExp(r'(?:var|calc|min|max|clamp|env)\(');
   static final _digit = RegExp(r'[+-]?\.?\d');
   static final _calls = RegExp(r'\([^()]*\)');
@@ -916,7 +982,7 @@ final class _Box {
     _isBold = match[1]!.contains(RegExp('bold|[6-9]00'));
     _isItalic = match[1]!.contains('italic');
     _hasOddFont = isOddFont(match[4]!);
-    _line = null;
+    _lineShare = _linePoints = null;
     final line = match[3];
     return line == null ||
         line == 'normal' ||
@@ -1041,7 +1107,12 @@ final class _Box {
         isOut ||
         // They paint or move the cells below them.
         _tag.startsWith('col') && (_isUnseen || _lengthsOf['width'] == 0) ||
-        shift > 6) {
+        shift > 6 ||
+        // The ground of a part of a line goes on over the lines around it.
+        isPart &&
+            (max(of('padding-top') ?? 0, of('padding-bottom') ?? 0) > 14 &&
+                    hasGround ||
+                _border > 14)) {
       mayCover = true;
     }
 
@@ -1062,6 +1133,14 @@ final class _Box {
         _tag == 'table' && min(parent.room, parent.groundRoom) < viewWidth ||
         _tag == 'tr' && element.children.length > 4 && parent.isClipped;
     final ownWidth = of('width') ?? of('min-width') ?? _width;
+    // What does not fit goes on below it, where something else can lie over it.
+    final isShort =
+        parent.isShort ||
+        !isPart &&
+            !isOfTable &&
+            height != null &&
+            height < 120 &&
+            !_isLine(height);
     final isNarrow =
         isFull ||
         _isRound ||
@@ -1117,6 +1196,7 @@ final class _Box {
       isUnseen: _isUnseen,
       isDoubtful: isDoubtful,
       isNarrow: isNarrow,
+      isShort: isShort,
       isClipped: isClipped,
       escapes:
           parent.escapes ||
@@ -1157,7 +1237,14 @@ final class _Box {
       bodyInk: _tag == 'body' ? _ink : parent.bodyInk,
       shift: shift,
       hasOddFont: _hasOddFont,
-      line: _line ?? parent.line,
+      lineShare: _lineShare,
+      linePoints: _linePoints,
+      boxRoom: isPart
+          ? parent.boxRoom
+          : isOfTable
+          ? double.infinity
+          : width ?? parent.boxRoom,
+      isNoWrap: _isNoWrap,
     );
   }
 
@@ -1177,13 +1264,18 @@ final class _Box {
       (_line ?? 0) <= height * 1.2 &&
       (_held?.isLine ?? false);
 
-  /// Whether the words need more lines than fit into [height], by a rough count.
+  /// Whether the words need more lines than fit into [height], by a rough count
+  /// that is rather too high.
   bool _needsMore(double height) {
     final (:letters, :breaks, isLine: _) =
         _held ?? (letters: 0, breaks: 0, isLine: true);
     final width = _lengthsOf['width'] ?? viewWidth;
-    final lines = (letters * 9 / max(width, 1)).ceil() + breaks;
-    return lines * 18 > height + 10;
+    final lines =
+        (letters * (_size ?? 16) * .47 / max(width, 1)).ceil() + breaks;
+    final line = max(max((_size ?? 16) * 1.25, _line ?? 0), 18);
+    return lines > 1
+        ? lines * line > height
+        : lines * min(line, 18) > height + 10;
   }
 
   static double? _least(double? one, double? other) =>
