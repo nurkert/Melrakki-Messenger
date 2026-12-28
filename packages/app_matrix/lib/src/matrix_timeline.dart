@@ -76,6 +76,10 @@ final class MatrixTimeline implements ChatTimeline {
 
   var _isOpen = false;
 
+  /// Whether something has changed since the last [state] that waits for the end
+  /// of a sync.
+  var _isBehind = false;
+
   /// The list of the index that [state] was made of.
   List<Message>? _published;
   var _loadsPins = false;
@@ -140,6 +144,12 @@ final class MatrixTimeline implements ChatTimeline {
             .where((s) => s.status == SyncStatus.error)
             .listen((_) => result._onOffline()),
       )
+      // The SDK can also give an answer up without a word.
+      ..add(
+        client.onSyncStatus.stream
+            .where((_) => result._isBehind && !client.isStoringNews)
+            .listen((_) => result._publish()),
+      )
       // After the SDK, which began to listen in `getTimeline`.
       ..add(
         client.onSync.stream
@@ -153,8 +163,7 @@ final class MatrixTimeline implements ChatTimeline {
       ..add(
         client.onSync.stream
             .map((s) => s.rooms?.join?[room.id])
-            .where((update) => update != null)
-            .listen((update) => result._onUpdate(update!)),
+            .listen(result._onUpdate),
       )
       ..add(
         room.onSessionKeyReceived.stream.listen((sessionId) {
@@ -271,7 +280,9 @@ final class MatrixTimeline implements ChatTimeline {
     _publish();
   }
 
-  void _onUpdate(JoinedRoomUpdate update) {
+  /// [update] is null after a sync that says nothing of this chat.
+  void _onUpdate(JoinedRoomUpdate? update) {
+    if (update == null) return _isBehind ? _publish() : null;
     final events = [...?update.state, ...?update.timeline?.events];
     if (events.any((e) => e.type == EventTypes.RoomMember)) {
       _index.refreshNames();
@@ -314,6 +325,7 @@ final class MatrixTimeline implements ChatTimeline {
 
   void _publish() {
     if (_states.isClosed || !_isOpen) return;
+    _isBehind = false;
     final before = state;
     _index.update(_timeline.events);
     attachments.refresh();
@@ -496,9 +508,11 @@ final class MatrixTimeline implements ChatTimeline {
     _isLimited = false;
   }
 
+  /// Not after each event of a sync: each time goes through all that is loaded,
+  /// and there can be thousands of them. [_onUpdate] or [_onOffline] follows.
   void _onTimer() {
     _update = null;
-    _publish();
+    _client.isStoringNews ? _isBehind = true : _publish();
   }
 
   Future<void> _loadPeople() async {

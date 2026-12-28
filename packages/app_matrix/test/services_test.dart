@@ -758,6 +758,98 @@ void main() {
       expect(news.expand((n) => n.invitations), isEmpty);
     }, timeout: const Timeout(Duration(minutes: 5)));
 
+    test('a hundred old chats stand where their last message was', () async {
+      const all = 100;
+      final now = DateTime.now();
+      Map<String, Object?> at(DateTime time, Map<String, Object?> event) => {
+        ...event,
+        'origin_server_ts': time.millisecondsSinceEpoch,
+      };
+      // Half of them are empty. A server that holds the answers back for now.
+      final held = Completer<void>();
+      var asked = 0;
+      server.overrides['/rooms/'] = (call) async {
+        if (!call.path.endsWith('/messages')) return world.membersOf(call);
+        asked++;
+        await held.future;
+        if (asked == 20) {
+          return (429, {'errcode': 'M_LIMIT_EXCEEDED', 'retry_after_ms': 50});
+        }
+        final number = int.tryParse(
+          Uri.decodeComponent(call.path.split('/')[2])
+              .substring(1)
+              .split(':')[0],
+        );
+        return (
+          200,
+          {
+            'chunk': [
+              if (number != null && number.isEven)
+                at(
+                  now.subtract(Duration(days: 30 + number)),
+                  text('m$number', sender: lena),
+                ),
+            ],
+            'start': 'end',
+          },
+        );
+      };
+      const talked = '!talked:example.test';
+      await confirmed({
+        talked: world.room(
+          talked,
+          others: [mallory],
+          marks: [],
+          name: 'Talked',
+          timeline: [
+            at(
+              now.subtract(const Duration(days: 20)),
+              text('long ago', sender: mallory),
+            ),
+          ],
+        ),
+      });
+      final tops = <String>{};
+      final listening = account.chatUpdates.listen(
+        (chats) => tops.add(chats.first.id),
+      );
+      for (var i = 0; i < all; i++) {
+        invite('!$i:example.test');
+      }
+      await until(
+        account.chatUpdates,
+        () => account.chats,
+        (chats) => chats.length == all + 2,
+      );
+      // Joined a moment ago by the app, which is no reason to stand on top.
+      expect(account.chats.first.id, talked);
+      held.complete();
+      final chats = await until(
+        account.chatUpdates,
+        () => account.chats,
+        (chats) => chats.every((chat) => !chat.isLastUnknown),
+      );
+      final wanted = [
+        talked,
+        for (var i = 0; i < all; i += 2) '!$i:example.test',
+      ];
+      expect([for (final c in chats.take(wanted.length)) c.id], wanted);
+      expect(chats.skip(wanted.length).map((c) => c.lastMessage), {null});
+      expect(tops, {talked});
+      await listening.cancel();
+
+      final before = asked;
+      await account.close();
+      await open();
+      expect(
+        [for (final c in account.chats) c.id],
+        [for (final c in chats) c.id],
+      );
+      await account.reaches(AccountState.online);
+      await settle();
+      expect(asked, before + 1, reason: 'only for the chat of settle');
+    });
+
     test('waits after a restart without becoming a question', () async {
       await confirmed();
       refuses = (_) =>
@@ -785,6 +877,42 @@ void main() {
       refuses = null;
       await account.directory.accept(fresh);
       await account.looks(fresh, (_) => true);
+    });
+
+    test('that the user accepts stands on top, also after a restart', () async {
+      const talked = '!talked:example.test';
+      await confirmed({
+        talked: world.room(
+          talked,
+          others: [mallory],
+          marks: [],
+          name: 'Talked',
+          timeline: [text('a moment ago', sender: mallory)],
+        ),
+      });
+      server.overrides['/rooms/'] = (call) async =>
+          call.path.endsWith('/messages')
+          ? (200, {'chunk': <Object?>[], 'start': 'end'})
+          : world.membersOf(call);
+      refuses = (_) => (403, {'errcode': 'M_FORBIDDEN'});
+      invite(fresh);
+      await asks(fresh);
+      refuses = null;
+      await account.directory.accept(fresh);
+      await account.looks(fresh, (chat) => chat.bridge != null);
+      expect(account.chats.first.id, fresh);
+      await until(
+        account.chatUpdates,
+        () => account.chats,
+        (_) => !account.chat(fresh)!.isLastUnknown,
+      );
+      expect(account.chats.first.id, fresh);
+      await account.close();
+      await open();
+      expect(account.chats.first.id, fresh);
+      await account.reaches(AccountState.online);
+      await settle();
+      expect(account.chats.first.id, isNot(talked));
     });
 
     test('into a chat that was left counts only if it is new', () async {

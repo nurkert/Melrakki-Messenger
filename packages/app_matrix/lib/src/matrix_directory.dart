@@ -19,6 +19,7 @@ final class MatrixDirectory implements ChatDirectory {
     this._work,
     this._publish, {
     required this._takes,
+    required this._onByHand,
   });
 
   static const _requestTimeout = Duration(seconds: 35);
@@ -39,6 +40,9 @@ final class MatrixDirectory implements ChatDirectory {
   /// Whether somebody else answers an invitation, so that it is no question for
   /// the user.
   final bool Function(MatrixClient client, Room room) _takes;
+
+  /// Told of a chat that the user joins themself.
+  final void Function(String chatId) _onByHand;
   final _updates = StreamController<Entries>.broadcast();
 
   /// Chats that are being started, by person. A second tap waits for the
@@ -710,6 +714,7 @@ final class MatrixDirectory implements ChatDirectory {
     if (known?.membership == Membership.invite) {
       return _accept(client, known!.id);
     }
+    if (isChatId(link.address)) _onByHand(link.address);
     return _join(client, link);
   });
 
@@ -788,6 +793,7 @@ final class MatrixDirectory implements ChatDirectory {
     final room = _invited(client, chatId);
     final invitation = room.getState(EventTypes.RoomMember, client.userID!);
     final inviter = invitation?.senderId;
+    _onByHand(chatId);
     final isDirect = invitation?.content['is_direct'] == true;
     final server = inviter?.domain;
     final id = await _join(
