@@ -11,6 +11,7 @@ final class MessageRow {
     required this.isFirst,
     required this.isLast,
     this.silence,
+    this.startsBackup = false,
   });
 
   /// Of an album the oldest one: it has the caption, and its key stays while
@@ -32,6 +33,10 @@ final class MessageRow {
   /// Whether a block of messages from one person begins or ends here.
   final bool isFirst;
   final bool isLast;
+
+  /// Messages from the backup begin here, after others. Said once, and again only
+  /// after a day without any: people and devices change over one after the other.
+  final bool startsBackup;
 
   /// How long nobody had written before this, if that was [longSilence] or more.
   /// Null above the oldest message that is loaded: there could be more.
@@ -67,25 +72,64 @@ bool _isExplained(Message message) =>
 // What has to be explained about a message stands below it, so the block ends
 // there. The same for a change in what is known about the sender. Two messages
 // of different lanes never share one: the first of a block says its thread.
+/// What a message warns of. Where its key came from is no warning, and what is
+/// deleted or locked says itself what is wrong.
+Protection? _doubt(Message message) => switch (message.protection) {
+  Protection.none || Protection.unconfirmed
+      when message.content is! RedactedContent &&
+          message.content is! UndecryptableContent =>
+    message.protection,
+  _ => null,
+};
+
 bool _belong(Message older, Message newer) =>
     older.senderId == newer.senderId &&
     older.threadId == newer.threadId &&
     _isSameDay(older, newer) &&
     newer.time.difference(older.time).abs() <= _together &&
-    older.protection == newer.protection &&
-    older.delivery == newer.delivery &&
-    !_isExplained(older);
+    _doubt(older) == _doubt(newer) &&
+    !_isExplained(older) &&
+    // One that is on its way joins the others at once. If it is refused, it
+    // stands alone with the reason.
+    newer.delivery != Delivery.failed;
+
+bool _isRestored(Message message) =>
+    message.protection == Protection.restored &&
+    message.content is! RedactedContent &&
+    message.content is! UndecryptableContent;
+
+/// How far back somebody has to go for another message from the backup.
+const _backupPause = Duration(days: 1);
+
+/// The one before must be here: without it nobody knows what began.
+bool _startsBackup(List<Message> messages, int i) {
+  if (!_isRestored(messages[i]) ||
+      i + 1 >= messages.length ||
+      _isRestored(messages[i + 1])) {
+    return false;
+  }
+  for (var j = i + 1; j < messages.length; j++) {
+    if (messages[i].time.difference(messages[j].time) > _backupPause) break;
+    if (_isRestored(messages[j])) return false;
+  }
+  return true;
+}
 
 MessageRow _row(List<Message> messages, int i) {
   final message = messages[i];
   final older = i + 1 < messages.length ? messages[i + 1] : null;
   final newer = i > 0 ? messages[i - 1] : null;
   final silence = older == null ? null : message.time.difference(older.time);
+  final startsBackup = _startsBackup(messages, i);
   return MessageRow(
     message,
     startsDay: older == null || !_isSameDay(older, message),
-    isFirst: older == null || !_belong(older, message),
-    isLast: newer == null || !_belong(message, newer),
+    isFirst: older == null || startsBackup || !_belong(older, message),
+    isLast:
+        newer == null ||
+        !_belong(message, newer) ||
+        _startsBackup(messages, i - 1),
+    startsBackup: startsBackup,
     silence: silence != null && silence >= longSilence ? silence : null,
   );
 }
@@ -206,6 +250,7 @@ final class TimelineRows {
           isFirst: single[i].isFirst,
           isLast: single[end].isLast,
           silence: single[i].silence,
+          startsBackup: single[i].startsBackup,
         );
         final row = before?._known(made) ?? made;
         rows.add(row);
@@ -229,6 +274,7 @@ final class TimelineRows {
             known.isFirst == row.isFirst &&
             known.isLast == row.isLast &&
             known.silence == row.silence &&
+            known.startsBackup == row.startsBackup &&
             sameItems(known.album, row.album)
         ? known
         : null;

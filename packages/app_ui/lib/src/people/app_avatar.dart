@@ -25,12 +25,21 @@ String initialsOf(String name) {
 
 /// The colour pair of a person. The same [id] gives the same colours on every
 /// device and in every version, which Object.hashCode does not promise.
-({Color light, Color deep}) avatarColorsFor(String id) {
+({Color light, Color deep, Color name}) avatarColorsFor(String id) {
   var hash = 0;
   for (final unit in id.codeUnits) {
     hash = (hash * 31 + unit) & 0x3FFFFFFF;
   }
   return AppAvatarColors.pairs[hash % AppAvatarColors.pairs.length];
+}
+
+extension PersonColors on AppThemeData {
+  /// The name of somebody on a bubble that is not one's own: 4.5 on its ground,
+  /// with the trace of any lane.
+  Color personText(String id) {
+    final pair = avatarColorsFor(id);
+    return isDark ? pair.light : pair.name;
+  }
 }
 
 /// The picture of a person, group or sender, or initials or an icon on a

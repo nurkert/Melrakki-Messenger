@@ -19,6 +19,7 @@ import '../layers/app_measured.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_keyboard_space.dart';
+import 'app_bubble.dart' show AppDaySign;
 
 /// Scrolls messages with the newest at the bottom.
 ///
@@ -35,6 +36,7 @@ class AppTimelineView extends StatefulWidget {
     this.notice,
     this.header,
     this.topEdge,
+    this.dayAt,
     this.lanes,
     this.onNearTop,
     this.onAtNewest,
@@ -69,6 +71,10 @@ class AppTimelineView extends StatefulWidget {
   /// Behind which the items go away at the top, such as an `AppTopEdge`.
   /// Whatever the lanes say there lies above it.
   final Widget? topEdge;
+
+  /// The day of an item, and whether its label stands above it. The day of what
+  /// is at the top stays there as a small sign, see [AppDaySign].
+  final ({String text, bool isLabelled}) Function(int index)? dayAt;
 
   /// Drawn beside the items. Null in a conversation without lanes: then there is
   /// nothing of them, not even an empty place. Call
@@ -275,16 +281,64 @@ class _AppTimelineViewState extends State<AppTimelineView> {
   String? _glowing;
   int _shows = 0;
 
+  /// The day that the sign at the top says. Null while its label can be seen.
+  final _day = ValueNotifier<String?>(null);
+
+  /// From the end of [AppTimelineView.topPadding] up to the sign. It stands
+  /// where the messages go away, so it takes nothing from them.
+  static const _signRise = 34.0;
+
+  void _findDay() {
+    final dayAt = widget.dayAt;
+    final center = _center.currentContext?.findRenderObject();
+    final viewport = center?.parent;
+    if (dayAt == null ||
+        center is! RenderSliver ||
+        viewport is! RenderViewport ||
+        !viewport.hasSize ||
+        !_scroll.hasClients) {
+      return;
+    }
+    // Where the fixed point is in the view. The rest is known from the layout.
+    final fixed =
+        viewport.size.height * (1 - viewport.anchor) + _scroll.position.pixels;
+    final sign = widget.topPadding - _signRise;
+    final height = MediaQuery.textScalerOf(context).scale(17) + 6;
+    _ItemState? first;
+    var (top, end) = (0.0, double.infinity);
+    for (final item in _items.values) {
+      final row = item.context.findRenderObject();
+      final spot = _spotOf(item.widget.id);
+      final offset = spot.layoutOffset;
+      if (row is! _RenderRow || spot.keptAlive || offset == null) continue;
+      final bottom =
+          fixed +
+          (_above.contains(item.widget.id) ? -offset : offset + row.height);
+      if (bottom <= sign + height || bottom >= end) continue;
+      first = item;
+      end = bottom;
+      top = bottom - row.height;
+    }
+    if (first == null || first.widget.index >= widget.ids.length) {
+      _day.value = null;
+      return;
+    }
+    final day = dayAt(first.widget.index);
+    // The label comes from below and is replaced where it would go away.
+    _day.value = day.isLabelled && top + 16 > sign ? null : day.text;
+  }
+
   /// Who wants to know whether it can be seen.
   final _sights = <_AppSightState>{};
   bool _willLook = false;
 
   void _lookLater() {
-    if (_willLook || _sights.isEmpty) return;
+    if (_willLook || _sights.isEmpty && widget.dayAt == null) return;
     _willLook = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _willLook = false;
       if (!mounted) return;
+      _findDay();
       for (final sight in [..._sights]) {
         sight._look();
       }
@@ -643,6 +697,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     if (widget.controller?._view == this) widget.controller?._view = null;
     _scroll.dispose();
     _rows.dispose();
+    _day.dispose();
     super.dispose();
   }
 
@@ -863,6 +918,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     return _Item(
       key: ValueKey(id),
       id: id,
+      index: index,
       view: this,
       glow: id == _glowing ? _shows : null,
       child: Builder(
@@ -988,6 +1044,20 @@ class _AppTimelineViewState extends State<AppTimelineView> {
         if (widget.topEdge case final edge?)
           Positioned(top: 0, left: 0, right: 0, child: edge),
         ..._lanes(isAbove: true),
+        if (widget.dayAt != null)
+          PositionedDirectional(
+            top: widget.topPadding - _signRise,
+            start: 20 + (widget.lanes?.inset ?? 0),
+            end: 20,
+            child: IgnorePointer(
+              child: ValueListenableBuilder(
+                valueListenable: _day,
+                builder: (_, day, _) => day == null
+                    ? const SizedBox()
+                    : Center(heightFactor: 1, child: AppDaySign(day)),
+              ),
+            ),
+          ),
         Positioned(
           left: 20,
           right: 20,
@@ -1147,12 +1217,16 @@ class _Item extends StatefulWidget {
   const _Item({
     super.key,
     required this.id,
+    required this.index,
     required this.view,
     required this.glow,
     required this.child,
   });
 
   final String id;
+
+  /// Its place in the list now.
+  final int index;
   final _AppTimelineViewState view;
 
   /// Another number lets it glow again.

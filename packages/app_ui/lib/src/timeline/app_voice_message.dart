@@ -10,6 +10,7 @@ import '../icons/icons.g.dart';
 import '../media/app_picture.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
+import 'app_bubble_corner.dart';
 
 /// How loud something is over its time, as a row of bars.
 class AppWaveform extends StatelessWidget {
@@ -333,112 +334,120 @@ class AppVoiceMessage extends StatelessWidget {
     final color = onAccent ? colors.onAccent : colors.text;
     final muted = onAccent ? color.withValues(alpha: 0.78) : colors.textMuted;
     final ground = onAccent ? colors.quoteOnAccent : colors.quoteTheirs;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            AppPlayButton(
-              isPlaying: isPlaying,
-              isLoading: isLoading,
-              progress: progress,
-              label: playLabel,
-              onPressed: onPlay,
-              color: color,
-              ground: ground,
-            ),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppScrub(
-                    value: value,
-                    texts: texts,
-                    onChanged: onSeek,
-                    onStep: onStep,
-                    builder: (context, value, {required isHeld}) => Padding(
-                      // Fingers reach it a little above and below.
-                      padding: EdgeInsets.symmetric(vertical: touch ? 5 : 2),
-                      child: AppWaveform(
-                        levels: levels,
-                        color: color,
-                        value: value,
+    return AppCornerSpot(
+      // Beside how long it is, below the control at the end.
+      isFree: warning == null && below == null,
+      least: 220,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              AppPlayButton(
+                isPlaying: isPlaying,
+                isLoading: isLoading,
+                progress: progress,
+                label: playLabel,
+                onPressed: onPlay,
+                color: color,
+                ground: ground,
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppScrub(
+                      value: value,
+                      texts: texts,
+                      onChanged: onSeek,
+                      onStep: onStep,
+                      builder: (context, value, {required isHeld}) => Padding(
+                        // Fingers reach it a little above and below.
+                        padding: EdgeInsets.symmetric(vertical: touch ? 5 : 2),
+                        child: AppWaveform(
+                          levels: levels,
+                          color: color,
+                          value: value,
+                        ),
                       ),
                     ),
-                  ),
-                  ExcludeSemantics(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            time,
-                            maxLines: 1,
-                            // Beside lanes there can be a little too little room.
-                            // The place of the dot is free then.
-                            softWrap: false,
-                            overflow: TextOverflow.visible,
-                            style: countingStyle(
-                              theme.text(AppTextSizes.caption, color: muted),
+                    ExcludeSemantics(
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              time,
+                              maxLines: 1,
+                              // Beside lanes there can be a little too little room.
+                              // The place of the dot is free then.
+                              softWrap: false,
+                              overflow: TextOverflow.visible,
+                              style: countingStyle(
+                                theme.text(AppTextSizes.caption, color: muted),
+                              ),
                             ),
                           ),
-                        ),
-                        AnimatedOpacity(
-                          opacity: isUnheard ? 1 : 0,
-                          duration: theme.duration(AppDurations.base),
-                          child: Container(
-                            width: 7,
-                            height: 7,
-                            margin: const EdgeInsetsDirectional.only(start: 7),
-                            decoration: BoxDecoration(
-                              color: colors.news,
-                              shape: BoxShape.circle,
+                          AnimatedOpacity(
+                            opacity: isUnheard ? 1 : 0,
+                            duration: theme.duration(AppDurations.base),
+                            child: Container(
+                              width: 7,
+                              height: 7,
+                              margin: const EdgeInsetsDirectional.only(
+                                start: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.news,
+                                shape: BoxShape.circle,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(width: touch ? 4 : 8),
-            // Always there, so that the waveform keeps its width.
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                minWidth: math.max(
-                  touch ? AppControlSizes.touch : AppControlSizes.regular,
-                  MediaQuery.textScalerOf(context).scale(AppSpeedButton.width),
+                  ],
                 ),
               ),
-              child: Center(
-                widthFactor: 1,
-                child: switch ((end, speed)) {
-                  (final end?, _) => end,
-                  (_, (:final text, :final label, :final onPressed)) =>
-                    AppSpeedButton(
-                      text: text,
-                      label: label,
-                      onPressed: onPressed,
-                      color: color,
-                      ground: ground,
-                      touch: touch,
-                    ),
-                  _ => const SizedBox(),
-                },
+              SizedBox(width: touch ? 4 : 8),
+              // Always there, so that the waveform keeps its width.
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: math.max(
+                    touch ? AppControlSizes.touch : AppControlSizes.regular,
+                    MediaQuery.textScalerOf(context)
+                        .scale(AppSpeedButton.width),
+                  ),
+                ),
+                child: Center(
+                  widthFactor: 1,
+                  child: switch ((end, speed)) {
+                    (final end?, _) => end,
+                    (_, (:final text, :final label, :final onPressed)) =>
+                      AppSpeedButton(
+                        text: text,
+                        label: label,
+                        onPressed: onPressed,
+                        color: color,
+                        ground: ground,
+                        touch: touch,
+                      ),
+                    _ => const SizedBox(),
+                  },
+                ),
               ),
-            ),
-          ],
-        ),
-        if (warning case final warning?)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: AppWarningLine(warning, onAccent: onAccent),
+            ],
           ),
-        ?below,
-      ],
+          if (warning case final warning?)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: AppWarningLine(warning, onAccent: onAccent),
+            ),
+          ?below,
+        ],
+      ),
     );
   }
 }

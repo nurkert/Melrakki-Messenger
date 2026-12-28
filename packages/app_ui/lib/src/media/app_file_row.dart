@@ -7,6 +7,7 @@ import '../controls/app_pressable.dart';
 import '../icons/app_icon.dart';
 import '../icons/icon_data.dart';
 import '../theme/app_theme.dart';
+import '../timeline/app_bubble_corner.dart';
 import '../timeline/app_voice_message.dart';
 import '../tokens.g.dart';
 import 'app_picture.dart';
@@ -129,19 +130,28 @@ class AppFileRow extends StatelessWidget {
         ],
       ],
     );
-    if (track == null && play == null) return row;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        row,
-        if (warning case final warning? when play != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: AppWarningLine(warning, onAccent: onAccent),
-          ),
-        ?track,
-      ],
+    if (track == null && play == null) {
+      return AppCornerSpot(
+        // Something at the end needs the place.
+        isFree: warning == null && action == null,
+        least: 230,
+        child: row,
+      );
+    }
+    return AppCornerSpot(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          row,
+          if (warning case final warning? when play != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: AppWarningLine(warning, onAccent: onAccent),
+            ),
+          ?track,
+        ],
+      ),
     );
   }
 }

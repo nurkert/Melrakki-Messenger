@@ -77,6 +77,19 @@ extension ChatTexts on AppLocalizations {
       ? you
       : sender(message);
 
+  /// The same for the first line of a bubble, which has little room: the ID
+  /// comes only where two people in [chat] have the same name, or where there
+  /// is no name. Every name beside a message is asked for here.
+  ({String name, String? id}) nameInBubble(Chat? chat, Message message) {
+    final id = foreignId(message.senderId);
+    final own = chat?.bridge?.own.contains(message.senderId) ?? false;
+    if (own) return (name: you, id: null);
+    final name = cleanPersonName(message.senderName, message.senderId);
+    return name.isEmpty || name == message.senderId
+        ? (name: id, id: null)
+        : (name: foreignName(name), id: message.isNameShared ? id : null);
+  }
+
   /// Whether a message needs the name of its sender. In a chat with one person
   /// it does not, unless somebody else wrote it, who has left since.
   bool namesSender(Chat chat, Message message) => chat.namesSenderOf(message);

@@ -12,10 +12,13 @@ import '../icons/icons.g.dart';
 import '../input/app_text_input.dart' show isTouchPlatform;
 import '../lanes/app_lane_gutter.dart';
 import '../lanes/lane_colors.dart';
+import '../layers/app_overlap.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
 import '../touch/app_swipe_to_reply.dart';
+import 'app_beside.dart';
+import 'app_bubble_corner.dart';
 
 /// A part of a text that can be pressed.
 @immutable
@@ -37,6 +40,7 @@ final class AppBubbleMedia {
     this.speaks = false,
     this.fades = false,
     this.isBare = false,
+    this.placesCorner = false,
   });
 
   /// How wide it is where at most [widest] is free. The bubble is as wide.
@@ -60,6 +64,25 @@ final class AppBubbleMedia {
   /// Whether it stands without a bubble, as a sticker does. It is as large as
   /// it wants to be then, and has no text.
   final bool isBare;
+
+  /// Whether it has an [AppCornerSpot], because it knows where its last line has
+  /// room for the time. Otherwise that gets a line of its own.
+  final bool placesCorner;
+}
+
+/// Who wrote a message, in the first line of its bubble.
+@immutable
+final class AppBubbleSender {
+  const AppBubbleSender(this.name, {required this.color, this.id});
+
+  final String name;
+
+  /// The one that somebody has everywhere, see `personText`. Never the only
+  /// sign: the name says it.
+  final Color color;
+
+  /// Only where the name does not tell two people apart. It gives way first.
+  final String? id;
 }
 
 /// Says above a message that it stands in another lane than the main one.
@@ -96,9 +119,13 @@ class AppBubble extends StatefulWidget {
     this.quote,
     this.media,
     this.card,
-    this.mark,
-    this.onMark,
+    this.corner = const AppBubbleCorner(),
+    this.hoverTime,
+    this.face,
+    this.hasFaces = false,
+    this.readers,
     this.reactions,
+    this.gapAbove = 0,
     this.footer,
     this.links = const [],
     this.found = const [],
@@ -117,10 +144,10 @@ class AppBubble extends StatefulWidget {
   final String text;
   final bool isMine;
 
-  /// Above the first message of somebody in a group.
-  final String? sender;
+  /// In the first message of somebody in a group.
+  final AppBubbleSender? sender;
 
-  /// Beside [sender], above the first message of a block. Part of
+  /// Above the bubble, where the lines beside it do not say enough. Part of
   /// [semanticLabel].
   final AppBubbleLane? lane;
 
@@ -145,10 +172,19 @@ class AppBubble extends StatefulWidget {
   /// [media].
   final Widget? card;
 
-  /// Said about the text at its end, such as "edited", and what a press on it
-  /// opens.
-  final String? mark;
-  final VoidCallback? onMark;
+  /// Time and state, at the end of the last line.
+  final AppBubbleCorner corner;
+
+  /// The time of a message that does not show it, while a mouse is at it.
+  final String? hoverTime;
+
+  /// The picture of the writer, beside the last message of a block, as large as
+  /// [faceSize]. With [hasFaces] every message of others leaves room for one.
+  final Widget? face;
+  final bool hasFaces;
+
+  /// Who has read up to here, at the free side. They take what the bubble leaves.
+  final Widget? readers;
 
   /// Lies on the lower edge.
   final Widget? reactions;
@@ -190,9 +226,20 @@ class AppBubble extends StatefulWidget {
   /// place in the bubble.
   final Map<String, VoidCallback> spokenActions;
 
-  /// Fingers also reach it this far above and below what is drawn, because one
-  /// line alone is a little too low for them. Part of its size.
-  static double get reach => isTouchPlatform ? 2 : 0;
+  /// What is free above it. A finger reaches it there too, because one line alone
+  /// is a little too low for that.
+  final double gapAbove;
+
+  /// Further down it reaches into the gap of the next one.
+  static double get _reach => isTouchPlatform ? 4 : 0;
+
+  static const faceSize = 28.0;
+
+  /// How much higher a bubble is for the reactions on its lower edge.
+  static const reactionRoom = 4.0;
+
+  /// What a message of somebody else leaves free for their picture.
+  static const faceRoom = faceSize + AppBeside.gap;
 
   static _AppBubbleState? _find(BuildContext context) {
     _AppBubbleState? found;
@@ -226,6 +273,17 @@ class AppBubble extends StatefulWidget {
 class _LaneLine extends StatelessWidget {
   const _LaneLine(this.lane);
 
+  /// How much higher it is for a finger than for the eye.
+  static double slackOf(BuildContext context) => math.max(
+    0,
+    AppControlSizes.touch -
+        3 -
+        math.max(
+          AppTextSizes.title,
+          MediaQuery.textScalerOf(context).scale(AppTextSizes.small) * 1.4,
+        ),
+  );
+
   final AppBubbleLane lane;
 
   @override
@@ -241,7 +299,7 @@ class _LaneLine extends StatelessWidget {
             minHeight: isTouchPlatform ? AppControlSizes.touch : 0,
             minWidth: isTouchPlatform ? AppControlSizes.touch : 0,
           ),
-          padding: const EdgeInsets.only(bottom: 4),
+          padding: const EdgeInsets.only(bottom: 3),
           child: Align(
             alignment: AlignmentDirectional.bottomStart,
             widthFactor: 1,
@@ -320,7 +378,7 @@ class _AppBubbleState extends State<AppBubble> {
     final AppBubble(
       :isMine,
       :isPending,
-      :sender,
+      :lane,
       :reactions,
       :footer,
       :onMenu,
@@ -332,7 +390,10 @@ class _AppBubbleState extends State<AppBubble> {
     final gutter = LaneRowScope.maybeOf(context);
     gutter?.places.bubble = _look;
     Widget bubble = Padding(
-      padding: EdgeInsets.symmetric(vertical: AppBubble.reach),
+      padding: EdgeInsets.only(
+        top: widget.lane == null ? widget.gapAbove : 0,
+        bottom: AppBubble._reach,
+      ),
       child: AppFocusRing(
         isVisible: widget.isFocused || widget.isCurrentHit,
         radius: AppRadii.xl,
@@ -367,18 +428,40 @@ class _AppBubbleState extends State<AppBubble> {
     if (onDoublePress != null) {
       bubble = Listener(onPointerDown: _onDown, child: bubble);
     }
-    Widget? tools;
-    if (_hasMouse && widget.tools.isNotEmpty) {
-      tools = Padding(
+    // Within [free], beside a bubble as wide as it can be.
+    Widget? toolsIn(double free) {
+      if (!_hasMouse || widget.tools.isEmpty) return null;
+      final scale = MediaQuery.textScalerOf(context).scale(1);
+      final hasTime =
+          free >=
+          widget.tools.length * AppControlSizes.compact + 20 + 56 * scale;
+      Widget tools = Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Row(mainAxisSize: MainAxisSize.min, children: widget.tools),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.hoverTime case final time? when hasTime)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  time,
+                  style: theme.text(
+                    AppTextSizes.caption,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ),
+            ...widget.tools,
+          ],
+        ),
       );
       // The line from the lane to the message ends beside them.
       if (gutter != null) {
         tools = ColoredBox(color: colors.window, child: tools);
       }
-      tools = ExcludeSemantics(child: ExcludeFocus(child: tools));
+      return ExcludeSemantics(child: ExcludeFocus(child: tools));
     }
+
     final spoken = Semantics(
       container: true,
       label: widget.semanticLabel,
@@ -395,76 +478,48 @@ class _AppBubbleState extends State<AppBubble> {
       },
       child: bubble,
     );
+    final indent = widget.hasFaces && !isMine ? AppBubble.faceRoom : 0.0;
     Widget content = Column(
       crossAxisAlignment: isMine
           ? CrossAxisAlignment.end
           : CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (sender != null || widget.lane != null)
+        if (lane != null)
           // Part of the label of the message.
           ExcludeSemantics(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: LayoutBuilder(
-                builder: (context, box) => Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (sender != null)
-                      // A short name leaves the rest to the lane.
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: widget.lane == null
-                              ? box.maxWidth
-                              : box.maxWidth * 0.55,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            sender,
-                            // The second for an ID that tells two people apart.
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.text(
-                              AppTextSizes.small,
-                              weight: FontWeight.w600,
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (sender != null && widget.lane != null)
-                      const SizedBox(width: 10),
-                    if (widget.lane case final lane?)
-                      Flexible(child: _LaneLine(lane)),
-                  ],
-                ),
+              padding: EdgeInsets.fromLTRB(13, widget.gapAbove, 13, 0),
+              child: AppOverlap(
+                // The finger needs more height than the words have.
+                above: isTouchPlatform ? _LaneLine.slackOf(context) : 0,
+                child: _LaneLine(lane),
               ),
             ),
           ),
         LayoutBuilder(
           builder: (context, box) {
-            // Room for the tools, so that the text never moves for them.
-            var room = widget.tools.isEmpty
-                ? box.maxWidth
+            // Room for the tools, so that the text never moves for them. A finger
+            // has none, but it still has to be seen whose side it is.
+            final room = isTouchPlatform || widget.tools.isEmpty
+                ? box.maxWidth - 24
                 : box.maxWidth - 2 * AppControlSizes.compact - 12;
-            var share = box.maxWidth * 0.78;
-            if (gutter != null) {
-              // As wide as without lanes, as far as one still sees who wrote
-              // it: then most texts keep their lines when the first one opens.
-              share = (box.maxWidth + gutter.inset) * 0.78;
-              if (isTouchPlatform || widget.tools.isEmpty) {
-                room = box.maxWidth - 24;
-              }
-            }
+            // As wide as without lanes and without the picture beside it, as far
+            // as there is room: then most texts keep their lines when the first
+            // lane opens.
+            final share = (box.maxWidth + indent + (gutter?.inset ?? 0)) * 0.78;
             final widest = math.max(0, math.min(math.min(share, room), 460));
             final line = [
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: widest.toDouble()),
-                child: spoken,
+              Flexible(
+                child: AppBeside(
+                  bubble: AppOverlap(below: AppBubble._reach, child: spoken),
+                  widest: widest.toDouble(),
+                  face: widget.face,
+                  readers: widget.readers,
+                  isFlipped: isMine == _isLtr(context),
+                ),
               ),
-              ?tools,
+              ?toolsIn(box.maxWidth - widest),
             ];
             return Row(
               mainAxisSize: MainAxisSize.min,
@@ -479,6 +534,12 @@ class _AppBubbleState extends State<AppBubble> {
         ?footer,
       ],
     );
+    if (indent > 0) {
+      content = Padding(
+        padding: EdgeInsetsDirectional.only(start: indent),
+        child: content,
+      );
+    }
     if (onReply != null) {
       content = AppSwipeToReply(
         towardsEnd: !isMine,
@@ -512,7 +573,7 @@ class AppBubbleLook extends StatefulWidget {
 }
 
 class _AppBubbleLookState extends State<AppBubbleLook> {
-  /// One for each link, in the same order, and the last for the mark.
+  /// One for each link, in the same order.
   final _taps = <TapGestureRecognizer>[];
 
   @override
@@ -528,10 +589,7 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
   }
 
   void _listen() {
-    final presses = [
-      for (final link in widget.bubble.links) link.onPressed,
-      ?widget.bubble.onMark,
-    ];
+    final presses = [for (final link in widget.bubble.links) link.onPressed];
     while (_taps.length > presses.length) {
       _taps.removeLast().dispose();
     }
@@ -551,8 +609,8 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
     super.dispose();
   }
 
-  TextSpan _text(TextStyle small, TextStyle foundStyle) {
-    final AppBubble(:text, :links, :found, :mark, :onMark) = widget.bubble;
+  TextSpan _text(TextStyle foundStyle) {
+    final AppBubble(:text, :links, :found) = widget.bubble;
     var end = 0;
     // What was found can begin inside a link and end behind it.
     List<InlineSpan> piece(int from, int to, [TapGestureRecognizer? tap]) => [
@@ -574,13 +632,6 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
           ),
         ],
         ...piece(end, text.length),
-        if (mark != null)
-          TextSpan(
-            text: '  $mark',
-            style: small,
-            mouseCursor: onMark == null ? null : SystemMouseCursors.click,
-            recognizer: onMark == null ? null : _taps.last,
-          ),
       ],
     );
   }
@@ -591,13 +642,13 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
         widget.bubble;
     final theme = AppTheme.of(context);
     final colors = theme.colors;
-    final corner = theme.radius(AppRadii.xl).topLeft;
-    final point = isLast ? theme.radius(AppRadii.xs).topLeft : corner;
+    final round = theme.radius(AppRadii.xl).topLeft;
+    final point = isLast ? theme.radius(AppRadii.xs).topLeft : round;
     final corners = BorderRadiusDirectional.only(
-      topStart: corner,
-      topEnd: corner,
-      bottomStart: isMine ? corner : point,
-      bottomEnd: isMine ? point : corner,
+      topStart: round,
+      topEnd: round,
+      bottomStart: isMine ? round : point,
+      bottomEnd: isMine ? point : round,
     );
     final color = isQuiet
         ? colors.textMuted
@@ -612,15 +663,30 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
               null => plain,
             },
           };
-    final small = theme.text(
-      AppTextSizes.caption,
-      // On the dark bubble the muted colour would be hard to read.
-      color: isMine ? color.withValues(alpha: 0.72) : colors.textMuted,
-    );
-    final text = Text.rich(
-      _text(small, foundTextStyle(theme)),
+    final quiet = isMine && !isQuiet
+        // On the dark bubble the muted colour would be hard to read.
+        ? color.withValues(alpha: 0.72)
+        : colors.textMuted;
+    final corner = widget.bubble.corner.isEmpty
+        ? null
+        : ExcludeSemantics(
+            child: AppCornerText(widget.bubble.corner, color: quiet),
+          );
+    final words = Text.rich(
+      _text(foundTextStyle(theme)),
       style: theme.text(AppTextSizes.body, color: color),
     );
+    final text = corner == null
+        ? words
+        : AppTextWithCorner(text: words, corner: corner);
+    // The reactions lie on the lower edge, clear of the last line.
+    final foot =
+        theme.space(9) +
+        (widget.bubble.reactions == null ? 0 : AppBubble.reactionRoom);
+    final name = switch (widget.bubble.sender) {
+      final sender? => _Name(sender),
+      null => null,
+    };
     if (media != null && media.isBare) {
       return LayoutBuilder(
         builder: (context, box) => Column(
@@ -629,6 +695,8 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
               : CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (name != null)
+              Padding(padding: const EdgeInsets.only(bottom: 3), child: name),
             if (quote != null)
               ExcludeSemantics(
                 child: Container(
@@ -636,24 +704,35 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: colors.bubbleTheirs,
-                    borderRadius: BorderRadius.all(corner),
+                    borderRadius: BorderRadius.all(round),
                   ),
                   child: quote,
                 ),
               ),
             media.builder(context, media.width(box.maxWidth)),
+            // It has no ground of its own.
+            if (corner != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: ExcludeSemantics(
+                  child: AppCornerText(
+                    widget.bubble.corner,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ),
           ],
         ),
       );
     }
     if (media != null) {
-      final hasText =
-          widget.bubble.text.isNotEmpty || widget.bubble.mark != null;
+      final hasText = widget.bubble.text.isNotEmpty;
+      final isAlone = media.isFlush && !hasText && quote == null;
       return Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(color: ground, borderRadius: corners),
         // A white picture ends somewhere too.
-        foregroundDecoration: media.isFlush && !hasText && quote == null
+        foregroundDecoration: isAlone && name == null
             ? BoxDecoration(
                 border: Border.all(color: colors.separator),
                 borderRadius: corners,
@@ -663,17 +742,72 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
           builder: (context, box) {
             final side = media.isFlush ? 0.0 : 10.0;
             final width = media.width(box.maxWidth - 2 * side);
+            Widget view = media.builder(context, width);
+            // Of a small picture it would hide too much, and what is said on it
+            // stands at the other end.
+            final isOnPicture =
+                media.isFlush &&
+                width >= 180 * MediaQuery.textScalerOf(context).scale(1);
+            final isBelow = !hasText && corner != null;
+            if (isBelow) {
+              view = media.isFlush
+                  ? isOnPicture
+                        ? Stack(
+                            children: [
+                              view,
+                              PositionedDirectional(
+                                end: 8,
+                                bottom:
+                                    8 +
+                                    (widget.bubble.reactions == null
+                                        ? 0
+                                        : AppBubble.reactionRoom),
+                                child: _OnPicture(widget.bubble.corner),
+                              ),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              view,
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(8, 4, 8, foot - 3),
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: corner,
+                                ),
+                              ),
+                            ],
+                          )
+                  : media.placesCorner
+                  ? AppCornerScope(corner: corner, child: view)
+                  : AppCornerScope(
+                      corner: corner,
+                      child: AppCornerSpot(child: view),
+                    );
+            }
             return SizedBox(
               width: width + 2 * side,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (name != null)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        13,
+                        theme.space(7),
+                        13,
+                        media.isFlush || quote != null ? 5 : 0,
+                      ),
+                      child: name,
+                    ),
                   if (quote != null)
                     Padding(
                       padding: EdgeInsets.fromLTRB(
                         6,
-                        6,
+                        name == null ? 6 : 0,
                         6,
                         media.isFlush ? 6 : 0,
                       ),
@@ -682,16 +816,25 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
                   Padding(
                     padding: media.isFlush
                         ? EdgeInsets.zero
-                        : EdgeInsets.fromLTRB(side, 10, side, hasText ? 0 : 10),
-                    child: media.builder(context, width),
+                        : EdgeInsets.fromLTRB(
+                            side,
+                            name == null ? 10 : 5,
+                            side,
+                            hasText
+                                ? 0
+                                : isBelow
+                                ? foot - 2
+                                : foot,
+                          ),
+                    child: view,
                   ),
                   if (hasText)
                     Padding(
                       padding: EdgeInsets.fromLTRB(
-                        14,
-                        theme.space(8),
-                        14,
-                        theme.space(10),
+                        13,
+                        theme.space(7),
+                        13,
+                        foot,
                       ),
                       child: ExcludeSemantics(child: text),
                     ),
@@ -702,41 +845,122 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
         ),
       );
     }
+    final isPlain = quote == null && card == null;
+    final content = isPlain && name == null
+        ? text
+        : IntrinsicWidth(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (name != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      isPlain ? 0 : 7,
+                      isPlain ? 0 : theme.space(7),
+                      isPlain ? 0 : 7,
+                      quote == null ? 0 : 5,
+                    ),
+                    child: name,
+                  ),
+                ?quote,
+                if (isPlain)
+                  text
+                else
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      7,
+                      quote != null
+                          ? theme.space(6)
+                          : name != null
+                          ? 0
+                          : theme.space(8),
+                      7,
+                      card == null ? 0 : theme.space(8),
+                    ),
+                    child: text,
+                  ),
+                ?card,
+              ],
+            ),
+          );
     return Container(
-      padding: quote == null && card == null
-          ? EdgeInsets.fromLTRB(16, theme.space(9), 16, theme.space(10))
+      padding: isPlain
+          ? EdgeInsets.fromLTRB(13, theme.space(name == null ? 8 : 7), 13, foot)
           : EdgeInsets.fromLTRB(
               6,
-              quote == null ? theme.space(9) : 6,
+              quote != null && name == null ? 6 : 0,
               6,
-              card == null ? theme.space(10) : 6,
+              card == null ? foot : 6 + foot - theme.space(9),
             ),
       decoration: BoxDecoration(
         color: ground,
         border: isQuiet ? Border.all(color: colors.separator) : null,
         borderRadius: corners,
       ),
-      child: quote == null && card == null
-          ? text
-          : IntrinsicWidth(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ?quote,
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      10,
-                      quote == null ? 0 : theme.space(7),
-                      10,
-                      card == null ? 0 : theme.space(8),
-                    ),
-                    child: text,
-                  ),
-                  ?card,
-                ],
+      child: content,
+    );
+  }
+}
+
+/// The corner of a bubble where that is a picture.
+class _OnPicture extends StatelessWidget {
+  const _OnPicture(this.corner);
+
+  final AppBubbleCorner corner;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    return ExcludeSemantics(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colors.mediaOverlay,
+          borderRadius: theme.radius(AppRadii.full),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          child: AppCornerText(corner, color: theme.colors.onColor),
+        ),
+      ),
+    );
+  }
+}
+
+/// Always one line: the ID gives way before the name.
+class _Name extends StatelessWidget {
+  const _Name(this.sender);
+
+  final AppBubbleSender sender;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    return ExcludeSemantics(
+      child: Text.rich(
+        TextSpan(
+          text: sender.name,
+          children: [
+            if (sender.id case final id?)
+              TextSpan(
+                text: '  $id',
+                style: theme.text(
+                  AppTextSizes.caption,
+                  color: theme.colors.textMuted,
+                ),
               ),
-            ),
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme
+            .text(
+              AppTextSizes.small,
+              weight: FontWeight.w600,
+              color: sender.color,
+            )
+            .copyWith(height: 1.3),
+      ),
     );
   }
 }
@@ -842,7 +1066,7 @@ class AppQuote extends StatelessWidget {
   }
 }
 
-/// Time and state below a block of messages.
+/// What has to be explained about a message, below it.
 class AppMessageNote extends StatelessWidget {
   const AppMessageNote({
     super.key,
@@ -928,7 +1152,7 @@ class AppDayLabel extends StatelessWidget {
       }
     }
     return Padding(
-      padding: EdgeInsets.only(top: theme.space(26), bottom: 4),
+      padding: EdgeInsets.only(top: theme.space(16)),
       child: Center(
         child: Semantics(
           header: true,
@@ -959,7 +1183,7 @@ class AppNewLabel extends StatelessWidget {
     final colors = theme.colors;
     final line = Expanded(child: Container(height: 1, color: colors.separator));
     return Padding(
-      padding: EdgeInsets.only(top: theme.space(20), bottom: 6),
+      padding: EdgeInsets.only(top: theme.space(12)),
       child: Semantics(
         header: true,
         child: LayoutBuilder(
@@ -1000,6 +1224,42 @@ class AppNewLabel extends StatelessWidget {
               ),
               line,
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The day of what is at the top of the view, while its own label is further up.
+/// Decoration for screen readers, which find the labels among the messages.
+class AppDaySign extends StatelessWidget {
+  const AppDaySign(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    final colors = theme.colors;
+    return ExcludeSemantics(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.window,
+          border: Border.all(color: colors.separator, width: 0.5),
+          borderRadius: theme.radius(AppRadii.full),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.text(
+              AppTextSizes.caption,
+              weight: FontWeight.w600,
+              color: colors.textMuted,
+            ),
           ),
         ),
       ),

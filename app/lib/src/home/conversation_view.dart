@@ -469,7 +469,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     );
     ref.listen(timelineProvider(widget.chatId), (last, next) {
       _onTimeline(next);
-      if (last != null) _holdForPolls(last, next);
+      if (last != null) _holdForChanges(last, next);
       if (last?.messages != next.messages || last?.gone != next.gone) {
         _finder.refresh();
       }
@@ -1037,6 +1037,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final seenUpTo = single == null || !(chat?.isDirect ?? false)
         ? null
         : view.state.seenUpToOf[single.threadId];
+    // Newest first, so the oldest comes last.
+    final firstOfThread = {
+      for (final row in rows)
+        if (row.message.threadId case final thread?) thread: row.message.key,
+    };
     final query = finder?.query;
     final found = query == null || query.isTooShort ? null : query;
     return FocusTraversalGroup(
@@ -1068,6 +1073,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             arrived == 0 ? texts.toNewest : texts.arrived(arrived),
         topPadding: _coveredTop(safe, finder) + AppTopEdge.reach,
         topEdge: AppTopEdge(covered: _coveredTop(safe, finder)),
+        dayAt: (i) => (
+          text: texts.day(rows[i].message.time, now),
+          isLabelled: rows[i].startsDay,
+        ),
         bottomPadding: bottom,
         // After a failure only the button tries again.
         onAtNewest: (isAtNewest) {
@@ -1180,6 +1189,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               beside: lanesOf(i),
               onPressed: (threadId) => unawaited(_show(threadId)),
             ),
+            startsLane: firstOfThread[message.threadId] == message.key,
             // The bar says it once for all.
             showsLane:
                 single?.threadId == null ||
@@ -1395,16 +1405,29 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   void _holdPlace() =>
       _scroll.hold(part: (row) => row.findRenderObject() as RenderBox?);
 
-  /// The result of a poll comes at any time, and with it a line more.
-  void _holdForPolls(TimelineView last, TimelineView next) {
+  /// A result, an edit or a reaction comes at any time, and with it a line more.
+  void _holdForChanges(TimelineView last, TimelineView next) {
     if (_isAtNewest || identical(last.messages, next.messages)) return;
     for (final message in next.messages) {
-      if (message.content case final PollContent now
-          when _scroll.contextOf(_rowOf(message.key)) != null) {
-        final before = last.find(message.key)?.content;
-        if (before is PollContent && changesHeight(before, now)) {
-          return _holdPlace();
-        }
+      if (_scroll.contextOf(_rowOf(message.key)) == null) continue;
+      final before = last.find(message.key);
+      if (before == null || identical(before, message)) continue;
+      final changes = switch ((before.content, message.content)) {
+        (final PollContent then, final PollContent now) => changesHeight(
+          then,
+          now,
+        ),
+        (final then, final now) => then != now,
+      };
+      // Who has read stands beside a message and never moves anything.
+      if (changes ||
+          before.edit != message.edit ||
+          before.delivery != message.delivery ||
+          before.unreached != message.unreached ||
+          before.protection != message.protection ||
+          before.reactions.length != message.reactions.length ||
+          !sameItems(before.pending, message.pending)) {
+        return _holdPlace();
       }
     }
   }
@@ -2513,6 +2536,25 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     });
   }
 
+  /// Above the menu of a message: what its bubble leaves out for the sake of
+  /// calm, and what a sign there means.
+  String _aboutMessage(
+    AppLocalizations texts,
+    Message message, {
+    required Chat? chat,
+  }) => [
+    texts.moment(context, message.time, clockTime()),
+    switch (message.delivery) {
+      Delivery.sending => texts.sending,
+      Delivery.failed => texts.sendFailed,
+      Delivery.sent when message.unreached == null => texts.messageSent,
+      _ => null,
+    },
+    if (saysSomething(message.content) &&
+        message.protection == Protection.restored)
+      texts.messageRestored,
+  ].nonNulls.join(' · ');
+
   @override
   void openReactions(Message message, Rect place) => unawaited(
     showAppMessageMenu(
@@ -2614,6 +2656,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         context,
         place: place,
         bubble: bubble,
+        about: _aboutMessage(
+          texts,
+          message,
+          chat: _chatIn(ref.read(chatsProvider)),
+        ),
         atEnd: message.isMine,
         reactions: _reactionsTo(message),
         closeLabel: texts.close,
