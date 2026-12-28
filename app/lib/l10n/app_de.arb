@@ -1886,6 +1886,5 @@
   "whyUnreachable": "{service} hat nicht geantwortet.",
   "whyUnknown": "{service} hat sie nicht angenommen.",
   "whyLookFirst": "Vielleicht ist sie trotzdem angekommen. Sieh zuerst in der App von {service} nach: Erneut gesendet könnte sie dort zweimal stehen.",
-  "serviceSeveral": "{count, plural, one{1 Nachricht wurde nicht an {service} gesendet} other{{count} Nachrichten wurden nicht an {service} gesendet}}",
-  "serviceSeveralText": "Sie sind noch hier. Erneut gesendet kommen sie in der Reihenfolge an, in der du sie geschrieben hast."
+  "serviceSeveral": "{count, plural, one{1 Nachricht wurde nicht an {service} gesendet} other{{count} Nachrichten wurden nicht an {service} gesendet}}"
 }

@@ -522,6 +522,58 @@ void main() {
   );
 
   picture(
+    'not-taken',
+    Topic.conversation,
+    'What a service has not taken says so, and why, at the message itself.',
+    places: [onPhone, onPhone.german.dark, onComputer.dark],
+    prepare: (app, story) {
+      Message own(int ago, String en, String de, ServiceReport report) =>
+          message(
+            story.t(en, de),
+            sender: anna,
+            time: storyNow.subtract(Duration(minutes: ago)),
+            report: report,
+          );
+      const refused = ServiceReport(
+        ServiceAnswer.refused,
+        fault: ServiceFault.limited,
+      );
+      final timeline = story.account.timelines['mum']!;
+      timeline.bridge = BridgeCheck(
+        bot: const Person('@whatsappbot:example.org', 'WhatsApp bridge bot'),
+        service: 'WhatsApp',
+        trust: BridgeTrust.signed,
+        encrypts: true,
+      );
+      for (final one in [
+        own(
+          33,
+          'Yes, there is a stove',
+          'Ja, es gibt einen Ofen',
+          const ServiceReport(ServiceAnswer.arrived),
+        ),
+        own(
+          26,
+          'Shall I bring the soup?',
+          'Soll ich die Suppe mitbringen?',
+          const ServiceReport(ServiceAnswer.unsure),
+        ),
+        own(19, 'And the bread', 'Und das Brot', refused),
+        own(12, 'We leave at eight', 'Wir fahren um acht los', refused),
+        own(
+          1,
+          'See you tomorrow',
+          'Bis morgen',
+          const ServiceReport(ServiceAnswer.trying),
+        ),
+      ]) {
+        timeline.receive(one);
+      }
+    },
+    act: (at) => at.open('mum'),
+  );
+
+  picture(
     'who-cannot-read',
     Topic.safety,
     'Who cannot read along, why, and what helps, without a word about keys.',

@@ -28,7 +28,8 @@ ComposerBar? notTakenBar(WidgetRef ref, String chatId) {
     icon: AppIcons.warning,
     tone: AppNoticeTone.warning,
     title: title,
-    text: texts.serviceSeveralText,
+    text: title,
+    showsTitle: false,
     ways: [
       (
         label: texts.retry,

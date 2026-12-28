@@ -943,6 +943,15 @@ final class MessageIndex {
           if (eventId == id) word,
       ], now: _serverNow);
 
+  /// What is [said] at the message [id], which is built again at its end.
+  ServiceReport? _lookAt(
+    String id,
+    ({ServiceReport report, DateTime? until})? said,
+  ) {
+    if (said?.until case final end?) _trying[id] = end;
+    return said?.report;
+  }
+
   Iterable<(String, MessageWord)> get _botReceipts sync* {
     final bridge = _readBy;
     final reader = _client.bridged?.reader;
@@ -964,13 +973,25 @@ final class MessageIndex {
         next = (id: id, position: position);
       }
     }
-    if (next?.id != _taken?.id) _touchOwn();
+    final before = _taken?.id;
     _taken = next;
+    if (next?.id == before) return;
+    // Where the one before still is, only those in between look different.
+    final last = next == null || before == null ? null : _placeOf(before);
+    last == null
+        ? _touchOwn()
+        : _touchOwn(
+            from: min(last, next!.position),
+            to: max(last, next.position),
+          );
   }
 
-  void _touchOwn() {
+  void _touchOwn({int from = 0, int? to}) {
     for (final MapEntry(:key, :value) in _entries.entries) {
-      if (value.event.senderId == _me && value.kind == _Kind.message) {
+      if (value.event.senderId == _me &&
+          value.kind == _Kind.message &&
+          value.position >= from &&
+          (to == null || value.position <= to)) {
         _dirty.add(key);
       }
     }
@@ -990,15 +1011,14 @@ final class MessageIndex {
       if (deletion?.senderId != _me || (own?.report.isFailure ?? false)) {
         return null;
       }
-      final said = _becameOf(deletion!.eventId)?.report;
+      final said = _lookAt(id, _becameOf(deletion!.eventId));
       return said != null &&
               said.isFailure &&
               said.fault != ServiceFault.notThere
           ? said
           : null;
     }
-    if (own?.until case final end?) _trying[id] = end;
-    if (own != null) return own.report;
+    if (own != null) return _lookAt(id, own);
     // A receipt is for everything before it, unless the bridge says otherwise.
     final taken = _taken;
     return taken != null && !entry.isApart && entry.position >= taken.position
@@ -1015,7 +1035,7 @@ final class MessageIndex {
       return null;
     }
     final change = newest.event;
-    final report = _becameOf(change.eventId)?.report;
+    final report = _lookAt(id, _becameOf(change.eventId));
     return report == null || !report.isFailure
         ? null
         : PendingChange(

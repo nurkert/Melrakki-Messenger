@@ -3,6 +3,7 @@ import 'package:app/src/home/reach_note.dart';
 import 'package:app/src/home/service_report.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -249,10 +250,11 @@ void main() {
     expect(find.text('Still there at WhatsApp'), findsOneWidget);
     expect(link('Send again'), findsNothing, reason: 'it is too late');
     expect(link('Leave it'), findsOneWidget);
-    await app.tap(link('Why?').last);
-    expect(find.textContaining('too old to be changed'), findsOneWidget);
-    await app.press('Close');
     await app.tap(link('Why?').first);
+    expect(find.textContaining('too old to be changed'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await app.settle();
+    await app.tap(link('Why?').last);
     expect(find.textContaining('did not take the deletion'), findsOneWidget);
   });
 
@@ -282,7 +284,7 @@ void main() {
       ], look: look);
       await app.picture('report-${look.name}');
       final why = look.locale.languageCode == 'de' ? 'Warum?' : 'Why?';
-      await app.tap(link(why).last);
+      await app.tap(link(why).first);
       await app.picture('why-${look.name}');
     });
   }

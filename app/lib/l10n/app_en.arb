@@ -4451,6 +4451,5 @@
         "type": "String"
       }
     }
-  },
-  "serviceSeveralText": "They are still here. Sent again, they arrive in the order you wrote them."
+  }
 }
