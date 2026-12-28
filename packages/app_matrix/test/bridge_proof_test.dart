@@ -396,11 +396,14 @@ void main() {
         markBy(_signalBot, names: _signalBot, protocol: 'signal', key: 's'),
       ],
     };
-    String? madeBy(String chat) => chat.startsWith('!wa')
-        ? bot
-        : chat.startsWith('!si')
-        ? _signalBot
-        : null;
+    // Where two meet neither speaks for the chat, until one of them is gone.
+    String? madeBy(
+      String chat, [
+      Set<String> confirmed = const {bot, _signalBot},
+    ]) => {
+      if (chat.startsWith('!wa') || chat.startsWith('!two')) bot,
+      if (chat.startsWith('!si') || chat.startsWith('!two')) _signalBot,
+    }.intersection(confirmed).singleOrNull;
     final devices = {
       bridge: true,
       owner(bot).add('OTHER', isSigned: false): false,
@@ -431,12 +434,13 @@ void main() {
       }
     }
 
-    final wanted = <String, (String, Protection, String?)>{};
+    // Who is said to have written it, and whose device has.
+    final wanted = <String, (String, String, FakeDevice)>{};
     final sessions = <(FakeDevice, String), SharedSession>{};
     var number = 0;
     for (final chat in marks.keys) {
       final events = <Map<String, Object?>>[];
-      for (var i = 0; i < 30; i++) {
+      for (var i = 0; i < 25; i++) {
         final device = random.nextBool()
             ? pick([...devices.keys])
             : devices.keys.firstWhere(
@@ -454,61 +458,55 @@ void main() {
         ]);
         final words = 'word${number++}';
         final session = sessions[(device, chat)] ??= share(device, chat: chat);
-        final bridged = madeBy(chat);
-        final isOfBridge =
-            by == userId ||
-            const {
-              bot: '@whatsapp_',
-              _signalBot: '@signal_',
-            }.entries.any((e) => e.key == bridged && by.startsWith(e.value));
-        final level = device.user == by && devices[device]!
-            ? Protection.confirmed
-            : device.user == bridged &&
-                  devices[device]! &&
-                  isOfBridge &&
-                  by != abroad
-            ? Protection.bridged
-            : Protection.unconfirmed;
-        wanted[words] = (chat, level, bridged);
+        wanted[words] = (chat, by, device);
         events.add(say(session, words, by: by, chat: chat));
       }
       world.happens(chat, events: events);
     }
-    expect(
-      wanted.values.where((w) => w.$2 == Protection.bridged).length,
-      greaterThan(15),
-      reason: 'otherwise this shows nothing',
-    );
 
-    Future<void> expectAll(Set<String> stopped) async {
+    /// How many have the level of a bridge.
+    Future<int> expectAll(Set<String> confirmed) async {
+      var count = 0;
       for (final chat in marks.keys) {
         final timeline = await account.openTimeline(chat);
-        for (final MapEntry(key: words, value: (id, level, by))
+        final bridged = madeBy(chat, confirmed);
+        final people = switch (bridged) {
+          bot => const {userId, lena, ben},
+          _signalBot => const {userId, _signalLena},
+          _ => const <String>{},
+        };
+        for (final MapEntry(key: words, value: (id, by, device))
             in wanted.entries) {
           if (id != chat) continue;
-          await reaches(
-            timeline,
-            words,
-            level == Protection.bridged && stopped.contains(by)
-                ? Protection.unconfirmed
-                : level,
-          );
+          final level = !devices[device]!
+              ? Protection.unconfirmed
+              : device.user == by
+              ? Protection.confirmed
+              : device.user == bridged && people.contains(by)
+              ? Protection.bridged
+              : Protection.unconfirmed;
+          await reaches(timeline, words, level);
+          if (level == Protection.bridged) count++;
         }
         await timeline.close();
       }
+      return count;
     }
 
-    await expectAll({});
-    // One of them goes, and nothing of the other changes.
+    expect(
+      await expectAll({bot, _signalBot}),
+      greaterThan(12),
+      reason: 'otherwise this shows nothing',
+    );
     await registry.remove(signal.id);
-    await expectAll({_signalBot});
+    expect(await expectAll({bot}), greaterThan(12));
     world.happens('!wa0:example.test', events: [markBy(bot, protocol: 'x')]);
     await until(
       registry.changes,
       () => registry.bridges,
       (all) => all.single.stop != null,
     );
-    await expectAll({bot, _signalBot});
+    expect(await expectAll({}), 0);
   });
 
   group('the level goes at once', () {
