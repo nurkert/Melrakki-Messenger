@@ -9,6 +9,10 @@
     "programs": ["mautrix-linkedin"],
     "ghosts": "linkedin_.+"
   },
+  "people": {
+    "ids": "linkedin_[a-z0-9._=-]+",
+    "endings": ["(LinkedIn)"]
+  },
   "prefix": { "default": "!linkedin" },
   "logins": [
     { "flow": "password", "kind": "password", "recommended": true },

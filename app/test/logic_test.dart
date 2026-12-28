@@ -264,7 +264,7 @@ void main() {
           )
           .id,
       allOf(
-        contains('@bennn'),
+        startsWith('\u2068@…nnnn'),
         contains(':evil.example.net'),
         hasLength(lessThan(60)),
       ),

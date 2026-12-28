@@ -12,10 +12,10 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../home/chat_tile.dart';
+import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
-import '../shared/failure_text.dart';
 import 'hit_text.dart';
 import 'search_controller.dart';
 
@@ -252,13 +252,10 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
         .where((c) => c.id == hit.chatId)
         .firstOrNull;
     final name = texts.chatName(chat);
-    final who = cleanPersonName(hit.senderName, hit.senderId);
     final sender =
         hit.isMine || (chat?.bridge?.own.contains(hit.senderId) ?? false)
         ? texts.you
-        : who.isEmpty || hit.isNameShared
-        ? texts.person(who, hit.senderId)
-        : foreignName(who);
+        : texts.personName(hit.sender, isShared: hit.isNameShared);
     // In a chat with one person only the own ones need a word about it.
     final names =
         hit.isMine ||
@@ -285,7 +282,9 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
         size: widget.isNarrow ? 52 : 40,
       ),
       name: name,
-      address: ref.watch(namesakesProvider.select((n) => n[hit.chatId])),
+      address: texts.apart(
+        ref.watch(namesakesProvider.select((n) => n[hit.chatId])),
+      ),
       time: texts.listTime(context, hit.time, now),
       sender: names || isInThread ? texts.previewFrom(from, '') : '',
       text: text,

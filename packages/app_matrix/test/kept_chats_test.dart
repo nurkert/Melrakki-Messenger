@@ -244,10 +244,59 @@ void main() {
       userId,
     );
     expect(names.map((c) => c.id), [roomId, added]);
-    expect(names.first.name, isNull);
+    final first = chatNameOf(
+      names.first,
+      personOf: (id, said) => Person(id, nameFrom(said.firstOrNull, id)),
+      isBot: (_) => false,
+    );
+    expect(first.name, isNull);
     // Somebody without a name is counted, and not called by an ID.
-    expect(names.first.people, isEmpty);
-    expect(names.first.others, 1);
+    expect(first.people, isEmpty);
+    expect(first.others, 1);
+  });
+
+  test('a chat of a service is chosen by the name of the person', () {
+    const bot = '@whatsappbot:example.test';
+    const ghost = '@whatsapp_lid-91827364551234:example.test';
+    ChatName choose({
+      String? name,
+      String? namedBy = bot,
+      String? contact,
+      Map<String, String?> people = const {bot: 'Bridge', ghost: 'Lena (WA)'},
+    }) => chatNameOf(
+      (
+        id: roomId,
+        name: name,
+        namedBy: namedBy,
+        address: null,
+        contact: contact,
+        people: people,
+        others: people.length,
+      ),
+      personOf: (id, said) => Person(
+        id,
+        said
+            .whereType<String>()
+            .map((name) => name.replaceFirst(' (WA)', ''))
+            .firstWhere((name) => name.isNotEmpty, orElse: () => ''),
+      ),
+      isBot: (id) => id == bot,
+    );
+    final private = choose(name: 'Lena (WA)');
+    expect((private.name, private.people.single), (null, 'Lena'));
+    expect((private.others, private.isDirect), (1, true));
+    // The name of the room is the only one that the bridge has said.
+    final late = choose(name: 'Ben (WA)', people: {bot: 'Bridge', ghost: null});
+    expect((late.name, late.people.single), (null, 'Ben'));
+    final own = choose(name: 'My sister', namedBy: userId);
+    expect((own.name, own.people.single), ('My sister', 'Lena'));
+    final stranger = choose(
+      name: '+49 171 3920012',
+      namedBy: bob,
+      contact: bob,
+      people: {bob: 'Bob'},
+    );
+    expect(stranger.name, '“+49 171 3920012”');
   });
 
   test('an added chat comes with what the server has of it', () async {

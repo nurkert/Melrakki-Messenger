@@ -14,6 +14,7 @@ import 'place_event.dart';
 import 'poll_event.dart';
 import 'sticker_event.dart';
 import 'untrusted.dart';
+import 'whose_name.dart';
 import 'whose_picture.dart';
 import 'work_store.dart';
 
@@ -39,46 +40,42 @@ const _maxReferenceText = 500;
 /// Different symbols on one message. Further ones are left out.
 const _maxSymbols = 50;
 
-/// The name a member chose, or the first part of the ID. Whatever the other
-/// server sent, it is one short line.
-String nameOf(Room room, String userId) => nameFrom(
-  room.getState(EventTypes.RoomMember, userId)?.content['displayname'],
-  userId,
-);
-
-/// [chosen] if it can be shown, or the first part of the ID.
-String nameFrom(Object? chosen, String userId) {
-  for (final name in [chosen, UserId(userId).localpart, userId]) {
-    final clean = name is String ? cleanName(name) : '';
-    if (clean.isNotEmpty) return clean;
-  }
-  return '?';
-}
-
 /// The names in one chat at one moment. Members the server has not told about
 /// yet are missing.
 final class RoomNames {
   RoomNames(this._room);
 
   final Room _room;
-  final _known = <String, String>{};
+  final _known = <String, Person>{};
   final _pictures = <String, String?>{};
   final _shared = <String, bool>{};
 
-  /// How many members have a name that looks the same.
+  Iterable<String> get _members =>
+      _room.states[EventTypes.RoomMember]?.keys ?? const [];
+
+  late final _tails = PersonTails(_members);
+
+  /// How many members have a name that looks the same. The user and those who
+  /// stand for them at the service are one person.
   late final _counts = () {
+    final client = _room.client as MatrixClient;
+    final look = client.bridged?[_room.id];
+    final own = look == null ? const <String>{} : client.bridged!.ownOf(look);
     final counts = <String, int>{};
-    for (final id in _room.states[EventTypes.RoomMember]?.keys ?? <String>[]) {
-      counts.update(
-        comparableName(nameOf(_room, id)),
-        (n) => n + 1,
-        ifAbsent: () => 1,
-      );
+    for (final id in _members) {
+      if (own.contains(id)) continue;
+      counts.update(comparableName(of(id)), (n) => n + 1, ifAbsent: () => 1);
     }
     return counts;
   }();
 
-  String of(String userId) => _known[userId] ??= nameOf(_room, userId);
+  String of(String userId) => _personOf(userId).name;
+
+  Person _personOf(String userId) => _known[userId] ??=
+      (_room.client as MatrixClient).personIn(_room, userId, tails: _tails);
+
+  /// See [Person.mark].
+  PersonMark? markOf(String userId) => _personOf(userId).mark;
 
   /// See [WhosePicture.pictureIn].
   String? pictureOf(String userId) => _pictures.putIfAbsent(
@@ -90,13 +87,13 @@ final class RoomNames {
   /// or it poses as an ID.
   bool isShared(String userId) => _shared[userId] ??= () {
     final name = of(userId);
-    return (_counts[comparableName(name)] ?? 0) > 1 ||
+    return name.isNotEmpty && (_counts[comparableName(name)] ?? 0) > 1 ||
         posesAsId(name, userId: userId);
   }();
 
   /// Whether nothing that was asked of these names is different in [other].
   bool isSameIn(RoomNames other) =>
-      _known.entries.every((e) => other.of(e.key) == e.value) &&
+      _known.entries.every((e) => other._personOf(e.key) == e.value) &&
       _pictures.entries.every((e) => other.pictureOf(e.key) == e.value) &&
       _shared.entries.every((e) => other.isShared(e.key) == e.value);
 }
@@ -425,8 +422,12 @@ final class MessageIndex {
   /// the other side.
   bool _isNameShared(String userId) => userId != _me && _names.isShared(userId);
 
-  Person person(String userId) =>
-      Person(userId, _name(userId), pictureId: _names.pictureOf(userId));
+  Person person(String userId) => Person(
+    userId,
+    _name(userId),
+    mark: _names.markOf(userId),
+    pictureId: _names.pictureOf(userId),
+  );
 
   int get _membersHere => _room.states[EventTypes.RoomMember]?.length ?? 0;
 
@@ -1355,10 +1356,15 @@ final class MessageIndex {
   }) {
     final eventType = event.type;
     var content = event.content;
+    // Others name people as their app or a bridge calls them.
+    String named(String text) => event.senderId == _me
+        ? text
+        : _client.withNames(_room, text, (edited ?? content)['m.mentions']);
     if (isLivePlace(event)) return const LivePlaceContent();
     if (pollEndTypes.contains(eventType)) return _endOf(event);
     if (pollTypes.contains(eventType)) {
-      return pollIn(edited ?? content) ?? const UnsupportedContent();
+      return pollIn(edited ?? content)?.withWords(named) ??
+          const UnsupportedContent();
     }
     if (eventType == EventTypes.Sticker) {
       return stickerIn(content, isChatEncrypted: _client.isEncrypted(_room)) ??
@@ -1371,20 +1377,25 @@ final class MessageIndex {
         isAnswer: isAnswer,
       );
       if (attachment != null) {
-        return edited == null
-            ? attachment
-            : attachment.withCaption(captionIn(edited));
+        return attachment.withCaption(
+          named(edited == null ? attachment.caption : captionIn(edited)),
+        );
       }
     }
     content = edited ?? content;
-    if (placeIn(content) case final place?) return place;
+    if (placeIn(content) case final place?) {
+      return switch (place.description) {
+        null => place,
+        final description => place.withDescription(named(description)),
+      };
+    }
     final type = content['msgtype'];
     if (eventType != EventTypes.Message ||
         type is String && !_textTypes.contains(type)) {
       return const UnsupportedContent();
     }
     final all = cleanText(content['body']);
-    final text = isAnswer ? withoutQuote(all) : all;
+    final text = named(isAnswer ? withoutQuote(all) : all);
     final found = source == null
         ? null
         : _previewIn(event, content, text, source);
@@ -1441,6 +1452,7 @@ final class MessageIndex {
     return RedactedContent(
       byId: byId,
       byName: byId == null ? null : _name(byId),
+      byMark: byId == null ? null : _names.markOf(byId),
       reason: reason,
     );
   }
@@ -1464,6 +1476,7 @@ final class MessageIndex {
       key: _keyOf(event),
       senderId: event.senderId,
       senderName: _name(event.senderId),
+      senderMark: _names.markOf(event.senderId),
       senderPictureId: _names.pictureOf(event.senderId),
       isNameShared: _isNameShared(event.senderId),
       time: event.originServerTs,
@@ -1574,6 +1587,7 @@ final class MessageIndex {
       key: _keyOf(event),
       senderId: event.senderId,
       senderName: _name(event.senderId),
+      senderMark: _names.markOf(event.senderId),
       senderPictureId: _names.pictureOf(event.senderId),
       isNameShared: _isNameShared(event.senderId),
       time: event.originServerTs,

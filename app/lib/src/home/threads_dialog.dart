@@ -10,6 +10,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../lanes/lanes_controller.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
 import '../shared/failure_text.dart';
@@ -186,7 +187,7 @@ class _ThreadsDialogState extends ConsumerState<ThreadsDialog> {
       focusNode: focusNode,
       avatar: root == null
           ? null
-          : AppAvatar(id: root.senderId, name: root.senderName, size: 32),
+          : PersonAvatar(root.sender, chatId: widget.chatId, size: 32),
       title: words.isEmpty ? texts.laneThread : words,
       // Large text cuts the end, so the names come last.
       text: [

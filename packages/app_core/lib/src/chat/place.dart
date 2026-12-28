@@ -23,6 +23,13 @@ final class PlaceContent extends MessageContent {
   /// Whether the sender says that they were there. Otherwise any place.
   final bool isOwnPlace;
 
+  PlaceContent withDescription(String description) => PlaceContent(
+    point: point,
+    description: description,
+    time: time,
+    isOwnPlace: isOwnPlace,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is PlaceContent &&

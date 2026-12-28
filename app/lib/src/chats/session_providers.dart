@@ -11,8 +11,8 @@ import '../media/chosen_files.dart';
 import '../media/file_drops.dart';
 import '../media/system_files.dart';
 import '../polls/poll_drafts.dart';
+import '../shared/apart.dart';
 import '../shared/chat_names.dart';
-import '../shared/failure_text.dart';
 import '../start/local_store.dart';
 import '../start/system_links.dart';
 import '../start/waiting_picture.dart';
@@ -390,35 +390,26 @@ final class _Ignored extends Notifier<Set<String>> {
 /// How a chat is called in the list, to compare it with others.
 String _nameToCompare(Chat chat) {
   final name = comparableName(chat.shownName);
-  return name.isNotEmpty ? name : comparableName(chat.shownPeople.join(', '));
+  return name.isNotEmpty
+      ? name
+      : comparableName(
+          [
+            ...chat.shownPeople,
+            for (final mark in chat.nameless) '${mark.service} ${mark.tail}',
+          ].join(', '),
+        );
 }
 
 /// For chats that are called the same as another one: what tells them apart,
-/// by the ID of the chat. The service, if only one of them came through it: the
-/// user has confirmed the bridge that says so. Otherwise the ID of the other
-/// person, or else the ID of the chat itself. Never a name of somebody in it:
-/// whoever sends an invitation could take the name or the ID of a friend.
-final namesakesProvider = Provider<Map<String, String>>((ref) {
+/// by the ID of the chat.
+final namesakesProvider = Provider<Map<String, Apart>>((ref) {
   final byName = <String, List<Chat>>{};
   for (final chat in ref.watch(chatsProvider)) {
     (byName[_nameToCompare(chat)] ??= []).add(chat);
   }
   return {
     for (final chats in byName.values)
-      if (chats.length > 1)
-        for (final chat in chats)
-          chat.id: switch (chat.contactId) {
-            _
-                when chat.bridge != null &&
-                    chats
-                            .where((c) => c.bridge?.name == chat.bridge!.name)
-                            .length ==
-                        1 =>
-              chat.bridge!.name,
-            final id? when chats.where((c) => c.contactId == id).length == 1 =>
-              foreignId(id),
-            _ => foreignId(chat.id),
-          },
+      if (chats.length > 1) ...tellApart(chats),
   };
 });
 
@@ -442,12 +433,7 @@ final class FocusedChat extends Notifier<String?> {
 final contactsProvider = Provider<Map<String, Person>>(
   (ref) => {
     for (final chat in ref.watch(chatsProvider).reversed)
-      if (chat.contactId case final id?)
-        id: Person(
-          id,
-          chat.people.firstOrNull ?? chat.name ?? id,
-          pictureId: chat.pictureId,
-        ),
+      if (chat.contact case final person?) person.id: person,
   },
 );
 

@@ -312,6 +312,29 @@ The Matrix SDK does not evaluate the necessary markers, so our own `Conversation
 
 Tests: a stranger forges `m.bridge`, `functional_members` and the room type, also with the ID of the real bot in it; nobody may be hidden. The rules are plain Dart (`resolver_test.dart` in `app_bridges`); `bridged_chats_test.dart` in `app_matrix` feeds them from a server in any order, and once more from the simulated bridge.
 
+### How people of a service are called
+
+One place decides it, `PersonNames` in `app_bridges`, and every screen, notice and search asks it. The words come from the app, the facts from the profile (`people`): what the program puts behind every name, what it says of somebody without one, and the form of its IDs.
+
+1. The name that the user has given them. Nobody can give one yet (stage 4).
+2. The name that the bridge reports, in the room or for the private chat, without the ending of the program such as "(WA)", taken off once. No name are: an ID, the words of the program for "unknown", and a telephone number.
+3. The telephone number, if the ID is one. The profile names the form, and only WhatsApp's own IDs without `lid-` are such. The country is set apart and the rest cut into threes, which claims nothing about how a country writes its numbers; only North American ones are written as there.
+4. The user name with an @, if the ID is one. No profile of the app has that.
+5. A whole telephone number with its country that stands in place of a name, in quotation marks: “+49 171 392 0012”. The programs for WhatsApp and Signal put it there if they know nothing else, and that is so for many people, but anybody can also call themselves so. The page about the person says that it has not been checked. One that is cut or without its country is not shown.
+6. "Person on WhatsApp ·1234": the last four characters of the ID, more where two in a chat would be the same.
+
+- **Without quotation marks stands only a number that is known to be theirs**, for everybody: whoever writes from anywhere in Matrix and calls themselves like a number, or the private chat, gets them too.
+- The bridges could name the number in a way that nobody chooses, as `tel:` in `com.beeper.bridge.identifiers` of the profile. It is not used: two settings that are off by default would have to be on (`ghost_extra_profile_info`, `phone_numbers_in_profile`), and it stands in no room, so each person would have to be asked for. The topic of a private chat at Signal has it too, but nothing in groups, and somebody must not be called differently in two places. What the API of a bridge says of its contacts (stage 2, later) is the better way.
+- Only those whom a confirmed bridge that holds has made, and whose ID has a form that its program makes, are people of a service. Everybody else is called as anywhere in Matrix. Where two bridges could have made an ID, only the bridge of the room decides, and outside of one nobody does.
+- **Nobody is called by an ID that a person cannot read,** whoever made it: a long number, or many characters. That is "Person without a name ·1234", without a word about a service. An ID that somebody has chosen, such as `@mira:example.org`, stays what it was.
+- Two people of one name: at a service with the end of the ID, "Lena ·1234"; anybody else with their address, and always with the server, "Lena (@…1234:example.org)". So a stranger never looks like the first. Nobody can end a name of their own in our sign.
+- Whoever at no service calls themselves like a telephone number is shown with their address as well where names stand alone.
+- The whole ID stands on the page about somebody, under "Technical".
+- Names that come late change what is on the screen and notices that are still shown, and nobody is asked for one by one: the people of a chat come with one question for many chats, and those who have written last in the chats at the top with one for all.
+- Names that a text, a caption, a poll or a place mentions are written the same way, for the people that the message itself names. Links stay as they are.
+- After a yes to a bridge, or without it, only its chats are read again, those at the top of the list first and twenty at a time.
+- Chats of the same name are told apart by their service, by the person, by how many are in them, by the time of the last message, and at last by a number. Never by an ID, and never by the name of somebody in them.
+
 ### What a chat of a service can do
 
 A bridgev2 bridge writes into each room what its service takes there, `com.beeper.room_features`: edits with their time and number, deleting, reactions, answers, threads, polls, places, kinds and sizes of files, the length of a text, and what of a group can be changed.
@@ -1245,6 +1268,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - Signing in happens inside the app by default, the browser is the other way; matrix.org is the provider that a new user finds set (2026-12-27; replaces "only the browser" for servers with OAuth). Details in section 3a.
 - DKIM signatures are checked with mail-auth, and the question for the key follows the rule in section 4 (2026-12-27).
 - Private chats over a bridge look and sound like private chats everywhere, without the bot, also in notices and push; on by default, with one switch for all bridges. Where the app is not sure, everybody stays in sight (2026-12-27). Details in section 3, "The bot disappears".
+- People of a service are called by a clean name everywhere, and nobody by an ID that a person cannot read. A number is a telephone number only if the ID or the bridge says so (wish of the maintainer, 2026-12-27). Details in section 3, "How people of a service are called".
 - One yes for all bridges that are found on the user's own server with strong evidence, instead of a page for each; everything else is asked for alone (wish of the maintainer, 2026-12-27, the default until they say otherwise). Reasons and what still protects in section 3, "Choosing the bot".
 - Faults found in libraries of others are reported to them, after the maintainer has seen the text (2026-12-27).
 - `docs/screenshots` shows the real app and is drawn anew with every visible change (2026-12-27).

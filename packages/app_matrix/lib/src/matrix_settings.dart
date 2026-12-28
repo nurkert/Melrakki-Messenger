@@ -7,9 +7,9 @@ import 'package:matrix/matrix.dart';
 
 import 'links.dart';
 import 'matrix_client.dart';
-import 'message_index.dart';
 import 'quiet.dart';
 import 'untrusted.dart';
+import 'whose_name.dart';
 import 'whose_picture.dart';
 
 /// Draws a picture again, so that nothing hidden in the file leaves the device.
@@ -191,9 +191,10 @@ final class MatrixSettings implements ChatSettings {
   ChatSettingsState _read() {
     final room = _room;
     if (room == null) return ChatSettingsState(isMember: false);
+    final tails = PersonTails(_members.keys);
     final members = [
       for (final MapEntry(key: id, value: member) in _members.entries)
-        _member(room, id, member),
+        _member(room, id, member, tails),
     ];
     final names = {
       for (final m in members) m.person.id: m.person.name.toLowerCase(),
@@ -263,16 +264,18 @@ final class MatrixSettings implements ChatSettings {
     );
   }
 
-  ChatMember _member(Room room, String id, _Member member) {
+  ChatMember _member(Room room, String id, _Member member, PersonTails tails) {
     final own = room.ownPowerLevel.level;
     final level = room.getPowerLevelByUserId(UserId(id)).level;
     final isMe = id == _client.userID;
     final isBelow = !isMe && level < own;
     final isBanned = member.state == MemberState.banned;
     return ChatMember(
-      person: Person(
+      person: _client.personIn(
+        room,
         id,
-        nameFrom(member.name, id),
+        said: member.name,
+        tails: tails,
         // Whoever asks to be let in is a stranger still.
         pictureId: switch (member.state) {
           MemberState.joined ||
@@ -414,6 +417,7 @@ final class MatrixSettings implements ChatSettings {
       userId,
       _members[userId] ??
           (name: null, picture: null, state: otherwise, reason: null),
+      PersonTails(_members.keys),
     );
   }
 

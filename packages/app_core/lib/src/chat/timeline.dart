@@ -4,6 +4,7 @@ import 'account.dart';
 import 'attachment.dart';
 import 'message.dart';
 import 'message_change.dart';
+import 'names.dart';
 import 'send_target.dart';
 import 'thread.dart';
 import 'values.dart';
@@ -30,6 +31,7 @@ final class RecipientIssue {
     this.userId,
     this.problem, {
     this.name,
+    this.mark,
     this.pictureId,
     this.identity,
   });
@@ -38,6 +40,12 @@ final class RecipientIssue {
 
   /// What this person calls themselves.
   final String? name;
+
+  /// See [Person.mark].
+  final PersonMark? mark;
+
+  Person get person =>
+      Person(userId, name ?? '', mark: mark, pictureId: pictureId);
 
   /// See [Person.pictureId].
   final String? pictureId;
@@ -51,6 +59,7 @@ final class RecipientIssue {
       other is RecipientIssue &&
       other.userId == userId &&
       other.name == name &&
+      other.mark == mark &&
       other.pictureId == pictureId &&
       other.problem == problem &&
       other.identity == identity;
