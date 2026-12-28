@@ -1188,6 +1188,7 @@ void main() {
     });
 
     test('is not lost while the bridge had stopped', () async {
+      older({});
       keys[bot] = 'one';
       await confirmed({
         _talk: talk(timeline: [text('Hello', sender: bot)]),
@@ -1208,6 +1209,7 @@ void main() {
     });
 
     test('nor while the user had taken the yes back', () async {
+      older({});
       await confirmed({
         _talk: talk(timeline: [text('Hello', sender: bot)]),
       });
@@ -1221,14 +1223,14 @@ void main() {
     });
 
     test('is asked for again where the server had no answer', () async {
-      var refusals = 0;
+      var answers = false;
       await confirmed({
         _talk: talk(timeline: [text('chatter', sender: bot)]),
       });
       await account.close();
       server.overrides['/rooms/'] = (call) async {
         if (!call.path.endsWith('/messages')) return world.membersOf(call);
-        if (refusals++ == 0) return (403, {'errcode': 'M_FORBIDDEN'});
+        if (!answers) return (403, {'errcode': 'M_FORBIDDEN'});
         return (
           200,
           {
@@ -1238,6 +1240,9 @@ void main() {
         );
       };
       await open();
+      await settle();
+      expect(account.state, AccountState.online);
+      answers = true;
       // Without another start or a break of the line.
       await isOut();
     });
