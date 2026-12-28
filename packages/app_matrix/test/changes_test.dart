@@ -251,6 +251,28 @@ void main() {
       );
     });
 
+    test('keeps its key when it was sent while the chat was closed', () async {
+      await chat([text('first', sender: bob)]);
+      server.goOffline();
+      final timeline = await account!.openTimeline(roomId);
+      await timeline.send('later');
+      final key = (await timeline.message('later', Delivery.sending)).key;
+      await timeline.close();
+      server.isOnline = true;
+      await until(
+        Stream<void>.periodic(const Duration(milliseconds: 20)),
+        () => null,
+        (_) => account!.chats.single.lastMessage?.delivery == Delivery.sent,
+      );
+      // What was noted of it, such as in a finished thread, finds it by that.
+      for (final opened in [
+        await account!.openTimeline(roomId),
+        await restart(),
+      ]) {
+        expect((await opened.message('later', Delivery.sent)).key, key);
+      }
+    });
+
     test('to a message that waits goes to the right one', () async {
       final timeline = await chat([text('first', sender: bob)]);
       server.goOffline();

@@ -493,31 +493,17 @@ class Timeline {
   }
 
   int _findEvent({String? event_id, String? unsigned_txid}) {
-    // we want to find any existing event where either the passed event_id or the passed unsigned_txid
-    // matches either the event_id or transaction_id of the existing event.
-    // For that we create two sets, searchNeedle, what we search, and searchHaystack, where we check if there is a match.
-    // Now, after having these two sets, if the intersect between them is non-empty, we know that we have at least one match in one pair,
-    // thus meaning we found our element.
-    final searchNeedle = <String>{};
-    if (event_id != null) {
-      searchNeedle.add(event_id);
-    }
-    if (unsigned_txid != null) {
-      searchNeedle.add(unsigned_txid);
-    }
-    int i;
-    for (i = 0; i < events.length; i++) {
-      final searchHaystack = <String>{events[i].eventId};
-
-      final txnid = events[i].transactionId;
-      if (txnid != null) {
-        searchHaystack.add(txnid);
-      }
-      if (searchNeedle.intersection(searchHaystack).isNotEmpty) {
-        break;
-      }
-    }
-    return i;
+    // Every new event goes through the whole list here, so nothing is built for
+    // each step, and the transactions are looked at only for one of these.
+    final ids = [?event_id, ?unsigned_txid];
+    var index = events.indexWhere((event) => ids.contains(event.eventId));
+    if (index != -1) return index;
+    final transactions = ids.where((id) => !id.startsWith(r'$')).toList();
+    if (transactions.isEmpty) return events.length;
+    index = events.indexWhere(
+      (event) => transactions.contains(event.transactionId),
+    );
+    return index == -1 ? events.length : index;
   }
 
   void _removeEventFromSet(Set<Event> eventSet, Event event) {
@@ -756,6 +742,9 @@ class Timeline {
       if (i < events.length) {
         // if the old status is larger than the new one, we also want to preserve the old status
         final oldStatus = events[i].status;
+        // The answer to sending it comes after the sync that has brought it, and
+        // knows nothing of a deletion since. The database keeps it as well.
+        if (!status.isSynced && oldStatus.isSynced) return;
         events[i] = event;
         // do we preserve the status? we should allow 0 -> -1 updates and status increases
         if ((latestEventStatus(status, oldStatus) == oldStatus) &&
@@ -764,6 +753,15 @@ class Timeline {
         }
         addAggregatedEvent(events[i]);
         onChange?.call(i);
+        // An own one has its place only now: what came while it was sent is
+        // older for the server.
+        if (type == EventUpdateType.timeline &&
+            status.isSynced &&
+            !oldStatus.isSynced) {
+          final own = events.removeAt(i);
+          final first = events.indexWhere((e) => e.status.isSynced);
+          events.insert(first == -1 || first > i ? i : first, own);
+        }
       } else {
         if (type == EventUpdateType.history &&
             events.indexWhere((e) => e.eventId == event.eventId) != -1) {

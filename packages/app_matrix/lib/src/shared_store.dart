@@ -103,7 +103,7 @@ final class SharedStore {
     }) {
       final value = isDeleted == 1 ? null : json('value');
       if (isDeleted == 1 || value is Map<String, Object?>) {
-        return LocalRecord(
+        return LocalRecord.withOthers(
           SharedRecord(
             key,
             Stamp(time, device),

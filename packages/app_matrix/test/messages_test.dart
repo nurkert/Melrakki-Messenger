@@ -461,6 +461,73 @@ void main() {
     expect({for (final call in sent()) call.path}, hasLength(2));
   });
 
+  group('while an own message is on its way', () {
+    const bob = '@bob:example.test';
+    late Completer<void> answer;
+    late ChatTimeline timeline;
+    late Map<String, Object?> own;
+
+    setUp(() async {
+      answer = Completer();
+      timeline = await chat(state: [member(bob)]);
+      server.overrides['/rooms/'] = (call) async {
+        if (!call.path.contains('/send/')) return null;
+        await answer.future;
+        return (200, {'event_id': own['event_id']!});
+      };
+      await timeline.send('mine');
+      await comes('the request', () => sent().isNotEmpty);
+      own = event(
+        'm.room.message',
+        sent().single.body,
+        unsigned: {'transaction_id': sent().single.path.split('/').last},
+      );
+    });
+    tearDown(() {
+      if (!answer.isCompleted) answer.complete();
+    });
+
+    List<Object> shown() => [
+      for (final message in timeline.state.messages)
+        switch (message.content) {
+          TextContent(:final text) => text,
+          _ => 'deleted',
+        },
+    ];
+
+    test('others stand where the server has them', () async {
+      server.pushRoom(timeline: [text('theirs', sender: bob)]);
+      await timeline.message('theirs');
+      server.pushRoom(
+        timeline: [
+          own,
+          text('later', sender: bob),
+        ],
+      );
+      await timeline.message('later');
+      expect(shown(), ['later', 'mine', 'theirs', 'first']);
+      answer.complete();
+      await close();
+      timeline = await (await open()).openTimeline(roomId);
+      expect(shown(), ['later', 'mine', 'theirs', 'first']);
+    });
+
+    test('it stays deleted when the answer comes later', () async {
+      server.pushRoom(
+        timeline: [
+          own,
+          redaction(own['event_id'], sender: bob),
+        ],
+      );
+      await comes('the deletion', () => shown().first == 'deleted');
+      answer.complete();
+      await staysSo(shown, [
+        'deleted',
+        'first',
+      ], time: const Duration(milliseconds: 500));
+    });
+  });
+
   test('an old message that comes again is shown once', () async {
     final all = [for (var i = 0; i < 70; i++) text('message $i')];
     final timeline = await chat(timeline: all);

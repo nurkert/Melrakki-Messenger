@@ -548,6 +548,7 @@ final class LanesController extends Notifier<LanesView> {
     if (last == null) return false;
     final note = _notes?.where((note) => note.lane == lane).firstOrNull;
     return note?.finishedAfter == last.id ||
+        (note?.waited.contains(last.key) ?? false) ||
         _finishedNow.contains(lane) ||
         !last.time.add(_source.rest).isAfter(clockTime());
   }
