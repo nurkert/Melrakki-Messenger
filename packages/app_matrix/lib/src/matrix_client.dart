@@ -2537,6 +2537,14 @@ final class MatrixClient extends Client with IdentityGuard {
   Future<void> _forgetLeft(SyncUpdate sync) async {
     for (final id in sync.rooms?.leave?.keys ?? const <String>[]) {
       await files.forgetChat(id);
+      // Gone from the memory, but not from the database: storing that has
+      // failed. The SDK passes over a chat that it does not know.
+      final roomId = RoomId(id);
+      if (getRoomById(roomId) == null &&
+          await store.getSingleRoom(this, roomId, loadImportantStates: false) !=
+              null) {
+        await store.transaction(() => store.forgetRoom(roomId));
+      }
     }
   }
 
@@ -2765,7 +2773,7 @@ final class MatrixClient extends Client with IdentityGuard {
         filter: jsonEncode(StateFilter(lazyLoadMembers: true).toJson()),
       );
       var isStored = false;
-      await store.transaction(() async {
+      final storing = store.transaction(() async {
         if (room.prev_batch != from || !isOpen()) return;
         isStored = true;
         // ignore: invalid_use_of_internal_member, as the function replaced here
@@ -2791,6 +2799,15 @@ final class MatrixClient extends Client with IdentityGuard {
           direction: Direction.b,
         );
       });
+      try {
+        await storing;
+      } catch (_) {
+        // The page is not here. Going on after it would leave a hole that nobody
+        // fills again.
+        // ignore: invalid_use_of_internal_member, as above
+        if (isStored && room.prev_batch == page.end) room.prev_batch = from;
+        rethrow;
+      }
       if (isStored) return;
     }
   }
