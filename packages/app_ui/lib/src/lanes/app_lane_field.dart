@@ -694,10 +694,14 @@ final class _Drawing {
       ? 1
       : 0;
 
-  /// How much of a node is there. It comes with its drop, or with the line that
-  /// passes it.
-  double _nodeSize(LaneNode node) =>
-      _motion?.flightTo(node.row?.id) == null ? _sizeAt(node.at) : 0;
+  /// How much of a node is there. It comes with its drop, with the line that
+  /// passes it, or with its message when others are shown.
+  double _nodeSize(LaneNode node) {
+    final id = node.row?.id;
+    if (_motion?.flightTo(id) != null) return 0;
+    return _sizeAt(node.at) *
+        (id == null || _left != null ? 1 : field._rows.motion.opacityOf(id));
+  }
 
   void _tie(Canvas canvas, LaneNode node) {
     final arrived = _motion?.sinceArrival(node.row?.id);
