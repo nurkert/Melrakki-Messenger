@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
-import '../chats/bridge_bots.dart';
 import '../chats/session_providers.dart';
 import '../commands/run_action.dart';
 import '../commands/shortcuts.dart';
@@ -25,6 +24,7 @@ import '../protection/protect_notes.dart';
 import '../protection/protection.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
+import '../services/services_dialog.dart';
 import '../shared/avatars.dart';
 import '../shared/failure_text.dart';
 import '../sharing/sharing_dialog.dart';
@@ -37,6 +37,7 @@ import '../workplace/kept_chats.dart';
 import '../workplace/kept_chats_dialog.dart';
 import '../workplace/leave_device.dart';
 import 'account_page_dialog.dart';
+import 'full_swipe.dart';
 import 'identity_dialog.dart' show inGroups;
 
 /// Who is signed in, and the way out.
@@ -195,8 +196,9 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                   onPressed: () => unawaited(openScheduled(context)),
                 ),
               const NoticesRow(),
+              const FullSwipeRow(),
               const LinkPreviewsRow(),
-              const BridgeBotsRow(),
+              const ServicesRow(),
               // The only way to them without a keyboard.
               AppRow(
                 icon: AppIcons.search,

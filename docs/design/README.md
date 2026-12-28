@@ -18,6 +18,7 @@ Open it with a hash; reload after changing it:
 - `fluss.html#dienste` starts with nothing connected; `#dienste-qr`, `#dienste-expired` and so on show one state. The names are in `ST` in `services.js`.
 - Add `+bar` for a bar that jumps between states and plays the answers of the service, `+en` for English, `+dark`, `+big` for 130 % text, `+calm` for reduced motion.
 - To see refusals: the code `00000` and the password `falsch` are wrong, a password that begins with `help` or another command is not sent. The address `@steambot:heim.example` shows a service Melrakki does not know.
+- The card above the chats and the one question for services that are connected already are only in the app.
 
 ## Pictures in large
 
@@ -58,6 +59,8 @@ The chat with Jonas Weber holds a link with the preview of its sender. The quest
 ## The list
 
 `lively.js` and `lively.css`: the northern lights below the list, the layer behind what floats at the top, green for what is new, and the head of the fox. "Aussehen" stands at the lower end of the list on a computer and is only in the draft.
+
+`actions.js` and `actions.css`: a request stands between the chats and can be accepted, a chat is swiped to the left for "Stumm" and "Löschen", all the way deletes it, and a search hit or an answered message in the chat gets the light of its own shape. Many requests, a slow or failing server, chats of a bridge and the setting for a full swipe are only in the app.
 
 ## Window frame
 

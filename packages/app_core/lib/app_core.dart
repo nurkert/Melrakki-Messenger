@@ -14,6 +14,7 @@ export 'src/chat/attachment.dart';
 export 'src/chat/browser_sign_in.dart';
 export 'src/chat/chat.dart';
 export 'src/chat/chat_link.dart';
+export 'src/chat/chat_services.dart';
 export 'src/chat/chat_settings.dart';
 export 'src/chat/directory.dart';
 export 'src/chat/draft.dart';

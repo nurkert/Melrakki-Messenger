@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
 import 'support/fake_identity.dart';
+import 'support/fake_services.dart';
 import 'support/fake_sign_up.dart';
 import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
@@ -29,6 +30,37 @@ void main() {
     Topic.chats,
     'All chats in one list, with the ones that matter most at the top.',
     places: [onPhone, onPhone.dark, onPhone.german, onComputer.dark],
+  );
+
+  picture(
+    'request',
+    Topic.chats,
+    'Somebody new waits quietly between the chats until you answer.',
+    places: [onPhone, onPhone.dark.german, onComputer],
+    prepare: (app, story) => app.account.directory.entries = Entries(
+      invitations: [
+        const Invitation(
+          chatId: 'jule',
+          inviter: Person('@jule:example.net', 'Jule Sommer'),
+          name: null,
+          topic: null,
+          isDirect: true,
+          isEncrypted: true,
+        ),
+      ],
+    ),
+  );
+
+  picture(
+    'swiped-chat',
+    Topic.chats,
+    'A chat is muted or deleted with one finger, and there is a way back.',
+    places: [onPhone.dark, onPhone.german],
+    act: (at) async {
+      final row = find.widgetWithText(AppConversationTile, 'Mira Yılmaz');
+      await at.tester.drag(row, const Offset(-150, 0));
+      await at.settle();
+    },
   );
 
   picture(
@@ -482,6 +514,20 @@ void main() {
       await at.type(find.byType(AppTextField), testRecoveryKey);
       await at.app.press(at.texts.next);
     },
+  );
+
+  picture(
+    'other-services',
+    Topic.settings,
+    'One question for all services that the server is connected to.',
+    places: [onPhone, onPhone.dark.german, onComputer],
+    prepare: (app, story) => story.account.services.there = [
+      foundService('whatsapp', 'WhatsApp', chats: 48, isReserved: true),
+      foundService('signal', 'Signal', chats: 12, isReserved: true),
+      foundService('telegram', 'Telegram', accounts: ['Anna']),
+      foundService('instagram', 'Instagram'),
+    ],
+    act: (at) => at.app.press(at.texts.servicesShow),
   );
 
   picture(

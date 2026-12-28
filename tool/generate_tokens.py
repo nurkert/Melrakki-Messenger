@@ -18,6 +18,7 @@ COLORS = {
     "glass": "glass", "tint": "tint", "veil": "lockVeil", "over": "mediaOverlay", "back": "dialogBackdrop",
     "dlg": "dialog", "tile": "artTile", "edge": "badgeEdge", "dotb": "nodeBorder",
     "warn": "warning", "ok": "success", "okt": "successText", "alert": "alert", "on": "onColor",
+    "acm": "swipeMute", "acx": "swipeAway",
     "new": "news", "onnew": "onNews", "newt": "newsText",
     "wa": "whatsapp", "si": "signal", "te": "telegram", "ig": "instagram", "dc": "discord", "li": "linkedin", "ma": "mail",
     "l1": "lane1", "l2": "lane2", "l3": "lane3",

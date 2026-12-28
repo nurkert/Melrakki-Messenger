@@ -13,162 +13,165 @@ import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import '../shared/people_texts.dart';
+import 'request_rows.dart';
 
-/// Above the chats: what others have ended, what the user waits for, and who
-/// wants to write. Nothing from a stranger is loaded for it.
-class Requests extends ConsumerWidget {
-  const Requests({super.key, this.top = 0});
+/// One of the rows between the chats: who wants to write, what the user waits
+/// for, and what others have ended. Nothing from a stranger is loaded for it.
+class WaitingTile extends ConsumerWidget {
+  const WaitingTile(this.row, {super.key, required this.avatarSize});
 
-  /// Room above the first one.
-  final double top;
-
-  /// More would push the chats off the screen, which a stranger could do.
-  static const _few = 2;
+  final WaitingRow row;
+  final double avatarSize;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final entry = row.entry;
+    if (entry != null) {
+      return EntryTile(entry, avatarSize: avatarSize, isIn: row.isIn);
+    }
     final texts = AppLocalizations.of(context);
-    final cards = ref.watch(requestCardsProvider);
-    if (cards.isEmpty) return const SizedBox();
-    final hidden = cards.length - _few;
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: texts.requestsTitle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(height: top),
-          for (final card in cards.take(_few)) ...[
-            _Card(card, key: ValueKey(card)),
-            const SizedBox(height: 6),
-          ],
-          if (hidden > 0)
-            Center(
-              child: AppTextLink(
-                label: texts.requestsMore(hidden),
-                onPressed: () => unawaited(
-                  showAppDialog<void>(
-                    context,
-                    closeLabel: texts.close,
-                    builder: (_) => const RequestsDialog(),
-                  ),
-                ),
-              ),
-            ),
-          const SizedBox(height: 4),
-        ],
+    return AppRequest(
+      avatarBuilder: (context, quiet) => AppAvatar(
+        id: '',
+        name: '',
+        icon: AppIcons.person,
+        size: avatarSize,
+        quiet: quiet,
+      ),
+      avatarSize: avatarSize,
+      title: texts.requestsFolded(row.folded),
+      text: texts.requestsFoldedText,
+      onPressed: () => unawaited(
+        showAppDialog<void>(
+          context,
+          closeLabel: texts.close,
+          builder: (_) => const RequestsDialog(),
+        ),
       ),
     );
   }
 }
 
-/// A [ChatEnding], a [JoinRequest] or an [Invitation], in the order in which
-/// they count. Strangers are the last, so that they hide nothing.
-final requestCardsProvider = Provider<List<Object>>((ref) {
-  final entries = ref.watch(entriesProvider);
-  // The open chat says it itself.
-  final openId = ref.watch(openChatProvider);
-  final strangers = ref.watch(strangersProvider).toSet();
-  return [
-    ...entries.endings.where((e) => e.chatId != openId),
-    ...entries.requests,
-    ...ref.watch(requestsProvider).where((i) => !strangers.contains(i)),
-    ...strangers,
-  ];
-});
-
-/// Invitations from people the user has no chat with. The answer to an own
-/// request is none of them.
-final strangersProvider = Provider<List<Invitation>>((ref) {
-  final contacts = ref.watch(contactsProvider);
-  return [
-    for (final invitation in ref.watch(requestsProvider))
-      if (!invitation.wasAskedFor &&
-          !contacts.containsKey(invitation.inviter.id))
-        invitation,
-  ];
-});
-
-class _Card extends ConsumerWidget {
-  const _Card(this.entry, {super.key});
+/// The row for a [ChatEnding], a [JoinRequest] or an [Invitation].
+class EntryTile extends ConsumerWidget {
+  const EntryTile(
+    this.entry, {
+    super.key,
+    this.avatarSize = 40,
+    this.isIn = false,
+  });
 
   final Object entry;
+  final double avatarSize;
+
+  /// See [Joining.isIn].
+  final bool isIn;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final texts = AppLocalizations.of(context);
     final controller = ref.read(answersProvider.notifier);
-    Answer? answerTo(String chatId) =>
-        ref.watch(answersProvider.select((a) => a[chatId]));
-    String? problemOf(Answer? answer) => switch (answer?.problem) {
+    final id = entryId(entry);
+    final answer = ref.watch(answersProvider.select((a) => a[id]));
+    final isBusy = answer?.isBusy ?? false;
+    final warning = switch (answer?.problem) {
       final problem? => texts.problem(problem),
       null => null,
     };
+    Widget sign(AppIconData icon, double quiet) =>
+        AppAvatar(id: id, name: '', icon: icon, size: avatarSize, quiet: quiet);
+    void open(Widget dialog) => unawaited(
+      showAppDialog<void>(
+        context,
+        closeLabel: texts.close,
+        builder: (_) => dialog,
+      ),
+    );
     switch (entry) {
       case final Invitation invitation:
-        final answer = answerTo(invitation.chatId);
+        final isAccepting = ref.watch(
+          joiningProvider.select((j) => j[id]?.isIn == false),
+        );
+        final isArriving = ref.watch(
+          arrivalsProvider.select((a) => a.arriving == id),
+        );
+        final isStranger = ref.watch(
+          strangersProvider.select((s) => s.contains(invitation)),
+        );
         return AppRequest(
-          avatar: InvitationAvatar(invitation),
+          avatarBuilder: (context, quiet) =>
+              InvitationAvatar(invitation, size: avatarSize, quiet: quiet),
+          avatarSize: avatarSize,
           title: texts.invitationTitle(invitation),
-          text: texts.invitationText(invitation),
+          text: isIn
+              ? texts.requestIn
+              : texts.invitationText(invitation, isStranger: isStranger),
           address: shortId(invitation.inviter.id),
-          warning: problemOf(answer),
-          onPressed: () => unawaited(
-            showAppDialog<void>(
-              context,
-              closeLabel: texts.close,
-              builder: (_) => InvitationDialog(invitation: invitation),
-            ),
-          ),
-          actions: [
-            AppButton(
-              label: texts.requestAccept,
-              kind: AppButtonKind.primary,
-              busy: answer?.isBusy ?? false,
-              onPressed: () => unawaited(controller.accept(invitation)),
-            ),
-            AppButton(
-              label: texts.requestDecline,
-              onPressed: () => unawaited(controller.decline(invitation)),
-            ),
+          look: isIn
+              ? AppRequestLook.accepted
+              : isArriving
+              ? AppRequestLook.arriving
+              : AppRequestLook.waiting,
+          warning: warning,
+          slowText: texts.requestSlow,
+          onArrived: () => ref.read(arrivalsProvider.notifier).settle(id),
+          onPressed: isIn
+              ? null
+              : () => open(InvitationDialog(invitation: invitation)),
+          answers: [
+            if (!isIn) ...[
+              AppRequestAnswer(
+                label: texts.requestDecline,
+                icon: AppIcons.close,
+                isBusy: isBusy && !isAccepting,
+                onPressed: () => unawaited(controller.decline(invitation)),
+              ),
+              AppRequestAnswer(
+                label: texts.requestAccept,
+                icon: AppIcons.check,
+                isYes: true,
+                isBusy: isAccepting,
+                onPressed: () => unawaited(
+                  ref.read(joiningProvider.notifier).accept(invitation),
+                ),
+              ),
+            ],
           ],
         );
-      case JoinRequest(:final chatId, :final name):
-        final answer = answerTo(chatId);
+      case JoinRequest(:final name):
         return AppRequest(
-          avatar: AppAvatar(id: chatId, name: '', icon: AppIcons.clock),
+          avatarBuilder: (_, quiet) => sign(AppIcons.clock, quiet),
+          avatarSize: avatarSize,
           title: texts.groupTitle(name),
           text: texts.requestWaits,
-          warning: problemOf(answer),
-          actions: [
-            AppButton(
+          warning: warning,
+          slowText: texts.requestSlow,
+          answers: [
+            AppRequestAnswer(
               label: texts.requestWithdraw,
-              busy: answer?.isBusy ?? false,
-              onPressed: () => unawaited(controller.withdraw(chatId)),
+              icon: AppIcons.close,
+              isBusy: isBusy,
+              onPressed: () => unawaited(controller.withdraw(id)),
             ),
           ],
         );
       case final ChatEnding ending:
-        final answer = answerTo(ending.chatId);
         return AppRequest(
-          avatar: AppAvatar(id: ending.chatId, name: '', icon: AppIcons.leave),
+          avatarBuilder: (_, quiet) => sign(AppIcons.leave, quiet),
+          avatarSize: avatarSize,
+          isRinged: false,
           title: texts.endedName(ending),
           text: texts.ending(ending),
           address: shortId(ending.by.id),
-          warning: problemOf(answer),
-          onPressed: () => unawaited(
-            showAppDialog<void>(
-              context,
-              closeLabel: texts.close,
-              builder: (_) => EndingDialog(ending: ending),
-            ),
-          ),
-          actions: [
-            AppButton(
+          warning: warning,
+          slowText: texts.requestSlow,
+          onPressed: () => open(EndingDialog(ending: ending)),
+          answers: [
+            AppRequestAnswer(
               label: texts.issueSeen,
-              busy: answer?.isBusy ?? false,
-              onPressed: () => unawaited(controller.dismiss(ending.chatId)),
+              icon: AppIcons.check,
+              isBusy: isBusy,
+              onPressed: () => unawaited(controller.dismiss(id)),
             ),
           ],
         );
@@ -177,7 +180,7 @@ class _Card extends ConsumerWidget {
   }
 }
 
-/// Everything that stands above the chats, and one answer for all strangers.
+/// Everything that waits between the chats, and one answer for all strangers.
 class RequestsDialog extends ConsumerStatefulWidget {
   const RequestsDialog({super.key});
 
@@ -209,7 +212,7 @@ class _RequestsDialogState extends ConsumerState<RequestsDialog> {
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final theme = AppTheme.of(context);
-    final cards = ref.watch(requestCardsProvider);
+    final entries = ref.watch(waitingEntriesProvider);
     final strangers = ref.watch(strangersProvider);
     final asked = _asked;
     return AppDialog.pages(
@@ -230,7 +233,7 @@ class _RequestsDialogState extends ConsumerState<RequestsDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (cards.isEmpty)
+              if (entries.isEmpty)
                 Text(
                   texts.requestsNone,
                   style: theme.text(
@@ -238,14 +241,12 @@ class _RequestsDialogState extends ConsumerState<RequestsDialog> {
                     color: theme.colors.textMuted,
                   ),
                 ),
-              for (final card in cards.take(_shown)) ...[
-                _Card(card, key: ValueKey(card)),
-                const SizedBox(height: 6),
-              ],
-              if (cards.length > _shown)
+              for (final entry in entries.take(_shown))
+                EntryTile(entry, key: ValueKey(entry)),
+              if (entries.length > _shown)
                 Center(
                   child: AppButton(
-                    label: texts.requestsMore(cards.length - _shown),
+                    label: texts.requestsMore(entries.length - _shown),
                     kind: AppButtonKind.quiet,
                     onPressed: () => setState(() => _shown += _step),
                   ),
@@ -280,7 +281,7 @@ class _RequestsDialogState extends ConsumerState<RequestsDialog> {
   }
 }
 
-/// All that is known about a chat that others have ended: the card in the list
+/// All that is known about a chat that others have ended: the row in the list
 /// has no room for a long reason.
 class EndingDialog extends StatelessWidget {
   const EndingDialog({super.key, required this.ending});
@@ -309,9 +310,16 @@ class EndingDialog extends StatelessWidget {
 }
 
 class InvitationAvatar extends StatelessWidget {
-  const InvitationAvatar(this.invitation, {super.key});
+  const InvitationAvatar(
+    this.invitation, {
+    super.key,
+    this.size = 40,
+    this.quiet = 0,
+  });
 
   final Invitation invitation;
+  final double size;
+  final double quiet;
 
   @override
   Widget build(BuildContext context) {
@@ -323,6 +331,8 @@ class InvitationAvatar extends StatelessWidget {
       pictureId: isDirect ? inviter.pictureId : null,
       chatId: null,
       icon: isDirect ? null : AppIcons.group,
+      size: size,
+      quiet: quiet,
     );
   }
 }

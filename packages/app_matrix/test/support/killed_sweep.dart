@@ -31,6 +31,9 @@ Future<void> main(List<String> arguments) async {
   Future<void> point() async {
     if (!isCounting || passed++ < int.parse(last)) return;
     Process.killPid(pid, ProcessSignal.sigkill);
+    // The signal can take a moment, and nothing else may go on in it: the
+    // process could even end as if nothing had happened.
+    sleep(const Duration(seconds: 5));
     await Completer<void>().future;
   }
 

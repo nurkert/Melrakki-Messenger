@@ -16,6 +16,7 @@ import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
 import '../touch/app_swipe_to_reply.dart';
+import 'app_lit.dart';
 
 /// A part of a text that can be pressed.
 @immutable
@@ -331,16 +332,29 @@ class _AppBubbleState extends State<AppBubble> {
     final colors = theme.colors;
     final gutter = LaneRowScope.maybeOf(context);
     gutter?.places.bubble = _look;
+    final light = AppLit.lightOf(context);
     Widget bubble = Padding(
       padding: EdgeInsets.symmetric(vertical: AppBubble.reach),
-      child: AppFocusRing(
-        isVisible: widget.isFocused || widget.isCurrentHit,
-        radius: AppRadii.xl,
+      child: ListenableBuilder(
+        listenable: light ?? kAlwaysDismissedAnimation,
+        builder: (context, child) => AppFocusRing(
+          // Where somebody went to has one of light until that is out.
+          isVisible:
+              (widget.isFocused || widget.isCurrentHit) && !AppLit.isLit(light),
+          radius: AppRadii.xl,
+          child: child!,
+        ),
         child: AnimatedOpacity(
           key: _look,
           opacity: isPending && (widget.media?.fades ?? true) ? 0.62 : 1,
           duration: theme.duration(AppDurations.base),
-          child: AppBubbleLook(widget),
+          child: AppLit(
+            // A sticker has the shape that is drawn.
+            corners: widget.media?.isBare ?? false
+                ? null
+                : AppBubbleLook.cornersOf(widget, theme),
+            child: AppBubbleLook(widget),
+          ),
         ),
       ),
     );
@@ -507,6 +521,20 @@ class AppBubbleLook extends StatefulWidget {
 
   final AppBubble bubble;
 
+  static BorderRadiusDirectional cornersOf(
+    AppBubble bubble,
+    AppThemeData theme,
+  ) {
+    final corner = theme.radius(AppRadii.xl).topLeft;
+    final point = bubble.isLast ? theme.radius(AppRadii.xs).topLeft : corner;
+    return BorderRadiusDirectional.only(
+      topStart: corner,
+      topEnd: corner,
+      bottomStart: bubble.isMine ? corner : point,
+      bottomEnd: bubble.isMine ? point : corner,
+    );
+  }
+
   @override
   State<AppBubbleLook> createState() => _AppBubbleLookState();
 }
@@ -587,18 +615,11 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
 
   @override
   Widget build(BuildContext context) {
-    final AppBubble(:isMine, :isLast, :isQuiet, :quote, :media, :card) =
-        widget.bubble;
+    final AppBubble(:isMine, :isQuiet, :quote, :media, :card) = widget.bubble;
     final theme = AppTheme.of(context);
     final colors = theme.colors;
     final corner = theme.radius(AppRadii.xl).topLeft;
-    final point = isLast ? theme.radius(AppRadii.xs).topLeft : corner;
-    final corners = BorderRadiusDirectional.only(
-      topStart: corner,
-      topEnd: corner,
-      bottomStart: isMine ? corner : point,
-      bottomEnd: isMine ? point : corner,
-    );
+    final corners = AppBubbleLook.cornersOf(widget.bubble, theme);
     final color = isQuiet
         ? colors.textMuted
         : isMine

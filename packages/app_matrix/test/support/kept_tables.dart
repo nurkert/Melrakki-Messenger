@@ -147,7 +147,9 @@ const List<Kept> keptOnWorkplaceDevice = [
   (
     feature: 'Chats with the bots of bridges',
     offered: 'no: they are refused there',
-    stored: 'nothing; bot_chats, bot_deletions and bot_devices stay empty',
+    stored:
+        'nothing; bot_chats, bot_logins, bot_deletions and bot_devices stay '
+        'empty',
     goes: '',
   ),
   (
@@ -669,6 +671,19 @@ const Map<String, Map<String, KeptTable>> keptTables = {
         'guard_until': 'until when they can still come',
       },
     ),
+    'bot_logins': (
+      why: 'never here: this device says nothing about accounts there',
+      goes: 'with the chat, or at sign-out',
+      columns: {
+        'chat_id': 'the chat with the bot',
+        'read_to': 'ID of the last message of it that was read',
+        'logins':
+            'the accounts of the user at the service: ID, name, and whether '
+            'they are signed out',
+        'locked': 'messages of the bot without a key, as the server has them',
+        'told_to': 'the time of the last of those that the user knows of',
+      },
+    ),
     'bot_deletions': (
       why: 'never here: this device writes to no bot',
       goes: 'once deleted there, with the chat, or at sign-out',
@@ -964,6 +979,10 @@ const Map<String, Map<String, String>> keptKinds = {
     'deleting:':
         'IDs of messages whose deletion can still be taken back, by their chat',
     'notices_before:': 'how loud a chat was before it was muted',
+    'request_since:': 'when an invitation was seen first, by its chat',
+    'leaving:': 'that a chat is to be left once nobody takes it back',
+    'hidden:': 'since when a chat of a bridge is hidden, by its chat',
+    'full_swipe': 'what a swipe all the way does',
     'notice_level': 'how much a notice shows',
     'notice_asked': 'whether the user was asked',
     'notice_ids': 'numbers of shown notices and their chats',
@@ -976,6 +995,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'link_previews': 'never here: this device shows none and has no switch',
     'link_previews_encrypted': 'the same',
     'bridge_bots': 'whether the bots of bridges are shown',
+    'services_asked': 'IDs of bots, no people, about which the user was asked',
     'thread:':
         'ID of the thread that an empty field writes to, and when it was '
         'chosen, by its chat; goes after the days as well',

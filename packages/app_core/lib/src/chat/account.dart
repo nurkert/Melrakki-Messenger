@@ -5,6 +5,7 @@ import '../search/message_search.dart';
 import '../sharing/state_sharing.dart';
 import 'browser_sign_in.dart';
 import 'chat.dart';
+import 'chat_services.dart';
 import 'chat_settings.dart';
 import 'directory.dart';
 import 'draft.dart';
@@ -250,6 +251,9 @@ abstract interface class ChatAccount {
     required bool isOwn,
   });
 
+  /// The services to which the server is connected.
+  ChatServices get services;
+
   /// What comes from the server, for notices.
   Stream<AccountNews> get news;
 
@@ -346,6 +350,11 @@ abstract interface class ChatAccount {
   /// Leaves a chat for good and deletes it here and from the server's list.
   /// Its open timelines and settings close. Others keep what was written.
   Future<void> leave(String chatId);
+
+  /// Whether a bridge has marked the chat, or somebody who says to be one: the
+  /// user need not have confirmed it. What is done there can then also count at
+  /// the other service, as that server has set it up, and nobody can tell here.
+  Future<bool> isFromBridge(String chatId);
 
   /// About which messages of a chat the user is told, on all devices. The
   /// server knows it. Needs a connection.

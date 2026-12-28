@@ -4,7 +4,12 @@ import 'dart:convert';
 import 'dart:io' show HttpDate;
 
 import 'package:app_bridges/app_bridges.dart'
-    show ApiTokens, BridgeRegistry, ConfirmedBridge, ResolvedRoom;
+    show
+        ApiTokens,
+        BridgeInvitation,
+        BridgeRegistry,
+        ConfirmedBridge,
+        ResolvedRoom;
 import 'package:app_core/app_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart';
@@ -13,7 +18,9 @@ import 'package:sqflite_common/sqlite_api.dart';
 import 'package:vodozemac/vodozemac.dart' as vod;
 
 import 'action_queue.dart';
+import 'bot_logins.dart';
 import 'bridge_api_tokens.dart';
+import 'bridge_invitations.dart';
 import 'bridged_chats.dart';
 import 'browser_attempt.dart';
 import 'chat_overviews.dart';
@@ -30,6 +37,7 @@ import 'matrix_client.dart';
 import 'matrix_directory.dart';
 import 'matrix_kept_chats.dart';
 import 'matrix_pictures.dart';
+import 'matrix_services.dart';
 import 'matrix_settings.dart';
 import 'matrix_sharing.dart';
 import 'matrix_sign_up.dart';
@@ -155,6 +163,7 @@ final class MatrixAccount implements ChatAccount {
     () => _signedIn,
     _work,
     _publishChats,
+    takes: _arriving.takes,
   );
   final _noticeRules = NoticeRules();
 
@@ -162,7 +171,7 @@ final class MatrixAccount implements ChatAccount {
   late final bridges = MatrixBridges(() => _signedIn, _work.bridges);
 
   /// How the chats of those look.
-  late final _bridged = BridgedChats(
+  late final BridgedChats _bridged = BridgedChats(
     bridges,
     _work.botChats,
     _loadProfiles,
@@ -173,7 +182,42 @@ final class MatrixAccount implements ChatAccount {
       }
       _publishChats();
       _countAgain(isAll ? null : chatIds);
+      _logins?.review();
     },
+    onBridges: () {
+      _arriving.look();
+      _logins?.review();
+      for (final timeline in _timelines) {
+        timeline.refreshIssues();
+      }
+      // What was brought by itself can be a request again.
+      _publishChats();
+    },
+  );
+
+  /// The chats into which their bots invite the user.
+  late final BridgeInvitations _arriving = BridgeInvitations(
+    _bridged,
+    join: (client, chatId) => directory.bring(client, chatId),
+    onChanged: () => services.publish(),
+  );
+
+  /// What their bots say about accounts. Null on a workplace device, which has
+  /// nothing to do with them.
+  late final BotLogins? _logins = _limits != null
+      ? null
+      : BotLogins(
+          _work.botLogins,
+          _bridged,
+          onChanged: () => services.publish(),
+        );
+
+  @override
+  late final MatrixServices services = MatrixServices(
+    bridges,
+    _bridged,
+    _arriving,
+    _logins,
   );
 
   /// What the chats say of their bridges, as long as it is true.
@@ -514,11 +558,14 @@ final class MatrixAccount implements ChatAccount {
     bridges.attach(client);
     await botChats.attach(client);
     await _bridged.attach(client);
+    _logins?.attach(client);
+    services.attach(client);
     _setState(AccountState.connecting);
     // The first list that is seen has its order already.
     await _overviews?.settleFirst(client.rooms).onError((_, _) {});
     _publishChats();
     _look([...client.rooms]);
+    _arriving.attach(client);
     if (_limits == null) {
       unawaited(_files.pictures.dropForgotten().onError((_, _) => false));
     }
@@ -538,6 +585,10 @@ final class MatrixAccount implements ChatAccount {
       return _bridged.onSync(update, isAnswer: true);
     }
     _bridged.onSync(update);
+    _logins?.onSync(update);
+    _arriving
+      ..onSync(update)
+      ..look();
     // What it notes is in memory at once.
     unawaited(directory.onSync(update));
     keptChats?.onLeft(update.rooms?.leave?.keys ?? const []);
@@ -548,15 +599,15 @@ final class MatrixAccount implements ChatAccount {
       arrival: _client?.arrivalOf(update) ?? Arrival.first,
       arrived: {
         for (final MapEntry(key: id, value: room) in joined.entries)
-          id: _arrivedIn(room),
+          id: _arrivedIn(id, room),
       },
-      invitations: {...?update.rooms?.invite?.keys},
+      invitations: _invitedIn(update),
     );
   }
 
   /// The IDs of the events that are new in a chat. What was written before the
   /// user came in is not, although it comes together with that.
-  Set<String> _arrivedIn(JoinedRoomUpdate update) {
+  Set<String> _arrivedIn(String chatId, JoinedRoomUpdate update) {
     final events = update.timeline?.events ?? const <MatrixEvent>[];
     bool isEntry(MatrixEvent event) {
       if (event.type != EventTypes.RoomMember ||
@@ -569,8 +620,24 @@ final class MatrixAccount implements ChatAccount {
     }
 
     final entry = events.lastIndexWhere(isEntry);
-    return {for (final event in events.skip(entry + 1)) event.eventId};
+    final added = _arriving.addedAt(chatId);
+    return {
+      for (final event in events.skip(entry + 1))
+        if (BridgeInvitation.isNews(
+          added: added,
+          written: event.originServerTs,
+        ))
+          event.eventId,
+    };
   }
+
+  /// Those about which the user is asked.
+  Set<String> _invitedIn(SyncUpdate update) => {
+    for (final id in update.rooms?.invite?.keys ?? const <String>[])
+      if (_client?.getRoomById(RoomId(id)) case final room?
+          when _arriving.isAsked(_client!, room))
+        id,
+  };
 
   void _onAccountData() {
     final client = _client;
@@ -671,7 +738,11 @@ final class MatrixAccount implements ChatAccount {
         unawaited(_lookForPage(client).onError((_, _) {}));
         pictures.onOnline();
       }
-      _bridged.onOnline(again: state != AccountState.online);
+      final isAgain = state != AccountState.online;
+      _bridged.onOnline(again: isAgain);
+      _arriving.onOnline(again: isAgain);
+      _logins?.onOnline(again: isAgain);
+      services.onOnline();
       _setState(AccountState.online);
       _look(const []);
       keptChats?.onAnswer();
@@ -1460,7 +1531,10 @@ final class MatrixAccount implements ChatAccount {
     await scheduled.detach();
     await search.detach();
     _sharing.detach();
+    _arriving.detach();
+    _logins?.detach();
     _bridged.detach();
+    services.detach();
     _connections.clear();
     bridges.detach();
     pictures.detach();
@@ -1611,6 +1685,13 @@ final class MatrixAccount implements ChatAccount {
 
     await (keptChats?.leaving(chatId, leave) ?? leave());
     await _closeChat(chatId);
+  });
+
+  @override
+  Future<bool> isFromBridge(String chatId) => quietly(() async {
+    if (_bridged[chatId] != null || _bridged.isBotChat(chatId)) return true;
+    final marks = await _signedIn.store.bridgeMarks.read({chatId});
+    return marks[chatId]?.isNotEmpty ?? false;
   });
 
   @override
@@ -1844,6 +1925,7 @@ final class MatrixAccount implements ChatAccount {
     unawaited(_ignoredUpdates.close());
     unawaited(_news.close());
     directory.close();
+    services.close();
     keptChats?.close();
     pictures.close();
     _sharing.close();

@@ -42,6 +42,7 @@ class FakeVisit implements WebVisit {
   final scripts = <String>[];
   Object? says;
   Completer<void>? holdsCookies;
+  Completer<void>? holdsClosing;
   var isClosed = false;
   var asked = 0;
 
@@ -74,7 +75,10 @@ class FakeVisit implements WebVisit {
   }
 
   @override
-  Future<void> close() async => isClosed = true;
+  Future<void> close() async {
+    isClosed = true;
+    await holdsClosing?.future;
+  }
 
   void set(String name, String value, {String domain = 'service.test'}) => jar
     ..removeWhere((cookie) => cookie.name == name && cookie.domain == domain)
