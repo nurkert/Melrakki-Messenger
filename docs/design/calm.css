@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* A calmer, denser conversation: nothing stands between two bubbles but a gap */
+#app .ln{padding-top:calc(2px*var(--dn))}#app .ln.fi,#app .ln.wide{padding-top:calc(8px*var(--dn))}
+#app .b{padding:calc(7px*var(--dn)) 13px calc(8px*var(--dn));font-size:var(--t-body);line-height:1.4}#app .b.vo{padding:10px 12px}
+.b::after,.al::after{content:"";display:block;clear:both}
+.tm{float:right;display:inline-flex;align-items:center;gap:4px;margin:4px -3px -2px 10px;font-size:var(--t-caption);line-height:1.4;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.me .tm{color:color-mix(in srgb,var(--on) 72%,transparent)}.tm i{font-style:normal}
+.nm{display:block;font-size:var(--t-small);font-weight:600;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--nl)}
+#app[data-mode=dark] .nm{color:var(--nd)}.vo .nm{flex-basis:100%}.vo:has(.nm){flex-wrap:wrap}
+.al{position:relative;max-width:78%;background:var(--them);border-radius:var(--r-xl);overflow:hidden}.al .alb{max-width:none;border-radius:0}.al .nm{padding:7px 13px 5px}
+.al .tm{position:absolute;right:8px;bottom:8px;margin:0;padding:1px 8px;border-radius:var(--r-full);background:rgba(0,0,0,.55);color:#fff}
+.fc{border-radius:50%;font-size:calc(var(--z)*.36);position:absolute;left:0;bottom:0}
+.ln:has(.nm):not(.me),.ln:has(.fc):not(.me){--f:1}
+#msgs:has(.fc) .ln:not(.me):not(.wide){padding-left:calc(var(--cx) + 34px)}#msgs:has(.fc) .ln:not(.me) .fc{left:var(--cx)}
+/* They hang at the edge: half of them below it, and the text above keeps its feet clear. */
+#app .b.hr{padding-bottom:12px}.ln .rxs{margin:-11px 12px 0}.ln .rxs button{height:22px;font-size:var(--t-small)}.ln:has(.rxs)+.ln.fi{padding-top:4px!important}.ln:has(.rxs):not(.la)+.ln{padding-top:3px!important}
+#app .me .rd{position:absolute;display:flex;padding:0;right:calc(100% + 6px);bottom:0;gap:0}.me .rd .av{position:static;margin-left:-5px;box-shadow:0 0 0 1px var(--base)}
+#app .day{position:sticky;top:-16px;z-index:2;text-align:center;margin:14px 0 4px;padding:0;pointer-events:none}
+.day span{display:inline-block;padding:3px 11px;border-radius:var(--r-full);background:var(--base);box-shadow:0 0 0 .5px var(--sep)}
