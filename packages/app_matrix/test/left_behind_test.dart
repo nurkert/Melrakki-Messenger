@@ -115,10 +115,16 @@ void main() {
     final db = await storage.open('matrix_work');
     addTearDown(db.close);
     final store = await WorkStore.open(db, now: () => now);
+    await store.saveDraft(userId, other, const Draft('unsent'), isUrgent: true);
+    await store.keepOnly(const {});
+    expect(store.draftOf(userId, other), isNotNull);
     await store.dropOld(DateTime.fromMillisecondsSinceEpoch(1000), now: now);
     expect(await db.query('ended_chats'), hasLength(1));
     await store.dropOld(DateTime.fromMillisecondsSinceEpoch(1001), now: now);
     expect(await db.query('ended_chats'), isEmpty);
+    // Without the ending nothing holds the draft any more.
+    await store.keepOnly(const {});
+    expect(store.draftOf(userId, other), isNull);
   });
 
   test('a sign-out that was cut off is finished at the next start', () async {

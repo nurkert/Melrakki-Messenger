@@ -134,10 +134,10 @@ final class WorkStore {
 
   /// The chats whose ending only a newer version of the app knows. As with
   /// unknown actions, the rows wait for it, but they go like all others.
-  final Set<String> _unknownEndings;
+  final Map<String, DateTime> _unknownEndings;
 
   bool _hasEnded(String chatId) =>
-      endings.containsKey(chatId) || _unknownEndings.contains(chatId);
+      endings.containsKey(chatId) || _unknownEndings.containsKey(chatId);
 
   /// Whether the drafts of an earlier version were taken over, see
   /// [moveDrafts].
@@ -190,7 +190,10 @@ final class WorkStore {
       },
       {
         for (final row in ended)
-          if (!kinds.containsKey(row['kind'])) row['chat_id']! as String,
+          if (!kinds.containsKey(row['kind']))
+            row['chat_id']! as String: DateTime.fromMillisecondsSinceEpoch(
+              row['time']! as int,
+            ),
       },
       hasMoved: (await db.query('moved')).isNotEmpty,
     );
@@ -601,7 +604,7 @@ final class WorkStore {
 
   Future<void> removeEnding(String chatId) async {
     final isKnown = endings.remove(chatId) != null;
-    if (!_unknownEndings.remove(chatId) && !isKnown) return;
+    if (_unknownEndings.remove(chatId) == null && !isKnown) return;
     await _db.delete('ended_chats', where: 'chat_id = ?', whereArgs: [chatId]);
   }
 
@@ -696,11 +699,12 @@ final class WorkStore {
             );
           }
         });
-        for (final ending in [...endings.values]) {
-          if (ending.time.isBefore(oldest)) await removeEnding(ending.chatId);
-        }
-        if (_unknownEndings.isNotEmpty) {
-          await _db.delete('ended_chats', where: 'time < ?', whereArgs: [time]);
+        for (final (chatId, ended) in [
+          for (final ending in endings.values) (ending.chatId, ending.time),
+          for (final MapEntry(:key, :value) in _unknownEndings.entries)
+            (key, value),
+        ]) {
+          if (ended.isBefore(oldest)) await removeEnding(chatId);
         }
       }, isSmall: true);
 
