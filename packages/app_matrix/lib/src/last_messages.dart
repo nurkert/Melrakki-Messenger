@@ -102,8 +102,11 @@ final class LastMessages {
   Future<void> _find(MatrixClient client, Room room) async {
     final before = room.lastEvent?.eventId;
     try {
-      await quietly(() => client.findLast(room));
+      final isFound = await quietly(() => client.findLast(room));
       _failures = 0;
+      // Not again and again. If something else has come in between, that has
+      // another ID.
+      if (!isFound && _client == client) _refused[room.id] = before;
     } on AccountException catch (problem) {
       if (_client != client) return;
       final isLimit = problem.failure == AccountFailure.tooManyAttempts;

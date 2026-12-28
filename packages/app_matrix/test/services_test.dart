@@ -842,6 +842,42 @@ void main() {
       await account.looks(fresh, (_) => true);
     });
 
+    test('that the user accepts stands on top, also after a restart', () async {
+      const talked = '!talked:example.test';
+      await confirmed({
+        talked: world.room(
+          talked,
+          others: [mallory],
+          marks: [],
+          name: 'Talked',
+          timeline: [text('a moment ago', sender: mallory)],
+        ),
+      });
+      server.overrides['/rooms/'] = (call) async =>
+          call.path.endsWith('/messages')
+          ? (200, {'chunk': <Object?>[], 'start': 'end'})
+          : world.membersOf(call);
+      refuses = (_) => (403, {'errcode': 'M_FORBIDDEN'});
+      invite(fresh);
+      await asks(fresh);
+      refuses = null;
+      await account.directory.accept(fresh);
+      await account.looks(fresh, (chat) => chat.bridge != null);
+      expect(account.chats.first.id, fresh);
+      await until(
+        account.chatUpdates,
+        () => account.chats,
+        (_) => !account.chat(fresh)!.isLastUnknown,
+      );
+      expect(account.chats.first.id, fresh);
+      await account.close();
+      await open();
+      expect(account.chats.first.id, fresh);
+      await account.reaches(AccountState.online);
+      await settle();
+      expect(account.chats.first.id, isNot(talked));
+    });
+
     test('into a chat that was left counts only if it is new', () async {
       await confirmed();
       invite(fresh);

@@ -22,6 +22,9 @@ void main() {
   (int, Object)? Function(String chat)? refuses;
   Future<void>? holds;
 
+  /// A server that looks for the kinds only after it has cut the page.
+  var isOdd = false;
+
   setUpAll(loadLibrary);
   setUp(() async {
     server = FakeServer();
@@ -29,6 +32,7 @@ void main() {
     messages = {};
     refuses = null;
     holds = null;
+    isOdd = false;
     server.overrides['/rooms/'] = (call) async {
       if (!call.path.endsWith('/messages')) return null;
       final chat = Uri.decodeComponent(call.path.split('/')[2]);
@@ -42,8 +46,16 @@ void main() {
       final limit = int.parse(query['limit'] ?? '10');
       final shown = [
         for (final event in all)
-          if (!isFiltered || event['type'] == 'm.room.message') event,
+          if (!isFiltered ||
+              const {
+                'm.room.message',
+                'm.room.encrypted',
+              }.contains(event['type']))
+            event,
       ].skip(from).take(limit).toList();
+      if (isOdd && query['from'] == null) {
+        return (200, {'chunk': <Object?>[], 'start': '0', 'end': '0.5'});
+      }
       return (
         200,
         {
@@ -249,6 +261,199 @@ void main() {
     expect(last.content, const TextContent('changed'));
     // By the message, not by its change.
     expect(last.time.millisecondsSinceEpoch, weeksAgo.millisecondsSinceEpoch);
+  });
+
+  test('a message behind hundreds of edits is not called none', () async {
+    final first = at(longAgo, text('first', sender: bob));
+    messages[old] = [
+      for (var i = 0; i < 400; i++)
+        at(today, edit(first['event_id'], 'changed $i', sender: bob)),
+      first,
+    ];
+    messages[other] = [
+      // Of another message that is not here any more.
+      for (var i = 0; i < 40; i++) at(today, edit(r'$x', 'x $i', sender: bob)),
+      at(weeksAgo, text('behind', sender: bob)),
+    ];
+    await open();
+    push({
+      old: chat('Old', [renamed('Old')]),
+      other: chat('Other', [renamed('Other')]),
+    });
+    await account!.signInTo(server);
+    final shown = await shows((c) => c.any((c) => c.lastMessage != null));
+    expect(names(shown).first, 'Other');
+    expect(shown.first.lastMessage!.content, const TextContent('behind'));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final far = account!.chats.last;
+    expect((far.lastMessage, far.isLastUnknown), (null, true));
+    final before = asked();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(asked(), before, reason: 'not again and again');
+  });
+
+  test('an empty page is not the end of the history', () async {
+    isOdd = true;
+    messages[old] = [at(weeksAgo, text('there', sender: bob))];
+    await open();
+    push({
+      old: chat('Old', [renamed('Old')]),
+    });
+    await account!.signInTo(server);
+    final shown = await shows((c) => c.singleOrNull?.isLastUnknown == false);
+    expect(shown.single.lastMessage?.content, const TextContent('there'));
+  });
+
+  test('a message without its key, a deleted and an odd one have their '
+      'place', () async {
+    const deleted = '!deleted:example.test';
+    const odd = '!odd:example.test';
+    messages[old] = [
+      at(
+        weeksAgo,
+        event('m.room.encrypted', {
+          'algorithm': 'm.megolm.v1.aes-sha2',
+          'ciphertext': 'AwgAEnACgAkLmt6qF84IK++J7UDH2Za1YVchHyprqTqsg',
+          'session_id': 'unknown',
+          'sender_key': 'nobody',
+          'device_id': 'GONE',
+        }, sender: bob),
+      ),
+    ];
+    messages[deleted] = [
+      {
+        ...at(longAgo, text('', sender: bob)),
+        'content': <String, Object?>{},
+        'unsigned': {
+          'redacted_because': event('m.room.redaction', {}, sender: bob),
+        },
+      },
+      at(longAgo, text('before', sender: bob)),
+    ];
+    messages[odd] = [at(longAgo, text('', sender: bob))..remove('content')];
+    await open();
+    push({
+      deleted: chat('Deleted', [renamed('Deleted')]),
+      old: chat('Old', [renamed('Old')]),
+      odd: chat('Odd', [renamed('Odd')]),
+      other: chat('Other', [at(today, text('hello', sender: bob))]),
+    });
+    await account!.signInTo(server);
+    final shown = await shows(
+      (c) => c.where((c) => c.lastMessage != null).length == 3,
+    );
+    expect(names(shown).take(2), ['Other', 'Old']);
+    expect(
+      shown[1].lastMessage!.time.isAtSameMomentAs(
+        DateTime.fromMillisecondsSinceEpoch(weeksAgo.millisecondsSinceEpoch),
+      ),
+      isTrue,
+    );
+    expect(shown.singleWhere((c) => c.name == 'Odd').lastMessage, isNull);
+  });
+
+  test('an old message that is found is no news', () async {
+    final held = Completer<void>();
+    holds = held.future;
+    await open();
+    push({
+      other: chat('Other', [at(today, text('hello', sender: bob))]),
+    });
+    await account!.signInTo(server);
+    await shows((chats) => chats.length == 1);
+    final told = <String>[];
+    account!.news.listen(
+      (news) => told.addAll([
+        for (final chat in news.chats)
+          for (final id in chat.arrived) '${chat.chat.name} $id',
+      ]),
+    );
+    messages[old] = [
+      at(weeksAgo, text('one', sender: bob)),
+      at(longAgo, text('mine')),
+    ];
+    push({
+      old: {
+        ...chat('Old', [renamed('Old')]),
+        'unread_notifications': {'notification_count': 1, 'highlight_count': 0},
+      },
+    });
+    await shows((chats) => chats.length == 2);
+    told.clear();
+    held.complete();
+    final shown = await shows((c) => c.last.lastMessage != null);
+    expect(shown.last.unread, 1);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(account!.chats.last.unread, 1);
+    expect(
+      told,
+      isNot(anyElement(contains(messages[old]!.first['event_id'] as String))),
+    );
+    expect(
+      server.calls.where(
+        (call) =>
+            call.path.contains('/receipt') ||
+            call.path.contains('read_markers'),
+      ),
+      isEmpty,
+    );
+  });
+
+  test('a former message that is deleted meanwhile is not shown', () async {
+    final secret = at(weeksAgo, text('secret', sender: bob));
+    await open();
+    push({
+      old: chat('Old', [secret]),
+    });
+    await account!.signInTo(server);
+    await shows((chats) => chats.singleOrNull?.lastMessage != null);
+    refuses = (_) => (403, {'errcode': 'M_FORBIDDEN'});
+    push({
+      old: chat('Old', [renamed('Old')], isFirst: false),
+    });
+    await shows((chats) => chats.single.isLastUnknown);
+    push({
+      old: chat(
+        'Old',
+        [redaction(secret['event_id'], sender: bob)],
+        isLimited: false,
+        isFirst: false,
+      ),
+    });
+    await shows(
+      (c) => c.single.lastMessage?.content != const TextContent('secret'),
+    );
+    await account!.close();
+    await open();
+    expect(
+      '${account!.chats.single.lastMessage?.content}',
+      isNot(contains('secret')),
+    );
+    expect(
+      account!.chats.single.lastMessage?.content,
+      isNot(const TextContent('secret')),
+    );
+  });
+
+  test('a former message that is deleted in the gap is not shown', () async {
+    final secret = at(weeksAgo, text('secret', sender: bob));
+    await open();
+    push({
+      old: chat('Old', [secret]),
+    });
+    await account!.signInTo(server);
+    await shows((chats) => chats.singleOrNull?.lastMessage != null);
+    refuses = (_) => (403, {'errcode': 'M_FORBIDDEN'});
+    push({
+      old: chat('Old', [
+        redaction(secret['event_id'], sender: bob),
+      ], isFirst: false),
+    });
+    final shown = await shows((chats) => chats.single.isLastUnknown);
+    expect(
+      shown.single.lastMessage?.content,
+      isNot(const TextContent('secret')),
+    );
   });
 
   test('offline it waits, and a server that refuses is left alone', () async {

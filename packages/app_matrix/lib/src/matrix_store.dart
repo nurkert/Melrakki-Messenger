@@ -574,30 +574,55 @@ SELECT chat FROM chats WHERE count < (
     Client client,
   ) async {
     final room = client.getRoomById(roomId);
-    if (room == null || LastEvent.isOurs(last)) return last;
-    final isBrought = (client as MatrixClient).isBrought?.call(roomId) ?? false;
-    if (last == null ? !isBrought : !LastEvent.isPlaceholder(last)) return last;
+    if (room == null) return last;
+    if (LastEvent.isOurs(last)) return last;
+    final MatrixClient(:isBrought, :isCancelledId) = client as MatrixClient;
+    final mark = isBrought?.call(roomId);
+    if (last == null ? !(mark ?? false) : !LastEvent.isPlaceholder(last)) {
+      return last;
+    }
     final before = await super.getSingleRoom(
       client,
       roomId,
       loadImportantStates: false,
     );
-    final known = before?.lastEvent;
+    final known = switch (before?.lastEvent) {
+      final Event event when isCancelledId(event.eventId) => null,
+      final event => event,
+    };
     // Nothing was left out this time: what was to be asked still is.
     if (LastEvent.isOurs(known) && !(update.timeline?.limited ?? false)) {
       // ignore: invalid_use_of_internal_member, the SDK would ask again
-      return room.lastEvent = Event.fromJson(known!.toJson(), room);
+      room.lastEvent = Event.fromJson(known!.toJson(), room);
+      final former = LastEvent.formerIn(room);
+      // The SDK deletes only what stands there itself.
+      if (former != null &&
+          (update.timeline?.events?.any((e) => e.redacts == former.eventId) ??
+              false)) {
+        // ignore: invalid_use_of_internal_member, as above
+        room.lastEvent = LastEvent.unknown(
+          room,
+          isBrought: LastEvent.isBrought(room),
+          former: await getEventById(former.eventId, room),
+          time: former.originServerTs,
+          id: known.eventId,
+        );
+      }
+      return room.lastEvent;
     }
+    final former = before != null && LastEvent.isPlaceholder(known)
+        ? LastEvent.formerIn(before)
+        : known;
     // ignore: invalid_use_of_internal_member, as above
     return room.lastEvent = LastEvent.unknown(
       room,
-      isBrought: isBrought || before != null && LastEvent.isBrought(before),
+      isBrought: before == null ? mark : LastEvent.isBrought(before) ?? mark,
       // A workplace device keeps nothing beside what its days are counted for.
-      former: _limits != null || before == null
+      former: _limits != null || former == null
           ? null
-          : LastEvent.isPlaceholder(known)
-          ? LastEvent.formerIn(before)
-          : known,
+          // This sync can have deleted it.
+          : await getEventById(former.eventId, room) ?? former,
+      time: known?.originServerTs,
     );
   }
 

@@ -49,6 +49,9 @@ final class BridgeInvitations {
   /// Those that were added here since the start.
   final _brought = <String>{};
 
+  /// Those that the user has joined themself since the start.
+  final _byHand = <String>{};
+
   /// When the user came into a chat since the start, by the clock of the
   /// server.
   final _entries = <String, DateTime>{};
@@ -66,6 +69,7 @@ final class BridgeInvitations {
     _refusals.clear();
     _joined.clear();
     _brought.clear();
+    _byHand.clear();
     _entries.clear();
   }
 
@@ -102,6 +106,17 @@ final class BridgeInvitations {
   /// Whether a bridge has brought [chatId], and not the user themself.
   bool hasBrought(String chatId) =>
       _brought.contains(chatId) || _bridged[chatId] != null;
+
+  /// Whether the time at which the user came into [chatId] says nothing, because
+  /// a bridge has brought it. Null if neither that nor the opposite is known.
+  bool? isBrought(String chatId) => _byHand.contains(chatId)
+      ? false
+      : hasBrought(chatId)
+      ? true
+      : null;
+
+  /// The user joins [chatId] themself. Said before, as the sync can be faster.
+  void onByHand(String chatId) => _byHand.add(chatId);
 
   /// When the user came into [chatId], if a bridge has brought it: it fills
   /// such a chat with messages from before, also long after a start of the app.

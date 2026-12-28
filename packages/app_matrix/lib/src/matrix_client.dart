@@ -207,8 +207,9 @@ final class MatrixClient extends Client with IdentityGuard {
   /// What the server called the events sent from here, by their transaction.
   final _sentIds = <String, EventId>{};
 
-  /// Whether a bridge has brought the chat, and not the user themself.
-  bool Function(String chatId)? isBrought;
+  /// Whether a bridge has brought the chat, and not the user themself. Null if
+  /// that is not known.
+  bool? Function(String chatId)? isBrought;
 
   /// Told about a reaction or an edit that the server got although it was
   /// taken back. Unlike a message nobody would notice it.
@@ -2645,30 +2646,35 @@ final class MatrixClient extends Client with IdentityGuard {
   late final _sdkFilterForLast = jsonEncode(
     StateFilter(types: roomPreviewLastEvents.toList()).toJson(),
   );
-  static const _lastAtOnce = 10;
-  static const _pagesForLast = 3;
+
+  /// How many events of each page are asked for. Mostly the first one is enough,
+  /// but there can be many edits after a message.
+  static const _pagesForLast = [10, 100, 100];
 
   /// Finds the last message of [room], of which none is known, and notes it in
   /// its place, or that there is none. Asks the server only for what is not
-  /// here. False if something else has come in between.
+  /// here. False if something else has come in between, or if the message lies
+  /// further back than this looks.
   Future<bool> findLast(Room room) async {
     final before = room.lastEvent?.eventId;
-    final (:event, :state) = await _lastIn(room);
+    final (:event, :state, :isSure) = await _lastIn(room);
+    if (!isSure) return false;
     return _noteLast(
       room,
       before,
       event ??
           LastEvent.none(
             room,
-            isBrought:
-                LastEvent.isBrought(room) ||
-                (isBrought?.call(room.id) ?? false),
+            isBrought: LastEvent.isBrought(room) ?? isBrought?.call(room.id),
           ),
       state,
     );
   }
 
-  Future<({Event? event, List<MatrixEvent> state})> _lastIn(Room room) async {
+  /// Without an event and not sure if the server has older ones.
+  Future<({Event? event, List<MatrixEvent> state, bool isSure})> _lastIn(
+    Room room,
+  ) async {
     // What is stored has no hole up to now.
     Future<Event?> storedLast() async {
       final events = await store.getEventList(room, limit: 100);
@@ -2677,23 +2683,23 @@ final class MatrixClient extends Client with IdentityGuard {
     }
 
     if (await storedLast() case final event?) {
-      return (event: event, state: const <MatrixEvent>[]);
+      return (event: event, state: const <MatrixEvent>[], isSure: true);
     }
     final stored = await store.getEventList(room, limit: 100);
     if (stored.any((e) => e.type == EventTypes.RoomCreate)) {
-      return (event: null, state: const <MatrixEvent>[]);
+      return (event: null, state: const <MatrixEvent>[], isSure: true);
     }
 
     final events = <Event>[];
     final state = <MatrixEvent>[];
     final index = MessageIndex(this, room);
     String? from;
-    for (var pages = 0; pages < _pagesForLast; pages++) {
+    for (final limit in _pagesForLast) {
       final page = await getRoomEvents(
         room.id,
         Direction.b,
         from: from,
-        limit: _lastAtOnce,
+        limit: limit,
         filter: jsonEncode(
           StateFilter(types: [...newsTypes], lazyLoadMembers: true).toJson(),
         ),
@@ -2705,20 +2711,22 @@ final class MatrixClient extends Client with IdentityGuard {
         events.add(await _readable(Event.fromMatrixEvent(event, room)));
       }
       if (LastEvent.among(events, index) case (:final message, :final edit)) {
-        if (edit == null) return (event: message, state: state);
+        if (edit == null) return (event: message, state: state, isSure: true);
         // The list shows its newest words only with both of them here.
-        for (var tries = 0; tries < _pagesForLast; tries++) {
+        for (var tries = 0; tries < _pagesForLast.length; tries++) {
           await loadHistory(room);
           if (await storedLast() case final event?) {
-            return (event: event, state: state);
+            return (event: event, state: state, isSure: true);
           }
         }
-        return (event: message, state: state);
+        return (event: message, state: state, isSure: true);
       }
+      // An empty page is not the end: some servers look for the kinds of events
+      // only after they have cut it.
       from = page.end;
-      if (from == null || page.chunk.isEmpty) break;
+      if (from == null) return (event: null, state: state, isSure: true);
     }
-    return (event: null, state: state);
+    return (event: null, state: state, isSure: false);
   }
 
   Future<bool> _noteLast(

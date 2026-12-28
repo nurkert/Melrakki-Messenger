@@ -43,36 +43,45 @@ abstract final class LastEvent {
         _ => null,
       };
 
-  /// Whether a bridge has brought the chat, and not the user themself. Known
-  /// also before the bridge is recognized in it.
-  static bool isBrought(Room room) =>
-      isPlaceholder(room.lastEvent) &&
-      room.lastEvent!.content[_isBrought] == true;
+  /// Whether a bridge has brought the chat, and not the user themself, as it was
+  /// noted there: also before the bridge is recognized in it. Null if that was
+  /// not known.
+  static bool? isBrought(Room room) => isPlaceholder(room.lastEvent)
+      ? room.lastEvent!.content[_isBrought] as bool?
+      : null;
 
   static Event unknown(
     Room room, {
-    required bool isBrought,
+    required bool? isBrought,
     Event? former,
+    DateTime? time,
     String? id,
-  }) => _placeholder(room, _unknown, isBrought, id, former);
+  }) => _placeholder(
+    room,
+    _unknown,
+    isBrought,
+    id,
+    former,
+    former?.originServerTs ?? time,
+  );
 
-  static Event none(Room room, {required bool isBrought}) =>
-      _placeholder(room, _none, isBrought, null, null);
+  static Event none(Room room, {required bool? isBrought}) =>
+      _placeholder(room, _none, isBrought, null, null, null);
 
   /// Its time is that of the message before, or none that could be mistaken for
   /// one.
   static Event _placeholder(
     Room room,
     String type,
-    bool isBrought,
+    bool? isBrought,
     String? id,
     Event? former,
+    DateTime? time,
   ) => Event(
     type: type,
     eventId: EventId(id ?? room.client.generateUniqueTransactionId()),
     senderId: room.client.userID!,
-    originServerTs:
-        former?.originServerTs ?? DateTime.fromMillisecondsSinceEpoch(0),
+    originServerTs: time ?? DateTime.fromMillisecondsSinceEpoch(0),
     content: {_isBrought: isBrought, _former: ?former?.toJson()},
     room: room,
   );

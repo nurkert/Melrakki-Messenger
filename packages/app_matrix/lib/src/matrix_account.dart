@@ -166,6 +166,7 @@ final class MatrixAccount implements ChatAccount {
     _work,
     _publishChats,
     takes: _arriving.takes,
+    onByHand: (chatId) => _arriving.onByHand(chatId),
   );
   final _noticeRules = NoticeRules();
 
@@ -554,7 +555,7 @@ final class MatrixAccount implements ChatAccount {
       ..add(client.onSyncStatus.stream.listen(_onSyncStatus));
     client
       ..onEntered = keptChats?.onEntered
-      ..isBrought = _arriving.hasBrought;
+      ..isBrought = _arriving.isBrought;
     _lastMessages.attach(client);
     if (_limits == null) {
       if (_sharedTypes(client.homeserver!) case final types?) {
@@ -855,7 +856,7 @@ final class MatrixAccount implements ChatAccount {
     final known = last == null || last.originServerTs == _never
         ? null
         : last.originServerTs;
-    if (LastEvent.isBrought(room) || _arriving.hasBrought(room.id)) {
+    if (LastEvent.isBrought(room) ?? _arriving.isBrought(room.id) ?? false) {
       return known ?? _never;
     }
     final own = room.getState(EventTypes.RoomMember, client.userID!);
