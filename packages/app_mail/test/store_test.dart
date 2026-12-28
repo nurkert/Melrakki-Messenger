@@ -43,6 +43,10 @@ void main() {
   test('an account comes back as it was', () async {
     final store = await open();
     final added = await store.addAccount(inventedAccount());
+    final servers = [
+      TrustedServer('mx.example.org'),
+      TrustedServer('mx2.example.org', receivedAbove: 2),
+    ];
     expect(added.checksSenders, isTrue);
     expect(added.id, matches(RegExp(r'^[0-9a-f]{32}$')));
     await store.saveAccount(
@@ -55,7 +59,7 @@ void main() {
         outgoing: added.outgoing,
         signIn: SignInKind.oauth,
         sentCopy: SentCopy.app,
-        trustedServers: ['mx.example.org', 'mx2.example.org'],
+        trustedServers: servers,
         checksSenders: false,
       ),
     );
@@ -71,7 +75,7 @@ void main() {
     expect(read.outgoing.security, TransportSecurity.startTls);
     expect((read.signIn, read.sentCopy), (SignInKind.oauth, SentCopy.app));
     expect(read.checksSenders, isFalse);
-    expect(read.trustedServers, ['mx.example.org', 'mx2.example.org']);
+    expect(read.trustedServers, servers);
   });
 
   test('settings that cannot be right are refused', () {
@@ -84,6 +88,9 @@ void main() {
       () => server('a' * 300),
       () => server('example.org', 0),
       () => server('example.org', 65536),
+      () => TrustedServer(''),
+      () => TrustedServer('a\nb'),
+      () => TrustedServer('mx.example.org', receivedAbove: -1),
       () => MailIdentity(address: ''),
       () => MailIdentity(address: 'a@example.org', signature: 'x' * 10001),
       () => MailIdentity(address: 'a@example.org', answersTo: 'a\n@b'),
@@ -91,17 +98,19 @@ void main() {
       expect(wrong, throwsA(isA<AccountException>()));
     }
     final right = inventedAccount();
-    MailAccount account({String address = 'a@b', List<String>? trusted}) =>
-        MailAccount(
-          address: address,
-          userName: 'a',
-          incoming: right.incoming,
-          outgoing: right.outgoing,
-          trustedServers: trusted ?? [],
-        );
+    MailAccount account({
+      String address = 'a@b',
+      List<TrustedServer>? trusted,
+    }) => MailAccount(
+      address: address,
+      userName: 'a',
+      incoming: right.incoming,
+      outgoing: right.outgoing,
+      trustedServers: trusted ?? [],
+    );
     expect(() => account(address: 'a\u0000@b'), refuses());
     expect(
-      () => account(trusted: List.filled(21, 'mx.example.org')),
+      () => account(trusted: List.filled(21, TrustedServer('mx.example.org'))),
       refuses(RefusalReason.tooLong),
     );
   });

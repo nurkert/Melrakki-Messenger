@@ -9,7 +9,11 @@ abstract final class MailSteps {
   static const accounts = <SchemaStep>[_createAccounts, _createOwnAddresses];
 
   /// A file for each account.
-  static const box = <SchemaStep>[_createBox, _createConversations];
+  static const box = <SchemaStep>[
+    _createBox,
+    _createConversations,
+    _createChecks,
+  ];
 
   /// The bytes of its mails, in a file of their own.
   static const raw = <SchemaStep>[_createRaw];
@@ -295,6 +299,38 @@ abstract final class MailSteps {
       'CREATE TRIGGER ${table}_entered AFTER UPDATE ON filed '
       'WHEN new.state = 0 AND $differs BEGIN $add END',
     );
+  }
+
+  /// For the look at senders: why a verdict is as it is, which mails wait for
+  /// one, and whom the user knows.
+  static Future<void> _createChecks(Transaction t) async {
+    for (final column in [
+      'verdict_reasons TEXT',
+      'verdict_covered TEXT',
+      // From when on it can be looked at. Null if there is nothing to do.
+      'check_due INTEGER DEFAULT 0',
+      'was_sent INTEGER NOT NULL DEFAULT 0',
+    ]) {
+      await t.execute('ALTER TABLE mails ADD COLUMN $column');
+    }
+    await t.execute(
+      'ALTER TABLE folders ADD COLUMN is_sent INTEGER NOT NULL DEFAULT 0',
+    );
+    await t.execute(
+      'CREATE INDEX mails_to_check ON mails (check_due) '
+      'WHERE check_due IS NOT NULL',
+    );
+    // The recipients of the mails of the user. Each goes with its mail.
+    await t.execute(
+      'CREATE TABLE written_to (mail_id INTEGER NOT NULL REFERENCES mails (id), '
+      'person TEXT NOT NULL, name_look TEXT, name_look2 TEXT, domain TEXT, '
+      'domain_look TEXT, PRIMARY KEY (mail_id, person)) WITHOUT ROWID',
+    );
+    for (final column in ['person', 'name_look', 'name_look2', 'domain_look']) {
+      await t.execute(
+        'CREATE INDEX written_to_by_$column ON written_to ($column)',
+      );
+    }
   }
 
   static Future<void> _createRaw(Transaction t) async {

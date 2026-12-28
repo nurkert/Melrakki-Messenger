@@ -35,6 +35,15 @@ fn time(limit: Duration, taken: Duration) {
     }
 }
 
+fn numbers(numbers: [u32; 2], label: &str) -> Vec<u8> {
+    [
+        &numbers[0].to_le_bytes()[..],
+        &numbers[1].to_le_bytes(),
+        label.as_bytes(),
+    ]
+    .concat()
+}
+
 #[test]
 fn a_costly_mail_is_bounded() {
     let _alone = ALONE.lock();
@@ -216,14 +225,6 @@ fn a_costly_mail_is_bounded() {
 #[test]
 fn costly_bodies_and_fields_are_bounded() {
     let _alone = ALONE.lock();
-    let numbers = |numbers: [u32; 2], label: &str| {
-        [
-            &numbers[0].to_le_bytes()[..],
-            &numbers[1].to_le_bytes(),
-            label.as_bytes(),
-        ]
-        .concat()
-    };
     let bodies: Vec<(&str, Vec<u8>, u32, Vec<u8>)> = vec![
         (
             "letters that become three",
@@ -305,6 +306,74 @@ fn costly_bodies_and_fields_are_bounded() {
     ] {
         let now = Instant::now();
         assert!(answer(4, name.as_bytes(), &[]).is_ok());
+        time(Duration::from_secs(5), now.elapsed());
+    }
+}
+
+#[test]
+fn costly_signatures_are_bounded() {
+    let _alone = ALONE.lock();
+    let empty = "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=";
+    let seal = |way: &str, signed: &str| {
+        format!(
+            "DKIM-Signature: v=1; a=rsa-sha256; c={way}; d=example.org; s=k; \
+             h=from{signed}; bh={empty}; b=AAAA\r\n"
+        )
+    };
+    let many: String = (0..240).map(|i| format!(":x{i}")).collect();
+    // Two ways to write the text, so it is read twice.
+    let both = seal("simple/simple", "") + &seal("relaxed/relaxed", "");
+    let same = |text: &'static str| move |_: usize| text.to_owned();
+    let mails: Vec<(&str, Vec<u8>)> = vec![
+        (
+            "one large text",
+            filled(&(both.clone() + "\r\n"), same("ab cd\r\n"), ""),
+        ),
+        (
+            "empty lines",
+            filled(&(both.clone() + "\r\n"), same("\r\n"), "x"),
+        ),
+        ("blanks", filled(&(both.clone() + "\r\n"), same(" \t"), "x")),
+        ("single CR", filled(&(both + "\r\n"), same("\r"), "x")),
+        (
+            "signatures",
+            filled("", |_| seal("simple/simple", ""), "\r\n"),
+        ),
+        (
+            "names",
+            filled("DKIM-Signature: v=1; h=from", same(":x"), "\r\n\r\n"),
+        ),
+        (
+            "tags",
+            filled("DKIM-Signature: ", |i| format!("a{i}=b;"), "\r\n\r\n"),
+        ),
+        (
+            "base64",
+            filled("DKIM-Signature: b=", same("AAAA"), "\r\n\r\n"),
+        ),
+        (
+            "many names and headers",
+            (seal("relaxed/relaxed", &many).repeat(16) + &"X: y\r\n".repeat(1900) + "\r\n")
+                .into_bytes(),
+        ),
+    ];
+    for (name, mail) in mails {
+        let now = Instant::now();
+        let extra = numbers([SIZE as u32 + 100_000, 2000], "\0\0\0\0");
+        let (result, memory) = cost(|| answer(5, &mail, &extra));
+        println!(
+            "{name}: {} MB, {:?}, {}",
+            memory / 1_000_000,
+            now.elapsed(),
+            result.is_ok()
+        );
+        assert_ne!(result, Err(Refusal::Crashed), "{name}");
+        assert!(memory < 300_000_000, "{name}: {memory}");
+        time(Duration::from_secs(20), now.elapsed());
+    }
+    for text in ["a", "\u{430}", "\u{fdfa}", "a\u{308}", "\u{308}", "."] {
+        let now = Instant::now();
+        assert!(answer(8, text.repeat(100_000).as_bytes(), &[]).is_ok());
         time(Duration::from_secs(5), now.elapsed());
     }
 }
