@@ -186,6 +186,29 @@ final class LocalRecord {
     this.known = const {},
   });
 
+  /// With no more than [mostOthers] of [others]. The oldest ones go, as if the
+  /// user had removed them: they do not come back from the server either.
+  factory LocalRecord.withOthers(
+    SharedRecord record, {
+    required Stamp? shared,
+    required List<SharedRecord> others,
+    required Map<String, int> known,
+  }) {
+    final gone = others.take(math.max(0, others.length - mostOthers)).toList();
+    return LocalRecord(
+      record,
+      shared: shared,
+      others: gone.isEmpty ? others : others.sublist(gone.length),
+      known: gone.isEmpty
+          ? known
+          : latestTimes([known, ...gone.map(_seenWith)]),
+    );
+  }
+
+  /// So many versions are kept beside a record. All of them are read at every
+  /// start and written with every change.
+  static const mostOthers = 20;
+
   /// The first version of a record that has no row here yet.
   factory LocalRecord.first(
     String key,
@@ -201,7 +224,8 @@ final class LocalRecord {
   final Stamp? shared;
 
   /// Versions that lost against [record] although nobody who made it knew
-  /// them, the latest loser last. Never shared. Only the user removes them.
+  /// them, the latest loser last. Never shared. Only the user removes them,
+  /// except where there are more than [mostOthers].
   final List<SharedRecord> others;
 
   /// The latest version of each device that the user knew here and that
@@ -330,13 +354,14 @@ final class LocalRecord {
         ..remove(device),
       unknown: unknown,
     );
-    return LocalRecord(
+    return LocalRecord.withOthers(
       next,
       shared: shared,
       others: [
         ...others,
         if (old != null && !old.isDeleted && !old.hasValueOf(next)) old,
       ],
+      known: const {},
     );
   }
 

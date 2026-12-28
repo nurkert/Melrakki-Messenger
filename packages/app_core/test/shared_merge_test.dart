@@ -196,6 +196,33 @@ void main() {
       expect(others(row), ['first', 'second']);
     });
 
+    test('are kept up to a limit, the latest of them', () {
+      const most = LocalRecord.mostOthers;
+      var row = LocalRecord(record(1, 'A', 'ours 1'));
+      late SharedState remote;
+      // Again and again both write without knowing of the other.
+      for (var i = 2; i <= 2 * most; i++) {
+        remote = state([record(10 * i, 'B', 'theirs $i')]);
+        row = merge(row, remote).row;
+        expect(row.others.length, lessThanOrEqualTo(most));
+        row = row.changed(
+          {'text': 'ours $i'},
+          device: 'A',
+          now: DateTime.fromMillisecondsSinceEpoch(0),
+          keepsOld: true,
+        );
+        expect(row.others.length, lessThanOrEqualTo(most));
+      }
+      expect(row.others, hasLength(most));
+      expect(others(row).last, 'theirs ${2 * most}');
+      expect(others(row), isNot(contains('ours 1')));
+
+      // What has gone does not come back from a server that still has it.
+      final old = record(20, 'B', 'theirs 2');
+      final merged = merge(row, state([old])).row;
+      expect(others(merged), others(row));
+    });
+
     test('are left alone by a third device', () {
       final merged = merge(
         LocalRecord(record(5, 'C', 'c'), shared: const Stamp(5, 'C')),
