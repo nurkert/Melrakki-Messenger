@@ -25,16 +25,17 @@ void main() {
         records: {for (final record in records) record.key: record},
       );
 
-  /// Of the device A, with one row.
+  /// Of a [device] with one row.
   ({LocalRecord row, SharedState? toWrite}) merge(
     LocalRecord row,
     SharedState remote, {
     bool keeps = true,
+    String device = 'A',
   }) {
     final merged = mergeShared(
       [row],
       remote,
-      device: 'A',
+      device: device,
       now: now,
       keeps: keeps ? (value) => value['text'] != '' : null,
     );
@@ -217,10 +218,55 @@ void main() {
       expect(others(row).last, 'theirs ${2 * most}');
       expect(others(row), isNot(contains('ours 1')));
 
-      // What has gone does not come back from a server that still has it.
-      final old = record(20, 'B', 'theirs 2');
-      final merged = merge(row, state([old])).row;
-      expect(others(merged), others(row));
+      // The device that wrote one that has gone was away. Nobody has read or
+      // removed it, so it is offered there.
+      final written = row.changed(
+        {'text': 'the end'},
+        device: 'A',
+        now: DateTime.fromMillisecondsSinceEpoch(0),
+      );
+      final away = merge(
+        LocalRecord(record(25, 'C', 'from afar')),
+        state([written.record]),
+        device: 'C',
+      ).row;
+      expect(others(away), ['from afar']);
+    });
+
+    test('one that has gone was not removed by the user', () {
+      const most = LocalRecord.mostOthers;
+      final gone = record(5, 'B', 'theirs');
+      final row = LocalRecord.withOthers(
+        record(100, 'A', 'ours'),
+        shared: null,
+        others: [
+          gone,
+          for (var i = 0; i < most; i++) record(10 + i, 'C', 'other $i'),
+        ],
+        known: const {},
+      );
+      expect(others(row).first, 'other 0');
+      final next = row.changed(
+        {'text': 'on'},
+        device: 'A',
+        now: DateTime.fromMillisecondsSinceEpoch(200),
+      );
+      expect(next.record.knew(gone.stamp), isFalse);
+      final there = merge(
+        LocalRecord(gone, shared: gone.stamp),
+        state([next.record]),
+        device: 'B',
+      ).row;
+      expect(others(there), ['theirs']);
+      // The one that the user takes back is never the one that goes.
+      final back = row.swapped(
+        row.others.first,
+        device: 'A',
+        now: DateTime.fromMillisecondsSinceEpoch(300),
+      );
+      expect(back.record.value, row.others.first.value);
+      expect(back.others, hasLength(most));
+      expect(others(back).last, 'ours');
     });
 
     test('are left alone by a third device', () {

@@ -186,24 +186,17 @@ final class LocalRecord {
     this.known = const {},
   });
 
-  /// With no more than [mostOthers] of [others]. The oldest ones go, as if the
-  /// user had removed them: they do not come back from the server either.
-  factory LocalRecord.withOthers(
-    SharedRecord record, {
-    required Stamp? shared,
+  /// With no more than [mostOthers] of [others]: those that lost first go. The
+  /// user has not seen them go, so they do not count as [known]. A device that
+  /// wrote one of them and was away still offers it.
+  LocalRecord.withOthers(
+    this.record, {
+    required this.shared,
     required List<SharedRecord> others,
-    required Map<String, int> known,
-  }) {
-    final gone = others.take(math.max(0, others.length - mostOthers)).toList();
-    return LocalRecord(
-      record,
-      shared: shared,
-      others: gone.isEmpty ? others : others.sublist(gone.length),
-      known: gone.isEmpty
-          ? known
-          : latestTimes([known, ...gone.map(_seenWith)]),
-    );
-  }
+    required this.known,
+  }) : others = others.length <= mostOthers
+           ? others
+           : others.sublist(others.length - mostOthers);
 
   /// So many versions are kept beside a record. All of them are read at every
   /// start and written with every change.
