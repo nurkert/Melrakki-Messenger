@@ -707,12 +707,24 @@ void main() {
       final states = [
         for (final state in LoginState.values) texts.loginState(state),
       ];
-      for (final all in [contacts, entries]) {
+      final wishes = [
+        for (final wish in StepWish.values)
+          for (final way in WishWay.values) texts.stepWish(wish, way),
+      ];
+      final helps = [
+        for (final help in LoginHelp.values)
+          if (help != LoginHelp.nothing) texts.loginHelp(help, 'Photos')!,
+      ];
+      expect(texts.loginHelp(LoginHelp.nothing, 'Photos'), isNull);
+      for (final all in [contacts, entries, wishes, helps]) {
         expect(all.toSet(), hasLength(all.length));
       }
       // Three of them say the same as the contact does.
       expect(fails.toSet(), hasLength(fails.length));
-      for (final text in [...fails, ...contacts, ...entries, ...states]) {
+      for (final text in [
+        ...[...fails, ...contacts, ...entries, ...states],
+        ...[...wishes, ...helps, texts.serviceCheckDone('Photos')],
+      ]) {
         expect(text.trim(), isNotEmpty);
         expect(text, isNot(contains('{')));
       }

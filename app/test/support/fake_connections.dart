@@ -149,6 +149,11 @@ final class FakeConnection with FakeCalls implements BridgeConnection {
     );
   }
 
+  final wished = <StepWish>[];
+
+  @override
+  Future<void> wish(StepId step, StepWish wish) async => wished.add(wish);
+
   @override
   Future<void> answer(StepId step, SignInAnswer answer) async {
     if (now.step?.id != step) {

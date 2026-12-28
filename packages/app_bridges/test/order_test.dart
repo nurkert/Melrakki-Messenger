@@ -334,14 +334,18 @@ void main() {
       });
     }
 
-    scene('that becomes readable late does not change the prefix', (s) {
-      s.bot.deliverLate(
-        'This is your management room: prefixing commands with `!old` is not '
-        'required.',
-      );
-      s.pass();
-      expect(s.talk.prefix, '!ex');
-    });
+    scene(
+      'that becomes readable late does not change the prefix',
+      isOfFramework: true,
+      (s) {
+        s.bot.deliverLate(
+          'This is your management room: prefixing commands with `!old` is not '
+          'required.',
+        );
+        s.pass();
+        expect(s.talk.prefix, '!ex');
+      },
+    );
 
     scene('with a new text asks nothing', (s) {
       s.start('silent');
@@ -378,13 +382,13 @@ void main() {
     const greeting =
         'This is your management room: prefixing commands with `!new` is not '
         'required.';
-    scene('changes when the bot says so', (s) {
+    scene('changes when the bot says so', isOfFramework: true, (s) {
       s.bot.forge(greeting);
       s.pass();
       expect(s.talk.prefix, '!new');
     });
 
-    scene('never changes during a sign-in', (s) {
+    scene('never changes during a sign-in', isOfFramework: true, (s) {
       s.start('silent');
       s.bot.forge(greeting);
       s.pass();

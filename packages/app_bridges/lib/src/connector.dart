@@ -36,10 +36,13 @@ abstract final class BridgeAbility {
   static const createGroup = 'createGroup';
   static const joinByLink = 'joinByLink';
   static const communities = 'communities';
+
+  /// Those of [PeopleSearch].
+  static const ofPeople = {contacts, search, resolveIdentifier, createDm};
 }
 
 /// What this bridge offers this user right now. What is missing here is not
-/// shown.
+/// shown: a bridge that does not say that it has something does not have it.
 final class BridgeAbilities {
   const BridgeAbilities({
     required this.signInMethods,
@@ -52,6 +55,15 @@ final class BridgeAbilities {
 
   /// Actions for which the account has to be named.
   final Set<String> accountNeeded;
+
+  /// Those of [signInMethods] that can be used on this device. [hasWindow] says
+  /// whether the app can show the page of this service in a window of its own.
+  /// Where it can, name and password are entered there and nowhere else.
+  List<SignInMethod> waysHere({required bool hasWindow}) => [
+    for (final method in signInMethods)
+      if (hasWindow ? !method.isWithoutWindow : method.kind != SignInKind.web)
+        method,
+  ];
 }
 
 /// Chooses picture and wording; [other] falls back to the text of the bridge.
@@ -63,6 +75,7 @@ final class SignInMethod {
     required this.kind,
     this.isRecommended = false,
     this.isForExperts = false,
+    this.isWithoutWindow = false,
     this.text,
   });
 
@@ -71,7 +84,26 @@ final class SignInMethod {
   final SignInKind kind;
   final bool isRecommended;
   final bool isForExperts;
+
+  /// Whether it stands in for the page of the service where the app cannot show
+  /// that. See [BridgeAbilities.waysHere].
+  final bool isWithoutWindow;
   final BridgeText? text;
+}
+
+/// What the user can do about the state of an account.
+enum LoginHelp {
+  /// There is nothing to do.
+  nothing,
+
+  /// It comes back by itself.
+  wait,
+  signIn,
+
+  /// The service wants something in its own app. Signing in again here does not
+  /// help and can make it worse.
+  openApp,
+  unknown,
 }
 
 enum LoginState {
@@ -81,7 +113,15 @@ enum LoginState {
   interrupted,
   signInAgain,
   signedOut,
-  unknown,
+  unknown;
+
+  /// What helps as long as nothing more is known.
+  LoginHelp get help => switch (this) {
+    connected => LoginHelp.nothing,
+    connecting || importing || interrupted => LoginHelp.wait,
+    signInAgain || signedOut => LoginHelp.signIn,
+    unknown => LoginHelp.unknown,
+  };
 }
 
 /// An account at a service to which the bridge is signed in.
@@ -90,11 +130,17 @@ final class BridgeLogin {
     required this.id,
     required this.name,
     required this.state,
+    this._help,
   });
 
   final LoginId id;
   final BridgeText name;
   final LoginState state;
+  final LoginHelp? _help;
+
+  /// The word alone is not enough: a service that waits for an answer in its
+  /// app looks like one that has signed the account out.
+  LoginHelp get help => _help ?? state.help;
 }
 
 final class BridgeStatus {
@@ -124,6 +170,9 @@ abstract interface class BridgeConnector {
   Stream<BridgeStatus> get status;
   Future<BridgeAbilities> abilities();
 
+  /// The [BridgeAbilities.actions] as far as they are known, without asking.
+  Set<String> get actions;
+
   /// With [renew] an account signs in again and keeps its chats. If a sign-in
   /// from elsewhere is open, this one fails with [FailReason.busy]; with
   /// [takeOver], to which the user has agreed, it ends that one first.
@@ -133,6 +182,11 @@ abstract interface class BridgeConnector {
     bool takeOver = false,
   });
   Future<void> signOut(LoginId login);
+
+  /// Answers what the service wants to know of an account that is signed in
+  /// already, such as letters to read. Ends with [CheckDone]. Fails with
+  /// [FailReason.notFound] if the service wants nothing.
+  Future<SignIn> check(LoginId login);
 
   /// Null where the bridge has no such part.
   PeopleSearch? get people;

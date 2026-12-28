@@ -15,7 +15,7 @@ typedef Json = Map<String, Object?>;
 
 /// The bridge has refused something, in its own words.
 final class ApiRefusal implements Exception {
-  const ApiRefusal(this.status, {this.code, this.kind, this.text});
+  const ApiRefusal(this.status, {this.code, this.kind, this.known, this.text});
 
   final int status;
 
@@ -24,6 +24,9 @@ final class ApiRefusal implements Exception {
 
   /// Who or what is to blame for the end of a sign-in, since v4.
   final String? kind;
+
+  /// What the profile says about [code].
+  final FailReason? known;
   final BridgeText? text;
 
   bool get isUnknownCall => code == 'M_UNRECOGNIZED';
@@ -38,9 +41,11 @@ final class ApiRefusal implements Exception {
       code == 'FI.MAU.BRIDGE.LOGIN_LOST' ||
       code == 'FI.MAU.BRIDGE.LOGIN_ALREADY_FINISHED';
 
-  FailReason get reason => switch (code) {
+  FailReason get reason => known ?? _general;
+
+  FailReason get _general => switch (code) {
     'M_NOT_FOUND' => FailReason.notFound,
-    'M_FORBIDDEN' => FailReason.notAllowed,
+    'M_FORBIDDEN' when kind != 'user_account' => FailReason.notAllowed,
     'M_UNRECOGNIZED' ||
     'FI.MAU.BRIDGE.MISSING_CLIENT_CAPABILITY' ||
     'COM.BEEPER.WEBAUTHN_UNSUPPORTED' => FailReason.notSupported,
@@ -53,9 +58,10 @@ final class ApiRefusal implements Exception {
     'FI.MAU.BRIDGE.LOGIN_CANCELLED' => FailReason.cancelled,
     'FI.MAU.BRIDGE.LOGIN_TIMED_OUT' => FailReason.expired,
     'FI.MAU.BRIDGE.LOGIN_LOST' => FailReason.lost,
+    'FI.MAU.BRIDGE.NO_PENDING_CHALLENGE' => FailReason.notFound,
     _ => switch (kind) {
       'user_input' => FailReason.wrongInput,
-      'user_account' => FailReason.declined,
+      'user_account' => FailReason.finishInApp,
       'abandoned' => FailReason.expired,
       'remote_limit' => FailReason.limitedByService,
       'unsupported' => FailReason.notSupported,
@@ -109,6 +115,7 @@ final class ApiStep {
     required this.turn,
     required this.type,
     required this.content,
+    this.canGoBack = false,
     this.instructions,
   });
 
@@ -125,6 +132,9 @@ final class ApiStep {
   /// How the bridge calls this kind of step.
   final String type;
   final ApiStepContent content;
+
+  /// Whether the bridge can return from here to the step before.
+  final bool canGoBack;
   final BridgeText? instructions;
 }
 
@@ -226,6 +236,7 @@ final class ApiReader {
     status,
     code: _short(json?['errcode']),
     kind: _short(json?['com.beeper.login_error_kind']),
+    known: profile.errors[_short(json?['errcode'])],
     text: _text(json?['error']),
   );
 
@@ -272,11 +283,19 @@ final class ApiReader {
         continue;
       }
       login as Json;
-      final state = _map(login['state'])?['state_event'];
+      final about = _map(login['state']);
+      final state = profile.stateOf(
+        _short(about?['state_event'] ?? login['state_event']),
+      );
       logins[LoginId(id)] = BridgeLogin(
         id: LoginId(id),
         name: _name(login['name']) ?? BridgeText(''),
-        state: profile.stateOf(_short(state ?? login['state_event'])),
+        state: state,
+        help: profile.helpIn(
+          state,
+          code: _short(about?['error']),
+          action: _short(about?['user_action']),
+        ),
       );
     }
     return AccountList([...logins.values], isComplete: isComplete);
@@ -396,6 +415,9 @@ final class ApiReader {
       turn: _id(json['txn_id']),
       type: type,
       content: content,
+      canGoBack:
+          (type == 'user_input' || type == 'display_and_wait') &&
+          part?['can_cancel'] == true,
       instructions: _text(json['instructions']),
     );
   }

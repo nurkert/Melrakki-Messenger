@@ -117,7 +117,7 @@
     { "when": "Hello, I'm a Discord bridge bot\\.|Use `[^`\\n]{0,30}help` for help(?: or `login` to log in)?\\.", "then": "aside" },
     { "when": "This (?:is (?:not )?your management room|room has been (?:registered|marked) as your)(?s:.*)", "then": "aside" }
   ],
-  "states": { "CONNECTED": "connected" },
+  "states": { "CONNECTED": "connected", "bridge": "connected" },
   "web": {
     "discord": {
       "url": "https://discord.com/login",

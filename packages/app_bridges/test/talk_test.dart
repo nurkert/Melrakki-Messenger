@@ -13,15 +13,20 @@ void main() {
   final book = testBook();
 
   group('commands', () {
-    scene('prefix, version and commands are learned', prefix: '!old', (s) {
-      s.result(s.talk.learn());
-      expect(s.talk.prefix, '!ex');
-      expect(s.talk.version?.program, 'simbridge');
-      expect(s.bot.sent, ['help', 'version']);
-      s.start('phone');
-      // Only this bot has it.
-      expect(s.answer('dance with me'), EntryProblem.isCommand);
-    });
+    scene(
+      'prefix, version and commands are learned',
+      isOfFramework: true,
+      prefix: '!old',
+      (s) {
+        s.result(s.talk.learn());
+        expect(s.talk.prefix, '!ex');
+        expect(s.talk.version?.program, 'simbridge');
+        expect(s.bot.sent, ['help', 'version']);
+        s.start('phone');
+        // Only this bot has it.
+        expect(s.answer('dance with me'), EntryProblem.isCommand);
+      },
+    );
 
     scene('the ways to sign in, the best first', (s) {
       final ways = s.result(s.talk.signInMethods())! as List<SignInMethod>;
@@ -106,56 +111,64 @@ void main() {
       expect((result! as BridgeFailure).reason, FailReason.notUnderstood);
     });
 
-    scene('words that anybody could have said only end what was asked', (s) {
-      Object? ask(String said) {
-        s.bot.isSilent = true;
-        Object? result;
-        s.talk
-            .run('logout', {'account': '1'})
-            .then<void>(
-              (reply) => result = reply,
-              onError: (Object error) {
-                result = error;
-              },
-            )
-            .ignore();
-        s.pass();
+    scene(
+      'words that anybody could have said only end what was asked',
+      isOfFramework: true,
+      (s) {
+        Object? ask(String said) {
+          s.bot.isSilent = true;
+          Object? result;
+          s.talk
+              .run('logout', {'account': '1'})
+              .then<void>(
+                (reply) => result = reply,
+                onError: (Object error) {
+                  result = error;
+                },
+              )
+              .ignore();
+          s.pass();
+          s.bot
+            ..isSilent = false
+            ..forge(said, isUnproven: true);
+          s.pass(const Duration(seconds: 5));
+          return result;
+        }
+
+        final complaint =
+            ask(
+                  '⚠️ Your message was not bridged: your device is not trusted, '
+                  'see example.org',
+                )!
+                as BridgeFailure;
+        expect(complaint.reason, FailReason.deviceNotTrusted);
+        expect(complaint.text, isNull);
+        expect(ask('Logged out'), isNot(isA<BotReply>()));
+      },
+    );
+
+    scene(
+      'such words neither ask in a sign-in nor show anything',
+      isOfFramework: true,
+      (s) {
+        s.start('phone');
+        final open = s.step;
         s.bot
-          ..isSilent = false
-          ..forge(said, isUnproven: true);
-        s.pass(const Duration(seconds: 5));
-        return result;
-      }
-
-      final complaint =
-          ask(
-                '⚠️ Your message was not bridged: your device is not trusted, '
-                'see example.org',
-              )!
-              as BridgeFailure;
-      expect(complaint.reason, FailReason.deviceNotTrusted);
-      expect(complaint.text, isNull);
-      expect(ask('Logged out'), isNot(isA<BotReply>()));
-    });
-
-    scene('such words neither ask in a sign-in nor show anything', (s) {
-      s.start('phone');
-      final open = s.step;
-      s.bot
-        ..forge('Please enter your Password', isUnproven: true)
-        ..forge('`ABCD-EFGH`', isUnproven: true);
-      s.pass();
-      expect(s.step, same(open));
-      s.answer('+15550100');
-      s.bot.forge(
-        '⚠️ Your message was not bridged: enter it at example.org',
-        isUnproven: true,
-      );
-      s.pass();
-      final failed = s.step as SignInFailed;
-      expect(failed.reason, FailReason.notReadable);
-      expect(failed.text, isNull);
-    });
+          ..forge('Please enter your Password', isUnproven: true)
+          ..forge('`ABCD-EFGH`', isUnproven: true);
+        s.pass();
+        expect(s.step, same(open));
+        s.answer('+15550100');
+        s.bot.forge(
+          '⚠️ Your message was not bridged: enter it at example.org',
+          isUnproven: true,
+        );
+        s.pass();
+        final failed = s.step as SignInFailed;
+        expect(failed.reason, FailReason.notReadable);
+        expect(failed.text, isNull);
+      },
+    );
 
     scene('signing out counts when the account is gone', (s) {
       s.bot.accounts['1'] = 'CONNECTED';
@@ -224,7 +237,10 @@ void main() {
         ..answer('+15550100')
         ..answer('00000');
       expect((s.step as AskStep).fields.single.kind, FieldKind.code);
-      expect((s.step as AskStep).problem!.text!.value, 'Incorrect code');
+      expect(
+        (s.step as AskStep).problem!.text!.value,
+        s.bot.words('Incorrect code'),
+      );
       s.answer('12345');
       final password = s.step as AskStep;
       expect(password.fields.single.kind, FieldKind.password);
@@ -242,7 +258,9 @@ void main() {
       }
     });
 
-    scene('a command that repeats an entry goes as well', (s) {
+    scene('a command that repeats an entry goes as well', isOfFramework: true, (
+      s,
+    ) {
       // Some bridges call an account by the number of its phone.
       s
         ..start('phone')
@@ -262,29 +280,31 @@ void main() {
       expect(s.visible('15550100'), isEmpty);
     });
 
-    scene('such a command is noted before it leaves, and needs no new yes', (
-      s,
-    ) {
-      s.bot.secretTrail = SecretTrail.readableChat;
-      s
-        ..start('phone')
-        ..answer('+15550100', mayBeReadable: true)
-        ..answer('12345', mayBeReadable: true)
-        ..answer('right horse', mayBeReadable: true);
-      expect(s.step, isA<SignInDone>());
-      // Nobody ever hears the ID of the line, so it goes only if it was noted.
-      s.bot.losesConfirmation = true;
-      s
-        ..start('phone', renew: const LoginId('15550100'))
-        ..pass(const Duration(minutes: 3));
-      expect(s.count('relogin 15550100 phone'), 1);
-      expect(s.isGone('relogin 15550100'), isTrue);
-      s.result(s.signIn.cancel());
-      s.talk.signOut(const LoginId('15550100')).ignore();
-      s.pass(const Duration(minutes: 3));
-      expect(s.count('logout 15550100'), 1);
-      expect(s.isGone('logout 15550100'), isTrue);
-    });
+    scene(
+      'such a command is noted before it leaves, and needs no new yes',
+      isOfFramework: true,
+      (s) {
+        s.bot.secretTrail = SecretTrail.readableChat;
+        s
+          ..start('phone')
+          ..answer('+15550100', mayBeReadable: true)
+          ..answer('12345', mayBeReadable: true)
+          ..answer('right horse', mayBeReadable: true);
+        expect(s.step, isA<SignInDone>());
+        // Nobody ever hears the ID of the line, so it goes only if it was noted.
+        s.bot.losesConfirmation = true;
+        s
+          ..start('phone', renew: const LoginId('15550100'))
+          ..pass(const Duration(minutes: 3));
+        expect(s.count('relogin 15550100 phone'), 1);
+        expect(s.isGone('relogin 15550100'), isTrue);
+        s.result(s.signIn.cancel());
+        s.talk.signOut(const LoginId('15550100')).ignore();
+        s.pass(const Duration(minutes: 3));
+        expect(s.count('logout 15550100'), 1);
+        expect(s.isGone('logout 15550100'), isTrue);
+      },
+    );
 
     scene('a renewed code stays the same step', (s) {
       s.start('qr');
@@ -319,13 +339,17 @@ void main() {
       expect(s.step, isA<SignInDone>());
     });
 
-    scene('approving elsewhere, and a success without a known sentence', (s) {
-      s.bot.hasSentence = false;
-      s.start('approve');
-      expect((s.step as WaitStep).instructions!.value, startsWith('Approve'));
-      s.pass(const Duration(minutes: 6));
-      expect(s.step, isA<SignInDone>());
-    });
+    scene(
+      'approving elsewhere, and a success without a known sentence',
+      isOfFramework: true,
+      (s) {
+        s.bot.hasSentence = false;
+        s.start('approve');
+        expect((s.step as WaitStep).instructions!.value, startsWith('Approve'));
+        s.pass(const Duration(minutes: 6));
+        expect(s.step, isA<SignInDone>());
+      },
+    );
 
     scene('a choice, and a field that may stay empty', (s) {
       s.start('select');
@@ -353,7 +377,7 @@ void main() {
       expect(s.visible('invented-right'), isEmpty);
     });
 
-    scene('entries that must not be sent', (s) {
+    scene('entries that must not be sent', isOfFramework: true, (s) {
       s.start('phone');
       final before = s.bot.sent.length;
       expect(s.answer(' '), EntryProblem.missing);

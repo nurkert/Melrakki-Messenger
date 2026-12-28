@@ -16,6 +16,13 @@
   "prefix": { "default": "!signal" },
   "reserved": ["discard-sender-key"],
   "logins": [{ "flow": "qr", "kind": "qr", "recommended": true }],
+  "web": {
+    "challenge": {
+      "url": "https://signalcaptchas.org/challenge/generate.html",
+      "domains": ["signalcaptchas.org"],
+      "values": [{ "name": "captcha", "from": "special" }]
+    }
+  },
   "actions": {
     "search": null,
     "resolveIdentifier": {

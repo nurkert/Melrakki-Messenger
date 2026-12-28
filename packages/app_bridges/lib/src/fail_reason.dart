@@ -10,6 +10,10 @@ enum FailReason {
 
   /// Refused on the phone or by the service.
   declined,
+
+  /// The service wants something that is only possible in its own app or on its
+  /// website. After that the user can begin again.
+  finishInApp,
   cancelled,
 
   /// Another sign-in is open.

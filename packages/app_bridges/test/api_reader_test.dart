@@ -536,7 +536,7 @@ void main() {
       ),
       for (final (kind, reason) in [
         ('user_input', FailReason.wrongInput),
-        ('user_account', FailReason.declined),
+        ('user_account', FailReason.finishInApp),
         ('abandoned', FailReason.expired),
         ('remote_limit', FailReason.limitedByService),
         ('unsupported', FailReason.notSupported),
