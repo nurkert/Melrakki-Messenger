@@ -1248,7 +1248,18 @@ final class MessageIndex {
       protection: protection,
       edit: last == null
           ? null
-          : MessageEdit(last.event.originServerTs, hidesNewer: hidesNewer),
+          : MessageEdit(
+              last.event.originServerTs,
+              hidesNewer: hidesNewer,
+              count: edits
+                  .where(
+                    (edit) =>
+                        edit.event.senderId == event.senderId &&
+                        !edit.isRedacted &&
+                        !edit.status.isError,
+                  )
+                  .length,
+            ),
       mentionsMe: _mentionsMe(event, content),
     );
   }
