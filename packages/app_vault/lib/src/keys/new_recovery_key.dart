@@ -21,10 +21,33 @@ final class NewRecoveryKey {
     key.fillRange(0, key.length, 0);
     return same ? ConfirmedRecoveryKey._(text) : null;
   }
+
+  /// How many groups somebody has to know, see [confirmGroups].
+  static const enoughGroups = 3;
+
+  /// The proof that somebody has the key, from some of its groups. [typed] has
+  /// what was typed for each of them, by its place in [text], beginning with 0.
+  /// Whoever asks chooses the places by chance and does not show the key
+  /// meanwhile.
+  ///
+  /// Null if there are fewer than [enoughGroups] or one of them is wrong.
+  ConfirmedRecoveryKey? confirmGroups(Map<int, String> typed) {
+    final groups = text.split('-');
+    final isRight =
+        typed.length >= enoughGroups &&
+        typed.entries.every(
+          (entry) =>
+              entry.key >= 0 &&
+              entry.key < groups.length &&
+              read(entry.value) == groups[entry.key],
+        );
+    return isRight ? ConfirmedRecoveryKey._(text) : null;
+  }
 }
 
-/// Only [NewRecoveryKey.confirm] creates one, so no vault can depend on a
-/// recovery key that nobody has.
+/// Only [NewRecoveryKey.confirm] and [NewRecoveryKey.confirmGroups] create one,
+/// from what somebody has typed. So no vault depends on a recovery key of which
+/// nobody has shown anything.
 final class ConfirmedRecoveryKey {
   const ConfirmedRecoveryKey._(this.text);
 

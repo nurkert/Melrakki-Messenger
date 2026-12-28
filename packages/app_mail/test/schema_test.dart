@@ -182,8 +182,14 @@ void main() {
         )) {
           await db.execute('DROP TRIGGER ${row['name']}');
         }
+        await db.execute('DROP INDEX mails_to_check');
         for (final table in [
-          'conversation_counts', 'lane_counts', 'knots', 'filed', 'joined', //
+          'written_to',
+          'conversation_counts',
+          'lane_counts',
+          'knots',
+          'filed',
+          'joined', //
           'loans', 'topics', 'conversations', 'links',
         ]) {
           await db.execute('DROP TABLE $table');
@@ -191,7 +197,12 @@ void main() {
         for (final (table, column) in [
           ('mails', 'is_hidden'),
           ('mails', 'is_unread'),
+          ('mails', 'verdict_reasons'),
+          ('mails', 'verdict_covered'),
+          ('mails', 'check_due'),
+          ('mails', 'was_sent'),
           ('folders', 'hides'),
+          ('folders', 'is_sent'),
         ]) {
           await db.execute('ALTER TABLE $table DROP COLUMN $column');
         }

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import 'dart:async';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -10,6 +9,7 @@ import 'body_reader.dart';
 import 'content_limits.dart';
 import 'mail_content.dart';
 import 'mail_head.dart';
+import 'run_apart.dart';
 
 /// Reads a mail, on an isolate of its own and with a limit in time.
 ///
@@ -96,56 +96,13 @@ final class _Failed implements Exception {
   const _Failed();
 }
 
-/// Null after [limit]. Then the isolate ends as soon as it is out of the
-/// library, and what it had is freed.
 Future<ReadMail?> _apart(
   Uint8List raw,
   ReadMail Function(Uint8List) read,
   Duration limit,
 ) async {
-  final room = NativeRoom();
-  final port = ReceivePort();
-  final done = Completer<Object?>();
-  void ended() {
-    port.close();
-    room.close();
-  }
-
-  port.listen((message) {
-    if (!done.isCompleted) done.complete(message);
-    // The last message of an isolate, also of one that was ended. Until then it
-    // may still be in the library.
-    if (message == null) ended();
-  });
-  Isolate? isolate;
-  try {
-    isolate = await Isolate.spawn(
-      _work,
-      (
-        port.sendPort,
-        TransferableTypedData.fromList([raw]),
-        read,
-        room.address,
-      ),
-      onError: port.sendPort,
-      onExit: port.sendPort,
-    );
-    final result = await done.future.timeout(limit);
-    return result is ReadMail ? result : throw const _Failed();
-  } on TimeoutException {
-    return null;
-  } finally {
-    // Safe anywhere, because nothing on it makes a finalizer: see [NativeRoom].
-    isolate == null ? ended() : isolate.kill(priority: Isolate.immediate);
-  }
-}
-
-void _work(
-  (SendPort, TransferableTypedData, ReadMail Function(Uint8List), int) work,
-) {
-  final (port, raw, read, room) = work;
-  NativeRoom.enter(room);
-  Isolate.exit(port, read(raw.materialize().asUint8List()));
+  final result = await runApart(raw, read, limit);
+  return result.isInTime ? result.answer ?? (throw const _Failed()) : null;
 }
 
 /// For tests: reads [raw] with [read] instead.

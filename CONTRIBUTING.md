@@ -11,7 +11,7 @@ Thank you for helping. Please read [AGENTS.md](AGENTS.md) first; its rules apply
 
 **Use invented accounts in debug builds.** Their development tools keep what was on the screen in memory, also after the app has locked. Do not pass debug builds on; use `flutter build` with `--release`.
 
-All builds and the tests of the app compile the libraries that read mails, which are written in Rust, so they need [rustup](https://rustup.rs). It fetches what is missing for the system you build for. Linux, Windows and Android builds also compile the Matrix encryption library; for that rustup's `cargo` and `rustc` have to come before any other on the `PATH`, such as Homebrew's. Without that, `flutter build apk` says that a target "may not be installed". Mac and iPhone builds download the library and check it.
+All builds and the tests of the app compile the libraries that read mails, which are written in Rust, so they need [rustup](https://rustup.rs). It fetches what is missing for the system you build for. One of them contains C code (AWS-LC), so a C compiler is needed as well: Xcode's command line tools, clang or gcc on Linux, the build tools of Visual Studio on Windows; for Android the NDK brings it. Linux, Windows and Android builds also compile the Matrix encryption library; for that rustup's `cargo` and `rustc` have to come before any other on the `PATH`, such as Homebrew's. Without that, `flutter build apk` says that a target "may not be installed". Mac and iPhone builds download the library and check it.
 
 To try the whole app against a throwaway server (needs Docker and a screen):
 

@@ -10,8 +10,12 @@ import 'dart:typed_data';
 
 import 'package:app_mail/app_mail.dart';
 import 'package:app_mail/src/content/mail_reader.dart' show readApart;
+import 'package:app_mail/src/content/run_apart.dart';
+import 'package:app_mail/src/sender/examine.dart';
 import 'package:app_mail_native/app_mail_native.dart'
     show NativeMail, NativeRoom;
+
+import 'signed.dart';
 
 const _size = 8000000;
 
@@ -50,6 +54,23 @@ Future<void> main() async {
   await Future.wait([
     for (var i = 0; i < 2000; i++)
       readMail(small, limit: Duration(microseconds: i * 10)),
+  ]);
+  // The same for the check of the sender, once with its key.
+  final signed = latin1.encode(signedMails['good']!);
+  if (examine(signed, isWhole: true) is! NeedsKeys) throw StateError('no key');
+  Finding check(Uint8List raw) => examine(
+    raw,
+    isWhole: true,
+    keys: {
+      's2048._domainkey.example.org.': foundTxt([signedKeys['s2048']!]),
+    },
+  );
+  for (var i = 0; i < 5000; i++) {
+    await runApart(signed, check, Duration.zero);
+  }
+  await Future.wait([
+    for (var i = 0; i < 2000; i++)
+      runApart(signed, check, Duration(microseconds: i * 10)),
   ]);
   await _allGone();
   final before = await _after(5);

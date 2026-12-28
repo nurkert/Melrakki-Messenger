@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
+import '../lock/erase_dialog.dart';
 import '../shared/failure_text.dart';
 import '../shared/sheet_parts.dart';
 import 'last_end.dart';
@@ -65,9 +66,12 @@ class InUseScreen extends StatelessWidget {
 }
 
 class StartFailedScreen extends StatelessWidget {
-  const StartFailedScreen({super.key, required this.onRetry});
+  const StartFailedScreen({super.key, required this.onRetry, this.onErase});
 
   final VoidCallback onRetry;
+
+  /// Null where another page leads there, or where nothing is known.
+  final Future<void> Function()? onErase;
 
   @override
   Widget build(BuildContext context) {
@@ -76,6 +80,7 @@ class StartFailedScreen extends StatelessWidget {
       title: texts.startFailedTitle(Brand.shortName),
       text: texts.startFailedText(Brand.shortName),
       onRetry: onRetry,
+      below: [if (onErase case final onErase?) EraseWay(onErase: onErase)],
     );
   }
 }
@@ -114,11 +119,16 @@ class AccountNotOpenedScreen extends StatelessWidget {
     required this.failure,
     required this.onRetry,
     required this.onLock,
+    required this.onErase,
   });
 
   final AccountFailure failure;
   final Future<void> Function() onRetry;
-  final Future<void> Function() onLock;
+
+  /// Null where the app cannot be locked. The lock screen leads to erasing, so
+  /// without one it stands here.
+  final Future<void> Function()? onLock;
+  final Future<void> Function() onErase;
 
   @override
   Widget build(BuildContext context) {
@@ -127,7 +137,12 @@ class AccountNotOpenedScreen extends StatelessWidget {
       title: texts.accountFailedTitle,
       text: texts.failure(failure),
       onRetry: () => unawaited(onRetry()),
-      below: [SheetWay(texts.actionLock, onPressed: () => unawaited(onLock()))],
+      below: [
+        if (onLock case final onLock?)
+          SheetWay(texts.actionLock, onPressed: () => unawaited(onLock()))
+        else
+          EraseWay(onErase: onErase),
+      ],
     );
   }
 }

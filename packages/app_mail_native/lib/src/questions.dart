@@ -19,7 +19,17 @@ final class NativeRefusal implements Exception {
 }
 
 /// The numbers are those of native/src/ask.rs.
-enum Question { structure, text, bytes, field, domain }
+enum Question {
+  structure,
+  text,
+  bytes,
+  field,
+  domain,
+  signatures,
+  txtAnswer,
+  txtPieces,
+  looks,
+}
 
 /// Memory for the work of an isolate that may be ended in the middle of it. The
 /// isolate that starts it owns the room, and closes it once the other has ended:
@@ -151,10 +161,13 @@ final class AnswerReader {
   int number() => _data.getUint32((_at += 4) - 4, Endian.little);
   int longNumber() => _data.getInt64((_at += 8) - 8, Endian.little);
 
-  String text() {
+  /// Not copied.
+  Uint8List bytes() {
     final size = number();
-    return utf8.decode(Uint8List.sublistView(_bytes, _at, _at += size));
+    return Uint8List.sublistView(_bytes, _at, _at += size);
   }
+
+  String text() => utf8.decode(bytes());
 
   String? maybe() => number() == 0 ? null : text();
 }

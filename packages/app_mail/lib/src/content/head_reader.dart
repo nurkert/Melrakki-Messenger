@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
@@ -148,9 +149,23 @@ final class _HeadReader {
         : header.name.toLowerCase().replaceAll(_notLetter, '') == 'from',
   );
 
-  static bool _namesAnother(MailPerson person) => _addressLike
-      .allMatches(person.name)
-      .any((match) => match[0]!.toLowerCase() != person.address.toLowerCase());
+  static bool _namesAnother(MailPerson person) =>
+      _addressLike
+          .allMatches(person.name)
+          .any(
+            (match) => match[0]!.toLowerCase() != person.address.toLowerCase(),
+          ) ||
+      // Anything can stand in quotes before the @.
+      _addressLike.hasMatch(
+        person.address.substring(0, max(0, person.address.lastIndexOf('@'))),
+      ) ||
+      // "Anna @ Hut" is a name, but "anna@ example.org" is made to be read as an
+      // address, unless it is the domain that the mail comes from.
+      _looseAddress.allMatches(person.name).any((match) {
+        final domain = MailDomain.of(match[1]!);
+        return domain.registrable != null &&
+            domain.registrable != person.domain.registrable;
+      });
 
   /// Whether [field] is written as programs write it: names and addresses in
   /// brackets, or addresses alone. Everything else is read differently by
@@ -246,10 +261,18 @@ final _notLetter = RegExp('[^a-z]');
 final _addressLike = RegExp(
   '[^\\s<>()"\',;:]+[@\uFF20\uFE6B][^\\s<>()"\',;:]+',
 );
+final _looseAddress = RegExp(
+  '[^\\s<>()"\',;:]\\s*[@\uFF20\uFE6B]\\s*([^\\s<>()"\',;:@]+\\.[^\\s<>()"\',;:@.]{2,})',
+);
 final _inBrackets = RegExp('<([^<>]*)>');
 final _notInIds = RegExp('[\\s\\u0000-\\u001F\\u007F-\\u009F<>]');
 const _address = r'((?:"[^"]*"@)?[^\s<>():;"]+)';
-final _mailbox = RegExp('^(?:[^<>@():;"]*<\\s*$_address\\s*>|$_address)\$');
+
+/// The name can also stand behind an address in a comment, as it was usual once.
+const _comment = '\\([^()<>@\uFF20\uFE6B,:;"\\\\]*\\)';
+final _mailbox = RegExp(
+  '^(?:[^<>@():;"]*<\\s*$_address\\s*>|$_address(?:\\s*$_comment)?)\$',
+);
 
 /// [written] with a letter for each quoted text in front of an address, or null
 /// if a quote does not end.

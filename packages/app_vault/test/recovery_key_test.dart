@@ -2,6 +2,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:app_vault/src/keys/new_recovery_key.dart';
 import 'package:app_vault/src/keys/recovery_key.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -46,6 +47,37 @@ void main() {
     expect(typed, isNot(text));
     expect(RecoveryKeyText.tryDecode(' $typed\n'), key);
   });
+
+  test(
+    'some groups are a proof only if there are enough and all are right',
+    () {
+      final text = RecoveryKeyText.encode(
+        Uint8List.fromList(List.generate(32, (i) => i * 8 & 0xFF)),
+      );
+      final groups = text.split('-');
+      final key = NewRecoveryKey(text);
+      Map<int, String> typed(List<int> places) => {
+        for (final place in places) place: groups[place].toLowerCase(),
+      };
+      expect(key.confirmGroups(typed([3, 8, 12]))!.text, text);
+      expect(
+        key.confirmGroups(typed([for (var i = 0; i < 13; i++) i])),
+        isNotNull,
+      );
+      expect(key.confirmGroups(const {}), isNull);
+      expect(key.confirmGroups(typed([3, 8])), isNull);
+      for (final wrong in [
+        {3: groups[3], 8: groups[8], 12: ''},
+        {3: groups[3], 8: groups[8], 12: groups[12].substring(1)},
+        {3: groups[3], 8: groups[8], 11: groups[12]},
+        {3: groups[3], 8: groups[8], 12: groups[12], 1: 'ZZZZ'},
+        {3: groups[3], 8: groups[8], 13: groups[12]},
+        {3: groups[3], 8: groups[8], -1: groups[12]},
+      ]) {
+        expect(key.confirmGroups(wrong), isNull, reason: '$wrong');
+      }
+    },
+  );
 
   test('rejects what cannot be a key', () {
     final text = RecoveryKeyText.encode(Uint8List(32));

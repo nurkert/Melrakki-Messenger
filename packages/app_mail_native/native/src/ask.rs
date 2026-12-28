@@ -16,7 +16,10 @@ use std::{
     sync::Once,
 };
 
-use crate::{Form, Limits, Refusal, bytes, domain, field, structure, text};
+use crate::{
+    Form, Key, Limits, Refusal, bytes, domain, field, looks, signatures, structure, text,
+    txt_pieces, txt_records,
+};
 
 /// Where the answer lies. Empty after a refusal. The caller sees the first two.
 #[repr(C)]
@@ -35,12 +38,19 @@ pub struct Room {
     places: Vec<Box<Given>>,
 }
 
-/// The questions. 5 is kept for the check of DKIM signatures.
+/// The questions.
 const STRUCTURE: u32 = 0;
 const TEXT: u32 = 1;
 const BYTES: u32 = 2;
 const FIELD: u32 = 3;
 const DOMAIN: u32 = 4;
+const SIGNATURES: u32 = 5;
+const TXT_ANSWER: u32 = 6;
+const TXT_PIECES: u32 = 7;
+const LOOKS: u32 = 8;
+
+/// Names of keys that are handed in with one question.
+const KEYS: u32 = 16;
 
 struct Extra<'a>(&'a [u8]);
 
@@ -50,6 +60,38 @@ impl<'a> Extra<'a> {
         self.0 = rest;
         Ok(u32::from_le_bytes(*number))
     }
+
+    fn bytes(&mut self) -> Result<&'a [u8], Refusal> {
+        let size = self.number()? as usize;
+        let (bytes, rest) = self.0.split_at_checked(size).ok_or(Refusal::Unreadable)?;
+        self.0 = rest;
+        Ok(bytes)
+    }
+
+    fn keys(&mut self) -> Result<Vec<Key>, Refusal> {
+        let count = self.number()?;
+        if count > KEYS {
+            return Err(Refusal::TooMuch);
+        }
+        (0..count)
+            .map(|_| {
+                let name = utf8(self.bytes()?)?.to_owned();
+                let records = self.number()?;
+                // Each has at least its length, so this many cannot be a lie.
+                if records as usize > self.0.len() / 4 {
+                    return Err(Refusal::Unreadable);
+                }
+                let records = (0..records)
+                    .map(|_| Ok(self.bytes()?.to_vec()))
+                    .collect::<Result<_, _>>()?;
+                Ok(Key { name, records })
+            })
+            .collect()
+    }
+}
+
+fn utf8(bytes: &[u8]) -> Result<&str, Refusal> {
+    std::str::from_utf8(bytes).map_err(|_| Refusal::Unreadable)
 }
 
 /// Runs `work`. A panic becomes [`Refusal::Crashed`], and nothing is printed: its
@@ -88,7 +130,14 @@ pub fn answer(question: u32, input: &[u8], extra: &[u8]) -> Result<Vec<u8>, Refu
                 let most = extra.number()?;
                 field(input, form, most as usize, extra.0).0
             }
-            DOMAIN => domain(std::str::from_utf8(input).map_err(|_| Refusal::Unreadable)?).0,
+            DOMAIN => domain(utf8(input)?).0,
+            SIGNATURES => {
+                let (longest, headers) = (extra.number()?, extra.number()?);
+                signatures(input, longest as usize, headers as usize, &extra.keys()?)?.0
+            }
+            TXT_ANSWER => txt_records(input, extra.number()? as usize)?.0,
+            TXT_PIECES => txt_pieces(input)?,
+            LOOKS => looks(utf8(input)?).0,
             _ => return Err(Refusal::Unreadable),
         })
     })

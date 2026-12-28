@@ -971,6 +971,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'issues_no_device': 'that a note was read',
     'bridges_told': 'the bots of bridges about which a note was read',
     'identity_later': 'a note that was put off',
+    'protect_later': 'never here: this device always has a passphrase',
     'lane_hint': 'that a hint about hiding threads was shown',
     'link_previews': 'never here: this device shows none and has no switch',
     'link_previews_encrypted': 'the same',

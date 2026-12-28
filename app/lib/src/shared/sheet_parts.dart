@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../brand.g.dart';
 import '../start/environment.dart' show deviceName;
+import 'device_help.dart';
+import 'key_check.dart';
 
 /// Quiet words on a sheet.
 class SheetNote extends StatelessWidget {
@@ -62,7 +67,7 @@ class SheetNotice extends StatelessWidget {
   );
 }
 
-/// Where somebody types a key from paper.
+/// Where somebody types a key, or some of its groups to show that it was kept.
 class WrittenKeyField extends StatelessWidget {
   const WrittenKeyField({
     super.key,
@@ -70,8 +75,7 @@ class WrittenKeyField extends StatelessWidget {
     required this.focusNode,
     required this.label,
     required this.onSubmitted,
-    this.shown,
-    this.read = _asTyped,
+    this.check,
     this.count = 13,
     this.keepsCase = false,
     this.hint,
@@ -87,12 +91,9 @@ class WrittenKeyField extends StatelessWidget {
   final String label;
   final VoidCallback onSubmitted;
 
-  /// The groups of the key that was just shown, to compare each at once. Null
-  /// where the app does not know the key.
-  final List<String>? shown;
-
-  /// What a typed group counts as, where letters can be mistaken for others.
-  final String Function(String typed) read;
+  /// Which groups of the key that was just shown are asked for. Null asks for
+  /// all of them, where the app does not know the key.
+  final KeyCheck? check;
   final int count;
   final bool keepsCase;
   final String? hint;
@@ -109,10 +110,8 @@ class WrittenKeyField extends StatelessWidget {
       label: label,
       count: count,
       keepsCase: keepsCase,
-      isRight: switch (shown) {
-        null => null,
-        final groups => (i, group) => groups[i] == read(group),
-      },
+      places: check?.places,
+      isRight: check?.isRight,
       describe: (number, letters, state) => switch (state) {
         AppKeyGroup.empty => texts.keyGroupEmpty(number),
         AppKeyGroup.right => texts.keyGroupRight(number, letters),
@@ -136,25 +135,112 @@ class WrittenKeyField extends StatelessWidget {
 String keyAccount(AppLocalizations texts) =>
     '${deviceName()}, ${texts.recoveryKey}';
 
-String _asTyped(String group) => group;
+/// Which groups are asked for, such as "4, 9 and 12".
+String askForGroups(AppLocalizations texts, KeyCheck check) =>
+    switch (check.numbers) {
+      [final first, final second, final third] => texts.keyAsk(
+        first,
+        second,
+        third,
+      ),
+      _ => texts.keyAskAll,
+    };
 
-/// The first group in [typed] that is not the one in [shown], beginning with 1.
-/// Null if all are right.
-int? firstWrongGroup(String typed, List<String> shown) {
-  final groups = AppKeyFormatter.groupsOf(typed, shown.length);
-  for (final (i, group) in shown.indexed) {
-    if (groups.elementAtOrNull(i) != group) return i + 1;
-  }
-  return groups.length > shown.length ? shown.length : null;
+/// What is wrong with the groups in [typed], for the field.
+String? saidOfKey(AppLocalizations texts, KeyCheck check, String typed) =>
+    switch (check.firstWrong(typed)) {
+      null => null,
+      (:final number, isMissing: true) => texts.keyMissing(number),
+      (:final number, isMissing: false) => texts.keyDiffers(number),
+    };
+
+/// A key that is shown only now, with a way into a password manager where the
+/// system can keep a secret on its clipboard apart from the rest.
+class KeyToKeep extends StatefulWidget {
+  const KeyToKeep({
+    super.key,
+    required this.text,
+    required this.label,
+    this.isAsked = false,
+    this.mayLeave = true,
+  });
+
+  /// Groups separated by hyphens.
+  final String text;
+  final String label;
+
+  /// The page after this one asks for groups of it now. A finger can pull this
+  /// page into view and let it go again, and no other groups are asked for
+  /// then, so nothing can be read here.
+  final bool isAsked;
+
+  /// Whether the key still counts after the app was left. Otherwise a copy
+  /// would lead to an entry with a key that opens nothing.
+  final bool mayLeave;
+
+  @override
+  State<KeyToKeep> createState() => _KeyToKeepState();
 }
 
-/// Whether something is missing in [typed], rather than wrong.
-bool isUnfinishedKey(String typed, List<String> shown) {
-  final groups = AppKeyFormatter.groupsOf(typed, shown.length);
-  return [
-    for (final (i, group) in shown.indexed)
-      if (groups.elementAtOrNull(i) case final typed?
-          when typed.length == group.length)
-        typed == group,
-  ].every((isRight) => isRight);
+class _KeyToKeepState extends State<KeyToKeep> {
+  /// Null while nobody has pressed.
+  bool? _isCopied;
+
+  /// Until the copy is gone. Then nothing says "Copied" any more.
+  Timer? _until;
+
+  @override
+  void dispose() {
+    _until?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    final isCopied = await DeviceHelp.copySecret(widget.text);
+    if (!mounted) return;
+    setState(() => _isCopied = isCopied);
+    _until?.cancel();
+    _until = Timer(DeviceHelp.patience, () {
+      if (mounted) setState(() => _isCopied = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppKeySheet(
+          text: widget.isAsked
+              ? widget.text.replaceAll(RegExp('[^-]'), '·')
+              : widget.text,
+          label: widget.label,
+        ),
+        if (DeviceHelp.copiesSecrets && widget.mayLeave) ...[
+          const SizedBox(height: 4),
+          AppButton(
+            label: _isCopied ?? false ? texts.linkCopied : texts.keyCopy,
+            icon: AppIcon(_isCopied ?? false ? AppIcons.check : AppIcons.copy),
+            kind: AppButtonKind.quiet,
+            isWide: true,
+            onPressed: () => unawaited(_copy()),
+          ),
+          if (_isCopied case final isCopied?) ...[
+            const SizedBox(height: 4),
+            Semantics(
+              liveRegion: true,
+              child: SheetNote(
+                !isCopied
+                    ? texts.keyNotCopied
+                    : DeviceHelp.takesSecretsAway
+                    ? texts.keyCopied
+                    : texts.keyCopiedAndroid(Brand.shortName),
+              ),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
 }

@@ -79,6 +79,11 @@ final class StartRecord {
   /// How many starts in a row have tried the parts without getting to the end.
   int _tries = 0;
 
+  /// How often in a row the app has ended by itself after it was open. Known
+  /// once [takeLast] has looked.
+  int get endsInARow => _ends;
+  int _ends = 0;
+
   /// Since when the mark is there: the time, and that since the computer
   /// started, in seconds.
   (int, int)? _since;
@@ -139,16 +144,18 @@ final class StartRecord {
         when type != FileSystemEntityType.file || size > _mostBytes) {
       return null;
     }
-    if (jsonDecode(_file.readAsStringSync()) case {
-      'process': final String process,
-      'build': final String build,
-      'at': final int at,
-      'uptime': final int uptime,
-      'errors': final List<Object?> errors,
-      'login': final login,
-      'part': final part,
-      'tries': final int tries,
-    }) {
+    if (jsonDecode(_file.readAsStringSync())
+        case {
+              'process': final String process,
+              'build': final String build,
+              'at': final int at,
+              'uptime': final int uptime,
+              'errors': final List<Object?> errors,
+              'login': final login,
+              'part': final part,
+              'tries': final int tries,
+            } &&
+            final all) {
       // The interface was started again within the same program, as while
       // somebody works on it.
       if (process == _process || build != _build) return null;
@@ -165,6 +172,12 @@ final class StartRecord {
       if (during != null) {
         _tries = tries;
         if (tries < _mostTries) return null;
+      } else {
+        // One from before this was counted has none.
+        _ends = switch (all['ends']) {
+          final int ends when ends > 0 && ends < 1000 => ends + 1,
+          _ => 1,
+        };
       }
       return LastEnd(
         during: during,
@@ -210,6 +223,8 @@ final class StartRecord {
     if (!_isPhone || state == AppLifecycleState.resumed) {
       if (!_isThere) _write();
     } else {
+      // It was open and could be left.
+      if (_isThere) _ends = 0;
       _remove();
     }
   }
@@ -252,6 +267,7 @@ final class StartRecord {
           'login': _login,
           'part': _part?.name,
           'tries': _tries,
+          'ends': _ends,
           'errors': _errors,
         }),
       );
