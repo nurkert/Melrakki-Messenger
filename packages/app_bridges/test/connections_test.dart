@@ -213,20 +213,12 @@ void main() {
   _test('a claim without an account is no success', (world) {
     world
       ..open()
+      // After the page it says nothing more by itself.
+      ..bot.afterPage = 'silent'
       ..begin()
-      ..bot.insteadOfPage = null;
-    final step = world.now.step!.id;
-    unawaited(
-      world.connection.answer(
-        step,
-        SignInAnswer({
-          for (final MapEntry(:key, :value) in _wrong.entries)
-            key: Secret(value),
-        }),
-      ),
-    );
-    world.wait(1);
-    world.bot.say('Successfully logged in as +$_account');
+      ..give(_right);
+    expect(world.now.isSigningIn, isTrue);
+    world.bot.forge('Successfully logged in as +$_account');
     for (var i = 0; i < 120; i++) {
       world.wait(10);
       expect(world.now.step, isNot(isA<SignInDone>()));
@@ -317,11 +309,19 @@ void main() {
 
   _test('cancelled before it has begun, nothing begins', (world) {
     world.open();
-    unawaited(world.connection.signIn());
-    unawaited(world.connection.cancel());
-    world.wait(30);
-    expect(reason(world), FailReason.cancelled);
-    expect(world.bot.isSignInOpen, isFalse);
+    // At every moment until it has begun.
+    for (var moment = 0; moment < 20; moment++) {
+      unawaited(world.connection.signIn());
+      unawaited(() async {
+        for (var i = 0; i < moment; i++) {
+          await Future<void>.value();
+        }
+        await world.connection.cancel();
+      }());
+      world.wait(30);
+      expect(reason(world), FailReason.cancelled, reason: '$moment');
+      expect(world.bot.isSignInOpen, isFalse, reason: '$moment');
+    }
   });
 
   _test('a sign-in from elsewhere is ended only with a yes', (world) {
@@ -364,7 +364,7 @@ void main() {
   _test('a look that is asked for is never older than the wish', (world) {
     world.open();
     unawaited(world.connection.open());
-    world.async.elapse(const Duration(milliseconds: 115));
+    world.async.elapse(const Duration(milliseconds: 101));
     world.bot.accounts[_account] = 'BAD_CREDENTIALS';
     LoginState? state;
     unawaited(
