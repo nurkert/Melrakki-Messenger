@@ -223,7 +223,7 @@ final class Hands: XCTestCase {
     let before = view()!
     note("\(name): \(state()?.reports["view"] ?? "") agent \(state()?.agent ?? "")")
     picture("\(name)-form")
-    if !desktop { XCTAssertLessThanOrEqual(before.wide, app.windows.firstMatch.frame.width, name) }
+    XCTAssertLessThanOrEqual(before.wide, app.windows.firstMatch.frame.width, "\(name): too wide to be read")
     try type("robin", into: first, id: "name", name)
     // What a password manager needs is this row above the keys.
     XCTAssertTrue(app.buttons["Passwords"].firstMatch.waitForExistence(timeout: 5), "\(name): no passwords offered")
