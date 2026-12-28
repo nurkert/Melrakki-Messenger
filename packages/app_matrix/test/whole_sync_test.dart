@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:app_core/app_core.dart';
@@ -171,6 +172,104 @@ void main() {
       },
     );
   }
+
+  group('messages that an earlier version lost', () {
+    /// The chat as it was left, with its messages, newest first.
+    Future<void> lose(List<String> listed, {int version = 0}) =>
+        storage.inspect('matrix', (db) async {
+          final ids = {
+            for (final row in await db.query('box_events'))
+              if (jsonDecode(row['v']! as String) case {
+                'event_id': final String id,
+                'content': {'body': final String body},
+              })
+                body: id,
+          };
+          await db.update('box_timeline_fragments', {
+            'v': jsonEncode([for (final words in listed) ids[words]]),
+          }, where: "k NOT LIKE '%SENDING'");
+          await db.execute('PRAGMA user_version = $version');
+        });
+
+    late List<Map<String, Object?>> all;
+    late List<String?> asked;
+    setUp(() async {
+      all = [for (var i = 0; i < 9; i++) text('m$i', sender: bob)];
+      asked = [];
+      server.overrides['/rooms/'] = (call) async {
+        if (!call.path.endsWith('/messages')) return null;
+        asked.add(call.url.queryParameters['from']);
+        return (
+          200,
+          {
+            'chunk': [...all.reversed],
+            'start': 'x',
+          },
+        );
+      };
+      await open();
+      await account!.signInTo(server);
+      await account!.receiveChat(server, all);
+      await account!.close();
+      account = null;
+    });
+
+    test('come back once, in their order', () async {
+      final place = (await storage.inspect('matrix', stored)).$1;
+      // A sync with an edit had stored only what came before that, and others
+      // have come since.
+      await lose(['m8', 'm7', 'm2', 'm1', 'm0']);
+      await open();
+      expect(
+        account!.chats.single.lastMessage?.content,
+        const TextContent('m8'),
+      );
+      expect(await allShown(9), [for (var i = 8; i >= 0; i--) 'm$i']);
+      expect(asked, [place]);
+      expect(account!.chats.single.unread, 0);
+      await account!.close();
+      await open();
+      expect(await allShown(9), [for (var i = 8; i >= 0; i--) 'm$i']);
+      expect(asked, hasLength(1));
+    });
+
+    test('are not taken for those from before a gap', () async {
+      await lose(['m8', 'm7', 'm6']);
+      await open();
+      await account!.close();
+      account = null;
+      expect((await storage.inspect('matrix', stored)).$2, ['m8', 'm7', 'm6']);
+    });
+
+    test('are looked for once', () async {
+      await lose(['m8', 'm0'], version: 1);
+      await open();
+      await account!.close();
+      account = null;
+      expect((await storage.inspect('matrix', stored)).$2, ['m8', 'm0']);
+    });
+
+    test('are not taken for a message that waits', () async {
+      server.overrides['/rooms/'] = (call) async => call.path.contains('/send/')
+          ? throw const SocketException('offline')
+          : null;
+      await open();
+      final timeline = await account!.openTimeline(roomId);
+      await timeline.send('waiting');
+      await account!.close();
+      account = null;
+      await storage.inspect(
+        'matrix',
+        (db) => db.execute('PRAGMA user_version = 0'),
+      );
+      await open();
+      await account!.close();
+      account = null;
+      expect((await storage.inspect('matrix', stored)).$2, [
+        for (var i = 8; i >= 0; i--) 'm$i',
+      ]);
+    });
+  });
 
   test('a page of history that could not be stored is loaded again', () async {
     final pages = {
