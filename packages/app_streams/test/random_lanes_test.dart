@@ -121,6 +121,7 @@ void main() {
           threadOf('m${random.nextInt(30)}'),
           column: random.nextInt(6) - 1,
           finishedAfter: random.nextBool() ? 'm${random.nextInt(60)}' : null,
+          waited: {if (random.nextInt(3) == 0) 'm${random.nextInt(60)}'},
         ),
     ];
     final maxColumns = 1 + random.nextInt(4);

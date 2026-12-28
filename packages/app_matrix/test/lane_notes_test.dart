@@ -59,6 +59,50 @@ void main() {
     });
   });
 
+  test(
+    'know what waited when a lane was finished, until it does not',
+    () async {
+      final waiting = LaneNote(
+        lane('a'),
+        column: 1,
+        finishedAfter: 'last',
+        waited: const {'x', 'y'},
+      );
+      final alone = LaneNote(lane('b'), waited: const {'z'});
+      await withStore((store, _) async {
+        await store.saveLaneNote(anna, chat, waiting);
+        await store.saveLaneNote(anna, chat, alone);
+      });
+      await withStore((store, _) async {
+        expect(await store.laneNotes(anna, chat), {waiting, alone});
+        final sent = LaneNote(lane('a'), column: 1, finishedAfter: 'sent');
+        await store.saveLaneNote(anna, chat, sent);
+        await store.saveLaneNote(anna, chat, LaneNote(lane('b')));
+        expect(await store.laneNotes(anna, chat), {sent});
+      });
+    },
+  );
+
+  test('what waited goes with everything else', () async {
+    final note = LaneNote(lane('a'), waited: const {'x'});
+    final ways = <String, Future<void> Function(WorkStore store)>{
+      'the chat': (store) => store.removeChat(chat),
+      'chosen chats': (store) => store.keepOnly({other}),
+      'the days': (store) =>
+          store.dropOld(now.add(const Duration(seconds: 1)), now: now),
+      'signing out': (store) => store.clear(),
+      'signing out for good': (store) => store.clearForGood(),
+    };
+    for (final MapEntry(key: name, value: erase) in ways.entries) {
+      await withStore((store, db) async {
+        await store.saveLaneNote(anna, chat, note);
+        expect(await db.query('lanes'), hasLength(1));
+        await erase(store);
+        expect(await db.query('lanes'), isEmpty, reason: name);
+      });
+    }
+  });
+
   test('count a new version only when something else was finished', () async {
     await withStore((store, db) async {
       Future<(Object?, Object?)> stamp() async {

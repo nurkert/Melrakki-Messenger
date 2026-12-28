@@ -90,13 +90,19 @@ final class FirstStart extends AppPhase {
 }
 
 final class Locked extends AppPhase {
-  const Locked(this.ways, {this.wasOpen = false});
+  const Locked(this.ways, {this.wasOpen = false, this.isInterrupted = false});
 
   final Set<Slot> ways;
 
   /// Whether the app was in front when it locked, or when it ended without
   /// being asked. Whoever locked it does not want to be let in again at once.
   final bool wasOpen;
+
+  /// Whether the computer locked or slept while somebody tried to open the
+  /// vault, or that took too long. Without a word the press would seem to do
+  /// nothing. The same with a wrong secret: whoever comes to the computer
+  /// afterwards does not learn whether it was the right one.
+  final bool isInterrupted;
 }
 
 /// The vault has no protection, and the system does not hand out its key. Never
@@ -258,6 +264,9 @@ final class AppController extends Notifier<AppPhase> {
   );
   final _lockSignals = StreamController<void>.broadcast(sync: true);
   int _signals = 0;
+
+  /// How many of them were no signal of the computer, but [lock].
+  int _asked = 0;
 
   /// The lock that is still running.
   Future<void> _locking = Future.value();
@@ -761,7 +770,7 @@ final class AppController extends Notifier<AppPhase> {
   Future<void> unlock(Future<VaultSession> Function(Vault vault) open) async {
     // The files of the last session may still be closing.
     await _locking;
-    await _open(() => open(vault));
+    await _open(() => open(vault), isUnlocking: true);
   }
 
   /// Destroys the keys and every file of the vault.
@@ -811,25 +820,53 @@ final class AppController extends Notifier<AppPhase> {
 
   /// Checking a passphrase takes seconds. Somebody may lock the computer or
   /// close its lid meanwhile, and must not find everything open afterwards.
-  Future<void> _open(Future<VaultSession> Function() open) async {
+  Future<void> _open(
+    Future<VaultSession> Function() open, {
+    bool isUnlocking = false,
+  }) async {
     final environment = ref.read(environmentProvider);
     final signals = _signals;
+    final asked = _asked;
     final since = environment.uptime();
     final awake = environment.newStopwatch()..start();
-    final session = await open();
+    bool isInterrupted(LockPolicy policy) {
+      final passed = environment.uptime() - since;
+      return signals != _signals ||
+          passed - awake.elapsed > const Duration(seconds: 2) ||
+          passed >= policy.limit;
+    }
+
+    // Whoever asked for the lock knows it.
+    Locked locked() => Locked(
+      _ways,
+      wasOpen: _change != null,
+      isInterrupted: isUnlocking && asked == _asked,
+    );
+    final VaultSession session;
+    try {
+      session = await open();
+    } on SlotNotOpened catch (error) {
+      final isWrong =
+          error.failure == SlotFailure.rejected &&
+          (error.slot == Slot.passphrase || error.slot == Slot.recovery);
+      if (!isUnlocking ||
+          !isWrong ||
+          _isEnding ||
+          !isInterrupted(environment.policy ?? _policyFor(null))) {
+        rethrow;
+      }
+      state = locked();
+      return;
+    }
     final profile = await _profileIn(session);
     final policy = environment.policy ?? _policyFor(profile);
-    final passed = environment.uptime() - since;
     if (_isEnding) {
       return _locking = session.close().then((_) {}, onError: (_) {});
     }
     // Without protection there is nothing to lock: it would open again by
     // itself.
-    if (session.canLock &&
-        (signals != _signals ||
-            passed - awake.elapsed > const Duration(seconds: 2) ||
-            passed >= policy.limit)) {
-      state = Locked(_ways, wasOpen: _change != null);
+    if (session.canLock && isInterrupted(policy)) {
+      state = locked();
       return _locking = session.lock().then((_) {}, onError: (_) {});
     }
     // For the same reason: what watched over the vault before the change must
@@ -1060,6 +1097,7 @@ final class AppController extends Notifier<AppPhase> {
     if (!(_session?.canLock ?? true)) return;
     // An opening that is still running locks as soon as it is done.
     _signals++;
+    _asked++;
     await _autoLock?.lock();
     await _locking;
     await _withdraw();

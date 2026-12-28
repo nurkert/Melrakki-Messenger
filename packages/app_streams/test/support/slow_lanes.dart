@@ -14,7 +14,11 @@ final class SlowLanes {
     Iterable<LaneNote> notes = const [],
   }) {
     for (final note in notes) {
-      final lane = _of(note.lane)..note = note;
+      final lane = _of(note.lane)
+        ..note = note
+        ..isFinished = note.waited.isNotEmpty
+        ..waited = note.waited;
+      _waited.addAll(note.waited);
       final column = note.column;
       final isUsable = column != null && column > 0 && column < maxColumns;
       lane.column = isUsable ? column : null;
@@ -321,7 +325,7 @@ final class SlowLanes {
     final noted = memory.note?.finishedAfter;
     if (last != null &&
         (!wasLane || isFound && (!memory.isAwake || memory.isFinished)) &&
-        !(memory.isFinished && noted == null)) {
+        !(memory.isFinished && noted == null && memory.waited.isEmpty)) {
       memory.isFinished = last.id == noted || _waited.contains(last.key);
       if (!_rested(last)) memory.isAwake = true;
     }
@@ -333,6 +337,12 @@ final class SlowLanes {
     memory
       ..isOpen = isHeld || memory.isAwake && !memory.isFinished && !isDeleted
       ..lastSent = last?.id ?? memory.lastSent;
+    final waited = {
+      for (final m in own)
+        if (memory.isFinished && _isUnsent(m) && _waited.contains(m.key)) m.key,
+    };
+    if ('$waited' != '${memory.waited}') _toStore.add(lane);
+    memory.waited = waited;
     final end = memory.lastSent;
     if (!memory.isFinished || end == null || end == noted) return;
     memory.note = LaneNote(
@@ -636,7 +646,18 @@ final class SlowLanes {
           lane,
     ];
     _toStore.removeAll(stored);
-    lines.addAll([for (final lane in stored) '${_of(lane).note}']..sort());
+    lines.addAll(
+      [
+        for (final lane in stored)
+          if (_of(lane) case _Memory(:final note, :final waited))
+            '${LaneNote(
+              lane, //
+              column: note?.column,
+              finishedAfter: note?.finishedAfter,
+              waited: waited,
+            )}',
+      ]..sort(),
+    );
     return lines;
   }
 }
@@ -660,6 +681,7 @@ final class _Memory {
   /// rows at the end that came since. Its line is only in them.
   Set<String>? beyond;
   LaneNote? note;
+  Set<String> waited = const {};
   int? column;
 
   /// The keys of its messages that stand in it, if it became a lane with older

@@ -337,6 +337,43 @@ void main() {
     });
   }
 
+  for (final (name, size, locale, scale, brightness) in [
+    ('phone', const Size(360, 740), const Locale('de'), 2.0, Brightness.dark),
+    (
+      'phone en',
+      const Size(360, 740),
+      const Locale('en'),
+      2.0,
+      Brightness.light,
+    ),
+    ('desktop', desktop, const Locale('en'), 1.0, Brightness.light),
+  ]) {
+    testWidgets('the lock says that it was interrupted, $name', (tester) async {
+      for (final ways in [
+        {Slot.passphrase, Slot.recovery},
+        {Slot.device, Slot.passphrase, Slot.recovery},
+      ]) {
+        final app = await AppTester.create(tester);
+        await app.start(
+          size: size,
+          locale: locale,
+          textScale: scale,
+          brightness: brightness,
+        );
+        await app.showAlone(
+          LockScreen(ways: ways, isInterrupted: true),
+          locale: locale,
+        );
+        expect(find.byType(AppNotice), findsOneWidget);
+        await app.picture(
+          'interrupted-${name.replaceAll(' ', '-')}-${ways.length}',
+          isCut: true,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    }, variant: name == 'desktop' ? onMac : onPhone);
+  }
+
   testWidgets('from right to left the sheet stands at the left', (
     tester,
   ) async {

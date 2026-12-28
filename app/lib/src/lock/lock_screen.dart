@@ -21,12 +21,20 @@ import 'erase_dialog.dart';
 import 'unlock_controller.dart';
 
 class LockScreen extends ConsumerStatefulWidget {
-  const LockScreen({super.key, required this.ways, this.wasOpen = false});
+  const LockScreen({
+    super.key,
+    required this.ways,
+    this.wasOpen = false,
+    this.isInterrupted = false,
+  });
 
   final Set<Slot> ways;
 
   /// Whether the app was in front when it locked.
   final bool wasOpen;
+
+  /// See [Locked.isInterrupted].
+  final bool isInterrupted;
 
   @override
   ConsumerState<LockScreen> createState() => _LockScreenState();
@@ -43,7 +51,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
 
   /// Whether the system is still to be asked, once for each time that the app
   /// comes to the front.
-  late bool _mayAsk = _hasDevice && !widget.wasOpen;
+  late bool _mayAsk = _hasDevice && !widget.wasOpen && !widget.isInterrupted;
 
   /// Whether somebody has pressed for it. A refusal of what was asked by
   /// itself needs no words: the ways in stand there.
@@ -156,6 +164,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
             (_wasPressed || state.problem != UnlockProblem.deviceRefused))
           if (_problem(texts, state.problem) case final problem?)
             SheetNotice(problem),
+        ..._interruption(texts, state),
         ..._eraseTrouble(texts, state),
       ],
       button: AppSheetButton(
@@ -185,6 +194,15 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     );
   }
 
+  /// Until the next try says something else.
+  List<Widget> _interruption(AppLocalizations texts, UnlockState state) => [
+    if (widget.isInterrupted &&
+        !state.isBusy &&
+        state.problem == null &&
+        state.wait == Duration.zero)
+      SheetNotice(texts.lockInterrupted, warns: false),
+  ];
+
   List<Widget> _eraseTrouble(AppLocalizations texts, UnlockState state) => [
     if (state.problem == UnlockProblem.eraseFailed)
       Padding(
@@ -205,6 +223,8 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       text: texts.lockText,
       focus: _passphraseFocus,
       children: [
+        // Above the field, which is what a small screen shows.
+        ..._interruption(texts, state),
         // Never offered for keeping: nobody knows yet whether this device is one
         // that somebody else manages.
         AppSecretGroup(
@@ -266,6 +286,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
               : _problem(texts, state.problem),
           onSubmitted: open,
         ),
+        ..._interruption(texts, state),
         ..._eraseTrouble(texts, state),
       ],
       button: AppSheetButton(
