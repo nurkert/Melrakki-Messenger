@@ -49,9 +49,11 @@ const _facts = {
   'sendFailed': 'Not sent, and why',
   'sendProblem': 'Not sent, and why',
   'notReached': 'Not arrived',
-  'edited': 'Edited',
+  'serviceArrived': 'At the service',
+  'reported': 'Not taken by the service',
+  'editedMark': 'Edited',
   'editWaits': 'Edit waits',
-  'failedChange': 'A change was refused',
+  'changeProblem': 'A change was refused',
   'contentDeleted': 'Deleted',
   'deleteWaits': 'Deleted',
   'messageUnencrypted':
@@ -85,6 +87,8 @@ const _others = {
   'takeBack',
   'sendSmaller',
   'changeDrop',
+  'whyButton',
+  'anotherService',
   'messageMenu',
   'playPlay',
   'attachmentOpen',
@@ -119,6 +123,7 @@ Message _say(
   List<ReadReceipt> readBy = const [],
   List<PendingChange> pending = const [],
   Unreached? unreached,
+  ServiceReport? report,
   bool isNameShared = false,
 }) => Message(
   id: id ?? text,
@@ -136,6 +141,7 @@ Message _say(
   readBy: readBy,
   pending: pending,
   unreached: unreached,
+  report: report,
 );
 
 void main() {
@@ -314,6 +320,24 @@ void main() {
     expect(corner(tester, 'one').sign, AppBubbleSign.problem);
     expect(inNote('Nobody else can read this'), findsOneWidget);
   });
+  fact(
+    'At the service',
+    [_say('one', by: anna, report: const ServiceReport(ServiceAnswer.arrived))],
+    (tester) {
+      expect(corner(tester, 'one').sign, AppBubbleSign.arrived);
+      expect(spoken(tester, 'one'), contains('arrived at'));
+    },
+  );
+  fact(
+    'Not taken by the service',
+    [_say('one', by: anna, report: const ServiceReport(ServiceAnswer.refused))],
+    (tester) {
+      expect(corner(tester, 'one').sign, AppBubbleSign.problem);
+      expect(inNote('Not sent to'), findsOneWidget);
+      expect(find.text('Why?'), findsOneWidget);
+      expect(spoken(tester, 'one'), contains('Not sent to'));
+    },
+  );
   fact(
     'Edited',
     [_say('one', edit: MessageEdit(_noon)), _say('two', at: 1)],
