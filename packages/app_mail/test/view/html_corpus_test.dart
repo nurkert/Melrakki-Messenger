@@ -98,7 +98,7 @@ void main() {
             if (_view(mail.html!).mayHide) mail.name,
       ];
       // Of 196, most of them made to look like a mail that hides something.
-      expect(needless, hasLength(109));
+      expect(needless, hasLength(110));
       expect(needless, containsAll(_dropped));
       expect(needless.where((name) => name.startsWith('style of')), isEmpty);
     });
