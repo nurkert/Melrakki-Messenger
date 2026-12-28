@@ -84,17 +84,24 @@ void main() {
     holds: holds ?? () => true,
   );
 
-  /// The chat of [account] with [bot], once both are in it.
+  /// The chat of [account] with [bot], once both are in it. To more than
+  /// twenty devices the SDK of the other side sends its keys in several parts.
+  /// This one may be among the last: with [mayComeLocked] the greeting can
+  /// come before its key.
   Future<(MatrixBotRoom, Room)> talking(
     MatrixAccount account,
-    Client bot,
-  ) async {
+    Client bot, {
+    bool mayComeLocked = false,
+  }) async {
     final (opened, there) = await (
       open(account, bot),
       comesIn(bot, greeting: 'Hello'),
     ).wait;
     if (opened is BotChatNotOpened) fail('not opened: ${opened.problem}');
-    expect((opened as BotChatOpened).greeting?.body, 'Hello');
+    expect(
+      (opened as BotChatOpened).greeting?.body,
+      mayComeLocked ? anyOf('Hello', isNull) : 'Hello',
+    );
     return (opened.room as MatrixBotRoom, there);
   }
 
@@ -605,7 +612,7 @@ void main() {
       return devices.every((id) => keys[id]!.verified) ? true : null;
     });
     final bot = await signedBot();
-    final (room, there) = await talking(account, bot);
+    final (room, there) = await talking(account, bot, mayComeLocked: true);
     room.events.listen((_) {});
     // Whom each request with keys goes to, in their order.
     List<Map<String, Set<String>>> sent() => [

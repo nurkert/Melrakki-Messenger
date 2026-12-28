@@ -9,10 +9,10 @@ import 'attachment_event.dart';
 import 'delayed_events.dart';
 import 'delayed_events.dart' as delayed show freeTimes;
 import 'matrix_client.dart';
-import 'message_index.dart' show nameOf;
 import 'quiet.dart';
 import 'scheduled_store.dart';
 import 'untrusted.dart';
+import 'whose_picture.dart';
 
 /// Only for tests: the pause between two requests, a clock that nobody can set,
 /// and the zone of the device.
@@ -1204,13 +1204,10 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     final own = client.userID!;
     return [
       if (client.changedIdentityOf(own) != null)
-        StaleRecipient(
-          Person(own, nameOf(room, own)),
-          StaleReason.identityChanged,
-        ),
+        StaleRecipient(client.personIn(room, own), StaleReason.identityChanged),
       for (final id in {...then.keys, ...now.keys}.toList()..sort())
         if (reason(id) case final reason?)
-          StaleRecipient(Person(id, nameOf(room, id)), reason),
+          StaleRecipient(client.personIn(room, id), reason),
     ];
   }
 

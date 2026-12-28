@@ -238,7 +238,9 @@ void main() {
     );
     await atAlice.setPicture(base64Decode(pictureWithPlace));
     state = await settled(atBob, (s) => s.pictureId != null);
-    final picture = (await atBob.loadPicture())!;
+    final picture = await bob.pictures
+        .load(state.pictureId!, ProfileSize.medium, chatId: chat)
+        .picture;
     expect(latin1.decode(picture), isNot(contains(hiddenPlace)));
     await atAlice.setPicture(null);
     await settled(atBob, (s) => s.pictureId == null);

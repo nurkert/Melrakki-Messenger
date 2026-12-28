@@ -143,6 +143,38 @@ void main() {
       expect(hints, isNot(contains('suppress-sound')));
     });
 
+    test('gets the picture from memory, and none if there is none', () async {
+      final notices = await start();
+      final picture = (
+        side: 2,
+        pixels: Uint8List.fromList([for (var i = 0; i < 16; i++) i]),
+        png: Uint8List(3),
+      );
+      Map<String, DBusValue> hints() =>
+          service.last.values[6].asStringVariantDict();
+      await notices.show(
+        'a',
+        words,
+        NoticeAlert.loud,
+        picture: () async => picture,
+      );
+      final data = hints()['image-data']!;
+      expect(data.signature, DBusSignature('(iiibiiay)'));
+      expect(
+        [for (final value in data.asStruct().take(6)) value.toNative()],
+        [2, 2, 8, true, 8, 4],
+      );
+      expect(data.asStruct().last.asByteArray(), picture.pixels);
+      for (final none in <Future<NoticePicture?> Function()?>[
+        null,
+        () async => null,
+        () async => throw StateError('locked meanwhile'),
+      ]) {
+        await notices.show('b', words, NoticeAlert.loud, picture: none);
+        expect(hints(), isNot(contains('image-data')));
+      }
+    });
+
     test('that reads no markup gets the text as it is', () async {
       abilities = ['body'];
       addTearDown(() => abilities = ['body', 'body-markup']);
@@ -290,6 +322,21 @@ void main() {
       await desktop.registerObject(service);
       return connect(isSandboxed: true);
     }
+
+    test('gets the picture as a file in the message', () async {
+      final notices = await start();
+      await notices.show(
+        'a',
+        words,
+        NoticeAlert.loud,
+        picture: () async =>
+            (side: 1, pixels: Uint8List(4), png: Uint8List.fromList([1, 2])),
+      );
+      final icon = service.last.values[1].asStringVariantDict()['icon']!;
+      expect(icon.signature, DBusSignature('(sv)'));
+      expect(icon.asStruct().first, const DBusString('bytes'));
+      expect(icon.asStruct().last.asVariant().asByteArray(), [1, 2]);
+    });
 
     test('gets markup that means only itself', () async {
       final notices = await start();

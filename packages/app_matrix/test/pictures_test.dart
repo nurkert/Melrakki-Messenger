@@ -355,6 +355,96 @@ void main() {
     });
   });
 
+  group('of a person', () {
+    Uint8List png(int width, int height) =>
+        img.encodePng(img.Image(width: width, height: height));
+
+    test('covers its circle, or lies within a room', () async {
+      for (final (width, height, whole) in [
+        (900, 600, false),
+        (600, 900, true),
+      ]) {
+        final image = await profilePicture(
+          png(width, height),
+          side: 60,
+          isWhole: whole,
+        );
+        expect((image.width, image.height), whole ? (40, 60) : (90, 60));
+        image.dispose();
+      }
+      // A very long one is not opened in its whole length.
+      final long = await profilePicture(png(4000, 10), side: 100);
+      expect(long.width, lessThanOrEqualTo(400));
+      long.dispose();
+    });
+
+    test('of a film only the first frame, and none that is large', () async {
+      Uint8List film(int side) {
+        final first = img.Image(width: side, height: side, numChannels: 4)
+          ..clear(img.ColorRgba8(200, 0, 0, 255));
+        first.addFrame(
+          img.Image(width: side, height: side, numChannels: 4)
+            ..clear(img.ColorRgba8(0, 0, 200, 255)),
+        );
+        return img.encodeGif(first);
+      }
+
+      final image = await profilePicture(film(80), side: 20);
+      expect(image.width, 20);
+      final data = (await image.toByteData())!;
+      expect(data.getUint8(0), greaterThan(150));
+      expect(data.getUint8(2), lessThan(50));
+      image.dispose();
+      await expectLater(
+        profilePicture(film(2100), side: 20),
+        failsBecause(RefusalReason.invalidInput),
+      );
+    });
+
+    test('a small file with too many pixels is not decoded', () async {
+      // A good picture, so nothing but the limit speaks against it.
+      final flat = img.encodePng(
+        img.Image(
+          width: 5200,
+          height: 5000,
+          format: img.Format.uint1,
+          numChannels: 1,
+        ),
+      );
+      expect(flat.length, lessThan(100 * 1000));
+      await expectLater(
+        profilePicture(flat, side: 60),
+        failsBecause(RefusalReason.invalidInput),
+      );
+      (await profilePicture(png(1000, 900), side: 60)).dispose();
+    });
+
+    test('of a chosen one only the part leaves, and nothing hidden', () async {
+      final half = img.Image(width: 200, height: 100);
+      for (final pixel in half) {
+        pixel.setRgb(pixel.x < 100 ? 220 : 0, 0, pixel.x < 100 ? 0 : 220);
+      }
+      final cut = await cutPicture(
+        img.encodePng(half),
+        const Rect.fromLTRB(0.5, 0, 1, 1),
+      );
+      final sent = await redrawnProfile(cut);
+      final seen = img.decodeImage(sent)!;
+      expect((seen.width, seen.height), (100, 100));
+      expect(seen.every((pixel) => pixel.r < 40 && pixel.b > 180), isTrue);
+      final hidden = await redrawnProfile(base64Decode(pictureWithPlace));
+      expect(latin1.decode(hidden), isNot(contains(hiddenPlace)));
+      expect(img.decodeImage(hidden)!.width, lessThanOrEqualTo(640));
+    });
+
+    test('for a notice it is cut to a circle', () async {
+      final round = await roundPicture(png(90, 60), side: 32);
+      expect(round.pixels, hasLength(32 * 32 * 4));
+      expect(round.pixels[3], 0);
+      expect(round.pixels[(16 * 32 + 16) * 4 + 3], 255);
+    });
+  });
+
   test('no colours come from what is no blurhash', () async {
     for (final text in ['', 'x', '~' * 100000, 'LEHV6nWB2yk8pyo0adR*.7kCMdn']) {
       await expectLater(

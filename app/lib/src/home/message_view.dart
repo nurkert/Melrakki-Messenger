@@ -19,6 +19,7 @@ import '../messages/link_view.dart';
 import '../messages/place_view.dart';
 import '../messages/poll_view.dart';
 import '../messages/sticker_view.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 
 /// What can be done with the messages of a conversation.
@@ -637,6 +638,11 @@ class MessageView extends ConsumerWidget {
                         for (final r in readers)
                           (id: r.person.id, name: r.person.shownName),
                       ],
+                      avatarOf: (i, size) => PersonAvatar(
+                        readers[i].person,
+                        chatId: chatId,
+                        size: size,
+                      ),
                       label: read,
                       names: read,
                       onPressed: () => actions.openDetails(message),

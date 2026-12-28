@@ -24,6 +24,10 @@ Open it with a hash; reload after changing it:
 
 `pictures.js` opens a picture of the album in the chat "Harz im Januar". `fluss.html#gruppe` starts there. Zoom and the preview before sending are only in the app.
 
+## The picture of somebody
+
+`faces.js` and `faces.css`: `fluss.html#ausschnitt` starts with the choice of the part that stands for somebody. The mouse or a finger moves the picture, the wheel, plus and minus zoom, the arrow keys move it. In the draft most people have initials. Pictures that come from a server, removing one, and the large view from the details of a chat are only in the app.
+
 ## Link previews
 
 The chat with Jonas Weber holds a link with the preview of its sender. The question before a link opens, the small form beside a square picture and the two switches are only in the app.

@@ -13,6 +13,7 @@ import 'place_event.dart';
 import 'poll_event.dart';
 import 'sticker_event.dart';
 import 'untrusted.dart';
+import 'whose_picture.dart';
 import 'work_store.dart';
 
 /// What can be the last message of a chat. Of calls only that there is
@@ -60,6 +61,7 @@ final class RoomNames {
 
   final Room _room;
   final _known = <String, String>{};
+  final _pictures = <String, String?>{};
   final _shared = <String, bool>{};
 
   /// How many members have a name that looks the same.
@@ -77,6 +79,12 @@ final class RoomNames {
 
   String of(String userId) => _known[userId] ??= nameOf(_room, userId);
 
+  /// See [WhosePicture.pictureIn].
+  String? pictureOf(String userId) => _pictures.putIfAbsent(
+    userId,
+    () => (_room.client as MatrixClient).pictureIn(_room, userId),
+  );
+
   /// Whether the name does not say who [userId] is: somebody else has it too,
   /// or it poses as an ID.
   bool isShared(String userId) => _shared[userId] ??= () {
@@ -88,6 +96,7 @@ final class RoomNames {
   /// Whether nothing that was asked of these names is different in [other].
   bool isSameIn(RoomNames other) =>
       _known.entries.every((e) => other.of(e.key) == e.value) &&
+      _pictures.entries.every((e) => other.pictureOf(e.key) == e.value) &&
       _shared.entries.every((e) => other.isShared(e.key) == e.value);
 }
 
@@ -415,7 +424,8 @@ final class MessageIndex {
   /// the other side.
   bool _isNameShared(String userId) => userId != _me && _names.isShared(userId);
 
-  Person person(String userId) => Person(userId, _name(userId));
+  Person person(String userId) =>
+      Person(userId, _name(userId), pictureId: _names.pictureOf(userId));
 
   int get _membersHere => _room.states[EventTypes.RoomMember]?.length ?? 0;
 
@@ -1442,6 +1452,7 @@ final class MessageIndex {
       key: _keyOf(event),
       senderId: event.senderId,
       senderName: _name(event.senderId),
+      senderPictureId: _names.pictureOf(event.senderId),
       isNameShared: _isNameShared(event.senderId),
       time: event.originServerTs,
       content: _withResult(event, shown),
@@ -1530,6 +1541,7 @@ final class MessageIndex {
       key: _keyOf(event),
       senderId: event.senderId,
       senderName: _name(event.senderId),
+      senderPictureId: _names.pictureOf(event.senderId),
       isNameShared: _isNameShared(event.senderId),
       time: event.originServerTs,
       content: switch (shown.content) {
