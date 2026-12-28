@@ -917,10 +917,10 @@ void main() {
         final said = find.textContaining('Goes to Telegram as a file');
         expect(said, findsNothing, reason: 'nobody knows it yet');
         await app.press('Send');
-        await decode(app, until: () => said.evaluate().isNotEmpty);
+        await app.pictures(until: () => said.evaluate().isNotEmpty);
         expect(chat.files.sent, isEmpty);
         await app.press('Send');
-        await decode(app, until: () => chat.files.sent.isNotEmpty);
+        await app.pictures(until: () => chat.files.sent.isNotEmpty);
         expect(chat.files.sent, hasLength(1));
       });
     }

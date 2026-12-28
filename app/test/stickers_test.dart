@@ -698,7 +698,7 @@ void main() {
       final said = find.textContaining('It goes as a picture');
       expect(said, findsNothing);
       await tester.tap(find.widgetWithText(AppButton, 'Send'));
-      await _decode(app, until: () => said.evaluate().isNotEmpty);
+      await app.pictures(until: () => said.evaluate().isNotEmpty);
       expect(other.sentNew, isEmpty);
       expect(said, findsOneWidget);
       await send(app, other);
