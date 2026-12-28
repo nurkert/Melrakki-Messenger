@@ -169,6 +169,30 @@ void main() {
     expect(connection.calls.last, 'leave');
   });
 
+  testApp('what changes behind the page is there when it closes', (
+    tester,
+  ) async {
+    final connection = FakeConnection(
+      logins: [login('17', state: LoginState.signInAgain)],
+    );
+    final account = _account(connection: connection, isOut: true);
+    final (app, _) = await open(tester, account);
+    await app.tap(find.text('Person 1'));
+    await app.press('Sign in again');
+    await begin(app, connection);
+    // Another device was faster.
+    account.services
+      ..out = const {}
+      ..signedOut = const []
+      ..arriving = 12;
+    account.chats = [_chat(1), _chat(2)];
+    await app.settle();
+    await give(app, {'session': 'one'});
+    expect(window, findsNothing);
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('not connected'), findsNothing);
+  });
+
   testApp('without an account there is one button, and no word of again', (
     tester,
   ) async {

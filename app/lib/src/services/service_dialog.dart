@@ -267,6 +267,10 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
     final navigator = Navigator.of(context);
     final theme = AppTheme.of(context);
     final route = PageRouteBuilder<void>(
+      // What lies below goes on as below any dialog. Behind an opaque route it
+      // would rest, and all of it at once would hear of what has changed while
+      // that goes.
+      opaque: false,
       transitionDuration: theme.duration(AppDurations.fast),
       reverseTransitionDuration: theme.duration(AppDurations.fast),
       pageBuilder: (_, _, _) => PopScope(
