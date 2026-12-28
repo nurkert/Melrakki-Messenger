@@ -30,6 +30,8 @@ import 'file_transfers.dart';
 import 'fresh_tokens.dart';
 import 'kept_clock.dart';
 import 'kept_days.dart';
+import 'last_event.dart';
+import 'last_messages.dart';
 import 'links.dart';
 import 'matrix_bot_chats.dart';
 import 'matrix_bridges.dart';
@@ -166,6 +168,7 @@ final class MatrixAccount implements ChatAccount {
     _work,
     _publishChats,
     takes: _arriving.takes,
+    onByHand: (chatId) => _arriving.onByHand(chatId),
   );
   final _noticeRules = NoticeRules();
 
@@ -203,6 +206,9 @@ final class MatrixAccount implements ChatAccount {
     join: (client, chatId) => directory.bring(client, chatId),
     onChanged: () => services.publish(),
   );
+
+  /// Finds what the list shows of chats that nobody has opened yet.
+  late final _lastMessages = LastMessages(isAsked: (room) => !_isBotRoom(room));
 
   /// What their bots say about accounts. Null on a workplace device, which has
   /// nothing to do with them.
@@ -551,7 +557,10 @@ final class MatrixAccount implements ChatAccount {
             .listen((_) => _publishSoon()),
       )
       ..add(client.onSyncStatus.stream.listen(_onSyncStatus));
-    client.onEntered = keptChats?.onEntered;
+    client
+      ..onEntered = keptChats?.onEntered
+      ..isBrought = _arriving.isBrought;
+    _lastMessages.attach(client);
     if (_limits == null) {
       if (_sharedTypes(client.homeserver!) case final types?) {
         _sharing.attach(client, types);
@@ -564,12 +573,18 @@ final class MatrixAccount implements ChatAccount {
     await _bridged.attach(client);
     _logins?.attach(client);
     services.attach(client);
+    final isAnswered = state == AccountState.online;
     _setState(AccountState.connecting);
     // The first list that is seen has its order already.
     await _overviews?.settleFirst(client.rooms).onError((_, _) {});
     _publishChats();
     _look([...client.rooms]);
     _arriving.attach(client);
+    // The first answer can be here before all of that was read. Nothing would
+    // say so again until the next one, half a minute later.
+    if (isAnswered && _client == client) {
+      _onSyncStatus(const SyncStatusUpdate(SyncStatus.finished));
+    }
     if (_limits == null) {
       unawaited(_files.pictures.dropForgotten().onError((_, _) => false));
     }
@@ -745,6 +760,7 @@ final class MatrixAccount implements ChatAccount {
       final isAgain = state != AccountState.online;
       _bridged.onOnline(again: isAgain);
       _arriving.onOnline(again: isAgain);
+      _lastMessages.onOnline(again: isAgain);
       _logins?.onOnline(again: isAgain);
       services.onOnline();
       _setState(AccountState.online);
@@ -762,6 +778,7 @@ final class MatrixAccount implements ChatAccount {
       };
       if (!isExpected) {
         _setState(AccountState.offline);
+        _lastMessages.onOffline();
         keptChats?.onUnreachable();
       }
     }
@@ -793,7 +810,11 @@ final class MatrixAccount implements ChatAccount {
             if (_toChat(client, room, pinOrder: pins[room.id]) case final chat)
               (
                 chat: chat,
-                time: chat.lastMessage?.time ?? _beginOf(client, room),
+                time: _cameAt(
+                  room,
+                  chat.lastMessage?.id,
+                  chat.lastMessage?.time ?? _beginOf(client, room),
+                ),
               ),
     ];
     // The newest activity first: that of the message which the list shows. The
@@ -807,11 +828,41 @@ final class MatrixAccount implements ChatAccount {
     chats = List.unmodifiable([for (final (:chat, time: _) in all) chat]);
     _chatUpdates.add(chats);
     directory.refresh(client);
+    _lastMessages.onList(chats);
   }
 
-  /// For a chat without a message: when the user came in, or when it was made.
-  static DateTime _beginOf(MatrixClient client, Room room) {
-    final known = room.latestEventReceivedTime;
+  /// How far ahead the clocks of others may be.
+  static const _aheadAtMost = Duration(minutes: 5);
+
+  /// The [time] of what the list shows of [room]. Who wrote it can have named any
+  /// time, and with one in the future the chat would stand above all others until
+  /// then. So when it was here first counts instead.
+  DateTime _cameAt(Room room, String? messageId, DateTime time) {
+    final now = _now();
+    if (!time.isAfter(now.add(_aheadAtMost))) return time;
+    final id = messageId ?? room.lastEvent?.eventId ?? '';
+    if (_trust.arrivalOf(room.id, id) case final known?) {
+      return known.isAfter(now) ? now : known;
+    }
+    unawaited(
+      _trust
+          .noteArrival(room.id, id, now, isOnly: _limits == null)
+          .onError((_, _) {}),
+    );
+    return now;
+  }
+
+  /// For a chat without a message that is known: when the user came in, or when
+  /// it was made. Nobody has meant the time at which a bridge has brought it, so
+  /// it stands below all others until there is a message.
+  DateTime _beginOf(MatrixClient client, Room room) {
+    final last = room.lastEvent;
+    final known = last == null || last.originServerTs == _never
+        ? null
+        : last.originServerTs;
+    if (LastEvent.isBrought(room) ?? _arriving.isBrought(room.id) ?? false) {
+      return known ?? _never;
+    }
     final own = room.getState(EventTypes.RoomMember, client.userID!);
     // Not when only the own name or picture has changed.
     final isEntry =
@@ -820,10 +871,17 @@ final class MatrixAccount implements ChatAccount {
           {'membership': 'join'} => false,
           _ => true,
         };
-    return isEntry && own.originServerTs.isAfter(known)
+    final made = switch (room.getState(EventTypes.RoomCreate)) {
+      final MatrixEvent created => created.originServerTs,
+      _ => _never,
+    };
+    final begin = known ?? made;
+    return isEntry && own.originServerTs.isAfter(begin)
         ? own.originServerTs
-        : known;
+        : begin;
   }
+
+  static final _never = DateTime.fromMillisecondsSinceEpoch(0);
 
   bool _isUnlisted(Room room) => _bridged.hides && _isBotRoom(room);
 
@@ -920,6 +978,7 @@ final class MatrixAccount implements ChatAccount {
       notices: _noticeRules.of(client, room.id),
       pinOrder: pinOrder,
       lastMessage: isWithBot ? null : _overviews!.lastMessage(room),
+      isLastUnknown: LastEvent.isUnknown(room),
       isWithBot: isWithBot,
       bridge: look == null
           ? null
@@ -1540,6 +1599,7 @@ final class MatrixAccount implements ChatAccount {
     await search.detach();
     _sharing.detach();
     _arriving.detach();
+    _lastMessages.detach();
     _logins?.detach();
     _bridged.detach();
     services.detach();

@@ -44,6 +44,7 @@ final class LocalStore {
     'recent_emoji',
     'voice:',
     'voice_speed',
+    'listens_at_ear',
     'voices_heard',
     'voices_since',
     'deleting:',

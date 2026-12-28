@@ -2,9 +2,12 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:math';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
+
+import 'ear/ear_channel.dart';
+import 'ear/ear_listening.dart';
 import 'media_player.dart';
 import 'media_source.dart';
 import 'voice/sample_source.dart';
@@ -17,13 +20,29 @@ typedef MediaLook = ({Duration? duration, ui.Size size, ui.Image? picture});
 /// Everything that plays and records. There is one while the vault is open,
 /// and [closeAll] ends it with the lock.
 final class AppPlayer {
-  AppPlayer({this._microphone = Microphone.new, this._isSilent = false});
+  AppPlayer({
+    this._microphone = Microphone.new,
+    this._isSilent = false,
+    this._earSystem = const EarChannel(),
+  });
 
   final SampleSource Function() _microphone;
 
   /// Everything plays without a sound, for tests on a computer that somebody
   /// works at.
   final bool _isSilent;
+  final EarSystem _earSystem;
+  final _isAtEar = ValueNotifier(false);
+  late final EarListening _ear = EarListening(
+    _earSystem,
+    mayBegin: () => _recorder?.isOver ?? true,
+    onChanged: () => _isAtEar.value = _ear.isAtEar,
+    onUse: () => onUse?.call(),
+  );
+
+  /// Called again and again while somebody listens at the ear. The screen is
+  /// dark then and nobody touches it, but the app is in use.
+  void Function()? onUse;
   final _players = <MediaPlayer>{};
   final _voices = <VoiceFile>{};
   static const _mostLooks = 2;
@@ -37,19 +56,41 @@ final class AppPlayer {
   /// [PlayerProblem.notAvailable].
   bool get isAvailable => MediaPlayer.isAvailable;
 
+  /// Whether a voice message can be heard at the ear here: on a phone with an
+  /// earpiece and the sensor beside it. Asks no sensor.
+  Future<bool> get canListenAtEar => _earSystem.isThere;
+
+  /// Whether a voice message goes to the earpiece when the phone is held to the
+  /// ear. While this is false the sensor is never asked.
+  set listensAtEar(bool value) => _ear.isOn = value;
+
+  /// Whether what plays is heard at the ear now, also between two messages of a
+  /// row.
+  ValueListenable<bool> get isAtEar => _isAtEar;
+
   /// Opens a file. It never throws for what is wrong with the file: see
   /// [MediaPlayer.problem]. The caller closes the player.
   ///
-  /// Of several that are not [isMuted] only one plays at a time.
-  MediaPlayer open(MediaSource source, {bool isMuted = false}) =>
-      _open(source, isMuted: isMuted);
+  /// Of several that are not [isMuted] only one plays at a time. Only what
+  /// [isVoice] can be heard at the ear.
+  MediaPlayer open(
+    MediaSource source, {
+    bool isMuted = false,
+    bool isVoice = false,
+  }) => _open(source, isMuted: isMuted, isVoice: isVoice);
 
-  MediaPlayer _open(MediaSource source, {required bool isMuted, int? longest}) {
+  MediaPlayer _open(
+    MediaSource source, {
+    required bool isMuted,
+    bool isVoice = false,
+    int? longest,
+  }) {
     _checkOpen();
     final player = MediaPlayer.create(
       source,
       isMuted: isMuted || _isSilent,
       longest: longest,
+      ear: isVoice && !isMuted && !_isSilent ? _ear : null,
       onPlay: _pauseOthers,
       onClosed: _players.remove,
     );
@@ -74,6 +115,8 @@ final class AppPlayer {
   VoiceRecorder record({Duration limit = const Duration(minutes: 15)}) {
     _checkOpen();
     _pauseOthers(null);
+    // Also between two messages. The microphone has its own settings.
+    _ear.release();
     unawaited(_recorder?.cancel());
     return _recorder = VoiceRecorder(
       _microphone(),
@@ -192,6 +235,8 @@ final class AppPlayer {
 
   Future<void> _closeAll() {
     _closed.complete();
+    onUse = null;
+    _ear.close();
     return Future.wait([
           for (final player in [..._players]) player.close(),
           for (final voice in [..._voices]) voice.close(),

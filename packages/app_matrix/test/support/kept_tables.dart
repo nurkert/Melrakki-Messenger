@@ -973,6 +973,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'recent_emoji': 'used last',
     'voice:': 'a recording that is not sent, by its chat',
     'voice_speed': 'a number',
+    'listens_at_ear': 'whether a voice message goes to the ear',
     'voices_heard':
         'IDs and times of voice messages; go after the days and with any chat',
     'voices_since': 'a time',
