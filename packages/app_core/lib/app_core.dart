@@ -38,6 +38,7 @@ export 'src/chat/values.dart' show sameEntries, sameItems;
 export 'src/chat/web_links.dart';
 export 'src/ids.g.dart';
 export 'src/lanes/lane.dart';
+export 'src/mail/shown_mail.dart';
 export 'src/notices/news.dart';
 export 'src/notices/notice.dart';
 export 'src/notices/notice_keeper.dart';

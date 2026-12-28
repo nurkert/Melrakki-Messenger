@@ -4150,5 +4150,68 @@
     }
   },
   "exportOpenedOpen": "You see a copy. It is deleted when the app is closed or opened again. Save the file here to keep it.",
-  "protectWithoutDevice": "The next try goes without fingerprint and face. Your passphrase is enough."
+  "protectWithoutDevice": "The next try goes without fingerprint and face. Your passphrase is enough.",
+  "mailHidden": "Hidden text?",
+  "mailSourceReadable": "Readable",
+  "mailSourceBytes": "As received",
+  "mailTwoVersions": "Two versions",
+  "mailPicturesWaiting": "{count, plural, =1{1 picture} other{{count} pictures}}",
+  "@mailPicturesWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailContent": "What the sender wrote",
+  "mailMayHide": "Some of the text in this mail may be hidden. The original shows everything that was sent.",
+  "mailSource": "Original",
+  "mailSourceBack": "Back to the mail",
+  "mailSourceLabel": "The original mail",
+  "mailFormatted": "Formatted",
+  "mailPlain": "Plain text",
+  "mailVersions": "The sender wrote this mail twice, and the words differ.",
+  "mailPictures": "Pictures from the web are loaded only if you want. The sender can then learn when you read this mail, and your internet address.",
+  "mailLoadPictures": "{count, plural, =1{Load 1 picture} other{Load {count} pictures}}",
+  "@mailLoadPictures": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailPicture": "Picture",
+  "mailPictureFailed": "This picture cannot be shown.",
+  "mailQuoteShow": "Show the quoted mail",
+  "mailQuoteHide": "Hide the quoted mail",
+  "mailIsCut": "This mail goes on. The original has the rest.",
+  "mailLeadsTo": "leads to {place}",
+  "@mailLeadsTo": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "mailImitates": "imitation: {place}",
+  "@mailImitates": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "mailLinkOther": "The text of this link names another place than the one it leads to.",
+  "mailLinkImitation": "The name of this website looks like another one. That is a common trick.",
+  "mailLinkHidden": "The address begins with words that look like another website.",
+  "mailLinkOutside": "It opens in another program. Is this where you want to go?",
+  "mailEncryptedTitle": "This mail is encrypted",
+  "mailEncryptedText": "It cannot be opened here yet. Save it to open it with a program that has your key.",
+  "mailPackedTitle": "This mail is packed into its signature",
+  "mailPackedText": "Its text cannot be shown here yet. Save it to open it with another program.",
+  "mailSigned": "This mail has a signature that was not checked. It proves nothing about the sender.",
+  "mailSave": "Save mail",
+  "mailUnreadable": "This mail cannot be shown as usual. This is the original.",
+  "mailTookLong": "This mail took too long to read. This is the original.",
+  "mailEmpty": "This mail has no text."
 }
