@@ -686,6 +686,8 @@ void main() {
       device.scheduled.cancel(id),
       failsWith(AccountFailure.unreachable),
     );
+    // Now it waits a while before it asks again.
+    await device.settle();
     expect(one().state, ScheduleState.cancelling);
     server.overrides[path] = usual;
     await device.account.signOut(loseKeys: true);
