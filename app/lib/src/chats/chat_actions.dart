@@ -101,6 +101,7 @@ final class ChatActions extends Notifier<ChatToast?> {
     if (!ref.mounted) return;
     _timer?.cancel();
     state = toast;
+    ref.read(partingsProvider.notifier).onToast(toast);
     if (toast == null || lasts) return;
     _timer = Timer(AppDurations.undo, () => show(null));
   }

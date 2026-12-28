@@ -127,12 +127,6 @@ final class Partings extends Notifier<Map<String, Parting>> {
           scheduleMicrotask(_onChats);
         }
       })
-      ..listen(chatToastProvider, (_, toast) {
-        // Without the way back no time runs. It comes again after the other one.
-        if (_waiting.isEmpty || toast?.note == ChatNote.leaving) return;
-        _timer?.cancel();
-        if (toast == null) scheduleMicrotask(_wait);
-      })
       // A provider may not change while another one does.
       ..listen(chatsProvider, (_, _) => scheduleMicrotask(_onChats));
     // Whoever locked or ended the app before the time was over.
@@ -173,7 +167,7 @@ final class Partings extends Notifier<Map<String, Parting>> {
     wasOpen: wasOpen,
     lastMessage: last == _noMessage ? null : last,
     losesUnsent:
-        ref.read(draftsProvider).of(chat.id).trim().isNotEmpty ||
+        (_account.draftOf(chat.id)?.text.trim().isNotEmpty ?? false) ||
         _account.scheduled.all.any((m) => m.chatId == chat.id) ||
         switch (chat.lastMessage?.delivery) {
           Delivery.sending || Delivery.failed => true,
@@ -191,6 +185,13 @@ final class Partings extends Notifier<Map<String, Parting>> {
         last.id != parting.lastMessage &&
         // Not an older one, because the newest was deleted.
         !last.time.isBefore(parting.chat.lastMessage?.time ?? last.time);
+  }
+
+  /// Without the way back no time runs. It comes again after another toast.
+  void onToast(ChatToast? toast) {
+    if (_waiting.isEmpty || toast?.note == ChatNote.leaving) return;
+    _timer?.cancel();
+    if (toast == null) scheduleMicrotask(_wait);
   }
 
   Iterable<Parting> get _waiting => state.values.where((p) => !p.isSent);
