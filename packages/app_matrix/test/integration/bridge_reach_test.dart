@@ -173,9 +173,12 @@ void main() {
     await timeline.sendAgain(old.id);
     final done = await shows(
       timeline,
-      'an answer',
+      'an answer, and how it came',
+      // A message is there a moment before the end of the sync, at which the
+      // bridge is looked at again.
       (state) =>
           answered(state, 'one') &&
+          state.bridge?.encrypts != null &&
           state.messages.any(
             (m) => m.id == old.id && m.content is RedactedContent,
           ),
