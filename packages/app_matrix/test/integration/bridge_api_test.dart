@@ -353,7 +353,7 @@ void main() {
       );
       expect((end as SignInDone).login.id.value, right.substring(1));
       // The status of this way is from before.
-    expect(await accountsOf(await opened()), {right.substring(1)});
+      expect(await accountsOf(await opened()), {right.substring(1)});
       final asked = [
         for (final step in steps.whereType<AskStep>()) step.fields.first.id,
       ];
