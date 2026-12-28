@@ -50,6 +50,7 @@ class SendDialog extends ConsumerStatefulWidget {
     required this.onCaption,
     required this.onMore,
     required this.onPaste,
+    required this.onInserted,
     required this.onSend,
     required this.onSchedule,
     required this.whyHeld,
@@ -69,6 +70,9 @@ class SendDialog extends ConsumerStatefulWidget {
 
   /// See [PasteFiles.onPaste].
   final Future<bool> Function() onPaste;
+
+  /// See [AppTextInput.onInserted].
+  final ValueChanged<Uint8List?> onInserted;
 
   /// Whether everything is stored now, and will go out.
   final Future<bool> Function(
@@ -842,6 +846,7 @@ class _SendDialogState extends ConsumerState<SendDialog> {
                   : texts.sendCaptionFile,
               maxLines: 4,
               autofocus: !isTouchPlatform,
+              onInserted: widget.onInserted,
               capitalization: TextCapitalization.sentences,
               onChanged: (text) {
                 widget.onCaption(text);

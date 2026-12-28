@@ -1649,6 +1649,10 @@
   "attachFolders": "Folders cannot be sent. Choose the files in them.",
   "attachNoCamera": "The camera is not allowed. You can change that in the settings of the system.",
   "attachNoPhotos": "The photos are not allowed. You can change that in the settings of the system.",
+  "insertedNoPicture": "The keyboard gave no picture that can be sent. PNG, JPEG, GIF and WebP can.",
+  "insertedWhileEditing": "A picture cannot go into a sent message. Finish the change first.",
+  "insertedWhileRecording": "Send or discard the recording first.",
+  "insertedNotNow": "No picture can be sent here at the moment.",
   "attachMost": "At most {count} at once. The rest was left out.",
   "@attachMost": {
     "placeholders": {
