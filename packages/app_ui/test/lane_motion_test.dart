@@ -410,6 +410,63 @@ void main() {
       expect(field(tester).rowMotion.isRunning, isFalse);
     });
 
+    for (final direction in TextDirection.values) {
+      testWidgets('take their lane along to its new place, ${direction.name}', (
+        tester,
+      ) async {
+        screen(tester);
+        final controller = AppTimelineController();
+        Widget talk(Set<int> shown) => LaneTalk(
+          rows: turns(40, shown: shown),
+          columns: [...shown]..sort(),
+          controller: controller,
+          direction: direction,
+          hasNode: (_) => false,
+        );
+        final argb = AppColors.light.lane1.toARGB32();
+        final rgba = ((argb << 8) | (argb >> 24)) & 0xFFFFFFFF;
+        final width = _size.width.toInt() * 2;
+
+        /// Every pixel of the lane on one line of the screen, from the edge
+        /// where the lanes are.
+        Future<List<int>> places() async {
+          final data = await shoot(tester);
+          return [
+            for (var x = 40; x < 120; x++)
+              if (data.getUint32(
+                    (700 * width +
+                            (direction == TextDirection.ltr
+                                ? x
+                                : width - 1 - x)) *
+                        4,
+                  ) ==
+                  rgba)
+                x,
+          ];
+        }
+
+        await tester.pumpWidget(talk({0, 1}));
+        await tester.pumpAndSettle();
+        final before = await places();
+        expect(before, hasLength(3));
+        controller.holdNewest(part: AppBubble.boxBelow, moves: true);
+        await tester.pumpWidget(talk({1}));
+        final motion = field(tester).rowMotion;
+        var last = await places();
+        expect(last.first, closeTo(before.first, 1));
+        while (motion.isRunning) {
+          await tester.pump(const Duration(milliseconds: 16));
+          final now = await places();
+          // Whole pixels, once, and only ever closer.
+          expect(now, hasLength(4));
+          expect(now.last - now.first, 3);
+          expect(now.first, lessThanOrEqualTo(last.first));
+          last = now;
+        }
+        expect(last.first, closeTo(before.first - 36, 1));
+      });
+    }
+
     testWidgets('go on when something else is held on the way', (tester) async {
       final controller = AppTimelineController();
       Widget talk(Set<int> shown) => LaneTalk(
