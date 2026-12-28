@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -425,4 +426,43 @@ void main() {
     );
     await timeline.close();
   });
+
+  test(
+    'a yes to a bridge changes what was read before, beside another',
+    () async {
+      world.called[_lid] = 'Lena (WA)';
+      final hello = text('Hello', sender: _lid);
+      await start({
+        _dm: world.room(
+          _dm,
+          others: [bot, _lid],
+          name: null,
+          // The newest is no message, so the list has looked further back.
+          timeline: [
+            called(_lid, 'Lena (WA)'),
+            hello,
+            reaction(hello['event_id']! as String, '👍'),
+          ],
+        ),
+      }, isConfirmed: false);
+      await account.confirm(
+        bot: '@signalbot:example.test',
+        service: const ServiceId('signal'),
+      );
+      await account.looks(
+        _dm,
+        (chat) => chat.lastMessage?.senderName == 'Lena (WA)',
+      );
+      final bridge = await account.confirm();
+      await account.looks(
+        _dm,
+        (chat) => chat.lastMessage?.senderName == 'Lena',
+      );
+      await (await account.bridgeRegistry()).remove(bridge.id);
+      await account.looks(
+        _dm,
+        (chat) => chat.lastMessage?.senderName == 'Lena (WA)',
+      );
+    },
+  );
 }
