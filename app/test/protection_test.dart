@@ -386,22 +386,16 @@ void main() {
       Future<void> Function() begin,
     ) async {
       final ends = <(Directory, TestDeviceKeys)>[];
-      var before = '';
+      String? before;
       void look() {
-        final all = app.root.listSync(recursive: true);
-        if (all.any((entry) => entry.path.endsWith('vault/app.db-wal'))) return;
-        final names = [
-          for (final entry in all)
-            if (!entry.path.contains(RegExp(r'-(wal|shm|journal)$')))
-              entry.path,
-        ]..sort();
-        if (names.join() == before) return;
-        before = names.join();
-        ends.add(app.snapshot());
+        final now = app.snapshot(unlike: before);
+        if (now == null) return;
+        before = now.names;
+        ends.add((now.folder, now.keys));
       }
 
       app.controller!.vault.onceInPlace = () async {
-        before = '';
+        before = null;
         look();
       };
       app.container!.listen(appControllerProvider, (_, _) => look());

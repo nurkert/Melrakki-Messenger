@@ -143,26 +143,51 @@ final class AppTester {
         }
       : null;
 
+  static final _journal = RegExp(r'-(wal|shm|journal)$');
+
+  /// Every file and folder here, without what SQLite keeps beside a database.
+  /// Null if something went while we looked.
+  String? _names() {
+    try {
+      return ([
+        for (final entry in root.listSync(recursive: true))
+          if (!_journal.hasMatch(entry.path)) entry.path,
+      ]..sort()).join('\n');
+    } on FileSystemException {
+      return null;
+    }
+  }
+
   /// The files and keys of [root] as they are now, for an app that starts after
-  /// this one was ended in the middle of something. Only while no database of
-  /// the vault itself is open: files that change while they are copied are no
-  /// picture of any moment.
-  (Directory, TestDeviceKeys) snapshot() {
+  /// this one was ended in the middle of something. With [unlike] only if other
+  /// files are there than those.
+  ///
+  /// Null while the vault itself is open, and if something was moved meanwhile:
+  /// that would be no picture of any moment.
+  ({Directory folder, TestDeviceKeys keys, String names})? snapshot({
+    String? unlike,
+  }) {
+    final names = _names();
+    if (names == null || names == unlike) return null;
+    if (File('${vaultFolder.path}/app.db-wal').existsSync()) return null;
+    final keys = openKeys.copy();
     final copy = Directory.systemTemp.createTempSync('app-ended-');
-    for (final entry in root.listSync(recursive: true)) {
-      final path = '${copy.path}${entry.path.substring(root.path.length)}';
-      if (entry is Directory) {
-        Directory(path).createSync(recursive: true);
-      } else if (entry is File) {
-        File(path).parent.createSync(recursive: true);
-        try {
-          entry.copySync(path);
-        } on PathNotFoundException {
-          // What SQLite keeps beside a database goes while we look.
+    try {
+      for (final path in names.split('\n')) {
+        final to = '${copy.path}${path.substring(root.path.length)}';
+        if (FileSystemEntity.isDirectorySync(path)) {
+          Directory(to).createSync(recursive: true);
+        } else {
+          File(to).parent.createSync(recursive: true);
+          File(path).copySync(to);
         }
       }
+      if (_names() == names) return (folder: copy, keys: keys, names: names);
+    } on FileSystemException {
+      // It was moved or deleted.
     }
-    return (copy, openKeys.copy());
+    copy.deleteSync(recursive: true);
+    return null;
   }
 
   static const _window = MethodChannel('app/window');
