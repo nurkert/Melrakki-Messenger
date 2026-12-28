@@ -313,6 +313,7 @@ final class MatrixTimeline implements ChatTimeline {
     final hasNewMessages = !identical(_published, _index.messages);
     _published = _index.messages;
     final reading = _index.reading;
+    final abilities = _abilities.now;
     final next = before.next(
       messages: hasNewMessages ? _index.messages : null,
       hasOlder: _hasOlder,
@@ -332,7 +333,8 @@ final class MatrixTimeline implements ChatTimeline {
       isMember: _isMember,
       bridge: _bridge,
       unreached: _unreached,
-      abilities: _abilities.now,
+      abilities: abilities,
+      clockError: abilities.isBridged ? _client.clockError : Duration.zero,
     );
     unawaited(_fetchWanted());
     polls.loadDoubted();
@@ -347,6 +349,7 @@ final class MatrixTimeline implements ChatTimeline {
         next.bridge == before.bridge &&
         next.unreached == before.unreached &&
         next.abilities == before.abilities &&
+        next.clockError == before.clockError &&
         next.readUpTo == before.readUpTo &&
         sameEntries(next.readUpToOf, before.readUpToOf) &&
         sameEntries(next.unreadOf, before.unreadOf) &&

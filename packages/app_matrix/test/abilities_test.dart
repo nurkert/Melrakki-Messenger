@@ -418,6 +418,76 @@ void main() {
     });
   });
 
+  group('the time for a change goes by the server:', () {
+    const limit = {'edit_max_age': 900};
+    Map<String, Object?> sentAt(DateTime time) =>
+        text('mine')..['origin_server_ts'] = time.millisecondsSinceEpoch;
+
+    for (final (name, error) in [
+      ('ahead', const Duration(hours: -1)),
+      ('behind', const Duration(hours: 1)),
+    ]) {
+      test('a clock here that is $name changes nothing', () async {
+        final now = DateTime.now().add(error);
+        server.date = now;
+        final (young, old) = (
+          sentAt(now.subtract(const Duration(minutes: 5))),
+          sentAt(now.subtract(const Duration(minutes: 16))),
+        );
+        final timeline = await chat(
+          says: {..._everything, ...limit},
+          timeline: [old, young],
+        );
+        EditBarrier? of(Map<String, Object?> event) =>
+            timeline.state.editBarrier(
+              timeline.state.messages.firstWhere(
+                (m) => m.id == event['event_id'],
+              ),
+            );
+        await timeline.shows((s) => s.clockError.abs().inMinutes >= 59);
+        expect(of(young), isNull);
+        expect(of(old), EditBarrier.tooOld);
+      });
+    }
+
+    test('one that waited too long fails, and keeps its words', () async {
+      final start = DateTime.now();
+      server.date = start;
+      final mine = sentAt(start);
+      final id = mine['event_id']! as String;
+      final timeline = await chat(
+        says: {..._everything, ...limit},
+        timeline: [mine],
+      );
+      Message now() => timeline.state.messages.firstWhere((m) => m.id == id);
+      server.isOnline = false;
+      await timeline.edit(id, 'better');
+      await timeline.shows((_) => now().pending.isNotEmpty);
+      // Twenty minutes later there is a connection again.
+      server
+        ..date = start.add(const Duration(minutes: 20))
+        ..isOnline = true;
+      await timeline.shows(
+        (_) => now().pending.any((c) => c.delivery == Delivery.failed),
+      );
+      expect(sent(), isEmpty, reason: 'nobody there would get it');
+      expect(now().pending.single.text, 'better');
+      expect((now().content as TextContent).text, 'mine');
+    });
+
+    test('an ordinary chat knows nothing of it', () async {
+      server.date = DateTime.now().add(const Duration(hours: 1));
+      await account.signInTo(server);
+      await account.receiveChat(server, [
+        text('old')..['origin_server_ts'] = 1000,
+      ]);
+      final timeline = await account.openTimeline(roomId);
+      await timeline.edit(timeline.state.messages.single.id, 'new');
+      await until(() => sent().isNotEmpty);
+      expect(timeline.state.clockError, Duration.zero);
+    });
+  });
+
   test('a reaction takes the place of the one before', () async {
     final said = text('hello', sender: lena);
     final timeline = await chat(
@@ -447,27 +517,30 @@ void main() {
     expect(own(), {'🎉'});
   });
 
-  test('of several reactions only the oldest goes, once there is no room', () async {
-    final said = text('hello', sender: lena);
-    final timeline = await chat(
-      says: {..._everything, 'reaction_count': 3},
-      timeline: [said],
-    );
-    final id = said['event_id']! as String;
-    Set<String> own() => {
-      for (final reaction
-          in timeline.state.messages.firstWhere((m) => m.id == id).reactions)
-        if (reaction.isMine) reaction.symbol,
-    };
-    for (final symbol in ['👍', '🎉', '🦊']) {
-      await timeline.react(id, symbol);
-      await timeline.shows((_) => own().contains(symbol));
-    }
-    expect(own(), {'👍', '🎉', '🦊'});
-    await timeline.react(id, '🌲');
-    await timeline.shows((_) => own().contains('🌲') && own().length == 3);
-    expect(own(), {'🎉', '🦊', '🌲'});
-  });
+  test(
+    'of several reactions only the oldest goes, once there is no room',
+    () async {
+      final said = text('hello', sender: lena);
+      final timeline = await chat(
+        says: {..._everything, 'reaction_count': 3},
+        timeline: [said],
+      );
+      final id = said['event_id']! as String;
+      Set<String> own() => {
+        for (final reaction
+            in timeline.state.messages.firstWhere((m) => m.id == id).reactions)
+          if (reaction.isMine) reaction.symbol,
+      };
+      for (final symbol in ['👍', '🎉', '🦊']) {
+        await timeline.react(id, symbol);
+        await timeline.shows((_) => own().contains(symbol));
+      }
+      expect(own(), {'👍', '🎉', '🦊'});
+      await timeline.react(id, '🌲');
+      await timeline.shows((_) => own().contains('🌲') && own().length == 3);
+      expect(own(), {'🎉', '🦊', '🌲'});
+    },
+  );
 
   test('polls, reactions and answers follow what is taken', () async {
     final poll = event('org.matrix.msc3381.poll.start', {

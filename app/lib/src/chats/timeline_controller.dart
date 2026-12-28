@@ -489,7 +489,7 @@ final class TimelineController extends Notifier<TimelineView> {
     return _undoable
         .map(state.find)
         .nonNulls
-        .where((m) => state.abilities.keepsDeleted(m, now))
+        .where((m) => state.state.keepsDeleted(m, now: now))
         .length;
   }
 

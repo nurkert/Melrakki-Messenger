@@ -250,6 +250,7 @@ final class TimelineState {
     this.bridge,
     this.unreached,
     this.abilities = ChatAbilities.all,
+    this.clockError = Duration.zero,
   }) : messages = List.unmodifiable(messages),
        issues = List.unmodifiable(issues),
        changes = List.unmodifiable(changes),
@@ -277,6 +278,7 @@ final class TimelineState {
     required this.bridge,
     required this.unreached,
     required this.abilities,
+    required this.clockError,
   }) : messages = messages == null
            ? before.messages
            : List.unmodifiable(messages),
@@ -348,6 +350,15 @@ final class TimelineState {
   /// The rights and all questions below know it already.
   final ChatAbilities abilities;
 
+  /// How far the clock of this device is behind the one of the server, by which
+  /// the time of messages goes. Zero if both agree, if it is not known, and
+  /// where no service limits anything.
+  final Duration clockError;
+
+  /// The time of the server at [now] of this device.
+  DateTime serverTime([DateTime? now]) =>
+      (now ?? DateTime.now()).add(clockError);
+
   /// The state that follows this one. Without [messages] none has changed. What
   /// else is left out is empty, not as before.
   TimelineState next({
@@ -366,6 +377,7 @@ final class TimelineState {
     BridgeCheck? bridge,
     Unreached? unreached,
     ChatAbilities abilities = ChatAbilities.all,
+    Duration clockError = Duration.zero,
   }) => TimelineState._next(
     this,
     messages: messages,
@@ -383,6 +395,7 @@ final class TimelineState {
     bridge: bridge,
     unreached: unreached,
     abilities: abilities,
+    clockError: clockError,
   );
 
   /// Whether [message] can go out once more, for those it has not reached.
@@ -425,9 +438,14 @@ final class TimelineState {
   bool canEdit(Message message, {DateTime? now}) =>
       mayEdit(message) && editBarrier(message, now: now) == null;
 
-  /// Why the service behind the chat would not take a change of [message].
+  /// Why the service behind the chat would not take a change of [message]. By
+  /// the clock of this device it is [now].
   EditBarrier? editBarrier(Message message, {DateTime? now}) =>
-      abilities.editBarrier(message, now ?? DateTime.now());
+      abilities.editBarrier(message, serverTime(now));
+
+  /// Whether [message] stays at that service, though it is deleted here.
+  bool keepsDeleted(Message message, {DateTime? now}) =>
+      abilities.keepsDeleted(message, serverTime(now));
 
   /// Whether an own [message] is one that can be changed at all.
   bool mayEdit(Message message) =>

@@ -69,13 +69,6 @@ const _kinds = {
 /// Of a [FilePlan] that is not about a sticker.
 AttachmentKind kindOf(FileUse use) => _kinds[use]!;
 
-/// What leaves in place of [poll], where nobody can vote in one. Without words
-/// of ours, whose language the others need not read.
-String pollAsText(NewPoll poll) => [
-  poll.question,
-  for (final (i, option) in poll.options.indexed) '${i + 1}. $option',
-].join('\n');
-
 /// What leaves in place of a place, where nobody knows those: a link that opens
 /// in every browser. As exact as the place, and nothing is asked of that page
 /// from here.

@@ -319,9 +319,12 @@ final class ChatAbilities {
       reply.works || thread.works && thread != Support.unknown;
 
   /// Until when an own [message] can be changed. Null for ever.
-  DateTime? editsUntil(Message message) => editsFor == null || !_isOut(message)
-      ? null
-      : message.time.add(editsFor! - _travel);
+  DateTime? editsUntil(Message message) =>
+      _isOut(message) ? editsUntilFor(message.time) : null;
+
+  /// The same for one that the server has from the time [sent].
+  DateTime? editsUntilFor(DateTime sent) =>
+      editsFor == null ? null : sent.add(editsFor! - _travel);
 
   /// It takes a moment until a change is there.
   static const _travel = Duration(seconds: 5);
@@ -455,3 +458,10 @@ final class ChatAbilities {
   static bool _sameMap<K, V>(Map<K, V>? a, Map<K, V>? b) =>
       identical(a, b) || a != null && b != null && sameEntries(a, b);
 }
+
+/// What leaves in place of [poll], where nobody can vote in one. Without words
+/// of ours, whose language the others need not read.
+String pollAsText(NewPoll poll) => [
+  poll.question,
+  for (final (i, option) in poll.options.indexed) '${i + 1}. $option',
+].join('\n');
