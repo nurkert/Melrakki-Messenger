@@ -7,6 +7,7 @@ import 'package:app_core/app_core.dart' hide Entries, SignInMethod;
 import 'package:app_matrix/app_matrix.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/bot_talk.dart' show leftIn;
 import '../support/bridge.dart';
 import '../support/bridge_book.dart';
 import '../support/homeserver.dart';
@@ -57,6 +58,38 @@ void main() {
 
   bool answered(TimelineState state, String words) =>
       said(state, 'Got: $words')?.senderId == repeater;
+
+  test('nobody signs in through a bot whose key was not compared', () async {
+    final (account, _) = await signIn('sign-in');
+    final registry = await account.bridgeRegistry();
+    final candidate = await BridgeSearch(
+      account.bridges,
+      book,
+      registry,
+    ).typed(exampleBot, const ServiceId('example'));
+    final bridge = await registry.confirm(
+      candidate!,
+      accepted: candidate.warnings,
+    );
+    final connection = account.connections[bridge.id]!;
+    await connection.open();
+    expect(connection.now.problem, ContactProblem.botNotChecked);
+    await connection.signIn();
+    expect(connection.now.step, isNull, reason: 'nothing begins');
+    final client = account.sdkClient!;
+    final chat = account.chatsWithBots.single.id;
+    final texts = await leftIn(client, chat);
+    expect(
+      texts.where((one) => one.sender == client.userID),
+      isEmpty,
+      reason: 'not even a question',
+    );
+    final device = connection.now.devices.single;
+    expect(device.mayRead, isFalse);
+    expect(await connection.checkByHand(device), isTrue);
+    expect(connection.now.problem, isNull);
+    expect(connection.now.phase, ConnectionPhase.open);
+  });
 
   test('a device that was compared by hand gets the keys', () async {
     final (account, storage) = await signIn('byhand');
