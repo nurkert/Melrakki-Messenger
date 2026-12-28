@@ -163,9 +163,11 @@ void main() {
     await _expire(account, bridge, book, login);
     await app.waitFor(find.text('$service has signed you out'));
 
-    await app.press('Sign in again');
+    // One line, because the key of the account still waits to be kept.
+    await app.tap(
+      find.widgetWithText(AppNoticeLine, '$service has signed you out'),
+    );
     await app.waitFor(find.text('Signed out'));
-    // The one above the chats is behind the dialog.
     await signIn('Sign in again');
     expect(connection.now.logins!.single.id, login);
     expect(connection.now.logins!.single.state, LoginState.connected);

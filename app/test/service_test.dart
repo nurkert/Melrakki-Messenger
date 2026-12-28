@@ -723,6 +723,18 @@ void main() {
     );
   }
 
+  // Where the same once more does harm, or cannot end in another way.
+  const isFinal = {
+    ...{FailReason.captcha, FailReason.busy, FailReason.tooManyAccounts},
+    ...{FailReason.alreadySignedIn, FailReason.notSignedIn},
+    ...{FailReason.notAllowed, FailReason.notFound},
+    ...{FailReason.limitedByService, FailReason.needsOtherMethod},
+    ...{FailReason.notSupported, FailReason.deviceNotTrusted},
+    ...{FailReason.noAnswer, FailReason.chatNotSafe},
+    ...{FailReason.otherBridge, FailReason.notConfirmed},
+    // Said on the page of the accounts, which has the button to begin.
+    FailReason.cancelled,
+  };
   for (final reason in FailReason.values) {
     testApp('after ${reason.name} the page says it and leads on', (
       tester,
@@ -747,6 +759,10 @@ void main() {
       final texts = lookupAppLocalizations(const Locale('en'));
       expect(says(texts.failReason(reason, _photos)), findsOneWidget);
       expect(find.textContaining('is connected'), findsNothing);
+      expect(
+        inDialog(find.widgetWithText(AppButton, 'Try again')),
+        isFinal.contains(reason) ? findsNothing : findsOneWidget,
+      );
       expect(
         says('Checkpoint'),
         saysMore(reason) ? findsOneWidget : findsNothing,
