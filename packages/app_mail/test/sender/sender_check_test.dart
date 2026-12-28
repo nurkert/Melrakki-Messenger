@@ -265,17 +265,24 @@ void main() {
 
   test('mails that nobody can look at do not keep others waiting', () async {
     final last = await arrive(good, received: start);
-    for (var i = 0; i < 60; i++) {
+    for (var i = 0; i < 120; i++) {
+      final received = start.add(Duration(minutes: 1 + i));
       final id = await arrive(
         good,
-        received: start.add(Duration(minutes: 1 + i)),
+        received: received,
         flags: MailFlags(i.isEven ? const [MailFlag.junk] : const []),
-        isWhole: false,
       );
-      // Not carried out yet, so it still lies where it was.
-      if (i.isOdd) {
-        await box.enqueue([(id, MoveWork(from: inbox, to: junk))]);
-      }
+      if (i.isEven) continue;
+      // It lies in both folders.
+      final head = (await box.head(id))!;
+      await box.arrive(junk, {
+        uid: readHeadOnly(head)!.toNewMail(
+          head: head,
+          size: (await box.mail(id))!.size,
+          received: received,
+        ),
+      });
+      expect(await box.placesOf(id), hasLength(2));
     }
     await check.checkDue();
     expect((await box.mail(last))!.verdict?.result, VerdictResult.verified);
