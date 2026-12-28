@@ -52,6 +52,11 @@ enum AppAction {
   ),
   markUnread(ActionGroup.conversation, 'alt+U', apple: 'primary+alt+U'),
   muteChat(ActionGroup.conversation, 'alt+N', apple: 'primary+alt+N'),
+  leaveChat(
+    ActionGroup.conversation,
+    'alt+shift+C',
+    apple: 'primary+alt+shift+C',
+  ),
   pinChat(
     ActionGroup.conversation,
     'alt+shift+U',
@@ -138,7 +143,10 @@ enum AppAction {
   toggleFullScreen(ActionGroup.app, 'F11'),
 
   openWorkplaceChats.keyless(ActionGroup.app),
-  eraseDevice.keyless(ActionGroup.app);
+  eraseDevice.keyless(ActionGroup.app),
+
+  /// Gives the vault a passphrase, where it has none.
+  protect.keyless(ActionGroup.app);
 
   const AppAction(this.group, this._defaultCombo, {String? apple})
     : _appleCombo = apple ?? _defaultCombo;
@@ -168,7 +176,7 @@ enum AppAction {
   ];
 
   /// Only on a device that somebody else manages.
-  bool get isForWorkplace => this == openWorkplaceChats || this == eraseDevice;
+  bool get isForWorkplace => this == openWorkplaceChats;
 
   /// Only where the server can send messages later.
   bool get isForScheduling => this == scheduleMessage || this == openScheduled;

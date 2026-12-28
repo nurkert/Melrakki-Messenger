@@ -31,6 +31,12 @@ Future<Vault> testVault(
 class TestDeviceKeys implements DeviceKeyHolder {
   final _keys = <String, SecureKey>{};
 
+  /// What a program finds that starts when this one ends right now.
+  TestDeviceKeys copy() => TestDeviceKeys()
+    .._keys.addAll({
+      for (final MapEntry(:key, :value) in _keys.entries) key: value.copy(),
+    });
+
   /// As if the person cancelled or the device had no biometrics.
   bool refuses = false;
 

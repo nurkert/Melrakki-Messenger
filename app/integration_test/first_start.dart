@@ -28,6 +28,7 @@ import 'package:app_vault/app_vault.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode, mapEquals;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Of the vault, to put something under the names of the real app in a simulator.
@@ -207,11 +208,8 @@ Future<String> _measure() async {
       '${kReleaseMode ? 'release' : 'debug'} build';
 }
 
-Future<void> _first(_At at, File key) async {
-  await at.start();
-  expect(at.phase, isA<FirstStart>());
-  expect(find.textContaining(_endedByItself), findsNothing);
-  await at.press('Get started');
+/// From the passphrase to the page that asks whether the key was kept.
+Future<String> _choose(_At at) async {
   for (final page in ['Choose a passphrase', 'Once more, to be safe']) {
     await at.waitFor(find.text(page));
     await at.type(_passphrase);
@@ -225,9 +223,30 @@ Future<void> _first(_At at, File key) async {
   }
   await at.waitFor(find.byType(AppKeySheet));
   final text = at.tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
-  await at.press('I have written it down');
+  final copy = find.widgetWithText(AppButton, 'Copy for a password manager');
+  if (copy.evaluate().isNotEmpty) {
+    // The clipboard of the system itself.
+    await at.tap(copy);
+    await at.waitFor(find.text('Copied'));
+    expect((await Clipboard.getData(Clipboard.kTextPlain))?.text, text);
+  }
+  await at.press('I have kept it');
+  if (Platform.isIOS || Platform.isMacOS || Platform.isAndroid) {
+    final left = await Clipboard.getData(Clipboard.kTextPlain);
+    expect(left?.text ?? '', isNot(contains(text)));
+  }
   await at.waitFor(find.byType(EditableText));
   await at.type(text);
+  return text;
+}
+
+Future<void> _first(_At at, File key) async {
+  await at.start();
+  expect(at.phase, isA<FirstStart>());
+  expect(find.textContaining(_endedByItself), findsNothing);
+  await at.press('Get started');
+  await at.press('Protect now');
+  final text = await _choose(at);
   await at.press('Finish');
   await at.waitFor(find.text(_signIn));
   // Of an invented vault that is erased again.
@@ -257,6 +276,44 @@ Future<void> _second(_At at, File key) async {
   await at.controller.erase();
   await at.waitFor(find.text('Get started'));
   expect((await vaultDirectory()).existsSync(), isFalse);
+
+  await _later(at);
+  expect((await vaultDirectory()).existsSync(), isFalse);
+}
+
+/// Without protection, then with it, and without it again: every key goes
+/// through the key store of this device.
+Future<void> _later(_At at) async {
+  await at.press('Get started');
+  await at.press('Later');
+  await at.waitFor(find.text('Go on without a passphrase?'));
+  await at.press('Go on without');
+  await at.waitFor(find.text(_signIn));
+  expect((at.phase as Unlocked).isProtected, isFalse);
+
+  at.controller.beginProtection();
+  await at.waitFor(find.text('Protect this device'));
+  await at.press('Protect now');
+  await _choose(at);
+  await at.press('Protect');
+  await at.waitFor(find.text('This device is protected'));
+  expect(find.textContaining('still there'), findsNothing);
+  await at.press('Continue');
+  await at.waitFor(find.text(_signIn));
+  await at.lock();
+  await at.type(_passphrase);
+  await at.press('Unlock');
+  await at.waitFor(find.text(_signIn));
+
+  await at.controller.removeProtection(
+    shown: await at.controller.newKeyPlace(),
+    passphrase: _passphrase,
+  );
+  await at.waitFor(find.text('The protection is gone'));
+  await at.press('Continue');
+  await at.waitFor(find.text(_signIn));
+  await at.controller.eraseUnprotected();
+  await at.waitFor(find.text('Get started'));
 }
 
 final class _At {

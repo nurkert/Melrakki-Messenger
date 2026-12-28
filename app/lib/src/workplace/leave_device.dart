@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../identity/identity_providers.dart';
 import '../lock/erase_dialog.dart';
 import '../shared/failure_text.dart';
 import 'kept_chats.dart';
@@ -61,7 +62,10 @@ class _LeaveDeviceDialogState extends ConsumerState<LeaveDeviceDialog> {
       label: signsOut ? texts.leaveDevice : texts.lockErase,
       warning: switch (_failure) {
         null => null,
-        AccountFailure.keysNotBackedUp => texts.signOutKeysText,
+        AccountFailure.keysNotBackedUp =>
+          ref.read(identityStatusProvider).holdsKey
+              ? texts.signOutHeldText
+              : texts.signOutKeysText,
         final failure => '${texts.failure(failure)} ${texts.leaveDeviceListed}',
       },
       isBusy: _isBusy,

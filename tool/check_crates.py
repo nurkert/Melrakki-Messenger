@@ -22,6 +22,9 @@ import sys
 import tarfile
 import time
 import tomllib
+import urllib.error
+
+
 import urllib.parse
 import urllib.request
 
@@ -36,7 +39,8 @@ REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 
 
 def fits(licence):
-    """Of "A OR B" one is enough, of "A AND B" both have to fit."""
+    """Of "A OR B" one is enough, of "A AND B" both have to fit. "A WITH B" is a licence of its own."""
+    licence = re.sub(r"(\S+) WITH (\S+)", r"\1-WITH-\2", licence)
     words = licence.replace("/", " OR ").replace("(", " ( ").replace(")", " ) ").split()
     terms = " ".join({"OR": "or", "AND": "and", "(": "(", ")": ")"}.get(word, str(word in LICENCES)) for word in words)
     return bool(words) and re.fullmatch(r"(True|False|or|and|[() ])+", terms) is not None and eval(terms)
@@ -59,14 +63,40 @@ def licence_of(crate):
         sys.exit(f"{label}: the archive has another checksum")
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         texts = {member.name.partition("/")[2]: tar.extractfile(member).read().decode("utf-8") for member in tar
-                 if member.isfile() and re.fullmatch(r"[^/]+/(LICEN[CS]E|COPYING|COPYRIGHT|NOTICE)[^/]*", member.name)
+                 if member.isfile() and re.fullmatch(r"[^/]+/(LICEN[CS]E|COPYING|COPYRIGHT|NOTICE)[^/]*", member.name, re.I)
                  or re.fullmatch(r"[^/]+/LICENSES/[^/]+\.txt", member.name)}
         manifest = tar.extractfile(f"{label}/Cargo.toml").read()
-    if any("MIT" in name for name in texts):
+        texts = texts or licence_beside(tar, manifest)
+    if any("MIT" in name.upper() for name in texts):
         texts = {name: text for name, text in texts.items() if "APACHE" not in name.upper()}
     if not texts:
         return stated(crate, manifest)
     return ["\n".join(line.rstrip() for line in text.strip().splitlines()) for _, text in sorted(texts.items())]
+
+
+def licence_beside(tar, manifest):
+    """For a crate whose archive has no text of its licence. That is in its repository, and the archive, whose
+    checksum is right, says in which commit."""
+    files = {member.name.partition("/")[2]: member for member in tar if member.isfile()}
+    # r-efi has the terms among its authors.
+    if "AUTHORS" in files and "-MIT:" in (text := tar.extractfile(files["AUTHORS"]).read().decode("utf-8")):
+        return {"AUTHORS": text}
+    if ".cargo_vcs_info.json" not in files:
+        return {}
+    commit = json.load(tar.extractfile(files[".cargo_vcs_info.json"]))["git"]["sha1"]
+    repository = tomllib.loads(manifest.decode("utf-8"))["package"].get("repository", "")
+    place = re.fullmatch(r"https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?(?:/tree/.*)?/?", repository)
+    if not place or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return {}
+    for name in ("LICENSE-MIT", "license-mit", "LICENSE"):
+        try:
+            url = f"https://raw.githubusercontent.com/{place[1]}/{commit}/{name}"
+            with urllib.request.urlopen(url, timeout=60) as answer:
+                return {name: answer.read().decode("utf-8")}
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+    return {}
 
 
 def stated(crate, archive):

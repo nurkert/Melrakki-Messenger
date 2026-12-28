@@ -51,6 +51,7 @@ void main() {
       await tester.pump();
       tester.view.viewInsets = const FakeViewPadding(bottom: 291 * 2);
       await film(app, '$name-begin');
+      await app.press('Protect now');
       await app.choosePassphrase();
       final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
       await app.keyboard(0);
@@ -65,7 +66,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await finger.up();
       await app.settle();
-      await app.press('I have written it down');
+      await app.press('I have kept it');
       await tester.enterText(find.byType(EditableText), key);
       app.account = FakeAccount(state: AccountState.signedOut);
       await app.press('Finish');
@@ -124,6 +125,7 @@ void main() {
       await app.start(size: size, brightness: Brightness.dark);
       await app.picture('window-$name-1');
       await app.press('Get started');
+      await app.press('Protect now');
       await app.picture('window-$name-2');
       await app.choosePassphrase();
       await app.picture('window-$name-3');
@@ -138,6 +140,7 @@ void main() {
     await app.start(size: const Size(844, 390));
     await app.picture('side-1');
     await app.press('Get started');
+    await app.press('Protect now');
     await app.keyboard(200);
     await app.picture('side-2');
     final sheet = tester.getRect(find.byType(EditableText));
@@ -193,7 +196,7 @@ void main() {
       await look('Weiter');
       final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
       await app.keyboard(0);
-      await look('Ich habe ihn aufgeschrieben');
+      await look('Ich habe ihn aufbewahrt');
       await app.keyboard(260);
       await tester.enterText(find.byType(EditableText), 'abcd');
       await app.settle();
@@ -213,7 +216,7 @@ void main() {
       await look('Fertigstellen');
       // With huge text it is higher than the room, and begins at its top.
       final trouble = tester.getRect(
-        find.textContaining('Vergleiche Gruppe 1'),
+        find.textContaining('ist nicht die gezeigte'),
       );
       expect(trouble.top, inInclusiveRange(60, 240));
       await tester.enterText(find.byType(EditableText), key);
@@ -259,7 +262,7 @@ void main() {
       app.account.state = AccountState.online;
       await app.settle();
       await look('Einrichten');
-      await look('Ich habe ihn aufgeschrieben');
+      await look('Ich habe ihn aufbewahrt');
       await app.keyboard(260);
       await tester.enterText(find.byType(EditableText), testRecoveryKey);
       await look('Einrichten');
@@ -284,6 +287,7 @@ void main() {
     expect(tester.getRect(button('Get started')).right, lessThan(640));
     await app.picture('mirrored-1');
     await app.press('Get started');
+    await app.press('Protect now');
     await app.picture('mirrored-2');
     final back = tester.getCenter(find.bySemanticsLabel('Back'));
     expect(back.dx, greaterThan(640));

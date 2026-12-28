@@ -31,6 +31,37 @@ void main() {
   );
 
   picture(
+    'request',
+    Topic.chats,
+    'Somebody new waits quietly between the chats until you answer.',
+    places: [onPhone, onPhone.dark.german, onComputer],
+    prepare: (app, story) => app.account.directory.entries = Entries(
+      invitations: [
+        const Invitation(
+          chatId: 'jule',
+          inviter: Person('@jule:example.net', 'Jule Sommer'),
+          name: null,
+          topic: null,
+          isDirect: true,
+          isEncrypted: true,
+        ),
+      ],
+    ),
+  );
+
+  picture(
+    'swiped-chat',
+    Topic.chats,
+    'A chat is muted or deleted with one finger, and there is a way back.',
+    places: [onPhone.dark, onPhone.german],
+    act: (at) async {
+      final row = find.widgetWithText(AppConversationTile, 'Mira Yılmaz');
+      await at.tester.drag(row, const Offset(-150, 0));
+      await at.settle();
+    },
+  );
+
+  picture(
     'conversation',
     Topic.conversation,
     'The evening before a trip, with everything a group needs in one place.',
@@ -320,8 +351,19 @@ void main() {
     isLocked: true,
     act: (at) async {
       await at.app.press(at.texts.welcomeBegin);
+      await at.app.press(at.texts.protectNow);
       await at.type(find.byType(AppTextField), 'four invented test words');
     },
+  );
+
+  picture(
+    'now-or-later',
+    Topic.safety,
+    'Protecting the device can wait, and the app says what that means.',
+    places: [onPhone, onPhone.dark.german],
+    hasVault: false,
+    isLocked: true,
+    act: (at) => at.app.press(at.texts.welcomeBegin),
   );
 
   picture(

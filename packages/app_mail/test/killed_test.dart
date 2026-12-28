@@ -70,6 +70,7 @@ Future<List<String>> _seen(MailStorage storage, MailStore store) async {
             '${p.shownFlags.bits} ${p.isLeaving}')}',
       );
     }
+    result.add('due ${await box.checks.due(killedAt)}');
   }
   return result;
 }
@@ -202,6 +203,7 @@ void main() {
     final methods = {
       for (final file in [
         'store/mail_box',
+        'store/mail_checks',
         'store/mail_store',
         'talks/mail_conversations',
       ])
@@ -216,7 +218,8 @@ void main() {
       'allMails', 'mail', 'placesOf', 'head', 'partsOf', 'raw', 'part',
       'entries', 'readyEntries', 'accounts', 'box', 'close', 'read',
       'conversation', 'withPerson', 'lanes', 'lane', 'mails', 'thread',
-      'suggestions',
+      'suggestions', 'due', 'toCheck', 'hasWrittenTo', 'oddNames',
+      'newestHeads',
       // Only a part of what saveIdentity does.
       'setOwnAddresses',
     };

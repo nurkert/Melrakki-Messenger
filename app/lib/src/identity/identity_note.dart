@@ -10,6 +10,21 @@ import '../scheduled/scheduled_providers.dart';
 import 'identity_providers.dart';
 import 'identity_texts.dart';
 
+/// Whether [IdentityNote] has something to say that has not come to its end.
+final hasIdentityNoteProvider = Provider<bool>((ref) {
+  final status = ref.watch(identityStatusProvider);
+  return status.shownKey == ShownKey.replaced ||
+      status.holdsKey ||
+      switch (status.state) {
+        IdentityState.unknown => false,
+        IdentityState.confirmed => status.lacksSecrets || lacksBackup(status),
+        IdentityState.missing ||
+        IdentityState.incomplete ||
+        IdentityState.unconfirmed ||
+        IdentityState.changed => true,
+      };
+});
+
 /// Above the chats, as long as something is missing for safe messages.
 class IdentityNote extends ConsumerWidget {
   const IdentityNote({super.key});

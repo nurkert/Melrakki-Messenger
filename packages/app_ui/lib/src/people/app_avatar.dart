@@ -58,7 +58,8 @@ class AppAvatar extends StatelessWidget {
     this.service = ServiceLook.matrix,
     this.size = 40,
     this.ground,
-  });
+    this.quiet = 0,
+  }) : assert(quiet >= 0 && quiet <= 1);
 
   /// A stable identifier, which decides the colour.
   final String id;
@@ -83,17 +84,51 @@ class AppAvatar extends StatelessWidget {
   /// The colour behind the avatar, for the ring around the badge.
   final Color? ground;
 
+  /// 1 takes the colour out: nothing connects the user with them yet. 0 is as
+  /// everywhere, and in between it is on its way.
+  final double quiet;
+
+  /// How much of its colour the ground keeps while it is [quiet].
+  static const _trace = 0.35;
+
+  static Color _paler(Color color, double quiet) {
+    if (quiet == 0) return color;
+    final hsl = HSLColor.fromColor(color);
+    return hsl
+        .withSaturation(hsl.saturation * (1 - quiet * (1 - _trace)))
+        .toColor();
+  }
+
+  /// The colours of a picture fade to grey, by how bright they look.
+  static ColorFilter _grey(double quiet) {
+    final keeps = 1 - quiet;
+    final (r, g, b) = (0.2126 * quiet, 0.7152 * quiet, 0.0722 * quiet);
+    return ColorFilter.matrix([
+      r + keeps, g, b, 0, 0, //
+      r, g + keeps, b, 0, 0, //
+      r, g, b + keeps, 0, 0, //
+      0, 0, 0, 1, 0, //
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     final colors = theme.colors;
     final pair = avatarColorsFor(id);
-    final background = theme.isDark
-        ? Color.lerp(colors.onLight, pair.deep, 0.38)!
-        : Color.lerp(colors.window, pair.deep, 0.24)!;
-    final foreground = theme.isDark
-        ? Color.lerp(colors.mixLight, pair.light, 0.70)!
-        : Color.lerp(colors.mixDark, pair.deep, 0.50)!;
+    final background = _paler(
+      theme.isDark
+          ? Color.lerp(colors.onLight, pair.deep, 0.38)!
+          : Color.lerp(colors.window, pair.deep, 0.24)!,
+      quiet,
+    );
+    final foreground = Color.lerp(
+      theme.isDark
+          ? Color.lerp(colors.mixLight, pair.light, 0.70)!
+          : Color.lerp(colors.mixDark, pair.deep, 0.50)!,
+      colors.textMuted,
+      quiet,
+    )!;
     final picture = this.picture;
     final letters = Center(
       child: icon != null
@@ -158,7 +193,16 @@ class AppAvatar extends StatelessWidget {
                 color: background,
                 shape: BoxShape.circle,
               ),
-              child: picture == null ? face : ClipOval(child: face),
+              child: picture == null
+                  ? face
+                  : ClipOval(
+                      child: quiet == 0
+                          ? face
+                          : ColorFiltered(
+                              colorFilter: _grey(quiet),
+                              child: face,
+                            ),
+                    ),
             ),
             if (MediaQuery.highContrastOf(context))
               DecoratedBox(

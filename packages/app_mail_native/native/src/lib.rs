@@ -9,13 +9,19 @@ mod answer;
 #[allow(unsafe_code)]
 pub mod ask;
 mod bounds;
+mod dns;
 mod domain;
 mod field;
+mod lookalike;
 mod part;
+mod signature;
 mod structure;
 
 pub use answer::{Answer, Refusal};
+pub use dns::{txt_pieces, txt_records};
 pub use domain::domain;
 pub use field::{Form, field};
+pub use lookalike::looks;
 pub use part::{bytes, text};
+pub use signature::{Key, State, signatures};
 pub use structure::{Limits, structure};

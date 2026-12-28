@@ -25,9 +25,13 @@ impl Answer {
         self.number(u32::try_from(count).unwrap_or(u32::MAX));
     }
 
+    pub fn bytes(&mut self, bytes: &[u8]) {
+        self.count(bytes.len());
+        self.0.extend_from_slice(bytes);
+    }
+
     pub fn text(&mut self, text: &str) {
-        self.count(text.len());
-        self.0.extend_from_slice(text.as_bytes());
+        self.bytes(text.as_bytes());
     }
 
     /// An empty text and none are told apart.

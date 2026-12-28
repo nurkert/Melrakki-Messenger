@@ -20,6 +20,7 @@ import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_keyboard_space.dart';
 import 'app_bubble.dart' show AppDaySign;
+import 'app_lit.dart';
 
 /// Scrolls messages with the newest at the bottom.
 ///
@@ -139,7 +140,7 @@ class AppTimelineController {
   void focusOlder() => _view?._moveFocus(1);
   void focusNewer() => _view?._moveFocus(-1);
 
-  /// Brings an item into view and lets it glow for a moment. It can be any
+  /// Brings an item into view and lights it up for a moment, see `AppLit`. It can be any
   /// distance away. With [takesFocus] the keyboard goes there too.
   void show(String id, {bool takesFocus = false}) =>
       _view?._show(id, takesFocus: takesFocus);
@@ -225,6 +226,9 @@ final class AppTimelinePlace {
 class _AppTimelineViewState extends State<AppTimelineView> {
   static const _near = 600.0;
 
+  /// Room above the beginning of an item that somebody went to.
+  static const _clear = 20.0;
+
   /// Closer to the bottom than this, the newest item counts as seen.
   static const _seenDistance = 48.0;
 
@@ -282,8 +286,9 @@ class _AppTimelineViewState extends State<AppTimelineView> {
   /// The running animation of the view.
   _Glide? _glide;
 
-  /// The item that was shown last, and how often one was.
-  String? _glowing;
+  /// The item that was gone to, until its light is out, and how often there was
+  /// one.
+  String? _lit;
   int _shows = 0;
 
   /// The day that the sign at the top says. Null while its label can be seen.
@@ -331,6 +336,11 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     final day = dayAt(first.widget.index);
     // The label comes from below and is replaced where it would go away.
     _day.value = day.isLabelled && top + 16 > sign ? null : day.text;
+  }
+
+  /// Whoever scrolls away and comes back sees no second light.
+  void _onLit(String id, int? shows) {
+    if (_lit == id && _shows == shows) _lit = null;
   }
 
   /// Who wants to know whether it can be seen.
@@ -415,14 +425,17 @@ class _AppTimelineViewState extends State<AppTimelineView> {
   }
 
   /// Moves the item at the fixed point up from the lower edge. [share] is the
-  /// part of the free room that stays above it.
-  void _placeFixed(double share) {
+  /// part of the free room that stays above it. Of one that is higher than the
+  /// room the end is seen, or [showsTop].
+  void _placeFixed(double share, {bool showsTop = false}) {
     if (!_scroll.hasClients) return;
     final position = _scroll.position;
     final free =
         position.viewportDimension - widget.topPadding - widget.bottomPadding;
     final height = _placeOf(widget.ids[_newer])?.height ?? 0;
-    final to = -math.max(0.0, (free - height) * (1 - share));
+    final to = showsTop && height + _clear > free
+        ? height + _clear - free
+        : -math.max(0.0, (free - height) * (1 - share));
     position.jumpTo(
       to.clamp(position.minScrollExtent, position.maxScrollExtent),
     );
@@ -432,7 +445,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     final index = widget.ids.indexOf(id);
     if (index < 0 || !_scroll.hasClients) return;
     setState(() {
-      _glowing = id;
+      _lit = id;
       _shows++;
     });
     final place = _placeOf(id);
@@ -442,8 +455,11 @@ class _AppTimelineViewState extends State<AppTimelineView> {
       final (top, bottom) = (widget.topPadding, height - widget.bottomPadding);
       if (place.top >= top && place.bottom <= bottom) return;
       final middle = (top + bottom) / 2;
-      // Of a tall one its beginning.
-      final at = math.min(place.center.dy, place.top + (bottom - top) / 2);
+      // Of a tall one its beginning, with the light around it.
+      final at = math.min(
+        place.center.dy,
+        place.top - _clear + (bottom - top) / 2,
+      );
       return _scrollBy(middle - at);
     }
     // The heights in between are only estimates, so it becomes the fixed
@@ -459,7 +475,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
       ..addPostFrameCallback((_) {
         _isPlacing = false;
         if (!mounted || _newer >= widget.ids.length) return;
-        _placeFixed(0.5);
+        _placeFixed(0.5, showsTop: true);
         if (takesFocus) _items[id]?._node.requestFocus();
       })
       ..scheduleFrame();
@@ -931,7 +947,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
       id: id,
       index: index,
       view: this,
-      glow: id == _glowing ? _shows : null,
+      shows: id == _lit ? _shows : null,
       child: Builder(
         builder: (context) {
           final item = widget.itemBuilder(context, index);
@@ -1258,7 +1274,7 @@ class _Item extends StatefulWidget {
     required this.id,
     required this.index,
     required this.view,
-    required this.glow,
+    required this.shows,
     required this.child,
   });
 
@@ -1268,8 +1284,8 @@ class _Item extends StatefulWidget {
   final int index;
   final _AppTimelineViewState view;
 
-  /// Another number lets it glow again.
-  final int? glow;
+  /// Another number lights it up again.
+  final int? shows;
   final Widget child;
 
   @override
@@ -1372,9 +1388,18 @@ class _ItemState extends State<_Item> {
       onKeyEvent: _onKey,
       child: _ItemFocus(
         hasFocus: _hasFocus,
-        child: widget.glow == null
-            ? widget.child
-            : _Glow(key: ValueKey(widget.glow), child: widget.child),
+        child: AppLightUp(
+          shows: widget.shows,
+          onDone: () {
+            // Built anew at another place, it goes on there.
+            if (widget.view._items[widget.id] case final item?
+                when item != this) {
+              return;
+            }
+            widget.view._onLit(widget.id, widget.shows);
+          },
+          child: widget.child,
+        ),
       ),
     ),
   );
@@ -1396,32 +1421,6 @@ class _RenderRow extends RenderProxyBox {
   void performLayout() {
     super.performLayout();
     height = size.height;
-  }
-}
-
-/// Shows which item was looked for.
-class _Glow extends StatelessWidget {
-  const _Glow({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = AppTheme.of(context);
-    final color = theme.colors.fill;
-    return TweenAnimationBuilder(
-      tween: Tween<double>(begin: 1, end: 0),
-      // Also with reduced motion: it only fades.
-      duration: AppDurations.glow,
-      curve: const Interval(0.4, 1, curve: Curves.easeOut),
-      builder: (context, value, child) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: color.a * value),
-        ),
-        child: child,
-      ),
-      child: child,
-    );
   }
 }
 

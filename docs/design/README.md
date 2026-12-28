@@ -7,7 +7,7 @@ Clickable draft of Melrakki with German sample content. `tokens.json` is the sin
 
 ## First start and lock
 
-`start.js`, `start.css` and `scenes.py`: `fluss.html#start` begins with the first page, `fluss.html#sperre` with the lock. The words `K7QF M2XR 9TBD W4HN C8PJ 3LVA Y6EZ R5GS D1MK T9WQ F2BX N7CH V4RT` are the key. The landscape comes from `brand/scenes`. Going back with a finger, the page for a device that somebody else manages, the switch for fingerprint or face, the browser and every trouble are only in the app.
+`start.js`, `start.css` and `scenes.py`: `fluss.html#start` begins with the first page, `fluss.html#sperre` with the lock, `fluss.html#schutz` with protecting a device later. The words `K7QF M2XR 9TBD W4HN C8PJ 3LVA Y6EZ R5GS D1MK T9WQ F2BX N7CH V4RT` are the key. The landscape comes from `brand/scenes`. Which three groups are asked for is chosen anew each time; the whole key is taken as well. What can stop the change, taking the protection away, going back with a finger, the page for a device that somebody else manages, the switch for fingerprint or face, the browser and every trouble are only in the app.
 
 ## Connecting a service
 
@@ -62,6 +62,8 @@ The chat with Jonas Weber holds a link with the preview of its sender. The quest
 ## The list
 
 `lively.js` and `lively.css`: the northern lights below the list, the layer behind what floats at the top, green for what is new, and the head of the fox. "Aussehen" stands at the lower end of the list on a computer and is only in the draft.
+
+`actions.js` and `actions.css`: a request stands between the chats and can be accepted, a chat is swiped to the left for "Stumm" and "Löschen", all the way deletes it, and a search hit or an answered message in the chat gets the light of its own shape. Many requests, a slow or failing server, chats of a bridge and the setting for a full swipe are only in the app.
 
 ## Window frame
 

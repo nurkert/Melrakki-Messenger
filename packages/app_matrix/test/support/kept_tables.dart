@@ -964,6 +964,10 @@ const Map<String, Map<String, String>> keptKinds = {
     'deleting:':
         'IDs of messages whose deletion can still be taken back, by their chat',
     'notices_before:': 'how loud a chat was before it was muted',
+    'request_since:': 'when an invitation was seen first, by its chat',
+    'leaving:': 'that a chat is to be left once nobody takes it back',
+    'hidden:': 'since when a chat of a bridge is hidden, by its chat',
+    'full_swipe': 'what a swipe all the way does',
     'notice_level': 'how much a notice shows',
     'notice_asked': 'whether the user was asked',
     'notice_ids': 'numbers of shown notices and their chats',
@@ -971,6 +975,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'issues_no_device': 'that a note was read',
     'bridges_told': 'the bots of bridges about which a note was read',
     'identity_later': 'a note that was put off',
+    'protect_later': 'never here: this device always has a passphrase',
     'lane_hint': 'that a hint about hiding threads was shown',
     'link_previews': 'never here: this device shows none and has no switch',
     'link_previews_encrypted': 'the same',

@@ -21,6 +21,8 @@ import '../media/avatar_store.dart';
 import '../messages/link_previews.dart';
 import '../notices/notices_dialog.dart';
 import '../people/picture_dialog.dart';
+import '../protection/protect_notes.dart';
+import '../protection/protection.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../shared/avatars.dart';
@@ -35,6 +37,7 @@ import '../workplace/kept_chats.dart';
 import '../workplace/kept_chats_dialog.dart';
 import '../workplace/leave_device.dart';
 import 'account_page_dialog.dart';
+import 'full_swipe.dart';
 import 'identity_dialog.dart' show inGroups;
 
 /// Who is signed in, and the way out.
@@ -174,6 +177,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                     ),
                   ),
                 ),
+              const ProtectionRow(),
               const SharingRow(),
               if (ref.watch(
                 identityStatusProvider.select((s) => s.canRenewKey),
@@ -192,6 +196,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                   onPressed: () => unawaited(openScheduled(context)),
                 ),
               const NoticesRow(),
+              const FullSwipeRow(),
               const LinkPreviewsRow(),
               const BridgeBotsRow(),
               // The only way to them without a keyboard.
@@ -221,7 +226,9 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                       )
                     : const SizedBox(),
               ),
-              if (ref.watch(keptChatsProvider) != null)
+              // Elsewhere the way to it is on the lock screen.
+              if (ref.watch(keptChatsProvider) != null ||
+                  !ref.watch(protectionProvider).isProtected)
                 AppRow(
                   icon: AppIcons.trash,
                   title: texts.actionEraseDevice,

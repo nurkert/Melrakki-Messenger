@@ -4,6 +4,30 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../shared/sheet_parts.dart';
+
+/// The last way out where there is no lock screen that leads to it.
+class EraseWay extends StatelessWidget {
+  const EraseWay({super.key, required this.onErase});
+
+  final Future<void> Function() onErase;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    return SheetWay(
+      texts.lockErase,
+      onPressed: () async {
+        final sure = await showAppDialog<bool>(
+          context,
+          closeLabel: texts.close,
+          builder: (_) => EraseDialog(text: texts.keyNotReleasedErase),
+        );
+        if (sure ?? false) await onErase();
+      },
+    );
+  }
+}
 
 /// The last way out. It takes reading and typing a word, so that nobody gets
 /// here by a wrong click.

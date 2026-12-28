@@ -30,7 +30,12 @@ void main(List<String> args) => build(args, (input, output) async {
     OS.android || OS.linux => code.cCompiler?.compiler.toFilePath(),
     _ => null,
   };
-  final targetName = target.toUpperCase().replaceAll('-', '_');
+  final archiver = switch (code.targetOS) {
+    OS.android || OS.linux => code.cCompiler?.archiver.toFilePath(),
+    _ => null,
+  };
+  final cName = target.replaceAll('-', '_');
+  final targetName = cName.toUpperCase();
   final rust = await _rust(target, sources, cargoHome);
   final result = await Process.run(
     rust.cargo,
@@ -48,8 +53,21 @@ void main(List<String> args) => build(args, (input, output) async {
       'RUSTC': ?rust.rustc,
       'CARGO_ENCODED_RUSTFLAGS': flags.join('\x1f'),
       if (compiler != null) 'CARGO_TARGET_${targetName}_LINKER': compiler,
-      if (code.targetOS == OS.macOS)
+      // AWS-LC is written in C. Never the one that some system may have: the
+      // version is part of Cargo.lock.
+      'AWS_LC_SYS_USE_SYSTEM': '0',
+      if (compiler != null) 'CC_$cName': compiler,
+      if (archiver != null) 'AR_$cName': archiver,
+      if (code.targetOS == OS.android)
+        'CFLAGS_$cName':
+            '--target=${_androidClang(code.targetArchitecture)}'
+            '${code.android.targetNdkApi}',
+      if (code.targetOS == OS.macOS) ...{
         'MACOSX_DEPLOYMENT_TARGET': _version(code.macOS.deploymentVersion),
+        // Below Xcode the compiler of its toolchain comes first on the PATH,
+        // and that one finds no header of the system by itself.
+        'SDKROOT': await _macSdk(),
+      },
       if (code.targetOS == OS.iOS)
         'IPHONEOS_DEPLOYMENT_TARGET': _version(code.iOS.deploymentVersion),
     },
@@ -80,6 +98,19 @@ void main(List<String> args) => build(args, (input, output) async {
       file.uri,
   ]);
 });
+
+Future<String> _macSdk() async {
+  final result = await Process.run('/usr/bin/xcrun', [
+    '--sdk',
+    'macosx',
+    '--show-sdk-path',
+  ]);
+  final path = '${result.stdout}'.trim();
+  if (result.exitCode != 0 || path.isEmpty) {
+    throw BuildError(message: 'no SDK for macOS:\n${result.stderr}');
+  }
+  return path;
+}
 
 String _version(AppleVersion version) => '${version.major}.${version.minor}';
 

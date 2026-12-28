@@ -279,11 +279,9 @@ void main() {
             AppIcons.top,
             () => done.add('top'),
           ),
-          towardsStart: AppSwipeAction(
-            'Mute',
-            AppIcons.bellOff,
-            () => done.add('mute'),
-          ),
+          towardsStart: [
+            AppSwipeAction('Mute', AppIcons.bellOff, () => done.add('mute')),
+          ],
           child: const SizedBox(
             width: 400,
             height: 60,
@@ -325,7 +323,10 @@ void main() {
     finger = await pull(-300, from: 350);
     await finger.up();
     await tester.pumpAndSettle();
-    expect(done, ['read', 'top', 'mute'], reason: 'nothing further there');
+    expect(done, ['read', 'top'], reason: 'a button has to be pressed there');
+    await tester.tap(find.text('Mute'));
+    await tester.pumpAndSettle();
+    expect(done, ['read', 'top', 'mute']);
   });
 }
 

@@ -94,6 +94,7 @@ class PictureAvatar extends ConsumerStatefulWidget {
     this.service = ServiceLook.matrix,
     this.label,
     this.size = 40,
+    this.quiet = 0,
   });
 
   /// Decides the colour.
@@ -107,6 +108,9 @@ class PictureAvatar extends ConsumerStatefulWidget {
   /// Where no name stands beside it.
   final String? label;
   final double size;
+
+  /// See [AppAvatar.quiet].
+  final double quiet;
 
   @override
   ConsumerState<PictureAvatar> createState() => _PictureAvatarState();
@@ -265,6 +269,7 @@ class _PictureAvatarState extends ConsumerState<PictureAvatar> {
       service: widget.service,
       label: widget.label,
       size: widget.size,
+      quiet: widget.quiet,
     );
   }
 }
