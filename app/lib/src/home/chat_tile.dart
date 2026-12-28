@@ -218,7 +218,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
           ? AppPinnedTile(
               avatar: ChatAvatar(chat: chat, size: pinnedSize),
               avatarSize: pinnedSize,
-              name: texts.chatName(chat),
+              name: texts.chatRowName(chat),
               address: address,
               unread: unread,
               isMarked: isMarked,
@@ -282,7 +282,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                   chat: chat,
                   size: listedAvatar(isNarrow: isNarrow),
                 ),
-                name: texts.chatName(chat),
+                name: texts.chatRowName(chat),
                 address: address,
                 service: chat.bridge?.name,
                 preview: preview,

@@ -654,6 +654,8 @@
   "contactTitle": "Person without a name",
   "personUnnamed": "Person without a name ·{tail}",
   "@personUnnamed": {"description": "tail: the last characters of the ID, to tell two of them apart", "placeholders": {"tail": {"type": "String"}}},
+  "personShort": "Person ·{tail}",
+  "@personShort": {"description": "In the list of chats, where the sign of the service stands beside it", "placeholders": {"tail": {"type": "String"}}},
   "personAtService": "Person on {service} ·{tail}",
   "@personAtService": {"placeholders": {"service": {"type": "String"}, "tail": {"type": "String"}}},
   "apartLast": "last message {time}",

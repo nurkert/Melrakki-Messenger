@@ -326,6 +326,15 @@ void main() {
   );
 
   picture(
+    'service-names',
+    Topic.people,
+    'People from another service by name or number, and never by an ID.',
+    places: [onPhone, onPhone.dark.german],
+    prepare: (app, story) => story.addClimbing(),
+    act: (at) => at.open(Story.climbing),
+  );
+
+  picture(
     'first-start',
     Topic.safety,
     'The first start leads through one landscape, one question at a time.',

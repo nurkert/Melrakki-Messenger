@@ -519,6 +519,7 @@
   "linkCopied": "Kopiert",
   "contactTitle": "Person ohne Namen",
   "personUnnamed": "Person ohne Namen ·{tail}",
+  "personShort": "Person ·{tail}",
   "personAtService": "Person bei {service} ·{tail}",
   "apartLast": "letzte Nachricht {time}",
   "apartNumber": "Nr. {number}",

@@ -42,6 +42,14 @@ extension ChatTexts on AppLocalizations {
     };
   }
 
+  /// The same in a row of the list, which is narrow. The end of an ID tells two
+  /// people apart, so it must not be cut off. The service is said beside it.
+  String chatRowName(Chat chat) => switch (chat) {
+    Chat(isDirect: true, nameless: [final mark]) when chat.shownName.isEmpty =>
+      personShort(foreignId(mark.tail)),
+    _ => chatName(chat),
+  };
+
   /// The others in a chat, by name or by what stands for one.
   List<String> chatPeople(Chat chat) => [
     ...chat.shownPeople,

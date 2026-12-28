@@ -244,7 +244,8 @@ void main() {
         }
       }
 
-      expectClean('the list');
+      expectClean('the list', isNamed: false);
+      expect(find.text('Person ·\u20681234\u2069'), findsOneWidget);
       final field = find.byType(EditableText).first;
       await tester.enterText(field, 'zebra');
       await app.settle();
