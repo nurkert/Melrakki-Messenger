@@ -156,29 +156,20 @@ void main() {
           brightness: look.brightness,
         );
         await app.unlock();
-        Future<void> load() async {
-          for (var i = 0; i < 3; i++) {
-            await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 60)),
-            );
-            await app.settle();
-          }
-        }
-
         await app.tap(find.text('Ben Brandt'));
-        await load();
+        await app.pictures();
         await app.picture('links-1-chat-${look.name}');
         await tester.drag(find.byType(AppTimelineView), const Offset(0, 420));
-        await load();
+        await app.pictures();
         await app.picture('links-2-chat-${look.name}', isCut: true);
         if (look.size != desktop) {
           await app.tap(find.bySemanticsLabel(texts.back));
         }
         await app.tap(find.text('Mira').first);
-        await load();
+        await app.pictures();
         await app.picture('links-3-odd-${look.name}');
         await tester.drag(find.byType(AppTimelineView), const Offset(0, 420));
-        await load();
+        await app.pictures();
         await app.picture('links-4-odd-${look.name}', isCut: true);
         final context = tester.element(find.byType(AppTimelineView).first);
         showAppDialog<void>(

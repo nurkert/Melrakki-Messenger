@@ -99,8 +99,9 @@ void main() {
       final again = await open(from: storage);
       expect(again.ownIdentity.heldKey, key);
       await again.ownIdentity.shows((s) => s.isComplete && s.holdsKey);
+      final other = key.endsWith('x') ? 'y' : 'x';
       await expectLater(
-        again.ownIdentity.keepKey('${key.substring(0, key.length - 1)}x'),
+        again.ownIdentity.keepKey('${key.substring(0, key.length - 1)}$other'),
         failsWith(AccountFailure.wrongRecoveryKey),
       );
       await again.ownIdentity.keepKey(key.replaceAll(' ', '-'));

@@ -20,10 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parts: [static rest, app_matrix, app]
+        parts: [static rest, 'app_matrix:1/2', 'app_matrix:2/2', app]
     runs-on: ubuntu-24.04
-    # app_matrix takes 21 to 24 minutes, and its coverage is counted as a whole.
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,6 +39,31 @@ jobs:
         env:
           # With eight at once, 2 of 18 runs of app_matrix failed.
           TEST_JOBS: 4
+      - if: startsWith(matrix.parts, 'app_matrix')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-of-share-${{ strategy.job-index }}
+          path: packages/app_matrix/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 1
+          # For a run that is started again.
+          overwrite: true
+
+  coverage:
+    # Of the package whose tests are shared among two jobs. A job that failed has no report, and this one
+    # is skipped, but the run is red all the same.
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-of-share-*
+          path: reports
+      - run: |
+          test "$(ls reports | wc -l)" = 2
+          python3 tool/check_coverage.py "app_matrix=$(ls -d reports/*/lcov.info | paste -sd, -)"
 
   limits:
     # A server that slows its users down. Beside the others, because it waits for minutes.
@@ -79,8 +103,7 @@ jobs:
       - &scanner
         name: Get the vulnerability scanner
         run: |
-          curl -sSfLo osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
-          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  osv-scanner" | sha256sum --check --strict
+          sh tool/download.sh https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64 osv-scanner fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
           chmod +x osv-scanner
       - run: ./osv-scanner scan source --lockfile pubspec.lock
       # The Matrix encryption library is compiled from its own list of packages.

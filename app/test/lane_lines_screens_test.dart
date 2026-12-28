@@ -251,18 +251,8 @@ void _screens(Look look) {
       );
       await app.unlock();
       await app.tap(find.text('Harz in January'));
-      Future<void> settle() async {
-        for (var i = 0; i < 12; i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 15)),
-          );
-          await tester.pump(const Duration(milliseconds: 20));
-        }
-        await app.settle();
-      }
-
       Future<void> picture(String what) async {
-        await settle();
+        await app.pictures();
         expect(tester.takeException(), isNull, reason: what);
         // A bubble at the edge can be cut.
         await app.picture('lines-$what-${look.name}', isCut: true);
