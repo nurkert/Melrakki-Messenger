@@ -229,6 +229,24 @@
   "takeBack": "Take back",
   "contentDeleted": "Message deleted",
   "contentLocked": "This message cannot be decrypted here",
+  "previewLocked": "Cannot be read here",
+  "lockedRun": "{count, plural, =1{One message cannot be read on this device} other{{count} messages cannot be read on this device}}",
+  "@lockedRun": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lockedBefore": "Written before this device was there",
+  "lockedMore": "What helps",
+  "lockedTitle": "Messages that cannot be read here",
+  "lockedWhy": "These messages are encrypted, and this device does not have the key for them.",
+  "lockedWhyBefore": "These messages are encrypted, and this device does not have the key for them. They were written before it was there.",
+  "lockedOther": "Another device of yours",
+  "lockedOtherText": "If another device can read them, open the app there and leave it open for a moment. If the backup is on, the keys then come here by themselves.",
+  "lockedBridge": "If you run the server yourself",
+  "lockedBridgeText": "The bridge of this chat may still have the keys, but gives them only to its admins. If you add yourself to its configuration and start it again, the app asks it once more. As an admin you can also change everything else at the bridge.",
   "contentUnsupported": "{appName} cannot show this yet",
   "messageUnencrypted": "Was not encrypted",
   "messageUnconfirmed": "Sender not confirmed",

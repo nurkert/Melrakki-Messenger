@@ -524,6 +524,26 @@ void main() {
   );
 
   picture(
+    'cannot-be-read',
+    Topic.safety,
+    'Old messages without a key are one quiet line that says what helps.',
+    places: [onPhone, onPhone.german.dark, onComputer.dark],
+    prepare: (app, story) {
+      final timeline = story.account.timelines['mum']!;
+      timeline.older = [
+        for (var i = 0; i < 42; i++)
+          message(
+            'closed $i',
+            sender: i.isEven ? anna : ben,
+            time: storyNow.subtract(Duration(days: 9, hours: i)),
+            content: const UndecryptableContent(isBeforeDevice: true),
+          ),
+      ];
+    },
+    act: (at) => at.open('mum'),
+  );
+
+  picture(
     'not-taken',
     Topic.conversation,
     'What a service has not taken says so, and why, at the message itself.',

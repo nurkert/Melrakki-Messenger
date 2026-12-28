@@ -12,6 +12,15 @@ abstract final class BridgeSettings {
   static const encrypts =
       'encryption:\n  allow: true\n  default: true\n  self_sign: true';
 
+  /// Lets [user] have the keys of old messages: the bridge gives them only to its
+  /// admins ("Key sharing for non-admins is not yet implemented"). Such a person
+  /// may do everything at the bridge. Belongs into the same file.
+  ///
+  /// Null if [user] is no plain ID.
+  static String? sharesOldKeys(String user) => !_plainId.hasMatch(user)
+      ? null
+      : 'bridge:\n  permissions:\n    "$user": admin';
+
   /// Asks the database of the bridge, SQLite or PostgreSQL, for the key of its
   /// own device. The bridge itself says it nowhere, and the server is the one
   /// that is to be checked.

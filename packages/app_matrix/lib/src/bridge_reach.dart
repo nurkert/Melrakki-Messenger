@@ -121,6 +121,7 @@ extension BridgeReach on MatrixClient {
           : last.originalSource != null || last.type == EventTypes.Encrypted,
       startsEncryption:
           starter != null && (starter == bot.id || isGhost(starter)),
+      refusesOldKeys: bot.isConfirmed && oldKeys.isRefusedBy(bot.id),
     );
   }
 

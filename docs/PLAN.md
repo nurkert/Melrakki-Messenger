@@ -927,6 +927,10 @@ Nobody should have to switch security on afterwards.
   - What the user has written at the service stands on their side, and the details say "Written in WhatsApp". Where the bridge writes under another ID, once the user has said "This is me", it cannot be edited or deleted here.
   - If the bot's device is not signed, that is said once in the title of the chat instead of below each message, and notices stay without text. A message of which something else is missing still says so itself.
   - Keys from the backup prove nobody, also not a bridge: on a new device older messages say "from the backup".
+- **Old messages of a bridge on a new device** (2026-12-28). A bridge gives its key only to the devices that were confirmed when it made it, so what comes before a new device is confirmed opens only through the backup, once an older device has put the key there.
+  - Melrakki asks the backup again when such a chat is opened and every ten minutes while it is open: the SDK does not notice by itself that something was added.
+  - Then it asks the confirmed bridge. The framework (0.33.0) gives old keys only to its admins, so most people get a "no", which ends the questions for an hour.
+  - What stays closed is one line with the reason, if it is known, and what helps.
 - Melrakki's own device is verified before the first message. Setup also covers an identity reset that needs approval in the browser. On phones the app closes its content when it is left, and the lock has no exception for that: an approval on the account page of the server lasts, so the user returns and starts again with a new key; one that belongs to a single request has to be given on a computer. An identity that exists is never replaced without a clear question, whatever fails. "Later" is allowed; a notice above the chats then stays.
 
 Tests: contact without keys, unsigned device, changed identity, forged ghost message.

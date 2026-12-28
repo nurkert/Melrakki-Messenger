@@ -380,6 +380,7 @@ extension ChatTexts on AppLocalizations {
       return chat.isLastUnknown ? chatNotLooked : conversationEmpty;
     }
     if (message.delivery == Delivery.failed) return sendFailed;
+    if (message.content is UndecryptableContent) return previewLocked;
     final text = content(message.content).replaceAll(RegExp(r'\s+'), ' ');
     return message.unreached != null ||
             message.report?.answer == ServiceAnswer.refused &&

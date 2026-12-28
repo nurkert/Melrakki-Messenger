@@ -19,8 +19,13 @@ final class MessageRow {
   /// more pictures arrive.
   final Message message;
 
-  /// All messages of an album, the oldest first. Empty for one alone.
+  /// All messages of an album, or of a run that cannot be read, the oldest
+  /// first. Empty for one alone.
   final List<Message> album;
+
+  /// Whether these are messages without a key, for which one line stands.
+  bool get isLocked =>
+      album.isNotEmpty && message.content is UndecryptableContent;
 
   List<Message> get messages => album.isEmpty ? [message] : album;
   Message get newest => album.isEmpty ? message : album.last;
@@ -177,6 +182,19 @@ bool _joins(Message older, Message newer) =>
     older.report == newer.report &&
     _isSameDay(older, newer);
 
+/// Whether both cannot be read, so that one line says it for them, whoever wrote
+/// them and on whichever day. Not where something else is said about them.
+bool _areLocked(Message older, Message newer) =>
+    _isBareLocked(older) &&
+    _isBareLocked(newer) &&
+    older.threadId == newer.threadId;
+
+bool _isBareLocked(Message message) =>
+    message.content is UndecryptableContent &&
+    message.reactions.isEmpty &&
+    message.pending.isEmpty &&
+    message.replyTo == null;
+
 /// The rows of a conversation and their stable names. With thousands of
 /// messages only those are worked out again that have changed.
 final class TimelineRows {
@@ -252,6 +270,9 @@ final class TimelineRows {
     var i = messages.length - 1;
     while (i >= 0) {
       var end = i;
+      while (end > 0 && _areLocked(messages[end], messages[end - 1])) {
+        end--;
+      }
       while (end > 0 &&
           i - end + 1 < _mostInAlbum &&
           _joins(messages[end], messages[end - 1])) {

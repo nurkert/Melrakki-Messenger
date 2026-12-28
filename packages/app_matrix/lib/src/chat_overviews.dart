@@ -142,8 +142,20 @@ final class ChatOverviews {
     });
   }
 
-  static Message? _lastIn(MessageIndex index) =>
-      index.messages.where((m) => m.content.isNews).firstOrNull;
+  /// In place of one that cannot be read, the last that can, with its own time.
+  /// Not while others have written something that is unread: that is news, and
+  /// its key may be on the way.
+  Message? _lastIn(MessageIndex index, Reading reading) {
+    final news = index.messages.where((m) => m.content.isNews);
+    final last = news.firstOrNull;
+    if (last?.content is! UndecryptableContent) return last;
+    final unread = {for (final message in reading.unread) message.id};
+    for (final message in news) {
+      if (message.content is! UndecryptableContent) return message;
+      if (unread.contains(message.id)) return last;
+    }
+    return last;
+  }
 
   /// For the server nobody has read a message by answering below it. So it is
   /// told, for that lane alone, or other apps would go on counting. Not while
@@ -174,16 +186,17 @@ final class ChatOverviews {
       events.addAll(older);
       index.update(events);
       if (older.length < _maxEvents || events.length >= _mostEvents) break;
-      final Reading(:unread, :others, :isAll, :ended) = index.reading;
+      final reading = index.reading;
+      final Reading(:unread, :others, :isAll, :ended) = reading;
       final isCounted =
           isAll ||
           ended.containsKey(null) ||
           others < unread.length ||
           server.messages <= unread.length + others;
-      if (isCounted && _lastIn(index) != null) break;
+      if (isCounted && _lastIn(index, reading) != null) break;
     }
-    final last = _lastIn(index);
     final reading = index.reading;
+    final last = _lastIn(index, reading);
     if (reading.isAll) return (last: last, reading: reading, isAll: true);
     final isAll = await _addOlderInThreads(room, index, events, reading);
     return (last: last, reading: index.reading, isAll: isAll);
@@ -245,6 +258,7 @@ final class ChatOverviews {
   bool _needsLook(Room room, Event last) =>
       _needsOthers(last) ||
       _client.ignored.contains(last.senderId) ||
+      last.type == EventTypes.Encrypted ||
       room.notificationCount > 0 ||
       room.highlightCount > 0 ||
       _queue.of(room.id).isNotEmpty ||

@@ -181,6 +181,36 @@ void main() {
       expect(after.rows.last, same(before.rows.last));
     });
 
+    test('put what cannot be read into one row', () {
+      Message locked(int minute, {String by = ben, String? threadId}) =>
+          message(
+            '$minute',
+            sender: by,
+            time: DateTime(2026, 5, 1 + minute, 12),
+            content: const UndecryptableContent(),
+            threadId: threadId,
+          );
+      final talk = [
+        message('new', time: DateTime(2026, 6)),
+        for (var i = 24; i >= 0; i--) locked(i, by: i.isEven ? ben : anna),
+        locked(-1, threadId: 'other'),
+      ];
+      final rows = TimelineRows(talk);
+      expect(rows.rows, hasLength(3));
+      final run = rows.rows[1];
+      expect(run.isLocked, isTrue);
+      expect(run.messages, hasLength(25));
+      expect(rows.rowOf(talk[10].key), run.message.key);
+      expect(rows.rows.last.isLocked, isFalse);
+
+      // The key of one in the middle comes.
+      final opened = [...talk]
+        ..[10] = message('16', time: DateTime(2026, 5, 17, 12));
+      final after = rows.showing(opened);
+      expect(after.rows.map((row) => row.messages.length), [1, 9, 1, 15, 1]);
+      expect(after.keys, TimelineRows(opened).keys);
+    });
+
     test('older pictures that are loaded move no album on the screen', () {
       final all = [
         for (var i = 24; i >= 0; i--)

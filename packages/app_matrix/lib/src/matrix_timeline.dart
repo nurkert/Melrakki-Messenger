@@ -189,7 +189,8 @@ final class MatrixTimeline implements ChatTimeline {
     await result.attachments.lookWhoIsHere();
     result
       .._isOpen = true
-      .._publish();
+      .._publish()
+      .._findKeys(isOpening: true);
     if (room.encrypted) unawaited(result._loadRecipients());
     client.bridged?.onOpened(room.id);
     return result;
@@ -278,7 +279,25 @@ final class MatrixTimeline implements ChatTimeline {
       _threads.onOnline();
     }
     _publish();
+    _findKeys();
   }
+
+  /// Only for what is loaded, and only while the chat is open. After every sync,
+  /// but [OldKeys] seldom has something to do.
+  void _findKeys({bool isOpening = false}) => unawaited(
+    _client.oldKeys
+        .look(
+          _room,
+          _timeline.events,
+          isWanted: () => !_states.isClosed && !_isOffline,
+          isOpening: isOpening,
+        )
+        .then((hasAsked) {
+          if (!hasAsked || _states.isClosed) return;
+          _look();
+          _publish();
+        }),
+  );
 
   bool get _hasOlder =>
       (_hasStored || _room.prev_batch != null) &&

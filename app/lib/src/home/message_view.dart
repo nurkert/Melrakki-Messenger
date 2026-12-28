@@ -22,6 +22,7 @@ import '../messages/poll_view.dart';
 import '../messages/sticker_view.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
+import 'locked_line.dart';
 
 /// What can be done with the messages of a conversation.
 abstract interface class MessageActions {
@@ -198,12 +199,26 @@ class MessageView extends ConsumerWidget {
   /// More would hide the conversation behind them.
   static const _mostReactions = 8;
 
+  Widget _locked(AppLocalizations texts) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: side),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (row.startsDay) AppDayLabel(texts.day(row.message.time, now)),
+        if (startsNew) AppNewLabel(texts.newMessages),
+        LockedLine(chatId: chatId, messages: row.messages),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final texts = AppLocalizations.of(context);
     final theme = AppTheme.of(context);
     final message = row.message;
     final chat = this.chat;
+    if (row.isLocked) return _locked(texts);
     final isMine = message.isMine;
     final isFirst = row.isFirst || startsNew;
     final isLast = row.isLast || endsBlock;
