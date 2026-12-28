@@ -71,6 +71,17 @@ double number_in(FlValue* values, const char* name) {
   return value && fl_value_get_type(value) == FL_VALUE_TYPE_FLOAT ? fl_value_get_float(value) : 0;
 }
 
+// The cookie manager looks into its context even while it goes itself, and an
+// open question holds the manager, but not the context. Were the context gone by
+// then, the app would end, or turn in a circle forever. So whoever asks holds the
+// context too, and lets go only when the question is gone: not in its answer, but
+// after it, from the main loop.
+WebKitWebContext* hold(Visit* visit) { return WEBKIT_WEB_CONTEXT(g_object_ref(visit->context)); }
+
+void let_go(WebKitWebContext* context) {
+  g_idle_add_full(G_PRIORITY_DEFAULT, [](gpointer) -> gboolean { return G_SOURCE_REMOVE; }, context, g_object_unref);
+}
+
 void answer(FlMethodCall* call, FlValue* value) { fl_method_call_respond_success(call, value, nullptr); }
 
 // What wants to open.
@@ -308,6 +319,11 @@ void open_done(Visit* visit) {
   g_clear_object(&visit->opening);
 }
 
+struct Given {
+  int64_t id;
+  WebKitWebContext* context;
+};
+
 void add_cookies(Visit* visit, FlValue* list) {
   WebKitCookieManager* manager = webkit_web_context_get_cookie_manager(visit->context);
   webkit_cookie_manager_set_accept_policy(manager, WEBKIT_COOKIE_POLICY_ACCEPT_NO_THIRD_PARTY);
@@ -327,11 +343,14 @@ void add_cookies(Visit* visit, FlValue* list) {
     webkit_cookie_manager_add_cookie(
         manager, cookie, nullptr,
         [](GObject* manager, GAsyncResult* result, gpointer data) {
+          auto* given = static_cast<Given*>(data);
           webkit_cookie_manager_add_cookie_finish(WEBKIT_COOKIE_MANAGER(manager), result, nullptr);
-          auto found = visits.find(GPOINTER_TO_INT(data));
+          auto found = visits.find(given->id);
           if (found != visits.end() && --found->second->cookies_left == 0) open_done(found->second);
+          let_go(given->context);
+          delete given;
         },
-        GINT_TO_POINTER(static_cast<int>(visit->id)));
+        new Given{visit->id, hold(visit)});
     soup_cookie_free(cookie);
   }
   if (--visit->cookies_left == 0) open_done(visit);
@@ -423,7 +442,7 @@ void close_visit(Visit* visit) {
   gtk_widget_destroy(GTK_WIDGET(visit->view));
   if (had_focus) gtk_widget_grab_focus(GTK_WIDGET(visit->flutter));
   // The profile is in memory only and goes with the last of these. A question
-  // that is still open holds the context: see get_cookies.
+  // that is still open holds the context: see hold.
   g_object_unref(visit->view);
   g_object_unref(visit->context);
   delete visit;
@@ -435,8 +454,7 @@ struct Asked {
 };
 
 void get_cookies(Visit* visit, FlMethodCall* call) {
-  // Without the context until the answer is there, WebKitGTK ends the app.
-  auto* asked = new Asked{FL_METHOD_CALL(g_object_ref(call)), WEBKIT_WEB_CONTEXT(g_object_ref(visit->context))};
+  auto* asked = new Asked{FL_METHOD_CALL(g_object_ref(call)), hold(visit)};
   webkit_cookie_manager_get_all_cookies(
       webkit_web_context_get_cookie_manager(visit->context), nullptr,
       [](GObject* manager, GAsyncResult* result, gpointer data) {
@@ -456,7 +474,7 @@ void get_cookies(Visit* visit, FlMethodCall* call) {
         g_list_free_full(all, reinterpret_cast<GDestroyNotify>(soup_cookie_free));
         answer(asked->call, list);
         g_object_unref(asked->call);
-        g_object_unref(asked->context);
+        let_go(asked->context);
         delete asked;
       },
       asked);

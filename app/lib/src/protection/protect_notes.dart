@@ -11,6 +11,7 @@ import '../brand.g.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_note.dart';
 import '../scheduled/scheduled_providers.dart';
+import '../services/services_providers.dart';
 import '../shared/action_button.dart';
 import '../start/app_controller.dart';
 import '../start/last_end.dart';
@@ -77,7 +78,8 @@ class ProtectNotes extends ConsumerWidget {
     if (ref.watch(_isSentAwayProvider) ||
         ref.watch(accountStateProvider) == AccountState.passwordNeeded ||
         ref.watch(hasScheduledNoteProvider) ||
-        ref.watch(hasIdentityNoteProvider)) {
+        ref.watch(hasIdentityNoteProvider) ||
+        ref.watch(servicesNoteProvider) != null) {
       return const SizedBox();
     }
     return Padding(

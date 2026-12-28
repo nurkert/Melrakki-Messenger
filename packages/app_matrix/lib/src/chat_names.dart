@@ -46,7 +46,8 @@ ChatName? _nameOf(String id, Object? chat, String? contact, String ownId) {
   ];
   String? name;
   String? address;
-  final people = <String, String>{};
+  // Null for whoever has no name.
+  final people = <String, String?>{};
   for (final event in events) {
     if (event case {
       'type': final String type,
@@ -67,18 +68,32 @@ ChatName? _nameOf(String id, Object? chat, String? contact, String ownId) {
             when key != ownId &&
                 isUserId(key) &&
                 const {'join', 'invite'}.contains(content['membership']):
-          people[key] = nameFrom(content['displayname'], key);
+          final chosen = content['displayname'];
+          people[key] = chosen is String && cleanName(chosen).isNotEmpty
+              ? nameFrom(chosen, key)
+              : null;
       }
     }
   }
-  final sorted = {
-    if (contact != null) contact: people[contact] ?? nameFrom(null, contact),
-    ...people,
-  };
+  final sorted = {if (contact != null) contact: people[contact], ...people};
   return ChatName(
     id,
     name: name == null || name.isEmpty ? address : name,
-    people: [...sorted.values.take(5)],
+    people: [...sorted.values.nonNulls.take(5)],
+    others: _othersIn(chat) ?? (sorted.isEmpty ? null : sorted.length),
     isDirect: contact != null && people.keys.every((id) => id == contact),
   );
 }
+
+/// The server names only a few of them, but counts all.
+int? _othersIn(Object? chat) => switch (chat) {
+  {
+    'summary': {
+      'm.joined_member_count': final int joined,
+      'm.invited_member_count': final int invited,
+    },
+  }
+      when joined > 0 && invited >= 0 =>
+    joined + invited - 1,
+  _ => null,
+};

@@ -183,23 +183,33 @@ const formerWork = <List<String>>[
   ],
   _fifthWork,
   _sixthWork,
+  _seventhWork,
   [
-    ..._sixthWork,
-    'CREATE TABLE bot_chats (chat_id TEXT PRIMARY KEY, bot TEXT NOT NULL, '
-        'is_used INTEGER NOT NULL, guard_since TEXT, guard_until INTEGER)',
-    'CREATE TABLE bot_deletions (position INTEGER PRIMARY KEY AUTOINCREMENT, '
-        'chat_id TEXT NOT NULL, event_id TEXT, transaction_id TEXT, '
-        'seal TEXT, after TEXT NOT NULL, noted_at INTEGER NOT NULL, '
-        'is_refused INTEGER NOT NULL)',
-    'CREATE TABLE bot_devices (bot TEXT NOT NULL, device_id TEXT NOT NULL, '
-        'ed25519_key TEXT NOT NULL, '
-        'PRIMARY KEY (bot, device_id, ed25519_key))',
-    "INSERT INTO bot_chats VALUES ('!bot:example.test', '@bot:example.test', "
-        "1, 'last', 1700)",
-    "INSERT INTO bot_deletions VALUES (3, '!bot:example.test', NULL, 'line', "
-        "'AwgA', 'last', 1600, 0)",
-    "INSERT INTO bot_devices VALUES ('@bot:example.test', 'BOT', 'its key')",
+    ..._seventhWork,
+    'CREATE TABLE bot_logins (chat_id TEXT PRIMARY KEY, '
+        'read_to TEXT, logins TEXT NOT NULL, locked TEXT NOT NULL, '
+        'told_to INTEGER NOT NULL)',
+    "INSERT INTO bot_logins VALUES ('!bot:example.test', 'last', "
+        '\'{"1555":{"at":1800,"out":true,"name":"+1 555"}}\', \'[]\', 1900)',
   ],
+];
+
+const _seventhWork = [
+  ..._sixthWork,
+  'CREATE TABLE bot_chats (chat_id TEXT PRIMARY KEY, bot TEXT NOT NULL, '
+      'is_used INTEGER NOT NULL, guard_since TEXT, guard_until INTEGER)',
+  'CREATE TABLE bot_deletions (position INTEGER PRIMARY KEY AUTOINCREMENT, '
+      'chat_id TEXT NOT NULL, event_id TEXT, transaction_id TEXT, '
+      'seal TEXT, after TEXT NOT NULL, noted_at INTEGER NOT NULL, '
+      'is_refused INTEGER NOT NULL)',
+  'CREATE TABLE bot_devices (bot TEXT NOT NULL, device_id TEXT NOT NULL, '
+      'ed25519_key TEXT NOT NULL, '
+      'PRIMARY KEY (bot, device_id, ed25519_key))',
+  "INSERT INTO bot_chats VALUES ('!bot:example.test', '@bot:example.test', "
+      "1, 'last', 1700)",
+  "INSERT INTO bot_deletions VALUES (3, '!bot:example.test', NULL, 'line', "
+      "'AwgA', 'last', 1600, 0)",
+  "INSERT INTO bot_devices VALUES ('@bot:example.test', 'BOT', 'its key')",
 ];
 
 const _sixthWork = [
