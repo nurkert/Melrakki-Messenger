@@ -84,6 +84,10 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   private var watch: NSKeyValueObservation?
   /// Until then the address is that of a page that is not there yet.
   private var isBetween = false
+  /// What the app itself loads just now.
+  private var ours: WKNavigation?
+  /// Whose page is in the window.
+  private var host: String?
   private(set) var userAgent = ""
   /// The certificate of the invented service. Always nil outside of debug builds.
   private var testCertificate: Data?
@@ -95,6 +99,12 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     settings.websiteDataStore = .nonPersistent()
     settings.mediaTypesRequiringUserActionForPlayback = .all
     settings.preferences.javaScriptCanOpenWindowsAutomatically = false
+    settings.applicationNameForUserAgent = Name.ofBrowser
+    #if os(iOS)
+      // A film would otherwise take the whole screen, the address included.
+      settings.allowsInlineMediaPlayback = true
+      settings.allowsPictureInPictureMediaPlayback = false
+    #endif
     // Otherwise a page that wants the microphone or the camera makes the system
     // ask for the app, before the app is asked for the page. This is the only
     // public way to a page without them. It also takes parts of the engine away
@@ -102,8 +112,18 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     if #available(iOS 16.0, macOS 13.0, *) {
       settings.defaultWebpagePreferences.isLockdownModeEnabled = true
     }
+    var name = arguments["agent"] as? String
     if arguments["desktop"] as? Bool == true {
-      settings.defaultWebpagePreferences.preferredContentMode = .desktop
+      #if os(iOS)
+        // On a phone the engine would draw the page as wide as a computer and
+        // make it so small that nobody can read it. The name is what a service
+        // looks at.
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+      #else
+        let isPhone = false
+      #endif
+      if isPhone { name = name ?? Name.onComputer }
+      else { settings.defaultWebpagePreferences.preferredContentMode = .desktop }
     }
     if let script = arguments["script"] as? String {
       settings.userContentController.addUserScript(
@@ -126,7 +146,7 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     super.init()
     view.isDark = arguments["dark"] as? Bool == true
     view.isShown = false
-    view.customUserAgent = arguments["agent"] as? String
+    view.customUserAgent = name
     view.allowsBackForwardNavigationGestures = false
     view.allowsLinkPreview = false
     view.navigationDelegate = self
@@ -183,7 +203,7 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   func load(_ request: URLRequest) {
     // The view names it at once, long before it is there.
     isBetween = true
-    view.load(request)
+    ours = view.load(request)
   }
 
   func cookies(_ result: @escaping FlutterResult) {
@@ -241,12 +261,12 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
       "ask", arguments: ["id": id, "address": address, "frame": !frame.isMainFrame]
     ) { answer in
       guard answer as? Bool == true else { return decisionHandler(.cancel) }
-      // The system can open a link to another host in the app of the service,
-      // if that is installed, and the sign-in would go on there without us. It
-      // never does so for what an app loads by itself.
-      if action.navigationType == .linkActivated, frame.isMainFrame, action.request.httpMethod == "GET",
-        let url = action.request.url, url.host != view.url?.host
-      {
+      // The system can open an address of another host in the app of the
+      // service, if that is installed, and the sign-in would go on there without
+      // us. It does so for a link, and also for what a form or a script leads on
+      // to, but never for what an app loads by itself. A form that is sent to
+      // another host cannot be loaded that way.
+      if frame.isMainFrame, self.ours == nil, action.request.httpMethod == "GET", action.request.url?.host != self.host {
         decisionHandler(.cancel)
         return self.load(action.request)
       }
@@ -296,6 +316,16 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
   ) { decisionHandler(.deny) }
 
+  // Older systems, and older tools, know no such question: there a page gets the
+  // place only if the app itself may have it, which never asks for it.
+  #if compiler(>=6.4)
+    @available(iOS 27.0, macOS 27.0, *)
+    func webView(
+      _ view: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
+      initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
+    ) { decisionHandler(.deny) }
+  #endif
+
   #if os(iOS)
     func webView(
       _ view: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
@@ -337,6 +367,8 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   }
 
   func webView(_ view: WKWebView, didCommit navigation: WKNavigation!) {
+    ours = nil
+    host = view.url?.host
     isBetween = false
     tellAddress()
     // Long enough for a page to draw something, also if a part of it never comes.
@@ -356,6 +388,9 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   func webView(
     _ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error
   ) {
+    // The end of what we load in another way now.
+    if ours != nil, navigation !== ours { return }
+    ours = nil
     isBetween = false
     tell("loading", ["value": false])
     let error = error as NSError
@@ -369,6 +404,34 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   func webViewWebContentProcessDidTerminate(_ view: WKWebView) {
     tell("problem", ["value": "crashed"])
   }
+}
+
+/// How the engine names itself. By default it leaves out which browser it
+/// belongs to, and many pages turn away what they do not know. This is the name
+/// of the browser with the same engine on the same system, as the engine of Linux
+/// gives it by itself.
+private enum Name {
+  private static let version: String = {
+    let system = ProcessInfo.processInfo.operatingSystemVersion
+    #if os(macOS)
+      // Before 26 the browser was three numbers ahead.
+      let major = system.majorVersion < 26 ? system.majorVersion + 3 : system.majorVersion
+    #else
+      let major = system.majorVersion
+    #endif
+    return "Version/\(major).\(system.minorVersion)"
+  }()
+
+  #if os(macOS)
+    static let ofBrowser = "\(version) Safari/605.1.15"
+  #else
+    static let ofBrowser = "\(version) Mobile/15E148 Safari/604.1"
+
+    /// The one of a phone whose owner asks for the page of a computer.
+    static let onComputer =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+      + "\(version) Safari/605.1.15"
+  #endif
 }
 
 /// The view of the engine, without what leads out of it.
@@ -447,6 +510,43 @@ private final class PageView: WKWebView {
     func leave() { endEditing(true) }
 
     @objc private func escape() { onLeave?() }
+
+    /// Only what is for text: no sharing, and no search elsewhere.
+    override func buildMenu(with builder: any UIMenuBuilder) {
+      super.buildMenu(with: builder)
+      builder.remove(menu: .share)
+      builder.remove(menu: .lookup)
+    }
+
+    /// How large the page was before somebody began to type.
+    private var scale: CGFloat?
+    private var hears: [NSObjectProtocol] = []
+
+    /// iOS comes closer to a field with small letters, and stays there. So the
+    /// page gets its size back when the keyboard goes.
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      hears.forEach(NotificationCenter.default.removeObserver)
+      hears = []
+      guard window != nil else { return }
+      hears = [
+        NotificationCenter.default.addObserver(
+          forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+          guard let self, self.scale == nil else { return }
+          self.scale = self.scrollView.zoomScale
+        },
+        NotificationCenter.default.addObserver(
+          forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+          guard let self, let scale = self.scale else { return }
+          self.scale = nil
+          if self.scrollView.zoomScale > scale {
+            self.scrollView.setZoomScale(scale, animated: !UIAccessibility.isReduceMotionEnabled)
+          }
+        },
+      ]
+    }
   #endif
 }
 

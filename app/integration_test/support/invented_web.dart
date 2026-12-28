@@ -324,6 +324,8 @@ link('matrix','matrix:r/hit');
 link('saved','/heavy',{download:'kept.txt'});
 link('stored','/file');
 ''',
+    '/links-by-form' => "button('next',()=>post('/go?code=303&to=https://check.service.test/ok'),'next');",
+    '/links-by-script' => "button('next',()=>{location.href='https://check.service.test/ok'},'next');",
     // What only somebody at the page can begin, and what needs no address.
     '/more' =>
       "document.body.insertAdjacentHTML('beforeend','<input type=file id=file>');"

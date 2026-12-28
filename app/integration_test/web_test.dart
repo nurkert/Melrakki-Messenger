@@ -274,7 +274,15 @@ void _tests() {
     final values = (await plain(tester, signIn))!;
     expect(values.keys, unorderedEquals(['session', 'agent', 'line']));
     expect(values['session'], marks.session);
-    expect(values['agent'], startsWith('Mozilla/5.0'));
+    // With the name of its browser, or pages turn it away.
+    expect(
+      values['agent'],
+      allOf(
+        startsWith('Mozilla/5.0'),
+        contains(' Version/'),
+        contains(' Safari/'),
+      ),
+    );
     expect(
       values['line']!.split('; '),
       unorderedEquals([
@@ -413,18 +421,40 @@ void _tests() {
     }
   });
 
-  testWidgets('a link to another part of the service goes on in the window', (
-    tester,
-  ) async {
-    final signIn = await open(tester, service('/links'));
-    await press(tester, signIn, '/links');
-    await until(
-      tester,
-      () => signIn.host == 'check.service.test' && !signIn.isLoading,
-      what: 'the other part',
-    );
-    expect(web.hasSeen('/ok', host: 'check.service.test'), isTrue);
-  });
+  testWidgets(
+    'what leads to another part of the service goes on in the window',
+    (tester) async {
+      // Apple systems could open each of them in the app of the service, so the
+      // window loads it by itself there. Whatever begins it, once is enough.
+      for (final way in ['/links', '/links-by-form', '/links-by-script']) {
+        web.seen.clear();
+        final signIn = await open(tester, service(way));
+        await press(tester, signIn, way);
+        await until(
+          tester,
+          () => signIn.host == 'check.service.test' && !signIn.isLoading,
+          what: 'the other part, $way',
+        );
+        expect(
+          [
+            for (final request in web.seen)
+              if (request.path == '/ok') request.host,
+          ],
+          ['check.service.test'],
+          reason: way,
+        );
+        // And back again.
+        signIn.visit!.load('$own/ok');
+        await until(
+          tester,
+          () => signIn.host == 'www.service.test' && !signIn.isLoading,
+          what: 'the way back, $way',
+        );
+        await signIn.cancel();
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
 
   testWidgets('the keyboard goes into the page and out of it again', (
     tester,
