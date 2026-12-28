@@ -25,6 +25,13 @@ Future<void> _open(BuildContext context, Widget dialog) => showAppDialog<void>(
   builder: (_) => dialog,
 );
 
+/// Whether very large text on a small phone leaves room for hardly more than
+/// what matters most. A card above the chats is one line then.
+bool hasLittleRoom(BuildContext context) =>
+    MediaQuery.sizeOf(context).height /
+        MediaQuery.textScalerOf(context).scale(1) <
+    480;
+
 Widget _words(
   BuildContext context,
   String text, {
@@ -155,8 +162,11 @@ class _ServicesQuestionDialogState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _words(context, texts.servicesPick, isQuiet: true),
-              const SizedBox(height: 10),
+              // The services themselves have to be in sight.
+              if (!hasLittleRoom(context)) ...[
+                _words(context, texts.servicesPick, isQuiet: true),
+                const SizedBox(height: 10),
+              ],
               for (final one in sure)
                 _ServiceRow(
                   service: one,

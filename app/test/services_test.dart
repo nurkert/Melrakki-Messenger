@@ -3,6 +3,7 @@ import 'package:app/src/notices/system_notices.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'home_test.dart' show testApp;
@@ -604,6 +605,10 @@ void main() {
     );
     expect(reads.hitTestable(), findsOneWidget);
     expect(
+      inDialog(find.text('\u2068WhatsApp\u2069')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(
       inDialog(find.widgetWithText(AppButton, 'Show them')).hitTestable(),
       findsOneWidget,
     );
@@ -630,7 +635,16 @@ void main() {
     semantics.dispose();
   });
 
-  for (final look in looks) {
+  for (final look in [
+    ...looks,
+    (
+      name: 'phone-largest',
+      locale: const Locale('de'),
+      size: const Size(360, 640),
+      scale: 2.0,
+      brightness: Brightness.dark,
+    ),
+  ]) {
     testWidgets(
       'pictures ${look.name}',
       (tester) async {
@@ -638,8 +652,12 @@ void main() {
         String t(String en, String de) => german ? de : en;
         final account = _account()..services.there = [..._six(), _doubtful()];
         final app = await open(tester, account, look: look);
+        // With very large text the card is one line.
+        Future<void> lead(String label) => look.scale > 1.5
+            ? app.tap(find.byType(AppNoticeLine))
+            : app.press(label);
         await app.picture('services card ${look.name}');
-        await app.press(t('Show them', 'So zeigen'));
+        await lead(t('Show them', 'So zeigen'));
         await app.picture('services question ${look.name}', isCut: true);
         await app.tap(
           find.bySemanticsLabel(
@@ -673,7 +691,7 @@ void main() {
           ..shown = [_shown(stop: ServiceStop(hasOtherIdentity: true))];
         await app.settle();
         await app.picture('services stopped ${look.name}');
-        await app.press(t('Look at it', 'Ansehen'));
+        await lead(t('Look at it', 'Ansehen'));
         await app.picture('services stop ${look.name}');
         await _key(app, LogicalKeyboardKey.escape);
         account.services

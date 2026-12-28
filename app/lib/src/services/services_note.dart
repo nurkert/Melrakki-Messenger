@@ -29,7 +29,7 @@ class ServicesNote extends ConsumerWidget {
     if (news != null) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-        child: _isLow(context) || ref.watch(servicesNoteIsSecondProvider)
+        child: hasLittleRoom(context) || ref.watch(servicesNoteIsSecondProvider)
             ? _line(context, ref, texts, news)
             : _card(context, ref, texts, news),
       );
@@ -47,13 +47,6 @@ class ServicesNote extends ConsumerWidget {
       ),
     );
   }
-
-  /// Whether a card would leave no room for the chats, as with very large text
-  /// on a small phone. One line then leads to the same.
-  static bool _isLow(BuildContext context) =>
-      MediaQuery.sizeOf(context).height /
-          MediaQuery.textScalerOf(context).scale(1) <
-      480;
 
   static String _title(AppLocalizations texts, ServicesNews news) =>
       switch (news) {
