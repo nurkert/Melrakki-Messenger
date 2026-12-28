@@ -203,9 +203,14 @@ class _PhasesState extends ConsumerState<_Phases> {
         // A new key for every phase: dialogs, focus, scroll positions and every
         // word on the sheet end with it.
         child: switch (phase) {
-          Starting() ||
-          Covered() ||
-          ChangingProtection(isCovered: true) => const AppPlaceAlone(),
+          Starting() || Covered() || ChangingProtection(isCovered: true) =>
+            // A phone goes on from what its system has shown just before.
+            isTouchPlatform
+                ? const Stack(
+                    fit: StackFit.expand,
+                    children: [AppPlaceAlone(), AppCover()],
+                  )
+                : const AppPlaceAlone(),
           ChangingProtection(:final isAdding) => AppStage(
             key: const ValueKey('changing'),
             child: ChangingProtectionScreen(isAdding: isAdding),
