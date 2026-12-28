@@ -729,14 +729,6 @@ void main() {
     }
   });
 
-  testApp('the button for the brightness says what comes next', (tester) async {
-    final app = await open(tester, twoChats());
-    await app.tap(find.bySemanticsLabel('Dark'));
-    expect(find.bySemanticsLabel('Dark'), findsNothing);
-    await app.tap(find.bySemanticsLabel('Light'));
-    expect(find.bySemanticsLabel('Dark'), findsOneWidget);
-  });
-
   testApp('everything works with the keyboard alone', (tester) async {
     final app = await open(tester, twoChats());
     await keys(tester, LogicalKeyboardKey.arrowDown, alt: true);

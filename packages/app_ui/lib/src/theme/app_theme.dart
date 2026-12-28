@@ -56,6 +56,7 @@ final class AppThemeData {
     this.density = 1,
     this.reduceMotion = false,
     this.reduceTransparency = false,
+    this.isOverLights = false,
   });
 
   final Brightness brightness;
@@ -64,9 +65,18 @@ final class AppThemeData {
   final bool reduceMotion;
   final bool reduceTransparency;
 
+  /// Whether the northern lights can be behind this place: then quiet and
+  /// green words stand out more, see [AppOverLights].
+  final bool isOverLights;
+
   bool get isDark => brightness == Brightness.dark;
 
-  AppColors get colors => isDark ? AppColors.dark : AppColors.light;
+  AppColors get colors => switch ((isDark, isOverLights)) {
+    (false, false) => AppColors.light,
+    (true, false) => AppColors.dark,
+    (false, true) => AppColors.lightOver,
+    (true, true) => AppColors.darkOver,
+  };
 
   /// One of [AppRadii]. A full radius stays full at every setting.
   BorderRadius radius(double token) => BorderRadius.circular(
@@ -109,7 +119,8 @@ final class AppThemeData {
       radiusScale == other.radiusScale &&
       density == other.density &&
       reduceMotion == other.reduceMotion &&
-      reduceTransparency == other.reduceTransparency;
+      reduceTransparency == other.reduceTransparency &&
+      isOverLights == other.isOverLights;
 
   @override
   int get hashCode => Object.hash(
@@ -118,6 +129,7 @@ final class AppThemeData {
     density,
     reduceMotion,
     reduceTransparency,
+    isOverLights,
   );
 }
 
@@ -160,6 +172,31 @@ class AppTheme extends StatelessWidget {
           child: child,
         ),
       ),
+    );
+  }
+}
+
+/// What stands on the northern lights. Their ground changes, so words that are
+/// quiet or green have colours of their own there.
+class AppOverLights extends StatelessWidget {
+  const AppOverLights({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    return _ThemeScope(
+      data: AppThemeData(
+        brightness: theme.brightness,
+        radiusScale: theme.radiusScale,
+        density: theme.density,
+        reduceMotion: theme.reduceMotion,
+        reduceTransparency: theme.reduceTransparency,
+        // Without them the ground is the one that every colour is made for.
+        isOverLights: !theme.reduceTransparency,
+      ),
+      child: child,
     );
   }
 }

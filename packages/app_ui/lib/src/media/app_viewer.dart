@@ -873,6 +873,7 @@ class _AppViewerState extends State<AppViewer> with TickerProviderStateMixin {
       touch: isTouch,
       onPressed: action.onPressed,
     );
+    final height = AppFloat.heightOf(context);
     Widget side(AppIconData icon, String label, int by) => Align(
       alignment: by < 0 ? Alignment.centerLeft : Alignment.centerRight,
       child: Padding(
@@ -900,11 +901,11 @@ class _AppViewerState extends State<AppViewer> with TickerProviderStateMixin {
               children: [
                 AppGlass(
                   isSolid: true,
-                  padding: const EdgeInsets.all(3),
                   child: AppIconButton(
                     icon: AppIcon(AppIcons.close),
                     label: widget.closeLabel,
                     touch: isTouch,
+                    size: height,
                     onPressed: _close,
                   ),
                 ),
@@ -915,34 +916,34 @@ class _AppViewerState extends State<AppViewer> with TickerProviderStateMixin {
                     child: AppGlass(
                       isSolid: true,
                       radius: AppRadii.xl,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 5,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            widget.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.text(
-                              AppTextSizes.small,
-                              weight: FontWeight.w600,
-                            ),
-                          ),
-                          if (widget.subtitle case final text?)
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: SizedBox(
+                        height: height,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
                             Text(
-                              text,
+                              widget.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.text(
-                                AppTextSizes.caption,
-                                color: colors.textMuted,
+                                AppTextSizes.small,
+                                weight: FontWeight.w600,
                               ),
                             ),
-                        ],
+                            if (widget.subtitle case final text?)
+                              Text(
+                                text,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.text(
+                                  AppTextSizes.caption,
+                                  color: colors.textMuted,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -951,10 +952,13 @@ class _AppViewerState extends State<AppViewer> with TickerProviderStateMixin {
                 if (!isTouch && widget.actions.isNotEmpty)
                   AppGlass(
                     isSolid: true,
-                    padding: const EdgeInsets.all(5),
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
-                      children: [for (final a in widget.actions) button(a)],
+                      children: [
+                        SizedBox(height: height),
+                        for (final a in widget.actions) button(a),
+                      ],
                     ),
                   ),
               ],
