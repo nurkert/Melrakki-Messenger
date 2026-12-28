@@ -87,6 +87,8 @@ The criteria hold as on macOS, headers of requests included: they cannot be read
 - **Passwords.** iOS offers its password managers above the keys, as in any browser.
 - **The clipboard.** A page that wants to read it makes the system show "Paste". Only a finger on that gives it away.
 - **The picture for the app switcher** shows the cover of the app and nothing of the page. The keyboard is not part of the app and can be seen in it.
+- **Fetching a code** from another app or a mail: the page stays with what was typed, its cookies and its store while the app is behind, and also while the app keeps it out of sight, as behind its lock. Nothing is loaded again.
+- **Memory.** When iOS ends the process of the page meanwhile, or the one that keeps its cookies, the window says that the page has ended and offers a new beginning. WebKit tells the first by itself. For the second the window keeps a cookie of its own at an address that nobody can have, and misses it.
 
 A simulator has no camera, no app of a service, no password manager with anything in it, and more memory than a phone. These need a real iPhone.
 
