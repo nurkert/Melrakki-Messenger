@@ -337,7 +337,7 @@ link('stored','/file');
     '/film' =>
       '''
 for(let n of ['plain','inline']){let v=document.createElement('video');v.src='data:video/mp4;base64,$_film';
-v.loop=true;v.muted=true;v.playsInline=n=='inline';v.style.width='100%';
+v.loop=true;v.muted=true;v.playsInline=n=='inline';v.style.height='60px';
 v.addEventListener('webkitbeginfullscreen',()=>report('began',n));v.addEventListener('webkitendfullscreen',()=>report('ended',n));
 document.querySelector('main').append(v);
 button(n,()=>{v.play().then(()=>report(n,'plays'),e=>report(n,'refused '+e.name));
