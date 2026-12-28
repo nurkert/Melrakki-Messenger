@@ -172,7 +172,7 @@ def check_dart(path, text):
         if not path.startswith("packages/app_mail/lib/src/content/"):
             for m in re.finditer(r"\bIsolate\.immediate\b", text):
                 fail(path, line_of(text, m.start()), "can crash the app; use Isolate.beforeNextEvent")
-        else:
+        if path.startswith(("packages/app_mail/lib/src/content/", "packages/app_mail_native/")):
             for m in re.finditer(r"\b(?:Native)?Finalizer\(", text):
                 fail(path, line_of(text, m.start()), "a finalizer on an isolate that may be ended; see NativeRoom")
     if "/app_ui/" in f"/{path}" or path.startswith("prototypes/"):
