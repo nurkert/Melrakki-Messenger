@@ -902,6 +902,31 @@ void main() {
       expect(find.byType(SendDialog), findsNothing);
     });
 
+    for (final (why, rule) in [
+      ('its size', const FileRule(largest: 1000)),
+      ('its kind', const FileRule(types: {'image/jpeg': Support.fully})),
+    ]) {
+      test('one that $why makes a file at the service says so first', (
+        tester,
+      ) async {
+        final app = await withOne(tester);
+        chat.timeline.abilities = ChatAbilities(
+          source: AbilitySource.bridge,
+          service: 'Telegram',
+          files: {FileUse.picture: rule, FileUse.file: const FileRule()},
+        );
+        await app.settle();
+        final said = find.textContaining('Goes to Telegram as a file');
+        expect(said, findsNothing, reason: 'nobody knows it yet');
+        await app.press('Send');
+        await decode(app, until: () => said.evaluate().isNotEmpty);
+        expect(chat.files.sent, isEmpty);
+        await app.press('Send');
+        await decode(app, until: () => chat.files.sent.isNotEmpty);
+        expect(chat.files.sent, hasLength(1));
+      });
+    }
+
     test('a large picture of one’s own is cleaned as well', (tester) async {
       final app = await open(tester, one);
       final file = (await tester.runAsync(() async {

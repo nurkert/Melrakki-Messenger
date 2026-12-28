@@ -12,6 +12,7 @@ import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../lanes/lane_texts.dart';
 import '../lanes/lanes_controller.dart';
+import '../shared/ability_texts.dart';
 import '../shared/failure_text.dart';
 import 'poll_drafts.dart';
 import 'poll_texts.dart';
@@ -306,6 +307,12 @@ class _PollDialogState extends ConsumerState<PollDialog> {
     final filled = _answers.where((a) => a.value.isNotEmpty).length;
     if (filled > _rule.most && filled <= NewPoll.mostOptions) {
       return texts.abilityPollMost(_rule.most, view.abilities.service ?? '');
+    }
+    if (widget.changes == null && !view.abilities.poll.works) {
+      final excess = view.abilities.excessOf(pollAsText(_draft.poll));
+      if (excess > 0) {
+        return texts.tooLongBy(excess, view.abilities);
+      }
     }
     return switch (lanes.block) {
       LaneBlock.notAllowed => texts.threadBlockedText,

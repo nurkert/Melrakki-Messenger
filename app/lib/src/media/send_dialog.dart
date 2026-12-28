@@ -89,6 +89,9 @@ class _SendDialogState extends ConsumerState<SendDialog> {
   /// What is still larger than the server takes once it is prepared.
   final _tooLarge = <(Key, PictureSize)>{};
 
+  /// What pictures have become that go out in another way than was said before.
+  final _asPrepared = <(Key, PictureSize), ({String type, int? size})>{};
+
   /// Where it goes that is being prepared, or null.
   Destination? _goesTo;
 
@@ -230,12 +233,17 @@ class _SendDialogState extends ConsumerState<SendDialog> {
   /// known only once it is prepared, but its form is.
   FilePlan _planOf(ChosenFile file, {int? size, String caption = ''}) {
     final isUnchanged = _isUnchanged(file);
+    final ready = _asPrepared[(file.key, _files.size)];
+    // One that moves stays what it is. Others mostly become this.
+    final form = (_thumbs[file.key]?.isMoving ?? false)
+        ? file.type
+        : 'image/jpeg';
     return _abilities.planFor(
       isUnchanged && file.kind == AttachmentKind.picture
           ? FileUse.file
           : FileUse.of(file.kind),
-      type: isUnchanged ? file.type : 'image/jpeg',
-      size: size ?? (isUnchanged ? file.size : null),
+      type: isUnchanged ? file.type : ready?.type ?? form,
+      size: size ?? (isUnchanged ? file.size : ready?.size),
       duration: _lengths[file.key],
       caption: caption,
     );
@@ -345,6 +353,7 @@ class _SendDialogState extends ConsumerState<SendDialog> {
     final size = _files.size;
     final ready = <NewAttachment>[];
     var isTooLarge = false;
+    var isOther = false;
     final to = ref.read(timelineProvider(widget.chatId).notifier).destination;
     setState(() {
       _problem = null;
@@ -363,9 +372,22 @@ class _SendDialogState extends ConsumerState<SendDialog> {
             for (final s in moves ? PictureSize.values : [size]) (file.key, s),
           ]);
         }
+        if (next.isCleaned && _abilities.files != null) {
+          final said = _planOf(file, caption: next.caption);
+          _asPrepared[(file.key, size)] = (
+            type: typeOfPrepared(next),
+            size: next.size,
+          );
+          final now = _planOf(file, caption: next.caption);
+          // The sentence about it is there now, and somebody decides again.
+          isOther |=
+              now.use != said.use ||
+              now.isCaptionApart != said.isCaptionApart ||
+              now.barrier != null;
+        }
         ready.add(next);
       }
-      if (isTooLarge) return;
+      if (isTooLarge || isOther) return;
       setState(() => _isStoring = true);
       final isStored = await widget.onSend(ready, caption, to);
       if (_isGone) return;
@@ -697,11 +719,7 @@ class _SendDialogState extends ConsumerState<SendDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_problem case final problem?) _warning(problem),
-        if (excess > 0)
-          _warning(
-            '${texts.abilityTextLong(excess)}. '
-            '${texts.abilityTextLongText(service, '${abilities.longestText}')}',
-          ),
+        if (excess > 0) _warning(texts.tooLongBy(excess, abilities)),
         if (isBlocked)
           _warning(
             // One picture alone has no row that says it.

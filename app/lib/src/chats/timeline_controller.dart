@@ -109,8 +109,18 @@ final class TimelineView {
   bool canReply(Message m) => !gone.contains(m.id) && state.canReply(m);
   bool canReplyInThread(Message m) =>
       !gone.contains(m.id) && state.canReplyInThread(m);
+
+  /// Also when it is too late, if words wait there that did not go out: they can
+  /// still become a new message.
   bool canEdit(Message m) =>
-      !gone.contains(m.id) && canSend && state.canEdit(m, now: clockTime());
+      mayEdit(m) && (editBarrier(m) == null || failedEditOf(m) != null);
+  bool mayEdit(Message m) =>
+      !gone.contains(m.id) && canSend && state.mayEdit(m);
+
+  /// A change of [m] that was refused.
+  static PendingChange? failedEditOf(Message m) => m.pending
+      .where((c) => c.kind == ChangeKind.edit && c.delivery == Delivery.failed)
+      .lastOrNull;
 
   /// See [ChatAbilities].
   ChatAbilities get abilities => state.abilities;

@@ -186,9 +186,26 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
       _planFor(duration).use != _planFor(Duration.zero).use ||
       _planFor(duration).barrier != null;
 
-  /// How long one may be, and what becomes of a longer one.
+  /// Not even a short one arrives as a voice message.
+  bool get _isPlain => switch (_planFor(Duration.zero)) {
+    FilePlan(use: FileUse.voice) => false,
+    FilePlan(:final barrier) => barrier == null,
+  };
+
+  /// How long one may be, and what becomes of a longer one, or of any.
   ComposerBar? _lengthBar(AppLocalizations texts) {
     final abilities = ref.read(timelineProvider(_chatId)).abilities;
+    if (_isPlain && !_isLong) {
+      final text = texts.abilityVoicePlain(abilities.service ?? '');
+      return noticeBar(
+        BarRank.unreached,
+        id: 'service voice',
+        icon: AppIcons.info,
+        title: text,
+        text: text,
+        showsTitle: false,
+      );
+    }
     final longest = abilities.files?[_planFor(Duration.zero).use]?.longest;
     if (longest == null) return null;
     final text =
@@ -361,8 +378,10 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
             ),
       [
         if (!widget.isEditing &&
-            (live != null && _isLong ||
-                live == null && kept != null && _isLongIn(kept.duration)))
+            (live != null && (_isLong || _isPlain) ||
+                live == null &&
+                    kept != null &&
+                    (_isPlain || _isLongIn(kept.duration))))
           ?_lengthBar(texts),
         if (live != null && (_isNearEnd || _hasEnded) && !widget.isEditing)
           (

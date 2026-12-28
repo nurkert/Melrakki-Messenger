@@ -539,7 +539,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     // Nobody means one that is hidden.
     final seen = rows.messages;
     final about = focused ?? seen.where((m) => !m.isMine).firstOrNull;
-    final ownLast = seen.where(view.canEdit).firstOrNull;
+    // A chosen one whose time is over says so. No other takes its place.
+    final toEdit = focused != null && view.mayEdit(focused)
+        ? focused
+        : seen.where(view.canEdit).firstOrNull;
     final typing = view.isOpen && view.state.isMember
         ? texts.typing(
             view.state.typing,
@@ -606,11 +609,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       AppAction.react: on(about, view.canReact, _reactByKey),
       AppAction.editLastMessage: focused != null && view.canChangePoll(focused)
           ? () => changePoll(focused)
-          : ownLast == null
+          : toEdit == null
           ? null
-          : () => edit(
-              focused != null && view.canEdit(focused) ? focused : ownLast,
-            ),
+          : () => edit(toEdit),
       AppAction.deleteMessage: isAlbum
           ? (row.album.every((m) => m.isMine && view.canDelete(m))
                 ? () => row.album.forEach(_delete)
@@ -2243,7 +2244,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   void edit(Message message) {
     // The time for it can have run out while a menu was open.
     final view = ref.read(timelineProvider(widget.chatId));
-    if (view.editBarrier(message) case final barrier?) {
+    if (view.editBarrier(message) case final barrier?
+        when TimelineView.failedEditOf(message) == null) {
       final texts = AppLocalizations.of(context);
       return say(texts.editBarrierOf(barrier, view.abilities));
     }

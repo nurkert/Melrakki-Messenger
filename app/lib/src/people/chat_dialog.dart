@@ -693,7 +693,8 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                   onPressed: () => go(_Plain.edit),
                 ),
               // These speak of the room at the own server, and not of the group.
-              if (bridge == null) ...[
+              // One that is open to strangers says so wherever it is.
+              if (bridge == null || state.access == ChatAccess.everybody)
                 AppRow(
                   icon: AppIcons.globe,
                   title: texts.accessTitle,
@@ -702,6 +703,8 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                       ? () => go(_Plain.access)
                       : null,
                 ),
+              if (bridge == null ||
+                  state.history == ChatHistory.readableByEverybody)
                 AppRow(
                   icon: AppIcons.clock,
                   title: texts.historyTitle,
@@ -710,6 +713,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                       ? () => go(_Plain.history)
                       : null,
                 ),
+              if (bridge == null)
                 AppRow(
                   icon: AppIcons.link,
                   title: texts.linkShare,
@@ -719,7 +723,6 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                     unawaited(_loadLink());
                   },
                 ),
-              ],
             ] else
               AppRow(
                 icon: AppIcons.person,

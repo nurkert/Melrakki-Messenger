@@ -209,6 +209,47 @@ void main() {
       expect(timeline.calls, ['send Mine, but better']);
     });
 
+    testApp('that is refused too late can become a new message', (
+      tester,
+    ) async {
+      final app = await open(tester);
+      timeline.answer = FakeAnswer.refuses;
+      await menu(app, 'Mine');
+      await app.tap(find.text('Edit'));
+      await tester.enterText(field(), 'Mine, but better');
+      await app.tap(find.bySemanticsLabel('Save change'));
+      await app.settle();
+      timeline.answer = FakeAnswer.accepts;
+      expect(typed(tester), isEmpty);
+      later(const Duration(minutes: 16));
+      await menu(app, 'Mine');
+      await app.tap(find.text('Edit'));
+      expect(typed(tester), 'Mine, but better');
+      expect(find.text('Can no longer be changed'), findsOneWidget);
+      timeline.calls.clear();
+      await app.press('Make it a new message');
+      await app.tap(find.bySemanticsLabel('Send'));
+      expect(timeline.calls, ['send Mine, but better']);
+    });
+
+    testApp('ends also if the clock is set meanwhile', (tester) async {
+      final app = await open(tester);
+      await menu(app, 'Mine');
+      await app.tap(find.text('Edit'));
+      final start = DateTime.now();
+      otherClock = () => start;
+      await tester.enterText(field(), 'Mine, but better');
+      await app.settle();
+      // By the clock no time has passed.
+      await tester.pump(const Duration(minutes: 15));
+      await app.settle();
+      expect(find.text('Can no longer be changed'), findsNothing);
+      otherClock = () => start.add(const Duration(minutes: 15));
+      await tester.pump(const Duration(minutes: 15));
+      await app.settle();
+      expect(find.text('Can no longer be changed'), findsOneWidget);
+    });
+
     testApp('a menu that was open too long says why', (tester) async {
       final app = await open(tester);
       await menu(app, 'Mine');
@@ -397,6 +438,26 @@ void main() {
       expect(timeline.sentNew.single, isA<NewPoll>());
     });
 
+    testApp('that is too long as a text waits in its form', (tester) async {
+      final app = await open(
+        tester,
+        abilities: whatsapp(poll: Support.lost, longestText: 100),
+      );
+      await app.run(AppAction.newPoll);
+      await write(app, ['Where to?', 'x' * 60, 'y' * 60]);
+      expect(find.textContaining('characters too many'), findsOneWidget);
+      expect(find.textContaining('takes at most 100'), findsOneWidget);
+      expect(
+        tester
+            .widget<AppButton>(find.widgetWithText(AppButton, 'Send'))
+            .onPressed,
+        isNull,
+      );
+      await write(app, ['Where to?', 'x' * 30, 'y' * 30]);
+      await app.press('Send');
+      expect(timeline.sentNew.single, isA<NewPoll>());
+    });
+
     testApp('is not ended where nobody there would learn of it', (
       tester,
     ) async {
@@ -578,6 +639,22 @@ void main() {
     expect(find.text('0:55'), findsOneWidget);
   });
 
+  testApp('a voice message that is none there says so from the start', (
+    tester,
+  ) async {
+    late FakeSound sound;
+    final app = await open(
+      tester,
+      abilities: whatsapp(files: const {FileUse.file: FileRule()}),
+      prepare: (app) => app.sound = sound = FakeSound(tester),
+    );
+    await app.run(AppAction.recordVoiceMessage);
+    await app.until(() => sound.microphone.isOn);
+    sound.microphone.speak(const Duration(seconds: 2));
+    await app.settle();
+    expect(find.textContaining('This one goes as a file'), findsOneWidget);
+  });
+
   testApp('nothing records where no recording is taken', (tester) async {
     final app = await open(tester, abilities: whatsapp(files: const {}));
     expect(can(app, AppAction.recordVoiceMessage), isFalse);
@@ -598,6 +675,7 @@ void main() {
       for (final title in [
         'Invite people',
         'Who can join',
+        'What new people can see',
         'Link to this group',
       ]) {
         expect(row(title), findsNothing, reason: title);
@@ -607,6 +685,29 @@ void main() {
         find.text('The bridge to WhatsApp says it for this conversation.'),
         findsOneWidget,
       );
+    });
+
+    testApp('of a group that is open to strangers says so', (tester) async {
+      final app = await open(
+        tester,
+        isGroup: true,
+        prepare: (app) => app.account.settings['lena']!.show(
+          ChatSettingsState(
+            name: 'Lena',
+            isEncrypted: true,
+            access: ChatAccess.everybody,
+            history: ChatHistory.readableByEverybody,
+            memberCount: 3,
+            members: const [],
+            hasAllMembers: true,
+            rights: SettingsRights(),
+          ),
+        ),
+      );
+      await app.tap(find.byType(AppTitlePill));
+      expect(row('Who can join'), findsOneWidget);
+      expect(row('What new people can see'), findsOneWidget);
+      expect(row('Link to this group'), findsNothing);
     });
 
     testApp('of a group offers what the service takes', (tester) async {
@@ -663,6 +764,11 @@ void main() {
         timeline.abilities = whatsapp(poll: Support.lost);
         await app.run(AppAction.newPoll);
         await app.picture('abilities-poll-${look.name}', isCut: true);
+        await close(app);
+        // At least as long as any language, and from the other side.
+        timeline.abilities = whatsapp(place: Support.lost);
+        await app.run(AppAction.shareLocation);
+        await app.picture('abilities-place-${look.name}', isCut: true);
       },
     );
   }

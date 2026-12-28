@@ -159,10 +159,19 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
     if (end == _tooOldAt) return;
     _tooOld?.cancel();
     _tooOldAt = end;
-    final rest = end?.difference(clockTime());
-    _tooOld = rest == null || rest.isNegative
+    _waitUntilTooOld();
+  }
+
+  /// A timer can end a moment too early, and the clock can be set meanwhile.
+  void _waitUntilTooOld() {
+    final view = ref.read(timelineProvider(_chatId));
+    final rest = _tooOldAt?.difference(view.state.serverTime(clockTime()));
+    _tooOld = rest == null || rest <= Duration.zero
         ? null
-        : Timer(rest, () => setState(() {}));
+        : Timer(rest + const Duration(milliseconds: 1), () {
+            _waitUntilTooOld();
+            setState(() {});
+          });
   }
 
   @override

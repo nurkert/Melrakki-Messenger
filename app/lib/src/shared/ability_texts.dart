@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app_core/app_core.dart';
+import 'package:intl/intl.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../media/attachment_texts.dart';
@@ -19,6 +20,16 @@ extension AbilityTexts on AppLocalizations {
       EditBarrier.never => abilityEditNever(service),
     };
   }
+
+  /// Of how much a service takes in one message.
+  String mostSigns(ChatAbilities abilities) => abilityTextLongText(
+    abilities.service ?? '',
+    NumberFormat.decimalPattern(localeName).format(abilities.longestText),
+  );
+
+  /// For words outside of the field that are too long by [excess].
+  String tooLongBy(int excess, ChatAbilities abilities) =>
+      '${abilityTextLong(excess)}. ${mostSigns(abilities)}';
 
   /// Why a file cannot go, or null.
   String? fileBarrierOf(FilePlan plan, ChatAbilities abilities) {

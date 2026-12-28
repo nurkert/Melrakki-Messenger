@@ -1655,6 +1655,7 @@
   "abilityWordsApart": "Die Worte gehen als eigene Nachricht hinaus.",
   "abilityVoiceAsFile": "{service} nimmt Sprachnachrichten bis {time}. Eine längere geht als Datei hinaus.",
   "abilityVoiceNot": "{service} nimmt Sprachnachrichten bis {time}. Eine längere lässt sich nicht senden.",
+  "abilityVoicePlain": "{service} nimmt hier keine Sprachnachrichten an. Diese geht als Datei hinaus.",
   "technicalAbilities": "Was hier geht",
   "technicalAbilitiesSaid": "Die Brücke zu {service} sagt es für diese Unterhaltung.",
   "technicalAbilitiesKnown": "Die Brücke sagt nichts. Der App bekannt aus: {note}",

@@ -3723,6 +3723,14 @@
       }
     }
   },
+  "abilityVoicePlain": "{service} takes no voice messages here. This one goes as a file.",
+  "@abilityVoicePlain": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "technicalAbilities": "What works here",
   "technicalAbilitiesSaid": "The bridge to {service} says it for this conversation.",
   "@technicalAbilitiesSaid": {
