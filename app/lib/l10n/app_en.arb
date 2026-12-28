@@ -468,6 +468,40 @@
   "protectionConfirmed": "Encrypted, and the sender is confirmed.",
   "protectionUnconfirmed": "Encrypted, but nothing shows for certain that this person wrote it.",
   "protectionNone": "Not encrypted. Others on the way could read or change it.",
+  "chatUnconfirmed": "Senders not confirmed",
+  "anotherService": "another service",
+  "editedAt": "changed in {service}",
+  "@editedAt": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "protectionBridged": "It came through your connection to {service}. It is encrypted up to there, and the connection can read it.",
+  "@protectionBridged": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "protectionBridgedOwn": "Written in {service}. It came through your connection to {service}, which can read it and says that it is from you.",
+  "@protectionBridgedOwn": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "protectionBridgedChange": "You wrote this here, and it was changed in {service}. The new words came through your connection to {service}, which can read them.",
+  "@protectionBridgedChange": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "protectionRestored": "Encrypted. Its key came from the backup, which does not show who wrote it.",
   "versionsTitle": "Versions",
   "versionFirst": "First version",

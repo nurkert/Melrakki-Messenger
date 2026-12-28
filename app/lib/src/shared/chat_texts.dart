@@ -283,6 +283,37 @@ extension ChatTexts on AppLocalizations {
         : text;
   }
 
+  /// Whether the whole chat says that its senders are not confirmed: its bridge,
+  /// which the user has confirmed, does not identify itself. Then it is not said
+  /// again at each message, see [Message.isBridgeUnsigned].
+  static bool saysUnsigned(BridgeCheck? bridge) =>
+      bridge?.service != null && bridge!.trust == BridgeTrust.unsigned;
+
+  /// What is known about who wrote [message]. The bridge is that of the chat.
+  String origin(Message message, BridgeCheck? bridge) =>
+      switch (message.protection) {
+        Protection.none => protectionNone,
+        Protection.unconfirmed => protectionUnconfirmed,
+        Protection.restored => protectionRestored,
+        Protection.bridged => _bridged(
+          message,
+          bridge?.service ?? anotherService,
+        ),
+        Protection.confirmed => protectionConfirmed,
+      };
+
+  String _bridged(Message message, String service) => !message.isMine
+      ? protectionBridged(service)
+      : message.edit?.isBridged ?? false
+      ? protectionBridgedChange(service)
+      : protectionBridgedOwn(service);
+
+  /// That a message was changed, and where if that was not here.
+  String editedMark(Message message, BridgeCheck? bridge) =>
+      message.isMine && (message.edit?.isBridged ?? false)
+      ? editedAt(bridge?.service ?? anotherService)
+      : edited;
+
   /// Whom an own message has not reached, through [bridge] if the chat has one.
   String? notReached(Message message, BridgeCheck? bridge) =>
       switch (message.unreached) {

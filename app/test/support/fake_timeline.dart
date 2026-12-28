@@ -39,6 +39,8 @@ Message message(
   List<ReadReceipt> readBy = const [],
   bool mentionsMe = false,
   Unreached? unreached,
+  bool isBridgeUnsigned = false,
+  bool isAtService = false,
 }) => Message(
   id: newId('m'),
   senderId: sender,
@@ -56,6 +58,8 @@ Message message(
   readBy: readBy,
   mentionsMe: mentionsMe,
   unreached: unreached,
+  isBridgeUnsigned: isBridgeUnsigned,
+  isAtService: isAtService,
 );
 
 /// What every part of the invented account can do: note what is called, wait,

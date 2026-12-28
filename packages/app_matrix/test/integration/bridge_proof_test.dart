@@ -186,6 +186,7 @@ void main() {
       await second.ownIdentity.confirmWithKey(recoveryKey);
       await confirm(second);
       timeline = await second.openTimeline(chat);
+      await timeline.loadOlder();
       await reaches('from my phone', Protection.restored);
       final there = await reaches('new words', Protection.restored);
       expect(there.edit!.hidesNewer, isFalse);

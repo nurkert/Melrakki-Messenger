@@ -64,15 +64,24 @@ bool _isExplained(Message message) =>
     _isOpenSticker(message.content) ||
     message.pending.any((p) => p.delivery == Delivery.failed);
 
+/// Whether the same is said below both. Of a message that came through the
+/// bridge of the chat nothing is said there, as of a confirmed one.
+bool _isSameOrigin(Message a, Message b) {
+  const quiet = {Protection.bridged, Protection.confirmed};
+  return a.isBridgeUnsigned == b.isBridgeUnsigned &&
+      (a.protection == b.protection ||
+          quiet.contains(a.protection) && quiet.contains(b.protection));
+}
+
 // What has to be explained about a message stands below it, so the block ends
 // there. The same for a change in what is known about the sender. Two messages
 // of different lanes never share one: the first of a block says its thread.
 bool _belong(Message older, Message newer) =>
+    _isSameOrigin(older, newer) &&
     older.senderId == newer.senderId &&
     older.threadId == newer.threadId &&
     _isSameDay(older, newer) &&
     newer.time.difference(older.time).abs() <= _together &&
-    older.protection == newer.protection &&
     older.delivery == newer.delivery &&
     !_isExplained(older);
 
@@ -103,6 +112,7 @@ const _mostInAlbum = 10;
 bool _joins(Message older, Message newer) =>
     continuesAlbum(older, newer) &&
     older.protection == newer.protection &&
+    older.isBridgeUnsigned == newer.isBridgeUnsigned &&
     older.unreached == newer.unreached &&
     _isSameDay(older, newer);
 

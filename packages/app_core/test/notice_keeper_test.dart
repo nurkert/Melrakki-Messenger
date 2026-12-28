@@ -711,10 +711,7 @@ void main() {
           ..wait();
         expect(
           (d.shown['a']! as ChatNotice).message,
-          const {
-                Protection.bridged,
-                Protection.confirmed,
-              }.contains(protection)
+          const {Protection.bridged, Protection.confirmed}.contains(protection)
               ? isNotNull
               : isNull,
           reason: protection.name,

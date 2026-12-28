@@ -80,12 +80,7 @@ class MessageDetailsDialog extends ConsumerWidget {
                 ),
                 if (saysSomething(message.content) &&
                     message.content is! AttachmentContent)
-                  note(switch (message.protection) {
-                    Protection.none => texts.protectionNone,
-                    Protection.unconfirmed => texts.protectionUnconfirmed,
-                    Protection.restored => texts.protectionRestored,
-                    Protection.confirmed => texts.protectionConfirmed,
-                  }),
+                  note(texts.origin(message, view.state.bridge)),
                 if (message.content case final PollContent poll)
                   ..._aboutResult(texts, ref, message, poll, note),
                 if (message.edit case final edit?) ...[
@@ -177,7 +172,16 @@ class MessageDetailsDialog extends ConsumerWidget {
             ].join('\n'),
             final content => texts.contentInFull(content),
           },
-          note: texts.moment(context, version.time, now),
+          note: [
+            texts.moment(context, version.time, now),
+            if (i > 0 &&
+                message.isMine &&
+                version.protection == Protection.bridged &&
+                versions.first.protection != Protection.bridged)
+              texts.editedAt(
+                view.state.bridge?.service ?? texts.anotherService,
+              ),
+          ].join(' · '),
         ),
     ];
   }
