@@ -18,6 +18,7 @@ Open it with a hash; reload after changing it:
 - `fluss.html#dienste` starts with nothing connected; `#dienste-qr`, `#dienste-expired` and so on show one state. The names are in `ST` in `services.js`.
 - Add `+bar` for a bar that jumps between states and plays the answers of the service, `+en` for English, `+dark`, `+big` for 130 % text, `+calm` for reduced motion.
 - To see refusals: the code `00000` and the password `falsch` are wrong, a password that begins with `help` or another command is not sent. The address `@steambot:heim.example` shows a service Melrakki does not know.
+- The card above the chats and the one question for services that are connected already are only in the app.
 
 ## Pictures in large
 
