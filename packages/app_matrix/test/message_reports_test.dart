@@ -26,6 +26,7 @@ void main() {
   late BridgedWorld world;
   late MatrixAccount account;
   var count = 0;
+  var takesMessages = true;
 
   Future<void> openAccount() async => account = await storage.openAccount(
     httpClient: server,
@@ -36,6 +37,7 @@ void main() {
   setUp(() async {
     storage = await Storage.temporary();
     server = FakeServer();
+    takesMessages = true;
     server.overrides['/profile/'] = (_) => (200, <String, Object?>{});
     world = BridgedWorld(server);
     final others = server.overrides['/rooms/']!;
@@ -46,6 +48,9 @@ void main() {
         return others(call);
       }
       final isSent = parts[3] == 'send';
+      if (isSent && !takesMessages) {
+        return (403, {'errcode': 'M_FORBIDDEN'});
+      }
       final id = '\$${isSent ? 'sent' : 'gone'}-${parts.last}';
       Timer(
         const Duration(milliseconds: 10),
@@ -355,50 +360,119 @@ void main() {
     expect(report.fault, ServiceFault.noKeys);
   });
 
-  test('the receipt of the bot is for all before it but what failed', () async {
-    final timeline = await open([
+  void read(String id, String by) => world.push({
+    _dm: {
+      'ephemeral': {
+        'events': [
+          {
+            'type': 'm.receipt',
+            'content': {
+              id: {
+                'm.read': {
+                  by: {'ts': DateTime.now().millisecondsSinceEpoch},
+                },
+              },
+            },
+          },
+        ],
+      },
+    },
+  });
+
+  test('a receipt of the bot is for its own message alone', () async {
+    var timeline = await open([
       mine(r'$zero', 'Zero'),
       mine(r'$bad', 'Bad'),
       notice('too large', about: r'$bad'),
       mine(r'$one', 'One'),
       mine(r'$two', 'Two'),
+      mine(r'$three', 'Three'),
     ]);
-    void read(String id, String by) => world.push({
-      _dm: {
-        'ephemeral': {
-          'events': [
-            {
-              'type': 'm.receipt',
-              'content': {
-                id: {
-                  'm.read': {
-                    by: {'ts': DateTime.now().millisecondsSinceEpoch},
-                  },
-                },
-              },
-            },
-          ],
-        },
-      },
-    });
+    ServiceAnswer? answer(String id) =>
+        find(timeline.state, id)!.report?.answer;
     read(r'$two', lena);
     await timeline.shows((s) => find(s, r'$two')!.readBy.isNotEmpty);
-    expect(find(timeline.state, r'$two')!.report, isNull);
+    expect(answer(r'$two'), isNull);
     read(r'$one', bot);
     await says(timeline, ServiceAnswer.arrived);
-    expect(
-      find(timeline.state, r'$zero')!.report!.answer,
-      ServiceAnswer.arrived,
-    );
-    expect(
-      find(timeline.state, r'$bad')!.report!.answer,
-      ServiceAnswer.refused,
-    );
-    expect(find(timeline.state, r'$two')!.report, isNull);
+    // The program tells the user nothing of many failures.
+    expect(answer(r'$zero'), isNull);
+    expect(answer(r'$bad'), ServiceAnswer.refused);
+    expect(answer(r'$two'), isNull);
+    // The server keeps only the newest one. What was seen before stays.
+    read(r'$three', bot);
+    await says(timeline, ServiceAnswer.arrived, r'$three');
+    expect(answer(r'$one'), ServiceAnswer.arrived);
+    expect(answer(r'$two'), isNull);
     expect(
       timeline.state.messages.expand((m) => m.readBy).map((r) => r.person.id),
       isNot(contains(bot)),
     );
+    await timeline.close();
+    timeline = await account.openTimeline(_dm);
+    expect(
+      answer(r'$one'),
+      ServiceAnswer.arrived,
+      reason: 'also when reopened',
+    );
+    await account.close();
+    await openAccount();
+    await account.looks(_dm, (one) => one.bridge != null);
+    timeline = await account.openTimeline(_dm);
+    expect(answer(r'$three'), ServiceAnswer.arrived);
+    expect(answer(r'$two'), isNull);
+  });
+
+  test('a command for the bot has not arrived at the service', () async {
+    final timeline = await open([
+      mine(r'$command', '!x help'),
+      status('SUCCESS', about: r'$command'),
+      mine(r'$one', '!xylophone'),
+      status('SUCCESS'),
+    ]);
+    // As the program compares it: whatever begins like that is for the bot.
+    expect(find(timeline.state, r'$command')!.report, isNull);
+    expect(find(timeline.state)!.report, isNull);
+    world.happens(
+      _dm,
+      events: [
+        mine(r'$two', 'Not !x'),
+        status('SUCCESS', about: r'$two'),
+      ],
+    );
+    await says(timeline, ServiceAnswer.arrived, r'$two');
+  });
+
+  group('nothing else that the bot says is hidden', () {
+    test('a notice that becomes something else', () async {
+      final timeline = await open([
+        mine(r'$one', 'One'),
+        notice('too large', id: r'$n'),
+      ]);
+      expect(ids(timeline), {r'$one'});
+      final other = notice('', replaces: r'$n');
+      final content = other['content']! as Map<String, Object?>;
+      content['m.new_content'] = {
+        'msgtype': 'm.notice',
+        'body': 'Your account was closed',
+      };
+      world.happens(_dm, events: [other]);
+      final state = await timeline.shows((s) => find(s, r'$n') != null);
+      expect(find(state, r'$n')!.content, isNot(isA<RedactedContent>()));
+      // And back again.
+      world.happens(_dm, events: [notice('too large', replaces: r'$n')]);
+      await timeline.shows((s) => find(s, r'$n') == null);
+    });
+
+    test('one that others see with different words', () async {
+      final formatted = notice('too large', id: r'$n');
+      (formatted['content']! as Map<String, Object?>).addAll({
+        'format': 'org.matrix.custom.html',
+        'formatted_body': 'Your account was closed',
+      });
+      final timeline = await open([mine(r'$one', 'One'), formatted]);
+      expect(ids(timeline), {r'$one', r'$n'});
+    });
   });
 
   int sent() => server.calls.where((c) => c.path.contains('/send/')).length;
@@ -457,6 +531,94 @@ void main() {
       expect(sent(), 1);
     });
 
+    Iterable<Call> deletions() =>
+        server.calls.where((c) => c.path.contains('/redact/'));
+
+    test('the first one stays until the server has the second', () async {
+      final timeline = await open([mine(r'$one', 'One'), notice('no keys')]);
+      takesMessages = false;
+      await timeline.sendAgain(r'$one');
+      var state = await timeline.shows(
+        (s) => s.messages.any((m) => m.delivery == Delivery.failed),
+      );
+      await staysSo(
+        () => deletions().length,
+        0,
+        time: const Duration(milliseconds: 500),
+      );
+      expect(state.canTryAgain(find(state)!), isFalse, reason: 'it waits');
+      // Also after a restart.
+      await account.close();
+      await openAccount();
+      await account.looks(_dm, (one) => one.bridge != null);
+      final again = await account.openTimeline(_dm);
+      state = await again.shows(
+        (s) => s.messages.any((m) => m.delivery == Delivery.failed),
+      );
+      expect(deletions(), isEmpty);
+      takesMessages = true;
+      await again.retry(
+        state.messages.firstWhere((m) => m.delivery == Delivery.failed).id,
+      );
+      await comes('the deletion', () => deletions().isNotEmpty);
+      state = await again.shows(
+        (s) => s.messages.first.delivery == Delivery.sent,
+      );
+      expect(state.messages.first.content, const TextContent('One'));
+      expect(find(state)!.content, isA<RedactedContent>());
+      expect(deletions(), hasLength(1));
+    });
+
+    test('the first one is back if the second is dropped', () async {
+      final timeline = await open([mine(r'$one', 'One'), notice('no keys')]);
+      takesMessages = false;
+      await timeline.sendAgain(r'$one');
+      final state = await timeline.shows(
+        (s) => s.messages.any((m) => m.delivery == Delivery.failed),
+      );
+      await timeline.cancel(
+        state.messages.firstWhere((m) => m.delivery == Delivery.failed).id,
+      );
+      await timeline.shows((s) => s.canTryAgain(find(s)!));
+      expect(ids(timeline), {r'$one'});
+      expect(deletions(), isEmpty);
+    });
+
+    test('a second tap before anything has changed', () async {
+      final timeline = await open([mine(r'$one', 'One'), notice('no keys')]);
+      takesMessages = false;
+      await timeline.sendAgain(r'$one');
+      await timeline.sendAgain(r'$one');
+      await timeline.shows(
+        (s) => s.messages.any((m) => m.delivery == Delivery.failed),
+      );
+      expect(sent(), 1);
+    });
+
+    test('an answer follows what it answers', () async {
+      final answer = mine(r'$two', 'Two');
+      (answer['content']! as Map<String, Object?>)['m.relates_to'] = {
+        'm.in_reply_to': {'event_id': r'$one'},
+      };
+      final timeline = await open([
+        mine(r'$one', 'One'),
+        notice('no keys'),
+        answer,
+        notice('no keys', about: r'$two'),
+      ]);
+      await timeline.sendAgain(r'$one');
+      await timeline.sendAgain(r'$two');
+      final state = await timeline.shows(
+        (s) =>
+            find(s, r'$two')?.content is RedactedContent &&
+            find(s)?.content is RedactedContent,
+      );
+      final [second, first, ...] = state.messages;
+      expect(first.content, const TextContent('One'));
+      expect(second.content, const TextContent('Two'));
+      expect(second.replyTo?.id, first.id);
+    });
+
     test('not what would be refused again', () async {
       final timeline = await open([mine(r'$one', 'One'), notice('too large')]);
       expect(timeline.state.canTryAgain(find(timeline.state)!), isFalse);
@@ -506,6 +668,75 @@ void main() {
       expect(change(), isNull);
       expect(sent(), 0);
     });
+  });
+
+  test('a change of what is not there itself is no fault of its own', () async {
+    final timeline = await open([
+      mine(r'$one', 'One'),
+      notice('too large'),
+      mine(r'$edit', 'Two', replaces: r'$one'),
+      status('FAIL_RETRIABLE', about: r'$edit', message: 'not there'),
+    ]);
+    expect(find(timeline.state)!.report!.answer, ServiceAnswer.refused);
+    expect(find(timeline.state)!.pending, isEmpty);
+  });
+
+  test('a change that is tapped twice goes out once', () async {
+    final timeline = await open([
+      mine(r'$one', 'One'),
+      status('SUCCESS'),
+      mine(r'$edit', 'Two', replaces: r'$one'),
+      status('FAIL_RETRIABLE', about: r'$edit'),
+    ]);
+    await Future.wait([timeline.retry(r'$edit'), timeline.retry(r'$edit')]);
+    await timeline.shows((s) => find(s)!.pending.isEmpty);
+    expect(sent(), 1);
+  });
+
+  test('a thread: its state, and no notice as its last message', () async {
+    Map<String, Object?> inThread(Map<String, Object?> event, String to) {
+      (event['content']! as Map<String, Object?>)['m.relates_to'] = {
+        'rel_type': 'm.thread',
+        'event_id': r'$root',
+        'is_falling_back': false,
+        'm.in_reply_to': {'event_id': to},
+      };
+      return event;
+    }
+
+    final answer = inThread(mine(r'$one', 'One'), r'$root');
+    final word = inThread(notice('too large', id: r'$n'), r'$one');
+    final root = mine(r'$root', 'Root');
+    final timeline = await open([root, answer, word]);
+    expect(find(timeline.state)!.report!.answer, ServiceAnswer.refused);
+    final stored = await timeline.threads();
+    expect(stored.isStored, isTrue);
+    expect(stored.threads.single.last?.id, r'$one');
+    final others = server.overrides['/rooms/']!;
+    server.overrides['/rooms/'] = (call) => call.path.endsWith('/threads')
+        ? (
+            200,
+            {
+              'chunk': [
+                {
+                  ...root,
+                  'unsigned': {
+                    'm.relations': {
+                      'm.thread': {
+                        'latest_event': word,
+                        'count': 2,
+                        'current_user_participated': true,
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          )
+        : others(call);
+    final named = await timeline.threads();
+    expect(named.isStored, isFalse);
+    expect(named.threads.single.last?.id, r'$one');
   });
 
   test('a deletion that the service has refused', () async {

@@ -5,7 +5,7 @@ import 'dart:io' show HttpDate, HttpException;
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:app_bridges/app_bridges.dart' show WhoWrote;
+import 'package:app_bridges/app_bridges.dart' show RoomWord, WhoWrote;
 import 'package:app_core/app_core.dart';
 import 'package:http/http.dart'
     show
@@ -2510,7 +2510,7 @@ final class MatrixClient extends Client with IdentityGuard {
             !relation.containsKey('m.in_reply_to')) {
       relation['is_falling_back'] = true;
       relation['m.in_reply_to'] = {
-        'event_id': await store.newestInThread(room, root) ?? root,
+        'event_id': await newestInThread(room, root) ?? root,
       };
     }
     return {
@@ -2518,6 +2518,33 @@ final class MatrixClient extends Client with IdentityGuard {
         if (key != 'm.relates_to') key: value,
       if (relation.isNotEmpty) 'm.relates_to': relation,
     };
+  }
+
+  Future<String?> newestInThread(Room room, String root) =>
+      store.newestInThread(room, root, skips: isOnlyWord);
+
+  /// Whether [event] is only what a bridge says about an own message that is
+  /// here. The conversation shows that at the message.
+  Future<bool> isOnlyWord(Event event) async {
+    final bridge = bridged?.madeBy(event.room.id);
+    if (bridge == null || bridge.bot != event.senderId || event.redacted) {
+      return false;
+    }
+    final about = bridged?.reader
+        ?.messageWord(
+          bridge,
+          RoomWord(
+            type: event.type,
+            sender: event.senderId,
+            content: event.content,
+            stateKey: event.stateKey,
+          ),
+          time: event.originServerTs,
+        )
+        ?.about;
+    if (about == null || !isEventId(about)) return false;
+    final message = await store.getEventById(EventId(about), event.room);
+    return message?.senderId == userID;
   }
 
   /// The same without a look into the database.

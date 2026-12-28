@@ -257,6 +257,20 @@ final class BridgedChats {
   ResolvedRoom? connectionOf(String chatId) =>
       madeBy(chatId) == null ? null : _looks[chatId];
 
+  /// What the bot of a bridge has marked as read, by chat and bot. The server
+  /// keeps only the newest one, so this is what was seen since the start.
+  final _taken = <(String, String), Map<String, MessageWord>>{};
+  static const _mostTaken = 2000;
+
+  Map<String, MessageWord> takenIn(String chatId, String bot) =>
+      _taken[(chatId, bot)] ?? const {};
+
+  void addTaken(String chatId, String bot, String id, MessageWord word) {
+    final all = _taken[(chatId, bot)] ??= {};
+    all[id] = word;
+    if (all.length > _mostTaken) all.remove(all.keys.first);
+  }
+
   /// For everything that a bridge says in a room. Null while the user has
   /// confirmed none.
   RoomReader? get reader => switch (_registry) {

@@ -220,6 +220,63 @@ void main() {
     expect(find.textContaining('were not sent'), findsNothing);
   });
 
+  testApp('what failed before others went through is an old matter', (
+    tester,
+  ) async {
+    final app = await open(tester, [
+      own('Three', 50),
+      own('Two', 40, report: _refused),
+      own('One', 30, report: _refused),
+      own('Gone', 20),
+      own('Older', 10, report: _refused),
+      own('Oldest', 1, report: _refused),
+    ]);
+    // The newest one can still get its word.
+    expect(find.text('2 messages were not sent to WhatsApp'), findsOneWidget);
+    timeline().messages = [
+      own('Three', 50, report: _arrived),
+      own('Two', 40, report: _refused),
+      own('One', 30, report: _refused),
+    ];
+    await app.settle();
+    expect(find.textContaining('were not sent'), findsNothing);
+    expect(link('Send again'), findsNWidgets(2), reason: 'each says it still');
+  });
+
+  testApp('what is not certain is not said as if it were', (tester) async {
+    final app = await open(tester, [
+      own(
+        'New words',
+        2,
+        report: _arrived,
+        pending: const [
+          PendingChange(
+            id: r'$edit',
+            kind: ChangeKind.edit,
+            delivery: Delivery.failed,
+            text: 'New words',
+            report: _unsure,
+          ),
+        ],
+      ),
+      own(
+        '',
+        1,
+        content: const RedactedContent(),
+        report: const ServiceReport(ServiceAnswer.unsure),
+      ),
+    ]);
+    expect(find.text('Perhaps still there at WhatsApp'), findsOneWidget);
+    await app.tap(link('Why?').first);
+    expect(find.textContaining('may have arrived all the same'), findsOne);
+    expect(find.textContaining('did not take'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await app.settle();
+    await app.tap(link('Why?').last);
+    expect(find.textContaining('nobody has confirmed'), findsOneWidget);
+    expect(find.textContaining('did not take'), findsNothing);
+  });
+
   testApp('a change and a deletion that were refused', (tester) async {
     final app = await open(tester, [
       own(

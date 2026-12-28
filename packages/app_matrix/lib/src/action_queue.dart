@@ -35,8 +35,13 @@ final class ActionQueue {
         .where((s) => s.status == SyncStatus.finished)
         .listen((_) {
           _syncs++;
+          _held.clear();
           _wakeUp();
         });
+    _cancelled = _client.onCancelSendEvent.stream.listen((_) {
+      _held.clear();
+      _wakeUp();
+    });
   }
 
   static const _markedUnread = 'm.marked_unread';
@@ -63,6 +68,9 @@ final class ActionQueue {
   /// By the IDs of the actions.
   final _pauses = <String, _Pause>{};
 
+  /// Deletions that wait for the message that takes the place, by the same.
+  final _held = <String>{};
+
   /// What may have reached the server, by the same.
   final _begun = <String>{};
 
@@ -70,6 +78,7 @@ final class ActionQueue {
   var _quietUntil = DateTime(0);
   var _syncs = 0;
   late final StreamSubscription<void> _syncStatus;
+  late final StreamSubscription<void> _cancelled;
   Completer<void> _wake = Completer();
   StoredAction? _current;
   Future<void>? _running;
@@ -112,6 +121,7 @@ final class ActionQueue {
       ..onArrivedAnyway = null
       ..beforeReaction = null;
     unawaited(_syncStatus.cancel());
+    unawaited(_cancelled.cancel());
     _wakeUp();
     unawaited(_changes.close());
   }
@@ -203,6 +213,7 @@ final class ActionQueue {
     final lines = <Object>{};
     for (final action in _actions) {
       if (!_isWork(action) || !lines.add(_lineOf(action))) continue;
+      if (_held.contains(action.id)) continue;
       final pause = _pauses[action.id];
       if (pause == null || _syncs > pause.syncs && !now.isBefore(pause.until)) {
         return action;
@@ -394,8 +405,19 @@ final class ActionQueue {
         continue;
       }
       _current = next;
-      _begun.add(next.id);
       try {
+        if (next.kind == ActionKind.delete && next.lane != null) {
+          switch (await _isReplaced(next)) {
+            case null:
+              _held.add(next.id);
+              continue;
+            case false:
+              await _remove(next);
+              continue;
+            case true:
+          }
+        }
+        _begun.add(next.id);
         await _do(next);
         if (_isStopped) return;
         await _remove(next);
@@ -452,6 +474,20 @@ final class ActionQueue {
           );
     await _wake.future;
     timer?.cancel();
+  }
+
+  /// Whether the server has what takes the place of the message that [action]
+  /// deletes. Null while that waits or was refused, and false once it is gone:
+  /// then the first one is all there is.
+  Future<bool?> _isReplaced(StoredAction action) async {
+    final room = _client.getRoomById(RoomId(action.chatId));
+    if (room == null) return true; // nothing is done there any more
+    final next = action.lane!;
+    if (await _client.sentIdOf(room, next) != null) return true;
+    final waits = await _client.store.getEventById(EventId(next), room);
+    if (waits != null && !_client.isCancelled(waits)) return null;
+    // Sent in between the two looks.
+    return await _client.sentIdOf(room, next) != null;
   }
 
   Future<void> _do(StoredAction action) async {

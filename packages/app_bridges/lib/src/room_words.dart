@@ -86,8 +86,18 @@ final class RoomReader {
     });
   }
 
+  /// Whether the program of [bridge] takes a message with [text] as a command. It
+  /// says of one that it was taken, and passes nothing on.
+  bool isCommand(ConfirmedBridge bridge, String text) =>
+      switch (_registry.profileOf(bridge)?.prefix) {
+        null || '' => false,
+        final prefix => text.startsWith(prefix),
+      };
+
   /// That [reader] has read a message at [time]. Of the bot it means that the
-  /// service has taken it, of nobody else anything about the service.
+  /// service has taken this one, of nobody else anything about the service. It
+  /// says nothing about those before it: the programs send one for each message
+  /// that has arrived, and often no word about one that has not.
   MessageWord? receiptWord(
     ConfirmedBridge bridge,
     String reader,

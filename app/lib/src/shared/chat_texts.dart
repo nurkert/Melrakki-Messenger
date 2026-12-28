@@ -482,14 +482,18 @@ extension ChatTexts on AppLocalizations {
     if (report.answer == ServiceAnswer.unsure) whyLookFirst(service),
   ].nonNulls.join(' ');
 
-  String whyNotChanged(ServiceReport report, String service) =>
-      switch (report.fault) {
-        ServiceFault.changeTooLate => whyChangeTooLate(service),
-        ServiceFault.changedTooOften => whyChangedTooOften(service),
-        ServiceFault.noKeys => whyNoKeys(service),
-        ServiceFault.signedOut => whySignedOut(service),
-        _ => whyChange(service),
-      };
+  String whyNotChanged(ServiceReport report, String service) => [
+    switch (report.fault) {
+      ServiceFault.changeTooLate => whyChangeTooLate(service),
+      ServiceFault.changedTooOften => whyChangedTooOften(service),
+      ServiceFault.notThere => whyChangeNowhere(service),
+      ServiceFault.noKeys => whyNoKeys(service),
+      ServiceFault.signedOut => whySignedOut(service),
+      ServiceFault.unreachable => whyUnreachable(service),
+      _ => report.answer == ServiceAnswer.unsure ? null : whyChange(service),
+    },
+    if (report.answer == ServiceAnswer.unsure) whyChangeUnsure(service),
+  ].nonNulls.join(' ');
 
   /// Whether a clock here goes to 24: the system can ask for it, and some
   /// languages always do.

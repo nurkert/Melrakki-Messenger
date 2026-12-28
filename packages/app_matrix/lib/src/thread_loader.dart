@@ -820,7 +820,7 @@ final class ThreadLoader {
       }
       if (!seen.add(id! as String)) continue;
       final root = eventIn(json, _room) ?? deletedIn(json, _room);
-      final last = eventIn(about['latest_event'], _room);
+      var last = eventIn(about['latest_event'], _room);
       final isInIt = last != null && threadOf(last) == id;
       final limits = _client.limits;
       if (limits != null && (!isInIt || limits.isOver(last))) continue;
@@ -833,14 +833,17 @@ final class ThreadLoader {
         if (editBeside(json, root) case final edit?) events.add(edit);
         events.add(root);
       }
-      if (isInIt) {
+      if (isInIt && await _client.isOnlyWord(last)) {
+        last = await _beforeWord(id as String);
+        if (last != null) events.add(last);
+      } else if (isInIt) {
         final edit = editBeside(about['latest_event'], last);
         if (edit != null) events.add(edit);
         events.add(last);
       }
       found.add((
         id: id as String,
-        last: isInIt ? last.eventId : null,
+        last: isInIt ? last?.eventId : null,
         answers: switch (about['count']) {
           final int count when count > 0 && count < 1000000 => count,
           _ => null,
@@ -903,6 +906,14 @@ final class ThreadLoader {
     final events = await store.eventsNamed(_room, [
       for (final MapEntry(key: root, value: id) in shown) ...[root, id],
     ]);
+    for (final (i, MapEntry(key: root, value: id)) in shown.indexed) {
+      final event = events[id];
+      if (event == null || !await _client.isOnlyWord(event)) continue;
+      final before = await _beforeWord(root);
+      if (before == null) continue;
+      events[before.eventId] = before;
+      shown[i] = MapEntry(root, before.eventId);
+    }
     final limits = _client.limits;
     events.removeWhere((_, event) => limits?.isOver(event) ?? false);
     return ThreadPage(
@@ -922,6 +933,13 @@ final class ThreadLoader {
       failure: failure,
     );
   });
+
+  /// The newest message of the thread [root] here, if its last event is only what
+  /// a bridge says about one.
+  Future<Event?> _beforeWord(String root) async {
+    final id = await _client.newestInThread(_room, root);
+    return id == null ? null : _client.store.getEventById(EventId(id), _room);
+  }
 
   Future<List<ThreadSummary>> _summaries(
     List<({String id, String? last, int? answers, bool isMine})> found,

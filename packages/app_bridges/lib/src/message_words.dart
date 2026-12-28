@@ -48,7 +48,7 @@ final class MessageWord {
     this.words,
   });
 
-  /// A receipt of the bot: the service has taken it.
+  /// A receipt of the bot: the service has taken this one message.
   const MessageWord.taken(this.time)
     : kind = MessageWordKind.taken,
       about = null,
@@ -118,7 +118,11 @@ final class MessageWord {
     DeliveryRules rules,
     DateTime time,
   ) {
-    if (content.line('msgtype') != 'm.notice') return null;
+    // No known one has words in a second form, which could say something else.
+    if (content.line('msgtype') != 'm.notice' ||
+        content.has('formatted_body')) {
+      return null;
+    }
     final body = content.text('body', most: _mostText);
     if (body == null) return null;
     final refused = rules.refused.read(body);

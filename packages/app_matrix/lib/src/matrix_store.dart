@@ -479,8 +479,12 @@ SELECT chat FROM chats WHERE count < (
 
   /// The message that was written last in the thread [root] of [room], as far
   /// as they are here in one piece with now. Null if there is none that is not
-  /// deleted.
-  Future<String?> newestInThread(Room room, String root) async {
+  /// deleted. [skips] is for what others see as a message and we do not.
+  Future<String?> newestInThread(
+    Room room,
+    String root, {
+    required Future<bool> Function(Event event) skips,
+  }) async {
     // Writes of the SDK that are not finished.
     await transaction(() async {});
     final all = await threads.messagesIn(room.id, root);
@@ -488,7 +492,9 @@ SELECT chat FROM chats WHERE count < (
     for (final id in await eventIds(room)) {
       if (!all.contains(id)) continue;
       final event = await getEventById(EventId(id), room);
-      if (event != null && !needsOthers(event)) return id;
+      if (event != null && !needsOthers(event) && !await skips(event)) {
+        return id;
+      }
     }
     return null;
   }

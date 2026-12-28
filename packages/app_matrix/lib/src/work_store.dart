@@ -52,7 +52,8 @@ final class StoredAction {
   final String? value;
 
   /// What was read with [ActionKind.read]: [mainLane], the first message of a
-  /// thread, or null for everything.
+  /// thread, or null for everything. With [ActionKind.delete] the transaction of
+  /// the message that takes its place, without which it stays.
   final String? lane;
   final bool hasFailed;
 

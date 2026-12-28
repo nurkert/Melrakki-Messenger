@@ -129,7 +129,9 @@ class ServiceReportDialog extends ConsumerWidget {
             change != null
                 ? texts.whyNotChanged(report, service)
                 : message.content is RedactedContent
-                ? texts.whyKept(service)
+                ? report.answer == ServiceAnswer.unsure
+                      ? texts.whyKeptUnsure(service)
+                      : texts.whyKept(service)
                 : texts.whyNotThere(report, service),
             style: style,
           ),

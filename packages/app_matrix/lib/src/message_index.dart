@@ -385,8 +385,8 @@ final class MessageIndex {
   ConfirmedBridge? _readBy;
   var _isOtherBridge = false;
 
-  /// Up to which event its bot has read, and the place of that one.
-  ({String id, int position})? _taken;
+  /// Of which events its bot has said by a receipt that they have arrived.
+  var _taken = const <String, MessageWord>{};
 
   /// Messages with which the bridge says it tries again, and until when that is
   /// believed.
@@ -774,10 +774,8 @@ final class MessageIndex {
       return true;
     });
     final hasNewOrder = _read(events, inRow ?? events.length);
-    if (hasNewOrder || _hasNewReceipts) {
-      _readReceipts();
-      _readTaken();
-    }
+    if (_hasNewReceipts) _readTaken();
+    if (hasNewOrder || _hasNewReceipts) _readReceipts();
     _readActions();
     // Once for all votes that came together.
     for (final poll in _dirtyPolls) {
@@ -906,9 +904,27 @@ final class MessageIndex {
   /// there. Nor is what its bot has taken back again.
   bool _isOnlyWord(Event event, MessageWord? word) {
     if (_readBy == null || event.senderId != _readBy!.bot) return false;
-    if (!event.redacted) return _isAboutOwn(word?.about);
+    if (!event.redacted) {
+      return _isAboutOwn(word?.about) && !_saysMore(event.eventId);
+    }
     final because = event.unsigned?['redacted_because'];
     return because is Map && because['sender'] == event.senderId;
+  }
+
+  /// Whether the bot has made something else of its notice [id] later. Newer
+  /// events are read first.
+  bool _saysMore(String id) {
+    _Entry? newest;
+    for (final later in _edits[id] ?? const <String>{}) {
+      if (_entries[later] case final entry?
+          when entry.event.senderId == _readBy?.bot &&
+              !entry.isRedacted &&
+              !_isDeleted(later) &&
+              (newest == null || _isNewer(entry, newest))) {
+        newest = entry;
+      }
+    }
+    return newest != null && newest.word == null;
   }
 
   /// The message at which something about the event [id] is shown.
@@ -939,8 +955,7 @@ final class MessageIndex {
             for (final later in _edits[said] ?? const <String>{})
               if (!_isDeleted(later)) ?_entries[later]?.word,
           ],
-        for (final (eventId, word) in _botReceipts)
-          if (eventId == id) word,
+        ?_taken[id],
       ], now: _serverNow);
 
   /// What is [said] at the message [id], which is built again at its end.
@@ -952,46 +967,29 @@ final class MessageIndex {
     return said?.report;
   }
 
-  Iterable<(String, MessageWord)> get _botReceipts sync* {
-    final bridge = _readBy;
-    final reader = _client.bridged?.reader;
-    if (bridge == null || reader == null) return;
+  void _readTaken() {
+    final bridged = _client.bridged;
+    final (bridge, reader) = (_readBy, bridged?.reader);
+    if (bridged == null || bridge == null || reader == null) return;
     final state = _room.receiptState;
     for (final receipts in [state.global, ?state.mainThread]) {
       final receipt = receipts.otherUsers[bridge.bot];
       if (receipt == null) continue;
       final word = reader.receiptWord(bridge, bridge.bot, receipt.timestamp);
-      if (word != null) yield (receipt.eventId, word);
+      if (word == null) continue;
+      bridged.addTaken(_room.id, bridge.bot, receipt.eventId, word);
     }
+    final all = bridged.takenIn(_room.id, bridge.bot);
+    for (final id in all.keys) {
+      if (_taken.containsKey(id)) continue;
+      if (_ownerOf(id) case final owner?) _dirty.add(owner);
+    }
+    _taken = {...all};
   }
 
-  void _readTaken() {
-    ({String id, int position})? next;
-    for (final (id, _) in _botReceipts) {
-      final position = _placeOf(id);
-      if (position != null && position < (next?.position ?? _events.length)) {
-        next = (id: id, position: position);
-      }
-    }
-    final before = _taken?.id;
-    _taken = next;
-    if (next?.id == before) return;
-    // Where the one before still is, only those in between look different.
-    final last = next == null || before == null ? null : _placeOf(before);
-    last == null
-        ? _touchOwn()
-        : _touchOwn(
-            from: min(last, next!.position),
-            to: max(last, next.position),
-          );
-  }
-
-  void _touchOwn({int from = 0, int? to}) {
+  void _touchOwn() {
     for (final MapEntry(:key, :value) in _entries.entries) {
-      if (value.event.senderId == _me &&
-          value.kind == _Kind.message &&
-          value.position >= from &&
-          (to == null || value.position <= to)) {
+      if (value.event.senderId == _me && value.kind == _Kind.message) {
         _dirty.add(key);
       }
     }
@@ -1018,13 +1016,17 @@ final class MessageIndex {
           ? said
           : null;
     }
-    if (own != null) return _lookAt(id, own);
-    // A receipt is for everything before it, unless the bridge says otherwise.
-    final taken = _taken;
-    return taken != null && !entry.isApart && entry.position >= taken.position
-        ? const ServiceReport(ServiceAnswer.arrived)
-        : null;
+    if (own?.report.answer == ServiceAnswer.arrived && _isCommand(entry)) {
+      return null;
+    }
+    return _lookAt(id, own);
   }
+
+  bool _isCommand(_Entry entry) => switch (entry.event.content['body']) {
+    final String text =>
+      _client.bridged?.reader?.isCommand(_readBy!, text) ?? false,
+    _ => false,
+  };
 
   /// The newest own change of the message [id], if the bridge says that the
   /// service has not taken it.
@@ -1036,7 +1038,14 @@ final class MessageIndex {
     }
     final change = newest.event;
     final report = _lookAt(id, _becameOf(change.eventId));
-    return report == null || !report.isFailure
+    // Of a message that is not there itself, that is all there is to say.
+    final isNowhere = switch (_becameOf(id)?.report) {
+      final own? when own.isFailure =>
+        own.answer == ServiceAnswer.refused ||
+            report?.fault == ServiceFault.notThere,
+      _ => false,
+    };
+    return report == null || !report.isFailure || isNowhere
         ? null
         : PendingChange(
             id: change.eventId,
@@ -1082,6 +1091,7 @@ final class MessageIndex {
     _isOtherBridge = !identical(bridge, _readBy);
     if (_isOtherBridge) {
       _readBy = bridge;
+      _taken = const {};
       _trying.clear();
       _hasNewReceipts = true;
       _touchOwn();

@@ -4385,6 +4385,33 @@
       }
     }
   },
+  "whyChangeUnsure": "The change may have arrived all the same. Look in the app of {service} which words stand there.",
+  "@whyChangeUnsure": {
+    "description": "Why a change of a message is perhaps not at the service behind the chat.",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyChangeNowhere": "{service} does not know the message that was changed. Write the new words as a message of their own.",
+  "@whyChangeNowhere": {
+    "description": "Why a change of a message did not arrive: the service does not have that message.",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "whyKeptUnsure": "The message is deleted here, but nobody has confirmed that for {service}. Look in the app of {service}, and delete it there if it is still there.",
+  "@whyKeptUnsure": {
+    "description": "Why a deleted message is perhaps still at the service behind the chat.",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "whyKept": "The message is deleted here, but {service} did not take the deletion. People there can still read it. Delete it in the app of {service}.",
   "@whyKept": {
     "placeholders": {

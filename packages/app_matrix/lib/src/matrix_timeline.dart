@@ -1032,7 +1032,12 @@ final class MatrixTimeline implements ChatTimeline {
     if (await _queue.retry(id)) return;
     _requireKnownIdentities();
     if (_index.refusedChange(id) case (:final messageId, :final text)) {
-      return _edit(messageId, text, isAgain: true);
+      if (!_again.add(id)) return;
+      try {
+        return await _edit(messageId, text, isAgain: true);
+      } finally {
+        _again.remove(id);
+      }
     }
     final event = await _unsent(id);
     if (event == null || !event.status.isError) return;
@@ -1045,18 +1050,34 @@ final class MatrixTimeline implements ChatTimeline {
     await _postFailedAgain(others);
   });
 
-  /// Messages that are on their way once more, until the first one is deleted.
+  /// Messages and changes that are being stored once more.
   final _again = <String>{};
+
+  /// What took the place of a message, so that an answer to it follows.
+  final _replaced = <String, String>{};
 
   @override
   Future<void> sendAgain(String messageId) => quietly(() async {
+    // Tapped twice: it is on its way, whether the screen shows it yet or not.
+    final id = _client.nowCalled(messageId);
+    if (_again.contains(id) ||
+        _queue
+            .of(_room.id)
+            .any(
+              (action) =>
+                  action.kind == ActionKind.delete &&
+                  action.lane != null &&
+                  action.target == id &&
+                  !action.hasFailed,
+            )) {
+      return;
+    }
     final event = _present(messageId);
     final message = _index.message(messageId)!;
     if (!state.canSendAgain(message) && !state.canTryAgain(message)) {
       throw _refused;
     }
-    // Tapped twice.
-    if (!_again.add(event.eventId)) return;
+    _again.add(event.eventId);
     try {
       await _sendAgain(event, message);
     } finally {
@@ -1080,25 +1101,43 @@ final class MatrixTimeline implements ChatTimeline {
       ),
       _ => _withoutRelations(event),
     };
-    final answered = message.replyTo?.id;
+    final replyTo = message.replyTo?.id;
+    final answered = switch (_replaced[replyTo]) {
+      final next? when _index.answerable(next) != null => next,
+      _ => replyTo,
+    };
     // Somebody who did not get the key that is in use would not get it now.
     if (_client.isEncrypted(_room)) {
       await dropWritingKey(_client, RoomId(_room.id));
     }
-    // The first one goes once the new one is stored. If the program ends in
-    // between, both are there, and the first says that nobody has got it.
-    await _client.post(_room, {
-      ...content,
-      ...await _prepareSending(
-        SendTarget(
-          threadId: message.threadId,
-          replyTo: answered != null && _index.answerable(answered) != null
-              ? answered
-              : null,
+    // The first one goes once the server has the new one, and stays if that is
+    // taken back. If the program ends before that is stored, both are there, and
+    // the first still says that it has not arrived.
+    final id = _client.generateUniqueTransactionId();
+    await _client.post(
+      _room,
+      {
+        ...content,
+        ...await _prepareSending(
+          SendTarget(
+            threadId: message.threadId,
+            replyTo: answered != null && _index.answerable(answered) != null
+                ? answered
+                : null,
+          ),
         ),
-      ),
-    }, type: event.type);
-    await _queue.add(_room.id, ActionKind.delete, target: event.eventId);
+      },
+      type: event.type,
+      id: id,
+    );
+    await _queue.add(
+      _room.id,
+      ActionKind.delete,
+      target: event.eventId,
+      lane: id,
+    );
+    _replaced[event.eventId] = id;
+    _publish();
   }
 
   static Map<String, Object?> _withoutRelations(Event event) => {
