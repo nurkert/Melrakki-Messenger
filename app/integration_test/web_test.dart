@@ -228,7 +228,13 @@ void main() {
       () => web.hasSeen(at) && signIn.host.isNotEmpty && !signIn.isLoading,
       what: at,
     );
-    await signIn.visit!.run("document.getElementById('next').click()");
+    var isPressed = false;
+    unawaited(
+      signIn.visit!
+          .run("document.getElementById('next').click()")
+          .whenComplete(() => isPressed = true),
+    );
+    await until(tester, () => isPressed, what: 'the button of $at');
   }
 
   Map<String, Set<String>> left() => findWritten([
@@ -592,6 +598,43 @@ void main() {
     );
     expect(web.seen.first.cookies, '');
     expect(signIn.isMissing, isFalse);
+  });
+
+  testWidgets('the window closes while the engine is asked something', (
+    tester,
+  ) async {
+    // It once ended the app of Linux now and then, or let it stand still.
+    for (var round = 0; round < 20; round++) {
+      web.seen.clear();
+      final signIn = await open(
+        tester,
+        service(
+          '/ok',
+          cookies: [
+            WebCookie(
+              name: 'given',
+              value: Secret(marks.given),
+              domain: 'service.test',
+              isHttpOnly: true,
+            ),
+          ],
+        ),
+      );
+      await until(
+        tester,
+        () => web.hasSeen('/ok') && signIn.host.isNotEmpty,
+        what: 'the page, $round',
+      );
+      final answers = [for (var i = 0; i < 3; i++) signIn.visit!.cookies()];
+      var isClosed = false;
+      unawaited(signIn.cancel().whenComplete(() => isClosed = true));
+      await until(tester, () => isClosed, what: 'the end, $round');
+      var isAnswered = false;
+      unawaited(Future.wait(answers).whenComplete(() => isAnswered = true));
+      await until(tester, () => isAnswered, what: 'the answers, $round');
+      await tester.pumpWidget(const SizedBox());
+    }
+    expect(left(), isEmpty);
   });
 
   testWidgets('no address stands there before its page does', (tester) async {

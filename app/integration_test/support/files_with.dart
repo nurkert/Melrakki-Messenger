@@ -2,6 +2,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../../../packages/app_matrix/test/support/disk_search.dart';
 
 /// Where this app, or the system for it, could leave something.
@@ -54,6 +56,10 @@ Map<String, Set<String>> findWritten(Iterable<Mark> marks, DateTime since) {
       if (entry is Directory) {
         search(entry);
       } else if (isNew && stat.type == FileSystemEntityType.file) {
+        // Takes minutes, in which nothing else goes on. So it is named before.
+        if (stat.size > 200 * 1000 * 1000) {
+          debugPrint('Searching a big file: ${entry.path}, ${stat.size} bytes');
+        }
         try {
           look(entry.path, (entry as File).readAsBytesSync());
         } on FileSystemException {
