@@ -3,7 +3,7 @@
 // What plays and what records, apart from any player.
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -193,6 +193,135 @@ void main() {
           );
           final (a, b) = (light(bar), light(ground));
           expect(a > b ? a / b : b / a, greaterThanOrEqualTo(3));
+        }
+      }
+    });
+
+    for (final (width, scale) in [(300.0, 1.0), (220.0, 1.0), (300.0, 1.3)]) {
+      testWidgets('stands on one line, $width at $scale', variant: phone, (
+        tester,
+      ) async {
+        Future<Map<String, Rect>> places({
+          required bool isActive,
+          String speed = '1×',
+          List<double>? levels,
+          TextDirection direction = TextDirection.ltr,
+        }) async {
+          await tester.pumpWidget(
+            app(
+              Directionality(
+                textDirection: direction,
+                child: SizedBox(
+                  width: width,
+                  child: AppCornerScope(
+                    corner: const Text('6:12', key: ValueKey('corner')),
+                    child: AppVoiceMessage(
+                      levels: levels ?? [for (var i = 0; i < 100; i++) i / 100],
+                      value: 0.3,
+                      time: '1:43',
+                      isPlaying: isActive,
+                      isActive: isActive,
+                      playLabel: 'Play',
+                      onPlay: () {},
+                      texts: _place,
+                      onSeek: (_) {},
+                      touch: true,
+                      speed: (text: speed, label: 'Speed', onPressed: () {}),
+                    ),
+                  ),
+                ),
+              ),
+              settings: AppearanceSettings(textScale: scale),
+            ),
+          );
+          expect(tester.takeException(), isNull);
+          return {
+            'all': tester.getRect(find.byType(AppVoiceMessage)),
+            'play': tester.getRect(find.byType(AppPlayButton)),
+            'wave': tester.getRect(find.byType(AppWaveform)),
+            'speed': tester.getRect(find.byType(AppSpeedButton)),
+            'length': tester.getRect(find.text('1:43')),
+            'corner': tester.getRect(find.byKey(const ValueKey('corner'))),
+          };
+        }
+
+        final rest = await places(isActive: false);
+        expect(rest['play']!.center.dy, rest['wave']!.center.dy);
+        expect(rest['speed']!.center.dy, rest['wave']!.center.dy);
+        expect(rest['length']!.left, rest['wave']!.left);
+        expect(rest['corner']!.right, rest['all']!.right);
+        // Equal gaps, so nothing between the button and the speed is empty.
+        expect(
+          rest['wave']!.left - rest['play']!.right,
+          rest['speed']!.left - rest['wave']!.right,
+        );
+        expect(rest['speed']!.height, greaterThanOrEqualTo(44));
+        expect(rest['length']!.top, greaterThan(rest['wave']!.bottom));
+        // Nothing moves for a speed, for playing or for a curve that comes.
+        for (final speed in ['1×', '1.5×', '2×']) {
+          for (final isActive in [true, false]) {
+            expect(await places(isActive: isActive, speed: speed), rest);
+          }
+        }
+        expect(await places(isActive: false, levels: const []), rest);
+        final mirrored = await places(
+          isActive: false,
+          direction: TextDirection.rtl,
+        );
+        expect(mirrored['length']!.right, mirrored['wave']!.right);
+        expect(mirrored['corner']!.left, mirrored['all']!.left);
+      });
+    }
+
+    testWidgets('draws bars from end to end, and a line if it knows none', (
+      tester,
+    ) async {
+      final key = GlobalKey();
+      Future<List<int>> drawn(List<double> levels, double width) async {
+        await tester.pumpWidget(
+          app(
+            RepaintBoundary(
+              key: key,
+              child: SizedBox(
+                width: width,
+                child: AppWaveform(
+                  levels: levels,
+                  color: const Color(0xFF000000),
+                  value: 0,
+                ),
+              ),
+            ),
+          ),
+        );
+        final bytes = await tester.runAsync(() async {
+          final image =
+              await (key.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary)
+                  .toImage();
+          return (await image.toByteData())!;
+        });
+        // Which columns have something in the middle row.
+        final row = 14 * width.toInt();
+        return [
+          for (var x = 0; x < width; x++)
+            if (bytes!.getUint8((row + x) * 4 + 3) > 40) x,
+        ];
+      }
+
+      for (final width in [97.0, 160.0, 213.0]) {
+        for (final count in [3, 40, 100]) {
+          final levels = [for (var i = 0; i < count; i++) (i % 3 + 1) / 4];
+          final columns = await drawn(levels, width);
+          expect(columns.first, 0, reason: '$width, $count');
+          expect(columns.last, width - 1, reason: '$width, $count');
+          expect(columns.length, lessThan(width), reason: 'bars, not a line');
+        }
+        for (final levels in [
+          const <double>[],
+          List.filled(100, 0.0),
+          List.filled(100, 0.4),
+        ]) {
+          expect(await drawn(levels, width), hasLength(width.toInt()));
         }
       }
     });

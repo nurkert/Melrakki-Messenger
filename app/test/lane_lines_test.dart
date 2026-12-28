@@ -280,9 +280,14 @@ void main() {
       await tester.pump();
       expect(inset(tester), 0);
       final before = places(tester);
-      final middle = before.entries.reduce(
-        (a, b) => (a.value - 340).abs() < (b.value - 340).abs() ? a : b,
-      );
+      // The message there, not the one whose upper edge is closest.
+      final list = tester.widget<AppTimelineView>(find.byType(AppTimelineView));
+      final free = tester.getRect(find.byType(AppTimelineView));
+      final at =
+          (free.top + list.topPadding + free.bottom - list.bottomPadding) / 2;
+      final middle = before.entries
+          .where((place) => place.value <= at)
+          .reduce((a, b) => a.value > b.value ? a : b);
       // Somebody answers a second time: the first line, and the tabs open.
       timeline.receive(say('two', 51 + 8 * 60, thread: now[35]));
       for (var i = 0; i < 25; i++) {
@@ -306,12 +311,8 @@ void main() {
       expect(inset(tester), greaterThan(0));
       final field = tester.getRect(find.byType(AppLaneTabs));
       final newest = look(tester, bubble('two'));
-      // The time below it stands above the bend into the tab.
-      final time = tester
-          .widgetList<AppMessageNote>(find.byType(AppMessageNote))
-          .map((note) => tester.getRect(find.byWidget(note)).bottom)
-          .reduce(math.max);
-      expect(time, lessThan(field.top - LaneGeometry.turn(1)));
+      // It stands above the bend into the tab.
+      expect(newest.bottom, lessThan(field.top - LaneGeometry.turn(1)));
       expect(field.top - newest.bottom, lessThan(110));
     });
 
@@ -325,6 +326,91 @@ void main() {
       );
     });
   });
+
+  testWidgets('the words name a thread where it begins, then its line does', (
+    tester,
+  ) async {
+    final roots = [say('question', 0), say('other', 1, who: mira)];
+    await open(tester, [
+      ...roots,
+      say('one', 10, thread: roots.first),
+      say('two', 20, thread: roots.first, who: mira),
+      say('three', 30, thread: roots.first),
+      // One answer has no line of its own.
+      say('alone', 40, thread: roots.last, who: mira),
+    ]);
+    final named = {
+      for (final bubble in tester.widgetList<AppBubble>(find.byType(AppBubble)))
+        bubble.text: bubble.lane != null,
+    };
+    expect(named, {
+      'question': false,
+      'other': false,
+      'one': true,
+      'two': false,
+      'three': false,
+      'alone': true,
+    });
+    // Somebody who only hears it is told with every message.
+    for (final bubble in tester.widgetList<AppBubble>(find.byType(AppBubble))) {
+      expect(
+        bubble.semanticLabel.contains('Thread: '),
+        !['question', 'other'].contains(bubble.text),
+        reason: bubble.text,
+      );
+    }
+  }, variant: _mac);
+
+  testWidgets('nothing jumps when a thread turns out to begin further up', (
+    tester,
+  ) async {
+    final root = say('question', 0);
+    await open(
+      tester,
+      [
+        ...plain(30, from: 40, name: 'before'),
+        say('two', 90, thread: root),
+        say('three', 91, thread: root, who: mira),
+        ...plain(30, from: 100, name: 'after'),
+      ],
+      older: [
+        root,
+        say('one', 1, thread: root),
+        ...plain(20, from: 2, name: 'first'),
+      ],
+    );
+    AppBubble? bubble() => tester
+        .widgetList<AppBubble>(find.byType(AppBubble))
+        .where((b) => b.text == 'two')
+        .firstOrNull;
+    final view = tester.getRect(find.byType(AppTimelineView));
+    final list = find.byType(AppTimelineView);
+    // It stands below the middle, so what is read lies on it.
+    while (bubble() == null ||
+        tester.getRect(find.byWidget(bubble()!)).top < view.center.dy + 40) {
+      await tester.drag(list, const Offset(0, 60));
+      await tester.pumpAndSettle();
+    }
+    expect(bubble()!.lane, isNotNull);
+    Map<String, double> tops() => {
+      for (final e in find.byType(AppBubbleLook).evaluate())
+        (e.widget as AppBubbleLook).bubble.text: tester
+            .getRect(find.byWidget(e.widget))
+            .top,
+    };
+    final before = tops();
+    await timeline.loadOlder();
+    await tester.pumpAndSettle();
+    expect(bubble()!.lane, isNull);
+    final now = tops();
+    final read = before.entries.where(
+      (e) => e.value < view.center.dy && now.containsKey(e.key),
+    );
+    expect(read, isNotEmpty);
+    for (final MapEntry(:key, :value) in read) {
+      expect(now[key], closeTo(value, 0.01), reason: key);
+    }
+  }, variant: _both);
 
   testWidgets('the first lane stands exactly above its tab', variant: _both, (
     tester,

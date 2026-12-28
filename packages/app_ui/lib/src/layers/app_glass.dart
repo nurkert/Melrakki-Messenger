@@ -195,13 +195,23 @@ class AppScrollEdge extends StatelessWidget {
 /// What cannot be seen cannot be pressed either: behind the fixed elements the
 /// layer takes every touch.
 class AppTopEdge extends StatelessWidget {
-  const AppTopEdge({super.key, required this.covered, this.ground});
+  const AppTopEdge({
+    super.key,
+    required this.covered,
+    this.ground,
+    this.isOverBubbles = false,
+  });
 
   /// From the top to the lowest edge of the fixed elements, as they really are.
   final double covered;
 
   /// What it covers with. Null is the window.
   final Color? ground;
+
+  /// Whether bubbles go away behind it. An own one is black on white or white on
+  /// black: a wide blur would carry that far beyond the bubble, as a dark or a
+  /// glowing bar, and a thin cover would leave it there.
+  final bool isOverBubbles;
 
   /// It is over so far below the fixed elements.
   static const reach = AppEdge.below + AppEdge.run;
@@ -224,6 +234,13 @@ class AppTopEdge extends StatelessWidget {
     ],
   );
 
+  /// In even steps, without a corner at the beginning or the end: a corner in
+  /// the course of a black bubble looks like an edge.
+  static final _fade = [
+    for (var i = 8; i >= 0; i--)
+      Curves.easeInOut.transform(math.pow(i / 8, 0.7).toDouble()),
+  ];
+
   Widget _layer(BuildContext context) {
     final theme = AppTheme.of(context);
     final color = ground ?? theme.colors.window;
@@ -237,8 +254,29 @@ class AppTopEdge extends StatelessWidget {
         ),
       );
     }
-    final veil = theme.isDark ? AppEdge.veilDark : AppEdge.veilLight;
+    final blur = isOverBubbles ? AppEdge.bubbleBlur : AppEdge.blur;
     final height = whole + AppEdge.run;
+    // From where on it covers how much.
+    final cover = isOverBubbles
+        ? [
+            for (final (i, part) in _fade.indexed)
+              (
+                covered + reach * i / (_fade.length - 1),
+                AppEdge.bubbleVeil * part,
+              ),
+          ]
+        : [
+            for (final (at, part) in const [
+              (0.0, 1.0),
+              (0.35, 0.62),
+              (0.7, 0.18),
+              (1.0, 0.0),
+            ])
+              (
+                whole + AppEdge.run * at,
+                (theme.isDark ? AppEdge.veilDark : AppEdge.veilLight) * part,
+              ),
+          ];
     return SizedBox(
       height: height,
       child: Stack(
@@ -248,12 +286,12 @@ class AppTopEdge extends StatelessWidget {
           Positioned.fill(
             child: ClipRect(
               child: BackdropFilter.grouped(
-                filter: ImageFilter.blur(
-                  sigmaX: AppEdge.blur,
-                  sigmaY: AppEdge.blur,
-                ),
+                filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
                 child: CustomPaint(
-                  painter: _Mask(whole + AppEdge.run * 0.45, height),
+                  painter: isOverBubbles
+                      // Over before the cover is, which hides what it spreads.
+                      ? _Mask(covered + reach * 0.4, covered + reach * 0.9)
+                      : _Mask(whole + AppEdge.run * 0.45, height),
                 ),
               ),
             ),
@@ -264,15 +302,10 @@ class AppTopEdge extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  stops: [
-                    whole / height,
-                    (whole + AppEdge.run * 0.35) / height,
-                    (whole + AppEdge.run * 0.7) / height,
-                    1,
-                  ],
+                  stops: [for (final (at, _) in cover) at / height],
                   colors: [
-                    for (final part in const [1.0, 0.62, 0.18, 0.0])
-                      color.withValues(alpha: veil * part),
+                    for (final (_, part) in cover)
+                      color.withValues(alpha: part),
                   ],
                 ),
               ),

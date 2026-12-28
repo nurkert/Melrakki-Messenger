@@ -20,7 +20,7 @@ void main() {
             start: 3,
           ),
         ],
-      ]),
+      ], isOrdered: false),
       const ShownLine(),
       ShownTable([
         [
