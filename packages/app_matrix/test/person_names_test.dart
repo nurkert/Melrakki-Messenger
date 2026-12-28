@@ -431,17 +431,16 @@ void main() {
     'a yes to a bridge changes what was read before, beside another',
     () async {
       world.called[_lid] = 'Lena (WA)';
-      final hello = text('Hello', sender: _lid);
       await start({
         _dm: world.room(
           _dm,
           others: [bot, _lid],
           name: null,
-          // The newest is no message, so the list has looked further back.
+          // The list has looked into it, because the server cannot count there.
+          isEncrypted: true,
           timeline: [
             called(_lid, 'Lena (WA)'),
-            hello,
-            reaction(hello['event_id']! as String, '👍'),
+            text('Hello', sender: _lid),
           ],
         ),
       }, isConfirmed: false);
@@ -449,20 +448,26 @@ void main() {
         bot: '@signalbot:example.test',
         service: const ServiceId('signal'),
       );
-      await account.looks(
-        _dm,
-        (chat) => chat.lastMessage?.senderName == 'Lena (WA)',
+      Future<void> isCalled(String name) =>
+          account.looks(_dm, (chat) => chat.lastMessage?.senderName == name);
+      server.overrides['/user_directory/search'] = (_) => (
+        200,
+        {
+          'results': [
+            {'user_id': _lid, 'display_name': 'Lena (WA)'},
+          ],
+        },
       );
+      Future<String> found() async =>
+          (await account.directory.findPeople('Lena')).single.person.name;
+      await isCalled('Lena (WA)');
+      expect(await found(), 'Lena (WA)');
       final bridge = await account.confirm();
-      await account.looks(
-        _dm,
-        (chat) => chat.lastMessage?.senderName == 'Lena',
-      );
+      expect(await found(), 'Lena');
+      await isCalled('Lena');
       await (await account.bridgeRegistry()).remove(bridge.id);
-      await account.looks(
-        _dm,
-        (chat) => chat.lastMessage?.senderName == 'Lena (WA)',
-      );
+      await isCalled('Lena (WA)');
+      expect(await found(), 'Lena (WA)');
     },
   );
 }

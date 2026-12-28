@@ -866,11 +866,14 @@ final class MatrixAccount implements ChatAccount {
   /// in [chatIds], in all chats if null. So can the names in what was read of a
   /// chat for the list and for notices.
   void _countAgain(Set<String>? chatIds) {
+    final overviews = _overviews;
     final rooms = [
       for (final room in _client?.rooms ?? const <Room>[])
-        if ((room.notificationCount > 0 ||
-                (_overviews?.holds(room.id) ?? false)) &&
-            (chatIds?.contains(room.id) ?? _bridged[room.id] != null))
+        // One whose bridge is gone has the names of before too.
+        if (overviews?.holds(room.id) ?? false
+            ? chatIds?.contains(room.id) ?? true
+            : room.notificationCount > 0 &&
+                  (chatIds?.contains(room.id) ?? _bridged[room.id] != null))
           room,
     ];
     if (rooms.isNotEmpty) _look(rooms);
