@@ -36,6 +36,8 @@ After a visible change, look at it: desktop and phone width, light and dark. If 
 - Dependencies point inward to `app_core`.
 - New source files start with `SPDX-License-Identifier: AGPL-3.0-or-later`. Dependencies must have a licence that fits; see section 9 of the plan.
 - Tests come with the change. Never weaken or skip a test to make it pass.
+- Tests wait for what has to come, never for a fixed time: `comes`, and `staysSo` for what must not come, in `packages/app_matrix/test/support/waiting.dart`. A test that fails now and then has a cause; find it, and never repeat the test to hide it.
+- An isolate that may be ended with `Isolate.immediate` makes no finalizer: Dart 3.14 can crash there. See `NativeRoom` in `packages/app_mail_native`.
 - Everything in the repository is in English. Exceptions are translation files, the release notes, which are in English and German, the German sample content in the draft and the invented imprint for tests.
 
 ## Security
