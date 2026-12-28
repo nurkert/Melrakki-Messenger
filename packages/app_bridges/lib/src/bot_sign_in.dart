@@ -156,7 +156,7 @@ final class BotSignIn implements SignIn {
       listener.add,
       onDone: listener.close,
     );
-    listener.onCancel = changes.cancel;
+    listener.onCancel = () => unawaited(changes.cancel());
   });
 
   @override

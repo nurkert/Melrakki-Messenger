@@ -118,6 +118,9 @@ final class InventedBot implements BotRoom {
   /// The account that the next sign-in leads to.
   String nextAccount = '15550100';
 
+  /// The flow with which the bot goes on in place of the page, or after it.
+  String? insteadOfPage, afterPage;
+
   /// Whether something asked for an entry that the bot did not want.
   bool hasForgedQuestion = false;
 
@@ -130,6 +133,9 @@ final class InventedBot implements BotRoom {
     'Please enter your|Login URL|Inc|Inv.* value|Input is not',
   );
   bool worksAtOnce = true;
+
+  /// Whether it offers the page of the service.
+  bool hasPage = true;
   bool hasSentence = true;
 
   // The bot's side of a sign-in.
@@ -470,6 +476,8 @@ final class InventedBot implements BotRoom {
             _wait(const Duration(seconds: 6), _succeed);
           },
         );
+      case 'cookies' when insteadOfPage != null:
+        _login(insteadOfPage!);
       case 'cookies':
         say('Enter a JSON object with your cookies, or a cURL command.');
         _ask('page', 'Login URL: <https://example.com/login>', (entry) {
@@ -479,7 +487,10 @@ final class InventedBot implements BotRoom {
             return;
           }
           final values = jsonDecode(entry) as Map;
-          if (values['sessionid'] == 'invented-right') return _succeed();
+          if (values['sessionid'] == 'invented-right') {
+            restart();
+            return afterPage == null ? _succeed() : _login(afterPage!);
+          }
           restart();
           say('Login failed: Checkpoint required');
         });
@@ -513,6 +524,7 @@ final class InventedBot implements BotRoom {
         say(
           'Invalid login flow `$flow`. Available options:\n\n'
           '* `code` - Pair with a code\n* `qr` - Scan a QR code\n'
+          '${hasPage ? '* `cookies` - Sign in on the page\n' : ''}'
           '* `new` - Something new',
         );
     }
