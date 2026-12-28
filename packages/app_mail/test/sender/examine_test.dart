@@ -269,6 +269,8 @@ void main() {
         'Subject\u00A0: Pay here',
         'Content-Type\u007F: text/html',
         'X\u0085: y',
+        '\u00EF\u00BB\u00BFX: y',
+        'X : y',
       ]) {
         test('$name: ${jsonEncode(line)}', () {
           for (final mail in [

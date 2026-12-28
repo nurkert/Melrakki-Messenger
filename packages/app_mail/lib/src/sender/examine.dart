@@ -109,7 +109,7 @@ const _types = {
 
 /// How the names of headers are written. Some programs cut other characters off,
 /// others take a line with one for the beginning of the text.
-final _plainName = RegExp(r'^[!-9;-~]+[ \t]*$');
+final _plainName = RegExp(r'^[!-9;-~]+$');
 
 /// Left by mailing lists and by servers that pass a mail on.
 final _passedOn = RegExp(
@@ -164,7 +164,7 @@ final class _Examination {
         warnings.contains(MailWarning.moreInHead) ||
         !_isWhole && !_hasWholeHead ||
         _types.any((name) => _named(name).length > 1) ||
-        _head.headers.any((header) => !_plainName.hasMatch(header.name))) {
+        !_head.headers.every(_isNamedPlainly)) {
       return _unverified([VerdictReason.oddStructure, ...reasons]);
     }
     if (registrable == null) {
@@ -210,6 +210,13 @@ final class _Examination {
     for (final header in _head.headers)
       if (header.name.trim().toLowerCase() == name) header,
   ];
+
+  /// Whether every program reads the same name. The length counts as well, because
+  /// decoding drops a mark at the front in silence.
+  bool _isNamedPlainly(MailHeader header) =>
+      _plainName.hasMatch(header.name) &&
+      header.bytesIn(_raw).length - header.valueIn(_raw).length ==
+          header.name.length + 1;
 
   /// Only what the sender has written and signed says something about him. In a
   /// subject such characters come from honest programs, as soft hyphens or signs
