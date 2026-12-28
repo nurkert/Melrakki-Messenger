@@ -71,7 +71,8 @@ final isFromBridgeProvider = FutureProvider.family<bool, String>((
   ref,
   chatId,
 ) async {
-  ref.watch(userIdProvider);
+  // Nobody asks an account that is over.
+  if (ref.watch(userIdProvider) == null) return false;
   try {
     return await ref.watch(accountProvider).isFromBridge(chatId);
   } on AccountException {
