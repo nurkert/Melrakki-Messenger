@@ -194,6 +194,9 @@ final class SharedSession {
   /// Its key as a backup has it, from the next message on.
   String get exported => exportOf(_group);
 
+  /// What a device gets that is there only from the next message on.
+  String get keyFromNow => _group.sessionKey;
+
   final GroupSession _group;
 
   /// Opens all messages. Later the session gives out only a key for new ones.

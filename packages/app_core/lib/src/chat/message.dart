@@ -94,7 +94,18 @@ final class RedactedContent extends MessageContent {
 
 /// The key for this message is missing or does not fit.
 final class UndecryptableContent extends MessageContent {
-  const UndecryptableContent();
+  const UndecryptableContent({this.isBeforeDevice = false});
+
+  /// It was written before the user signed in on this device, so nobody could
+  /// give it the key then.
+  final bool isBeforeDevice;
+
+  @override
+  bool operator ==(Object other) =>
+      other is UndecryptableContent && other.isBeforeDevice == isBeforeDevice;
+
+  @override
+  int get hashCode => Object.hash(UndecryptableContent, isBeforeDevice);
 }
 
 /// Something this version cannot show.

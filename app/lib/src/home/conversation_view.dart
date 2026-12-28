@@ -59,6 +59,7 @@ import 'chat_toast.dart';
 import 'composer_area.dart';
 import 'composer_bars.dart' show barrierIn;
 import 'link_dialog.dart';
+import 'locked_line.dart';
 import 'message_dialogs.dart';
 import 'message_view.dart';
 import 'service_report.dart';
@@ -1132,7 +1133,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             return true;
           }
           final count = row?.album.length;
-          if (count == null || count == 0) return false;
+          if (count == null || count == 0 || row!.isLocked) return false;
           final at = _tile;
           setState(
             () => _tile = at == null
@@ -1145,21 +1146,20 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         onActivate: (key, item) {
           if (chooseHere(key)) return;
           final row = rows.where((r) => r.message.key == key).firstOrNull;
+          if (row != null && row.isLocked) {
+            return showLockedDialog(context, widget.chatId, row.messages);
+          }
           final place = AppBubble.placeBelow(item);
           if (row == null || place == null) return;
           final tile = _tile;
-          tile != null && tile < row.album.length
+          tile != null && !row.isLocked && tile < row.album.length
               ? openMenu(row.album[tile], place, one: true)
               : openMenu(row.message, place);
         },
         onLeave: composerFocus.requestFocus,
         onNearTop:
             canLoad && !view.isLoadingOlder && _emptyPages < _mostEmptyPages
-            ? () => scheduleMicrotask(
-                lanes.rows == null
-                    ? _timeline.loadOlder
-                    : () => unawaited(_loadShown()),
-              )
+            ? () => scheduleMicrotask(() => unawaited(_loadShown()))
             : null,
         header: Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
@@ -1206,6 +1206,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 ? null
                 : row.album.elementAtOrNull(_tile!)?.key,
             startsNew: startsNew(i),
+            newFrom: firstNew,
             endsBlock: i > 0 && startsNew(i - 1),
             now: now,
             chat: chat,
@@ -2054,15 +2055,16 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ?.key;
   }
 
-  /// Older messages may all belong to lanes that are hidden.
+  /// Older messages may all belong to lanes that are hidden, or to those for
+  /// which one line stands because they cannot be read.
   Future<void> _loadShown() async {
-    final count = _rows.messages.length;
+    final count = _rows.rows.length;
     await _timeline.loadOlder();
     // The state with the new messages comes a moment later.
     await Future<void>.delayed(Duration.zero);
     if (!mounted) return;
     setState(
-      () => _emptyPages = _rows.messages.length > count ? 0 : _emptyPages + 1,
+      () => _emptyPages = _rows.rows.length > count ? 0 : _emptyPages + 1,
     );
     _scroll.lookAgain();
   }

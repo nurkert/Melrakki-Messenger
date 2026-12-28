@@ -4,7 +4,10 @@ import 'dart:math';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
+import 'package:app_matrix/src/bridge_reach.dart';
+import 'package:app_matrix/src/matrix_client.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/matrix.dart' show Event, EventId, EventStatusExtension;
 import 'package:vodozemac/vodozemac.dart' show PkSigning;
 
 import 'support/bridged_world.dart';
@@ -12,6 +15,7 @@ import 'support/fake_device.dart';
 import 'support/fake_server.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const _dm = '!dm:example.test';
 const _other = '!other:example.test';
@@ -196,7 +200,25 @@ void main() {
     bool isIt(Message m) =>
         m.content == TextContent(words) && m.id.startsWith(r'$sent-');
     await timeline.shows((s) => s.messages.any(isIt));
-    // The copy of the server takes the place of ours.
+    if (echoes) {
+      // The copy of the server takes the place of ours, which knows less.
+      final client = account.sdkClient! as MatrixClient;
+      final id = timeline.state.messages.firstWhere(isIt).id;
+      Event? stored;
+      await comes('the copy of the server', () async {
+        for (final room in client.rooms) {
+          stored ??= await client.database.getEventById(EventId(id), room);
+        }
+        if (stored?.status.isSynced ?? false) return true;
+        stored = null;
+        return false;
+      });
+      await timeline.shows(
+        (s) => s.messages
+            .where(isIt)
+            .any((m) => m.unreached == client.unreachedOf(stored!)),
+      );
+    }
     await Future<void>.delayed(const Duration(milliseconds: 100));
     return timeline.state.messages.firstWhere(isIt);
   }

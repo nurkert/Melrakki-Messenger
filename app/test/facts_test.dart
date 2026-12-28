@@ -55,6 +55,12 @@ const _facts = {
   'editWaits': 'Edit waits',
   'changeProblem': 'A change was refused',
   'contentDeleted': 'Deleted',
+  'lockedRun': 'Cannot be read here',
+  'lockedBefore': 'Cannot be read here',
+  'lockedMore': 'Cannot be read here',
+  'personName': 'Cannot be read here',
+  'issueNamesMore': 'Cannot be read here',
+  'moment': 'Cannot be read here',
   'deleteWaits': 'Deleted',
   'messageUnencrypted':
       'Not encrypted, sender not confirmed, newer version hidden',
@@ -147,10 +153,12 @@ Message _say(
 void main() {
   test('every text of a message has its row', () {
     final used = {
-      for (final match in RegExp(
-        r'\btexts\s*\.(\w+)',
-      ).allMatches(File('lib/src/home/message_view.dart').readAsStringSync()))
-        match[1]!,
+      for (final file in ['message_view.dart', 'locked_line.dart'])
+        for (final match in RegExp(r'\btexts\s*\.(\w+)').allMatches(
+          // Without the dialogs below the lines.
+          File('lib/src/home/$file').readAsStringSync().split('void show')[0],
+        ))
+          match[1]!,
     };
     expect(used, isNotEmpty);
     expect(
@@ -413,6 +421,49 @@ void main() {
       expect(spoken(tester, 'one'), contains(note.text));
     });
   }
+  Message closed(String id, {String by = ben, bool isBefore = true}) => _say(
+    id,
+    by: by,
+    protection: Protection.unconfirmed,
+    content: UndecryptableContent(isBeforeDevice: isBefore),
+  );
+  fact(
+    'Cannot be read here',
+    [closed('a'), closed('b', by: anna), closed('c'), _say('one', at: 1)],
+    (tester) {
+      expect(find.textContaining('3 messages cannot be read'), findsOneWidget);
+      expect(find.textContaining('before this device was'), findsOneWidget);
+      expect(find.text('What helps'), findsOneWidget);
+      expect(find.textContaining('decrypted'), findsNothing);
+      expect(bubble('one'), findsOneWidget);
+    },
+  );
+  fact(
+    'Cannot be read here',
+    note: 'what came since is not hidden among them, and says from whom',
+    [
+      closed('a'),
+      closed('b'),
+      closed('c', isBefore: false),
+      closed('d', by: anna, isBefore: false),
+      _say('one', at: 1),
+    ],
+    (tester) {
+      expect(
+        find.textContaining('2 messages cannot be read'),
+        findsNWidgets(2),
+      );
+      expect(find.textContaining('before this device was'), findsOneWidget);
+      expect(find.textContaining(RegExp('Ben.*, You · ')), findsOneWidget);
+    },
+  );
+  fact(
+    'Cannot be read here',
+    note: 'one alone says it itself',
+    [closed('a'), _say('one', at: 1)],
+    (tester) =>
+        expect(find.textContaining('cannot be decrypted here'), findsOneWidget),
+  );
   final backup = [
     _say('one'),
     _say('two', at: 1, protection: Protection.restored),
