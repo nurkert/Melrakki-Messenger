@@ -7,6 +7,11 @@ import 'dart:typed_data';
 /// what is only a way of writing an address of IPv4 in IPv6.
 bool isPublicAddress(Uint8List address) => switch (address.length) {
   4 => !_v4.any((range) => range.has(address)),
+  // A network that has only IPv6 answers with this for everybody who has only
+  // IPv4. Its gateway goes to the address at the end.
+  16 when _translated.has(address) => isPublicAddress(
+    Uint8List.sublistView(address, 12),
+  ),
   // Only this part of IPv6 is given out to anybody.
   16 => _global.has(address) && !_v6.any((range) => range.has(address)),
   _ => false,
@@ -47,6 +52,7 @@ const _v4 = [
   _Range([224], 3),
 ];
 
+const _translated = _Range([0x00, 0x64, 0xFF, 0x9B], 96);
 const _global = _Range([0x20], 3);
 const _v6 = [
   // Teredo and others for special uses, examples, 6to4.

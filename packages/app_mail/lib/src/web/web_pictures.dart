@@ -15,8 +15,19 @@ abstract final class WebPictureLimits {
   /// For the whole way, with all redirects.
   static const time = Duration(seconds: 20);
 
+  /// For one address, if there are others to try.
+  static const connecting = Duration(seconds: 4);
+
+  /// Of the addresses that a name has, so many are tried.
+  static const addresses = 4;
+
   /// So many at once, whatever a mail asks for.
   static const together = 4;
+
+  /// A server can take a connection and never say a word. Dart cannot take back
+  /// an encrypted one that has only begun, so no more than these stay behind:
+  /// a phone has 256 files and connections for the whole app.
+  static const silent = 12;
 }
 
 /// Nothing is said about why: it could hold an address from the mail.
@@ -35,14 +46,25 @@ final class WebPictures {
     @visibleForTesting Future<List<InternetAddress>> Function(String)? lookup,
     @visibleForTesting this._mayAsk = isPublicAddress,
     @visibleForTesting this._trust,
+    @visibleForTesting this._port = 443,
+    @visibleForTesting this._time = WebPictureLimits.time,
   }) : _lookup = lookup ?? InternetAddress.lookup;
 
   final Future<List<InternetAddress>> Function(String) _lookup;
   final bool Function(Uint8List) _mayAsk;
   final SecurityContext? _trust;
 
+  /// The only one that is asked. A mail does not knock at other doors.
+  final int _port;
+  final Duration _time;
+
   var _running = 0;
   final _waiting = <Completer<void>>[];
+  var _beginning = 0;
+
+  /// Connections that are not encrypted yet.
+  @visibleForTesting
+  int get beginning => _beginning;
 
   /// The bytes of the picture at [address]. Throws only [WebPictureFailure].
   Future<Uint8List> load(Uri address) async {
@@ -53,17 +75,19 @@ final class WebPictures {
     } else {
       _running++;
     }
+    var isOver = false;
     // One client for each picture, so that no server sees two over one line.
     final client = HttpClient(context: _trust)
       ..userAgent = null
       ..autoUncompress = false
       ..findProxy = ((_) => 'DIRECT')
-      ..connectionFactory = _connect;
+      ..connectionFactory = (address, _, _) => _connect(address, () => isOver);
     try {
-      return await _follow(client, address).timeout(WebPictureLimits.time);
+      return await _follow(client, address).timeout(_time);
     } on Object {
       throw const WebPictureFailure();
     } finally {
+      isOver = true;
       client.close(force: true);
       if (_waiting.isEmpty) {
         _running--;
@@ -73,34 +97,90 @@ final class WebPictures {
     }
   }
 
-  /// Connects to the address that was looked at, and not to what the name says
-  /// a moment later.
+  /// Names that are not of the open internet. Only to ask for them would tell
+  /// the network around the user, or the operator of its DNS, about the mail.
+  static final _inside = RegExp(
+    r'(?:^|\.)(?:local|localhost|internal|lan|home|corp|intranet|private'
+    r'|home\.arpa|onion|test|invalid)\.?$',
+    caseSensitive: false,
+  );
+
+  /// Connects to the addresses that were looked at, and not to what the name
+  /// says a moment later.
   Future<ConnectionTask<Socket>> _connect(
     Uri address,
-    String? proxyHost,
-    int? proxyPort,
+    bool Function() isOver,
   ) async {
     final host = address.host;
+    if (address.port != _port) throw const WebPictureFailure();
     final own = InternetAddress.tryParse(host);
+    if (own == null && (!host.contains('.') || _inside.hasMatch(host))) {
+      throw const WebPictureFailure();
+    }
     final all = own == null ? await _lookup(host) : [own];
     // If one of them lies inside, the server plays a game.
     if (all.isEmpty || !all.every((one) => _mayAsk(one.rawAddress))) {
       throw const WebPictureFailure();
     }
-    final first = all.firstWhere(
-      (one) => one.type == InternetAddressType.IPv4,
-      orElse: () => all.first,
+    bool isShort(InternetAddress one) => one.type == InternetAddressType.IPv4;
+    final inOrder = [
+      ...all.where(isShort),
+      ...all.where((one) => !isShort(one)),
+    ];
+    return ConnectionTask.fromSocket(
+      _secured(host, inOrder.take(WebPictureLimits.addresses), isOver),
+      () {},
     );
-    final plain = await Socket.startConnect(first, address.port);
-    final secure = plain.socket.then(
-      (socket) => SecureSocket.secure(
+  }
+
+  Future<Socket> _secured(
+    String host,
+    Iterable<InternetAddress> addresses,
+    bool Function() isOver,
+  ) async {
+    final socket = await _firstOf(addresses, isOver);
+    if (_beginning >= WebPictureLimits.silent) {
+      socket.destroy();
+      throw const WebPictureFailure();
+    }
+    _beginning++;
+    try {
+      final secure = await SecureSocket.secure(
         socket,
         host: host,
         context: _trust,
         supportedProtocols: const ['http/1.1'],
-      ),
-    );
-    return ConnectionTask.fromSocket(secure, plain.cancel);
+      );
+      if (!isOver()) return secure;
+      secure.destroy();
+      throw const WebPictureFailure();
+    } finally {
+      _beginning--;
+    }
+  }
+
+  /// One of the two kinds of addresses may lead nowhere in this network.
+  Future<Socket> _firstOf(
+    Iterable<InternetAddress> addresses,
+    bool Function() isOver,
+  ) async {
+    for (final address in addresses) {
+      final Socket socket;
+      try {
+        socket = await Socket.connect(
+          address,
+          _port,
+          timeout: WebPictureLimits.connecting,
+        );
+      } on SocketException {
+        if (isOver()) break;
+        continue;
+      }
+      if (!isOver()) return socket;
+      socket.destroy();
+      break;
+    }
+    throw const WebPictureFailure();
   }
 
   /// What it claims. Whoever draws it looks at its first bytes.

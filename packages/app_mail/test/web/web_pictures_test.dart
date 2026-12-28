@@ -17,6 +17,8 @@ void main() {
     for (final address in [
       '1.1.1.1', '93.184.215.14', '172.15.0.1', '172.32.0.1', //
       '100.63.0.1', '100.128.0.1', '169.253.0.1', '223.255.255.255',
+      // Where a network has only IPv6, everybody else is reached like this.
+      '64:ff9b::101:101',
       '2606:4700::1111', '2a00:1450:4001::1', '2001:4860:4860::8888',
     ]) {
       expect(_isPublic(address), isTrue, reason: address);
@@ -28,7 +30,14 @@ void main() {
       '203.0.113.1', '224.0.0.1', '239.1.1.1', '240.0.0.1', '255.255.255.255',
       '::', '::1', 'fe80::1', 'fc00::1', 'fd12::1', 'ff02::1',
       '::ffff:127.0.0.1', '::ffff:192.168.1.1', '::ffff:8.8.8.8',
-      '64:ff9b::7f00:1', '2001:db8::1', '2002:7f00:1::1', '2001::1',
+      '64:ff9b::7f00:1', '64:ff9b::a00:1', '64:ff9b::a9fe:a9fe',
+      '64:ff9b:1::808:808', '64:ff9b::1:808:808', '::7f00:1', 'fec0::1',
+      '100:0:0:1::1',
+      '5f00::1',
+      '4000::1',
+      '2001:db8::1',
+      '2002:7f00:1::1',
+      '2001::1',
       '3fff::1', '100::1',
     ]) {
       expect(_isPublic(address), isFalse, reason: address);
@@ -99,6 +108,7 @@ void main() {
           return [InternetAddress.loopbackIPv4];
         },
         mayAsk: (_) => true,
+        port: server.port,
       );
     });
 
@@ -149,6 +159,7 @@ void main() {
       final careful = WebPictures(
         trust: trust,
         lookup: (_) async => [InternetAddress.loopbackIPv4],
+        port: server.port,
       );
       await expectLater(careful.load(at('/a.png')), fails);
       // One of two is enough to refuse, also if it is not the one to be asked.
@@ -159,9 +170,89 @@ void main() {
           InternetAddress('127.0.0.2'),
         ],
         mayAsk: (address) => address.last == 1,
+        port: server.port,
       );
       await expectLater(mixed.load(at('/a.png')), fails);
       expect(asked, isEmpty);
+    });
+
+    test('no other door, and no name of the network around', () async {
+      final usual = WebPictures(
+        trust: trust,
+        lookup: (name) async {
+          names.add(name);
+          return [InternetAddress.loopbackIPv4];
+        },
+        mayAsk: (_) => true,
+      );
+      await expectLater(usual.load(at('/a.png')), fails);
+      for (final name in [
+        'printer', 'router.local', 'a.LOCALHOST', 'nas.home.arpa', //
+        'box.lan', 'x.internal', 'abc.onion', 'router.local.',
+      ]) {
+        await expectLater(
+          pictures.load(at('/a.png', host: name)),
+          fails,
+          reason: name,
+        );
+      }
+      expect(names, isEmpty);
+      expect(asked, isEmpty);
+    });
+
+    test('an address that leads nowhere is not the end', () async {
+      // Nobody listens at another address of this computer, nor at that of IPv6.
+      final closed = WebPictures(
+        trust: trust,
+        lookup: (_) async => [
+          InternetAddress('127.0.0.3'),
+          InternetAddress.loopbackIPv4,
+        ],
+        mayAsk: (_) => true,
+        port: server.port,
+      );
+      expect(await closed.load(at('/a.png')), png);
+      final nobody = WebPictures(
+        trust: trust,
+        lookup: (_) async => [InternetAddress.loopbackIPv6],
+        mayAsk: (_) => true,
+        port: server.port,
+      );
+      await expectLater(nobody.load(at('/a.png')), fails);
+    }, timeout: const Timeout(Duration(minutes: 1)));
+
+    test('servers that say nothing do not use up all connections', () async {
+      final silent = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      var taken = 0;
+      final open = <Socket>[];
+      silent.listen((socket) {
+        taken++;
+        open.add(socket);
+        socket.listen((_) {}, onError: (_) {});
+      });
+      final patient = WebPictures(
+        trust: trust,
+        lookup: (_) async => [InternetAddress.loopbackIPv4],
+        mayAsk: (_) => true,
+        port: silent.port,
+        time: const Duration(milliseconds: 150),
+      );
+      final address = Uri.parse(
+        'https://img.lantern.example:${silent.port}/a.png',
+      );
+      await Future.wait([
+        for (var i = 0; i < 40; i++) expectLater(patient.load(address), fails),
+      ]);
+      // The others were let go before a word was said.
+      expect(taken, greaterThan(WebPictureLimits.silent));
+      expect(patient.beginning, WebPictureLimits.silent);
+      for (final socket in open) {
+        socket.destroy();
+      }
+      while (patient.beginning > 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      await silent.close();
     });
 
     test('a certificate for another name counts as none', () async {
@@ -172,6 +263,7 @@ void main() {
       final strict = WebPictures(
         lookup: (_) async => [InternetAddress.loopbackIPv4],
         mayAsk: (_) => true,
+        port: server.port,
       );
       await expectLater(strict.load(at('/a.png')), fails);
       expect(asked, isEmpty);
