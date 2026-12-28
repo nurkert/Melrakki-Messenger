@@ -3,7 +3,7 @@
 .n-instagram{--n:var(--ig)}
 .n-discord{--n:var(--dc)}
 .n-linkedin{--n:var(--li)}
-.n-messenger{--n:var(--mut)}
+.n-messenger{--n:var(--me)}
 .n-matrix{--n:var(--l2)}
 #svb{position:absolute;inset:0;z-index:20;background:var(--back)}
 #app.sv-on :is(#side,#main,#panel){filter:blur(9px);scale:.975}
