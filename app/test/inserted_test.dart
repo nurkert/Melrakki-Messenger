@@ -220,6 +220,27 @@ void main() {
     expect(waiting(app), hasLength(1));
   });
 
+  testWidgets('a broken one goes only as a marked file, at most thirty', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    for (var i = 0; i < 32; i++) {
+      // It says that it has 65,535 pixels on each side, and ends there.
+      await insert(
+        app,
+        _bytes(['GIF89a', List.filled(4, 255), List.filled(20, 0)]),
+      );
+      expect(find.byType(SendDialog), findsOneWidget);
+    }
+    expect(waiting(app), hasLength(30));
+    expect(chat.files.sent, isEmpty);
+    expect(find.textContaining('Sent unchanged'), findsOneWidget);
+    await app.press('Send');
+    await app.pictures(until: () => chat.files.sent.isNotEmpty);
+    expect(chat.files.sent.map((f) => f.kind).toSet(), {AttachmentKind.file});
+    expect(network.asked, 0);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   test('not into a message that is changed', (tester) async {
     final app = await open(tester);
     await app.run(AppAction.editLastMessage);

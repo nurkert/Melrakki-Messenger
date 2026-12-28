@@ -9,6 +9,8 @@ final class DeviceHelp {
   private var channel: FlutterMethodChannel?
   /// The state of the clipboard right after a secret was put there.
   private var secret: Int?
+  /// The system may ask the user first, and another app may still be busy.
+  private let reading = DispatchQueue(label: "app.clipboard", qos: .userInitiated)
 
   func connect(_ messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "app/device_help", binaryMessenger: messenger)
@@ -30,6 +32,12 @@ final class DeviceHelp {
         if self.secret == UIPasteboard.general.changeCount { UIPasteboard.general.items = [] }
         self.secret = nil
         result(true)
+      case "copiedPicture":
+        let types = call.arguments as? [String] ?? []
+        self.reading.async {
+          let bytes = Self.picture(on: .general, of: types)
+          DispatchQueue.main.async { result(bytes.map { FlutterStandardTypedData(bytes: $0) }) }
+        }
       case "stayAwake":
         UIApplication.shared.isIdleTimerDisabled = call.arguments as? Bool ?? false
         result(true)
@@ -37,5 +45,12 @@ final class DeviceHelp {
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  /// The bytes of the first of [types] that is there, as they were copied. Nil
+  /// if there is none, for which nothing is read, and empty if they do not come.
+  static func picture(on board: UIPasteboard, of types: [String]) -> Data? {
+    guard let type = types.first(where: { board.contains(pasteboardTypes: [$0]) }) else { return nil }
+    return board.data(forPasteboardType: type) ?? Data()
   }
 }

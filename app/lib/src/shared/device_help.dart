@@ -43,6 +43,31 @@ abstract final class DeviceHelp {
     if (copiesSecrets) await _ask('forgetSecret');
   }
 
+  /// The picture on the clipboard as it was copied, so that one that moves still
+  /// does, or null if there is none. Empty if the system does not give it, such
+  /// as when the user says no: iOS may ask. So only after somebody has pasted.
+  ///
+  /// With [moving] only a kind that can move, which nobody copies as the image of
+  /// a text. iPhones and Macs only; elsewhere it is always null.
+  static Future<Uint8List?> copiedPicture({required bool moving}) async {
+    if (defaultTargetPlatform != TargetPlatform.iOS &&
+        defaultTargetPlatform != TargetPlatform.macOS) {
+      return null;
+    }
+    try {
+      return await _channel.invokeMethod<Uint8List>('copiedPicture', [
+        // Whoever offers one that moves often adds a still one.
+        'com.compuserve.gif',
+        'org.webmproject.webp',
+        if (!moving) ...['public.png', 'public.jpeg'],
+      ]);
+    } on PlatformException {
+      return Uint8List(0);
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   /// Keeps the screen on, and a computer from falling asleep by itself.
   static Future<void> stayAwake({required bool on}) => _ask('stayAwake', on);
 

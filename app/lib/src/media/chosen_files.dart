@@ -22,8 +22,8 @@ final class ChosenFile implements AttachmentFile {
     null,
   );
 
-  /// What a keyboard gave, called [name], or null if it is no picture that the
-  /// web knows. The word of the keyboard about it does not count.
+  /// What a keyboard or the clipboard gave, called [name], or null if it is no
+  /// picture that the web knows. What they say about it does not count.
   static ChosenFile? inserted(Uint8List? bytes, String name) {
     if (bytes == null) return null;
     final file = ChosenFile.ofBytes(name, bytes);

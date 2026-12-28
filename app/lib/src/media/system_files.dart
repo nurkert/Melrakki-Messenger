@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../shared/device_help.dart';
 import '../start/data_directory.dart';
 import 'chosen_files.dart';
 
@@ -178,7 +179,9 @@ class SystemFiles {
   }
 
   /// Files or a picture on the clipboard. Text goes first, because a table
-  /// that was copied is there as a picture as well.
+  /// that was copied is there as a picture as well. Only a GIF or WebP goes
+  /// before its own address, which keyboards and browsers put beside it. Nobody
+  /// ever follows that.
   Future<PickedFiles> paste(String pictureName) async {
     const nothing = PickedFiles.nothing;
     try {
@@ -196,7 +199,17 @@ class SystemFiles {
           if (picked.files.isNotEmpty || picked.folders > 0) return picked;
         }
       }
-      if (await Clipboard.hasStrings()) return nothing;
+      final hasText = await Clipboard.hasStrings();
+      final copied = await DeviceHelp.copiedPicture(moving: hasText);
+      if (hasText && (copied == null || !await _isAddress())) return nothing;
+      if (copied != null) {
+        if (copied.isEmpty) return nothing;
+        final picture = copied.length > _mostInMemory
+            ? null
+            : ChosenFile.inserted(copied, pictureName);
+        if (picture != null) return PickedFiles([picture]);
+        return hasText ? nothing : const PickedFiles([], unreadable: 1);
+      }
       final image = await Pasteboard.image;
       if (image == null || image.isEmpty) return nothing;
       return PickedFiles([ChosenFile.ofBytes('$pictureName.png', image)]);
@@ -205,6 +218,15 @@ class SystemFiles {
     } on MissingPluginException {
       return nothing;
     }
+  }
+
+  /// Whether the text on the clipboard is one address and nothing else.
+  static Future<bool> _isAddress() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+    return RegExp(
+      r'^https?://\S+$',
+      caseSensitive: false,
+    ).hasMatch(text.trim());
   }
 
   static const _piece = 1 << 20;
