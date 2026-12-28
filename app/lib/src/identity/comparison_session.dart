@@ -75,7 +75,7 @@ class ComparisonSession extends ChangeNotifier {
   // The words for it.
 
   String text(AppLocalizations texts, {required bool lacksSecrets}) {
-    final user = foreignId(comparison.userId);
+    final user = texts.personAddress(Person(comparison.userId, ''));
     final isOwn = comparison.isOwnDevice;
     return switch (state) {
       ComparisonState.asked =>

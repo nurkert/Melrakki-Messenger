@@ -48,6 +48,26 @@ NO_OWN_TARGETS = ("final String? replyTo;", "SendTarget(replyTo: id)", "const Dr
                   "if (row case {'r': final String? replyTo}) {}", "case A(:final String replyTo) =>",
                   "if (a case final String replyTo) {}", "for (final String replyTo in all) {}",
                   "openThread(String threadId)", "add(String threadId, int at)")
+# Where the ID of somebody may be written out, or their name may be read as it came: the places that decide how
+# people are called, and those that only pass it on to them. Everywhere else one of the seven services would show
+# "whatsapp_lid-…" for a name. The whole ID stands as the "value:" of a technical line, which needs no exception.
+WHOLE_ID = re.compile(r"(?<!value: )(?<!String )\b(?:foreignId|shortId)\(")
+MAY_WRITE_IDS = {
+    "app/lib/src/shared/failure_text.dart",  # where both are made
+    "app/lib/src/shared/chat_texts.dart",  # personName, personAddress and the others
+    "app/lib/src/shared/people_texts.dart", "app/lib/src/people/room_page.dart",  # addresses of chats
+    "app/lib/src/people/requests.dart",  # _addressOf
+    "app/lib/src/people/people_finder.dart",  # an ID that the user has typed
+    "app/lib/src/people/chat_dialog.dart", "app/lib/src/home/new_chat_dialog.dart",  # addresses, "Technical"
+    "app/lib/src/services/services_dialog.dart",  # the bot of a service, whose ID counts
+    "app/lib/src/identity/identity_texts.dart",  # devices
+    "app/lib/src/home/account_dialog.dart", "app/lib/src/sign_in/sign_in_screen.dart"}  # the user
+RAW_NAME = re.compile(r"\bdisplay_?name\b|\.localpart\b|\.senderName\b|\bcalcDisplayname\b|\bsenderFromMemoryOrFallback\b")
+MAY_READ_NAMES = {
+    "packages/app_matrix/lib/src/" + name + ".dart" for name in (
+        "whose_name", "matrix_directory", "matrix_settings", "matrix_pictures", "chat_names", "room_people",
+        "message_search", "matrix_bridges", "bridge_marks", "links", "matrix_account")
+} | {"app/lib/src/chats/timeline_controller.dart"}  # compares names, and shows none
 INVENTED_IMPRINT = "site/tests/"
 INVENTED = re.compile(r"Musterstraße \d+|12345 Musterstadt|Platz 42")  # the last one is a seat on a train
 errors = []
@@ -175,6 +195,12 @@ def check_dart(path, text):
             (r"\bRadius\.circular\(\s*\d|\bBorderRadius\.circular\(\s*\d", "radius")):
         for m in re.finditer(pattern, text):
             fail(path, line_of(text, m.start()), f"raw {what}; use app_ui")
+    if path.startswith("app/lib/src/") and path not in MAY_WRITE_IDS:
+        for m in WHOLE_ID.finditer(text):
+            fail(path, line_of(text, m.start()), "an ID where a person looks; use personName or personAddress")
+    if path.startswith(("app/lib/src/", "packages/app_matrix/lib/src/")) and path not in MAY_READ_NAMES:
+        for m in RAW_NAME.finditer(DART_TEXT.sub(lambda t: t[0] if t[0][:1] in "'\"" else "", text)):
+            fail(path, 0, f"{m[0]} read past the place that says how people are called; use personIn")
     if path.startswith("app/lib/") and "package:flutter/widgets.dart" in text:
         # The pictures in docs/screenshots stand still at one moment.
         for m in re.finditer(r"\bDateTime\.now\(\)", text):
