@@ -68,12 +68,15 @@ To ask for a confirmed address instead, set `registrations_require_3pid: [email]
 python3 server/with_bridge.py sh -c 'cd packages/app_matrix && flutter test test/integration/bridge_api_test.dart test/integration/simulated_bridge_test.dart'
 ```
 
+With `BRIDGE_SELF_SIGN=false` before it the bridge does not sign its device, like many that somebody runs; `bridge_reach_test.dart` needs that. In a private chat of this bridge the other person repeats what the bridge could read.
+
 What all bots say is recorded and compared by [`dialogues/`](dialogues/README.md).
 
 The mail servers for tests are apart from all this, in [`mail/`](mail/README.md).
 
 ## Good to know
 
+- **`encryption.self_sign: true` is needed for every bridge.** Without it the app gives the bridge no keys, so nothing arrives that is written there, and the app says so. It can be switched on later: the bridge signs its device at the next start, and what was written before stays unread. Tried with the framework 0.33.0 and Synapse 1.167.1, with `msc4190` and without it.
 - **Meta is two bridges.** The project ships Messenger and Instagram as two programs with a bot, database and registration each.
 - **OpenID tokens.** A bridge checks them at `https://matrix.test:8448`, found and verified like any federated server. Therefore Synapse has a TLS listener that offers only this endpoint, its self-signed certificate is added to the bridges' trusted roots, and the Docker network uses a documentation range (`198.51.100.0/24`): the bridges refuse private addresses. A real homeserver needs a public address and a valid certificate as seen from the bridges.
 - **Discord** still has an older framework: another configuration file, other commands, and a device that it cannot sign itself.

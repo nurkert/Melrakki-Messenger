@@ -174,6 +174,20 @@ While it is locked, nothing can be read, not even who has written.
 <a href="locked-computer-dark.webp"><img src="small/locked-computer-dark.webp" width="520" alt="While it is locked, nothing can be read, not even who has written. (computer, dark)"></a>
 </p>
 
+What a bridge cannot read is never shown as if it had arrived.
+
+<p>
+<a href="not-arrived-phone.webp"><img src="small/not-arrived-phone.webp" width="250" alt="What a bridge cannot read is never shown as if it had arrived. (phone)"></a>
+<a href="not-arrived-phone-dark-german.webp"><img src="small/not-arrived-phone-dark-german.webp" width="250" alt="What a bridge cannot read is never shown as if it had arrived. (phone, dark, German)"></a>
+<a href="not-arrived-computer-dark.webp"><img src="small/not-arrived-computer-dark.webp" width="520" alt="What a bridge cannot read is never shown as if it had arrived. (computer, dark)"></a>
+</p>
+
+Who cannot read along, why, and what helps, without a word about keys.
+
+<p>
+<a href="who-cannot-read-phone-dark.webp"><img src="small/who-cannot-read-phone-dark.webp" width="250" alt="Who cannot read along, why, and what helps, without a word about keys. (phone, dark)"></a>
+</p>
+
 After an end that nobody chose, the next start says so once.
 
 <p>

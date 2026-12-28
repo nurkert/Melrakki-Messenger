@@ -207,6 +207,9 @@ final class BotChatStore {
   bool isCheckedDevice(String bot, String? deviceId, String? ed25519Key) =>
       _devices.contains((bot, deviceId, ed25519Key));
 
+  /// Whose devices the user has compared.
+  Set<String> get checkedBots => {for (final (bot, _, _) in _devices) bot};
+
   Future<void> addCheckedDevice(
     String bot,
     String deviceId,
@@ -218,6 +221,11 @@ final class BotChatStore {
       'ed25519_key': ed25519Key,
     }, conflictAlgorithm: ConflictAlgorithm.ignore);
     _devices.add((bot, deviceId, ed25519Key));
+  }
+
+  Future<void> removeCheckedDevices(String bot) async {
+    _devices.removeWhere((device) => device.$1 == bot);
+    await _db.delete('bot_devices', where: 'bot = ?', whereArgs: [bot]);
   }
 
   static const _tables = ['bot_chats', 'bot_deletions'];
