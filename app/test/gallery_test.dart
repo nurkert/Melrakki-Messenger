@@ -76,7 +76,7 @@ void main() {
     'group',
     Topic.conversation,
     'Many people, and still easy to follow.',
-    places: [onPhone, onPhone.dark, onComputer],
+    places: [onPhone, onPhone.dark],
     act: (at) => at.open(Story.house),
   );
 
