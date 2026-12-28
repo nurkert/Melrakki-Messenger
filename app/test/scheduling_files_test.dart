@@ -121,8 +121,7 @@ void main() {
     await app.settle();
   }
 
-  Future<void> work(AppTester app, bool Function() isDone) =>
-      app.until(isDone);
+  Future<void> work(AppTester app, bool Function() isDone) => app.until(isDone);
 
   Future<void> openList(AppTester app) async {
     unawaited(openScheduled(app.tester.element(field().first), chatId: 'a'));
@@ -247,14 +246,22 @@ void main() {
     ) async {
       final app = await open(tester);
       await choose(app, 5);
-      later().freeFrom = tomorrow.add(const Duration(minutes: 3));
+      // There is room for one before, but not for all of them.
+      later().fits = (count) => count < 5 ? null : DateTime(2027, 1, 6, 18, 2);
       await app.tap(button(texts.scheduleTitle));
-      // The moments that are offered have room for all of them.
-      await app.tap(find.text(texts.scheduleTomorrowMorning));
-      expect(
-        button(texts.scheduleFor('tomorrow, 9:03\u202fAM')),
-        findsOneWidget,
-      );
+      await app.tap(row(texts.scheduleOther));
+      await tester.enterText(find.byType(EditableText).last, '6:00 pm');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await app.settle();
+      final free = 'today, 6:02\u202fPM';
+      expect(find.text(texts.scheduleBusy(free)), findsOneWidget);
+      expect(asked(), isEmpty);
+      await app.tap(button(texts.scheduleTake));
+      await tester.pump(const Duration(seconds: 1));
+      await app.tap(button(texts.scheduleFor(free)));
+      await app.until(() => asked().isNotEmpty);
+      await app.settle();
+      expect(later().all.first.time, DateTime(2027, 1, 6, 18, 2));
     }, variant: _mac);
 
     testWidgets('that go on in the next minute say when the last one goes', (
@@ -476,6 +483,7 @@ void main() {
       final answer = Completer<void>();
       later().delay = answer.future;
       await app.tap(find.text(texts.undo));
+      await app.until(() => asked().length == 2);
       // Stored before the server is asked: nobody else has it.
       expect(content(app).read(recordingProvider).kept, contains('a'));
       answer.complete();
@@ -490,6 +498,8 @@ void main() {
       await schedule(app);
       later().failure = AccountFailure.wrongState;
       await app.tap(find.text(texts.undo));
+      await app.until(() => asked().length == 2);
+      await app.settle();
       expect(content(app).read(recordingProvider).kept, isEmpty);
       expect(find.text(texts.scheduledTooLate), findsOneWidget);
     }, variant: _mac);

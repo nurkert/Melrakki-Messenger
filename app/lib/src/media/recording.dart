@@ -285,14 +285,20 @@ final class Recording extends Notifier<RecordingView> {
     _arrived(chatId);
   }
 
-  /// Puts a recording that was sent into its chat again, not sent yet. What it
-  /// returns takes it out. Null if there is no room, because there is another
-  /// one.
-  void Function()? restore(String chatId, VoiceRecording recording) {
+  /// Puts a recording that was sent into its chat again, not sent yet, and
+  /// completes once it is stored. What it returns takes it out. Null if there is
+  /// no room, because there is another one.
+  Future<void Function()?> restore(
+    String chatId,
+    VoiceRecording recording,
+  ) async {
     if (!_isFree(chatId)) return null;
     _keep(chatId, recording);
+    await _store.flush();
     return () {
-      if (ref.mounted && state.kept[chatId] == recording) _settled(chatId);
+      if (!ref.mounted || state.kept[chatId] != recording) return;
+      _set(kept: {...state.kept}..remove(chatId));
+      _settled(chatId);
     };
   }
 

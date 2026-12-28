@@ -69,12 +69,15 @@ final class FakeScheduled with FakeCalls implements ScheduledMessages {
   /// Before this nothing is free.
   DateTime? freeFrom;
 
+  /// The same for so many that belong together.
+  DateTime? Function(int count)? fits;
+
   /// How far those that belong together are from one another.
   var apart = const Duration(seconds: 2);
 
   @override
   List<DateTime> freeTimes(DateTime wish, {int count = 1}) {
-    final from = switch (freeFrom) {
+    final from = switch (fits?.call(count) ?? freeFrom) {
       final free? when free.isAfter(wish) => free,
       _ => wish,
     };

@@ -207,7 +207,10 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
     say(null);
     // This view may be gone meanwhile.
     final (drafts, waiting) = (this.drafts, waitingFiles);
-    final (:kept, :problem) = await _cancelAll(ids);
+    final (:kept, :problem) = await _cancelAll(
+      ref.read(accountProvider).scheduled,
+      ids,
+    );
     final back = chosen.without([
       for (final (i, file) in chosen.files.indexed)
         if (kept.contains(ids[i])) file,
@@ -249,10 +252,10 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
   }
 
   /// Cancels [ids], and returns those that were not cancelled, with the reason.
-  Future<({Set<String> kept, AccountException? problem})> _cancelAll(
+  static Future<({Set<String> kept, AccountException? problem})> _cancelAll(
+    ScheduledMessages scheduled,
     List<String> ids,
   ) async {
-    final scheduled = ref.read(accountProvider).scheduled;
     final kept = <String>{};
     AccountException? why;
     for (final id in ids) {
@@ -294,11 +297,15 @@ mixin Scheduling<T extends ConsumerStatefulWidget> on FileSending<T> {
   /// The recording is nowhere else, so it is stored before it is cancelled.
   Future<void> _undoVoice(String id, VoiceRecording voice) async {
     say(null);
+    // This view may be gone meanwhile.
+    final scheduled = ref.read(accountProvider).scheduled;
     final recording = ref.read(recordingProvider.notifier);
-    final takeOut = recording.restore(chatId, voice);
-    // Another one has taken its place meanwhile. It stays scheduled.
-    if (takeOut == null) return showScheduled();
-    final (kept: _, :problem) = await _cancelAll([id]);
+    final takeOut = await recording.restore(chatId, voice);
+    if (takeOut == null) {
+      // Another one has taken its place meanwhile. It stays scheduled.
+      return mounted ? showScheduled() : null;
+    }
+    final (kept: _, :problem) = await _cancelAll(scheduled, [id]);
     if (problem == null) return;
     if (problem.failure != AccountFailure.unreachable) takeOut();
     if (mounted) _sayNotCancelled(problem);
