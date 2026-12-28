@@ -203,6 +203,11 @@ final class OpenChat extends Notifier<String?> {
     }
     state = id;
     ref.read(localStoreProvider)[_name] = id;
+    if (id != null) {
+      // Whoever goes to a chat wants it in the list.
+      ref.read(partingsProvider.notifier).takeBack(id);
+      ref.read(hiddenChatsProvider.notifier).show(id);
+    }
     // Whoever comes back to a chat reads it. Last, so that the one that is
     // left is not taken for open.
     ref.read(heldUnreadProvider.notifier).releaseAny();

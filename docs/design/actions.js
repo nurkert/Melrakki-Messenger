@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/* A request between the chats, swiping a chat to the left, and the light around a message that somebody goes to. Many requests, a slow server, a chat of a bridge and the setting for a full swipe are only in the app. */
+{const ASK={name:'Omar Haddad',ini:'OH',c:['#a9b4e6','#4d62a8'],id:'@omar:beispiel.example'};let ask=1,fresh=1,off={},undo,over;
+const narrow=()=>matchMedia('(max-width:760px)').matches,say=(t,back)=>{$('#toast')?.remove();if(!narrow()||root.dataset.view==='chat')return toast(t,['Rückgängig',back]);clearTimeout(over);$('#side').insertAdjacentHTML('beforeend',`<div id="toast" class="low" role="status">${t}<button>Rückgängig</button></div>`);$('#toast button').onclick=()=>{back();$('#toast')?.remove()};over=setTimeout(()=>$('#toast')?.remove(),Z('undo'))};
+const dash=2*Math.PI*28/30,ring=`<svg class="rg" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="28" style="--d:${(dash*.54).toFixed(2)};--g:${(dash*.46).toFixed(2)};--w:${dash.toFixed(2)}"/></svg>`;
+const askRow=()=>`<div class="row ask${fresh?' come':''}" role="group" aria-label="Anfrage von ${ASK.name}"><span class="ap">${av({...ASK,nets:['']},40,0)}${ring}</span><button class="tx" data-ask="more"><strong>${ASK.name}</strong><span>Möchte dir schreiben</span><small>${ASK.id}</small></button><button class="an" data-ask="no" aria-label="Ablehnen">${ic('x',20)}</button><button class="an y" data-ask="yes" aria-label="Annehmen">${ic('check',20)}</button></div>`;
+const plain=list;list=()=>{plain();const box=$('#list');for(const r of [...box.querySelectorAll('.row[data-k]')]){const k=r.dataset.k,x=D[k];if(off[k]){r.remove();continue}
+ const w=document.createElement('div');w.className='sw';w.dataset.w=k;w.innerHTML=`<div class="acts" hidden><button data-do="mute">${ic(x.mute?'bell':'belloff',21)}<span>${x.mute?'Ton an':'Stumm'}</span></button><button data-do="away">${ic(x.scene?'leave':'trash',21)}<span>${x.scene?'Verlassen':'Löschen'}</span></button></div>`;r.replaceWith(w);w.append(r)}
+ if(ask&&!s.q&&!s.f)box.insertAdjacentHTML('afterbegin',askRow());fresh=0};
+/* The row closes its gap, and the others follow. */
+const shut=(e,then)=>{if(calm.matches)return then();e.style.overflow='hidden';e.animate([{height:e.offsetHeight+'px',opacity:1},{height:0,opacity:0}],{duration:Z('base-t'),easing:'ease-in-out',fill:'forwards'}).onfinish=then};
+const doIt=(w,what)=>{const k=w.dataset.w,x=D[k];if(what==='mute'){x.mute=!x.mute;open(null);setTimeout(list,calm.matches?0:Z('base-t'));return say(x.mute?'Stumm geschaltet':'Nicht mehr stumm',()=>{x.mute=!x.mute;list()})}
+ off[k]=1;const row=w.querySelector('.row');row.classList.add('mv');row.style.transform='translateX(-104%)';shut(w,list);say(x.scene?`Du verlässt „${x.name}“.`:`„${x.name}“ wird mit den Nachrichten gelöscht.`,()=>{delete off[k];list()})};
+const box=$('#list'),W=192,COUNTS=76,ALL=.56;let g=null,moved=0;
+const open=w=>box.querySelectorAll('.sw').forEach(o=>{if(o===w)return;const r=o.querySelector('.row');if(r.dataset.x){r.classList.add('mv');r.style.transform='';delete r.dataset.x}});
+const lay=(a,x,all)=>{const room=Math.max(0,-x-24),[m,d]=a.children;m.style.width=(all?0:room/2)+'px';d.style.width=(all?room:room/2)+'px'};
+box.addEventListener('pointerdown',e=>{moved=0;const w=e.target.closest('.sw');open(w);if(!w||e.target.closest('.acts'))return;const r=w.querySelector('.row');g={w,r,a:w.querySelector('.acts'),x:e.clientX,y:e.clientY,from:+r.dataset.x||0}});
+addEventListener('pointermove',e=>{if(!g)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!g.on){if(Math.abs(dy)>9&&Math.abs(dy)*1.5>Math.abs(dx))return g=null;if(Math.abs(dx)<10||!g.from&&dx>0)return;g.on=moved=1;g.a.hidden=false;g.r.classList.remove('mv')}
+ g.now=Math.min(0,g.from+dx);g.all=-g.now>g.r.offsetWidth*ALL;g.r.style.transform=`translateX(${g.now}px)`;g.a.classList.toggle('all',!!g.all);lay(g.a,g.now,g.all)});
+const end=()=>{if(!g?.on)return g=null;const {w,r,a,now,all}=g;g=null;r.classList.add('mv');if(all)return doIt(w,'away');const o=-now>COUNTS;a.classList.remove('all');lay(a,o?-W:0,0);if(o)r.dataset.x=-W;else delete r.dataset.x;r.style.transform=o?`translateX(${-W}px)`:'';if(!o)setTimeout(()=>{if(!r.style.transform)a.hidden=true},Z('base-t'))};
+addEventListener('pointerup',end);addEventListener('pointercancel',end);
+box.addEventListener('click',e=>{if(moved){moved=0;e.preventDefault();return e.stopImmediatePropagation()}const b=e.target.closest('[data-do]'),w=e.target.closest('.sw');if(b){e.stopImmediatePropagation();return doIt(w,b.dataset.do)}if(w?.querySelector('.row').dataset.x){e.stopImmediatePropagation();return open(null)}
+ const q=e.target.closest('[data-ask]');if(!q)return;e.stopImmediatePropagation();const r=q.closest('.ask');if(r.classList.contains('yes'))return;if(q.dataset.ask==='no'){ask=0;shut(r,list);return say('Einladung abgelehnt',()=>{ask=1;list()})}
+ if(q.dataset.ask==='yes'){r.classList.add('yes');setTimeout(()=>{ask=0;const old={...D};for(const k in D)delete D[k];D.omar={name:ASK.name,ini:ASK.ini,g:1,nets:['Signal'],time:'Jetzt',last:'Hallo! Schön, dass es klappt.',unread:1,c:ASK.c,m:[{day:'Heute'},{text:'Hallo! Schön, dass es klappt.',t:'Jetzt',net:'Signal'}]};Object.assign(D,old);list()},Z('joined'))}},true);
+/* The bubble lifts and gets a ring in its own shape. */
+let litT;glow=l=>{if(!l)return;l.scrollIntoView({block:'center',behavior:calm.matches?'auto':'smooth'});const b=l.querySelector('.b,.vo,.mail')||l;document.querySelectorAll('.lit').forEach(o=>o.classList.remove('lit'));void b.offsetWidth;b.classList.add('lit');clearTimeout(litT);litT=setTimeout(()=>b.classList.remove('lit'),Z('lit'))};
+$('#msgs').addEventListener('click',e=>{const q=e.target.closest('.qb');if(!q)return;const words=q.lastChild.textContent.replace(/…$/,''),i=shown.findIndex(m=>textOf(m).startsWith(words));if(i>=0)glow(lines()[i])});
+list()}

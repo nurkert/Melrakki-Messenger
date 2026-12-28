@@ -86,10 +86,7 @@ final class Partings extends Notifier<Map<String, Parting>> {
         _lifecycle = null;
       })
       // A provider may not change while another one does.
-      ..listen(chatsProvider, (_, chats) => scheduleMicrotask(_onChats))
-      ..listen(openChatProvider, (_, id) {
-        if (id != null) scheduleMicrotask(() => takeBack(id));
-      });
+      ..listen(chatsProvider, (_, _) => scheduleMicrotask(_onChats));
     // Whoever locked or ended the app before the time was over.
     final store = ref.read(localStoreProvider);
     final left = {
@@ -343,10 +340,7 @@ final class HiddenChats extends Notifier<Map<String, DateTime>> {
   Map<String, DateTime> build() {
     ref
       ..watch(userIdProvider)
-      ..listen(chatsProvider, (last, chats) => scheduleMicrotask(_onChats))
-      ..listen(openChatProvider, (_, id) {
-        if (id != null) scheduleMicrotask(() => show(id));
-      });
+      ..listen(chatsProvider, (_, _) => scheduleMicrotask(_onChats));
     final store = ref.read(localStoreProvider);
     return {
       for (final name in store.namesWith(_name))

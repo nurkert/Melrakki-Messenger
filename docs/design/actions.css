@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* A request between the chats, swiping a chat to the left, and the light around a message */
+.sw{position:relative;overflow:hidden;border-radius:var(--r-l)}.sw .row{touch-action:pan-y}.sw .row.mv{transition:transform var(--base-t) cubic-bezier(.22,.9,.3,1)}
+.acts{position:absolute;inset:4px 12px 4px auto;display:flex;gap:6px;justify-content:flex-end}.acts[hidden]{display:none}
+#list .acts button{display:grid;place-content:center;justify-items:center;gap:3px;overflow:hidden;border-radius:var(--r-l);color:var(--on);background:var(--acm);font-size:var(--t-caption);font-weight:600;padding:0;transition:width var(--fast)}#list .acts button+button{background:var(--acx)}
+.ask{cursor:default}.ask:hover{background:none}.ask .ap{position:relative;flex:none}.ask .av{filter:saturate(.3);opacity:.55;transition:filter var(--slow),opacity var(--slow)}
+.ask .tx{text-align:start;min-width:0;flex:1}.ask .tx>*{display:block;color:var(--mut);transition:color var(--slow)}.ask .tx small{font-size:var(--t-caption);overflow-wrap:anywhere}
+.ask .an{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--fill);color:var(--ink)}.ask .an.y{background:var(--new);color:var(--onnew)}.ask .an+.an{margin-left:-4px}
+.rg{position:absolute;inset:-5px;width:calc(100% + 10px);height:calc(100% + 10px);fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;opacity:.75;transition:stroke var(--grow),opacity var(--grow)}.rg circle{stroke-dasharray:var(--d) var(--g);transition:stroke-dasharray var(--grow) cubic-bezier(.3,.7,.2,1)}
+.come .rg{animation:come var(--turn) cubic-bezier(.3,.7,.2,1)}@keyframes come{from{rotate:-200deg;opacity:0}30%{opacity:.75}}
+.yes .rg{stroke:var(--new);opacity:1}.yes .rg circle{stroke-dasharray:var(--w) 0}.yes .av{filter:none;opacity:1}.yes .tx strong{color:var(--ink)}.yes .an{opacity:0;transition:opacity var(--fast)}
+#toast.low{bottom:84px}.qb{cursor:pointer}
+.lit{position:relative;animation:lift var(--lit) cubic-bezier(.22,.9,.3,1)}.lit::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 0 2px var(--base),0 0 0 4px var(--new),0 0 26px 6px color-mix(in srgb,var(--new) 48%,transparent);animation:ring var(--lit) ease both}
+@keyframes lift{18%{scale:1.035}45%,100%{scale:1}}@keyframes ring{0%{opacity:0}18%,60%{opacity:1}100%{opacity:0}}@keyframes still{0%,60%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.come .rg,.lit{animation:none}.lit::after{animation-name:still}.rg,.rg circle,.ask .av,.ask .tx>*,.sw .row.mv,.acts button{transition:none}}
+#app[data-ruhe] .come .rg,#app[data-ruhe] .lit{animation:none}#app[data-ruhe] .lit::after{animation-name:still}

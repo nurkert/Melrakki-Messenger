@@ -85,6 +85,7 @@ export 'src/scene/app_northern_lights.dart';
 export 'src/theme/app_theme.dart';
 export 'src/timeline/app_bubble.dart';
 export 'src/timeline/app_link_card.dart';
+export 'src/timeline/app_lit.dart';
 export 'src/timeline/app_place_card.dart';
 export 'src/timeline/app_poll.dart';
 export 'src/timeline/app_sticker.dart';
