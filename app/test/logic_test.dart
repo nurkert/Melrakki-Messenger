@@ -95,8 +95,8 @@ void main() {
       const known = Protection.confirmed, kept = Protection.restored;
       List<String> oldest(List<Message> talk) => [
         for (final row in timelineRows([...talk.reversed]).reversed)
-          '${row.startsBackup ? 'B' : ''}${row.isFirst ? 'F' : ''}'
-              '${row.isLast ? 'L' : ''}',
+          '${row.startsBackup ? 'B' : ''}${row.isLoneBackup ? 'A' : ''}'
+              '${row.isFirst ? 'F' : ''}${row.isLast ? 'L' : ''}',
       ];
       expect(oldest([by(0, known), by(1, kept), by(2, kept), by(3, known)]), [
         'FL',
@@ -106,7 +106,8 @@ void main() {
       ]);
       // Nobody knows yet what came before.
       expect(oldest([by(0, kept), by(1, kept)]), ['F', 'L']);
-      // Where people change over one after the other, once is enough.
+      // Where people change over one after the other, one line is enough, and the
+      // message says it itself.
       expect(
         oldest([
           by(0, known),
@@ -114,7 +115,19 @@ void main() {
           by(18, known),
           by(27, kept, sender: mira),
         ]),
-        ['FL', 'BFL', 'FL', 'FL'],
+        ['FL', 'BFL', 'FL', 'AFL'],
+      );
+      // Also beside another one of the same person.
+      expect(
+        oldest([
+          by(0, known),
+          by(1, kept),
+          by(2, known),
+          by(3, kept),
+          by(4, kept),
+          by(5, known),
+        ]),
+        ['FL', 'BF', 'L', 'AF', 'AL', 'FL'],
       );
       // After more than a day without any it is said again.
       expect(oldest([by(0, kept), by(9, known), by(1500, kept)]), [

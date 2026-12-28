@@ -79,7 +79,7 @@ A style of our own between the systems: blurred, calm, a hairline and a soft sha
 - **The day** stays at the top as a small sign as long as its label is further up. It stands where the messages go away, so it takes nothing from them. A screen reader finds the labels and not the sign.
 - What goes out later is not in the timeline, because it has no time and place there yet. If it was sent, it stands where it arrived.
 - Protection is mentioned only when something is wrong, in `warning` with a symbol and words.
-- "Messages from the backup" stands once, as a quiet line, where such messages begin after others or at the beginning of the chat, and again only after a day without any. It is no warning and does not split a block. For each message its menu says it, and the details say what it means: it does not prove who wrote it.
+- "Messages from the backup" stands once, as a quiet line, where such messages begin after others or at the beginning of the chat, and again only after a day without any. One that comes after others that are not from the backup and has no such line above it says it itself, before its time: otherwise nobody could tell it from those that people sent to this device. It is no warning. For each message its menu says it, and the details say what it means: it does not prove who wrote it.
 - Somebody who reads older messages keeps their place when others arrive. At the bottom the view follows. A solid pill centered above the composer leads back and says how many are new.
 - A chat counts as read when its newest message is on the screen and the app is in front. The badge in the list goes at once. Others are not told. A chat that was marked as unread by hand stays open and unread until somebody comes back to it or writes.
 - A line stands above the first new message, and the chat opens there if the new ones do not fit on the screen. It goes when somebody writes.
@@ -161,7 +161,7 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 | Deleted | In place of the words; "Being deleted" with a clock in place of the time | Screen reader |
 | Not encrypted, sender not confirmed, newer version hidden | Words with the sign of a warning below | Details, screen reader |
 | Came without encryption | On the picture or in the row of the file, for a sticker below | Screen reader |
-| From the backup | One quiet line where it begins | Menu, details |
+| From the backup | One quiet line where it begins; before the time of one that comes later among others | Menu, details; screen reader for those that say it themselves |
 | Answered message | Quote above the words | Press leads there |
 | Link preview | Card below the words | Screen reader |
 | Reactions | At the lower edge, eight at most and "+3" | Mouse, long press, details |

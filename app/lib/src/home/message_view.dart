@@ -261,6 +261,9 @@ class MessageView extends ConsumerWidget {
         isMember && messages.any((m) => m.delivery == Delivery.sending);
     final isGoing = isGone || changes.contains(ChangeKind.delete);
     final time = texts.clock(context, message.time);
+    // Among others that came from people themselves it has to say this.
+    final origin = row.isLoneBackup ? texts.messageRestored : null;
+    final shownTime = [?origin, time].join(' · ');
     // In a chat without encryption the header says it once for all, and a text
     // that is deleted or locked already says what is wrong with it.
     final doubt = !isSaid
@@ -417,8 +420,8 @@ class MessageView extends ConsumerWidget {
           ? texts.deleteWaits
           // A file says it itself.
           : file == null || file.kind.isSeen
-          ? share ?? time
-          : time,
+          ? share ?? shownTime
+          : shownTime,
       sign: !showsTime
           ? null
           : failed || unreached != null
@@ -689,6 +692,7 @@ class MessageView extends ConsumerWidget {
               ?unreached,
               ?doubt,
               ?hidden,
+              ?origin,
               ?open,
               if (beside?.startsThread ?? false) texts.threadStartsHere,
               if (beside?.endsThread ?? false) texts.threadEndsHere,

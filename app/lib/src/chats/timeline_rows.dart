@@ -12,6 +12,7 @@ final class MessageRow {
     required this.isLast,
     this.silence,
     this.startsBackup = false,
+    this.isLoneBackup = false,
   });
 
   /// Of an album the oldest one: it has the caption, and its key stays while
@@ -37,6 +38,10 @@ final class MessageRow {
   /// Messages from the backup begin here, after others. Said once, and again only
   /// after a day without any: people and devices change over one after the other.
   final bool startsBackup;
+
+  /// From the backup, but further up stands one that is not, and no line above
+  /// this one says so. Then the message says it itself.
+  final bool isLoneBackup;
 
   /// How long nobody had written before this, if that was [longSilence] or more.
   /// Null above the oldest message that is loaded: there could be more.
@@ -69,9 +74,6 @@ bool _isExplained(Message message) =>
     _isOpenSticker(message.content) ||
     message.pending.any((p) => p.delivery == Delivery.failed);
 
-// What has to be explained about a message stands below it, so the block ends
-// there. The same for a change in what is known about the sender. Two messages
-// of different lanes never share one: the first of a block says its thread.
 /// What a message warns of. Where its key came from is no warning, and what is
 /// deleted or locked says itself what is wrong.
 Protection? _doubt(Message message) => switch (message.protection) {
@@ -82,6 +84,9 @@ Protection? _doubt(Message message) => switch (message.protection) {
   _ => null,
 };
 
+// What has to be explained about a message stands below it, so the block ends
+// there. The same for a change in what is known about the sender. Two messages
+// of different lanes never share one: the first of a block says its thread.
 bool _belong(Message older, Message newer) =>
     older.senderId == newer.senderId &&
     older.threadId == newer.threadId &&
@@ -93,51 +98,68 @@ bool _belong(Message older, Message newer) =>
     // stands alone with the reason.
     newer.delivery != Delivery.failed;
 
-bool _isRestored(Message message) =>
-    message.protection == Protection.restored &&
-    message.content is! RedactedContent &&
-    message.content is! UndecryptableContent;
+/// What a message says about the backup. [restored] is covered by a line above.
+enum _Backup { none, restored, starts, alone }
 
-/// How far back somebody has to go for another message from the backup.
+/// Another line comes only after so long without a message from the backup.
 const _backupPause = Duration(days: 1);
 
-/// The one before must be here: without it nobody knows what began.
-bool _startsBackup(List<Message> messages, int i) {
-  if (!_isRestored(messages[i]) ||
-      i + 1 >= messages.length ||
-      _isRestored(messages[i + 1])) {
-    return false;
+/// For each of the [messages], which begin with the newest. It depends on all
+/// before it, so it is worked out for all at once.
+List<_Backup> _backups(List<Message> messages) {
+  final found = List.filled(messages.length, _Backup.none);
+  // Before the oldest one nobody knows what began.
+  var before = _Backup.restored;
+  DateTime? last;
+  for (var i = messages.length - 1; i >= 0; i--) {
+    final Message(:content, :protection, :time) = messages[i];
+    if (content is RedactedContent || content is UndecryptableContent) {
+      // It says something else about itself, and ends nothing.
+      if (i == messages.length - 1) before = _Backup.none;
+      continue;
+    }
+    if (protection != Protection.restored) {
+      before = _Backup.none;
+      continue;
+    }
+    before = found[i] = switch (before) {
+      _Backup.none =>
+        last == null || time.difference(last) > _backupPause
+            ? _Backup.starts
+            : _Backup.alone,
+      _Backup.starts => _Backup.restored,
+      _ => before,
+    };
+    last = time;
   }
-  for (var j = i + 1; j < messages.length; j++) {
-    if (messages[i].time.difference(messages[j].time) > _backupPause) break;
-    if (_isRestored(messages[j])) return false;
-  }
-  return true;
+  return found;
 }
 
-MessageRow _row(List<Message> messages, int i) {
+MessageRow _row(List<Message> messages, List<_Backup> backups, int i) {
   final message = messages[i];
   final older = i + 1 < messages.length ? messages[i + 1] : null;
   final newer = i > 0 ? messages[i - 1] : null;
   final silence = older == null ? null : message.time.difference(older.time);
-  final startsBackup = _startsBackup(messages, i);
+  bool isLone(int i) => backups[i] == _Backup.alone;
+  // The time of a block says it for all of it.
+  bool splits(int older, int newer) =>
+      backups[newer] == _Backup.starts || isLone(older) != isLone(newer);
   return MessageRow(
     message,
     startsDay: older == null || !_isSameDay(older, message),
-    isFirst: older == null || startsBackup || !_belong(older, message),
-    isLast:
-        newer == null ||
-        !_belong(message, newer) ||
-        _startsBackup(messages, i - 1),
-    startsBackup: startsBackup,
+    isFirst: older == null || splits(i + 1, i) || !_belong(older, message),
+    isLast: newer == null || splits(i, i - 1) || !_belong(message, newer),
+    startsBackup: backups[i] == _Backup.starts,
+    isLoneBackup: isLone(i),
     silence: silence != null && silence >= longSilence ? silence : null,
   );
 }
 
 /// The rows for [messages]; both begin with the newest.
-List<MessageRow> timelineRows(List<Message> messages) => [
-  for (var i = 0; i < messages.length; i++) _row(messages, i),
-];
+List<MessageRow> timelineRows(List<Message> messages) {
+  final backups = _backups(messages);
+  return [for (var i = 0; i < messages.length; i++) _row(messages, backups, i)];
+}
 
 /// The most pictures in one album.
 const _mostInAlbum = 10;
@@ -251,6 +273,7 @@ final class TimelineRows {
           isLast: single[end].isLast,
           silence: single[i].silence,
           startsBackup: single[i].startsBackup,
+          isLoneBackup: single[i].isLoneBackup,
         );
         final row = before?._known(made) ?? made;
         rows.add(row);
@@ -275,6 +298,7 @@ final class TimelineRows {
             known.isLast == row.isLast &&
             known.silence == row.silence &&
             known.startsBackup == row.startsBackup &&
+            known.isLoneBackup == row.isLoneBackup &&
             sameItems(known.album, row.album)
         ? known
         : null;
@@ -310,13 +334,22 @@ final class TimelineRows {
       }
     }
     if (rows.length != messages.length) return TimelineRows(messages);
+    // A key that comes late can change this far away.
+    final backups = _backups(messages);
     final fresh = [
       for (final (i, message) in messages.indexed)
-        if (!identical(rows[i]?.message, message)) i,
+        if (rows[i] case final row?
+            when identical(row.message, message) &&
+                row.startsBackup == (backups[i] == _Backup.starts) &&
+                row.isLoneBackup == (backups[i] == _Backup.alone))
+          // As before.
+          ...const <int>[]
+        else
+          i,
     ];
     for (final i in fresh) {
       for (final j in [i - 1, i, i + 1]) {
-        if (j >= 0 && j < messages.length) rows[j] = _row(messages, j);
+        if (j >= 0 && j < messages.length) rows[j] = _row(messages, backups, j);
       }
     }
     return TimelineRows._(messages, List.from(rows, growable: false), this);

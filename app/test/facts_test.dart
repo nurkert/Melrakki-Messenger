@@ -61,6 +61,7 @@ const _facts = {
   'editHidden': 'Not encrypted, sender not confirmed, newer version hidden',
   'attachmentUnencrypted': 'Came without encryption',
   'backupStarts': 'From the backup',
+  'messageRestored': 'From the backup',
   'quoted': 'Answered message',
   'author': 'Answered message',
   'quoteSpoken': 'Answered message',
@@ -396,10 +397,14 @@ void main() {
     _say('five', at: 4, protection: Protection.restored),
   ];
   fact('From the backup', backup, (tester) {
-    // Once, however often it changes.
+    // Once, however often it changes. One that stands alone among others says it.
+    expect(corner(tester, 'five').time, startsWith('from the backup · 12:04'));
+    expect(corner(tester, 'three').time, isNull);
+    expect(corner(tester, 'four').time, startsWith('12:03'));
+    expect(spoken(tester, 'five'), contains('from the backup'));
     expect(find.textContaining('Messages from the backup'), findsOneWidget);
     expect(find.byType(AppMessageNote), findsNothing);
-    expect(find.textContaining('from the backup'), findsNWidgets(2));
+    expect(find.textContaining('from the backup'), findsNWidgets(3));
     final line = tester.getRect(
       find.textContaining('Messages from the backup'),
     );
