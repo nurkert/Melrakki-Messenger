@@ -446,7 +446,8 @@ final class FileTransfers {
       if (await _knownSource(key, isEncrypted: isEncrypted) != null) continue;
       final file = await store.find(key);
       if (file == null) {
-        throw const AccountException.refused(RefusalReason.notFound);
+        // It was here when it was scheduled.
+        throw const AccountException(AccountFailure.unexpected);
       }
       if (_stopped.isCompleted) {
         throw const AccountException(AccountFailure.cancelled);

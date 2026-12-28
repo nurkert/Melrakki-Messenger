@@ -176,6 +176,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
 
   /// The one whose files are on their way to the server.
   ScheduledRow? _uploading;
+  Future<void> _sending = Future.value();
 
   /// Those that were scheduled once more because the time was wrong.
   final _retimed = <String>{};
@@ -638,12 +639,14 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     required bool isEncrypted,
   }) async {
     AccountException? problem;
+    final sending = client.files.uploadForLater(
+      room,
+      row.content,
+      isEncrypted: isEncrypted,
+    );
+    _sending = sending.then((_) {}, onError: (_) {});
     try {
-      await client.files.uploadForLater(
-        room,
-        row.content,
-        isEncrypted: isEncrypted,
-      );
+      await sending;
     } on AccountException catch (e) {
       problem = e;
     }
@@ -1093,6 +1096,11 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     final client = _client!;
     final room = _roomOf(row.chatId);
     if (room == null) return _fail(row.anew(), _notInChat);
+    // The usual queue sends its files itself, if they are not there yet.
+    if (_uploading?.id == row.id) {
+      client.files.stopUpload(row.chatId, row.id);
+      await _sending;
+    }
     final next = await _save(
       row.anew(
         state: RowState.posting,

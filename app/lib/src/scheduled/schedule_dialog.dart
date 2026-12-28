@@ -84,11 +84,13 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog>
   Widget? _spread(AppLocalizations texts, DateTime? time, DateTime now) {
     if (widget.count == 1 || time == null) return null;
     final times = _scheduled.freeTimes(time, count: widget.count);
-    final last = times.last.toLocal();
-    if (last.difference(times.first) < const Duration(minutes: 1)) return null;
+    if (!needsMinutes(times)) return null;
     return AppNotice(
       icon: AppIcon(AppIcons.info),
-      text: texts.scheduleMany(widget.count, texts.ahead(context, last, now)),
+      text: texts.scheduleMany(
+        widget.count,
+        texts.ahead(context, times.last.toLocal(), now),
+      ),
     );
   }
 

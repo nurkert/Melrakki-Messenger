@@ -266,6 +266,20 @@ void main() {
     expect(one().content, const TextContent('beside'));
   });
 
+  test('sent now while its file is on its way, the file is not sent beside '
+      'that', () async {
+    await begin();
+    server.readsUploads = false;
+    final [id] = await add([file(1)]);
+    await comes('the request', () => server.stoppedUploads == 1);
+    server.readsUploads = true;
+    await device.scheduled.sendNow(id);
+    await comes('the message', () => later.chat.length == 1);
+    expect(uploads(), 1);
+    expect(device.scheduled.all, isEmpty);
+    expect(later.waiting, isEmpty);
+  });
+
   test('a lock ends the sending, and it goes on after it', () async {
     await begin();
     server.readsUploads = false;

@@ -178,6 +178,19 @@ final _scenarios = <_Scenario>[
 void main() {
   setUpAll(loadLibrary);
 
+  test(
+    'ended while an album is scheduled, all of it is there or nothing',
+    () async {
+      var point = 0;
+      while (await _albumKilledAt(point)) {
+        point++;
+      }
+      // Files, rows, uploads and requests.
+      expect(point, greaterThan(15));
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
   for (final isEncrypted in [false, true]) {
     for (final scenario in _scenarios) {
       // Plain chats are the harder ones, as the same words can be there twice.
@@ -193,6 +206,79 @@ void main() {
         }, timeout: const Timeout(Duration(minutes: 3)));
       }
     }
+  }
+}
+
+/// Ends the program while three files are scheduled. False if there is no such
+/// point.
+Future<bool> _albumKilledAt(int point) async {
+  final server = FakeServer();
+  final later = LaterServer(server);
+  final device = LaterDevice(later, await Storage.temporary());
+  Storage? left;
+  try {
+    await device.open();
+    await device.account.signInTo(server);
+    await device.account.receiveChat(server, [text('first')]);
+    await device.settle();
+    var passed = 0;
+    final killed = Completer<void>();
+    Future<void> onPoint() async {
+      if (passed++ != point || killed.isCompleted) return;
+      left = device.storage.snapshot();
+      device.line.cut();
+      killed.complete();
+    }
+
+    device
+      ..onWritten = onPoint
+      ..onFileWritten = onPoint
+      ..line.onPoint = (_, {required isAnswered}) => onPoint();
+    final done = device.scheduled
+        .addFiles(roomId, _due, [_file('a'), _file('b'), _file('c')])
+        .then((_) => device.account.scheduled.settled())
+        .then<void>((_) {}, onError: (_) {});
+    await Future.any([done, killed.future]);
+    await device.account.close();
+    if (!killed.isCompleted) return false;
+
+    final next = LaterDevice(later, left!);
+    await next.open();
+    try {
+      final reason = 'at point $point: ${later.changes}';
+      final count = next.scheduled.all.length;
+      expect(count, anyOf(0, 3), reason: reason);
+      await next.account.reaches(AccountState.online);
+      await next.settle();
+      for (final time in [_minute, _hour, _minute * 3, _hour]) {
+        await next.goOn(time);
+        await next.goOn(Duration.zero);
+      }
+      expect(
+        later.texts,
+        count == 0 ? isEmpty : ['a', 'b', 'c'],
+        reason: reason,
+      );
+      expect(next.scheduled.all, isEmpty, reason: reason);
+      await next.client.files.store.cleaned;
+      expect(
+        (await next.files()).where((f) => f.isUnsent),
+        isEmpty,
+        reason: reason,
+      );
+      // One more than there are, for the answer that nobody has noted.
+      expect(
+        server.called('/_matrix/media/v3/upload').length,
+        lessThan(5),
+        reason: reason,
+      );
+    } finally {
+      await next.account.close();
+    }
+    return true;
+  } finally {
+    device.storage.delete();
+    left?.delete();
   }
 }
 
