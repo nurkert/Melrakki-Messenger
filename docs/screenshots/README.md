@@ -19,14 +19,12 @@ Somebody new waits quietly between the chats until you answer.
 <p>
 <a href="request-phone.webp"><img src="small/request-phone.webp" width="250" alt="Somebody new waits quietly between the chats until you answer. (phone)"></a>
 <a href="request-phone-dark-german.webp"><img src="small/request-phone-dark-german.webp" width="250" alt="Somebody new waits quietly between the chats until you answer. (phone, dark, German)"></a>
-<a href="request-computer.webp"><img src="small/request-computer.webp" width="520" alt="Somebody new waits quietly between the chats until you answer. (computer)"></a>
 </p>
 
 A chat is muted or deleted with one finger, and there is a way back.
 
 <p>
 <a href="swiped-chat-phone-dark.webp"><img src="small/swiped-chat-phone-dark.webp" width="250" alt="A chat is muted or deleted with one finger, and there is a way back. (phone, dark)"></a>
-<a href="swiped-chat-phone-german.webp"><img src="small/swiped-chat-phone-german.webp" width="250" alt="A chat is muted or deleted with one finger, and there is a way back. (phone, German)"></a>
 </p>
 
 ## A conversation
@@ -80,6 +78,14 @@ A long press offers the quickest answer first.
 <a href="reactions-phone.webp"><img src="small/reactions-phone.webp" width="250" alt="A long press offers the quickest answer first. (phone)"></a>
 </p>
 
+A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so.
+
+<p>
+<a href="mail-phone.webp"><img src="small/mail-phone.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone)"></a>
+<a href="mail-phone-german.webp"><img src="small/mail-phone-german.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone, German)"></a>
+<a href="mail-computer-dark.webp"><img src="small/mail-computer-dark.webp" width="520" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (computer, dark)"></a>
+</p>
+
 A picture grows out of its place in the conversation and fills the screen.
 
 <p>
@@ -120,7 +126,6 @@ One thread by itself. The others wait behind their tabs.
 
 <p>
 <a href="single-thread-phone.webp"><img src="small/single-thread-phone.webp" width="250" alt="One thread by itself. The others wait behind their tabs. (phone)"></a>
-<a href="single-thread-computer.webp"><img src="small/single-thread-computer.webp" width="520" alt="One thread by itself. The others wait behind their tabs. (computer)"></a>
 </p>
 
 All threads of a chat in one place. Old ones open whole, without loading the chat.

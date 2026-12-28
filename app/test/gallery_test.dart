@@ -20,6 +20,7 @@ import 'support/fake_sound.dart';
 import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
 import 'support/media_chat.dart';
+import 'support/sample_mail.dart';
 import 'support/sample_pictures.dart';
 import 'support/story.dart';
 
@@ -45,7 +46,7 @@ void main() {
     'request',
     Topic.chats,
     'Somebody new waits quietly between the chats until you answer.',
-    places: [onPhone, onPhone.dark.german, onComputer],
+    places: [onPhone, onPhone.dark.german],
     prepare: (app, story) => app.account.directory.entries = Entries(
       invitations: [
         const Invitation(
@@ -64,7 +65,7 @@ void main() {
     'swiped-chat',
     Topic.chats,
     'A chat is muted or deleted with one finger, and there is a way back.',
-    places: [onPhone.dark, onPhone.german],
+    places: [onPhone.dark],
     act: (at) async {
       final row = find.widgetWithText(AppConversationTile, 'Mira Yılmaz');
       await at.tester.drag(row, const Offset(-150, 0));
@@ -196,6 +197,17 @@ void main() {
   );
 
   picture(
+    'mail',
+    Topic.conversation,
+    'A mail in calm letters: no picture is loaded from the web without a press, '
+        'and a link that leads elsewhere says so.',
+    places: [onPhone, onPhone.german, onComputer.dark],
+    act: (at) async {
+      await showMail(at.tester, mailWith(hutMail(at.story.t)));
+    },
+  );
+
+  picture(
     'large-picture',
     Topic.conversation,
     'A picture grows out of its place in the conversation and fills the '
@@ -280,7 +292,7 @@ void main() {
     'single-thread',
     Topic.threads,
     'One thread by itself. The others wait behind their tabs.',
-    places: [onPhone, onComputer],
+    places: [onPhone],
     act: (at) async {
       await at.open(Story.hut);
       final lanes = lanesProvider(Story.hut);
