@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/chat_actions.dart';
+import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../media/attachment_texts.dart';
 import '../media/avatar_store.dart';
@@ -15,6 +16,7 @@ import '../media/recording.dart';
 import '../people/chat_dialog.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
+import 'full_swipe.dart';
 
 /// What can be done with a chat in the list, by its menu, by a screen reader
 /// and in part by a swipe.
@@ -53,6 +55,7 @@ List<AppContextMenuEntry> _entriesFor(
           icon,
           () => unawaited(actions.movePin(chat.id, by)),
         ),
+    _goodbye(texts, ref, chat),
     AppContextMenuEntry(
       texts.actionChatDetails,
       AppIcons.info,
@@ -65,6 +68,17 @@ List<AppContextMenuEntry> _entriesFor(
       ),
     ),
   ];
+}
+
+/// Its last way out: a chat with one person is deleted, a group is left, and one
+/// that comes through a bridge is only hidden.
+AppContextMenuEntry _goodbye(AppLocalizations texts, WidgetRef ref, Chat chat) {
+  void leave() => unawaited(ref.read(partingsProvider.notifier).leave(chat));
+  return onlyHides(chat, ref.read(isFromBridgeProvider(chat.id)))
+      ? AppContextMenuEntry(texts.menuHideChat, AppIcons.eyeOff, leave)
+      : chat.isDirect
+      ? AppContextMenuEntry(texts.swipeDelete, AppIcons.trash, leave)
+      : AppContextMenuEntry(texts.leave, AppIcons.leave, leave);
 }
 
 /// Opens the menu of a chat of the list beside [place].
@@ -91,6 +105,7 @@ class ChatTile extends ConsumerStatefulWidget {
     required this.isNarrow,
     required this.now,
     this.nodes,
+    this.isAway = false,
   }) : isRow = true;
 
   /// Only the picture and the name, for the chats at the top.
@@ -100,9 +115,13 @@ class ChatTile extends ConsumerStatefulWidget {
     required this.isNarrow,
     required this.now,
     required this.nodes,
-  }) : isRow = false;
+  }) : isRow = false,
+       isAway = false;
 
   final bool isRow;
+
+  /// It is out of the list, and its gap closes.
+  final bool isAway;
   final Chat chat;
   final bool isNarrow;
   final DateTime now;
@@ -184,6 +203,9 @@ class _ChatTileState extends ConsumerState<ChatTile> {
         ? null
         : texts.listTimeSpoken(last.time, widget.now);
     final pinnedSize = AppPinnedGrid.avatarSize(touch: isNarrow);
+    final colors = AppTheme.of(context).colors;
+    // The words on the button say what will happen.
+    final hides = onlyHides(chat, ref.watch(isFromBridgeProvider(chat.id)));
     void open() => ref.read(openChatProvider.notifier).open(chat.id);
     void openMenu(Rect place) => openChatMenu(context, ref, chat, place);
     return Focus(
@@ -228,11 +250,31 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                 AppIcons.top,
                 () => unawaited(actions.togglePin(chat.id)),
               ),
-              towardsStart: AppSwipeAction(
-                isMuted ? texts.swipeUnmute : texts.swipeMute,
-                isMuted ? AppIcons.bell : AppIcons.bellOff,
-                () => unawaited(actions.toggleMute(chat)),
-              ),
+              towardsStart: [
+                AppSwipeAction(
+                  isMuted ? texts.swipeUnmute : texts.swipeMute,
+                  isMuted ? AppIcons.bell : AppIcons.bellOff,
+                  () => unawaited(actions.toggleMute(chat)),
+                  ground: colors.swipeMute,
+                ),
+                AppSwipeAction(
+                  hides
+                      ? texts.swipeHide
+                      : chat.isDirect
+                      ? texts.swipeDelete
+                      : texts.swipeLeave,
+                  _goodbye(texts, ref, chat).icon,
+                  _goodbye(texts, ref, chat).onPressed,
+                  ground: hides ? colors.swipeMute : colors.swipeAway,
+                  takesAway: true,
+                ),
+              ],
+              full: switch (ref.watch(fullSwipeProvider)) {
+                FullSwipe.mute => 0,
+                FullSwipe.leave => 1,
+                FullSwipe.nothing => null,
+              },
+              isAway: widget.isAway,
               child: AppConversationTile(
                 avatar: ChatAvatar(
                   chat: chat,

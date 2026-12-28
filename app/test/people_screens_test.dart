@@ -219,7 +219,7 @@ void _pictures(Look look) {
     await app.picture('list ${look.name}');
     await tester.drag(find.byType(ChatList), const Offset(0, -200));
     await app.settle();
-    await app.tap(find.text(t('Show 2 more', '2 weitere zeigen')));
+    await app.tap(find.text(t('2 requests', '2 Anfragen')));
     await app.picture('list all ${look.name}');
     final all = find.byType(RequestsDialog);
     final choir = find.descendant(
@@ -249,10 +249,14 @@ void _pictures(Look look) {
       await app.picture('swipe ${look.name}');
       await finger.up();
       await app.settle();
+      // The row stays open for a press.
+      await app.picture('swiped ${look.name}');
+      await app.tap(find.text(t('Mute', 'Stumm')));
       await app.picture('muted ${look.name}');
       await tester.longPress(tile);
     }
     await app.settle();
+    expect(find.byType(AppMenuEntries), findsOneWidget);
     await app.picture('chat menu ${look.name}');
   }, variant: platform);
 

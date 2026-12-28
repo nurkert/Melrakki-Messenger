@@ -67,11 +67,9 @@ void main() {
         AppIcons.check,
         () => done.add('read'),
       ),
-      towardsStart: AppSwipeAction(
-        'Mute',
-        AppIcons.bellOff,
-        () => done.add('mute'),
-      ),
+      towardsStart: [
+        AppSwipeAction('Mute', AppIcons.bellOff, () => done.add('mute')),
+      ],
       child: const SizedBox(
         width: 400,
         height: 60,
@@ -130,6 +128,8 @@ void main() {
     ) async {
       await show(tester, row(), direction: TextDirection.rtl);
       await (await pull(tester, 160)).up();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mute'));
       await tester.pumpAndSettle();
       expect(done, ['mute']);
       await show(tester, row());
