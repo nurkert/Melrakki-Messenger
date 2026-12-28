@@ -124,7 +124,11 @@ ChatName chatNameOf(
   ].where((name) => name.isNotEmpty);
   return ChatName(
     id,
-    name: isOfPerson && names.isNotEmpty ? null : name ?? address,
+    name: isOfPerson && names.isNotEmpty
+        ? null
+        : name != null && contact != null && isNumberLike(name)
+        ? statedNumber(name)
+        : name ?? address,
     people: [...names.take(5)],
     others: others == null
         ? (shown.isEmpty ? null : shown.length)
