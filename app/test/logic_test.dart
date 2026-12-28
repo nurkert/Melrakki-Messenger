@@ -132,6 +132,31 @@ void main() {
     );
   });
 
+  test('says that a chat is empty only once that is known', () {
+    Chat empty({required bool isLastUnknown}) => Chat(
+      id: 'a',
+      name: null,
+      people: const ['Ben'],
+      isDirect: true,
+      isEncrypted: true,
+      unread: 0,
+      lastMessage: null,
+      isLastUnknown: isLastUnknown,
+    );
+    for (final (locale, none, unknown) in [
+      ('en', 'No messages yet.', 'The last message is not loaded yet.'),
+      (
+        'de',
+        'Noch keine Nachrichten.',
+        'Die letzte Nachricht ist noch nicht geladen.',
+      ),
+    ]) {
+      final texts = lookupAppLocalizations(Locale(locale));
+      expect(texts.preview(empty(isLastUnknown: false)), none);
+      expect(texts.preview(empty(isLastUnknown: true)), unknown);
+    }
+  });
+
   test('tells people with the same name apart', () {
     final texts = lookupAppLocalizations(const Locale('en'));
     expect(texts.sender(message('x')), '\u2068Ben\u2069');

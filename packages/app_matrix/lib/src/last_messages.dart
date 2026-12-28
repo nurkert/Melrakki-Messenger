@@ -65,18 +65,24 @@ final class LastMessages {
     _look();
   }
 
-  Iterable<Room> _waiting(MatrixClient client) sync* {
-    for (final id in _order) {
-      final room = client.getRoomById(RoomId(id));
-      if (room != null &&
-          room.membership == Membership.join &&
-          LastEvent.isUnknown(room) &&
-          !(_refused.containsKey(id) &&
-              _refused[id] == room.lastEvent?.eventId) &&
-          _isAsked(room)) {
-        yield room;
-      }
-    }
+  /// The first few to ask about. Looked for after each change of the list, so
+  /// mostly there are none, and that has to be quick.
+  List<Room> _next(MatrixClient client) {
+    final unknown = {
+      for (final room in client.rooms)
+        if (room.membership == Membership.join &&
+            LastEvent.isUnknown(room) &&
+            !(_refused.containsKey(room.id) &&
+                _refused[room.id] == room.lastEvent?.eventId))
+          room.id as String: room,
+    };
+    if (unknown.isEmpty) return const [];
+    return _order
+        .map((id) => unknown[id])
+        .nonNulls
+        .where(_isAsked)
+        .take(_atOnce)
+        .toList();
   }
 
   void _look() {
@@ -87,7 +93,7 @@ final class LastMessages {
 
   Future<void> _work(MatrixClient client) async {
     while (_client == client && _isOnline && _pause == null) {
-      final rooms = _waiting(client).take(_atOnce).toList();
+      final rooms = _next(client);
       if (rooms.isEmpty) return;
       await Future.wait([for (final room in rooms) _find(client, room)]);
     }
