@@ -662,7 +662,11 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     ]..sort((a, b) => b.path.length.compareTo(a.path.length));
   }
 
-  static String _hostOf(String address) => Uri.tryParse(address)?.host ?? '';
+  /// What a link into another app has in that place is no host.
+  static String _hostOf(String address) => switch (Uri.tryParse(address)) {
+    final uri? when uri.isScheme('https') || uri.isScheme('http') => uri.host,
+    _ => '',
+  };
 }
 
 /// Hands everything on to whoever owns the page now. Nothing opens for a page

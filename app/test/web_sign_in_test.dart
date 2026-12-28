@@ -379,6 +379,8 @@ void main() {
         ('data:text/html,x', ''),
         ('about:blank', ''),
         ('javascript:x', ''),
+        // The app of the service on a phone.
+        ('photos://user?name=anna', ''),
         ('%', ''),
       ]) {
         for (final isFrame in [false, true]) {
