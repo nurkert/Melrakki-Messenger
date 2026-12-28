@@ -38,5 +38,65 @@
       ]
     }
   },
-  "fields": { "Bot token": "token", "Session data JSON": "token" }
+  "fields": { "Bot token": "token", "Session data JSON": "token" },
+  "chats": {
+    "source": "github.com/mautrix/telegram f146444, pkg/connector/capabilities.go",
+    "readOn": "2026-12-28",
+    "all": {
+      "reaction": 2,
+      "reaction_count": 3,
+      "reply": 2,
+      "thread": 0,
+      "edit": 2,
+      "delete": 2,
+      "poll": 2,
+      "poll_end": 0,
+      "poll_hidden_votes": 0,
+      "poll_max_options": 12,
+      "poll_option_max_length": 100,
+      "location_message": 2,
+      "max_text_length": 4096,
+      "typing_notifications": true,
+      "read_receipts": true,
+      "formatting": {
+        "bold": 2,
+        "italic": 2,
+        "underline": 2,
+        "strikethrough": 2,
+        "inline_code": 2,
+        "code_block": 2,
+        "blockquote": 2,
+        "inline_link": 2,
+        "user_link": 2,
+        "spoiler": 2,
+        "unordered_list": 1,
+        "ordered_list": 1,
+        "headers": 1,
+        "custom_emoji": -1
+      },
+      "file": {
+        "m.image": {
+          "mime_types": { "image/jpeg": 2, "image/webp": 1, "image/png": 1, "image/gif": 1 },
+          "caption": 2,
+          "max_caption_length": 2048,
+          "max_size": 10485760
+        },
+        "m.video": { "mime_types": {"video/mp4": 2, "video/quicktime": 2, "video/*": 1}, "caption": 2, "max_caption_length": 2048, "max_size": 4194304000 },
+        "m.audio": { "mime_types": {"audio/mpeg": 2, "audio/mp4": 2, "audio/*": 1}, "caption": 2, "max_caption_length": 2048, "max_size": 4194304000 },
+        "org.matrix.msc3245.voice": { "mime_types": {"audio/ogg": 2, "audio/mpeg": 2, "audio/mp4": 2}, "caption": 2, "max_caption_length": 2048, "max_size": 2097152000 },
+        "m.sticker": { "mime_types": {"image/webp": 2, "video/webm": 2, "image/jpeg": 1, "image/png": 1} },
+        "m.file": { "mime_types": {"*/*": 2}, "caption": 2, "max_caption_length": 2048, "max_size": 4194304000 }
+      }
+    },
+    "direct": {
+      "edit_max_age": 172800,
+      "poll": -2,
+      "state": {},
+      "member_actions": {}
+    },
+    "group": {
+      "state": { "m.room.name": {"level": 2}, "m.room.avatar": {"level": 2}, "m.room.topic": {"level": 2} },
+      "member_actions": { "invite": 2, "kick": 2, "ban": 2 }
+    }
+  }
 }

@@ -20,7 +20,7 @@ COLORS = {
     "warn": "warning", "ok": "success", "okt": "successText", "alert": "alert", "on": "onColor",
     "acm": "swipeMute", "acx": "swipeAway",
     "new": "news", "onnew": "onNews", "newt": "newsText",
-    "wa": "whatsapp", "si": "signal", "te": "telegram", "ig": "instagram", "dc": "discord", "li": "linkedin", "ma": "mail",
+    "wa": "whatsapp", "si": "signal", "te": "telegram", "ig": "instagram", "dc": "discord", "li": "linkedin", "me": "messenger", "ma": "mail",
     "l1": "lane1", "l2": "lane2", "l3": "lane3",
     "quote": "quoteTheirs", "quoteme": "quoteMine", "quoteacc": "quoteOnAccent",
     "deep": "mixDark", "lite": "mixLight", "onlight": "onLight",
@@ -112,7 +112,8 @@ def render():
           [f"static const {k} = (damping: {float(v['damping'])}, response: {float(v['response'])});"
            for k, v in t["springs"].items()])
     names = {"blur": "blur", "veil-light": "veilLight", "veil-dark": "veilDark",
-             "below": "below", "run": "run", "shine": "shine"}
+             "below": "below", "run": "run", "shine": "shine",
+             "bubble-blur": "bubbleBlur", "bubble-veil": "bubbleVeil"}
     group("AppEdge", "The layer behind the fixed elements at the top, and glass.",
           [f"static const double {n} = {number(str(t['edge'][k]))};" for k, n in names.items()])
     sky = t["aurora"]
@@ -121,9 +122,9 @@ def render():
           + [f"static const {m}Curtains = [" + ", ".join(
               f"(head: {color(sky[m][f'head-{i}'], {})}, foot: {color(sky[m][f'foot-{i}'], {})})" for i in (1, 2)) + "];"
              for m in ("light", "dark")])
-    group("AppAvatarColors", "Colour pairs for people without a picture.",
-          ["static const List<({Color light, Color deep})> pairs = [",
-           *(f"(light: {color(a['light'], {})}, deep: {color(a['deep'], {})})," for a in t["avatars"]), "];"])
+    group("AppAvatarColors", "Colours of a person: of the ground without a picture, and of the name on a light bubble.",
+          ["static const List<({Color light, Color deep, Color name})> pairs = [",
+           *(f"(light: {color(a['light'], {})}, deep: {color(a['deep'], {})}, name: {color(a['name'], {})})," for a in t["avatars"]), "];"])
     # Pictures in brand/scenes, and the sky above them. What is missing in dark is the same in both modes.
     for part, name, doc in (("scene", "AppSceneColors", "Colours of the scenes, the pictures in brand/scenes."),
                             ("sky", "AppSkyColors", "Colours of what moves in the sky of the first start.")):

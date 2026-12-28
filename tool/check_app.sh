@@ -7,6 +7,8 @@
 #   sh tool/check_app.sh static app_core app  these parts; "static" is everything but the tests
 #   sh tool/check_app.sh rest                 the tests of all packages but app_matrix and app,
 #                                             which CI runs beside it because they take longest
+#   sh tool/check_app.sh app_matrix:1/2       the first half of its test files. Its coverage is counted
+#                                             with that of the others: tool/check_coverage.py
 # TEST_JOBS is how many test files run at once; without it, Flutter and Dart choose.
 set -eu
 cd "$(dirname "$0")/.."
@@ -19,6 +21,8 @@ for part in "$@"; do
     changed) parts="$parts $(python3 tool/changed_parts.py)" ;;
     rest) for name in $all; do case "$name" in app_matrix | app) ;; *) parts="$parts $name" ;; esac; done ;;
     static | app) parts="$parts $part" ;;
+    *:*) [ -d "packages/${part%%:*}" ] && python3 tool/share_of_tests.py "${part%%:*}" "${part#*:}" >/dev/null || exit 64
+      parts="$parts $part" ;;
     *) [ -d "packages/$part" ] || { echo "there is no part \"$part\"" >&2; exit 64; }; parts="$parts $part" ;;
   esac
 done
@@ -30,6 +34,9 @@ jobs=${TEST_JOBS:+--concurrency=$TEST_JOBS}
 tested=
 for part in $parts; do
   echo "== $part"
+  # Which test files: none named means all.
+  files=
+  case "$part" in *:*) files=$(python3 tool/share_of_tests.py "${part%%:*}" "${part#*:}"); part=${part%%:*} ;; esac
   if [ "$part" = static ]; then
     python3 tool/generate_brand.py --check
     python3 tool/test_release_tools.py
@@ -45,7 +52,9 @@ for part in $parts; do
   dir=packages/$part
   [ "$part" != app ] || dir=app
   # Without a server its tests against one are left out, and much stays unseen.
-  if [ "$part" = app_matrix ] && [ -z "${HOMESERVER:-}" ]; then
+  if [ -n "$files" ]; then
+    echo "coverage of $part is not checked: only a share of its tests runs"
+  elif [ "$part" = app_matrix ] && [ -z "${HOMESERVER:-}" ]; then
     echo "coverage of app_matrix is not checked: no homeserver"
   else
     tested="$tested $part"
@@ -58,9 +67,9 @@ for part in $parts; do
   find "$dir/test" -name '*_test.dart' 2>/dev/null | grep -q . || continue
   # shellcheck disable=SC2086
   if grep -q 'sdk: flutter' "$dir/pubspec.yaml"; then
-    (cd "$dir" && flutter test --no-pub $jobs --coverage --reporter failures-only)
+    (cd "$dir" && flutter test --no-pub $jobs --coverage --reporter failures-only $files)
   else
-    (cd "$dir" && dart test $jobs --coverage-path=coverage/lcov.info --reporter failures-only)
+    (cd "$dir" && dart test $jobs --coverage-path=coverage/lcov.info --reporter failures-only $files)
   fi
 done
 # shellcheck disable=SC2086

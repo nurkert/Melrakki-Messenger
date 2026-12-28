@@ -100,7 +100,9 @@ mixin PollHandling<T extends ConsumerStatefulWidget> on FileSending<T> {
       ? null
       : (
           canVote: view.canVote(message),
-          lacksRight: view.state.isMember && !view.state.rights.canVote,
+          lacksRight:
+              view.state.isMember &&
+              !(view.state.rights.canVote && view.abilities.poll.works),
           answer: _answer?.key == message.key ? _answer!.at : null,
         );
 

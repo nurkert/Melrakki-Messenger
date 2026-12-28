@@ -41,6 +41,13 @@ The evening before a trip, with everything a group needs in one place.
 <a href="conversation-phone-dark.webp"><img src="small/conversation-phone-dark.webp" width="250" alt="The evening before a trip, with everything a group needs in one place. (phone, dark)"></a>
 </p>
 
+Many people, and still easy to follow.
+
+<p>
+<a href="group-phone.webp"><img src="small/group-phone.webp" width="250" alt="Many people, and still easy to follow. (phone)"></a>
+<a href="group-phone-dark.webp"><img src="small/group-phone-dark.webp" width="250" alt="Many people, and still easy to follow. (phone, dark)"></a>
+</p>
+
 A poll settles when everybody leaves.
 
 <p>
@@ -58,6 +65,13 @@ A voice message plays while the conversation stays in sight.
 
 <p>
 <a href="voice-phone-dark.webp"><img src="small/voice-phone-dark.webp" width="250" alt="A voice message plays while the conversation stays in sight. (phone, dark)"></a>
+</p>
+
+Voice messages wait calmly, also those that came without a curve.
+
+<p>
+<a href="voice-rest-phone.webp"><img src="small/voice-rest-phone.webp" width="250" alt="Voice messages wait calmly, also those that came without a curve. (phone)"></a>
+<a href="voice-rest-phone-dark.webp"><img src="small/voice-rest-phone-dark.webp" width="250" alt="Voice messages wait calmly, also those that came without a curve. (phone, dark)"></a>
 </p>
 
 A long press offers the quickest answer first.
@@ -158,6 +172,13 @@ A chat from another service looks like any other. How it gets there is said open
 
 <p>
 <a href="service-chat-phone.webp"><img src="small/service-chat-phone.webp" width="250" alt="A chat from another service looks like any other. How it gets there is said openly. (phone)"></a>
+</p>
+
+What another service no longer takes is said in time, and no word of it is lost.
+
+<p>
+<a href="too-late-to-change-phone.webp"><img src="small/too-late-to-change-phone.webp" width="250" alt="What another service no longer takes is said in time, and no word of it is lost. (phone)"></a>
+<a href="too-late-to-change-phone-dark-german.webp"><img src="small/too-late-to-change-phone-dark-german.webp" width="250" alt="What another service no longer takes is said in time, and no word of it is lost. (phone, dark, German)"></a>
 </p>
 
 ## Private by default

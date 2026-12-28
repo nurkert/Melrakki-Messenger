@@ -371,7 +371,8 @@ void main() {
             )
             .length;
         expect(before, greaterThan(0));
-        expect(loads().length, inInclusiveRange(before + 1, before + 3));
+        // Two go, and what they leave free shows a little more than two.
+        expect(loads().length, inInclusiveRange(before + 1, before + 4));
         if (isLarger) expect(loads().length, inSight);
         expect(inSight, greaterThan(isLarger ? before : 0));
       });

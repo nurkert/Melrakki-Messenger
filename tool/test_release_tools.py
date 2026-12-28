@@ -3,11 +3,13 @@
 """Tests what a release rests on: the channels, the tags, the window of the disk image and the notes.
 Standard library only; seconds. Run it from anywhere: python3 tool/test_release_tools.py"""
 import gzip
+import os
 import plistlib
 import re
 import struct
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -21,6 +23,7 @@ import draw_window  # noqa: E402
 import generate_brand  # noqa: E402
 import prepare_release  # noqa: E402
 import release_files  # noqa: E402
+import share_of_tests  # noqa: E402
 import write_sbom  # noqa: E402
 
 
@@ -192,6 +195,75 @@ class Workflow(unittest.TestCase):
         self.assertGreater(max(script.count("\n") for script in scripts), 5)
         for script in scripts:
             self.assertNotIn("${{", script)
+
+
+class Shares(unittest.TestCase):
+    """The tests of a package that several jobs share: none may be left out, and none may miss at the end."""
+
+    def test_every_file_is_in_exactly_one_share(self):
+        folder = ROOT / "packages/app_matrix"
+        files = sorted(path.relative_to(folder).as_posix() for path in (folder / "test").rglob("*_test.dart"))
+        self.assertGreater(len(files), 50)
+        for count in (1, 2, 3):
+            shares = share_of_tests.shares("app_matrix", count)
+            self.assertEqual(sorted(name for share in shares for name in share), files)
+            self.assertTrue(all(shares))
+
+    def test_every_share_has_a_job_and_the_coverage_counts_them_all(self):
+        text = (ROOT / ".github/workflows/app.yml").read_text(encoding="utf-8")
+        parts = re.search(r"^ +parts: \[(.*)\]$", text, re.M)[1]
+        shares = re.findall(r"app_matrix:(\d)/(\d)", parts)
+        self.assertEqual(shares, [(str(number + 1), str(len(shares))) for number in range(len(shares))])
+        self.assertIn(f'test "$(ls reports | wc -l)" = {len(shares)}\n', text)
+        # The rest of the packages, and the app.
+        self.assertEqual([part.strip(" '") for part in parts.split(",") if ":" not in part], ["static rest", "app"])
+
+
+class AndroidEnd(unittest.TestCase):
+    """What the log of a phone says about the end of an app."""
+
+    ID = "org.example.app"
+
+    def ends(self, crash="", events="", status=0, since=()):
+        with tempfile.TemporaryDirectory() as folder:
+            adb = Path(folder) / "adb"
+            adb.write_text(f"""#!/bin/sh
+echo "$*" >>'{folder}/asked'
+case "$*" in *"-b crash"*) cat '{folder}/crash' ;; *"-b events"*) cat '{folder}/events' ;; esac
+exit {status}
+""", encoding="utf-8")
+            adb.chmod(0o755)
+            for name, text in (("crash", crash), ("events", events)):
+                (Path(folder) / name).write_text(text + "\n", encoding="utf-8")
+            done = subprocess.run(["sh", str(ROOT / "tool/check_android_end.sh"), self.ID, *since],
+                                  env={**os.environ, "ADB": str(adb)}, capture_output=True, text=True)
+            self.asked = (Path(folder) / "asked").read_text(encoding="utf-8")
+            return done.returncode != 0
+
+    def test_ours_is_seen(self):
+        self.assertTrue(self.ends("01-01 10:00:00.000  9  9 E AndroidRuntime: Process: org.example.app, PID: 9"))
+        self.assertTrue(self.ends("01-01 10:00:00.000  9  9 F DEBUG   : Cmdline: org.example.app"))
+        self.assertTrue(self.ends("F DEBUG   : pid: 9, tid: 9, name: 1.ui  >>> org.example.app <<<"))
+        self.assertTrue(self.ends("F DEBUG   : pid: 9, tid: 9, name: 1.ui  >>> org.example.app:web <<<"))
+        self.assertTrue(self.ends(events="I am_anr  : [0,9,org.example.app,1,Input dispatching timed out]"))
+        self.assertTrue(self.ends(events="I am_crash: [9,0,org.example.app,1,Native crash,Aborted,unknown,0]"))
+
+    def test_others_are_not_ours_even_if_they_name_it(self):
+        self.assertFalse(self.ends())
+        for other in ("com.google.android.gms", "org.example.app.check", "org.example.apple", "eu.org.example.app", "orgXexample.app"):
+            self.assertFalse(self.ends(f"E AndroidRuntime: Process: {other}, PID: 9\nF DEBUG   : >>> {other} <<<",
+                                       f"I am_crash: [9,0,{other},1,a,b,c,0]\nI am_anr  : [0,9,{other},1,slow]"), other)
+        self.assertFalse(self.ends("E AndroidRuntime: java.lang.RuntimeException: Unable to bind to org.example.app, really",
+                                   "I am_anr  : [0,9,com.other,1,waits for (org.example.app/.Main)]"))
+
+    def test_a_phone_that_does_not_answer_is_no_good_news(self):
+        self.assertTrue(self.ends(status=1))
+
+    def test_only_a_time_that_is_given_leaves_something_out(self):
+        self.ends()
+        self.assertNotIn("-T", self.asked)
+        self.ends(since=["12-31 23:59:00.000"])
+        self.assertEqual(self.asked.count("-T 12-31 23:59:00.000"), 2)
 
 
 class Tags(unittest.TestCase):

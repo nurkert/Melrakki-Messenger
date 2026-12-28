@@ -16,6 +16,7 @@ import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../lanes/lane_texts.dart';
 import '../lanes/lanes_controller.dart';
+import '../shared/ability_texts.dart';
 import '../shared/chat_texts.dart';
 import 'attachment_texts.dart';
 import 'chosen_files.dart';
@@ -87,6 +88,9 @@ class _SendDialogState extends ConsumerState<SendDialog> {
 
   /// What is still larger than the server takes once it is prepared.
   final _tooLarge = <(Key, PictureSize)>{};
+
+  /// What pictures have become that go out in another way than was said before.
+  final _asPrepared = <(Key, PictureSize), ({String type, int? size})>{};
 
   /// Where it goes that is being prepared, or null.
   Destination? _goesTo;
@@ -222,21 +226,60 @@ class _SendDialogState extends ConsumerState<SendDialog> {
   bool _isUnchanged(ChosenFile file) =>
       file.kind != AttachmentKind.picture || _unreadable.contains(file.key);
 
+  ChatAbilities get _abilities =>
+      ref.read(timelineProvider(widget.chatId)).abilities;
+
+  /// How the service behind the chat gets [file]. What becomes of a picture is
+  /// known only once it is prepared, but its form is.
+  FilePlan _planOf(ChosenFile file, {int? size, String caption = ''}) {
+    final isUnchanged = _isUnchanged(file);
+    final ready = _asPrepared[(file.key, _files.size)];
+    // One that moves stays what it is. Others mostly become this.
+    final form = (_thumbs[file.key]?.isMoving ?? false)
+        ? file.type
+        : 'image/jpeg';
+    return _abilities.planFor(
+      isUnchanged && file.kind == AttachmentKind.picture
+          ? FileUse.file
+          : FileUse.of(file.kind),
+      type: isUnchanged ? file.type : ready?.type ?? form,
+      size: size ?? (isUnchanged ? file.size : ready?.size),
+      duration: _lengths[file.key],
+      caption: caption,
+    );
+  }
+
   /// Why a file cannot go out, or null. A picture is made smaller first.
   String? _reasonAgainst(AppLocalizations texts, ChosenFile file) {
     if (file.size == 0) return texts.sendEmpty;
     final isUnchanged = _isUnchanged(file);
-    if (isUnchanged ? file.size <= _most : !_isTooLarge(file)) return null;
-    final size = texts.fileSize(_most);
+    final most = _mostOf(file);
+    if (isUnchanged ? file.size <= most : !_isTooLarge(file)) {
+      return texts.fileBarrierOf(_planOf(file), _abilities);
+    }
+    final size = texts.fileSize(most);
     return !isUnchanged && _smaller(file) != null
         ? texts.sendTooLargeSize(size)
-        : _most == ChatAttachments.largest
+        : most < _most
+        ? texts.abilityTooLarge(_abilities.service ?? '', size)
+        : most == ChatAttachments.largest
         ? texts.sendTooLargeHere(size)
         : texts.sendTooLarge(size);
   }
 
   int get _most =>
       math.min(_limit ?? ChatAttachments.largest, ChatAttachments.largest);
+
+  /// The same with what the service takes of such a file.
+  int _mostOf(ChosenFile file) => switch (_planOf(file, size: _huge)) {
+    FilePlan(barrier: FileBarrier.tooLarge, :final largest?) => math.min(
+      largest,
+      _most,
+    ),
+    _ => _most,
+  };
+
+  static const _huge = 1 << 52;
 
   bool _isTooLarge(ChosenFile file, [PictureSize? size]) =>
       _tooLarge.contains((file.key, size ?? _files.size));
@@ -302,10 +345,15 @@ class _SendDialogState extends ConsumerState<SendDialog> {
     final files = _files.files;
     if (files.isEmpty) return;
     if (files.any((f) => _reasonAgainst(texts, f) != null)) return;
+    if (_abilities.excessOf(_caption.text.trim()) > 0 &&
+        _planOf(files.first, caption: _caption.text).isCaptionApart) {
+      return;
+    }
     final caption = _caption.text;
     final size = _files.size;
     final ready = <NewAttachment>[];
     var isTooLarge = false;
+    var isOther = false;
     final to = ref.read(timelineProvider(widget.chatId).notifier).destination;
     setState(() {
       _problem = null;
@@ -316,7 +364,7 @@ class _SendDialogState extends ConsumerState<SendDialog> {
         setState(() => _preparing = i + 1);
         final next = await _prepare(file, i == 0 ? caption.trim() : '');
         if (_isGone) return;
-        if (next.isCleaned && (next.size ?? 0) > _most) {
+        if (next.isCleaned && (next.size ?? 0) > _mostOf(file)) {
           isTooLarge = true;
           // An animation keeps its size whatever is chosen.
           final moves = _thumbs[file.key]?.isMoving ?? false;
@@ -324,9 +372,22 @@ class _SendDialogState extends ConsumerState<SendDialog> {
             for (final s in moves ? PictureSize.values : [size]) (file.key, s),
           ]);
         }
+        if (next.isCleaned && _abilities.files != null) {
+          final said = _planOf(file, caption: next.caption);
+          _asPrepared[(file.key, size)] = (
+            type: typeOfPrepared(next),
+            size: next.size,
+          );
+          final now = _planOf(file, caption: next.caption);
+          // The sentence about it is there now, and somebody decides again.
+          isOther |=
+              now.use != said.use ||
+              now.isCaptionApart != said.isCaptionApart ||
+              now.barrier != null;
+        }
         ready.add(next);
       }
-      if (isTooLarge) return;
+      if (isTooLarge || isOther) return;
       setState(() => _isStoring = true);
       final isStored = await widget.onSend(ready, caption, to);
       if (_isGone) return;
@@ -364,6 +425,8 @@ class _SendDialogState extends ConsumerState<SendDialog> {
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
+    // What the service takes can change while this is open.
+    ref.watch(timelineProvider(widget.chatId).select((view) => view.abilities));
     final files = _files.files;
     final pictures = files.where((f) => !_isUnchanged(f)).length;
     final isBusy = _preparing != null;
@@ -634,18 +697,41 @@ class _SendDialogState extends ConsumerState<SendDialog> {
         : smaller.whereType<PictureSize>().reduce(
             (a, b) => a.index < b.index ? a : b,
           );
+    final abilities = _abilities;
+    final service = abilities.service ?? '';
+    final caption = _caption.text.trim();
+    final asFiles = [
+      for (final f in abilities.files == null ? const <ChosenFile>[] : files)
+        if (_planOf(f) case FilePlan(use: FileUse.file, barrier: null)
+            when f.kind != AttachmentKind.file)
+          f,
+    ].length;
+    // Only the first one carries the words.
+    final isApart =
+        caption.isNotEmpty &&
+        files.isNotEmpty &&
+        _planOf(files.first, caption: caption).isCaptionApart;
+    final excess = isApart ? abilities.excessOf(caption) : 0;
+    final isOnlyAboutSize = blocked.every(
+      (f) => _planOf(f).barrier != FileBarrier.notTaken,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_problem case final problem?) _warning(problem),
+        if (excess > 0) _warning(texts.tooLongBy(excess, abilities)),
         if (isBlocked)
           _warning(
             // One picture alone has no row that says it.
             files.length == 1 && !_isUnchanged(files.single)
                 ? _reasonAgainst(texts, files.single)!
                 : size != null
-                ? texts.sendTooLargeSize(texts.fileSize(_most))
-                : texts.sendBlocked,
+                ? texts.sendTooLargeSize(
+                    texts.fileSize(blocked.map(_mostOf).reduce(math.min)),
+                  )
+                : isOnlyAboutSize
+                ? texts.sendBlocked
+                : texts.abilityBlocked(service),
             actions: [
               if (size != null)
                 AppButton(
@@ -669,10 +755,27 @@ class _SendDialogState extends ConsumerState<SendDialog> {
               maxLines: 4,
               autofocus: !isTouchPlatform,
               capitalization: TextCapitalization.sentences,
-              onChanged: widget.onCaption,
+              onChanged: (text) {
+                widget.onCaption(text);
+                // Whether the words go apart can hang on their length.
+                if (_abilities.files != null) setState(() {});
+              },
             ),
           ),
         ),
+        if (!isBlocked && (asFiles > 0 || isApart))
+          Padding(
+            padding: _inset + const EdgeInsets.only(top: 10),
+            child: Semantics(
+              liveRegion: true,
+              child: _small(
+                [
+                  if (asFiles > 0) texts.abilityAsFile(asFiles, service),
+                  if (isApart) texts.abilityWordsApart,
+                ].join(' '),
+              ),
+            ),
+          ),
         if (unchanged.isNotEmpty)
           Padding(
             padding: _inset + const EdgeInsets.only(top: 10),

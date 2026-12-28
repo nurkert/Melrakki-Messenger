@@ -61,6 +61,11 @@ final class BridgedChats {
   /// knows. So the keys of what is written meanwhile go to nobody unseen.
   static const _patience = Duration(seconds: 3);
 
+  /// The same for a chat with a bot, which shows and hides nobody. If it came
+  /// back into the list for each slow answer, that would only be unrest. Only
+  /// where the server counts the people, so that one more is seen at once.
+  static const _botPatience = Duration(seconds: 30);
+
   MatrixClient? _client;
   Future<ProfileBook>? _profiles;
   Future<BridgeRegistry>? _opening;
@@ -244,6 +249,18 @@ final class BridgedChats {
     _ => null,
   };
 
+  /// How [chatId] looks if the bridge that made it still counts, whatever the
+  /// user has chosen to see.
+  ResolvedRoom? connectionOf(String chatId) =>
+      madeBy(chatId) == null ? null : _looks[chatId];
+
+  /// For everything that a bridge says in a room. Null while the user has
+  /// confirmed none.
+  RoomReader? get reader => switch (_registry) {
+    null => null,
+    final registry => RoomReader(registry),
+  };
+
   /// Whether [user] is somebody in [chatId] whom its bridge has made for a
   /// person at the service.
   bool isGhostIn(String chatId, String user) => switch (madeBy(chatId)) {
@@ -348,8 +365,13 @@ final class BridgedChats {
         _kept.remove(id)?.cancel();
         _looks.remove(id);
         _index();
-      } else if (hasGap && look.isResolved) {
-        _kept[id] ??= Timer(_patience, () {
+      } else if (hasGap && (look.isResolved || look.isBotChat)) {
+        final counted = switch (_client?.getRoomById(RoomId(id))) {
+          final known? => _countIn(known) != null,
+          null => false,
+        };
+        final patience = look.isBotChat && counted ? _botPatience : _patience;
+        _kept[id] ??= Timer(patience, () {
           _kept.remove(id);
           _look({id});
         });
@@ -429,8 +451,9 @@ final class BridgedChats {
             !room.isSpace &&
             ((marks[room.id]?.any((mark) => bots.contains(mark.bot)) ??
                     false) ||
-                // Perhaps a chat with a bot.
-                _countIn(room) == 1))
+                // Perhaps a chat with a bot. A server can have left out the
+                // count of an old room.
+                (_countIn(room) ?? 1) == 1))
           room,
     ];
     final resolver = ConversationResolver(registry);
@@ -500,19 +523,30 @@ final class BridgedChats {
       if (!isWhole) ...?room.summary.mHeroes,
       ...?known?.present.keys,
     }..remove(client.userID);
+    final creator = room.getState(EventTypes.RoomCreate)?.senderId;
     if (marks.isEmpty &&
         (others.length != 1 || !bots.contains(others.single))) {
+      // The server names nobody where the room has a name. So it has to be
+      // asked, or the chat with a bot would stand in the list until it is opened.
+      if (others.isEmpty &&
+          (creator == client.userID || bots.contains(creator)) &&
+          known != null &&
+          !isWhole &&
+          (_tries[id] ?? 0) < _mostTries) {
+        _wanted.add(id);
+      }
       return null;
     }
     final count = _countIn(room);
+    final fits = count == null || others.length == count;
     RoomFacts facts(Set<String>? others) => RoomFacts(
       marks: marks,
       others: others,
       former: known?.former.difference({client.userID!}) ?? const {},
-      creator: room.getState(EventTypes.RoomCreate)?.senderId,
+      creator: creator,
       service: service,
     );
-    final isAll = isWhole && others.length == count;
+    final isAll = isWhole && fits;
     final now = resolver.resolve(facts(isAll ? others : null));
     final login = marks
         .where((mark) => mark.sender == now?.bridge.bot)
@@ -530,19 +564,21 @@ final class BridgedChats {
       _wanted.add(id);
     }
     if (_kept[id] == null) return now;
-    if (now?.isResolved ?? false) {
+    if (now != null && (now.isResolved || now.isBotChat)) {
       _kept.remove(id)?.cancel();
       return now;
     }
     // Not everybody is known, but nobody has come who would change it.
-    return switch (_looks[id]) {
-      final before?
-          when others.length == count &&
-              identical(now?.bridge, before.bridge) &&
-              (resolver.resolve(facts(others))?.isResolved ?? false) =>
-        before,
-      _ => now,
-    };
+    final before = _looks[id];
+    if (before == null || !fits) return now;
+    final whole = resolver.resolve(facts(others));
+    final isSame =
+        whole != null &&
+        identical(whole.bridge, before.bridge) &&
+        (before.isBotChat
+            ? whole.isBotChat
+            : count != null && now != null && whole.isResolved);
+    return isSame ? before : now;
   }
 
   /// How many others are in [room] or invited, by the count of the server.
@@ -600,7 +636,8 @@ final class BridgedChats {
         for (final id in _wanted) {
           final room = client.getRoomById(RoomId(id));
           if (room == null) continue;
-          people += (_countIn(room) ?? 0) + 1;
+          // Without a count it can be any number.
+          people += (_countIn(room) ?? _mostPeople) + 1;
           if (part.isNotEmpty && people > _mostAtOnce) break;
           part.add(id);
         }

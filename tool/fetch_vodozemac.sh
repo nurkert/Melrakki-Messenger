@@ -15,7 +15,5 @@ file="$dir/libvodozemac_bindings_dart.$to"
 check() { echo "$sum  $1" | shasum -a 256 -c - >/dev/null 2>&1; }
 check "$file" && exit 0
 mkdir -p "$dir"
-curl -fsSL --retry 3 -o "$file.part" \
-  "https://github.com/famedly/dart-vodozemac/releases/download/v$VERSION/libvodozemac_bindings_dart-$from"
-check "$file.part" || { echo "wrong checksum for $from" >&2; exit 1; }
-mv "$file.part" "$file"
+sh "$(dirname "$0")/download.sh" \
+  "https://github.com/famedly/dart-vodozemac/releases/download/v$VERSION/libvodozemac_bindings_dart-$from" "$file" "$sum"

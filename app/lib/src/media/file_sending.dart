@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:app_core/app_core.dart';
+import 'package:app_player/app_player.dart' show VoiceRecording;
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,6 +55,14 @@ mixin FileSending<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       view.canSend &&
       drafts.targetOf(chatId)?.use != DraftUse.edit &&
       ref.read(lanesProvider(chatId)).block == null;
+
+  /// Not where the service behind the chat takes no recording in any form.
+  bool canRecord(TimelineView view) =>
+      canAttach(view) &&
+      view.abilities
+              .planFor(FileUse.voice, type: VoiceRecording.type)
+              .barrier ==
+          null;
 
   /// For the command, which has no button: the start of the field.
   Rect fieldPlace() {

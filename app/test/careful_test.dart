@@ -701,7 +701,7 @@ void main() {
     final id = timeline.state.messages.last.id;
     await timeline.react(id, '👍');
     await app.settle();
-    expect(find.textContaining('Waiting to be sent'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Waiting to be sent')), findsNothing);
     expect(
       find.bySemanticsLabel(RegExp('👍.*waiting to be sent')),
       findsWidgets,
@@ -848,11 +848,22 @@ void main() {
         ]),
     );
     await app.tap(tile('Ben'));
-    expect(find.textContaining('Waiting to be sent'), findsOneWidget);
+    AppBubble late() =>
+        tester.widget<AppBubble>(find.byWidgetPredicate((w) => w is AppBubble));
+    expect(late().corner.sign, AppBubbleSign.waiting);
+    expect(late().semanticLabel, contains('Waiting to be sent'));
     await app.account.endChat('b');
     await app.settle();
     expect(find.text('late'), findsOneWidget);
-    expect(find.textContaining('Waiting to be sent'), findsNothing);
+    // It was never sent either.
+    expect(late().corner.sign, isNull);
+    expect(late().semanticLabel, isNot(contains('Waiting to be sent')));
+    await tester.tap(find.text('late'), buttons: kSecondaryButton);
+    await app.settle();
+    // The head of its menu says the time, and nothing that is not true.
+    final menu = tester.widget<AppMenuEntries>(find.byType(AppMenuEntries));
+    expect(menu.about, isNotEmpty);
+    expect(menu.about, isNot(contains('Waiting to be sent')));
   });
 
   testApp('a typed reason stays when the dialog is closed', (tester) async {
