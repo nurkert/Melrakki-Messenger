@@ -300,22 +300,28 @@ final class Hands: XCTestCase {
   private func scroll(to one: XCUIElement, _ name: String) throws {
     let window = app.windows.firstMatch
     var drags = 0
-    while !isSeen(one), drags < 40 {
+    // A page goes on by itself a little. Where there is room for one field only,
+    // it can pass by, and that shows as well that the finger reaches it.
+    var (wasBelow, wasPassed) = (false, false)
+    while !isSeen(one), !wasPassed, drags < 40 {
       drags += 1
       let seen = page.frame
       let (top, bottom) = (max(seen.minY, close.frame.maxY) + 4, min(seen.maxY, keyboardTop) - 4)
       // As far as it is away, but no further than the finger can go.
       let away = one.exists && one.frame.height > 0 ? one.frame.midY - (top + bottom) / 2 : .infinity
       let way = min(max(abs(away), 20), bottom - top)
+      wasBelow = wasBelow || away > 0
+      wasPassed = wasBelow && away < 0
+      if wasPassed { break }
       func point(_ y: CGFloat) -> XCUICoordinate {
         window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.frame.width / 2, dy: y))
       }
       let (from, to) = away > 0 ? (bottom, bottom - way) : (top, top + way)
-      point(from).press(forDuration: 0.05, thenDragTo: point(to), withVelocity: .default, thenHoldForDuration: 0.1)
+      point(from).press(forDuration: 0.05, thenDragTo: point(to), withVelocity: abs(away) < 300 ? .slow : .default, thenHoldForDuration: 0.3)
       try rest(one)
     }
     note("\(name): \(drags) drags, \(state()?.reports["view"] ?? "")")
-    XCTAssertTrue(isSeen(one), "\(name): the page cannot be scrolled to \(one)")
+    XCTAssertTrue(isSeen(one) || wasPassed, "\(name): the page cannot be scrolled to \(one)")
   }
 
   func test02KeyboardUpright() throws { try fill(across: false, text: 1, desktop: false, dark: false) }
@@ -478,7 +484,9 @@ final class Hands: XCTestCase {
     try ask("hide")
     try until("the page to be out of sight") { !self.page.exists && !self.keyboard.exists }
     try leave()
-    for (file, colours) in try help("snapshot") { XCTAssertEqual(colours, ["1"], "\(file) shows something") }
+    let kept = try help("snapshot")
+    XCTAssertFalse(kept.isEmpty, "the system has stored no picture")
+    for (file, colours) in kept { XCTAssertEqual(colours, ["1"], "\(file) shows something") }
     RunLoop.current.run(until: Date(timeIntervalSinceNow: away))
     try comeBack()
     XCTAssertFalse(page.exists)
@@ -498,6 +506,16 @@ final class Hands: XCTestCase {
 
   /// iOS ends processes of apps that are behind when it needs their memory.
   func test15EndedBehind() throws {
+    // First what is no end: pages without a cookie, or that throw all away.
+    for path in ["/ok", "/cleared"] {
+      try open(path)
+      try leave()
+      try comeBack()
+      try ask("run", ["script": "document.readyState"])
+      RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
+      XCTAssertEqual(state()!.said, "complete", path)
+      XCTAssertEqual(state()!.phase, "open", "\(path): a false alarm, \(state()!.end)")
+    }
     for (what, isHidden) in [("end the page", false), ("end the page", true), ("end the cookies", false)] {
       let name = "\(what)\(isHidden ? ", hidden" : "")"
       try open("/form")
@@ -511,6 +529,48 @@ final class Hands: XCTestCase {
       XCTAssertTrue(app.buttons["Start again"].waitForExistence(timeout: 10), name)
       XCTAssertFalse(page.exists, name)
     }
+  }
+
+  // MARK: Over the page
+
+  /// iOS shows a film on the whole screen after a press, whatever the app says.
+  /// It must not stay there: the address would be gone.
+  func test16Film() throws {
+    for name in ["plain", "inline"] {
+      try open("/film")
+      try press(name)
+      if name == "inline" {
+        try until("the film to play in the page") { $0.reports["inline"] == "plays" }
+        XCTAssertNil(state()!.reports["began"])
+        try press("whole")
+      }
+      try until("the film \(name) to take the screen", 30) { $0.reports["began"] == name }
+      do {
+        try until("the film \(name) to give it back", 15) { $0.reports["ended"] == name }
+        try until("the way out to be free", 5) { self.close.isHittable }
+      } catch {
+        XCTFail("\(error)")
+      }
+      picture("film-\(name)")
+      XCTAssertEqual(state()!.phase, "open", name)
+      note("\(name): \(state()!.reports)")
+      try tap(close)
+      try until("the end") { $0.result == "nothing" }
+    }
+  }
+
+  /// Whatever this kind of device does by itself, nothing is dragged into the
+  /// page or out of it.
+  func test17Dragging() throws {
+    note("dragging is on by default: \(UIDragInteraction.isEnabledByDefault)")
+    try open("/drop")
+    let (link, target) = (page.links["dragged"], page.textViews["Target"])
+    try until("both") { link.exists && target.exists && target.isHittable }
+    link.press(forDuration: 1.5, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 1)
+    picture("dragged")
+    try ask("run", ["script": "'<'+document.getElementById('target').value+'>'"])
+    XCTAssertEqual(state()!.said, "<>")
+    XCTAssertEqual(state()!.host, "www.service.test")
   }
 
   // MARK: Closing

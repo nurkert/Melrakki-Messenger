@@ -43,14 +43,39 @@ def end(what):
     return {"ended": [command.rsplit("/", 1)[-1] for _, command in ended]} if ended else {}
 
 
+listeners = []
+
+
+def listen():
+    """To what the system writes down about its programs. Into a new file each time, so that nothing is
+    searched twice: it is a megabyte a second."""
+    (folder / "searched").mkdir(exist_ok=True)
+    file = folder / f"searched/system-log-{len(listeners)}"
+    with open(file, "wb") as out:
+        listeners.append((subprocess.Popen(["xcrun", "simctl", "spawn", simulator, "log", "stream", "--level",
+                                            "default", "--style", "compact"], stdout=out, stderr=subprocess.DEVNULL),
+                          file))
+
+
 def search():
-    """Also what the system itself writes down about its programs."""
     began = time.time()
+    last, log = listeners[-1]
+    has_ended = last.poll() is not None
+    listen()
+    time.sleep(1)  # Until the new one hears everything too.
+    last.terminate()
+    last.wait(30)
+    length = log.stat().st_size
+    if has_ended or not length:
+        raise OSError("nobody writes down what the system says")
     result = subprocess.run([str(folder / "build/find_left"), str(folder / "marks"), str(device / "data"), str(logs), str(folder / "searched")],
                             capture_output=True, text=True, check=True, timeout=230)
-    say(f"  {result.stderr.strip()}, {(folder / 'searched/system-log').stat().st_size} bytes of log, "
+    say(f"  {result.stderr.strip()}, {length} bytes of log, "
         f"{time.time() - began:.0f} seconds")
-    return json.loads(result.stdout)
+    found = json.loads(result.stdout)
+    if not found:
+        log.unlink()
+    return found
 
 
 def colours(picture):
@@ -128,10 +153,8 @@ def main():
                    "TEST_RUNNER_WEB_AWAY": os.environ.get("WEB_AWAY", "0")}
     began = heard = time.time()
     helped, size = 0, 0
-    (folder / "searched").mkdir(exist_ok=True)
-    with open(log, "wb") as out, open(folder / "searched/system-log", "wb") as system_log:
-        listener = subprocess.Popen(["xcrun", "simctl", "spawn", simulator, "log", "stream", "--level", "default",
-                                     "--style", "compact"], stdout=system_log, stderr=subprocess.DEVNULL)
+    listen()
+    with open(log, "wb") as out:
         hands = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, env=environment)
         try:
             while hands.poll() is None:
@@ -159,17 +182,21 @@ def main():
                 (folder / "helped.new").write_text(json.dumps({"number": helped, "result": result}))
                 (folder / "helped.new").replace(folder / "helped")
         finally:
-            listener.terminate()
+            listeners[-1][0].terminate()
             if hands.poll() is None:
                 hands.terminate()
                 hands.wait(30)
     text = log.read_text(errors="replace")
+    wanted = set(os.environ.get("WEB_HANDS", "").split() or re.findall(r"func (test\w+)", (here / "Hands.swift").read_text()))
+    # Also "passed" for one that was skipped or started again after a crash.
+    passed = set(re.findall(r"^Test Case '-\[\S+ (\w+)\]' passed", text, re.M)) - set(
+        re.findall(r"^Test Case '-\[\S+ (\w+)\]' (?:failed|skipped)", text, re.M))
     kept = [line for line in text.splitlines()
             if re.search(r"^NOTE |error:|Test Case .*(passed|failed)|Executed |\*\* TEST", line)]
     say("\n".join(kept if kept else text.splitlines()[-60:]))
-    if hands.returncode != 0:
+    if hands.returncode != 0 or passed != wanted:
         said = folder / "said"
-        say(f"the hands ended with {hands.returncode}. The app said:\n{said.read_text() if said.exists() else 'nothing'}")
+        say(f"the hands ended with {hands.returncode}, not passed: {sorted(wanted - passed)}. The app said:\n{said.read_text() if said.exists() else 'nothing'}")
         sys.exit(1)
 
 

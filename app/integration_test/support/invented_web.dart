@@ -173,6 +173,12 @@ class InventedWeb {
           ..contentType = ContentType.binary
           ..set('content-disposition', 'attachment; filename=file.bin');
         response.write(marks.answer);
+      case '/cleared':
+        // As a service does it that begins anew.
+        response.headers
+          ..set('clear-site-data', '"cookies", "storage"')
+          ..contentType = ContentType.html;
+        response.write('<!doctype html><title>Cleared</title><p>Cleared</p>');
       case '/heavy':
         response.headers.set('cache-control', 'max-age=999999');
         response.write(marks.answer * 5000);
@@ -327,6 +333,19 @@ link('matrix','matrix:r/hit');
 link('saved','/heavy',{download:'kept.txt'});
 link('stored','/file');
 ''',
+    // One that wants the whole screen by itself, and one that is asked to.
+    '/film' =>
+      '''
+for(let n of ['plain','inline']){let v=document.createElement('video');v.src='data:video/mp4;base64,$_film';
+v.loop=true;v.muted=true;v.playsInline=n=='inline';v.style.height='60px';
+v.addEventListener('webkitbeginfullscreen',()=>report('began',n));v.addEventListener('webkitendfullscreen',()=>report('ended',n));
+document.querySelector('main').append(v);
+button(n,()=>v.play().then(()=>report(n,'plays'),e=>report(n,'refused '+e.name)),n);
+if(v.playsInline)button('whole',()=>v.webkitEnterFullscreen(),'whole')}
+''',
+    '/drop' =>
+      "document.body.insertAdjacentHTML('beforeend','<a href=\"/ok\" style=\"padding:20px\">dragged</a>"
+          "<textarea id=target aria-label=Target style=\"width:90%;height:120px\"></textarea>');",
     '/links-by-form' => "button('next',()=>post('/go?code=303&to=https://check.service.test/ok'),'next');",
     '/links-by-script' => "button('next',()=>{location.href='https://check.service.test/ok'},'next');",
     // What only somebody at the page can begin, and what needs no address.
@@ -337,6 +356,28 @@ link('stored','/file');
     _ when path.startsWith('/try/') => tries[path.substring(5)]!,
     _ => '',
   };
+
+  /// Twenty seconds of blue.
+  static const _film =
+      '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';
 
   /// Each of them ends in a request to a path with "hit" that must not leave.
   static const tries = {
