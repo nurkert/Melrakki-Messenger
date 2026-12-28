@@ -688,19 +688,19 @@ void main() {
         source: AbilitySource.bridge,
         service: 'WhatsApp',
         files: {
-          FileUse.sticker: FileRule(types: {'image/webp': Support.fully}),
-          FileUse.picture: FileRule(types: {'image/png': Support.partly}),
+          // Nobody knows before how large it is once it is drawn again.
+          FileUse.sticker: FileRule(largest: 100),
+          FileUse.picture: FileRule(),
         },
       );
       await shown(app);
       await openDialog(app);
       await app.tap(row('Ben Brandt'));
       final said = find.textContaining('It goes as a picture');
-      if (said.evaluate().isEmpty) {
-        await tester.tap(find.widgetWithText(AppButton, 'Send'));
-        await _decode(app, until: () => said.evaluate().isNotEmpty);
-        expect(other.sentNew, isEmpty);
-      }
+      expect(said, findsNothing);
+      await tester.tap(find.widgetWithText(AppButton, 'Send'));
+      await _decode(app, until: () => said.evaluate().isNotEmpty);
+      expect(other.sentNew, isEmpty);
       expect(said, findsOneWidget);
       await send(app, other);
       expect(other.sentNew, hasLength(1));
