@@ -394,11 +394,11 @@ ComposerBar? signedOutBar(WidgetRef ref, String chatId) {
   if (service == null) return null;
   final texts = AppLocalizations.of(ref.context);
   final name = texts.serviceNotConnected(foreignName(service.name));
-  final botChat = ref.watch(
-    chatsProvider.select(
-      (all) =>
-          all.where((one) => one.id == chatId).firstOrNull?.bridge?.botChatId,
-    ),
+  final (botChat, login) = ref.watch(
+    chatsProvider.select((all) {
+      final bridge = all.where((one) => one.id == chatId).firstOrNull?.bridge;
+      return (bridge?.botChatId, bridge?.account);
+    }),
   );
   return (
     rank: BarRank.signedOut,
@@ -410,7 +410,7 @@ ComposerBar? signedOutBar(WidgetRef ref, String chatId) {
         isTight: isTight,
         text: name,
         onPressed: service.canSignIn
-            ? () => unawaited(openService(context, service))
+            ? () => unawaited(openService(context, service, login: login))
             : botChat == null
             ? null
             : () => ref.read(openChatProvider.notifier).open(botChat),

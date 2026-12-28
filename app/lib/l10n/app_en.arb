@@ -4734,7 +4734,7 @@
   "serviceWayToken": "With a token",
   "serviceWayTokenText": "Only if you know what that is",
   "serviceWayScan": "With a code to scan",
-  "serviceWayScanText": "Shown on another screen than the one of your phone",
+  "serviceWayScanText": "Your phone scans it from another screen",
   "serviceWayOther": "As your server offers it",
   "serviceWayOtherText": "This app does not know this way",
   "serviceNoWay": "The connection offers no way to sign in that this app can go.",
@@ -4750,6 +4750,14 @@
     }
   },
   "servicePhoneBad": "Begin with the code of the country, for example +49, and write the whole number.",
+  "servicePhoneZero": "Leave out the 0 right after the code of the country.",
+  "@servicePhoneZero": {
+    "description": "Below the field for a telephone number such as +49 0171"
+  },
+  "serviceStaysSignOut": "This can take a minute. Stay in the app until it is done.",
+  "@serviceStaysSignOut": {
+    "description": "While signing out of a service takes long, on a phone"
+  },
   "serviceStaysPhone": "Stay in the app until it is done. If you need {name} on this phone for it, sign in on a computer instead: once is enough for all your devices.",
   "@serviceStaysPhone": {
     "placeholders": {

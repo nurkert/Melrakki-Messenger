@@ -561,8 +561,17 @@ final class _Connection implements BridgeConnection {
     _set(now._with(step: () => null, renew: () => null));
   }
 
+  /// Those that are on their way. A second wish for the same account, also from
+  /// another screen, is the first one.
+  final _signingOut = <LoginId, Future<void>>{};
+
   @override
-  Future<void> signOut(BridgeLogin login) async {
+  Future<void> signOut(BridgeLogin login) =>
+      _signingOut[login.id] ??= _signOutOnce(login).whenComplete(() {
+        unawaited(_signingOut.remove(login.id));
+      });
+
+  Future<void> _signOutOnce(BridgeLogin login) async {
     if (_way == null) {
       await open();
       if (_way == null) throw const BridgeFailure(FailReason.unreachable);
@@ -574,9 +583,10 @@ final class _Connection implements BridgeConnection {
     try {
       await _connector!.signOut(login.id);
     } on BridgeFailure {
-      // Whatever came of it, the list says it.
+      // Whatever came of it, the list says it. One that was not understood in
+      // full does not.
       if (_way == way) await _look(way);
-      rethrow;
+      if (!way.isGone(login.id)) rethrow;
     }
     _home._onSignedOut?.call(way.bridge, login);
     _set(

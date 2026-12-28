@@ -665,6 +665,61 @@ void main() {
       );
     });
 
+    _test('two wishes for the same account are one', accounts: two, (world) {
+      world.open();
+      final ends = [begin(world), begin(world)];
+      world.wait(30);
+      expect(
+        [for (final one in ends) one()],
+        [
+          [null],
+          [null],
+        ],
+      );
+      expect(
+        world.bot.sent.where((one) => one.startsWith('logout')),
+        hasLength(1),
+      );
+      expect(world.signedOut, hasLength(1));
+    });
+
+    /// The answers to the sign-out and to the question after it are lost. The
+    /// next list comes.
+    void loseTwo(_World world) {
+      int lists() => world.bot.sent.where((one) => one == 'list-logins').length;
+      final before = lists();
+      world.bot.isSilent = true;
+      world.wait(1);
+      world.bot.accounts.remove(_account);
+      for (var i = 0; i < 300 && lists() == before; i++) {
+        world.wait(1);
+      }
+      expect(lists(), before + 1);
+      world.wait(1);
+      world.bot.isSilent = false;
+      world.wait(200);
+    }
+
+    _test('a list that comes late says it as well', accounts: two, (world) {
+      world.open();
+      final ends = begin(world);
+      loseTwo(world);
+      expect(ends(), [null]);
+      expect(world.signedOut.single.id.value, _account);
+      expect(world.now.logins!.single.id.value, '15550199');
+    });
+
+    _test('a list that is not understood in full does not', accounts: two, (
+      world,
+    ) {
+      world.open();
+      final ends = begin(world);
+      world.bot.accounts['what is this'] = 'CONNECTED';
+      loseTwo(world);
+      expect(ends(), [FailReason.noAnswer]);
+      expect(world.signedOut, isEmpty);
+    });
+
     _test('not while somebody signs in', accounts: two, (world) {
       world
         ..open()

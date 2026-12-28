@@ -382,6 +382,9 @@ void main() {
     expect(connection.now.logins!.single.id.value, other);
     // The user has done it, so nobody is told that the service did.
     expect(account.services.now.signedOut, isEmpty);
+    // But nothing arrives in the chats of that account any more.
+    expect(account.services.now.out.values.single.accounts, {number});
+    expect(account.services.now.out.values.single.isAll, isFalse);
 
     const values = [
       '98765',

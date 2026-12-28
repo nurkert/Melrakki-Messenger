@@ -325,6 +325,131 @@ void main() {
     expect(find.text('Sign out of Photos?'), findsNothing);
   });
 
+  testApp('from a chat it is about the account of that chat', (tester) async {
+    final connection = FakeConnection(
+      logins: [
+        login('16', name: 'work', state: LoginState.signInAgain),
+        login('17', name: 'anna_example', state: LoginState.signInAgain),
+      ],
+    );
+    final account = _account(connection: connection, isOut: true);
+    final (app, _) = await open(tester, account);
+    await app.tap(find.text('Person 1').first);
+    await app.tap(
+      find.descendant(
+        of: find.widgetWithText(AppNoticeLine, '$_photos is not connected'),
+        matching: find.byType(Text),
+      ),
+    );
+    await say(app, 'Sign in again');
+    expect(connection.calls.last, 'sign in 17');
+  });
+
+  testApp('what the account of a chat was is not another one', (tester) async {
+    final connection = FakeConnection(
+      logins: [login('16', name: 'work', state: LoginState.signInAgain)],
+    );
+    final (app, _) = await open(
+      tester,
+      _account(connection: connection, isOut: true),
+    );
+    await app.press('Sign in again');
+    // The one of this card is gone. Nobody signs in to the other by mistake.
+    await say(app, 'Sign in');
+    expect(connection.calls.last, 'sign in');
+  });
+
+  testApp('the question about an account goes with it', (tester) async {
+    final connection = FakeConnection(logins: [login('17'), login('18')]);
+    final (app, _) = await open(tester, _account(connection: connection));
+    await app.run(AppAction.openServices);
+    await app.tap(inDialog(find.widgetWithText(AppRow, _photos)));
+    await app.tap(says('17'));
+    await say(app, 'Sign out');
+    void list(List<BridgeLogin> logins) => connection.set(
+      ConnectionNow(phase: ConnectionPhase.open, logins: logins),
+    );
+    list([login('18')]);
+    await app.settle();
+    expect(find.text('Sign out of Photos?'), findsNothing);
+    list([login('17'), login('18')]);
+    await app.settle();
+    expect(find.text('Sign out of Photos?'), findsNothing);
+  });
+
+  testApp('whoever is told to sign in again can do so there', (tester) async {
+    final connection = FakeConnection(
+      logins: [
+        BridgeLogin(
+          id: const LoginId('17'),
+          name: BridgeText('anna_example'),
+          state: LoginState.interrupted,
+          help: LoginHelp.signIn,
+        ),
+      ],
+    );
+    final (app, _) = await open(tester, _account(connection: connection));
+    await app.run(AppAction.openServices);
+    await app.tap(inDialog(find.widgetWithText(AppRow, _photos)));
+    await app.tap(says('anna_example'));
+    await say(app, 'Sign in again');
+    expect(connection.calls.last, 'sign in 17');
+  });
+
+  testApp('where only experts find a way, it is not denied', (tester) async {
+    final connection = FakeConnection(
+      logins: [login('17', state: LoginState.signInAgain)],
+    )..ways = [_allWays.last];
+    final (app, _) = await open(tester, _account(connection: connection));
+    await app.run(AppAction.openServices);
+    await app.tap(inDialog(find.widgetWithText(AppRow, _photos)));
+    expect(says('offers no way to sign in'), findsNothing);
+    await app.tap(says('17'));
+    await say(app, 'Sign in again');
+    expect(find.text('For experts'), findsOneWidget);
+    await app.tap(says('With a token'));
+    expect(connection.calls.last, 'sign in 17');
+  });
+
+  testApp('an account says why one cannot sign in to it here', (tester) async {
+    final connection = FakeConnection(
+      logins: [login('17', state: LoginState.signInAgain)],
+    )..ways = const [];
+    final (app, _) = await open(tester, _account(connection: connection));
+    await app.run(AppAction.openServices);
+    await app.tap(inDialog(find.widgetWithText(AppRow, _photos)));
+    await app.tap(says('17'));
+    expect(says('offers no way to sign in'), findsOneWidget);
+  });
+
+  testApp('a new code that did not get away is said', (tester) async {
+    final connection = FakeConnection();
+    final (app, _) = await open(tester, _account(connection: connection));
+    await app.run(AppAction.openServices);
+    await app.tap(inDialog(find.widgetWithText(AppRow, _photos)));
+    connection
+      ..go(
+        AskStep(
+          id: const StepId(1),
+          fields: [
+            SignInField(
+              id: 'entry',
+              kind: FieldKind.code,
+              label: _FieldName.code,
+            ),
+          ],
+          wishes: const {StepWish.sendAgain: WishWay.bridge},
+        ),
+      )
+      ..isBroken = true;
+    await app.settle();
+    await app.tap(inDialog(find.byType(AppButton)).first);
+    expect(connection.wished, [StepWish.sendAgain]);
+    expect(says('The line to your server broke'), findsOneWidget);
+    await app.tap(inDialog(find.byType(AppButton)).first);
+    expect(says('The line to your server broke'), findsNothing);
+  });
+
   testApp('no way at all, and a code that nobody could scan, are said', (
     tester,
   ) async {

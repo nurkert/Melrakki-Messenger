@@ -187,6 +187,10 @@ void main() {
     await world.enter('0170 1234567');
     expect(world.says('Begin with the code of the country'), findsOneWidget);
     expect(world.bot.sent, hasLength(before));
+    // Nor is one sent that nobody could have.
+    await world.enter('+49 0171 1234567');
+    expect(world.says('Leave out the 0'), findsOneWidget);
+    expect(world.bot.sent, hasLength(before));
     await tester.enterText(world.field, '+1 (555) 010-0100');
     await world.app.settle();
     expect(world.says('+1 555 010 0100'), findsOneWidget);
@@ -579,14 +583,47 @@ void main() {
       final world = await asked(tester);
       world.bot.isSilent = true;
       await world.app.tap(world.button('Sign out'));
-      await world.wait(200);
+      await world.wait(20);
+      expect(world.says('You can close this, it goes on'), findsOneWidget);
+      await world.wait(400);
       expect(find.textContaining('is signed out.'), findsNothing);
+      expect(world.says('You can close this'), findsNothing);
+      expect(world.says('did not answer in time'), findsOneWidget);
       expect(
         world.bot.sent.where((one) => one.startsWith('logout')).length,
         lessThan(2),
       );
       await world.expectClean(const []);
     });
+  });
+
+  testApp('a list that was not understood in full proves no sign-out', (
+    tester,
+  ) async {
+    final world = await _World.open(
+      tester,
+      accounts: {'15550199': 'CONNECTED', '15550100': 'CONNECTED'},
+    );
+    await world.app.tap(
+      world.inDialog(find.widgetWithText(AppRow, '\u2068+15550199\u2069')),
+    );
+    await world.press('Sign out');
+    int lists() => world.bot.sent.where((one) => one == 'list-logins').length;
+    final before = lists();
+    world.bot.isSilent = true;
+    await world.app.tap(world.button('Sign out'));
+    world.bot.accounts
+      ..remove('15550199')
+      ..['what is this'] = 'CONNECTED';
+    // The answers to the sign-out and to the question after it are lost.
+    for (var i = 0; i < 300 && lists() == before; i++) {
+      await world.wait(1);
+    }
+    world.bot.isSilent = false;
+    await world.wait(200);
+    expect(find.textContaining('is signed out.'), findsNothing);
+    expect(world.button('Sign out'), findsNothing, reason: 'nothing to press');
+    await world.expectClean(const []);
   });
 
   test('every way to sign in has a name and a text in both languages', () {

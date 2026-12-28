@@ -496,8 +496,37 @@ final class BotLogins {
     };
   }
 
-  /// The list of [bridge] shows [login] as signed in, or not any more after the
-  /// user has signed it out here. Neither is news from the service. Counts from right after
+  /// The user has signed [login] out here, and the list of [bridge] shows it. It
+  /// is noted in one chat with the bot, after all that was said there.
+  void leave(ConfirmedBridge bridge, String login) {
+    final client = _client;
+    if (client == null) return;
+    for (final MapEntry(key: chatId, value: other)
+        in _bridged.botChats.entries) {
+      final notes = _notes[chatId];
+      if (other.id != bridge.id || notes == null) continue;
+      // The times of the server, because those of the bot are too.
+      final times = [
+        for (final all in _notes.values)
+          if (all.all[login] case final one?)
+            one.time.add(const Duration(milliseconds: 1)),
+        ?client.getRoomById(RoomId(chatId))?.lastEvent?.originServerTs,
+      ];
+      if (times.isEmpty) continue;
+      final time = times.reduce((a, b) => a.isAfter(b) ? a : b);
+      if (!notes.take(
+        AccountNotice(login: login, state: ''),
+        LoginState.signedOut,
+        time,
+      )) {
+        continue;
+      }
+      unawaited(quietly(() => _saveNotes(chatId)).onError((_, _) {}));
+      return _onChanged();
+    }
+  }
+
+  /// The list of [bridge] shows [login] as signed in. Counts from right after
   /// what was said before, so that anything later still tells of it.
   void prove(ConfirmedBridge bridge, String login) {
     var isNews = false;

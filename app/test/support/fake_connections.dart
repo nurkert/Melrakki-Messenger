@@ -87,7 +87,9 @@ final class FakeConnection with FakeCalls implements BridgeConnection {
     await call('sign out ${login.id.value}');
     if (signsOut) logins = [...logins]..removeWhere((l) => l.id == login.id);
     set(ConnectionNow(phase: ConnectionPhase.open, logins: logins));
-    if (signOutProblem case final problem?) throw BridgeFailure(problem);
+    if (signOutProblem case final problem? when !signsOut) {
+      throw BridgeFailure(problem);
+    }
   }
 
   @override
@@ -182,7 +184,13 @@ final class FakeConnection with FakeCalls implements BridgeConnection {
   final wished = <StepWish>[];
 
   @override
-  Future<void> wish(StepId step, StepWish wish) async => wished.add(wish);
+  Future<void> wish(StepId step, StepWish wish) async {
+    wished.add(wish);
+    if (isBroken) {
+      isBroken = false;
+      throw const BridgeFailure(FailReason.unreachable);
+    }
+  }
 
   @override
   Future<void> answer(StepId step, SignInAnswer answer) async {
