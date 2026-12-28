@@ -10,12 +10,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/src/database/sqflite_box.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/counted_database.dart';
+
 void main() {
   late BoxCollection collection;
   late Box<List<dynamic>> box;
+  late Database database;
+  late CountedDatabase counted;
+
+  /// What is in the database, past the cache.
+  Future<Map<String, String>> stored() async => {
+    for (final row in await database.query('timeline'))
+      row['k']! as String: row['v']! as String,
+  };
 
   setUp(() async {
-    final database = await databaseFactoryFfi.openDatabase(
+    database = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(singleInstance: false),
     );
@@ -89,5 +99,71 @@ void main() {
     await box.put('room', ['newer', ...?await box.get('room')]);
     box.clearQuickAccessCache();
     expect(await box.get('room'), ['newer', 'new', 'old']);
+  });
+
+  test('a transaction inside of another one is a part of it', () async {
+    await collection.transaction(() async {
+      await box.put('room', ['first', 'old']);
+      await collection.transaction(() => box.put('inner', ['inner']));
+      await box.put('room', ['second', 'first', 'old']);
+      await box.put('token', ['next']);
+      // As if the program ended here: nothing of it is there, above all not
+      // that the sync was read to its end.
+      expect(await stored(), {'room': '["old"]'});
+    });
+    // The later one of two writes counts.
+    expect(await stored(), {
+      'room': '["second","first","old"]',
+      'inner': '["inner"]',
+      'token': '["next"]',
+    });
+  });
+
+  test('a transaction that fails leaves nothing for the next one', () async {
+    await expectLater(
+      collection.transaction(() async {
+        await box.put('room', ['lost']);
+        throw StateError('invented');
+      }),
+      throwsStateError,
+    );
+    expect(await box.get('room'), ['old'], reason: 'from the cache');
+    await box.put('alone', ['at once']);
+    expect(await stored(), {'room': '["old"]', 'alone': '["at once"]'});
+    await collection.transaction(() => box.put('next', ['one']));
+    expect((await stored()).keys, ['room', 'alone', 'next']);
+  });
+
+  test('deleting counts in its place among the writes', () async {
+    await collection.transaction(() async {
+      await box.put('room', ['new']);
+      await box.delete('room');
+      await box.put('back', ['a']);
+      await box.deleteAll(['back']);
+      await box.put('back', ['b']);
+    });
+    expect(await stored(), {'back': '["b"]'});
+    await collection.transaction(() async {
+      await box.put('gone', ['a']);
+      await box.clear();
+      await box.put('after', ['c']);
+    });
+    expect(await stored(), {'after': '["c"]'});
+  });
+
+  test('a list that grows is written once in a transaction', () async {
+    final ids = <String>[];
+    collection = await BoxCollection.open('test', {
+      'timeline',
+    }, sqfliteDatabase: counted = CountedDatabase(database));
+    box = collection.openBox('timeline');
+    await collection.transaction(() async {
+      for (var i = 0; i < 100; i++) {
+        await box.put('room', [...ids..add('$i')]);
+      }
+    });
+    expect(counted.writes, {'timeline': 1});
+    box.clearQuickAccessCache();
+    expect(await box.get('room'), hasLength(100));
   });
 }

@@ -152,6 +152,14 @@ final class MatrixClient extends Client with IdentityGuard {
        ) {
     files.attach(this);
     limits?.owner = () => userID;
+    // Before everybody else who listens. Both end with the client.
+    onSyncStatus.stream.listen((update) {
+      // With a progress it can also be something that was stored here.
+      isStoringNews =
+          update.status == SyncStatus.processing &&
+          (update.progress == null || isStoringNews);
+    });
+    onSync.stream.listen((_) => isStoringNews = false);
     line
       ..token = _usableToken
       ..refuses = limits?.refuses;
@@ -671,6 +679,10 @@ final class MatrixClient extends Client with IdentityGuard {
         SyncStatus.cleaningUp,
       }.contains(onSyncStatus.value?.status);
   bool _isReading = false;
+
+  /// Whether the events of an answer are being stored, one after the other. Then
+  /// [onSync] tells of all of them together, or [onSyncStatus] of an error.
+  bool isStoringNews = false;
 
   /// Whether the answer to a sync has arrived and not all of it was handed on:
   /// from its last byte on, until the next one is asked for.
