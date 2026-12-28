@@ -331,6 +331,8 @@ Everything between the first start and the chats happens in one place, and so do
 
 `brand/banner.svg`, the picture at the top of the README, is the whole scene, and the app icon is exactly a square cut out of it. Whoever changes one changes the other. `tool/generate_app_icon.sh` makes the icons of all platforms from the square.
 
+The foxes of the website follow this table; `site/src/drawing/fox.mjs` draws them. In its first section the northern lights stand on the right, so the crescent is there and the shaded cheek on the left. The tail is white, and light runs in it only while there are lights.
+
 The pictures in `brand/scenes/`, `brand/logo.svg` and `brand/title.svg` are older. Their head and eyes are right already; tufts, the shaded cheek and the gleam are still to come there.
 
 ## Identity

@@ -1,0 +1,190 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* First section. By night it is night, by day a deep dusk that ends in the bright snow of the page: the lights need the dark. */
+/* the colours of the section and the share of daylight turn together with the others of the page */
+:root {
+  transition:
+    var(--turn),
+    --h-sky var(--sky-t) ease-in-out,
+    --h-low var(--sky-t) ease-in-out,
+    --h-glow var(--sky-t) ease-in-out,
+    --h-far var(--sky-t) ease-in-out,
+    --h-near var(--sky-t) ease-in-out,
+    --h-snow var(--sky-t) ease-in-out,
+    --h-shade var(--sky-t) ease-in-out,
+    --h-mut var(--sky-t) ease-in-out,
+    --h-dawn var(--sky-t) ease-in-out,
+    --dy var(--sky-t) ease-in-out;
+}
+.hs1 {
+  stop-color: var(--light-1);
+}
+.hs2 {
+  stop-color: var(--light-2);
+}
+.hs3 {
+  stop-color: var(--light-3);
+}
+.hs4 {
+  stop-color: var(--light-4);
+}
+.hero {
+  color-scheme: dark;
+  color: var(--ink);
+  background: var(--sky);
+  --sky: var(--h-sky);
+  --low: var(--h-low);
+  --glow: var(--h-glow);
+  --hill-far: var(--h-far);
+  --hill-near: var(--h-near);
+  --snow: var(--h-snow);
+  --snow-shade: var(--h-shade);
+  --mut: var(--h-mut);
+  --ink: var(--night-ink);
+  --lane-1: var(--light-1);
+  --lane-2: var(--light-2);
+  --lane-3: var(--light-3);
+  --lane-4: var(--light-4);
+  --moon: var(--night-moon);
+  --sun: var(--night-sun);
+}
+/* the lanes of the page below, for the change of colour at the end of the section */
+:root {
+  --next-1: var(--lane-1);
+  --next-2: var(--lane-2);
+  --next-3: var(--lane-3);
+  --next-4: var(--lane-4);
+}
+/* the snow at its lower edge already lies in the light of the page below */
+.dusk1 {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--sky) 30%, var(--low) 73%, var(--glow) 88%);
+}
+.tint {
+  opacity: var(--much);
+  pointer-events: none;
+}
+.live .tint {
+  will-change: opacity;
+}
+#glow,
+.picture {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+/* the first picture shows no light yet */
+.live .tint,
+.live .shine {
+  opacity: 0;
+}
+/* its own layer: when it moves, the hills behind it are not painted again */
+.live #fox1 {
+  will-change: transform;
+}
+/* the fox is a button: it shows the lights once more */
+#again {
+  position: absolute;
+  z-index: 4;
+  left: 38%;
+  translate: -50% 0;
+  bottom: calc(var(--fb) - 8px);
+  width: calc(var(--fox) * 0.62);
+  height: calc(var(--fox) * 0.98);
+  display: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#again:active {
+  scale: none;
+}
+#again:focus-visible {
+  outline-color: var(--on);
+  border-radius: var(--r-xxl);
+}
+#hush {
+  position: absolute;
+  z-index: 4;
+  right: max(var(--m), 50% - 648px);
+  bottom: max(18px, calc(var(--fb) - 34px));
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: none;
+  place-items: center;
+  color: var(--hush-ink);
+  background: var(--hush);
+  transition: background-color var(--fast);
+}
+#hush:hover {
+  background: var(--hush-hover);
+}
+#hush:focus-visible {
+  border-radius: 50%;
+  outline-color: var(--hush-ink);
+}
+#hush svg:last-child,
+#hush.off5 svg:first-child {
+  display: none;
+}
+#hush.off5 svg:last-child {
+  display: block;
+}
+.live #again {
+  display: block;
+}
+.js #hush {
+  display: grid;
+}
+@media (min-width: 700px) {
+  #again {
+    left: 69%;
+  }
+}
+/* room for the lights to rise beside the tail */
+@media (min-width: 700px) and (max-width: 899px) {
+  .hero .fox,
+  #again {
+    left: 62% !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live #again,
+  .js #hush {
+    display: none;
+  }
+}
+/* the header lies over the dusk */
+.bar:not(.out) {
+  color-scheme: dark;
+  --ink: var(--night-ink);
+  --mut: var(--night-mut);
+  --sel: var(--night-sel);
+  --glass: var(--night-glass);
+  --acc: var(--night-acc);
+  --hov: var(--night-hov);
+  color: var(--ink);
+  --flo: var(--night-flo);
+}
+/* no blur anywhere while the lights are in view: it would have to be computed again for every picture of the lights */
+:root:not(.past) .glass {
+  backdrop-filter: none;
+}
+.bar .glass {
+  transition: background-color var(--base-t);
+}
+/* Without script, without WebGL: the finished picture, made in advance for three widths. Only then its data is used. */
+.live .picture {
+  display: none;
+}
+.spun .rest1 {
+  display: none;
+}
+/* a canvas that has lost its light may be opaque white */
+:root:not(.live) #glow {
+  display: none;
+}

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
-import { fetchPage, loadImprint, readPage } from '../../src/lib/imprint.ts';
+import { fetchPage, hasContact, loadImprint, readPage } from '../../src/lib/imprint.ts';
 import { invented, inventedLong, serve } from '../https.mjs';
 
 const html = { 'content-type': 'text/html; charset=utf-8' };
@@ -15,6 +15,7 @@ before(async () => {
     const routes = {
       '/good': () => answer.writeHead(200, html).end(invented),
       '/moved': () => answer.writeHead(302, { location: '/good' }).end(),
+      '/nomail': () => answer.writeHead(200, html).end(invented.replaceAll('erika@beispiel.example', 'erika (at) beispiel.example')),
       '/gone': () => answer.writeHead(404, html).end(invented),
       '/broken': () => answer.writeHead(500, html).end(invented),
       '/text': () => answer.writeHead(200, { 'content-type': 'text/plain' }).end(invented),
@@ -155,4 +156,23 @@ test('odd but honest pages work', () => {
   assert.equal(section.heading, 'Kopf');
   assert.equal(section.blocks[1].html, '<ul><li>eins</li><li>zwei</li></ul>');
   assert.equal(readPage(`<h1>Impressum</h1>${address}<p><strong>${long}</strong></p>`)[0].heading, null, 'bold text without anything after it is no heading');
+});
+
+test('a page without a usable mail address is noticed, and nothing is guessed', () => {
+  assert.equal(hasContact(page(`${long}<p>erika@beispiel.example</p>`)), true);
+  assert.equal(hasContact(page(`${long}<p><a href="mailto:erika@beispiel.example">Schreib mir</a></p>`)), true);
+  const without = page(`${long}<p>erika (at) beispiel.example</p>`);
+  assert.equal(hasContact(without), false);
+  assert.match(JSON.stringify(without), /erika \(at\) beispiel\.example/);
+  assert.equal(hasContact(page(`${long}<p><a href="mailto:erika.beispiel.example">erika</a></p>`)), false);
+});
+
+test('a page without a usable address is taken, with a warning that GitHub shows', async (t) => {
+  const { mock } = t.mock.method(console, 'warn', () => {});
+  assert.ok(await loadImprint(`${server.address}/nomail`));
+  assert.equal(mock.callCount(), 1);
+  const [said] = mock.calls[0].arguments;
+  // GitHub reads a command only at the start of a line, and the build stands in the middle of one.
+  assert.match(said, /^\n::warning title=Imprint::/);
+  assert.ok(!said.includes('beispiel'), 'a warning must not contain the page');
 });

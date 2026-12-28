@@ -4,32 +4,12 @@ noscript {
   display: contents;
 }
 :root {
-  --tb: calc(var(--fb) + 0.2174 * var(--fox));
-  --tl: 36%;
-  --tb2: calc(var(--fb2) + 0.2174 * var(--fox));
-  --tl2: 38%;
-  --under-fox: calc(var(--fox) + 100px);
   --under: calc(6 * var(--p) + 90px + var(--rr));
 }
 .run,
 .sys li,
 .join {
   position: relative;
-}
-.hero {
-  display: flex;
-}
-.hero .wrap {
-  display: grid;
-  grid-template-rows: auto auto 1fr;
-}
-.nx {
-  grid-area: 3/1;
-  position: relative;
-  margin-bottom: calc(-1 * var(--under-fox));
-}
-.lede {
-  grid-area: 3/1;
 }
 .foot,
 .try,
@@ -40,10 +20,68 @@ noscript {
   grid-template-rows: 1fr !important;
   visibility: visible !important;
 }
+.dusk {
+  --fox: 270px;
+  --fork: 349px;
+}
+.tail.still {
+  display: none;
+  left: auto;
+  top: auto;
+  right: var(--wl);
+  bottom: var(--fb2);
+  width: auto;
+  height: auto;
+}
+.still.s {
+  display: block;
+}
+#tail2 {
+  display: none;
+}
 @media (min-width: 700px) {
-  :root {
-    --tl: 70%;
-    --tl2: 60%;
-    --under-fox: 60px;
+  .dusk {
+    --fox: 340px;
+    --fork: 447px;
   }
+  .still.s {
+    display: none !important;
+  }
+  .still.m {
+    display: block;
+  }
+}
+@media (min-width: 1100px) {
+  .dusk {
+    --fox: 400px;
+    --fork: 543px;
+  }
+  .still.m {
+    display: none !important;
+  }
+  .still.l {
+    display: block;
+  }
+}
+/* the lanes under the lights */
+.hl {
+  top: calc(var(--hard) - 42px);
+  bottom: 0;
+  width: var(--w);
+}
+/* the lane that leads through the phone */
+#phone {
+  --r5: 14px;
+}
+@media (min-width: 700px) {
+  #phone {
+    --r5: var(--rr);
+  }
+}
+#phone .wrap {
+  z-index: auto;
+}
+#phone .text,
+.run5 {
+  z-index: 3;
 }

@@ -27,14 +27,6 @@ const L = (i: number) => `var(--wl) + ${p(3 - i)}`;
 const R = (i: number) => `var(--wl) + ${p(i)}`;
 
 export const home = {
-  run: () => four.map((i) =>
-    box(i + 1, { left: p(3 - i), right: p(3 - i), top: `50% + ${p(1.5 - i)} - var(--w)/2`, bottom: '0' }, ['left', 'top', 'right'],
-      { 'top-left': bend(i), 'top-right': bend(i) })),
-  fox: () => four.flatMap((i) => [
-    box(i + 1, { left: p(3 - i), top: '0', bottom: '0' }, ['left']),
-    box(i + 1, { left: 'var(--tl)', right: p(3 - i), top: '0', bottom: `var(--tb) + ${p(1.5 - i)} - var(--w)/2` }, ['right', 'bottom'],
-      { 'bottom-right': bend(i) }),
-  ]),
   chat: () => four.map((i) => box(i + 1, { left: L(i), top: '0', bottom: '0' }, ['left'])),
   swing: () => four.flatMap((i) => [
     box(i + 1, { left: L(i), right: '50%', top: '0', bottom: `50% + ${p(1.5 - i)} - var(--w)/2` }, ['left', 'bottom'], { 'bottom-left': bend(i) }),
@@ -69,15 +61,27 @@ export const home = {
     box(1, { right: p(3), top: 'var(--rr)', bottom: '-40px' }, ['right']),
   ],
   source: () => [box(1, { right: R(3), top: '0', bottom: '0' }, ['right'])],
-  ending: () => [
-    ...[3, 2, 1].flatMap((i) => [
-      box(i + 1, { right: R(3 - i), width: 'var(--p) + var(--w)', top: `${i - 1}*${step} + 20px - var(--w)/2`, bottom: '35%' }, ['top', 'right'],
-        { 'top-right': small }),
-      box(i + 1, { left: 'var(--tl2)', right: R(3 - i), top: '40%', bottom: `var(--tb2) + ${p(1.5 - i)} - var(--w)/2` }, ['right', 'bottom'],
-        { 'bottom-right': bend(i) }),
-    ]),
-    box(1, { left: 'var(--tl2)', right: R(3), top: '0', bottom: `var(--tb2) + ${p(1.5)} - var(--w)/2` }, ['right', 'bottom'], { 'bottom-right': bend() }),
-  ],
+  /** In at the upper edge of the phone, down behind it and out below. --port is the place of the lane on its screen. */
+  phone: () => {
+    const half = 'var(--port)/2';
+    const width = `${half} + var(--w)/2`;
+    const round = 'var(--r5)';
+    return [
+      box(1, { left: '0px', top: '0px - 57px', width, bottom: 'var(--low5) + 790px*var(--k) + var(--top4)/2 - var(--w)/2' }, ['left', 'bottom'], { 'bottom-left': round }),
+      box(1, { left: half, width, bottom: 'var(--low5) + 700px*var(--k)', height: '90px*var(--k) + var(--top4)/2 + var(--w)/2' }, ['top', 'right'], { 'top-right': round }),
+      box(1, { left: half, width, bottom: 'var(--low5)/2 - var(--w)/2', height: '90px*var(--k) + var(--low5)/2' }, ['bottom', 'right'], { 'bottom-right': round }),
+      box(1, { left: '0px', width, bottom: '0px - 90px', height: 'var(--low5)/2 + 90px + var(--w)/2' }, ['top', 'left'], { 'top-left': round }),
+    ];
+  },
+  /** Down to the place where the tail of the sleeping fox begins, see drawing/tails.mjs. */
+  ending: () => {
+    const fork = 'var(--fb2) + var(--fork)';
+    return [
+      ...[3, 2, 1].map((i) =>
+        box(i + 1, { right: R(3 - i), width: 'var(--p) + var(--w)', top: `${i - 1}*${step} + 20px - var(--w)/2`, bottom: fork }, ['top', 'right'], { 'top-right': small })),
+      box(1, { right: R(3), top: '0', bottom: fork }, ['right']),
+    ];
+  },
 };
 
 /** The pages beside the home page. */
@@ -100,16 +104,16 @@ export const leaf = {
     box(1, { left: 'var(--door) - var(--rr)', width: 'var(--rr) + var(--w)/2', bottom: 'var(--path)', height: 'var(--walk)' }, ['right', 'bottom'],
       { 'bottom-right': 'var(--rr)' }),
   ],
-  /** All four end in the tail of the fox. */
+  /** All four end under the tail of the fox. */
   tail: () => four.map((i) =>
-    box(i + 1, { left: L(i), right: 'var(--tail)', top: '0', bottom: `var(--tb3) + ${p(1.5 - i)} - var(--w)/2` }, ['left', 'bottom'],
+    box(i + 1, { left: L(i), right: 'var(--tail) + .37*var(--fox3)', top: '0', bottom: `var(--tb3) + ${p(1.5 - i)} - var(--w)/2` }, ['left', 'bottom'],
       { 'bottom-left': bend(i) })),
   /** All four stop in the snow, short of the fox. */
   stop: () => four.map((i) =>
     box(i + 1, { left: L(i), right: short(i), top: '0', bottom: `var(--tb3) + ${p(1.5 - i)} - var(--w)/2` }, ['left', 'bottom'], { 'bottom-left': bend(i) })),
 };
 
-const short = (i: number) => `var(--tail) + .17*var(--fox3) + ${[0.8, 2.8, 1.8, 3.8][i]}*var(--gap)`;
+const short = (i: number) => `var(--tail) + .61*var(--fox3) + ${[0.8, 2.8, 1.8, 3.8][i]}*var(--gap)`;
 
 /** The white stops at which lanes end: in the door, or in the snow. */
 export const ends = {
