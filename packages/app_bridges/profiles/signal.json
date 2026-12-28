@@ -88,5 +88,12 @@
       "state": { "m.room.name": {"level": 2}, "m.room.avatar": {"level": 2}, "m.room.topic": {"level": 2} },
       "member_actions": { "invite": 2, "kick": 2, "ban": 2 }
     }
+  },
+  "delivery": {
+    "reasons": [
+      { "when": "failed to send to Signal", "is": "unreachable" },
+      { "when": "rate limited by Signal, try again later", "is": "limited" },
+      { "when": "you don't have permission to do that in this Signal group|only admins can send messages in this group", "is": "notAllowed" }
+    ]
   }
 }

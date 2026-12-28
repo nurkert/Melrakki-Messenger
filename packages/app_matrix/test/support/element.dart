@@ -264,7 +264,8 @@ final class ElementMessage {
       summary = json['summary'] as String?,
       reactions = (json['reactions']! as List<Object?>).join(' '),
       pictures = (json['pictures']! as List<Object?>).cast(),
-      choices = (json['choices']! as List<Object?>).cast();
+      choices = (json['choices']! as List<Object?>).cast(),
+      warning = json['warning'] as String?;
 
   final String id;
   final String? sender;
@@ -287,6 +288,9 @@ final class ElementMessage {
   /// The choices of a poll in the words of a screen reader.
   final List<String> choices;
 
+  /// What it says against the encryption of the message, if anything.
+  final String? warning;
+
   /// The votes of each choice.
   Map<String, int> get counts => {
     for (final choice in choices)
@@ -297,5 +301,5 @@ final class ElementMessage {
   };
 
   @override
-  String toString() => '$sender: $text $pictures $choices';
+  String toString() => '$sender: $text $pictures $choices ${warning ?? ''}';
 }

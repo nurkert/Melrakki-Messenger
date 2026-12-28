@@ -25,6 +25,7 @@ class ScheduleDialog extends ConsumerStatefulWidget {
     required this.to,
     required this.onTime,
     this.before,
+    this.count = 1,
   });
 
   final String chatId;
@@ -38,6 +39,9 @@ class ScheduleDialog extends ConsumerStatefulWidget {
 
   /// The time of a message that is scheduled already and gets another one.
   final DateTime? before;
+
+  /// How many messages go out one after the other, from that time on.
+  final int count;
 
   @override
   ConsumerState<ScheduleDialog> createState() => _ScheduleDialogState();
@@ -73,7 +77,27 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog>
 
   DateTime _now() => ref.read(serverClockProvider)();
 
-  DateTime _free(DateTime wish) => _scheduled.freeTimes(wish).single;
+  DateTime _free(DateTime wish) =>
+      _scheduled.freeTimes(wish, count: widget.count).first;
+
+  /// That not all of them fit into the minute of [time], or null. It scrolls
+  /// with the rest: beside large words there is no room for it to stay.
+  Widget? _spread(AppLocalizations texts, DateTime? time, DateTime now) {
+    if (widget.count == 1 || time == null) return null;
+    final times = _scheduled.freeTimes(time, count: widget.count);
+    if (!needsMinutes(times)) return null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: AppNotice(
+        icon: AppIcon(AppIcons.info),
+        isNews: true,
+        text: texts.scheduleMany(
+          widget.count,
+          texts.ahead(context, times.last.toLocal(), now),
+        ),
+      ),
+    );
+  }
 
   Future<void> _confirm(DateTime time, Duration longest) async {
     if (_isStoring || isSlip) return;
@@ -248,6 +272,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog>
                   ),
               ],
             ),
+          ?_spread(texts, chosen, now),
           AppRow(
             icon: AppIcons.clock,
             title: texts.scheduleOther,
@@ -310,18 +335,26 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog>
           longest,
         ),
       ],
-      child: MomentField(
-        value: _typed,
-        onChanged: (time) => setState(() {
-          _typed = time;
-          _problem = null;
-        }),
-        now: _now,
-        least: leastAhead,
-        most: longest,
-        limit: longest.inDays < 1 ? null : texts.scheduleLimit(longest.inDays),
-        // Enter leads on and never schedules.
-        onSubmitted: (_) => FocusManager.instance.primaryFocus?.nextFocus(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MomentField(
+            value: _typed,
+            onChanged: (time) => setState(() {
+              _typed = time;
+              _problem = null;
+            }),
+            now: _now,
+            least: leastAhead,
+            most: longest,
+            limit: longest.inDays < 1
+                ? null
+                : texts.scheduleLimit(longest.inDays),
+            // Enter leads on and never schedules.
+            onSubmitted: (_) => FocusManager.instance.primaryFocus?.nextFocus(),
+          ),
+          if (!isFull) ?_spread(texts, time, now),
+        ],
       ),
     );
   }

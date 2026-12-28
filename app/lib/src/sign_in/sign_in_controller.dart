@@ -524,8 +524,14 @@ final class SessionRenewal extends Notifier<RenewalState> {
 
   /// Ends the session. Fails with [AccountFailure.keysNotBackedUp] unless
   /// [loseKeys].
-  Future<bool> signOut({bool loseKeys = false}) =>
-      _run(() => ref.read(accountProvider).signOut(loseKeys: loseKeys));
+  Future<bool> signOut({
+    bool loseKeys = false,
+    bool cancelsScheduled = false,
+  }) => _run(
+    () => ref
+        .read(accountProvider)
+        .signOut(loseKeys: loseKeys, cancelsScheduled: cancelsScheduled),
+  );
 
   /// Deletes what a session leaves that the server ended.
   Future<bool> deleteEnded() =>

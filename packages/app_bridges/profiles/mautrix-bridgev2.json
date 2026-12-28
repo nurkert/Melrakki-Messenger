@@ -146,5 +146,32 @@
     "UNKNOWN_ERROR": "interrupted",
     "BAD_CREDENTIALS": "signInAgain",
     "LOGGED_OUT": "signedOut"
+  },
+  "delivery": {
+    "refused": "⚠️? Your (?:message|reaction|redaction) was not bridged: (?P<why>(?s:.*))",
+    "unsure": "⚠️? Your (?:message|reaction|redaction) may not have been bridged: (?P<why>(?s:.*))",
+    "trying": ".+\\. The bridge will retry for [0-9]+ seconds",
+    "reasons": [
+      { "when": "the bridge hasn't received the decryption keys(?:\\. The bridge will retry for [0-9]+ seconds)?", "is": "noKeys" },
+      { "when": "the keys received by the bridge can't decrypt the message|your client (?:encrypted multiple messages with the same key|used an outdated encryption session|refused to share decryption keys with the bridge)|the bridge failed to decrypt the message", "is": "noKeys" },
+      { "when": "your device is not trusted(?:[: ](?s:.*))?", "is": "untrustedDevice" },
+      { "when": "media too large(?:[: ](?s:.*))?", "is": "tooLarge" },
+      { "when": "(?:media duration|voice message) too long(?:[: ](?s:.*))?", "is": "tooLong" },
+      { "when": "the message is too old to be edited(?:[: ](?s:.*))?", "is": "changeTooLate" },
+      { "when": "the message has been edited too many times(?:[: ](?s:.*))?", "is": "changedTooOften" },
+      { "when": "(?:this bridge does not support|unsupported (?:message|media|view-limited) type)(?:[: ](?s:.*))?|(?:edits are not allowed in this chat|captions are not supported here|location messages are not supported here)(?:[: ](?s:.*))?", "is": "notSupported" },
+      { "when": "(?:[Yy]ou're )?not logged in(?:[: ](?s:.*))?", "is": "signedOut" },
+      { "when": "you don't have permission to send messages(?:[: ](?s:.*))?", "is": "notAllowed" },
+      { "when": "(?:remote echo|remote ack) timed out(?:[: ](?s:.*))?", "is": "unreachable" },
+      { "when": "target message not found(?:[: ](?s:.*))?", "is": "notThere" }
+    ],
+    "codes": {
+      "com.beeper.undecryptable_event": "noKeys",
+      "com.beeper.unsupported_event": "notSupported",
+      "m.event_too_old": "unreachable",
+      "m.foreign_network_error": "unreachable",
+      "m.bridge_unavailable": "unreachable",
+      "m.no_permission": "notAllowed"
+    }
   }
 }

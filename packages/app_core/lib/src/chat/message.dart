@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'attachment.dart';
 import 'geo_point.dart';
 import 'names.dart';
+import 'service_report.dart';
 import 'values.dart';
 
 part 'attachment_content.dart';
@@ -276,6 +277,7 @@ final class PendingChange {
     required this.kind,
     required this.delivery,
     this.text,
+    this.report,
   });
 
   /// For `ChatTimeline.retry` and `ChatTimeline.cancel`.
@@ -288,13 +290,18 @@ final class PendingChange {
   /// The new text or the symbol, so that nothing written is lost.
   final String? text;
 
+  /// Why it is not at the service, although the server has it. Null for what the
+  /// server itself has not.
+  final ServiceReport? report;
+
   @override
   bool operator ==(Object other) =>
       other is PendingChange &&
       other.id == id &&
       other.kind == kind &&
       other.delivery == delivery &&
-      other.text == text;
+      other.text == text &&
+      other.report == report;
 
   @override
   int get hashCode => Object.hash(id, kind, delivery, text);
@@ -358,6 +365,7 @@ final class Message {
     this.readBy = const [],
     this.pending = const [],
     this.unreached,
+    this.report,
   }) : key = key ?? id;
 
   /// Changes once when the server accepts an own message.
@@ -417,6 +425,11 @@ final class Message {
   /// one that has sent a message knows who got its key.
   final Unreached? unreached;
 
+  /// What the bridge says about an own message that the server has, and about
+  /// its deletion once it is deleted. Null where nothing was said, and with
+  /// [unreached], which is known for certain and at once.
+  final ServiceReport? report;
+
   bool get isMine => delivery != null;
 
   Person get sender => Person(
@@ -450,7 +463,8 @@ final class Message {
           sameItems(other.reactions, reactions) &&
           sameItems(other.readBy, readBy) &&
           sameItems(other.pending, pending) &&
-          other.unreached == unreached;
+          other.unreached == unreached &&
+          other.report == report;
 
   @override
   int get hashCode => Object.hash(id, content, protection, delivery);

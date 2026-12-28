@@ -71,6 +71,9 @@ abstract interface class MessageActions {
 
   /// Once more what has reached nobody. Oldest first.
   void sendAgain(List<Message> messages);
+
+  /// Why its service has not taken a message, or its change [changeId].
+  void explain(Message message, {String? changeId});
   void takeBack(String id);
 }
 
@@ -385,17 +388,49 @@ class MessageView extends ConsumerWidget {
           timelineProvider(chatId)
               .select((view) => missed.every(view.canSendAgain)),
         );
+    // What the bridge has said comes after what is known for certain.
+    final reported = failed || isSending || unreached != null || isGone
+        ? null
+        : messages.where((m) => texts.reported(m, bridge) != null).firstOrNull;
+    final answer = reported?.report?.answer;
+    final atService = reported == null
+        ? null
+        : texts.reported(reported, bridge);
+    final canTryAgain =
+        answer == ServiceAnswer.refused &&
+        ref.watch(
+          timelineProvider(chatId)
+              .select((view) => messages.every(view.canTryAgain)),
+        );
     // What needs words stands below the bubble. Everything else is at the end of
     // its last line, once for each block, and at what is on its way.
-    final reasons = [if (failed) ?state, ?unreached, ?doubt, ?hidden, ?open];
+    final reasons = [
+      if (failed) ?state,
+      ?unreached,
+      ?atService,
+      ?doubt,
+      ?hidden,
+      ?open,
+    ];
+    final isOnlyTrying = answer == ServiceAnswer.trying && reasons.length == 1;
     final note = reasons.isEmpty
         ? null
         : AppMessageNote(
             text: reasons.join(' · '),
-            icon: AppIcons.warning,
-            warns: true,
+            icon: isOnlyTrying ? AppIcons.clock : AppIcons.warning,
+            warns: !isOnlyTrying,
             atEnd: isMine,
             actions: [
+              if (canTryAgain)
+                AppTextLink(
+                  label: texts.retry,
+                  onPressed: () => actions.sendAgain(messages),
+                ),
+              if (reported != null && answer != ServiceAnswer.trying)
+                AppTextLink(
+                  label: texts.whyButton,
+                  onPressed: () => actions.explain(reported),
+                ),
               if (canSendAgain)
                 AppTextLink(
                   label: texts.retry,
@@ -428,13 +463,20 @@ class MessageView extends ConsumerWidget {
           : shownTime,
       sign: !showsTime
           ? null
-          : failed || unreached != null
+          : failed ||
+                unreached != null ||
+                (reported?.report?.isFailure ?? false)
           ? AppBubbleSign.problem
-          : isSending || isGoing
+          : isSending || isGoing || answer == ServiceAnswer.trying
           ? AppBubbleSign.waiting
           // In a chat that has ended some have never left.
           : messages.every((m) => m.delivery == Delivery.sent)
-          ? AppBubbleSign.sent
+          ? !isDeleted &&
+                    messages.every(
+                      (m) => m.report?.answer == ServiceAnswer.arrived,
+                    )
+                ? AppBubbleSign.arrived
+                : AppBubbleSign.sent
           : null,
     );
     final isGroup = chat != null && !chat.isDirect;
@@ -694,6 +736,13 @@ class MessageView extends ConsumerWidget {
               ?mark,
               ?state,
               ?unreached,
+              ?atService,
+              if (!isDeleted &&
+                  unreached == null &&
+                  messages.every(
+                    (m) => m.report?.answer == ServiceAnswer.arrived,
+                  ))
+                texts.serviceArrived(bridge?.service ?? texts.anotherService),
               ?doubt,
               ?hidden,
               ?origin,
@@ -715,12 +764,27 @@ class MessageView extends ConsumerWidget {
           for (final change in messages.expand((m) => m.pending))
             if (change.delivery == Delivery.failed && !isGone)
               AppMessageNote(
-                text: texts.failedChange(change),
+                text: texts.changeProblem(change, bridge),
                 icon: AppIcons.warning,
                 warns: true,
                 atEnd: isMine,
                 actions: isMember
-                    ? _again(texts, [change.id], texts.changeDrop)
+                    ? [
+                        ..._again(
+                          texts,
+                          [change.id],
+                          texts.changeDrop,
+                          again: [
+                            if (change.report?.helpsAgain ?? true) change.id,
+                          ],
+                        ),
+                        if (change.report != null)
+                          AppTextLink(
+                            label: texts.whyButton,
+                            onPressed: () =>
+                                actions.explain(message, changeId: change.id),
+                          ),
+                      ]
                     : const [],
               ),
           if (note != null && isLast)

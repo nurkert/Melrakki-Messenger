@@ -96,5 +96,14 @@
       "state": { "m.room.name": {"level": 2} },
       "member_actions": { "invite": 2, "kick": 2 }
     }
+  },
+  "delivery": {
+    "reasons": [
+      { "when": "failed to reach LinkedIn|LinkedIn (?:didn't respond in time|returned a server error)", "is": "unreachable" },
+      { "when": "rate limited by LinkedIn", "is": "limited" },
+      { "when": "not logged in to LinkedIn", "is": "signedOut" },
+      { "when": "you don't have permission to do that on LinkedIn", "is": "notAllowed" },
+      { "when": "voice messages aren't supported right now", "is": "notSupported" }
+    ]
   }
 }

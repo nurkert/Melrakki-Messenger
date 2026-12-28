@@ -39,6 +39,20 @@ String _profile(String id, String name) => jsonEncode({
     'ghosts': '${id}_.+',
   },
   'prefix': {'default': '!x'},
+  'delivery': {
+    'refused': '⚠️ Your message was not bridged: (?P<why>.*)',
+    'unsure': '⚠️ Your message may not have been bridged: (?P<why>.*)',
+    'trying': r'.*\. The bridge will retry for [0-9]+ seconds',
+    'reasons': [
+      {'when': 'no keys.*', 'is': 'noKeys'},
+      {'when': 'too large', 'is': 'tooLarge'},
+      {'when': 'not there', 'is': 'notThere'},
+    ],
+    'codes': {
+      'com.beeper.undecryptable_event': 'noKeys',
+      'com.beeper.unsupported_event': 'notSupported',
+    },
+  },
   'states': {
     'BAD_CREDENTIALS': 'signInAgain',
     'CONNECTED': 'connected',

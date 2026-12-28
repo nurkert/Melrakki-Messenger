@@ -226,6 +226,18 @@ abstract final class AppIcons {
       fill: false,
     ),
   ]);
+  static final checks = AppIconData('checks', [
+    IconLayer(
+      Path()
+        ..moveTo(2, 12.5)
+        ..lineTo(6.5, 17)
+        ..lineTo(15, 7.5)
+        ..moveTo(13, 16.5)
+        ..lineTo(13.5, 17)
+        ..lineTo(22, 7.5),
+      fill: false,
+    ),
+  ]);
   static final clock = AppIconData('clock', [
     IconLayer(
       Path()

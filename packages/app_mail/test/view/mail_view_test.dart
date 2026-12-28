@@ -273,7 +273,12 @@ void main() {
         expect(_textOf(viewed.view!.pieces), 'PLAIN');
         expect(viewed.mayHideText, isTrue);
       }
-      final late = await viewMail(raw, limit: Duration.zero);
+      // Work for a while, or its answer could be there before the limit is over.
+      final long = multipart('alternative', [
+        part('text/plain', 'PLAIN and more of it\r\n' * 400000),
+        part('text/html', '<p>Rich</p>'),
+      ]);
+      final late = await viewMail(long, limit: Duration.zero);
       expect((late.mail as SourceOnly).reason, SourceReason.tookTooLong);
     });
 

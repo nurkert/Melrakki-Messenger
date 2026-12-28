@@ -139,6 +139,34 @@ final class TimelineView {
       !gone.contains(m.id) &&
       changedIdentities.isEmpty &&
       state.canSendAgain(m);
+  bool canTryAgain(Message m) =>
+      !gone.contains(m.id) && changedIdentities.isEmpty && state.canTryAgain(m);
+
+  /// The newest messages in a row that the service has certainly not taken and
+  /// can take now, oldest first. What failed before others went through is an
+  /// old matter: it says so itself, and would arrive out of its order. The very
+  /// newest one can still wait for its word.
+  List<Message> get notTaken {
+    final found = <Message>[];
+    var isNewest = true;
+    for (final m in messages) {
+      if (!m.isMine || m.content is RedactedContent) continue;
+      final hasGone = switch (m.report?.answer) {
+        ServiceAnswer.arrived => true,
+        null =>
+          m.isAtService ||
+              !isNewest && m.unreached == null && m.delivery == Delivery.sent,
+        _ => false,
+      };
+      if (hasGone) break;
+      isNewest = false;
+      if (m.report?.answer == ServiceAnswer.refused && canTryAgain(m)) {
+        found.add(m);
+      }
+    }
+    return [...found.reversed];
+  }
+
   bool canPin(Message m) => !gone.contains(m.id) && state.canPin(m);
   bool canDelete(Message m) => !gone.contains(m.id) && state.canDelete(m);
   bool isPinned(Message m) => state.pins.any(
@@ -157,7 +185,9 @@ final class TimelineView {
   static List<String> failedOf(Message m) => [
     if (m.delivery == Delivery.failed) m.id,
     for (final change in m.pending)
-      if (change.delivery == Delivery.failed) change.id,
+      // What only the service has refused stands at its message.
+      if (change.delivery == Delivery.failed && change.report == null)
+        change.id,
   ];
 
   TimelineView copyWith({

@@ -21,6 +21,7 @@ import '../timeline/app_voice_message.dart';
 import '../tokens.g.dart';
 import '../touch/app_haptics.dart';
 import 'app_text_input.dart' show isTouchPlatform;
+import 'send_menu.dart';
 
 /// The microphone in an [AppComposer], and what stands in its place while
 /// somebody records.
@@ -384,6 +385,8 @@ class AppVoiceRecorder extends StatefulWidget {
     this.onSeek,
     this.onStep,
     this.onSend,
+    this.sendMenuLabel = '',
+    this.onSendMenu,
   });
 
   final AppRecorderState state;
@@ -419,6 +422,10 @@ class AppVoiceRecorder extends StatefulWidget {
   final ValueChanged<double>? onSeek;
   final ValueChanged<int>? onStep;
   final VoidCallback? onSend;
+
+  /// Opens a menu with other ways to send, see [SendMenu].
+  final String sendMenuLabel;
+  final ValueChanged<Rect>? onSendMenu;
 
   @override
   State<AppVoiceRecorder> createState() => _AppVoiceRecorderState();
@@ -598,21 +605,28 @@ class _AppVoiceRecorderState extends State<AppVoiceRecorder> {
       final buttons = isRecording || widget.onGoOn != null ? 4 : 3;
       final send = AppTooltip(
         text: texts.send,
-        child: AppPressable(
-          label: texts.send,
-          onPressed: widget.isBusy || isStarting ? null : widget.onSend,
-          builder: (context, state) => Container(
-            width: AppControlSizes.touch,
-            height: AppControlSizes.touch,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: colors.accent,
-              shape: BoxShape.circle,
-            ),
-            child: AppIcon(
-              AppIcons.send,
-              size: AppTextSizes.heading,
-              color: colors.onAccent,
+        child: SendMenu(
+          label: widget.sendMenuLabel,
+          onMenu: widget.isBusy || isStarting || widget.onSend == null
+              ? null
+              : widget.onSendMenu,
+          builder: (spokenActions) => AppPressable(
+            label: texts.send,
+            onPressed: widget.isBusy || isStarting ? null : widget.onSend,
+            spokenActions: spokenActions,
+            builder: (context, state) => Container(
+              width: AppControlSizes.touch,
+              height: AppControlSizes.touch,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: colors.accent,
+                shape: BoxShape.circle,
+              ),
+              child: AppIcon(
+                AppIcons.send,
+                size: AppTextSizes.heading,
+                color: colors.onAccent,
+              ),
             ),
           ),
         ),

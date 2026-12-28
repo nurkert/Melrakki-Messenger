@@ -5,9 +5,10 @@
 // clock that is wrong, another device that cancels and changes, and a program that
 // ends anywhere. The server is a simple
 // one that keeps to its rules, so what is in the chat in the end can be compared
-// with what the user was told.
+// with what the user was told. A third of the messages are files.
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +43,12 @@ final class _Known {
   var isUnsure = false;
 }
 
+String? _wordsOf(MessageContent? content) => switch (content) {
+  TextContent(:final text) => text,
+  AttachmentContent(:final caption) => caption,
+  _ => null,
+};
+
 void main() {
   setUpAll(loadLibrary);
   // More of them with SEEDS=200.
@@ -65,6 +72,7 @@ Future<void> _live(int seed) async {
   final storages = [device.storage];
   final known = <String, _Known>{};
   var count = 0;
+  var files = 0;
 
   await device.open();
   await device.account.signInTo(server);
@@ -90,6 +98,7 @@ Future<void> _live(int seed) async {
 
     device
       ..onWritten = (() => point(isNetwork: false))
+      ..onFileWritten = (() => point(isNetwork: false))
       ..line.onPoint = (request, {required isAnswered}) {
         if (Platform.environment['TRACE'] != null) {
           log.add(
@@ -165,10 +174,21 @@ Future<void> _live(int seed) async {
           final time = later.now.add(
             Duration(seconds: 90 + random.nextInt(5000)),
           );
-          log.add('add $words $time');
+          final isFile = happens(0.33);
+          if (isFile) files++;
+          log.add('add $words $time${isFile ? ' with a file' : ''}');
           final before = {...known.keys};
           final result = await act(
-            () => device.scheduled.add(roomId, time, words),
+            () async => isFile
+                ? (await device.scheduled.addFiles(roomId, time, [
+                    NewAttachment(
+                      kind: AttachmentKind.file,
+                      name: 'plan.bin',
+                      bytes: Stream.value(Uint8List(400)),
+                      caption: words,
+                    ),
+                  ])).single
+                : await device.scheduled.add(roomId, time, words),
           );
           // Written down, though the user saw no answer.
           final id = result is String
@@ -176,7 +196,7 @@ Future<void> _live(int seed) async {
               : [
                   for (final message in device.scheduled.all)
                     if (!before.contains(message.id) &&
-                        message.content == TextContent(words))
+                        _wordsOf(message.content) == words)
                       message.id,
                 ].firstOrNull;
           if (id != null) known[id] = _Known(words)..texts = {words};
@@ -220,7 +240,9 @@ Future<void> _live(int seed) async {
           log.add('cancel ${known[message.id]!.text} (${message.state.name})');
           final result = await act(() => device.scheduled.cancel(message.id));
           if (result is MessageContent) {
-            known[message.id]!.isCancelled = true;
+            // Where the former words are in the chat, only a change is put
+            // away.
+            known[message.id]!.isCancelled = !message.isChangeLost;
           } else if (result == null ||
               result is AccountException &&
                   result.failure == AccountFailure.unreachable) {
@@ -314,11 +336,34 @@ Future<void> _live(int seed) async {
         expect(message!.state.needsUser, isTrue, reason: reason);
         expect(
           {...of.texts, ?of.kept},
-          contains((message.content! as TextContent).text),
+          contains(_wordsOf(message.content)),
           reason: reason,
         );
       }
     }
+    // Each file is here as long as its message, and none was sent for nothing.
+    await device.client.files.store.cleaned;
+    expect(
+      {
+        for (final file in await device.files())
+          if (file.isUnsent) file.messageId,
+      },
+      {
+        for (final message in device.scheduled.all)
+          if (message.content is AttachmentContent &&
+              message.state != ScheduleState.sentEarly)
+            message.id,
+      },
+      reason: log.join('\n'),
+    );
+    final losses = log.where(
+      (l) => l == 'killed' || l == 'lost' || l == 'slow',
+    );
+    expect(
+      server.called('/_matrix/media/v3/upload').length,
+      lessThanOrEqualTo(files + losses.length),
+      reason: log.join('\n'),
+    );
   } finally {
     await device.account.close();
     for (final storage in storages) {

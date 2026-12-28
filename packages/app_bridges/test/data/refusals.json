@@ -1,0 +1,548 @@
+[
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/matrix/cryptoerror.go",
+    "isCertain": true,
+    "why": "the bridge hasn't received the decryption keys",
+    "is": "noKeys"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/matrix/matrix.go",
+    "isCertain": true,
+    "why": "the bridge hasn't received the decryption keys. The bridge will retry for 22 seconds",
+    "is": "noKeys"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/matrix/cryptoerror.go",
+    "isCertain": true,
+    "why": "the keys received by the bridge can't decrypt the message",
+    "is": "noKeys"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/matrix/cryptoerror.go",
+    "isCertain": true,
+    "why": "your client encrypted multiple messages with the same key",
+    "is": "noKeys"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/matrix/cryptoerror.go",
+    "isCertain": true,
+    "why": "your client used an outdated encryption session",
+    "is": "noKeys"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/matrix/cryptoerror.go",
+    "isCertain": true,
+    "why": "your client refused to share decryption keys with the bridge",
+    "is": "noKeys"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/matrix/cryptoerror.go",
+    "isCertain": true,
+    "why": "the bridge failed to decrypt the message",
+    "is": "noKeys"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/matrix/cryptoerror.go",
+    "isCertain": true,
+    "why": "your device is not trusted",
+    "is": "untrustedDevice"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/matrix/cryptoerror.go",
+    "isCertain": true,
+    "why": "your device is not trusted (unverified)",
+    "is": "untrustedDevice"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/matrix/cryptoerror.go",
+    "isCertain": true,
+    "why": "the message is not encrypted",
+    "is": null
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/portal.go",
+    "isCertain": true,
+    "why": "media too large: 240.0 MiB is larger than the maximum of 100.0 MiB",
+    "is": "tooLarge"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/portal.go",
+    "isCertain": false,
+    "why": "media duration too long: 2 hours is longer than the maximum of 1 hour",
+    "is": "tooLong"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/portal.go",
+    "isCertain": false,
+    "why": "voice message too long: Signal supports voice messages up to 1 hour long",
+    "is": "tooLong"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/portal.go",
+    "isCertain": true,
+    "why": "unsupported media type (image/heic in m.image)",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "the message is too old to be edited",
+    "is": "changeTooLate"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "the message has been edited too many times",
+    "is": "changedTooOften"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "this bridge does not support edits",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "edits are not allowed in this chat",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "this bridge does not support deleting messages",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "this bridge does not support polls",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "captions are not supported here",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "location messages are not supported here",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "unsupported message type",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "unsupported view-limited type",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "target message not found",
+    "is": "notThere"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "internal database error",
+    "is": null
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "failed to download media",
+    "is": null
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "failed to convert media",
+    "is": null
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": true,
+    "why": "panic in event handler",
+    "is": null
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": false,
+    "why": "remote echo timed out",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/errors.go",
+    "isCertain": false,
+    "why": "remote ack timed out",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/portal.go",
+    "isCertain": true,
+    "why": "You're not logged in",
+    "is": "signedOut"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/portal.go",
+    "isCertain": true,
+    "why": "You're not logged in (no usable logins found)",
+    "is": "signedOut"
+  },
+  {
+    "profile": "mautrix-bridgev2",
+    "source": "mautrix/go v0.33.0, bridgev2/queue.go",
+    "isCertain": true,
+    "why": "you don't have permission to send messages",
+    "is": "notAllowed"
+  },
+  {
+    "profile": "mautrix-whatsapp",
+    "source": "mautrix/whatsapp v0.2611.0, pkg/connector/errors.go",
+    "isCertain": true,
+    "why": "not connected to WhatsApp",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-whatsapp",
+    "source": "mautrix/whatsapp v0.2611.0, pkg/connector/errors.go",
+    "isCertain": false,
+    "why": "no response from WhatsApp",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-whatsapp",
+    "source": "mautrix/whatsapp v0.2611.0, pkg/connector/errors.go",
+    "isCertain": true,
+    "why": "rate limited by WhatsApp",
+    "is": "limited"
+  },
+  {
+    "profile": "mautrix-whatsapp",
+    "source": "mautrix/whatsapp v0.2611.0, pkg/connector/errors.go",
+    "isCertain": true,
+    "why": "you don't have permission to do that on WhatsApp",
+    "is": "notAllowed"
+  },
+  {
+    "profile": "mautrix-whatsapp",
+    "source": "mautrix/whatsapp v0.2611.0, pkg/connector/errors.go",
+    "isCertain": true,
+    "why": "WhatsApp rejected the message",
+    "is": null
+  },
+  {
+    "profile": "mautrix-whatsapp",
+    "source": "mautrix/whatsapp v0.2611.0, pkg/connector/errors.go",
+    "isCertain": false,
+    "why": "unexpected error from WhatsApp",
+    "is": null
+  },
+  {
+    "profile": "mautrix-whatsapp",
+    "source": "mautrix/whatsapp v0.2611.0, pkg/connector/errors.go",
+    "isCertain": true,
+    "why": "only community admins can send announcements",
+    "is": "notAllowed"
+  },
+  {
+    "profile": "mautrix-whatsapp",
+    "source": "mautrix/whatsapp v0.2611.0, pkg/connector/errors.go",
+    "isCertain": true,
+    "why": "sending status messages is disabled",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-signal",
+    "source": "mautrix/signal v0.2611.0, pkg/connector",
+    "isCertain": false,
+    "why": "failed to send to Signal",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-signal",
+    "source": "mautrix/signal v0.2611.0, pkg/connector",
+    "isCertain": true,
+    "why": "rate limited by Signal, try again later",
+    "is": "limited"
+  },
+  {
+    "profile": "mautrix-signal",
+    "source": "mautrix/signal v0.2611.0, pkg/connector",
+    "isCertain": true,
+    "why": "recipient isn't registered on Signal",
+    "is": null
+  },
+  {
+    "profile": "mautrix-signal",
+    "source": "mautrix/signal v0.2611.0, pkg/connector",
+    "isCertain": true,
+    "why": "you don't have permission to do that in this Signal group",
+    "is": "notAllowed"
+  },
+  {
+    "profile": "mautrix-signal",
+    "source": "mautrix/signal v0.2611.0, pkg/connector",
+    "isCertain": true,
+    "why": "only admins can send messages in this group",
+    "is": "notAllowed"
+  },
+  {
+    "profile": "mautrix-telegram",
+    "source": "mautrix/telegram v0.2611.0, pkg/connector",
+    "isCertain": false,
+    "why": "failed to reach Telegram",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-telegram",
+    "source": "mautrix/telegram v0.2611.0, pkg/connector",
+    "isCertain": true,
+    "why": "messages can't be sent to spaces",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-messenger",
+    "source": "mautrix/meta v0.2611.0, pkg",
+    "isCertain": true,
+    "why": "not connected to Facebook",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-messenger",
+    "source": "mautrix/meta v0.2611.0, pkg",
+    "isCertain": false,
+    "why": "no response from Facebook",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-messenger",
+    "source": "mautrix/meta v0.2611.0, pkg",
+    "isCertain": false,
+    "why": "failed to reach Facebook",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-messenger",
+    "source": "mautrix/meta v0.2611.0, pkg",
+    "isCertain": true,
+    "why": "rate limited by Facebook",
+    "is": "limited"
+  },
+  {
+    "profile": "mautrix-messenger",
+    "source": "mautrix/meta v0.2611.0, pkg",
+    "isCertain": true,
+    "why": "logged out of Facebook",
+    "is": "signedOut"
+  },
+  {
+    "profile": "mautrix-messenger",
+    "source": "mautrix/meta v0.2611.0, pkg",
+    "isCertain": true,
+    "why": "Facebook requires you to check your account on the website or app",
+    "is": null
+  },
+  {
+    "profile": "mautrix-instagram",
+    "source": "mautrix/meta v0.2611.0, pkg",
+    "isCertain": true,
+    "why": "not connected to Instagram",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-instagram",
+    "source": "mautrix/meta v0.2611.0, pkg",
+    "isCertain": false,
+    "why": "no response from Instagram",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-instagram",
+    "source": "mautrix/meta v0.2611.0, pkg",
+    "isCertain": false,
+    "why": "failed to reach Instagram",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-instagram",
+    "source": "mautrix/meta v0.2611.0, pkg",
+    "isCertain": true,
+    "why": "rate limited by Instagram",
+    "is": "limited"
+  },
+  {
+    "profile": "mautrix-instagram",
+    "source": "mautrix/meta v0.2611.0, pkg",
+    "isCertain": true,
+    "why": "logged out of Instagram",
+    "is": "signedOut"
+  },
+  {
+    "profile": "mautrix-instagram",
+    "source": "mautrix/meta v0.2611.0, pkg",
+    "isCertain": true,
+    "why": "Instagram requires you to check your account on the website or app",
+    "is": null
+  },
+  {
+    "profile": "mautrix-messenger",
+    "source": "mautrix/meta v0.2611.0, pkg",
+    "isCertain": true,
+    "why": "you don't have permission to do that on Facebook",
+    "is": "notAllowed"
+  },
+  {
+    "profile": "mautrix-linkedin",
+    "source": "mautrix/linkedin v0.2611.0, pkg/connector",
+    "isCertain": true,
+    "why": "not logged in to LinkedIn",
+    "is": "signedOut"
+  },
+  {
+    "profile": "mautrix-linkedin",
+    "source": "mautrix/linkedin v0.2611.0, pkg/connector",
+    "isCertain": false,
+    "why": "failed to reach LinkedIn",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-linkedin",
+    "source": "mautrix/linkedin v0.2611.0, pkg/connector",
+    "isCertain": false,
+    "why": "LinkedIn didn't respond in time",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-linkedin",
+    "source": "mautrix/linkedin v0.2611.0, pkg/connector",
+    "isCertain": false,
+    "why": "LinkedIn returned a server error",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-linkedin",
+    "source": "mautrix/linkedin v0.2611.0, pkg/connector",
+    "isCertain": true,
+    "why": "rate limited by LinkedIn",
+    "is": "limited"
+  },
+  {
+    "profile": "mautrix-linkedin",
+    "source": "mautrix/linkedin v0.2611.0, pkg/connector",
+    "isCertain": true,
+    "why": "you don't have permission to do that on LinkedIn",
+    "is": "notAllowed"
+  },
+  {
+    "profile": "mautrix-linkedin",
+    "source": "mautrix/linkedin v0.2611.0, pkg/connector",
+    "isCertain": true,
+    "why": "voice messages aren't supported right now",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-linkedin",
+    "source": "mautrix/linkedin v0.2611.0, pkg/connector",
+    "isCertain": true,
+    "why": "LinkedIn rejected the request",
+    "is": null
+  },
+  {
+    "profile": "mautrix-discord-legacy",
+    "source": "mautrix/discord v0.7.7, portal.go",
+    "isCertain": true,
+    "why": "Attachment is too large",
+    "is": "tooLarge"
+  },
+  {
+    "profile": "mautrix-discord-legacy",
+    "source": "mautrix/discord v0.7.7, portal.go",
+    "isCertain": true,
+    "why": "Message is too long: Must be 2000 or fewer in length.",
+    "is": "tooLong"
+  },
+  {
+    "profile": "mautrix-discord-legacy",
+    "source": "mautrix/discord v0.7.7, portal.go",
+    "isCertain": true,
+    "why": "Unsupported emoji",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-discord-legacy",
+    "source": "mautrix/discord v0.7.7, portal.go",
+    "isCertain": true,
+    "why": "unknown msgtype",
+    "is": "notSupported"
+  },
+  {
+    "profile": "mautrix-discord-legacy",
+    "source": "mautrix/discord v0.7.7, portal.go",
+    "isCertain": true,
+    "why": "You don't have the permissions to do that",
+    "is": "notAllowed"
+  },
+  {
+    "profile": "mautrix-discord-legacy",
+    "source": "mautrix/discord v0.7.7, portal.go",
+    "isCertain": true,
+    "why": "You can't send messages to this user",
+    "is": "notAllowed"
+  },
+  {
+    "profile": "mautrix-discord-legacy",
+    "source": "mautrix/discord v0.7.7, portal.go",
+    "isCertain": false,
+    "why": "HTTP request timed out",
+    "is": "unreachable"
+  },
+  {
+    "profile": "mautrix-discord-legacy",
+    "source": "mautrix/discord v0.7.7, portal.go",
+    "isCertain": false,
+    "why": "connection reset",
+    "is": "unreachable"
+  }
+]

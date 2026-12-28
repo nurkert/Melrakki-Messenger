@@ -508,6 +508,50 @@
         "high"
       ]
     },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the bot says that a message did not get through. In a file that extends another one the reasons go in front of its own.",
+      "properties": {
+        "refused": {
+          "type": "string",
+          "description": "The whole notice where it is certain, with the reason as its part why."
+        },
+        "unsure": {
+          "type": "string",
+          "description": "The same where the message may have arrived all the same."
+        },
+        "trying": {
+          "type": "string",
+          "description": "A reason with which the bridge says that it tries again."
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "when",
+              "is"
+            ],
+            "properties": {
+              "when": {
+                "type": "string"
+              },
+              "is": {
+                "$ref": "#/$defs/fault"
+              }
+            }
+          }
+        },
+        "codes": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/fault"
+          }
+        }
+      }
+    },
     "chats": {
       "type": "object",
       "additionalProperties": false,
@@ -540,6 +584,22 @@
     }
   },
   "$defs": {
+    "fault": {
+      "enum": [
+        "noKeys",
+        "untrustedDevice",
+        "tooLarge",
+        "tooLong",
+        "notSupported",
+        "changeTooLate",
+        "changedTooOften",
+        "signedOut",
+        "notAllowed",
+        "limited",
+        "unreachable",
+        "notThere"
+      ]
+    },
     "id": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"

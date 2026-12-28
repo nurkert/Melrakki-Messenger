@@ -309,6 +309,33 @@ void main() {
     expect(issues(timeline), {(abroad, RecipientProblem.noKeys)});
   });
 
+  test('no word of the bridge takes the place of what the keys say', () async {
+    owner(bot).add('BRIDGE', isSigned: false);
+    final timeline = await open({
+      _dm: world.room(_dm, isEncrypted: true),
+    }, isConfirmed: true);
+    final one = await say(timeline, 'One');
+    expect(one.unreached, Unreached.everybody);
+    world.happens(
+      _dm,
+      events: [
+        event('com.beeper.message_send_status', {
+          'm.relates_to': {'rel_type': 'm.reference', 'event_id': one.id},
+          'status': 'SUCCESS',
+        }, sender: bot),
+        event('m.room.message', {
+          'msgtype': 'm.text',
+          'body': 'After it',
+        }, sender: lena),
+      ],
+    );
+    await timeline.shows(
+      (s) => s.messages.first.content == const TextContent('After it'),
+    );
+    expect(said(timeline, 'One').unreached, Unreached.everybody);
+    expect(said(timeline, 'One').report, isNull);
+  });
+
   test('a bot without any device', () async {
     final timeline = await open({
       _dm: world.room(_dm, isEncrypted: true),

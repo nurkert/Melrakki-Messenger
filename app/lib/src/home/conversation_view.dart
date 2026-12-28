@@ -61,6 +61,7 @@ import 'composer_bars.dart' show barrierIn;
 import 'link_dialog.dart';
 import 'message_dialogs.dart';
 import 'message_view.dart';
+import 'service_report.dart';
 import 'threads_dialog.dart';
 
 /// One open chat.
@@ -366,6 +367,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     // Every way here, not only the button.
     if (!isEdit && ref.read(lanesProvider(widget.chatId)).block != null) return;
     _isSending = true;
+    final held = isEdit ? null : await whyHeld(_text.text);
+    if (held != null || !mounted) {
+      _isSending = false;
+      return mounted ? say(held) : null;
+    }
     final isStored = await _timeline.send(_text.text);
     _isSending = false;
     if (!mounted || !isStored) return;
@@ -1484,6 +1490,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           before.edit != message.edit ||
           before.delivery != message.delivery ||
           before.unreached != message.unreached ||
+          before.report != message.report ||
           before.protection != message.protection ||
           // What stands beside a name can take a line of its own.
           before.isNameShared != message.isNameShared ||
@@ -2378,6 +2385,15 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   void retry(String id) => unawaited(_timeline.retry(id));
 
   @override
+  void explain(Message message, {String? changeId}) => _open(
+    ServiceReportDialog(
+      chatId: widget.chatId,
+      messageKey: message.key,
+      changeId: changeId,
+    ),
+  );
+
+  @override
   void sendAgain(List<Message> messages) =>
       unawaited(_timeline.sendAgain([for (final m in messages) m.id]));
 
@@ -2626,7 +2642,15 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       // In a chat that has ended nothing waits any more.
       Delivery.sending => isMember ? texts.sending : null,
       Delivery.failed => texts.sendFailed,
-      Delivery.sent when message.unreached == null => texts.messageSent,
+      Delivery.sent when message.unreached == null =>
+        switch (message.report?.answer) {
+          null => texts.messageSent,
+          ServiceAnswer.arrived => texts.serviceArrived(
+            ref.read(timelineProvider(widget.chatId)).state.bridge?.service ??
+                texts.anotherService,
+          ),
+          _ => null,
+        },
       _ => null,
     },
     if (saysSomething(message.content) &&
@@ -2760,6 +2784,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
           ],
           if (view.canSendAgain(message))
             entry(texts.retry, AppIcons.send, (m) => sendAgain([m])),
+          if (message.report?.isFailure ?? false) ...[
+            // Where it may be there already, that is said first.
+            if (message.report!.answer == ServiceAnswer.refused &&
+                view.canTryAgain(message))
+              entry(texts.retry, AppIcons.send, (m) => sendAgain([m])),
+            entry(texts.whyButton, AppIcons.info, explain),
+          ],
           if (view.canReply(message))
             entry(texts.actionReply, AppIcons.reply, reply),
           if (message.threadId == null && view.canReplyInThread(message))

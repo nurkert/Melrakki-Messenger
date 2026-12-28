@@ -16,6 +16,7 @@ import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../lanes/lane_texts.dart';
 import '../lanes/lanes_controller.dart';
+import '../scheduled/schedule_dialog.dart';
 import '../shared/ability_texts.dart';
 import '../shared/chat_texts.dart';
 import 'attachment_texts.dart';
@@ -24,6 +25,16 @@ import 'handing_out.dart';
 import 'paste_files.dart';
 import 'picture_store.dart';
 import 'playing.dart';
+
+/// Stores [files] to go out from [time] on. Returns why that did not work.
+/// [chosen] is what they were made of, to show it again.
+typedef ScheduleFiles = Future<AccountException?> Function(
+  List<NewAttachment> files,
+  String caption,
+  Destination to,
+  DateTime time,
+  ChosenFiles chosen,
+);
 
 /// Shows what was chosen before anything is sent: in which order, with which
 /// words, how large, and what it can tell about the person.
@@ -40,6 +51,8 @@ class SendDialog extends ConsumerStatefulWidget {
     required this.onMore,
     required this.onPaste,
     required this.onSend,
+    required this.onSchedule,
+    required this.whyHeld,
   });
 
   final String chatId;
@@ -64,6 +77,13 @@ class SendDialog extends ConsumerStatefulWidget {
     Destination to,
   )
   onSend;
+
+  /// Null where nothing can be sent later.
+  final ScheduleFiles? onSchedule;
+
+  /// Why the caption cannot go out now, or null: it can have come back from a
+  /// scheduled message that is not cancelled yet.
+  final Future<String?> Function(String caption) whyHeld;
 
   @override
   ConsumerState<SendDialog> createState() => _SendDialogState();
@@ -338,7 +358,66 @@ class _SendDialogState extends ConsumerState<SendDialog> {
   /// The dialog was closed. It is still there while it moves away.
   bool get _isGone => !mounted || !(ModalRoute.of(context)?.isActive ?? false);
 
-  Future<void> _send() async {
+  Future<void> _send() => _go((files, caption, to, _) async {
+    final isStored = await widget.onSend(files, caption, to);
+    if (!isStored && mounted) {
+      _problem = AppLocalizations.of(context).failureUnexpected;
+    }
+    return isStored;
+  });
+
+  /// How many messages it becomes: some services take no words with a file.
+  int get _count {
+    final first = _files.files.firstOrNull;
+    return _files.files.length +
+        (first != null && _planOf(first, caption: _caption.text).isCaptionApart
+            ? 1
+            : 0);
+  }
+
+  void _askWhen() => unawaited(
+    showAppDialog<void>(
+      context,
+      closeLabel: AppLocalizations.of(context).close,
+      builder: (_) => ScheduleDialog(
+        chatId: widget.chatId,
+        count: _count,
+        to: (context, ref) => AppLocalizations.of(context).goesTo(
+          context,
+          widget.to,
+          ref.watch(lanesProvider(widget.chatId)),
+          ref.read(draftsProvider).threadOf(widget.chatId),
+        ),
+        onTime: (time) async {
+          AccountException? problem;
+          await _go((files, caption, to, chosen) async {
+            problem = await widget.onSchedule!(
+              files,
+              caption,
+              to,
+              time,
+              chosen,
+            );
+            return problem == null;
+          });
+          // Whatever else is in the way is said here, below that dialog.
+          return problem;
+        },
+      ),
+    ),
+  );
+
+  /// Prepares the files and gives them to [store], which says whether they are
+  /// stored now.
+  Future<void> _go(
+    Future<bool> Function(
+      List<NewAttachment> files,
+      String caption,
+      Destination to,
+      ChosenFiles chosen,
+    )
+    store,
+  ) async {
     final texts = AppLocalizations.of(context);
     if (_preparing != null || _isGone) return;
     // More can be added meanwhile. It stays for another time.
@@ -349,6 +428,7 @@ class _SendDialogState extends ConsumerState<SendDialog> {
         _planOf(files.first, caption: _caption.text).isCaptionApart) {
       return;
     }
+    final chosen = _files;
     final caption = _caption.text;
     final size = _files.size;
     final ready = <NewAttachment>[];
@@ -358,8 +438,13 @@ class _SendDialogState extends ConsumerState<SendDialog> {
     setState(() {
       _problem = null;
       _goesTo = to;
+      _preparing = 1;
     });
     try {
+      if (await widget.whyHeld(caption) case final why? when !_isGone) {
+        return setState(() => _problem = why);
+      }
+      if (_isGone) return;
       for (final (i, file) in files.indexed) {
         setState(() => _preparing = i + 1);
         final next = await _prepare(file, i == 0 ? caption.trim() : '');
@@ -389,11 +474,8 @@ class _SendDialogState extends ConsumerState<SendDialog> {
       }
       if (isTooLarge || isOther) return;
       setState(() => _isStoring = true);
-      final isStored = await widget.onSend(ready, caption, to);
-      if (_isGone) return;
-      if (!isStored) {
-        return setState(() => _problem = texts.failureUnexpected);
-      }
+      final isStored = await store(ready, caption, to, chosen);
+      if (_isGone || !isStored) return;
       final rest = _files.without(files);
       _waiting.change(rest);
       if (rest.files.isEmpty) return _leave();
@@ -465,6 +547,12 @@ class _SendDialogState extends ConsumerState<SendDialog> {
                 : () => widget.onMore(placeOnScreen(button) ?? Rect.zero),
           ),
         ),
+        if (widget.onSchedule != null)
+          AppButton(
+            label: texts.scheduleTitle,
+            icon: AppIcon(AppIcons.clock),
+            onPressed: isBusy || isBlocked || files.isEmpty ? null : _askWhen,
+          ),
         AppButton(
           label: texts.send,
           kind: AppButtonKind.primary,

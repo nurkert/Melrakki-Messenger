@@ -68,7 +68,7 @@ To ask for a confirmed address instead, set `registrations_require_3pid: [email]
 python3 server/with_bridge.py sh -c 'cd packages/app_matrix && flutter test test/integration/bridge_api_test.dart test/integration/simulated_bridge_test.dart'
 ```
 
-With `BRIDGE_SELF_SIGN=false` before it the bridge does not sign its device, like many that somebody runs; `bridge_reach_test.dart` needs that. In a private chat of this bridge the other person repeats what the bridge could read.
+With `BRIDGE_SELF_SIGN=false` before it the bridge does not sign its device, like many that somebody runs; `bridge_reach_test.dart` needs that. With `BRIDGE_REPORTS=true` it says of each message what became of it; `message_reports_test.dart` runs with it and without. In a private chat of this bridge the other person repeats what the bridge could read.
 
 What all bots say is recorded and compared by [`dialogues/`](dialogues/README.md).
 

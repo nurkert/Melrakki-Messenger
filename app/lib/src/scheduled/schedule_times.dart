@@ -49,6 +49,11 @@ List<ScheduleProposal> proposalsAt(
 bool isAhead(DateTime time, DateTime now, Duration longest) =>
     !time.isBefore(now.add(leastAhead)) && !time.isAfter(now.add(longest));
 
+/// Whether messages that go out at [times], one after the other, need more than
+/// one minute.
+bool needsMinutes(List<DateTime> times) =>
+    times.last.difference(times.first) >= const Duration(minutes: 1);
+
 /// [wish], or the next minute in which there is room for one more. Within a
 /// minute the seconds are a matter of the account.
 DateTime freeMinute(DateTime wish, DateTime Function(DateTime wish) free) {
