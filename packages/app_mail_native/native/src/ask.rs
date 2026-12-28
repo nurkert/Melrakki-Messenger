@@ -35,7 +35,25 @@ pub struct Given {
 #[derive(Default)]
 pub struct Room {
     copies: Vec<Vec<u8>>,
-    places: Vec<Box<Given>>,
+    /// Each comes from a box, which only [`free_place`] makes of it again. Kept as
+    /// boxes, moving one would take the right to use it from the caller.
+    places: Vec<*mut Given>,
+}
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        for place in self.places.drain(..) {
+            // SAFETY: it is out of the list now.
+            unsafe { free_place(place) };
+        }
+    }
+}
+
+/// # Safety
+/// `place` comes from the list of a [`Room`] and is not in it any more.
+unsafe fn free_place(place: *mut Given) {
+    // SAFETY: only [`app_mail_new`] puts something into the list, from a box.
+    drop(unsafe { Box::from_raw(place) });
 }
 
 /// The questions.
@@ -203,14 +221,13 @@ pub unsafe extern "C" fn app_mail_free_copy(room: *mut Room, copy: *const u8) {
 /// `room` is open, and nobody else uses it during the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn app_mail_new(room: *mut Room) -> *mut Given {
-    let mut given = Box::new(Given {
+    let place = Box::into_raw(Box::new(Given {
         data: ptr::null(),
         size: 0,
         answer: Vec::new(),
-    });
-    let place = &raw mut *given;
+    }));
     // SAFETY: as promised by the caller.
-    unsafe { &mut *room }.places.push(given);
+    unsafe { &mut *room }.places.push(place);
     place
 }
 
@@ -249,11 +266,9 @@ pub unsafe extern "C" fn app_mail_ask(
 pub unsafe extern "C" fn app_mail_give_back(room: *mut Room, given: *const Given) {
     // SAFETY: as promised by the caller.
     let places = &mut unsafe { &mut *room }.places;
-    if let Some(at) = places
-        .iter()
-        .rposition(|one| ptr::eq(&raw const **one, given))
-    {
-        places.swap_remove(at);
+    if let Some(at) = places.iter().rposition(|one| ptr::eq(*one, given)) {
+        // SAFETY: it is out of the list now.
+        unsafe { free_place(places.swap_remove(at)) };
     }
 }
 
