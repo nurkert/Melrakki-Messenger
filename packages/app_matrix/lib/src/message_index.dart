@@ -1932,6 +1932,13 @@ final class MessageIndex {
       if (i == _events.length) break;
       final event = _events[i];
       final id = event.eventId as String;
+      if (_isEntry(event)) {
+        // Nothing older is news to the user. Only the server can count the
+        // invitation.
+        result.isAll = true;
+        first ??= i;
+        break;
+      }
       final lane = _laneOf(id);
       final message = _entries[id]?.message;
       if (lane != null && message != null && reached.contains(lane.root)) {
@@ -1972,6 +1979,17 @@ final class MessageIndex {
     }
     return result;
   }
+
+  /// Whether the user has come into the chat with [event].
+  bool _isEntry(Event event) =>
+      event.type == EventTypes.RoomMember &&
+      event.stateKey == _me &&
+      event.content['membership'] == 'join' &&
+      // A server that does not say what was before can mean a new name.
+      switch (event.prevContent?['membership']) {
+        final String before => before != 'join',
+        _ => false,
+      };
 
   /// Whether the event [id] is among the events.
   bool has(String id) => switch (_entries[_now(id)]) {

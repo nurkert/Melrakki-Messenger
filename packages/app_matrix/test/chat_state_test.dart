@@ -83,6 +83,66 @@ void main() {
     },
   };
 
+  group('after an invitation was accepted', () {
+    // Servers count the invitation itself as something unread, some of them only
+    // after half a minute.
+    Map<String, Object?> entry() => {
+      ...member(userId, name: 'Alice'),
+      'unsigned': {
+        'prev_content': {'membership': 'invite'},
+      },
+    };
+
+    Future<void> come(List<Map<String, Object?>> timeline, int unread) async {
+      final account = await open();
+      await account.signInTo(server);
+      server.pushRoom(
+        state: [
+          event('m.room.create', {}, stateKey: ''),
+          member(bob),
+        ],
+        timeline: timeline,
+        unread: unread,
+      );
+      server.pushAccountDataOfAll('org.example.end', {});
+      await listed((_) => true);
+      // Once it was looked at.
+      await account.news.first;
+    }
+
+    test('it is not one more unread message', () async {
+      await come([
+        text('before', sender: bob),
+        entry(),
+        text('one', sender: bob),
+        text('two', sender: bob),
+      ], 3);
+      expect((await listed((c) => c.unread != 3)).unread, 2);
+      // The same once the chat is open.
+      final timeline = await account!.openTimeline(roomId);
+      expect(timeline.state.unreadOf, {null: 2});
+    });
+
+    test('a chat without a message has nothing unread', () async {
+      await come([entry()], 1);
+      expect((await listed((c) => c.unread != 1)).unread, 0);
+    });
+
+    test('a new name is no way in', () async {
+      await come([
+        text('one', sender: bob),
+        {
+          ...member(userId, name: 'Alicia'),
+          'unsigned': {
+            'prev_content': {'membership': 'join'},
+          },
+        },
+        text('two', sender: bob),
+      ], 2);
+      expect(account!.chats.single.unread, 2);
+    });
+  });
+
   group('receipts of others', () {
     test('stand at the last message they have seen', () async {
       final first = text('first');
