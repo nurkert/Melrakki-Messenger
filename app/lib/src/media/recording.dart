@@ -78,6 +78,9 @@ final class Recording extends Notifier<RecordingView> {
   /// So long before the limit somebody is told.
   static const warning = Duration(minutes: 1);
 
+  /// So long before one is longer than the service behind the chat takes it.
+  static const soon = Duration(seconds: 10);
+
   /// Up to the next second, so that a time that runs down ends at 0.
   static Duration wholeSeconds(Duration time) =>
       Duration(seconds: (time.inMilliseconds / 1000).ceil());
