@@ -43,12 +43,15 @@ class ListensAtEarRow extends ConsumerWidget {
       return const SizedBox();
     }
     final texts = AppLocalizations.of(context);
-    return AppSwitchRow(
-      label: texts.listensAtEar,
-      hint: texts.listensAtEarText,
-      value: ref.watch(listensAtEarProvider),
-      onChanged: (isOn) =>
-          ref.read(listensAtEarProvider.notifier).set(isOn: isOn),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: AppSwitchRow(
+        label: texts.listensAtEar,
+        hint: texts.listensAtEarText,
+        value: ref.watch(listensAtEarProvider),
+        onChanged: (isOn) =>
+            ref.read(listensAtEarProvider.notifier).set(isOn: isOn),
+      ),
     );
   }
 }

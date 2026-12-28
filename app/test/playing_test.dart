@@ -9,6 +9,7 @@ import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/media/playing.dart';
 import 'package:app/src/media/recording.dart';
+import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -40,8 +41,10 @@ void main() {
     List<MediaMessage> messages, {
     Size size = desktop,
     bool opens = true,
+    void Function(AppTester app)? prepare,
   }) async {
     final app = await AppTester.create(tester);
+    prepare?.call(app);
     await app.createVault();
     sound = app.sound = FakeSound(tester);
     media = MediaChat.of(messages);
@@ -213,6 +216,47 @@ void main() {
         expect(sound.calls.where((c) => c == 'open'), hasLength(2));
         expect(sound.earCalls.skip(2), ['ear false', 'watch false']);
         expect(labelled('Pause'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'does not lock the app while it is heard at the ear, but afterwards',
+      variant: _phone,
+      (tester) async {
+        for (final atEar in [false, true]) {
+          var now = Duration.zero;
+          final start = DateTime(2026, 12, 28, 12);
+          final app = await open(
+            tester,
+            [spoken(const Duration(minutes: 20), time: _at(1))],
+            size: phone,
+            prepare: (app) => app
+              ..uptime = (() => now)
+              ..clock = () => start.add(now),
+          );
+          sound.length = const Duration(minutes: 20);
+          await app.tap(labelled('Play'));
+          if (atEar) await sound.near(isNear: true);
+          var place = Duration.zero;
+          Future<void> pass(Duration time) async {
+            for (var t = Duration.zero; t < time;) {
+              const step = Duration(seconds: 1);
+              t += step;
+              now += step;
+              await sound.playTo(place += step);
+              await tester.pump(const Duration(milliseconds: 700));
+            }
+          }
+
+          await pass(const Duration(minutes: 7));
+          expect(app.phase, atEar ? isA<Unlocked>() : isA<Locked>());
+          if (!atEar) continue;
+          // The way back to the hand, and nobody touches it.
+          await sound.near(isNear: false);
+          await pass(const Duration(minutes: 6));
+          expect(app.phase, isA<Locked>());
+          expect(sound.earCalls.skip(2), ['ear false', 'watch false']);
+        }
       },
     );
 
