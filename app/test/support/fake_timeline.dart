@@ -187,6 +187,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   bool _isMember = true;
   BridgeCheck? _bridge;
   Unreached? _unreached;
+  ChatAbilities _abilities = ChatAbilities.all;
   Set<String> _ignored = const {};
   FakeAnswer _answer = FakeAnswer.accepts;
   final _states = StreamController<TimelineState>.broadcast();
@@ -322,6 +323,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   set isMember(bool value) => _set(() => _isMember = value);
   set bridge(BridgeCheck? value) => _set(() => _bridge = value);
   set unreached(Unreached? value) => _set(() => _unreached = value);
+  set abilities(ChatAbilities value) => _set(() => _abilities = value);
 
   /// People of whom nothing is shown.
   set ignored(Set<String> value) => _set(() => _ignored = {...value});
@@ -554,6 +556,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
       isMember: _isMember,
       bridge: _bridge,
       unreached: _unreached,
+      abilities: _abilities,
     );
     if (identical(next.messages, state.messages) &&
         next.hasOlder == state.hasOlder &&
@@ -568,7 +571,8 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
         sameEntries(next.threads, state.threads) &&
         next.isMember == state.isMember &&
         next.bridge == state.bridge &&
-        next.unreached == state.unreached) {
+        next.unreached == state.unreached &&
+        next.abilities == state.abilities) {
       return;
     }
     state = next;

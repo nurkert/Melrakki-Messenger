@@ -2,6 +2,7 @@
 import 'bridge_text.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
+import 'room_words.dart';
 import 'safe_pattern.dart';
 import 'sign_in.dart';
 import 'web_page.dart';
@@ -202,6 +203,7 @@ final class BotProfile {
     required this.web,
     required this.risk,
     this.people = const PeopleRules(),
+    this.chats,
     this.isAdded = false,
   });
 
@@ -231,6 +233,10 @@ final class BotProfile {
   final Map<String, WebPage> web;
   final RiskLevel risk;
   final PeopleRules people;
+
+  /// What can be done in the chats of the service, where its bridge does not say
+  /// so itself. Null if nothing is known.
+  final KnownChats? chats;
 
   /// Whether the user added it. It can name any service, also one of the app,
   /// so whoever offers it has to say that it did not come with the app.

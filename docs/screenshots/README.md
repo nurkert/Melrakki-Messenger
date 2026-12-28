@@ -167,6 +167,13 @@ People from another service by name or number, and never by an ID.
 <a href="service-names-phone-dark-german.webp"><img src="small/service-names-phone-dark-german.webp" width="250" alt="People from another service by name or number, and never by an ID. (phone, dark, German)"></a>
 </p>
 
+What another service no longer takes is said in time, and no word of it is lost.
+
+<p>
+<a href="too-late-to-change-phone.webp"><img src="small/too-late-to-change-phone.webp" width="250" alt="What another service no longer takes is said in time, and no word of it is lost. (phone)"></a>
+<a href="too-late-to-change-phone-dark-german.webp"><img src="small/too-late-to-change-phone-dark-german.webp" width="250" alt="What another service no longer takes is said in time, and no word of it is lost. (phone, dark, German)"></a>
+</p>
+
 ## Private by default
 
 The first start leads through one landscape, one question at a time.

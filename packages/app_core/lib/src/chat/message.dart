@@ -197,7 +197,7 @@ final class ReadReceipt {
 
 /// That a message is not the first version of itself.
 final class MessageEdit {
-  const MessageEdit(this.time, {this.hidesNewer = false});
+  const MessageEdit(this.time, {this.hidesNewer = false, this.count = 1});
 
   /// When the newest version was written.
   final DateTime time;
@@ -206,9 +206,13 @@ final class MessageEdit {
   /// that the sender wrote it.
   final bool hidesNewer;
 
+  /// How often it was changed, as far as this device knows.
+  final int count;
+
   @override
   bool operator ==(Object other) =>
       other is MessageEdit &&
+      other.count == count &&
       other.time == time &&
       other.hidesNewer == hidesNewer;
 

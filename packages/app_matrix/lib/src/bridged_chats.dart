@@ -251,6 +251,18 @@ final class BridgedChats {
     _ => null,
   };
 
+  /// How [chatId] looks if the bridge that made it still counts, whatever the
+  /// user has chosen to see.
+  ResolvedRoom? connectionOf(String chatId) =>
+      madeBy(chatId) == null ? null : _looks[chatId];
+
+  /// For everything that a bridge says in a room. Null while the user has
+  /// confirmed none.
+  RoomReader? get reader => switch (_registry) {
+    null => null,
+    final registry => RoomReader(registry),
+  };
+
   /// Whether [user] is somebody in [chatId] whom its bridge has made for a
   /// person at the service.
   bool isGhostIn(String chatId, String user) => switch (madeBy(chatId)) {

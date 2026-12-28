@@ -21,6 +21,14 @@ import 'support/gallery.dart';
 import 'support/sample_pictures.dart';
 import 'support/story.dart';
 
+/// Of what WhatsApp takes only what is seen here.
+const _whatsapp = ChatAbilities(
+  source: AbilitySource.bridge,
+  service: 'WhatsApp',
+  edit: Support.fully,
+  editsFor: Duration(minutes: 15),
+);
+
 void main() {
   setUpAll(loadGalleryFonts);
 
@@ -318,6 +326,8 @@ void main() {
     'A chat from another service looks like any other. How it gets there is '
         'said openly.',
     places: [onPhone],
+    prepare: (app, story) =>
+        story.account.timelines['mum']!.abilities = _whatsapp,
     act: (at) async {
       await at.open('mum');
       await at.run(AppAction.chatDetails);
@@ -332,6 +342,33 @@ void main() {
     places: [onPhone, onPhone.dark.german],
     prepare: (app, story) => story.addClimbing(),
     act: (at) => at.open(Story.climbing),
+  );
+
+  picture(
+    'too-late-to-change',
+    Topic.people,
+    'What another service no longer takes is said in time, and no word of it '
+        'is lost.',
+    places: [onPhone, onPhone.german.dark],
+    prepare: (app, story) => story.account.timelines['mum']!.receive(
+      message(
+        story.t('Yes, there is a stove', 'Ja, es gibt einen Ofen'),
+        sender: anna,
+        time: storyNow.subtract(const Duration(minutes: 16)),
+      ),
+    ),
+    act: (at) async {
+      await at.open('mum');
+      await at.run(AppAction.editLastMessage);
+      await at.type(
+        find.byType(AppComposer),
+        at.story.t(
+          'Yes, there is a stove. And wood for a week',
+          'Ja, es gibt einen Ofen. Und Holz für eine Woche',
+        ),
+      );
+      at.story.account.timelines['mum']!.abilities = _whatsapp;
+    },
   );
 
   picture(

@@ -58,5 +58,55 @@
       ]
     }
   },
-  "risk": "raised"
+  "risk": "raised",
+  "chats": {
+    "source": "github.com/mautrix/meta v0.2611.0, pkg/connector/capabilities.go",
+    "readOn": "2026-12-28",
+    "all": {
+      "reaction": 2,
+      "reaction_count": 1,
+      "reply": 2,
+      "thread": 0,
+      "edit": 2,
+      "edit_max_count": 5,
+      "edit_max_age": 900,
+      "delete": 2,
+      "poll": 0,
+      "poll_end": 0,
+      "poll_hidden_votes": 0,
+      "location_message": 0,
+      "max_text_length": 20000,
+      "typing_notifications": true,
+      "formatting": { "user_link": 2, "code_block": 2, "inline_code": 2, "bold": 2, "italic": 2, "strikethrough": 2, "blockquote": 2 },
+      "file": {
+        "m.image": {
+          "mime_types": { "image/jpeg": 2, "image/png": 2, "image/gif": 2, "image/webp": 2 },
+          "caption": 2,
+          "max_caption_length": 20000,
+          "max_size": 100000000
+        },
+        "m.video": {
+          "mime_types": { "video/mp4": 2, "video/quicktime": 2, "video/webm": 1, "video/ogg": 1 },
+          "caption": 2,
+          "max_caption_length": 20000,
+          "max_size": 100000000
+        },
+        "m.audio": { "mime_types": {"audio/mpeg": 2, "audio/mp4": 2, "audio/wav": 2}, "caption": -1, "max_size": 100000000 },
+        "org.matrix.msc3245.voice": { "mime_types": {"audio/mp4": 2, "audio/ogg": 1}, "caption": -1, "max_size": 100000000 },
+        "m.sticker": { "mime_types": {"image/png": 2, "image/webp": 2}, "caption": -1, "max_size": 100000000 },
+        "m.file": { "mime_types": {"*/*": 2}, "caption": 2, "max_caption_length": 20000, "max_size": 100000000 }
+      }
+    },
+    "direct": {
+      "state": {},
+      "member_actions": {}
+    },
+    "group": {
+      "poll": 1,
+      "poll_multiple_choice_only": true,
+      "poll_option_max_length": 140,
+      "state": { "m.room.name": {"level": 2}, "m.room.avatar": {"level": 2} },
+      "member_actions": { "invite": 2, "kick": 2 }
+    }
+  }
 }

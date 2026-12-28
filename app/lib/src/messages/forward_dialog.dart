@@ -2,7 +2,7 @@
 import 'dart:async';
 
 import 'package:app_core/app_core.dart';
-import 'package:app_matrix/pictures.dart' show preparedSticker;
+import 'package:app_matrix/pictures.dart' show preparedSticker, typeOfPrepared;
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -117,9 +117,33 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
     return view.state.rights.canSendStickers ? null : texts.forwardNotAllowed;
   }
 
+  /// What the sticker becomes at the service behind a chat. Until it is drawn
+  /// again its form is the word of whoever sent it.
+  FileUse _useIn(TimelineView view) {
+    final ready = _ready?.picture;
+    return view.abilities
+        .planFor(
+          FileUse.sticker,
+          type: ready == null ? _sticker?.picture.type : typeOfPrepared(ready),
+          size: ready?.size,
+        )
+        .use;
+  }
+
+  /// Null if it stays a sticker.
+  String? _formIn(TimelineView view, AppLocalizations texts) {
+    final service = view.abilities.service ?? '';
+    return switch (_useIn(view)) {
+      FileUse.sticker => null,
+      FileUse.picture => texts.abilityStickerAsPicture(service),
+      _ => texts.abilityAsFile(1, service),
+    };
+  }
+
   /// Returns what went wrong.
   Future<String?> _trySend(Chat to, AppLocalizations texts) async {
     final controller = ref.read(timelineProvider(to.id).notifier);
+    final said = _formIn(ref.read(timelineProvider(to.id)), texts);
     if (_ready == null) {
       final sticker = _sticker;
       if (sticker == null) return texts.forwardGone;
@@ -145,6 +169,9 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
       _to = now;
       return texts.forwardChanged;
     }
+    final form = _formIn(ref.read(timelineProvider(to.id)), texts);
+    // The next press knows it.
+    if (form != null && form != said) return form;
     final ready = _ready!;
     _ready = null;
     final failure = await controller.sendApart(ready);
@@ -316,6 +343,10 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
               ),
             ),
           const SizedBox(height: 16),
+          if (_formIn(view, texts) case final form? when form != problem) ...[
+            Text(form, style: quiet),
+            const SizedBox(height: 12),
+          ],
           if (chat != null && !chat.isEncrypted) ...[
             AppNotice(
               icon: AppIcon(AppIcons.warning),

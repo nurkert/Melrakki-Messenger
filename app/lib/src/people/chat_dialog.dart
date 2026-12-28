@@ -19,6 +19,7 @@ import '../identity/identity_providers.dart';
 import '../identity/person_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
+import '../shared/ability_texts.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_names.dart';
 import '../shared/chat_texts.dart';
@@ -317,6 +318,17 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
       ),
   ];
 
+  /// What the service of [chat] lets somebody do. Everything without a bridge
+  /// that the user has confirmed, and in the chat with a bot.
+  ChatAbilities _abilitiesOf(Chat chat) {
+    final abilities = ref.watch(
+      timelineProvider(widget.chatId).select((view) => view.abilities),
+    );
+    return chat.bridge == null || chat.isWithBot
+        ? ChatAbilities.all
+        : abilities;
+  }
+
   /// What can be seen from here of the settings of the bridge.
   List<Widget> _encryptionOf(AppLocalizations texts, BridgeCheck check) => [
     AppFact(
@@ -510,8 +522,11 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
   ) {
     final theme = AppTheme.of(context);
     final rights = state.rights;
+    final abilities = _abilitiesOf(chat);
     final canEdit =
-        rights.canSetName || rights.canSetTopic || rights.canSetPicture;
+        rights.canSetName && abilities.allows(GroupChange.name) ||
+        rights.canSetTopic && abilities.allows(GroupChange.topic) ||
+        rights.canSetPicture && abilities.allows(GroupChange.picture);
     final contactId = chat.contactId;
     ref.watch(watchedChatProvider);
     final isUnread = ref.read(chatToastProvider.notifier).isUnread(chat);
@@ -660,7 +675,10 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
               },
               onPressed: () => go(_Plain.members),
             ),
-            if (rights.canInvite)
+            // At a service a private chat does not become a group.
+            if (rights.canInvite &&
+                (bridge == null ||
+                    contactId == null && abilities.allows(GroupChange.invite)))
               AppRow(
                 icon: AppIcons.invite,
                 title: texts.inviteTitle,
@@ -674,31 +692,37 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                   title: texts.editChat,
                   onPressed: () => go(_Plain.edit),
                 ),
-              AppRow(
-                icon: AppIcons.globe,
-                title: texts.accessTitle,
-                value: texts.access(state.access),
-                onPressed: rights.accesses.length > 1
-                    ? () => go(_Plain.access)
-                    : null,
-              ),
-              AppRow(
-                icon: AppIcons.clock,
-                title: texts.historyTitle,
-                value: texts.history(state.history),
-                onPressed: rights.histories.length > 1
-                    ? () => go(_Plain.history)
-                    : null,
-              ),
-              AppRow(
-                icon: AppIcons.link,
-                title: texts.linkShare,
-                onPressed: () {
-                  _link = null;
-                  go(_Plain.link);
-                  unawaited(_loadLink());
-                },
-              ),
+              // These speak of the room at the own server, and not of the group.
+              // One that is open to strangers says so wherever it is.
+              if (bridge == null || state.access == ChatAccess.everybody)
+                AppRow(
+                  icon: AppIcons.globe,
+                  title: texts.accessTitle,
+                  value: texts.access(state.access),
+                  onPressed: rights.accesses.length > 1
+                      ? () => go(_Plain.access)
+                      : null,
+                ),
+              if (bridge == null ||
+                  state.history == ChatHistory.readableByEverybody)
+                AppRow(
+                  icon: AppIcons.clock,
+                  title: texts.historyTitle,
+                  value: texts.history(state.history),
+                  onPressed: rights.histories.length > 1
+                      ? () => go(_Plain.history)
+                      : null,
+                ),
+              if (bridge == null)
+                AppRow(
+                  icon: AppIcons.link,
+                  title: texts.linkShare,
+                  onPressed: () {
+                    _link = null;
+                    go(_Plain.link);
+                    unawaited(_loadLink());
+                  },
+                ),
             ] else
               AppRow(
                 icon: AppIcons.person,
@@ -852,6 +876,13 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             children: [
               if (chat.bridge case final bridge?) ...[
                 ..._connection(texts, bridge),
+                if (!chat.isWithBot) ...[
+                  const SizedBox(height: 10),
+                  AppFact(
+                    label: texts.technicalAbilities,
+                    value: texts.abilitiesFrom(_abilitiesOf(chat)),
+                  ),
+                ],
                 const SizedBox(height: 14),
               ],
               if (ref.watch(
@@ -1046,6 +1077,8 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             now?.person ??
             ref.read(contactsProvider)[userId] ??
             Person(userId, '');
+        final abilities = _abilitiesOf(chat);
+        final isThere = chat.bridge?.people.contains(userId) ?? false;
         return built(
           ('member', userId),
           texts.personHeading(person),
@@ -1070,6 +1103,9 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 MemberView(
                   member: now,
                   isBusy: _isBusy,
+                  takesRemoval:
+                      !isThere || abilities.allows(GroupChange.remove),
+                  takesBan: !isThere || abilities.allows(GroupChange.ban),
                   onRole: (role) => unawaited(
                     _change((s) => s.setRole(userId, role), pagesBack: 0),
                   ),
@@ -1132,7 +1168,13 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     AppDialogPage Function(Object, String, Widget, [List<Widget>]) built,
     AppButton Function(VoidCallback?, {String? label}) save,
   ) {
-    final rights = state.rights;
+    final abilities = _abilitiesOf(chat);
+    final canSetName =
+        state.rights.canSetName && abilities.allows(GroupChange.name);
+    final canSetTopic =
+        state.rights.canSetTopic && abilities.allows(GroupChange.topic);
+    final canSetPicture =
+        state.rights.canSetPicture && abilities.allows(GroupChange.picture);
     final (nowName, nowTopic) = (state.name ?? '', state.topic ?? '');
     final edits = _edits;
     final name = _name ??= TextEditingController(
@@ -1143,11 +1185,11 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     );
     // Only what the user has changed: somebody else can have changed the rest.
     Future<void> apply() => _change((s) async {
-      if (edits.name.text?.trim() case final text? when rights.canSetName) {
+      if (edits.name.text?.trim() case final text? when canSetName) {
         if (text != nowName) await s.setName(text);
         edits.name.text = null;
       }
-      if (edits.topic.text?.trim() case final text? when rights.canSetTopic) {
+      if (edits.topic.text?.trim() case final text? when canSetTopic) {
         if (text != nowTopic) await s.setTopic(text);
         edits.topic.text = null;
       }
@@ -1163,7 +1205,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (rights.canSetPicture)
+          if (canSetPicture)
             Padding(
               padding: const EdgeInsets.only(bottom: 18),
               child: Row(
@@ -1196,7 +1238,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 ],
               ),
             ),
-          if (rights.canSetName) ...[
+          if (canSetName) ...[
             AppTextField(
               label: texts.groupName,
               controller: name,
@@ -1210,7 +1252,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             ),
             const SizedBox(height: 14),
           ],
-          if (rights.canSetTopic) ...[
+          if (canSetTopic) ...[
             AppTextField(
               label: texts.groupTopic,
               controller: topic,
@@ -1226,10 +1268,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
           _Quiet(texts.editChatNote),
         ],
       ),
-      [
-        if (rights.canSetName || rights.canSetTopic)
-          save(() => unawaited(apply())),
-      ],
+      [if (canSetName || canSetTopic) save(() => unawaited(apply()))],
     );
   }
 }

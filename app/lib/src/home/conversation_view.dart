@@ -45,6 +45,7 @@ import '../scheduled/scheduled_providers.dart';
 import '../scheduled/scheduling.dart';
 import '../search/chat_finder.dart';
 import '../search/find_bar.dart';
+import '../shared/ability_texts.dart';
 import '../shared/action_button.dart';
 import '../shared/apart.dart';
 import '../shared/avatars.dart';
@@ -55,6 +56,7 @@ import '../shared/people_texts.dart';
 import '../workplace/kept_chats.dart';
 import 'chat_toast.dart';
 import 'composer_area.dart';
+import 'composer_bars.dart' show barrierIn;
 import 'link_dialog.dart';
 import 'message_dialogs.dart';
 import 'message_view.dart';
@@ -359,6 +361,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final view = ref.read(timelineProvider(widget.chatId));
     if (_isSending || !view.canSend) return;
     final isEdit = drafts.targetOf(widget.chatId)?.use == DraftUse.edit;
+    if (barrierIn(view, drafts, widget.chatId) != null) return;
     // Every way here, not only the button.
     if (!isEdit && ref.read(lanesProvider(widget.chatId)).block != null) return;
     _isSending = true;
@@ -381,8 +384,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         // own first step comes by here again.
         if (!_hasBegun && !_isFinding) unawaited(_findTarget(target));
       } else if (target.use == DraftUse.reply &&
-              !view.state.canReply(message) ||
-          target.use == DraftUse.edit && !view.state.canEdit(message)) {
+              !view.state.mayReply(message) ||
+          target.use == DraftUse.edit && !view.state.mayEdit(message)) {
         if (view.state.rights.canSend) drafts.loseTarget(widget.chatId);
       } else if (message.id != target.messageId) {
         drafts.moveTarget(widget.chatId, message.id);
@@ -537,7 +540,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     // Nobody means one that is hidden.
     final seen = rows.messages;
     final about = focused ?? seen.where((m) => !m.isMine).firstOrNull;
-    final ownLast = seen.where(view.canEdit).firstOrNull;
+    // A chosen one whose time is over says so. No other takes its place.
+    final toEdit = focused != null && view.mayEdit(focused)
+        ? focused
+        : seen.where(view.canEdit).firstOrNull;
     final typing = view.isOpen && view.state.isMember
         ? texts.typing(
             view.state.typing,
@@ -604,11 +610,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       AppAction.react: on(about, view.canReact, _reactByKey),
       AppAction.editLastMessage: focused != null && view.canChangePoll(focused)
           ? () => changePoll(focused)
-          : ownLast == null
+          : toEdit == null
           ? null
-          : () => edit(
-              focused != null && view.canEdit(focused) ? focused : ownLast,
-            ),
+          : () => edit(toEdit),
       AppAction.deleteMessage: isAlbum
           ? (row.album.every((m) => m.isMine && view.canDelete(m))
                 ? () => row.album.forEach(_delete)
@@ -631,7 +635,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       AppAction.attachFiles: canAttach(view)
           ? () => attach(fieldPlace())
           : null,
-      AppAction.recordVoiceMessage: canAttach(view) ? _voice.start : null,
+      AppAction.recordVoiceMessage: canRecord(view) ? _voice.start : null,
       AppAction.shareLocation: canAttach(view) ? _sharePlace : null,
       AppAction.newPoll: canStartPoll(view) ? startPoll : null,
       AppAction.scheduleMessage: canSchedule(view) ? schedule : null,
@@ -821,6 +825,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                   focusNode: composerFocus,
                   voice: _voice,
                   canAttach: canAttach(view),
+                  canRecord: canRecord(view),
                   isTargetLost: _hasBegun && !_isFinding,
                   tabsKey: _tabs,
                   tabsLink: _toTabs,
@@ -1299,7 +1304,15 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       return undoable('voice', texts.voiceDiscarded, _voice.bringBack);
     }
     if (_timeline.undoable case final count when count > 0) {
-      return undoable('undo', texts.deleteDone(count), _timeline.undoDeletion);
+      final service = view.abilities.service ?? '';
+      return undoable('undo', switch (_timeline.undoableThere) {
+        0 => texts.deleteDone(count),
+        final there when there == count => texts.abilityDeleteStays(
+          count,
+          service,
+        ),
+        _ => texts.abilityDeleteSome(service),
+      }, _timeline.undoDeletion);
     }
     if (said == null) {
       // The list, which says it otherwise, is behind this.
@@ -2230,6 +2243,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   @override
   void edit(Message message) {
+    // The time for it can have run out while a menu was open.
+    final view = ref.read(timelineProvider(widget.chatId));
+    if (view.editBarrier(message) case final barrier?
+        when TimelineView.failedEditOf(message) == null) {
+      final texts = AppLocalizations.of(context);
+      return say(texts.editBarrierOf(barrier, view.abilities));
+    }
     if (_words(message.content) case final text?) {
       // What was refused is not lost.
       final failed = message.pending
@@ -2469,8 +2489,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final view = ref.read(timelineProvider(widget.chatId));
     if (!view.canReact(message)) return null;
     final texts = AppLocalizations.of(context);
+    final abilities = view.abilities;
+    final takesAll = abilities.symbols == null;
     return AppReactionChoice(
-      symbols: quickReactions,
+      symbols: quickReactionsIn(abilities),
       chosen: {
         for (final reaction in message.reactions)
           if (reaction.isMine) reaction.symbol,
@@ -2482,8 +2504,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         showAppEmojiPicker(
           context,
           place: place,
-          groups: loadEmoji(texts),
-          recent: ref.read(recentEmojiProvider).all,
+          groups: loadEmoji(texts, abilities: abilities),
+          recent: [
+            for (final symbol in ref.read(recentEmojiProvider).all)
+              if (abilities.takesReaction(symbol)) symbol,
+          ],
           texts: (
             title: texts.emojiTitle,
             search: texts.emojiSearch,
@@ -2493,7 +2518,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             failed: texts.emojiFailed,
             close: texts.close,
           ),
-          note: texts.emojiNote,
+          note: takesAll
+              ? texts.emojiNote
+              : '${texts.abilityReactOnly(abilities.service ?? '')} '
+                    '${texts.emojiNote}',
           onSymbol: (symbol, from) =>
               toggleReaction(message, symbol, from: from),
         ),
@@ -2536,11 +2564,17 @@ class _ConversationViewState extends ConsumerState<ConversationView>
   ) async {
     if (!mounted) return;
     // It may have changed since the menu was opened.
-    final now = ref.read(timelineProvider(widget.chatId)).find(message.key);
+    final view = ref.read(timelineProvider(widget.chatId));
+    final now = view.find(message.key);
     if (now == null) return;
     if (now.reactions.any((r) => r.symbol == symbol && r.isMine)) {
       await _timeline.takeBackReaction(now.id, symbol);
       return;
+    }
+    // Somebody there can use more than what is taken from here.
+    if (!view.abilities.takesReaction(symbol)) {
+      final texts = AppLocalizations.of(context);
+      return say(texts.abilityReactNot(view.abilities.service ?? ''));
     }
     ref.read(recentEmojiProvider).add(symbol);
     if (from == null) {
