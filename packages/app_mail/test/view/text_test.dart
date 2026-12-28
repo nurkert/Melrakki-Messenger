@@ -78,6 +78,13 @@ void main() {
       }
     });
 
+    test('a space just behind the last letter that fits begins the next', () {
+      final text = '${'a' * 700} ${'b' * 499} c';
+      final pieces = _cut(ShownText([ShownSpan(text)]));
+      expect(pieces.map(_textOf).join(), text);
+      expect(_textOf(pieces.first).length, lessThanOrEqualTo(ViewLimits.piece));
+    });
+
     test('many lines and many looks are cut as well', () {
       final lines = _cut(
         ShownText([ShownSpan('\n' * 1000)], isPreformatted: true),

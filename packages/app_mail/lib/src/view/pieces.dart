@@ -217,7 +217,7 @@ Iterable<ShownText> _textPieces(ShownText text) sync* {
   if (letters <= 0) return (0, true);
   var end = text.lastIndexOf('\n', letters);
   if (end > letters ~/ 2) return (end, true);
-  end = text.lastIndexOf(' ', letters) + 1;
+  end = text.lastIndexOf(' ', letters - 1) + 1;
   // A word that is longer than a piece, or the beginning of one behind others.
   if (end == 0) end = letters < ViewLimits.piece ? 0 : letters;
   if (end > 0 &&
