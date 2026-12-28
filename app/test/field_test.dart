@@ -154,6 +154,7 @@ void main() {
         'target',
         'preview',
         'recording',
+        'unreached',
         'otherDraft',
         'people',
         'scheduled',
@@ -248,7 +249,7 @@ void main() {
         await tester.pump();
         expect(shown(), {there.first.name});
       }
-      expect(combinations, 511);
+      expect(combinations, 1023);
     });
 
     testWidgets('holds in the app for all that is built', variant: _linux, (

@@ -26,6 +26,7 @@ export 'src/bridge_registry.dart'
         NotConfirmedReason,
         ShownBridge;
 export 'src/bridge_search.dart';
+export 'src/bridge_settings.dart';
 export 'src/bridge_sources.dart';
 export 'src/bridge_text.dart';
 export 'src/changing_connector.dart';

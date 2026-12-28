@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 
 import 'action_queue.dart';
 import 'attachment_event.dart';
+import 'bridge_reach.dart';
 import 'delayed_events.dart' show delayIdOf;
 import 'link_preview_event.dart';
 import 'matrix_client.dart';
@@ -1467,7 +1468,28 @@ final class MessageIndex {
       reactions: isDeleted ? const [] : _reactionsOn(id),
       readBy: entry.readBy,
       pending: isDeleted ? entry.actions : _pendingOn(id, entry),
+      unreached: isDeleted ? null : _unreachedOf(id, event),
     );
+  }
+
+  /// Also if only the newest words of an own message did not arrive.
+  Unreached? _unreachedOf(String id, Event event) {
+    if (event.senderId != _me) return null;
+    if (_client.unreachedOf(event) case final missed?) return missed;
+    _Entry? newest;
+    for (final edit in _edits[id] ?? const <String>{}) {
+      if (_entries[edit] case final entry?
+          when entry.event.senderId == _me &&
+              !entry.isRedacted &&
+              !_isDeleted(edit) &&
+              entry.status.isSent &&
+              (newest == null || _isNewer(entry, newest))) {
+        newest = entry;
+      }
+    }
+    return newest == null || _client.unreachedOf(newest.event) == null
+        ? null
+        : Unreached.change;
   }
 
   String? _nowThread(String? root) => root == null ? null : _now(root);
