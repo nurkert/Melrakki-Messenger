@@ -186,3 +186,19 @@ Style sheets behind a web address are not loaded; the mail gets the note. Mails 
 - Never lay out a whole mail: one long paragraph or table must be cut first (`lines.dart`).
 - Pictures: `SafeImage` reads width and height first and refuses more than 50 million points. SVG is never shown. Cell and frame counts of animations are not limited yet.
 - The link warnings need the Public Suffix List; now only the exact host is compared.
+
+## What became of it
+
+Decided on 2026-12-28, when the reading view was built: **a smaller set of rules**, in `packages/app_mail/lib/src/view`. It has about 1,650 lines where the prototype has about 6,150 in the same format. It reads only CSS that is written plainly. Text is left out only where a plain way of hiding it is certain; everything else that is unusual is shown, and the mail gets the note.
+
+| | Prototype | Now |
+|---|---|---|
+| 913 known probes that cannot be read | 4 without the note, 166 shown with it | 0 and 616 |
+| 505 known probes that can be read | 186 not shown, 71 needless notes | 69 and 336 |
+| 12 mails in the style of programs of today | 2 needless notes | none |
+| 300 later probes that cannot be read, before anything was changed for them | 20 without the note | **39 without the note** |
+| 213 later probes that can be read | 39 not shown | 12 not shown |
+
+The smaller rules lose less visible text and flag more. They also missed about twice as many of the later probes, nearly all of them text that runs over the edge of a box. That whole kind sets the note now; how many others remain, nobody knows. The later probes were written by the author of the rules.
+
+No CSS parser for Dart was found that is better than csslib. In Rust, `cssparser` and `html5ever` of Servo would be candidates for the library that reads the mails. They were not tried.

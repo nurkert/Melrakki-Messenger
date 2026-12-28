@@ -51,6 +51,14 @@ A long press offers the quickest answer first.
 <a href="reactions-phone.webp"><img src="small/reactions-phone.webp" width="250" alt="A long press offers the quickest answer first. (phone)"></a>
 </p>
 
+A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so.
+
+<p>
+<a href="mail-phone.webp"><img src="small/mail-phone.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone)"></a>
+<a href="mail-phone-german.webp"><img src="small/mail-phone-german.webp" width="250" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (phone, German)"></a>
+<a href="mail-computer-dark.webp"><img src="small/mail-computer-dark.webp" width="520" alt="A mail in calm letters: no picture is loaded from the web without a press, and a link that leads elsewhere says so. (computer, dark)"></a>
+</p>
+
 A picture grows out of its place in the conversation and fills the screen.
 
 <p>
