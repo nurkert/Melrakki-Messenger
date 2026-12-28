@@ -63,8 +63,9 @@ void main() {
 
   /// Signs in at the service, with a telephone number that nobody else uses.
   Future<(BridgeRegistry, ConfirmedBridge, BridgeConnector, LoginId)> connect(
-    MatrixAccount account,
-  ) async {
+    MatrixAccount account, {
+    bool Function()? holds,
+  }) async {
     final (registry, bridge) = await confirm(account);
     final address = ApiAddress(
       bridgeApi!,
@@ -77,7 +78,7 @@ void main() {
       profile: book['example']!,
       line: WatchedLine(),
       tokens: account.apiTokens,
-      holds: () => registry.holds(bridge),
+      holds: holds ?? () => registry.holds(bridge),
       looksLikeOwnKey: (_) => false,
       hasPasskeys: false,
       consent: ApiConsent(
@@ -266,6 +267,120 @@ void main() {
       (chat) => chat.bridge?.people.contains(own) ?? false,
     );
     expect(its.ownOf(same), isEmpty);
+  });
+
+  test('chats that waited for the yes stand below what was said', () async {
+    final storage = await accounts.newStorage();
+    final account = await open(storage);
+    // The bridge has to invite this one, see above.
+    final user = await register('alone');
+    await account.signInAs(user);
+    await account.reaches(AccountState.online);
+    final me = account.identity!.userId;
+    final alice = await RawUser.signUp('alice');
+    final talked = await alice.createRoom(name: 'Talked', invite: [me]);
+    await eventually(
+      'the invitation of a person',
+      () async =>
+          account.directory.entries.invitations.any((i) => i.chatId == talked)
+          ? true
+          : null,
+    );
+    await account.directory.accept(talked);
+    await alice.send(talked, 'm.room.message', {
+      'msgtype': 'm.text',
+      'body': 'before the bridge',
+    });
+    await looks(account, talked, (chat) => chat.lastMessage != null);
+
+    // The bridge makes chats while the app does not trust it.
+    final (registry, bridge, connector, login) = await connect(
+      account,
+      holds: () => true,
+    );
+    await registry.remove(bridge.id);
+    final brought = [
+      for (final number in ['15550111', '15550112'])
+        await connector.people!.startChat(login, number),
+    ];
+    await eventually(
+      'the invitations of the bridge',
+      () async =>
+          account.directory.entries.invitations
+              .map((i) => i.chatId)
+              .toSet()
+              .containsAll(brought)
+          ? true
+          : null,
+    );
+    final tops = <String>{};
+    final listening = account.chatUpdates.listen(
+      (chats) => tops.add(chats.first.id),
+    );
+    await confirm(account);
+    for (final id in brought) {
+      await looks(account, id, (chat) => !chat.isLastUnknown);
+    }
+    expect(tops, {talked});
+    await listening.cancel();
+    expect(account.chats.first.id, talked);
+
+    // Something is said there, and then come more marks than a sync brings.
+    final own = RawUser.of(account.sdkClient!);
+    final timeline = await account.openTimeline(brought.last);
+    await timeline.send('to Ben');
+    // The bridge answers at once, so the row shows its words soon.
+    final said = await eventually(
+      'the sent message',
+      () async => timeline.state.messages
+          .where(
+            (message) =>
+                message.content == const TextContent('to Ben') &&
+                message.id.startsWith(r'$'),
+          )
+          .firstOrNull,
+    );
+    await looks(account, brought.last, (chat) => chat.lastMessage != null);
+    expect(account.chats.first.id, brought.last);
+    await timeline.close();
+    for (var i = 0; i < 30; i++) {
+      await own.send(brought.last, 'm.reaction', {
+        'm.relates_to': {
+          'rel_type': 'm.annotation',
+          'event_id': said.id,
+          'key': '$i',
+        },
+      });
+    }
+    await alice.send(talked, 'm.room.message', {
+      'msgtype': 'm.text',
+      'body': 'after that',
+    });
+    await looks(
+      account,
+      talked,
+      (chat) => chat.lastMessage?.content == const TextContent('after that'),
+    );
+    final order = [for (final chat in account.chats) chat.id];
+    expect(order.first, talked);
+    await account.close();
+    final started = await open(storage);
+    expect([for (final chat in started.chats) chat.id], order);
+    await started.close();
+
+    // A new device is told only of the marks.
+    final second = await open(await accounts.newStorage());
+    await second.signInAs(user);
+    await second.reaches(AccountState.online);
+    await confirm(second);
+    final found = await looks(
+      second,
+      brought.last,
+      (chat) => chat.lastMessage != null && !chat.isLastUnknown,
+    );
+    expect(found.unread, 0);
+    expect(second.chats.first.id, talked);
+    expect(second.chats[1].id, brought.last);
   });
 
   test('the forgeries of a member hide nobody', () async {
