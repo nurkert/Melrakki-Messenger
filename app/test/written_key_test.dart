@@ -76,6 +76,25 @@ void main() {
     ));
   });
 
+  test('the vault looks at what was typed itself', () {
+    final key = NewRecoveryKey(shown.join('-'));
+    for (var seed = 0; seed < 50; seed++) {
+      final asked = check(seed);
+      final right = [for (final place in asked.places) shown[place]];
+      expect(key.confirmGroups(asked.byPlace(right.join('-'))), isNotNull);
+      for (final typed in [
+        '',
+        right.take(2).join('-'),
+        right.reversed.join('-'),
+        [...right.take(2), 'ZZZZ'].join('-'),
+        shown.skip(1).join('-'),
+      ]) {
+        expect(key.confirmGroups(asked.byPlace(typed)), isNull, reason: typed);
+      }
+      expect(key.confirmGroups(asked.byPlace(key.text)), isNotNull);
+    }
+  });
+
   test('where capitals count, they count here', () {
     const key = ['EsTa', 'bbbb', 'cccc', 'dddd', 'eeee', 'ffff'];
     final asked = KeyCheck(key, random: Random(3));

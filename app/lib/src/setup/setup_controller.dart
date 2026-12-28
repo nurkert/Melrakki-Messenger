@@ -316,12 +316,14 @@ final class SetupController extends Notifier<SetupState> {
   /// somebody has kept the recovery key.
   Future<void> confirm(String typed) async {
     if (state.isBusy || state.step != SetupStep.confirmKey) return;
-    if (!state.check!.passes(typed)) {
+    final check = state.check!;
+    final confirmed = check.passes(typed)
+        ? state.recoveryKey!.confirmGroups(check.byPlace(typed))
+        : null;
+    if (confirmed == null) {
       state = state._with(problem: SetupProblem.keyDiffers);
       return;
     }
-    final key = state.recoveryKey!;
-    final confirmed = key.confirm(key.text)!;
     final withDevice = state.withDevice && offersDevice;
     state = state._with(isBusy: true);
     try {

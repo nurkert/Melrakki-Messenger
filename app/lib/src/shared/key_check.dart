@@ -66,6 +66,17 @@ final class KeyCheck {
   List<String> _groups(String typed) =>
       AppKeyFormatter.groupsOf(typed.trim(), places.length);
 
+  /// What was typed, by the place of each group in the key. For
+  /// `NewRecoveryKey.confirmGroups`, which looks at it itself.
+  Map<int, String> byPlace(String typed) {
+    final groups = _groups(typed);
+    final isWhole = groups.length > places.length;
+    return {
+      for (final (i, group) in groups.indexed)
+        if (group.isNotEmpty) isWhole ? i : places[i]: group,
+    };
+  }
+
   /// Whether [typed] shows that somebody has the key.
   bool passes(String typed) => firstWrong(typed) == null;
 
