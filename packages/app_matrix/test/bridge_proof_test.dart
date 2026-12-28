@@ -754,6 +754,10 @@ void main() {
       );
       expect(said(now, 'three')!.protection, Protection.confirmed);
       expect(said(now, 'two'), isNull);
+      expect(timeline.versionsOf(mine.id).map((v) => v.content), const [
+        TextContent('one'),
+        TextContent('three'),
+      ]);
       expect(await found('two'), isEmpty);
       expect(await found('three'), ['three']);
     });
