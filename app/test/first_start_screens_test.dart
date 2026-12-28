@@ -3,7 +3,10 @@
 // The first start and the lock in every window, with every setting, and in the
 // middle of a change. A layout that does not fit throws, which fails here. To
 // look at them, see screens_test.dart.
+import 'dart:math';
+
 import 'package:app/src/lock/lock_screen.dart';
+import 'package:app/src/setup/setup_controller.dart';
 import 'package:app/src/setup/setup_screen.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
@@ -148,6 +151,54 @@ void main() {
     expect(tester.getRect(button('Continue')).bottom, lessThan(190));
   }, variant: onPhone);
 
+  for (final scale in [1.0, 1.3, 2.0]) {
+    testWidgets(
+      'the group that is typed is in view, whichever is asked, at $scale',
+      variant: onPhone,
+      (tester) async {
+        final app = await AppTester.create(tester);
+        app.deviceKeys = TestDeviceKeys();
+        await app.start(size: const Size(360, 640), textScale: scale);
+        await app.press('Get started');
+        await app.press('Protect now');
+        await app.choosePassphrase();
+        final setup = app.container!.read(setupProvider.notifier);
+        final chance = setup.chance = _Chosen();
+        final seen = <String>{};
+        for (var i = 0; i < 80; i++) {
+          // Every choice once, and never a group twice in a row, which the app
+          // would not ask for.
+          chance.choose([i % 4, 4 + i % 5, 9 + (i + i ~/ 20) % 4]);
+          // As the button on the page of the key.
+          setup.keyKept();
+          await app.settle();
+          await app.keyboard(260);
+          final places = tester
+              .widget<AppKeyField>(find.byType(AppKeyField))
+              .places!;
+          seen.add('$places');
+          for (final (n, place) in places.indexed) {
+            await tester.enterText(
+              find.byType(EditableText),
+              '${'ABCD-' * n}AB',
+            );
+            await app.settle();
+            final group = tester.getRect(_group(place));
+            expect(group.top, greaterThan(60), reason: '$places, $n');
+            expect(
+              group.bottom,
+              lessThanOrEqualTo(tester.getRect(button('Finish')).top),
+              reason: '$places, $n',
+            );
+          }
+          setup.back();
+          await app.settle();
+        }
+        expect(seen, hasLength(80));
+      },
+    );
+  }
+
   for (final (name, scale, contrast) in [
     ('huge', 2.0, false),
     ('largest', 3.1, false),
@@ -198,8 +249,6 @@ void main() {
       await app.keyboard(0);
       await look('Ich habe ihn aufbewahrt');
       await app.keyboard(260);
-      await tester.enterText(find.byType(EditableText), 'abcd');
-      await app.settle();
       // The group that is typed is in view, and then what is wrong with it.
       void isSeen(Finder finder) {
         final place = tester.getRect(finder);
@@ -212,7 +261,17 @@ void main() {
 
       // Without a font every letter is a square, and the button alone fills
       // the room then.
-      if (scale < 3 || drawsLetters) isSeen(find.text('ABCD').last);
+      final isLegible = scale < 3 || drawsLetters;
+      final places = tester
+          .widget<AppKeyField>(find.byType(AppKeyField))
+          .places!;
+      await tester.enterText(find.byType(EditableText), 'abc');
+      await app.settle();
+      if (isLegible) isSeen(_group(places.first));
+      // From the fourth letter on it is the next one.
+      await tester.enterText(find.byType(EditableText), 'abcd');
+      await app.settle();
+      if (isLegible) isSeen(_group(places[1]));
       await look('Fertigstellen');
       // With huge text it is higher than the room, and begins at its top.
       final trouble = tester.getRect(
@@ -321,4 +380,35 @@ void main() {
     await app.showMirrored(const LockScreen(ways: {Slot.passphrase}));
     await app.picture('mirrored-lock');
   }, variant: onMac);
+}
+
+/// Where group [place] of the key is typed.
+Finder _group(int place) => find.byWidgetPredicate(
+  (widget) => widget is MetaData && widget.metaData == place,
+);
+
+/// Chooses what a test says, of what is left to choose from.
+final class _Chosen implements Random {
+  List<int> _before = const [];
+  List<int> _next = const [];
+  var _part = 0;
+
+  /// The places in the key, one from each third.
+  void choose(List<int> places) {
+    _before = _next;
+    _next = places;
+    _part = 0;
+  }
+
+  @override
+  int nextInt(int max) {
+    final from = const [0, 4, 9][_part];
+    final place = _next[_part];
+    final isLater = _before.isNotEmpty && _before[_part] < place;
+    _part++;
+    return place - from - (isLater ? 1 : 0);
+  }
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

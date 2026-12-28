@@ -7,7 +7,7 @@
 set -eu
 sh "$(dirname "$0")/check_room.sh"
 VERSION=1.99.0
-rustup toolchain install "$VERSION" --profile minimal --no-self-update
+sh "$(dirname "$0")/again.sh" rustup toolchain install "$VERSION" --profile minimal --no-self-update
 fixed="$(rustup run "$VERSION" rustc --print sysroot)"
 case "$(uname -s)" in MINGW* | MSYS*) fixed="$(cygpath -u "$fixed")" ;; esac
 stable="$(dirname "$fixed")/stable-$(basename "$fixed" | sed "s/^$VERSION-//")"

@@ -10,6 +10,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 import 'support/fake_server.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 const carol = '@carol:example.test';
@@ -264,10 +265,12 @@ void main() {
         messageId: first['event_id']! as String,
         tellOthers: true,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(
-        server.calls.skip(count).where((c) => c.path.contains('read_markers')),
+      await staysSo(
+        () => server.calls
+            .skip(count)
+            .where((c) => c.path.contains('read_markers')),
         isEmpty,
+        time: const Duration(milliseconds: 100),
       );
       expect(timeline.state.readUpTo, last['event_id']);
     });
@@ -344,8 +347,9 @@ void main() {
           .where((c) => c.path.endsWith('/read_markers'))
           .map((c) => c.body['m.read']);
       await eventually(() => told().nonNulls.isNotEmpty);
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      expect(told().nonNulls, [newest]);
+      await staysSo(() => told().nonNulls, [
+        newest,
+      ], time: const Duration(milliseconds: 200));
       expect(
         server.calls
             .where((c) => c.path.endsWith('/read_markers'))
@@ -481,10 +485,10 @@ void main() {
       await eventually(
         () => server.calls.any((c) => c.path.endsWith('/read_markers')),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      expect(
-        server.calls.where((c) => c.path.endsWith('/read_markers')),
+      await staysSo(
+        () => server.calls.where((c) => c.path.endsWith('/read_markers')),
         hasLength(1),
+        time: const Duration(milliseconds: 200),
       );
       await expectLater(
         account!.markRead('!unknown:example.test', tellOthers: false),

@@ -3,8 +3,6 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:typed_data';
 
-import 'package:ffi/ffi.dart';
-
 import 'library.dart';
 
 /// Why the library gave no answer. The order is that of native/src/answer.rs.
@@ -33,47 +31,66 @@ enum Question {
   looks,
 }
 
-/// Bytes, copied once to where the library can read them.
-final class NativeCopy implements Finalizable {
-  NativeCopy(Uint8List bytes)
-    // One byte more, so that there is something to point at.
-    : length = bytes.length,
-      data = malloc<Uint8>(bytes.length + 1) {
-    // Also when the isolate is ended in the middle of its work.
-    _finalizer.attach(this, data.cast(), detach: this, externalSize: length);
-    data.asTypedList(length).setAll(0, bytes);
+/// Memory for the work of an isolate that may be ended in the middle of it. The
+/// isolate that starts it owns the room, and closes it once the other has ended:
+/// so nothing is left behind, wherever that one was.
+///
+/// There are no finalizers here, and there must be none on an isolate that may be
+/// ended: Dart 3.14 enters a finalizer into a list in two steps, and crashes if
+/// the isolate is ended between them.
+final class NativeRoom {
+  NativeRoom() {
+    _open++;
   }
 
-  static final _finalizer = NativeFinalizer(malloc.nativeFree);
+  /// Rooms of this isolate that are not closed yet. For tests.
+  static int get open => _open;
+  static var _open = 0;
 
-  final int length;
-  final Pointer<Uint8> data;
+  final Pointer<Room> _room = openRoom();
+  var _isClosed = false;
 
-  /// Once.
-  void free() {
-    _finalizer.detach(this);
-    malloc.free(data);
+  /// For [enter] on the other isolate.
+  int get address => _room.address;
+
+  /// Everything this isolate asks from now on uses the room at [address]. It has
+  /// no other isolate that does.
+  static void enter(int address) => _entered = Pointer.fromAddress(address);
+
+  static Pointer<Room>? _entered;
+
+  void close() {
+    if (_isClosed) return;
+    _isClosed = true;
+    _open--;
+    closeRoom(_room);
   }
 }
 
-/// The place for one answer. An isolate that is ended runs no `finally`, but
-/// this gives back what the library had written by then.
-final class _Place implements Finalizable {
-  _Place() : given = newGiven() {
-    _finalizer.attach(this, given.cast(), detach: this);
+/// Bytes, copied once to where the library can read them. Without a room that was
+/// entered they have one of their own. [free] has to be called.
+final class NativeCopy {
+  factory NativeCopy(Uint8List bytes) {
+    final entered = NativeRoom._entered;
+    final room = entered ?? openRoom();
+    final data = newCopy(room, bytes.length);
+    if (data == nullptr) {
+      if (entered == null) closeRoom(room);
+      throw const OutOfMemoryError();
+    }
+    data.asTypedList(bytes.length).setAll(0, bytes);
+    return NativeCopy._(room, data, bytes.length, ownsRoom: entered == null);
   }
 
-  static final _finalizer = NativeFinalizer(
-    Native.addressOf<NativeFunction<Void Function(Pointer<Given>)>>(giveBack)
-        .cast(),
-  );
+  NativeCopy._(this._room, this.data, this.length, {required this._ownsRoom});
 
-  final Pointer<Given> given;
+  final Pointer<Room> _room;
+  final bool _ownsRoom;
+  final Pointer<Uint8> data;
+  final int length;
 
-  void free() {
-    _finalizer.detach(this);
-    giveBack(given);
-  }
+  /// Once.
+  void free() => _ownsRoom ? closeRoom(_room) : freeCopy(_room, data);
 }
 
 /// Asks about [size] bytes at [input] and reads the answer with [read], which
@@ -86,7 +103,7 @@ T askNative<T>(
   T Function(Uint8List answer) read,
 ) {
   final more = NativeCopy(extra);
-  final place = _Place();
+  final given = newGiven(more._room);
   try {
     final state = ask(
       question.index,
@@ -94,13 +111,13 @@ T askNative<T>(
       size,
       more.data,
       more.length,
-      place.given,
+      given,
     );
     if (state != 0) throw NativeRefusal(RefusalKind.values[state - 1]);
-    final Given(:data, size: length) = place.given.ref;
+    final Given(:data, size: length) = given.ref;
     return read(data.asTypedList(length));
   } finally {
-    place.free();
+    giveBack(more._room, given);
     more.free();
   }
 }
