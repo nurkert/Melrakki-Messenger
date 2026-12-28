@@ -131,6 +131,7 @@ final class BridgedChats {
     }
     _kept.clear();
     _looks.clear();
+    _names.clear();
     _logins.clear();
     _people.clear();
     _byContact = const {};
@@ -173,6 +174,7 @@ final class BridgedChats {
     }
     _registry = registry;
     _changes = registry.changes.listen((_) {
+      _names.clear();
       _dropStopped(registry);
       _look(null);
       _onBridges();
@@ -284,6 +286,23 @@ final class BridgedChats {
 
   Set<String> ownOf(ResolvedRoom room) =>
       hides ? _registry?.ownOf(room.bridge) ?? const {} : const {};
+
+  final _names = <(String, String?, String), ServiceName?>{};
+
+  /// How [user] is called at the service of a confirmed bridge, by whatever is
+  /// [said] of them, the best first. Null for everybody else. The same names are
+  /// asked for again and again, and only a bridge can change the answer.
+  ServiceName? nameOf(String user, List<Object?> said, {String? chatId}) {
+    final registry = _registry;
+    if (registry == null || registry.bridges.isEmpty) return null;
+    final by = chatId == null ? null : madeBy(chatId);
+    if (_names.length > 5000) _names.clear();
+    return _names.putIfAbsent((
+      user,
+      by?.id.value,
+      said.whereType<String>().join('\n'),
+    ), () => PersonNames(registry).of(user, said: said, madeBy: by));
+  }
 
   /// The names that people of [chatId] chose, as they came.
   Object? nameIn(String chatId, String user) => _people[chatId]?.present[user];

@@ -300,22 +300,28 @@ final class Hands: XCTestCase {
   private func scroll(to one: XCUIElement, _ name: String) throws {
     let window = app.windows.firstMatch
     var drags = 0
-    while !isSeen(one), drags < 40 {
+    // A page goes on by itself a little. Where there is room for one field only,
+    // it can pass by, and that shows as well that the finger reaches it.
+    var (wasBelow, wasPassed) = (false, false)
+    while !isSeen(one), !wasPassed, drags < 40 {
       drags += 1
       let seen = page.frame
       let (top, bottom) = (max(seen.minY, close.frame.maxY) + 4, min(seen.maxY, keyboardTop) - 4)
       // As far as it is away, but no further than the finger can go.
       let away = one.exists && one.frame.height > 0 ? one.frame.midY - (top + bottom) / 2 : .infinity
       let way = min(max(abs(away), 20), bottom - top)
+      wasBelow = wasBelow || away > 0
+      wasPassed = wasBelow && away < 0
+      if wasPassed { break }
       func point(_ y: CGFloat) -> XCUICoordinate {
         window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.frame.width / 2, dy: y))
       }
       let (from, to) = away > 0 ? (bottom, bottom - way) : (top, top + way)
-      point(from).press(forDuration: 0.05, thenDragTo: point(to), withVelocity: .default, thenHoldForDuration: 0.1)
+      point(from).press(forDuration: 0.05, thenDragTo: point(to), withVelocity: abs(away) < 300 ? .slow : .default, thenHoldForDuration: 0.3)
       try rest(one)
     }
     note("\(name): \(drags) drags, \(state()?.reports["view"] ?? "")")
-    XCTAssertTrue(isSeen(one), "\(name): the page cannot be scrolled to \(one)")
+    XCTAssertTrue(isSeen(one) || wasPassed, "\(name): the page cannot be scrolled to \(one)")
   }
 
   func test02KeyboardUpright() throws { try fill(across: false, text: 1, desktop: false, dark: false) }

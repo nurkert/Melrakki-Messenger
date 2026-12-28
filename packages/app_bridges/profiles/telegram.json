@@ -9,6 +9,10 @@
     "programs": ["mautrix-telegram"],
     "ghosts": "telegram_.+"
   },
+  "people": {
+    "ids": "telegram_(?:channel-)?[0-9]+",
+    "nameless": "Deleted account [0-9]+"
+  },
   "prefix": { "default": "!tg" },
   "reserved": ["sync-chats", "upgrade", "join", "emoji-pack", "pack", "sticker-pack", "emojipack", "stickerpack"],
   "logins": [

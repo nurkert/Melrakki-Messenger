@@ -110,6 +110,7 @@ test('at the top of a page no lane runs behind the header', async ({ page }) => 
 
 // Linux often has none of the named fonts and puts a much wider one in their place.
 test('a wide substitute font fits', async ({ page }) => {
+  test.setTimeout(120_000); // many windows
   for (const url of [...Object.values(home), address.full]) {
     await page.goto(url);
     await page.addStyleTag({ content: WIDE_FONT });

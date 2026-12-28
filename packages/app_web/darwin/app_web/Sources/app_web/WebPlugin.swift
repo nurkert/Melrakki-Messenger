@@ -129,9 +129,9 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     if arguments["desktop"] as? Bool == true {
       settings.defaultWebpagePreferences.preferredContentMode = .desktop
       #if os(iOS)
-        // On a phone the engine would draw the page as wide as a computer and
-        // make it so small that nobody can read it. The name is what a service
-        // looks at.
+        // On a phone only the name is that of a computer, because that is what
+        // a service looks at. The page keeps the width of the phone, also one
+        // that does not say how wide it wants to be.
         if UIDevice.current.userInterfaceIdiom == .phone {
           settings.defaultWebpagePreferences.preferredContentMode = .mobile
           name = name ?? Name.onComputer

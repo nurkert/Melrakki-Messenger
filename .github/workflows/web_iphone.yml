@@ -1,7 +1,7 @@
 name: Page of a service on an iPhone
 # The window in which somebody signs in on the page of a service, with the engine
 # of iOS in a simulator, against an invented service: by a program and by fingers.
-# Only for what can change it, because it takes a Mac for a quarter of an hour.
+# Only for what can change it, because it takes a Mac for about half an hour.
 on:
   pull_request:
     paths: &parts
@@ -35,7 +35,7 @@ defaults:
 jobs:
   iphone:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -18,7 +18,6 @@ import time
 from pathlib import Path
 
 QUIET, ALL = 300, 1800
-listener = None  # Writes down what the system says about its programs.
 here = Path(__file__).resolve().parent
 simulator, app_id, folder = sys.argv[1], sys.argv[2], Path(sys.argv[3]).resolve()
 device = Path.home() / "Library/Developer/CoreSimulator/Devices" / simulator
@@ -44,16 +43,39 @@ def end(what):
     return {"ended": [command.rsplit("/", 1)[-1] for _, command in ended]} if ended else {}
 
 
+listeners = []
+
+
+def listen():
+    """To what the system writes down about its programs. Into a new file each time, so that nothing is
+    searched twice: it is a megabyte a second."""
+    (folder / "searched").mkdir(exist_ok=True)
+    file = folder / f"searched/system-log-{len(listeners)}"
+    with open(file, "wb") as out:
+        listeners.append((subprocess.Popen(["xcrun", "simctl", "spawn", simulator, "log", "stream", "--level",
+                                            "default", "--style", "compact"], stdout=out, stderr=subprocess.DEVNULL),
+                          file))
+
+
 def search():
-    """Also what the system itself writes down about its programs."""
     began = time.time()
-    if listener.poll() is not None or not (folder / "searched/system-log").stat().st_size:
+    last, log = listeners[-1]
+    has_ended = last.poll() is not None
+    listen()
+    time.sleep(1)  # Until the new one hears everything too.
+    last.terminate()
+    last.wait(30)
+    length = log.stat().st_size
+    if has_ended or not length:
         raise OSError("nobody writes down what the system says")
     result = subprocess.run([str(folder / "build/find_left"), str(folder / "marks"), str(device / "data"), str(logs), str(folder / "searched")],
                             capture_output=True, text=True, check=True, timeout=230)
-    say(f"  {result.stderr.strip()}, {(folder / 'searched/system-log').stat().st_size} bytes of log, "
+    say(f"  {result.stderr.strip()}, {length} bytes of log, "
         f"{time.time() - began:.0f} seconds")
-    return json.loads(result.stdout)
+    found = json.loads(result.stdout)
+    if not found:
+        log.unlink()
+    return found
 
 
 def colours(picture):
@@ -120,7 +142,6 @@ HELP = {
 
 
 def main():
-    global listener
     (folder / "build").mkdir(parents=True, exist_ok=True)
     subprocess.run(["dart", "compile", "exe", str(here.parents[1] / "app/integration_test/support/find_left.dart"),
                     "-o", str(folder / "build/find_left")], capture_output=True, check=True)
@@ -132,10 +153,8 @@ def main():
                    "TEST_RUNNER_WEB_AWAY": os.environ.get("WEB_AWAY", "0")}
     began = heard = time.time()
     helped, size = 0, 0
-    (folder / "searched").mkdir(exist_ok=True)
-    with open(log, "wb") as out, open(folder / "searched/system-log", "wb") as system_log:
-        listener = subprocess.Popen(["xcrun", "simctl", "spawn", simulator, "log", "stream", "--level", "default",
-                                     "--style", "compact"], stdout=system_log, stderr=subprocess.DEVNULL)
+    listen()
+    with open(log, "wb") as out:
         hands = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, env=environment)
         try:
             while hands.poll() is None:
@@ -163,7 +182,7 @@ def main():
                 (folder / "helped.new").write_text(json.dumps({"number": helped, "result": result}))
                 (folder / "helped.new").replace(folder / "helped")
         finally:
-            listener.terminate()
+            listeners[-1][0].terminate()
             if hands.poll() is None:
                 hands.terminate()
                 hands.wait(30)

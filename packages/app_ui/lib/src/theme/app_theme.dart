@@ -232,3 +232,14 @@ final class _CombinedScaler extends TextScaler {
   @override
   int get hashCode => Object.hash(system, factor);
 }
+
+/// [style] with letters that are all as wide, for keys and for source.
+TextStyle inFixedWidth(TextStyle style) => style.copyWith(
+  fontFamily: 'Menlo',
+  fontFamilyFallback: const [
+    'Consolas',
+    'DejaVu Sans Mono',
+    'Liberation Mono',
+    'monospace',
+  ],
+);
