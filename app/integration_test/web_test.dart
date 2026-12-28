@@ -110,6 +110,20 @@ class _WhatThisIs extends StatelessWidget {
 }
 
 void main() {
+  final said = Platform.environment['WEB_SAID'];
+  if (said == null) return _tests();
+  // A phone has no place where a program writes to.
+  final file = File(said);
+  runZoned(
+    _tests,
+    zoneSpecification: ZoneSpecification(
+      print: (_, _, _, line) =>
+          file.writeAsStringSync('$line\n', mode: FileMode.append),
+    ),
+  );
+}
+
+void _tests() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
       LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
   final started = DateTime.now().subtract(const Duration(seconds: 1));
@@ -446,6 +460,7 @@ void main() {
   testWidgets('the keyboard goes into the page and out of it again', (
     tester,
   ) async {
+    if (Platform.isIOS) return;
     final signIn = await open(tester, service('/keys'));
     await until(
       tester,

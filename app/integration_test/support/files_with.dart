@@ -70,9 +70,9 @@ Map<String, Set<String>> findWritten(Iterable<Mark> marks, DateTime since) {
   }
 
   final home = Platform.environment['HOME'];
-  // On a Mac the home of the app is its container, with everything that it and
+  // On Apple systems the home of the app is its container, with everything that it and
   // the system keep there: preferences, caches, addresses, windows.
-  Platform.isMacOS
+  Platform.isMacOS || Platform.isIOS
       ? search(Directory('$home'))
       : [...writableFolders(), Directory('$home/.config')].forEach(search);
   return result;
