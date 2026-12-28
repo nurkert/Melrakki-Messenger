@@ -583,6 +583,11 @@ void main() {
     final account = await accounts.signIn(name, line: line);
     await account.createIdentity();
     final client = account.sdkClient!;
+    // While there is only one device: with more, the key of the greeting can
+    // come here after the greeting itself, which then counts as unreadable.
+    final bot = await signedBot();
+    final (room, there) = await talking(account, bot);
+    room.events.listen((_) {});
     final devices = <String>{};
     for (var i = 0; i < 22; i++) {
       final other = await otherDevice(name);
@@ -604,9 +609,6 @@ void main() {
       final keys = client.userDeviceKeys[client.userID]!.deviceKeys;
       return devices.every((id) => keys[id]!.verified) ? true : null;
     });
-    final bot = await signedBot();
-    final (room, there) = await talking(account, bot);
-    room.events.listen((_) {});
     // Whom each request with keys goes to, in their order.
     List<Map<String, Set<String>>> sent() => [
       for (final request in line.writes('/sendToDevice/m.room.encrypted'))
