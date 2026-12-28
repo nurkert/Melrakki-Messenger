@@ -58,6 +58,8 @@ public final class PlayerPlugin implements FlutterPlugin, MethodChannel.MethodCa
   }
 
   private void turnVoices() {
+    // It goes on only in headphones, never aloud.
+    if (!ear.isAtEar() && ear.isFree()) pauseVoices();
     for (One player : players.values()) if (player.isVoice) player.setAttributes();
     updateFocus();
   }
@@ -80,6 +82,7 @@ public final class PlayerPlugin implements FlutterPlugin, MethodChannel.MethodCa
   private void closeAll() {
     for (One player : players.values()) player.close();
     players.clear();
+    focus.giveBack();
   }
 
   @Override

@@ -27,6 +27,9 @@ import io.flutter.plugin.common.MethodChannel;
  */
 final class Ear extends AudioDeviceCallback
     implements SensorEventListener, MethodChannel.MethodCallHandler {
+  /** So long the screen may be dark if nobody gives it back. Every lift begins anew. */
+  private static final long LONGEST = 30 * 60 * 1000;
+
   private static final float NEAR = 5; // centimetres; many sensors only know near and far
 
   private final MethodChannel channel;
@@ -106,7 +109,7 @@ final class Ear extends AudioDeviceCallback
   }
 
   /** No call, and nothing connected that gets the sound of voices or music. */
-  private boolean isFree() {
+  boolean isFree() {
     if (audio.getMode() != AudioManager.MODE_NORMAL) return false;
     for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
       switch (device.getType()) {
@@ -140,7 +143,7 @@ final class Ear extends AudioDeviceCallback
     isWatching = isOn;
     if (!isOn) {
       audio.unregisterAudioDeviceCallback(this);
-      sensors.unregisterListener(this);
+      if (sensors != null) sensors.unregisterListener(this);
       // Dark until the phone has left the ear, so that no cheek touches anything.
       if (screen != null && screen.isHeld()) {
         screen.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY);
@@ -149,20 +152,17 @@ final class Ear extends AudioDeviceCallback
       return;
     }
     isNear = null;
-    if (sensor == null || !isFree()) {
+    if (!isThere() || !isFree()) {
       channel.invokeMethod("taken", null);
       return;
     }
     Handler main = new Handler(Looper.getMainLooper());
     audio.registerAudioDeviceCallback(this, main);
     sensors.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL, main);
-    if (power.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {
-      // Android takes it back itself if the app ends.
-      screen =
-          power.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "app.player:ear");
-      screen.setReferenceCounted(false);
-      screen.acquire();
-    }
+    // Android takes it back itself if the app ends.
+    screen = power.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "app.player:ear");
+    screen.setReferenceCounted(false);
+    screen.acquire(LONGEST);
   }
 
   @Override
@@ -171,6 +171,7 @@ final class Ear extends AudioDeviceCallback
     boolean now = event.values[0] < Math.min(NEAR, sensor.getMaximumRange());
     if (isNear != null && isNear == now) return;
     isNear = now;
+    if (now) screen.acquire(LONGEST);
     channel.invokeMethod("near", now);
   }
 
