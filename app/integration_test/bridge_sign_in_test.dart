@@ -91,6 +91,8 @@ void main() {
             openVault: (prompt) =>
                 platformVault(Directory('${folder.path}/vault'), prompt),
             startRecord: () async => StartRecord(folder),
+            // As on a phone: leaving the app closes the vault.
+            suspendsInBackground: true,
             openWebEngine: () => SystemWebEngine(
               invented: InventedService(
                 port: web.port,
@@ -113,9 +115,12 @@ void main() {
     final app = _Screens(tester, container);
     await app.start();
     await app.makeAccount();
-    final account = (container.read(
-      appControllerProvider,
-    ) as Unlocked).content.read(accountProvider) as MatrixAccount;
+    // Another one after each opening of the vault.
+    MatrixAccount accountNow() =>
+        (container.read(appControllerProvider) as Unlocked).content.read(
+          accountProvider,
+        ) as MatrixAccount;
+    final account = accountNow();
 
     // The yes to the bridge, which has a page of its own once it has chats.
     final registry = await account.bridgeRegistry();
@@ -133,6 +138,13 @@ void main() {
       web.seen.clear();
       await app.press(button);
       await app.waitFor(find.byType(WebSignInPage));
+      await app.pageIsThere(web);
+      // Somebody fetches a code from another app. The vault closes, and with it
+      // the sign-in at the bridge. The page is the same afterwards.
+      final requests = web.seen.length;
+      await app.leaveAndComeBack();
+      await app.waitFor(find.byType(WebSignInPage));
+      expect(web.seen, hasLength(requests), reason: 'nothing was loaded anew');
       await app.pressInPage(web);
       await app.waitFor(find.text('Example is connected'));
       expect(find.byType(WebSignInPage), findsNothing);
@@ -169,17 +181,18 @@ void main() {
     );
     await app.waitFor(find.text('Signed out'));
     await signIn('Sign in again');
-    expect(connection.now.logins!.single.id, login);
-    expect(connection.now.logins!.single.state, LoginState.connected);
+    final after = accountNow();
+    expect(after, isNot(same(account)));
+    final back = after.connections[bridge.id]!;
+    expect(back.now.logins!.single.id, login);
+    expect(back.now.logins!.single.state, LoginState.connected);
     await app.waitFor(find.text('$service has signed you out'), isGone: true);
 
     // Nothing of the page is left: in the chat, on the disk, in the output.
-    final chat = await app.waitForValue(
-      () => account.chatsWithBots.firstOrNull,
-    );
-    await app.waitForLater(() async => connection.now.leftovers.waiting == 0);
-    expect(connection.now.leftovers.refused, 0);
-    for (final one in await leftIn(account.sdkClient!, chat.id)) {
+    final chat = await app.waitForValue(() => after.chatsWithBots.firstOrNull);
+    await app.waitForLater(() async => back.now.leftovers.waiting == 0);
+    expect(back.now.leftovers.refused, 0);
+    for (final one in await leftIn(after.sdkClient!, chat.id)) {
       for (final MapEntry(:key, :value) in marks.all.entries) {
         expect(one.text.contains(value), isFalse, reason: '$key in the chat');
       }
@@ -311,8 +324,41 @@ final class _Screens {
     await waitFor(find.text('New chats appear here.'));
   }
 
+  Future<void> leaveAndComeBack() async {
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await Future<void>.delayed(const Duration(seconds: 4));
+    expect(container.read(appControllerProvider), isA<Covered>());
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await waitForValue(
+      () => container.read(appControllerProvider) is Unlocked ? true : null,
+    );
+  }
+
   /// The button on the page of the service, in the real engine.
   Future<void> pressInPage(InventedWeb web) async {
+    await pageIsThere(web);
+    unawaited(
+      tester
+          .widget<WebSignInPage>(find.byType(WebSignInPage))
+          .signIn
+          .visit!
+          .run("document.getElementById('next').click()"),
+    );
+  }
+
+  Future<void> pageIsThere(InventedWeb web) async {
     WebSignInPage page() =>
         tester.widget<WebSignInPage>(find.byType(WebSignInPage));
     await waitForValue(
@@ -322,9 +368,6 @@ final class _Screens {
               !page().signIn.isLoading
           ? true
           : null,
-    );
-    unawaited(
-      page().signIn.visit!.run("document.getElementById('next').click()"),
     );
   }
 

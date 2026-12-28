@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:app/l10n/generated/app_localizations.dart';
+import 'package:app/src/web_sign_in/kept_page.dart';
 import 'package:app/src/web_sign_in/web_sign_in.dart';
 import 'package:app/src/web_sign_in/web_sign_in_page.dart';
 import 'package:app/src/window/window_frame.dart';
@@ -168,17 +169,7 @@ void main() {
     }
   }
 
-  Future<WebSignIn> open(
-    WidgetTester tester,
-    WebPage page, {
-    DateTime? expiresAt,
-    WebEngine? by,
-  }) async {
-    final signIn = last = WebSignIn(
-      page: page,
-      engine: by ?? engine,
-      expiresAt: expiresAt,
-    );
+  Future<void> show(WidgetTester tester, WebSignIn signIn) async {
     await tester.pumpWidget(
       WidgetsApp(
         color: AppColors.light.accent,
@@ -213,11 +204,25 @@ void main() {
         ),
       ),
     );
-    unawaited(signIn.start());
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox());
       signIn.dispose();
     });
+  }
+
+  Future<WebSignIn> open(
+    WidgetTester tester,
+    WebPage page, {
+    DateTime? expiresAt,
+    WebEngine? by,
+  }) async {
+    final signIn = last = WebSignIn(
+      page: page,
+      engine: by ?? engine,
+      expiresAt: expiresAt,
+    );
+    await show(tester, signIn);
+    unawaited(signIn.start());
     return signIn;
   }
 
@@ -326,6 +331,50 @@ void main() {
     await press(tester, signIn, '/login');
     await press(tester, signIn, '/factor');
     expect(await plain(tester, signIn), {'session': marks.session});
+    expect(left(), isEmpty);
+  });
+
+  testWidgets('a page that is left for a code is there again', (tester) async {
+    var isLeft = false;
+    final kept = KeptPage(
+      uptime: () => Duration(hours: isLeft ? 2 : 1),
+      now: () => DateTime(2026),
+    );
+    addTearDown(kept.close);
+    const purpose = (user: 'a', bridge: 'b', login: null);
+    final signIn = await open(tester, service('/login#factor'));
+    kept.opened(signIn, purpose);
+    await press(tester, signIn, '/login');
+    await until(tester, () => web.hasSeen('/factor'), what: 'the factor');
+    await until(tester, () => !signIn.isLoading, what: 'all of it');
+    kept.leave();
+    expect(signIn.visit, isNull);
+    await tester.pumpWidget(const SizedBox());
+    await rest(tester, 2000);
+    expect(left(), isEmpty, reason: 'while nobody sees it');
+
+    final next = last = WebSignIn.from(kept.take()!, engine: engine);
+    await show(tester, next);
+    // The answer to the second page needs what the first one has set.
+    web.seen.clear();
+    unawaited(next.visit!.run("document.getElementById('next').click()"));
+    await until(tester, () => web.hasSeen('/home'), what: 'the end');
+    await rest(tester, 1500);
+    expect(next.phase, WebSignInPhase.open, reason: 'no bridge has asked');
+    next.adopt();
+    expect(await plain(tester, next), {'session': marks.session});
+    expect(left(), isEmpty);
+
+    // One that was away for too long is closed, and nothing of it stays.
+    final late = await open(tester, service('/login'));
+    kept.opened(late, purpose);
+    await until(tester, () => !late.isLoading, what: 'the page');
+    kept.leave();
+    isLeft = true;
+    kept.comeBack('a');
+    expect(kept.take(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await rest(tester, 500);
     expect(left(), isEmpty);
   });
 
