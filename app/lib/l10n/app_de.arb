@@ -628,6 +628,8 @@
   "hidden": "„{name}“ ist ausgeblendet, bis jemand schreibt. Du bist weiter darin.",
   "hiddenOf": "„{name}“ ist ausgeblendet, bis jemand schreibt. Bei {service} ändert sich nichts.",
   "actionLeaveChat": "Unterhaltung löschen oder verlassen",
+  "listensAtEar": "Am Ohr hören",
+  "listensAtEarText": "Halte das Telefon ans Ohr, und eine Sprachnachricht geht dort leise weiter.",
   "fullSwipeTitle": "Ganz zur Seite wischen",
   "fullSwipeText": "Was mit einer Unterhaltung geschieht, wenn du sie ganz nach links wischst. Fünf Sekunden lang geht es zurück.",
   "fullSwipeLeave": "Löschen",
