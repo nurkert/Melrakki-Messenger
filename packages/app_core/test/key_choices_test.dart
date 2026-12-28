@@ -118,13 +118,13 @@ void main() {
 
   test('a device that was away for long learns of a deletion', () {
     const there = Stamp(10, 'AWAY');
-    final chosen = SharedRecord('linux/reply', there, const {'combo': 'F6'});
+    const chosen = SharedRecord('linux/reply', there, {'combo': 'F6'});
     final before = KeyChoices(KeySystem.linux);
-    final away = before.and(before.meet({'linux/reply': chosen}).news);
+    final away = before.and(before.meet(const {'linux/reply': chosen}).news);
     expect(away.keymap.comboFor(AppAction.reply), combo('F6'));
     // The server no longer lists the deletion, only that there was one.
     final (:rows, toWrite: _) = mergeShared(
-      [LocalRecord(chosen, shared: there)],
+      [const LocalRecord(chosen, shared: there)],
       const SharedState(horizon: 20),
       device: 'AWAY',
       now: DateTime(2027),

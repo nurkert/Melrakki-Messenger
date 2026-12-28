@@ -343,7 +343,11 @@ void main() {
     await app.showMirrored(
       UncontrolledProviderScope(
         container: (app.phase as Unlocked).content,
-        child: const ShortcutsDialog(),
+        child: ActionScope(
+          registry: ActionRegistry(),
+          keymap: Keymap.defaults,
+          child: const ShortcutsDialog(),
+        ),
       ),
     );
     expect(tester.takeException(), isNull);
