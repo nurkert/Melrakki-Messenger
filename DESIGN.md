@@ -505,7 +505,7 @@ People want their chats, not a bridge. The main path therefore never says bridge
 - What the page wanted and did not get is named in one line, with the reason behind it, and the page stays where it was. "Signed in, but something is missing" is said there too, with "Start again"; it is never a success.
 - An unknown page is a question first: where it begins, which addresses can open, what the server gets from it, and whether it runs a script there. The keyboard is on "Cancel".
 - Where it cannot work, nothing opens. One page says why and on which devices it does, and offers the other ways. A new beginning is offered only where it can help.
-- Esc in the page leads the keyboard to the button that closes the window; Esc there closes it, which cancels the sign-in. While somebody types on a phone, nothing stands below the page.
+- Esc in the page leads the keyboard to the button that closes the window; Esc there closes it, which cancels the sign-in. While somebody types on a phone, nothing stands below the page; if the phone lies across, the surface also has no edge around it, so that a whole field stays above the keys.
 
 **The picture** shows lanes and nothing else: those that are there run through it, the service stands beside them.
 

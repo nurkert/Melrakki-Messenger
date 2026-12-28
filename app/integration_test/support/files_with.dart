@@ -5,10 +5,11 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../../../packages/app_matrix/test/support/disk_search.dart';
+import 'told.dart';
 
 /// Where this app, or the system for it, could leave something.
 List<Directory> writableFolders() {
-  final home = Platform.environment['HOME'];
+  final home = told('HOME');
   return [
     Directory.systemTemp,
     if (Platform.isLinux) ...[
@@ -69,10 +70,10 @@ Map<String, Set<String>> findWritten(Iterable<Mark> marks, DateTime since) {
     }
   }
 
-  final home = Platform.environment['HOME'];
-  // On a Mac the home of the app is its container, with everything that it and
+  final home = told('HOME');
+  // On Apple systems the home of the app is its container, with everything that it and
   // the system keep there: preferences, caches, addresses, windows.
-  Platform.isMacOS
+  Platform.isMacOS || Platform.isIOS
       ? search(Directory('$home'))
       : [...writableFolders(), Directory('$home/.config')].forEach(search);
   return result;

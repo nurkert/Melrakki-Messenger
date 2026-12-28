@@ -301,6 +301,29 @@ void main() {
     await window.expectCancelled();
   });
 
+  testWidgets(
+    'across, a phone keeps a whole field and the way out above the keyboard',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
+      final app = await AppTester.create(tester);
+      await app.start(size: const Size(667, 375));
+      final window = _Window(app);
+      await window.show();
+      await window.goes('$_own/sign-in');
+      // As an iPhone SE has it, with the row above the keys.
+      const keyboard = 264.0;
+      tester.view.viewInsets = FakeViewPadding(
+        bottom: keyboard * tester.view.devicePixelRatio,
+      );
+      addTearDown(tester.view.resetViewInsets);
+      await app.settle();
+      expect(tester.getRect(_icon('Cancel')).top, greaterThanOrEqualTo(0));
+      expect(tester.getBottomLeft(_surface).dy, 375 - keyboard);
+      expect(tester.getSize(_surface).height, greaterThanOrEqualTo(60));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('every button does what it says', (tester) async {
     final app = await AppTester.create(tester);
     await app.start(size: desktop);

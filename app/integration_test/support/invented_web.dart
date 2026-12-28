@@ -206,6 +206,8 @@ svg{width:44px;display:block;margin:0 auto 14px;fill:var(--mark)}path{fill:none;
 h1{font-size:23px;text-align:center;margin:0}p{text-align:center;color:var(--quiet);margin:4px 0 24px}
 label{display:block;font-size:14px;font-weight:600;margin:0 0 14px}
 input{display:block;width:100%;margin-top:6px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--field);color:inherit;font:inherit}
+.small input,.small select{font-size:14px}
+select{display:block;width:100%;margin-top:6px;padding:10px}
 button{width:100%;padding:12px;margin-top:6px;border:0;border-radius:9px;background:var(--mark);color:var(--on);font:inherit;font-weight:600}
 ''';
 
@@ -218,6 +220,17 @@ button{width:100%;padding:12px;margin-top:6px;border:0;border-radius:9px;backgro
       '<p>Enter the code from your other device</p>'
           '<label>Code<input inputmode=numeric value="204 816"></label>',
     '/check' => '<p>A short check before you go on</p>',
+    // Longer than a phone, and with letters so small that iOS comes closer.
+    '/form' =>
+      '<p>Sign in to go on</p><div class=small>'
+          '<label>Name<input autocomplete=username id=name></label>'
+          '<label>Password<input type=password id=secret '
+          'autocomplete=current-password></label>'
+          '<label>Country<select id=country aria-label=Country>'
+          '<option>Norway<option>Iceland<option>Finland</select></label></div>'
+          '<p style="margin:500px 0">Further down</p>'
+          '<div class=small><label>Code<input id=code inputmode=numeric '
+          'autocomplete=one-time-code></label></div>',
     _ => '<p>$path</p>',
   };
 
@@ -269,6 +282,53 @@ ask('notices',async()=>{if(await Notification.requestPermission()!=='granted')th
       "document.onkeydown=(e)=>{if(e.key.length==1)report('key',e.key)};"
           "document.body.insertAdjacentHTML('beforeend','<input id=field>');",
     '/links' => "document.body.insertAdjacentHTML('beforeend','<a id=next href=\"https://check.service.test/ok\">next</a>');",
+    // How much of it is seen, and what is typed.
+    '/form' =>
+      '''
+document.cookie='visible=${marks.visible}; path=/; secure';localStorage.setItem('kept','${marks.storage}');
+const all=()=>{let v=window.visualViewport,o=(n)=>{let r=document.getElementById(n).getBoundingClientRect();
+return[r.top-v.offsetTop,r.bottom-v.offsetTop].map((y)=>Math.round(y*v.scale))};
+report('view',JSON.stringify({scale:v.scale,width:Math.round(v.width),height:Math.round(v.height*v.scale),wide:innerWidth,
+dark:matchMedia('(prefers-color-scheme: dark)').matches,
+focus:document.activeElement?.id||'',name:o('name'),code:o('code')}))};
+for(let n of ['resize','scroll'])window.visualViewport.addEventListener(n,all);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',all);
+for(let n of ['focusin','focusout'])document.addEventListener(n,()=>setTimeout(all));
+document.oninput=(e)=>report('typed '+e.target.id,e.target.value);
+all();
+button('next',()=>post('/enter'),'Sign in');
+''',
+    // Each asks for something that a page may not have, by a real finger.
+    '/asking' =>
+      '''
+const ask=(n,p)=>button(n,()=>{report('pressed',n);(async()=>p())().then(v=>report(n,'granted '+v),e=>report(n,'refused '+(e.name||e.code||e)))},n);
+const link=(n,to,more)=>{let a=document.createElement('a');a.textContent=n;a.href=to;Object.assign(a,more||{});a.style='display:block;padding:12px';
+a.addEventListener('click',()=>report('pressed',n));document.querySelector('main').append(a)};
+ask('camera',()=>navigator.mediaDevices.getUserMedia({video:true}));
+ask('microphone',()=>navigator.mediaDevices.getUserMedia({audio:true}));
+ask('place',()=>new Promise((y,n)=>navigator.geolocation.getCurrentPosition(y,n,{timeout:4000})));
+ask('motion',()=>DeviceMotionEvent.requestPermission().then(v=>{if(v!='granted')throw{name:v};return v}));
+ask('notices',()=>Notification.requestPermission().then(v=>{if(v!='granted')throw{name:v};return v}));
+ask('share',()=>navigator.share({title:'x',url:'https://www.service.test/shared'}));
+ask('clipboard',()=>navigator.clipboard.readText());
+ask('passkey',()=>navigator.credentials.get({publicKey:{challenge:new Uint8Array(32),rpId:'service.test'}}));
+ask('dialog',()=>{alert('page says');return confirm('page asks')+' '+prompt('page wants')});
+ask('print',()=>print());
+ask('full',()=>document.documentElement.requestFullscreen());
+ask('opened',()=>String(window.open('$out/hit/opened')));
+ask('left',()=>{location.href='$out/hit/left'});
+ask('app',()=>{location.href='itms-apps://apps.apple.com/hit'});
+let f=document.createElement('input');f.type='file';f.id='file';f.style.display='none';f.oncancel=()=>report('file','cancelled');document.body.append(f);
+ask('choose',()=>f.click());
+link('outside','$out/hit/outside');
+link('beside','$out/hit/beside',{target:'_blank'});
+link('phone','tel:5550100');
+link('matrix','matrix:r/hit');
+link('saved','/heavy',{download:'kept.txt'});
+link('stored','/file');
+''',
+    '/links-by-form' => "button('next',()=>post('/go?code=303&to=https://check.service.test/ok'),'next');",
+    '/links-by-script' => "button('next',()=>{location.href='https://check.service.test/ok'},'next');",
     // What only somebody at the page can begin, and what needs no address.
     '/more' =>
       "document.body.insertAdjacentHTML('beforeend','<input type=file id=file>');"
