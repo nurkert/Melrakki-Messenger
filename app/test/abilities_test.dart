@@ -746,6 +746,48 @@ void main() {
     expect(find.text('😂'), findsOneWidget);
   });
 
+  testApp('all of it fits on 360 pixels with text of 200 %', (tester) async {
+    final app = await open(
+      tester,
+      look: (
+        name: 'narrow',
+        locale: const Locale('de'),
+        size: const Size(360, 640),
+        scale: 2,
+        brightness: Brightness.dark,
+      ),
+      abilities: whatsapp(poll: Support.lost, place: Support.lost),
+    );
+    // Whatever does not fit fails the test by itself.
+    for (final (name, action) in [
+      ('poll', AppAction.newPoll),
+      ('place', AppAction.shareLocation),
+    ]) {
+      await app.run(action);
+      final said = find.textContaining(RegExp('Umfrage an|Link zu einer'));
+      await tester.ensureVisible(said);
+      await app.settle();
+      expect(said.hitTestable(), findsOneWidget);
+      await app.picture('abilities-narrow-$name', isCut: true);
+      await close(app);
+    }
+    await app.run(AppAction.editLastMessage);
+    await tester.enterText(field(), 'Mine, but better');
+    later(const Duration(minutes: 16));
+    timeline.receive(message('news', sender: _lena.id, name: 'Lena'));
+    await app.settle();
+    final over = find.textContaining(RegExp('icht mehr änder'));
+    expect(over, findsOneWidget);
+    await app.picture('abilities-narrow-late', isCut: true);
+    // One line here. It opens to the whole and the way on.
+    if (find.text('Als neue Nachricht').evaluate().isEmpty) {
+      await app.tap(over);
+    }
+    expect(find.textContaining('innerhalb von 15 Minuten'), findsOneWidget);
+    await app.tap(find.text('Als neue Nachricht'));
+    expect(typed(tester), 'Mine, but better');
+  });
+
   for (final look in looks) {
     testWidgets(
       'looks right: ${look.name}',

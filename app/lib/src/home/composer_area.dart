@@ -168,7 +168,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
     final rest = _tooOldAt?.difference(view.state.serverTime(clockTime()));
     _tooOld = rest == null || rest <= Duration.zero
         ? null
-        : Timer(rest + const Duration(milliseconds: 1), () {
+        : Timer(rest, () {
             _waitUntilTooOld();
             setState(() {});
           });

@@ -285,6 +285,7 @@ ComposerBar? serviceBar(
         id: 'service change',
         icon: AppIcons.edit,
         title: texts.abilityEditOverTitle,
+        line: texts.abilityEditOverLine,
         text: texts.editBarrierOf(barrier, abilities),
         ways: [(label: texts.editAsNew, go: asNew)],
       );

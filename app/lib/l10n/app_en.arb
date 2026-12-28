@@ -3617,6 +3617,7 @@
   "webReviewWarning": "With these values your server can use your account there. Go on only if you know the address and trust whoever runs your server.",
   "webReviewOpen": "Open the page",
   "abilityEditOverTitle": "Can no longer be changed",
+  "abilityEditOverLine": "No more changes",
   "abilityEditOld": "{service} takes a change only within {time}.",
   "@abilityEditOld": {
     "placeholders": {

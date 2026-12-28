@@ -1664,6 +1664,7 @@
   "webReviewWarning": "Mit diesen Werten kann dein Server dein Konto dort benutzen. Mach nur weiter, wenn du die Adresse kennst und dem Betreiber deines Servers vertraust.",
   "webReviewOpen": "Seite öffnen",
   "abilityEditOverTitle": "Lässt sich nicht mehr ändern",
+  "abilityEditOverLine": "Nicht mehr änderbar",
   "abilityEditOld": "{service} nimmt eine Änderung nur innerhalb von {time} an.",
   "abilityEditOften": "{service} nimmt keine weitere Änderung an dieser Nachricht an.",
   "abilityEditNever": "{service} nimmt keine Änderung an dieser Nachricht an.",
