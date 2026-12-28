@@ -499,6 +499,43 @@ void main() {
     expect(find.widgetWithText(AppButton, 'Sign in'), findsNothing);
   });
 
+  for (final (what, source, where) in [
+    ('a header of a request', WebSource.header, 'on a computer with Linux'),
+    ('something stored', WebSource.storage, 'on any other device yet either'),
+  ]) {
+    testApp('a page that has to give $what: said before anything opens', (
+      tester,
+    ) async {
+      final connection = FakeConnection(
+        page: inventedPage(
+          values: [
+            WebValue(
+              id: 'session',
+              places: [WebPlace(source: source, key: 'session')],
+            ),
+          ],
+        ),
+      );
+      final account = _account(connection: connection);
+      final app = await AppTester.create(tester);
+      await app.createVault();
+      app
+        ..account = account
+        // As on an iPhone and a Mac.
+        ..web.abilities = WebAbilities.onApple;
+      await app.start();
+      await app.unlock();
+      await app.settle();
+      await app.run(AppAction.openServices);
+      await app.tap(inDialog(find.widgetWithText(AppRow, _photos)));
+      expect(says('cannot be read on this device'), findsOneWidget);
+      expect(says(where), findsOneWidget);
+      expect(find.widgetWithText(AppButton, 'Sign in'), findsNothing);
+      expect(connection.calls, ['open']);
+      expect(app.web.visits, isEmpty);
+    });
+  }
+
   testApp('a part of the page from elsewhere is named', (tester) async {
     final connection = FakeConnection(
       logins: [login('17', state: LoginState.signInAgain)],
