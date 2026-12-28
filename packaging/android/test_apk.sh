@@ -43,6 +43,8 @@ python3 packaging/android/check_manifest.py "$out/manifest.txt" "$id"
 "$adb" uninstall "$id" >/dev/null 2>&1 || true
 "$adb" install "$apk" >/dev/null
 "$adb" logcat -c
+# That leaves the list of events, in which an earlier try can stand.
+since="$("$adb" shell date '+%m-%d\ %H:%M:%S.000' | tr -d '\r')"
 for start in first second; do
   echo "== the $start start on Android $("$adb" shell getprop ro.build.version.release | tr -d '\r')"
   "$adb" shell am start -W -n "$id/app.messenger.MainActivity" >/dev/null
@@ -66,7 +68,7 @@ for start in first second; do
   [ -n "$("$adb" shell pidof "$id" | tr -d '\r')" ] || { echo "the app ended by itself" >&2; exit 1; }
   "$adb" shell am force-stop "$id"
 done
-ADB="$adb" sh tool/check_android_end.sh "$id"
+ADB="$adb" sh tool/check_android_end.sh "$id" "$since"
 
 echo "== removed"
 "$adb" uninstall "$id" >/dev/null

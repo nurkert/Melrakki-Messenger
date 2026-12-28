@@ -5,14 +5,16 @@
 # The emulator of CI hides the windows that would say so, see start_emulator.sh.
 set -eu
 adb="${ADB:-${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb}"
-id="$1" since="${2:-01-01 00:00:00.000}"
+id="$1" since="${2:-}"
 # Not in the pipe: a phone that does not answer must not look like one without a crash.
-crashes="$("$adb" logcat -d -b crash -T "$since")"
-events="$("$adb" logcat -d -b events -T "$since")"
-# The ID as a whole: that of the check begins like that of the app.
+crashes="$("$adb" logcat -d -b crash ${since:+-T "$since"})"
+events="$("$adb" logcat -d -b events ${since:+-T "$since"})"
+# Only where Android says who it was: another app that ends can name ours in its
+# message. The ID as a whole, since that of the check begins like that of the
+# app. Behind a colon stands a process of its own.
 name="$(printf '%s' "$id" | sed 's/\./\\./g')"
-crashed="$(echo "$crashes" | grep -E "(^|[^A-Za-z0-9_.])$name([^A-Za-z0-9_.]|\$)" || true)"
-silent="$(echo "$events" | grep -E "am_(anr|crash)" | grep -E "[^A-Za-z0-9_.]$name([^A-Za-z0-9_.]|\$)" || true)"
+crashed="$(echo "$crashes" | grep -E "(Process: |Cmdline: |>>> )$name([:,[:space:]]|\$)" || true)"
+silent="$(echo "$events" | grep -E "am_(anr|crash) *: *\[[0-9]+,[0-9]+,$name[:,]" || true)"
 [ -n "$crashed$silent" ] || exit 0
 echo "$id crashed or did not answer:" >&2
 printf '%s\n' "$silent" "$crashes" | tail -60 >&2
