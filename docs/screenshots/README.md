@@ -160,6 +160,13 @@ A chat from another service looks like any other. How it gets there is said open
 <a href="service-chat-phone.webp"><img src="small/service-chat-phone.webp" width="250" alt="A chat from another service looks like any other. How it gets there is said openly. (phone)"></a>
 </p>
 
+People from another service by name or number, and never by an ID.
+
+<p>
+<a href="service-names-phone.webp"><img src="small/service-names-phone.webp" width="250" alt="People from another service by name or number, and never by an ID. (phone)"></a>
+<a href="service-names-phone-dark-german.webp"><img src="small/service-names-phone-dark-german.webp" width="250" alt="People from another service by name or number, and never by an ID. (phone, dark, German)"></a>
+</p>
+
 ## Private by default
 
 The first start leads through one landscape, one question at a time.
