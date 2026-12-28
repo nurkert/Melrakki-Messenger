@@ -89,14 +89,20 @@ extension PeopleTexts on AppLocalizations {
         : groupTitle(invitation.name);
   }
 
-  String invitationText(Invitation invitation) {
+  /// A name can be that of somebody the user knows, so it is said if this is
+  /// nobody they write with.
+  String invitationText(Invitation invitation, {bool isStranger = false}) {
     final by = personName(invitation.inviter);
     return invitation.isDirect
-        ? invitationDirect
+        ? isStranger
+              ? invitationDirectNew
+              : invitationDirect
         : invitation.wasAskedFor
         ? invitationAnswer(by)
         : invitation.isSpace
         ? invitationSpace(by)
+        : isStranger
+        ? invitationGroupNew(by)
         : invitationGroup(by);
   }
 

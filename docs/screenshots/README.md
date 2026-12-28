@@ -14,6 +14,21 @@ All chats in one list, with the ones that matter most at the top.
 <a href="chats-computer-dark.webp"><img src="small/chats-computer-dark.webp" width="520" alt="All chats in one list, with the ones that matter most at the top. (computer, dark)"></a>
 </p>
 
+Somebody new waits quietly between the chats until you answer.
+
+<p>
+<a href="request-phone.webp"><img src="small/request-phone.webp" width="250" alt="Somebody new waits quietly between the chats until you answer. (phone)"></a>
+<a href="request-phone-dark-german.webp"><img src="small/request-phone-dark-german.webp" width="250" alt="Somebody new waits quietly between the chats until you answer. (phone, dark, German)"></a>
+<a href="request-computer.webp"><img src="small/request-computer.webp" width="520" alt="Somebody new waits quietly between the chats until you answer. (computer)"></a>
+</p>
+
+A chat is muted or deleted with one finger, and there is a way back.
+
+<p>
+<a href="swiped-chat-phone-dark.webp"><img src="small/swiped-chat-phone-dark.webp" width="250" alt="A chat is muted or deleted with one finger, and there is a way back. (phone, dark)"></a>
+<a href="swiped-chat-phone-german.webp"><img src="small/swiped-chat-phone-german.webp" width="250" alt="A chat is muted or deleted with one finger, and there is a way back. (phone, German)"></a>
+</p>
+
 ## A conversation
 
 The evening before a trip, with everything a group needs in one place.

@@ -10,11 +10,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../chats/chat_actions.dart';
+import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_note.dart';
 import '../media/avatar_store.dart';
 import '../media/sound_views.dart';
 import '../notices/notices_dialog.dart';
+import '../people/request_rows.dart';
 import '../people/requests.dart';
 import '../protection/protect_notes.dart';
 import '../scheduled/scheduled_note.dart';
@@ -383,6 +385,63 @@ class _Chats extends ConsumerStatefulWidget {
 class _ChatsState extends ConsumerState<_Chats> {
   final _nodes = <String, FocusNode>{};
 
+  /// The rows of the last time, and those of them that close their gap now, by
+  /// their ID.
+  var _rows = <Object>[];
+  final _going = <String>{};
+
+  /// The request that the keyboard is at.
+  String? _asked;
+
+  static String _idOf(Object row) => switch (row) {
+    Chat(:final id) => id,
+    WaitingRow(:final id) => id,
+    _ => throw ArgumentError.value(row),
+  };
+
+  /// The rows to show: [next], and between them what has just gone. Only the
+  /// rows that nobody finds at another place go in sight.
+  List<Object> _withGoing(List<Object> next, Set<String> elsewhere) {
+    final ids = {for (final row in next) _idOf(row)};
+    if (AppTheme.of(context).reduceMotion) _going.clear();
+    _going.removeAll(ids);
+    final result = [...next];
+    for (final (i, row) in _rows.indexed) {
+      final id = _idOf(row);
+      if (ids.contains(id) || elsewhere.contains(id)) continue;
+      final isNew = !_going.contains(id);
+      if (isNew && (AppTheme.of(context).reduceMotion || !_goesInSight(row))) {
+        continue;
+      }
+      _going.add(id);
+      // Behind the one that it was behind.
+      final before = _rows.take(i).toList().reversed.map(_idOf);
+      final at = before
+          .map((id) => result.indexWhere((row) => _idOf(row) == id))
+          .firstWhere((at) => at >= 0, orElse: () => -1);
+      result.insert(at + 1, row);
+    }
+    return _rows = result;
+  }
+
+  /// Whatever the user has just answered or put away. What another device does
+  /// simply changes.
+  bool _goesInSight(Object row) => switch (row) {
+    Chat(:final id) => ref.read(awayChatsProvider).contains(id),
+    _ => true,
+  };
+
+  void _onGone(String id) {
+    if (!mounted) return;
+    setState(() {
+      _going.remove(id);
+      _rows = [
+        for (final row in _rows)
+          if (_idOf(row) != id) row,
+      ];
+    });
+  }
+
   /// The rows between what floats, clear of the layer behind the head.
   EdgeInsets get _covered =>
       widget.covered + const EdgeInsets.only(top: AppTopEdge.clear);
@@ -394,6 +453,14 @@ class _ChatsState extends ConsumerState<_Chats> {
     if (id == null || last == null) return;
     int? placeIn(List<Chat> chats) =>
         chats.where((chat) => chat.id == id).firstOrNull?.pinOrder;
+    if (!next.any((chat) => chat.id == id)) {
+      // It has gone: the keyboard stays at its place in the list.
+      final at = last.indexWhere((chat) => chat.id == id);
+      if (at >= 0 && next.isNotEmpty) {
+        unawaited(_reveal(next[at.clamp(0, next.length - 1)].id));
+      }
+      return;
+    }
     if (placeIn(last) == placeIn(next)) return;
     unawaited(_reveal(id));
   }
@@ -442,12 +509,31 @@ class _ChatsState extends ConsumerState<_Chats> {
     final texts = AppLocalizations.of(context);
     final isNarrow = widget.isNarrow;
     ref.listen(listedChatsProvider, _follow);
-    final chats = ref.watch(listedChatsProvider);
+    // A request that was accepted is still that row for a moment.
+    ref.listen(joiningProvider, (last, next) {
+      final id = _asked;
+      if (id != null && last?[id] != null && next[id] == null) {
+        unawaited(_reveal(id));
+      }
+    });
+    final joining = ref.watch(joiningProvider);
+    final chats = [
+      for (final chat in ref.watch(listedChatsProvider))
+        if (!joining.containsKey(chat.id)) chat,
+    ];
+    // The news of a chat and the end of its request need not come together.
+    final here = {for (final chat in chats) chat.id};
+    final waiting = [
+      for (final row in ref.watch(waitingRowsProvider))
+        if (!here.contains(row.id)) row,
+    ];
     final pinned = [
       for (final chat in chats)
         if (chat.isPinned) chat,
     ];
-    final rows = chats.sublist(pinned.length);
+    final rows = _withGoing(mixRows(chats.sublist(pinned.length), waiting), {
+      for (final chat in pinned) chat.id,
+    });
     final now = clockTime();
     return Semantics(
       container: true,
@@ -458,12 +544,7 @@ class _ChatsState extends ConsumerState<_Chats> {
         covered: _covered,
         slivers: [
           SliverToBoxAdapter(child: SizedBox(height: _covered.top)),
-          // What waits for an answer is the first one.
-          const SliverPadding(
-            padding: EdgeInsets.symmetric(horizontal: 8),
-            sliver: SliverToBoxAdapter(child: Requests(top: 10)),
-          ),
-          if (chats.isEmpty)
+          if (chats.isEmpty && waiting.isEmpty)
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
               sliver: SliverToBoxAdapter(child: _NoChats(isNarrow: isNarrow)),
@@ -505,23 +586,48 @@ class _ChatsState extends ConsumerState<_Chats> {
             padding: EdgeInsets.fromLTRB(8, 0, 8, widget.covered.bottom + 12),
             sliver: SliverKeepPlace(
               covered: widget.covered.top,
-              ids: [for (final chat in rows) chat.id],
+              ids: [for (final row in rows) _idOf(row)],
               sliver: SliverList.builder(
                 itemCount: rows.length,
                 findChildIndexCallback: (key) {
-                  final i = rows.indexWhere((c) => ValueKey(c.id) == key);
+                  final i = rows.indexWhere((r) => ValueKey(_idOf(r)) == key);
                   return i < 0 ? null : i;
                 },
-                itemBuilder: (context, i) => Padding(
-                  key: ValueKey(rows[i].id),
-                  padding: const EdgeInsets.only(top: 2),
-                  child: ChatTile(
-                    chat: rows[i],
-                    isNarrow: isNarrow,
-                    now: now,
-                    nodes: _nodes,
-                  ),
-                ),
+                itemBuilder: (context, i) {
+                  final row = rows[i];
+                  final id = _idOf(row);
+                  return AppCollapse(
+                    key: ValueKey(id),
+                    isGone: _going.contains(id),
+                    onGone: () => _onGone(id),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: switch (row) {
+                        final Chat chat => ChatTile(
+                          isAway: _going.contains(id),
+                          chat: chat,
+                          isNarrow: isNarrow,
+                          now: now,
+                          nodes: _nodes,
+                        ),
+                        final WaitingRow row => Focus(
+                          canRequestFocus: false,
+                          skipTraversal: true,
+                          onFocusChange: (hasFocus) => _asked = hasFocus
+                              ? id
+                              : _asked == id
+                              ? null
+                              : _asked,
+                          child: WaitingTile(
+                            row,
+                            avatarSize: listedAvatar(isNarrow: isNarrow),
+                          ),
+                        ),
+                        _ => const SizedBox(),
+                      },
+                    ),
+                  );
+                },
               ),
             ),
           ),
