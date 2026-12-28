@@ -1,0 +1,39 @@
+{
+  "$note": "One stage for the renderer and the page. Centimetres; x right, y up, z to the viewer; the snow is y = 0. The camera looks straight ahead from [0, eye, far], which is exactly what CSS calls perspective.",
+  "far": 125,
+  "eye": 45,
+  "laptop": {
+    "at": [0.5, 0.12, -9],
+    "yaw": 22,
+    "open": 104,
+    "body": [34.4, 1.3, 23],
+    "lid": [34.4, 22.4, 0.52],
+    "corner": 1.1,
+    "screen": [32.8, 20.5],
+    "chin": 1.05,
+    "logical": [860, 537.5],
+    "round": 0.35
+  },
+  "tablet": {
+    "at": [18.4, -0.35, 17],
+    "yaw": 16,
+    "lean": 14,
+    "body": [20.4, 14.5, 0.66],
+    "corner": 1.35,
+    "edge": 0.2,
+    "screen": [19.0, 13.1],
+    "logical": [720, 496.4],
+    "round": 0.7
+  },
+  "phone": {
+    "at": [-12.6, -0.08, 28],
+    "yaw": 23,
+    "lean": 9,
+    "body": [7.9, 16.6, 0.86],
+    "corner": 1.25,
+    "edge": 0.3,
+    "screen": [7.3, 16.0],
+    "logical": [300, 657.5],
+    "round": 0.98
+  }
+}

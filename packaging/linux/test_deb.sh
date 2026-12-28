@@ -48,13 +48,15 @@ test "$(dpkg-query -W -f '${Version}' "$name")" = "$(dpkg-deb -f "$2" Version)"
 su tester -c "LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a dbus-run-session -- sh /tmp/start.sh $name"
 
 echo "== remove"
+# The program lies in a folder named after the permanent ID, not after the package.
+id=$(basename "$(dirname "$(readlink -f "/usr/bin/$name")")")
 apt-get purge -qq "$name" > /dev/null
 if dpkg -L "$name" 2>/dev/null | grep .; then exit 1; fi
 find / -xdev \( -path /proc -o -path /sys -o -path /tmp -o -path /var -o -path /run \) -prune -o -type f -print | sort > /tmp/after
 # A package never touches what a person has at home. All the app may have put
 # there before the first set-up are the empty files that keep two copies apart.
 find ~tester/.local/share \( -name vault.lock -o -name running.lock \) -size 0 > /tmp/locks
-if comm -13 /tmp/before /tmp/after | grep -vxFf /tmp/locks | grep -i "$name\|messenger"; then
+if comm -13 /tmp/before /tmp/after | grep -vxFf /tmp/locks | grep -i "$name\|messenger\|$id"; then
   echo "files were left behind"
   exit 1
 fi

@@ -143,6 +143,18 @@ void main() {
   Future<void> settled() =>
       Future<void>.delayed(const Duration(milliseconds: 50));
 
+  /// So many files are asked for, however long the computer takes, and no more
+  /// a moment later.
+  Future<void> asks(int count) async {
+    final patience = Stopwatch()..start();
+    while (server.called('/media/').length < count &&
+        patience.elapsed < const Duration(seconds: 20)) {
+      await settled();
+    }
+    await settled();
+    expect(server.called('/media/'), hasLength(count));
+  }
+
   group('without a click', () {
     // Ours: nothing from strangers. The account's: never, only where not
     // everybody may enter, always. The stricter one counts.
@@ -191,8 +203,7 @@ void main() {
         expect(timeline.attachments.isWithStrangers, isStrange);
         expect(timeline.attachments.loadsByItself, loads);
         await timeline.attachments.loadUnasked(idOf(fox), full);
-        await settled();
-        expect(server.called('/media/'), hasLength(loads ? 1 : 0));
+        await asks(loads ? 1 : 0);
         // A click loads it always.
         final file = await timeline.attachments.load(idOf(fox), full);
         expect(await file!.readAll(), png(20));
@@ -291,14 +302,16 @@ void main() {
       for (final one in all) {
         unawaited(timeline.attachments.loadUnasked(idOf(one), full));
       }
-      await settled();
       // Four at once.
-      expect(server.called('/media/'), hasLength(4));
+      await asks(4);
       final before = told;
       server.pushAccountData(setting, {'media_previews': 'off'});
       server.pushRoom(timeline: [text('later', sender: bob)]);
       await timeline.message('later');
-      await settled();
+      final patience = Stopwatch()..start();
+      while (told == before && patience.elapsed < const Duration(seconds: 20)) {
+        await settled();
+      }
       expect(told, greaterThan(before));
       gate.complete();
       await settled();

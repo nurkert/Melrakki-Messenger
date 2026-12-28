@@ -1,0 +1,414 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+@property --dy {
+  syntax: '<percentage>';
+  inherits: true;
+  initial-value: 0%;
+}
+:root {
+  --dy: 100%;
+}
+:root[data-theme='dark'] {
+  --dy: 0%;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --dy: 0%;
+  }
+}
+:root {
+  --c-hk: var(--l-wood);
+  --c-hd: var(--l-snow);
+  --c-end: var(--sky);
+}
+.cl {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow-x: clip;
+  container-type: inline-size;
+  --c: min(1px, 100cqw/1440);
+  --x0: 50cqw - 720 * var(--c);
+  --y0: 0px;
+  --k: initial;
+  --l-cap: var(--c-c);
+  --l-cap-2: var(--c-cs);
+  --l-wood: var(--c-k);
+  --l-hem: var(--c-kk);
+  --l-bark: var(--c-b);
+  --l-bark-2: var(--c-kk);
+  --l-rock-a: var(--c-kk);
+  --l-rock-b: var(--c-k);
+}
+.cl > svg {
+  position: absolute;
+  left: calc(var(--x0));
+  top: calc(var(--y0));
+  width: calc(99 * var(--c));
+  overflow: visible;
+}
+.z2 {
+}
+.c-w,
+.c-f {
+  display: none;
+}
+.c-s {
+  --c: clamp(0.82px, 100cqw/390, 1.35px);
+  --x0: 50cqw - 195 * var(--c);
+}
+@media (min-width: 1000px) {
+  .c-w {
+    display: block;
+  }
+  .c-s {
+    display: none;
+  }
+}
+@media (min-width: 700px) {
+  .c-f {
+    display: block;
+  }
+  .c-p {
+    display: none;
+  }
+}
+@media (max-width: 1199px) {
+  .zma {
+    margin-left: 166px;
+  }
+}
+@media (max-width: 1339px) {
+  .zmd {
+    display: none;
+  }
+}
+.zmc {
+  transform-origin: calc(280 * var(--c)) calc(-95 * var(--c));
+}
+@media (min-width: 391px) and (max-width: 699px) {
+  .zmc {
+    scale: 0.74;
+  }
+}
+@media (min-width: 440px) {
+  .zmb {
+    display: none;
+  }
+  .zmc {
+    margin-left: 86px;
+  }
+}
+@media (min-width: 700px) {
+  .zmc {
+    margin-left: 118px;
+  }
+}
+.z7.c-s {
+  --y0: min(0px, 73px - 73 * var(--c));
+}
+.zfx {
+  --c: calc(var(--fox)/360);
+  --x0: calc(var(--fxp) * 1cqw);
+}
+.c-f {
+  --x0: calc(var(--fxp) * 1cqw);
+}
+:root:not(.live) .zfx {
+  --fox: 176px;
+  --x0: 100cqw - 198px;
+}
+@media (min-width: 360px) {
+  :root:not(.live) .zfx {
+    --fox: 211px;
+    --x0: 100cqw - 242px;
+  }
+}
+@media (min-width: 700px) {
+  :root:not(.live) .zfx {
+    --fox: 280px;
+    --x0: 100cqw - 292px;
+  }
+}
+@media (min-width: 1100px) {
+  :root:not(.live) .zfx {
+    --fox: 312px;
+    --x0: 100cqw - 344px;
+  }
+}
+.z3 {
+  --y0: 100%;
+  --c: calc(var(--u) * 0.75px);
+  --x0: min(50cqw - 720px, 100cqw - 1440px);
+}
+.z3.c-s {
+  --c: calc(var(--u) * 1.7143px);
+  --x0: 100cqw - 390 * var(--c);
+}
+@media (min-width: 700px) and (max-width: 999px) {
+  .z3.c-s {
+    --x0: 100cqw - 642px;
+  }
+}
+@media (min-width: 1000px) and (max-width: 1099px) {
+  .z3 {
+    --x0: 100cqw - 1005px;
+  }
+}
+.z8 {
+  --y0: 0px;
+}
+.z11,
+.z12 {
+  --y0: 100%;
+  --c: calc(var(--fox)/414);
+  --x0: 100cqw - var(--wl) - 1.5 * var(--p) - var(--w)/2 - 0.2221 * var(--fox) - var(--side) - 1154 * var(--c);
+}
+.z11.c-s {
+  --c: calc(var(--fox)/289);
+  --x0: 100cqw - var(--wl) - 1.5 * var(--p) - var(--w)/2 - 0.2221 * var(--fox) - var(--side) - 256 * var(--c);
+}
+.z11.zq {
+  --x0: var(--wl) - 72 * var(--c);
+}
+.z12 {
+  --y0: 100% - var(--fb2);
+}
+.end {
+  background: none;
+}
+.dusk {
+  background: linear-gradient(transparent 150px, var(--sky) 360px);
+}
+.zl {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.zk {
+  fill: var(--c-k);
+}
+.zl {
+  fill: var(--c-l);
+}
+.zhi {
+  fill: var(--c-hi);
+}
+.zc {
+  fill: var(--c-c);
+}
+.zhd {
+  fill: var(--c-hd);
+}
+.zN {
+  fill: var(--c-N);
+}
+.zkk {
+  fill: var(--c-kk);
+}
+.zcs {
+  fill: var(--c-cs);
+}
+.zo {
+  fill: var(--c-o);
+}
+.zb {
+  fill: var(--c-b);
+}
+.zNs {
+  fill: var(--c-Ns);
+}
+.zmoss {
+  fill: var(--c-moss);
+}
+.zi2 {
+  fill: var(--c-i2);
+}
+.zi {
+  fill: var(--c-i);
+}
+.zi3 {
+  fill: var(--c-i3);
+}
+.zW {
+  fill: var(--c-W);
+}
+.zFc {
+  fill: var(--c-Fc);
+}
+.zm {
+  fill: var(--c-m);
+}
+.zw {
+  fill: var(--c-w);
+}
+.zF {
+  fill: var(--c-F);
+}
+.zfs {
+  fill: var(--c-fs);
+}
+.zFs {
+  fill: var(--c-Fs);
+}
+.zf {
+  fill: var(--c-f);
+}
+.zms {
+  fill: var(--c-ms);
+}
+.zn {
+  fill: var(--c-n);
+}
+.zpr {
+  fill: var(--c-pr);
+}
+.yhk {
+  stroke: var(--c-hk);
+}
+.yhd {
+  stroke: var(--c-hd);
+}
+.yk {
+  stroke: var(--c-k);
+}
+.yc {
+  stroke: var(--c-c);
+}
+.yo {
+  stroke: var(--c-o);
+}
+.ykk {
+  stroke: var(--c-kk);
+}
+.ycs {
+  stroke: var(--c-cs);
+}
+.yrs {
+  stroke: var(--c-rs);
+}
+.yfs {
+  stroke: var(--c-fs);
+}
+.ym {
+  stroke: var(--c-m);
+}
+.yt {
+  stroke: var(--c-t);
+}
+.yW {
+  stroke: var(--c-W);
+}
+.yms {
+  stroke: var(--c-ms);
+}
+.yFs {
+  stroke: var(--c-Fs);
+}
+.yMs {
+  stroke: var(--c-Ms);
+}
+.yl {
+  stroke: var(--c-l);
+}
+.ypr {
+  stroke: var(--c-pr);
+}
+.zr0 {
+  fill: url(#zr0);
+}
+.zr1 {
+  fill: url(#zr1);
+}
+.zr2 {
+  fill: url(#zr2);
+}
+.zr3 {
+  fill: url(#zr3);
+}
+.zr4 {
+  fill: url(#zr4);
+}
+.zS {
+  fill: var(--snow);
+}
+.zSs {
+  fill: var(--snow-shade);
+}
+.zg {
+  fill: var(--ground);
+}
+.zsl {
+  fill: var(--slope);
+}
+.zhs {
+  fill: var(--l-fold);
+}
+.zhd {
+  fill: var(--l-snow);
+}
+.zht {
+  fill: var(--l-print);
+}
+.hero .zd {
+  fill: var(--l-wood);
+}
+.cl > .zst {
+  left: calc(var(--x0) + var(--x) * var(--c));
+  top: calc(var(--y0) + var(--y) * var(--c));
+  width: calc(var(--w) * var(--c));
+  height: calc(var(--h) * var(--c));
+}
+.zst {
+  transform-origin: 45% 100%;
+  animation: zsteam var(--loop-steam) linear infinite;
+}
+.zs2 {
+  animation-delay: -6.5s;
+}
+@keyframes zsteam {
+  0% {
+    transform: translateY(6%) scale(0.82, 0.8);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  62% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(5%, -7%) scale(1.14, 1.08);
+    opacity: 0;
+  }
+}
+.zbeam {
+  animation: zbeam var(--loop-beam) ease-in-out infinite alternate;
+}
+@keyframes zbeam {
+  0% {
+    opacity: 0.35;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+.live .cl:not(.zon) > svg {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zst,
+  .zbeam {
+    animation: none;
+  }
+  .zs2 {
+    display: none;
+  }
+}
+/* the sky of the last place begins below the hill above it */
+.dusk {
+  background: linear-gradient(transparent 150px, var(--sky) 360px);
+}

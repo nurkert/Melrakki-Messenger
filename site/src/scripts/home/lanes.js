@@ -1,27 +1,36 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The four lanes: where they run, how far they are drawn, and what hangs on them.
+import { country } from './country.js';
 import { $, all, calm, clamp, place, play, POP, root } from './dom.js';
+import { aura } from './glow.js';
+import { LAST } from './last.js';
 import { headAt, pointAt, route } from './route.js';
+import { sheen } from './sheen.js';
+import { SILK } from './silk.js';
+import { sky } from './sky.js';
+import { Motion } from './tail-motion.js';
 
-let lanes = [];
-let H = 0;
+export let lanes = [];
 export let stops = [];
 export let G = {};
+let H = 0;
 /** How far down the page the lanes are drawn. */
 export const reach = () => H;
+$('#tail2').innerHTML = LAST.html('t-', 't-cast');
+/** The last tail of the page, into which the lanes come home. */
+export const tailend = new Motion(all('#tail2 path'));
 const svg = $('#lanes');
 
 export function build() {
   const cs = getComputedStyle(root),
     p = parseFloat(cs.getPropertyValue('--p')),
     w = parseFloat(cs.getPropertyValue('--w')),
-    W = place($('.hero .wrap')),
+    W = place($('#hemline')),
     l = Math.round(W.l),
     r = Math.round(W.r);
   const vw = root.clientWidth,
     wide = vw >= 1100,
     phone = vw < 700,
-    r0 = wide ? 64 : phone ? 26 : 44,
     rs = wide ? 46 : phone ? 20 : 32;
   const mid = (q) => {
       const b = place($(q));
@@ -33,27 +42,36 @@ export function build() {
         k = b.height / 860;
       return { k, x: b.left + scrollX - 150 * k, y: b.top + scrollY - 100 * k };
     },
-    A = fox('#fox1'),
+    A = (sky.snap(), fox('#fox1')),
     B = fox('#fox2');
-  const tail = (f, i) => Math.round(f.y + 773 * f.k) + (i - 1.5) * p,
-    left = (i) => l + w / 2 + (3 - i) * p,
+  const left = (i) => l + w / 2 + (3 - i) * p,
     right = (i) => r - w / 2 - i * p,
     one = l + w / 2,
     two = right(3);
-  const leg = (i) => (phone ? r - w / 2 - 3 * p : Math.round(A.x + 650 * A.k) + r0) + i * p,
-    y1 = mid('#run1'),
+  /* the first four lanes begin where the light has become a line */
+  sky.layout({ A, X: [0, 1, 2, 3].map(left), w, p, vw, phone });
+  const y1 = sky.hard,
     y2 = mid('#run2'),
     y3 = mid('#run3'),
     rows = all('#sys li').map((e) => place(e).b),
     end = place($('.end')).t;
   const lead = (i) => [
-      [leg(i), tail(A, i), r0 + i * p],
-      [leg(i), y1 - (i - 1.5) * p, r0 + i * p],
-      [left(i), y1 - (i - 1.5) * p, rs + i * p],
       [left(i), y2 + (i - 1.5) * p, rs + i * p],
       [right(i), y2 + (i - 1.5) * p, rs + (3 - i) * p],
     ],
-    from = (f, i) => [f.x + 553 * f.k, tail(f, i)];
+    from = (i) => [left(i), y1];
+  /* The phone hangs on the last lane: in at its upper edge, out at its lower one, exactly above the first lane on its screen. */
+  const D = place($('.dev')),
+    px = Math.round(D.l + (39 * (D.r - D.l)) / 384),
+    y4 = mid('.run4'),
+    y5 = Math.round(D.b + (phone ? 84 : 100)),
+    r4 = Math.min(rs, Math.floor((px - one) / 2)),
+    thru = [
+      [one, y4, r4],
+      [px, y4, r4],
+      [px, y5, r4],
+      [one, y5, r4],
+    ];
   const step = Math.round(p * 1.7 + 14),
     hb = $('#house').getBoundingClientRect(),
     m = Math.round(top('#server .text')) + 12,
@@ -62,7 +80,7 @@ export function build() {
     fork = end + (phone ? 10 : 30);
   const first = (i) => {
     const y = m + (3 - i) * ms;
-    return [from(A, i), [...lead(i), [right(i), y + p, p]], [right(i - 1), y + p]];
+    return [from(i), [...lead(i), [right(i), y + p, p]], [right(i - 1), y + p]];
   };
   const row = (j) => [
     [one, rows[j] - rs],
@@ -73,20 +91,18 @@ export function build() {
     ],
     [two + (2 - j) * p, base + j * step + p],
   ];
-  const last = (i) => [
-    [two + (i - 1) * p, fork + (i - 1) * step],
-    [
-      [two + i * p, fork + (i - 1) * step, p],
-      [two + i * p, tail(B, i), r0 + i * p],
-    ],
-    from(B, i),
-  ];
+  /* The last lanes run straight down to yTail. From there on FoxTail turns them into the tail. */
+  const yTail = LAST.startY(
+      B,
+      [0, 1, 2, 3].map((i) => two + i * p),
+    ),
+    last = (i) => [[two + (i - 1) * p, fork + (i - 1) * step], [[two + i * p, fork + (i - 1) * step, p]], [two + i * p, yTail]];
   lanes = [
     route(
       1,
-      from(A, 0),
-      [...lead(0), [right(0), y3, rs], [one, y3, rs], [one, rows[3], rs], [two, rows[3], rs], [two, tail(B, 0), r0]],
-      from(B, 0),
+      from(0),
+      [...lead(0), [right(0), y3, rs], [one, y3, rs], ...thru, [one, rows[3], rs], [two, rows[3], rs]],
+      [two, yTail],
       true,
     ),
     route(2, ...first(1), true),
@@ -167,17 +183,25 @@ export function build() {
       };
     })
     .filter(Boolean);
-  const cast = (f, n) =>
-    `<clipPath id="cast${n}"><use href="#torso" transform="translate(${f.x + 17 * f.k} ${f.y + 2 * f.k}) scale(${f.k})"/></clipPath><path class="cast" clip-path="url(#cast${n})" stroke="var(--scene-ink)" stroke-opacity=".26" stroke-width="${w}" d="${[0, 1, 2, 3].map((i) => `M${f.x + 560 * f.k} ${tail(f, i)}h${130 * f.k}`).join('')}"/>`;
   svg.setAttribute('height', height);
+  const hb1 = place($('.hero')).b,
+    fade1 = phone ? 70 : 110;
   svg.innerHTML =
+    SILK.defs(left, y1, height) +
+    [0, 1, 2, 3]
+      .map(
+        (i) =>
+          `<linearGradient id="to${i}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${y1}" y2="${hb1 + 10}"><stop class="hs${i + 1}" stop-opacity="0"/><stop offset="${45 / (hb1 + 10 - y1)}" class="hs${i + 1}"/><stop offset="${(hb1 - fade1 - y1) / (hb1 + 10 - y1)}" class="hs${i + 1}"/><stop offset="1" stop-color="var(--lane-${i + 1})"/></linearGradient>`,
+      )
+      .join('') +
     stops.map((q) => `<path class="tie c${q.L.c} off" d="M${q.x} ${q.y}H${q.to}"/>`).join('') +
     [...lanes.keys()]
       .reverse()
-      .map((i) => `<path class="l c${lanes[i].c}" d="${lanes[i].d}" stroke-dasharray="${lanes[i].len} ${lanes[i].len + 99}"/>`)
-      .join('') +
-    cast(A, 1) +
-    cast(B, 2) +
+      .map((i) => `${SILK.lane(lanes[i], i, w)}`)
+      .join('');
+  const nodes = $('#nodes');
+  nodes.setAttribute('height', height);
+  nodes.innerHTML =
     stops.map((q) => `<circle class="stop off" cx="${q.x}" cy="${q.y}" r="${dot}"/>`).join('') +
     stops
       .map((q) =>
@@ -192,54 +216,66 @@ export function build() {
     L.cur = -9;
   });
   const T = svg.querySelectorAll('.tie'),
-    C = svg.querySelectorAll('.stop'),
-    R = [...svg.querySelectorAll('.car')];
+    C = nodes.querySelectorAll('.stop'),
+    R = [...nodes.querySelectorAll('.car')];
   stops.forEach((q, i) => {
     q.tie = T[i];
     q.dot = C[i];
     if (q.sign) q.car = R.shift();
   });
-  G.cast = svg.querySelectorAll('.cast');
+  /* The tail lives in its own picture, so its frames repaint nothing but itself. */
+  const dusk = $('.dusk').getBoundingClientRect(),
+    dy = dusk.top + scrollY,
+    f = { k: B.k, x: B.x, y: B.y - dy },
+    foot = height - (dy + dusk.height);
+  tailend.shape(
+    LAST.make({ x: [0, 1, 2, 3].map((i) => two + i * p), y: yTail - dy, w, fox: f }),
+    yTail,
+    height - foot * 0.62,
+    innerHeight * 0.6,
+  );
+  all('#tail2 linearGradient').forEach((e) => tailend.m.fade.forEach((y, i) => e.setAttribute('y' + (i + 1), y.toFixed(1))));
+  $('#t-cast use').setAttribute('transform', `translate(${f.x + 24 * f.k} ${f.y + 6 * f.k}) scale(${f.k})`);
+  aura.layout({ B, phone, vw });
+  sheen.layout({ w });
   update(performance.now());
 }
+
+/* The northern lights go on through the page. One light runs along each lane (E): it is woken by the growing end, runs on a
+   little by itself and dies away. Everything else only answers to it: where a lane bends the light cannot follow at once and stands out
+   of the curve as a veil that stays rooted in the lanes, the lane brightens there, and what stands beside the lane is lit by it.
+   One canvas under the lanes and the text, one mesh, one shader. It lies still on the page and is moved in large steps only, so
+   scrolling never waits for it. Free text is cut out of the light. Nothing runs when nothing moves. */
 
 /* One loop for everything that follows the page. It sleeps as soon as nothing moves. */
 const hills = all('[data-depth]').map((el) => ({ el, k: +el.dataset.depth })),
   near = all('[data-near]').map((el) => ({ el, k: +el.dataset.near })),
   ends = all('[data-end]').map((el) => ({ el, k: +el.dataset.end })),
-  orbs = $('#orbs'),
-  look = $('#fox1 .look'),
   sleeper = $('#fox2'),
   trail = $('.trail');
-const OPEN = 1700;
-let t0 = calm.matches || scrollY > innerHeight * 0.6 ? -1e9 : 0,
-  asked = 0,
-  eye = [0, 0],
-  aim = [0, 0];
-const inOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2),
-  out = (t) => 1 - (1 - t) ** 4;
-const move = (el, y) => {
+const bar = $('.bar');
+export let asked = 0;
+/** Moves something down by y pixels, only if that changed. */
+export const move = (el, y) => {
   y = Math.round(y * 10) / 10;
   if (el._y !== y) {
     el._y = y;
     el.style.transform = y ? `translate3d(0,${y}px,0)` : '';
   }
 };
-function update(now) {
-  if (!t0) t0 = now;
+export function update(now) {
   const y = scrollY,
-    t = clamp((now - t0) / OPEN, 0, 1),
-    opening = t < 1,
     still = calm.matches,
     rest = G.max - y,
     line = y + G.vh * (0.78 + 0.22 * clamp(1 - rest / (G.vh * 0.6), 0, 1) + 0.26 * clamp(1 - y / (G.vh * 0.6), 0, 1));
   H = still ? 1e9 : line;
+  const HT = tailend.follow(H, now, still);
   [0, 1, 2, 3, 6, 5, 4, 7, 8, 9].forEach((i) => {
     const L = lanes[i];
-    let s = still ? L.len : Math.max(headAt(L, H), L.start ?? -1);
-    if (opening && i < 4) s *= inOut(clamp((now - t0 - i * 40) / (OPEN - 120), 0, 1));
+    let s = still ? L.len : Math.max(headAt(L, i && i < 7 ? H : HT), L.start ?? -1);
+    if (!still && i < 4) s = sky.cap(i, s, L);
     if (!still && L.of) s = Math.min(s, (L.of[0].cur - L.of[1]) * 3);
-    if (!still && L.to && !opening) s = Math.min(s, Math.max(L.start ?? 0, L.to[2] + (L.to[0].cur - L.to[1]) * 0.7));
+    if (!still && L.to) s = Math.min(s, Math.max(L.start ?? 0, L.to[2] + (L.to[0].cur - L.to[1]) * 0.7));
     s = Math.round(s * 2) / 2;
     if (s === L.cur) return;
     L.el.style.visibility = s > 0 ? 'visible' : 'hidden';
@@ -249,8 +285,10 @@ function update(now) {
   for (const q of stops) {
     const on = q.L.cur >= q.s;
     if (q.on !== on || q.held !== q.el.held) {
-      if (on && q.on === false && !opening && !q.el.held)
+      if (on && q.on === false && !q.el.held) {
         play(q.inner, [{ transform: 'scale(.965)' }, { transform: 'none' }], POP);
+        aura.hit(q);
+      }
       q.on = on;
       q.held = q.el.held;
       const off = !on || !!q.held;
@@ -259,7 +297,10 @@ function update(now) {
     }
     if (q.car) {
       const d = q.q - H,
-        show = d > 0 && d < 230 && !opening && !still ? clamp((230 - d) / 40, 0, 1) * clamp(y / 80, 0, 1) : 0;
+        show =
+          d > 0 && d < 230 && !still && q.L.cur + q.L.parts[0].y > G.hero + 30
+            ? clamp((230 - d) / 40, 0, 1) * clamp(y / 80, 0, 1)
+            : 0;
       if (show) {
         const [a, b] = pointAt(q.L, Math.min(q.s - d * 1.9, q.L.cur)),
           k = clamp(0.4 + d / 40, 0.4, 1);
@@ -272,50 +313,42 @@ function update(now) {
     }
   }
   if (y < G.hero || !G.set) {
-    const e = still ? 1 : out(clamp((now - t0) / 1300, 0, 1)),
-      d = still ? 0 : Math.min(y, G.hero);
-    hills.forEach((h, i) => move(h.el, d * h.k + (1 - e) * (90 - i * 40)));
-    move(orbs, d * 0.42);
+    const d = still ? 0 : Math.min(y, G.hero);
+    hills.forEach((h) => move(h.el, d * h.k));
   }
   if (!still) {
     near.forEach((h) => move(h.el, clamp((y + G.vh - G.server) * h.k, -50, 0)));
     ends.forEach((h) => move(h.el, clamp((y - G.max) * h.k, -320 * h.k, 0)));
   }
+  country(y, still);
   G.set = 1;
-  const home = lanes[0].cur >= lanes[0].len - 1 && lanes[9].cur >= lanes[9].len - 1;
+  const gone = y > G.hero - 60;
+  if (G.gone !== gone) {
+    G.gone = gone;
+    bar.classList.toggle('out', gone);
+    root.classList.toggle('past', gone);
+  }
+  tailend.draw();
+  const home = tailend.done;
   if (G.home !== home) {
     G.home = home;
     sleeper.classList.toggle('asleep', home);
-    G.cast[1].style.opacity = home ? 1 : 0;
   }
   const out1 = lanes[0].cur >= lanes[0].exit;
   if (G.out !== out1) {
     G.out = out1;
     trail.classList.toggle('on', out1);
   }
-  G.cast[0].style.opacity = lanes[3].cur > 140 * G.A.k ? 1 : 0;
-  let gaze = false;
-  for (const i of [0, 1]) {
-    const d = aim[i] - eye[i];
-    if (Math.abs(d) > 0.05) {
-      eye[i] += d * 0.14;
-      gaze = true;
-    }
-  }
-  if (gaze) look.style.transform = `translate(${eye[0].toFixed(2)}px,${eye[1].toFixed(2)}px)`;
-  if (opening || gaze) wake();
+  aura.frame(now);
+  if (tailend.live || sky.flowing) wake();
 }
+
 export const wake = () => {
   if (!asked)
     asked = requestAnimationFrame((t) => {
       asked = 0;
       update(t);
     });
-};
-/** The eyes of the fox follow this. */
-export const aimAt = (x, y) => {
-  aim = [x, y];
-  wake();
 };
 
 /** Draws the lanes and keeps them in step with the page. */
@@ -345,6 +378,7 @@ export function start() {
     build();
   });
   calm.addEventListener('change', () => {
+    sky.calm();
     build();
   });
   build();

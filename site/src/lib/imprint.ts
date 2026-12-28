@@ -6,6 +6,7 @@ import { fromHtml } from 'hast-util-from-html';
 import { sanitize, type Schema } from 'hast-util-sanitize';
 import { toHtml } from 'hast-util-to-html';
 import { toString } from 'hast-util-to-string';
+import { warn } from './warn.ts';
 
 export interface Block { html: string; /** Short facts, such as a postal address or a phone number. */ lines: boolean }
 export interface Section { heading: string | null; blocks: Block[] }
@@ -183,10 +184,18 @@ export function readPage(html: string, expected?: string, minimumText = LIMITS.m
   return sections;
 }
 
+/** Whether the page names a mail address that can be used. One written as "name (at) place" is not repaired or guessed. */
+export const hasContact = (sections: Section[]) => sections.some((s) => s.blocks.some((b) => /<a href="mailto:[^"@]+@[^"@]+"/.test(b.html)));
+
 let once: Promise<Section[]> | undefined;
 
 /** The imprint of this build, or null when IMPRINT_URL is not set. Fetched once for all pages. */
 export async function loadImprint(address = process.env.IMPRINT_URL, title = process.env.IMPRINT_TITLE): Promise<Section[] | null> {
   if (!address?.trim()) return null;
-  return (once ??= fetchPage(address.trim()).then((html) => readPage(html, title?.trim() || undefined)));
+  return (once ??= fetchPage(address.trim()).then((html) => {
+    const sections = readPage(html, title?.trim() || undefined);
+    // Said loudly, but no reason to keep the old site: the page is the owner's own.
+    if (!hasContact(sections)) warn('Imprint', 'The page names no usable mail address. Visitors cannot write to the owner.');
+    return sections;
+  }));
 }

@@ -1,21 +1,45 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Text } from '../../lib/site';
+import { release } from '../../lib/release';
+import { macSteps, megabytes, type Kind } from '../../lib/releases';
+import { brand, type Lang, type Text } from '../../lib/site';
 import { home } from '../../lib/lanes';
 import Lanes from '../Lanes.astro';
-interface Props { t: Text }
-const { t } = Astro.props;
+import Scenery from './Scenery.astro';
+interface Props { t: Text; lang: Lang }
+const { t, lang } = Astro.props;
+const s = t.systems;
+const preview = await release();
+const filesOf = (...kinds: Kind[]) => preview?.files.filter((f) => kinds.includes(f.kind)) ?? [];
+/** What somebody has to know before the download, right beside it. */
+const notes: Partial<Record<Kind, string>> = { dmg: s.macNote, apk: s.apkNote };
+const rows = [
+  { name: s.linuxName, files: filesOf('debAmd64', 'debArm64'), text: s.linux },
+  { name: s.macName, files: filesOf('dmg'), text: s.mac },
+  { name: s.iosName, files: [], text: s.ios },
+  { name: s.laterName, files: filesOf('apk'), text: s.later, rest: s.laterWindows },
+];
 ---
-<section id="download"><noscript><Lanes of={home.systems()} /></noscript><svg class="edge" viewBox="0 0 1440 100" preserveAspectRatio="none" aria-hidden="true"><path fill="var(--ground)" d="M0 34C260 66 520 78 800 56C1060 36 1260 16 1440 40V101H0Z"/></svg><div class="wrap">
+<section id="download"><Scenery of="download" /><noscript><Lanes of={home.systems()} /></noscript><div class="wrap">
   <div class="text">
-    <h2>{t.systems.title}</h2>
-    <p>{t.systems.text}</p>
+    <h2>{preview ? s.previewTitle : s.title}</h2>
+    <p>{preview ? s.previewText.replace('{version}', preview.version) : s.text}</p>
+    {preview && <p><a href={preview.address}>{s.notes}</a></p>}
   </div>
+  <div class="now">
+    <div><h3>{s.todayTitle}</h3><ul>{s.today.map((line) => <li>{line}</li>)}</ul></div>
+    <div><h3>{s.plannedTitle}</h3><ul>{s.planned.map((line) => <li>{line}</li>)}</ul></div>
+  </div>
+  </div>
+  <div class="rows"><Scenery of="ocean" /><div class="wrap">
   <ul class="sys" id="sys">
-    <li><noscript><Lanes of={home.row(0)} /></noscript><h3>Linux</h3><p>{t.systems.linux}</p></li>
-    <li><noscript><Lanes of={home.row(1)} /></noscript><h3>macOS</h3><p>{t.systems.mac}</p></li>
-    <li><noscript><Lanes of={home.row(2)} /></noscript><h3>{t.systems.iosName}</h3><p>{t.systems.ios}</p></li>
-    <li><noscript><Lanes of={home.row(3)} /></noscript><h3>{t.systems.laterName}</h3><p>{t.systems.later}</p></li>
+    {rows.map(({ name, files, text, rest }, i) => <li><noscript><Lanes of={home.row(i)} /></noscript><h3>{name}</h3>{files.length ? <div class="files">
+      {files.map((f) => <Fragment>
+        <p><a href={f.address} aria-describedby={notes[f.kind] && `about-${f.kind}`}>{s[f.kind]}</a>, {megabytes(f.bytes, lang)}<small>{s.checksum} <code>{f.sha256}</code></small></p>
+        {notes[f.kind] && <p class="about"><span id={`about-${f.kind}`}>{notes[f.kind]}</span>{f.kind === 'dmg' && <Fragment> <a href={macSteps(preview!, brand.repository, lang)}>{s.macSteps}</a></Fragment>}</p>}
+      </Fragment>)}
+      {rest && <p>{rest}</p>}
+    </div> : <p>{text}</p>}</li>)}
   </ul>
   <div class="join"><noscript><Lanes of={home.join()} /></noscript></div>
-</div></section>
+  </div></div></section>
