@@ -391,8 +391,13 @@ void main() {
 
     test('who call themselves like a number or like our own words', () {
       expect(
-        name(const Person('@mallory:evil.example', '+49 171 3920012')),
-        '+49 171 3920012 (@mallory:evil.example)',
+        name(const Person('@mallory:evil.example', '“+49 171 3920012”')),
+        '“+49 171 3920012” (@mallory:evil.example)',
+      );
+      expect(
+        name(const Person(_lid, '“+49 171 392 0012”', mark: mark)),
+        '“+49 171 392 0012”',
+        reason: 'only stated',
       );
       expect(
         name(const Person(_lid, '+49 171 392 0012', mark: mark)),
@@ -447,6 +452,39 @@ void main() {
         );
       }
     });
+  });
+
+  testApp('the page about somebody says that a number is only stated', (
+    tester,
+  ) async {
+    final app = await AppTester.create(tester);
+    await app.createVault();
+    app.account = FakeAccount(chats: []);
+    await app.start();
+    await app.unlock();
+    for (final (name, isStated) in [
+      ('“+49 171 392 0012”', true),
+      ('+49 171 392 0012', false),
+      ('Lena', false),
+    ]) {
+      await app.showAlone(
+        UncontrolledProviderScope(
+          container: (app.phase as Unlocked).content,
+          child: ContactDialog(
+            person: Person(
+              _lid,
+              name,
+              mark: const PersonMark('1234', service: 'WhatsApp'),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.textContaining('has not been checked'),
+        isStated ? findsOneWidget : findsNothing,
+        reason: name,
+      );
+    }
   });
 
   group('chats of the same name are told apart', () {

@@ -3033,6 +3033,8 @@
   "servicesArriving": "{count, plural, =1{One chat is being added} other{{count} chats are being added}}",
   "@servicesArriving": {"placeholders": {"count": {"type": "int"}}},
   "servicesEach": "Services",
+  "personStatedNumber": "{service} passes on this number as their name. Whether it is their telephone number has not been checked.",
+  "@personStatedNumber": {"description": "On the page about somebody whose name is a telephone number in quotation marks", "placeholders": {"service": {"type": "String"}}},
   "ignoreTextService": "Nothing new from them is shown here. That does not block them on {service}: they can go on writing to you there, and your phone shows it. Block them in {service} if you want that.",
   "@ignoreTextService": {"placeholders": {"service": {"type": "String"}}},
   "leaveTextService": "It is deleted on this device, and the messages with it. The chat on {service} normally stays, and a new message can bring it back here.",

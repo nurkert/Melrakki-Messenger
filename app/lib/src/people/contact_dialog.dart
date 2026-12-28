@@ -89,6 +89,13 @@ class _ContactViewState extends ConsumerState<ContactView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (service != null && isStatedNumber(widget.person.shownName)) ...[
+          AppNotice(
+            icon: AppIcon(AppIcons.info),
+            text: texts.personStatedNumber(foreignName(service)),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (!isHard) ...[
           AppFact(label: texts.accountId, value: foreignId(id)),
           const SizedBox(height: 12),

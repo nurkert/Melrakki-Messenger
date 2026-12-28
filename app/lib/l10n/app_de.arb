@@ -1501,6 +1501,7 @@
   "servicesUnreadableText": "Auf diesem Gerät ist sie nicht zu lesen. Vielleicht steht darin, dass du abgemeldet wurdest.",
   "servicesArriving": "{count, plural, =1{Eine Unterhaltung wird hinzugefügt} other{{count} Unterhaltungen werden hinzugefügt}}",
   "servicesEach": "Dienste",
+  "personStatedNumber": "{service} gibt diese Nummer als Namen weiter. Ob es die Telefonnummer der Person ist, wurde nicht geprüft.",
   "ignoreTextService": "Hier erscheint nichts Neues mehr von dieser Person. Bei {service} ist sie damit nicht blockiert: Sie kann dir dort weiter schreiben, und dein Telefon zeigt es an. Blockiere sie in {service}, wenn du das möchtest.",
   "leaveTextService": "Sie wird mit ihren Nachrichten auf diesem Gerät gelöscht. Bei {service} bleibt sie normalerweise bestehen, und eine neue Nachricht kann sie hierher zurückbringen.",
   "leaveTextServiceGroup": "Sie wird mit ihren Nachrichten auf diesem Gerät gelöscht. Normalerweise bleibst du bei {service} in der Gruppe: Verlasse sie auch dort, wenn du nicht mehr dabei sein möchtest. Manche Server geben das Verlassen weiter, dann bist du auch dort draußen.",

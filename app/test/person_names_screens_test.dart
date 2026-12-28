@@ -21,6 +21,7 @@ Person _at(String id, String name, String tail) => Person(
 
 final _nobody = _at('lid-91827364551234', '', '1234');
 final _number = _at('491713920012', '+49 171 392 0012', '0012');
+final _stated = _at('lid-55500061111', '“+49 171 392 0044”', '1111');
 final _lena = _at('lid-55500069876', 'Lena', '9876');
 final _otherLena = _at('lid-55500065432', 'Lena', '5432');
 const _unknown = Person(
@@ -84,6 +85,7 @@ FakeAccount _account() {
     chats: [
       _with('a', _nobody, 'Hello, is this still your number?'),
       _with('b', _number, 'The parcel is at my place'),
+      _with('s', _stated, 'Are you coming too?'),
       _with('c', _unknown, 'Hi there', isKnown: false),
       group,
       hut('h1', 3),
@@ -97,7 +99,14 @@ FakeAccount _account() {
       access: ChatAccess.invited,
       memberCount: 6,
       members: [
-        for (final person in [_nobody, _number, _lena, _otherLena, _unknown])
+        for (final person in [
+          _stated,
+          _nobody,
+          _number,
+          _lena,
+          _otherLena,
+          _unknown,
+        ])
           ChatMember(
             person: person,
             state: MemberState.joined,
