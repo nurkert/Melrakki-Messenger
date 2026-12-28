@@ -118,7 +118,7 @@ case "$kind" in
     python3 tool/check_native.py "$app" --processors "$name"
     # One that was broken off has left its data.
     "$adb" uninstall "$id" >/dev/null 2>&1 || true
-    "$adb" install -r "$app" >/dev/null
+    ADB="$adb" sh tool/install_apk.sh "$app"
     is_installed=yes
     since="$("$adb" shell date '+%m-%d\ %H:%M:%S.000' | tr -d '\r')"
     echo "Android $("$adb" shell getprop ro.build.version.release | tr -d '\r')," \
