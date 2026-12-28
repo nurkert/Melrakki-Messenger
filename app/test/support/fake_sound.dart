@@ -68,6 +68,9 @@ final class FakeSound {
   /// Why nothing can be opened, in the words of the native side.
   String? reason;
 
+  /// What is opened next is ready only after this.
+  Future<void>? reading;
+
   /// The last one that was opened.
   int? id;
   int _position = 0;
@@ -122,6 +125,7 @@ final class FakeSound {
   }
 
   Future<void> _opened(int id) async {
+    if (reading case final reading?) await reading;
     if (reason case final reason?) {
       return tell('failed', {'reason': reason});
     }

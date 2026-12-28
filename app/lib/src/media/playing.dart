@@ -207,14 +207,14 @@ final class Playing extends Notifier<PlayingView> {
     final place = state.places[key];
     player.addListener(_onPlayer);
     player.position.addListener(_onPosition);
-    if (place == null) {
-      await player.play();
-    } else {
-      await player.opened;
-      if (run != _run || player.phase != PlayerPhase.ready) return;
-      await player.seek(place);
-      if (run == _run) await player.play();
-    }
+    if (place == null && !staysAtEar) return player.play();
+    await player.opened;
+    if (run != _run || player.phase != PlayerPhase.ready) return;
+    if (place != null) await player.seek(place);
+    if (run != _run) return;
+    // It waits, paused, for somebody who presses "Play".
+    if (staysAtEar && !ref.read(playerProvider).isAtEar.value) return;
+    await player.play();
   }
 
   Future<bool> _isOpen(String chatId) async {
