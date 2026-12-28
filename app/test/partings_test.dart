@@ -20,7 +20,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'home_test.dart' show testApp;
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
-import 'support/fake_settings.dart';
 
 /// Deleting and leaving chats of the list, by a swipe, the menu and a key.
 void main() {
@@ -344,6 +343,16 @@ void main() {
     app.account.state = AccountState.online;
     await tester.pump(AppDurations.undo * 3);
     expect(left(app), ['leave b']);
+  }, platform: TargetPlatform.iOS);
+
+  testApp('the end of the session takes nothing with it', (tester) async {
+    final app = await open(tester);
+    await swipe(tester, 'Ben', -300);
+    app.account.state = AccountState.ended;
+    await app.settle();
+    await tester.pump(AppDurations.undo * 2);
+    expect(left(app), isEmpty);
+    expect(content(app).read(partingsProvider), isEmpty);
   }, platform: TargetPlatform.iOS);
 
   testApp('left on another device meanwhile, nothing is asked', (tester) async {

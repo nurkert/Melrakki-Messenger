@@ -261,6 +261,15 @@ void main() {
     expect(tile('Lena'), findsOneWidget);
   }, platform: TargetPlatform.iOS);
 
+  testApp('a chat that is there already is no request as well', (tester) async {
+    final app = await open(tester, invitations: [_from('i')]);
+    app.account.addChat(chat('i', name: 'Lena'));
+    await app.settle();
+    expect(tester.takeException(), isNull);
+    expect(tile('Lena'), findsOneWidget);
+    expect(request('Lena'), findsNothing);
+  }, platform: TargetPlatform.iOS);
+
   testApp('a failure never looks like success', (tester) async {
     final app = await open(tester, invitations: [_from('i')]);
     app.account.directory.failure = AccountFailure.unreachable;

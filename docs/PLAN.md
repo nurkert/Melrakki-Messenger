@@ -568,6 +568,7 @@ Until people are joined over several services each private chat is one person, a
 - **New chat** starts on Matrix. A person is found by name on the user's homeserver, by full Matrix ID, by link or by QR code. Connected services stand beside it as a choice and are never picked silently.
 - **Reply channel:** a reply goes through the service of the message it answers. Without one, it goes where the person last wrote, because that is where they read. Where nobody has written yet, Matrix is chosen if the person has it. The channel is always visible and changes only by the user's hand.
 - **Invitations** appear as requests with the inviter's full Matrix ID, to accept, decline, or decline and ignore. No picture or link from a stranger loads before that.
+- **Leaving a chat** works from the list with a swipe, the menu or a key, and can be undone for five seconds, in which nothing is sent. A chat of a bridge is only hidden there until somebody writes, as long as the app cannot know what leaving does at the service.
 - **Groups and rooms:** create, invite, remove, leave, name, picture, roles and who may join; join by address or invitation, also on other servers; ask to join where a room allows it.
 - **Matrix links** (`matrix.to` and `matrix:`) open inside Melrakki, with a preview and a question before joining.
 

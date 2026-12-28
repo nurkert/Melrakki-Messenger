@@ -85,6 +85,13 @@ final class Partings extends Notifier<Map<String, Parting>> {
         _lifecycle?.dispose();
         _lifecycle = null;
       })
+      ..listen(accountStateProvider, (_, account) {
+        // Nothing of it goes over into the next session.
+        if (account == AccountState.ended ||
+            account == AccountState.signedOut) {
+          scheduleMicrotask(takeAllBack);
+        }
+      })
       // A provider may not change while another one does.
       ..listen(chatsProvider, (_, _) => scheduleMicrotask(_onChats));
     // Whoever locked or ended the app before the time was over.
@@ -244,6 +251,7 @@ final class Partings extends Notifier<Map<String, Parting>> {
   }
 
   void takeAllBack() {
+    if (!ref.mounted) return;
     _timer?.cancel();
     final back = [..._waiting];
     for (final parting in back) {

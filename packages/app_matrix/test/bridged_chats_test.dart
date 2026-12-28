@@ -125,6 +125,30 @@ void main() {
       expect(chat.bridge!.bot.id, bot);
     });
 
+    test(
+      'one of a bridge that nobody has confirmed is known as such',
+      () async {
+        const plain = '!plain:example.test';
+        server.push({
+          'rooms': {
+            'join': {
+              _dm: world.room(_dm),
+              // Whoever sets such a mark, leaving is not what it seems.
+              _group: world.room(_group, others: [ben], marks: [markBy(ben)]),
+              plain: world.room(plain, others: [ben], marks: []),
+            },
+          },
+        });
+        await account.signInTo(server);
+        await settle();
+        expect(account.chat(_dm)!.bridge, isNull);
+        expect(await account.isFromBridge(_dm), isTrue);
+        expect(await account.isFromBridge(_group), isTrue);
+        expect(await account.isFromBridge(plain), isFalse);
+        expect(server.calls.where((c) => '$c'.contains('leave')), isEmpty);
+      },
+    );
+
     test('nothing is known without the profiles', () async {
       await start({_dm: world.room(_dm)});
       await account.looks(_dm, (chat) => chat.isDirect);

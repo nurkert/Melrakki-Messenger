@@ -521,7 +521,12 @@ class _ChatsState extends ConsumerState<_Chats> {
       for (final chat in ref.watch(listedChatsProvider))
         if (!joining.containsKey(chat.id)) chat,
     ];
-    final waiting = ref.watch(waitingRowsProvider);
+    // The news of a chat and the end of its request need not come together.
+    final here = {for (final chat in chats) chat.id};
+    final waiting = [
+      for (final row in ref.watch(waitingRowsProvider))
+        if (!here.contains(row.id)) row,
+    ];
     final pinned = [
       for (final chat in chats)
         if (chat.isPinned) chat,

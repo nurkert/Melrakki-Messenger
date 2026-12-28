@@ -316,7 +316,26 @@ void main() {
         tester.widget<AppQuote>(find.byType(AppQuote)).text,
         'Message deleted',
       );
-      await app.tap(find.byType(AppQuote));
+      await tester.tap(find.byType(AppQuote));
+      await tester.pump();
+      // Only this one has the light, and only for its time.
+      Iterable<String> lit() => [
+        for (final light in tester.widgetList<AppLightUp>(
+          find.byType(AppLightUp),
+        ))
+          if (light.shows != null)
+            tester
+                .widget<AppBubble>(
+                  find.descendant(
+                    of: find.byWidget(light),
+                    matching: find.byType(AppBubble),
+                  ),
+                )
+                .text,
+      ];
+      await tester.pump(AppDurations.base);
+      expect(lit(), ['Message deleted']);
+      await app.settle();
       expect(isShown(tester, 'Message deleted'), isTrue);
     });
 
