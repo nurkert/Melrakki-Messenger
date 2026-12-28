@@ -1014,7 +1014,20 @@ void main() {
         _talk: talk(timeline: [state('BAD_CREDENTIALS', at: before)]),
       });
       await account.looks(chat('one'), (chat) => chat.isDirect);
-      await isOut();
+      final told = await isOut();
+      // Said in the chats of that account alone, also once the user knows.
+      bool isOutIn(String id) => account.services.now.isOut(
+        account.chats.firstWhere((chat) => chat.id == id).bridge!,
+      );
+      expect(isOutIn(chat('one')), isTrue);
+      expect(isOutIn(chat('two')), isFalse);
+      expect(isOutIn(_dm), isFalse, reason: 'nobody can tell');
+      await account.services.dismiss(told);
+      expect(isOutIn(chat('one')), isTrue);
+      await account.close();
+      await open();
+      await services((now) => now.out.isNotEmpty);
+      expect(isOutIn(chat('one')), isTrue);
       world.happens(chat('two'), events: [text('Hi', sender: ben)]);
       // One that was on its way when the session ended.
       world.happens(
@@ -1029,12 +1042,12 @@ void main() {
         ],
       );
       await settle();
-      expect(account.services.now.signedOut, hasLength(1));
+      expect(isOutIn(chat('one')), isTrue);
       world.happens(chat('one'), events: [text('Hi', sender: bot)]);
       await settle();
-      expect(account.services.now.signedOut, hasLength(1));
+      expect(isOutIn(chat('one')), isTrue);
       world.happens(chat('one'), events: [text('Hi', sender: lena)]);
-      await services((now) => now.signedOut.isEmpty);
+      await services((now) => now.out.isEmpty);
     });
 
     group('without a key', () {
