@@ -35,6 +35,15 @@ fn time(limit: Duration, taken: Duration) {
     }
 }
 
+fn numbers(numbers: [u32; 2], label: &str) -> Vec<u8> {
+    [
+        &numbers[0].to_le_bytes()[..],
+        &numbers[1].to_le_bytes(),
+        label.as_bytes(),
+    ]
+    .concat()
+}
+
 #[test]
 fn a_costly_mail_is_bounded() {
     let _alone = ALONE.lock();
@@ -216,14 +225,6 @@ fn a_costly_mail_is_bounded() {
 #[test]
 fn costly_bodies_and_fields_are_bounded() {
     let _alone = ALONE.lock();
-    let numbers = |numbers: [u32; 2], label: &str| {
-        [
-            &numbers[0].to_le_bytes()[..],
-            &numbers[1].to_le_bytes(),
-            label.as_bytes(),
-        ]
-        .concat()
-    };
     let bodies: Vec<(&str, Vec<u8>, u32, Vec<u8>)> = vec![
         (
             "letters that become three",

@@ -553,6 +553,15 @@ void main() {
         by(mail, 'dkim=fail header.d=example.org; $direct').covered,
         isEmpty,
       );
+      const itself = 'spf=pass smtp.mailfrom=example.org; $sure';
+      expect(
+        by(mail, 'dkim=fail header.d=example.org; $itself').covered,
+        isEmpty,
+      );
+      expect(
+        by(mail, 'dkim=pass header.d=example.org; $itself').covered,
+        contains('list-unsubscribe-post'),
+      );
     });
 
     test('it is false only if nothing excuses it', () {
