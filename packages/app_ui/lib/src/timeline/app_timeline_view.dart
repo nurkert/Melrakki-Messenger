@@ -150,17 +150,22 @@ class AppTimelineController {
   /// [part] names what must not move inside an item whose own height can change,
   /// such as the bubble above a time.
   ///
+  /// With [first] that item is held, if it is there, such as one that somebody
+  /// has just pressed.
+  ///
   /// With [backTo] the items go exactly to where they were then. If the ones that
   /// come were only hidden, [hasHidden] says so: they have not arrived now. With [showsAll]
   /// the held one gives way as far as needed if all items together fit into the
   /// view.
   void hold({
     RenderBox? Function(BuildContext item)? part,
+    String? first,
     AppTimelinePlace? backTo,
     bool showsAll = false,
     bool hasHidden = false,
   }) => _view?._hold(
     part,
+    first: first,
     backTo: backTo,
     showsAll: showsAll,
     hasHidden: hasHidden,
@@ -491,6 +496,7 @@ class _AppTimelineViewState extends State<AppTimelineView> {
 
   void _hold(
     RenderBox? Function(BuildContext item)? part, {
+    required String? first,
     required AppTimelinePlace? backTo,
     required bool showsAll,
     required bool hasHidden,
@@ -501,7 +507,12 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     _showsAll = showsAll;
     _hasHidden = hasHidden;
     _goesToNewest = false;
-    _holdable = [for (final id in _byMiddle()) (id, _partOf(id))];
+    final ids = _byMiddle();
+    _holdable = [
+      if (ids.contains(first)) (first!, _partOf(first)),
+      for (final id in ids)
+        if (id != first) (id, _partOf(id)),
+    ];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _holdable = null;
       _backTo = null;

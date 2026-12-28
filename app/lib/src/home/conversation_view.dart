@@ -497,8 +497,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       ..listen(heldUnreadProvider, (_, _) => _checkRead())
       ..listen(jumpProvider, (_, _) => _jump())
       ..listen(threadsAskedProvider, (_, _) => _jump())
-      ..listen(shownResultsProvider, (_, _) {
-        if (!_isAtNewest) setState(_holdPlace);
+      ..listen(shownResultsProvider, (last, next) {
+        if (_isAtNewest) return;
+        final poll = next.difference(last ?? const {}).firstOrNull;
+        setState(() => _holdPlace(poll == null ? null : _rowOf(poll)));
       })
       ..listen(chatFinderProvider, (last, next) => _onFinder(last, next));
     if (view.isOpen) {
@@ -1404,8 +1406,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
 
   /// What somebody reads stays where it is, from its upper edge on. At the
   /// newest message the view follows by itself.
-  void _holdPlace() =>
-      _scroll.hold(part: (row) => row.findRenderObject() as RenderBox?);
+  void _holdPlace([String? first]) => _scroll.hold(
+    part: (row) => row.findRenderObject() as RenderBox?,
+    first: first,
+  );
 
   /// A result, an edit or a reaction comes at any time, and with it a line more.
   void _holdForChanges(TimelineView last, TimelineView next) {
