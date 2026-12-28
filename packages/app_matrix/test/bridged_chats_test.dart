@@ -1364,22 +1364,30 @@ void main() {
         step();
         if (random.nextBool()) await Future<void>.delayed(Duration.zero);
       }
-      await settle();
       final present = {
         for (final MapEntry(:key, :value) in others.entries)
           if (value == 'join') key,
       };
-      final chat = account.chat(_dm)!;
-      final reason = 'round $round: $present';
-      expect(chat.bridge, isNotNull, reason: reason);
       final people = present.difference({bot});
-      if (people.isEmpty || !{lena, ben, self}.containsAll(people)) {
-        expect(chat.bridge!.hidden, isEmpty, reason: reason);
-        expect(chat.isDirect, isFalse, reason: reason);
-      } else {
-        expect(chat.bridge!.people, people, reason: reason);
-        expect(chat.isDirect, people.length == 1, reason: reason);
+      final isShown = people.isEmpty || !{lena, ben, self}.containsAll(people);
+      bool isRight(Chat chat) {
+        final bridge = chat.bridge;
+        if (bridge == null) return false;
+        return isShown
+            ? bridge.hidden.isEmpty && !chat.isDirect
+            : bridge.people.length == people.length &&
+                  bridge.people.containsAll(people) &&
+                  chat.isDirect == (people.length == 1);
       }
+
+      // However long it takes, and then it stays.
+      await account.looks(_dm, isRight);
+      await settle();
+      expect(
+        isRight(account.chat(_dm)!),
+        isTrue,
+        reason: 'round $round: $present',
+      );
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
 }
