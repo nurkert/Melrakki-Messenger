@@ -154,6 +154,9 @@ void _screens(Look look) {
       await picture(name);
       await close();
     }
+    // Alone, as the list builds only what is in sight.
+    final all = later.all;
+    later.all = [waiting(1, ScheduleState.scheduled)];
     await dialog(ScheduledDialog(chatId: chat.id));
     await app.tap(find.textContaining('Plan 1.pdf').first);
     await tester.pump(const Duration(seconds: 1));
@@ -162,6 +165,8 @@ void _screens(Look look) {
     );
     await picture('6-cancel');
     await close();
+    later.all = all;
+    await app.settle();
 
     await dialog(ChatDialog(chatId: chat.id, asksToLeave: true));
     await picture('7-leave');

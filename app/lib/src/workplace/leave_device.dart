@@ -71,6 +71,9 @@ class _LeaveDeviceDialogState extends ConsumerState<LeaveDeviceDialog> {
     // Once that has failed, the dialog no longer promises it.
     final signsOut =
         _failure == null || _failure == AccountFailure.keysNotBackedUp;
+    final (:atServer, :notThere) = scheduledFromHere(
+      ref.watch(scheduledProvider),
+    );
     return EraseDialog(
       text: signsOut
           ? '${texts.leaveDeviceSignOut} ${texts.leaveDeviceText}'
@@ -84,7 +87,7 @@ class _LeaveDeviceDialogState extends ConsumerState<LeaveDeviceDialog> {
               : texts.signOutKeysText,
         final failure => '${texts.failure(failure)} ${texts.leaveDeviceListed}',
       },
-      choice: signsOut
+      choice: signsOut && atServer + notThere > 0
           ? ScheduledBeforeEnding(
               cancels: _cancelsScheduled,
               hasFailed: _isNotCancelled,

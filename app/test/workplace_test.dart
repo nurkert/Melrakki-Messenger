@@ -712,9 +712,11 @@ void main() {
     Future<AppTester> ask(
       WidgetTester tester, {
       AccountFailure? failure,
+      List<ScheduledMessage> later = const [],
     }) async {
       final app = await _open(tester, chosen: {_ben, _hut});
       app.account.failure = failure;
+      app.account.scheduled.all = later;
       app.account.calls.clear();
       await openAccount(app);
       expect(find.text('Stored here: 2 chats, 7 days'), findsOneWidget);
@@ -739,6 +741,27 @@ void main() {
       await tester.tap(find.widgetWithText(AppButton, 'Sign out and erase'));
       await isErased(app);
       expect(app.account.calls, contains('signOut false'));
+    });
+
+    testWidgets('cancels what is scheduled first if one says so, and erases '
+        'nothing before that', (tester) async {
+      final app = await ask(
+        tester,
+        failure: AccountFailure.unreachable,
+        later: [scheduled(_ben, 'later', DateTime(2100))],
+      );
+      await app.tap(find.text('Do not send'));
+      await app.press('Sign out and erase');
+      expect(app.phase, isA<Unlocked>());
+      expect(app.account.calls, contains('signOut false cancels'));
+      expect(find.textContaining('has not confirmed yet'), findsOneWidget);
+      // It does not go on without signing out, as it does otherwise.
+      await tester.tap(find.widgetWithText(AppButton, 'Sign out and erase'));
+      await isErased(app);
+      expect(
+        app.account.calls.where((c) => c == 'signOut false cancels'),
+        hasLength(2),
+      );
     });
 
     testWidgets('asks again before keys are lost', (tester) async {

@@ -121,7 +121,8 @@ class _EraseDialogState extends State<EraseDialog> {
               AppTextField(
                 label: texts.eraseField(texts.eraseWord),
                 controller: _word,
-                autofocus: true,
+                // It would scroll what is to be decided out of sight.
+                autofocus: widget.choice == null,
                 action: TextInputAction.done,
               ),
             ],
