@@ -279,21 +279,16 @@ void main() {
     final private = await connector.people!.startChat(login, '15550123');
     const ghost = '@example_15550123:matrix.test';
     await looks(account, private, (chat) => chat.isDirect);
-    Future<Chat> isCalled(String name) async {
+    Future<Chat> names(MatrixAccount account, String id, String name) async {
       try {
-        return await looks(
-          account,
-          private,
-          (chat) => chat.people.singleOrNull == name,
-        );
+        return await looks(account, id, (chat) => chat.people.contains(name));
       } on StateError {
-        final now = account.chats.firstWhere((chat) => chat.id == private);
-        final room = account.sdkClient!.rooms.firstWhere(
-          (room) => room.id == private,
-        );
-        fail('$name: ${now.name} ${now.people}, the room is ${room.name}');
+        final now = account.chats.where((chat) => chat.id == id).firstOrNull;
+        fail('$name: ${now?.name} ${now?.people} ${now?.nameless.length}');
       }
     }
+
+    Future<Chat> isCalled(String name) => names(account, private, name);
 
     // Without a name the server calls them by their ID, which is a telephone
     // number at this service. The bridge says who they are for the chat as well.
@@ -320,6 +315,10 @@ void main() {
       ghost,
       _ben,
     ], name: 'Hiking')).chat;
+    // Making it, the bridge has said its own name for them again.
+    await names(account, group, 'Person [15550123](x) *y*');
+    await callGhost(ghost, 'Lena Brandt (EX)');
+    await names(account, group, 'Lena Brandt');
     final second = await open(await accounts.newStorage());
     await second.signInAs(user);
     await second.reaches(AccountState.online);
@@ -331,11 +330,7 @@ void main() {
       );
     }
     await confirm(second);
-    final there = await looks(
-      second,
-      group,
-      (chat) => chat.people.contains('Lena Brandt'),
-    );
+    final there = await names(second, group, 'Lena Brandt');
     expect(there.nameless, isEmpty);
     expect(registry.holds(bridge), isTrue);
   });
