@@ -43,6 +43,7 @@ export 'src/first_contact.dart';
 export 'src/profile_book.dart';
 export 'src/profile_reader.dart' show ProfileException;
 export 'src/reply_reader.dart' show ReplyReader;
+export 'src/room_words.dart';
 export 'src/safe_pattern.dart';
 export 'src/sign_in.dart';
 export 'src/web_page.dart'

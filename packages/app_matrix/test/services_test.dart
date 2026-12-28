@@ -377,6 +377,43 @@ void main() {
     },
   );
 
+  test('what a chat can do goes and comes with the same yes', () async {
+    keys[bot] = 'one';
+    final found = await start({
+      _dm: world.room(
+        _dm,
+        isEncrypted: true,
+        marks: [
+          markBy(bot),
+          event(
+            'com.beeper.room_features',
+            const {'reaction': 2, 'edit': -2},
+            sender: bot,
+            stateKey: 'example.test/whatsapp',
+          ),
+        ],
+      ),
+    });
+    final timeline = await account.openTimeline(_dm);
+    Future<ChatAbilities> from(AbilitySource source) async => (await until(
+      timeline.states,
+      () => timeline.state,
+      (state) => state.abilities.source == source,
+    )).abilities;
+    expect((await from(AbilitySource.unsaid)).edit, Support.unknown);
+    await account.services.show(found.single);
+    expect((await from(AbilitySource.bridge)).edit, Support.refused);
+    await account.sdkClient!.updateUserDeviceKeys(additionalUsers: {bot});
+    // The bridge is set up anew: until the next yes nothing of it counts.
+    keys[bot] = 'two';
+    server.pushDevicesChanged(bot);
+    await settle();
+    final stop = (await services((now) => now.stopped.isNotEmpty)).stopped;
+    expect((await from(AbilitySource.unsaid)).edit, Support.unknown);
+    expect(await account.services.showAgain(stop.single), isNull);
+    expect((await from(AbilitySource.bridge)).edit, Support.refused);
+  });
+
   test('a new identity is one question, and its yes ends all others', () async {
     keys[bot] = 'one';
     final found = await start({

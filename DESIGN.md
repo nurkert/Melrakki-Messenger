@@ -124,6 +124,14 @@ A style of our own between the systems: blurred, calm, a hairline and a soft sha
 - A changed identity is none of this. It stops sending, stands first with the name, and is never part of a number.
 - **An own message that did not arrive says so in place of a quiet time**, in `warning` with a symbol: "Did not reach WhatsApp", "Did not arrive" while the bridge is not confirmed, "Nobody else can read this" without one, "The change did not arrive" if only the newest words are missing. Each such message says it itself. The list begins with "Did not arrive". "Send again" is at the message as soon as it would arrive.
 - **If nothing arrives,** the line above the field says it before anything is written. The whole notice comes once for all bridges together, not for each: two lines, without the word bridge. "Got it" makes it one line, in every chat and for good; only a bridge that has been in order in between is explained anew. It names the way out and no person: "What to do" has a message to copy for whoever runs the server, the setting itself, and last the comparison by hand. IDs stand only on the page where a key is compared. When all is well again, everything goes without a word.
+- **What a service does not take** is not offered, or it is said beside it what happens instead. No grey buttons, no dialogs, no lessons; the service is named, never the bridge.
+  - "Edit" goes when the time for it is over, from the menu, the arrow key and the palette alike. Whoever is writing the change by then keeps every word: "Can no longer be changed" stands above the field, with the reason and "Make it a new message". The same way leads on from a change that waited too long and failed. Deleting is always there; if it comes too late for the service, the toast says "At WhatsApp it stays".
+  - A poll goes as a text where there are none, and the form says so in place of its choices. Where there are polls, the form has only the choices that the service has. A place goes as a link to a map, a sticker as a picture, and words that would be lost below a picture go as a message of their own. Each is one quiet sentence where it is prepared, in the forms above the fields, so that it is seen before anything is sent. If a picture turns out to be too large only once it is prepared, the first press shows the sentence and the second one sends.
+  - A file that is too large says the limit in its row before it is sent. One that only the size or the kind keeps from being a picture or a film goes as a file, and the sentence says it. A voice message says ten seconds before the limit what becomes of a longer one.
+  - The six symbols and the picker show only what is taken. Somebody there can have used another one: a press on it says so in a toast.
+  - From 100 characters before the end of a text a quiet line counts down; beyond it the line says how many are too many, and the text waits.
+  - If an ability goes while somebody writes, the answer, the change, the poll and the text stay and say what holds now. When it comes back, so does the way.
+  - In an ordinary chat none of this exists.
 - Below 760 px the list and the conversation take turns, and the search moves to the bottom. Both keep their place when the window changes between the two.
 
 The draft shows call buttons in the header. Version 1.0 leaves them out; they return with calls.
@@ -140,14 +148,14 @@ The draft shows call buttons in the header. Version 1.0 leaves them out; they re
 
 | | Bar | Why here |
 |---|---|---|
-| 1 | Nothing can be sent: a new identity | Somebody has to decide first, and only this says why the arrow is grey |
+| 1 | Nothing can be sent: a new identity, a text that is too long for the service, a change that comes too late | Somebody has to decide first, and only this says why the arrow is grey |
 | 2 | The recording ends soon | The only one that runs out by itself, after a minute at most. The recording itself counts down as well, for when this has to wait |
 | 3 | Something was not sent | A text nobody may believe to be out |
 | 4 | What the text answers or changes | It rules what the field does |
 | 5 | A preview of what the text brings along | It goes out with the text |
 | 6 | A voice message that is not sent yet, or one that has reached its end | It was begun, and it waits without harm |
 | 7 | The service has signed the user out | Nothing goes out or comes in, and one press leads to signing in again. The words above the chats say the same, so it is one quiet line without a warning |
-| 8 | What is written here does not arrive | Whoever writes has to know it before, and nothing can be done about it here. What somebody has begun still comes first; the button beside it then carries the sign of a warning |
+| 8 | What is written here does not arrive, or is near the limit of its service | Whoever writes has to know it before, and nothing can be done about it here. What somebody has begun still comes first; the button beside it then carries the sign of a warning |
 | 9 | Another version of the draft | Somebody has to choose between the two, but whenever they like. So it comes before what only waits |
 | 10 | Who cannot read along, and who is ignored | Good to know, and stays true |
 | 11 | What goes out later | Goes on by itself |

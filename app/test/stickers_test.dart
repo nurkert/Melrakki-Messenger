@@ -662,7 +662,8 @@ void main() {
       expect(sent.picture.isCleaned, isTrue);
       expect(
         (sent.picture.name, sent.picture.caption, sent.picture.preview),
-        ('', '', null),
+        ('picture.png', '', null),
+        reason: 'nothing of where it came from',
       );
       expect((sent.picture.width, sent.picture.height), (320, 320));
       // In its own lane and as an answer to nothing.
@@ -676,6 +677,32 @@ void main() {
       expect(find.textContaining('Sticker goes to'), findsOneWidget);
       await app.tap(find.text('Show'));
       expect(find.text('elsewhere'), findsWidgets);
+    });
+
+    test('it says what it becomes, also if that shows only when it is drawn', (
+      tester,
+    ) async {
+      final app = await open(tester, one);
+      other.abilities = const ChatAbilities(
+        source: AbilitySource.bridge,
+        service: 'WhatsApp',
+        files: {
+          // Nobody knows before how large it is once it is drawn again.
+          FileUse.sticker: FileRule(largest: 100),
+          FileUse.picture: FileRule(),
+        },
+      );
+      await shown(app);
+      await openDialog(app);
+      await app.tap(row('Ben Brandt'));
+      final said = find.textContaining('It goes as a picture');
+      expect(said, findsNothing);
+      await tester.tap(find.widgetWithText(AppButton, 'Send'));
+      await app.pictures(until: () => said.evaluate().isNotEmpty);
+      expect(other.sentNew, isEmpty);
+      expect(said, findsOneWidget);
+      await send(app, other);
+      expect(other.sentNew, hasLength(1));
     });
 
     test('it says plainly when the chat is not encrypted', (tester) async {

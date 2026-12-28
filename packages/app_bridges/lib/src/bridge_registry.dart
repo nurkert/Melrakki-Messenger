@@ -9,6 +9,7 @@ import 'bridge_text.dart';
 import 'connector.dart';
 import 'conversation_resolver.dart';
 import 'profile_book.dart';
+import 'room_words.dart';
 import 'user_id.dart';
 
 /// A bridge that the user has confirmed. Only [BridgeRegistry] makes one, and

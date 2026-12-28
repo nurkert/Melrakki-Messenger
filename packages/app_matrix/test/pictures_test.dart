@@ -304,7 +304,8 @@ void main() {
       expect(picture.isCleaned, isTrue);
       expect(
         (picture.name, picture.preview, picture.blurhash),
-        ('', null, null),
+        ('picture.png', null, null),
+        reason: 'only what it is, and nothing of the file',
       );
       final bytes = await bytesOf(picture);
       expect(latin1.decode(bytes), saysNothing());
