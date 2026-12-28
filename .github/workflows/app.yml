@@ -46,6 +46,8 @@ jobs:
           path: packages/app_matrix/coverage/lcov.info
           if-no-files-found: error
           retention-days: 1
+          # For a run that is started again.
+          overwrite: true
 
   coverage:
     # Of the package whose tests are shared among two jobs. A job that failed has no report, and this one

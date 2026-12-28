@@ -12,6 +12,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LIMITS = {"app_core": 90, "app_vault": 90, "app_matrix": 90, "app_bridges": 90, "app_mail": 90, "app_mail_native": 90, "app_player": 90, "app_streams": 90, "app_web": 90}
 asked = dict(argument.partition("=")[::2] for argument in sys.argv[1:])
+# A name that nobody knows would be a check of nothing.
+if unknown := [name for name, reports in asked.items() if reports and name not in LIMITS]:
+    sys.exit(f"no limit is known for {', '.join(unknown)}")
 failed = False
 # With names, only these packages.
 for name, limit in LIMITS.items():
