@@ -14,14 +14,29 @@ pub fn looks(text: &str) -> Answer {
     let mut answer = Answer::default();
     answer.text(&of(&text.to_lowercase()));
     answer.text(&of(&of(text).to_lowercase()));
-    answer.number(text.split('.').any(is_disguised).into());
+    let (rest, end) = text.rsplit_once('.').unwrap_or(("", text));
+    let is_foreign = rest.split('.').any(|label| is_word_of_ascii(label, end));
+    answer.number((text.split('.').any(is_mixed) || is_foreign).into());
     answer
 }
 
 /// Of a part of a domain: it mixes alphabets that nobody mixes, such as one letter
-/// from Cyrillic in "paypal", or is a word of ASCII written in another alphabet
-/// from its first letter to its last.
-fn is_disguised(label: &str) -> bool {
+/// from Cyrillic in "paypal".
+fn is_mixed(label: &str) -> bool {
     label.detect_restriction_level() > RestrictionLevel::HighlyRestrictive
-        || !label.is_ascii() && skeleton(label).all(|letter| letter.is_ascii())
+}
+
+/// It is a word of ASCII, but in letters that only look like it. Where they are at
+/// home nobody takes them for others: below an ending in an alphabet of its own,
+/// such as Russian words below .рф, and the Turkish ı below .tr and .az. The
+/// letters æ, œ and þ have a skeleton in ASCII, too, but look different.
+fn is_word_of_ascii(label: &str, end: &str) -> bool {
+    let is_at_home = |letter: char| {
+        matches!(letter, 'æ' | 'œ' | 'þ') || letter == 'ı' && matches!(end, "tr" | "az")
+    };
+    end.is_ascii()
+        && label
+            .chars()
+            .any(|letter| !letter.is_ascii() && !is_at_home(letter))
+        && skeleton(label).all(|letter| letter.is_ascii())
 }

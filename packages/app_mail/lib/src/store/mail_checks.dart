@@ -44,14 +44,29 @@ final class MailChecks {
   /// The mails that can be looked at now. Those that say they are from the user
   /// come first: until then they stand on the user's side of a conversation.
   /// Then the newest.
-  Future<List<int>> due(DateTime now, {int limit = 50}) => _read(
+  ///
+  /// Without what counts as spam, and without [except]: a mail for which nothing
+  /// can be done stays due, and must not keep others from their turn.
+  Future<List<int>> due(
+    DateTime now, {
+    int limit = 50,
+    Iterable<int> except = const [],
+  }) => _read(
     (db) async => [
       for (final row in await db.rawQuery(
         'SELECT m.id FROM mails m LEFT JOIN filed f ON f.mail_id = m.id '
         'WHERE m.check_due <= ? AND m.is_hidden = 0 AND m.was_sent = 0 '
+        'AND m.id NOT IN (SELECT value FROM json_each(?)) '
+        'AND NOT EXISTS (SELECT 1 FROM places p WHERE p.mail_id = m.id '
+        'AND p.shown_flags & ? <> 0) '
         'ORDER BY coalesce(f.is_own, 0) = 0, m.received_at DESC, m.id DESC '
         'LIMIT ?',
-        [millisOf(now), limit.clamp(1, MailLimits.page)],
+        [
+          millisOf(now),
+          idList(except),
+          MailFlags(const [MailFlag.junk]).bits,
+          limit.clamp(1, MailLimits.page),
+        ],
       ))
         row['id']! as int,
     ],

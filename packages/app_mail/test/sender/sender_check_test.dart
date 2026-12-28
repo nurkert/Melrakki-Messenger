@@ -252,6 +252,36 @@ void main() {
     expect(await verdictOf(id, CheckOccasion.request), verdict);
   });
 
+  test('a network that says "none" to everything is not believed', () async {
+    server = (_) => noTxt;
+    final id = await arrive(good);
+    expect((await verdictOf(id)).reasons, [Why.noKey]);
+    expect(await box.checks.due(now), isEmpty);
+    now = now.add(const Duration(hours: 3));
+    expect(await box.checks.due(now), [id]);
+    server = honestServer;
+    expect((await verdictOf(id)).result, VerdictResult.verified);
+  });
+
+  test('mails that nobody can look at do not keep others waiting', () async {
+    final last = await arrive(good, received: start);
+    for (var i = 0; i < 60; i++) {
+      final id = await arrive(
+        good,
+        received: start.add(Duration(minutes: 1 + i)),
+        flags: MailFlags(i.isEven ? const [MailFlag.junk] : const []),
+        isWhole: false,
+      );
+      // Not carried out yet, so it still lies where it was.
+      if (i.isOdd) {
+        await box.enqueue([(id, MoveWork(from: inbox, to: junk))]);
+      }
+    }
+    await check.checkDue();
+    expect((await box.mail(last))!.verdict?.result, VerdictResult.verified);
+    expect(asked, hasLength(1));
+  });
+
   test('those that say they are from the user are looked at first', () async {
     final a = await arrive(good);
     final own = await arrive('From: Bert@example.com\r\nTo: a@b.org\r\n\r\n');
@@ -286,6 +316,25 @@ void main() {
       expect((await box.mail(other))!.verdict, isNull);
       expect(await box.checks.due(now), [other]);
       expect((await verdictOf(other)).result, VerdictResult.verified);
+    });
+
+    test('of offices, which every company has, say nothing', () async {
+      await write('Support <support@example.org>');
+      await write('No-Reply <noreply@example.org>');
+      for (final name in ['Support', 'SUPPORT', 'no reply']) {
+        expect(
+          await box.checks.oddNames(MailAddress.of('x@example.net', name)!),
+          isEmpty,
+          reason: name,
+        );
+      }
+      await write('Support Anna <anna@example.org>');
+      expect(
+        await box.checks.oddNames(
+          MailAddress.of('x@example.net', 'Anna, Support')!,
+        ),
+        {Why.knownName},
+      );
     });
 
     test('also if the provider has confirmed the domain', () async {

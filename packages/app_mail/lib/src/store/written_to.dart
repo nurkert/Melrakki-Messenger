@@ -12,6 +12,16 @@ import 'mail_values.dart';
 
 final _wordBorder = RegExp(r'[^\p{L}\p{N}\p{M}]+', unicode: true);
 
+/// Names of offices, not of people: every other company has one of each, so they
+/// say nothing about who is meant.
+const _offices = {
+  'info', 'service', 'support', 'team', 'office', 'admin', 'contact', 'help', //
+  'news', 'newsletter', 'noreply', 'no reply', 'donotreply', 'do not reply',
+  'sales', 'billing', 'orders', 'shop', 'customer service', 'notifications',
+  'kontakt', 'hilfe', 'verwaltung', 'buchhaltung', 'rechnung', 'vertrieb',
+  'bestellung', 'kundenservice', 'kundendienst', 'empfang', 'sekretariat',
+};
+
 /// How the name of a person looks, whatever stands between its words and in
 /// which order they are: two ways, see [Looks]. Empty if [name] says too little.
 List<String> looksOfName(String name) {
@@ -19,6 +29,7 @@ List<String> looksOfName(String name) {
   final text = words.join(' ');
   // Shorter ones are initials.
   if (text.replaceAll(' ', '').length < 3) return const [];
+  if (_offices.contains(text.toLowerCase())) return const [];
   return [for (final look in _both(text)) (look.split(' ')..sort()).join(' ')];
 }
 

@@ -73,12 +73,10 @@ final class SenderCheck {
     final needed = <int>{};
     final seen = <int>{};
     while (true) {
-      final due = [
-        for (final id in await _box.checks.due(_now(), limit: 50))
-          if (seen.add(id)) id,
-      ];
+      final due = await _box.checks.due(_now(), limit: 50, except: seen);
       if (due.isEmpty) return needed;
       for (final id in due) {
+        seen.add(id);
         if (!(isWanted?.call() ?? true)) return needed;
         final (:end, verdict: _) = await check(id, CheckOccasion.arrival);
         if (end == CheckEnd.needsWhole) needed.add(id);

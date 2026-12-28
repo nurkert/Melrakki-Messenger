@@ -73,6 +73,9 @@ final class _Reader {
 
   ProviderWord word() {
     final server = _value();
+    // Some servers leave out their name. Then the first result stands here, which
+    // anybody can write.
+    if (server.contains('=')) throw const FormatException();
     _version();
     final results = <MethodResult>[];
     while (_at < _text.length) {

@@ -191,6 +191,8 @@ void main() {
       'ex\u0430mple.org',
       '\u0441\u043E\u043E\u0440.example',
       'ex\u0251mple.org',
+      'paypa\u0131.com',
+      'l\u00E6g\u0251.org',
     ]) {
       expect(Looks.of(odd).isDisguised, isTrue, reason: odd);
     }
@@ -202,6 +204,13 @@ void main() {
       'a-b.example.org',
       '1und1.example',
       '\u0645\u062B\u0627\u0644.example',
+      // Danish and Icelandic words, a Turkish one at home, and Russian ones
+      // below an ending in Russian.
+      'l\u00E6ge.dk',
+      '\u00FEing.is',
+      'sar\u0131.com.tr',
+      '\u0441\u043E\u0445.\u0440\u0444',
+      '\u0440\u043E\u0441\u0441.\u0440\u0444',
     ]) {
       expect(Looks.of(honest).isDisguised, isFalse, reason: honest);
     }

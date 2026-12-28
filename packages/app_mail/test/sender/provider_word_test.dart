@@ -88,6 +88,8 @@ void main() {
       'mx; dkim=pass reason="a', r'mx; dkim=pass reason="a\', 'mx 2; dkim=pass',
       'mx 1 1; dkim=pass', 'mx dkim=pass', 'mx; dkim=pass\r\nX: y',
       'mx; dkim=pass\rX', 'mx; dkim=pass\u0000', 'mx; dkim=p\u00E4ss',
+      // Without the name of the server the first result stands in its place.
+      'spf=pass; dkim=pass', 'dmarc=pass',
       'mx; dkim=pass)', 'mx;; dkim=pass', r'mx; dkim=pa\ss',
       'mx; ${'a=b;' * 101}', 'mx; dkim=pass ${'x' * 17000}',
     ]) {

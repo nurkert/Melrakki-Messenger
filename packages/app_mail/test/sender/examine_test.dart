@@ -39,6 +39,12 @@ void main() {
         'a way out': 'example.org',
         'a way out, open': 'example.org',
         'an answer elsewhere': 'example.org',
+        'relaxed': 'example.org',
+        'relaxed, folded': 'example.org',
+        'relaxed, type open, both': 'example.org',
+        'a soft hyphen in the subject': 'example.org',
+        'the name in a comment': 'example.org',
+        'type open, base64': 'example.org',
         // The names decide about these, see sender_check_test.dart.
         'digit for a letter': 'examp1e.org',
         'rn for m': 'exarnple.org',
@@ -79,6 +85,10 @@ void main() {
         'type open, with a file': [Why.openContent],
         'type open, text before': [Why.openContent],
         'type open, text after': [Why.openContent],
+        'type open, base64 in it': [Why.openContent],
+        'an address before the @': [Why.addressInName],
+        'an address with a blank': [Why.addressInName],
+        'a sign of shorthand in the name': [Why.hiddenCharacters],
         'five keys': [Why.noKey, Why.tooMuch],
         'a strange selector': [Why.badSignature],
       };
@@ -90,7 +100,7 @@ void main() {
         );
       }
       // Each mail is in one of the two lists.
-      expect(signedMails, hasLength(wrong.length + 14));
+      expect(signedMails, hasLength(wrong.length + 20));
     });
 
     test('only a key that could confirm the mail is asked for', () {
@@ -155,7 +165,7 @@ void main() {
         for (final mark in [
           'List-Id: <hut.example.net>',
           'Resent-From: x@example.net',
-          'ARC-Seal: i=1',
+          'ARC-Seal: i=2; a=rsa-sha256',
           'X-Forwarded-To: x@example.net',
         ]) {
           expect(
@@ -165,6 +175,18 @@ void main() {
           );
         }
       });
+      // Many providers seal each mail when they take it, and note for whom it
+      // came. That is no trace of somebody else.
+      for (final own in [
+        'ARC-Seal: i=1; a=rsa-sha256',
+        'X-Original-To: bert@example.com\r\nReceived: from a by b; now',
+      ]) {
+        expect(
+          lookAt('$own\r\n${changed['a footer']}'),
+          says(unverified, [Why.changed]),
+          reason: own,
+        );
+      }
       // Passed on without a change it is as good as before.
       expect(lookAt('Resent-From: x@example.net\r\n$good'), says(verified));
     });
@@ -240,6 +262,13 @@ void main() {
         '\r\nFrom: bank@example.net',
         'nonsense without a colon',
         'X: \u0000',
+        // Other programs cut these signs off the name of a header, or take the
+        // line for the beginning of the text.
+        '\u0001Subject: Pay here',
+        'Subject\u000B: Pay here',
+        'Subject\u00A0: Pay here',
+        'Content-Type\u007F: text/html',
+        'X\u0085: y',
       ]) {
         test('$name: ${jsonEncode(line)}', () {
           for (final mail in [
@@ -501,6 +530,8 @@ void main() {
         ],
         signedMails['type open, with a file']!: [Why.openContent],
         signedMails['text behind l=']!: [Why.badSignature],
+        // Whoever has worked out such a key can sign for the domain.
+        signedMails['512 bits']!: [Why.badKey],
         signedMails['l=0']!: [Why.changed],
         '${good}Pay here\r\n': [Why.changed],
         // One that covers everything is easily written beside it. That it is
@@ -596,6 +627,25 @@ void main() {
         failed,
         reason: 'the signature of somebody else excuses nothing',
       );
+    });
+
+    test('what the provider itself has written on top excuses nothing', () {
+      const no = 'dmarc=fail (p=REJECT) header.from=example.org';
+      for (final own in [
+        'ARC-Seal: i=1; a=rsa-sha256\r\nARC-Authentication-Results: i=1; $no',
+        'X-Original-To: bert@example.com',
+      ]) {
+        expect(
+          lookAt('$own\r\n${taken(plain, no)}', trusted: [server]),
+          says(failed, [Why.providerDenies]),
+          reason: own,
+        );
+        expect(
+          by('$own\r\n$plain', no),
+          says(unverified, [Why.providerDenies, Why.passedOn]),
+          reason: own,
+        );
+      }
     });
 
     test('its no is not asked again elsewhere', () {

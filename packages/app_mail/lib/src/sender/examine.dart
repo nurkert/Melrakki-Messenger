@@ -107,6 +107,10 @@ const _types = {
   'content-type', 'content-transfer-encoding', 'content-disposition', //
 };
 
+/// How the names of headers are written. Some programs cut other characters off,
+/// others take a line with one for the beginning of the text.
+final _plainName = RegExp(r'^[!-9;-~]+[ \t]*$');
+
 /// Left by mailing lists and by servers that pass a mail on.
 final _passedOn = RegExp(
   r'^(list-(id|post|help|unsubscribe|archive|subscribe|owner)|mailing-list'
@@ -142,8 +146,7 @@ final class _Examination {
     // Whatever else is odd, somebody could have hung it on.
     final warnings = _head.warnings;
     final reasons = <VerdictReason>[
-      if (warnings.contains(MailWarning.hiddenCharacters))
-        VerdictReason.hiddenCharacters,
+      if (_hidesInFrom) VerdictReason.hiddenCharacters,
       if (warnings.contains(MailWarning.addressInName))
         VerdictReason.addressInName,
     ];
@@ -160,7 +163,8 @@ final class _Examination {
         warnings.contains(MailWarning.repeatedHeader) ||
         warnings.contains(MailWarning.moreInHead) ||
         !_isWhole && !_hasWholeHead ||
-        _types.any((name) => _named(name).length > 1)) {
+        _types.any((name) => _named(name).length > 1) ||
+        _head.headers.any((header) => !_plainName.hasMatch(header.name))) {
       return _unverified([VerdictReason.oddStructure, ...reasons]);
     }
     if (registrable == null) {
@@ -207,9 +211,47 @@ final class _Examination {
       if (header.name.trim().toLowerCase() == name) header,
   ];
 
-  late final bool _wasPassedOn = _head.headers.any(
-    (header) => _passedOn.hasMatch(header.name.trim().toLowerCase()),
-  );
+  /// Only what the sender has written and signed says something about him. In a
+  /// subject such characters come from honest programs, as soft hyphens or signs
+  /// for the direction of a line.
+  bool get _hidesInFrom => _named('from').any((header) {
+    final value = header.valueIn(_raw);
+    const most = ContentLimits.peopleField;
+    return hidesSomething(
+      MailField(
+        value.length > most ? Uint8List.sublistView(value, 0, most) : value,
+      ).text(),
+    );
+  });
+
+  /// The place of the trusted word among the headers.
+  int? _wordAt;
+
+  /// Whether somebody on the way has left a trace. What stands above the word of
+  /// the provider, or above the first `Received`, is from the provider itself:
+  /// many seal each mail when they take it, or note for whom it came. Where that
+  /// place is not known, one seal alone says nothing.
+  late final bool _wasPassedOn = _tracesOfOthers();
+
+  bool _tracesOfOthers() {
+    final names = [
+      for (final header in _head.headers) header.name.trim().toLowerCase(),
+    ];
+    final word = _wordAt;
+    for (
+      var i = (word ?? names.indexOf('received')) + 1;
+      i < names.length;
+      i++
+    ) {
+      if (!_passedOn.hasMatch(names[i])) continue;
+      if (word != null || !names[i].startsWith('arc-')) return true;
+      final value = latin1.decode(_head.headers[i].valueIn(_raw));
+      if (!_firstSeal.hasMatch(value)) return true;
+    }
+    return false;
+  }
+
+  static final _firstSeal = RegExp(r'^\s*i\s*=\s*1\s*(;|$)');
 
   // What the provider says
 
@@ -218,7 +260,7 @@ final class _Examination {
     if (_trusted.isEmpty) return null;
     var above = 0;
     ProviderWord? word;
-    for (final header in _head.headers) {
+    for (final (i, header) in _head.headers.indexed) {
       switch (header.name.trim().toLowerCase()) {
         case 'received':
           if (word == null) above++;
@@ -234,6 +276,7 @@ final class _Examination {
                 );
             if (!isTrusted) return null;
             word = read;
+            _wordAt = i;
           } else if (read != null && read.server == word.server) {
             // The server lets others use its name, or has asked itself twice.
             return null;
@@ -394,6 +437,8 @@ final class _Examination {
       for (final one in signatures) ...{
         if (one.state == SignatureState.changed) VerdictReason.changed,
         if (one.state == SignatureState.unreadable) VerdictReason.badSignature,
+        // Too short to prove anything, whatever the provider makes of it.
+        if (one.state == SignatureState.badKey) VerdictReason.badKey,
         ?_gapOf(one),
       },
     };
@@ -505,11 +550,13 @@ final class _Examination {
     final room = SenderLimits.keys - _keys.length;
     if (asked.isNotEmpty && room > 0) return NeedsKeys({...asked.take(room)});
     if (asked.isNotEmpty) reasons.add(VerdictReason.tooMuch);
-    // It is the only one after which the answer can still change.
-    if (reasons.remove(VerdictReason.noAnswer)) {
-      return _unverified([VerdictReason.noAnswer, ...reasons], isForNow: true);
-    }
-    return _unverified([...reasons]);
+    // After these two the answer can still change. Some networks say "none" for
+    // whatever they do not know.
+    final isSilent = reasons.remove(VerdictReason.noAnswer);
+    return _unverified([
+      if (isSilent) VerdictReason.noAnswer,
+      ...reasons,
+    ], isForNow: isSilent || reasons.contains(VerdictReason.noKey));
   }
 
   /// Whether [signer] can speak for the sender: it is the same domain, or one
@@ -556,7 +603,7 @@ final class _Examination {
       return top.kind == NativePartKind.text &&
           {'/', 'text/plain'}.contains(type) &&
           top.hasKnownEncoding &&
-          top.encoding != 2 &&
+          (top.encoding != 2 || _isAllBase64(top.start)) &&
           charsets.contains(
             top.type.parameters['charset']?.toLowerCase() ?? '',
           );
@@ -588,6 +635,21 @@ final class _Examination {
     return lines.first.trimRight() == '--$border' &&
         lines.last == '--$border--';
   }
+
+  /// Whether the text from [start] on is base64 and nothing else. Decoders pass
+  /// over what is none, so another text could be made to say something.
+  bool _isAllBase64(int start) {
+    final lines = latin1
+        .decode(Uint8List.sublistView(_raw, start))
+        .trimRight()
+        .split('\n');
+    final last = lines.removeLast();
+    return _lastBase64.hasMatch(last) &&
+        lines.every((line) => _base64.hasMatch(line.trimRight()));
+  }
+
+  static final _base64 = RegExp(r'^[A-Za-z0-9+/]{1,76}$');
+  static final _lastBase64 = RegExp(r'^[A-Za-z0-9+/]{1,76}={0,2}$');
 
   // Names
 

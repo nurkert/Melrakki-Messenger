@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import pathlib
+import re
 import subprocess
 import tempfile
 
@@ -32,11 +33,17 @@ FOREIGN = part("text/html", "<p>Pay to this account.</p>", "Content-Disposition:
 SEVERAL = f'multipart/alternative; boundary="{BORDER}"'
 USUAL = ("From", "To", "Subject", "Date", "Message-ID", "MIME-Version", "Content-Type")
 # As some large providers do it: nothing of the content, and some names twice.
+UTF8 = "text/plain; charset=utf-8"
+BASE64 = [("Content-Transfer-Encoding", "base64")]
 OPEN = ("From", "To", "Subject", "Date", "Message-ID", "MIME-Version", "From", "Subject", "Date", "Reply-To")
 
 
 def openssl(*command, data=b""):
     return subprocess.run(["openssl", *command], input=data, capture_output=True, check=True).stdout
+
+
+def words(text):
+    return f"=?utf-8?b?{base64.b64encode(text.encode()).decode()}?="
 
 
 class Signer:
@@ -64,13 +71,27 @@ class Signer:
         made = openssl("dgst", f"-{digest}", "-sign", self.key(bits), data=(text + header).encode())
         return f"{header}{base64.b64encode(made).decode()}\r\n"
 
+    def seal_relaxed(self, head, body, domain, signed=USUAL):
+        """The same with relaxed/relaxed, as nearly everybody does it."""
+        def line(name, value):
+            return f"{name.lower()}:{re.sub(r'[ \t\r\n]+', ' ', value).strip()}"
+        lines = {name.lower(): line(name, value) + "\r\n" for name, value in head}
+        text = "".join(lines.pop(name.lower(), "") for name in signed)
+        ends = [re.sub(r"[ \t]+", " ", one).rstrip(" ") for one in body.split("\r\n")]
+        body_hash = base64.b64encode(hashlib.sha256(("\r\n".join(ends).rstrip("\r\n") + "\r\n").encode()).digest()).decode()
+        value = f"v=1; a=rsa-sha256; c=relaxed/relaxed; d={domain}; s=s2048;\r\n h={':'.join(signed)}; bh={body_hash};\r\n b="
+        made = openssl("dgst", "-sha256", "-sign", self.key(2048), data=(text + line("DKIM-Signature", value)).encode())
+        return f"DKIM-Signature: {value}{base64.b64encode(made).decode()}\r\n"
+
     def mail(self, sender="Anna <anna@example.org>", domain="example.org", body=BODY, kind="text/plain; charset=utf-8",
-             more=(), after="", seals=1, **how):
-        head = [("From", sender), ("To", "bert@example.com"), ("Subject", "The hut"),
+             more=(), after="", seals=1, subject="The hut", relaxed=False, **how):
+        head = [("From", sender), ("To", "bert@example.com"), ("Subject", subject),
                 ("Date", "Tue, 01 Dec 2026 12:00:00 +0000"), ("Message-ID", "<1@example.org>"), ("MIME-Version", "1.0"),
                 ("Content-Type", kind), *more]
         written = "".join(f"{name}: {value}\r\n" for name, value in head if value is not None)
         head = [one for one in head if one[1] is not None]
+        if relaxed:
+            return self.seal_relaxed(head, body, domain, **how) + written + "\r\n" + body
         made = "".join(self.seal(head, body, domain, **{**how, **({"selector": f"no{i}"} if seals > 1 else {})})
                        for i in range(seals))
         return made + written + "\r\n" + body + after
@@ -123,6 +144,17 @@ def main():
             "a way out": mail(more=unsubscribe, signed=USUAL + ("List-Unsubscribe", "List-Unsubscribe-Post")),
             "a way out, open": mail(more=unsubscribe),
             "an answer elsewhere": mail(more=[("Reply-To", "x@example.net")]),
+            "relaxed": mail(relaxed=True),
+            "relaxed, folded": mail(relaxed=True, sender='"Anna Berg\r\n of the hut"\r\n\t<anna@example.org>'),
+            "relaxed, type open, both": mail(relaxed=True, signed=OPEN, kind=SEVERAL, body=parts(PLAIN, HTML)),
+            "a soft hyphen in the subject": mail(subject=words("Hut\u00ADten\u00ADfest \u200F(2026)")),
+            "the name in a comment": mail(sender="anna@example.org (Anna Berg)"),
+            "type open, base64": mail(signed=OPEN, kind=UTF8, more=BASE64, body="R3LDvMOfZQ==\r\n"),
+            "type open, base64 in it": mail(signed=OPEN, kind=UTF8, more=BASE64, body="No!\r\n\r\n> R3LDvMOfZQ==\r\n"),
+            "an address before the @": mail(sender='"anna@example.org "@example.net', domain="example.net"),
+            "an address with a blank": mail(sender='"anna @example.org" <x@example.net>', domain="example.net"),
+            "a sign of shorthand in the name": mail(sender=f"{words('An' + chr(0x1BCA0) + 'na')} <x@example.net>",
+                                                    domain="example.net"),
             "five keys": mail(seals=5),
             "a strange selector": mail(selector="a/b"),
         }
