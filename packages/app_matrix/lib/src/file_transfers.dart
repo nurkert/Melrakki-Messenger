@@ -432,6 +432,124 @@ final class FileTransfers {
     }
   }
 
+  /// Sends the files of a message that goes out later, if the server does not
+  /// have them, and notes where they are. Tries once. [content] is the one of
+  /// [contentFor]. Fails with [RefusalReason.tooLong] if the server takes less
+  /// than that by now, and with [AccountFailure.cancelled] if nobody wants it
+  /// any more, see [stopUpload].
+  Future<void> uploadForLater(
+    Room room,
+    Map<String, Object?> content, {
+    required bool isEncrypted,
+  }) => quietly(() async {
+    for (final key in _partsForLater(room, content)) {
+      if (await _knownSource(key, isEncrypted: isEncrypted) != null) continue;
+      final file = await store.find(key);
+      if (file == null) {
+        throw const AccountException.refused(RefusalReason.notFound);
+      }
+      if (_stopped.isCompleted) {
+        throw const AccountException(AccountFailure.cancelled);
+      }
+      final transfer = _running[key] = _Transfer(file.size);
+      _setProblem(key, null);
+      try {
+        Future<Object> upload() =>
+            _upload(key, file, transfer, content, isEncrypted: isEncrypted);
+        final source = isEncrypted && file.size > largestUnasked
+            ? await _largeUploads.run(transfer, upload)
+            : await upload();
+        if (source == null || transfer.isCancelled) {
+          throw const AccountException(AccountFailure.cancelled);
+        }
+        // Unlike for a usual message this has to be there: what goes to the
+        // server for later is written with it.
+        await store.setSource(key, jsonEncode(source));
+      } catch (e) {
+        if (transfer.isCancelled) {
+          throw const AccountException(AccountFailure.cancelled);
+        }
+        throw switch (_problemOf(e, isUpload: true)) {
+          AttachmentProblem.tooLarge => const AccountException.refused(
+            RefusalReason.tooLong,
+          ),
+          AttachmentProblem.unreachable => const AccountException(
+            AccountFailure.unreachable,
+          ),
+          AttachmentProblem.deviceFailed => const AccountException(
+            AccountFailure.unexpected,
+          ),
+          _ => const AccountException(AccountFailure.refused),
+        };
+      } finally {
+        if (_running[key] == transfer) _running.remove(key);
+        _changed(key);
+      }
+    }
+  });
+
+  /// Whether nothing of [content] has to be sent for it to go out later.
+  Future<bool> isUploaded(
+    Room room,
+    Map<String, Object?> content, {
+    required bool isEncrypted,
+  }) async {
+    for (final key in _partsForLater(room, content)) {
+      if (await _knownSource(key, isEncrypted: isEncrypted) == null) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// The [content] as others get it. Sends nothing, so it fails if the chat was
+  /// encrypted since [uploadForLater]: then the files have to go there anew.
+  Future<Map<String, Object?>> completeForLater(
+    Room room,
+    Map<String, Object?> content, {
+    required bool isEncrypted,
+  }) async {
+    final sources = [
+      for (final key in _partsForLater(room, content))
+        await _knownSource(key, isEncrypted: isEncrypted) ??
+            (throw const AccountException(AccountFailure.unreachable)),
+    ];
+    return sources.isEmpty
+        ? content
+        : withSources(content, sources.first, sources.elementAtOrNull(1));
+  }
+
+  /// Ends sending the files of [messageId], but keeps them.
+  void stopUpload(String chatId, String messageId) {
+    for (final MapEntry(:key, :value) in [..._running.entries]) {
+      if (key.chatId == chatId && key.messageId == messageId) value.cancel();
+    }
+  }
+
+  /// The file and then its preview, or nothing if [content] names no file that
+  /// lies here.
+  static List<FileKey> _partsForLater(Room room, Map<String, Object?> content) {
+    final id = content[waitingFiles];
+    if (id is! String) return const [];
+    final info = content.tryGetMap<String, Object?>('info');
+    return [
+      for (final part in [
+        AttachmentPart.full,
+        if (info?['thumbnail_info'] is Map) AttachmentPart.preview,
+      ])
+        (chatId: room.id, messageId: id, part: part),
+    ];
+  }
+
+  /// Where the server has a file. A plain one must not get into a chat that was
+  /// encrypted meanwhile, so it does not count there.
+  Future<Object?> _knownSource(FileKey key, {required bool isEncrypted}) async {
+    final known = await store.sourceOf(key);
+    if (known == null) return null;
+    final source = jsonDecode(known) as Object;
+    return source is Map == isEncrypted ? source : null;
+  }
+
   Future<Map<String, Object?>> _withFiles(
     Room room,
     String id,
@@ -464,11 +582,8 @@ final class FileTransfers {
     // An edit can follow when the message is sent.
     final sent = await client.sentIdOf(room, id) ?? id;
     final key = (chatId: room.id as String, messageId: sent, part: part);
-    final known = await store.sourceOf(key);
-    if (known != null) {
-      final source = jsonDecode(known) as Object;
-      // A plain file must not get into a chat that was encrypted meanwhile.
-      if (source is Map == isEncrypted) return source;
+    if (await _knownSource(key, isEncrypted: isEncrypted) case final source?) {
+      return source;
     }
     for (var failures = 1; ; failures++) {
       final file = await store.find(key);
@@ -666,7 +781,7 @@ final class FileTransfers {
 
   Future<void> forgetChat(String chatId) async {
     for (final MapEntry(:key, :value) in _running.entries) {
-      if (key.chatId == chatId) value.cancel();
+      if (key.chatId == chatId && !store.isHeld(key.messageId)) value.cancel();
     }
     _problems.removeWhere((key, _) => key.chatId == chatId);
     await store.removeChat(chatId);

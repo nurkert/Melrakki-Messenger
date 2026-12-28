@@ -189,7 +189,7 @@ void main() {
       server.pushLeave();
       return (200, <String, Object?>{});
     };
-    await device.account.leave(roomId);
+    await device.account.leave(roomId, losesScheduled: true);
     expect(later.waiting, isEmpty);
     expect(device.scheduled.all, isEmpty);
     expect(await device.storage.traces('syd_0'), isEmpty);
