@@ -145,6 +145,56 @@ void main() {
       );
     });
 
+    test('counts also if nothing else happens', () async {
+      final timeline = await chat(says: _everything);
+      // What the opening has begun is over then.
+      await after(timeline, []);
+      world.happens(
+        _dm,
+        events: [
+          features({..._everything, 'max_text_length': 700}),
+        ],
+      );
+      await timeline.shows((s) => s.abilities.longestText == 700);
+    });
+
+    test('is not taken from what came with an invitation', () async {
+      await account.signInTo(server);
+      await account.bridgeRegistry();
+      Map<String, Object?> stripped(Map<String, Object?> event) => {
+        for (final key in ['type', 'content', 'sender', 'state_key'])
+          key: event[key],
+      };
+      server.push({
+        'rooms': {
+          'invite': {
+            _dm: {
+              'invite_state': {
+                'events': [
+                  stripped(being(userId, 'invite')),
+                  // Whoever invites can put any sender into it.
+                  stripped(features(const {'reaction': -2, 'edit': -2})),
+                ],
+              },
+            },
+          },
+        },
+      });
+      server.push({
+        'rooms': {
+          'join': {
+            _dm: world.room(_dm, marks: [markBy(bot)]),
+          },
+        },
+      });
+      await account.looks(_dm, (chat) => true);
+      await account.confirm();
+      await account.looks(_dm, (chat) => chat.isDirect);
+      final timeline = await account.openTimeline(_dm);
+      expect(timeline.state.abilities.source, AbilitySource.unsaid);
+      expect(timeline.state.abilities.reaction, Support.unknown);
+    });
+
     test('is not taken from anybody else, nor from a message', () async {
       final timeline = await chat(says: _everything);
       final before = timeline.state.abilities;

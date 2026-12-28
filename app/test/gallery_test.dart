@@ -10,7 +10,6 @@ import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/testing_vault.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
@@ -321,7 +320,7 @@ void main() {
       await at.open('mum');
       await at.run(AppAction.editLastMessage);
       await at.type(
-        find.byType(EditableText).last,
+        find.byType(AppComposer),
         at.story.t(
           'Yes, there is a stove. And wood for a week',
           'Ja, es gibt einen Ofen. Und Holz für eine Woche',
