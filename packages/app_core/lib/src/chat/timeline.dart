@@ -406,8 +406,7 @@ final class TimelineState {
       !threads.containsKey(message.id) &&
       !messages.any((other) => other.threadId == message.id);
 
-  bool canReply(Message message) =>
-      mayReply(message) && abilities.takesReplies;
+  bool canReply(Message message) => mayReply(message) && abilities.takesReplies;
 
   /// The same without the service behind the chat: an answer that was begun
   /// stays, and says that it arrives as a plain message.

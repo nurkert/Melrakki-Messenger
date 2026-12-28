@@ -2119,6 +2119,12 @@ final class MessageIndex {
         entry.event,
   ];
 
+  /// Those with any symbol that still count, the oldest first.
+  List<Event> allOwnReactions(String id) => [
+    for (final entry in _ownRelations(_reactions[_now(id)]))
+      if (entry.symbol != null && !_isTakenBack(entry)) entry.event,
+  ]..sort((a, b) => a.originServerTs.compareTo(b.originServerTs));
+
   /// Own changes of a message that the server has not accepted, and what was
   /// said about a poll.
   List<Event> unsentRelations(String id, {bool onlyEdits = false}) => [

@@ -9,6 +9,7 @@ import 'action_queue.dart';
 import 'attachment_event.dart';
 import 'bridge_reach.dart';
 import 'bridged_chats.dart';
+import 'chat_abilities.dart';
 import 'link_preview_event.dart';
 import 'matrix_bot_room.dart' show dropWritingKey;
 import 'matrix_client.dart';
@@ -16,7 +17,6 @@ import 'message_index.dart';
 import 'new_content.dart';
 import 'place_event.dart';
 import 'quiet.dart';
-import 'room_threads.dart';
 import 'thread_loader.dart';
 import 'timeline_attachments.dart';
 import 'timeline_polls.dart';
@@ -44,6 +44,7 @@ final class MatrixTimeline implements ChatTimeline {
     _room,
     _index,
     _prepareSending,
+    () => _abilities.now,
   );
   @override
   late final TimelinePolls polls = TimelinePolls(
@@ -64,6 +65,7 @@ final class MatrixTimeline implements ChatTimeline {
     hasOlder: () => _hasOlder,
     isOffline: () => _isOffline,
   );
+  late final _abilities = RoomAbilities(_client, _room);
   Timer? _update;
   Future<void>? _loading;
 
@@ -330,6 +332,7 @@ final class MatrixTimeline implements ChatTimeline {
       isMember: _isMember,
       bridge: _bridge,
       unreached: _unreached,
+      abilities: _abilities.now,
     );
     unawaited(_fetchWanted());
     polls.loadDoubted();
@@ -343,6 +346,7 @@ final class MatrixTimeline implements ChatTimeline {
         next.isMember == before.isMember &&
         next.bridge == before.bridge &&
         next.unreached == before.unreached &&
+        next.abilities == before.abilities &&
         next.readUpTo == before.readUpTo &&
         sameEntries(next.readUpToOf, before.readUpToOf) &&
         sameEntries(next.unreadOf, before.unreadOf) &&
@@ -362,7 +366,9 @@ final class MatrixTimeline implements ChatTimeline {
     if (!_isMember) return const ChatRights();
     final canDelete = _room.canSendEvent(EventTypes.Redaction);
     final canSend = _room.canSendDefaultMessages;
-    final hasThreads = canSend && takesThreads(_room);
+    final abilities = _abilities.now;
+    final hasThreads = canSend && abilities.thread.works;
+    final sticker = abilities.planFor(FileUse.sticker);
     // Of an encrypted event the server does not see what it is. In the others
     // people can be allowed to vote who may not write.
     final isEncrypted = _client.isEncrypted(_room);
@@ -370,10 +376,16 @@ final class MatrixTimeline implements ChatTimeline {
         !_room.isExtinct && (isEncrypted ? canSend : _room.canSendEvent(type));
     return ChatRights(
       canSend: canSend,
-      canSendStickers: canSend && canSendStickers(_room),
+      canSendStickers:
+          canSend &&
+          sticker.barrier == null &&
+          (sticker.use != FileUse.sticker || canSendStickers(_room)),
       canStartThread: hasThreads,
       sendsThreads: hasThreads,
-      canStartPoll: canSend && canPoll(PollEventContent.startType),
+      // Where there are none, its words go as a text.
+      canStartPoll:
+          canSend &&
+          (!abilities.poll.works || canPoll(PollEventContent.startType)),
       canVote: canPoll(PollEventContent.responseType),
       canEndPoll: canPoll(PollEventContent.endType),
       canReact: _room.canSendEvent(EventTypes.Reaction),
@@ -609,12 +621,20 @@ final class MatrixTimeline implements ChatTimeline {
   @override
   Future<void> send(String text, {SendTarget target = SendTarget.main}) =>
       quietly(() async {
+        _requireFits(text);
         await _client.post(_room, {
           'msgtype': MessageTypes.Text,
           'body': text,
           ...await _prepareSending(target),
         });
       });
+
+  /// A text that the service would refuse stays with whoever wrote it.
+  void _requireFits(String text, {MessageContent? changed}) {
+    if (_abilities.now.excessOf(text, changed: changed) > 0) {
+      throw const AccountException.refused(RefusalReason.tooLong);
+    }
+  }
 
   @override
   Future<void> sendNew(
@@ -627,19 +647,37 @@ final class MatrixTimeline implements ChatTimeline {
         throw const AccountException.refused(RefusalReason.notAllowed);
       }
     }
+    final abilities = _abilities.now;
+    if (content is NewPoll && !abilities.poll.works) {
+      return send(pollAsText(content), target: target);
+    }
+    if (content is NewPlace && !abilities.place.works) {
+      return send(placeAsText(content.point), target: target);
+    }
     if (content is NewSticker) return attachments.sendSticker(content, target);
-    final event = eventFor(content);
+    final event = eventFor(
+      content is NewPoll ? _fitting(content, abilities.poll) : content,
+    );
     await _client.post(_room, {
       ...event.content,
       ...await _prepareSending(target),
     }, type: event.type);
   });
 
+  static NewPoll _fitting(NewPoll poll, PollRule rule) {
+    if (poll.options.length > rule.most ||
+        poll.options.any((text) => NewPoll.isTooLong(text, rule.longest))) {
+      throw const AccountException.refused(RefusalReason.tooLong);
+    }
+    return rule.fit(poll);
+  }
+
   /// What [text] is as a message that goes out later. Loads what it answers.
   Future<Map<String, Object?>> textForLater(
     String text,
     SendTarget target,
   ) async {
+    _requireFits(text);
     final replyTo = target.replyTo;
     if (replyTo != null && _index.answerable(replyTo) == null) {
       await loadUntil(replyTo);
@@ -722,6 +760,7 @@ final class MatrixTimeline implements ChatTimeline {
     if (!state.canEdit(message) || !isFile && text.trim().isEmpty) {
       throw _refused;
     }
+    _requireFits(text, changed: message.content);
     final preview = switch (message.content) {
       TextContent(:final preview?) => _index.previewFrom(preview.source),
       _ => null,
@@ -832,35 +871,47 @@ final class MatrixTimeline implements ChatTimeline {
     final event = _present(messageId);
     _requireKnownIdentities();
     if (!state.rights.canReact || !isSingleSymbol(symbol)) throw _refused;
+    final ChatAbilities(:mostReactions, :takesReaction) = _abilities.now;
+    if (!takesReaction(symbol)) {
+      throw const AccountException.refused(RefusalReason.notSupported);
+    }
     final own = _index.ownReactions(messageId, symbol);
     if (own.isNotEmpty) {
       return _postFailedAgain(own);
     }
     final gone = _index.ownReactions(messageId, symbol, takenBack: true);
-    if (await _queue.keepReaction(_room.id, gone.map((e) => e.eventId))) {
-      return;
+    final others = _index.allOwnReactions(messageId);
+    if (!await _queue.keepReaction(_room.id, gone.map((e) => e.eventId))) {
+      await _client.post(_room, {
+        'm.relates_to': {
+          'rel_type': RelationshipTypes.reaction,
+          'event_id': event.eventId,
+          'key': symbol,
+        },
+      }, type: EventTypes.Reaction);
     }
-    await _client.post(_room, {
-      'm.relates_to': {
-        'rel_type': RelationshipTypes.reaction,
-        'event_id': event.eventId,
-        'key': symbol,
-      },
-    }, type: EventTypes.Reaction);
+    if (mostReactions == null) return;
+    // The service keeps only so many, and the new one takes the place of the
+    // oldest there.
+    for (final old in others.take(others.length + 1 - mostReactions)) {
+      await _takeBack(old);
+    }
   });
+
+  Future<void> _takeBack(Event reaction) async => reaction.status.isSent
+      ? await _queue.add(
+          _room.id,
+          ActionKind.takeBackReaction,
+          target: reaction.eventId,
+        )
+      : await _cancelAll([reaction]);
 
   @override
   Future<void> takeBackReaction(String messageId, String symbol) =>
       quietly(() async {
         _present(messageId);
         for (final event in _index.ownReactions(messageId, symbol)) {
-          event.status.isSent
-              ? await _queue.add(
-                  _room.id,
-                  ActionKind.takeBackReaction,
-                  target: event.eventId,
-                )
-              : await _cancelAll([event]);
+          await _takeBack(event);
         }
       });
 
