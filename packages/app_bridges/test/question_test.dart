@@ -325,28 +325,28 @@ void main() {
       'telegram': 'telegrambot',
       'discord': 'discordbot',
     };
+    // Reading the profiles takes far longer than a round.
+    final withAdded = ProfileBook.read(
+      bundledProfiles(),
+      added: {
+        'z.json': jsonEncode({
+          'schema': 1,
+          'id': 'mine',
+          'service': {'id': 'mine', 'name': 'Mine'},
+          'identify': {
+            'bots': ['minebot'],
+          },
+          'prefix': {'default': '!x'},
+        }),
+      },
+    );
     final random = Random(7);
     var sure = 0;
     for (var round = 0; round < 1500; round++) {
       server = InventedServer();
       final honest = <String>{};
       final perService = <String, int>{};
-      final book = random.nextInt(4) == 0
-          ? ProfileBook.read(
-              bundledProfiles(),
-              added: {
-                'z.json': jsonEncode({
-                  'schema': 1,
-                  'id': 'mine',
-                  'service': {'id': 'mine', 'name': 'Mine'},
-                  'identify': {
-                    'bots': ['minebot'],
-                  },
-                  'prefix': {'default': '!x'},
-                }),
-              },
-            )
-          : bundled;
+      final book = random.nextInt(4) == 0 ? withAdded : bundled;
       for (final MapEntry(key: service, value: usual) in services.entries) {
         for (var i = random.nextInt(3); i > 0; i--) {
           final kind = random.nextInt(9);
