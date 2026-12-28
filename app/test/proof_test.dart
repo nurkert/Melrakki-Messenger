@@ -226,7 +226,8 @@ void main() {
     const together = [false, true];
     const apart = [true, true];
     // What came through the bridge cuts no more than what is confirmed.
-    const (bridged, confirmed) = (Protection.bridged, Protection.confirmed);
+    const bridged = Protection.bridged;
+    const confirmed = Protection.confirmed;
     expect(ends(mine(bridged), mine(confirmed)), together);
     expect(ends(mine(confirmed), mine(bridged)), together);
     expect(ends(mine(bridged), mine(Protection.unconfirmed)), apart);
