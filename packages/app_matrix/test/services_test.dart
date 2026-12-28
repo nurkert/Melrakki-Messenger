@@ -217,8 +217,7 @@ void main() {
       expect(account.services.now.missing, ['Messenger']);
       for (final one in account.services.now.shown) {
         expect(one.hasAccounts, isTrue, reason: one.name);
-        // Its code to scan cannot be drawn yet.
-        expect(one.canSignIn, one.service != 'signal', reason: one.name);
+        expect(one.canSignIn, isTrue, reason: one.name);
       }
       for (final id in rooms.keys) {
         final isPrivate = id.contains('-dm');

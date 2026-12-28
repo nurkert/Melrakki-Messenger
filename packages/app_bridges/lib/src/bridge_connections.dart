@@ -510,10 +510,9 @@ final class _Connection implements BridgeConnection {
     _set(now._with(step: () => step));
   }
 
-  /// Codes to scan and passkeys have no page yet. Whoever adds one takes it out
-  /// here.
+  /// Passkeys have no page yet. Whoever adds one takes them out here.
   static bool _canShow(SignInStep step) => switch (step) {
-    ShowStep(kind: ShowKind.qr) || PasskeyStep() => false,
+    PasskeyStep() => false,
     ShowStep() ||
     AskStep() ||
     WebStep() ||

@@ -398,22 +398,65 @@ void main() {
     }
   });
 
-  test('a way that cannot be shown yet ends on both sides, and the next one '
-      'begins', () async {
-    final account = await signedIn('scan');
+  test('codes to scan take the place of each other, run out, or lead to an '
+      'account', () async {
+    final storage = await accounts.newStorage();
+    final account = await open(storage);
+    await account.signInAs(await register('scan'));
+    await account.reaches(AccountState.online);
+    await account.createIdentity();
     final connection = await confirm(account);
     await connection.open();
-    await connection.signIn(
-      way: connection.ways.singleWhere((one) => one.id == 'qr'),
+    SignInMethod way(String id) =>
+        connection.ways.singleWhere((one) => one.id == id);
+    final shown = <(int, int)>{};
+    final news = connection.changes.listen((now) {
+      if (now.step case ShowStep(:final id, :final kind, :final revision)) {
+        expect(kind, ShowKind.qr);
+        shown.add((id.value, revision));
+      }
+    });
+    await connection.signIn(way: way('qr-timeout'));
+    final late = await comes(connection, 'the end', (now) => !now.isSigningIn);
+    expect(reason(late), FailReason.expired);
+    expect(shown, isNotEmpty);
+    connection.leave();
+
+    shown.clear();
+    await connection.signIn(way: way('qr'));
+    final asked = await comes(
+      connection,
+      'the question after the scan',
+      (now) => now.step is AskStep || !now.isSigningIn,
     );
-    final now = await comes(connection, 'the end', (now) => !now.isSigningIn);
-    expect(reason(now), FailReason.needsOtherMethod);
-    await connection.signIn(
-      way: connection.ways.singleWhere((one) => one.id == 'phone'),
+    expect(asked.step, isA<AskStep>(), reason: '${reason(asked)}');
+    expect(shown.map((one) => one.$1).toSet(), hasLength(1), reason: 'a step');
+    expect(shown.length, greaterThan(1), reason: 'renewed in it');
+    await connection.answer(
+      asked.step!.id,
+      SignInAnswer({
+        (asked.step! as AskStep).fields.single.id: const Secret('right horse'),
+      }),
     );
-    await comes(connection, 'the question', (now) => now.step is AskStep);
-    await connection.cancel();
-    await expectClean(account, connection, const ['#invented']);
+    final done = await comes(connection, 'the end', (now) => !now.isSigningIn);
+    expect(done.step, isA<SignInDone>(), reason: '${reason(done)}');
+    connection.leave();
+
+    await connection.signIn(way: way('qr'));
+    await comes(connection, 'a code', (now) => now.step is ShowStep);
+    expect(await connection.cancel(), CancelResult.cancelled);
+    expect(connection.now.logins, hasLength(1));
+    await news.cancel();
+    const values = ['#invented', 'right horse'];
+    await expectClean(account, connection, values);
+    for (final one in await leftIn(account.sdkClient!, chatOf(account))) {
+      expect(one.text, isNot(contains('#invented')));
+    }
+    await account.close();
+    final dump = await storage.dump();
+    for (final value in values) {
+      expect(dump, isNot(contains(value)), reason: value);
+    }
   });
 
   test('one from another device is ended only with a yes, and one that a lock '

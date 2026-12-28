@@ -427,26 +427,41 @@ void main() {
     world.expectClean();
   });
 
-  for (final flow in ['qr', 'passkey']) {
-    _test('$flow has no page yet, so it is ended everywhere', (world) {
-      world
-        ..open()
-        ..bot.insteadOfPage = flow
-        ..begin();
-      expect(
-        reason(world),
-        flow == 'qr' ? FailReason.needsOtherMethod : FailReason.notSupported,
-      );
-      world.wait(20);
-      expect(world.bot.isSignInOpen, isFalse);
-      expect(
-        world.bot.messages.values.where(
-          (one) => !one.isDeleted && one.body.contains('#invented'),
-        ),
-        isEmpty,
-      );
-    });
-  }
+  _test('a code to scan is renewed in its step, and goes with it', (world) {
+    world
+      ..open()
+      ..bot.insteadOfPage = 'qr'
+      ..begin();
+    final first = world.now.step! as ShowStep;
+    expect(first.kind, ShowKind.qr);
+    world.wait(20);
+    final second = world.now.step! as ShowStep;
+    expect(second.id, first.id);
+    expect(second.revision, first.revision + 1);
+    expect(second.data.use((a) => first.data.use((b) => a == b)), isFalse);
+    // The lock ends the session of the connections.
+    final connection = world.connection;
+    unawaited(world.connections.close(patience: const Duration(seconds: 1)));
+    world.wait(20);
+    expect(connection.now.step, isA<SignInFailed>());
+    expect(world.bot.isSignInOpen, isFalse);
+    expect(
+      world.bot.messages.values.where(
+        (one) => !one.isDeleted && one.body.contains('#invented'),
+      ),
+      isEmpty,
+    );
+  });
+
+  _test('a passkey has no page yet, so it is ended everywhere', (world) {
+    world
+      ..open()
+      ..bot.insteadOfPage = 'passkey'
+      ..begin();
+    expect(reason(world), FailReason.notSupported);
+    world.wait(20);
+    expect(world.bot.isSignInOpen, isFalse);
+  });
 
   _test('a bridge that does not offer the page says so', (world) {
     world

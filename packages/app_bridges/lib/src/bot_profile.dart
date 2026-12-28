@@ -322,9 +322,8 @@ final class BotProfile {
       ? web[flow] ?? (web.length == 1 ? web.values.single : null)
       : null;
 
-  /// Whether the app can go one of the ways to sign in that are known here. It
-  /// cannot draw a code to scan yet.
-  bool get hasWayHere => logins.any((login) => login.kind != SignInKind.qr);
+  /// Whether a way to sign in is known here.
+  bool get hasWayHere => logins.isNotEmpty;
 
   LoginState stateOf(String? word) => states[word] ?? LoginState.unknown;
 

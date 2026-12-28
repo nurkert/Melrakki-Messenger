@@ -13,6 +13,9 @@ dependencies:
   app_core: any
   flutter:
     sdk: flutter
+  # Works out the squares of a code to scan, which this package draws itself.
+  # Named in section 3 of the plan. BSD-3-Clause, needs only meta.
+  qr: 4.0.1
 
 dev_dependencies:
   flutter_test:

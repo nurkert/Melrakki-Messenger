@@ -76,6 +76,13 @@ final class _SigningOut extends _Over {
   final LoginId id;
 }
 
+/// Before a phone shows a code to scan: it cannot scan itself.
+final class _OtherScreen extends _Over {
+  const _OtherScreen(this.way, this.renew);
+  final SignInMethod way;
+  final BridgeLogin? renew;
+}
+
 /// The sign-in would begin once more for [wish], which the user has to know.
 final class _Anew extends _Over {
   const _Anew(this.step, this.wish);
@@ -222,6 +229,13 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
     });
     unawaited(_connection!.signIn(way: way, renew: renew, takeOver: takeOver));
   }
+
+  /// [_begin], but for a code to scan on a phone the user first learns where it
+  /// has to stand. Then no code runs out meanwhile.
+  void _start(SignInMethod way, BridgeLogin? renew) =>
+      way.kind == SignInKind.qr && isTouchPlatform
+      ? _lead(_OtherScreen(way, renew))
+      : _begin(way: way, renew: renew);
 
   void _lead(_Over page) => setState(() => _over.add(page));
 
@@ -648,7 +662,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
                     again?.help == LoginHelp.openApp
                 ? AppButtonKind.secondary
                 : AppButtonKind.primary,
-            onPressed: () => _begin(way: way, renew: again),
+            onPressed: () => _start(way, again),
           ),
       ],
       child: Column(
@@ -743,9 +757,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
           },
       ].join(' ');
     }
-    return connection.ways.any((way) => way.kind == SignInKind.qr)
-        ? texts.serviceOnlyScan(_name)
-        : texts.serviceNoWay;
+    return texts.serviceNoWay;
   }
 
   /// Null if what it is about is gone.
@@ -763,6 +775,11 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
         final login? => _signOutPage(texts, login),
         null => null,
       },
+      _OtherScreen(:final way, :final renew) => _otherScreenPage(
+        texts,
+        way,
+        renew,
+      ),
       _Anew(:final step, :final wish) => _anewPage(texts, step, wish),
     };
   }
@@ -787,7 +804,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
                 said.isEmpty
             ? text
             : '\u2068${BridgeText(said.value, max: 80).value}\u2069',
-        onPressed: () => _begin(way: way, renew: renew),
+        onPressed: () => _start(way, renew),
       );
     }
 
@@ -826,7 +843,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
             kind: login.help == LoginHelp.openApp
                 ? AppButtonKind.secondary
                 : AppButtonKind.primary,
-            onPressed: () => _begin(way: way, renew: login),
+            onPressed: () => _start(way, login),
           ),
       ],
       child: Column(
@@ -874,6 +891,35 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
           ],
         ),
       );
+
+  AppDialogPage _otherScreenPage(
+    AppLocalizations texts,
+    SignInMethod way,
+    BridgeLogin? renew,
+  ) => AppDialogPage(
+    key: const ValueKey('other screen'),
+    title: texts.serviceScreenTitle,
+    actions: [
+      AppButton(
+        label: texts.serviceScreenShow,
+        onPressed: () => _begin(way: way, renew: renew),
+      ),
+    ],
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _words(texts.serviceScreenText(_name)),
+        const SizedBox(height: 10),
+        StepsToDo([
+          texts.serviceScreen1,
+          texts.serviceScreen2(_name),
+          texts.serviceScreen3(_name),
+        ]),
+        const SizedBox(height: 10),
+        _words(texts.serviceScreenHere(_name), isQuiet: true),
+      ],
+    ),
+  );
 
   static String _wishLabel(
     AppLocalizations texts,
@@ -975,32 +1021,47 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
 
   AppDialogPage _show(AppLocalizations texts, ShowStep step) => AppDialogPage(
     key: const ValueKey('show'),
-    title: step.kind == ShowKind.emoji
-        ? texts.serviceShowEmoji(cleanName(widget.service.name))
-        : texts.serviceShowCode(cleanName(widget.service.name)),
+    title: switch (step.kind) {
+      ShowKind.emoji => texts.serviceShowEmoji,
+      ShowKind.code => texts.serviceShowCode,
+      ShowKind.qr => texts.serviceScanTitle,
+    }(cleanName(widget.service.name)),
     actions: [_cancelButton(texts)],
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 18),
-          child: Semantics(
-            liveRegion: true,
-            child: Text(
-              step.data.use((code) => code),
-              // Letter by letter, so that it can be written down.
-              semanticsLabel: step.kind == ShowKind.code
-                  ? step.data.use((code) => code.split('').join(' '))
-                  : null,
-              textAlign: TextAlign.center,
-              textDirection: TextDirection.ltr,
-              style: AppTheme.of(context)
-                  .text(AppTextSizes.display, weight: FontWeight.w700),
+        if (step.kind == ShowKind.qr) ...[
+          CodeToScan(step: step, service: _name),
+          const SizedBox(height: 14),
+          StepsToDo([
+            texts.serviceScan1(_name),
+            texts.serviceScan2,
+            texts.serviceScan3,
+          ]),
+          const SizedBox(height: 10),
+        ] else
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: CodeInSight(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  step.data.use((code) => code),
+                  // Letter by letter, so that it can be written down.
+                  semanticsLabel: step.kind == ShowKind.code
+                      ? step.data.use((code) => code.split('').join(' '))
+                      : null,
+                  textAlign: TextAlign.center,
+                  textDirection: TextDirection.ltr,
+                  style: AppTheme.of(context)
+                      .text(AppTextSizes.display, weight: FontWeight.w700),
+                ),
+              ),
             ),
           ),
-        ),
-        if (step.expiresAt case final until?)
-          CodeWait(until: until, now: ref.read(clockProvider)),
+        // Nobody says when: the limit of the app is longer than that of a code.
+        if (step.kind != ShowKind.emoji)
+          _words(texts.serviceCodeSoon, isQuiet: true),
         ..._said(texts, step.instructions),
         if (ref.watch(closesWhenLeftProvider)) ...[
           const SizedBox(height: 14),

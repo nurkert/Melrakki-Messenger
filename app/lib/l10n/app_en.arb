@@ -4654,7 +4654,7 @@
       }
     }
   },
-  "serviceFailOtherWay": "The connection wants to go on in a way that this app cannot show yet, such as a code to scan or a passkey. The sign-in was ended.",
+  "serviceFailOtherWay": "The connection wants to go on in a way that this app cannot show yet, such as a passkey. The sign-in was ended.",
   "serviceFailNotSupported": "The connection does not offer this way to sign in to {name}. Perhaps it is too old or too new for this app.",
   "@serviceFailNotSupported": {
     "placeholders": {
@@ -4734,17 +4734,9 @@
   "serviceWayToken": "With a token",
   "serviceWayTokenText": "Only if you know what that is",
   "serviceWayScan": "With a code to scan",
-  "serviceWayScanText": "This app cannot show such a code yet",
+  "serviceWayScanText": "Shown on another screen than the one of your phone",
   "serviceWayOther": "As your server offers it",
   "serviceWayOtherText": "This app does not know this way",
-  "serviceOnlyScan": "One signs in to {name} with a code to scan, and this app cannot show one yet.",
-  "@serviceOnlyScan": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "serviceNoWay": "The connection offers no way to sign in that this app can go.",
   "servicePhoneTitle": "What is your telephone number?",
   "servicePhone": "Telephone number",
@@ -4766,14 +4758,69 @@
       }
     }
   },
-  "serviceShowWaits": "{count, plural, =0{The app waits less than a minute more. The code can run out sooner.} =1{The app waits one more minute. The code can run out sooner.} other{The app waits {count} more minutes. The code can run out sooner.}}",
-  "@serviceShowWaits": {
+  "serviceCodeSoon": "The code runs out soon. If a new one comes, it takes its place here.",
+  "serviceScanTitle": "Scan this code with {name}",
+  "@serviceScanTitle": {
     "placeholders": {
-      "count": {
-        "type": "int"
+      "name": {
+        "type": "String"
       }
     }
   },
+  "serviceScanLabel": "Code to scan with {name}",
+  "@serviceScanLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceScan1": "Open {name} on your phone.",
+  "@serviceScan1": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceScan2": "Look in its settings for linked devices, and add one.",
+  "serviceScan3": "Point the camera at this code.",
+  "serviceScanBad": "Your server has sent a code that is empty or too long to be scanned. Cancel, and ask whoever runs your server.",
+  "serviceScreenTitle": "Show it on another screen",
+  "serviceScreenText": "One signs in to {name} by scanning a code, and a phone cannot scan its own screen.",
+  "@serviceScreenText": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceScreen1": "Open this app on a computer, or on a second phone.",
+  "serviceScreen2": "There, open “Chats from other services” and sign in to {name}.",
+  "@serviceScreen2": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceScreen3": "Scan the code there with {name} on this phone. Once is enough for all your devices.",
+  "@serviceScreen3": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceScreenHere": "If {name} is on another phone, the code can stand here.",
+  "@serviceScreenHere": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceScreenShow": "Show the code here",
   "serviceStartAgain": "Start again",
   "serviceNewCode": "Get a new code",
   "serviceAccountsRow": "Your account there",

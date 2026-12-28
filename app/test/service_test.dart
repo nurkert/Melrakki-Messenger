@@ -325,6 +325,33 @@ void main() {
     expect(find.text('Sign out of Photos?'), findsNothing);
   });
 
+  testApp('no way at all, and a code that nobody could scan, are said', (
+    tester,
+  ) async {
+    final connection = FakeConnection()..ways = const [];
+    final (app, _) = await open(tester, _account(connection: connection));
+    await app.run(AppAction.openServices);
+    await app.tap(inDialog(find.widgetWithText(AppRow, _photos)));
+    expect(says('offers no way to sign in'), findsOneWidget);
+    expect(inDialog(find.byType(AppButton)), findsNothing);
+    for (final (id, content) in [(1, ''), (2, 'secret' * 400)]) {
+      connection.go(
+        ShowStep(
+          id: StepId(id),
+          kind: ShowKind.qr,
+          data: Secret(content),
+          revision: 1,
+        ),
+      );
+      await app.settle();
+      expect(says('empty or too long'), findsOneWidget);
+      expect(find.byType(AppScanCode), findsNothing);
+      expect(says('secret'), findsNothing);
+    }
+    await say(app, 'Cancel');
+    expect(connection.calls.last, 'cancel');
+  });
+
   testApp('what an earlier sign-in has left is said at once', (tester) async {
     final connection = FakeConnection(
       logins: [login('17', state: LoginState.signInAgain)],
@@ -1032,7 +1059,25 @@ void main() {
         await shot('sign out');
         connection.ways = _allWays.take(1).toList();
         await say(app, texts.serviceSignOut);
-        await shot('signed out only scan');
+        await shot('signed out');
+        await say(app, texts.serviceSignIn);
+        if (look.size != desktop) {
+          await shot('other screen');
+          await say(app, texts.serviceScreenShow);
+        }
+        connection.go(
+          ShowStep(
+            id: const StepId(11),
+            kind: ShowKind.qr,
+            data: Secret('example://link?${'uuid=invented&key=Zm9v' * 7}'),
+            revision: 1,
+            instructions: BridgeText('Scan the code with the app'),
+          ),
+        );
+        await app.settle();
+        await shot('scan');
+        connection.go(null);
+        await app.settle();
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await app.settle();
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);

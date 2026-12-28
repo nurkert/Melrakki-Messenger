@@ -176,11 +176,14 @@ void main() {
     expect(ways('mautrix-linkedin', hasWindow: false), ['password']);
   });
 
-  test('a service with a code to scan alone has no way here yet', () {
+  test('every service of the app has a way to sign in', () {
     final book = testBook();
-    expect(book['mautrix-signal']!.hasWayHere, isFalse);
-    expect(book['mautrix-whatsapp']!.hasWayHere, isTrue);
-    expect(book['mautrix-instagram']!.hasWayHere, isTrue);
+    for (final profile in book.profiles) {
+      if (profile.service == null) continue;
+      expect(profile.hasWayHere, isTrue, reason: profile.id);
+    }
+    // Nobody knows what such a bot is for.
+    expect(book['mautrix-bridgev2']!.hasWayHere, isFalse);
   });
 
   group('refuses', () {

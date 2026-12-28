@@ -36,15 +36,13 @@ ProfileBook _book(List<Map<String, Object?>> logins) {
 }
 
 const _logins = <Map<String, Object?>>[
-  {'flow': 'qr', 'kind': 'qr', 'recommended': true},
   {'flow': 'phone', 'kind': 'phone'},
   {'flow': 'code', 'kind': 'phone'},
 ];
-const _offered = {
-  'qr': 'Scan a QR code',
-  'phone': 'Get a code by SMS',
-  'code': 'Pair with a code',
-};
+const _scan = <Map<String, Object?>>[
+  {'flow': 'qr', 'kind': 'qr', 'recommended': true},
+];
+const _offered = {'phone': 'Get a code by SMS', 'code': 'Pair with a code'};
 
 final class _Chats implements BotChats {
   _Chats(this.bot);
@@ -161,8 +159,9 @@ final class _World {
 
   /// Nothing that was entered or shown is left in the chat or on the screen.
   Future<void> expectClean(Iterable<String> values) async {
-    unawaited(connections.close());
-    await wait(3);
+    unawaited(connections.close(patience: const Duration(seconds: 1)));
+    // The bot of the test looks once more for its last code.
+    await wait(25);
     for (final message in bot.messages.values) {
       if (message.isDeleted) continue;
       for (final value in values) {
@@ -229,7 +228,7 @@ void main() {
     expect(find.text('Enter this code at Example'), findsOneWidget);
     expect(find.text('ABCD-EFGH'), findsOneWidget);
     expect(find.bySemanticsLabel('A B C D - E F G H'), findsOneWidget);
-    expect(world.says('The app waits 11 more minutes'), findsOneWidget);
+    expect(world.says('runs out soon'), findsOneWidget);
     expect(find.textContaining('is connected'), findsNothing);
     // Whoever closes this finds it again.
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -332,43 +331,190 @@ void main() {
     await world.expectClean(['+15550100100']);
   });
 
-  testApp('what cannot be shown yet is said, without a button that fails', (
-    tester,
-  ) async {
-    final world = await _World.open(
+  group('a code to scan', () {
+    final code = find.byType(AppScanCode);
+    Future<_World> scan(
+      WidgetTester tester, {
+      Map<String, String> ways = const {'qr': 'Scan a QR code'},
+      bool isPhone = false,
+    }) => _World.open(
       tester,
-      logins: [_logins.first],
-      ways: const {'qr': 'Scan a QR code'},
-      accounts: {'15550199': 'CONNECTED'},
+      logins: [..._scan, if (ways.length > 1) ..._logins],
+      ways: ways,
+      isPhone: isPhone,
     );
-    expect(world.says('with a code to scan'), findsOneWidget);
-    expect(world.button('Sign in'), findsNothing);
-    expect(world.button('Add an account'), findsNothing);
-    expect(world.button('Another way'), findsNothing);
-    await world.expectClean(const []);
+    void shows(WidgetTester tester, int number) {
+      final squares = tester.widget<AppScanCode>(code).squares;
+      final right = ScanSquares.of(
+        'https://example.com/link#invented-$number',
+      )!;
+      expect(squares.count, right.count);
+      for (var row = 0; row < right.count; row++) {
+        for (var column = 0; column < right.count; column++) {
+          expect(squares.isDark(row, column), right.isDark(row, column));
+        }
+      }
+    }
+
+    testApp('stands there at once, renews in its place, and leads on', (
+      tester,
+    ) async {
+      final world = await scan(tester);
+      await world.app.tap(world.button('Sign in'));
+      await world.wait(3);
+      expect(find.text('Scan this code with Example'), findsOneWidget);
+      shows(tester, 1);
+      final place = tester.getRect(code);
+      expect(find.bySemanticsLabel('Code to scan with $_name'), findsOneWidget);
+      // Neither the words nor the tree nor a screen reader has its content.
+      final handle = tester.ensureSemantics();
+      await tester.pump();
+      for (final all in [
+        tester.binding.rootElement!.toStringDeep(),
+        tester
+            .binding
+            .renderViews
+            .first
+            .owner!
+            .semanticsOwner!
+            .rootSemanticsNode!
+            .toStringDeep(),
+      ]) {
+        expect(all, isNot(contains('invented')));
+      }
+      handle.dispose();
+      await world.wait(20);
+      shows(tester, 2);
+      expect(tester.getRect(code), place);
+      await world.wait(40);
+      expect(code, findsNothing);
+      await world.enter('right horse');
+      expect(find.text('Example is connected'), findsOneWidget);
+      await world.expectClean(['#invented', 'right horse']);
+    });
+
+    testApp('runs out with its sentence', (tester) async {
+      final world = await scan(tester);
+      world.bot.nextAccount = 'nobody';
+      await world.app.tap(world.button('Sign in'));
+      await world.wait(70);
+      expect(world.says('It took too long'), findsOneWidget);
+      expect(code, findsNothing);
+      final before = world.bot.sent.length;
+      await world.wait(60);
+      expect(world.bot.sent, hasLength(before));
+      await world.expectClean(['#invented']);
+    });
+
+    testApp('goes when it is cancelled', (tester) async {
+      final world = await scan(tester);
+      await world.app.tap(world.button('Sign in'));
+      await world.wait(3);
+      await world.press('Cancel');
+      expect(code, findsNothing);
+      expect(world.says('Nothing was connected'), findsOneWidget);
+      expect(world.bot.isSignInOpen, isFalse);
+      await world.expectClean(['#invented']);
+    });
+
+    testApp('goes with the lock', (tester) async {
+      final world = await scan(tester);
+      await world.app.tap(world.button('Sign in'));
+      await world.wait(3);
+      expect(code, findsOneWidget);
+      await world.app.lock();
+      expect(code, findsNothing);
+      await world.expectClean(['#invented']);
+      expect(world.connection.now.step, isNot(isA<ShowStep>()));
+    });
+
+    testApp(
+      'on a phone the other screen comes first, and out of sight there '
+      'is nothing',
+      platform: TargetPlatform.iOS,
+      (tester) async {
+        final world = await scan(tester, isPhone: true);
+        final before = world.bot.sent.length;
+        await world.press('Sign in');
+        expect(find.text('Show it on another screen'), findsOneWidget);
+        expect(
+          world.says('on a computer, or on a second phone'),
+          findsOneWidget,
+        );
+        expect(world.bot.sent, hasLength(before), reason: 'no code runs out');
+        await world.app.tap(world.button('Show the code here'));
+        await world.wait(3);
+        shows(tester, 1);
+        final spoken = find.semantics.byLabel('Code to scan with $_name');
+        bool isPainted() => tester
+            .widget<Visibility>(
+              find.ancestor(of: code, matching: find.byType(Visibility)).first,
+            )
+            .visible;
+        expect(spoken, findsOneWidget);
+        expect(isPainted(), isTrue);
+        // The phone shows its open apps.
+        final place = tester.getRect(code);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump();
+        expect(spoken, findsNothing);
+        expect(isPainted(), isFalse);
+        expect(tester.getRect(code), place);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump();
+        expect(isPainted(), isTrue);
+        await world.expectClean(['#invented']);
+      },
+    );
+
+    testApp(
+      'comes last on a phone where there is another way',
+      platform: TargetPlatform.iOS,
+      (tester) async {
+        final world = await scan(
+          tester,
+          ways: const {'qr': 'Scan a QR code', 'phone': 'Get a code by SMS'},
+          isPhone: true,
+        );
+        await world.press('Sign in');
+        expect(find.text('What is your telephone number?'), findsOneWidget);
+        await world.expectClean(const []);
+      },
+    );
+
+    testApp('comes first on a computer', (tester) async {
+      final world = await scan(
+        tester,
+        ways: const {'qr': 'Scan a QR code', 'phone': 'Get a code by SMS'},
+      );
+      await world.app.tap(world.button('Sign in'));
+      await world.wait(3);
+      expect(code, findsOneWidget);
+      await world.expectClean(['#invented']);
+    });
   });
 
-  testApp('a way that leads to a code to scan ends, and another is offered', (
+  testApp('a passkey ends the sign-in, and another way is offered', (
     tester,
   ) async {
     final world = await _World.open(
       tester,
-      logins: const [
-        {'flow': 'code', 'kind': 'phone'},
-      ],
-      ways: const {'code': 'Pair with a code', 'qr': 'The new way'},
+      ways: const {'code': 'Pair with a code', 'passkey': 'The new way'},
     );
     await world.press('Another way');
     await world.app.tap(world.says('The new way'));
     await world.wait();
-    expect(world.says('a code to scan or a passkey'), findsOneWidget);
-    expect(find.textContaining('#invented'), findsNothing);
+    expect(world.says('does not offer this way'), findsOneWidget);
     expect(world.bot.isSignInOpen, isFalse);
     await world.press('Another way');
     await world.app.tap(world.says('With your telephone number'));
     await world.wait();
     expect(find.text('What is your telephone number?'), findsOneWidget);
-    await world.expectClean(['#invented']);
+    await world.expectClean(const []);
   });
 
   testApp('the page of the service comes before a password', (tester) async {
@@ -453,9 +599,6 @@ void main() {
       for (final (title, text) in all) {
         expect(title.trim(), isNotEmpty);
         expect(text.trim(), isNotEmpty);
-      }
-      for (final minutes in [0, 1, 10]) {
-        expect(texts.serviceShowWaits(minutes), isNot(contains('{')));
       }
     }
   });
