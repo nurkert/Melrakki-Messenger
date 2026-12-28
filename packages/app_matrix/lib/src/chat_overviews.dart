@@ -144,11 +144,11 @@ final class ChatOverviews {
 
   /// In place of one that cannot be read, the last that can, with its own time.
   /// Not while others have written something that is unread: that is news, and
-  /// its key may be on the way.
+  /// its key may be on the way. Nor if it did not arrive, which has to be seen.
   Message? _lastIn(MessageIndex index, Reading reading) {
     final news = index.messages.where((m) => m.content.isNews);
     final last = news.firstOrNull;
-    if (last?.content is! UndecryptableContent) return last;
+    if (last?.content is! UndecryptableContent || _isLost(last!)) return last;
     final unread = {for (final message in reading.unread) message.id};
     for (final message in news) {
       if (message.content is! UndecryptableContent) return message;
@@ -156,6 +156,12 @@ final class ChatOverviews {
     }
     return last;
   }
+
+  static bool _isLost(Message message) =>
+      message.delivery == Delivery.failed ||
+      message.unreached != null ||
+      (message.report?.answer ?? ServiceAnswer.arrived) !=
+          ServiceAnswer.arrived;
 
   /// For the server nobody has read a message by answering below it. So it is
   /// told, for that lane alone, or other apps would go on counting. Not while

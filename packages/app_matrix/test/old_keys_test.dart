@@ -460,6 +460,47 @@ void main() {
     ]);
   });
 
+  test('the list shows a closed one of the user that did not arrive', () async {
+    final session = bridge.newSession();
+    await open([]);
+    bridge.share(session, server, chat: _dm);
+    final mine = lost('Mine', by: userId);
+    world.happens(
+      _dm,
+      events: [
+        session.hide(
+          'm.room.message',
+          {'msgtype': 'm.text', 'body': 'Hello'},
+          sender: lena,
+          chat: _dm,
+        ),
+        mine.event,
+      ],
+    );
+    await account.looks(
+      _dm,
+      (c) => c.lastMessage?.content == const TextContent('Hello'),
+    );
+    world.happens(
+      _dm,
+      events: [
+        event('com.beeper.message_send_status', {
+          'm.relates_to': {
+            'rel_type': 'm.reference',
+            'event_id': mine.event['event_id'],
+          },
+          'status': 'FAIL_PERMANENT',
+          'reason': 'com.beeper.undecryptable_event',
+        }, sender: bot),
+      ],
+    );
+    final chat = await account.looks(
+      _dm,
+      (c) => c.lastMessage?.id == mine.event['event_id'],
+    );
+    expect(chat.lastMessage!.report!.answer, ServiceAnswer.refused);
+  });
+
   test('the list shows the last one that can be read', () async {
     final session = bridge.newSession();
     await open([]);

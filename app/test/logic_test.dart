@@ -219,6 +219,24 @@ void main() {
     }
   });
 
+  test('says of a closed message that it did not arrive', () {
+    Chat of(Message last) => chat('ben', name: 'Ben', last: last);
+    Message closed({ServiceReport? report}) => message(
+      'closed',
+      sender: anna,
+      content: const UndecryptableContent(),
+      report: report,
+    );
+    final texts = lookupAppLocalizations(const Locale('en'));
+    expect(texts.preview(of(closed())), 'Cannot be read here');
+    expect(
+      texts.preview(
+        of(closed(report: const ServiceReport(ServiceAnswer.refused))),
+      ),
+      'Did not arrive: Cannot be read here',
+    );
+  });
+
   test('tells people with the same name apart', () {
     final texts = lookupAppLocalizations(const Locale('en'));
     expect(texts.sender(message('x')), '\u2068Ben\u2069');
