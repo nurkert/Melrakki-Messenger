@@ -100,10 +100,11 @@ void main() {
       await atBob.delete(answers[5]);
       await atBob.delete(seen);
       await atBob.edit(root, 'root, changed');
+      // Each group has its own time, so that a slow server only takes longer.
       for (var i = 0; i < 300; i++) {
         await atBob.send('beside $i');
+        if (i % 25 == 24) await atBob.message('beside $i', Delivery.sent);
       }
-      await atBob.message('beside 299', Delivery.sent);
       await atBob.shows((s) => s.messages.every((m) => m.pending.isEmpty));
 
       final again = await aliceStorage.openAccount();

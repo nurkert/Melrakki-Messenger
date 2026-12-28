@@ -16,6 +16,7 @@ import 'support/fake_server.dart';
 import 'support/later_server.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const hour = Duration(hours: 1), minute = Duration(minutes: 1);
 const second = Duration(seconds: 1);
@@ -1380,8 +1381,11 @@ void main() {
         final id = await device.scheduled.add(roomId, at(hour), 'one');
         await device.account.close();
         slow.complete();
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        expect(later.changes, isEmpty);
+        await staysSo(
+          () => later.changes,
+          isEmpty,
+          time: const Duration(milliseconds: 50),
+        );
         await device.open();
         await device.account.reaches(AccountState.online);
         await device.settle();

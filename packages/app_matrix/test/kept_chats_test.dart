@@ -17,6 +17,7 @@ import 'support/fake_server.dart';
 import 'support/kept_vault.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 const carol = '@carol:example.test';
@@ -984,8 +985,11 @@ void main() {
     for (final word in [mark, 'badger', roomId]) {
       expect(await storage.traces(word), isEmpty, reason: word);
     }
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    expect(kept().chosen, isEmpty);
+    await staysSo(
+      () => kept().chosen,
+      isEmpty,
+      time: const Duration(milliseconds: 300),
+    );
     expect(await storage.traces(mark), isEmpty);
   });
 

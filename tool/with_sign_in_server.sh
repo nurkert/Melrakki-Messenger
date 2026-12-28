@@ -36,6 +36,7 @@ fail() {
 
 # Its keys are made for this run. Tokens live as short as it allows, so that
 # tests see them renewed.
+sh "$(dirname "$0")/pull_images.sh" "$SERVICE" "$POSTGRES"
 docker run --rm "$SERVICE" config generate 2>/dev/null |
   awk '/^[a-z]/ {on = /^secrets:/} on' >"$folder/config.yaml"
 cat >>"$folder/config.yaml" <<YAML

@@ -62,10 +62,10 @@ void main() {
           ),
         ),
       );
-      await _decode(app);
+      await app.pictures();
       await app.picture('stickers-6-mirrored-chats');
       await app.tap(find.textContaining('ساحة'));
-      await _decode(app);
+      await app.pictures();
       expect(tester.takeException(), isNull);
       await app.picture('stickers-7-mirrored-look');
     },
@@ -114,7 +114,7 @@ void _stickers(Look look) {
     );
     await app.unlock();
     await app.tap(find.text('Harz in January'));
-    await _decode(app);
+    await app.pictures();
     return app;
   }
 
@@ -228,7 +228,7 @@ void _stickers(Look look) {
       await app.picture('stickers-3-problems-${look.name}');
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 420));
       await app.settle();
-      await _decode(app);
+      await app.pictures();
       await app.picture('stickers-3b-problems-${look.name}');
       expect(tester.takeException(), isNull);
     });
@@ -256,19 +256,9 @@ void _stickers(Look look) {
           matching: find.textContaining(t('Town square', 'Marktplatz')),
         ),
       );
-      await _decode(app);
+      await app.pictures();
       await app.picture('stickers-5-look-${look.name}');
       expect(tester.takeException(), isNull);
     });
   });
-}
-
-Future<void> _decode(AppTester app) async {
-  for (var i = 0; i < 12; i++) {
-    await app.tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 15)),
-    );
-    await app.tester.pump(const Duration(milliseconds: 20));
-  }
-  await app.settle();
 }

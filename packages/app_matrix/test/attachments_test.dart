@@ -14,6 +14,7 @@ import 'package:matrix/matrix.dart' show encryptFile;
 import 'support/fake_server.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 const upload = '/_matrix/media/v3/upload';
@@ -434,8 +435,7 @@ void main() {
       final first = timeline.attachments.load(idOf(large), full);
       await eventually(() async => server.called(download).length == 1);
       final second = timeline.attachments.load(idOf(liar), full);
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-      expect(server.called(download), hasLength(2));
+      await comes('the second', () => server.called(download).length == 2);
       held.complete();
       expect(await first, isNotNull);
       expect((await second)!.size, 6000000);

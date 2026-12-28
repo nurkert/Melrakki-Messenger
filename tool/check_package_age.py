@@ -13,8 +13,9 @@ import pathlib
 import re
 import subprocess
 import sys
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+
+from asking import ask
 
 DAYS = 14
 ALLOWED = {}  # "package 1.2.3": "advisory or reason"
@@ -25,9 +26,8 @@ ENTRY = re.compile(r'\n  (\w+):\n(?:    .*\n)*?    source: hosted\n    version: 
 
 def versions(name):
     """All published versions of a package with their dates, oldest first."""
-    with urllib.request.urlopen(f"https://pub.dev/api/packages/{name}", timeout=30) as answer:
-        return {entry["version"]: datetime.datetime.fromisoformat(entry["published"].replace("Z", "+00:00"))
-                for entry in json.load(answer)["versions"]}
+    return {entry["version"]: datetime.datetime.fromisoformat(entry["published"].replace("Z", "+00:00"))
+            for entry in json.loads(ask(f"https://pub.dev/api/packages/{name}"))["versions"]}
 
 
 def find_young():

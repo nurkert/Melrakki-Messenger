@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! The C interface, and the only place with `unsafe`.
 //!
-//! - The caller owns what it asks with. It is only read, and only during the call.
-//! - The place for the answer comes from [`app_mail_new`] and belongs to this
-//!   library, with everything in it. The caller gives it back once, through
-//!   [`app_mail_give_back`]. It exists before the question is asked, so that a
-//!   caller who is ended meanwhile can still have it given back.
+//! - All memory belongs to a [`Room`]: what is asked with, and the answers. A
+//!   caller who may be ended in the middle of its work gets the room of somebody
+//!   else, who closes it afterwards, and nothing is left behind. So the caller
+//!   needs no finalizers: Dart 3.14 can crash when an isolate is ended while it
+//!   makes one.
+//! - One thread at a time uses a room.
+//! - What is asked with is only read, and only during the call.
 //! - A panic ends here, as [`Refusal::Crashed`].
 
 use std::{
@@ -26,6 +28,32 @@ pub struct Given {
     pub size: usize,
     /// What `data` points at.
     answer: Vec<u8>,
+}
+
+/// Owns what one caller has here. Both lists are short, and what was put in last
+/// is taken out first.
+#[derive(Default)]
+pub struct Room {
+    copies: Vec<Vec<u8>>,
+    /// Each comes from a box, which only [`free_place`] makes of it again. Kept as
+    /// boxes, moving one would take the right to use it from the caller.
+    places: Vec<*mut Given>,
+}
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        for place in self.places.drain(..) {
+            // SAFETY: it is out of the list now.
+            unsafe { free_place(place) };
+        }
+    }
+}
+
+/// # Safety
+/// `place` comes from the list of a [`Room`] and is not in it any more.
+unsafe fn free_place(place: *mut Given) {
+    // SAFETY: only [`app_mail_new`] puts something into the list, from a box.
+    drop(unsafe { Box::from_raw(place) });
 }
 
 /// The questions.
@@ -142,12 +170,65 @@ unsafe fn slice<'a>(data: *const u8, size: usize) -> &'a [u8] {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn app_mail_new() -> *mut Given {
-    Box::into_raw(Box::new(Given {
+pub extern "C" fn app_mail_open_room() -> *mut Room {
+    Box::into_raw(Box::<Room>::default())
+}
+
+/// Frees everything that is still in it.
+///
+/// # Safety
+/// `room` comes from [`app_mail_open_room`]. Neither it nor anything of it is used
+/// again.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn app_mail_close_room(room: *mut Room) {
+    // SAFETY: this is the box that was given away above.
+    drop(unsafe { Box::from_raw(room) });
+}
+
+/// `size` bytes for the caller to fill. Null if there is no memory for them.
+///
+/// # Safety
+/// `room` is open, and nobody else uses it during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn app_mail_new_copy(room: *mut Room, size: usize) -> *mut u8 {
+    let mut copy = Vec::new();
+    // One byte more, so that each has an address of its own.
+    let Some(room_for) = size.checked_add(1) else {
+        return ptr::null_mut();
+    };
+    if copy.try_reserve_exact(room_for).is_err() {
+        return ptr::null_mut();
+    }
+    copy.resize(room_for, 0);
+    let data = copy.as_mut_ptr();
+    // SAFETY: as promised by the caller.
+    unsafe { &mut *room }.copies.push(copy);
+    data
+}
+
+/// # Safety
+/// `room` is open, and nobody else uses it during the call. `copy` is not used again.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn app_mail_free_copy(room: *mut Room, copy: *const u8) {
+    // SAFETY: as promised by the caller.
+    let copies = &mut unsafe { &mut *room }.copies;
+    if let Some(at) = copies.iter().rposition(|one| one.as_ptr() == copy) {
+        copies.swap_remove(at);
+    }
+}
+
+/// # Safety
+/// `room` is open, and nobody else uses it during the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn app_mail_new(room: *mut Room) -> *mut Given {
+    let place = Box::into_raw(Box::new(Given {
         data: ptr::null(),
         size: 0,
         answer: Vec::new(),
-    }))
+    }));
+    // SAFETY: as promised by the caller.
+    unsafe { &mut *room }.places.push(place);
+    place
 }
 
 /// Returns 0 and puts the answer into `given`, or returns a [`Refusal`].
@@ -179,11 +260,16 @@ pub unsafe extern "C" fn app_mail_ask(
 }
 
 /// # Safety
-/// Only with what [`app_mail_new`] gave, once each.
+/// `room` is open, and nobody else uses it during the call. `given` is not used
+/// again.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn app_mail_give_back(given: *mut Given) {
-    // SAFETY: this is the box that was given away above.
-    drop(unsafe { Box::from_raw(given) });
+pub unsafe extern "C" fn app_mail_give_back(room: *mut Room, given: *const Given) {
+    // SAFETY: as promised by the caller.
+    let places = &mut unsafe { &mut *room }.places;
+    if let Some(at) = places.iter().rposition(|one| ptr::eq(*one, given)) {
+        // SAFETY: it is out of the list now.
+        unsafe { free_place(places.swap_remove(at)) };
+    }
 }
 
 #[cfg(test)]
@@ -191,19 +277,47 @@ mod tests {
     use super::*;
 
     /// The way Dart goes, for the address sanitizer. One place, asked three times.
+    /// The second round leaves everything to the room, as after an isolate that
+    /// was ended.
     #[test]
-    fn a_place_can_be_asked_again_and_is_given_back() {
-        let text = b"example.org";
-        let given = app_mail_new();
-        // SAFETY: `given` is used here only, and `text` lives longer than the calls.
-        unsafe {
-            for (question, size, state) in [(DOMAIN, 11, 0), (99, 11, 2), (DOMAIN, 0, 0)] {
-                let said = app_mail_ask(question, text.as_ptr(), size, ptr::null(), 0, given);
-                assert_eq!(said, state);
-                assert_eq!((*given).size == 0, state != 0);
-                assert_eq!(slice((*given).data, (*given).size), (*given).answer);
+    fn a_room_frees_what_was_not_given_back() {
+        for gives_back in [true, false] {
+            let text = b"example.org";
+            let room = app_mail_open_room();
+            // SAFETY: only this test uses the room, and nothing of it afterwards.
+            unsafe {
+                let copy = app_mail_new_copy(room, text.len());
+                let empty = app_mail_new_copy(room, 0);
+                assert_ne!(copy, empty);
+                ptr::copy_nonoverlapping(text.as_ptr(), copy, text.len());
+                let given = app_mail_new(room);
+                for (question, size, state) in [(DOMAIN, 11, 0), (99, 11, 2), (DOMAIN, 0, 0)] {
+                    let said = app_mail_ask(question, copy, size, empty, 0, given);
+                    assert_eq!(said, state);
+                    assert_eq!((*given).size == 0, state != 0);
+                    assert_eq!(slice((*given).data, (*given).size), (*given).answer);
+                }
+                if gives_back {
+                    app_mail_give_back(room, given);
+                    app_mail_free_copy(room, copy);
+                    app_mail_free_copy(room, empty);
+                    let Room { copies, places } = &*room;
+                    assert!(copies.is_empty() && places.is_empty());
+                }
+                app_mail_close_room(room);
             }
-            app_mail_give_back(given);
+        }
+    }
+
+    #[test]
+    fn a_copy_without_memory_is_refused() {
+        let room = app_mail_open_room();
+        // SAFETY: only this test uses the room, and nothing of it afterwards.
+        unsafe {
+            for size in [usize::MAX, usize::MAX / 2 + 1] {
+                assert!(app_mail_new_copy(room, size).is_null());
+            }
+            app_mail_close_room(room);
         }
     }
 
