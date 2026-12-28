@@ -657,6 +657,7 @@ There is no title bar. Content reaches the top edge and the window's controls fl
 The palette, the shortcut editor, tooltips, `KeyCap` and the menu bar of the Mac read from the action registry. No component binds keys itself, and a change holds everywhere at once.
 
 - The shortcut editor has one line that says what was just done. Two commands never share a combination: they swap, and the line says it. Keys that write a character, that text fields need or that the system keeps are refused with a reason. "Reset all" can be undone for five seconds.
+- What another device has changed is said above the list, and below the name of each such command with the keys from before. "Bring back" takes all of those back, "Keep" ends the notice; it never goes by itself. With large letters on a narrow window the keys stand below the name.
 - It opens with the keyboard in its filter. It records with a press on the keys and says so: Esc ends it, Backspace alone removes the shortcut. No command runs meanwhile.
 - Letters mean what is printed on the key. On a keyboard without Latin letters they mean the place of the key. AltGr writes and is never a shortcut.
 - On a phone the editor appears in the account dialog once a real keyboard was used. "Commands" stands there always, because a palette without keys needs a way in.

@@ -27,6 +27,7 @@ import '../notices/notice_center.dart';
 import '../notices/system_notices.dart';
 import '../protection/protection.dart';
 import '../shared/device_help.dart';
+import '../sharing/shared_shortcuts.dart';
 import '../sign_in/browser_sign_in_controller.dart';
 import '../web_sign_in/kept_page.dart';
 import '../web_sign_in/web_engine.dart';
@@ -1284,6 +1285,9 @@ final class _Content {
     _lifecycle = AppLifecycleListener(
       onInactive: () => _account.sharing?.hurry(),
     );
+    if (_profile is PersonalProfile) {
+      _sharedShortcuts = SharedShortcuts(_account, shortcuts);
+    }
   }
 
   final ChatAccount _account;
@@ -1295,6 +1299,7 @@ final class _Content {
   final Future<void> Function() _forgetCopies;
   late final StreamSubscription<void> _states;
   late final AppLifecycleListener _lifecycle;
+  SharedShortcuts? _sharedShortcuts;
   bool _wasLeft = false;
   bool _isOver = false;
   Future<void> _finishing = Future.value();
@@ -1341,6 +1346,7 @@ final class _Content {
     }
     unawaited(_player.closeAll());
     _lifecycle.dispose();
+    _sharedShortcuts?.close();
     container.dispose();
   }
 

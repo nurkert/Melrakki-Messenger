@@ -1,10 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import 'dart:convert';
-
 import 'package:app_core/app_core.dart';
 import 'package:test/test.dart';
 
 KeyCombo combo(String text) => KeyCombo.tryParse(text)!;
+
+/// What is changed in [keymap], with its keys.
+Map<String, String?> changed(Keymap keymap) => {
+  for (final action in AppAction.values)
+    if (keymap.isChanged(action))
+      action.name: keymap.comboFor(action)?.toString(),
+};
+
+/// The keymap after [combos], all chosen at one time.
+Keymap stored(
+  Map<String, String?> combos, [
+  KeySystem system = KeySystem.linux,
+]) => Keymap.of([
+  for (final MapEntry(:key, :value) in combos.entries)
+    KeyChoice(key, const Stamp(1, ''), combo: value),
+], system);
 
 void main() {
   group('KeyCombo', () {
@@ -79,15 +93,12 @@ void main() {
     });
 
     test('what is stored holds against the defaults of the system', () {
-      final json = Keymap.appleDefaults
-          .assign(AppAction.reply, combo('alt+A'))
-          .keymap
-          .toJson();
-      expect(json, {'reply': 'alt+A'});
-      final again = Keymap.fromJson(json, isApple: true);
-      expect(again.comboFor(AppAction.reply), combo('alt+A'));
+      const combos = {'reply': 'control+J'};
+      expect(changed(stored(combos, KeySystem.apple)), combos);
+      final again = stored(combos, KeySystem.apple);
+      expect(again.comboFor(AppAction.reply), combo('control+J'));
       expect(again.comboFor(AppAction.react), combo('primary+alt+R'));
-      expect(Keymap.fromJson(json).comboFor(AppAction.react), combo('alt+R'));
+      expect(stored(combos).comboFor(AppAction.react), combo('alt+R'));
     });
   });
 
@@ -102,7 +113,7 @@ void main() {
     test('swapping back leaves nothing to store', () {
       final there = Keymap.defaults.assign(AppAction.reply, combo('alt+R'));
       final back = there.keymap.assign(AppAction.reply, combo('alt+A'));
-      expect(back.keymap.toJson(), isEmpty);
+      expect(changed(back.keymap), isEmpty);
     });
 
     test('assigning the current combination changes nothing', () {
@@ -112,10 +123,7 @@ void main() {
     });
 
     test('a removed shortcut stays removed after a restart', () {
-      final json = jsonEncode(Keymap.defaults.clear(AppAction.lock).toJson());
-      final restored = Keymap.fromJson(
-        jsonDecode(json) as Map<String, Object?>,
-      );
+      final restored = stored(changed(Keymap.defaults.clear(AppAction.lock)));
       expect(restored.comboFor(AppAction.lock), isNull);
       expect(restored.actionFor(combo('primary+shift+L')), isNull);
     });
@@ -134,11 +142,11 @@ void main() {
     });
 
     test('skips unknown, unusable and duplicate stored entries', () {
-      final keymap = Keymap.fromJson({
+      final keymap = stored({
         'fromTheFuture': 'alt+X',
         'reply': 'A',
-        'react': 7,
-        'lock': 'alt+K', // default of previousMessage
+        'react': KeyChoice.unreadable,
+        'lock': 'alt+K', // default of previousMessage, chosen by nobody
         'nextLane': 'alt+Y',
         'previousLane': 'alt+Y',
       });
@@ -146,14 +154,15 @@ void main() {
       expect(used.toSet(), hasLength(used.length));
       expect(keymap.comboFor(AppAction.reply), combo('alt+A'));
       expect(keymap.comboFor(AppAction.react), combo('alt+R'));
-      expect(keymap.comboFor(AppAction.lock), combo('primary+shift+L'));
+      expect(keymap.comboFor(AppAction.lock), combo('alt+K'));
+      expect(keymap.comboFor(AppAction.previousMessage), isNull);
       expect(keymap.comboFor(AppAction.nextLane), combo('alt+Y'));
     });
 
     test('resolves a default that returns and collides again', () {
-      final keymap = Keymap.fromJson({
-        'react': 'alt+K', // clashes with previousMessage, so alt+R returns
-        'reply': 'alt+R', // which then clashes with this
+      final keymap = stored({
+        'react': 'alt+K', // clashes with previousMessage
+        'reply': 'alt+R', // the default of the one above
       });
       final used = AppAction.values.map(keymap.comboFor).nonNulls.toList();
       expect(used.toSet(), hasLength(used.length));
@@ -278,7 +287,7 @@ void main() {
       expect(given.isChanged(action), isTrue);
       final back = given.restore(action).keymap;
       expect(back.comboFor(action), isNull);
-      expect(back.toJson(), isEmpty);
+      expect(changed(back), isEmpty);
     });
 
     test('is no default, but for the window of a Mac', () {
@@ -322,7 +331,7 @@ void main() {
       expect(there.keymap.isChanged(AppAction.react), isTrue);
       final back = there.keymap.restore(AppAction.react);
       expect(back.swappedWith, AppAction.reply);
-      expect(back.keymap.toJson(), isEmpty);
+      expect(changed(back.keymap), isEmpty);
       expect(back.keymap.isChanged(AppAction.react), isFalse);
     });
 
@@ -331,7 +340,7 @@ void main() {
       expect(cleared.isChanged(AppAction.lock), isTrue);
       final back = cleared.restore(AppAction.lock);
       expect(back.swappedWith, isNull);
-      expect(back.keymap.toJson(), isEmpty);
+      expect(changed(back.keymap), isEmpty);
     });
   });
 

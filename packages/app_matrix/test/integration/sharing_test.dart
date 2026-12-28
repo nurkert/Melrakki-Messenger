@@ -89,6 +89,51 @@ void main() {
     expect(phone.texts[_b], 'Käthe');
   });
 
+  test('shortcuts: devices that want the same keys end equal', () async {
+    final (user, phone, recoveryKey) = await firstDevice();
+    final mac = await nextDevice(user, recoveryKey);
+    await agree([phone, mac]);
+    const kind = SharedKind.shortcuts;
+    final told = <String>[];
+    phone.sharing.changes
+        .where((change) => change.kind == kind)
+        .listen((change) => told.add(change.key));
+    Future<void> set(SharingApp device, String key, String? combo, int time) =>
+        device.sharing.setValue(kind, key, {
+          'combo': combo,
+        }, at: DateTime.fromMillisecondsSinceEpoch(time));
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final device in [phone, mac]) {
+      device.line.answer = (_) => (502, 'nothing');
+    }
+    // Both give the same keys to one command, and other ones have them too.
+    await set(phone, 'linux/reply', 'alt+Y', now);
+    await set(phone, 'linux/react', 'alt+Y', now + 5);
+    await set(mac, 'linux/reply', 'alt+Y', now + 9);
+    await set(mac, 'apple/reply', 'primary+J', now);
+    // Older than what is there: nothing happens.
+    await set(mac, 'linux/reply', 'F6', now + 8);
+    for (final device in [phone, mac]) {
+      device.line.answer = null;
+    }
+    await agree([phone, mac]);
+    // Only its time is new, and that decides who has the keys.
+    expect(told, contains('linux/reply'));
+    for (final device in [phone, mac]) {
+      final records = device.sharing.recordsOf(kind);
+      expect(records['linux/reply']!.stamp, Stamp(now + 9, mac.sharing.device));
+      expect(records['linux/react']!.stamp.time, now + 5);
+      Keymap keymap(KeySystem system) =>
+          KeyChoices(system, KeyChoices(system).meet(records).news).keymap;
+      final keys = KeyCombo.tryParse('alt+Y')!;
+      expect(keymap(KeySystem.linux).actionFor(keys), AppAction.reply);
+      expect(
+        keymap(KeySystem.apple).comboFor(AppAction.reply),
+        KeyCombo.tryParse('primary+J'),
+      );
+    }
+  });
+
   test(
     'chats at the top have one order, also after both have moved some',
     () async {

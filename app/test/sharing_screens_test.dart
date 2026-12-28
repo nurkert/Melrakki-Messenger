@@ -145,6 +145,28 @@ void main() {
       await app.picture('sharing-4-stop-${look.name}', isCut: true);
     }, variant: variant);
 
+    testWidgets('shortcuts from another device ${look.name}', (tester) async {
+      final app = await open(tester);
+      for (final (action, combo) in [
+        (AppAction.openPalette, 'primary+J'),
+        (AppAction.newConversation, null),
+      ]) {
+        app.account.sharing!.receive(
+          SharedKind.shortcuts,
+          '${keySystem.name}/${action.name}',
+          {'combo': combo},
+        );
+      }
+      await app.settle();
+      ActionScope.registryOf(tester.element(find.byType(AppStage)))
+          .run(AppAction.openShortcuts);
+      await app.settle();
+      expect(find.text(t('Bring back', 'Zurückholen')), findsOneWidget);
+      await app.picture('shortcuts-1-changed-${look.name}', isCut: true);
+      await app.press(t('Bring back', 'Zurückholen'));
+      await app.picture('shortcuts-2-back-${look.name}', isCut: true);
+    }, variant: variant);
+
     testWidgets('a new recovery key ${look.name}', (tester) async {
       final app = await open(tester);
       final identity = app.account.ownIdentity;

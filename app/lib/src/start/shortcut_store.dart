@@ -5,8 +5,9 @@ import 'package:sqflite_common/sqlite_api.dart';
 /// What somebody changed about the shortcuts, in the vault. It belongs to the
 /// hands of the person and not to an account, so signing out keeps it.
 ///
-/// One row for each changed action and system, with what a later comparison of
-/// several devices needs.
+/// One row for each changed action and system, with what comparing several
+/// devices needs. Beside them, the keys that held here before another device
+/// changed them.
 final class ShortcutStore {
   ShortcutStore._(this._database, this._system);
 
@@ -24,45 +25,96 @@ final class ShortcutStore {
       'is_deleted INTEGER NOT NULL, '
       'UNIQUE (account_id, system, action))',
     );
+    await database.execute(
+      'CREATE TABLE IF NOT EXISTS shortcuts_before ('
+      'system TEXT NOT NULL, '
+      'action TEXT NOT NULL, '
+      'combo TEXT, '
+      'PRIMARY KEY (system, action))',
+    );
     return ShortcutStore._(database, system);
   }
 
   final Database _database;
   final KeySystem _system;
 
-  Future<Keymap> read() async {
-    final rows = await _database.query(
-      'shortcuts',
-      columns: ['action', 'combo'],
-      where: "account_id = '' AND system = ? AND is_deleted = 0",
+  /// Rows of a newer version of the app, with actions that are unknown here,
+  /// are among them and stay as they are.
+  Future<KeyChoices> read() async => KeyChoices(_system, [
+    for (final row in await _rowsOf('shortcuts', 'account_id = ? AND ', ['']))
+      if (row case {
+        'action': final String action,
+        'changed_at': final int time,
+        'device_id': final String device,
+        'is_deleted': final int isDeleted,
+      })
+        KeyChoice(
+          action,
+          Stamp(time, device),
+          combo: switch (row['combo']) {
+            null => null,
+            final String combo => combo,
+            _ => KeyChoice.unreadable,
+          },
+          isFirst: isDeleted == 1,
+        ),
+  ]);
+
+  /// What held here before, by the name of the action.
+  Future<Map<String, String?>> readBefore() async => {
+    for (final row in await _rowsOf('shortcuts_before', '', const []))
+      if (row['action'] case final String action)
+        action: switch (row['combo']) {
+          final String combo => combo,
+          _ => null,
+        },
+  };
+
+  Future<List<Map<String, Object?>>> _rowsOf(
+    String table,
+    String where,
+    List<Object?> args,
+  ) => _database.query(
+    table,
+    where: '${where}system = ?',
+    whereArgs: [...args, _system.name],
+  );
+
+  /// Writes [news] in the place of what is there, and all of [before].
+  Future<void> write(
+    List<KeyChoice> news,
+    Map<String, String?> before,
+  ) => _database.transaction((t) async {
+    for (final KeyChoice(:action, :stamp, :combo, :isFirst) in news) {
+      await t.rawInsert(
+        'INSERT INTO shortcuts '
+        '(system, action, combo, version, changed_at, device_id, is_deleted) '
+        'VALUES (?, ?, ?, 1, ?, ?, ?) '
+        'ON CONFLICT (account_id, system, action) DO UPDATE SET '
+        'combo = excluded.combo, version = version + 1, '
+        'changed_at = excluded.changed_at, device_id = excluded.device_id, '
+        'is_deleted = excluded.is_deleted',
+        [
+          _system.name,
+          action,
+          isFirst ? null : combo,
+          stamp.time,
+          stamp.device,
+          if (isFirst) 1 else 0,
+        ],
+      );
+    }
+    await t.delete(
+      'shortcuts_before',
+      where: 'system = ?',
       whereArgs: [_system.name],
     );
-    return Keymap.fromJson({
-      for (final row in rows) row['action']! as String: row['combo'],
-    }, isApple: _system.isApple);
-  }
-
-  /// Writes what differs between [before] and [after]. Rows of a newer version
-  /// of the app, with actions that are unknown here, stay as they are.
-  Future<void> write(Keymap before, Keymap after) async {
-    final (old, now) = (before.toJson(), after.toJson());
-    final time = DateTime.now().millisecondsSinceEpoch;
-    await _database.transaction((transaction) async {
-      for (final name in {...old.keys, ...now.keys}) {
-        final isBack = !now.containsKey(name);
-        if (!isBack && old.containsKey(name) && old[name] == now[name]) {
-          continue;
-        }
-        await transaction.rawInsert(
-          'INSERT INTO shortcuts '
-          '(system, action, combo, version, changed_at, is_deleted) '
-          'VALUES (?, ?, ?, 1, ?, ?) '
-          'ON CONFLICT (account_id, system, action) DO UPDATE SET '
-          'combo = excluded.combo, version = version + 1, '
-          'changed_at = excluded.changed_at, is_deleted = excluded.is_deleted',
-          [_system.name, name, now[name], time, if (isBack) 1 else 0],
-        );
-      }
-    });
-  }
+    for (final MapEntry(:key, :value) in before.entries) {
+      await t.insert('shortcuts_before', {
+        'system': _system.name,
+        'action': key,
+        'combo': value,
+      });
+    }
+  });
 }

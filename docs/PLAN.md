@@ -757,7 +757,7 @@ Every command is registered once in the action layer (see 5d) with a name, a gro
 - Ctrl/Cmd+K finds chats and commands.
 - Every binding can be changed or removed. A binding already in use is swapped, and the app says so. One button restores the defaults.
 - Configurable bindings need Ctrl/Cmd, Alt, a function key or Page Up/Down, so they never collide with typing. A few context keys are fixed and not configurable, such as arrow up in an empty composer, Esc, and Enter on a focused message.
-- What was changed is kept in the vault, one row for each command and family of systems, ready for the later sync. While the app is locked the defaults hold.
+- What was changed is kept in the vault, one row for each command and family of systems, and shared as "State across devices" says. While the app is locked the defaults hold.
 - Defaults differ per platform where the system reserves a combination. Bindings store the logical key, so other keyboard layouts work; on a layout without Latin letters the place of the key counts.
 - A test fails when a command has no name in every language or two defaults collide.
 
@@ -1044,7 +1044,7 @@ Confirmed bridges, rules, merged people, topics, groups, order-card choices, dra
 - **Only the entry of the key says which key counts.** A device that sees another entry than the one its key came from writes nothing until a full device or the recovery key has given it the new one. A device never goes back to an earlier key.
 - **A new recovery key always brings a new sharing key,** because the old recovery key opens the old one. A new identity ends the old sharing key on every device, also where no new one could be made yet. After a loss both change together: a new sharing key alone protects nothing, as the server can bring the old entry back, and a new device would take it. The app makes a new recovery key for the identity as it is. That needs the present one, because the master key is on no device; without it only a new identity helps. The secrets are stored for the new key beside the old one, checked, and only then taken from the old one, so that at each moment one of the two opens all of them.
 - **As long as the neutral domain is not chosen,** nothing is shared in a release build. A development build does it only with a server on the same computer, where all accounts are invented: an entry can be emptied on a server, but its name never goes.
-- Shortcuts sync per platform family, because the defaults differ. Appearance, push, lock timeout, lane columns and confirmed cloud consents stay per device.
+- Shortcuts sync per platform family (Apple, Linux, Windows, Android), because the defaults differ; they never mix. They stay in the vault as well, as they belong to the person and outlast a sign-out. If two commands were given the same keys on two devices, the later choice has them, and the other command goes back to its first keys or has none. Keys that are reserved or needed to type are not taken over, and what only a newer version understands is kept. The editor says what another device has changed and offers the keys from before. Appearance, push, lock timeout, lane columns and confirmed cloud consents stay per device.
 - The later change wins. Conflicting edits to a rule or a merge are shown, never silently combined.
 - Matrix read receipts and IMAP flags sync through their own protocols.
 - A workplace device takes no part in this sync.

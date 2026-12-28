@@ -918,6 +918,8 @@ final class MatrixSharing implements StateSharing {
       final before = _shared[place];
       if (identical(row, before)) continue;
       final isSeen =
+          // When it was said decides between two commands.
+          lane.kind == SharedKind.shortcuts ||
           before == null ||
           !before.record.hasValueOf(row.record) ||
           !sameItems(before.others, row.others);
@@ -1100,21 +1102,36 @@ final class MatrixSharing implements StateSharing {
   };
 
   @override
+  Map<String, SharedRecord> recordsOf(SharedKind kind) => {
+    for (final MapEntry(:key, value: row) in _shared.of(_account, kind).entries)
+      key: row.record,
+  };
+
+  @override
+  String get device => _shared.device;
+
+  @override
   Future<void> setValue(
     SharedKind kind,
     String key,
-    Map<String, Object?>? value,
-  ) => quietly(() async {
+    Map<String, Object?>? value, {
+    DateTime? at,
+  }) => quietly(() async {
     _signedIn;
     final place = _placeOf(kind, key);
     final row = _shared[place];
     if (row == null && value == null) return;
-    final device = _shared.device;
+    if (at != null &&
+        row != null &&
+        row.record.stamp.time >= at.millisecondsSinceEpoch) {
+      return;
+    }
+    final now = at ?? _now();
     await _shared.put(
       place,
       row == null
-          ? LocalRecord.first(key, value!, device: device, now: _now())
-          : row.changed(value, device: device, now: _now()),
+          ? LocalRecord.first(key, value!, device: device, now: now)
+          : row.changed(value, device: device, now: now),
     );
   });
 
