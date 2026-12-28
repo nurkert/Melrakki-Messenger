@@ -218,6 +218,13 @@ class _PhasesState extends ConsumerState<_Phases> {
               onRetry: controller.changeAgain,
             ),
           ),
+          EndedAgain() => AppStage(
+            key: const ValueKey('ended again'),
+            child: EndedAgainScreen(
+              onOpen: controller.openAnyway,
+              onErase: controller.eraseUnprotected,
+            ),
+          ),
           KeyNotReleased(:final eraseFailed) => AppStage(
             key: const ValueKey('not released'),
             child: KeyNotReleasedScreen(
@@ -230,9 +237,12 @@ class _PhasesState extends ConsumerState<_Phases> {
             key: const ValueKey('in use'),
             child: InUseScreen(onRetry: _start),
           ),
-          StartFailed() => AppStage(
+          StartFailed(:final canErase) => AppStage(
             key: const ValueKey('failed'),
-            child: StartFailedScreen(onRetry: _start),
+            child: StartFailedScreen(
+              onRetry: _start,
+              onErase: canErase ? controller.eraseUnprotected : null,
+            ),
           ),
           Unsafe() => AppStage(
             key: const ValueKey('unsafe'),

@@ -11,6 +11,7 @@ import 'package:app/src/protection/protection.dart';
 import 'package:app/src/protection/protection_texts.dart';
 import 'package:app/src/setup/setup_controller.dart';
 import 'package:app/src/setup/setup_screen.dart';
+import 'package:app/src/shared/device_help.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/start_record.dart';
 import 'package:app_core/app_core.dart';
@@ -235,6 +236,55 @@ void main() {
       await app.until(() => app.phase is Unlocked);
     });
 
+    testWidgets('several ends in a row wait for a press, and one does not', (
+      tester,
+    ) async {
+      final app = await AppTester.create(tester);
+      app.newAccount = FakeAccount.new;
+      await app.createOpenVault();
+      StartRecord(app.root, process: '1').opened(null);
+      StartRecord(app.root, process: '2')
+        ..takeLast()
+        ..opened(null);
+      await app.start();
+      expect(app.phase, isA<EndedAgain>());
+      expect(app.accountProfiles, isEmpty, reason: 'nothing was opened');
+      expect(find.textContaining('several times in a row'), findsOneWidget);
+      expect(find.textContaining('ended unexpectedly last time'), findsOne);
+      expect(find.text('Erase everything'), findsOneWidget);
+      await app.tap(find.textContaining(RegExp('^Open ')));
+      await app.until(() => app.phase is Unlocked);
+    });
+
+    testWidgets('data that cannot be read can be erased', (tester) async {
+      final app = await AppTester.create(tester);
+      await app.createOpenVault();
+      File('${app.vaultFolder.path}/app.db')
+          .writeAsBytesSync(List.filled(8192, 7));
+      await app.start();
+      expect(app.phase, isA<StartFailed>());
+      await app.press('Erase everything');
+      await tester.enterText(inDialog(), 'erase');
+      await app.settle();
+      await app.tap(find.widgetWithText(AppButton, 'Erase everything').last);
+      await app.until(() => app.phase is FirstStart);
+      expect(app.vaultFolder.existsSync(), isFalse);
+    });
+
+    testWidgets('what could not be erased is never called unchanged', (
+      tester,
+    ) async {
+      final app = await AppTester.create(tester);
+      await app.start();
+      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+      app.controller!.state = const KeyNotReleased(eraseFailed: true);
+      await app.settle();
+      expect(find.text('Not everything is gone yet'), findsOneWidget);
+      expect(find.textContaining('Nothing was changed'), findsNothing);
+      await app.press('Try again');
+      await app.until(() => app.phase is FirstStart);
+    });
+
     testWidgets('an end that nobody chose is said above the chats', (
       tester,
     ) async {
@@ -324,6 +374,115 @@ void main() {
       await tester.enterText(find.byType(EditableText), key);
       await app.press('Unlock');
       await app.until(() => app.phase is Unlocked);
+    });
+
+    /// What somebody finds after the end of the program at any moment of the
+    /// change that [begin] starts: one app after the other opens a copy of the
+    /// files and keys as they were then.
+    Future<Set<Type>> endAnywhere(
+      WidgetTester tester,
+      AppTester app,
+      Future<void> Function() begin,
+    ) async {
+      final ends = <(Directory, TestDeviceKeys)>[];
+      var before = '';
+      void look() {
+        final all = app.root.listSync(recursive: true);
+        if (all.any((entry) => entry.path.endsWith('vault/app.db-wal'))) return;
+        final names = [
+          for (final entry in all)
+            if (!entry.path.contains(RegExp(r'-(wal|shm|journal)$')))
+              entry.path,
+        ]..sort();
+        if (names.join() == before) return;
+        before = names.join();
+        ends.add(app.snapshot());
+      }
+
+      app.controller!.vault.onceInPlace = () async {
+        before = '';
+        look();
+      };
+      app.container!.listen(appControllerProvider, (_, _) => look());
+      await begin();
+      for (var i = 0; app.phase is! ProtectionSaid; i++) {
+        if (i > 20000) fail('waited too long');
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        look();
+        if (i % 20 == 0) await tester.pump();
+      }
+      await app.lock();
+      await tester.pumpWidget(const SizedBox());
+      app.container!.dispose();
+      app.container = null;
+      final found = <Type>{};
+      for (final (folder, keys) in ends) {
+        final next = await AppTester.create(tester, at: folder);
+        next
+          ..newAccount = FakeAccount.new
+          ..openKeys = keys;
+        await next.start();
+        await next.until(() => next.phase is Unlocked || next.phase is Locked);
+        found.add(next.phase.runtimeType);
+        if (next.phase case Unlocked(:final isProtected)) {
+          expect(isProtected, isFalse);
+          // Also for somebody who had sent it away before.
+          expect(find.text(_note), findsOneWidget);
+        } else {
+          await next.unlock();
+          expect((next.phase as Unlocked).isProtected, isTrue);
+          expect(find.text(_note), findsNothing);
+        }
+        await next.lock();
+        await tester.pumpWidget(const SizedBox());
+        next.container!.dispose();
+        next.container = null;
+      }
+      return found;
+    }
+
+    testWidgets('an end at any moment leaves an app that opens and says '
+        'what it is', (tester) async {
+      final app = await open(tester);
+      await app.tap(find.bySemanticsLabel('Do not remind me again'));
+      await app.tap(
+        find.bySemanticsLabel(RegExp('^Protect this device')).first,
+      );
+      await fillIn(app);
+      final found = await endAnywhere(
+        tester,
+        app,
+        () => tester.tap(find.widgetWithText(AppButton, 'Protect')),
+      );
+      expect(found, {Unlocked, Locked}, reason: 'both sides of the last step');
+    });
+
+    testWidgets('and so does one while it is taken away', (tester) async {
+      final app = await AppTester.create(tester);
+      app.newAccount = FakeAccount.new;
+      await app.createVault();
+      await app.start();
+      await app.unlock();
+      await openRemoval(app);
+      await tester.enterText(inDialog(), testPassphrase);
+      final found = await endAnywhere(
+        tester,
+        app,
+        () => tester.tap(find.widgetWithText(AppButton, 'Take it away')),
+      );
+      expect(found, {Unlocked, Locked}, reason: 'both sides of the last step');
+    });
+
+    testWidgets('a lock of the computer right after the press counts', (
+      tester,
+    ) async {
+      final app = await open(tester);
+      await app.tap(find.text(_note));
+      await fillIn(app);
+      await tester.tap(find.widgetWithText(AppButton, 'Protect'));
+      app.computerLocks.add(null);
+      await app.until(() => app.phase is Locked || app.phase is ProtectionSaid);
+      expect(app.phase, isA<Locked>());
     });
 
     testWidgets('while it runs there is movement and no number', (
@@ -525,6 +684,42 @@ void main() {
       await app.until(() => app.phase is ProtectionSaid);
     });
 
+    testWidgets(
+      'a phone comes back to it from a password manager',
+      variant: onPhone,
+      (tester) async {
+        final app = await AppTester.create(tester);
+        app
+          ..newAccount = FakeAccount.new
+          ..suspendsInBackground = true;
+        await app.createVault();
+        await app.start(size: phone);
+        await app.unlock();
+        ActionScope.registryOf(tester.element(find.byType(AppSplit)))
+            .run(AppAction.openAccount);
+        await app.settle();
+        await app.tap(find.text('Take the protection away'));
+        await app.until(() => find.text('Take it away').evaluate().isNotEmpty);
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+          await tester.pump();
+        }
+        await app.until(() => app.phase is Unlocked);
+        await app.until(() => find.text('Take it away').evaluate().isNotEmpty);
+        // Closed by somebody, it stays closed.
+        await app.press('Cancel');
+        expect(app.controller, isNotNull);
+        expect(find.text('Take it away'), findsNothing);
+      },
+    );
+
     testWidgets('a lock of the computer stops it, and it stays protected', (
       tester,
     ) async {
@@ -566,6 +761,75 @@ void main() {
   });
 
   group('keeping the key', () {
+    testWidgets(
+      'a finger that pulls the key back into view shows nothing of it',
+      variant: onPhone,
+      (tester) async {
+        final app = await AppTester.create(tester);
+        await app.start(size: phone);
+        await app.press('Get started');
+        await app.press('Protect now');
+        await app.choosePassphrase();
+        final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
+        await app.press('I have kept it');
+        final finger = await tester.startGesture(const Offset(4, 300));
+        for (var i = 0; i < 10; i++) {
+          await finger.moveBy(const Offset(36, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(find.byType(AppKeySheet), findsOneWidget);
+        for (final group in key.split('-')) {
+          expect(find.text(group), findsNothing);
+        }
+        await finger.up();
+        await app.until(
+          () => find.text(key.split('-').first).evaluate().isNotEmpty,
+        );
+        expect(find.text('I have kept it'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'nothing says that it is copied once the time is over',
+      variant: onPhone,
+      (tester) async {
+        final app = await AppTester.create(tester);
+        const channel = MethodChannel('app/device_help');
+        final messenger = tester.binding.defaultBinaryMessenger
+          ..setMockMethodCallHandler(channel, (_) async => true);
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        await app.start(size: phone);
+        await app.press('Get started');
+        await app.press('Protect now');
+        await app.choosePassphrase();
+        await app.press('Copy for a password manager');
+        expect(find.text('Copied'), findsOneWidget);
+        await tester.pump(DeviceHelp.patience);
+        await app.settle();
+        expect(find.text('Copied'), findsNothing);
+        expect(find.text('Copy for a password manager'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'on Android the page does not promise what only an app in front can do',
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+      (tester) async {
+        final app = await AppTester.create(tester);
+        const channel = MethodChannel('app/device_help');
+        final messenger = tester.binding.defaultBinaryMessenger
+          ..setMockMethodCallHandler(channel, (_) async => true);
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        await app.start(size: phone);
+        await app.press('Get started');
+        await app.press('Protect now');
+        await app.choosePassphrase();
+        await app.press('Copy for a password manager');
+        expect(find.textContaining('two minutes'), findsNothing);
+        expect(find.textContaining('only while you are here'), findsOneWidget);
+      },
+    );
+
     testWidgets(
       'a copy goes from the clipboard before it is asked for, and a '
       'look back brings other groups',

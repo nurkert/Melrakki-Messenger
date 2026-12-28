@@ -55,7 +55,17 @@ final class InUseElsewhere extends AppPhase {
 
 /// The vault or the encryption could not be loaded. Nothing was changed.
 final class StartFailed extends AppPhase {
-  const StartFailed();
+  const StartFailed({this.canErase = false});
+
+  /// The vault has no protection, so no lock screen leads to erasing it.
+  final bool canErase;
+}
+
+/// The vault has no protection, and the app has ended several times in a row
+/// without being asked. If opening is what ends it, nobody would ever see that
+/// this is said above the chats. So it waits for a press.
+final class EndedAgain extends AppPhase {
+  const EndedAgain();
 }
 
 /// Nothing could be kept safe here, so nothing is asked for.
@@ -340,12 +350,28 @@ final class AppController extends Notifier<AppPhase> {
   /// To the lock, or straight in where there is none.
   Future<void> _enter() async {
     _ways = await vault.waysIn();
-    if (_ways.contains(Slot.open)) return _openWithoutProtection();
+    if (_ways.contains(Slot.open)) {
+      if (!_mayOpen && (_record?.endsInARow ?? 0) >= _mostEnds) {
+        state = const EndedAgain();
+        return;
+      }
+      return _openWithoutProtection();
+    }
     // A vault that is there may still open on a full disk.
     // After an end that nobody chose nothing opens by itself, only once: the
     // person would never see that it is said, and if opening is what ends
     // the app, it would end again and again.
     state = Locked(_ways, wasOpen: ref.read(lastEndProvider) != null);
+  }
+
+  /// After so many the next opening waits for a press.
+  static const _mostEnds = 2;
+  bool _mayOpen = false;
+
+  /// After [EndedAgain].
+  Future<void> openAnyway() {
+    _mayOpen = true;
+    return tryKeyAgain();
   }
 
   /// Nobody is asked. An end that nobody chose is said above the chats then.
@@ -356,7 +382,12 @@ final class AppController extends Notifier<AppPhase> {
       reportEvent(AppEvent.startFailed);
       state = error.failure == SlotFailure.unavailable
           ? const KeyNotReleased()
-          : const StartFailed();
+          : const StartFailed(canErase: true);
+    } on VaultInUse {
+      rethrow;
+    } on Exception {
+      reportEvent(AppEvent.startFailed);
+      state = const StartFailed(canErase: true);
     }
   }
 
@@ -438,6 +469,16 @@ final class AppController extends Notifier<AppPhase> {
     // First: closing may hang, and that end was asked for all the same.
     _record?.ended();
     _isEnding = true;
+    // Not every system ends a program in a way that lets it do this itself.
+    final forgotten = DeviceHelp.forgetSecret().timeout(
+      const Duration(seconds: 1),
+      onTimeout: () {},
+    );
+    await _closeToEnd();
+    await forgotten;
+  }
+
+  Future<void> _closeToEnd() async {
     if (_change case final change?) {
       change.stop();
       // An end at any moment leaves a vault that opens.
@@ -602,8 +643,9 @@ final class AppController extends Notifier<AppPhase> {
         : _lockSignals.stream.listen((_) => running.stop());
     unawaited(DeviceHelp.stayAwake(on: true));
     try {
-      final room = await vault.sizeToCopy();
       await _open(() async {
+        // In here, so that a lock from now on is not missed.
+        final room = await vault.sizeToCopy();
         try {
           final session = await change(running.stopped);
           _ways = ways;
@@ -637,7 +679,11 @@ final class AppController extends Notifier<AppPhase> {
         }
       });
     } catch (error) {
-      if (!running.hasBegun) rethrow;
+      // A phone may have put the vault to sleep right before it closed, and
+      // then the closing was not noticed as the beginning.
+      final isClosed = _session?.isClosed ?? false;
+      if (!running.hasBegun && !isClosed) rethrow;
+      if (isClosed) _letGo();
       await _enterAfter(error, isAdding: isAdding);
     } finally {
       _change = null;
@@ -776,6 +822,9 @@ final class AppController extends Notifier<AppPhase> {
       state = Locked(_ways, wasOpen: _change != null);
       return _locking = session.lock().then((_) {}, onError: (_) {});
     }
+    // For the same reason: what watched over the vault before the change must
+    // not close this one.
+    if (_target != null) _letGo();
     _session = session;
     _profile = profile;
     _picture.unlock();
@@ -939,6 +988,11 @@ final class AppController extends Notifier<AppPhase> {
         when content.exists(playingProvider)) {
       content.read(playingProvider.notifier).pause();
     }
+    // Nor one that says that the microphone is on. What was said stays.
+    if (_content?.container case final content?
+        when content.exists(recordingProvider)) {
+      unawaited(content.read(recordingProvider.notifier).finish());
+    }
     _place.isProtecting = true;
     ref.read(protectingProvider.notifier).begin();
   }
@@ -964,6 +1018,9 @@ final class AppController extends Notifier<AppPhase> {
         when !change.hasBegun && (_session?.isClosed ?? false)) {
       // The secret was right, and from here on nothing can be used.
       change.hasBegun = true;
+      // If the program ends now, nobody has read that it is still open. So the
+      // reminder is there again, also for somebody who had sent it away.
+      if (change.isAdding) _content?._store[LocalStore.protectLater] = null;
       final autoLock = _autoLock;
       _letGo();
       // Its target does nothing any more. This ends the timer.

@@ -81,6 +81,32 @@ void main() {
     return true;
   }
 
+  test('ends in a row are counted until one was in order', () {
+    void end() => start()
+      ..takeLast()
+      ..opened(AppLifecycleState.resumed);
+    int count() => (start()..takeLast()).endsInARow;
+    end();
+    expect(start().file.existsSync(), isTrue);
+    for (var i = 1; i < 4; i++) {
+      final record = start()..takeLast();
+      expect(record.endsInARow, i);
+      record.opened(AppLifecycleState.resumed);
+    }
+    (start()..takeLast())
+      ..opened(AppLifecycleState.resumed)
+      ..ended();
+    expect(count(), 0);
+    // One that was written before anybody counted, or by somebody else.
+    for (final ends in [null, -5, 'many', 1 << 40]) {
+      end();
+      final file = start().file;
+      final text = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+      file.writeAsStringSync(jsonEncode({...text, 'ends': ends}));
+      expect(count(), 1, reason: '$ends');
+    }
+  });
+
   test('an end during the test counts when it comes twice', () {
     for (final part in DevicePart.values) {
       // The phone or the person can end the app at any moment.

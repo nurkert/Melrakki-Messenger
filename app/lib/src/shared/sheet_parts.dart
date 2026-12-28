@@ -5,6 +5,7 @@ import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../brand.g.dart';
 import '../start/environment.dart' show deviceName;
 import 'device_help.dart';
 import 'key_check.dart';
@@ -156,11 +157,26 @@ String? saidOfKey(AppLocalizations texts, KeyCheck check, String typed) =>
 /// A key that is shown only now, with a way into a password manager where the
 /// system can keep a secret on its clipboard apart from the rest.
 class KeyToKeep extends StatefulWidget {
-  const KeyToKeep({super.key, required this.text, required this.label});
+  const KeyToKeep({
+    super.key,
+    required this.text,
+    required this.label,
+    this.isAsked = false,
+    this.mayLeave = true,
+  });
 
   /// Groups separated by hyphens.
   final String text;
   final String label;
+
+  /// The page after this one asks for groups of it now. A finger can pull this
+  /// page into view and let it go again, and no other groups are asked for
+  /// then, so nothing can be read here.
+  final bool isAsked;
+
+  /// Whether the key still counts after the app was left. Otherwise a copy
+  /// would lead to an entry with a key that opens nothing.
+  final bool mayLeave;
 
   @override
   State<KeyToKeep> createState() => _KeyToKeepState();
@@ -170,9 +186,23 @@ class _KeyToKeepState extends State<KeyToKeep> {
   /// Null while nobody has pressed.
   bool? _isCopied;
 
+  /// Until the copy is gone. Then nothing says "Copied" any more.
+  Timer? _until;
+
+  @override
+  void dispose() {
+    _until?.cancel();
+    super.dispose();
+  }
+
   Future<void> _copy() async {
     final isCopied = await DeviceHelp.copySecret(widget.text);
-    if (mounted) setState(() => _isCopied = isCopied);
+    if (!mounted) return;
+    setState(() => _isCopied = isCopied);
+    _until?.cancel();
+    _until = Timer(DeviceHelp.patience, () {
+      if (mounted) setState(() => _isCopied = null);
+    });
   }
 
   @override
@@ -181,8 +211,13 @@ class _KeyToKeepState extends State<KeyToKeep> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppKeySheet(text: widget.text, label: widget.label),
-        if (DeviceHelp.copiesSecrets) ...[
+        AppKeySheet(
+          text: widget.isAsked
+              ? widget.text.replaceAll(RegExp('[^-]'), '·')
+              : widget.text,
+          label: widget.label,
+        ),
+        if (DeviceHelp.copiesSecrets && widget.mayLeave) ...[
           const SizedBox(height: 4),
           AppButton(
             label: _isCopied ?? false ? texts.linkCopied : texts.keyCopy,
@@ -195,7 +230,13 @@ class _KeyToKeepState extends State<KeyToKeep> {
             const SizedBox(height: 4),
             Semantics(
               liveRegion: true,
-              child: SheetNote(isCopied ? texts.keyCopied : texts.keyNotCopied),
+              child: SheetNote(
+                !isCopied
+                    ? texts.keyNotCopied
+                    : DeviceHelp.takesSecretsAway
+                    ? texts.keyCopied
+                    : texts.keyCopiedAndroid(Brand.shortName),
+              ),
             ),
           ],
         ],

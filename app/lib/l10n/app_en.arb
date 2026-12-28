@@ -64,6 +64,14 @@
   "copyDetails": "Copy the details",
   "lastEndWay": "{appName} ended unexpectedly last time",
   "lastEndTitle": "Ended unexpectedly",
+  "endedAgainText": "That has now happened several times in a row. So {appName} does not open by itself this time. Nothing was deleted.",
+  "@endedAgainText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
   "lastEndText": "This is all that is known about it. It holds nothing that you wrote or read. Nobody gets it unless you copy it and send it yourself. It is gone when the app is closed.",
   "lastEndDelete": "Delete",
   "welcomeTitle": "Welcome to {appName}",
@@ -158,6 +166,7 @@
   "eraseWord": "ERASE",
   "eraseField": "Type {word} to confirm",
   "eraseFailed": "Not everything could be erased. The keys go first, so try again to remove the rest.",
+  "eraseFailedTitle": "Not everything is gone yet",
   "signInTitle": "Sign in",
   "signInAddressHint": "Such as example.org or @anna:example.org",
   "signInUser": "User name",
@@ -3310,7 +3319,14 @@
   "withoutTitle": "Go on without a passphrase?",
   "withoutPhone": "Whoever has this device unlocked in their hands can read everything here, and if its key store loses the key, everything that is stored only here is lost.",
   "withoutComputer": "Whoever sits at this unlocked computer, and every program you run on it, can read everything here, and if its key store loses the key, everything that is stored only here is lost.",
-  "withoutFile": "This computer offers no key store, so the key lies in a file: whoever gets at your files can read everything here, and if that file is lost, so is everything that is stored only here.",
+  "withoutFile": "{appName} finds no key store on this computer, so the key lies in a file: whoever gets at your files can read everything here, and if that file is lost, so is everything that is stored only here.",
+  "@withoutFile": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
   "withoutAnyTime": "You can add the protection at any time in your account.",
   "withoutGo": "Go on without",
   "withoutKeyStore": "The key store of this device does not answer. Unlock it and try again. Nothing was changed.",
@@ -3408,7 +3424,7 @@
     }
   },
   "keyNotReleasedTitle": "The key does not come out",
-  "keyNotReleasedText": "The key for your messages lies in the key store of this device, and that does not hand it out now. Perhaps it is still locked. {appName} has not changed or deleted anything.",
+  "keyNotReleasedText": "{appName} does not get the key for your messages. Perhaps the key store of this device is still locked. Nothing was changed or deleted.",
   "@keyNotReleasedText": {
     "placeholders": {
       "appName": {
@@ -3427,6 +3443,14 @@
   },
   "keyCopy": "Copy for a password manager",
   "keyCopied": "Paste it into your password manager within two minutes, best as an entry of its own. After that it is gone from the clipboard.",
+  "keyCopiedAndroid": "Paste it into your password manager now, best as an entry of its own, and come back here: {appName} can take it off the clipboard only while you are here. Some keyboards keep a list of what was copied. Delete it there too.",
+  "@keyCopiedAndroid": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
   "keyNotCopied": "That could not be copied. Write it down instead.",
   "keyAsk": "Look at what you kept and type groups {first}, {second} and {third}. Or paste the whole key.",
   "@keyAsk": {

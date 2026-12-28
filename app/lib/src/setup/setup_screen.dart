@@ -346,7 +346,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
         text: texts.setupKeyText(Brand.shortName),
         isReadFirst: true,
         children: [
-          KeyToKeep(text: state.recoveryKey!.text, label: texts.recoveryKey),
+          KeyToKeep(
+            text: state.recoveryKey!.text,
+            label: texts.recoveryKey,
+            isAsked: state.step != SetupStep.showKey,
+          ),
           const SizedBox(height: 12),
           SheetNote(texts.setupKeyKeep),
         ],

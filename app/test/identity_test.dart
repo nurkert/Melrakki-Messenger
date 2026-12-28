@@ -102,6 +102,23 @@ void main() {
     expect(page, findsNothing);
   });
 
+  testWidgets(
+    'a phone offers no copy of a key that leaving the app makes worthless',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
+      final app = await AppTester.create(tester);
+      app.suspendsInBackground = true;
+      await app.createVault();
+      app.account.ownIdentity.status = missing;
+      await app.start(size: phone);
+      await app.unlock();
+      await app.press('Set up');
+      expect(find.byType(AppKeySheet), findsOneWidget);
+      expect(find.textContaining('If you leave the app'), findsOneWidget);
+      expect(find.text('Copy for a password manager'), findsNothing);
+    },
+  );
+
   testWidgets('offline, the key on the paper can be tried again', (
     tester,
   ) async {

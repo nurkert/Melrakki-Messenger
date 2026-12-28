@@ -13,15 +13,23 @@ abstract final class DeviceHelp {
   /// How long a copied secret waits for a password manager.
   static const patience = Duration(minutes: 2);
 
-  /// Whether the system can be told that a copied text is a secret, so that it
-  /// is neither shown, nor kept in a history, nor sent to other devices. On
-  /// Windows and Linux that is not built yet, so nothing offers to copy one.
+  /// Whether the system can be told that a copied text is a secret. iPhones and
+  /// Macs do not send it to other devices then. Programs that keep a history of
+  /// the clipboard are asked to leave it out on Macs and on Android; not all of
+  /// them do. On Windows and Linux that is not built yet, so nothing offers to
+  /// copy one.
   static bool get copiesSecrets => switch (defaultTargetPlatform) {
     TargetPlatform.iOS ||
     TargetPlatform.macOS ||
     TargetPlatform.android => true,
     _ => false,
   };
+
+  /// Whether a copied secret is gone after [patience] wherever the app is by
+  /// then. Android says what is on the clipboard only to the app in front, so
+  /// there it goes when somebody comes back.
+  static bool get takesSecretsAway =>
+      defaultTargetPlatform != TargetPlatform.android;
 
   /// Puts [secret] on the clipboard for [patience]. False if that failed.
   static Future<bool> copySecret(String secret) async {

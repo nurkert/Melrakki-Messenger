@@ -647,7 +647,11 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
     button: _primary(texts.setupKeyWritten, () => _go(_Step.keepType)),
     below: [_way(texts.identityLater, _page.close)],
     children: [
-      KeyToKeep(text: _heldGroups.join('-'), label: texts.identityKeyField),
+      KeyToKeep(
+        text: _heldGroups.join('-'),
+        label: texts.identityKeyField,
+        isAsked: _step == _Step.keepType,
+      ),
       const SizedBox(height: 12),
       if (_isProtected) ...[
         SheetNote(texts.keepWhich(Brand.shortName)),
@@ -745,7 +749,12 @@ class _IdentityScreenState extends ConsumerState<IdentityScreen> {
           texts.identitySheetAccountText,
         ),
         const SizedBox(height: 12),
-        KeyToKeep(text: _shownGroups.join('-'), label: texts.identityKeyField),
+        KeyToKeep(
+          text: _shownGroups.join('-'),
+          label: texts.identityKeyField,
+          isAsked: _step == _Step.type,
+          mayLeave: !ref.watch(closesWhenLeftProvider),
+        ),
         const SizedBox(height: 12),
         SheetNote(
           ref.watch(closesWhenLeftProvider)

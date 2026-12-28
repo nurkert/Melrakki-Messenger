@@ -3,6 +3,7 @@ import 'package:app_ui/app_ui.dart' show isTouchPlatform;
 import 'package:app_vault/app_vault.dart' show KeyPlace;
 
 import '../../l10n/generated/app_localizations.dart';
+import '../brand.g.dart';
 import '../media/attachment_texts.dart';
 import 'protection.dart';
 
@@ -11,7 +12,7 @@ String withoutProtectionText(AppLocalizations texts, KeyPlace place) =>
     switch (place) {
       KeyPlace.system when isTouchPlatform => texts.withoutPhone,
       KeyPlace.system => texts.withoutComputer,
-      KeyPlace.file => texts.withoutFile,
+      KeyPlace.file => texts.withoutFile(Brand.shortName),
     };
 
 /// Title and text of the page after a change of the protection.

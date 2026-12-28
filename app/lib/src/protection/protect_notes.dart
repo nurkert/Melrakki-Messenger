@@ -108,13 +108,7 @@ class ProtectionRow extends ConsumerWidget {
       return AppRow(
         icon: AppIcons.lock,
         title: texts.unprotectTitle,
-        onPressed: () => unawaited(
-          showAppDialog<void>(
-            context,
-            closeLabel: texts.close,
-            builder: (_) => const UnprotectDialog(),
-          ),
-        ),
+        onPressed: () => unawaited(openUnprotect(context, ref)),
       );
     }
     return AppRow(

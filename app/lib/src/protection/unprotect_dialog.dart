@@ -11,8 +11,22 @@ import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../shared/sheet_parts.dart';
 import '../start/environment.dart' show deviceName;
+import '../start/left_place.dart';
 import 'protection.dart';
 import 'protection_texts.dart';
+
+/// Opens the [UnprotectDialog]. On a phone it comes back after somebody has left
+/// the app for their password manager.
+Future<void> openUnprotect(BuildContext context, WidgetRef ref) async {
+  final place = ref.read(leftPlaceProvider)..isUnprotecting = true;
+  await showAppDialog<void>(
+    context,
+    closeLabel: AppLocalizations.of(context).close,
+    builder: (_) => const UnprotectDialog(),
+  );
+  // Only if somebody closes it. When the app is left, this never comes.
+  place.isUnprotecting = false;
+}
 
 /// Takes the protection away. Whoever has only the open app cannot do it: it
 /// takes the passphrase or the recovery key.

@@ -66,9 +66,12 @@ class InUseScreen extends StatelessWidget {
 }
 
 class StartFailedScreen extends StatelessWidget {
-  const StartFailedScreen({super.key, required this.onRetry});
+  const StartFailedScreen({super.key, required this.onRetry, this.onErase});
 
   final VoidCallback onRetry;
+
+  /// Null where another page leads there, or where nothing is known.
+  final Future<void> Function()? onErase;
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +80,7 @@ class StartFailedScreen extends StatelessWidget {
       title: texts.startFailedTitle(Brand.shortName),
       text: texts.startFailedText(Brand.shortName),
       onRetry: onRetry,
+      below: [if (onErase case final onErase?) EraseWay(onErase: onErase)],
     );
   }
 }
@@ -126,15 +130,6 @@ class AccountNotOpenedScreen extends StatelessWidget {
   final Future<void> Function()? onLock;
   final Future<void> Function() onErase;
 
-  Future<void> _askToErase(BuildContext context, AppLocalizations texts) async {
-    final sure = await showAppDialog<bool>(
-      context,
-      closeLabel: texts.close,
-      builder: (_) => EraseDialog(text: texts.keyNotReleasedErase),
-    );
-    if (sure ?? false) await onErase();
-  }
-
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
@@ -146,10 +141,7 @@ class AccountNotOpenedScreen extends StatelessWidget {
         if (onLock case final onLock?)
           SheetWay(texts.actionLock, onPressed: () => unawaited(onLock()))
         else
-          SheetWay(
-            texts.lockErase,
-            onPressed: () => unawaited(_askToErase(context, texts)),
-          ),
+          EraseWay(onErase: onErase),
       ],
     );
   }

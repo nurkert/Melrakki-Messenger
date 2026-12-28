@@ -46,6 +46,9 @@ final class LeftPlace {
   /// Whether the pages that protect the vault were open.
   var isProtecting = false;
 
+  /// Whether the dialog that takes the protection away was open.
+  var isUnprotecting = false;
+
   /// Whether the dialog to sign in again was open.
   var isRenewing = false;
 
@@ -69,6 +72,7 @@ final class LeftPlace {
     identityStep = null;
     isRenewing = false;
     isProtecting = false;
+    isUnprotecting = false;
     _typed.clear();
   }
 

@@ -43,8 +43,8 @@ const macControls = Rect.fromLTRB(19, 19, 79, 33);
 final class AppTester {
   AppTester._(this.tester, this.root);
 
-  static Future<AppTester> create(WidgetTester tester) async {
-    final root = Directory.systemTemp.createTempSync('app-');
+  static Future<AppTester> create(WidgetTester tester, {Directory? at}) async {
+    final root = at ?? Directory.systemTemp.createTempSync('app-');
     final app = AppTester._(tester, root);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox());
@@ -67,7 +67,7 @@ final class AppTester {
   TestDeviceKeys? deviceKeys;
 
   /// Where the key of a vault without protection lies.
-  final openKeys = TestDeviceKeys();
+  TestDeviceKeys openKeys = TestDeviceKeys();
   DateTime Function() now = DateTime.now;
   FakeAccount account = FakeAccount();
 
@@ -137,6 +137,29 @@ final class AppTester {
           ].followedBy([macControls.right, macControls.bottom]).toList(),
         }
       : null;
+
+  /// The files and keys of [root] as they are now, for an app that starts after
+  /// this one was ended in the middle of something. Only while no database of
+  /// the vault itself is open: files that change while they are copied are no
+  /// picture of any moment.
+  (Directory, TestDeviceKeys) snapshot() {
+    final copy = Directory.systemTemp.createTempSync('app-ended-');
+    for (final entry in root.listSync(recursive: true)) {
+      final path = '${copy.path}${entry.path.substring(root.path.length)}';
+      if (entry is Directory) {
+        Directory(path).createSync(recursive: true);
+      } else if (entry is File) {
+        File(path).parent.createSync(recursive: true);
+        try {
+          entry.copySync(path);
+        } on PathNotFoundException {
+          // What SQLite keeps beside a database goes while we look.
+        }
+      }
+    }
+    return (copy, openKeys.copy());
+  }
+
   static const _window = MethodChannel('app/window');
   final windowCalls = <MethodCall>[];
 

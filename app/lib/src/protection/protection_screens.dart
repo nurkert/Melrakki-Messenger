@@ -8,6 +8,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../lock/erase_dialog.dart';
 import '../shared/sheet_parts.dart';
+import '../start/last_end.dart';
 import '../start/start_parts.dart';
 import 'protection.dart';
 import 'protection_texts.dart';
@@ -125,30 +126,58 @@ class KeyNotReleasedScreen extends StatelessWidget {
         AppSheetPage(
           key: const ValueKey('not released'),
           scene: asleep,
-          title: texts.keyNotReleasedTitle,
-          text: texts.keyNotReleasedText(Brand.shortName),
-          children: [if (eraseFailed) SheetNotice(texts.eraseFailed)],
+          // The slots go first, so by now it is not true that nothing changed.
+          title: eraseFailed
+              ? texts.eraseFailedTitle
+              : texts.keyNotReleasedTitle,
+          text: eraseFailed
+              ? texts.eraseFailed
+              : texts.keyNotReleasedText(Brand.shortName),
           button: AppSheetButton(
             label: texts.tryAgain,
-            onPressed: () => unawaited(onRetry()),
+            onPressed: () => unawaited((eraseFailed ? onErase : onRetry)()),
           ),
-          below: [
-            SheetWay(
-              texts.lockErase,
-              onPressed: () => unawaited(_askToErase(context, texts)),
-            ),
-          ],
+          below: [if (!eraseFailed) EraseWay(onErase: onErase)],
         ),
       ],
     );
   }
+}
 
-  Future<void> _askToErase(BuildContext context, AppLocalizations texts) async {
-    final sure = await showAppDialog<bool>(
-      context,
-      closeLabel: texts.close,
-      builder: (_) => EraseDialog(text: texts.keyNotReleasedErase),
+/// A vault without protection after several ends in a row that nobody chose.
+/// With protection the lock screen waits for somebody by itself.
+class EndedAgainScreen extends StatelessWidget {
+  const EndedAgainScreen({
+    super.key,
+    required this.onOpen,
+    required this.onErase,
+  });
+
+  final Future<void> Function() onOpen;
+  final Future<void> Function() onErase;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    return AppSheet(
+      onBack: null,
+      pages: [
+        AppSheetPage(
+          key: const ValueKey('ended again'),
+          scene: startScene(const {}, look: AppFoxLook.ahead),
+          title: texts.lastEndTitle,
+          text: texts.endedAgainText(Brand.shortName),
+          isReadFirst: true,
+          button: AppSheetButton(
+            label: texts.promptTitle(Brand.shortName),
+            onPressed: () => unawaited(onOpen()),
+          ),
+          below: [
+            const LastEndWay(),
+            EraseWay(onErase: onErase),
+          ],
+        ),
+      ],
     );
-    if (sure ?? false) await onErase();
   }
 }

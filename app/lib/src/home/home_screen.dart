@@ -29,6 +29,7 @@ import '../people/matrix_link_dialog.dart';
 import '../people/picture_dialog.dart';
 import '../people/requests.dart';
 import '../protection/protection.dart';
+import '../protection/unprotect_dialog.dart';
 import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
@@ -134,10 +135,19 @@ class _ChatsState extends ConsumerState<_Chats> {
       _wasRenewing = false;
       _renewAgain(ref.read(accountStateProvider));
     }
+    if (_wasUnprotecting && !_isCovered) {
+      _wasUnprotecting = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_isCovered) unawaited(openUnprotect(context, ref));
+      });
+    }
   }
 
   /// Looked at once, when the chats are there again.
   late bool _wasRenewing = ref.read(leftPlaceProvider).isRenewing;
+  late bool _wasUnprotecting =
+      ref.read(leftPlaceProvider).isUnprotecting &&
+      ref.read(protectionProvider).isProtected;
 
   /// The chat that a key is about: the one the keyboard is at in the list,
   /// otherwise the open one.
