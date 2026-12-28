@@ -496,9 +496,12 @@ final class BotLogins {
     };
   }
 
-  /// The user has signed [login] out here, and the list of [bridge] shows it. It
-  /// is noted in one chat with the bot, after all that was said there.
-  void leave(ConfirmedBridge bridge, String login) {
+  /// The user has signed [login] out here, and the list of [bridge] shows it.
+  void leave(ConfirmedBridge bridge, String login) =>
+      _note(bridge, login, LoginState.signedOut);
+
+  /// Notes [state] in one chat with the bot, after all that was said there.
+  void _note(ConfirmedBridge bridge, String login, LoginState state) {
     final client = _client;
     if (client == null) return;
     for (final MapEntry(key: chatId, value: other)
@@ -514,11 +517,7 @@ final class BotLogins {
       ];
       if (times.isEmpty) continue;
       final time = times.reduce((a, b) => a.isAfter(b) ? a : b);
-      if (!notes.take(
-        AccountNotice(login: login, state: ''),
-        LoginState.signedOut,
-        time,
-      )) {
+      if (!notes.take(AccountNotice(login: login, state: ''), state, time)) {
         continue;
       }
       unawaited(quietly(() => _saveNotes(chatId)).onError((_, _) {}));
@@ -529,6 +528,14 @@ final class BotLogins {
   /// The list of [bridge] shows [login] as signed in. Counts from right after
   /// what was said before, so that anything later still tells of it.
   void prove(ConfirmedBridge bridge, String login) {
+    // Otherwise an account without a chat would count for nothing beside one
+    // that is signed out.
+    final isKnown = _bridged.botChats.entries.any(
+      (chat) =>
+          chat.value.id == bridge.id &&
+          (_notes[chat.key]?.all.containsKey(login) ?? false),
+    );
+    if (!isKnown) return _note(bridge, login, LoginState.connected);
     var isNews = false;
     for (final MapEntry(key: chatId, value: other)
         in _bridged.botChats.entries) {
