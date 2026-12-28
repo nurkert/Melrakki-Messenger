@@ -205,7 +205,8 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   String? get refusedHost => _refusedHost;
   String? _refusedHost;
 
-  /// Whether that was only a part of the page, such as a security check.
+  /// Whether that was only a part of the page, such as a security check, or can
+  /// have been one. What is said then has to be true of a whole page too.
   bool get isPartRefused => _isPartRefused;
   var _isPartRefused = false;
 
@@ -456,7 +457,7 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   @override
   void onRefused(WebRefusal what, String address) {
     _refusedHost = _hostOf(address);
-    _isPartRefused = what == WebRefusal.frame;
+    _isPartRefused = what == WebRefusal.frame || what == WebRefusal.pageOrFrame;
     _changed();
   }
 

@@ -231,10 +231,11 @@ final class SystemWebVisit implements WebVisit {
         final isFrame = values['frame'] == true;
         final may = _watcher.mayOpen(address, isFrame: isFrame);
         if (!may) {
-          _watcher.onRefused(
-            isFrame ? WebRefusal.frame : WebRefusal.page,
-            address,
-          );
+          _watcher.onRefused(switch (values['frame']) {
+            true => WebRefusal.frame,
+            false => WebRefusal.page,
+            _ => WebRefusal.pageOrFrame,
+          }, address);
         }
         return may;
       case 'window':

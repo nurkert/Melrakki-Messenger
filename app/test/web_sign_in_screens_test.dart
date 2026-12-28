@@ -277,6 +277,30 @@ void main() {
     },
   );
 
+  testWidgets('a check that may be a part of the page explains itself', (
+    tester,
+  ) async {
+    final app = await AppTester.create(tester);
+    await app.start(size: phone);
+    final window = _Window(app);
+    await window.show();
+    await window.goes('$_own/sign-in');
+    for (final what in [WebRefusal.frame, WebRefusal.pageOrFrame]) {
+      window.engine.visit.watcher.onRefused(what, 'https://www.foreign.test/');
+      await app.settle();
+      final line = find.textContaining('was not opened. If the page');
+      expect(line, findsOneWidget, reason: what.name);
+      await app.tap(line);
+      expect(find.textContaining('finish the check'), findsOneWidget);
+      expect(find.textContaining('your password'), findsOneWidget);
+      await window.goes('$_own/next/${what.name}');
+      await app.tap(find.bySemanticsLabel('About this page'));
+      expect(line, findsNothing);
+    }
+    await app.tap(_icon('Cancel'));
+    await window.expectCancelled();
+  });
+
   testWidgets('every button does what it says', (tester) async {
     final app = await AppTester.create(tester);
     await app.start(size: desktop);

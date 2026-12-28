@@ -4452,7 +4452,7 @@
       }
     }
   },
-  "webRefusedPart": "The page wanted to show a part from {host}, for example a security check. This window shows only pages of {service}. If it does not go on, finish the check in the app of {service} or in a browser, then start again here.",
+  "webRefusedPart": "The page wanted something from {host}, for example a security check. This window shows only what is from {service}, so that nobody else can catch your password. If it does not go on, finish the check in the app of {service} or in a browser, then start again here.",
   "@webRefusedPart": {
     "placeholders": {
       "host": {

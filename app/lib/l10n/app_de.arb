@@ -1897,7 +1897,7 @@
   "serviceEntryNotAnOption": "Wähle eines davon.",
   "serviceEntryWrongForm": "Das hat nicht die richtige Form.",
   "webNotOpenedPart": "{host} wurde nicht geöffnet. Geht es auf der Seite nicht weiter, liegt es daran.",
-  "webRefusedPart": "Die Seite wollte einen Teil von {host} zeigen, zum Beispiel eine Sicherheitsprüfung. Dieses Fenster zeigt nur Seiten von {service}. Geht es nicht weiter, erledige die Prüfung in der App von {service} oder in einem Browser und beginne hier dann neu.",
+  "webRefusedPart": "Die Seite wollte etwas von {host} zeigen, zum Beispiel eine Sicherheitsprüfung. Dieses Fenster zeigt nur, was von {service} ist, damit niemand sonst dein Passwort abfangen kann. Geht es nicht weiter, erledige die Prüfung in der App von {service} oder in einem Browser und beginne hier dann neu.",
   "mailHidden": "Versteckter Text?",
   "mailSourceReadable": "Lesbar",
   "mailSourceBytes": "Wie empfangen",
