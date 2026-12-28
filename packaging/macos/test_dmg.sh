@@ -19,7 +19,11 @@ app="/Applications/$name.app"
 trap 'defaults delete -g AppleInterfaceStyle 2>/dev/null || true; hdiutil detach -quiet "$volume" || true; rm -rf "$work"' EXIT
 test "$(readlink "$volume/Applications")" = /Applications
 
-for look in light dark; do
+# On the Intel computers of CI the Finder does not come back when it is started again a second time. The window
+# is the same file on both processors, so the dark one is looked at on the others. What counts there is the app.
+looks="light dark"
+[ "$(uname -m)" = arm64 ] || { looks=light; echo "NOT CHECKED here: the dark window"; }
+for look in $looks; do
   echo "== its window, $look"
   if [ "$look" = dark ]; then defaults write -g AppleInterfaceStyle Dark; else defaults delete -g AppleInterfaceStyle 2>/dev/null || true; fi
   killall Finder 2>/dev/null || true
