@@ -91,8 +91,7 @@ def licence_beside(tar, manifest):
     for name in ("LICENSE-MIT", "license-mit", "LICENSE"):
         try:
             url = f"https://raw.githubusercontent.com/{place[1]}/{commit}/{name}"
-            with urllib.request.urlopen(url, timeout=60) as answer:
-                return {name: answer.read().decode("utf-8")}
+            return {name: ask(url).decode("utf-8")}
         except urllib.error.HTTPError as error:
             if error.code != 404:
                 raise
