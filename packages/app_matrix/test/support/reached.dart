@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_matrix/app_matrix.dart';
+import 'package:http/http.dart' as http;
 
 import 'bot_talk.dart' show Entries, goThrough;
 import 'bridge.dart';
@@ -110,4 +112,27 @@ Future<String> _inBridgeDatabase(String query) async {
   ]);
   if (done.exitCode != 0) throw StateError('${done.stderr}');
   return '${done.stdout}'.trim();
+}
+
+/// Sends [content] into [chat] as [ghost], as whoever runs the server can.
+Future<void> sendAsGhost(
+  String chat,
+  String ghost,
+  Map<String, Object?> content,
+) async {
+  final done = await Process.run('docker', [
+    ...['exec', Platform.environment['BRIDGE_CONTAINER']!],
+    ...['sed', '-n', r's/^ *as_token: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p'],
+    '/data/config.yaml',
+  ]);
+  final token = '${done.stdout}'.trim().split('\n').first;
+  final answer = await http.put(
+    Uri.parse(
+      '$homeserver/_matrix/client/v3/rooms/${Uri.encodeComponent(chat)}'
+      '/send/m.room.encrypted/${DateTime.now().microsecondsSinceEpoch}',
+    ).replace(queryParameters: {'user_id': ghost}),
+    headers: {'authorization': 'Bearer $token'},
+    body: jsonEncode(content),
+  );
+  if (answer.statusCode != 200) throw StateError(answer.body);
 }
