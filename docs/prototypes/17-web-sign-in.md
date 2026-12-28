@@ -84,6 +84,8 @@ The criteria hold as on macOS, headers of requests included: they cannot be read
 - **Small letters.** iOS comes closer to a field with letters below 16 points and stays there. The page gets its size back when the keyboard goes.
 - **Across.** Above the keyboard of a phone that lies across there is hardly more than one field. There the window has no edge around it.
 - **Apps of the service.** The system can open the app of a service not only for a link, but also for what a form or a script leads on to. The window now loads every page of another host by itself, which never opens an app. A form that is itself sent to another host cannot be loaded that way.
+- **Films.** iOS shows a film on the whole screen after a press on the page and asks nobody, so it lies over the address. The window closes it as soon as it opens; it can be seen for a moment.
+- **Dragging.** Nothing can be dragged out of the page or dropped on it, no file of another app either.
 - **Passwords.** iOS offers its password managers above the keys, as in any browser.
 - **The clipboard.** A page that wants to read it makes the system show "Paste". Only a finger on that gives it away.
 - **The picture for the app switcher** shows the cover of the app and nothing of the page. The keyboard is not part of the app and can be seen in it.
