@@ -7,19 +7,22 @@ import 'dart:ui' as ui;
 
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final _texts = AppMailTexts(
   content: 'content',
-  mayHide: 'may hide',
+  hidden: 'may hide',
+  mayHide: 'what may hide means',
   source: 'source',
   formatted: 'formatted',
   plain: 'plain',
+  twoVersions: 'two versions',
   versions: 'versions',
+  waiting: (count) => '$count waiting',
   pictures: 'pictures',
-  loadPicture: 'load',
   loadPictures: (count) => 'load $count',
   picture: 'picture',
   pictureFailed: 'failed',
@@ -60,7 +63,7 @@ Future<_Shown> _pump(
     ..physicalSize = size;
   addTearDown(tester.view.reset);
   final shown = (pressed: <ShownLink>[], sources: <int>[]);
-  final own = pictures ?? AppMailPictures((_) => throw StateError('asked'));
+  final own = pictures ?? AppMailPictures((_, _) => throw StateError('asked'));
   if (pictures == null) addTearDown(own.dispose);
   await tester.pumpWidget(
     WidgetsApp(
@@ -206,8 +209,14 @@ void main() {
       _words('leads to bank.example'),
     ]);
     // Neither a note, a button nor a mark comes of it.
-    expect(find.byType(AppNoticeLine), findsNothing);
     expect(find.byType(AppNotice), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(AppMailFacts),
+        matching: find.byType(AppIcon),
+      ),
+      findsNothing,
+    );
     for (final piece in find.byType(AppMailPiece).evaluate()) {
       final inside = find.descendant(
         of: find.byElementPredicate((element) => element == piece),
@@ -234,16 +243,113 @@ void main() {
     }
   });
 
-  testWidgets('the note opens the source, which is there without it', (
+  testWidgets('one line says what there is to know, and opens for more', (
     tester,
   ) async {
-    var shown = await _pump(tester, [_words('Hi')], mayHide: true);
+    final remote = ShownPiece(
+      ShownPicture(remote: Uri.parse('https://img.example/a.png'), alt: 'cat'),
+    );
+    final plain = [_words('simple')];
+    // The letters of a test are far wider than those of the app.
+    await _pump(
+      tester,
+      [_words('Hi'), remote],
+      mayHide: true,
+      plain: plain,
+      size: const Size(460, 740),
+    );
+    expect(tester.getSize(find.byType(AppMailFacts)).height, lessThan(52));
+    final line = tester.getRect(find.text('may hide')).center.dy;
+    for (final word in ['1 waiting', 'source']) {
+      expect(tester.getRect(find.text(word)).center.dy, closeTo(line, 1));
+    }
+    expect(find.text('two versions'), findsNothing);
+    for (final more in ['what may hide means', 'pictures', 'load 1', 'plain']) {
+      expect(find.text(more), findsNothing);
+    }
+    final handle = tester.ensureSemantics();
+    SemanticsNode button() => tester.getSemantics(find.text('may hide'));
+    expect(button(), isSemantics(isButton: true, isExpanded: false));
     await tester.tap(find.text('may hide'));
-    expect(shown.sources, hasLength(1));
-    shown = await _pump(tester, [_words('Hi')]);
-    expect(find.text('may hide'), findsNothing);
-    await tester.tap(find.text('source'));
-    expect(shown.sources, hasLength(1));
+    await tester.pump();
+    expect(button(), isSemantics(isButton: true, isExpanded: true));
+    handle.dispose();
+    for (final more in ['what may hide means', 'pictures', 'load 1', 'plain']) {
+      expect(find.text(more), findsOneWidget);
+    }
+    // Nothing within the mail offers to load as well.
+    expect(find.textContaining('load'), findsOneWidget);
+    await tester.tap(find.text('1 waiting'));
+    await tester.pump();
+    expect(find.text('pictures'), findsNothing);
+  });
+
+  testWidgets('the source is above every mail, in the same place', (
+    tester,
+  ) async {
+    final places = <Offset>[];
+    for (final mayHide in [true, false]) {
+      final shown = await _pump(tester, [
+        for (var i = 0; i < 90; i++) _words('Hi'),
+      ], mayHide: mayHide);
+      expect(find.text('may hide'), mayHide ? findsOneWidget : findsNothing);
+      places.add(tester.getTopLeft(find.text('source')));
+      await tester.tap(find.text('source'));
+      expect(shown.sources, hasLength(1));
+    }
+    expect(places.first, places.last);
+  });
+
+  testWidgets('what the app says begins and ends where the mail does', (
+    tester,
+  ) async {
+    for (final size in const [Size(360, 740), Size(1280, 800)]) {
+      for (final direction in TextDirection.values) {
+        await _pump(
+          tester,
+          [_words('Hello there'), _words('old', quotes: 1)],
+          mayHide: true,
+          size: size,
+          direction: direction,
+        );
+        final isRtl = direction == TextDirection.rtl;
+        double start(Finder finder) =>
+            isRtl ? tester.getRect(finder).right : tester.getRect(finder).left;
+        double end(Finder finder) =>
+            isRtl ? tester.getRect(finder).left : tester.getRect(finder).right;
+        final piece = find.byType(AppMailPiece).first;
+        final sign = find.descendant(
+          of: find.byType(AppMailFacts),
+          matching: find.byType(AppIcon),
+        );
+        // One point is the border of the frame, which is painted over.
+        expect(start(sign.first), closeTo(start(piece), 1.1));
+        expect(start(find.text('show quote')), closeTo(start(piece), 1.1));
+        expect(end(find.text('source')), closeTo(end(piece), 1.1));
+      }
+    }
+  });
+
+  testWidgets('no letter of a mail reaches out of its frame', (tester) async {
+    // Signs that tower above a letter, and one that is wider than the screen.
+    final tower = 'a${'\u0300' * 300}';
+    await _pump(tester, [
+      _words(tower),
+      _words('\u{12219}\uFDFD' * 3),
+    ], mayHide: true);
+    for (final element in find.byType(AppMailPiece).evaluate()) {
+      final clip = find.descendant(
+        of: find.byElementPredicate((one) => one == element),
+        matching: find.byType(ClipRect),
+      );
+      final box = tester.renderObject<RenderClipRect>(clip.first);
+      final cut = box.clipper!.getClip(box.size);
+      final place = box.localToGlobal(cut.topLeft) & cut.size;
+      final facts = tester.getRect(find.byType(AppMailFacts));
+      expect(place.overlaps(facts), isFalse);
+      expect(place.left, greaterThan(16));
+      expect(place.right, lessThan(360 - 16));
+    }
   });
 
   testWidgets('a quote at the end is folded, one between words is not', (
@@ -272,6 +378,8 @@ void main() {
   testWidgets('two versions to choose from', (tester) async {
     await _pump(tester, [_words('rich')], plain: [_words('simple')]);
     expect(_text('simple'), findsNothing);
+    await tester.tap(find.text('two versions'));
+    await tester.pump();
     await tester.tap(find.text('plain'));
     await tester.pump();
     expect(_text('simple'), findsOneWidget);
@@ -341,7 +449,7 @@ void main() {
   group('pictures', () {
     testWidgets('from the web wait for a press', (tester) async {
       final asked = <ShownPicture>[];
-      final pictures = AppMailPictures((picture) {
+      final pictures = AppMailPictures((picture, _) {
         asked.add(picture);
         return _image(30, 20);
       });
@@ -355,27 +463,58 @@ void main() {
         remote('b'),
       ], pictures: pictures);
       expect(asked, isEmpty);
-      expect(find.text('load 2'), findsOneWidget);
+      // Not even by a press on the place of one.
       await tester.tap(find.text('a'));
+      await tester.pump();
+      expect(asked, isEmpty);
+      await tester.tap(find.text('2 waiting'));
+      await tester.pump();
+      await tester.tap(find.text('load 2'));
+      await tester.pump();
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
       await tester.pump();
-      expect(asked.map((picture) => picture.alt), ['a']);
-      expect(find.byType(RawImage), findsOneWidget);
-      await tester.tap(find.text('load 1'));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pump();
-      expect(asked, hasLength(3));
+      expect(asked.map((picture) => picture.alt), ['a', 'b', 'b']);
+      expect(find.byType(RawImage), findsNWidgets(3));
       expect(find.text('pictures'), findsNothing);
+      expect(find.textContaining('waiting'), findsNothing);
+    });
+
+    testWidgets('are opened no larger than their place', (tester) async {
+      final sides = <int>[];
+      final pictures = AppMailPictures((_, side) {
+        sides.add(side);
+        return _image(3, 3);
+      });
+      addTearDown(pictures.dispose);
+      // Hundreds of them can lie on one screen, each with millions of points.
+      await _pump(tester, [
+        for (final (width, height) in [(3, 3), (40, 20), (20, 40), (4000, 40)])
+          ShownPiece(ShownPicture(path: '2', width: width, height: height)),
+        ShownPiece(
+          ShownTable(
+            [
+              [
+                for (var i = 0; i < 4; i++)
+                  const ShownCell([ShownPicture(path: '3')]),
+              ],
+            ],
+            columns: const [3, 3, 3, 3],
+          ),
+        ),
+        const ShownPiece(ShownPicture(path: '4')),
+      ], pictures: pictures);
+      expect(sides.take(4), [3, 40, 40, lessThanOrEqualTo(328)]);
+      expect(sides.skip(4).take(4), everyElement(lessThan(250)));
+      expect(sides.last, 560);
     });
 
     testWidgets('that came along are opened, and can fail', (tester) async {
       var fails = true;
       final pictures = AppMailPictures(
-        (_) async => fails ? throw StateError('broken') : await _image(30, 20),
+        (_, _) async =>
+            fails ? throw StateError('broken') : await _image(30, 20),
       );
       addTearDown(pictures.dispose);
       await _pump(tester, [
@@ -385,6 +524,7 @@ void main() {
       expect(find.text('failed'), findsOneWidget);
       fails = false;
       await tester.tap(find.text('retry'));
+      await tester.pump();
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
@@ -461,6 +601,7 @@ void main() {
     expect(copied, contains('First words'));
     expect(copied, contains('second words'));
     expect(copied, isNot(contains('may hide')));
+    expect(copied, isNot(contains('source')));
   }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
 
   testWidgets('a large mail builds only what is on the screen', (tester) async {

@@ -3,14 +3,14 @@ import 'package:app_core/app_core.dart';
 import 'package:flutter/widgets.dart';
 
 import '../controls/app_button.dart';
-import '../controls/app_segmented.dart';
+import '../controls/app_pressable.dart';
 import '../icons/app_icon.dart';
 import '../icons/icons.g.dart';
-import '../input/app_text_input.dart' show isTouchPlatform;
 import '../input/app_text_menu.dart';
 import '../layers/app_page.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
+import 'app_mail_facts.dart';
 import 'app_mail_pictures.dart';
 import 'app_mail_piece.dart';
 import 'app_mail_texts.dart';
@@ -42,7 +42,7 @@ class AppMailView extends StatefulWidget {
   /// The plain text beside HTML that says something else, to choose from.
   final List<ShownPiece>? plain;
 
-  /// Shows the quiet note.
+  /// Shows the quiet note, see [AppMailFacts].
   final bool mayHideText;
 
   /// The mail is longer than what is shown.
@@ -175,74 +175,23 @@ class _AppMailViewState extends State<AppMailView> {
                     one,
                     const SizedBox(height: 8),
                   ],
-                  if (widget.mayHideText) ...[
-                    // In the round line, many lines of large words would
-                    // reach over its corners.
-                    if (MediaQuery.textScalerOf(context).scale(1) > 1.4)
-                      AppNotice(
-                        icon: AppIcon(AppIcons.eyeOff),
-                        text: texts.mayHide,
-                        actions: [
-                          AppButton(
-                            label: texts.source,
-                            onPressed: widget.onSource,
-                          ),
-                        ],
-                      )
-                    else
-                      AppNoticeLine(
-                        icon: AppIcon(AppIcons.eyeOff),
-                        text: texts.mayHide,
-                        onPressed: widget.onSource,
-                      ),
-                    const SizedBox(height: 8),
-                  ],
-                  if (widget.plain != null) ...[
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: AppSegmented<bool>(
-                        touch: isTouchPlatform,
-                        options: {false: texts.formatted, true: texts.plain},
-                        value: _isPlain,
-                        onChanged: _choose,
-                      ),
+                  ListenableBuilder(
+                    listenable: widget.pictures,
+                    builder: (context, _) => AppMailFacts(
+                      texts: texts,
+                      edge: edge,
+                      mayHideText: widget.mayHideText,
+                      waiting: {
+                        for (final picture in _remote)
+                          if (!widget.pictures.mayOpen(picture)) picture.remote,
+                      }.length,
+                      onLoad: () => widget.pictures.ask(_remote),
+                      isPlain: widget.plain == null ? null : _isPlain,
+                      onVersion: _choose,
+                      onSource: widget.onSource,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
-                      child: Text(
-                        texts.versions,
-                        style: theme.text(
-                          AppTextSizes.small,
-                          color: colors.textMuted,
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (_remote.isNotEmpty)
-                    ListenableBuilder(
-                      listenable: widget.pictures,
-                      builder: (context, _) {
-                        final waiting = {
-                          for (final picture in _remote)
-                            if (!widget.pictures.mayOpen(picture))
-                              picture.remote,
-                        }.length;
-                        if (waiting == 0) return const SizedBox();
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: AppNotice(
-                            icon: AppIcon(AppIcons.picture),
-                            text: texts.pictures,
-                            actions: [
-                              AppButton(
-                                label: texts.loadPictures(waiting),
-                                onPressed: () => widget.pictures.ask(_remote),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
+                  ),
+                  const SizedBox(height: 8),
                 ]),
               ),
               SliverPadding(
@@ -279,28 +228,29 @@ class _AppMailViewState extends State<AppMailView> {
                 padding: EdgeInsets.only(top: 8, bottom: padding.bottom),
                 sliver: ours([
                   if (fold != null)
-                    _start(
-                      AppButton(
-                        kind: AppButtonKind.quiet,
-                        label: _isOpen ? texts.hideQuote : texts.showQuote,
-                        onPressed: () => setState(() => _isOpen = !_isOpen),
-                      ),
+                    _QuoteButton(
+                      label: _isOpen ? texts.hideQuote : texts.showQuote,
+                      isOpen: _isOpen,
+                      edge: edge,
+                      onPressed: () => setState(() => _isOpen = !_isOpen),
                     ),
                   if (widget.isCut) ...[
-                    AppNotice(icon: AppIcon(AppIcons.info), text: texts.isCut),
+                    AppNotice(
+                      icon: AppIcon(AppIcons.info),
+                      text: texts.isCut,
+                      actions: [
+                        AppButton(
+                          label: texts.source,
+                          onPressed: widget.onSource,
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 8),
                   ],
                   for (final one in widget.below) ...[
                     one,
                     const SizedBox(height: 8),
                   ],
-                  _start(
-                    AppButton(
-                      kind: AppButtonKind.quiet,
-                      label: texts.source,
-                      onPressed: widget.onSource,
-                    ),
-                  ),
                 ]),
               ),
             ],
@@ -309,9 +259,65 @@ class _AppMailViewState extends State<AppMailView> {
       },
     );
   }
+}
 
-  static Widget _start(Widget child) =>
-      Align(alignment: AlignmentDirectional.centerStart, child: child);
+/// Unfolds what the mail quotes at its end. Its words stand below those of the
+/// mail.
+class _QuoteButton extends StatelessWidget {
+  const _QuoteButton({
+    required this.label,
+    required this.isOpen,
+    required this.edge,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool isOpen;
+  final double edge;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    final colors = theme.colors;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: AppPressable(
+        onPressed: onPressed,
+        minSize: AppControlSizes.touch,
+        radius: AppRadii.s,
+        shrinks: false,
+        builder: (context, state) => Padding(
+          padding: EdgeInsets.symmetric(horizontal: edge, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  style: theme.text(
+                    AppTextSizes.small,
+                    weight: FontWeight.w600,
+                    color: state.hovered ? null : colors.textMuted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 3),
+              AnimatedRotation(
+                turns: isOpen ? 0.5 : 0,
+                duration: theme.duration(AppDurations.fast),
+                child: AppIcon(
+                  AppIcons.chevronDown,
+                  size: AppTextSizes.body,
+                  color: colors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A mail as it came, page by page: every letter of it, also those that nobody

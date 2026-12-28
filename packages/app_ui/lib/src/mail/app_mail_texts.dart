@@ -6,13 +6,15 @@ import 'package:flutter/foundation.dart';
 final class AppMailTexts {
   const AppMailTexts({
     required this.content,
+    required this.hidden,
     required this.mayHide,
     required this.source,
     required this.formatted,
     required this.plain,
+    required this.twoVersions,
     required this.versions,
+    required this.waiting,
     required this.pictures,
-    required this.loadPicture,
     required this.loadPictures,
     required this.picture,
     required this.pictureFailed,
@@ -28,20 +30,23 @@ final class AppMailTexts {
   /// Names the part that the sender wrote, for a screen reader.
   final String content;
 
-  /// The quiet note. It never says that a mail without it is clean.
+  /// The quiet note in a few words, and what it means. Neither ever says that a
+  /// mail without it is clean.
+  final String hidden;
   final String mayHide;
 
   /// On the button that shows the mail as it came.
   final String source;
 
   /// The two versions of a mail, and what tells them apart.
+  final String twoVersions;
   final String formatted;
   final String plain;
   final String versions;
 
-  /// Why pictures from the web wait for a press.
+  /// How many pictures from the web wait for a press, and why.
+  final String Function(int count) waiting;
   final String pictures;
-  final String loadPicture;
   final String Function(int count) loadPictures;
 
   /// In place of a picture without words.

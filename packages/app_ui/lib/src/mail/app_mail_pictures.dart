@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:app_core/app_core.dart';
@@ -18,11 +19,13 @@ import 'app_mail_texts.dart';
 class AppMailPictures extends ChangeNotifier {
   AppMailPictures(this.open);
 
-  /// Opens a picture of the mail. The caller of it disposes what it gets. For one
+  /// Opens a picture of the mail, of which neither side has more than [side]
+  /// points: a mail can hold hundreds of large ones in small places, and each
+  /// takes memory for all of its points. The caller disposes what it gets. For one
   /// with [ShownPicture.remote] it is called only after a press; it has to keep
   /// what it loaded, because a picture that comes back into view is opened again.
   /// It throws for anything that is no picture, or too large.
-  final Future<ui.Image> Function(ShownPicture picture) open;
+  final Future<ui.Image> Function(ShownPicture picture, int side) open;
 
   final _wanted = <Uri>{};
 
@@ -30,7 +33,7 @@ class AppMailPictures extends ChangeNotifier {
   bool mayOpen(ShownPicture picture) =>
       picture.remote == null || _wanted.contains(picture.remote);
 
-  /// The picture itself was pressed, or the button for all of them.
+  /// Somebody wants to see them.
   void ask(Iterable<ShownPicture> pictures) {
     final before = _wanted.length;
     _wanted.addAll(pictures.map((picture) => picture.remote).nonNulls);
@@ -71,28 +74,26 @@ class _AppMailPictureState extends State<AppMailPicture> {
   @override
   void initState() {
     super.initState();
-    widget.pictures.addListener(_look);
-    _look();
+    widget.pictures.addListener(_change);
   }
 
   @override
   void didUpdateWidget(AppMailPicture old) {
     super.didUpdateWidget(old);
     if (old.pictures != widget.pictures) {
-      old.pictures.removeListener(_look);
-      widget.pictures.addListener(_look);
+      old.pictures.removeListener(_change);
+      widget.pictures.addListener(_change);
     }
     if (old.pictures != widget.pictures || old.picture != widget.picture) {
       _image?.dispose();
       _image = null;
       _hasFailed = false;
-      _look();
     }
   }
 
   @override
   void dispose() {
-    widget.pictures.removeListener(_look);
+    widget.pictures.removeListener(_change);
     _image?.dispose();
     super.dispose();
   }
@@ -102,43 +103,39 @@ class _AppMailPictureState extends State<AppMailPicture> {
     return path != null || bytes != null || remote != null;
   }
 
-  void _look() {
+  void _change() => setState(() {});
+
+  /// Opens it if it may be opened. Called while its place is laid out.
+  void _look(int side) {
     if (_image != null || _isOpening || _hasFailed || !_hasPlace) return;
-    if (widget.pictures.mayOpen(widget.picture)) unawaited(_open());
+    if (!widget.pictures.mayOpen(widget.picture)) return;
+    _isOpening = true;
+    unawaited(_open(side));
   }
 
-  Future<void> _open() async {
+  Future<void> _open(int side) async {
     final AppMailPicture(:picture, :pictures) = widget;
-    _isOpening = true;
-    if (mounted) setState(() {});
     ui.Image? image;
     try {
-      image = await pictures.open(picture);
+      image = await pictures.open(picture, side);
     } on Object {
       // Nothing of the mail is said about why.
     }
-    if (!mounted || picture != widget.picture || pictures != widget.pictures) {
-      image?.dispose();
-      _isOpening = false;
+    if (!mounted) return image?.dispose();
+    _isOpening = false;
+    if (picture != widget.picture || pictures != widget.pictures) {
       // Another one has come into this place meanwhile.
-      if (mounted) _look();
-      return;
+      image?.dispose();
+      return setState(() {});
     }
     setState(() {
-      _isOpening = false;
       _image = image;
       _hasFailed = image == null;
     });
   }
 
-  void _press() {
-    if (_hasFailed) {
-      _hasFailed = false;
-      unawaited(_open());
-    } else {
-      widget.pictures.ask([widget.picture]);
-    }
-  }
+  /// Somebody has asked for it before, so this needs no other question.
+  void _retry() => setState(() => _hasFailed = false);
 
   Size _roomFor(double widest) {
     final most = widest < AppMailPicture.longest
@@ -164,6 +161,21 @@ class _AppMailPictureState extends State<AppMailPicture> {
     return meant * scale;
   }
 
+  /// The longer side of its place in points of the screen, as far as that is
+  /// known before it is there.
+  int _sideFor(BuildContext context, double widest) {
+    const longest = AppMailPicture.longest;
+    final ShownPicture(:width, :height) = widget.picture;
+    final wide = math.min(math.min(width ?? longest, widest), longest);
+    final side = width != null && height != null
+        ? math.max(wide, math.min(height * wide / width, longest))
+        // It can be higher than wide. In a narrow place that is not much.
+        : wide < longest / 4
+        ? wide * 3
+        : longest;
+    return math.max((side * MediaQuery.devicePixelRatioOf(context)).ceil(), 1);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
@@ -174,6 +186,7 @@ class _AppMailPictureState extends State<AppMailPicture> {
     return LayoutBuilder(
       builder: (context, box) {
         final room = _roomFor(box.maxWidth);
+        _look(_sideFor(context, box.maxWidth));
         final frame = BoxDecoration(
           border: Border.all(color: colors.separator),
           borderRadius: theme.radius(AppRadii.xs),
@@ -206,7 +219,6 @@ class _AppMailPictureState extends State<AppMailPicture> {
                   builder: (_, _) => shown,
                 );
         }
-        final waits = !_isOpening && _hasPlace;
         final line = Container(
           width: room.width < 160
               ? (box.maxWidth < 280 ? box.maxWidth : 280)
@@ -242,9 +254,9 @@ class _AppMailPictureState extends State<AppMailPicture> {
                   textAlign: TextAlign.center,
                   style: theme.text(AppTextSizes.small),
                 ),
-              if (waits)
+              if (_hasFailed)
                 Text(
-                  _hasFailed ? texts.retry : texts.loadPicture,
+                  texts.retry,
                   textAlign: TextAlign.center,
                   style: theme
                       .text(AppTextSizes.small, weight: FontWeight.w600)
@@ -253,9 +265,12 @@ class _AppMailPictureState extends State<AppMailPicture> {
             ],
           ),
         );
-        return waits
+        // Until it is there, the words for it are the link. All pictures wait
+        // for one press above the mail, which says what follows from it.
+        final onPressed = _hasFailed ? _retry : widget.onLink;
+        return onPressed != null
             ? AppPressable(
-                onPressed: _press,
+                onPressed: onPressed,
                 radius: AppRadii.xs,
                 shrinks: false,
                 builder: (_, _) => line,

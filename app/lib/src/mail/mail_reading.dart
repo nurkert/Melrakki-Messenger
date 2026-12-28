@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -64,6 +65,16 @@ class _MailReadingState extends ConsumerState<MailReading> {
   final _loaded = <Uri, Future<Uint8List>>{};
   var _size = 0;
   bool _showsSource = false;
+  bool _showsBytes = false;
+
+  /// The HTML of the mail, unpacked and with everything written out that hides
+  /// something.
+  late List<MailSource> _readable = _unpacked();
+  List<MailSource> _unpacked() => [
+    if (widget.viewed.mail case MailContent(:final body))
+      for (final part in body)
+        if (part case HtmlPart(:final html)) MailSource(utf8.encode(html)),
+  ];
 
   /// What became of saving it.
   String? _said;
@@ -76,7 +87,8 @@ class _MailReadingState extends ConsumerState<MailReading> {
       _pictures = AppMailPictures(_open);
       _loaded.clear();
       _size = 0;
-      _showsSource = false;
+      _showsSource = _showsBytes = false;
+      _readable = _unpacked();
       _said = null;
     }
   }
@@ -87,7 +99,7 @@ class _MailReadingState extends ConsumerState<MailReading> {
     super.dispose();
   }
 
-  Future<ui.Image> _open(ShownPicture picture) async {
+  Future<ui.Image> _open(ShownPicture picture, int side) async {
     final ShownPicture(:path, :bytes, :remote) = picture;
     final Uint8List file;
     if (remote != null) {
@@ -102,7 +114,7 @@ class _MailReadingState extends ConsumerState<MailReading> {
       }
       file = await readFile(widget.raw, part);
     }
-    return profilePicture(file, side: _side, isWhole: true);
+    return profilePicture(file, side: min(side, _side), isWhole: true);
   }
 
   Future<Uint8List> _load(Uri address) async {
@@ -189,11 +201,37 @@ class _MailReadingState extends ConsumerState<MailReading> {
       text: text,
       actions: actions,
     );
+    // Most mails are packed for their way, so that nobody can read them as they
+    // came. Then the HTML is shown as it was before.
+    final readable = _readable;
+    final isReadable = readable.isNotEmpty && !_showsBytes;
+    final shown = isReadable ? readable : [MailSource(widget.raw)];
+    final pages = [
+      for (final one in shown)
+        for (var page = 0; page < one.pageCount; page++) (one, page),
+    ];
     Widget source(List<Widget> before) => AppMailSource(
-      pageCount: MailSource(widget.raw).pageCount,
-      textOf: MailSource(widget.raw).pageText,
+      key: ValueKey(isReadable),
+      pageCount: pages.length,
+      textOf: (page) => pages[page].$1.pageText(pages[page].$2),
       label: texts.mailSourceLabel,
-      above: before,
+      above: [
+        ...before,
+        if (readable.isNotEmpty) ...[
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AppSegmented<bool>(
+              touch: isTouchPlatform,
+              options: {
+                false: texts.mailSourceReadable,
+                true: texts.mailSourceBytes,
+              },
+              value: _showsBytes,
+              onChanged: (bytes) => setState(() => _showsBytes = bytes),
+            ),
+          ),
+        ],
+      ],
       padding: padding,
     );
 
@@ -291,13 +329,15 @@ class _MailReadingState extends ConsumerState<MailReading> {
 
 AppMailTexts _textsOf(AppLocalizations texts) => AppMailTexts(
   content: texts.mailContent,
+  hidden: texts.mailHidden,
   mayHide: texts.mailMayHide,
   source: texts.mailSource,
   formatted: texts.mailFormatted,
   plain: texts.mailPlain,
+  twoVersions: texts.mailTwoVersions,
   versions: texts.mailVersions,
+  waiting: texts.mailPicturesWaiting,
   pictures: texts.mailPictures,
-  loadPicture: texts.mailLoadPicture,
   loadPictures: texts.mailLoadPictures,
   picture: texts.mailPicture,
   pictureFailed: texts.mailPictureFailed,

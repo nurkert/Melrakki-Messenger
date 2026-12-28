@@ -33,6 +33,10 @@ class AppMailPiece extends StatelessWidget {
 
   static const _step = 20.0;
 
+  /// So far may letters reach out of their place. The frame leaves more, so none
+  /// can reach what the app says above the mail or beside it.
+  static const _reach = 6.0;
+
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
@@ -79,7 +83,7 @@ class AppMailPiece extends StatelessWidget {
             ),
           );
         }
-        return content;
+        return ClipRect(clipper: const _Fence(_reach), child: content);
       },
     );
   }
@@ -188,6 +192,20 @@ class AppMailPiece extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Cuts off what is further than [reach] from the piece: a tower of signs above
+/// a letter, or a letter that is wider than the screen.
+class _Fence extends CustomClipper<Rect> {
+  const _Fence(this.reach);
+
+  final double reach;
+
+  @override
+  Rect getClip(Size size) => (Offset.zero & size).inflate(reach);
+
+  @override
+  bool shouldReclip(_Fence old) => old.reach != reach;
 }
 
 class _Marker extends StatelessWidget {

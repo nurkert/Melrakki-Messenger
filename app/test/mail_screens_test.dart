@@ -84,7 +84,9 @@ void main() {
     );
     await app.settle();
     expect(asked, isEmpty);
-    expect(find.text('Load 1 picture'), findsOneWidget);
+    await tester.tap(find.text('1 picture'));
+    await app.settle();
+    expect(find.textContaining('internet address'), findsOneWidget);
     await tester.tap(find.text('Load 1 picture'));
     final image = find.descendant(
       of: find.byType(AppMailPicture),
@@ -93,6 +95,7 @@ void main() {
     await app.until(() => image.evaluate().isNotEmpty);
     expect(asked, [Uri.parse('https://img.huts.example.org/hut.jpg')]);
     expect(find.text('Load 1 picture'), findsNothing);
+    expect(find.text('1 picture'), findsNothing);
     // Out of sight and back again.
     final list = find.byType(CustomScrollView).last;
     await tester.fling(list, const Offset(0, -3000), 3000);
@@ -116,7 +119,9 @@ void main() {
       },
     );
     await app.settle();
-    await tester.tap(find.text('Load picture'));
+    await tester.tap(find.text('1 picture'));
+    await app.settle();
+    await tester.tap(find.text('Load 1 picture'));
     await app.until(
       () => find.text('This picture cannot be shown.').evaluate().isNotEmpty,
     );
@@ -152,10 +157,16 @@ void main() {
     final app = await open(tester);
     await showMail(tester, mailWith('<p>Hello</p>'));
     await app.settle();
-    expect(find.byType(AppNoticeLine), findsNothing);
-    await tester.tap(find.text('Show source'));
+    expect(find.text('Hidden text?'), findsNothing);
+    await tester.tap(find.text('Original'));
+    await app.settle();
+    // As the sender wrote it, though it came packed.
+    expect(find.text('<p>Hello</p>'), findsOneWidget);
+    expect(find.textContaining('Subject: Hut'), findsNothing);
+    await tester.tap(find.text('As received'));
     await app.settle();
     expect(find.textContaining('Subject: Hut'), findsOneWidget);
+    expect(find.text('<p>Hello</p>'), findsNothing);
     await tester.tap(find.text('Back to the mail'));
     await app.settle();
     expect(find.text('Hello', findRichText: true), findsOneWidget);
@@ -206,7 +217,8 @@ void main() {
     final app = await open(tester);
     await showMail(tester, mailWith('<p hidden>Hi</p>'));
     await app.settle();
-    expect(find.textContaining('hides text'), findsOneWidget);
+    expect(find.textContaining('may be hidden'), findsOneWidget);
     expect(find.byType(AppMailSource), findsOneWidget);
+    expect(find.text('<p hidden>Hi</p>'), findsOneWidget);
   });
 }

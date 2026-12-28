@@ -57,6 +57,7 @@ export 'src/layers/app_sheet.dart';
 export 'src/layers/app_split.dart';
 export 'src/layers/app_stage.dart';
 export 'src/layers/app_toast.dart';
+export 'src/mail/app_mail_facts.dart';
 export 'src/mail/app_mail_pictures.dart';
 export 'src/mail/app_mail_piece.dart';
 export 'src/mail/app_mail_texts.dart';

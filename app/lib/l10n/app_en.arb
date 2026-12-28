@@ -3847,16 +3847,27 @@
   },
   "exportOpenedOpen": "You see a copy. It is deleted when the app is closed or opened again. Save the file here to keep it.",
   "protectWithoutDevice": "The next try goes without fingerprint and face. Your passphrase is enough.",
+  "mailHidden": "Hidden text?",
+  "mailSourceReadable": "Readable",
+  "mailSourceBytes": "As received",
+  "mailTwoVersions": "Two versions",
+  "mailPicturesWaiting": "{count, plural, =1{1 picture} other{{count} pictures}}",
+  "@mailPicturesWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "mailContent": "What the sender wrote",
-  "mailMayHide": "This mail hides text, or has styles that cannot be judged here. Its source shows everything.",
-  "mailSource": "Show source",
+  "mailMayHide": "Some of the text in this mail may be hidden. The original shows everything that was sent.",
+  "mailSource": "Original",
   "mailSourceBack": "Back to the mail",
-  "mailSourceLabel": "Source of the mail",
+  "mailSourceLabel": "The original mail",
   "mailFormatted": "Formatted",
   "mailPlain": "Plain text",
-  "mailVersions": "The two versions of this mail use different words.",
-  "mailPictures": "Pictures from the web are not loaded. If you load them, the sender can learn when you read this mail, and your internet address.",
-  "mailLoadPicture": "Load picture",
+  "mailVersions": "The sender wrote this mail twice, and the words differ.",
+  "mailPictures": "Pictures from the web are loaded only if you want. The sender can then learn when you read this mail, and your internet address.",
   "mailLoadPictures": "{count, plural, =1{Load 1 picture} other{Load {count} pictures}}",
   "@mailLoadPictures": {
     "placeholders": {
@@ -3869,7 +3880,7 @@
   "mailPictureFailed": "This picture cannot be shown.",
   "mailQuoteShow": "Show the quoted mail",
   "mailQuoteHide": "Hide the quoted mail",
-  "mailIsCut": "This mail goes on. The rest is in its source.",
+  "mailIsCut": "This mail goes on. The original has the rest.",
   "mailLeadsTo": "leads to {place}",
   "@mailLeadsTo": {
     "placeholders": {
@@ -3896,7 +3907,7 @@
   "mailPackedText": "Its text cannot be shown here yet. Save it to open it with another program.",
   "mailSigned": "This mail has a signature that was not checked. It proves nothing about the sender.",
   "mailSave": "Save mail",
-  "mailUnreadable": "This mail cannot be shown as usual. This is its source.",
-  "mailTookLong": "This mail took too long to read. This is its source.",
+  "mailUnreadable": "This mail cannot be shown as usual. This is the original.",
+  "mailTookLong": "This mail took too long to read. This is the original.",
   "mailEmpty": "This mail has no text."
 }
