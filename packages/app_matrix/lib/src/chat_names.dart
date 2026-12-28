@@ -7,12 +7,23 @@ import 'package:matrix/matrix.dart';
 
 import 'links.dart';
 import 'matrix_settings.dart' show maxName;
-import 'message_index.dart' show nameFrom;
 import 'untrusted.dart';
+
+/// A chat with what tells how it is called. [people] holds everybody but the
+/// user, and null for whoever has no name.
+typedef ReadChat = ({
+  String id,
+  String? name,
+  String? namedBy,
+  String? address,
+  String? contact,
+  Map<String, String?> people,
+  int? others,
+});
 
 /// The chats in the answer to a sync, only by their names. Everything in it is
 /// what others have written, so what is odd is left out.
-Future<List<ChatName>> readChatNames(List<int> body, String ownId) =>
+Future<List<ReadChat>> readChatNames(List<int> body, String ownId) =>
     Isolate.run(() {
       final answer = jsonDecode(utf8.decode(body));
       final direct = _directIn(answer);
@@ -37,7 +48,7 @@ Map<String, String> _directIn(Object? answer) => {
               if (chat is String) chat: person,
 };
 
-ChatName? _nameOf(String id, Object? chat, String? contact, String ownId) {
+ReadChat? _nameOf(String id, Object? chat, String? contact, String ownId) {
   if (!isChatId(id)) return null;
   final events = [
     if (chat case {'state': {'events': final List<Object?> events}}) ...events,
@@ -45,6 +56,7 @@ ChatName? _nameOf(String id, Object? chat, String? contact, String ownId) {
       ...events,
   ];
   String? name;
+  String? namedBy;
   String? address;
   // Null for whoever has no name.
   final people = <String, String?>{};
@@ -60,6 +72,9 @@ ChatName? _nameOf(String id, Object? chat, String? contact, String ownId) {
           return null;
         case EventTypes.RoomName when key.isEmpty:
           name = cleanName(cleanText(content['name'], maxName));
+          namedBy = event['sender'] is String
+              ? event['sender']! as String
+              : null;
         case EventTypes.RoomCanonicalAlias when key.isEmpty:
           address = isChatAddress(content['alias'])
               ? content['alias']! as String
@@ -70,18 +85,51 @@ ChatName? _nameOf(String id, Object? chat, String? contact, String ownId) {
                 const {'join', 'invite'}.contains(content['membership']):
           final chosen = content['displayname'];
           people[key] = chosen is String && cleanName(chosen).isNotEmpty
-              ? nameFrom(chosen, key)
+              ? cleanName(chosen)
               : null;
       }
     }
   }
-  final sorted = {if (contact != null) contact: people[contact], ...people};
+  return (
+    id: id,
+    name: name == null || name.isEmpty ? null : name,
+    namedBy: namedBy,
+    address: address,
+    contact: contact,
+    people: {if (contact != null) contact: people[contact], ...people},
+    others: _othersIn(chat),
+  );
+}
+
+/// [chat] as somebody chooses it. [personOf] says how people are called, and
+/// [isBot] who only passes messages on and is not shown.
+ChatName chatNameOf(
+  ReadChat chat, {
+  required Person Function(String id, List<Object?> said) personOf,
+  required bool Function(String id) isBot,
+}) {
+  final (:id, :name, :namedBy, :address, :contact, :people, :others) = chat;
+  final shown = {
+    for (final MapEntry(:key, :value) in people.entries)
+      if (!isBot(key)) key: value,
+  };
+  final hidden = people.length - shown.length;
+  // A bridge calls the private chat after the person.
+  final isOfPerson =
+      hidden == 1 && shown.length == 1 && namedBy != null && isBot(namedBy);
+  final names = [
+    for (final MapEntry(key: user, value: said) in shown.entries)
+      if (said != null || isOfPerson)
+        personOf(user, [said, if (isOfPerson) name]).name,
+  ].where((name) => name.isNotEmpty);
   return ChatName(
     id,
-    name: name == null || name.isEmpty ? address : name,
-    people: [...sorted.values.nonNulls.take(5)],
-    others: _othersIn(chat) ?? (sorted.isEmpty ? null : sorted.length),
-    isDirect: contact != null && people.keys.every((id) => id == contact),
+    name: isOfPerson && names.isNotEmpty ? null : name ?? address,
+    people: [...names.take(5)],
+    others: others == null
+        ? (shown.isEmpty ? null : shown.length)
+        : others - hidden,
+    isDirect: shown.length == 1 && (contact == shown.keys.single || isOfPerson),
   );
 }
 

@@ -243,10 +243,15 @@ void main() {
       userId,
     );
     expect(names.map((c) => c.id), [roomId, added]);
-    expect(names.first.name, isNull);
+    final first = chatNameOf(
+      names.first,
+      personOf: (id, said) => Person(id, nameFrom(said.firstOrNull, id)),
+      isBot: (_) => false,
+    );
+    expect(first.name, isNull);
     // Somebody without a name is counted, and not called by an ID.
-    expect(names.first.people, isEmpty);
-    expect(names.first.others, 1);
+    expect(first.people, isEmpty);
+    expect(first.others, 1);
   });
 
   test('an added chat comes with what the server has of it', () async {

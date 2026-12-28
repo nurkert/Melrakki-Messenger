@@ -38,6 +38,7 @@ export 'src/conversation_resolver.dart';
 export 'src/entry.dart';
 export 'src/fail_reason.dart';
 export 'src/first_contact.dart';
+export 'src/person_names.dart';
 export 'src/profile_book.dart';
 export 'src/profile_reader.dart' show ProfileException;
 export 'src/reply_reader.dart' show ReplyReader;

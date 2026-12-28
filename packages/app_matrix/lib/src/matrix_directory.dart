@@ -7,9 +7,9 @@ import 'package:matrix/matrix.dart';
 import 'links.dart';
 import 'matrix_client.dart';
 import 'matrix_settings.dart';
-import 'message_index.dart';
 import 'quiet.dart';
 import 'untrusted.dart';
+import 'whose_name.dart';
 import 'whose_picture.dart';
 import 'work_store.dart';
 
@@ -142,15 +142,18 @@ final class MatrixDirectory implements ChatDirectory {
           ? EndingKind.removed
           : EndingKind.refused,
       name: wasMember ? _nameOf(client, room!) : _work.asked[id],
-      by: Person(
-        sender!,
-        said != null
-            ? nameFrom(said.content['displayname'], sender)
-            : room != null
-            ? nameOf(room, sender)
-            : nameFrom(null, sender),
-        pictureId: client.pictureOfKnown(sender),
-      ),
+      by: room == null
+          ? client.personFound(
+              sender!,
+              said?.content['displayname'],
+              pictureId: client.pictureOfKnown(sender),
+            )
+          : client.personIn(
+              room,
+              sender!,
+              said: said?.content['displayname'],
+              pictureId: client.pictureOfKnown(sender),
+            ),
       reason: cleanLines(last.content['reason'], maxReason),
       time: sent.isAfter(now) ? now : sent,
     );
@@ -162,7 +165,10 @@ final class MatrixDirectory implements ChatDirectory {
       _shownName(
         [
           for (final id in {?room.directChatMatrixID, ...?room.summary.mHeroes})
-            if (id != client.userID) nameOf(room, id),
+            if (id != client.userID)
+              if (client.personIn(room, id).name case final name
+                  when name.isNotEmpty)
+                name,
         ].join(', '),
       );
 
@@ -235,9 +241,9 @@ final class MatrixDirectory implements ChatDirectory {
     return Invitation(
       chatId: room.id,
       // What the invitation says about a picture comes from a stranger.
-      inviter: Person(
+      inviter: client.personIn(
+        room,
         inviter,
-        nameOf(room, inviter),
         pictureId: client.pictureOfKnown(inviter),
       ),
       name: _shownName(room.name),
@@ -281,9 +287,9 @@ final class MatrixDirectory implements ChatDirectory {
               id != client.userID &&
               !(client.bridged?.isHiddenBot(id) ?? false)) {
         found[id] ??= FoundPerson(
-          Person(
+          client.personFound(
             id,
-            nameFrom(result['display_name'], id),
+            result['display_name'],
             pictureId: client.pictureOfFound(id, result['avatar_url']),
           ),
         );
@@ -297,9 +303,9 @@ final class MatrixDirectory implements ChatDirectory {
     try {
       final profile = await client.ask('v3/profile/${Uri.encodeComponent(id)}');
       return FoundPerson(
-        Person(
+        client.personFound(
           id,
-          nameFrom(profile['displayname'], id),
+          profile['displayname'],
           pictureId: client.pictureOfFound(id, profile['avatar_url']),
         ),
       );
@@ -308,7 +314,7 @@ final class MatrixDirectory implements ChatDirectory {
     } on AccountException {
       // The person's server did not answer the own one.
     }
-    return FoundPerson(Person(id, nameFrom(null, id)), isConfirmed: false);
+    return FoundPerson(client.personFound(id, null), isConfirmed: false);
   }
 
   @override

@@ -9,6 +9,10 @@
     "programs": ["mautrix-signal"],
     "ghosts": "signal_.+"
   },
+  "people": {
+    "ids": "signal_(?:pni__)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    "nameless": "Unknown user"
+  },
   "prefix": { "default": "!signal" },
   "reserved": ["discard-sender-key"],
   "logins": [{ "flow": "qr", "kind": "qr", "recommended": true }],

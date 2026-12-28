@@ -10,6 +10,10 @@
     "called": ["Facebook Messenger", "Messenger", "Facebook"],
     "ghosts": "(?:facebook|messenger|meta)_.+"
   },
+  "people": {
+    "ids": "(?:facebook|messenger|meta)_[0-9]+",
+    "nameless": "Unknown user"
+  },
   "prefix": { "default": "!fb" },
   "reserved": ["toggle-encryption"],
   "logins": [

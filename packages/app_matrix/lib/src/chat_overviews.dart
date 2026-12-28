@@ -120,6 +120,9 @@ final class ChatOverviews {
   static const _settledFirst = 20;
   static const _mostFirst = 40;
 
+  /// Whether the messages of a chat are kept here, with the names of then.
+  bool holds(String chatId) => _overviews.containsKey(chatId);
+
   static Message? _lastIn(MessageIndex index) =>
       index.messages.where((m) => m.content.isNews).firstOrNull;
 

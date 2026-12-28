@@ -109,7 +109,110 @@ bool posesAsId(String name, {String? userId}) {
   return _idLike.hasMatch(clean.replaceAll(own, ''));
 }
 
+/// Our own sign for what tells two people apart, see [PersonMark], with what
+/// looks like it.
+final _markSign = RegExp(r'[·•‧∙⋅・･᛫●]\s*(?=[\p{L}\p{N}]{4,}$)', unicode: true);
+
 /// [name] as it may stand for [userId]: see [cleanName], and empty if it poses
-/// as the ID of somebody else.
+/// as the ID of somebody else. Nobody can end their name in our own sign.
 String cleanPersonName(String name, String? userId) =>
-    posesAsId(name, userId: userId) ? '' : cleanName(name);
+    posesAsId(name, userId: userId)
+    ? ''
+    : cleanName(name).replaceFirst(_markSign, '-');
+
+final _numberLike = RegExp(r'^[^\p{L}]+$', unicode: true);
+final _digit = RegExp(r'[\p{Nd}∙•·*]', unicode: true);
+
+/// Whether [name] could be read as a telephone number, also one with a part
+/// left out. As a name it is a claim that nobody has checked.
+bool isNumberLike(String name) {
+  final clean = cleanName(name);
+  return _numberLike.hasMatch(clean) && _digit.allMatches(clean).length >= 6;
+}
+
+String _firstPartOf(String userId) {
+  final end = userId.indexOf(':');
+  return userId.substring(
+    userId.startsWith('@') ? 1 : 0,
+    end < 0 ? userId.length : end,
+  );
+}
+
+final _notInTail = RegExp('[^a-zA-Z0-9]+');
+final _onlyDigits = RegExp(r'^[0-9]{5,}$');
+
+/// Whether the first part of [userId] was chosen by a person and says something
+/// to others, such as `mira` in `@mira:example.org`. A program makes others: a
+/// number, or many characters without a sense.
+bool isReadableId(String userId) {
+  final name = _firstPartOf(userId);
+  return name.isNotEmpty &&
+      name.length <= 24 &&
+      !name.contains('=') &&
+      !name.split(_notInTail).any(_onlyDigits.hasMatch);
+}
+
+/// The name that somebody has given themselves or was given, on one line. Without
+/// one the first part of their ID if a person can read it, and otherwise
+/// nothing: see [PersonMark]. Many servers call new people by that part, which
+/// is no name then.
+String nameFrom(Object? chosen, String userId) {
+  final name = chosen is String ? cleanName(chosen) : '';
+  final first = cleanName(_firstPartOf(userId));
+  if (name.isNotEmpty && name != first && name != userId) return name;
+  return isReadableId(userId) ? first : '';
+}
+
+/// What stands for somebody without a name, and beside a name that others have
+/// too, in place of an ID that says nothing to a person.
+final class PersonMark {
+  const PersonMark(this.tail, {this.service});
+
+  /// Null for somebody whose ID can be read: then that stands there.
+  static PersonMark? of(String userId) =>
+      isReadableId(userId) ? null : PersonMark(PersonTails.shortOf(userId));
+
+  /// The end of the ID, see [PersonTails].
+  final String tail;
+
+  /// What people call the service that this person is at. Only for those whom a
+  /// bridge that the user has confirmed has made.
+  final String? service;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PersonMark && other.tail == tail && other.service == service;
+
+  @override
+  int get hashCode => Object.hash(tail, service);
+}
+
+/// The ends of IDs, as long as it takes to tell some people apart.
+final class PersonTails {
+  PersonTails(Iterable<String> userIds) {
+    for (final id in userIds) {
+      (_byEnd[shortOf(id)] ??= {}).add(_coreOf(id));
+    }
+  }
+
+  final _byEnd = <String, Set<String>>{};
+
+  static String _coreOf(String userId) =>
+      _firstPartOf(userId).replaceAll(_notInTail, '');
+
+  static String _end(String core, int length) =>
+      core.length <= length ? core : core.substring(core.length - length);
+
+  static String shortOf(String userId) => _end(_coreOf(userId), 4);
+
+  String of(String userId) {
+    final core = _coreOf(userId);
+    final others = {...?_byEnd[_end(core, 4)]}..remove(core);
+    var length = 4;
+    while (length < core.length &&
+        others.any((other) => _end(other, length) == _end(core, length))) {
+      length += 2;
+    }
+    return _end(core, length);
+  }
+}

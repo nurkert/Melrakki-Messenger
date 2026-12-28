@@ -79,6 +79,30 @@
         }
       }
     },
+    "people": {
+      "description": "How the bridge calls the people of its service.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ids": {
+          "description": "The first part of their Matrix ID. Only what is certainly a telephone number with its country code may be the part 'phone', and only a user name 'username'.",
+          "$ref": "#/$defs/pattern"
+        },
+        "endings": {
+          "description": "What the program puts behind every name, in brackets.",
+          "type": "array",
+          "maxItems": 400,
+          "items": {
+            "type": "string",
+            "pattern": "^\\([^()\\s][^()]{0,37}\\)$"
+          }
+        },
+        "nameless": {
+          "description": "What it says of somebody without a name, after the ending was taken off.",
+          "$ref": "#/$defs/pattern"
+        }
+      }
+    },
     "prefix": {
       "type": "object",
       "additionalProperties": false,

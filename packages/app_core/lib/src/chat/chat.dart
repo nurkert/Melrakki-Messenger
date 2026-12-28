@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'message.dart';
+import 'names.dart';
 
 /// About which messages of a chat the user is told.
 enum ChatNotices { all, mentions, none }
@@ -10,6 +11,8 @@ final class Chat {
     required this.id,
     required this.name,
     required List<String> people,
+    List<PersonMark> nameless = const [],
+    this.count,
     required this.isDirect,
     required this.isEncrypted,
     required this.unread,
@@ -22,7 +25,8 @@ final class Chat {
     this.pinOrder,
     this.bridge,
     this.isWithBot = false,
-  }) : people = List.unmodifiable(people);
+  }) : people = List.unmodifiable(people),
+       nameless = List.unmodifiable(nameless);
 
   final String id;
 
@@ -31,6 +35,13 @@ final class Chat {
 
   /// Names of a few other members.
   final List<String> people;
+
+  /// What stands for those of them who have no name.
+  final List<PersonMark> nameless;
+
+  /// How many are in it with the user, without those who are hidden. Null if the
+  /// server did not say.
+  final int? count;
 
   /// A chat with one person, and nobody else is in it now.
   final bool isDirect;

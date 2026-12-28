@@ -69,11 +69,14 @@ final class TextContent extends MessageContent {
 }
 
 final class RedactedContent extends MessageContent {
-  const RedactedContent({this.byId, this.byName, this.reason});
+  const RedactedContent({this.byId, this.byName, this.byMark, this.reason});
 
   /// Who deleted it, if the server says so.
   final String? byId;
   final String? byName;
+
+  /// See [Person.mark].
+  final PersonMark? byMark;
   final String? reason;
 
   @override
@@ -81,6 +84,7 @@ final class RedactedContent extends MessageContent {
       other is RedactedContent &&
       other.byId == byId &&
       other.byName == byName &&
+      other.byMark == byMark &&
       other.reason == reason;
 
   @override
@@ -116,10 +120,16 @@ enum Protection {
 
 /// Somebody in a chat, with the name and the picture they chose.
 final class Person {
-  const Person(this.id, this.name, {this.pictureId});
+  const Person(this.id, this.name, {this.pictureId, this._mark});
 
   final String id;
+
+  /// Empty if they have none that could be shown.
   final String name;
+  final PersonMark? _mark;
+
+  /// What tells who this is where the name does not. Null if the ID does.
+  PersonMark? get mark => _mark ?? PersonMark.of(id);
 
   /// For `ProfilePictures`. Null without a picture, for somebody the user
   /// ignores, and where it may not be loaded, such as with an invitation.
@@ -134,6 +144,7 @@ final class Person {
       other is Person &&
       other.id == id &&
       other.name == name &&
+      other._mark == _mark &&
       other.pictureId == pictureId;
 
   @override
@@ -298,6 +309,7 @@ final class Message {
     required this.id,
     required this.senderId,
     required this.senderName,
+    this.senderMark,
     this.senderPictureId,
     this.isNameShared = false,
     required this.time,
@@ -322,6 +334,9 @@ final class Message {
   final String key;
   final String senderId;
   final String senderName;
+
+  /// See [Person.mark].
+  final PersonMark? senderMark;
 
   /// See [Person.pictureId].
   final String? senderPictureId;
@@ -363,7 +378,12 @@ final class Message {
 
   bool get isMine => delivery != null;
 
-  Person get sender => Person(senderId, senderName, pictureId: senderPictureId);
+  Person get sender => Person(
+    senderId,
+    senderName,
+    pictureId: senderPictureId,
+    mark: senderMark,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -373,6 +393,7 @@ final class Message {
           other.key == key &&
           other.senderId == senderId &&
           other.senderName == senderName &&
+          other.senderMark == senderMark &&
           other.senderPictureId == senderPictureId &&
           other.isNameShared == isNameShared &&
           other.time == time &&

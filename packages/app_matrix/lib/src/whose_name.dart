@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:app_core/app_core.dart';
+import 'package:matrix/matrix.dart';
+
+import 'matrix_client.dart';
+
+/// The one place that says how somebody is called. For people at the service of
+/// a confirmed bridge `PersonNames` in `app_bridges` decides, for everybody else
+/// `nameFrom` in `app_core`. Nothing here ever makes a name of an ID that a
+/// person cannot read: then the name is empty, and [Person.mark] stands there.
+extension WhoseName on MatrixClient {
+  /// Somebody as [room] knows them, or as [said] where that is given. [tails]
+  /// are those of the people beside whom they are shown.
+  Person personIn(
+    Room room,
+    String userId, {
+    Object? said,
+    PersonTails? tails,
+    String? pictureId,
+  }) => _person(
+    userId,
+    [
+      said ??
+          room.getState(EventTypes.RoomMember, userId)?.content['displayname'],
+      // After a start only few people are in the memory of the SDK.
+      bridged?.nameIn(room.id, userId),
+      if (bridged?[room.id]?.contact == userId && isNamedByBridge(room))
+        room.name,
+    ],
+    chatId: room.id,
+    tails: tails,
+    pictureId: pictureId,
+  );
+
+  /// Somebody outside of all chats. [said] is what the server calls them.
+  Person personFound(String userId, Object? said, {String? pictureId}) =>
+      _person(userId, [said], pictureId: pictureId);
+
+  /// The same with several places that say it, the best first.
+  Person personSaid(String userId, List<Object?> said) => _person(userId, said);
+
+  Person _person(
+    String userId,
+    List<Object?> said, {
+    String? chatId,
+    PersonTails? tails,
+    String? pictureId,
+  }) {
+    final atService = bridged?.nameOf(userId, said, chatId: chatId);
+    final isReadable = atService == null && isReadableId(userId);
+    return Person(
+      userId,
+      atService?.name ?? nameFrom(said.whereType<String>().firstOrNull, userId),
+      pictureId: pictureId,
+      mark: isReadable
+          ? null
+          : PersonMark(
+              tails?.of(userId) ?? PersonTails.shortOf(userId),
+              service: atService?.service,
+            ),
+    );
+  }
+
+  /// Whether the bridge of the private chat [room] has given it its name. That
+  /// is the name of the person then, with whatever the bridge puts behind it.
+  bool isNamedByBridge(Room room) =>
+      switch (room.getState(EventTypes.RoomName)?.senderId) {
+        null => false,
+        final by =>
+          (bridged?.isBot(by) ?? false) ||
+              (bridged?.isGhostIn(room.id, by) ?? false),
+      };
+}
