@@ -123,6 +123,10 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   /// How long a page that says "signed in" may take until all values are there.
   static const patience = Duration(seconds: 10);
 
+  /// How long the engine may take to close a window. One that never answers must
+  /// hold up neither a new beginning nor the way out.
+  static const closing = Duration(seconds: 5);
+
   /// Longer than any cookie or header a browser would send.
   static const maxValue = 16 * 1024;
 
@@ -170,7 +174,8 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   VoidCallback? onLeavePage;
 
   /// The values by their IDs, or null if it was cancelled or cannot be. Comes
-  /// once, after everything on the page was erased.
+  /// once, after everything on the page was erased, or after [closing] if the
+  /// engine does not say so.
   Future<Map<String, Secret>?> get result => _result.future;
   final _result = Completer<Map<String, Secret>?>();
 
@@ -308,7 +313,7 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     _fromScript = {};
     final visit = _visit;
     _visit = null;
-    await visit?.close();
+    await visit?.close().timeout(closing, onTimeout: () {});
   }
 
   void _stop(WebSignInEnd end) {
