@@ -213,6 +213,7 @@ final class BotProfile {
     this.isAlonePrivate = false,
     this.chats,
     this.delivery,
+    this.elsewhere,
     this.isAdded = false,
   });
 
@@ -262,6 +263,9 @@ final class BotProfile {
   /// How the bot says that a message did not get through. Null if that is not
   /// known.
   final DeliveryRules? delivery;
+
+  /// Describes the links of the service that only its own app can follow.
+  final SafePattern? elsewhere;
 
   /// Whether the user added it. It can name any service, also one of the app,
   /// so whoever offers it has to say that it did not come with the app.

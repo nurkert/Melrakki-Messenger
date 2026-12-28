@@ -10,6 +10,7 @@
     "ghosts": "discord_.+"
   },
   "people": { "ids": "discord_[0-9]+" },
+  "elsewhere": "https://(?:discord\\.gg|(?:www\\.)?discord\\.com/invite)/[!-~]+",
   "prefix": {
     "default": "!discord",
     "learn": "This is (?:not )?your management room: prefixing commands with `(?P<prefix>[^`\\s]+)` is (?:not )?required\\.(?s:\\n.*)?"

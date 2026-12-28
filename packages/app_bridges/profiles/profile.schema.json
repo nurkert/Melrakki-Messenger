@@ -434,6 +434,10 @@
         ]
       }
     },
+    "elsewhere": {
+      "description": "The links of the service that its bridge cannot follow, but its own app can. They begin with https://.",
+      "$ref": "#/$defs/pattern"
+    },
     "alonePrivate": {
       "description": "Whether a room of this bridge is a chat with one person if somebody of the service is alone with the user there. Only for a program that does not say what kind a room is.",
       "type": "boolean"

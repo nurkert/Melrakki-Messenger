@@ -5,6 +5,7 @@ import 'bot_chats.dart';
 import 'bot_profile.dart';
 import 'bot_room.dart';
 import 'bridge_registry.dart';
+import 'bridge_starts.dart';
 import 'bridge_text.dart';
 import 'changing_connector.dart';
 import 'chat_connector.dart';
@@ -115,6 +116,10 @@ abstract interface class BridgeConnection {
   /// nobody can tell which.
   WebPage? pageOf(SignInMethod way);
 
+  /// What can be begun at the service. Null where the account does not know its
+  /// chats.
+  BridgeStarts? get starts;
+
   /// How much the service minds that a bridge uses an account.
   RiskLevel get risk;
 
@@ -181,6 +186,8 @@ final class OpenConnections implements BridgeConnections {
     required this._looksLikeOwnKey,
     this._onProven,
     this._onSignedOut,
+    this._places,
+    this._groups,
     this._now = DateTime.now,
   });
 
@@ -190,6 +197,8 @@ final class OpenConnections implements BridgeConnections {
   final bool Function(String entry) _looksLikeOwnKey;
   final void Function(ConfirmedBridge bridge, BridgeLogin login)? _onProven;
   final void Function(ConfirmedBridge bridge, BridgeLogin login)? _onSignedOut;
+  final ServiceChats? _places;
+  final GroupRooms? _groups;
   final DateTime Function() _now;
 
   final _all = <BridgeId, _Connection>{};
@@ -273,6 +282,24 @@ final class _Connection implements BridgeConnection {
       !profile.isAdded && profile.service == _known?.bridge.service,
   };
 
+  @override
+  late final BridgeStarts? starts = switch (_home._places) {
+    null => null,
+    final chats => BridgeStarts(
+      registry: _home._registry,
+      bridge: () => switch (_known?.bridge) {
+        final bridge? when _home._registry()!.holds(bridge) => bridge,
+        _ => null,
+      },
+      way: () async {
+        if (_way == null) await open();
+        return _way == null ? null : _connector;
+      },
+      chats: chats,
+      makesGroups: _home._groups != null,
+    ),
+  };
+
   // The contact
 
   @override
@@ -297,7 +324,9 @@ final class _Connection implements BridgeConnection {
     if (_isClosed) return;
     switch (made) {
       case Contact() when holds:
-        _use(ChatConnector(bridge, made, now: _home._now));
+        _use(
+          ChatConnector(bridge, made, now: _home._now, rooms: _home._groups),
+        );
       case Contact():
         _fail(ContactProblem.notConfirmed);
       case NoContact(:final problem, :final text, :final devices):

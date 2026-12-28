@@ -2,23 +2,31 @@
 import 'dart:async';
 
 import 'account_list.dart';
+import 'bot_chats.dart' show GroupRooms;
 import 'bot_command.dart';
 import 'bot_profile.dart';
 import 'bot_reply.dart';
 import 'bot_room.dart';
 import 'bot_talk.dart';
-import 'bridge_registry.dart' show ConfirmedBridge;
+import 'bridge_registry.dart' show ConfirmedBridge, isGhostOf;
 import 'bridge_text.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
 import 'first_contact.dart';
+import 'group_check.dart';
+import 'reply_reader.dart';
 import 'sign_in.dart';
+import 'user_id.dart';
 
 /// Talks to a bridge in the chat with its bot, after a [Contact] with it.
-/// Groups are missing: they need a room of their own.
 final class ChatConnector implements BridgeConnector {
-  ChatConnector(this.bridge, this._contact, {this._now = DateTime.now})
-    : _logins = _contact.accounts {
+  /// Without [groups], which makes rooms, there are no groups.
+  ChatConnector(
+    this.bridge,
+    this._contact, {
+    this._now = DateTime.now,
+    this._rooms,
+  }) : _logins = _contact.accounts {
     _asOf = _now();
     _contact.talk.hints.listen(
       (hint) {
@@ -41,6 +49,7 @@ final class ChatConnector implements BridgeConnector {
   @override
   final ConfirmedBridge bridge;
   final Contact _contact;
+  final GroupRooms? _rooms;
   final DateTime Function() _now;
 
   AccountList _logins;
@@ -125,8 +134,9 @@ final class ChatConnector implements BridgeConnector {
   BotProfile get _profile => _talk.profile;
 
   @override
-  Set<String> get actions =>
-      _profile.abilities.difference(const {BridgeAbility.createGroup});
+  Set<String> get actions => _rooms == null
+      ? _profile.abilities.difference(const {BridgeAbility.createGroup})
+      : _profile.abilities;
 
   @override
   Future<BridgeAbilities> abilities() async => BridgeAbilities(
@@ -143,6 +153,25 @@ final class ChatConnector implements BridgeConnector {
   /// Runs [action] of the profile for [login], with [entry] in the gap that is
   /// left.
   Future<BotReply> _act(String action, LoginId login, [String? entry]) async {
+    final known = await _ready(action, login);
+    try {
+      return await _talk.run(action, _valuesFor(known, login, entry));
+    } on ParamException {
+      throw const BridgeFailure(FailReason.wrongInput);
+    }
+  }
+
+  static Map<String, String> _valuesFor(
+    BotAction action,
+    LoginId login, [
+    String? entry,
+  ]) => {
+    for (final MapEntry(key: name, value: param) in action.params.entries)
+      name: _isAccount(param) ? login.value : entry ?? '',
+  };
+
+  /// The [action] of the profile, if it can be meant for [login] alone.
+  Future<BotAction> _ready(String action, LoginId login) async {
     final known = _profile.actions[action];
     if (known == null) throw const BridgeFailure(FailReason.notSupported);
     // Nobody has agreed that the server reads it.
@@ -160,14 +189,7 @@ final class ChatConnector implements BridgeConnector {
     if (!isNamed && !isOnly) {
       throw const BridgeFailure(FailReason.notSupported);
     }
-    try {
-      return await _talk.run(action, {
-        for (final MapEntry(key: name, value: param) in known.params.entries)
-          name: _isAccount(param) ? login.value : entry ?? '',
-      });
-    } on ParamException {
-      throw const BridgeFailure(FailReason.wrongInput);
-    }
+    return known;
   }
 
   /// Another device can have added an account or signed one out.
@@ -204,7 +226,8 @@ final class ChatConnector implements BridgeConnector {
   PeopleSearch? get people =>
       actions.any(BridgeAbility.ofPeople.contains) ? _People(this) : null;
   @override
-  GroupCreation? get groups => null;
+  GroupCreation? get groups =>
+      actions.contains(BridgeAbility.createGroup) ? _Groups(this) : null;
   @override
   LinkJoining? get links =>
       actions.contains(BridgeAbility.joinByLink) ? _Links(this) : null;
@@ -309,8 +332,103 @@ final class _Links implements LinkJoining {
   }
 
   @override
-  Future<void> join(LoginId login, String link) async {
-    await _way._act(BridgeAbility.joinByLink, login, link);
+  Future<BridgeText?> join(LoginId login, String link) async =>
+      switch (await _way._act(BridgeAbility.joinByLink, login, link)) {
+        DoneReply(:final name) => name,
+        _ => null,
+      };
+}
+
+final class _Groups implements GroupCreation {
+  const _Groups(this._way);
+
+  final ChatConnector _way;
+
+  @override
+  GroupNeeds get needs =>
+      _way._profile.actions[BridgeAbility.createGroup]!.group ??
+      const GroupNeeds();
+
+  @override
+  Future<CreatedGroup> create(
+    LoginId login,
+    List<String> people, {
+    String? name,
+  }) async {
+    final bot = _way.bridge.bot;
+    final profile = _way._profile;
+    final chosen = {...people};
+    final title = name?.trim() ?? '';
+    checkGroup(needs, chosen, title, bot: bot);
+    // Whoever is in the room is taken into the group, so nobody else may be.
+    if (!chosen.every((user) => isGhostOf(profile, bot, user))) {
+      throw const BridgeFailure(FailReason.wrongInput);
+    }
+    final action = await _way._ready(BridgeAbility.createGroup, login);
+    final before = _way._talk;
+    final reader = ReplyReader(profile, server: partsOfUserId(bot)!.server);
+    final room = await _way._rooms!.makeGroupRoom(
+      bot,
+      chosen,
+      name: title.isEmpty ? null : title,
+      isComplaint: (message) => FirstContact.isComplaint(reader, message),
+      holds: before.holds,
+    );
+    final talk = BotTalk(
+      profile: profile,
+      room: room.talk,
+      bot: bot,
+      holds: before.holds,
+      looksLikeOwnKey: before.looksLikeOwnKey,
+      prefix: before.prefix,
+      now: before.now,
+      isNewRoom: true,
+    );
+    try {
+      final reply = await talk.run(
+        BridgeAbility.createGroup,
+        ChatConnector._valuesFor(action, login),
+      );
+      room.keep();
+      return CreatedGroup(
+        room.chat,
+        notAdded: switch (reply) {
+          DoneReply(:final remark?) => _namedIn(remark.value, chosen),
+          _ => const {},
+        },
+      );
+    } on BridgeFailure catch (failure) {
+      if (failure.reason == FailReason.noAnswer ||
+          failure.reason == FailReason.notUnderstood) {
+        room.leaveOpen();
+        throw BridgeFailure(failure.reason, failure.text, room.chat);
+      }
+      await room.giveUp();
+      rethrow;
+    } on ParamException {
+      await room.giveUp();
+      throw const BridgeFailure(FailReason.wrongInput);
+    } finally {
+      await talk.close();
+    }
+  }
+
+  static final _quoted = RegExp(r'`([^`\n]{1,255})`');
+
+  /// Those of [people] whom [remark] names, by their Matrix ID or by the one at
+  /// the service, with which the first part of the other ends.
+  static Set<String> _namedIn(String remark, Set<String> people) {
+    final named = {
+      for (final match in _quoted.allMatches(remark)) match[1]!.toLowerCase(),
+    };
+    return {
+      for (final user in people)
+        if (named.contains(user) ||
+            named.any(
+              (id) => partsOfUserId(user)!.name.toLowerCase().endsWith('_$id'),
+            ))
+          user,
+    };
   }
 }
 

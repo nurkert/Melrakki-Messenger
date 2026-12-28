@@ -14,6 +14,7 @@
     "ids": "(?:facebook|messenger|meta)_[0-9]+",
     "nameless": "Unknown user"
   },
+  "elsewhere": "https://m\\.me/j/[!-~]+",
   "prefix": { "default": "!fb" },
   "reserved": ["toggle-encryption"],
   "logins": [

@@ -33,6 +33,7 @@ export 'src/bridge_registry.dart'
 export 'src/bridge_search.dart';
 export 'src/bridge_settings.dart';
 export 'src/bridge_sources.dart';
+export 'src/bridge_starts.dart';
 export 'src/bridge_text.dart';
 export 'src/changing_connector.dart';
 export 'src/chat_connector.dart';
