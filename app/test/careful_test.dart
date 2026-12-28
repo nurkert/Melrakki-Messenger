@@ -858,6 +858,12 @@ void main() {
     // It was never sent either.
     expect(late().corner.sign, isNull);
     expect(late().semanticLabel, isNot(contains('Waiting to be sent')));
+    await tester.tap(find.text('late'), buttons: kSecondaryButton);
+    await app.settle();
+    // The head of its menu says the time, and nothing that is not true.
+    final menu = tester.widget<AppMenuEntries>(find.byType(AppMenuEntries));
+    expect(menu.about, isNotEmpty);
+    expect(menu.about, isNot(contains('Waiting to be sent')));
   });
 
   testApp('a typed reason stays when the dialog is closed', (tester) async {
