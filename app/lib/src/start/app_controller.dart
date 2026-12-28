@@ -34,6 +34,7 @@ import 'local_store.dart';
 import 'quiet.dart';
 import 'start_record.dart';
 import 'system_links.dart';
+import 'system_power.dart';
 import 'waiting_picture.dart';
 
 /// Which part of the app can be on the screen now.
@@ -143,6 +144,7 @@ final class AppController extends Notifier<AppPhase> {
   bool _hasLooked = false;
   StreamSubscription<void>? _endSignals;
   SystemLinks? _links;
+  SystemPower? _power;
   FileDrops? _drops;
   BrowserTrips? _trips;
   SystemNotices? _notices;
@@ -528,6 +530,7 @@ final class AppController extends Notifier<AppPhase> {
       pickPicture: ref.read(environmentProvider).pickPicture,
       player: ref.read(environmentProvider).openPlayer(),
       links: _links ??= ref.read(environmentProvider).links ?? SystemLinks(),
+      power: _power ??= ref.read(environmentProvider).power ?? SystemPower(),
       trips: _trips ??= _newTrips(),
       notices: _notices!,
       picture: _picture,
@@ -653,6 +656,7 @@ final class _Content {
     required Future<bool> Function(Uri) openLink,
     required Future<Uint8List?> Function() pickPicture,
     required SystemLinks links,
+    required SystemPower power,
     required BrowserTrips trips,
     required SystemNotices notices,
     required WaitingPicture picture,
@@ -675,6 +679,7 @@ final class _Content {
            pickPictureProvider.overrideWithValue(pickPicture),
            playerProvider.overrideWithValue(_player),
            systemLinksProvider.overrideWithValue(links),
+           systemPowerProvider.overrideWithValue(power),
            browserTripsProvider.overrideWithValue(trips),
            systemNoticesProvider.overrideWithValue(notices),
            waitingPictureProvider.overrideWithValue(picture),

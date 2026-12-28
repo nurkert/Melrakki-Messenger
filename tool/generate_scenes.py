@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Writes the scenes of the first start and the lock, brand/scenes/{welcome,locked}.svg, as Dart paths for app_ui.
 
+The head of the fox by itself comes from brand/app-icon.svg.
 The files stay the single source: nothing is drawn here. What moves in the app keeps a list of its own: the four
 lanes, the head, the near ear and the eyes. The hills go on beyond both edges, so that no window shows an end.
 With --check, only compares."""
@@ -234,6 +235,45 @@ def locked():
             "closedEyes": shapes(lids, ids, start, {}, ())}
 
 
+def head():
+    """The head of the fox from brand/app-icon.svg, for the top of the list: every flat area of it. The crescent of
+    light at its edge is left out: at this size it would only make the edge look dirty."""
+    root = ET.parse(ROOT / "brand/app-icon.svg").getroot()
+    ids = {e.get("id"): e for e in root.iter() if e.get("id")}
+    # The group that holds the group of the two eyes.
+    found = one([g for g in root.iter(SVG + "g") for f in g if f.tag == SVG + "g"
+                 and sum(e.tag == SVG + "ellipse" for e in f) == 2], "head in app-icon.svg")
+    out = []
+
+    def add(e, fill, clips):
+        fill = e.get("fill", fill)
+        if e.tag == SVG + "mask" or e.get("mask"):
+            return
+        if e.tag == SVG + "g":
+            if clip := e.get("clip-path"):
+                (area,) = list(ids[re.fullmatch(r"url\(#([\w-]+)\)", clip)[1]])
+                clips = (*clips, commands(area.get("d")))
+            for child in e:
+                add(child, fill, clips)
+            return
+        path = ellipse(e) if e.tag == SVG + "ellipse" else commands(e.get("d"))
+        out.append(Shape(moved(path, matrix(e.get("transform"))), hexed(fill), clips=clips))
+
+    for child in found:
+        add(child, None, ())
+    if len(out) != 14:
+        sys.exit("the head in app-icon.svg is made of other parts now")
+    return out
+
+
+def hexed(value):
+    m = re.fullmatch(r"#([0-9a-f]{3}|[0-9a-f]{6})", value or "")
+    if not m:
+        sys.exit(f"{value} is no plain colour")
+    h = m[1] if len(m[1]) == 6 else "".join(c * 2 for c in m[1])
+    return f"0xFF{h.upper()}"
+
+
 def number(v):
     return f"{v:.2f}".rstrip("0").rstrip(".").replace("-0", "0") if abs(v) < 0.005 else f"{v:.2f}".rstrip("0").rstrip(".")
 
@@ -246,8 +286,9 @@ def dart(path):
 def render():
     parts, frame = welcome()
     parts |= locked()
+    face = head()
     areas = []
-    for group in parts.values():
+    for group in [*parts.values(), face]:
         for s in group:
             for c in s.clips:
                 if c not in areas:
@@ -268,6 +309,12 @@ def render():
                 extra += f", clips: [{', '.join(f'_area{areas.index(c)}' for c in s.clips)}]"
             out.append(f"SceneShape({dart(s.path)}, '{s.tone}'{extra}),")
         out.append("];")
+    out += ["", "/// The head of the fox by itself, in units of which its width is 624.",
+            "final foxHead = <({Path path, Color color, List<Path> clips})>["]
+    for s in face:
+        clips = ", ".join(f"_area{areas.index(c)}" for c in s.clips)
+        out.append(f"(path: {dart(s.path)}, color: const Color({s.tone}), clips: [{clips}]),")
+    out.append("];")
     a, b, c, d, e, f = frame
     out += ["", "/// From the head of the fox, in which it turns, to the scene.",
             f"const headFrame = (x: {e:.3f}, y: {f:.3f}, scale: {scale_of(frame):.5f}, turn: {math.atan2(b, a):.5f});",

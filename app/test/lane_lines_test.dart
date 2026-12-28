@@ -778,11 +778,13 @@ void main() {
         for (var i = 0; i < 30; i++) say('more $i', 2 + i, thread: root),
       ]);
       expect(bubble('question').hitTestable(), findsNothing);
-      final lanes = tester
-          .widget<AppTimelineView>(find.byType(AppTimelineView))
-          .lanes!;
+      final view = tester.widget<AppTimelineView>(find.byType(AppTimelineView));
+      final lanes = view.lanes!;
       await tester.tapAt(
-        Offset(lanes.start + lanes.gap, math.max(74, lanes.top) + 10),
+        Offset(
+          lanes.start + lanes.gap,
+          math.max(view.topPadding, lanes.top) + 10,
+        ),
       );
       await app.settle();
       expect(bubble('question').hitTestable(), findsOneWidget);

@@ -21,6 +21,16 @@ class ActionButton extends StatelessWidget {
     required this.icon,
     this.label,
     this.face,
+  }) : size = null;
+
+  /// On glass, as high as everything else that floats at the top.
+  const ActionButton.floating({
+    super.key,
+    required this.action,
+    required this.icon,
+    this.label,
+    this.face,
+    required double this.size,
   });
 
   final AppAction action;
@@ -32,19 +42,29 @@ class ActionButton extends StatelessWidget {
   /// Where the name of the action does not say what happens next.
   final String? label;
 
+  /// Null does not float.
+  final double? size;
+
   @override
-  Widget build(BuildContext context) => AppIconButton(
-    icon: face ?? AppIcon(icon),
-    label: label ?? AppLocalizations.of(context).action(action),
-    shortcut: isTouchPlatform ? const [] : shortcutOf(context, action),
-    touch: isTouchPlatform,
-    onPressed: () => ActionScope.registryOf(context).run(action),
-  );
+  Widget build(BuildContext context) {
+    final button = AppIconButton(
+      icon: face ?? AppIcon(icon),
+      label: label ?? AppLocalizations.of(context).action(action),
+      shortcut: isTouchPlatform ? const [] : shortcutOf(context, action),
+      touch: isTouchPlatform,
+      size: size,
+      onPressed: () => ActionScope.registryOf(context).run(action),
+    );
+    return size == null ? button : AppGlass(isOnEdge: true, child: button);
+  }
 }
 
 /// The way back in the corner of a page of an [AppPageStack].
 class BackCorner extends StatelessWidget {
-  const BackCorner({super.key, this.onPressed});
+  const BackCorner({super.key, this.size, this.onPressed});
+
+  /// As high as what floats beside it. Null is the size for a finger.
+  final double? size;
 
   /// Null does what the [AppPageStack] around it does.
   final VoidCallback? onPressed;
@@ -54,6 +74,7 @@ class BackCorner extends StatelessWidget {
     icon: AppIcon(AppIcons.back, mirrored: true),
     label: AppLocalizations.of(context).back,
     touch: true,
+    size: size,
     onPressed: onPressed ?? AppPageStack.backOf(context),
   );
 }

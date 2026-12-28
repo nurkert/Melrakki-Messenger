@@ -85,24 +85,17 @@ void main() {
     holds: holds ?? () => true,
   );
 
-  /// The chat of [account] with [bot], once both are in it. To more than
-  /// twenty devices the SDK of the other side sends its keys in several parts.
-  /// This one may be among the last: with [mayComeLocked] the greeting can
-  /// come before its key.
+  /// The chat of [account] with [bot], once both are in it.
   Future<(MatrixBotRoom, Room)> talking(
     MatrixAccount account,
-    Client bot, {
-    bool mayComeLocked = false,
-  }) async {
+    Client bot,
+  ) async {
     final (opened, there) = await (
       open(account, bot),
       comesIn(bot, greeting: 'Hello'),
     ).wait;
     if (opened is BotChatNotOpened) fail('not opened: ${opened.problem}');
-    expect(
-      (opened as BotChatOpened).greeting?.body,
-      mayComeLocked ? anyOf('Hello', isNull) : 'Hello',
-    );
+    expect((opened as BotChatOpened).greeting?.body, 'Hello');
     return (opened.room as MatrixBotRoom, there);
   }
 
@@ -591,6 +584,11 @@ void main() {
     final account = await accounts.signIn(name, line: line);
     await account.createIdentity();
     final client = account.sdkClient!;
+    // While there is only one device: with more, the key of the greeting can
+    // come here after the greeting itself, which then counts as unreadable.
+    final bot = await signedBot();
+    final (room, there) = await talking(account, bot);
+    room.events.listen((_) {});
     final devices = <String>{};
     for (var i = 0; i < 22; i++) {
       final other = await otherDevice(name);
@@ -612,9 +610,6 @@ void main() {
       final keys = client.userDeviceKeys[client.userID]!.deviceKeys;
       return devices.every((id) => keys[id]!.verified) ? true : null;
     });
-    final bot = await signedBot();
-    final (room, there) = await talking(account, bot, mayComeLocked: true);
-    room.events.listen((_) {});
     // Whom each request with keys goes to, in their order.
     List<Map<String, Set<String>>> sent() => [
       for (final request in line.writes('/sendToDevice/m.room.encrypted'))

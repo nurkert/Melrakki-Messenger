@@ -797,7 +797,7 @@ class _RecordingMarkState extends State<_RecordingMark>
         height: 10,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: widget.isOn ? colors.unreadDot : null,
+            color: widget.isOn ? colors.alert : null,
             border: widget.isOn
                 ? null
                 : Border.all(color: colors.textMuted, width: 2),

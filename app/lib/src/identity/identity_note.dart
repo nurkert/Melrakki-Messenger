@@ -26,7 +26,7 @@ class IdentityNote extends ConsumerWidget {
     }
     if (status.shownKey == ShownKey.replaced) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
         child: AppNoticeLine(
           icon: AppIcon(AppIcons.lock),
           text: texts.identityShownReplaced,
@@ -49,7 +49,7 @@ class IdentityNote extends ConsumerWidget {
     if (text != null) {
       final warns = status.state == IdentityState.changed;
       return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
         child: AppNotice(
           icon: AppIcon(warns ? AppIcons.warning : AppIcons.shieldOpen),
           tone: warns ? AppNoticeTone.warning : AppNoticeTone.info,
@@ -65,7 +65,7 @@ class IdentityNote extends ConsumerWidget {
     }
     if (status.holdsKey) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
         child: AppNoticeLine(
           icon: AppIcon(AppIcons.lock),
           text: texts.keepNote,
@@ -75,7 +75,7 @@ class IdentityNote extends ConsumerWidget {
     }
     if (status.backup != BackupState.restoring) return const SizedBox();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
       child: Text(
         texts.backup(status),
         style: theme.text(AppTextSizes.small, color: theme.colors.textMuted),

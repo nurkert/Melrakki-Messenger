@@ -311,6 +311,7 @@ class AppPictureButton extends StatelessWidget {
                 children: [
                   AppIcon(
                     icon,
+                    inCircle: text == null,
                     size: isRunning ? AppTextSizes.title : AppTextSizes.heading,
                     color: colors.onColor,
                   ),

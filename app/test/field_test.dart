@@ -154,6 +154,7 @@ void main() {
         'target',
         'preview',
         'recording',
+        'unreached',
         'otherDraft',
         'people',
         'scheduled',
@@ -248,7 +249,7 @@ void main() {
         await tester.pump();
         expect(shown(), {there.first.name});
       }
-      expect(combinations, 511);
+      expect(combinations, 1023);
     });
 
     testWidgets('holds in the app for all that is built', variant: _linux, (
@@ -1120,7 +1121,9 @@ void main() {
           final list = tester.widget<AppTimelineView>(
             find.byType(AppTimelineView),
           );
-          final header = list.topPadding;
+          // Its lowest edge with the usual gap. Below it the messages already
+          // show, while the layer runs out.
+          final header = list.topPadding - AppTopEdge.reach + 12;
           const keyboard = 640 - _keyboard;
           final area = tester.getRect(find.byType(AppComposerArea));
           expect(area.bottom, lessThanOrEqualTo(keyboard), reason: what);

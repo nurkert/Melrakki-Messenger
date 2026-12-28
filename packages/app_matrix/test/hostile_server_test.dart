@@ -318,7 +318,7 @@ void main() {
       await timeline.shows((s) => s.issues.isNotEmpty);
       expect(
         timeline.state.issues.single.problem,
-        RecipientProblem.unconfirmedDevices,
+        RecipientProblem.someDevices,
       );
       await timeline.send('hello');
       await timeline.message('hello', Delivery.sent);

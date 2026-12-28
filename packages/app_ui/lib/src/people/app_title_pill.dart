@@ -8,7 +8,8 @@ import '../layers/app_glass.dart';
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 
-/// Names the open conversation. Floats above its messages.
+/// Names the open conversation. Floats above its messages, as high as what
+/// stands beside it, see [AppFloat].
 class AppTitlePill extends StatelessWidget {
   const AppTitlePill({
     super.key,
@@ -20,6 +21,7 @@ class AppTitlePill extends StatelessWidget {
     this.pressHint,
   });
 
+  /// As large as [avatarSize].
   final Widget avatar;
   final String title;
   final String? subtitle;
@@ -33,22 +35,25 @@ class AppTitlePill extends StatelessWidget {
   /// Read aloud: what a press does.
   final String? pressHint;
 
+  static const avatarSize = 34.0;
+
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     final color = warns ? theme.colors.warning : theme.colors.textMuted;
     final pill = AppGlass(
-      // It lies on text, and it has to be read.
-      isSolid: true,
-      padding: const EdgeInsetsDirectional.fromSTEB(5, 5, 20, 5),
+      isOnEdge: true,
+      padding: const EdgeInsetsDirectional.only(start: 5, end: 18),
       child: Semantics(
         container: true,
         header: true,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // The height never comes from what the pill says at the moment.
+            SizedBox(height: AppFloat.heightOf(context)),
             ExcludeSemantics(child: avatar),
-            const SizedBox(width: 11),
+            const SizedBox(width: 10),
             Flexible(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -58,10 +63,9 @@ class AppTitlePill extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.text(
-                      AppTextSizes.title,
-                      weight: FontWeight.w600,
-                    ),
+                    style: theme
+                        .text(AppTextSizes.title, weight: FontWeight.w600)
+                        .copyWith(height: AppFloat.lineHeight),
                   ),
                   if (subtitle != null)
                     Row(
@@ -80,7 +84,9 @@ class AppTitlePill extends StatelessWidget {
                             subtitle!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.text(AppTextSizes.small, color: color),
+                            style: theme
+                                .text(AppTextSizes.small, color: color)
+                                .copyWith(height: AppFloat.lineHeight),
                           ),
                         ),
                       ],
