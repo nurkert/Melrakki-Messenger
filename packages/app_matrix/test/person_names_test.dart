@@ -8,6 +8,7 @@ import 'support/bridge_book.dart';
 import 'support/bridged_world.dart';
 import 'support/fake_server.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const _dm = '!dm:example.test';
 const _group = '!group:example.test';
@@ -588,10 +589,7 @@ void main() {
     );
     addTearDown(listening.cancel);
     // Whoever wrote last is looked for on the disk once, after the first sync.
-    for (var before = -1; before != told.length;) {
-      before = told.length;
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    }
+    await comesToRest(() => told.length);
     told.clear();
     await account.confirm();
     for (var i = 10; i < 60; i++) {

@@ -843,7 +843,11 @@ void main() {
         );
         await settle();
         // Longer than a chat with people keeps its look.
-        await Future<void>.delayed(const Duration(seconds: 4));
+        await staysSo(
+          () => seen,
+          isNot(contains(_talk)),
+          time: const Duration(seconds: 4),
+        );
         await settle();
         expect(seen, isNot(contains(_talk)));
       });
