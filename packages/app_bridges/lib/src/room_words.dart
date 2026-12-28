@@ -251,6 +251,7 @@ final class BridgeMark {
     this.protocol,
     this.name, {
     required this.isDirect,
+    required this.saysKind,
     this.isAccountSpace = false,
     this.account,
   });
@@ -270,6 +271,9 @@ final class BridgeMark {
   /// Whether it calls the room a chat with one person. The older word for that
   /// also stands at groups, so whoever uses this has to count the people.
   final bool isDirect;
+
+  /// Whether it says what kind of room it is, in whatever word.
+  final bool saysKind;
 
   /// Whether it calls the room a collection of all chats of one account of the
   /// user at the service.
@@ -305,6 +309,7 @@ final class BridgeMark {
       text == null || text.isEmpty ? null : text,
       // The older word counts only where the newer one is missing altogether.
       isDirect: (type ?? olderType) == 'dm',
+      saysKind: type != null || olderType != null,
       isAccountSpace: type == 'personal_filtering_space',
       account:
           type == 'dm' &&

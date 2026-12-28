@@ -406,7 +406,8 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
           null => _accounts(texts),
           SignInFailed(reason: FailReason.cancelled) => _accounts(texts),
           SignInFailed() => _failed(texts, step),
-          SignInDone() => _done(texts, step),
+          SignInDone(:final login) => _done(texts, login),
+          CheckDone(:final login) => _done(texts, login, isCheck: true),
           AskStep() => _ask(texts, step),
           ShowStep() => _show(texts, step),
           WebStep() => _page(texts, step),
@@ -718,7 +719,11 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
     );
   }
 
-  AppDialogPage _done(AppLocalizations texts, SignInDone step) => AppDialogPage(
+  AppDialogPage _done(
+    AppLocalizations texts,
+    BridgeLogin login, {
+    bool isCheck = false,
+  }) => AppDialogPage(
     key: const ValueKey('done'),
     title: texts.serviceDoneTitle(cleanName(widget.service.name)),
     actions: [
@@ -737,8 +742,8 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
       children: [
         AppRow(
           icon: AppIcons.check,
-          title: _nameOf(step.login),
-          text: texts.loginState(step.login.state),
+          title: _nameOf(login),
+          text: texts.loginState(login.state),
           leads: false,
         ),
         if (_now.isOther) ...[
@@ -746,7 +751,11 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
           _warning(texts.serviceDoneOther(_nameOf(_now.renew!))),
         ],
         const SizedBox(height: 10),
-        _words(texts.serviceDoneText(_name)),
+        _words(
+          isCheck
+              ? texts.serviceCheckDone(_name)
+              : texts.serviceDoneText(_name),
+        ),
         ..._left(texts),
       ],
     ),

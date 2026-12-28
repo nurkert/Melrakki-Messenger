@@ -4535,6 +4535,37 @@
       }
     }
   },
+  "serviceFailFinishInApp": "{name} wants something from you first. Open the app or the website of {name}, finish it there, then sign in here again.",
+  "@serviceFailFinishInApp": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceHelpWait": "There is nothing for you to do. It goes on by itself.",
+  "serviceHelpSignIn": "Sign in again, then your messages come once more.",
+  "serviceHelpOpenApp": "{name} wants something from you. Open the app of {name} and finish it there. Signing in again here does not help.",
+  "@serviceHelpOpenApp": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceHelpUnknown": "Your server does not say what would help.",
+  "serviceWishBack": "Back",
+  "serviceWishBackAnew": "Start again. This sign-in ends, and you enter everything once more.",
+  "serviceWishSendAgain": "Send the code again",
+  "serviceWishSendAgainAnew": "Get a new code. For that this sign-in ends, and you enter everything once more.",
+  "serviceCheckDone": "Your server says that {name} has accepted the check. Send your message once more to see whether it gets through.",
+  "@serviceCheckDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "serviceFailCancelled": "You have ended the sign-in. Nothing was connected.",
   "serviceFailBusy": "Another sign-in is still open, perhaps on another device of yours.",
   "serviceFailTooMany": "No more accounts are possible there. Sign one of them out first.",

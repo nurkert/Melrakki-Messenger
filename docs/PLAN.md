@@ -113,7 +113,7 @@ Screens never know how Melrakki talks to a bridge. They see one **connector** pe
 | **Provisioning API** (mautrix bridgev2) over HTTPS; v4 for signing in, and v3 for the rest and if the bridge answers `M_UNRECOGNIZED` | Where it is reachable and names the confirmed bot | Second, stage 2, optional |
 | **A protocol of our own** | See "Bridges of our own" | Prepared, not built |
 
-Changing from the chat to the API needs no new sign-in, because both use the same bot and the same account IDs. The new address is confirmed once. A running sign-in never changes its way. A room without a bridge is plain Matrix.
+Changing from the chat to the API needs no new sign-in, because both use the same bot and the same account IDs. The new address is confirmed once. **Each ability has its own way:** the API first, and the chat for what it lacks, such as joining by link. The way is chosen before anything is sent. A running sign-in never changes its way, and what has failed or may have happened is not tried in the other one. A room without a bridge is plain Matrix.
 
 **What the bot chat cannot do well:**
 
@@ -126,12 +126,12 @@ Changing from the chat to the API needs no new sign-in, because both use the sam
 
 ### Profiles: a bridge as data
 
-A profile is a JSON file, never code. It holds no flow chart, because the bot leads; it says what each reply means: a question, a QR code, a code, a web page, a list, a note, done, refused, failed or not supported. It also names the service, the usual names of the bot, the command prefix, the ways to sign in, the actions, how risky the use is for the account and what its chats can do.
+A profile is a JSON file, never code. It holds no flow chart, because the bot leads; it says what each reply means: a question, a QR code, a code, a web page, a list, a note, done, refused, failed or not supported. It also names the service, the usual names of the bot, the command prefix, the ways to sign in, the actions, how risky the use is for the account and what its chats can do, what helps by the codes that a program gives, and which ways to sign in are only for systems on which the page of the service cannot be shown.
 
 - All mautrix bridgev2 bridges share one base profile. A service adds 10 to 40 lines. The old Discord bridge has a profile of its own, bound to the program and not to the service.
 - Profiles are checked against a schema. Patterns run on RE2, match a whole message and take effect only on messages of the confirmed bot. Inserted values are checked and contain no line breaks.
 - A profile contains no scripts and cannot name another recipient. Web pages need HTTPS and must lie within the listed domains.
-- An imported profile shows its commands, domains, requested values and recipient before activation. It could ask for the cookies of any site, so Melrakki says that only profiles from a trusted source belong here.
+- An imported profile shows its commands, domains, requested values and recipient before activation. It could ask for the cookies of any site, so Melrakki says that only profiles from a trusted source belong here. It has a service of its own: one with the ID, the name or nearly the name of a service that the app knows is refused, so it never gets its look.
 
 **Adding a bridge** takes the smallest of these steps that is enough:
 

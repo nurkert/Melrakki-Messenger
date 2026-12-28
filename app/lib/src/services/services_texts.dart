@@ -78,6 +78,22 @@ extension SigningInTexts on AppLocalizations {
     LoginState.unknown => serviceStateUnknown,
   };
 
+  /// What stands beside a state, or null where there is nothing to say.
+  String? loginHelp(LoginHelp help, String service) => switch (help) {
+    LoginHelp.nothing => null,
+    LoginHelp.wait => serviceHelpWait,
+    LoginHelp.signIn => serviceHelpSignIn,
+    LoginHelp.openApp => serviceHelpOpenApp(service),
+    LoginHelp.unknown => serviceHelpUnknown,
+  };
+
+  String stepWish(StepWish wish, WishWay way) => switch ((wish, way)) {
+    (StepWish.back, WishWay.bridge) => serviceWishBack,
+    (StepWish.back, WishWay.anew) => serviceWishBackAnew,
+    (StepWish.sendAgain, WishWay.bridge) => serviceWishSendAgain,
+    (StepWish.sendAgain, WishWay.anew) => serviceWishSendAgainAnew,
+  };
+
   String contactProblem(ContactProblem problem) => switch (problem) {
     ContactProblem.notThere => serviceContactNotThere,
     ContactProblem.silent => serviceContactSilent,
@@ -100,6 +116,7 @@ extension SigningInTexts on AppLocalizations {
     FailReason.captcha => serviceFailCaptcha(service),
     FailReason.expired => serviceFailExpired,
     FailReason.declined => serviceFailDeclined(service),
+    FailReason.finishInApp => serviceFailFinishInApp(service),
     FailReason.cancelled => serviceFailCancelled,
     FailReason.busy => serviceFailBusy,
     FailReason.tooManyAccounts => serviceFailTooMany,
@@ -141,6 +158,8 @@ bool canRepeat(FailReason reason) => switch (reason) {
   FailReason.wrongInput ||
   FailReason.expired ||
   FailReason.declined ||
+  // Once it is finished there.
+  FailReason.finishInApp ||
   FailReason.cancelled ||
   FailReason.notReadable ||
   FailReason.bridgeError ||

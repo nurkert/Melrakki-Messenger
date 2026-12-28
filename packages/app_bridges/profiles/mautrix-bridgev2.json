@@ -147,6 +147,10 @@
     "BAD_CREDENTIALS": "signInAgain",
     "LOGGED_OUT": "signedOut"
   },
+  "helps": {
+    "RELOGIN": "signIn",
+    "OPEN_NATIVE": "openApp"
+  },
   "delivery": {
     "refused": "⚠️? Your (?:message|reaction|redaction) was not bridged: (?P<why>(?s:.*))",
     "unsure": "⚠️? Your (?:message|reaction|redaction) may not have been bridged: (?P<why>(?s:.*))",

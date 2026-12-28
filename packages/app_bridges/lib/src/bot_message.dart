@@ -8,11 +8,19 @@ final class AccountNotice {
     required this.state,
     this.name,
     this.message,
+    this.code,
+    this.action,
   });
 
   final String login;
   final String state;
   final String? name;
+
+  /// Why it is so, as a word for programs.
+  final String? code;
+
+  /// What the bridge wants the user to do, as such a word.
+  final String? action;
   final String? message;
 }
 
@@ -73,6 +81,8 @@ final class BotMessage {
       login: login,
       state: state,
       name: _text(notice?['remote_name'], maxBody),
+      code: _text(notice?['error'], 60),
+      action: _text(notice?['user_action'], 60),
       message: _text(notice?['message'], maxBody),
     );
   }

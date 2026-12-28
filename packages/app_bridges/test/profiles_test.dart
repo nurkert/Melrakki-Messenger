@@ -56,7 +56,7 @@ void main() {
     expect(book.problems, isEmpty);
     expect(book.profiles.map((profile) => profile.service?.value).toSet(), {
       null, 'whatsapp', 'telegram', 'signal', 'instagram', 'discord', //
-      'linkedin', 'messenger', 'example',
+      'linkedin', 'messenger', 'example', 'second',
     });
     for (final MapEntry(:key, :value) in bundledProfiles().entries) {
       expect(schema.problems(_map(value)), isEmpty, reason: key);
@@ -80,6 +80,97 @@ void main() {
     expect(book['mautrix-discord-legacy']!.risk, RiskLevel.high);
     expect(whatsapp.isGhost('whatsapp_15550100'), isTrue);
     expect(whatsapp.isGhost('admin'), isFalse);
+  });
+
+  test('what a page would like to have in frames stays closed', () {
+    final text = _own(
+      (p) => p['web']['own']['frames'] = [
+        {'host': 'frames.example', 'path': '/check/'},
+      ],
+    );
+    expect(schema.problems(_map(text)), isEmpty);
+    final page = ProfileBook.read(
+      bundledProfiles(),
+      added: {'own.json': text},
+    )['own']!.web['own']!;
+    expect(page.closedFrames.single.host, 'frames.example');
+    expect(page.allows('https://frames.example/check/a'), isFalse);
+    // None of the profiles of the app asks for one.
+    for (final profile in testBook().profiles) {
+      for (final page in profile.web.values) {
+        expect(page.closedFrames, isEmpty, reason: profile.id);
+      }
+    }
+  });
+
+  test('an added profile never passes for a service that the app knows', () {
+    String? problem(String id, String name) {
+      final service = {'id': id, 'name': name};
+      return _problem(_own((p) => p['service'] = service))?.toString();
+    }
+
+    for (final profile in ProfileBook.read(bundledProfiles()).profiles) {
+      if (profile.service case final service?) {
+        expect(problem(service.value, 'Own'), contains('service/id: taken'));
+        expect(
+          problem('own', profile.serviceName!),
+          contains('service/name: taken'),
+        );
+      }
+    }
+    for (final name in [
+      'whatsapp', 'Whats App', 'WhatsApp Business', 'W-h-a-t-s-A-p-p', //
+      'S1gnal', 'SignaI', 'Te|egram', '1nstagram', 'lnstagrarn', 'Di5cord',
+    ]) {
+      expect(problem('own', name), contains('service/name: taken'));
+    }
+    // Cyrillic, wide and with an accent.
+    for (final name in ['Sign\u0430l', '\uff33ignal', 'Sign\u00e1l', ' ']) {
+      expect(problem('own', name), isNotNull, reason: name);
+    }
+    expect(_problem(_own((p) => p.remove('service'))), isNotNull);
+    expect(problem('own', 'Own & Co. 2'), isNull);
+  });
+
+  test('where the bridge offers no page its other ways stay', () {
+    const ways = BridgeAbilities(
+      signInMethods: [
+        SignInMethod(
+          id: 'android',
+          kind: SignInKind.password,
+          isWithoutWindow: true,
+        ),
+      ],
+    );
+    expect(ways.waysHere(hasWindow: true).single.id, 'android');
+  });
+
+  test('name and password are for systems without a window', () {
+    final book = testBook();
+    List<String> ways(String id, {required bool hasWindow}) {
+      final profile = book[id]!;
+      return [
+        for (final way in BridgeAbilities(
+          signInMethods: profile.methodsFor({
+            for (final login in profile.logins) login.flow: null,
+          }),
+        ).waysHere(hasWindow: hasWindow))
+          way.id,
+      ];
+    }
+
+    expect(ways('mautrix-instagram', hasWindow: true), ['instagram']);
+    expect(ways('mautrix-instagram', hasWindow: false), [
+      'android', 'instagram-password', //
+    ]);
+    expect(ways('mautrix-messenger', hasWindow: true), [
+      'facebook', 'messenger', //
+    ]);
+    expect(ways('mautrix-messenger', hasWindow: false), [
+      'messenger-lite', 'messenger-lite-android', //
+    ]);
+    expect(ways('mautrix-whatsapp', hasWindow: true), ['qr', 'phone']);
+    expect(ways('mautrix-whatsapp', hasWindow: false), ['qr', 'phone']);
   });
 
   group('refuses', () {
@@ -203,6 +294,50 @@ void main() {
           },
       ),
       'a prefix with a space': _own((p) => p['prefix']['default'] = '! x'),
+      'an action of no window for a page': _own(
+        (p) => p['logins'] = [
+          {'flow': 'a', 'kind': 'web', 'withoutWindow': true},
+        ],
+      ),
+      'a help that nobody knows': _own((p) => p['helps'] = {'x': 'pray'}),
+      'a code of Matrix': _own((p) => p['errors'] = {'M_FORBIDDEN': 'expired'}),
+      'a code for what only the app knows': _own(
+        (p) => p['errors'] = {'COM.EXAMPLE': 'noAnswer'},
+      ),
+      'a frame without a path': _own(
+        (p) => p['web']['own']['frames'] = [
+          {'host': 'frames.example'},
+        ],
+      ),
+      'a frame that is a whole host': _own(
+        (p) => p['web']['own']['frames'] = [
+          {'host': 'frames.example', 'path': '/'},
+        ],
+      ),
+      'a frame at an address': _own(
+        (p) => p['web']['own']['frames'] = [
+          {'host': '127.0.0.1', 'path': '/check/'},
+        ],
+      ),
+      // What a later app may know, this one refuses with the whole file.
+      for (final (where, change)
+          in <(String, void Function(Map<String, dynamic>))>[
+            (
+              'a login',
+              (p) => p['logins'] = [
+                {'flow': 'a', 'kind': 'qr', 'later': true},
+              ],
+            ),
+            ('a page', (p) => p['web']['own']['later'] = true),
+            (
+              'a frame',
+              (p) => p['web']['own']['frames'] = [
+                {'host': 'frames.example', 'path': '/check/', 'later': true},
+              ],
+            ),
+            ('an answer', (p) => p['replies'][0]['later'] = true),
+          ])
+        'a later field of $where': _own(change),
       'an endless wait': _own(
         (p) => p['actions']['accounts']['timeout'] = 100000,
       ),

@@ -50,4 +50,11 @@ export 'src/room_words.dart';
 export 'src/safe_pattern.dart';
 export 'src/sign_in.dart';
 export 'src/web_page.dart'
-    show WebCookie, WebPage, WebPlace, WebScripts, WebSource, WebValue;
+    show
+        WebCookie,
+        WebFrame,
+        WebPage,
+        WebPlace,
+        WebScripts,
+        WebSource,
+        WebValue;

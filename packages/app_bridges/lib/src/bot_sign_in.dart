@@ -220,6 +220,66 @@ final class BotSignIn implements SignIn {
     }
   }
 
+  @override
+  Future<void> wish(StepId step, StepWish wish) async {
+    if (_at == _At.over || step != _step.id || _step.wishes[wish] == null) {
+      throw const EntryException(EntryProblem.questionClosed);
+    }
+    await _beginAnew();
+  }
+
+  /// A bot knows no way back, so its sign-in is ended and begun again with the
+  /// first question. Not if nobody knows whether it has ended, and not if it has
+  /// worked meanwhile. No entry goes out a second time.
+  Future<void> _beginAnew() async {
+    _again?.cancel();
+    _leaveCode();
+    _desk.retireCodes({..._codes});
+    _codes.clear();
+    _question = null;
+    _asked.clear();
+    _values.clear();
+    _mayBeReadable = null;
+    _problem = null;
+    _note = null;
+    _unknown = null;
+    _isExplained = false;
+    _isClaimed = false;
+    _wait(_prepareLimit, at: _At.preparing);
+    if (_isAway) {
+      final isEnded = await _desk.cancelAtBot(isWanted: () => !isOver);
+      if (_at == _At.over) return;
+      _desk.sweep.flush();
+      if (!isEnded) return _fail(FailReason.noAnswer, isOpenAtBot: true);
+      _desk.setClosed();
+      final AccountList now;
+      try {
+        now = await _desk.accounts(isWanted: () => !isOver);
+      } on BridgeFailure catch (failure) {
+        return _fail(failure.reason, text: failure.text);
+      }
+      if (_at == _At.over) return;
+      final proof = AccountProof(_before!, renew: renew);
+      if (proof.newIn(now, isClaimed: false) case final login?) {
+        return _end(SignInDone(id: _nextId(), login: login));
+      }
+      if (!now.isComplete || proof.isComingIn(now)) {
+        return _fail(FailReason.noAnswer);
+      }
+    }
+    await _start();
+  }
+
+  /// What can be done here instead of answering. At the first question there is
+  /// nothing to go back to.
+  Map<StepWish, WishWay> _wishesAt([SignInField? field]) =>
+      _asked.isEmpty && _values.isEmpty
+      ? const {}
+      : {
+          StepWish.back: WishWay.anew,
+          if (field?.kind == FieldKind.code) StepWish.sendAgain: WishWay.anew,
+        };
+
   void _onAway(String? id) {
     lastEntry = id;
     isUnnamed = id == null;
@@ -470,6 +530,7 @@ final class BotSignIn implements SignIn {
               problem: problem,
               instructions: note,
               expiresAt: _in(_askLimit),
+              wishes: _wishesAt(),
             )
           : AskStep(
               id: id,
@@ -477,6 +538,7 @@ final class BotSignIn implements SignIn {
               problem: problem,
               instructions: note,
               expiresAt: _in(_askLimit),
+              wishes: _wishesAt(question.field),
             ),
     );
     _note = null;
@@ -605,6 +667,7 @@ final class BotSignIn implements SignIn {
         revision: goesOn ? old.revision + 1 : 1,
         instructions: goesOn ? old.instructions : _note,
         expiresAt: _in(_showLimit),
+        wishes: _wishesAt(),
       ),
     );
     _note = null;

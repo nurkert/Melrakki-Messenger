@@ -15,11 +15,28 @@ abstract interface class SignIn {
   /// Fails without sending anything if [step] is not the current one.
   Future<void> answer(StepId step, SignInAnswer answer);
 
+  /// Asks for one of the [SignInStep.wishes]. Fails like [answer].
+  Future<void> wish(StepId step, StepWish wish);
+
   /// Ends it here at once, and at the bridge as far as that is possible.
   Future<CancelResult> cancel();
 }
 
 enum CancelResult { cancelled, mayRunOutLater }
+
+/// What somebody can want at a step instead of answering it.
+enum StepWish { back, sendAgain }
+
+/// How a [StepWish] comes true.
+enum WishWay {
+  /// The bridge does it. What was entered before still counts.
+  bridge,
+
+  /// The bridge cannot. The sign-in is ended there and begins again with its
+  /// first step, and everything has to be entered once more. The user has to
+  /// read that before.
+  anew,
+}
 
 /// Unique within one [SignIn], so that a repeated answer does no harm.
 extension type const StepId(int value) {}
@@ -37,13 +54,21 @@ final class SignInAnswer {
 }
 
 sealed class SignInStep {
-  const SignInStep({required this.id, this.instructions, this.expiresAt});
+  const SignInStep({
+    required this.id,
+    this.instructions,
+    this.expiresAt,
+    this.wishes = const {},
+  });
 
   final StepId id;
   final BridgeText? instructions;
 
   /// From the bridge, or the limit of the app where a bot can fall silent.
   final DateTime? expiresAt;
+
+  /// What else can be done here. What is missing is not offered.
+  final Map<StepWish, WishWay> wishes;
 }
 
 /// A picture that belongs to a question, such as distorted letters. Untrusted:
@@ -66,6 +91,7 @@ final class AskStep extends SignInStep {
     this.problem,
     super.instructions,
     super.expiresAt,
+    super.wishes,
   });
 
   final List<SignInField> fields;
@@ -93,6 +119,7 @@ final class ShowStep extends SignInStep {
     required this.revision,
     super.instructions,
     super.expiresAt,
+    super.wishes,
   });
 
   final ShowKind kind;
@@ -110,6 +137,7 @@ final class WebStep extends SignInStep {
     this.problem,
     super.instructions,
     super.expiresAt,
+    super.wishes,
   });
 
   final WebPage page;
@@ -126,6 +154,7 @@ final class PasskeyStep extends SignInStep {
     required this.needsReview,
     super.instructions,
     super.expiresAt,
+    super.wishes,
   });
 
   /// The key of the answer in [SignInAnswer.values]: what the system returned,
@@ -147,13 +176,27 @@ final class PasskeyStep extends SignInStep {
 
 /// Waiting for the bridge, the service or another device.
 final class WaitStep extends SignInStep {
-  const WaitStep({required super.id, super.instructions, super.expiresAt});
+  const WaitStep({
+    required super.id,
+    super.instructions,
+    super.expiresAt,
+    super.wishes,
+  });
 }
 
 final class SignInDone extends SignInStep {
   const SignInDone({required super.id, required this.login});
 
   /// From the bridge's list of accounts, never from a sentence.
+  final BridgeLogin login;
+}
+
+/// The end of [BridgeConnector.check]: the bridge says that the service has
+/// taken the answer. Only messages that get through prove it.
+final class CheckDone extends SignInStep {
+  const CheckDone({required super.id, required this.login});
+
+  /// As the bridge lists it now.
   final BridgeLogin login;
 }
 
