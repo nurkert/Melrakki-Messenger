@@ -3680,6 +3680,7 @@
   "webElsewhere": "You can sign in with the app on a Mac, an iPhone, an iPad or a computer with Linux. The chats then appear here too.",
   "webElsewhereLinux": "You can sign in with the app on a computer with Linux. The chats then appear here too.",
   "webNowhere": "The app cannot do that on any other device yet either.",
+  "webReopened": "The page had to be opened again. Please begin there once more.",
   "webEndedTitle": "You were not signed in",
   "webExpired": "It took too long, and your server no longer waits for it. Nothing was connected.",
   "webUnreachable": "The page could not be reached. Nothing was connected.",

@@ -88,11 +88,15 @@ final class KeptPage {
 
   /// What waits to be taken up. Null if nothing does, or not any more.
   PagePurpose? get waits {
-    if (_held != null && (_isOver || _held!.isClosed)) close();
+    if (_held case final held? when _isOver || held.isClosed && !held.isGone) {
+      close();
+    }
     return _held == null ? null : _purpose;
   }
 
-  /// The page, for whoever shows it now and is told to close it from then on.
+  /// The page, for whoever shows it now and has to close it from then on. It can
+  /// be gone, see [HeldPage.isGone]: then what it was for still holds, and it is
+  /// opened again.
   HeldPage? take() {
     if (waits == null) return null;
     final held = _held;

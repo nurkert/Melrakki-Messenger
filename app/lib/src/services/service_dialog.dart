@@ -88,6 +88,12 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
 
   /// Whether the window is one from before, for which no bridge has asked yet.
   var _isResuming = false;
+
+  /// Whether the sign-in after the return is about to begin.
+  var _begins = false;
+
+  /// Whether the page from before was gone.
+  var _wasReopened = false;
   StepId? _shown;
 
   /// Out of several accounts that are signed out.
@@ -176,6 +182,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
   void _begin({BridgeLogin? renew, bool takeOver = false}) {
     setState(() {
       _wantsPage = true;
+      _wasReopened = false;
       _cancelled = null;
     });
     unawaited(_connection!.signIn(renew: renew, takeOver: takeOver));
@@ -200,20 +207,29 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
   /// from before is of this app, so nobody has to be asked before it is ended.
   Future<void> _resume(HeldPage held) async {
     final connection = _connection!;
-    _isResuming = true;
-    final window = WebSignIn.from(
-      held,
-      engine: ref.read(webEngineProvider),
-      now: ref.read(clockProvider),
-    );
-    unawaited(_showWindow(window, widget.login));
+    _begins = true;
+    if (held.isClosed) {
+      _wantsPage = _wasReopened = true;
+    } else {
+      _isResuming = true;
+      unawaited(
+        _showWindow(
+          WebSignIn.from(
+            held,
+            engine: ref.read(webEngineProvider),
+            now: ref.read(clockProvider),
+          ),
+          widget.login,
+        ),
+      );
+    }
     for (var i = 0; ; i++) {
       await connection.open();
-      if (!mounted || !_isResuming) return;
+      if (!mounted || !_begins) return;
       // The network of a phone needs a moment too.
       if (connection.now.problem != ContactProblem.unreachable || i == 2) break;
       await Future<void>.delayed(AppDurations.turn);
-      if (!mounted || !_isResuming) return;
+      if (!mounted || !_begins) return;
     }
     final renew = [
       for (final one in connection.now.logins ?? const <BridgeLogin>[])
@@ -225,7 +241,30 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
       await connection.signIn(renew: renew, takeOver: true);
       if (!mounted || connection.now.isSigningIn) return;
     }
-    if (_isResuming) _stopResuming();
+    if (_begins) _stopResuming();
+  }
+
+  /// The page from before is gone: the system has ended the engine while the app
+  /// was out of sight, or right after. It is opened again from its beginning, in
+  /// the same sign-in.
+  void _onLost(WebSignIn window) {
+    if (_window != window ||
+        window.phase != WebSignInPhase.ended ||
+        window.end != WebSignInEnd.crashed &&
+            window.end != WebSignInEnd.unreachable) {
+      return;
+    }
+    _isResuming = false;
+    _window = null;
+    _shown = null;
+    _wantsPage = _wasReopened = true;
+    // Not while it tells.
+    scheduleMicrotask(() {
+      unawaited(window.cancel());
+      // Otherwise the page opens as soon as the bridge asks for it.
+      if (!mounted) return;
+      if (_now.step case final WebStep step) unawaited(_openPage(step));
+    });
   }
 
   void _onResuming(ConnectionNow next) {
@@ -251,7 +290,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
 
   /// Nothing goes from this page to a bridge.
   void _stopResuming() {
-    _isResuming = false;
+    _isResuming = _begins = _wantsPage = false;
     final window = _window;
     _window = null;
     unawaited(window?.cancel());
@@ -281,12 +320,14 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
           signIn: window,
           service: _name,
           isChecked: _connection!.isChecked,
+          wasReopened: _wasReopened,
         ),
       ),
       transitionsBuilder: (_, animation, _, child) =>
           FadeTransition(opacity: animation, child: child),
     );
     unawaited(navigator.push(route));
+    if (window.isFromBefore) window.addListener(() => _onLost(window));
     unawaited(window.start());
     final values = await window.result;
     _kept.ended(window);
@@ -300,7 +341,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
     _window = null;
     _shown = null;
     if (values == null || step == null) {
-      _isResuming = false;
+      _isResuming = _begins = false;
       // The bridge may have gone on to something else, which has a page here.
       final now = _connection!.now.step?.id;
       return step == null || now == step ? _cancel() : null;

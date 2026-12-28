@@ -1704,6 +1704,7 @@
   "webElsewhere": "Du kannst dich mit der App auf einem Mac, iPhone, iPad oder Computer mit Linux anmelden. Die Unterhaltungen erscheinen dann auch hier.",
   "webElsewhereLinux": "Du kannst dich mit der App auf einem Computer mit Linux anmelden. Die Unterhaltungen erscheinen dann auch hier.",
   "webNowhere": "Das kann die App auch auf anderen Geräten noch nicht.",
+  "webReopened": "Die Seite musste neu geöffnet werden. Bitte fang dort noch einmal an.",
   "webEndedTitle": "Du wurdest nicht angemeldet",
   "webExpired": "Es hat zu lange gedauert, und dein Server wartet nicht mehr darauf. Es wurde nichts verbunden.",
   "webUnreachable": "Die Seite war nicht erreichbar. Es wurde nichts verbunden.",

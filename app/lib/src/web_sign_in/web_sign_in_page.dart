@@ -16,6 +16,7 @@ class WebSignInPage extends StatefulWidget {
     required this.signIn,
     required this.service,
     required this.isChecked,
+    this.wasReopened = false,
     this.onOtherWay,
   });
 
@@ -29,6 +30,9 @@ class WebSignInPage extends StatefulWidget {
   /// Whether a profile of the app itself names the service. One that somebody
   /// added can name any, so nothing here vouches for it.
   final bool isChecked;
+
+  /// Whether the user was at a page before that is gone.
+  final bool wasReopened;
 
   /// Leads to the other ways of signing in. Null if there are none, and then
   /// nothing speaks of them.
@@ -342,6 +346,18 @@ class _WebSignInPageState extends State<WebSignInPage> {
                 ? _texts.webNotOpenedPart(_plain(refused))
                 : _texts.webNotOpened(_plain(refused)),
             onPressed: _tellMore,
+          ),
+        ),
+      );
+    }
+    if (widget.wasReopened) {
+      return Center(
+        child: Semantics(
+          liveRegion: true,
+          child: AppNoticeLine(
+            icon: AppIcon(AppIcons.info),
+            text: _texts.webReopened,
+            onPressed: null,
           ),
         ),
       );

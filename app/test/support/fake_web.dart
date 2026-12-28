@@ -44,6 +44,10 @@ class FakeVisit implements WebVisit {
   Completer<void>? holdsCookies;
   Completer<void>? holdsClosing;
   var isClosed = false;
+
+  /// Where the page is. Empty if the system has ended the engine, which then
+  /// says nothing.
+  var address = '';
   var asked = 0;
 
   @override
@@ -59,7 +63,7 @@ class FakeVisit implements WebVisit {
   void setDark({required bool isDark}) => this.isDark = isDark;
 
   @override
-  void load(String address) => loaded.add(address);
+  void load(String address) => loaded.add(this.address = address);
 
   @override
   Future<List<PageCookie>> cookies() async {
@@ -70,6 +74,7 @@ class FakeVisit implements WebVisit {
 
   @override
   Future<Object?> run(String script) async {
+    if (script == 'location.href') return address.isEmpty ? null : address;
     scripts.add(script);
     return says;
   }
@@ -90,6 +95,7 @@ class FakeVisit implements WebVisit {
     if (!may) {
       watcher.onRefused(isFrame ? WebRefusal.frame : WebRefusal.page, address);
     } else if (!isFrame) {
+      this.address = address;
       watcher
         ..onLoading(isLoading: true)
         ..onAddress(address)

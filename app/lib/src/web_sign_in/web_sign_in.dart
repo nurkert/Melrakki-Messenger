@@ -109,16 +109,20 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
     required this._engine,
     this.expiresAt,
     this._now = DateTime.now,
-  }) : _isHeld = false;
+  }) : isFromBefore = false,
+       _isHeld = false;
 
-  /// Goes on with a page that has outlived its owner. It can be seen and used at
-  /// once, but nothing is taken from it before [adopt].
+  /// Goes on with a page that has outlived its owner. It can be seen and used as
+  /// soon as [start] has found it, but nothing is taken from it before [adopt].
+  /// If the system has ended the engine meanwhile, this ends as
+  /// [WebSignInEnd.crashed].
   WebSignIn.from(
     HeldPage held, {
     required this._engine,
     this._now = DateTime.now,
   }) : page = held.page,
        expiresAt = null,
+       isFromBefore = true,
        _isHeld = true {
     if (held._isClosed) {
       _phase = WebSignInPhase.ended;
@@ -135,6 +139,9 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
 
   final WebPage page;
   DateTime? expiresAt;
+
+  /// Whether the page was open before somebody left the app.
+  final bool isFromBefore;
   final WebEngine _engine;
   final DateTime Function() _now;
 
@@ -162,7 +169,12 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   WebSignInEnd? _end;
 
   /// The window of the engine, while [phase] is [WebSignInPhase.open].
-  WebVisit? get visit => _phase == WebSignInPhase.open ? _visit : null;
+  /// Null too as long as nobody knows whether one from before is still there.
+  WebVisit? get visit =>
+      _phase == WebSignInPhase.open && (!isFromBefore || _isFound)
+      ? _visit
+      : null;
+  var _isFound = false;
   WebVisit? _visit;
 
   /// Whether the app is dark. The page is asked to be so too.
@@ -240,7 +252,7 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   /// Gives the open page away and ends this, without a result. What the page has
   /// given so far is dropped. Null if there is none.
   HeldPage? letGo() {
-    final visit = this.visit;
+    final visit = _phase == WebSignInPhase.open ? _visit : null;
     final line = _line;
     if (_isOver || visit == null || line == null) return null;
     final held = HeldPage._(page, visit, line, _address, _isLoading);
@@ -253,13 +265,39 @@ final class WebSignIn extends ChangeNotifier implements WebWatcher {
   }
 
   Future<void> start() async {
-    // One that goes on is there already.
-    if (_phase != WebSignInPhase.starting || _isHeld) return;
+    if (isFromBefore) return _seek();
     _obstacle = webObstacle(page, await _engine.look());
     if (_isOver) return;
     if (_obstacle != null) return _go(WebSignInPhase.impossible);
     if (page.needsReview) return _go(WebSignInPhase.review);
     await _open();
+  }
+
+  /// How long a page from before may take to say where it is, and how often it is
+  /// asked: one that is just going on to the next cannot answer.
+  static const _finding = Duration(seconds: 2);
+  static const _mostTries = 3;
+
+  /// A system that needs memory ends the engine of an app out of sight, and says
+  /// so late or never: the page is then empty. So it is asked for its address,
+  /// and for nothing else, before anybody sees it.
+  Future<void> _seek() async {
+    final visit = _visit;
+    for (var i = 0; i < _mostTries; i++) {
+      if (visit == null || visit != _visit || _isOver) return;
+      final at = await visit
+          .run('location.href')
+          .timeout(_finding, onTimeout: () => null)
+          // An engine that is gone can refuse in any way.
+          .onError((_, _) => null);
+      if (visit != _visit || _isOver) return;
+      if (at is String && page.allows(at)) {
+        _isFound = true;
+        return _changed();
+      }
+      if (i + 1 < _mostTries) await Future<void>.delayed(lookEvery);
+    }
+    if (visit == _visit && !_isOver) _stop(WebSignInEnd.crashed);
   }
 
   /// The user has seen where the page leads, and what is taken from it.
@@ -680,6 +718,11 @@ final class HeldPage implements WebWatcher {
   var _isClosed = false;
   bool get isClosed => _isClosed;
 
+  /// Whether it is closed because the system has ended the engine or the line to
+  /// the page. Then the same page can be opened again.
+  var _isGone = false;
+  bool get isGone => _isGone;
+
   /// Erases everything that the page has left.
   void close() {
     if (_isClosed) return;
@@ -700,7 +743,11 @@ final class HeldPage implements WebWatcher {
   void onLoading({required bool isLoading}) => _isLoading = isLoading;
 
   @override
-  void onProblem(WebProblem problem) => close();
+  void onProblem(WebProblem problem) {
+    if (_isClosed) return;
+    _isGone = problem != WebProblem.notSecure;
+    close();
+  }
 
   // Nobody is there who could want or see it.
   @override
