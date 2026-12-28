@@ -969,8 +969,18 @@ void main() {
         await app.settle();
         await shot('number');
         await tester.enterText(inDialog(find.byType(EditableText)), '0170 1');
+        await app.settle();
+        final whole = Scrollable.of(
+          tester.element(inDialog(find.text(texts.next))),
+        ).position;
+        whole.jumpTo(whole.maxScrollExtent);
+        await app.settle();
         await say(app, texts.next);
         await shot('number bad');
+        // With large text the button is far below what is wrong.
+        final slip = tester.getRect(says(texts.servicePhoneBad));
+        expect(slip.top, greaterThan(0));
+        expect(slip.top, lessThan(look.size.height * 0.8));
         connection.go(
           AskStep(
             id: const StepId(8),
@@ -1023,6 +1033,8 @@ void main() {
         connection.ways = _allWays.take(1).toList();
         await say(app, texts.serviceSignOut);
         await shot('signed out only scan');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await app.settle();
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await app.settle();
         await app.tap(find.text('Person 1').first);

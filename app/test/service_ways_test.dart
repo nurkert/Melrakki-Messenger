@@ -394,25 +394,6 @@ void main() {
     await world.expectClean(const []);
   });
 
-  testApp('with large text a slip is seen, not only the button', (
-    tester,
-  ) async {
-    final world = await _World.open(tester, isPhone: true);
-    tester.platformDispatcher.textScaleFactorTestValue = 2;
-    tester.view.physicalSize =
-        const Size(360, 640) * tester.view.devicePixelRatio;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await world.wait(1);
-    await world.press('Sign in');
-    await world.enter('0170 1');
-    final said = tester.getRect(
-      world.says('Begin with the code of the country'),
-    );
-    expect(said.top, greaterThan(0));
-    expect(said.top, lessThan(600));
-    await world.expectClean(const []);
-  });
-
   group('signing out', () {
     Future<_World> asked(WidgetTester tester) async {
       final world = await _World.open(

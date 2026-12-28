@@ -564,7 +564,6 @@ final class _Connection implements BridgeConnection {
 
   @override
   Future<void> signOut(BridgeLogin login) async {
-    if (now.isSigningIn) throw const BridgeFailure(FailReason.busy);
     if (_way == null) {
       await open();
       if (_way == null) throw const BridgeFailure(FailReason.unreachable);
