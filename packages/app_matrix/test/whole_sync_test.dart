@@ -14,6 +14,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 import 'support/fake_server.dart';
 import 'support/stepped_database.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 
@@ -350,8 +351,12 @@ void main() {
         client.getRoomById(const RoomId(roomId))!,
       ),
     );
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(textsOf(timeline), ['hello'], reason: 'at the end of the answer');
+    await staysSo(
+      () => textsOf(timeline),
+      ['hello'],
+      time: const Duration(milliseconds: 50),
+      reason: 'at the end of the answer',
+    );
     client.onSyncStatus.add(
       const SyncStatusUpdate(SyncStatus.waitingForResponse),
     );

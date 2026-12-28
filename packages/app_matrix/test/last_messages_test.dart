@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_server.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 
@@ -171,8 +172,11 @@ void main() {
       const TextContent('later'),
     );
     await account!.reaches(AccountState.online);
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-    expect(asked(), before);
+    await staysSo(
+      () => asked(),
+      before,
+      time: const Duration(milliseconds: 200),
+    );
   });
 
   test('a chat with nothing at all says so, and is asked once', () async {
@@ -197,8 +201,11 @@ void main() {
     await open();
     expect(account!.chats.last.isLastUnknown, isFalse);
     await account!.reaches(AccountState.online);
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-    expect(asked(), before);
+    await staysSo(
+      () => asked(),
+      before,
+      time: const Duration(milliseconds: 200),
+    );
     // The first message counts at once.
     push({
       old: chat(
@@ -284,12 +291,17 @@ void main() {
     final shown = await shows((c) => c.any((c) => c.lastMessage != null));
     expect(names(shown).first, 'Other');
     expect(shown.first.lastMessage!.content, const TextContent('behind'));
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    // All three pages of the one, and two of the other.
+    await comes('the end of the search', () => asked() == 5);
     final far = account!.chats.last;
     expect((far.lastMessage, far.isLastUnknown), (null, true));
     final before = asked();
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    expect(asked(), before, reason: 'not again and again');
+    await staysSo(
+      () => asked(),
+      before,
+      time: const Duration(milliseconds: 300),
+      reason: 'not again and again',
+    );
   });
 
   test('an empty page is not the end of the history', () async {
@@ -383,8 +395,11 @@ void main() {
     held.complete();
     final shown = await shows((c) => c.last.lastMessage != null);
     expect(shown.last.unread, 1);
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    expect(account!.chats.last.unread, 1);
+    await staysSo(
+      () => account!.chats.last.unread,
+      1,
+      time: const Duration(milliseconds: 300),
+    );
     expect(
       told,
       isNot(anyElement(contains(messages[old]!.first['event_id'] as String))),
@@ -512,15 +527,21 @@ void main() {
     // Refused for good: once, and it still says that it does not know.
     expect(shown.last.isLastUnknown, isTrue);
     final before = asked();
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    expect(asked(), before);
+    await staysSo(
+      () => asked(),
+      before,
+      time: const Duration(milliseconds: 300),
+    );
 
     server.goOffline();
     await account!.reaches(AccountState.offline);
     await account!.close();
     await open();
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-    expect(names(), names(shown));
+    await staysSo(
+      () => names(),
+      names(shown),
+      time: const Duration(milliseconds: 200),
+    );
     refuses = null;
     server.isOnline = true;
     shown = await shows((c) => c.every((c) => c.lastMessage != null));
