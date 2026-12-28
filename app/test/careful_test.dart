@@ -156,7 +156,9 @@ void main() {
           .widgetList<AppConversationTile>(find.byType(AppConversationTile))
           .toList();
       expect(tiles, contains('Chat without a name'));
-      expect(all.first.address, contains('!evil:evil.example'));
+      // Nobody reads the ID of a chat, and a time cannot look like a friend.
+      expect(all.first.address, startsWith('last message'));
+      expect(all.first.address, isNot(contains('evil')));
       expect(all.last.address, contains(mira));
       for (final t in all.take(2)) {
         for (final text in [t.name, t.address ?? '', t.preview]) {
