@@ -57,13 +57,14 @@ final class RowMotion extends ChangeNotifier {
 
   bool _isRunning = false, _isSettled = true;
   List<RowSight> _before = const [];
-  Set<String> _known = const {};
+  Set<String> _known = const {}, _returning = const {};
   List<String> _ids = const [];
 
   final _from = <String, (Offset, double opacity)>{};
   final _coming = <String>{};
   final _leaving = <_Leaving>[];
   double _height = 0;
+  bool _isRtl = false;
 
   /// The rows move from here on and are there at the end, in milliseconds.
   double _begins = 0, _length = 0;
@@ -89,6 +90,7 @@ final class RowMotion extends ChangeNotifier {
     required Iterable<String> last,
     required List<String> next,
     required double height,
+    bool isRtl = false,
   }) {
     final wasRunning = _isRunning;
     final left = next.toSet();
@@ -107,8 +109,10 @@ final class RowMotion extends ChangeNotifier {
     _clear();
     _before = [...before, ...fading];
     _known = last.toSet();
+    _returning = {for (final row in fading) row.id};
     _ids = next;
     _height = height;
+    _isRtl = isRtl;
     final hasGone = _before.any(
       (row) => !left.contains(row.id) && _isSeen(row.place),
     );
@@ -135,17 +139,41 @@ final class RowMotion extends ChangeNotifier {
         (hasPart ? row.part! : row.place).top;
     // From where to where, by the final height.
     final stays = <(double, double)>[];
+    // One that faded and comes back did not move with the others. It goes on
+    // between its neighbours.
+    var least = double.negativeInfinity;
     for (final row in now) {
       final old = before[row.id];
       if (old == null) continue;
       final hasPart = row.part != null && old.part != null;
-      final by = topOf(old, hasPart: hasPart) - topOf(row, hasPart: hasPart);
+      var by = topOf(old, hasPart: hasPart) - topOf(row, hasPart: hasPart);
+      if (_returning.contains(row.id)) {
+        final next = now
+            .skipWhile((other) => other != row)
+            .where(
+              (other) =>
+                  before.containsKey(other.id) &&
+                  !_returning.contains(other.id),
+            )
+            .firstOrNull;
+        final most = next == null
+            ? double.infinity
+            : math.max(least, before[next.id]!.place.top);
+        by = (row.place.top + by).clamp(least, most) - row.place.top;
+      }
+      least = math.max(least, row.place.top + by);
       var aside = 0.0;
       if (hasPart) {
         final left = old.part!.left - row.part!.left;
         final right = old.part!.right - row.part!.right;
-        // A bubble at the right may only have another width now.
-        aside = left.abs() < right.abs() ? left : right;
+        // One that keeps a side may only have another width now. The others
+        // begin beside the lanes.
+        final keeps = left.abs() < 0.5 || right.abs() < 0.5;
+        aside = keeps
+            ? 0
+            : _isRtl
+            ? right
+            : left;
       }
       stays.add((row.place.top, by));
       _from[row.id] = (Offset(aside, by), old.opacity);
@@ -243,6 +271,9 @@ final class RowMotion extends ChangeNotifier {
 
   /// How far the rows have come.
   double get _moved => _ease((_at - _begins) / _base);
+
+  /// How much of their way the rows still have before them: 1 to 0.
+  double get ahead => _isRunning ? 1 - _moved : 0;
 
   /// How much is left of what goes: 1 to 0. And how much of what comes is there.
   double get out => _isRunning ? 1 - clampDouble(_at / _fast, 0, 1) : 0;

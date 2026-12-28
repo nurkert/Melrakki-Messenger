@@ -576,6 +576,7 @@ class _AppTimelineViewState extends State<AppTimelineView>
           last: old.ids,
           next: widget.ids,
           height: _heightBefore,
+          isRtl: Directionality.of(context) == TextDirection.rtl,
         );
       }
       return _goesToNewest ? _startAtNewest() : _keepPlace(old.ids);

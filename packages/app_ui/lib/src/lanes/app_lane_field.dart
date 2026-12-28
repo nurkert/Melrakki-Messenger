@@ -48,8 +48,10 @@ final class LaneRows extends ChangeNotifier {
     ];
   }
 
-  /// Where each lane met its tab last, for one whose tab goes in this frame.
+  /// Where each lane met its tab last and the height of its bend, for one whose
+  /// tab goes in this frame.
   final _tabs = <Object, Offset>{};
+  final _levels = <Object, double>{};
 
   final _rows = <RenderLaneGutter>{};
 
@@ -179,6 +181,11 @@ class RenderLaneField extends RenderBox implements MouseTrackerAnnotation {
 
   // The same as long as this is there.
   final LaneRows _rows;
+
+  /// What moves the rows now.
+  @visibleForTesting
+  RowMotion get rowMotion => _rows.motion;
+
   final Listenable _moves;
   final bool isAbove;
 
@@ -528,34 +535,35 @@ final class _Drawing {
   double _findShare(RowLane lane) {
     if (_left case final left?) {
       // Where it goes on, the new one is drawn at once.
-      return _next!._shareIn(this, lane) == 1 ? 0 : left;
+      return _next!._has(lane) ? 0 : left;
     }
     final rows = field._rows;
     if (!rows.motion.isRunning || rows._fading.isEmpty) return 1;
     var share = 0.0;
-    var wasThere = false;
     for (final (old, left) in rows._fading) {
-      wasThere = wasThere || old._has(lane);
-      share = math.max(share, left * _shareIn(old, lane));
+      if (old._has(lane)) share = math.max(share, left);
     }
-    final come = wasThere ? 1 - rows.motion.out : rows.motion.come;
-    return share + (1 - share) * come;
+    return share + (1 - share) * rows.motion.come;
   }
 
   bool _has(RowLane lane) => plan.lines.any((l) => l.lane.lane == lane.lane);
 
-  /// 1 if [lane] has the same place in both.
-  double _shareIn(_Drawing other, RowLane lane) {
-    double? at(_Drawing drawing) {
-      final line = drawing.plan.lines
-          .where((l) => l.lane.lane == lane.lane)
-          .firstOrNull;
-      return line == null ? null : drawing._at(line.place);
-    }
-
-    final here = at(this);
-    return here != null && here == at(other) ? 1 : 0;
-  }
+  /// How far a lane that was there before still is from its new place: it glides
+  /// aside together with its messages.
+  late final Map<int, double> _slides = () {
+    final rows = field._rows;
+    final ahead = rows.motion.ahead;
+    final old = rows._fading.lastOrNull?.$1;
+    return {
+      if (_left == null && ahead > 0 && old != null)
+        for (final line in plan.lines)
+          if (old.plan.lines
+                  .where((l) => l.lane.lane == line.lane.lane)
+                  .firstOrNull
+              case final before?)
+            line.place: (old._at(before.place) - _own(line.place)) * ahead,
+    };
+  }();
 
   /// How far down the lanes have grown, or null if they are all there.
   late final double? _front = switch (_motion?.growth) {
@@ -626,7 +634,9 @@ final class _Drawing {
       : widths.other;
 
   /// The middle of a place, before it is moved to whole pixels.
-  double _at(int place) {
+  double _at(int place) => _own(place) + (_slides[place] ?? 0);
+
+  double _own(int place) {
     final from = lanes.start + place * lanes.gap;
     return look.isRtl ? size.width - from : from;
   }
@@ -652,6 +662,8 @@ final class _Drawing {
   ]..sort((a, b) => (b.to - b.from).abs() - (a.to - a.from).abs());
 
   void behind(Canvas canvas) {
+    // Known from now on, whatever comes next.
+    _slides;
     if (_hangs) {
       canvas.clipRect(
         Rect.fromLTRB(0, grid.edge(_pinned), size.width, size.height),
@@ -725,6 +737,14 @@ final class _Drawing {
     if (endings[bend] case (_, final way)?) {
       share = math.min(share, way * _curls);
     }
+    // Nothing curves out of a lane that is not there yet.
+    final other = bend.isEnd ? bend.to : bend.from;
+    final parent = plan.passing(other, bend.node)?.lane;
+    final ink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = pixels / look.ratio
+      ..color = _colorOf(bend.lane);
+    if (parent != null) ink.color = _faded(ink.color, parent);
     _curve(
       canvas,
       bend.lane,
@@ -735,6 +755,7 @@ final class _Drawing {
       level: level,
       corner: corner,
       end: share,
+      ink: ink,
     );
   }
 
@@ -753,8 +774,10 @@ final class _Drawing {
     required double corner,
     double begin = 0,
     double end = 1,
+    Paint? ink,
   }) {
     if (end <= begin) return;
+    final pen = ink ?? _penFor(lane);
     Path path({bool isRoundOnly = false}) => LaneGeometry.bend(
       from,
       top,
@@ -768,15 +791,15 @@ final class _Drawing {
       final way = path().computeMetrics().first;
       canvas.drawPath(
         way.extractPath(way.length * begin, way.length * end),
-        _penFor(lane),
+        pen,
       );
       return;
     }
-    canvas.drawPath(path(), _penFor(lane));
+    canvas.drawPath(path(), pen);
     if (_pixelsOf(lane) > 1) return;
     canvas.drawPath(
       path(isRoundOnly: true),
-      _penFor(lane)..strokeWidth = (1 + LaneGeometry.round) / look.ratio,
+      pen..strokeWidth = (1 + LaneGeometry.round) / look.ratio,
     );
   }
 
@@ -825,8 +848,9 @@ final class _Drawing {
             ))
           node.place: _Swing(
             node.lane,
-            grid.edge(node.row!.top),
+            grid.edge(node.row!.silence?.$2 ?? node.row!.top),
             grid.edge(node.row!.bottom),
+            node.at,
             LaneSwing.at(seconds),
           ),
   };
@@ -1041,6 +1065,11 @@ final class _Drawing {
     for (final (i, (line, x, to)) in found.indexed.toList().reversed) {
       final top = grid.edge(math.max(begin, line.from));
       final level = grid.y(levels[i] - lift, _pixelsOf(line.lane));
+      if (_left == null) {
+        if (lanes.tabOf[line.lane.lane] case final id?) {
+          field._rows._levels[id] = level;
+        }
+      }
       _curve(
         canvas,
         line.lane,
@@ -1083,7 +1112,9 @@ final class _Drawing {
         begin,
         grid.x(to.dx, pixels),
         to.dy + 1,
-        level: grid.y(to.dy - LaneGeometry.lead - LaneGeometry.corner, pixels),
+        level:
+            field._rows._levels[ending.tab] ??
+            grid.y(to.dy - LaneGeometry.lead - LaneGeometry.corner, pixels),
         corner: LaneGeometry.corner,
         begin: share * _curls,
       );
@@ -1127,13 +1158,19 @@ final class _Drawing {
 
 /// A lane that swings within one row.
 final class _Swing {
-  const _Swing(this.lane, this.top, this.bottom, this.reach);
+  const _Swing(this.lane, this.top, this.bottom, this.node, this.reach);
 
   final RowLane lane;
-  final double top, bottom, reach;
+  final double top, bottom, node, reach;
 
+  /// Farthest at the node.
   double at(double y) =>
-      reach * LaneSwing.shape((y - top) / math.max(1, bottom - top));
+      reach *
+      LaneSwing.shape(
+        y < node
+            ? (y - top) / math.max(1, node - top) / 2
+            : 1 - (bottom - y) / math.max(1, bottom - node) / 2,
+      );
 
   Path path(double x) {
     final path = Path()..moveTo(x, top);
