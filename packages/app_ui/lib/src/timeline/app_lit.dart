@@ -158,6 +158,15 @@ class _Lit extends SingleChildRenderObjectWidget {
         ..isStill = isStill;
 }
 
+/// What holds the things that can light up, such as the messages of a chat. It
+/// paints those that are lit after all others, so that no neighbour covers the
+/// light or what it lifts.
+abstract interface class LitPlane implements RenderObject {
+  /// [thing] is somewhere below. It can go without a word, and is not attached
+  /// any more then.
+  void setLit(RenderObject thing, {required bool isLit});
+}
+
 /// Only paints: neither the place nor the size of anything changes, and nothing
 /// is built while it runs.
 class _RenderLit extends RenderProxyBox {
@@ -166,10 +175,27 @@ class _RenderLit extends RenderProxyBox {
   Animation<double>? _light;
   set light(Animation<double>? value) {
     if (value == _light) return;
-    if (attached) _light?.removeListener(markNeedsPaint);
+    if (attached) _light?.removeListener(_onLight);
     _light = value;
-    if (attached) _light?.addListener(markNeedsPaint);
+    if (attached) _light?.addListener(_onLight);
+    _onLight();
+  }
+
+  /// What the plane was told last.
+  var _isLit = false;
+
+  void _onLight() {
     markNeedsPaint();
+    _tell();
+  }
+
+  void _tell() {
+    final isLit = attached && AppLit.isLit(_light);
+    if (isLit == _isLit) return;
+    _isLit = isLit;
+    for (var node = parent; node != null; node = node.parent) {
+      if (node is LitPlane) node.setLit(this, isLit: isLit);
+    }
   }
 
   BorderRadius? _corners;
@@ -196,13 +222,15 @@ class _RenderLit extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _light?.addListener(markNeedsPaint);
+    _light?.addListener(_onLight);
+    _tell();
   }
 
   @override
   void detach() {
-    _light?.removeListener(markNeedsPaint);
+    _light?.removeListener(_onLight);
     super.detach();
+    _isLit = false;
   }
 
   static const _gap = 2.0;
