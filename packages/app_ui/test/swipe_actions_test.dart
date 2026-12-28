@@ -185,7 +185,7 @@ void main() {
       await tester.pumpAndSettle();
       final rest = leftOf(tester);
       final delete = tester.getCenter(find.text('Delete'));
-      await (await pull(tester, -40, from: delete.dx)).up();
+      await (await pull(tester, -70, from: delete.dx)).up();
       await tester.pumpAndSettle();
       expect(done, isEmpty);
       expect(leftOf(tester), rest);

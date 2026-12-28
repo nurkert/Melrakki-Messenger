@@ -626,7 +626,7 @@ void main() {
       await app.settle();
     }
 
-    await keys(LogicalKeyboardKey.keyG, shift: true);
+    await keys(LogicalKeyboardKey.keyC, shift: true);
     expect(tile('Hut'), findsNothing);
     expect(find.byType(ConversationView), findsNothing);
     await keys(LogicalKeyboardKey.keyZ);

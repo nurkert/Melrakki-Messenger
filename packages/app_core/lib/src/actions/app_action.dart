@@ -54,8 +54,8 @@ enum AppAction {
   muteChat(ActionGroup.conversation, 'alt+N', apple: 'primary+alt+N'),
   leaveChat(
     ActionGroup.conversation,
-    'alt+shift+G',
-    apple: 'primary+alt+shift+G',
+    'alt+shift+C',
+    apple: 'primary+alt+shift+C',
   ),
   pinChat(
     ActionGroup.conversation,
