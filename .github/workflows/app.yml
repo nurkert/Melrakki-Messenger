@@ -75,9 +75,10 @@ jobs:
       - run: LIMITS=real sh tool/with_homeserver.sh sh tool/check_limits.sh
 
   real-app:
-    # The whole app on a virtual screen: set-up, sign-in, messages, lock, restart.
+    # The whole app on a virtual screen: set-up, sign-in, messages, lock, restart. The package
+    # server of Ubuntu is slow at times.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - *checkout
       - &linux-packages
