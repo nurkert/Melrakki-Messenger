@@ -19,10 +19,15 @@ void main() {
     for (final action in AppAction.values) {
       final combo = action.defaultCombo(isApple: true);
       if (action == AppAction.copyMessage) continue;
-      // Those of a workplace device have none until the user gives them some.
+      // These have none until the user gives them some.
+      final isKeyless = const {
+        AppAction.openWorkplaceChats,
+        AppAction.eraseDevice,
+        AppAction.protect,
+      }.contains(action);
       expect(
         menuShortcut(combo),
-        action.isForWorkplace ? isNull : isNotNull,
+        isKeyless ? isNull : isNotNull,
         reason: action.name,
       );
     }

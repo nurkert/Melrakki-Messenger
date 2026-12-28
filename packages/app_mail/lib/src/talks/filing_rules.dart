@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import '../content/head_reader.dart';
+import '../content/mail_head.dart' show MailDomain;
+import 'personal_domains.g.dart';
 
 /// Whom or what a conversation is with. The names are in the database.
 enum ConversationKind {
@@ -116,3 +118,16 @@ final class Groups {
     }
   }
 }
+
+/// The same as [ownerOf], as networks write it and as people see it.
+({String ascii, String unicode})? registrableOf(String address) {
+  final ascii = ownerOf(address);
+  if (ascii == null) return null;
+  return (ascii: ascii, unicode: MailDomain.of(ascii).unicode ?? ascii);
+}
+
+final Set<String> _personal = personalDomainLines.trim().split('\n').toSet();
+
+/// Whether addresses at [domain] belong to people who have nothing to do with
+/// each other. Only a list, so it can miss one.
+bool isPersonalDomain(String domain) => _personal.contains(domain);

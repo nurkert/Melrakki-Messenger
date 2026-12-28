@@ -68,43 +68,67 @@ void main() {
       tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text,
       testRecoveryKey.replaceAll(' ', '-'),
     );
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     // Empty is no attempt.
     await app.press('Set up');
     expect(identity.calls, ['begin false']);
 
+    List<int> asked() =>
+        tester.widget<AppKeyField>(find.byType(AppKeyField)).places!;
+    final first = asked();
     await tester.enterText(find.byType(EditableText), 'estc');
-    identity.failure = AccountFailure.wrongRecoveryKey;
     await app.press('Set up');
-    expect(find.textContaining('not the key shown'), findsOneWidget);
-    // Back to the paper: the same key, and what was typed stays.
+    expect(
+      find.text(
+        'Group ${first.first + 1} is not the one that was shown. '
+        'Compare it with what you kept, or go back to see the key again.',
+      ),
+      findsOneWidget,
+    );
+    expect(identity.calls, ['begin false']);
+    // Back to the key: the same one, but other groups are asked for.
     await app.tap(find.bySemanticsLabel('Back'));
     expect(find.byType(AppKeySheet), findsOneWidget);
-    await app.press('I have written it down');
-    expect(typed(tester), 'estc');
+    await app.press('I have kept it');
+    expect(typed(tester), isEmpty);
+    expect(asked().toSet().intersection(first.toSet()), isEmpty);
 
-    await tester.enterText(find.byType(EditableText), testRecoveryKey);
+    // Three groups are enough here, and the whole key goes on from here.
+    await app.typeGroups(testRecoveryKey.replaceAll(' ', '-'));
     await app.press('Set up');
-    expect(identity.calls, [
-      'begin false',
-      'finish estc',
-      'finish $testRecoveryKey',
-    ]);
+    expect(identity.calls, ['begin false', 'finish $testRecoveryKey']);
     expect(find.text('This device is confirmed'), findsOneWidget);
     await app.press('Done');
     expect(page, findsNothing);
   });
+
+  testWidgets(
+    'a phone offers no copy of a key that leaving the app makes worthless',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
+      final app = await AppTester.create(tester);
+      app.suspendsInBackground = true;
+      await app.createVault();
+      app.account.ownIdentity.status = missing;
+      await app.start(size: phone);
+      await app.unlock();
+      await app.press('Set up');
+      expect(find.byType(AppKeySheet), findsOneWidget);
+      expect(find.textContaining('If you leave the app'), findsOneWidget);
+      expect(find.text('Copy for a password manager'), findsNothing);
+    },
+  );
 
   testWidgets('offline, the key on the paper can be tried again', (
     tester,
   ) async {
     final (app, identity) = await open(tester, missing);
     await app.press('Set up');
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     await tester.enterText(find.byType(EditableText), testRecoveryKey);
     identity.failure = AccountFailure.unreachable;
     await app.press('Set up');
-    expect(typed(tester), testRecoveryKey.replaceAll(' ', '-'));
+    expect(typed(tester), testRecoveryKey);
     expect(identity.calls, isNot(contains('cancel')));
     await app.press('Set up');
     expect(find.text('This device is confirmed'), findsOneWidget);
@@ -125,7 +149,7 @@ void main() {
     Future<void> interrupt(IdentityStatus left) async {
       identity.interruption = (AccountFailure.unreachable, left);
       await app.press('Set up');
-      await app.press('I have written it down');
+      await app.press('I have kept it');
       await tester.enterText(find.byType(EditableText), testRecoveryKey);
       await app.press('Set up');
       // Back at the beginning, not at a key that cannot be tried again.
@@ -143,7 +167,7 @@ void main() {
       shownKey: ShownKey.works,
     );
     await app.settle();
-    expect(find.textContaining('wrote down last counts'), findsOneWidget);
+    expect(find.textContaining('shown last counts'), findsOneWidget);
     expect(find.text('Enter recovery key'), findsOneWidget);
 
     identity.status = const IdentityStatus(
@@ -201,7 +225,7 @@ void main() {
       tester,
     ) async {
       final (app, _) = await openPhone(tester);
-      expect(find.textContaining('Do not leave the app'), findsOneWidget);
+      expect(find.textContaining('If you leave the app'), findsOneWidget);
       // Also over an identity that is complete and would show no page.
       await leaveAndReturn(app, allDone.copyWith(shownKey: ShownKey.worthless));
       expect(page, findsOneWidget);
@@ -214,7 +238,7 @@ void main() {
       final (app, identity) = await openPhone(tester);
       final address = Uri.parse('https://account.example.org/reset');
       identity.approval = ApprovalRequest(page: address, isLasting: true);
-      await app.press('I have written it down');
+      await app.press('I have kept it');
       await tester.enterText(find.byType(EditableText), testRecoveryKey);
       await app.press('Set up');
       expect(find.textContaining('start again'), findsOneWidget);
@@ -230,7 +254,7 @@ void main() {
       identity.approval = ApprovalRequest(
         page: Uri.parse('https://login.example.org/approve?session=1'),
       );
-      await app.press('I have written it down');
+      await app.press('I have kept it');
       await tester.enterText(find.byType(EditableText), testRecoveryKey);
       await app.press('Set up');
       expect(find.textContaining('on a computer'), findsOneWidget);
@@ -246,7 +270,7 @@ void main() {
     final (app, identity) = await open(tester, missing);
     identity.approval = const ApprovalRequest();
     await app.press('Set up');
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     await tester.enterText(find.byType(EditableText), testRecoveryKey);
     await app.press('Set up');
     expect(dialog, findsOneWidget);
@@ -260,7 +284,7 @@ void main() {
     final (app, identity) = await open(tester, missing);
     identity.approval = const ApprovalRequest(isRepeated: true);
     await app.press('Set up');
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     await tester.enterText(find.byType(EditableText), testRecoveryKey);
     await app.press('Set up');
     expect(find.textContaining('did not accept that password'), findsOneWidget);
@@ -280,7 +304,7 @@ void main() {
     final address = Uri.parse('https://login.example.org/approve?session=1');
     identity.approval = ApprovalRequest(page: address);
     await app.press('Set up');
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     await tester.enterText(find.byType(EditableText), testRecoveryKey);
     await app.press('Set up');
     expect(find.text('login.example.org'), findsOneWidget);

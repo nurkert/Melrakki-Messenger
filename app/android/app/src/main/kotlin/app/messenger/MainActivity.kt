@@ -14,6 +14,7 @@ class MainActivity : FlutterActivity() {
     // The way back from a sign-in in the browser, see `AppLinkGate`.
     private val answers = Links("app/browser")
     private val notices by lazy { SystemNotices(this) }
+    private val help by lazy { DeviceHelp(this) }
     private val power by lazy { SystemPower(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,6 +32,7 @@ class MainActivity : FlutterActivity() {
         links.connect(flutterEngine)
         answers.connect(flutterEngine)
         notices.connect(flutterEngine.dartExecutor.binaryMessenger)
+        help.connect(flutterEngine.dartExecutor.binaryMessenger)
         power.connect(flutterEngine.dartExecutor.binaryMessenger)
     }
 
@@ -42,6 +44,11 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         open(intent)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) help.returned()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

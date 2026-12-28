@@ -167,6 +167,13 @@ The fox looks away while a passphrase is typed.
 <a href="passphrase-phone-dark.webp"><img src="small/passphrase-phone-dark.webp" width="250" alt="The fox looks away while a passphrase is typed. (phone, dark)"></a>
 </p>
 
+Protecting the device can wait, and the app says what that means.
+
+<p>
+<a href="now-or-later-phone.webp"><img src="small/now-or-later-phone.webp" width="250" alt="Protecting the device can wait, and the app says what that means. (phone)"></a>
+<a href="now-or-later-phone-dark-german.webp"><img src="small/now-or-later-phone-dark-german.webp" width="250" alt="Protecting the device can wait, and the app says what that means. (phone, dark, German)"></a>
+</p>
+
 An account is made in the app, and a name says at once whether it is free.
 
 <p>

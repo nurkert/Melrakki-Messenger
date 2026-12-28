@@ -102,7 +102,7 @@ class Channels(unittest.TestCase):
         # Flutter packs the files with this name of all packages of the app.
         texts = "\n".join((ROOT / f"packages/{package}/LICENSE").read_text(encoding="utf-8")
                           for package in ("app_matrix", "app_vault", "app_player", "app_mail_native"))
-        for name in ("SQLCipher", "OpenSSL", "curve25519-dalek", "mail-parser", "opus"):
+        for name in ("SQLCipher", "OpenSSL", "curve25519-dalek", "mail-parser", "aws-lc-sys", "opus"):
             self.assertIn(name, texts.splitlines())
 
 
