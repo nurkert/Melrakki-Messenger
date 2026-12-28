@@ -187,6 +187,56 @@ void main() {
       expect(labelled('Pause'), findsNothing);
     });
 
+    testWidgets(
+      'goes on at the ear, with the next, until the phone leaves',
+      variant: _phone,
+      (tester) async {
+        final app = await open(tester, [
+          spoken(const Duration(seconds: 7), time: _at(3), sender: ben),
+          spoken(const Duration(seconds: 6), time: _at(2), sender: ben),
+          spoken(const Duration(seconds: 5), time: _at(1)),
+        ], size: phone);
+        await app.tap(labelled('Play').last);
+        await sound.near(isNear: true);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump();
+        expect(sound.earCalls, ['watch true', 'ear true']);
+        await sound.end();
+        await app.settle();
+        expect(sound.calls.where((c) => c == 'open'), hasLength(2));
+        expect(labelled('Pause'), findsWidgets);
+        expect(sound.earCalls, hasLength(2), reason: 'it stays there');
+        // It leaves right before the end: the third is not heard aloud.
+        await sound.near(isNear: false);
+        await sound.end();
+        await app.settle();
+        expect(sound.calls.where((c) => c == 'open'), hasLength(2));
+        expect(sound.earCalls.skip(2), ['ear false', 'watch false']);
+        expect(labelled('Pause'), findsNothing);
+      },
+    );
+
+    testWidgets('has a switch where a phone has an ear', variant: _phone, (
+      tester,
+    ) async {
+      for (final hasEar in [false, true]) {
+        final app = await open(tester, [
+          spoken(const Duration(seconds: 5), time: _at(1)),
+        ]);
+        sound.hasEar = hasEar;
+        await app.tap(labelled('Account').first);
+        final line = find.text('Listen at the ear');
+        expect(line, hasEar ? findsOneWidget : findsNothing);
+        if (!hasEar) continue;
+        await tester.ensureVisible(line);
+        await app.tap(line);
+        await app.tap(labelled('Close').last);
+        await app.tap(labelled('Play'));
+        await tester.pump(const Duration(seconds: 1));
+        expect(sound.earCalls, isEmpty, reason: 'the sensor is not asked');
+      }
+    });
+
     testWidgets('is not followed by one of a hidden lane', variant: _mac, (
       tester,
     ) async {

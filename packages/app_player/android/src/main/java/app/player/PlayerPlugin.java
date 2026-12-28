@@ -37,6 +37,8 @@ public final class PlayerPlugin implements FlutterPlugin, MethodChannel.MethodCa
   private MethodChannel channel;
   private TextureRegistry textures;
   private Context context;
+  private Ear ear;
+  private VoiceFocus focus;
 
   @Override
   public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
@@ -44,12 +46,35 @@ public final class PlayerPlugin implements FlutterPlugin, MethodChannel.MethodCa
     textures = binding.getTextureRegistry();
     channel = new MethodChannel(binding.getBinaryMessenger(), "app/player");
     channel.setMethodCallHandler(this);
+    focus = new VoiceFocus(context, this::pauseVoices);
+    ear = new Ear(context, binding.getBinaryMessenger(), this::turnVoices);
   }
 
   @Override
   public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
     closeAll();
+    ear.close();
     channel.setMethodCallHandler(null);
+  }
+
+  private void turnVoices() {
+    for (One player : players.values()) if (player.isVoice) player.setAttributes();
+    updateFocus();
+  }
+
+  private void pauseVoices() {
+    for (One player : players.values()) {
+      if (player.isVoice && player.isWanted && !player.isMuted) player.stopped();
+    }
+  }
+
+  /** Also held between two messages at the ear: music that went on there would be loud. */
+  private void updateFocus() {
+    if (ear.isAtEar()) return;
+    for (One player : players.values()) {
+      if (player.isVoice && player.isWanted && !player.isMuted) return;
+    }
+    focus.giveBack();
   }
 
   private void closeAll() {
@@ -61,6 +86,7 @@ public final class PlayerPlugin implements FlutterPlugin, MethodChannel.MethodCa
   public void onMethodCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
     if (call.method.equals("reset")) {
       closeAll();
+      ear.reset();
       // ExoPlayer reads Ogg itself, and every Android has the decoder.
       result.success(true);
       return;
@@ -73,6 +99,7 @@ public final class PlayerPlugin implements FlutterPlugin, MethodChannel.MethodCa
               id,
               length,
               Boolean.TRUE.equals(call.argument("muted")),
+              Boolean.TRUE.equals(call.argument("isVoice")),
               call.<Integer>argument("largestSide"),
               call.<Integer>argument("mostPixels"),
               call.<Integer>argument("longest"));
@@ -88,6 +115,7 @@ public final class PlayerPlugin implements FlutterPlugin, MethodChannel.MethodCa
     switch (call.method) {
       case "play" -> player.play();
       case "pause" -> player.pause();
+      case "hold" -> player.setHeld(Boolean.TRUE.equals(call.argument("value")));
       case "seek" -> player.player.seekTo(call.<Number>argument("ms").longValue());
       case "mute" -> player.setMuted(Boolean.TRUE.equals(call.argument("value")));
       // The pitch stays as it is.
@@ -104,6 +132,7 @@ public final class PlayerPlugin implements FlutterPlugin, MethodChannel.MethodCa
       case "close" -> {
         player.close();
         players.remove(id);
+        updateFocus();
       }
       default -> {
         result.notImplemented();
@@ -124,12 +153,26 @@ public final class PlayerPlugin implements FlutterPlugin, MethodChannel.MethodCa
     /** The longest side of a small picture. Null for the whole one. */
     private final Integer longest;
     private boolean isReady;
+    /** Stopped before Dart could be told. */
+    private boolean isRefused;
+    /** Can be heard at the ear, and is silent for calls by itself. */
+    final boolean isVoice;
     private boolean isWanted;
+    private boolean isMuted;
+    /** Stands still on its way to the ear, although it is wanted. */
+    private boolean isHeld;
     private boolean isClosed;
 
     One(
-        int id, long length, boolean isMuted, int largestSide, int mostPixels, Integer longest) {
+        int id,
+        long length,
+        boolean isMuted,
+        boolean isVoice,
+        int largestSide,
+        int mostPixels,
+        Integer longest) {
       this.id = id;
+      this.isVoice = isVoice;
       this.largestSide = largestSide;
       this.mostPixels = mostPixels;
       this.longest = longest;
@@ -161,24 +204,59 @@ public final class PlayerPlugin implements FlutterPlugin, MethodChannel.MethodCa
      * off.
      */
     void setMuted(boolean isMuted) {
-      AudioAttributes attributes =
-          new AudioAttributes.Builder()
-              .setUsage(C.USAGE_MEDIA)
-              .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-              .build();
-      player.setAudioAttributes(attributes, !isMuted);
+      this.isMuted = isMuted;
+      setAttributes();
       player.setHandleAudioBecomingNoisy(!isMuted);
       player.setVolume(isMuted ? 0 : 1);
+      if (!isVoice) return;
+      if (!isMuted && isWanted && !focus.take()) stopped();
+      updateFocus();
+    }
+
+    /** Also the way that the sound takes, see Ear. */
+    void setAttributes() {
+      boolean isAtEar = isVoice && ear.isAtEar();
+      AudioAttributes attributes =
+          new AudioAttributes.Builder()
+              .setUsage(isAtEar ? C.USAGE_VOICE_COMMUNICATION : C.USAGE_MEDIA)
+              .setContentType(isVoice ? C.AUDIO_CONTENT_TYPE_SPEECH : C.AUDIO_CONTENT_TYPE_MOVIE)
+              .build();
+      player.setAudioAttributes(attributes, !isMuted && !isVoice);
+      // Another program could have the voices of calls on its loudspeaker.
+      if (isVoice) player.setPreferredAudioDevice(isAtEar ? ear.earpiece() : null);
     }
 
     void play() {
       isWanted = true;
-      player.play();
+      isRefused = false;
+      if (isVoice && !isMuted && !focus.take()) {
+        stopped();
+      } else if (!isHeld) {
+        player.play();
+      }
     }
 
     void pause() {
       isWanted = false;
       player.pause();
+      if (isVoice) updateFocus();
+    }
+
+    void setHeld(boolean value) {
+      if (isHeld == value) return;
+      isHeld = value;
+      if (value) {
+        player.pause();
+      } else if (isWanted) {
+        player.play();
+      }
+    }
+
+    /** By the system, so Dart does not know it yet. */
+    void stopped() {
+      pause();
+      isRefused = !isReady;
+      send("paused", Map.of());
     }
 
     void close() {
@@ -218,13 +296,14 @@ public final class PlayerPlugin implements FlutterPlugin, MethodChannel.MethodCa
               "width", size.width,
               "height", size.height,
               "turns", turns));
+      if (isRefused) send("paused", Map.of());
+      isRefused = false;
     }
 
     @Override
     public void onPlayWhenReadyChanged(boolean isPlaying, int reason) {
-      if (isPlaying || !isWanted) return;
-      isWanted = false;
-      send("paused", Map.of());
+      if (isPlaying || !isWanted || isHeld) return;
+      stopped();
     }
 
     @Override

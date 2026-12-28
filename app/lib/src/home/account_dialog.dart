@@ -17,6 +17,7 @@ import '../identity/devices_dialog.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_texts.dart';
 import '../media/avatar_store.dart';
+import '../media/ear_setting.dart';
 import '../messages/link_previews.dart';
 import '../notices/notices_dialog.dart';
 import '../people/picture_dialog.dart';
@@ -196,6 +197,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                   onPressed: () => unawaited(openScheduled(context)),
                 ),
               const NoticesRow(),
+              const ListensAtEarRow(),
               const FullSwipeRow(),
               const LinkPreviewsRow(),
               const ServicesRow(),

@@ -158,7 +158,13 @@ final class Playing extends Notifier<PlayingView> {
     if (state.now case final now?) await toggle(now.chatId, now.message);
   }
 
-  Future<void> _begin(String chatId, Message message) async {
+  /// [staysAtEar] says that the one before was heard there. If the phone has
+  /// left the ear until this one is ready, nobody shall hear it aloud.
+  Future<void> _begin(
+    String chatId,
+    Message message, {
+    bool staysAtEar = false,
+  }) async {
     _putAway();
     final run = ++_run;
     final key = message.key;
@@ -193,9 +199,10 @@ final class Playing extends Notifier<PlayingView> {
     // The message says why.
     if (loaded == null) return _end();
     if (loaded.type == null) return _fail(PlayerProblem.damaged);
+    if (staysAtEar && !ref.read(playerProvider).isAtEar.value) return _end();
     final player = _player = ref
         .read(playerProvider)
-        .open(sourceOf(loaded, loaded.type!));
+        .open(sourceOf(loaded, loaded.type!), isVoice: isVoice(message));
     unawaited(player.setSpeed(state.now!.speed));
     final place = state.places[key];
     player.addListener(_onPlayer);
@@ -265,11 +272,14 @@ final class Playing extends Notifier<PlayingView> {
 
   void _onEnd(NowPlaying now) {
     final next = isVoice(now.message) ? _following(now) : null;
+    final wasAtEar = _player?.endedAtEar ?? false;
     // From the start the next time.
     _putAway();
     _set(now: () => null, places: {...state.places}..remove(now.key));
     _position.value = Duration.zero;
-    if (next != null) unawaited(_begin(now.chatId, next));
+    if (next != null) {
+      unawaited(_begin(now.chatId, next, staysAtEar: wasAtEar));
+    }
   }
 
   /// The voice message right after [now]. After those of others an own one is

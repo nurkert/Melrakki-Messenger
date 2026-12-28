@@ -93,6 +93,7 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
   final EarListening? _ear;
   late final _earSound = _EarSound(this);
   var _isHeld = false;
+  var _endedAtEar = false;
   final void Function(MediaPlayer) _onPlay;
   final void Function(MediaPlayer) _onClosed;
   VoiceFile? _voice;
@@ -152,6 +153,10 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
 
   /// Played to the end. [play] begins again.
   bool get hasEnded => _hasEnded;
+
+  /// Whether its end was heard at the ear. What follows should not be loud then
+  /// if the phone has left the ear.
+  bool get endedAtEar => _endedAtEar;
 
   double get speed => _speed;
 
@@ -387,6 +392,12 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
   }();
 
   void _end() {
+    if (_id case final id? when _isPlaying && _ear != null) {
+      // Before it leaves the ear: until it is closed it would be loud.
+      unawaited(
+        PlayerChannel.invoke<void>(id, 'pause').then((_) {}, onError: (_) {}),
+      );
+    }
     _stopped();
     _patience?.cancel();
     _seekTarget = null;
@@ -511,6 +522,7 @@ final class MediaPlayer extends ChangeNotifier implements NativePlayerListener {
       case 'ended' when _phase == PlayerPhase.ready:
         _stopped();
         _hasEnded = true;
+        _endedAtEar = _ear?.isAtEar ?? false;
         _ear?.stops(_earSound, hasEnded: true);
         _position.value = _duration ?? _position.value;
       case 'failed':
