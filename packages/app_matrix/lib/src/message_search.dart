@@ -108,6 +108,17 @@ final class MatrixSearch implements MessageSearch {
     session.feed.wake();
   });
 
+  /// Looks again at the messages of [chatIds] that were changed: which version
+  /// counts depends on their bridge.
+  Future<void> lookAtEdits(Set<String> chatIds) => _inTurn(() async {
+    final session = _session;
+    if (session == null) return;
+    for (final id in chatIds) {
+      await _notes.repeatEdited(id);
+    }
+    session.feed.wake();
+  });
+
   /// Takes out what is not stored any more, and the names of places that
   /// [knows] refuses. For a workplace device, where that must not wait until
   /// the index gets to it: fails if something could stay.

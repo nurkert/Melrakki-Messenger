@@ -412,6 +412,8 @@ void main() {
             (Protection.unconfirmed, _) => true,
             (_, Protection.unconfirmed) => false,
             (Protection.restored, _) => true,
+            (_, Protection.restored) => false,
+            (Protection.bridged, _) => true,
             (Protection.confirmed, _) => protection == Protection.confirmed,
           };
           final tally = _count(

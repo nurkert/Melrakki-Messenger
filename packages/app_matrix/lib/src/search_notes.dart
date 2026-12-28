@@ -192,6 +192,14 @@ final class SearchNotes {
     "SELECT k FROM search_locked WHERE session = ''",
   );
 
+  /// Notes all messages of [chatId] again of which there is a newer version:
+  /// another one of them can count now.
+  Future<void> repeatEdited(String chatId) => _db.rawInsert(
+    'INSERT INTO search_changes(k) '
+    'SELECT DISTINCT target FROM search_edits WHERE target >= ? AND target < ?',
+    _inChat(chatId),
+  );
+
   Future<void> repeat(Iterable<String> keys) async {
     final batch = _db.batch();
     for (final key in keys) {
@@ -338,7 +346,8 @@ final class SearchNotes {
     Iterable<String> goneEdits = const [],
     Iterable<String> readable = const [],
 
-    /// Messages with a newer version that is not trusted, or not yet.
+    /// Messages with a newer version that is not trusted, or not yet, or only
+    /// as long as a bridge holds.
     Iterable<String> hidden = const [],
   }) async {
     final batch = _db.batch();

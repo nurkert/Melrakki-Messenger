@@ -21,6 +21,7 @@ import 'action_queue.dart';
 import 'bot_logins.dart';
 import 'bridge_api_tokens.dart';
 import 'bridge_invitations.dart';
+import 'bridge_proof.dart';
 import 'bridged_chats.dart';
 import 'browser_attempt.dart';
 import 'chat_overviews.dart';
@@ -182,6 +183,7 @@ final class MatrixAccount implements ChatAccount {
       }
       _publishChats();
       _countAgain(isAll ? null : chatIds);
+      _lookAtGrounds();
       _logins?.review();
     },
     onBridges: () {
@@ -192,8 +194,33 @@ final class MatrixAccount implements ChatAccount {
       }
       // What was brought by itself can be a request again.
       _publishChats();
+      _lookAtGrounds();
     },
   );
+
+  /// What the levels of bridged messages rest on, by chat, as of the last look.
+  /// Null until the first one.
+  Map<String, String>? _grounds;
+
+  /// Looks again at everything that has come through a bridge if the bridge, the
+  /// proof of its device or the word about who the user is there has changed: in
+  /// open conversations, in the list, in what notices say and in the search.
+  void _lookAtGrounds() {
+    final (client, before) = (_client, _grounds);
+    if (client == null || before == null) return;
+    final now = _grounds = _bridged.grounds(client.vouchedDevicesOf);
+    final changed = {
+      for (final id in {...before.keys, ...now.keys})
+        if (before[id] != now[id]) id,
+    };
+    if (changed.isEmpty) return;
+    for (final timeline in _timelines) {
+      if (changed.contains(timeline.chatId)) timeline.refreshBridge();
+    }
+    _publishChats();
+    _look([for (final id in changed) ?client.getRoomById(RoomId(id))]);
+    unawaited(search.lookAtEdits(changed));
+  }
 
   /// The chats into which their bots invite the user.
   late final BridgeInvitations _arriving = BridgeInvitations(
@@ -558,6 +585,8 @@ final class MatrixAccount implements ChatAccount {
     bridges.attach(client);
     await botChats.attach(client);
     await _bridged.attach(client);
+    _grounds = _bridged.grounds(client.vouchedDevicesOf);
+    _subscriptions.add(client.compared.listen((_) => _lookAtGrounds()));
     _logins?.attach(client);
     services.attach(client);
     _setState(AccountState.connecting);
@@ -738,6 +767,8 @@ final class MatrixAccount implements ChatAccount {
         unawaited(_lookForPage(client).onError((_, _) {}));
         pictures.onOnline();
       }
+      // The lists of devices are current now.
+      _lookAtGrounds();
       final isAgain = state != AccountState.online;
       _bridged.onOnline(again: isAgain);
       _arriving.onOnline(again: isAgain);
@@ -836,6 +867,7 @@ final class MatrixAccount implements ChatAccount {
     }
     _publishChats();
     _countAgain(null);
+    _lookAtGrounds();
   }
 
   /// Who the user is at a service can have changed, and with it what is unread
@@ -1534,6 +1566,7 @@ final class MatrixAccount implements ChatAccount {
     _arriving.detach();
     _logins?.detach();
     _bridged.detach();
+    _grounds = null;
     services.detach();
     _connections.clear();
     bridges.detach();

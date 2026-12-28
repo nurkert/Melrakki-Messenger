@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:math';
 
+import 'package:app_bridges/app_bridges.dart' show WhoWrote;
 import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
 
@@ -222,7 +223,7 @@ final class _Entry {
 
   int position = 0;
   int round = 0;
-  Protection? protection;
+  WhoWrote? origin;
   _Shown? shown;
   Message? message;
   List<ReadReceipt> readBy = const [];
@@ -281,8 +282,9 @@ final class Reading {
   /// The unread messages of others, newest first.
   final unread = <Message>[];
 
-  /// How many unread events of others are no messages, such as votes, and cannot
-  /// be told from messages by a server. Edits are not among them: their
+  /// How many unread events of others are no messages, such as votes, or were
+  /// written by the user at a service, and cannot be told from messages by a
+  /// server. Edits are not among them: their
   /// relation is not encrypted, and the usual rules leave them out. Nor is what
   /// was deleted: a server takes it off its number, but Synapse only until it
   /// sums up, after half a minute at most. So the number can stay too high until
@@ -379,7 +381,10 @@ final class MessageIndex {
   /// Without its content a deleted edit looks like a deleted message, and so
   /// does a vote that could not be opened.
   final _deletedOthers = <String>{};
-  final _fetchedProtection = <String, Protection>{};
+
+  /// How sure each fetched message and its fetched edits were when they were
+  /// shown.
+  final _fetchedOrigins = <String, List<WhoWrote>>{};
 
   /// Fetched polls that were changed. Only their votes tell whether in time.
   final doubtedPolls = <String>{};
@@ -423,7 +428,8 @@ final class MessageIndex {
 
   /// Nobody has to be told apart from the user, whose own messages stand on
   /// the other side.
-  bool _isNameShared(String userId) => userId != _me && _names.isShared(userId);
+  bool _isNameShared(String userId) =>
+      userId != _me && !_isAtService(userId) && _names.isShared(userId);
 
   Person person(String userId) =>
       Person(userId, _name(userId), pictureId: _names.pictureOf(userId));
@@ -455,31 +461,63 @@ final class MessageIndex {
     }
   }
 
-  /// Looks again at messages of which nothing showed who wrote them. Their key
-  /// can still come from the device of the sender.
+  /// Looks again at messages of which nothing showed who wrote them, and at
+  /// what a bridge has brought. A key can still come from the device of the
+  /// sender, and a bridge can stop at any time.
   void refreshProtection() {
-    const open = {Protection.unconfirmed, Protection.restored};
-    final seen = <(Object?, String), Protection>{};
+    const open = {
+      Protection.unconfirmed,
+      Protection.restored,
+      Protection.bridged,
+    };
+    final seen = <(Object?, String), WhoWrote>{};
     for (final MapEntry(key: id, value: entry) in <MapEntry<String, _Entry>>[
       ..._entries.entries,
       for (final votes in _fetchedVotes.values) ...votes.entries,
     ]) {
       final source = entry.event.originalSource;
-      if (!open.contains(entry.protection) || source == null) {
+      if (!open.contains(entry.origin?.protection) || source == null) {
         continue;
       }
       final key = (source.content['session_id'], entry.event.senderId);
-      if ((seen[key] ??= _client.protectionOf(entry.event)) !=
-          entry.protection) {
-        entry.protection = null;
+      if ((seen[key] ??= _client.whoWrote(entry.event)) != entry.origin) {
+        entry.origin = null;
         _touch(id, entry);
       }
     }
     for (final MapEntry(key: id, value: fetched) in _fetched.entries) {
-      final before = _fetchedProtection[id];
-      if (open.contains(before) &&
+      final before = _fetchedOrigins[id];
+      if (before != null &&
           fetched != null &&
-          _client.protectionOf(fetched.event) != before) {
+          !sameItems(before, _originsOf(fetched))) {
+        _touchShowing(id);
+      }
+    }
+  }
+
+  List<WhoWrote> _originsOf(FetchedMessage fetched) => [
+    _client.whoWrote(fetched.event),
+    for (final edit in fetched.edits) _client.whoWrote(edit),
+  ];
+
+  /// Those who stand for the user in this chat, among those who write here. Has
+  /// to be asked again when the bridge or the user says something else.
+  final _atService = <String, bool>{};
+
+  /// Whether [userId] is the user themself, under the ID that a bridge has made
+  /// for them.
+  bool _isAtService(String userId) => _atService[userId] ??=
+      _client.bridged?.isOwnIn(_room.id, userId) ?? false;
+
+  /// The bridge of this chat is another one, has stopped, or says something else
+  /// about who the user is.
+  void refreshBridge() {
+    refreshProtection();
+    final before = {..._atService};
+    _atService.clear();
+    if (before.entries.any((e) => _isAtService(e.key) != e.value)) {
+      _dirty.addAll(_entries.keys);
+      for (final id in _fetched.keys) {
         _touchShowing(id);
       }
     }
@@ -550,7 +588,7 @@ final class MessageIndex {
       }
       // Here, where they come in parts, and not all in one frame at the end.
       entry
-        ..protection = _client.protectionOf(event)
+        ..origin = _client.whoWrote(event)
         ..choice;
       votes[event.eventId] = entry;
       _pollOfFetched[event.eventId] = id;
@@ -1044,7 +1082,7 @@ final class MessageIndex {
   bool _isDeleted(String id) => _deleted.containsKey(id);
 
   Protection _protectionOf(_Entry entry) =>
-      entry.protection = _client.protectionOf(entry.event);
+      (entry.origin = _client.whoWrote(entry.event)).protection;
 
   _Shown _shownOf(String id, _Entry entry) {
     final deletion = entry.actions
@@ -1080,7 +1118,8 @@ final class MessageIndex {
               entry.ends == null) {
             continue;
           }
-          final protection = entry.protection ??= _client.protectionOf(vote);
+          final (:protection, isUnsigned: _) = entry.origin ??= _client
+              .whoWrote(vote);
           if (!pollEndTypes.contains(vote.type)) {
             votes.add(
               PollVote(
@@ -1185,8 +1224,7 @@ final class MessageIndex {
   );
 
   /// Only the sender can change a message, and only as safely as it was
-  /// written. Otherwise the server could replace the words of a confirmed
-  /// message by its own.
+  /// written, see [Protection.mayReplace].
   _Shown _show(Event event, Protection protection, List<_Entry> edits) {
     if (event.redacted) {
       return (
@@ -1200,6 +1238,7 @@ final class MessageIndex {
     _Entry? hidden;
     var wasChangedLate = false;
     final isPoll = pollTypes.contains(event.type);
+    final isOwnText = _isOwnText(event);
     if (shownTypes.contains(event.type) && event.type != EventTypes.Encrypted) {
       for (final edit in edits) {
         final isReadable = edit.event.type != EventTypes.Encrypted;
@@ -1211,7 +1250,7 @@ final class MessageIndex {
         }
         final isAllowed =
             isReadable &&
-            _protectionOf(edit).index >= protection.index &&
+            _protectionOf(edit).mayReplace(protection, isOwnText: isOwnText) &&
             _keepsKind(edit.event, event);
         final isInTime = isPoll && isAllowed
             ? _isInTime(edit.event, event, protection)
@@ -1230,6 +1269,10 @@ final class MessageIndex {
     final last = hidesNewer ? hidden : newest;
     final content = newest == null ? event.content : _newContent(newest.event)!;
     final isAnswer = answeredBy(event) != null;
+    // What is shown is no safer than its newest words.
+    final isBridged =
+        newest?.origin?.protection == Protection.bridged &&
+        protection != Protection.bridged;
     return (
       content: event.type == EventTypes.Encrypted
           ? const UndecryptableContent()
@@ -1245,13 +1288,24 @@ final class MessageIndex {
               ),
               final other => other,
             },
-      protection: protection,
+      protection: isBridged && protection == Protection.confirmed
+          ? Protection.bridged
+          : protection,
       edit: last == null
           ? null
-          : MessageEdit(last.event.originServerTs, hidesNewer: hidesNewer),
+          : MessageEdit(
+              last.event.originServerTs,
+              hidesNewer: hidesNewer,
+              isBridged: isBridged,
+            ),
       mentionsMe: _mentionsMe(event, content),
     );
   }
+
+  /// Whether the user has written it, and it can be changed at a service.
+  static bool _isOwnText(Event event) =>
+      event.senderId == event.room.client.userID &&
+      event.type == EventTypes.Message;
 
   /// By the server's clock, which orders edits for every app. One that is not
   /// sent yet is the newest.
@@ -1273,7 +1327,7 @@ final class MessageIndex {
       !edit.redacted &&
       edit.type == event.type &&
       !edit.status.isError &&
-      ofEdit().index >= ofEvent.index &&
+      ofEdit().mayReplace(ofEvent, isOwnText: _isOwnText(event)) &&
       _keepsKind(edit, event);
 
   /// Whether an edit leaves what the message is: a poll stays one, and the same
@@ -1458,7 +1512,13 @@ final class MessageIndex {
       time: event.originServerTs,
       content: _withResult(event, shown),
       protection: shown.protection,
-      delivery: event.senderId != _me ? null : _deliveryOf(entry.status),
+      isBridgeUnsigned: entry.origin?.isUnsigned ?? false,
+      isAtService: _isAtService(event.senderId),
+      delivery: _isAtService(event.senderId)
+          ? Delivery.sent
+          : event.senderId != _me
+          ? null
+          : _deliveryOf(entry.status),
       edit: shown.edit,
       mentionsMe: shown.mentionsMe,
       replyTo: isDeleted || answered == null || _now(answered) == id
@@ -1530,7 +1590,8 @@ final class MessageIndex {
       return MessageReference(now, ReferenceState.missing);
     }
     final event = fetched.event;
-    final protection = _fetchedProtection[now] = _client.protectionOf(event);
+    final origins = _fetchedOrigins[now] = _originsOf(fetched);
+    final (:protection, isUnsigned: _) = origins.first;
     final deletion = _deleted[now];
     return _found(
       now,
@@ -1576,7 +1637,12 @@ final class MessageIndex {
         final other => other,
       },
       protection: shown.protection,
-      delivery: event.senderId != _me ? null : _deliveryOf(event.status),
+      isAtService: _isAtService(event.senderId),
+      delivery: _isAtService(event.senderId)
+          ? Delivery.sent
+          : event.senderId != _me
+          ? null
+          : _deliveryOf(event.status),
       edit: shown.edit,
       mentionsMe: shown.mentionsMe,
       threadId: _nowThread(thread),
@@ -1958,6 +2024,8 @@ final class MessageIndex {
       if (isNews) {
         result.unread.add(message);
         oldestUnread = i;
+      } else if (message?.isAtService ?? false) {
+        result.others++;
       }
       if (_onlyLooksLikeNews(event)) result.others++;
     }

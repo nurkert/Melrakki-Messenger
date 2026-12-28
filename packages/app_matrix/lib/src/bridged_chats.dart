@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:app_bridges/app_bridges.dart';
@@ -250,6 +251,62 @@ final class BridgedChats {
     final bridge? => _registry!.isGhost(bridge, user),
     null => false,
   };
+
+  /// How sure it is that [sender] has written what [key] has opened in
+  /// [chatId]. The rule stands in `whoWrote` of `app_bridges`; this brings it
+  /// what is the case at this moment.
+  WhoWrote proofIn(
+    String chatId, {
+    required String sender,
+    required Protection now,
+    required KeyFacts key,
+  }) {
+    final registry = _registry;
+    final bridge = switch (_looks[chatId]) {
+      ResolvedRoom(:final bridge, isBotChat: false) => bridge,
+      _ => null,
+    };
+    return whoWrote(
+      now: now,
+      sender: sender,
+      bridge: bridge,
+      holds: bridge == null ? null : registry?.holds(bridge),
+      profile: bridge == null ? null : registry?.profileOf(bridge),
+      key: key,
+    );
+  }
+
+  /// Whether [user] stands for the user themself in [chatId]. Nobody where
+  /// everything is shown as Matrix has it.
+  bool isOwnIn(String chatId, String user) => switch (this[chatId]) {
+    final look? when hides && madeBy(chatId) != null => ownOf(
+      look,
+    ).contains(user),
+    _ => false,
+  };
+
+  /// By chat what [proofIn] and [isOwnIn] rest on beside the messages
+  /// themselves: the bridge, those of its devices that [vouched] names, and who
+  /// the user is. Two that are equal give the same levels.
+  Map<String, String> grounds(Iterable<String> Function(String bot) vouched) {
+    final registry = _registry;
+    if (registry == null) return const {};
+    final byBridge = <ConfirmedBridge, String?>{};
+    return {
+      for (final MapEntry(key: id, value: look) in _looks.entries)
+        if (!look.isBotChat)
+          id: ?byBridge.putIfAbsent(
+            look.bridge,
+            () => registry.holds(look.bridge)
+                ? jsonEncode([
+                    look.bridge.id.value,
+                    [...vouched(look.bridge.bot)]..sort(),
+                    [...ownOf(look)]..sort(),
+                  ])
+                : null,
+          ),
+    };
+  }
 
   /// What people call the service of [bridge].
   String serviceOf(ConfirmedBridge bridge) =>

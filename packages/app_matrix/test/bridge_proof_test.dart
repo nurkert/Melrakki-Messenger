@@ -1,0 +1,868 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+import 'dart:math';
+
+import 'package:app_bridges/app_bridges.dart';
+import 'package:app_core/app_core.dart';
+import 'package:app_matrix/app_matrix.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/matrix.dart' show AlgorithmTypes, RoomId;
+import 'package:vodozemac/vodozemac.dart' show PkSigning;
+
+import 'support/bridged_world.dart';
+import 'support/fake_device.dart';
+import 'support/fake_server.dart';
+import 'support/matchers.dart';
+import 'support/storage.dart';
+
+const _dm = '!dm:example.test';
+const _group = '!group:example.test';
+const _signalBot = '@signalbot:example.test';
+const _signalLena = '@signal_1:example.test';
+const _carol = '@carol:example.test';
+const _signal = ServiceId('signal');
+
+/// Somebody with devices, of which the identity has signed some.
+final class _Owner {
+  _Owner(this.id);
+
+  final String id;
+  var master = PkSigning();
+  var selfSigning = PkSigning();
+  final signed = <FakeDevice>{};
+  final unsigned = <FakeDevice>{};
+
+  FakeDevice add(String name, {bool isSigned = true}) {
+    final device = FakeDevice(id, name);
+    (isSigned ? signed : unsigned).add(device);
+    return device;
+  }
+}
+
+/// Who has written what a bridge brings. The rule alone is tested in
+/// `app_bridges`; here the keys and devices are real, and the server lies.
+void main() {
+  late Storage storage;
+  late FakeServer server;
+  late BridgedWorld world;
+  late MatrixAccount account;
+  late Map<String, _Owner> owners;
+
+  /// The device of the bridge.
+  late FakeDevice bridge;
+
+  _Owner owner(String id) => owners[id] ??= _Owner(id);
+
+  Future<void> open() async => account = await storage.openAccount(
+    httpClient: server,
+    loadProfiles: loadBook,
+  );
+
+  setUpAll(loadLibrary);
+  setUp(() async {
+    storage = await Storage.temporary();
+    server = FakeServer();
+    owners = {};
+    bridge = owner(bot).add('BRIDGE');
+    server.overrides['/profile/'] = (_) => (200, <String, Object?>{});
+    world = BridgedWorld(server);
+    // Whatever is sent comes back with the next sync.
+    final members = server.overrides['/rooms/']!;
+    server.overrides['/rooms/'] = (call) {
+      final parts = call.path.split('/');
+      if (parts.length < 6 || parts[3] != 'send') return members(call);
+      final id = '\$sent-${parts.last}';
+      Timer(
+        const Duration(milliseconds: 20),
+        () => world.happens(
+          Uri.decodeComponent(parts[2]),
+          events: [
+            {
+              ...event(
+                parts[4],
+                call.body,
+                unsigned: {'transaction_id': parts.last},
+              ),
+              'event_id': id,
+            },
+          ],
+        ),
+      );
+      return (200, {'event_id': id});
+    };
+    server.overrides['/keys/query'] = (call) {
+      final asked = (call.body['device_keys']! as Map).keys.cast<String>();
+      final known = [for (final id in asked) ?owners[id]];
+      return (
+        200,
+        {
+          'device_keys': {
+            for (final id in asked)
+              id: {
+                for (final d in owners[id]?.signed ?? const <FakeDevice>{})
+                  d.id: d.keys(signedBy: owners[id]!.selfSigning),
+                for (final d in owners[id]?.unsigned ?? const <FakeDevice>{})
+                  d.id: d.keys(),
+              },
+          },
+          'master_keys': {
+            for (final one in known)
+              one.id: crossSigningKey(one.id, one.master, ['master']),
+          },
+          'self_signing_keys': {
+            for (final one in known)
+              one.id: crossSigningKey(one.id, one.selfSigning, [
+                'self_signing',
+              ], signedBy: one.master),
+          },
+        },
+      );
+    };
+    server.overrides['/keys/claim'] = (call) {
+      final keys = <String, Map<String, Object?>>{};
+      for (final MapEntry(key: user as String, value: devices)
+          in (call.body['one_time_keys']! as Map).entries) {
+        for (final id in (devices as Map).keys) {
+          final device = {
+            ...?owners[user]?.signed,
+            ...?owners[user]?.unsigned,
+          }.firstWhere((d) => d.id == id);
+          final answer = device.claim()['one_time_keys']! as Map;
+          (keys[user] ??= {}).addAll((answer[user] as Map).cast());
+        }
+      }
+      return (200, {'one_time_keys': keys});
+    };
+    server.overrides['/sendToDevice/m.room.encrypted'] = (_) =>
+        (200, <String, Object?>{});
+    await open();
+  });
+  tearDown(() async {
+    await account.close();
+    storage.delete();
+  });
+
+  Future<BridgeRegistry> start(
+    Map<String, Map<String, Object?>> rooms, {
+    bool isConfirmed = true,
+  }) async {
+    server.push({
+      'rooms': {'join': rooms},
+    });
+    await account.signInTo(server);
+    if (isConfirmed) {
+      await account.confirm();
+      for (final id in rooms.keys) {
+        await account.looks(id, (chat) => chat.bridge != null);
+      }
+    }
+    return account.bridgeRegistry();
+  }
+
+  Future<ChatTimeline> openChat([String id = _dm]) async {
+    final timeline = await account.openTimeline(id);
+    // Until everybody's devices are known.
+    await timeline.shows((s) => s.bridge?.trust != null);
+    return timeline;
+  }
+
+  /// A new key of [device] for the account, and what [write] makes of it.
+  SharedSession share(FakeDevice device, {String chat = _dm}) =>
+      device.shareSession(server, chat: chat);
+
+  Map<String, Object?> say(
+    SharedSession session,
+    String words, {
+    required String by,
+    Object? replaces,
+    String chat = _dm,
+  }) => session.hide(
+    'm.room.message',
+    {
+      'msgtype': 'm.text',
+      'body': words,
+      if (replaces != null)
+        'm.new_content': {'msgtype': 'm.text', 'body': words},
+    },
+    sender: by,
+    relation: replaces == null
+        ? null
+        : {'rel_type': 'm.replace', 'event_id': replaces},
+    chat: chat,
+  );
+
+  Message? said(TimelineState state, String words) =>
+      state.messages.where((m) => m.content == TextContent(words)).firstOrNull;
+
+  Future<Message> hears(ChatTimeline timeline, String words) async =>
+      said(await timeline.shows((s) => said(s, words) != null), words)!;
+
+  /// Waits until [words] have that level.
+  Future<Message> reaches(
+    ChatTimeline timeline,
+    String words,
+    Protection level,
+  ) async => said(
+    await timeline.shows((s) => said(s, words)?.protection == level),
+    words,
+  )!;
+
+  /// The user sends something from this device.
+  Future<Message> send(ChatTimeline timeline, String words) async {
+    await timeline.send(words);
+    bool isIt(Message m) =>
+        m.content == TextContent(words) && m.id.startsWith(r'$sent-');
+    await timeline.shows((s) => s.messages.any(isIt));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    return timeline.state.messages.firstWhere(isIt);
+  }
+
+  /// What a chat says to [words] in the search.
+  Future<List<String>> found(String words) async {
+    await storage.isIndexed(account);
+    final page = await account.search.find(SearchQuery(words));
+    return [for (final hit in page.hits) hit.text];
+  }
+
+  /// The signature of the bridge is gone, or is there.
+  void setSigned(FakeDevice device, {required bool isSigned}) {
+    final all = owner(device.user);
+    (isSigned ? all.unsigned : all.signed).remove(device);
+    (isSigned ? all.signed : all.unsigned).add(device);
+    server.pushDevicesChanged(device.user);
+  }
+
+  test('a person at the service, and the user on their phone', () async {
+    await start({_dm: world.room(_dm, isEncrypted: true)});
+    final timeline = await openChat();
+    final session = share(bridge);
+    world.happens(
+      _dm,
+      events: [
+        say(session, 'Hello', by: lena),
+        say(session, 'From my phone', by: userId),
+      ],
+    );
+    final hello = await reaches(timeline, 'Hello', Protection.bridged);
+    expect(hello.isMine, isFalse);
+    expect(hello.isBridgeUnsigned, isFalse);
+    final mine = await reaches(timeline, 'From my phone', Protection.bridged);
+    expect(mine.isMine, isTrue);
+    await account.looks(
+      _dm,
+      (chat) => chat.lastMessage?.protection == Protection.bridged,
+    );
+
+    // What the user writes here is better proven.
+    expect((await send(timeline, 'Here')).protection, Protection.confirmed);
+
+    // The same after a restart, at once.
+    await account.close();
+    await open();
+    final again = await account.openTimeline(_dm);
+    expect(said(again.state, 'Hello')!.protection, Protection.bridged);
+    expect(said(again.state, 'Here')!.protection, Protection.confirmed);
+  });
+
+  test('an unconfirmed bot', () async {
+    await start({_dm: world.room(_dm, isEncrypted: true)}, isConfirmed: false);
+    final timeline = await openChat();
+    expect(timeline.state.bridge!.bot.id, bot);
+    world.happens(_dm, events: [say(share(bridge), 'Hello', by: lena)]);
+    final hello = await hears(timeline, 'Hello');
+    expect(hello.protection, Protection.unconfirmed);
+    expect(hello.isBridgeUnsigned, isFalse);
+
+    // Once the user has said yes, it counts for what is here already.
+    await account.confirm();
+    await reaches(timeline, 'Hello', Protection.bridged);
+  });
+
+  test('each forgery by itself', () async {
+    await start({_dm: world.room(_dm, isEncrypted: true)});
+    final timeline = await openChat();
+    final other = owner(bot).add('OTHER', isSigned: false);
+    final stranger = owner(mallory).add('MALLORY');
+    final otherBot = owner(_signalBot).add('SIGNAL');
+    world.happens(
+      _dm,
+      changes: {mallory: 'join', _carol: 'join', _signalBot: 'join'},
+    );
+    server.pushDevicesChanged(bot);
+    await timeline.shows((s) => s.issues.any((i) => i.userId == _carol));
+    final good = share(bridge);
+    final cases = <String, Map<String, Object?>>{
+      'a ghost, by a stranger': say(share(stranger), 'a', by: lena),
+      'the user, by a stranger': say(share(stranger), 'b', by: userId),
+      'an unsigned device of the bot': say(share(other), 'c', by: lena),
+      'another bot': say(share(otherBot), 'd', by: lena),
+      'a person of another bridge': say(good, 'e', by: _signalLena),
+      'the same name elsewhere': say(good, 'f', by: abroad),
+      'a real person': say(good, 'g', by: _carol),
+      'a stranger with the key of the bridge': say(good, 'h', by: mallory),
+      'without encryption': text('i', sender: lena),
+    };
+    world.happens(
+      _dm,
+      events: [
+        ...cases.values,
+        say(good, 'z', by: lena),
+      ],
+    );
+    await reaches(timeline, 'z', Protection.bridged);
+    for (final (i, name) in cases.keys.indexed) {
+      final message = said(timeline.state, 'abcdefghi'[i])!;
+      expect(
+        message.protection,
+        name == 'without encryption' ? Protection.none : Protection.unconfirmed,
+        reason: name,
+      );
+      expect(message.isBridgeUnsigned, isFalse, reason: name);
+    }
+  });
+
+  test('a key that was passed on or comes from the backup', () async {
+    await start({_dm: world.room(_dm, isEncrypted: true)});
+    final timeline = await openChat();
+    final session = bridge.newSession();
+    final keys = account.sdkClient!.encryption!.keyManager;
+    final chain = ['invented'];
+    for (final forwarding in [null, chain]) {
+      final one = forwarding == null ? session : bridge.newSession();
+      await keys.setInboundGroupSession(
+        const RoomId(_dm),
+        one.id,
+        // As the device of the bridge, which anybody can write there.
+        (bridge.keys()['keys']! as Map)['curve25519:BRIDGE']! as String,
+        {
+          'algorithm': AlgorithmTypes.megolmV1AesSha2,
+          'session_key': one.exported,
+          'forwarding_curve25519_key_chain': ?forwarding,
+        },
+        forwarded: true,
+      );
+      final words = forwarding == null ? 'backup' : 'passed on';
+      world.happens(_dm, events: [say(one, words, by: lena)]);
+      expect(
+        (await hears(timeline, words)).protection,
+        Protection.restored,
+        reason: words,
+      );
+    }
+  });
+
+  test('a key for another chat', () async {
+    await start({
+      _dm: world.room(_dm, isEncrypted: true),
+      _group: world.room(
+        _group,
+        others: [bot, lena, ben],
+        name: 'Hiking',
+        isEncrypted: true,
+      ),
+    });
+    final timeline = await openChat();
+    final session = share(bridge, chat: _group);
+    final words = say(session, 'Hello', by: lena, chat: _group);
+    world
+      ..happens(_dm, events: [words])
+      ..happens(
+        _group,
+        events: [say(session, 'Hi', by: lena, chat: _group)],
+      );
+    final group = await account.openTimeline(_group);
+    await reaches(group, 'Hi', Protection.bridged);
+    // The SDK opens it all the same.
+    final wrong = await hears(timeline, 'Hello');
+    expect(wrong.protection, Protection.unconfirmed);
+    expect(wrong.isBridgeUnsigned, isFalse);
+  });
+
+  test('random mixtures of all of it', () async {
+    final random = Random(20261228);
+    T pick<T>(List<T> from) => from[random.nextInt(from.length)];
+    const others = [bot, lena, ben, mallory, _carol, _signalBot];
+    // Who has made each chat.
+    final marks = <String, List<Map<String, Object?>>>{
+      '!wa0:example.test': [markBy(bot)],
+      '!wa1:example.test': [markBy(lena)],
+      '!si0:example.test': [
+        markBy(_signalBot, names: _signalBot, protocol: 'signal', key: 's'),
+      ],
+      '!no0:example.test': const [],
+      '!no1:example.test': [markBy(mallory)],
+      '!two:example.test': [
+        markBy(bot),
+        markBy(_signalBot, names: _signalBot, protocol: 'signal', key: 's'),
+      ],
+    };
+    String? madeBy(String chat) => chat.startsWith('!wa')
+        ? bot
+        : chat.startsWith('!si')
+        ? _signalBot
+        : null;
+    final devices = {
+      bridge: true,
+      owner(bot).add('OTHER', isSigned: false): false,
+      owner(_signalBot).add('SIGNAL'): true,
+      owner(mallory).add('MALLORY'): true,
+      owner(_carol).add('CAROL'): true,
+    };
+    server.push({
+      'rooms': {
+        'join': {
+          for (final MapEntry(:key, :value) in marks.entries)
+            key: world.room(
+              key,
+              others: others,
+              marks: value,
+              isEncrypted: true,
+            ),
+        },
+      },
+    });
+    await account.signInTo(server);
+    await account.confirm();
+    final registry = await account.bridgeRegistry();
+    final signal = await account.confirm(bot: _signalBot, service: _signal);
+    for (final id in marks.keys) {
+      if (madeBy(id) != null) {
+        await account.looks(id, (chat) => chat.bridge != null);
+      }
+    }
+
+    final wanted = <String, (String, Protection, String?)>{};
+    final sessions = <(FakeDevice, String), SharedSession>{};
+    var number = 0;
+    for (final chat in marks.keys) {
+      final events = <Map<String, Object?>>[];
+      for (var i = 0; i < 30; i++) {
+        final device = random.nextBool()
+            ? pick([...devices.keys])
+            : devices.keys.firstWhere(
+                (d) => d.user == (madeBy(chat) ?? bot) && devices[d]!,
+              );
+        final by = pick([
+          lena,
+          ben,
+          userId,
+          _signalLena,
+          abroad,
+          mallory,
+          _carol,
+          bot,
+        ]);
+        final words = 'word${number++}';
+        final session = sessions[(device, chat)] ??= share(device, chat: chat);
+        final bridged = madeBy(chat);
+        final isOfBridge =
+            by == userId ||
+            const {
+              bot: '@whatsapp_',
+              _signalBot: '@signal_',
+            }.entries.any((e) => e.key == bridged && by.startsWith(e.value));
+        final level = device.user == by && devices[device]!
+            ? Protection.confirmed
+            : device.user == bridged &&
+                  devices[device]! &&
+                  isOfBridge &&
+                  by != abroad
+            ? Protection.bridged
+            : Protection.unconfirmed;
+        wanted[words] = (chat, level, bridged);
+        events.add(say(session, words, by: by, chat: chat));
+      }
+      world.happens(chat, events: events);
+    }
+    expect(
+      wanted.values.where((w) => w.$2 == Protection.bridged).length,
+      greaterThan(15),
+      reason: 'otherwise this shows nothing',
+    );
+
+    Future<void> expectAll(Set<String> stopped) async {
+      for (final chat in marks.keys) {
+        final timeline = await account.openTimeline(chat);
+        for (final MapEntry(key: words, value: (id, level, by))
+            in wanted.entries) {
+          if (id != chat) continue;
+          await reaches(
+            timeline,
+            words,
+            level == Protection.bridged && stopped.contains(by)
+                ? Protection.unconfirmed
+                : level,
+          );
+        }
+        await timeline.close();
+      }
+    }
+
+    await expectAll({});
+    // One of them goes, and nothing of the other changes.
+    await registry.remove(signal.id);
+    await expectAll({_signalBot});
+    world.happens('!wa0:example.test', events: [markBy(bot, protocol: 'x')]);
+    await until(
+      registry.changes,
+      () => registry.bridges,
+      (all) => all.single.stop != null,
+    );
+    await expectAll({bot, _signalBot});
+  });
+
+  group('the level goes at once', () {
+    late BridgeRegistry registry;
+    late ChatTimeline timeline;
+    late NoticeKeeper keeper;
+    late Map<String, Notice> notices;
+    late SharedSession session;
+
+    /// What the notice about the chat quotes.
+    MessageContent? quoted() => switch (notices[_dm]) {
+      ChatNotice(:final message?) => message.content,
+      _ => null,
+    };
+
+    Future<void> seen(String what, bool Function() test) async {
+      for (var i = 0; i < 500 && !test(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(test(), isTrue, reason: what);
+    }
+
+    Future<void> prepare() async {
+      registry = await start({_dm: world.room(_dm, isEncrypted: true)});
+      notices = {};
+      keeper = NoticeKeeper(
+        show: (notice, _) => notices[notice.key] = notice,
+        withdraw: notices.remove,
+      )..level = NoticeLevel.full;
+      addTearDown(keeper.close);
+      final all = [
+        account.chatUpdates.listen((chats) => keeper.chats = chats),
+        account.news.listen(keeper.take),
+      ];
+      addTearDown(() async {
+        for (final one in all) {
+          await one.cancel();
+        }
+      });
+      timeline = await openChat();
+      session = share(bridge);
+      // The user has corrected at the service what they wrote here.
+      final mine = await send(timeline, 'elderberry');
+      world.happens(
+        _dm,
+        events: [say(session, 'mulberry', by: userId, replaces: mine.id)],
+      );
+      await hears(timeline, 'mulberry');
+      server.push({
+        'rooms': {
+          'join': {
+            _dm: {
+              'timeline': {
+                'events': [say(session, 'Hello', by: lena)],
+              },
+              'unread_notifications': {'notification_count': 1},
+            },
+          },
+        },
+      });
+      await reaches(timeline, 'Hello', Protection.bridged);
+      await seen(
+        'the notice with the words',
+        () => quoted() == const TextContent('Hello'),
+      );
+      expect(await found('mulberry'), ['mulberry']);
+      expect(await found('elderberry'), isEmpty);
+    }
+
+    Future<void> expectGone() async {
+      await reaches(timeline, 'Hello', Protection.unconfirmed);
+      final own = said(timeline.state, 'elderberry')!;
+      expect(own.protection, Protection.confirmed);
+      expect(own.edit!.hidesNewer, isTrue);
+      expect(own.edit!.isBridged, isFalse);
+      await account.looks(
+        _dm,
+        (chat) => chat.lastMessage?.protection == Protection.unconfirmed,
+      );
+      await seen(
+        'the notice without the words',
+        () => notices.containsKey(_dm) && quoted() == null,
+      );
+      expect(await found('elderberry'), ['elderberry']);
+      expect(await found('mulberry'), isEmpty);
+    }
+
+    test('when the bridge is removed', () async {
+      await prepare();
+      await registry.remove(registry.bridges.single.bridge.id);
+      await expectGone();
+    });
+
+    test('when it stops', () async {
+      await prepare();
+      world.happens(_dm, events: [markBy(bot, protocol: 'telegram')]);
+      await expectGone();
+      expect(registry.bridges.single.stop, isNotNull);
+      // Confirmed again it is back.
+      await registry.confirmAgain(
+        registry.bridges.single.bridge.id,
+        seen: registry.bridges.single.stop!,
+      );
+      await reaches(timeline, 'Hello', Protection.bridged);
+      await hears(timeline, 'mulberry');
+      expect(await found('mulberry'), ['mulberry']);
+    });
+
+    test('when its device is not signed any more, and back', () async {
+      await prepare();
+      setSigned(bridge, isSigned: false);
+      await expectGone();
+      final hello = said(timeline.state, 'Hello')!;
+      expect(hello.isBridgeUnsigned, isTrue);
+      expect(timeline.state.bridge!.isDeaf, isTrue);
+
+      // Compared by hand it counts, and no longer once that is taken back.
+      final device = timeline.state.bridge!.unsigned.single;
+      await timeline.trustBridge(device);
+      await reaches(timeline, 'Hello', Protection.bridged);
+      await seen(
+        'the notice with the words',
+        () => quoted() == const TextContent('Hello'),
+      );
+      expect(await found('mulberry'), ['mulberry']);
+      await timeline.distrustBridge();
+      await expectGone();
+    });
+
+    test('when its device is gone', () async {
+      await prepare();
+      owner(bot).signed.clear();
+      server.pushDevicesChanged(bot);
+      await expectGone();
+      expect(said(timeline.state, 'Hello')!.isBridgeUnsigned, isFalse);
+    });
+
+    test('when the identity of the bot is another one', () async {
+      await prepare();
+      owner(bot)
+        ..master = PkSigning()
+        ..selfSigning = PkSigning();
+      server.pushDevicesChanged(bot);
+      await expectGone();
+      expect(registry.bridges.single.stop!.hasOtherIdentity, isTrue);
+    });
+
+    test('also if it happened while the app was closed', () async {
+      await prepare();
+      await account.close();
+      owner(bot).signed.clear();
+      server.pushDevicesChanged(bot);
+      await open();
+      timeline = await account.openTimeline(_dm);
+      await reaches(timeline, 'Hello', Protection.unconfirmed);
+      expect(said(timeline.state, 'elderberry'), isNotNull);
+      expect(await found('elderberry'), ['elderberry']);
+      expect(await found('mulberry'), isEmpty);
+    });
+  });
+
+  group('changes', () {
+    late ChatTimeline timeline;
+    late SharedSession session;
+
+    setUp(() async {
+      await start({_dm: world.room(_dm, isEncrypted: true)});
+      timeline = await openChat();
+      session = share(bridge);
+    });
+
+    test('by a person at the service', () async {
+      final first = say(session, 'one', by: lena);
+      world.happens(
+        _dm,
+        events: [
+          first,
+          say(session, 'two', by: lena, replaces: first['event_id']),
+        ],
+      );
+      final now = await reaches(timeline, 'two', Protection.bridged);
+      expect(now.edit!.hidesNewer, isFalse);
+      // That says nothing new: the first words came the same way.
+      expect(now.edit!.isBridged, isFalse);
+    });
+
+    test('of an own message at the service', () async {
+      final mine = await send(timeline, 'one');
+      world.happens(
+        _dm,
+        events: [say(session, 'two', by: userId, replaces: mine.id)],
+      );
+      final now = await hears(timeline, 'two');
+      expect(now.id, mine.id);
+      // No better than its newest words, and they never lose the trace.
+      expect(now.protection, Protection.bridged);
+      expect(now.edit!.isBridged, isTrue);
+      expect(now.edit!.hidesNewer, isFalse);
+      final versions = timeline.versionsOf(mine.id);
+      expect(versions.map((v) => (v.content, v.protection)), [
+        (const TextContent('one'), Protection.confirmed),
+        (const TextContent('two'), Protection.bridged),
+      ]);
+
+      // Changed here again it is as safe as before.
+      await timeline.edit(mine.id, 'three');
+      final last = await timeline.shows(
+        (s) =>
+            said(s, 'three') != null &&
+            said(s, 'three')!.pending.isEmpty &&
+            said(s, 'three')!.edit!.isBridged == false,
+      );
+      expect(said(last, 'three')!.protection, Protection.confirmed);
+      expect(timeline.versionsOf(mine.id), hasLength(3));
+    });
+
+    test('that nobody may make', () async {
+      final stranger = owner(mallory).add('MALLORY');
+      final other = owner(bot).add('OTHER', isSigned: false);
+      world.happens(_dm, changes: {mallory: 'join'});
+      server.pushDevicesChanged(bot);
+      await timeline.shows((s) => s.bridge != null);
+      final mine = await send(timeline, 'mine');
+      final theirs = say(session, 'theirs', by: lena);
+      world.happens(_dm, events: [theirs]);
+      await reaches(timeline, 'theirs', Protection.bridged);
+      final (byStranger, byOther) = (share(stranger), share(other));
+      world.happens(
+        _dm,
+        events: [
+          for (final by in [byStranger, byOther]) ...[
+            say(by, 'x', by: userId, replaces: mine.id),
+            say(by, 'x', by: lena, replaces: theirs['event_id']),
+          ],
+          // Not for somebody else either.
+          say(session, 'x', by: lena, replaces: mine.id),
+          say(session, 'x', by: userId, replaces: theirs['event_id']),
+          edit(mine.id, 'x'),
+          edit(theirs['event_id'], 'x', sender: lena),
+          say(session, 'last', by: lena),
+        ],
+      );
+      await hears(timeline, 'last');
+      expect(said(timeline.state, 'x'), isNull);
+      expect(said(timeline.state, 'mine')!.protection, Protection.confirmed);
+      expect(said(timeline.state, 'mine')!.edit!.hidesNewer, isTrue);
+      expect(said(timeline.state, 'theirs')!.edit!.hidesNewer, isTrue);
+    });
+  });
+
+  test('a question of the user is not changed by the bridge', () async {
+    await start({_dm: world.room(_dm, isEncrypted: true)});
+    final timeline = await openChat();
+    await timeline.sendNew(
+      NewPoll(question: 'Soup?', options: const ['Yes', 'No']),
+    );
+    bool isPoll(Message m) =>
+        m.content is PollContent && m.id.startsWith(r'$sent-');
+    final mine = (await timeline.shows((s) => s.messages.any(isPoll))).messages
+        .firstWhere(isPoll);
+    Map<String, Object?> poll(String question) => {
+      'org.matrix.msc3381.poll.start': {
+        'kind': 'org.matrix.msc3381.poll.disclosed',
+        'max_selections': 1,
+        'question': {'org.matrix.msc1767.text': question},
+        'answers': [
+          for (final id in ['a', 'b'])
+            {'id': id, 'org.matrix.msc1767.text': id},
+        ],
+      },
+      'org.matrix.msc1767.text': question,
+    };
+    final session = share(bridge);
+    world.happens(
+      _dm,
+      events: [
+        session.hide(
+          'org.matrix.msc3381.poll.start',
+          {...poll('Salad?'), 'm.new_content': poll('Salad?')},
+          sender: userId,
+          relation: {'rel_type': 'm.replace', 'event_id': mine.id},
+          chat: _dm,
+        ),
+        say(session, 'last', by: lena),
+      ],
+    );
+    await hears(timeline, 'last');
+    final now = timeline.state.messages.firstWhere((m) => m.id == mine.id);
+    expect((now.content as PollContent).question, 'Soup?');
+    expect(now.protection, Protection.confirmed);
+  });
+
+  test('the user at the service stands on their side', () async {
+    await start({
+      _dm: world.room(_dm, others: [bot, lena, self], isEncrypted: true),
+    });
+    final timeline = await openChat();
+    final session = share(bridge);
+    final stranger = owner(mallory).add('MALLORY');
+    world.happens(
+      _dm,
+      events: [
+        say(session, 'by me', by: self),
+        say(share(stranger), 'forged', by: self),
+        say(session, 'by her', by: lena),
+      ],
+    );
+    final before = await reaches(timeline, 'by me', Protection.bridged);
+    expect(before.isMine, isFalse);
+    expect(before.isAtService, isFalse);
+
+    await account.setOwnAtService(_dm, self, isOwn: true);
+    final state = await timeline.shows(
+      (s) => said(s, 'by me')?.isAtService ?? false,
+    );
+    final mine = said(state, 'by me')!;
+    expect(mine.isMine, isTrue);
+    expect(mine.protection, Protection.bridged);
+    expect(state.canReact(mine), isTrue);
+    expect(state.canEdit(mine), isFalse);
+    expect(state.canDelete(mine), isFalse);
+    await expectLater(
+      timeline.edit(mine.id, 'x'),
+      failsWith(AccountFailure.refused),
+    );
+    await expectLater(
+      timeline.delete(mine.id),
+      failsWith(AccountFailure.refused),
+    );
+    expect(said(state, 'by her')!.isMine, isFalse);
+    // Its level is still said.
+    expect(said(state, 'forged')!.protection, Protection.unconfirmed);
+
+    // It is no news and no number, though the server counts it.
+    final key = share(bridge);
+    server.push({
+      'rooms': {
+        'join': {
+          _dm: {
+            'timeline': {
+              'events': [
+                say(key, 'again by me', by: self),
+                say(key, 'again by her', by: lena),
+              ],
+            },
+            'unread_notifications': {'notification_count': 5},
+          },
+        },
+      },
+    });
+    await hears(timeline, 'again by her');
+    expect(timeline.state.unreadOf[null], 2);
+
+    await account.setOwnAtService(_dm, self, isOwn: false);
+    await timeline.shows((s) => !said(s, 'by me')!.isMine);
+  });
+}

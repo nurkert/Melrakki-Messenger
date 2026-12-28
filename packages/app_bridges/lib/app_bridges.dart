@@ -18,6 +18,7 @@ export 'src/bot_room.dart';
 export 'src/bot_talk.dart' show BotTalk;
 export 'src/bridge_invitation.dart';
 export 'src/bridge_logins.dart';
+export 'src/bridge_proof.dart';
 export 'src/bridge_question.dart';
 export 'src/bridge_registry.dart'
     show
