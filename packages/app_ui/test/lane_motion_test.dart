@@ -467,6 +467,35 @@ void main() {
       });
     }
 
+    testWidgets('of another lane alone come only when the last ones are gone', (
+      tester,
+    ) async {
+      var ids = ['a', 'b', 'c'];
+      final motion = RowMotion(tester, () => rows(ids, 100));
+      addTearDown(motion.dispose);
+      for (final next in [
+        ['d', 'e'],
+        ['a', 'b'],
+      ]) {
+        motion.begin(
+          rows(ids, 100),
+          last: ids.reversed,
+          next: next.reversed.toList(),
+          height: 640,
+        );
+        ids = next;
+        await tester.pump();
+        motion.settle();
+        var hasSeen = false;
+        while (motion.isRunning) {
+          expect(math.min(motion.out, motion.opacityOf(next.first)), 0);
+          hasSeen = hasSeen || motion.opacityOf(next.first) > 0;
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(hasSeen, isTrue);
+      }
+    });
+
     testWidgets('go on when something else is held on the way', (tester) async {
       final controller = AppTimelineController();
       Widget talk(Set<int> shown) => LaneTalk(

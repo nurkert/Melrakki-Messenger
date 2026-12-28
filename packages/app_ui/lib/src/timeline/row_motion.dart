@@ -118,7 +118,8 @@ final class RowMotion extends ChangeNotifier {
     );
     // Rows that are on their way do not stop for others.
     _begins = hasGone && !wasRunning ? _fast : 0;
-    _length = _span = _begins + _base;
+    _length = _begins + _base;
+    _span = math.max(_length, 2 * _fast);
     _isRunning = true;
     _isSettled = false;
     _time
@@ -179,12 +180,14 @@ final class RowMotion extends ChangeNotifier {
       _from[row.id] = (Offset(aside, by), old.opacity);
     }
     final isApart = stays.isEmpty;
-    if (isApart) {
-      _begins = 0;
-      _length = _fast;
-    }
     _comeIn(now, stays);
     _goOut(before.values.where((row) => !here.contains(row.id)), isApart);
+    if (isApart) {
+      // Nothing stays that could move: the others go, then these come, and no
+      // words ever stand on others.
+      _begins = 0;
+      _length = _leaving.isEmpty ? _fast : 2 * _fast;
+    }
     final held = now.where((row) => _isSeen(row.place));
     final first =
         held.where((row) => _from[row.id]?.$1.dy == 0).firstOrNull ??
