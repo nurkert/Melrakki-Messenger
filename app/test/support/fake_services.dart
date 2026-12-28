@@ -39,6 +39,7 @@ final class FakeServices with FakeCalls implements ChatServices {
   List<FoundService>? _found;
   List<ShownService> _shown = [];
   List<SignedOutService> _out = [];
+  List<UnreadableService> _unreadable = [];
   int _arriving = 0;
   bool _isLooking = false;
 
@@ -57,6 +58,7 @@ final class FakeServices with FakeCalls implements ChatServices {
     isLooking: _isLooking,
     shown: _shown,
     signedOut: _out,
+    unreadable: _unreadable,
     arriving: _arriving,
   );
 
@@ -79,6 +81,11 @@ final class FakeServices with FakeCalls implements ChatServices {
 
   set signedOut(List<SignedOutService> value) {
     _out = value;
+    tell();
+  }
+
+  set unreadable(List<UnreadableService> value) {
+    _unreadable = value;
     tell();
   }
 
@@ -150,6 +157,12 @@ final class FakeServices with FakeCalls implements ChatServices {
   Future<void> dismiss(SignedOutService service) async {
     await call('dismiss ${service.login}');
     signedOut = [..._out]..remove(service);
+  }
+
+  @override
+  Future<void> dismissUnreadable(UnreadableService service) async {
+    await call('dismiss ${service.chatId}');
+    unreadable = [..._unreadable]..remove(service);
   }
 
   Future<void> close() => _changes.close();

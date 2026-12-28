@@ -2910,6 +2910,15 @@
   "servicesOutAccount": "It is about {account}. Nothing new comes from there.",
   "@servicesOutAccount": {"placeholders": {"account": {"type": "String"}}},
   "servicesOutOpen": "Open the connection",
+  "servicesUnreadableTitle": "There is a message from the connection to {name}",
+  "@servicesUnreadableTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "servicesUnreadableText": "It cannot be read on this device. It may say that you were signed out.",
   "servicesArriving": "{count, plural, =1{One chat is being added} other{{count} chats are being added}}",
   "@servicesArriving": {"placeholders": {"count": {"type": "int"}}},
   "servicesEach": "Services",

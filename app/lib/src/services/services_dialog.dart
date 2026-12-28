@@ -63,13 +63,22 @@ class ServicesQuestionDialog extends ConsumerStatefulWidget {
 
 class _ServicesQuestionDialogState
     extends ConsumerState<ServicesQuestionDialog> {
-  /// What the user has taken out.
-  final _left = <String>{};
+  /// Chosen in advance is what is certain when this opens. What comes while it
+  /// is open appears without a tick: nobody may say yes to what they have not
+  /// seen.
+  late final _chosen = {
+    for (final one
+        in ref.read(servicesProvider).found ?? const <FoundService>[])
+      if (one.isSure) one.id,
+  };
   String? _about;
   bool _isBusy = false;
   String? _failure;
 
-  Future<void> _show(List<FoundService> chosen) async {
+  Future<void> _show(
+    List<FoundService> chosen,
+    List<FoundService> asked,
+  ) async {
     setState(() {
       _isBusy = true;
       _failure = null;
@@ -84,7 +93,7 @@ class _ServicesQuestionDialogState
       failed.add(service.name);
     }
     // Also if somebody has closed this meanwhile.
-    if (problem == null) services.answered();
+    if (problem == null) services.answered(asked);
     if (!mounted) return;
     if (problem == null) return Navigator.pop(context);
     final texts = AppLocalizations.of(context);
@@ -97,8 +106,8 @@ class _ServicesQuestionDialogState
     await services.look();
   }
 
-  void _later() {
-    ref.read(servicesProvider.notifier).answered();
+  void _later(List<FoundService> asked) {
+    ref.read(servicesProvider.notifier).answered(asked);
     Navigator.pop(context);
   }
 
@@ -117,7 +126,7 @@ class _ServicesQuestionDialogState
     ];
     final chosen = [
       for (final one in sure)
-        if (!_left.contains(one.id)) one,
+        if (_chosen.contains(one.id)) one,
     ];
     final about = found.where((one) => one.id == _about).firstOrNull;
     return AppDialog.pages(
@@ -132,13 +141,15 @@ class _ServicesQuestionDialogState
           actions: [
             AppButton(
               label: texts.identityLater,
-              onPressed: _isBusy ? null : _later,
+              onPressed: _isBusy ? null : () => _later(sure),
             ),
             AppButton(
               label: texts.servicesShow,
               kind: AppButtonKind.primary,
               busy: _isBusy,
-              onPressed: chosen.isEmpty ? null : () => unawaited(_show(chosen)),
+              onPressed: chosen.isEmpty
+                  ? null
+                  : () => unawaited(_show(chosen, sure)),
             ),
           ],
           child: Column(
@@ -149,11 +160,11 @@ class _ServicesQuestionDialogState
               for (final one in sure)
                 _ServiceRow(
                   service: one,
-                  isChosen: !_left.contains(one.id),
+                  isChosen: _chosen.contains(one.id),
                   onPressed: _isBusy
                       ? null
                       : () => setState(
-                          () => _left.remove(one.id) || _left.add(one.id),
+                          () => _chosen.remove(one.id) || _chosen.add(one.id),
                         ),
                   onAbout: _isBusy
                       ? null
@@ -552,7 +563,7 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
     });
     // Whoever decides here needs no question above the chats.
     final services = ref.read(servicesProvider.notifier)
-      ..answered(line.shown?.bot);
+      ..decides(line.shown?.bot);
     final problem = isOn
         ? await services.show(line.found!)
         : await services.stopShowing(line.shown!.id);

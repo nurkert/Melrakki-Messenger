@@ -437,6 +437,119 @@ void main() {
     expect(find.textContaining('has signed you out'), findsNothing);
   });
 
+  testApp('what comes while the page is open has no tick', (tester) async {
+    final account = _account()
+      ..services.there = [foundService('whatsapp', 'WhatsApp')];
+    final app = await open(tester, account);
+    await app.press('Show them');
+    account.services.there = [
+      foundService('whatsapp', 'WhatsApp'),
+      foundService('signal', 'Signal'),
+    ];
+    await account.services.look();
+    await app.settle();
+    expect(isTicked(tester, 'WhatsApp'), isTrue);
+    expect(isTicked(tester, 'Signal'), isFalse);
+    await say(app, 'Show them');
+    expect(account.services.calls.last, 'show @whatsappbot:example.org');
+  });
+
+  testApp('"Later" is no answer about what was not asked', (tester) async {
+    final unclear = foundService(
+      'signal',
+      'Signal',
+      doubts: {ServiceDoubt.notChecked},
+    );
+    final account = _account()
+      ..services.there = [foundService('whatsapp', 'WhatsApp'), unclear];
+    final app = await open(tester, account);
+    await app.press('Later');
+    expect(note, findsNothing);
+    // The server had not said whose name that is. Now it does.
+    account.services.there = [
+      foundService('whatsapp', 'WhatsApp'),
+      foundService('signal', 'Signal'),
+    ];
+    account.state = AccountState.offline;
+    await app.settle();
+    account.state = AccountState.online;
+    await app.settle();
+    expect(account.services.calls, ['look', 'look']);
+    expect(note, findsOneWidget);
+    await app.press('Later');
+    account.state = AccountState.offline;
+    await app.settle();
+    account.state = AccountState.online;
+    await app.settle();
+    expect(account.services.calls, hasLength(2));
+    expect(note, findsNothing);
+  });
+
+  testApp('signed out is one line where the identity comes first', (
+    tester,
+  ) async {
+    final account = _account()
+      ..services.shown = [_shown()]
+      ..services.there = [foundService('signal', 'Signal')]
+      ..services.signedOut = [_out];
+    final app = await open(tester, account);
+    account.ownIdentity.status = const IdentityStatus(
+      state: IdentityState.missing,
+    );
+    await app.settle();
+    // First the page about it, then the line that it leaves.
+    await app.tap(find.text('Later'));
+    await app.arrive();
+    expect(note, findsOneWidget);
+    final line = find.widgetWithText(
+      AppNoticeLine,
+      '\u2068WhatsApp\u2069 has signed you out',
+    );
+    expect(line, findsOneWidget);
+    await app.tap(line);
+    expect(account.services.calls.last, 'dismiss 15550100');
+    // The question waits.
+    expect(find.byType(AppNoticeLine), findsNothing);
+    account.ownIdentity.status = allDone;
+    await app.settle();
+    expect(find.textContaining('Your server is connected'), findsOneWidget);
+  });
+
+  testApp('what the bot said and nobody can read is told once', (tester) async {
+    const closed = UnreadableService(
+      service: 'whatsapp',
+      name: 'WhatsApp',
+      chatId: 'talk',
+    );
+    final account = _account()
+      ..services.shown = [_shown()]
+      ..chatsWithBots = [
+        chat('talk', people: [_bot.name], contactId: _bot.id),
+      ];
+    final app = await open(tester, account);
+    account.ownIdentity.status = allDone.copyWith(
+      backup: BackupState.restoring,
+    );
+    account.services.unreadable = [closed];
+    await app.settle();
+    expect(note, findsNothing, reason: 'the key can still come');
+    account.ownIdentity.status = allDone;
+    await app.settle();
+    expect(
+      find.text(
+        'There is a message from the connection to \u2068WhatsApp\u2069',
+      ),
+      findsOneWidget,
+    );
+    await app.press('Got it');
+    expect(note, findsNothing);
+    account.services.unreadable = [closed];
+    await app.settle();
+    await app.press('Open the connection');
+    expect(account.services.calls, ['dismiss talk', 'dismiss talk']);
+    expect(find.textContaining('You were signed out'), findsOneWidget);
+  });
+
   testApp('many chats that come are one quiet line', (tester) async {
     final account = _account()..services.shown = [_shown()];
     final app = await open(tester, account);
@@ -546,6 +659,17 @@ void main() {
         await app.picture('services out ${look.name}');
         account.services
           ..signedOut = []
+          ..unreadable = [
+            const UnreadableService(
+              service: 'whatsapp',
+              name: 'WhatsApp',
+              chatId: 'talk',
+            ),
+          ];
+        await app.settle();
+        await app.picture('services unreadable ${look.name}');
+        account.services
+          ..unreadable = []
           ..shown = [_shown(stop: ServiceStop(hasOtherIdentity: true))];
         await app.settle();
         await app.picture('services stopped ${look.name}');

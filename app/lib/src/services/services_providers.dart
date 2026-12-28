@@ -35,8 +35,9 @@ final class AskedServices extends Notifier<Set<String>> {
 }
 
 final class Services extends Notifier<ServicesNow> {
-  /// Those that were looked at since the unlock. Whoever names himself as such
-  /// a bot causes that once.
+  /// Those that were looked at since the unlock, or since the server could be
+  /// reached again if it had not said all. Whoever names himself as such a bot
+  /// causes no more than that.
   final _seen = <String>{};
 
   ChatServices get _services => ref.read(accountProvider).services;
@@ -52,11 +53,23 @@ final class Services extends Notifier<ServicesNow> {
     });
     ref
       ..onDispose(updates.cancel)
-      ..listen(accountStateProvider, (_, _) => _lookIfNew());
+      ..listen(accountStateProvider, (_, next) {
+        if (next == AccountState.online) _seen.removeAll(_unclear);
+        _lookIfNew();
+      });
     scheduleMicrotask(() {
       if (ref.mounted) _lookIfNew();
     });
     return services.now;
+  }
+
+  /// Those about which the server had no answer.
+  Set<String> get _unclear {
+    final clear = {
+      for (final one in state.found ?? const <FoundService>[])
+        if (!one.doubts.contains(ServiceDoubt.notChecked)) one.bot,
+    };
+    return state.unanswered.difference(clear);
   }
 
   /// Only for a question that was not asked yet, and only once: it asks the
@@ -76,9 +89,15 @@ final class Services extends Notifier<ServicesNow> {
 
   Future<void> look() => _services.look();
 
-  /// Nobody is asked again about those that are known now, nor about [bot].
-  void answered([String? bot]) => ref.read(askedServicesProvider.notifier).add({
-    ...state.unanswered,
+  /// The user has seen the question about [services], so it does not come again.
+  /// Whatever was not in it is still a question of its own.
+  void answered(Iterable<FoundService> services) => ref
+      .read(askedServicesProvider.notifier)
+      .add([for (final one in services) one.bot]);
+
+  /// The user decides about each of them in the settings, so nobody has to ask
+  /// about those that stand there, nor about [bot].
+  void decides([String? bot]) => ref.read(askedServicesProvider.notifier).add({
     for (final one in state.found ?? const <FoundService>[]) one.bot,
     ?bot,
   });
@@ -92,6 +111,9 @@ final class Services extends Notifier<ServicesNow> {
 
   void dismiss(SignedOutService service) =>
       unawaited(_services.dismiss(service));
+
+  void dismissUnreadable(UnreadableService service) =>
+      unawaited(_services.dismissUnreadable(service));
 }
 
 /// The one thing about other services that stands above the chats now.
@@ -110,26 +132,46 @@ final class SignedOutNews extends ServicesNews {
   final SignedOutService service;
 }
 
+/// Its bot has written something that cannot be read here.
+final class UnreadableNews extends ServicesNews {
+  const UnreadableNews(this.service);
+  final UnreadableService service;
+}
+
 /// Whether their chats may look like all others. Only those that are certain.
 final class QuestionNews extends ServicesNews {
   const QuestionNews(this.services);
   final List<FoundService> services;
 }
 
-/// One thing after the other: without a session nothing can be done, and what
-/// is wrong with messages or the identity comes first. Null if there is none.
-final servicesNoteProvider = Provider<ServicesNews?>((ref) {
-  final now = ref.watch(servicesProvider);
+/// Whether something else above the chats waits for the user: what is wrong with
+/// messages or the identity comes first. It can stand there for weeks, so what
+/// is wrong with a service is still said then, in one line below it.
+final servicesNoteIsSecondProvider = Provider<bool>((ref) {
   final status = ref.watch(identityStatusProvider);
-  if (ref.watch(accountStateProvider) == AccountState.passwordNeeded ||
-      ref.watch(hasScheduledNoteProvider) ||
+  return ref.watch(hasScheduledNoteProvider) ||
       status.state != IdentityState.confirmed ||
       status.lacksSecrets ||
-      lacksBackup(status)) {
+      lacksBackup(status);
+});
+
+/// One thing after the other. Null if there is none, and without a session,
+/// where nothing can be done.
+final servicesNoteProvider = Provider<ServicesNews?>((ref) {
+  final now = ref.watch(servicesProvider);
+  if (ref.watch(accountStateProvider) == AccountState.passwordNeeded) {
     return null;
   }
   if (now.stopped.firstOrNull case final stopped?) return StoppedNews(stopped);
   if (now.signedOut.firstOrNull case final out?) return SignedOutNews(out);
+  if (ref.watch(servicesNoteIsSecondProvider)) return null;
+  // Until all is restored its key can still come.
+  final isRestoring = ref.watch(
+    identityStatusProvider.select((s) => s.backup == BackupState.restoring),
+  );
+  if (now.unreadable.firstOrNull case final service? when !isRestoring) {
+    return UnreadableNews(service);
+  }
   if (!ref.watch(hidesBotsProvider)) return null;
   final asked = ref.watch(askedServicesProvider);
   final sure = [

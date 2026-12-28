@@ -29,7 +29,7 @@ class ServicesNote extends ConsumerWidget {
     if (news != null) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-        child: _isLow(context)
+        child: _isLow(context) || ref.watch(servicesNoteIsSecondProvider)
             ? _line(context, ref, texts, news)
             : _card(context, ref, texts, news),
       );
@@ -63,6 +63,9 @@ class ServicesNote extends ConsumerWidget {
         SignedOutNews(:final service) => texts.servicesOutTitle(
           foreignName(service.name),
         ),
+        UnreadableNews(:final service) => texts.servicesUnreadableTitle(
+          foreignName(service.name),
+        ),
         QuestionNews(services: [final only]) => texts.servicesAskOne(
           foreignName(only.name),
         ),
@@ -75,6 +78,9 @@ class ServicesNote extends ConsumerWidget {
         unawaited(openStoppedService(context, service));
       case SignedOutNews(:final service):
         ref.read(servicesProvider.notifier).dismiss(service);
+        ref.read(openChatProvider.notifier).open(service.chatId);
+      case UnreadableNews(:final service):
+        ref.read(servicesProvider.notifier).dismissUnreadable(service);
         ref.read(openChatProvider.notifier).open(service.chatId);
       case QuestionNews():
         unawaited(openServicesQuestion(context));
@@ -103,13 +109,14 @@ class ServicesNote extends ConsumerWidget {
     return AppNotice(
       icon: AppIcon(news is StoppedNews ? AppIcons.warning : AppIcons.link),
       tone: news is StoppedNews ? AppNoticeTone.warning : AppNoticeTone.info,
-      isNews: news is SignedOutNews,
+      isNews: news is SignedOutNews || news is UnreadableNews,
       title: _title(texts, news),
       text: switch (news) {
         StoppedNews() => texts.servicesStopText,
         SignedOutNews(service: SignedOutService(:final account?)) =>
           texts.servicesOutAccount(foreignName(account)),
         SignedOutNews() => texts.servicesOutText,
+        UnreadableNews() => texts.servicesUnreadableText,
         QuestionNews(services: [_]) => texts.servicesAskOneText,
         QuestionNews(services: final found) => texts.servicesAskManyText(
           texts.serviceNames(found.map((one) => one.name)),
@@ -119,7 +126,7 @@ class ServicesNote extends ConsumerWidget {
         AppButton(
           label: switch (news) {
             StoppedNews() => texts.servicesStopOpen,
-            SignedOutNews() => texts.servicesOutOpen,
+            SignedOutNews() || UnreadableNews() => texts.servicesOutOpen,
             QuestionNews() => texts.servicesShow,
           },
           onPressed: () => _lead(context, ref, news),
@@ -129,8 +136,16 @@ class ServicesNote extends ConsumerWidget {
             label: texts.issueSeen,
             onPressed: () => services.dismiss(service),
           ),
-        if (news is QuestionNews)
-          AppButton(label: texts.identityLater, onPressed: services.answered),
+        if (news case UnreadableNews(:final service))
+          AppButton(
+            label: texts.issueSeen,
+            onPressed: () => services.dismissUnreadable(service),
+          ),
+        if (news case QuestionNews(services: final found))
+          AppButton(
+            label: texts.identityLater,
+            onPressed: () => services.answered(found),
+          ),
       ],
     );
   }

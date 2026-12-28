@@ -1461,6 +1461,8 @@
   "servicesOutText": "Von dort kommt nichts Neues mehr.",
   "servicesOutAccount": "Es geht um {account}. Von dort kommt nichts Neues mehr.",
   "servicesOutOpen": "Verbindung öffnen",
+  "servicesUnreadableTitle": "Es gibt eine Nachricht von der Verbindung zu {name}",
+  "servicesUnreadableText": "Auf diesem Gerät ist sie nicht zu lesen. Vielleicht steht darin, dass du abgemeldet wurdest.",
   "servicesArriving": "{count, plural, =1{Eine Unterhaltung wird hinzugefügt} other{{count} Unterhaltungen werden hinzugefügt}}",
   "servicesEach": "Dienste",
   "bridgeBotChat": "Nur für die Verbindung zu einem Dienst",
