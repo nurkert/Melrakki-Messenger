@@ -119,6 +119,10 @@ final class Entries {
             _ => field.options.first.value,
           },
       },
+      WebStep(:final page) when page.start.host == 'www.service.test' => {
+        'session': 'session-$nickname',
+        'visible': 'visible-$nickname',
+      },
       WebStep() => cookies,
       _ => const <String, String>{},
     };

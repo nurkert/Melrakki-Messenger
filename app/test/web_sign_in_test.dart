@@ -9,6 +9,7 @@ import 'package:app/src/web_sign_in/web_sign_in.dart';
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_web/app_web.dart';
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_web.dart';
@@ -656,6 +657,9 @@ void main() {
     });
 
     scene('cookies only for its domains, and a name', (time) {
+      // A touch screen gets no page for a computer, see service_test.dart.
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       WebCookie cookie(String domain) => WebCookie(
         name: 'a',
         value: const Secret('b'),
