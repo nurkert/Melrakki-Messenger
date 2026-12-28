@@ -5,6 +5,7 @@
 library;
 
 export 'src/app_player.dart';
+export 'src/ear/ear_listening.dart' show EarListener, EarSystem;
 export 'src/media_picture.dart';
 export 'src/media_player.dart';
 export 'src/media_source.dart' show MediaSource;
