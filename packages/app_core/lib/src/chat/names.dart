@@ -109,9 +109,21 @@ bool posesAsId(String name, {String? userId}) {
   return _idLike.hasMatch(clean.replaceAll(own, ''));
 }
 
+final _blankNoSpace = RegExp('(?! )(?:${_blank.pattern})', unicode: true);
+
+/// What a person sees of [name]: without the characters that show nothing, also
+/// those that count as letters. Only to look at what a name says; to show it,
+/// [cleanName] leaves in what emoji and some scripts need.
+String visibleName(String name) =>
+    cleanName(name).replaceAll(_gap, ' ').replaceAll(_blankNoSpace, '').trim();
+
 /// Our own sign for what tells two people apart, see [PersonMark], with what
-/// looks like it.
-final _markSign = RegExp(r'[·•‧∙⋅・･᛫●]\s*(?=[\p{L}\p{N}]{4,}$)', unicode: true);
+/// looks like it, before the end of a name.
+final _markSign = RegExp(
+  '[·•‧∙⋅・･᛫●\\u0387\\u1427\\u2981\\u2E31\\u2E33\\uA78F\\u318D\\u119E\\u26AB'
+  '\\u2B24]\\s*(?=(?:(?!\\s)(?:[\\p{L}\\p{N}\\p{M}]|${_blank.pattern})){4,}\$)',
+  unicode: true,
+);
 
 /// [name] as it may stand for [userId]: see [cleanName], and empty if it poses
 /// as the ID of somebody else. Nobody can end their name in our own sign.
@@ -120,15 +132,29 @@ String cleanPersonName(String name, String? userId) =>
     ? ''
     : cleanName(name).replaceFirst(_markSign, '-');
 
-final _numberLike = RegExp(r'^[^\p{L}]+$', unicode: true);
-final _digit = RegExp(r'[\p{Nd}∙•·*]', unicode: true);
+/// No letters but those that look like a dash, a dot or a stroke.
+final _numberLike = RegExp(
+  r'^(?:[^\p{L}]|[\p{Lm}\u119E\u1427\u318D\uA78F])+$',
+  unicode: true,
+);
+final _digit = RegExp(r'[\p{N}∙•·*]', unicode: true);
 
 /// Whether [name] could be read as a telephone number, also one with a part
 /// left out. As a name it is a claim that nobody has checked.
 bool isNumberLike(String name) {
-  final clean = cleanName(name);
-  return _numberLike.hasMatch(clean) && _digit.allMatches(clean).length >= 6;
+  final seen = visibleName(name);
+  return _numberLike.hasMatch(seen) && _digit.allMatches(seen).length >= 6;
 }
+
+final _quotes = RegExp('["“”„‟«»‹›‘’‚‛]');
+
+/// A telephone number that somebody is only called. In quotation marks it is
+/// what was said; without them stands only a number that is known to be theirs.
+String statedNumber(String name) =>
+    '“${visibleName(name).replaceAll(_quotes, '').trim()}”';
+
+/// Whether [name] was made by [statedNumber].
+bool isStatedNumber(String name) => name.startsWith('“') && isNumberLike(name);
 
 String _firstPartOf(String userId) {
   final end = userId.indexOf(':');
@@ -139,6 +165,7 @@ String _firstPartOf(String userId) {
 }
 
 final _notInTail = RegExp('[^a-zA-Z0-9]+');
+final _anyDigit = RegExp('[0-9]');
 final _onlyDigits = RegExp(r'^[0-9]{5,}$');
 
 /// Whether the first part of [userId] was chosen by a person and says something
@@ -147,7 +174,8 @@ final _onlyDigits = RegExp(r'^[0-9]{5,}$');
 bool isReadableId(String userId) {
   final name = _firstPartOf(userId);
   return name.isNotEmpty &&
-      name.length <= 24 &&
+      // Long ones are names with a point between them, or made by a program.
+      (name.length <= 24 || name.length <= 40 && !_anyDigit.hasMatch(name)) &&
       !name.contains('=') &&
       !name.split(_notInTail).any(_onlyDigits.hasMatch);
 }
@@ -155,11 +183,14 @@ bool isReadableId(String userId) {
 /// The name that somebody has given themselves or was given, on one line. Without
 /// one the first part of their ID if a person can read it, and otherwise
 /// nothing: see [PersonMark]. Many servers call new people by that part, which
-/// is no name then.
+/// is no name then. One that could be read as a telephone number is only
+/// stated, see [statedNumber].
 String nameFrom(Object? chosen, String userId) {
   final name = chosen is String ? cleanName(chosen) : '';
   final first = cleanName(_firstPartOf(userId));
-  if (name.isNotEmpty && name != first && name != userId) return name;
+  if (name.isNotEmpty && name != first && name != userId) {
+    return isNumberLike(name) ? statedNumber(name) : name;
+  }
   return isReadableId(userId) ? first : '';
 }
 

@@ -284,7 +284,7 @@ void main() {
     expect((by[_lid]!.name, by[_lid]!.mark!.service), ('Lena', 'WhatsApp'));
     expect(by[_abroadLid]!.name, 'Lena (WA)');
     expect(by[_abroadLid]!.mark, const PersonMark('1234'));
-    expect(by[mallory]!.name, '+49 171 3920012');
+    expect(by[mallory]!.name, '“+49 171 3920012”');
     expect(by[mallory]!.mark, isNull);
     await timeline.close();
   });

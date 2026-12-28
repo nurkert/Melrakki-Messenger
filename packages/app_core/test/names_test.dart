@@ -74,6 +74,7 @@ void main() {
       '@mira19840312:example.org',
       '@whatsappbot:example.org',
       '@anna.berg_3:example.org',
+      '@christina.maximiliane.mueller:example.org',
     ]) {
       expect(isReadableId(id), isTrue, reason: id);
       expect(PersonMark.of(id), isNull);
@@ -118,9 +119,25 @@ void main() {
       '+49∙∙∙∙∙∙12',
       '\uFF0B\uFF14\uFF19\uFF11\uFF17\uFF11\uFF13',
       '٠١٢٣٤٥٦',
+      // With a letter that shows nothing, or one that looks like a dash.
+      '+49 171 3920012\u3164',
+      '\u115F+49171\uFFA03920012',
+      '+49ー171ー3920012',
+      '+49 171ㆍ3920012',
+      '①⑦①③⑨②⓪⓪①②',
+      '4️⃣9️⃣1️⃣7️⃣1️⃣3️⃣9️⃣',
     ]) {
       expect(isNumberLike(name), isTrue, reason: name);
+      final stated = nameFrom(name, '@m:evil.example');
+      expect(stated, allOf(startsWith('“'), endsWith('”')));
+      expect(isStatedNumber(stated), isTrue);
     }
+    expect(
+      nameFrom('“+49 171 3920012', '@m:evil.example'),
+      '“+49 171 3920012”',
+    );
+    expect(isStatedNumber('+49 171 3920012'), isFalse);
+    expect(isStatedNumber('“Lena”'), isFalse);
     for (final name in [
       '',
       '007',
@@ -139,6 +156,29 @@ void main() {
         'Lena -1234',
       );
     }
+    for (final end in [
+      '1234\u200D',
+      '1234\u3164',
+      '12\uFE0F34',
+      '1\u200D2\u200D34',
+      '123\u0301\u0301',
+    ]) {
+      expect(
+        Person('@m:evil.example', 'Lena ·$end').shownName,
+        startsWith('Lena -'),
+        reason: end.runes.join(' '),
+      );
+    }
+    for (final sign in ['\u0387', '\uA78F', '\u318D', '\u2E31', '\u1427']) {
+      expect(
+        Person('@m:evil.example', 'Lena ${sign}1234').shownName,
+        'Lena -1234',
+      );
+    }
     expect(const Person('@m:evil.example', 'Ada · Ben').shownName, 'Ada · Ben');
+    expect(
+      const Person('@m:evil.example', 'Ada · Ben Berg').shownName,
+      'Ada · Ben Berg',
+    );
   });
 }

@@ -27,9 +27,12 @@ final class ServiceName {
 /// 3. Their telephone number, if their ID is one.
 /// 4. Their user name, if their ID is one.
 ///
-/// A bridge passes on what people call themselves, so that is hostile. A name
-/// that is a telephone number counts only if the ID says the same, because
-/// nobody can tell whether the bridge or the person has put it there. One that
+/// 5. A telephone number with its country that they are only called, and in
+///    quotation marks, see [statedNumber].
+///
+/// A bridge passes on what people call themselves, so that is hostile. Some
+/// programs put a telephone number that they know in place of a missing name,
+/// but nobody can tell that from somebody who calls themselves so. A name that
 /// is an ID counts never.
 final class PersonNames {
   const PersonNames(this._registry);
@@ -57,17 +60,22 @@ final class PersonNames {
       null => null,
       final digits => readableNumber(digits),
     };
+    String? stated;
     for (final one in said) {
       if (one is! String) continue;
       final name = _without(cleanName(one), rules.endings);
+      final seen = visibleName(name);
       // Some servers write it in another way.
-      final raw = name.toLowerCase().replaceFirst('@', '');
-      if (name.isEmpty ||
+      final raw = seen.toLowerCase().replaceFirst('@', '');
+      if (seen.isEmpty ||
           raw == first.toLowerCase() ||
           posesAsId(name) ||
-          isNumberLike(name) ||
           (rules.ids?.matches(raw) ?? false) ||
-          (rules.nameless?.matches(name) ?? false)) {
+          (rules.nameless?.matches(seen) ?? false)) {
+        continue;
+      }
+      if (isNumberLike(name)) {
+        stated ??= _statedIn(seen);
         continue;
       }
       return ServiceName(name, service);
@@ -75,11 +83,23 @@ final class PersonNames {
     return ServiceName(
       number ??
           switch (id['username']) {
-            null => '',
+            null => stated ?? '',
             final name => '@${cleanName(name)}',
           },
       service,
     );
+  }
+
+  static final _separators = RegExp(r'[ ().\-]');
+
+  /// Only a whole one with its country, as the programs write it.
+  static String? _statedIn(String name) {
+    final digits = name.replaceAll(_separators, '');
+    if (!digits.startsWith('+')) return null;
+    return switch (readableNumber(digits.substring(1))) {
+      null => null,
+      final number => statedNumber(number),
+    };
   }
 
   ConfirmedBridge? _bridgeOf(String user, ConfirmedBridge? madeBy) {

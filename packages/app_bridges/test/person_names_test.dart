@@ -98,7 +98,7 @@ void main() {
           // No number of a program passes for one of a telephone.
           final digits = first.replaceAll(RegExp('[^0-9]'), '');
           expect(nameOf(first, digits), isEmpty);
-          expect(nameOf(first, '+$digits'), isEmpty);
+          expect(nameOf(first, '+$digits'), anyOf(isEmpty, startsWith('“')));
         }
       });
     }
@@ -131,6 +131,9 @@ void main() {
         'Unknown user (WA)',
         'Unknown user',
         '\u202E(WA)',
+        'Unknown user\u3164 (WA)',
+        'Unknown\u200D user',
+        'whatsapp_lid-918\u200D27',
         7,
         null,
       ]) {
@@ -150,9 +153,10 @@ void main() {
 
     test('is none if it is a number that the ID does not say', () {
       for (final said in [
-        '+49 171 3920012 (WA)',
-        '+491713920012',
         '(0171) 39 200-12',
+        '491713920012 (WA)',
+        '+0171 3920012',
+        '+49 171 3920012 / 13 / 14',
         '+49∙∙∙∙∙∙∙∙12 (WA)',
         '\uFF0B\uFF14\uFF19\uFF11\uFF17\uFF11\uFF13\uFF19',
       ]) {
@@ -160,6 +164,17 @@ void main() {
       }
       // With it the number is that of the ID, whatever was said.
       expect(nameOf(_phone, '+44 20 7946 0018 (WA)'), '+49 171 392 0012');
+      // One that a program puts there for a missing name is said to be stated.
+      for (final said in [
+        '+491713920012 (WA)',
+        '+49 171 3920012',
+        '+49 (171) 392-0012',
+        '+49.171.392.0012',
+        '+49 171 3920012\u3164',
+        '+49\u200D171\u200D3920012 (WA)',
+      ]) {
+        expect(nameOf('whatsapp_lid-1', said), '“+49 171 392 0012”');
+      }
       for (final said in ['007', 'Lena 2', 'Agent 1234567', '2 Fast 4 U']) {
         expect(nameOf('whatsapp_lid-1', said), said);
       }
@@ -176,6 +191,11 @@ void main() {
         said: [null, 'Unknown user (WA)', 'Lena (WA)', 'Ben'],
       );
       expect(name!.name, 'Lena');
+      final late = names.of(
+        here('whatsapp_lid-1'),
+        said: ['+491713920012 (WA)', 'Lena (WA)'],
+      );
+      expect(late!.name, 'Lena', reason: 'a name says more than a number');
     });
   });
 
@@ -268,7 +288,11 @@ void main() {
           expect(shown, cleanName(shown), reason: said);
           expect(shown, isNot(contains(first)), reason: said);
           expect(posesAsId(shown), isFalse, reason: said);
-          expect(isNumberLike(shown), isFalse, reason: '$first: $said');
+          expect(
+            isNumberLike(shown) && !isStatedNumber(shown),
+            isFalse,
+            reason: '$first: $said',
+          );
         }
       }
     },
