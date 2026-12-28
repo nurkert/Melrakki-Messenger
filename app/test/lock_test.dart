@@ -33,6 +33,7 @@ void main() {
     expect(app.phase, isA<FirstStart>());
     // Without a key store of the system nobody is offered biometrics.
     await app.press('Get started');
+    await app.press('Protect now');
     expect(find.byType(AppSwitchRow), findsNothing);
 
     Future<void> type(String passphrase) async {
@@ -48,19 +49,19 @@ void main() {
     expect(find.text('The two do not match.'), findsOneWidget);
     await type(testPassphrase);
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
-    await app.press('I have written it down');
-    await tester.enterText(find.byType(EditableText), key.substring(0, 12));
+    await app.press('I have kept it');
+    await tester.enterText(find.byType(EditableText), key.substring(0, 59));
     await app.press('Finish');
-    expect(find.textContaining('Go on with group 3'), findsOneWidget);
+    expect(find.text('Group 13 is still missing.'), findsOneWidget);
     await tester.enterText(find.byType(EditableText), key.substring(5));
     await app.press('Finish');
-    expect(find.textContaining('Compare group 1'), findsOneWidget);
-    // Going back shows the same key, because it is on paper already.
+    expect(find.textContaining('Group 1 is not the one'), findsOneWidget);
+    // Going back shows the same key, because it is kept somewhere already.
     await app.tap(find.bySemanticsLabel('Back'));
     expect(tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text, key);
     expect(app.vaultFolder.existsSync(), isFalse, reason: 'nothing stored yet');
 
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     await tester.enterText(
       find.byType(EditableText),
       key.toLowerCase().replaceAll('-', ' '),
@@ -84,9 +85,10 @@ void main() {
     app.deviceKeys = TestDeviceKeys()..refuses = true;
     await app.start();
     await app.press('Get started');
+    await app.press('Protect now');
     await app.choosePassphrase();
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     await tester.enterText(find.byType(EditableText), key);
     await app.press('Finish');
     await app.until(

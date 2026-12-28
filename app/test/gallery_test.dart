@@ -313,8 +313,19 @@ void main() {
     isLocked: true,
     act: (at) async {
       await at.app.press(at.texts.welcomeBegin);
+      await at.app.press(at.texts.protectNow);
       await at.type(find.byType(AppTextField), 'four invented test words');
     },
+  );
+
+  picture(
+    'now-or-later',
+    Topic.safety,
+    'Protecting the device can wait, and the app says what that means.',
+    places: [onPhone, onPhone.dark.german],
+    hasVault: false,
+    isLocked: true,
+    act: (at) => at.app.press(at.texts.welcomeBegin),
   );
 
   picture(

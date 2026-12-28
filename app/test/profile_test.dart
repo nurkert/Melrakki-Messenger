@@ -34,7 +34,7 @@ Future<void> finishSetup(AppTester app) async {
   final tester = app.tester;
   await app.choosePassphrase();
   final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
-  await app.press('I have written it down');
+  await app.press('I have kept it');
   await tester.enterText(find.byType(EditableText), key);
   await app.press('Finish');
   await app.until(() => app.phase is Unlocked);
@@ -115,6 +115,7 @@ void main() {
       await app.press(_manager);
       await app.tap(find.bySemanticsLabel('Back'));
       await app.press('Get started');
+      await app.press('Protect now');
       expect(find.byType(EditableText), findsOneWidget);
       await finishSetup(app);
       expect(profileOf(app), isA<PersonalProfile>());
@@ -553,6 +554,7 @@ void main() {
               FakeAccount(chats: [chat('a', name: 'Ben Brandt')]);
         await app.start();
         await app.press(isWorkplace ? _manager : 'Get started');
+        if (!isWorkplace) await app.press('Protect now');
         if (isWorkplace) await app.press('Continue');
         await finishSetup(app);
         await app.run(AppAction.toggleBrightness);

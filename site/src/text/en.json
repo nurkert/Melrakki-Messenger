@@ -141,7 +141,7 @@
     "unlock": "Unlock",
     "protected": "Protected",
     "protected1": "New chats are encrypted from the first message.",
-    "protected2": "Messages, mails and keys are stored on the device in encrypted form only. You unlock them with your face, finger, password or recovery key.",
+    "protected2": "Messages, mails and keys are stored on the device in encrypted form only. If you protect the app, only your face, finger, password or recovery key open them.",
     "protected3": "Mails run no scripts. {short} loads remote images only when you ask for them.",
     "protected4": "For encryption {short} uses only established public libraries. It collects no usage data.",
     "limits": "Limits",

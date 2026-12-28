@@ -11,6 +11,7 @@ import '../brand.g.dart';
 import '../chats/session_providers.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_texts.dart';
+import '../protection/protection.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../services/services_providers.dart';
 import 'notice_center.dart';
@@ -80,7 +81,9 @@ class NoticesDialog extends ConsumerWidget {
             child: Text(
               ref.watch(closesWhenLeftProvider)
                   ? texts.noticesWhenPhone(Brand.shortName)
-                  : texts.noticesWhen(Brand.shortName),
+                  : ref.watch(protectionProvider).isProtected
+                  ? texts.noticesWhen(Brand.shortName)
+                  : texts.noticesWhenOpen(Brand.shortName),
               style: theme.text(
                 AppTextSizes.small,
                 color: theme.colors.textMuted,

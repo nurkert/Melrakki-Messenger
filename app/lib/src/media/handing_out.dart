@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../protection/protection.dart';
 import 'attachment_dialog.dart';
 import 'attachment_status.dart';
 import 'attachment_texts.dart';
@@ -41,6 +42,7 @@ Future<HandedOut> handOut(
   Rect? from,
 }) async {
   final content = message.content as AttachmentContent;
+  final isProtected = ref.read(protectionProvider).isProtected;
   // On phones all of this is gone while the sheet of the system is open.
   final system = ref.read(systemFilesProvider);
   final provider = attachmentStatusProvider((
@@ -100,7 +102,9 @@ Future<HandedOut> handOut(
     ),
     Handout.done when way == WayOut.save => _told(texts.exportSaved),
     // Or somebody changes it there, and the lock takes the work with it.
-    Handout.done when way == WayOut.open => _told(texts.exportOpened),
+    Handout.done when way == WayOut.open => _told(
+      isProtected ? texts.exportOpened : texts.exportOpenedOpen,
+    ),
     _ => _told(null),
   };
 }

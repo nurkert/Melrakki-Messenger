@@ -6,8 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chats/bridge_bots.dart';
 import '../chats/session_providers.dart';
+import '../identity/identity_note.dart' show hasIdentityNoteProvider;
 import '../identity/identity_providers.dart';
-import '../identity/identity_texts.dart';
 import '../scheduled/scheduled_providers.dart';
 
 /// Connections to other services, as the account knows them.
@@ -148,11 +148,9 @@ final class QuestionNews extends ServicesNews {
 /// messages or the identity comes first. It can stand there for weeks, so what
 /// is wrong with a service is still said then, in one line below it.
 final servicesNoteIsSecondProvider = Provider<bool>((ref) {
-  final status = ref.watch(identityStatusProvider);
   return ref.watch(hasScheduledNoteProvider) ||
-      status.state != IdentityState.confirmed ||
-      status.lacksSecrets ||
-      lacksBackup(status);
+      ref.watch(hasIdentityNoteProvider) ||
+      ref.watch(identityStatusProvider).state != IdentityState.confirmed;
 });
 
 /// One thing after the other. Null if there is none, and without a session,

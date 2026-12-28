@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app/src/notices/system_notices.dart';
+import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/services.dart';
@@ -589,6 +590,21 @@ void main() {
     await app.press('Later');
     expect(asks, findsNothing);
     expect(find.text('Allow'), findsOneWidget);
+  });
+
+  testApp('the reminder of a vault without protection waits for it', (
+    tester,
+  ) async {
+    final app = await AppTester.create(tester);
+    await app.createOpenVault();
+    app.account = _account()..services.there = _six();
+    await app.start();
+    await app.until(() => app.phase is Unlocked);
+    await app.settle();
+    expect(note, findsOneWidget);
+    expect(find.byType(AppNoticeLine), findsNothing);
+    await app.press('Later');
+    expect(find.byType(AppNoticeLine), findsOneWidget);
   });
 
   testApp('a small screen with large text shows who can read', (tester) async {

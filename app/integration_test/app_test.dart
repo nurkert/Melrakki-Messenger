@@ -83,9 +83,10 @@ void main() {
     // First start.
     expect(app.phase, isA<FirstStart>());
     await app.press('Get started');
+    await app.press('Protect now');
     await app.choosePassphrase();
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     expect(vaultFolder.existsSync(), isFalse);
     await tester.enterText(find.byType(EditableText), key);
     await app.press('Finish');
@@ -117,14 +118,14 @@ void main() {
         .text;
     expect(accountKey, isNot(key));
     await app.press('Later');
-    final reminder = find.text('Write down the key of your account');
+    final reminder = find.text('Keep the key of your account');
     await app.tap(reminder);
     await app.waitFor(find.byType(AppKeySheet));
     expect(
       tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text,
       accountKey,
     );
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     await tester.enterText(find.byType(EditableText), accountKey);
     await app.press('Done');
     await app.waitFor(find.byType(AppSheetOpened));
@@ -662,7 +663,7 @@ void main() {
     await app.press('Continue');
     await app.choosePassphrase();
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     await tester.enterText(find.byType(EditableText), key);
     await app.press('Finish');
     await app.useProvider(homeserver);

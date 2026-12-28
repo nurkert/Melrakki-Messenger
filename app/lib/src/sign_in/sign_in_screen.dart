@@ -11,6 +11,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../brand.g.dart';
 import '../chats/session_providers.dart';
 import '../home/link_dialog.dart';
+import '../protection/protection.dart';
 import '../shared/action_button.dart';
 import '../shared/failure_text.dart';
 import '../shared/sheet_parts.dart';
@@ -248,11 +249,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     bool isReadFirst = false,
   }) => AppSheetPage(
     key: ValueKey(key),
-    step: StartPart.account.say(texts),
-    scene: startScene(const {
-      StartPart.passphrase,
-      StartPart.key,
-    }, isShy: isShy),
+    step: sayPart(StartPart.account, texts, ref),
+    scene: startScene({...doneBeforeAccount(ref)}, isShy: isShy),
     title: title,
     text: text,
     focus: focus,
