@@ -34,8 +34,15 @@ final class BotLogins {
   static const _least = Duration(minutes: 1);
 
   MatrixClient? _client;
-  StreamSubscription<void>? _late;
   final _notes = <String, LoginNotes>{};
+
+  /// Messages of a bot whose key is not here, by their chat, the newest first.
+  /// On a new device it can still come from the backup.
+  final _locked = <String, List<Event>>{};
+  static const _mostLocked = 20;
+
+  /// Tell that a key has come into a chat with such messages.
+  final _keys = <String, StreamSubscription<void>>{};
 
   /// The chats that are to be read, or read again.
   final _wanted = <String>{};
@@ -46,18 +53,16 @@ final class BotLogins {
 
   void attach(MatrixClient client) {
     _client = client;
-    _late = client.onDecryptedTimelineEvent.stream.listen((event) {
-      if (_bridged.botChats[event.room.id] case final bridge?) {
-        unawaited(_takeLate(client, bridge, event).onError((_, _) {}));
-      }
-    });
     review();
   }
 
   void detach() {
     _client = null;
-    unawaited(_late?.cancel());
-    _late = null;
+    for (final subscription in _keys.values) {
+      unawaited(subscription.cancel());
+    }
+    _keys.clear();
+    _locked.clear();
     _notes.clear();
     _wanted.clear();
     _failed.clear();
@@ -77,6 +82,8 @@ final class BotLogins {
     if (chats.isEmpty) return;
     for (final id in update.rooms?.leave?.keys ?? const <String>[]) {
       _notes.remove(id);
+      _locked.remove(id);
+      unawaited(_keys.remove(id)?.cancel());
       _wanted.remove(id);
     }
     _want([
@@ -91,7 +98,7 @@ final class BotLogins {
       final (client, bridge) = (_client, chats[id]);
       if (client == null || bridge == null) continue;
       if (!_seeLife(client, bridge, notes)) continue;
-      unawaited(quietly(() => _save(id, notes)).onError((_, _) {}));
+      unawaited(quietly(() => _save(id)).onError((_, _) {}));
       _onChanged();
     }
   }
@@ -143,6 +150,28 @@ final class BotLogins {
     final row = await _store.of(chatId);
     final notes = _notes[chatId] ??= row?.notes ?? LoginNotes();
     final readTo = row?.readTo;
+    final before = _locked[chatId] ??= [
+      for (final json in row?.locked ?? const <Map<String, Object?>>[])
+        Event.fromJson(json, room),
+    ];
+    final locked = <Event>[];
+    // Opens what it can. The rest is asked for in the backup and tried again
+    // once a key has come.
+    Future<List<Event>> open(Iterable<Event> events) async {
+      final opened = <Event>[];
+      for (final event in events) {
+        final now = event.senderId == bridge.bot
+            ? await client.readHere(event)
+            : event;
+        opened.add(now);
+        if (now.senderId == bridge.bot && now.type == EventTypes.Encrypted) {
+          locked.add(now);
+        }
+      }
+      return opened;
+    }
+
+    final wasLocked = before.length;
     late final List<Event> stored;
     // The SDK tells of a sync before it is stored: this waits for the end.
     await client.store.transaction(() async {
@@ -152,15 +181,17 @@ final class BotLogins {
       for (final event in stored)
         if (isEventId(event.eventId)) event,
     ];
-    var hasChanged = _take(client, bridge, notes, [
-      for (final event in found.takeWhile((e) => e.eventId != readTo))
-        await client.readHere(event),
-    ]);
+    var hasChanged = _take(
+      client,
+      bridge,
+      notes,
+      await open(found.takeWhile((e) => e.eventId != readTo)),
+    );
     if (_seeLife(client, bridge, notes)) hasChanged = true;
     if (hasChanged) {
       // Whatever comes of the rest.
       _onChanged();
-      await _store.save(chatId, readTo, notes);
+      await _store.save(chatId, readTo, notes, _asJson(before));
     }
     String? newest = found.firstOrNull?.eventId;
     if (readTo == null || found.every((e) => e.eventId != readTo)) {
@@ -176,23 +207,56 @@ final class BotLogins {
             .timeout(const Duration(seconds: 30));
         newest ??= page.chunk.firstOrNull?.eventId;
         final events = page.chunk.takeWhile((e) => e.eventId != readTo);
-        if (_take(client, bridge, notes, [
-          for (final event in events)
-            await client.readHere(Event.fromMatrixEvent(event, room)),
-        ])) {
+        if (_take(
+          client,
+          bridge,
+          notes,
+          await open([
+            for (final event in events) Event.fromMatrixEvent(event, room),
+          ]),
+        )) {
           hasChanged = true;
         }
         if (events.length < page.chunk.length || page.end == null) break;
         from = page.end;
       }
     }
+    if (_take(client, bridge, notes, await open(before))) hasChanged = true;
     if (_seeLife(client, bridge, notes)) hasChanged = true;
     if (_client != client) return;
     if (hasChanged) _onChanged();
-    if (hasChanged || newest != readTo) {
-      await _store.save(chatId, newest ?? readTo, notes);
+    // The same can be in the database and in the answer of the server.
+    final left = _locked[chatId] = [
+      ...{for (final event in locked) event.eventId: event}.values
+          .take(_mostLocked),
+    ];
+    if (hasChanged || newest != readTo || left.length != wasLocked) {
+      await _store.save(chatId, newest ?? readTo, notes, _asJson(left));
+    }
+    if (left.isEmpty) return;
+    _keys[chatId] ??= room.onSessionKeyReceived.stream.listen(
+      (_) => _want([chatId]),
+    );
+    final keys = client.encryption?.keyManager;
+    for (final event in left) {
+      if (event.content case {'session_id': final String session}) {
+        // Asks once for each, and waits for nothing.
+        unawaited(
+          Future.sync(
+            () => keys?.maybeAutoRequest(
+              room,
+              session,
+              event.content['sender_key'] as String?,
+            ),
+          ).onError((_, _) {}),
+        );
+      }
     }
   }
+
+  static List<Map<String, Object?>> _asJson(List<Event> events) => [
+    for (final event in events) event.toJson(),
+  ];
 
   /// [events] come as the server lists them, the newest first.
   bool _take(
@@ -252,23 +316,15 @@ final class BotLogins {
     return hasChanged;
   }
 
-  /// The key of a message came after it.
-  Future<void> _takeLate(
-    MatrixClient client,
-    ConfirmedBridge bridge,
-    Event event,
-  ) async {
-    final chatId = event.room.id;
-    await _reading;
-    final notes = _notes[chatId];
-    if (_client != client || notes == null) return;
-    if (!_take(client, bridge, notes, [event])) return;
-    await _save(chatId, notes);
-    _onChanged();
+  Future<void> _save(String chatId) async {
+    final row = await _store.of(chatId);
+    await _store.save(
+      chatId,
+      row?.readTo,
+      _notes[chatId]!,
+      row?.locked ?? const [],
+    );
   }
-
-  Future<void> _save(String chatId, LoginNotes notes) async =>
-      _store.save(chatId, (await _store.of(chatId))?.readTo, notes);
 
   /// The newest that was said about each account, in any of the chats with the
   /// bot of the same bridge.
@@ -307,6 +363,6 @@ final class BotLogins {
     final notes = _notes[service.chatId];
     if (notes == null || !notes.tell(service.login)) return;
     _onChanged();
-    await quietly(() => _save(service.chatId, notes));
+    await quietly(() => _save(service.chatId));
   }
 }

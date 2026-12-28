@@ -174,6 +174,8 @@ void main() {
     // server/config/doublepuppet.yaml.in.
     await account.signInAs(await register('alone'));
     await account.reaches(AccountState.online);
+    // Bridges give their keys only to devices that belong to an identity.
+    await account.createIdentity();
     final (connector, login) = await connect(account);
     final asked = <String>{};
     account.directory.entryUpdates.listen(
@@ -224,6 +226,7 @@ void main() {
     final account = await open(await accounts.newStorage());
     await account.signInAs(user);
     await account.reaches(AccountState.online);
+    final key = await account.createIdentity();
     // From another app: the first chat with the bot is where it reports.
     final raw = RawUser.of(account.sdkClient!);
     final old = await raw.createRoom(invite: [exampleBot], isDirect: true);
@@ -242,6 +245,18 @@ void main() {
     final chat = await connector.people!.startChat(login, '15550111');
     await looks(account, chat, (_) => true);
     await expire(connector, login);
+    // The bot encrypts, whatever the chat is. This device puts the key into the
+    // backup.
+    expect(await account.services.show(await found(account)), isNull);
+    await eventually(
+      'that it is signed out, on the first device',
+      () async => account.services.now.signedOut.firstOrNull,
+    );
+    await eventually('the backup', () async {
+      final left = await account.sdkClient!.database
+          .getInboundGroupSessionsToUpload();
+      return left.isEmpty ? true : null;
+    });
 
     // A device that was not there yet. Until the yes the chat is in the list.
     final second = await open(await accounts.newStorage());
@@ -251,6 +266,10 @@ void main() {
     final service = await found(second);
     expect(second.services.now.signedOut, isEmpty);
     expect(await second.services.show(service), isNull);
+    // Until its key is there nobody can know what the bot has said.
+    await Future<void>.delayed(const Duration(seconds: 2));
+    expect(second.services.now.signedOut, isEmpty);
+    await second.ownIdentity.confirmWithKey(key);
     final out = await eventually(
       'that it is signed out',
       () async => second.services.now.signedOut.firstOrNull,

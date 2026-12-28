@@ -674,6 +674,7 @@ const Map<String, Map<String, KeptTable>> keptTables = {
         'logins':
             'the accounts of the user at the service: ID, name, and whether '
             'they are signed out',
+        'locked': 'messages of the bot without a key, as the server has them',
       },
     ),
     'bot_deletions': (
