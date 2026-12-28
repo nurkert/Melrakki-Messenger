@@ -41,7 +41,8 @@ void main() {
     members = [member(userId), member(_bot)];
     chunk = [];
     server.overrides['$_room/members'] = (_) => (200, {'chunk': members});
-    server.overrides['$_room/messages'] = (_) => (200, {'chunk': chunk});
+    server.overrides['$_room/messages'] = (_) =>
+        (200, {'start': 'here', 'chunk': chunk});
     server.overrides['$_room/state/m.room.join_rules'] = (_) =>
         (200, {'join_rule': 'invite'});
     server.overrides['$_room/state/m.room.power_levels'] = (_) =>
@@ -56,6 +57,7 @@ void main() {
   Map<String, Object?> update({
     List<Map<String, Object?>> state = const [],
     List<Map<String, Object?>> timeline = const [],
+    String? gapUntil,
   }) => {
     'rooms': {
       'join': {
@@ -66,7 +68,11 @@ void main() {
             'm.heroes': [_bot],
           },
           'state': {'events': state},
-          'timeline': {'events': timeline, 'limited': false},
+          'timeline': {
+            'events': timeline,
+            'limited': gapUntil != null,
+            'prev_batch': ?gapUntil,
+          },
         },
       },
     },
@@ -421,6 +427,81 @@ void main() {
         });
       }
     }
+  });
+
+  group('what a sync has left out', () {
+    late Map<String, Object?> hello;
+
+    List<String> bodies(List<BotRoomEvent> said) => [
+      for (final one in said.whereType<BotSaid>()) ?one.message.body,
+    ];
+
+    /// A chat in which a deletion was the last that happened here. The server
+    /// puts it behind what is on its way.
+    Future<(MatrixBotRoom, List<BotRoomEvent>)> afterDeletion() async {
+      final room = await talking();
+      hello = text('Hello', sender: _bot);
+      final code = text('code', sender: _bot);
+      server.push(update(timeline: [hello, code]));
+      final said = <BotRoomEvent>[];
+      room.events.listen(said.add);
+      server.overrides['$_room/redact/'] = (_) =>
+          (200, {'event_id': r'$deletion'});
+      await happens('the code', () => bodies(said).contains('code'));
+      room.delete(code['event_id']! as String);
+      await tidied(room);
+      said.clear();
+      chunk = [
+        text('missed', sender: _bot),
+        code,
+        hello,
+        {
+          ...member(_bot),
+          'content': {'membership': 'invite'},
+          'sender': userId,
+        },
+      ];
+      return (room, said);
+    }
+
+    Map<String, Object?> gap() => update(
+      timeline: [text('after it', sender: _bot)],
+      gapUntil: 'before',
+    );
+
+    test('is read up to the last sync, not up to a deletion of our '
+        'own', () async {
+      final (room, said) = await afterDeletion();
+      room.guard();
+      final before = deleted();
+      server.push(gap());
+      await happens('both', () => bodies(said).contains('missed'));
+      expect(room.isOver, isFalse);
+      expect(bodies(said), isNot(contains('Hello')));
+      expect(deleted(), before);
+    });
+
+    test('is found after a restart, behind a deletion of our own', () async {
+      await afterDeletion();
+      await restart();
+      final room = await open();
+      final said = <BotRoomEvent>[];
+      room.events.listen(said.add);
+      server.push(gap());
+      await happens('both', () => bodies(said).contains('missed'));
+      expect(room.isOver, isFalse);
+      expect(bodies(said), isNot(contains('Hello')));
+    });
+
+    test('is asked for again if the server fails', () async {
+      final (_, said) = await afterDeletion();
+      var tries = 0;
+      server.overrides['$_room/messages'] = (_) => tries++ == 0
+          ? (500, {'errcode': 'M_UNKNOWN'})
+          : (200, {'start': 'here', 'chunk': chunk});
+      server.push(gap());
+      await happens('it', () => bodies(said).contains('missed'));
+    });
   });
 
   group('a line of which nobody knows', () {

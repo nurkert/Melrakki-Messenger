@@ -73,8 +73,14 @@ final class BotChatSweep {
   Future<void> start() async {
     final room = _client.getRoomById(RoomId(chatId));
     if (room != null) {
-      final ids = await _client.store.eventIds(room);
-      _newest = ids.where(isServerId).firstOrNull ?? '';
+      for (final id in await _client.store.eventIds(room)) {
+        if (!isServerId(id)) continue;
+        // One of our own is stored before what stands in front of it.
+        final event = await _client.store.getEventById(EventId(id), room);
+        if (event?.type == EventTypes.Redaction) continue;
+        _newest = id;
+        break;
+      }
     }
     _rows.addAll(await _store.deletions(chatId));
     // It may be allowed by now.

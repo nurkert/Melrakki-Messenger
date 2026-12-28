@@ -143,6 +143,9 @@ final class MatrixBotChats implements BotChats {
         );
       }
       final timeline = update.timeline;
+      // Our own deletion is shown at once. On the server it stands behind what
+      // no sync has brought yet, so a gap cannot be read up to it.
+      if (sync.nextBatch.isEmpty && !(timeline?.limited ?? false)) continue;
       final last = sweep.newest;
       if (timeline?.events?.lastOrNull?.eventId case final newest?
           when BotChatSweep.isServerId(newest)) {
@@ -150,8 +153,7 @@ final class MatrixBotChats implements BotChats {
       }
       if ((timeline?.limited ?? false) && last.isNotEmpty) {
         unawaited(
-          quietly(() => _fillGap(client, chatId, timeline!.prevBatch, last))
-              .onError((_, _) {}),
+          quietly(() => _fillGap(client, chatId, timeline!.prevBatch, last)),
         );
       }
     }
@@ -159,9 +161,24 @@ final class MatrixBotChats implements BotChats {
 
   static const _mostPages = 20;
 
-  /// Reads what a sync has left out since the event [last]. An answer in it is
-  /// lost, but not what has to be deleted.
+  /// Reads what a sync has left out since the event [last], and asks until the
+  /// server says it: something in it may have to be deleted.
   Future<void> _fillGap(
+    MatrixClient client,
+    String chatId,
+    String? from,
+    String last,
+  ) async {
+    for (var failures = 1; _client == client; failures++) {
+      try {
+        return await _readGap(client, chatId, from, last);
+      } catch (error) {
+        await Future<void>.delayed(limitOf(error) ?? waitAfter(failures));
+      }
+    }
+  }
+
+  Future<void> _readGap(
     MatrixClient client,
     String chatId,
     String? from,
@@ -169,12 +186,9 @@ final class MatrixBotChats implements BotChats {
   ) async {
     final missed = <MatrixEvent>[];
     for (var i = 0; i < _mostPages && from != null; i++) {
-      final page = await client.getRoomEvents(
-        RoomId(chatId),
-        Direction.b,
-        from: from,
-        limit: 100,
-      );
+      final page = await client
+          .getRoomEvents(RoomId(chatId), Direction.b, from: from, limit: 100)
+          .timeout(_requestTimeout);
       final events = page.chunk.takeWhile((e) => e.eventId != last).toList();
       missed.addAll(events);
       if (events.length < page.chunk.length) break;
