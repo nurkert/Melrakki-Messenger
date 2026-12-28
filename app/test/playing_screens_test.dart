@@ -71,7 +71,7 @@ void _screens(Look look) {
     );
     await app.unlock();
     await app.tap(find.text('Harz in January'));
-    await _decode(app);
+    await app.pictures();
     return app;
   }
 
@@ -277,7 +277,7 @@ void _screens(Look look) {
         ..size = const Size(1280, 720);
       await app.tap(find.byType(AppPictureButton));
       await app.sound!.playTo(const Duration(seconds: 19));
-      await _decode(app);
+      await app.pictures();
       await app.sound!.tell('paused');
       await app.settle();
       await app.picture('17-paused-${look.name}');
@@ -309,15 +309,4 @@ void _screens(Look look) {
       await app.picture('19-send-film-${look.name}');
     });
   });
-}
-
-/// Pictures are opened outside the time of a test.
-Future<void> _decode(AppTester app) async {
-  for (var i = 0; i < 12; i++) {
-    await app.tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
-    );
-    await app.tester.pump(const Duration(milliseconds: 20));
-  }
-  await app.settle();
 }

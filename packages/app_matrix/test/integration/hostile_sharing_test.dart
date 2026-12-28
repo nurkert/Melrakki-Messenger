@@ -20,6 +20,7 @@ import '../support/homeserver.dart';
 import '../support/meddler.dart';
 import '../support/shared_devices.dart';
 import '../support/storage.dart';
+import '../support/waiting.dart';
 
 const _a = '!a:example.org';
 const _b = '!b:example.org';
@@ -123,8 +124,7 @@ void main() {
     await phone.shows((s) => s.unreadable.contains(SharedKind.drafts));
     final writes = phone.writes;
     phone.write(_b, 'meanwhile');
-    await Future<void>.delayed(const Duration(seconds: 1));
-    expect(phone.writes, writes);
+    await staysSo(() => phone.writes, writes, time: const Duration(seconds: 1));
     // A new device has nothing to put in its place, and says so.
     final mac = await SharingApp.signIn(user, speed: 50);
     await mac.account.ownIdentity.reaches(IdentityState.unconfirmed);
@@ -211,8 +211,11 @@ void main() {
     phone.write(_a, 'lost');
     await eventually('the lost write', () async => lost == 1 ? true : null);
     // Nothing tells of it. With the next change all of it goes out again.
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    expect(mac.texts, isEmpty);
+    await staysSo(
+      () => mac.texts,
+      isEmpty,
+      time: const Duration(milliseconds: 500),
+    );
     phone.write(_b, 'lost too');
     await eventually('the second', () async => lost == 2 ? true : null);
     phone.write(_b, 'there');
@@ -500,8 +503,7 @@ void main() {
         types.wanted: 'another',
       },
     );
-    await Future<void>.delayed(const Duration(seconds: 1));
-    expect(answers(), isEmpty);
+    await staysSo(() => answers(), isEmpty, time: const Duration(seconds: 1));
     // Taken back: nothing more is sent.
     await phone.account.ownIdentity.setOwner(work.deviceID!, isMine: false);
     received.clear();
@@ -559,8 +561,11 @@ void main() {
       {'request_id': id, 'secret': base64.encode(foreign)},
     );
     await offer(mac, 'invented');
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    expect(mac.note.key!.id, right.id);
+    await staysSo(
+      () => mac.note.key!.id,
+      right.id,
+      time: const Duration(milliseconds: 500),
+    );
 
     // The server shows an entry nobody knows. Both stop and ask each other,
     // but not the third one, and take nothing from it.
@@ -591,8 +596,7 @@ void main() {
     );
     final writes = mac.writes;
     mac.write(_b, 'not for them');
-    await Future<void>.delayed(const Duration(seconds: 1));
-    expect(mac.writes, writes);
+    await staysSo(() => mac.writes, writes, time: const Duration(seconds: 1));
     expect(mac.note.key!.id, right.id);
     expect(asked.where((e) => e.type == EventTypes.SecretRequest), isEmpty);
     // The right entry again, and all goes on.
@@ -612,8 +616,7 @@ void main() {
       phone.client.deviceID!,
       isMine: false,
     );
-    await Future<void>.delayed(const Duration(seconds: 4));
-    expect(mac.note.key, isNull);
+    await staysSo(() => mac.note.key, isNull, time: const Duration(seconds: 4));
   });
 
   test('nothing goes out under these names but what is encrypted', () async {

@@ -15,6 +15,7 @@ import 'package:matrix/matrix.dart';
 import '../support/homeserver.dart';
 import '../support/own_app.dart';
 import '../support/storage.dart';
+import '../support/waiting.dart';
 
 /// Whether scheduled messages work with a real server. D1 to D5 are the
 /// questions that were fixed before anything was built on them.
@@ -363,6 +364,12 @@ void main() {
       'an empty list',
       () async => (await api.list()).events.isEmpty ? true : null,
     );
+    // The list is empty a moment before the last one is in the chat.
+    await comes(
+      'every message',
+      () async => (await messagesOf(alice, chat)).length >= rounds,
+    );
+    // One more would come at the same time as its twin.
     await Future<void>.delayed(_second * 3);
     expect(await messagesOf(alice, chat), hasLength(rounds));
   });
