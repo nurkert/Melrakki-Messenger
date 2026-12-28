@@ -4,6 +4,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:app/src/chats/new_chat_controller.dart';
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/lock/unlock_controller.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -87,7 +88,8 @@ void main() {
         );
         expect(word, findsNothing);
       } else {
-        await app.settle();
+        // It would be said once the vault is closed.
+        await app.until(() => !app.container!.read(unlockProvider).isBusy);
         expect(word, findsNothing);
       }
       await app.lock();
