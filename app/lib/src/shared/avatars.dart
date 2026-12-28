@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:app_core/app_core.dart';
+import 'package:app_ui/app_ui.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../l10n/generated/app_localizations.dart';
+import '../media/avatar_store.dart';
+import 'chat_texts.dart';
+
+/// The picture of a chat in every list and title.
+class ChatAvatar extends StatelessWidget {
+  const ChatAvatar({
+    super.key,
+    required this.chat,
+    this.id = '',
+    this.size = 40,
+  });
+
+  final Chat? chat;
+
+  /// If the chat is not in the list yet.
+  final String id;
+  final double size;
+
+  /// The name without the marks around each part, which are no initials.
+  /// Bridges often add a word such as "(WA)" to it, which is none either: the
+  /// sign of the service says it already.
+  String _letters(String name) {
+    final clean = name.replaceAll(RegExp('[\u2068\u2069]'), '');
+    if (chat?.bridge == null) return clean;
+    final bare = clean.replaceFirst(RegExp(r'\s*\([^()]*\)$'), '');
+    return bare.isEmpty ? clean : bare;
+  }
+
+  @override
+  Widget build(BuildContext context) => PictureAvatar(
+    // The colour somebody has everywhere else too.
+    id: chat?.contactId ?? chat?.id ?? id,
+    name: _letters(AppLocalizations.of(context).chatName(chat)),
+    service: switch (chat?.bridge) {
+      null => ServiceLook.matrix,
+      final bridge => ServiceLook.named(bridge.service),
+    },
+    pictureId: chat?.pictureId,
+    chatId: chat?.id,
+    size: size,
+    icon: chat == null || chat!.isDirect ? null : AppIcons.group,
+  );
+}
+
+/// The picture of somebody. [chatId] is the chat in which they are shown, null
+/// outside of all.
+class PersonAvatar extends StatelessWidget {
+  const PersonAvatar(
+    this.person, {
+    super.key,
+    required this.chatId,
+    this.size = 40,
+  });
+
+  final Person person;
+  final String? chatId;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => PictureAvatar(
+    id: person.id,
+    name: person.shownName,
+    pictureId: person.pictureId,
+    chatId: chatId,
+    size: size,
+  );
+}
+
+/// An [AppAvatar] that gets its picture by itself, as long as it is on the
+/// screen. Until then, and without one, it shows letters or an icon.
+class PictureAvatar extends ConsumerStatefulWidget {
+  const PictureAvatar({
+    super.key,
+    required this.id,
+    required this.name,
+    required this.pictureId,
+    required this.chatId,
+    this.icon,
+    this.service = ServiceLook.matrix,
+    this.label,
+    this.size = 40,
+  });
+
+  /// Decides the colour.
+  final String id;
+  final String name;
+  final String? pictureId;
+  final String? chatId;
+  final AppIconData? icon;
+  final ServiceLook service;
+
+  /// Where no name stands beside it.
+  final String? label;
+  final double size;
+
+  @override
+  ConsumerState<PictureAvatar> createState() => _PictureAvatarState();
+}
+
+class _PictureAvatarState extends ConsumerState<PictureAvatar> {
+  AvatarStore? _store;
+  ui.Image? _picture;
+  bool _fadesIn = false;
+
+  /// What is shown or on its way, or null without a picture.
+  (String, int)? _name;
+  AvatarRequest? _request;
+  bool _isWaiting = false;
+
+  /// Of a page that builds all of its rows at once: this one is far below, and
+  /// is asked for when somebody comes near.
+  ScrollPosition? _watched;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _look();
+  }
+
+  @override
+  void didUpdateWidget(PictureAvatar old) {
+    super.didUpdateWidget(old);
+    // Somebody else has taken the place in a list that has no keys.
+    if (old.id != widget.id) _forget();
+    _look();
+  }
+
+  @override
+  void dispose() {
+    _forget();
+    super.dispose();
+  }
+
+  void _forget() {
+    _watched?.removeListener(_onScroll);
+    _watched = null;
+    _request?.cancel();
+    _request = null;
+    _picture?.dispose();
+    _picture = null;
+    _name = null;
+    _fadesIn = false;
+  }
+
+  void _look() {
+    final store = ref.read(avatarStoreProvider);
+    if (!identical(store, _store)) {
+      _forget();
+      _store = store;
+    }
+    final id = widget.pictureId;
+    if (id == null) return _forget();
+    final side = AvatarStore.sideFor(
+      widget.size,
+      MediaQuery.devicePixelRatioOf(context),
+    );
+    final name = (id, side);
+    if (name == _name) return;
+    _request?.cancel();
+    _request = null;
+    _name = name;
+    if (store.find(id, side) case final picture?) {
+      _picture?.dispose();
+      _picture = picture;
+      _fadesIn = false;
+      return;
+    }
+    // The one from before stays until the new one is here.
+    _open();
+  }
+
+  /// Not while the list flies past: nobody could see it, and each would cost a
+  /// part of the frame.
+  void _open() {
+    if (_isWaiting) return;
+    if (Scrollable.recommendDeferredLoadingForContext(context)) {
+      _isWaiting = true;
+      SchedulerBinding.instance.scheduleFrameCallback((_) {
+        scheduleMicrotask(() {
+          _isWaiting = false;
+          if (mounted && _name != null && _request == null) _open();
+        });
+      });
+      return;
+    }
+    final name = _name!;
+    if (!_store!.isNear(name.$1, name.$2)) {
+      _isWaiting = true;
+      // Where it stands is known after the frame.
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _isWaiting = false;
+        if (!mounted || _name == null || _request != null) return;
+        final position = Scrollable.maybeOf(context)?.position;
+        if (position == null || _isInReach()) return _ask(_name!);
+        _watched?.removeListener(_onScroll);
+        _watched = position..addListener(_onScroll);
+      });
+      return;
+    }
+    _ask(name);
+  }
+
+  void _onScroll() {
+    if (!_isInReach()) return;
+    _watched?.removeListener(_onScroll);
+    _watched = null;
+    if (_name != null && _request == null) _open();
+  }
+
+  /// Not further away than half a screen.
+  bool _isInReach() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    final height = MediaQuery.sizeOf(context).height;
+    final top = box.localToGlobal(Offset.zero).dy;
+    return top < height * 1.5 && top + box.size.height > -height / 2;
+  }
+
+  void _ask((String, int) name) {
+    _request = _store!.open(
+      name.$1,
+      name.$2,
+      chatId: widget.chatId,
+      onDone: (picture, {required isNew}) {
+        setState(() {
+          if (picture == null) return;
+          _fadesIn = isNew && _picture == null;
+          _picture?.dispose();
+          _picture = picture;
+        });
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The next account has other pictures.
+    ref.listen(avatarStoreProvider, (_, _) => setState(_look));
+    final name = _name;
+    return AppAvatar(
+      id: widget.id,
+      name: widget.name,
+      picture: _picture,
+      isComing:
+          _picture == null &&
+          name != null &&
+          (_store?.isNear(name.$1, name.$2) ?? false),
+      fadesIn: _fadesIn,
+      icon: widget.icon,
+      service: widget.service,
+      label: widget.label,
+      size: widget.size,
+    );
+  }
+}

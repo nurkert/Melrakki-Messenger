@@ -10,8 +10,10 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/chat_actions.dart';
 import '../chats/session_providers.dart';
 import '../media/attachment_texts.dart';
+import '../media/avatar_store.dart';
 import '../media/recording.dart';
 import '../people/chat_dialog.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 
 /// What can be done with a chat in the list, by its menu, by a screen reader
@@ -232,7 +234,10 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                 () => unawaited(actions.toggleMute(chat)),
               ),
               child: AppConversationTile(
-                avatar: ChatAvatar(chat: chat, size: isNarrow ? 52 : 40),
+                avatar: ChatAvatar(
+                  chat: chat,
+                  size: listedAvatar(isNarrow: isNarrow),
+                ),
                 name: texts.chatName(chat),
                 address: address,
                 service: chat.bridge?.name,

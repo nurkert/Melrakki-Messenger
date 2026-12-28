@@ -644,6 +644,35 @@ const steps = {
     await steps.reload();
   },
 
+  /** The addresses of the pictures of people and chats that are on the page and could be decoded. */
+  faces: () =>
+    evaluate(() =>
+      [...document.querySelectorAll('img')]
+        .filter((img) => img.complete && img.naturalWidth > 0 && img.src.includes('/media/'))
+        .map((img) => img.src),
+    ),
+
+  /** Gives the user the picture in the file [path]. */
+  async setFace({path}) {
+    await evaluate(() => void (location.hash = '#/home'));
+    await until('the start page', async () => !(await look('textbox', composer)).length);
+    await evaluate(() => void (location.hash = '#/settings'));
+    await click('tab', 'Account');
+    const {result} = await until('the field for the file', async () => {
+      const found = await call('Runtime.evaluate', {
+        expression: `document.querySelector('[role=dialog] input[type=file]')`,
+      });
+      return found.result.objectId && found;
+    });
+    await call('DOM.setFileInputFiles', {files: [path], objectId: result.objectId});
+    await until('the picture', () =>
+      evaluate(() =>
+        [...document.querySelectorAll('[role=dialog] img')].some((img) => img.complete && img.naturalWidth > 0),
+      ),
+    );
+    await closeSettings();
+  },
+
   async reload() {
     await call('Page.reload');
     await until('the end of the old page', async () => !(await signedIn()));

@@ -25,6 +25,10 @@ enum NoticePermission {
 /// and [kind] as what its settings call them. Only Android asks for these two.
 typedef NoticeWords = ({String title, String text, String plain, String kind});
 
+/// The round picture beside a notice: its pixels, four bytes for each with red
+/// first, and the same as a PNG.
+typedef NoticePicture = ({int side, Uint8List pixels, Uint8List png});
+
 /// The notices of the system. They are named by an ID that says nothing about
 /// what they are for.
 ///
@@ -57,7 +61,16 @@ abstract class SystemNotices {
   Future<void> openSettings();
 
   /// Shows a notice, or puts it in the place of the one with the same [id].
-  Future<void> show(String id, NoticeWords words, NoticeAlert alert);
+  ///
+  /// [picture] is asked for only where the system takes one from memory. Apple
+  /// systems want a file outside of the vault for it, or a permission that needs
+  /// a signed app, so there is none.
+  Future<void> show(
+    String id,
+    NoticeWords words,
+    NoticeAlert alert, {
+    Future<NoticePicture?> Function()? picture,
+  });
 
   Future<void> withdraw(String id);
 
@@ -118,15 +131,19 @@ final class ChannelNotices extends SystemNotices {
   Future<void> openSettings() => _call('settings');
 
   @override
-  Future<void> show(String id, NoticeWords words, NoticeAlert alert) =>
-      _inTurn('show', {
-        'id': id,
-        'title': words.title,
-        'text': words.text,
-        'plain': words.plain,
-        'kind': words.kind,
-        'alert': alert.name,
-      });
+  Future<void> show(
+    String id,
+    NoticeWords words,
+    NoticeAlert alert, {
+    Future<NoticePicture?> Function()? picture,
+  }) => _inTurn('show', {
+    'id': id,
+    'title': words.title,
+    'text': words.text,
+    'plain': words.plain,
+    'kind': words.kind,
+    'alert': alert.name,
+  });
 
   @override
   Future<void> withdraw(String id) => _inTurn('withdraw', id);

@@ -84,6 +84,7 @@ final class KeptSweep {
         : const <String>{};
     await _files.keepOnly(
       _limits.chosen,
+      oldest: _limits.oldest,
       isStored: stored == null
           ? null
           : (chat, message) => stored.contains(rowKey(chat, message)),

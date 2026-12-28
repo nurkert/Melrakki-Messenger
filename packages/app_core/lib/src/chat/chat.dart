@@ -18,6 +18,7 @@ final class Chat {
     this.isMarkedUnread = false,
     this.notices = ChatNotices.all,
     this.contactId,
+    this.pictureId,
     this.pinOrder,
     this.bridge,
     this.isWithBot = false,
@@ -37,6 +38,11 @@ final class Chat {
   /// The ID of that person. Somebody else can have written there before, so a
   /// message by neither of the two needs the name of its sender.
   final String? contactId;
+
+  /// The picture that stands for the chat, see `ProfilePictures`: in a chat with
+  /// one person that of the person, otherwise that of the chat. Null without
+  /// one.
+  final String? pictureId;
   final bool isEncrypted;
 
   /// Unread messages, without those of a muted chat.

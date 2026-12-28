@@ -284,7 +284,7 @@ void main() {
   });
 
   test('files of a newer version are not opened', () async {
-    await db.execute('PRAGMA user_version = 2');
+    await db.execute('PRAGMA user_version = 99');
     await expectLater(
       FileStore.open(db),
       failsWith(AccountFailure.startFailed),

@@ -29,6 +29,7 @@ import 'matrix_bridges.dart';
 import 'matrix_client.dart';
 import 'matrix_directory.dart';
 import 'matrix_kept_chats.dart';
+import 'matrix_pictures.dart';
 import 'matrix_settings.dart';
 import 'matrix_sharing.dart';
 import 'matrix_sign_up.dart';
@@ -40,6 +41,7 @@ import 'new_session.dart';
 import 'notices.dart';
 import 'oauth.dart';
 import 'own_identity.dart';
+import 'picture_shelf.dart';
 import 'quiet.dart';
 import 'read_marks.dart';
 import 'scheduled_messages.dart';
@@ -48,6 +50,7 @@ import 'secure_http.dart';
 import 'server_talk.dart';
 import 'shared_store.dart';
 import 'trust_store.dart';
+import 'whose_picture.dart';
 import 'work_store.dart';
 import 'workplace.dart';
 
@@ -75,6 +78,7 @@ final class MatrixAccount implements ChatAccount {
     this._sharedTypes,
     this._sharingClock,
     this._scheduleTiming,
+    this._picturePauses,
     this._loadProfiles,
     OpenSearchIndex? openSearchIndex,
   ) : search = MatrixSearch(_messages, openSearchIndex);
@@ -98,6 +102,7 @@ final class MatrixAccount implements ChatAccount {
   final WorkplaceLimits? _limits;
 
   final ScheduleTiming? _scheduleTiming;
+  final List<Duration> _picturePauses;
   final LoadProfiles? _loadProfiles;
 
   /// What a test has chosen for the first session.
@@ -137,6 +142,13 @@ final class MatrixAccount implements ChatAccount {
       publish: _publishChats,
     ),
   };
+
+  @override
+  late final MatrixPictures pictures = MatrixPictures(
+    _files.pictures,
+    _preparePicture,
+    pauses: _picturePauses,
+  );
 
   @override
   late final MatrixDirectory directory = MatrixDirectory(
@@ -258,6 +270,8 @@ final class MatrixAccount implements ChatAccount {
     SharedTypes? Function(Uri server) sharedTypes = SharedTypes.forServer,
     @visibleForTesting SharingClock? sharingClock,
     @visibleForTesting ScheduleTiming? scheduleTiming,
+    @visibleForTesting
+    List<Duration> picturePauses = MatrixPictures.standardPauses,
     DateTime Function() now = DateTime.now,
     Duration Function() uptime = _noUptime,
   }) => quietly(() async {
@@ -301,6 +315,10 @@ final class MatrixAccount implements ChatAccount {
                 PersonalProfile() => FileStore.standardBudget,
                 WorkplaceProfile() => FileStore.smallBudget,
               },
+          pictureBudget: switch (profile) {
+            PersonalProfile() => PictureShelf.standardBudget,
+            WorkplaceProfile() => PictureShelf.smallBudget,
+          },
         ),
         now,
         preparePicture,
@@ -318,11 +336,14 @@ final class MatrixAccount implements ChatAccount {
         sharedTypes,
         sharingClock,
         scheduleTiming,
+        picturePauses,
         loadProfiles,
         openSearchIndex,
       );
       if (account._limits case final limits?) {
-        account._files.takes = limits.allows;
+        account._files
+          ..takes = limits.allows
+          ..pictures.now = limits.now;
       }
       await account._inTurn(account._resume);
       return account;
@@ -455,6 +476,7 @@ final class MatrixAccount implements ChatAccount {
       throw const AccountException(AccountFailure.encryptionUnavailable);
     }
     await client.readAccess();
+    await client.recallNamed(client.rooms);
     _client = client;
     _work.shared.device = client.deviceID!;
     _identity = AccountIdentity(
@@ -488,12 +510,18 @@ final class MatrixAccount implements ChatAccount {
       }
     }
     _own.attach(client);
+    pictures.attach(client);
     bridges.attach(client);
     await botChats.attach(client);
     await _bridged.attach(client);
     _setState(AccountState.connecting);
+    // The first list that is seen has its order already.
+    await _overviews?.settleFirst(client.rooms).onError((_, _) {});
     _publishChats();
     _look([...client.rooms]);
+    if (_limits == null) {
+      unawaited(_files.pictures.dropForgotten().onError((_, _) => false));
+    }
     search.attach(client, queue);
     unawaited(client.store.threads.noteAllOlder());
     await client.resumeSending();
@@ -503,7 +531,9 @@ final class MatrixAccount implements ChatAccount {
   }
 
   void _onSync(SyncUpdate update) {
-    _client?.dropOthers();
+    _client
+      ?..dropOthers()
+      ..recallNamedIn(update);
     if (_client?.isAboutPeople(update) ?? false) {
       return _bridged.onSync(update, isAnswer: true);
     }
@@ -586,11 +616,17 @@ final class MatrixAccount implements ChatAccount {
       for (final room in rooms)
         if (!_isBotRoom(room)) room,
     ];
-    // As after the first sync. The list is not held up, only its counts are.
-    if (rooms.length > 20) _publishChats();
     _looking = _looking.then((_) async {
       if (_overviews != overviews) return;
       try {
+        await _client?.recallNamed(rooms);
+        if (_overviews != overviews) return;
+        // As after the first sync. The list is not held up, only its counts are.
+        if (rooms.length > 20) {
+          await overviews.settleFirst(rooms);
+          if (_overviews != overviews) return;
+          _publishChats();
+        }
         await overviews.refresh(
           rooms,
           open: {..._timelines.map((t) => t.chatId)},
@@ -600,6 +636,13 @@ final class MatrixAccount implements ChatAccount {
       }
       if (_overviews != overviews) return;
       _publishChats();
+      unawaited(
+        _client
+            ?.askForContacts(() {
+              if (_overviews == overviews) _publishChats();
+            })
+            .onError((_, _) {}),
+      );
       for (final timeline in _timelines) {
         timeline.showUnread(overviews.unreadIn(timeline.chatId));
       }
@@ -626,6 +669,7 @@ final class MatrixAccount implements ChatAccount {
     if (update.status == SyncStatus.finished) {
       if (_client case final client? when state != AccountState.online) {
         unawaited(_lookForPage(client).onError((_, _) {}));
+        pictures.onOnline();
       }
       _bridged.onOnline(again: state != AccountState.online);
       _setState(AccountState.online);
@@ -665,16 +709,45 @@ final class MatrixAccount implements ChatAccount {
       if (_identity case final identity?)
         for (final (i, id) in _work.pinsOf(identity.userId).ids.indexed) id: i,
     };
-    chats = List.unmodifiable([
+    final all = <({Chat chat, DateTime time})>[
       if (client != null)
         for (final room in client.rooms)
           if (room.membership == Membership.join &&
               !room.isSpace &&
               !_isUnlisted(room))
-            _toChat(client, room, pinOrder: pins[room.id]),
-    ]);
+            if (_toChat(client, room, pinOrder: pins[room.id]) case final chat)
+              (
+                chat: chat,
+                time: chat.lastMessage?.time ?? _beginOf(client, room),
+              ),
+    ];
+    // The newest activity first: that of the message which the list shows. The
+    // order of the SDK also goes by marks of other apps, such as a favourite, by
+    // edits and by whatever else has come last. So it does not decide between
+    // two of the same time either.
+    all.sort((a, b) {
+      final byTime = b.time.compareTo(a.time);
+      return byTime != 0 ? byTime : a.chat.id.compareTo(b.chat.id);
+    });
+    chats = List.unmodifiable([for (final (:chat, time: _) in all) chat]);
     _chatUpdates.add(chats);
     directory.refresh(client);
+  }
+
+  /// For a chat without a message: when the user came in, or when it was made.
+  static DateTime _beginOf(MatrixClient client, Room room) {
+    final known = room.latestEventReceivedTime;
+    final own = room.getState(EventTypes.RoomMember, client.userID!);
+    // Not when only the own name or picture has changed.
+    final isEntry =
+        own is MatrixEvent &&
+        switch (own.unsigned?['prev_content']) {
+          {'membership': 'join'} => false,
+          _ => true,
+        };
+    return isEntry && own.originServerTs.isAfter(known)
+        ? own.originServerTs
+        : known;
   }
 
   bool _isUnlisted(Room room) => _bridged.hides && _isBotRoom(room);
@@ -764,6 +837,7 @@ final class MatrixAccount implements ChatAccount {
       ],
       isDirect: contact != null,
       contactId: contact,
+      pictureId: client.pictureOfChat(room, contactId: contact),
       isEncrypted: client.isEncrypted(room),
       unread: isWithBot ? 0 : _overviews!.unread(room),
       mentions: isWithBot ? 0 : _overviews!.mentions(room),
@@ -1389,6 +1463,7 @@ final class MatrixAccount implements ChatAccount {
     _bridged.detach();
     _connections.clear();
     bridges.detach();
+    pictures.detach();
     await botChats.detach();
     await _own.detach();
     final client = _client;
@@ -1420,7 +1495,7 @@ final class MatrixAccount implements ChatAccount {
     await _trust.keepOnly(chosen: const {}, known: (_) => false);
     await _work.clearForGood();
     await _files.clear();
-    await _files.keepOnly(const {});
+    await _files.keepOnly(const {}, oldest: _now());
   }
 
   Future<void> _step(Future<void> Function() step) =>
@@ -1770,6 +1845,7 @@ final class MatrixAccount implements ChatAccount {
     unawaited(_news.close());
     directory.close();
     keptChats?.close();
+    pictures.close();
     _sharing.close();
   });
 }

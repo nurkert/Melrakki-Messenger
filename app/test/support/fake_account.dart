@@ -6,6 +6,7 @@ import 'package:app_core/app_core.dart';
 import 'fake_directory.dart';
 import 'fake_identity.dart';
 import 'fake_kept_chats.dart';
+import 'fake_pictures.dart';
 import 'fake_scheduled.dart';
 import 'fake_search.dart';
 import 'fake_settings.dart';
@@ -15,6 +16,7 @@ import 'fake_timeline.dart';
 
 export 'fake_directory.dart';
 export 'fake_kept_chats.dart';
+export 'fake_pictures.dart';
 export 'fake_scheduled.dart';
 export 'fake_search.dart';
 export 'fake_settings.dart';
@@ -28,6 +30,7 @@ Chat chat(
   List<String> people = const ['Ben'],
   bool isDirect = true,
   String? contactId,
+  String? pictureId,
   bool isEncrypted = true,
   int unread = 0,
   int mentions = 0,
@@ -43,6 +46,7 @@ Chat chat(
   people: people,
   isDirect: isDirect,
   contactId: contactId,
+  pictureId: pictureId,
   isEncrypted: isEncrypted,
   unread: unread,
   mentions: mentions,
@@ -106,6 +110,9 @@ final class FakeAccount with FakeCalls implements ChatAccount {
   FakeKeptChats? keptChats;
 
   @override
+  late final FakePictures pictures = FakePictures(this);
+
+  @override
   final FakeSearch search = FakeSearch();
 
   @override
@@ -148,12 +155,13 @@ final class FakeAccount with FakeCalls implements ChatAccount {
 
   @override
   List<Chat> get chats => _chats;
-  set chats(List<Chat> value) => _updates.add(
+  set chats(List<Chat> value) {
     _chats = [
       for (final c in value)
         _copy(c, pinOrder: pins.contains(c.id) ? pins.indexOf(c.id) : null),
-    ],
-  );
+    ];
+    if (!_updates.isClosed) _updates.add(_chats);
+  }
 
   static Chat _copy(Chat c, {required int? pinOrder}) => chat(
     c.id,
@@ -161,6 +169,7 @@ final class FakeAccount with FakeCalls implements ChatAccount {
     people: c.people,
     isDirect: c.isDirect,
     contactId: c.contactId,
+    pictureId: c.pictureId,
     isEncrypted: c.isEncrypted,
     unread: c.unread,
     mentions: c.mentions,
@@ -280,6 +289,7 @@ final class FakeAccount with FakeCalls implements ChatAccount {
     int? mentions,
     bool? isMarkedUnread,
     ChatNotices? notices,
+    String? Function()? pictureId,
   }) => chats = [
     for (final c in _chats)
       if (c.id != id)
@@ -291,6 +301,7 @@ final class FakeAccount with FakeCalls implements ChatAccount {
           people: c.people,
           isDirect: c.isDirect,
           contactId: c.contactId,
+          pictureId: pictureId == null ? c.pictureId : pictureId(),
           isEncrypted: isEncrypted ?? c.isEncrypted,
           unread: unread ?? c.unread,
           mentions: mentions ?? c.mentions,
