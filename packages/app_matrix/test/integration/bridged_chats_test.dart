@@ -279,15 +279,26 @@ void main() {
     final private = await connector.people!.startChat(login, '15550123');
     const ghost = '@example_15550123:matrix.test';
     await looks(account, private, (chat) => chat.isDirect);
+    Future<Chat> isCalled(String name) async {
+      try {
+        return await looks(
+          account,
+          private,
+          (chat) => chat.people.singleOrNull == name,
+        );
+      } on StateError {
+        final now = account.chats.firstWhere((chat) => chat.id == private);
+        final room = account.sdkClient!.rooms.firstWhere(
+          (room) => room.id == private,
+        );
+        fail('$name: ${now.name} ${now.people}, the room is ${room.name}');
+      }
+    }
 
     // Without a name the server calls them by their ID, which is a telephone
     // number at this service.
     await callGhost(ghost, 'example_15550123');
-    final before = await looks(
-      account,
-      private,
-      (chat) => chat.people.singleOrNull == '+155 501 23',
-    );
+    final before = await isCalled('+155 501 23');
     expect(before.name, isNull);
     // As from the service.
     for (final (said, shown) in [
@@ -298,7 +309,7 @@ void main() {
       ('Lena Brandt (EX)', 'Lena Brandt'),
     ]) {
       await callGhost(ghost, said);
-      await looks(account, private, (chat) => chat.people.single == shown);
+      await isCalled(shown);
     }
 
     // A group with a person whose ID says nothing, on a new device.
@@ -336,6 +347,13 @@ void main() {
       final room = await mallory.createRoom(
         invite: [account.identity!.userId],
         name: 'Room $i',
+      );
+      await eventually(
+        'the invitation',
+        () async =>
+            account.directory.entries.invitations.any((i) => i.chatId == room)
+            ? true
+            : null,
       );
       await account.directory.accept(room);
       rooms.add(room);
