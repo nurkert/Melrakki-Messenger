@@ -16,8 +16,10 @@ import 'support/app_tester.dart';
 import 'support/fake_identity.dart';
 import 'support/fake_services.dart';
 import 'support/fake_sign_up.dart';
+import 'support/fake_sound.dart';
 import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
+import 'support/media_chat.dart';
 import 'support/sample_pictures.dart';
 import 'support/story.dart';
 
@@ -79,6 +81,14 @@ void main() {
   );
 
   picture(
+    'group',
+    Topic.conversation,
+    'Many people, and still easy to follow.',
+    places: [onPhone, onPhone.dark],
+    act: (at) => at.open(Story.house),
+  );
+
+  picture(
     'poll',
     Topic.conversation,
     'A poll settles when everybody leaves.',
@@ -132,6 +142,46 @@ void main() {
       await at.app.settle();
       await at.sound.playTo(const Duration(seconds: 11));
     },
+  );
+
+  picture(
+    'voice-rest',
+    Topic.conversation,
+    'Voice messages wait calmly, also those that came without a curve.',
+    places: [onPhone, onPhone.dark],
+    prepare: (app, story) {
+      final timeline = story.account.timelines['mum']!;
+      void hear(String who, int minutes, MediaMessage voice) {
+        final said = message(
+          '',
+          sender: who,
+          name: story.who(who).name,
+          time: storyNow.subtract(Duration(minutes: minutes)),
+          content: voice.message.content,
+        );
+        for (final MapEntry(:key, :value) in voice.files.entries) {
+          timeline.attachments.add(said, key, value);
+        }
+        timeline.receive(said);
+      }
+
+      hear(
+        mum,
+        9,
+        spoken(
+          const Duration(seconds: 103),
+          time: storyNow,
+          waveform: const [],
+        ),
+      );
+      hear(anna, 5, spoken(const Duration(seconds: 17), time: storyNow));
+      hear(
+        mum,
+        3,
+        spoken(const Duration(seconds: 48), time: storyNow, seed: 3),
+      );
+    },
+    act: (at) => at.open('mum'),
   );
 
   picture(

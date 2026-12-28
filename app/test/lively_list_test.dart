@@ -101,6 +101,8 @@ void main() {
       // The layer reaches below both.
       final edge = tester.widget<AppTopEdge>(inChat(AppTopEdge));
       expect(edge.covered, greaterThanOrEqualTo(title.bottom));
+      // Own bubbles are stronger than anything in the list.
+      expect(edge.isOverBubbles, isTrue);
       expect(edge.covered, lessThan(title.bottom + 2));
       // The search in the chat takes the place of the title.
       await app.run(AppAction.searchChat);

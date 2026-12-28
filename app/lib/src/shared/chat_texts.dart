@@ -108,14 +108,43 @@ extension ChatTexts on AppLocalizations {
 
   /// Who wrote a message. More than the name stands there where that does not
   /// say it.
-  String sender(Message message) =>
-      personName(message.sender, isShared: message.isNameShared);
+  String sender(Message message) => personName(
+    message.sender,
+    isShared: _needsId(message, message.sender.shownName),
+  );
+
+  /// Whether [name] does not say who wrote it: somebody else has it as well, or
+  /// it is the word for the user, who can have written at the service.
+  bool _needsId(Message message, String name) =>
+      message.isNameShared || comparableName(name) == comparableName(you);
 
   /// The same in [chat], where the user can have written at the service itself.
   String senderIn(Chat? chat, Message message) =>
       chat?.bridge?.own.contains(message.senderId) ?? false
       ? you
       : sender(message);
+
+  /// The same for the first line of a bubble, which has little room: what tells
+  /// somebody apart comes only where the name does not say who it is, and alone
+  /// where there is none. Every name beside a message is asked for here.
+  ({String name, String? id}) nameInBubble(Chat? chat, Message message) {
+    final own = chat?.bridge?.own.contains(message.senderId) ?? false;
+    if (own) return (name: you, id: null);
+    final person = message.sender;
+    final name = person.shownName;
+    final isShared = _needsId(message, name);
+    // Whoever has a sign for that has it in the name already.
+    if (person.mark?.service != null || name.isEmpty && person.mark != null) {
+      return (name: personName(person, isShared: isShared), id: null);
+    }
+    final id = person.mark == null ? shortId(person.id) : personAddress(person);
+    return name.isEmpty || name == person.id
+        ? (name: '', id: id)
+        : (
+            name: foreignName(name),
+            id: isShared || isNumberLike(name) ? id : null,
+          );
+  }
 
   /// Whether a message needs the name of its sender. In a chat with one person
   /// it does not, unless somebody else wrote it, who has left since.

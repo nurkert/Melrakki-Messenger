@@ -410,6 +410,45 @@ void main() {
       );
     });
 
+    test('above a bubble', () {
+      (String, String?) above(Person person, {bool isShared = false}) {
+        final (:name, :id) = _en.nameInBubble(
+          null,
+          message(
+            'Hi',
+            sender: person.id,
+            name: person.name,
+            mark: person.mark,
+            isNameShared: isShared,
+          ),
+        );
+        return (_plain(name), id == null ? null : _plain(id));
+      }
+
+      const lena = Person(_lid, 'Lena', mark: mark);
+      expect(above(lena), ('Lena', null));
+      expect(above(lena, isShared: true), ('Lena ·1234', null));
+      expect(above(const Person(_lid, '', mark: mark)), (
+        'Person on WhatsApp ·1234',
+        null,
+      ));
+      expect(above(const Person(_lid, '')), (
+        'Person without a name ·1234',
+        null,
+      ));
+      expect(above(const Person(_lid, 'Lena'), isShared: true), (
+        'Lena',
+        '@…1234:example.org',
+      ));
+      expect(above(const Person('@mallory:x.org', '“+49 171 3920012”')), (
+        '“+49 171 3920012”',
+        '@mallory:x.org',
+      ));
+      // Nobody at a service passes for the user.
+      expect(above(const Person(_lid, 'You', mark: mark)), ('You ·1234', null));
+      expect(above(const Person('@ben:x.org', '')), ('', '@ben:x.org'));
+    });
+
     test('whose ID is odd', () {
       expect(_plain(_en.personAddress(const Person('@1234567', ''))), '@…4567');
       expect(

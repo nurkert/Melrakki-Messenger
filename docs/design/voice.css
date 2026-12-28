@@ -4,8 +4,9 @@
 .vo .wv .d,#recp .d{background:currentColor}
 .vo .wm>div:last-child{display:flex;align-items:center;gap:7px;color:var(--mut)}.vo .du{font-size:var(--t-caption)}
 .ln.me .vo{color:var(--ink)}
-/* The place of the speed stays empty until it plays. */
-.vo:not(.now) .sp{visibility:hidden}
+/* Button, middle of the curve and speed on one line; the speed is there at rest too, only quieter. */
+#app .b.vo{align-items:start}.vo .wv{margin-top:8px}.vo .pl,.vo .sp{align-self:start}.vo .sp{height:26px;margin-top:9px;font-size:var(--t-caption)}
+.vo:not(.now) .sp{color:var(--mut);font-weight:600}
 .un{width:7px;height:7px;border-radius:50%;background:var(--new)}
 #plb{display:flex;align-items:center;gap:4px;margin:8px 12px;padding:4px;border-radius:var(--r-full);background:var(--dlg)!important}
 #plb [data-a=pbo]{flex:1;min-width:0;display:grid;text-align:start;font-size:var(--t-small)}#plb span{color:var(--mut);font-size:var(--t-caption);font-variant-numeric:tabular-nums}#plb strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
