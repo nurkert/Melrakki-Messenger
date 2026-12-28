@@ -105,6 +105,14 @@ In open groups a link shows what is behind it.
 <a href="link-phone.webp"><img src="small/link-phone.webp" width="250" alt="In open groups a link shows what is behind it. (phone)"></a>
 </p>
 
+What a service has not taken says so, and why, at the message itself.
+
+<p>
+<a href="not-taken-phone.webp"><img src="small/not-taken-phone.webp" width="250" alt="What a service has not taken says so, and why, at the message itself. (phone)"></a>
+<a href="not-taken-phone-dark-german.webp"><img src="small/not-taken-phone-dark-german.webp" width="250" alt="What a service has not taken says so, and why, at the message itself. (phone, dark, German)"></a>
+<a href="not-taken-computer-dark.webp"><img src="small/not-taken-computer-dark.webp" width="520" alt="What a service has not taken says so, and why, at the message itself. (computer, dark)"></a>
+</p>
+
 ## Threads as lanes
 
 Each thread is a line of its own beside the messages, so nothing gets lost.
