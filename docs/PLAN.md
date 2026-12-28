@@ -126,7 +126,7 @@ Changing from the chat to the API needs no new sign-in, because both use the sam
 
 ### Profiles: a bridge as data
 
-A profile is a JSON file, never code. It holds no flow chart, because the bot leads; it says what each reply means: a question, a QR code, a code, a web page, a list, a note, done, refused, failed or not supported. It also names the service, the usual names of the bot, the command prefix, the ways to sign in, the actions and how risky the use is for the account.
+A profile is a JSON file, never code. It holds no flow chart, because the bot leads; it says what each reply means: a question, a QR code, a code, a web page, a list, a note, done, refused, failed or not supported. It also names the service, the usual names of the bot, the command prefix, the ways to sign in, the actions, how risky the use is for the account and what its chats can do.
 
 - All mautrix bridgev2 bridges share one base profile. A service adds 10 to 40 lines. The old Discord bridge has a profile of its own, bound to the program and not to the service.
 - Profiles are checked against a schema. Patterns run on RE2, match a whole message and take effect only on messages of the confirmed bot. Inserted values are checked and contain no line breaks.
@@ -311,6 +311,22 @@ The Matrix SDK does not evaluate the necessary markers, so our own `Conversation
 - The bot stays visible in the chat info under "Technical", and "Open the chat with the bot" is there and under "Services". An invisible participant would be a security problem.
 
 Tests: a stranger forges `m.bridge`, `functional_members` and the room type, also with the ID of the real bot in it; nobody may be hidden. The rules are plain Dart (`resolver_test.dart` in `app_bridges`); `bridged_chats_test.dart` in `app_matrix` feeds them from a server in any order, and once more from the simulated bridge.
+
+### What a chat of a service can do
+
+A bridgev2 bridge writes into each room what its service takes there, `com.beeper.room_features`: edits with their time and number, deleting, reactions, answers, threads, polls, places, kinds and sizes of files, the length of a text, and what of a group can be changed.
+
+- **One reader** for everything that a bridge says in a room: `RoomReader` in `app_bridges`. It takes plain maps and gives types of our own; the names of the events stand nowhere else. Its one gate, `said`, lets through only what the bot of a confirmed bridge has written itself, not its ghosts, as long as the bridge holds. New kinds of words, such as whether a message was delivered, get through the same gate.
+- What it reads becomes `ChatAbilities` in `app_core`. `TimelineState` asks it in every question about what can be done, so buttons, menus, keys, the palette and screen readers get one answer.
+- **What a bridge leaves out counts as not taken,** because the programs leave out what is 0. That goes for an event that states something; an empty one says nothing. A value that makes no sense, or a limit with which nobody could write, is not believed.
+- **Where the bridge says nothing,** a table in the profile of the service (`chats`) counts, with its source and the day it was read, in the same words. It keeps back only what works for nobody at that service, for example the limits of a paid account. "Technical" in the chat info says whose word it is. Of an unknown service everything is offered but threads.
+- **It decides only what is offered.** These events are not encrypted, so the server can invent one. The worst it can do is to keep something from the user, to let it fail, or to have it go in a simpler form that is said before. Nothing is called safe because of them, no message is sent or deleted by them, and deleting is never kept back. One thing is taken back: where a service keeps only so many reactions of one person, a new one takes the place of the user's own oldest.
+- What goes out in another form is made by us, before it leaves: a poll or a place as a text, a sticker as a picture, a large picture as a file, words below a picture as a message of their own. Then it is in the chat as it arrives there.
+- What does not arrive is not stored for sending either. It stays where it was written, whatever changed meanwhile.
+- **The time for changes goes by the clock of the server,** as each answer to a sync tells it, not by the one of the device. A change that waited for a connection until its time was over is not sent: it fails, says so, and its words can become a new message.
+- Without a confirmed bridge nothing of this is believed, as before: only threads are not offered in a room with a mark, unless whoever has written the mark says that they arrive.
+
+Tests: `room_words_test.dart` in `app_bridges`, `abilities_test.dart` in `app_core`, `app_matrix` and `app`, and `chat_abilities_test.dart` with the simulated bridge.
 
 ### Chats that a bridge brings, and what its bot says
 
@@ -695,7 +711,7 @@ Rules from [prototype 14](prototypes/14-threads-and-holding.md):
 
 - The database notes the thread of every message, because a deletion takes the relation away. For an encrypted message only the relation outside the encryption counts.
 - A message for a thread names the last message of the thread that is not deleted, looked up when it leaves. If the server refuses the thread, the message is marked and never goes out without it by itself.
-- Whether a bridged room reports threads is read in `app_matrix`, from the state events that bridges of any service write (`m.bridge`, `com.beeper.room_features`). It knows no single service. A bridge that says nothing gets no threads.
+- Whether a bridged room takes threads comes from what its bridge says, see "What a chat of a service can do" in section 3. Where neither it nor the profile says so, there are none.
 - A receipt for a thread names the newest event of the lane that is not deleted; the server refuses a deleted one. While all lanes are shown, one receipt for everything goes out as before. While some are hidden, each shown lane gets its own and `m.fully_read` stays where it is. This is the default until the maintainer decides otherwise.
 - A message is read if it is at or before the position for everything or that of its own lane. `m.fully_read` counts for the main lane only, and an own message ends the unread ones of its lane. An own reaction, change or deletion, a deleted message and one sent by a schedule end nothing: they do not show that somebody has read. An own message does not take away the user's mark for an unread chat.
 - A receipt that the server refuses is never repeated without its thread. The lane stays read on this device alone. A server without Matrix 1.4 is told nothing while lanes are hidden, and everything once all are shown.

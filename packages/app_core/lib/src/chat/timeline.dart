@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'abilities.dart';
 import 'account.dart';
 import 'attachment.dart';
 import 'message.dart';
@@ -248,6 +249,8 @@ final class TimelineState {
     this.isMember = true,
     this.bridge,
     this.unreached,
+    this.abilities = ChatAbilities.all,
+    this.clockError = Duration.zero,
   }) : messages = List.unmodifiable(messages),
        issues = List.unmodifiable(issues),
        changes = List.unmodifiable(changes),
@@ -274,6 +277,8 @@ final class TimelineState {
     required this.isMember,
     required this.bridge,
     required this.unreached,
+    required this.abilities,
+    required this.clockError,
   }) : messages = messages == null
            ? before.messages
            : List.unmodifiable(messages),
@@ -341,6 +346,19 @@ final class TimelineState {
   /// or not known yet.
   final Unreached? unreached;
 
+  /// What the service behind the bridge takes. Everything in all other chats.
+  /// The rights and all questions below know it already.
+  final ChatAbilities abilities;
+
+  /// How far the clock of this device is behind the one of the server, by which
+  /// the time of messages goes. Zero if both agree, if it is not known, and
+  /// where no service limits anything.
+  final Duration clockError;
+
+  /// The time of the server at [now] of this device.
+  DateTime serverTime([DateTime? now]) =>
+      (now ?? DateTime.now()).add(clockError);
+
   /// The state that follows this one. Without [messages] none has changed. What
   /// else is left out is empty, not as before.
   TimelineState next({
@@ -358,6 +376,8 @@ final class TimelineState {
     bool isMember = true,
     BridgeCheck? bridge,
     Unreached? unreached,
+    ChatAbilities abilities = ChatAbilities.all,
+    Duration clockError = Duration.zero,
   }) => TimelineState._next(
     this,
     messages: messages,
@@ -374,6 +394,8 @@ final class TimelineState {
     isMember: isMember,
     bridge: bridge,
     unreached: unreached,
+    abilities: abilities,
+    clockError: clockError,
   );
 
   /// Whether [message] can go out once more, for those it has not reached.
@@ -397,19 +419,36 @@ final class TimelineState {
       !threads.containsKey(message.id) &&
       !messages.any((other) => other.threadId == message.id);
 
-  bool canReply(Message message) =>
+  bool canReply(Message message) => mayReply(message) && abilities.takesReplies;
+
+  /// The same without the service behind the chat: an answer that was begun
+  /// stays, and says that it arrives as a plain message.
+  bool mayReply(Message message) =>
       rights.canSend && message.content is! RedactedContent;
 
   /// Whether an answer to [message] can go into its thread, or begin one there.
   /// The end of a poll belongs to the poll: the server refuses a thread on what
   /// belongs to something else.
   bool canReplyInThread(Message message) =>
-      canReply(message) &&
+      mayReply(message) &&
       (message.threadId != null
           ? rights.sendsThreads
           : rights.canStartThread && message.content is! PollEndedContent);
 
-  bool canEdit(Message message) =>
+  bool canEdit(Message message, {DateTime? now}) =>
+      mayEdit(message) && editBarrier(message, now: now) == null;
+
+  /// Why the service behind the chat would not take a change of [message]. By
+  /// the clock of this device it is [now].
+  EditBarrier? editBarrier(Message message, {DateTime? now}) =>
+      abilities.editBarrier(message, serverTime(now));
+
+  /// Whether [message] stays at that service, though it is deleted here.
+  bool keepsDeleted(Message message, {DateTime? now}) =>
+      abilities.keepsDeleted(message, serverTime(now));
+
+  /// Whether an own [message] is one that can be changed at all.
+  bool mayEdit(Message message) =>
       rights.canSend &&
       message.isMine &&
       switch (message.content) {
@@ -431,27 +470,36 @@ final class TimelineState {
   };
 
   /// Whether the user can choose in the poll [message], or take the vote back.
-  bool canVote(Message message) => rights.canVote && _isOpenPoll(message);
+  bool canVote(Message message) =>
+      rights.canVote && abilities.poll.works && _isOpenPoll(message);
 
   /// Whether the user can end the poll [message]: their own, or as somebody who
   /// may delete the messages of others.
   bool canEndPoll(Message message) =>
       rights.canEndPoll &&
+      abilities.poll.end.works &&
       (message.isMine || rights.canDeleteOthers) &&
       _isOpenPoll(message);
 
   /// Whether the user may change the poll [message]. Votes can still stand
   /// against it, see [ChatPolls.changeBarrier]. This says nothing of them, or a
   /// hidden poll would tell that somebody has voted.
+  ///
+  /// No bridge passes such a change on.
   bool canChangePoll(Message message) =>
       rights.canStartPoll &&
+      (message.delivery == Delivery.failed ||
+          abilities.source == AbilitySource.chat ||
+          abilities.source == AbilitySource.unsaid) &&
       message.isMine &&
       (_isOpenPoll(message) ||
           message.content is PollContent &&
               message.delivery == Delivery.failed);
 
   bool canReact(Message message) =>
-      rights.canReact && message.content is! RedactedContent;
+      rights.canReact &&
+      abilities.reaction.works &&
+      message.content is! RedactedContent;
 
   bool canPin(Message message) =>
       rights.canPin &&

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../chats/timeline_controller.dart';
 import '../home/composer_bars.dart';
 import '../lanes/lane_texts.dart';
 import '../lanes/lanes_controller.dart';
@@ -86,6 +87,10 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
   final _level = ValueNotifier(0.0);
   VoiceRecorder? _heard;
   bool _isNearEnd = false;
+
+  /// Longer than what the service behind the chat takes as a voice message, or
+  /// soon.
+  bool _isLong = false;
   bool _hasEnded = false;
 
   String get _chatId => widget.chatId;
@@ -147,7 +152,7 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
     if (recorder == _heard) return;
     _heard?.removeListener(_onRecorder);
     _heard = recorder?..addListener(_onRecorder);
-    _isNearEnd = _hasEnded = false;
+    _isNearEnd = _hasEnded = _isLong = false;
   }
 
   void _onRecorder() {
@@ -161,11 +166,68 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
     }
     final isNearEnd = recorder.limit - recorder.duration <= Recording.warning;
     final hasEnded = recorder.phase == RecorderPhase.full;
-    if ((isNearEnd, hasEnded) == (_isNearEnd, _hasEnded)) return;
+    final isLong = _isLongIn(recorder.duration + Recording.soon);
+    if ((isNearEnd, hasEnded, isLong) == (_isNearEnd, _hasEnded, _isLong)) {
+      return;
+    }
     setState(() {
+      _isLong = isLong;
       _isNearEnd = isNearEnd;
       _hasEnded = hasEnded;
     });
+  }
+
+  /// As of the last build. The recorder still speaks while the app closes, and
+  /// then there is nobody left to ask.
+  late ChatAbilities _abilities;
+
+  FilePlan _planFor(Duration duration) => _abilities.planFor(
+    FileUse.voice,
+    type: VoiceRecording.type,
+    duration: duration,
+  );
+
+  bool _isLongIn(Duration duration) =>
+      _planFor(duration).use != _planFor(Duration.zero).use ||
+      _planFor(duration).barrier != null;
+
+  /// Not even a short one arrives as a voice message.
+  bool get _isPlain => switch (_planFor(Duration.zero)) {
+    FilePlan(use: FileUse.voice) => false,
+    FilePlan(:final barrier) => barrier == null,
+  };
+
+  /// How long one may be, and what becomes of a longer one, or of any.
+  ComposerBar? _lengthBar(AppLocalizations texts) {
+    final abilities = _abilities;
+    if (_isPlain && !_isLong) {
+      final text = texts.abilityVoicePlain(abilities.service ?? '');
+      return noticeBar(
+        BarRank.unreached,
+        id: 'service voice',
+        icon: AppIcons.info,
+        title: text,
+        text: text,
+        showsTitle: false,
+      );
+    }
+    final longest = abilities.files?[_planFor(Duration.zero).use]?.longest;
+    if (longest == null) return null;
+    final text =
+        (_planFor(longest + Recording.soon).barrier == null
+        ? texts.abilityVoiceAsFile
+        : texts.abilityVoiceNot)(
+          abilities.service ?? '',
+          texts.spokenLength(longest),
+        );
+    return noticeBar(
+      BarRank.unreached,
+      id: 'service voice',
+      icon: AppIcons.clock,
+      title: text,
+      text: text,
+      showsTitle: false,
+    );
   }
 
   /// The finger let go. While the system still asks, that is no answer to it,
@@ -268,6 +330,9 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final view = ref.watch(recordingProvider);
+    _abilities = ref.watch(
+      timelineProvider(_chatId).select((view) => view.abilities),
+    );
     ref.listen(recordingProvider.select((view) => view.problem), (_, problem) {
       if (problem == null) return;
       _onProblem(problem);
@@ -320,6 +385,12 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
               panel: live == null ? null : panel(),
             ),
       [
+        if (!widget.isEditing &&
+            (live != null && (_isLong || _isPlain) ||
+                live == null &&
+                    kept != null &&
+                    (_isPlain || _isLongIn(kept.duration))))
+          ?_lengthBar(texts),
         if (live != null && (_isNearEnd || _hasEnded) && !widget.isEditing)
           (
             // Once it is over there is no hurry any more.

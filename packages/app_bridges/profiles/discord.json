@@ -127,5 +127,37 @@
       ]
     }
   },
-  "risk": "high"
+  "risk": "high",
+  "chats": {
+    "source": "github.com/mautrix/discord v0.7.7, portal.go",
+    "readOn": "2026-12-28",
+    "all": {
+      "reaction": 2,
+      "reply": 2,
+      "edit": 2,
+      "delete": 2,
+      "poll": 0,
+      "poll_end": 0,
+      "location_message": -2,
+      "max_text_length": 4000,
+      "typing_notifications": true,
+      "file": {
+        "m.image": { "mime_types": {"*/*": 2}, "caption": 2 },
+        "m.video": { "mime_types": {"*/*": 2}, "caption": 2 },
+        "m.audio": { "mime_types": {"*/*": 2}, "caption": 2 },
+        "org.matrix.msc3245.voice": { "mime_types": {"*/*": 1}, "caption": 2 },
+        "m.file": { "mime_types": {"*/*": 2}, "caption": 2 }
+      }
+    },
+    "direct": {
+      "thread": 0,
+      "state": {},
+      "member_actions": {}
+    },
+    "group": {
+      "thread": 1,
+      "state": {},
+      "member_actions": {}
+    }
+  }
 }

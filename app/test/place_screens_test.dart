@@ -5,6 +5,7 @@
 // The coordinates are those of public landmarks.
 import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/chats/timeline_controller.dart';
 import 'package:app/src/home/link_dialog.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/place/place_dialog.dart';
@@ -189,6 +190,21 @@ void main() {
           accountProvider.overrideWithValue(_account(isGerman: false)),
           // They need the rest of the vault.
           lanesProvider.overrideWithBuild((_, _) => LanesView.none),
+          // A service that takes no places: one sentence more.
+          timelineProvider.overrideWithBuild(
+            (_, _) => TimelineView.closed().copyWith(
+              state: TimelineState(
+                messages: const [],
+                hasOlder: false,
+                issues: const [],
+                abilities: const ChatAbilities(
+                  source: AbilitySource.bridge,
+                  service: 'LinkedIn',
+                  place: Support.lost,
+                ),
+              ),
+            ),
+          ),
         ],
       );
       addTearDown(opened.dispose);
@@ -199,6 +215,7 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
+      expect(find.textContaining('LinkedIn'), findsOneWidget);
       await app.picture('places-8-dialog-mirrored');
     },
   );
