@@ -171,6 +171,50 @@ void main() {
     });
   }
 
+  testWidgets('between two pixels of the screen it stays sharp', (
+    tester,
+  ) async {
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: AppTheme(
+          child: Center(
+            child: RepaintBoundary(
+              key: key,
+              child: SizedBox(
+                width: 301,
+                height: 301,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(0.4, 0.4, 0.6, 0.6),
+                  child: AppScanCode(
+                    squares: ScanSquares.of('01234567')!,
+                    label: 'To scan',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      final image =
+          await (key.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary)
+              .toImage();
+      final bytes = (await image.toByteData())!;
+      image.dispose();
+      expect(
+        {
+          for (var y = 40; y < 260; y++)
+            for (var x = 40; x < 260; x++) bytes.getUint8((y * 301 + x) * 4),
+        },
+        {0, 255},
+      );
+    });
+  });
+
   test('empty and far too long is none, and long has less correction', () {
     expect(ScanSquares.of(''), isNull);
     expect(ScanSquares.of('x' * 1300), isNull);
