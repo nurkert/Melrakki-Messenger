@@ -27,6 +27,7 @@ final class BridgedChats {
     this._botChats,
     this._loadProfiles, {
     required this._onChanged,
+    required this._onBridges,
   });
 
   final MatrixBridges _bridges;
@@ -38,6 +39,10 @@ final class BridgedChats {
   /// Told about the chats that look different now. With [isAll] something about
   /// a bridge itself can have changed, which concerns all of its chats.
   final void Function(Set<String> chatIds, {required bool isAll}) _onChanged;
+
+  /// Told whenever the bridges that the user has confirmed are others, or one of
+  /// them has stopped.
+  final void Function() _onBridges;
 
   /// Rooms with more people are looked at once they are opened: the list says
   /// nothing about them that would be worth so many names.
@@ -57,6 +62,7 @@ final class BridgedChats {
   static const _patience = Duration(seconds: 3);
 
   MatrixClient? _client;
+  Future<ProfileBook>? _profiles;
   Future<BridgeRegistry>? _opening;
   BridgeRegistry? _registry;
   StreamSubscription<void>? _changes;
@@ -68,6 +74,9 @@ final class BridgedChats {
   final _people = <String, RoomPeople>{};
   var _byContact = const <String, String>{};
   var _byBot = const <String, String>{};
+
+  /// To which account at the service a private chat belongs.
+  final _logins = <String, String>{};
 
   /// Of which rooms the people are to be asked for, and those that were opened.
   final _wanted = <String>{};
@@ -117,6 +126,7 @@ final class BridgedChats {
     }
     _kept.clear();
     _looks.clear();
+    _logins.clear();
     _people.clear();
     _byContact = const {};
     _byBot = const {};
@@ -135,13 +145,22 @@ final class BridgedChats {
         Error.throwWithStackTrace(error, trace);
       });
 
+  /// The profiles that [registry] uses, read once.
+  Future<ProfileBook> profiles() => _profiles ??= switch (_loadProfiles) {
+    null => throw const BridgesUnavailable(),
+    final load => load().onError((Object error, StackTrace trace) {
+      _profiles = null;
+      Error.throwWithStackTrace(error, trace);
+    }),
+  };
+
   Future<BridgeRegistry> _open() async {
-    final (client, load) = (_client, _loadProfiles);
-    if (client == null || load == null) throw const BridgesUnavailable();
+    final client = _client;
+    if (client == null) throw const BridgesUnavailable();
     final registry = await BridgeRegistry.open(
       _bridges,
       _bridges,
-      await load(),
+      await profiles(),
     );
     if (_client != client) {
       registry.close();
@@ -151,6 +170,7 @@ final class BridgedChats {
     _changes = registry.changes.listen((_) {
       _dropStopped(registry);
       _look(null);
+      _onBridges();
     });
     _look(null);
     return registry;
@@ -166,6 +186,28 @@ final class BridgedChats {
     _index();
     _onChanged(const {}, isAll: true);
   }
+
+  /// That registry, if it was needed yet. Null while the user has confirmed no
+  /// bridge and nobody has looked for one.
+  BridgeRegistry? get openRegistry => _registry;
+
+  /// The chats in which nobody but the bot of a bridge that holds is.
+  Map<String, ConfirmedBridge> get botChats {
+    final registry = _registry;
+    if (registry == null) return const {};
+    return {
+      for (final MapEntry(key: id, value: look) in _looks.entries)
+        if (look.isBotChat) id: look.bridge,
+      for (final known in registry.bridges)
+        if (registry.holds(known.bridge))
+          for (final id in _botChats.chatsWith(known.bridge.bot))
+            id: known.bridge,
+    };
+  }
+
+  /// To which account at the service the private chat [chatId] belongs. Null
+  /// where its bridge does not say so.
+  String? loginOf(String chatId) => _logins[chatId];
 
   /// Whether anybody is hidden at all, as the user has chosen it.
   var hides = true;
@@ -271,6 +313,7 @@ final class BridgedChats {
     for (final id in rooms?.leave?.keys ?? const <String>[]) {
       _kept.remove(id)?.cancel();
       _people.remove(id);
+      _logins.remove(id);
       _opened.remove(id);
       _tries.remove(id);
       if (_looks.remove(id) != null) _index();
@@ -483,6 +526,12 @@ final class BridgedChats {
     );
     final isAll = isWhole && others.length == count;
     final now = resolver.resolve(facts(isAll ? others : null));
+    final login = marks
+        .where((mark) => mark.sender == now?.bridge.bot)
+        .map((mark) => mark.account)
+        .nonNulls
+        .firstOrNull;
+    login == null ? _logins.remove(id) : _logins[id] = login;
     if (isAll) {
       if (resolver.ownIn(facts(others)) case (final bridge, final user)?) {
         (own[bridge.id] ??= {}).add(user);

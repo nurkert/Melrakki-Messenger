@@ -221,7 +221,7 @@ void main() {
     }
 
     final private = await connector.people!.startChat(login, '15550111');
-    await enter(account, private);
+    // The bridge is confirmed, so its invitation is no question.
     final chat = await looks(account, private, (chat) => chat.isDirect);
     expect(chat.contactId, _lena);
     expect(chat.bridge!.hidden.map((p) => p.id), {exampleBot, own});
@@ -231,7 +231,6 @@ void main() {
       _lena,
       _ben,
     ], name: 'Hiking')).chat;
-    await enter(account, group);
     final hiking = await looks(
       account,
       group,

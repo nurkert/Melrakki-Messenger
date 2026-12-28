@@ -1,9 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'bridge_text.dart';
 import 'room_words.dart';
+
+/// What the account of the user is called for which a bridge has made the
+/// collection [room], or null. The framework of the mautrix bridges calls that
+/// "WhatsApp (+1 555 0100)". Only for showing it: it is the word of the bot.
+BridgeText? accountIn(MarkedRoom room, String bot) {
+  final (sender, name) = room.spaceName ?? ('', '');
+  if (sender != bot ||
+      !room.marks.any((m) => m.isAccountSpace && m.sender == bot)) {
+    return null;
+  }
+  final start = name.indexOf('(');
+  if (start < 0 || !name.endsWith(')')) return null;
+  final text = BridgeText(name.substring(start + 1, name.length - 1), max: 60);
+  return text.isEmpty ? null : text;
+}
 
 /// A room that the user is in and that has a mark.
 final class MarkedRoom {
-  const MarkedRoom({required this.id, required this.marks, this.others});
+  const MarkedRoom({
+    required this.id,
+    required this.marks,
+    this.others,
+    this.spaceName,
+  });
 
   final String id;
   final List<BridgeMark> marks;
@@ -12,6 +33,12 @@ final class MarkedRoom {
   /// Null if it knows that somebody is missing. Good for counting, but before
   /// anything is sent the server has to be asked.
   final Set<String>? others;
+
+  /// Set if it is no chat but a collection of them: what it is called, and who
+  /// has called it that. See [accountIn].
+  final (String sender, String name)? spaceName;
+
+  bool get isSpace => spaceName != null;
 }
 
 /// What the server says about the profile of somebody.
@@ -49,9 +76,12 @@ enum NameState {
   free,
   unknown,
 
-  /// The server answers no such question now, so there is no use in going on.
-  /// That is usual where nobody can register.
+  /// The server answers no such question, so there is no use in going on. That
+  /// is usual where nobody can register.
   refused,
+
+  /// It wants no more questions for now.
+  limited,
 }
 
 /// The encryption identity of a bot, as the server names it.

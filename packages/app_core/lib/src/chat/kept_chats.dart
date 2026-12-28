@@ -9,13 +9,19 @@ final class ChatName {
     this.name,
     List<String> people = const [],
     this.isDirect = false,
+    this.others,
   }) : people = List.unmodifiable(people);
 
   final String id;
 
   /// Null if it has none and is called after [people].
   final String? name;
+
+  /// Those who have chosen a name. Nobody is called by an ID here.
   final List<String> people;
+
+  /// How many are in it beside the user. Null if the server did not say it.
+  final int? others;
   final bool isDirect;
 }
 

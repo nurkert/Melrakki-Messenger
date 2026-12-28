@@ -26,6 +26,9 @@ final class _KillingLine extends http.BaseClient {
 
   static Future<void> _die() {
     Process.killPid(pid, ProcessSignal.sigkill);
+    // The signal can take a moment, and nothing else may go on in it: the
+    // process could even end as if nothing had happened.
+    sleep(const Duration(seconds: 5));
     return Completer<void>().future;
   }
 
