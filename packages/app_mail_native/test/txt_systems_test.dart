@@ -56,7 +56,7 @@ void main() {
     });
   });
 
-  group('on Android', () {
+  group('with a file to wait for', () {
     final libc = DynamicLibrary.process();
     final pipe = libc
         .lookupFunction<
@@ -71,6 +71,95 @@ void main() {
     final close = libc.lookupFunction<Int32 Function(Int32), int Function(int)>(
       'close',
     );
+
+    /// The replies of Apple's function, all in one go, each with its flags, error,
+    /// type and data.
+    TxtAnswer askedApple(
+      List<(int, int, int, List<int>)> replies, {
+      bool isReady = true,
+      int begun = 0,
+      int processed = 0,
+    }) => using((arena) {
+      final ends = arena<Int32>(2);
+      expect(pipe(ends), 0);
+      if (isReady) write(ends[1], arena<Uint8>(), 1);
+      late final void Function(
+        Pointer<Void>,
+        int,
+        int,
+        int,
+        Pointer<Utf8>,
+        int,
+        int,
+        int, //
+        Pointer<Uint8>,
+        int,
+        Pointer<Void>,
+      )
+      reply;
+      var isFreed = false;
+      final answer = askApple(
+        'a.b.c.',
+        isReady ? _limit : const Duration(milliseconds: 100),
+        (service, _, _, name, type, kind, callback, _) {
+          expect((name.toDartString(), type, kind), ('a.b.c.', 16, 1));
+          reply = callback.asFunction();
+          return begun;
+        },
+        (_) => ends[0],
+        (_) {
+          for (final (flags, error, type, data) in replies) {
+            final bytes = arena<Uint8>(data.length + 1);
+            bytes.asTypedList(data.length).setAll(0, data);
+            reply(
+              nullptr,
+              flags,
+              0,
+              error,
+              nullptr,
+              type,
+              1,
+              data.length, //
+              bytes,
+              60,
+              nullptr,
+            );
+          }
+          return processed;
+        },
+        (_) => isFreed = true,
+      );
+      expect(isFreed, begun == 0);
+      close(ends[0]);
+      close(ends[1]);
+      return answer;
+    });
+
+    test('on Apple, the replies are put together', () {
+      expect(
+        shown(
+          askedApple([
+            // Another name for this one, and nothing more yet.
+            (2, 0, 5, [1, 98, 0]),
+            (3, 0, 16, [2, 97, 98, 1, 99]),
+            // Taken back.
+            (1, 0, 16, [1, 120]),
+            (2, 0, 16, [1, 100]),
+          ]),
+        ),
+        'found abc|d',
+      );
+      expect(askedApple([(2, -65554, 16, [])]).state, TxtState.none);
+      expect(askedApple([(2, -65538, 16, [])]).state, TxtState.none);
+      expect(askedApple([(2, -65537, 16, [])]).state, TxtState.noAnswer);
+      expect(
+        askedApple(List.filled(30, (2, 0, 16, [1, 97]))).state,
+        TxtState.noAnswer,
+      );
+      expect(askedApple([], isReady: false).state, TxtState.noAnswer);
+      expect(askedApple([], begun: -65563).state, TxtState.noAnswer);
+      expect(askedApple([], processed: -65563).state, TxtState.noAnswer);
+    });
 
     /// With an answer that is ready, or never comes.
     (TxtAnswer, List<int>) asked(
@@ -103,7 +192,7 @@ void main() {
       return (answer, cancelled);
     });
 
-    test('an answer is read, a failure is none', () {
+    test('on Android an answer is read, a failure is none', () {
       expect(shown(asked(one.length, one).$1), 'found v=DKIM1; p=ABCD');
       expect(asked(-110, const []).$1.state, TxtState.noAnswer);
       final refused = askAndroid(
@@ -116,7 +205,7 @@ void main() {
       expect(refused, noTxtAnswer);
     });
 
-    test('a question without an answer is taken back in time', () {
+    test('on Android a question without an answer is taken back', () {
       final clock = Stopwatch()..start();
       final (answer, cancelled) = asked(
         one.length,

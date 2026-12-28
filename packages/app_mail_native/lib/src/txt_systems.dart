@@ -64,7 +64,7 @@ bool _waitFor(int file, Stopwatch clock, Duration limit, Allocator arena) {
   }
 }
 
-typedef _AppleReply = Void Function(
+typedef AppleReply = Void Function(
   Pointer<Void> service,
   Uint32 flags,
   Uint32 interface,
@@ -80,52 +80,62 @@ typedef _AppleReply = Void Function(
 
 /// DNSServiceQueryRecord in dns_sd.h. The question ends with the time limit.
 TxtAnswer _apple(String name, Duration limit) {
+  final system = DynamicLibrary.process();
+  int Function(Pointer<Void>) function(String name) =>
+      system.lookupFunction<
+        Int32 Function(Pointer<Void>),
+        int Function(Pointer<Void>)
+      >(name);
+  return askApple(
+    name,
+    limit,
+    system.lookupFunction<
+      Int32 Function(
+        Pointer<Pointer<Void>>,
+        Uint32,
+        Uint32,
+        Pointer<Utf8>,
+        Uint16,
+        Uint16,
+        Pointer<NativeFunction<AppleReply>>,
+        Pointer<Void>,
+      ),
+      AppleQuery
+    >('DNSServiceQueryRecord'),
+    function('DNSServiceRefSockFD'),
+    function('DNSServiceProcessResult'),
+    system.lookupFunction<
+      Void Function(Pointer<Void>),
+      void Function(Pointer<Void>)
+    >('DNSServiceRefDeallocate'),
+  );
+}
+
+typedef AppleQuery = int Function(
+  Pointer<Pointer<Void>> service,
+  int flags,
+  int interface,
+  Pointer<Utf8> name,
+  int type,
+  int kind,
+  Pointer<NativeFunction<AppleReply>> reply,
+  Pointer<Void> context,
+);
+
+TxtAnswer askApple(
+  String name,
+  Duration limit,
+  AppleQuery query,
+  int Function(Pointer<Void>) fileOf,
+  int Function(Pointer<Void>) process,
+  void Function(Pointer<Void>) free,
+) {
   const moreComing = 0x1, add = 0x2, intermediates = 0x1000;
   const noSuchName = -65538, noSuchRecord = -65554;
-  final system = DynamicLibrary.process();
-  final query = system
-      .lookupFunction<
-        Int32 Function(
-          Pointer<Pointer<Void>>,
-          Uint32,
-          Uint32,
-          Pointer<Utf8>,
-          Uint16,
-          Uint16,
-          Pointer<NativeFunction<_AppleReply>>,
-          Pointer<Void>,
-        ),
-        int Function(
-          Pointer<Pointer<Void>>,
-          int,
-          int,
-          Pointer<Utf8>,
-          int,
-          int,
-          Pointer<NativeFunction<_AppleReply>>,
-          Pointer<Void>,
-        )
-      >('DNSServiceQueryRecord');
-  final fileOf = system
-      .lookupFunction<
-        Int32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('DNSServiceRefSockFD');
-  final process = system
-      .lookupFunction<
-        Int32 Function(Pointer<Void>),
-        int Function(Pointer<Void>)
-      >('DNSServiceProcessResult');
-  final free = system
-      .lookupFunction<
-        Void Function(Pointer<Void>),
-        void Function(Pointer<Void>)
-      >('DNSServiceRefDeallocate');
-
   final clock = Stopwatch()..start();
   final found = <Uint8List>[];
   TxtState? state;
-  final reply = NativeCallable<_AppleReply>.isolateLocal((
+  final reply = NativeCallable<AppleReply>.isolateLocal((
     Pointer<Void> _,
     int flags,
     int _,
