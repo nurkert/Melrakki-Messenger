@@ -200,10 +200,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
         !state.isBusy &&
         state.problem == null &&
         state.wait == Duration.zero)
-      Padding(
-        padding: const EdgeInsets.only(top: 14),
-        child: SheetNotice(texts.lockInterrupted, warns: false),
-      ),
+      SheetNotice(texts.lockInterrupted, warns: false),
   ];
 
   List<Widget> _eraseTrouble(AppLocalizations texts, UnlockState state) => [
@@ -226,6 +223,8 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       text: texts.lockText,
       focus: _passphraseFocus,
       children: [
+        // Above the field, which is what a small screen shows.
+        ..._interruption(texts, state),
         // Never offered for keeping: nobody knows yet whether this device is one
         // that somebody else manages.
         AppSecretGroup(
@@ -247,7 +246,6 @@ class _LockScreenState extends ConsumerState<LockScreen> {
             },
           ),
         ),
-        ..._interruption(texts, state),
         ..._eraseTrouble(texts, state),
       ],
       button: AppSheetButton(
