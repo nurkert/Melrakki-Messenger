@@ -196,15 +196,23 @@ void main() {
     testWidgets('an end while it opens closes it again', (tester) async {
       final app = await AppTester.create(tester);
       await app.createOpenVault();
+      var isEnding = false;
+      // Asked for the first time when the vault begins to open.
+      app.uptime = () {
+        if (!isEnding) {
+          isEnding = true;
+          unawaited(app.controller!.end());
+        }
+        return timeSinceBoot();
+      };
       await app.start(waits: false);
-      await tester.pump();
-      unawaited(app.controller!.end());
-      for (var i = 0; i < 60; i++) {
+      for (var i = 0; i < 300 && app.phase is! Unlocked; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 5)),
         );
         await tester.pump(const Duration(milliseconds: 5));
       }
+      expect(isEnding, isTrue);
       expect(app.phase, isNot(isA<Unlocked>()));
       expect(app.accountProfiles, isEmpty);
     });
@@ -260,6 +268,8 @@ void main() {
       await app.settle();
       app.account.state = AccountState.online;
       await app.settle();
+      await again(app);
+      await app.until(() => app.phase is Unlocked);
       expect(find.text(_note), findsNothing);
       ActionScope.registryOf(tester.element(find.byType(AppSplit)))
           .run(AppAction.openAccount);
