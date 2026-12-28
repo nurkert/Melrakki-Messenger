@@ -326,6 +326,11 @@
      "id": "cookies"
     },
     {
+     "name": "page",
+     "description": "Example flow page",
+     "id": "page"
+    },
+    {
      "name": "select",
      "description": "Example flow select",
      "id": "select"

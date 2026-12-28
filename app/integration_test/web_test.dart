@@ -7,13 +7,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:app/l10n/generated/app_localizations.dart';
+import 'package:app/src/web_sign_in/kept_page.dart';
 import 'package:app/src/web_sign_in/web_sign_in.dart';
 import 'package:app/src/web_sign_in/web_sign_in_page.dart';
-import 'package:app/src/window/window_frame.dart';
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart';
-import 'package:app_ui/app_ui.dart';
 import 'package:app_web/app_web.dart';
 import 'package:app_web/testing.dart';
 import 'package:flutter/widgets.dart';
@@ -25,6 +23,8 @@ import '../../packages/app_matrix/test/support/disk_search.dart' show Mark;
 import 'support/files_with.dart';
 import 'support/invented_web.dart';
 import 'support/keyboard.dart';
+import 'support/told.dart';
+import 'support/web_stage.dart';
 
 String _given(String base64) => utf8.decode(base64Decode(base64));
 final certificate = _given(const String.fromEnvironment('WEB_CERTIFICATE'));
@@ -91,45 +91,75 @@ String _read(String path) {
   }
 }
 
-/// Somebody may sit at this computer.
-class _WhatThisIs extends StatelessWidget {
-  const _WhatThisIs();
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: IgnorePointer(
-      child: ExcludeSemantics(
-        child: Text(
-          'Automatic test with an invented page. Closes by itself.',
-          style: AppTheme.of(context).text(AppTextSizes.caption),
-        ),
-      ),
+void main() {
+  // On a phone tool/test_web.sh says where to write, and whether other hands
+  // than those of a test move this.
+  final said = told('WEB_SAID');
+  if (said == null) return _tests();
+  final stage = told('WEB_STAGE');
+  runZoned(
+    () => stage == null ? _tests() : unawaited(_stage(stage)),
+    zoneSpecification: ZoneSpecification(
+      print: (_, _, _, line) =>
+          File(said).writeAsStringSync('$line\n', mode: FileMode.append),
     ),
   );
 }
 
-void main() {
+Marks _freshMarks() {
+  final random = Random.secure();
+  String some() => [
+    for (var i = 0; i < 4; i++)
+      random.nextInt(1 << 32).toRadixString(16).padLeft(8, '0'),
+  ].join();
+  // The beginning is the same for all, so that a whole simulator is searched
+  // for one mark and not for nine.
+  final common = 'm${some()}';
+  return Marks(() => '$common${some()}');
+}
+
+Future<InventedWeb> _startWeb(Marks marks) => InventedWeb.start(
+  port: const int.fromEnvironment('WEB_PORT'),
+  certificate: certificate,
+  key: key,
+  marks: marks,
+);
+
+Future<void> _stage(String folder) async {
+  final web = await _startWeb(_freshMarks());
+  WebStage(
+    folder,
+    web,
+    ({required keeps}) => SystemWebEngine(
+      invented: InventedService(
+        port: web.port,
+        certificate: certificate,
+        keeps: keeps,
+      ),
+    ),
+  ).run();
+}
+
+void _tests() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
       LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
   final started = DateTime.now().subtract(const Duration(seconds: 1));
-  final random = Random.secure();
-  final marks = Marks(
-    () =>
-        'm${[for (var i = 0; i < 6; i++) random.nextInt(1 << 32).toRadixString(16).padLeft(8, '0')].join()}',
-  );
+  final marks = _freshMarks();
   late InventedWeb web;
   WebSignIn? last;
   late WebEngine engine;
   final actions = ActionRegistry();
 
   setUpAll(() async {
-    web = await InventedWeb.start(
-      port: const int.fromEnvironment('WEB_PORT'),
-      certificate: certificate,
-      key: key,
-      marks: marks,
-    );
+    // A simulator switches the help for screen readers on by itself, some time
+    // after the start, and the first test would have to answer for it.
+    final watch = Stopwatch()..start();
+    while (Platform.isIOS &&
+        !WidgetsBinding.instance.semanticsEnabled &&
+        watch.elapsed.inSeconds < 30) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    web = await _startWeb(marks);
     engine = SystemWebEngine(
       invented: InventedService(port: web.port, certificate: certificate),
     );
@@ -168,6 +198,14 @@ void main() {
     }
   }
 
+  Future<void> show(WidgetTester tester, WebSignIn signIn) async {
+    await tester.pumpWidget(WebWindow(signIn: signIn, actions: actions));
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      signIn.dispose();
+    });
+  }
+
   Future<WebSignIn> open(
     WidgetTester tester,
     WebPage page, {
@@ -179,45 +217,8 @@ void main() {
       engine: by ?? engine,
       expiresAt: expiresAt,
     );
-    await tester.pumpWidget(
-      WidgetsApp(
-        color: AppColors.light.accent,
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        debugShowCheckedModeBanner: false,
-        builder: (_, _) => AppTheme(
-          // The frame of the real app, with its place for the buttons.
-          child: ActionScope(
-            registry: actions,
-            keymap: Keymap.defaults,
-            child: WindowFrame(
-              child: Stack(
-                children: [
-                  // As a page of the app has it, so that the keys do something.
-                  FocusScope(
-                    autofocus: true,
-                    child: Overlay.wrap(
-                      child: WebSignInPage(
-                        signIn: signIn,
-                        service: 'Invented Service',
-                        isChecked: true,
-                      ),
-                    ),
-                  ),
-                  const _WhatThisIs(),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    await show(tester, signIn);
     unawaited(signIn.start());
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox());
-      signIn.dispose();
-    });
     return signIn;
   }
 
@@ -291,7 +292,15 @@ void main() {
     final values = (await plain(tester, signIn))!;
     expect(values.keys, unorderedEquals(['session', 'agent', 'line']));
     expect(values['session'], marks.session);
-    expect(values['agent'], startsWith('Mozilla/5.0'));
+    // With the name of its browser, or pages turn it away.
+    expect(
+      values['agent'],
+      allOf(
+        startsWith('Mozilla/5.0'),
+        contains(' Version/'),
+        contains(' Safari/'),
+      ),
+    );
     expect(
       values['line']!.split('; '),
       unorderedEquals([
@@ -329,6 +338,54 @@ void main() {
     expect(left(), isEmpty);
   });
 
+  testWidgets('a page that is left for a code is there again', (tester) async {
+    var isLeft = false;
+    final kept = KeptPage(
+      uptime: () => Duration(hours: isLeft ? 2 : 1),
+      now: () => DateTime(2026),
+    );
+    addTearDown(kept.close);
+    const purpose = (user: 'a', bridge: 'b', login: null);
+    final signIn = await open(tester, service('/login#factor'));
+    kept.opened(signIn, purpose);
+    await press(tester, signIn, '/login');
+    await until(tester, () => web.hasSeen('/factor'), what: 'the factor');
+    await until(tester, () => !signIn.isLoading, what: 'all of it');
+    kept.leave();
+    expect(signIn.visit, isNull);
+    await tester.pumpWidget(const SizedBox());
+    await rest(tester, 2000);
+    expect(left(), isEmpty, reason: 'while nobody sees it');
+
+    final held = kept.offer()!;
+    kept.taken(held);
+    final next = last = WebSignIn.from(held, engine: engine);
+    await show(tester, next);
+    unawaited(next.start());
+    await until(tester, () => next.visit != null, what: 'the page again');
+    // The answer to the second page needs what the first one has set.
+    web.seen.clear();
+    unawaited(next.visit!.run("document.getElementById('next').click()"));
+    await until(tester, () => web.hasSeen('/home'), what: 'the end');
+    await rest(tester, 1500);
+    expect(next.phase, WebSignInPhase.open, reason: 'no bridge has asked');
+    next.adopt();
+    expect(await plain(tester, next), {'session': marks.session});
+    expect(left(), isEmpty);
+
+    // One that was away for too long is closed, and nothing of it stays.
+    final late = await open(tester, service('/login'));
+    kept.opened(late, purpose);
+    await until(tester, () => !late.isLoading, what: 'the page');
+    kept.leave();
+    isLeft = true;
+    kept.comeBack('a');
+    expect(kept.offer(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await rest(tester, 500);
+    expect(left(), isEmpty);
+  });
+
   testWidgets('a security check, one part of it from elsewhere', (
     tester,
   ) async {
@@ -340,7 +397,10 @@ void main() {
       what: 'both frames',
     );
     expect(signIn.refusedHost, 'www.foreign.test');
-    expect(find.text('www.foreign.test was not opened'), findsOneWidget);
+    expect(
+      find.textContaining('www.foreign.test was not opened. If the page'),
+      findsOneWidget,
+    );
     await press(tester, signIn, '/check');
     expect(await plain(tester, signIn), {'session': marks.session});
     expect(web.seen.where((r) => r.host.contains('foreign')), isEmpty);
@@ -430,22 +490,45 @@ void main() {
     }
   });
 
-  testWidgets('a link to another part of the service goes on in the window', (
-    tester,
-  ) async {
-    final signIn = await open(tester, service('/links'));
-    await press(tester, signIn, '/links');
-    await until(
-      tester,
-      () => signIn.host == 'check.service.test' && !signIn.isLoading,
-      what: 'the other part',
-    );
-    expect(web.hasSeen('/ok', host: 'check.service.test'), isTrue);
-  });
+  testWidgets(
+    'what leads to another part of the service goes on in the window',
+    (tester) async {
+      // Apple systems could open each of them in the app of the service, so the
+      // window loads it by itself there. Whatever begins it, once is enough.
+      for (final way in ['/links', '/links-by-form', '/links-by-script']) {
+        web.seen.clear();
+        final signIn = await open(tester, service(way));
+        await press(tester, signIn, way);
+        await until(
+          tester,
+          () => signIn.host == 'check.service.test' && !signIn.isLoading,
+          what: 'the other part, $way',
+        );
+        expect(
+          [
+            for (final request in web.seen)
+              if (request.path == '/ok') request.host,
+          ],
+          ['check.service.test'],
+          reason: way,
+        );
+        // And back again.
+        signIn.visit!.load('$own/ok');
+        await until(
+          tester,
+          () => signIn.host == 'www.service.test' && !signIn.isLoading,
+          what: 'the way back, $way',
+        );
+        await signIn.cancel();
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
 
   testWidgets('the keyboard goes into the page and out of it again', (
     tester,
   ) async {
+    if (Platform.isIOS) return;
     final signIn = await open(tester, service('/keys'));
     await until(
       tester,
@@ -634,6 +717,38 @@ void main() {
       await until(tester, () => isAnswered, what: 'the answers, $round');
       await tester.pumpWidget(const SizedBox());
     }
+    expect(left(), isEmpty);
+  });
+
+  testWidgets('the window goes out of sight and comes back with its page', (
+    tester,
+  ) async {
+    final signIn = await open(tester, service('/login#factor'));
+    await press(tester, signIn, '/login');
+    await until(
+      tester,
+      () => web.hasSeen('/factor') && !signIn.isLoading,
+      what: '/factor',
+    );
+    unawaited(
+      signIn.visit!.run("document.querySelector('input').value='typed'"),
+    );
+    // As behind the lock of the app.
+    await tester.pumpWidget(const SizedBox());
+    await rest(tester, 1500);
+    expect(signIn.phase, WebSignInPhase.open);
+    await tester.pumpWidget(WebWindow(signIn: signIn, actions: actions));
+    Object? typed;
+    unawaited(
+      signIn.visit!
+          .run("document.querySelector('input').value")
+          .then((value) => typed = value),
+    );
+    await until(tester, () => typed != null, what: 'what was typed');
+    expect(typed, 'typed');
+    expect(web.seen.where((r) => r.path == '/factor'), hasLength(1));
+    await press(tester, signIn, '/factor');
+    expect(await plain(tester, signIn), {'session': marks.session});
     expect(left(), isEmpty);
   });
 

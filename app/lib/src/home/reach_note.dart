@@ -4,7 +4,6 @@ import 'dart:async';
 import 'package:app_bridges/app_bridges.dart' show BridgeSettings;
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,8 +13,8 @@ import '../chats/timeline_controller.dart';
 import '../lanes/lanes_controller.dart';
 import '../shared/failure_text.dart';
 import '../start/local_store.dart';
+import 'bridge_compare.dart';
 import 'composer_bars.dart';
-import 'identity_dialog.dart' show inGroups;
 import 'unreaders_dialog.dart';
 
 /// The bridges that the user was told about, by their bots. While one of them
@@ -175,23 +174,8 @@ class _ReachDialogState extends ConsumerState<ReachDialog> {
   /// What the page is about, also once all is well.
   BridgeCheck? _shown;
   BridgeDevice? _comparing;
-  String? _copied;
   bool _isBusy = false;
   AccountFailure? _failure;
-
-  Future<void> _copy(String text) async {
-    await Clipboard.setData(ClipboardData(text: text));
-    if (mounted) setState(() => _copied = text);
-  }
-
-  Widget _copyButton(AppLocalizations texts, String label, String text) =>
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: AppButton(
-          label: _copied == text ? texts.copied : label,
-          onPressed: () => unawaited(_copy(text)),
-        ),
-      );
 
   Future<void> _trust(BridgeDevice device) async {
     setState(() {
@@ -261,10 +245,9 @@ class _ReachDialogState extends ConsumerState<ReachDialog> {
         AppSectionLabel(texts.unreachedAsk, inset: 4),
         _words(texts.unreachedAskText),
         const SizedBox(height: 10),
-        _copyButton(
-          texts,
-          texts.unreachedCopyMessage,
-          hasDevice
+        CopyButton(
+          label: texts.unreachedCopyMessage,
+          text: hasDevice
               ? texts.unreachedMessage(setting)
               : texts.unreachedMessageNoDevice(setting),
         ),
@@ -273,7 +256,7 @@ class _ReachDialogState extends ConsumerState<ReachDialog> {
         const SizedBox(height: 10),
         AppFact(label: texts.unreachedSetting, value: setting),
         const SizedBox(height: 10),
-        _copyButton(texts, texts.unreachedCopySetting, setting),
+        CopyButton(label: texts.unreachedCopySetting, text: setting),
         // Where others have read it, it would be there twice.
         if (nobodyReads) ...[
           const SizedBox(height: 18),
@@ -299,65 +282,18 @@ class _ReachDialogState extends ConsumerState<ReachDialog> {
     AppLocalizations texts,
     BridgeCheck bridge,
     BridgeDevice device,
-  ) {
-    final question = BridgeSettings.askFingerprint(bridge.bot.id);
-    // What is compared may not change below the finger.
-    final isThere = bridge.unsigned.contains(device);
-    final failure = _failure;
-    return AppDialogPage(
-      key: const ValueKey('compare'),
-      title: texts.compareBridge,
-      actions: [
-        AppButton(
-          label: texts.cancel,
-          autofocus: true,
-          onPressed: _isBusy ? null : () => setState(() => _comparing = null),
-        ),
-        AppButton(
-          label: texts.compareBridgeSame,
-          kind: AppButtonKind.primary,
-          busy: _isBusy,
-          onPressed: isThere ? () => unawaited(_trust(device)) : null,
-        ),
-      ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _words(texts.compareBridgeWhere),
-          const SizedBox(height: 10),
-          if (question != null)
-            _copyButton(texts, texts.compareBridgeCopy, question),
-          const SizedBox(height: 16),
-          _words(texts.compareBridgeText),
-          const SizedBox(height: 16),
-          AppFact(label: texts.accountId, value: foreignId(bridge.bot.id)),
-          const SizedBox(height: 14),
-          AppFact(
-            label: texts.compareBridgeDevice,
-            value: foreignId(device.id),
-          ),
-          const SizedBox(height: 10),
-          AppKeySheet(
-            text: inGroups(device.fingerprint),
-            label: texts.compareBridgeKey,
-          ),
-          const SizedBox(height: 16),
-          _words(texts.compareBridgeMeans),
-          if (!isThere
-                  ? texts.compareBridgeGone
-                  : failure == null
-                  ? null
-                  : texts.failure(failure)
-              case final text?) ...[
-            const SizedBox(height: 12),
-            AppNotice(
-              icon: AppIcon(AppIcons.warning),
-              tone: AppNoticeTone.warning,
-              text: text,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  ) => compareBridgePage(
+    context,
+    bot: bridge.bot.id,
+    device: device.id,
+    fingerprint: device.fingerprint,
+    isThere: bridge.unsigned.contains(device),
+    isBusy: _isBusy,
+    failure: switch (_failure) {
+      null => null,
+      final failure => texts.failure(failure),
+    },
+    onCancel: () => setState(() => _comparing = null),
+    onSame: () => unawaited(_trust(device)),
+  );
 }

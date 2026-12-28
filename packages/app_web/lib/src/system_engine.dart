@@ -14,12 +14,20 @@ import 'web_surface.dart';
 /// and its certificate, which only this visit takes.
 @visibleForTesting
 final class InventedService {
-  const InventedService({required this.port, required this.certificate});
+  const InventedService({
+    required this.port,
+    required this.certificate,
+    this.keeps = false,
+  });
 
   final int port;
 
   /// PEM.
   final String certificate;
+
+  /// Whether the profile lies on the disk, against all rules. Shows that a
+  /// search for what is left would find it. On Apple systems only.
+  final bool keeps;
 }
 
 /// The engine of the system: WebKit on Apple systems, WebKitGTK on Linux.
@@ -92,6 +100,7 @@ final class SystemWebEngine implements WebEngine {
             if (kDebugMode && invented != null) ...{
               'inventedServicePort': invented!.port,
               'inventedServiceCertificate': invented!.certificate,
+              'inventedServiceKeeps': invented!.keeps,
             },
           }) ??
           (throw const WebUnavailable());
@@ -231,10 +240,11 @@ final class SystemWebVisit implements WebVisit {
         final isFrame = values['frame'] == true;
         final may = _watcher.mayOpen(address, isFrame: isFrame);
         if (!may) {
-          _watcher.onRefused(
-            isFrame ? WebRefusal.frame : WebRefusal.page,
-            address,
-          );
+          _watcher.onRefused(switch (values['frame']) {
+            true => WebRefusal.frame,
+            false => WebRefusal.page,
+            _ => WebRefusal.pageOrFrame,
+          }, address);
         }
         return may;
       case 'window':

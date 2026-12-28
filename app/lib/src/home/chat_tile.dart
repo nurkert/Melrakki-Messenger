@@ -14,6 +14,7 @@ import '../media/attachment_texts.dart';
 import '../media/avatar_store.dart';
 import '../media/recording.dart';
 import '../people/chat_dialog.dart';
+import '../services/services_providers.dart';
 import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
@@ -198,8 +199,17 @@ class _ChatTileState extends ConsumerState<ChatTile> {
     final spokenActions = {
       for (final entry in entries) entry.label: entry.onPressed,
     };
+    final isOut = switch (chat.bridge) {
+      null => false,
+      final bridge => ref.watch(
+        servicesProvider.select((now) => now.isOut(bridge)),
+      ),
+    };
     final preview = draft.isEmpty
-        ? texts.preview(chat)
+        ? [
+            if (isOut) texts.serviceNotConnectedRow,
+            texts.preview(chat),
+          ].join(' · ')
         : texts.previewDraft(draft);
     final timeLabel = last == null
         ? null

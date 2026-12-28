@@ -95,18 +95,7 @@ case "$kind" in
     (cd app && flutter build ios --simulator --debug "$names" --target "$target")
     app=app/build/ios/iphonesimulator/Runner.app
     python3 tool/check_native.py "$app"
-    # The newest iOS that is here, on the newest iPhone that it knows.
-    choice="$(xcrun simctl list runtimes --json | python3 -c 'import json, sys
-known = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["name"].startswith("iOS")]
-newest = max(known, key=lambda r: [int(n) for n in r["version"].split(".")])
-phones = [t["identifier"] for t in newest["supportedDeviceTypes"] if t["identifier"].split(".iPhone-")[-1].isdigit()]
-print(max(phones, key=lambda t: int(t.split("-")[-1])), newest["identifier"], newest["name"].replace(" ", "_"))')"
-    # shellcheck disable=SC2086
-    set -- $choice
-    echo "${1##*.} with $3"
-    simulator="$(xcrun simctl create "first start" "$1" "$2")"
-    xcrun simctl boot "$simulator"
-    xcrun simctl bootstatus "$simulator" -b >/dev/null
+    simulator="$(sh tool/new_simulator.sh "first start")"
     xcrun simctl install "$simulator" "$app"
     data="$(xcrun simctl get_app_container "$simulator" "$id" data)"
     start() {

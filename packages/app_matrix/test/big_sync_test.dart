@@ -39,7 +39,7 @@ void main() {
   ];
 
   /// What it took to take in [events] and one more message.
-  Future<({int states, int lists, int written, int writes, int commits})>
+  Future<({int states, int lists, int written, int writes, int eventWrites})>
   workFor(ChatTimeline timeline, List<Map<String, Object?>> events) async {
     var (states, lists) = (0, 0);
     final subscriptions = [
@@ -63,7 +63,7 @@ void main() {
       lists: lists,
       written: counted.written,
       writes: counted.writes.values.fold(0, (sum, n) => sum + n),
-      commits: counted.commits,
+      eventWrites: counted.eventWrites,
     );
   }
 
@@ -113,11 +113,10 @@ void main() {
       final few = await workFor(timeline, some(0, 100));
       final many = await workFor(timeline, some(100, 400));
       // Shown a few times and stored at once, whatever there is.
-      for (final (work, events) in [(few, 100), (many, 400)]) {
+      for (final work in [few, many]) {
         expect(work.states, lessThan(8), reason: '$work');
         expect(work.lists, lessThan(8), reason: '$work');
-        // One is the sync. The search index follows in parts of many events.
-        expect(work.commits, lessThan(15 + events ~/ 20), reason: '$work');
+        expect(work.eventWrites, 1, reason: '$work');
       }
       // Four times as many events. The list of all IDs is written once more.
       expect(many.writes, lessThan(few.writes * 4 + 50), reason: '$few $many');

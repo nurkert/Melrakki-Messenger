@@ -6,6 +6,7 @@ import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/start/start_record.dart';
+import 'package:app_bridges/app_bridges.dart' show LoginState;
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/testing_vault.dart';
@@ -13,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
+import 'support/fake_connections.dart';
 import 'support/fake_identity.dart';
 import 'support/fake_services.dart';
 import 'support/fake_sign_up.dart';
@@ -676,6 +678,43 @@ void main() {
       foundService('instagram', 'Instagram'),
     ],
     act: (at) => at.app.press(at.texts.servicesShow),
+  );
+
+  picture(
+    'service-signed-out',
+    Topic.settings,
+    'A service has signed the user out: one page, one button, and the chats '
+        'stay.',
+    places: [onPhone, onPhone.dark.german, onComputer.dark],
+    prepare: (app, story) {
+      const id = 'photos';
+      story.account
+        ..connections.all[id] = FakeConnection(
+          logins: [
+            login('17', name: 'mira.on.tour', state: LoginState.signInAgain),
+          ],
+        )
+        ..services.shown = const [
+          ShownService(
+            id: id,
+            service: 'instagram',
+            name: 'Instagram',
+            bot: '@instagrambot:example.org',
+            canSignIn: true,
+          ),
+        ]
+        ..services.signedOut = const [
+          SignedOutService(
+            id: id,
+            service: 'instagram',
+            name: 'Instagram',
+            account: 'mira.on.tour',
+            login: '17',
+            chatId: 'talk',
+          ),
+        ];
+    },
+    act: (at) => at.app.press(at.texts.serviceSignInAgain),
   );
 
   picture(

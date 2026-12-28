@@ -93,6 +93,8 @@ jobs:
       - run: sh tool/with_homeserver.sh dbus-run-session -- xvfb-run -a sh tool/test_real_app.sh
       - run: dbus-run-session -- xvfb-run -a sh tool/test_player.sh
       - run: dbus-run-session -- xvfb-run -a sh tool/test_web.sh
+      # The same page, at the end of the whole way through the screens, beside a bridge.
+      - run: python3 server/with_bridge.py env WEB_TARGET=integration_test/bridge_sign_in_test.dart dbus-run-session -- xvfb-run -a sh tool/test_web.sh
 
   dependencies:
     runs-on: ubuntu-24.04

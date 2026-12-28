@@ -118,8 +118,9 @@ gboolean on_decide(WebKitWebView*, WebKitPolicyDecision* decision, WebKitPolicyD
   }
   g_autoptr(FlValue) values = values_of(visit->id);
   fl_value_set_string_take(values, "address", text(address));
-  // WebKitGTK does not say whether it is a frame. Only a frame begins empty.
-  fl_value_set_string_take(values, "frame", fl_value_new_bool(address && g_str_has_prefix(address, "about:")));
+  // WebKitGTK does not say whether it is a frame, and neither do we. Only a frame begins empty.
+  const bool is_frame = address && g_str_has_prefix(address, "about:");
+  fl_value_set_string_take(values, "frame", is_frame ? fl_value_new_bool(TRUE) : fl_value_new_null());
   fl_method_channel_invoke_method(
       visit->channel, "ask", values, nullptr,
       [](GObject* channel, GAsyncResult* result, gpointer data) {

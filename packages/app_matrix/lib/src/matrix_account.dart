@@ -9,6 +9,8 @@ import 'package:app_bridges/app_bridges.dart'
         BridgeInvitation,
         BridgeRegistry,
         ConfirmedBridge,
+        HasConnections,
+        OpenConnections,
         ResolvedRoom;
 import 'package:app_core/app_core.dart';
 import 'package:http/http.dart' as http;
@@ -51,6 +53,7 @@ import 'new_session.dart';
 import 'notices.dart';
 import 'oauth.dart';
 import 'own_identity.dart';
+import 'own_keys.dart';
 import 'picture_shelf.dart';
 import 'quiet.dart';
 import 'read_marks.dart';
@@ -70,7 +73,7 @@ import 'workplace.dart';
 typedef OpenDatabase = Future<Database> Function(String name);
 
 /// A [ChatAccount] on a Matrix server.
-final class MatrixAccount implements ChatAccount {
+final class MatrixAccount implements ChatAccount, HasConnections {
   MatrixAccount._(
     this._http,
     this._messages,
@@ -190,6 +193,7 @@ final class MatrixAccount implements ChatAccount {
       _logins?.review();
     },
     onBridges: () {
+      connections.review();
       _arriving.look();
       _logins?.review();
       for (final timeline in _timelines) {
@@ -262,6 +266,17 @@ final class MatrixAccount implements ChatAccount {
   /// session, and it ends with that. The profiles of bridges are read when it
   /// is needed for the first time. Throws `BridgesUnavailable`.
   Future<BridgeRegistry> bridgeRegistry() => _bridged.registry();
+
+  /// The connections to those bridges, for as long as the session.
+  @override
+  late final OpenConnections connections = OpenConnections(
+    registry: () => _bridged.openRegistry,
+    profiles: _bridged.profiles,
+    chats: botChats,
+    looksLikeOwnKey: looksLikeOwnKey,
+    onProven: (bridge, login) => _logins?.prove(bridge, login.id.value),
+    now: _now,
+  );
 
   /// The chats with their bots, which nothing else here shows.
   late final botChats = MatrixBotChats(
@@ -480,11 +495,20 @@ final class MatrixAccount implements ChatAccount {
     }
     // An address and a code are not kept longer than they are good for.
     if (_signUpNote == null) await _trust.noteOwn(OwnNote.signUp, null);
-    // In case it could not be deleted when the user signed out.
+    // In case the program ended while the user signed out.
     unawaited(search.clear());
-    await (_limits == null ? _work.clear() : _work.clearForGood()).onError(
-      (_, _) {},
-    );
+    for (final clear in [
+      () => _trust.clearSession(keep: const {OwnNote.signUp}),
+      _limits == null ? _work.clear : _work.clearForGood,
+      _clearFiles,
+    ]) {
+      await clear().onError((_, _) {});
+    }
+  }
+
+  Future<void> _clearFiles() async {
+    await _files.clear();
+    if (_limits != null) await _files.keepOnly(const {}, oldest: _now());
   }
 
   /// Everything here would go at once if a clock that is wrong counted. So the
@@ -1118,6 +1142,8 @@ final class MatrixAccount implements ChatAccount {
     final ConfirmedBridge(:bot, :service) = look.bridge;
     Person person(String id) => _personIn(client, room, id);
     return ChatBridge(
+      id: look.bridge.id.value,
+      account: _bridged.loginOf(room.id),
       service: service.value,
       name: _bridged.knownOf(look)?.shown.serviceName.value ?? service.value,
       bot: person(bot),
@@ -1608,6 +1634,7 @@ final class MatrixAccount implements ChatAccount {
     }
     // What was written here last is for the other devices.
     await _sharing.finish();
+    await connections.close(patience: const Duration(seconds: 4));
     // Afterwards nobody could delete what was entered there.
     await botChats.finish();
     client.isLeaving = true;
@@ -1706,6 +1733,7 @@ final class MatrixAccount implements ChatAccount {
       unawaited(subscription.cancel());
     }
     _subscriptions.clear();
+    await connections.close();
     await scheduled.detach();
     await search.detach();
     _sharing.detach();
@@ -1741,15 +1769,14 @@ final class MatrixAccount implements ChatAccount {
       await MatrixStore.wipe(_messages);
       await _trust.clear(keep: keep);
       await _work.clear();
-      return _files.clear();
+      return _clearFiles();
     }
     // The app says that everything is gone, so this waits until it is.
     await deleteForGood(_messages, () => MatrixStore.wipe(_messages));
     await _trust.clear(keep: keep);
     await _trust.keepOnly(chosen: const {}, known: (_) => false);
     await _work.clearForGood();
-    await _files.clear();
-    await _files.keepOnly(const {}, oldest: _now());
+    await _clearFiles();
   }
 
   Future<void> _step(Future<void> Function() step) =>
@@ -2079,9 +2106,10 @@ final class MatrixAccount implements ChatAccount {
   Future<void> close() => _closing ??= quietly(() async {
     // What was typed is safe before anything can take long.
     await _work.finish().onError((_, _) {});
-    // A sign-in that is running can still end its session on the server. The
-    // lock must not wait longer for it.
+    // A sign-in that is running can still end its session on the server, and
+    // one at a bridge that there too. The lock must not wait longer for it.
     await Future.wait([
+      connections.close(patience: const Duration(seconds: 1)),
       _turn.timeout(const Duration(seconds: 2), onTimeout: () {}),
       _sharing.finish(),
     ]);

@@ -69,13 +69,13 @@ sh tool/screenshots.sh         # after a visible change: draws docs/screenshots;
 
 `sh tool/with_homeserver.sh sh tool/check_app.sh` adds the tests against a real Matrix server; it needs Docker. `sh tool/with_homeserver.sh sh tool/with_sign_in_server.sh sh tool/check_app.sh` also adds a server on which people sign in in the browser. Use it after changes in `app_matrix`; CI always does. `sh tool/with_sign_up_servers.sh <command>` puts five servers beside a command, one for each way in which people make an account; CI does so too.
 
-`python3 server/with_bridge.py <command>` starts Synapse with the simulated bridge for the tests that need a real bot, such as `simulated_bridge_test.dart`, `bot_room_test.dart`, `bridged_chats_test.dart`, `chat_abilities_test.dart`, `bridge_proof_test.dart` and `bridge_api_test.dart`, with `BRIDGE_SELF_SIGN=false` for `bridge_reach_test.dart`, and with `BRIDGE_REPORTS=true` and without for `message_reports_test.dart`, in `packages/app_matrix/test/integration`. CI does so when bridge code changes.
+`python3 server/with_bridge.py <command>` starts Synapse with the simulated bridge for the tests that need a real bot, such as `simulated_bridge_test.dart`, `bot_room_test.dart`, `bridge_sign_in_test.dart`, `bridged_chats_test.dart`, `chat_abilities_test.dart`, `bridge_proof_test.dart` and `bridge_api_test.dart`, with `BRIDGE_SELF_SIGN=false` for `bridge_reach_test.dart`, and with `BRIDGE_REPORTS=true` and without for `message_reports_test.dart`, in `packages/app_matrix/test/integration`. CI does so when bridge code changes.
 
 `sh tool/with_homeserver.sh sh tool/with_element.sh sh tool/check_element.sh` runs our client against Element Web; it also needs Node and Chrome. Use it after a change to what is sent to a chat or read from it; CI does so only on `main` and by hand.
 
 `sh tool/with_mail_server.sh <command>` puts mail servers beside a command, also hostile ones; see `server/mail/README.md`.
 
-`sh tool/test_web.sh` signs in on the page of an invented service with the real web engine of this system and looks for what is left on the disk. Use it after a change in `app_web` or to the window for such a page; CI does so on macOS and Linux.
+`sh tool/test_web.sh` signs in on the page of an invented service with the real web engine of this system and looks for what is left on the disk. Use it after a change in `app_web` or to the window for such a page; CI does so on macOS and Linux. `sh tool/test_web.sh iphone` does the same in a simulator, also with real fingers; it needs Xcode with a simulator of iOS. `python3 server/with_bridge.py env WEB_TARGET=integration_test/bridge_sign_in_test.dart sh tool/test_web.sh` goes through the screens of the app instead, beside the simulated bridge.
 
 While you work, `sh tool/check_app.sh changed` runs only what the changes since `main` can break, and `sh tool/check_app.sh app_core` one package. CI runs all parts side by side before a merge.
 

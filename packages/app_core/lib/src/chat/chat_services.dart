@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'chat.dart';
 import 'values.dart';
 
 /// What speaks against showing the chats of a service without a closer look.
@@ -128,6 +129,7 @@ final class ShownService {
     required this.service,
     required this.name,
     required this.bot,
+    this.canSignIn = false,
     this.stop,
   });
 
@@ -135,6 +137,9 @@ final class ShownService {
   final String service;
   final String name;
   final String bot;
+
+  /// Whether one can sign in to it here, on the page of the service.
+  final bool canSignIn;
 
   /// Null while all is well.
   final ServiceStop? stop;
@@ -144,12 +149,16 @@ final class ShownService {
 /// any more. The bot of its bridge says so in the chat with it.
 final class SignedOutService {
   const SignedOutService({
+    required this.id,
     required this.service,
     required this.name,
     required this.account,
     required this.login,
     required this.chatId,
   });
+
+  /// See [ShownService.id].
+  final String id;
 
   /// See [FoundService.service].
   final String service;
@@ -170,10 +179,14 @@ final class SignedOutService {
 /// hidden, so the user has to hear of that.
 final class UnreadableService {
   const UnreadableService({
+    required this.id,
     required this.service,
     required this.name,
     required this.chatId,
   });
+
+  /// See [ShownService.id].
+  final String id;
 
   /// See [FoundService.service].
   final String service;
@@ -181,6 +194,19 @@ final class UnreadableService {
 
   /// The chat in which it stands, see `ChatAccount.chatsWithBots`.
   final String chatId;
+}
+
+/// The accounts of the user at one service that are signed out there, whether or
+/// not the user was told.
+final class AccountsOut {
+  AccountsOut(Set<String> accounts, {required this.isAll})
+    : accounts = Set.unmodifiable(accounts);
+
+  /// See `ChatBridge.account`.
+  final Set<String> accounts;
+
+  /// Whether no other account is known there.
+  final bool isAll;
 }
 
 /// All that is known about connections to other services at one moment.
@@ -192,12 +218,14 @@ final class ServicesNow {
     List<ShownService> shown = const [],
     List<SignedOutService> signedOut = const [],
     List<UnreadableService> unreadable = const [],
+    Map<String, AccountsOut> out = const {},
     this.arriving = 0,
   }) : unanswered = Set.unmodifiable(unanswered),
        found = found == null ? null : List.unmodifiable(found),
        shown = List.unmodifiable(shown),
        signedOut = List.unmodifiable(signedOut),
-       unreadable = List.unmodifiable(unreadable);
+       unreadable = List.unmodifiable(unreadable),
+       out = Map.unmodifiable(out);
 
   /// The IDs of those that have made chats here and that the user has not
   /// chosen. Nobody was asked about them: anybody can cause such an entry, so
@@ -217,6 +245,20 @@ final class ServicesNow {
   /// The same. Only those whose key had time to come, and after which nothing
   /// shows that the account still works.
   final List<UnreadableService> unreadable;
+
+  /// By [ShownService.id]. Only what the bot of a connection that holds has
+  /// said.
+  final Map<String, AccountsOut> out;
+
+  /// Whether nothing comes through [bridge] into its chat, because the account
+  /// to which the chat belongs is signed out.
+  bool isOut(ChatBridge bridge) => switch (out[bridge.id]) {
+    null => false,
+    final gone =>
+      bridge.account == null
+          ? gone.isAll
+          : gone.accounts.contains(bridge.account),
+  };
 
   /// How many chats of these services are still to be added.
   final int arriving;

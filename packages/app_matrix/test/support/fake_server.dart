@@ -540,9 +540,13 @@ Map<String, Object?> event(
   'unsigned': ?unsigned,
 };
 
-Map<String, Object?> member(String id, {String? name}) => event(
+Map<String, Object?> member(
+  String id, {
+  String? name,
+  String membership = 'join',
+}) => event(
   'm.room.member',
-  {'membership': 'join', 'displayname': ?name},
+  {'membership': membership, 'displayname': ?name},
   sender: id,
   stateKey: id,
 );

@@ -108,7 +108,7 @@ const deletionsKept = Duration(days: 90);
               shared == row.shared &&
               sameItems(others, row.others)
           ? row
-          : LocalRecord(
+          : LocalRecord.withOthers(
               record,
               shared: shared,
               others: others,

@@ -62,7 +62,11 @@ final class ChatOverviews {
       if (last != null && last.senderId == _client.userID) {
         await _client.loadKeyOf(last);
       }
-      if (last == null || !open.contains(room.id) && !_needsLook(room, last)) {
+      final needsLook = last == null
+          // The server also counts the invitation.
+          ? server.messages > 0
+          : open.contains(room.id) || _needsLook(room, last);
+      if (!needsLook) {
         _overviews.remove(room.id);
         _server[room.id] = server;
         continue;

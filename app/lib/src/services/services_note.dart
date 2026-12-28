@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../shared/failure_text.dart';
+import 'service_dialog.dart';
+import 'service_providers.dart';
 import 'services_dialog.dart';
 import 'services_providers.dart';
 import 'services_texts.dart';
@@ -65,16 +67,33 @@ class ServicesNote extends ConsumerWidget {
         QuestionNews() => texts.servicesAskMany,
       };
 
+  /// Where one can sign in to the service, or else the chat with its bot.
+  static void _open(
+    BuildContext context,
+    WidgetRef ref,
+    String id,
+    String chatId, {
+    String? login,
+  }) {
+    final service = serviceToSignIn(ref.read(servicesProvider), id);
+    if (service == null) {
+      ref.read(openChatProvider.notifier).open(chatId);
+    } else {
+      unawaited(openService(context, service, login: login));
+    }
+  }
+
   static void _lead(BuildContext context, WidgetRef ref, ServicesNews news) {
     switch (news) {
       case StoppedNews(:final service):
         unawaited(openStoppedService(context, service));
       case SignedOutNews(:final service):
         ref.read(servicesProvider.notifier).dismiss(service);
-        ref.read(openChatProvider.notifier).open(service.chatId);
+        _open(context, ref, service.id, service.chatId, login: service.login);
       case UnreadableNews(:final service):
         ref.read(servicesProvider.notifier).dismissUnreadable(service);
-        ref.read(openChatProvider.notifier).open(service.chatId);
+        // The list of accounts there says what the message cannot.
+        _open(context, ref, service.id, service.chatId);
       case QuestionNews():
         unawaited(openServicesQuestion(context));
     }
@@ -119,6 +138,10 @@ class ServicesNote extends ConsumerWidget {
         AppButton(
           label: switch (news) {
             StoppedNews() => texts.servicesStopOpen,
+            SignedOutNews(:final service)
+                when serviceToSignIn(ref.watch(servicesProvider), service.id) !=
+                    null =>
+              texts.serviceSignInAgain,
             SignedOutNews() || UnreadableNews() => texts.servicesOutOpen,
             QuestionNews() => texts.servicesShow,
           },

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:app_core/app_core.dart';
 import 'package:app_player/app_player.dart';
 import 'package:app_vault/app_vault.dart';
+import 'package:app_web/app_web.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -27,6 +28,8 @@ import '../notices/system_notices.dart';
 import '../protection/protection.dart';
 import '../shared/device_help.dart';
 import '../sign_in/browser_sign_in_controller.dart';
+import '../web_sign_in/kept_page.dart';
+import '../web_sign_in/web_engine.dart';
 import '../workplace/kept_chats.dart';
 import '../workplace/kept_notes.dart';
 import 'appearance.dart';
@@ -87,13 +90,19 @@ final class FirstStart extends AppPhase {
 }
 
 final class Locked extends AppPhase {
-  const Locked(this.ways, {this.wasOpen = false});
+  const Locked(this.ways, {this.wasOpen = false, this.isInterrupted = false});
 
   final Set<Slot> ways;
 
   /// Whether the app was in front when it locked, or when it ended without
   /// being asked. Whoever locked it does not want to be let in again at once.
   final bool wasOpen;
+
+  /// Whether the computer locked or slept while somebody tried to open the
+  /// vault, or that took too long. Without a word the press would seem to do
+  /// nothing. The same with a wrong secret: whoever comes to the computer
+  /// afterwards does not learn whether it was the right one.
+  final bool isInterrupted;
 }
 
 /// The vault has no protection, and the system does not hand out its key. Never
@@ -249,8 +258,15 @@ final class AppController extends Notifier<AppPhase> {
   final _picture = WaitingPicture();
   final _files = WaitingFiles();
   late final _place = LeftPlace(ref.read(environmentProvider).uptime);
+  late final _kept = KeptPage(
+    uptime: ref.read(environmentProvider).uptime,
+    now: ref.read(environmentProvider).now,
+  );
   final _lockSignals = StreamController<void>.broadcast(sync: true);
   int _signals = 0;
+
+  /// How many of them were no signal of the computer, but [lock].
+  int _asked = 0;
 
   /// The lock that is still running.
   Future<void> _locking = Future.value();
@@ -754,7 +770,7 @@ final class AppController extends Notifier<AppPhase> {
   Future<void> unlock(Future<VaultSession> Function(Vault vault) open) async {
     // The files of the last session may still be closing.
     await _locking;
-    await _open(() => open(vault));
+    await _open(() => open(vault), isUnlocking: true);
   }
 
   /// Destroys the keys and every file of the vault.
@@ -804,25 +820,53 @@ final class AppController extends Notifier<AppPhase> {
 
   /// Checking a passphrase takes seconds. Somebody may lock the computer or
   /// close its lid meanwhile, and must not find everything open afterwards.
-  Future<void> _open(Future<VaultSession> Function() open) async {
+  Future<void> _open(
+    Future<VaultSession> Function() open, {
+    bool isUnlocking = false,
+  }) async {
     final environment = ref.read(environmentProvider);
     final signals = _signals;
+    final asked = _asked;
     final since = environment.uptime();
     final awake = environment.newStopwatch()..start();
-    final session = await open();
+    bool isInterrupted(LockPolicy policy) {
+      final passed = environment.uptime() - since;
+      return signals != _signals ||
+          passed - awake.elapsed > const Duration(seconds: 2) ||
+          passed >= policy.limit;
+    }
+
+    // Whoever asked for the lock knows it.
+    Locked locked() => Locked(
+      _ways,
+      wasOpen: _change != null,
+      isInterrupted: isUnlocking && asked == _asked,
+    );
+    final VaultSession session;
+    try {
+      session = await open();
+    } on SlotNotOpened catch (error) {
+      final isWrong =
+          error.failure == SlotFailure.rejected &&
+          (error.slot == Slot.passphrase || error.slot == Slot.recovery);
+      if (!isUnlocking ||
+          !isWrong ||
+          _isEnding ||
+          !isInterrupted(environment.policy ?? _policyFor(null))) {
+        rethrow;
+      }
+      state = locked();
+      return;
+    }
     final profile = await _profileIn(session);
     final policy = environment.policy ?? _policyFor(profile);
-    final passed = environment.uptime() - since;
     if (_isEnding) {
       return _locking = session.close().then((_) {}, onError: (_) {});
     }
     // Without protection there is nothing to lock: it would open again by
     // itself.
-    if (session.canLock &&
-        (signals != _signals ||
-            passed - awake.elapsed > const Duration(seconds: 2) ||
-            passed >= policy.limit)) {
-      state = Locked(_ways, wasOpen: _change != null);
+    if (session.canLock && isInterrupted(policy)) {
+      state = locked();
       return _locking = session.lock().then((_) {}, onError: (_) {});
     }
     // For the same reason: what watched over the vault before the change must
@@ -929,6 +973,7 @@ final class AppController extends Notifier<AppPhase> {
       // The drafts are where they were, and the next try goes on.
       await opened?.close();
       if (isOvertaken()) return;
+      _kept.close();
       reportEvent(AppEvent.accountNotOpened);
       state = AccountNotOpened(
         error is AccountException ? error.failure : AccountFailure.startFailed,
@@ -940,6 +985,9 @@ final class AppController extends Notifier<AppPhase> {
     // Locked or sent to the background meanwhile.
     if (isOvertaken()) return account.close();
     _place.comeBack();
+    _kept.comeBack(
+      _reachesBridges(account.state) ? account.identity?.userId : null,
+    );
     // Left for too long, and forgotten with the rest.
     if (!_place.isProtecting) ref.read(protectingProvider.notifier).end();
     if (_wasRemoved) store[LocalStore.protectLater] = 'yes';
@@ -952,6 +1000,7 @@ final class AppController extends Notifier<AppPhase> {
       now: ref.read(environmentProvider).now,
       openLink: ref.read(environmentProvider).openLink,
       pickPicture: ref.read(environmentProvider).pickPicture,
+      webEngine: ref.read(environmentProvider).openWebEngine(),
       // The screen is dark at the ear and nobody touches it. Without this a
       // long message would lock the app in the middle.
       player: ref.read(environmentProvider).openPlayer()..onUse = used,
@@ -964,6 +1013,7 @@ final class AppController extends Notifier<AppPhase> {
       drops: _drops ??= ref.read(environmentProvider).drops ?? FileDrops(),
       files: _files,
       place: _place,
+      kept: _kept,
       closesWhenLeft: _closesWhenLeft,
       eraseDevice: _eraseDevice,
       shortenDays: _shortenDays,
@@ -1047,6 +1097,7 @@ final class AppController extends Notifier<AppPhase> {
     if (!(_session?.canLock ?? true)) return;
     // An opening that is still running locks as soon as it is done.
     _signals++;
+    _asked++;
     await _autoLock?.lock();
     await _locking;
     await _withdraw();
@@ -1084,6 +1135,7 @@ final class AppController extends Notifier<AppPhase> {
     _profile = null;
     _picture.lock();
     _files.lock();
+    _kept.close();
     unawaited(_forgetCopies());
   }
 
@@ -1120,6 +1172,8 @@ final class _Target implements LockTarget {
   @override
   Future<void> suspend() {
     if (isOver) return Future.value();
+    // First, while there is still somebody who knows of it.
+    _controller._kept.leave();
     _controller._hide(const Covered());
     _controller._place.leave();
     return _session.suspend();
@@ -1133,12 +1187,23 @@ final class _Target implements LockTarget {
   }
 }
 
+/// Whether there is a session through which somebody can reach a bridge.
+bool _reachesBridges(AccountState state) => switch (state) {
+  AccountState.connecting ||
+  AccountState.online ||
+  AccountState.offline => true,
+  AccountState.signedOut ||
+  AccountState.passwordNeeded ||
+  AccountState.ended => false,
+};
+
 /// What exists only while the vault is open and in the foreground.
 final class _Content {
   _Content(
     this._account,
     this._store, {
     required this._player,
+    required WebEngine webEngine,
     required this._profile,
     required AppShortcuts shortcuts,
     required DateTime Function() now,
@@ -1153,6 +1218,7 @@ final class _Content {
     required FileDrops drops,
     required WaitingFiles files,
     required LeftPlace place,
+    required KeptPage kept,
     required bool closesWhenLeft,
     required Future<void> Function() eraseDevice,
     required Future<void> Function(KeptDays days) shortenDays,
@@ -1169,6 +1235,7 @@ final class _Content {
            openLinkProvider.overrideWithValue(openLink),
            pickPictureProvider.overrideWithValue(pickPicture),
            playerProvider.overrideWithValue(_player),
+           webEngineProvider.overrideWithValue(webEngine),
            systemLinksProvider.overrideWithValue(links),
            systemPowerProvider.overrideWithValue(power),
            browserTripsProvider.overrideWithValue(trips),
@@ -1178,6 +1245,7 @@ final class _Content {
            fileDropsProvider.overrideWithValue(drops),
            waitingFilesProvider.overrideWithValue(files),
            leftPlaceProvider.overrideWithValue(place),
+           keptPageProvider.overrideWithValue(kept),
            closesWhenLeftProvider.overrideWithValue(closesWhenLeft),
            eraseDeviceProvider.overrideWithValue(eraseDevice),
            shortenDaysProvider.overrideWithValue(shortenDays),
@@ -1191,7 +1259,11 @@ final class _Content {
     }
     _belong();
     // Before anything in the container hears of it.
-    _states = _account.states.listen((_) => _belong());
+    _states = _account.states.listen((state) {
+      _belong();
+      // Its page is nothing for whoever signs in next.
+      if (!_reachesBridges(state)) kept.close();
+    });
     // An answer from the browser counts whatever is on the screen.
     container.listen(browserSignInProvider, (_, _) {});
     // How chats look counts before the list is seen for the first time.

@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -92,6 +93,11 @@ class _WebSurfaceState extends State<WebSurface> {
       viewType: _type,
       creationParams: widget.id,
       creationParamsCodec: const StandardMessageCodec(),
+      // A finger on the page belongs to the page, whatever lies around it: a
+      // swipe that scrolls must not close the window or turn a page of the app.
+      gestureRecognizers: const {
+        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+      },
     ),
     // The key Tab leads into the page here too.
     _ => Focus(

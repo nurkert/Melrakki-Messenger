@@ -9,6 +9,7 @@ import 'package:matrix/matrix.dart' show Room, RoomId;
 import '../support/homeserver.dart';
 import '../support/own_app.dart';
 import '../support/storage.dart';
+import '../support/waiting.dart';
 
 /// Reading of single lanes on two devices of one person:
 /// sh tool/with_homeserver.sh sh tool/check_app.sh
@@ -32,6 +33,48 @@ void main() {
               )
               .onError((_, _) => timeline.state))
           .unreadOf;
+
+  for (final isEncrypted in [true, false]) {
+    test('an accepted invitation is no unread message, '
+        '${isEncrypted ? 'encrypted' : 'open'}', () async {
+      final bob = await RawUser.signUp('bob');
+      final account = await signedIn(bob.name);
+      final alice = await signedIn(await register('alice'));
+      if (isEncrypted) await alice.createIdentity();
+      final chat = await RawUser.of(alice.sdkClient!)
+          .createRoom(name: 'New', invite: [bob.id], isEncrypted: isEncrypted);
+      await enter(account.sdkClient!, RoomId(chat));
+      final Room there = alice.sdkClient!.getRoomById(RoomId(chat))!;
+      await there.requestParticipants();
+      final writer = await alice.openTimeline(chat);
+      Future<String> write(String text) async {
+        await writer.send(text);
+        return (await writer.message(text, Delivery.sent)).id;
+      }
+
+      // Synapse adds the invitation to its number when it sums up a message that
+      // came after it, every 30 seconds, and says so only with the next one.
+      await write('hello');
+      await Future<void>.delayed(const Duration(seconds: 65));
+      final id = await write('again');
+      expect((await bob.unreadIn(chat)).main, 3, reason: 'it counts one more');
+      final shown = await until(
+        account.chatUpdates,
+        () => account.chats,
+        (chats) => chats.singleOrNull?.lastMessage?.id == id,
+      );
+      // What was counted before the messages were looked at can come first.
+      await comes(
+        'the number without the invitation, not ${shown.single.unread}',
+        () => account.chats.single.unread == 2,
+      );
+      await staysSo(
+        () => account.chats.single.unread,
+        2,
+        time: const Duration(seconds: 1),
+      );
+    });
+  }
 
   for (final (isEncrypted, isSummedUp) in [
     (true, false),

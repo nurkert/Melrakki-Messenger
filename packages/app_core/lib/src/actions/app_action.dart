@@ -135,6 +135,7 @@ enum AppAction {
   openAccount(ActionGroup.app, 'primary+shift+A'),
   openAppearance(ActionGroup.app, 'primary+,'),
   openIgnored(ActionGroup.app, 'alt+shift+I', apple: 'primary+alt+shift+I'),
+  openServices(ActionGroup.app, 'alt+shift+V', apple: 'primary+alt+shift+V'),
   toggleBrightness(ActionGroup.app, 'alt+D', apple: 'primary+alt+L'),
   lock(ActionGroup.app, 'primary+shift+L'),
   openShortcuts(ActionGroup.app, 'primary+/'),

@@ -200,7 +200,7 @@ void main() {
 
     test('nothing opens without a yes', () async {
       final visit = await open();
-      Future<Object?> ask({bool isFrame = false}) => says('ask', {
+      Future<Object?> ask({bool? isFrame = false}) => says('ask', {
         'id': visit.id,
         'address': 'https://a.test/',
         'frame': isFrame,
@@ -209,12 +209,16 @@ void main() {
       watcher.may = false;
       expect(await ask(), false);
       expect(await ask(isFrame: true), false);
+      // An engine that cannot tell does not say that it was the page.
+      expect(await ask(isFrame: null), false);
       expect(watcher.heard, [
         'may https://a.test/ false',
         'may https://a.test/ false',
         'refused page https://a.test/',
         'may https://a.test/ true',
         'refused frame https://a.test/',
+        'may https://a.test/ false',
+        'refused pageOrFrame https://a.test/',
       ]);
       watcher
         ..may = true

@@ -4,6 +4,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:app/src/chats/new_chat_controller.dart';
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/lock/unlock_controller.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -57,21 +58,46 @@ void main() {
       );
 
   group('while the passphrase is checked', () {
-    Future<void> submit(WidgetTester tester) async {
-      await tester.enterText(find.byType(EditableText), testPassphrase);
+    Future<void> submit(
+      WidgetTester tester, [
+      String passphrase = testPassphrase,
+    ]) async {
+      await tester.enterText(find.byType(EditableText), passphrase);
       await tester.testTextInput.receiveAction(TextInputAction.done);
     }
 
-    Future<void> staysLocked(WidgetTester tester, AppTester app) async {
+    final word = find.textContaining('locked or asleep');
+
+    Future<void> staysLocked(
+      WidgetTester tester,
+      AppTester app, {
+      bool isSaid = true,
+    }) async {
       final seen = <AppPhase>[];
       app.container!.listen(appControllerProvider, (_, p) => seen.add(p));
       await app.until(() => seen.isNotEmpty);
+      await tester.pump();
+      expect(typed(tester), '', reason: 'nobody else finds it there');
+      if (isSaid) {
+        // Or the press would seem to have done nothing.
+        await app.until(() => word.evaluate().isNotEmpty);
+        await tester.enterText(find.byType(EditableText), 'wrong');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await app.until(
+          () => find.textContaining('is not right').evaluate().isNotEmpty,
+        );
+        expect(word, findsNothing);
+      } else {
+        // It would be said once the vault is closed.
+        await app.until(() => !app.container!.read(unlockProvider).isBusy);
+        expect(word, findsNothing);
+      }
       await app.lock();
       expect(seen, everyElement(isA<Locked>()));
       expect(find.text('Ben Brandt'), findsNothing);
-      expect(typed(tester), '');
       await app.unlock();
       expect(find.text('Ben Brandt'), findsOneWidget);
+      expect(word, findsNothing);
     }
 
     testWidgets('the computer locks', (tester) async {
@@ -80,6 +106,38 @@ void main() {
       await submit(tester);
       app.computerLocks.add(null);
       await staysLocked(tester, app);
+    });
+
+    testWidgets('a wrong one looks like the right one afterwards', (
+      tester,
+    ) async {
+      final app = await create(tester);
+      await app.start();
+      await submit(tester, 'wrong');
+      app.computerLocks.add(null);
+      await staysLocked(tester, app);
+    });
+
+    testWidgets('a check that takes too long is told truly', (tester) async {
+      final app = await create(tester);
+      var uptime = Duration.zero;
+      app
+        ..uptime = (() => uptime)
+        ..newStopwatch = (() => _AwakeSince(() => uptime));
+      await app.start();
+      await submit(tester);
+      uptime = const Duration(hours: 1);
+      expect(word, findsNothing);
+      await staysLocked(tester, app);
+    });
+
+    testWidgets('somebody locks the app, who knows why', (tester) async {
+      final app = await create(tester);
+      await app.start();
+      await submit(tester);
+      final locked = app.container!.read(appControllerProvider.notifier).lock();
+      await staysLocked(tester, app, isSaid: false);
+      await tester.runAsync(() => locked);
     });
 
     testWidgets('the computer sleeps without saying so', (tester) async {
@@ -316,4 +374,15 @@ void main() {
     go(tester, show);
     await app.until(() => app.phase is Unlocked);
   });
+}
+
+/// Of a computer that has not slept.
+final class _AwakeSince extends Stopwatch {
+  _AwakeSince(this._uptime) : _since = _uptime();
+
+  final Duration Function() _uptime;
+  final Duration _since;
+
+  @override
+  Duration get elapsed => _uptime() - _since;
 }

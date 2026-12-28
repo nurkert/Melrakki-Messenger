@@ -38,6 +38,7 @@ const _app = [
   [AppAction.openPalette, AppAction.openShortcuts],
   [
     AppAction.openAccount,
+    AppAction.openServices,
     AppAction.openIgnored,
     AppAction.toggleBrightness,
     AppAction.lock,

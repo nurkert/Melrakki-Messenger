@@ -45,6 +45,9 @@ final class _Lane {
   bool isFinished = false;
   bool isShown = true;
 
+  /// What [LaneNote.waited] said last.
+  Set<String> waited = const {};
+
   /// The one that became a lane first has the lowest.
   int age = 0;
 

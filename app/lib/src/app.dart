@@ -259,7 +259,11 @@ class _PhasesState extends ConsumerState<_Phases> {
           Locked() => AppStage(
             // A new one for each lock, or a passphrase would stay in the field.
             key: ObjectKey(phase),
-            child: LockScreen(ways: phase.ways, wasOpen: phase.wasOpen),
+            child: LockScreen(
+              ways: phase.ways,
+              wasOpen: phase.wasOpen,
+              isInterrupted: phase.isInterrupted,
+            ),
           ),
           AccountNotOpened() => AppStage(
             key: const ValueKey('not opened'),

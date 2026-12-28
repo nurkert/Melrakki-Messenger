@@ -85,7 +85,7 @@ sealed class FirstContact {
           );
         } catch (error) {
           unawaited(talk.close());
-          final problem = _problemOf(error);
+          final problem = problemOf(error);
           return NoContact(switch (problem) {
             ContactProblem.silent when answersReadable() =>
               ContactProblem.answersReadable,
@@ -111,7 +111,8 @@ sealed class FirstContact {
         _ => false,
       };
 
-  static ContactProblem _problemOf(Object error) => switch (error) {
+  /// What it means for the contact that a question to the bot failed.
+  static ContactProblem problemOf(Object error) => switch (error) {
     TimeoutException() => ContactProblem.silent,
     BridgeFailure(:final reason) => switch (reason) {
       FailReason.noAnswer => ContactProblem.silent,

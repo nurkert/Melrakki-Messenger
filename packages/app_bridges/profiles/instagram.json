@@ -41,8 +41,8 @@
         { "name": "sessionid", "from": "cookie", "domain": "instagram.com" },
         { "name": "csrftoken", "from": "cookie", "domain": "instagram.com" },
         { "name": "ds_user_id", "from": "cookie", "domain": "instagram.com" },
-        { "name": "mid", "from": "cookie", "domain": "instagram.com" },
-        { "name": "ig_did", "from": "cookie", "domain": "instagram.com" },
+        { "name": "mid", "from": "cookie", "domain": "instagram.com", "optional": true },
+        { "name": "ig_did", "from": "cookie", "domain": "instagram.com", "optional": true },
         { "name": "rur", "from": "cookie", "domain": "instagram.com", "optional": true },
         { "name": "shbid", "from": "cookie", "domain": "instagram.com", "optional": true },
         { "name": "shbts", "from": "cookie", "domain": "instagram.com", "optional": true }

@@ -3,7 +3,8 @@
 // Signs in at the simulated bridge and kills itself at one of the requests that
 // change something in the chat, before or after the server has it. Started by
 // bot_room_test.dart as:
-// killed_sign_in <package> <folder> <key> <user> <seed> <point> <before or after>
+// killed_sign_in <package> <folder> <key> <user> <seed> <point>
+// <before or after> <flow>
 // Prints the ID of the chat, and "over" if it has no such point.
 import 'dart:async';
 import 'dart:convert';
@@ -48,7 +49,7 @@ final class _KillingLine extends http.BaseClient {
 }
 
 Future<void> main(List<String> arguments) async {
-  final [root, folder, key, user, seed, point, side] = arguments;
+  final [root, folder, key, user, seed, point, side, flow] = arguments;
   await loadLibrary(root: root);
   final storage = Storage(Directory(folder), await testKey(base64Decode(key)));
   final account = await storage.openAccount(
@@ -67,7 +68,7 @@ Future<void> main(List<String> arguments) async {
   final contact = await contacting as Contact;
   await goThrough(
     contact.talk.signIn(
-      contact.methods.firstWhere((method) => method.id == 'phone'),
+      contact.methods.firstWhere((method) => method.id == flow),
     ),
     Entries(int.parse(seed)),
   );

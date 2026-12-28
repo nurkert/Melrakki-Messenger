@@ -199,7 +199,7 @@ void main() {
     );
     await timeline.message('later');
     expect(timeline.state.messages.last.reactions, hasLength(50));
-  }, timeout: const Timeout(Duration(minutes: 2)));
+  });
 
   test('odd reactions are left out', () async {
     final own = text('mine');

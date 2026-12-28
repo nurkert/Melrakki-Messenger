@@ -3,7 +3,7 @@ import 'dart:async';
 
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart'
-    show SignedOutService, UnreadableService;
+    show AccountsOut, SignedOutService, UnreadableService;
 import 'package:matrix/matrix.dart' hide LoginState;
 import 'package:meta/meta.dart';
 
@@ -462,6 +462,7 @@ final class BotLogins {
       if (one.isOut && !one.isTold)
         if (_bridged.openRegistry?[id] case final known?)
           SignedOutService(
+            id: id.value,
             service: known.bridge.service.value,
             name: known.shown.serviceName.value,
             account: one.name,
@@ -469,6 +470,51 @@ final class BotLogins {
             chatId: chatId,
           ),
   ];
+
+  /// All that are signed out, also those of which the user was told.
+  Map<String, AccountsOut> get out {
+    final known = <BridgeId, Set<String>>{};
+    final gone = <BridgeId, Set<String>>{};
+    for (final MapEntry(key: (id, login), value: (_, one))
+        in _newest().entries) {
+      (known[id] ??= {}).add(login);
+      if (one.isOut) (gone[id] ??= {}).add(login);
+    }
+    if (gone.isEmpty) return const {};
+    // A bridge need not have said anything about an account that works.
+    for (final room in _client?.rooms ?? const <Room>[]) {
+      if (_bridged.loginOf(room.id) case final login?) {
+        known[_bridged[room.id]?.bridge.id]?.add(login);
+      }
+    }
+    return {
+      for (final MapEntry(key: id, value: logins) in gone.entries)
+        id.value: AccountsOut(
+          logins,
+          isAll: known[id]!.length == logins.length,
+        ),
+    };
+  }
+
+  /// The list of [bridge] shows [login] as signed in. Counts from right after
+  /// what was said before, so that anything later still tells of it.
+  void prove(ConfirmedBridge bridge, String login) {
+    var isNews = false;
+    for (final MapEntry(key: chatId, value: other)
+        in _bridged.botChats.entries) {
+      final notes = _notes[chatId];
+      final one = notes?.all[login];
+      if (other.id != bridge.id || one == null || !one.isOut) continue;
+      isNews = true;
+      notes!.take(
+        AccountNotice(login: login, state: ''),
+        LoginState.connected,
+        one.time.add(const Duration(milliseconds: 1)),
+      );
+      unawaited(quietly(() => _saveNotes(chatId)).onError((_, _) {}));
+    }
+    if (isNews) _onChanged();
+  }
 
   Future<void> tell(SignedOutService service) async {
     final notes = _notes[service.chatId];
@@ -495,6 +541,7 @@ final class BotLogins {
       }
       if (_bridged.openRegistry?[bridge.id] case final known?) {
         result[bridge.id] ??= UnreadableService(
+          id: bridge.id.value,
           service: bridge.service.value,
           name: known.shown.serviceName.value,
           chatId: chatId,

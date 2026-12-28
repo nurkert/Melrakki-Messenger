@@ -2341,6 +2341,12 @@ final class MessageIndex {
       if (i == _events.length) break;
       final event = _events[i];
       final id = event.eventId as String;
+      if (_isEntry(event)) {
+        // The server counts an invitation too.
+        result.isAll = true;
+        first ??= i;
+        break;
+      }
       final lane = _laneOf(id);
       final message = _entries[id]?.message;
       if (lane != null && message != null && reached.contains(lane.root)) {
@@ -2382,6 +2388,27 @@ final class MessageIndex {
           .eventId;
     }
     return result;
+  }
+
+  /// Whether nothing before [event] is news to the user: they were invited with
+  /// it, or came in without an invitation. What was written while the invitation
+  /// waited is new to them, such as the message for which a bridge made the chat.
+  bool _isEntry(Event event) {
+    if (event.type != EventTypes.RoomMember || event.stateKey != _me) {
+      return false;
+    }
+    final before = event.prevContent?['membership'];
+    return switch (event.content['membership']) {
+      'invite' => before != 'invite',
+      // A server that does not say what was before can mean a new name.
+      'join' =>
+        before is String &&
+            before != 'join' &&
+            (before != 'invite' ||
+                // Then the server shows nothing from before.
+                _room.historyVisibility == HistoryVisibility.joined),
+      _ => false,
+    };
   }
 
   /// Whether the event [id] is among the events.

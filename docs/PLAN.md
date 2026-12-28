@@ -705,7 +705,7 @@ Pure Dart in `app_streams`, worked out from the messages each time a chat is ope
 | Mail topic | Message-IDs in common within one conversation (`References`, `In-Reply-To`), or joined by the user; never the subject |
 | Order | Rule plus order number |
 
-Inside one room, messages keep the order of the server: receipts follow that order, and a false timestamp must not hide a message far above. Only where several rooms or mail meet, the time plus the event ID decides, frozen on arrival and never against the order inside one of them.
+Inside one room, messages keep the order of the server: receipts follow that order, and a false timestamp must not hide a message far above. Only where several rooms or mail meet, the time plus the event ID decides, frozen on arrival and never against the order inside one of them. In the list of chats a message that claims a time in the future counts from when it came.
 
 A lane takes the lowest free column and keeps it. Loading older history never changes rows that already exist.
 
@@ -936,6 +936,8 @@ Tests check each of these defaults. If one changes, the build fails.
 ### While locked
 
 **Locked means** the database is closed, and keys, tokens and decrypted content are gone. Matrix and mail connections end. On desktop the process restarts. iOS and Android do not allow a clean restart, so Melrakki ends the isolates holding content, overwrites native key buffers, clears image and text caches and covers the app switcher preview (`FLAG_SECURE` on Android). Dart memory cannot be wiped with certainty; the threat model says so. iOS also suspends Melrakki in the background before the lock time is over, and Android may do the same. Melrakki then closes the database before suspension, checks the elapsed time on return and locks before showing anything. Until then keys can remain in the suspended process, protected only by the operating system; the threat model and the setting say so.
+
+**One thing outlives this closing, never a lock:** the open page of a service on which somebody signs in to a bridge ("Web sign-in" in section 3). Services ask for a code, and whoever fetches it leaves the app. The page stays in the web engine alone for at most three minutes, by two clocks that are looked at on return, since a suspended app runs no timer. It cannot be seen or used meanwhile, the app asks it for no cookie, and nothing of it is written. Beside it the app remembers only the user, the bridge and the account that were meant. Database, connection, keys of the session and the sign-in at the bridge end as always. When the content of the same user is there again, a new sign-in begins at the bridge, and the page is taken over only if the bridge asks for exactly the same one. If the system has ended the engine, the page is opened anew and says so. It closes and its profile is erased at once with every lock, by hand or by the time limit, with a sign-out, another user or an ended session, with a bridge that has stopped, when the vault is erased, and with the app.
 
 **Notification code never opens the vault.** By default a locked iPhone shows only "New message". The opt-in for more uses a separate small encrypted store, readable after the first unlock of the device. It holds the message keys for new messages and an access token, because the push contains only an event ID and the message must be fetched. This is the one exception to "keys and tokens are gone", and the setting says that it weakens the lock. If the key for a message is not in this store, the notice stays neutral. Turning the option off, signing out and "Erase everything" delete the store.
 
@@ -1242,7 +1244,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - New mail on iOS: by default it appears when Melrakki is open and unlocked, because a locked vault has no mail password. An optional small watcher on the user's own server reports "new mail" at once; it needs access to the mailbox, so it is opt-in and says so.
 - Mail providers in the first version: plain IMAP, Gmail, iCloud Mail. Microsoft comes later.
 - Rules, merged people, drafts, pinned chats and shortcuts sync through the Matrix account, end-to-end encrypted with a key only verified devices hold. The workplace profile takes no part.
-- Auto-lock: 5 minutes after last use, 1 minute in the workplace profile, and at once when the computer locks or sleeps. Configurable.
+- Auto-lock: 5 minutes after last use, 1 minute in the workplace profile, and at once when the computer locks or sleeps. If that happens while a passphrase is still checked, the app stays locked and says why, in the same words whether the passphrase was right or wrong. Configurable.
 - Recovery: a recovery key at setup, for a password manager or for paper. Without it and the passphrase, local data is lost; there is no back door.
 - Work happens on branches with pull requests; each task has its own git worktree. A branch is merged into `main` once its checks pass, also by the coding assistant.
 - The website goes public with preview 0.0.1 (changed on 2026-12-27, before it was the first beta).

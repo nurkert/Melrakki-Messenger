@@ -87,7 +87,8 @@ final class WorkStore {
     this.botLogins,
     this.actions,
     this.asked,
-    this.endings, {
+    this.endings,
+    this._unknownEndings, {
     required this._hasMoved,
   });
 
@@ -132,6 +133,13 @@ final class WorkStore {
   /// What the user has not dismissed yet, by the IDs of the chats.
   final Map<String, ChatEnding> endings;
 
+  /// The chats whose ending only a newer version of the app knows. As with
+  /// unknown actions, the rows wait for it, but they go like all others.
+  final Map<String, DateTime> _unknownEndings;
+
+  bool _hasEnded(String chatId) =>
+      endings.containsKey(chatId) || _unknownEndings.containsKey(chatId);
+
   /// Whether the drafts of an earlier version were taken over, see
   /// [moveDrafts].
   bool _hasMoved;
@@ -141,6 +149,9 @@ final class WorkStore {
     DateTime Function() now = DateTime.now,
   }) async {
     await takeSteps(db, steps);
+    final actions = ActionKind.values.asNameMap();
+    final kinds = EndingKind.values.asNameMap();
+    final ended = await db.query('ended_chats', orderBy: 'time');
     return WorkStore._(
       db,
       now,
@@ -151,30 +162,39 @@ final class WorkStore {
       BotLoginStore(db),
       [
         for (final row in await db.query('actions', orderBy: 'position'))
-          StoredAction(
-            id: row['id']! as String,
-            chatId: row['chat_id']! as String,
-            kind: ActionKind.values.byName(row['kind']! as String),
-            target: row['target']! as String,
-            value: row['value'] as String?,
-            lane: row['lane'] as String?,
-            hasFailed: row['has_failed'] == 1,
-          ),
+          if (actions[row['kind']] case final kind?)
+            StoredAction(
+              id: row['id']! as String,
+              chatId: row['chat_id']! as String,
+              kind: kind,
+              target: row['target']! as String,
+              value: row['value'] as String?,
+              lane: row['lane'] as String?,
+              hasFailed: row['has_failed'] == 1,
+            ),
       ],
       {
         for (final row in await db.query('asked_chats'))
           row['chat_id']! as String: row['name'] as String?,
       },
       {
-        for (final row in await db.query('ended_chats', orderBy: 'time'))
-          row['chat_id']! as String: ChatEnding(
-            chatId: row['chat_id']! as String,
-            kind: EndingKind.values.byName(row['kind']! as String),
-            name: row['name'] as String?,
-            by: Person(row['by_id']! as String, row['by_name']! as String),
-            reason: row['reason'] as String?,
-            time: DateTime.fromMillisecondsSinceEpoch(row['time']! as int),
-          ),
+        for (final row in ended)
+          if (kinds[row['kind']] case final kind?)
+            row['chat_id']! as String: ChatEnding(
+              chatId: row['chat_id']! as String,
+              kind: kind,
+              name: row['name'] as String?,
+              by: Person(row['by_id']! as String, row['by_name']! as String),
+              reason: row['reason'] as String?,
+              time: DateTime.fromMillisecondsSinceEpoch(row['time']! as int),
+            ),
+      },
+      {
+        for (final row in ended)
+          if (!kinds.containsKey(row['kind']))
+            row['chat_id']! as String: DateTime.fromMillisecondsSinceEpoch(
+              row['time']! as int,
+            ),
       },
       hasMoved: (await db.query('moved')).isNotEmpty,
     );
@@ -423,22 +443,37 @@ final class WorkStore {
   @visibleForTesting
   static const mostColumns = 200;
 
+  /// What stands behind the kind of a lane in a row of its own for
+  /// [LaneNote.waited], as JSON. Earlier versions of the app do not know such a
+  /// kind and leave it alone.
+  static const _waited = '.waited';
+
   Future<List<LaneNote>> laneNotes(String accountId, String chatId) async {
     final finished = <LaneId, String?>{};
+    final waited = <LaneId, Set<String>>{};
     final columns = <LaneId, int>{};
-    LaneId? laneIn(Map<String, Object?> row) =>
-        switch (LaneKind.values.asNameMap()[row['kind']]) {
-          // Of a newer version of the app.
-          null => null,
-          final kind => LaneId(kind, row['lane_key']! as String),
-        };
+    LaneId? laneIn(Map<String, Object?> row, [String end = '']) {
+      final name = row['kind']! as String;
+      if (!name.endsWith(end)) return null;
+      return switch (LaneKind.values.asNameMap()[name.substring(
+        0,
+        name.length - end.length,
+      )]) {
+        // Of a newer version of the app.
+        null => null,
+        final kind => LaneId(kind, row['lane_key']! as String),
+      };
+    }
+
     for (final row in await _db.query(
       'lanes',
       where: 'account_id = ? AND chat_id = ? AND is_deleted = 0',
       whereArgs: [accountId, chatId],
     )) {
-      if (laneIn(row) case final lane?) {
-        finished[lane] = row['finished_after'] as String?;
+      final after = row['finished_after'] as String?;
+      if (laneIn(row) case final lane?) finished[lane] = after;
+      if (laneIn(row, _waited) case final lane? when after != null) {
+        waited[lane] = {...(jsonDecode(after) as List).cast<String>()};
       }
     }
     for (final row in await _db.query(
@@ -449,17 +484,29 @@ final class WorkStore {
       if (laneIn(row) case final lane?) columns[lane] = row['place']! as int;
     }
     return [
-      for (final lane in {...finished.keys, ...columns.keys})
-        LaneNote(lane, column: columns[lane], finishedAfter: finished[lane]),
+      for (final lane in {...finished.keys, ...columns.keys, ...waited.keys})
+        LaneNote(
+          lane,
+          column: columns[lane],
+          finishedAfter: finished[lane],
+          waited: waited[lane] ?? const {},
+        ),
     ];
   }
 
-  /// What [note] leaves open stays as it is.
+  /// What [note] leaves open stays as it is, except for what has waited: that is
+  /// always all of it.
   Future<void> saveLaneNote(String accountId, String chatId, LaneNote note) {
-    final lane = [accountId, chatId, note.lane.kind.name, note.lane.key];
+    final LaneNote(lane: LaneId(:kind, :key), :waited) = note;
+    final lane = [accountId, chatId, kind.name, key];
     final now = _now().millisecondsSinceEpoch;
     return _db.transaction((t) async {
-      if (note.finishedAfter case final finishedAfter?) {
+      for (final (kind, value) in [
+        (kind.name, note.finishedAfter),
+        if (waited.isNotEmpty)
+          ('${kind.name}$_waited', jsonEncode([...waited])),
+      ]) {
+        if (value == null) continue;
         await t.rawInsert(
           'INSERT INTO lanes (account_id, chat_id, kind, lane_key, version, '
           'changed_at, device_id, is_deleted, finished_after) '
@@ -470,7 +517,14 @@ final class WorkStore {
           'device_id = excluded.device_id, is_deleted = 0, '
           'finished_after = excluded.finished_after '
           'WHERE finished_after IS NOT excluded.finished_after',
-          [...lane, now, shared.device, finishedAfter],
+          [accountId, chatId, kind, key, now, shared.device, value],
+        );
+      }
+      if (waited.isEmpty) {
+        await t.delete(
+          'lanes',
+          where: 'account_id = ? AND chat_id = ? AND kind = ? AND lane_key = ?',
+          whereArgs: [accountId, chatId, '${kind.name}$_waited', key],
         );
       }
       if (note.column case final column?) {
@@ -537,6 +591,7 @@ final class WorkStore {
 
   Future<void> addEnding(ChatEnding ending) async {
     endings[ending.chatId] = ending;
+    _unknownEndings.remove(ending.chatId);
     await _db.insert('ended_chats', {
       'chat_id': ending.chatId,
       'kind': ending.kind.name,
@@ -549,7 +604,8 @@ final class WorkStore {
   }
 
   Future<void> removeEnding(String chatId) async {
-    if (endings.remove(chatId) == null) return;
+    final isKnown = endings.remove(chatId) != null;
+    if (_unknownEndings.remove(chatId) == null && !isKnown) return;
     await _db.delete('ended_chats', where: 'chat_id = ?', whereArgs: [chatId]);
   }
 
@@ -588,12 +644,10 @@ final class WorkStore {
       (place, _) =>
           place.kind != SharedKind.shortcuts &&
           goes(place.key) &&
-          !(place.kind == SharedKind.drafts && endings.containsKey(place.key)),
+          !(place.kind == SharedKind.drafts && _hasEnded(place.key)),
     );
     // As the draft: whoever wrote it still has to know that it did not go out.
-    await scheduled.removeChats(
-      (chatId) => goes(chatId) && !endings.containsKey(chatId),
-    );
+    await scheduled.removeChats((chatId) => goes(chatId) && !_hasEnded(chatId));
     actions.removeWhere((action) => goes(action.chatId));
     asked.removeWhere((chatId, _) => goes(chatId));
     await _db.transaction((t) async {
@@ -646,8 +700,12 @@ final class WorkStore {
             );
           }
         });
-        for (final ending in [...endings.values]) {
-          if (ending.time.isBefore(oldest)) await removeEnding(ending.chatId);
+        for (final (chatId, ended) in [
+          for (final ending in endings.values) (ending.chatId, ending.time),
+          for (final MapEntry(:key, :value) in _unknownEndings.entries)
+            (key, value),
+        ]) {
+          if (ended.isBefore(oldest)) await removeEnding(chatId);
         }
       }, isSmall: true);
 
@@ -669,6 +727,7 @@ final class WorkStore {
     asked.clear();
     await _db.delete('asked_chats');
     endings.clear();
+    _unknownEndings.clear();
     await _db.delete('ended_chats');
     await _db.delete('lanes');
     await _db.delete('lane_columns');

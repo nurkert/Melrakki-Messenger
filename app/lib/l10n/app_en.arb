@@ -152,6 +152,7 @@
   "lockDeviceRefused": "The device did not confirm it was you. Try again, or use another way.",
   "lockSlotUnusable": "This way in is damaged. Use another one.",
   "lockUnexpected": "That did not work. Nothing was changed. Try again.",
+  "lockInterrupted": "This device was locked or asleep meanwhile, or it took too long. That is why the app stayed locked. Please unlock it once more.",
   "lockErase": "Erase everything",
   "eraseTitle": "Erase everything on this device?",
   "eraseText": "Do this only if you have neither the passphrase nor the recovery key, or if you want to start again here. Messages and keys stored here are gone for good. What is stored nowhere else cannot be brought back. Your account on the server stays.",
@@ -3001,25 +3002,73 @@
   "bridgeChatsNative": "Show them like all others",
   "bridgeChatsNativeText": "A private chat shows only the person. Otherwise you see everything as Matrix has it, also the bots that pass the messages on.",
   "servicesAskOne": "Your server is connected to {name}",
-  "@servicesAskOne": {"placeholders": {"name": {"type": "String"}}},
+  "@servicesAskOne": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "servicesAskMany": "Your server is connected to other services",
   "servicesAskOneText": "Show these chats like all others?",
   "servicesAskManyText": "{names}. Show these chats like all others?",
-  "@servicesAskManyText": {"placeholders": {"names": {"type": "String"}}},
+  "@servicesAskManyText": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "servicesTwo": "{first} and {last}",
-  "@servicesTwo": {"placeholders": {"first": {"type": "String"}, "last": {"type": "String"}}},
+  "@servicesTwo": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "last": {
+        "type": "String"
+      }
+    }
+  },
   "servicesMore": "{names} and {count} more",
-  "@servicesMore": {"placeholders": {"names": {"type": "String"}, "count": {"type": "int"}}},
+  "@servicesMore": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "servicesShow": "Show them",
   "servicesPick": "What has a tick looks like all your other chats.",
   "servicesReads": "Whoever runs your server can read these chats.",
   "servicesReadsMore": "That is so already. Nothing is sent to anybody by this, and you can take it back at any time.",
   "servicesChats": "{count, plural, =1{One chat} other{{count} chats}}",
-  "@servicesChats": {"placeholders": {"count": {"type": "int"}}},
+  "@servicesChats": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "servicesChatsAtLeast": "At least {count, plural, =1{one chat} other{{count} chats}}",
-  "@servicesChatsAtLeast": {"placeholders": {"count": {"type": "int"}}},
+  "@servicesChatsAtLeast": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "servicesAbout": "About {name}",
-  "@servicesAbout": {"placeholders": {"name": {"type": "String"}}},
+  "@servicesAbout": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "servicesUnsure": "Not certain",
   "servicesUnsureText": "These call themselves connections to a service too. Look at each one first.",
   "servicesNothing": "Nothing else was found.",
@@ -3034,9 +3083,21 @@
   "servicesDoubtAccount": "Your server says it is an account like any other. Anybody with an account there could be behind it.",
   "servicesDoubtUnchecked": "Your server has not said whose name this is. Try again later.",
   "servicesDoubtSeveral": "There is another connection to {name}. Take only the one you use.",
-  "@servicesDoubtSeveral": {"placeholders": {"name": {"type": "String"}}},
+  "@servicesDoubtSeveral": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "servicesDoubtOther": "It speaks for other services as well: {names}",
-  "@servicesDoubtOther": {"placeholders": {"names": {"type": "String"}}},
+  "@servicesDoubtOther": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "servicesDoubtIdentity": "It has another key than this device knew. Perhaps it was set up anew.",
   "servicesDoubtUnknown": "This app does not know the service. The name is what the connection calls itself, and its chats may go on showing everybody.",
   "servicesShowThis": "Show its chats all the same",
@@ -3044,24 +3105,60 @@
   "servicesNoAnswer": "Your server did not answer. Nothing has changed.",
   "servicesFailed": "That did not work. Nothing has changed.",
   "servicesSome": "Not all of them worked: {names}. Look at them once more.",
-  "@servicesSome": {"placeholders": {"names": {"type": "String"}}},
+  "@servicesSome": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "servicesStopTitle": "The connection to {name} has changed",
-  "@servicesStopTitle": {"placeholders": {"name": {"type": "String"}}},
+  "@servicesStopTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "servicesStopText": "Its chats show everybody until you have looked at it.",
   "servicesStopOpen": "Look at it",
   "servicesStopKey": "It has a new key. That happens when somebody sets it up anew on your server. If nobody told you, ask whoever runs your server first.",
   "servicesStopNoKey": "It has no key any more, though it had one. If nobody told you, ask whoever runs your server first.",
   "servicesStopOther": "It now speaks for other services as well: {names}",
-  "@servicesStopOther": {"placeholders": {"names": {"type": "String"}}},
+  "@servicesStopOther": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
   "servicesStopDescription": "What was added to describe it is not the same any more.",
   "servicesStopOnce": "One yes counts for all chats of {name}.",
-  "@servicesStopOnce": {"placeholders": {"name": {"type": "String"}}},
+  "@servicesStopOnce": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "servicesStopYes": "Show them again",
   "servicesOutTitle": "{name} has signed you out",
-  "@servicesOutTitle": {"placeholders": {"name": {"type": "String"}}},
+  "@servicesOutTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "servicesOutText": "Nothing new comes from there.",
   "servicesOutAccount": "It is about {account}. Nothing new comes from there.",
-  "@servicesOutAccount": {"placeholders": {"account": {"type": "String"}}},
+  "@servicesOutAccount": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
   "servicesOutOpen": "Open the connection",
   "servicesUnreadableTitle": "There is a message from the connection to {name}",
   "@servicesUnreadableTitle": {
@@ -3073,7 +3170,13 @@
   },
   "servicesUnreadableText": "It cannot be read on this device. It may say that you were signed out.",
   "servicesArriving": "{count, plural, =1{One chat is being added} other{{count} chats are being added}}",
-  "@servicesArriving": {"placeholders": {"count": {"type": "int"}}},
+  "@servicesArriving": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "servicesEach": "Services",
   "personStatedNumber": "{service} passes on this number as their name. Whether it is their telephone number has not been checked.",
   "@personStatedNumber": {"description": "On the page about somebody whose name is a telephone number in quotation marks", "placeholders": {"service": {"type": "String"}}},
@@ -3739,6 +3842,7 @@
   "webElsewhere": "You can sign in with the app on a Mac, an iPhone, an iPad or a computer with Linux. The chats then appear here too.",
   "webElsewhereLinux": "You can sign in with the app on a computer with Linux. The chats then appear here too.",
   "webNowhere": "The app cannot do that on any other device yet either.",
+  "webReopened": "The page had to be opened again. Please begin there once more.",
   "webEndedTitle": "You were not signed in",
   "webExpired": "It took too long, and your server no longer waits for it. Nothing was connected.",
   "webUnreachable": "The page could not be reached. Nothing was connected.",
@@ -4185,6 +4289,237 @@
   },
   "exportOpenedOpen": "You see a copy. It is deleted when the app is closed or opened again. Save the file here to keep it.",
   "protectWithoutDevice": "The next try goes without fingerprint and face. Your passphrase is enough.",
+  "actionOpenServices": "Chats from other services",
+  "serviceOpenRow": "Your account there, and signing in",
+  "serviceNotConnected": "{name} is not connected",
+  "@serviceNotConnected": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceNotConnectedRow": "Not connected",
+  "serviceAsking": "Asking the connection for your accounts",
+  "serviceNoAccount": "No account of yours is signed in there.",
+  "serviceStateIn": "Connected",
+  "serviceStateConnecting": "Is being connected",
+  "serviceStateImporting": "Connected, chats are on their way",
+  "serviceStateInterrupted": "Interrupted. Your server tries again by itself.",
+  "serviceStateOut": "Signed out",
+  "serviceStateUnknown": "Your server does not say whether it works.",
+  "serviceRiskRaised": "{name} does not like unofficial apps and sometimes asks whether it is really you.",
+  "@serviceRiskRaised": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceRiskHigh": "{name} forbids this in its rules and may restrict or close your account.",
+  "@serviceRiskHigh": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceReplaces": "Your chats stay. If you use another account, it takes the place of this one.",
+  "serviceSignIn": "Sign in",
+  "serviceSignInAgain": "Sign in again",
+  "serviceAddAccount": "Add an account",
+  "serviceSignInHere": "End that and sign in here",
+  "servicePageWaits": "The page of {name} is waiting for you.",
+  "@servicePageWaits": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "servicePageOpen": "Open the page",
+  "serviceConnecting": "{name} is being connected",
+  "@serviceConnecting": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceStarting": "Your server prepares the sign-in",
+  "serviceGoesOn": "This can take a minute. You can close this, it goes on.",
+  "serviceStays": "Stay in the app until it is done. Leaving it ends the sign-in.",
+  "serviceServerSays": "Your server says",
+  "serviceAskCode": "Enter the code",
+  "serviceAskPassword": "Enter the password",
+  "serviceAskChoice": "Choose how to go on",
+  "serviceAskOther": "Your server asks something",
+  "serviceAskWhy": "Your server needs this to sign you in to {name}. Never enter a key of this app or of your account here.",
+  "@serviceAskWhy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceAskSkip": "Can stay empty",
+  "serviceShowCode": "Enter this code at {name}",
+  "@serviceShowCode": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceShowEmoji": "Compare this with what {name} shows",
+  "@serviceShowEmoji": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceDoneTitle": "{name} is connected",
+  "@serviceDoneTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceDoneText": "Your chats appear one after the other. {name} may tell you about a new sign-in: that is your server.",
+  "@serviceDoneText": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceDoneOther": "You signed in with another account than {account}. It has taken the place of that one.",
+  "@serviceDoneOther": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceDone": "Done",
+  "serviceFailedTitle": "{name} was not connected",
+  "@serviceFailedTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceMayRunOut": "Your server did not confirm that it has ended the sign-in there. It runs out by itself.",
+  "serviceLeftWaiting": "What you entered is still being deleted from the chat with the connection. The app goes on trying, also after its next start.",
+  "serviceLeftRefused": "Your server does not let the app delete what you entered from the chat with the connection. Ask whoever runs it to delete it, and end the sign-in at {name} if you do not trust that.",
+  "@serviceLeftRefused": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceContactNotThere": "The connection does not answer to an invitation. Perhaps it is not running on your server.",
+  "serviceContactSilent": "The connection does not answer. Try again later, or ask whoever runs your server.",
+  "serviceContactCannotRead": "The connection cannot read encrypted messages. So that nobody else reads what you enter, you cannot sign in with this app.",
+  "serviceContactWantsEncryption": "The connection accepts only encrypted messages, and this one was not.",
+  "serviceContactAnswersReadable": "The connection answers without encryption, so your server could read every code. You cannot sign in with this app.",
+  "serviceContactDeclined": "Your server does not allow you to use this connection. Ask whoever runs it.",
+  "serviceContactDeviceNotTrusted": "The connection does not trust this device yet. Confirm the device in your account first.",
+  "serviceContactBotNotChecked": "Nobody has confirmed the key of the connection. Compare it once, then nobody else can read what you enter.",
+  "serviceContactNotAlone": "Somebody else is in the chat with the connection. Nothing was sent, so that they do not read along.",
+  "serviceContactNotConfirmed": "The connection has changed. Look at it first, under “Chats from other services”.",
+  "serviceContactIsOpen": "The app is still talking to the connection. Try again in a moment.",
+  "serviceContactNotAllowedHere": "This device does not talk to connections. Use a device of your own.",
+  "serviceContactNotUnderstood": "The app did not understand the connection. Perhaps it is newer than this app.",
+  "serviceContactUnreachable": "Your server cannot be reached.",
+  "serviceFailWrongInput": "That was not accepted. Look at it again, or start anew.",
+  "serviceFailCaptcha": "{name} wants a security check that cannot be shown here. Finish it in the app of {name} or in a browser, then start again.",
+  "@serviceFailCaptcha": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceFailExpired": "It took too long. Nothing was connected.",
+  "serviceFailDeclined": "{name} has refused the sign-in. Nothing was connected.",
+  "@serviceFailDeclined": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceFailCancelled": "You have ended the sign-in. Nothing was connected.",
+  "serviceFailBusy": "Another sign-in is still open, perhaps on another device of yours.",
+  "serviceFailTooMany": "No more accounts are possible there. Sign one of them out first.",
+  "serviceFailAlready": "This account is signed in already, or belongs to somebody else on your server.",
+  "serviceFailNotSignedIn": "Your server says that the account is not signed in.",
+  "serviceFailNotAllowed": "Your server does not allow you to do that. Ask whoever runs it.",
+  "serviceFailNotFound": "The connection does not know this account any more. Sign in as if for the first time.",
+  "serviceFailLimited": "{name} lets nobody in from your server for a while. Try again in some hours, not at once.",
+  "@serviceFailLimited": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceFailOtherWay": "The connection wants to go on in a way that this app cannot show yet. The sign-in was ended.",
+  "serviceFailNotSupported": "The connection does not offer to sign in on the page of {name}. Perhaps it is too old or too new for this app.",
+  "@serviceFailNotSupported": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceFailUnknownCommand": "The connection did not know what to do with that. Perhaps it is too old for this app.",
+  "serviceFailNotReadable": "The connection could not read what the app has sent. Try again.",
+  "serviceFailBridge": "{name} or your server has refused it. If {name} asks you something in its app, answer that first.",
+  "@serviceFailBridge": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceFailLost": "The connection has lost the sign-in, perhaps because it was started again. Start anew.",
+  "serviceFailNoAnswer": "The connection did not answer in time. It may have worked all the same: look at your accounts first.",
+  "serviceFailUnreachable": "The line to your server broke. Nothing more was sent.",
+  "serviceFailOtherBridge": "The connection is not the one you have confirmed. Nothing was sent.",
+  "serviceFailNotUnderstood": "The app did not understand the answer, so it has ended the sign-in. It is not counted as a success.",
+  "serviceEntryClosed": "The question is not open any more. Nothing was sent.",
+  "serviceEntryMissing": "This is still empty.",
+  "serviceEntryNotALine": "Only one line without hidden characters is possible.",
+  "serviceEntryCommand": "The connection would take that for a command, so it was not sent.",
+  "serviceEntryConsent": "Your server could read this, so it was not sent.",
+  "serviceEntryOwnKey": "This looks like a recovery key. No service needs it, so it was not sent.",
+  "serviceEntryNotAnOption": "Choose one of these.",
+  "serviceEntryWrongForm": "This does not have the right form.",
+  "webNotOpenedPart": "{host} was not opened. If the page does not go on, that is why.",
+  "@webNotOpenedPart": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "webRefusedPart": "The page wanted something from {host}, for example a security check. This window shows only what is from {service}, so that nobody else can catch your password. If it does not go on, finish the check in the app of {service} or in a browser, then start again here.",
+  "@webRefusedPart": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "mailHidden": "Hidden text?",
   "mailSourceReadable": "Readable",
   "mailSourceBytes": "As received",
