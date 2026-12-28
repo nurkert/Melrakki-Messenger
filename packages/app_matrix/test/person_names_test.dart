@@ -557,6 +557,53 @@ void main() {
     expect(asked, inInclusiveRange(1, 2));
   });
 
+  test('a yes to a bridge reads only its own chats again, in parts', () async {
+    String own(int i) => '!own$i:example.test';
+    String other(int i) => '!other$i:example.test';
+    String ghost(int i) => '@whatsapp_lid-9182736455$i:example.test';
+    Map<String, Object?> chatWith(String id, String who, {bool isOwn = true}) {
+      world.called[who] = 'Lena (WA)';
+      return world.room(
+        id,
+        others: [if (isOwn) bot, who],
+        marks: isOwn ? null : const [],
+        isEncrypted: true,
+        timeline: [
+          called(who, 'Lena (WA)'),
+          text('Hello', sender: who),
+        ],
+      );
+    }
+
+    await start({
+      for (var i = 10; i < 60; i++) own(i): chatWith(own(i), ghost(i)),
+      for (var i = 10; i < 20; i++)
+        other(i): chatWith(other(i), '@p$i:example.test', isOwn: false),
+    }, isConfirmed: false);
+    await account.looks(other(19), (chat) => chat.lastMessage != null);
+    await account.looks(own(59), (chat) => chat.lastMessage != null);
+    final told = <List<String>>[];
+    final listening = account.news.listen(
+      (all) => told.add([for (final one in all.chats) one.chat.id]),
+    );
+    addTearDown(listening.cancel);
+    // Whoever wrote last is looked for on the disk once, after the first sync.
+    for (var before = -1; before != told.length;) {
+      before = told.length;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    told.clear();
+    await account.confirm();
+    for (var i = 10; i < 60; i++) {
+      await account.looks(
+        own(i),
+        (chat) => chat.lastMessage?.senderName == 'Lena',
+      );
+    }
+    expect(told.expand((ids) => ids), isNot(contains(startsWith('!other'))));
+    expect(told.map((ids) => ids.length), everyElement(lessThanOrEqualTo(20)));
+  });
+
   test(
     'a yes to a bridge changes what was read before, beside another',
     () async {

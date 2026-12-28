@@ -867,16 +867,47 @@ final class MatrixAccount implements ChatAccount {
   /// chat for the list and for notices.
   void _countAgain(Set<String>? chatIds) {
     final overviews = _overviews;
-    final rooms = [
-      for (final room in _client?.rooms ?? const <Room>[])
-        // One whose bridge is gone has the names of before too.
-        if (overviews?.holds(room.id) ?? false
-            ? chatIds?.contains(room.id) ?? true
-            : room.notificationCount > 0 &&
-                  (chatIds?.contains(room.id) ?? _bridged[room.id] != null))
-          room,
-    ];
-    if (rooms.isNotEmpty) _look(rooms);
+    for (final room in _client?.rooms ?? const <Room>[]) {
+      final isRead = overviews?.holds(room.id) ?? false;
+      final isMeant =
+          chatIds?.contains(room.id) ??
+          (_bridged[room.id] != null ||
+              // One whose bridge is gone has the names of before.
+              isRead && overviews!.hasOldNames(room));
+      if (isMeant && (isRead || room.notificationCount > 0)) {
+        _toCount.add(room.id);
+      }
+    }
+    if (!_isCounting && _toCount.isNotEmpty) unawaited(_countOn());
+  }
+
+  final _toCount = <String>{};
+  var _isCounting = false;
+
+  /// So many at once that a new message does not wait for hundreds of chats.
+  static const _countedAtOnce = 20;
+
+  /// What stands at the top of the list comes first.
+  Future<void> _countOn() async {
+    _isCounting = true;
+    try {
+      while (_toCount.isNotEmpty) {
+        final client = _client;
+        if (client == null) return _toCount.clear();
+        final listed = [
+          for (final chat in chats)
+            if (_toCount.contains(chat.id)) chat.id,
+        ];
+        final part = {
+          ...(listed.isEmpty ? _toCount : listed).take(_countedAtOnce),
+        };
+        _toCount.removeAll(part);
+        _look([for (final id in part) ?client.getRoomById(RoomId(id))]);
+        await _looking;
+      }
+    } finally {
+      _isCounting = false;
+    }
   }
 
   bool _isOwnAtService(String chatId, String userId) =>

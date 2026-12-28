@@ -7,6 +7,7 @@ import 'package:matrix/matrix.dart';
 import 'action_queue.dart';
 import 'matrix_client.dart';
 import 'message_index.dart';
+import 'whose_name.dart';
 import 'work_store.dart';
 
 /// Null [counts] if there can be older ones than the [unread] messages. Then
@@ -122,6 +123,19 @@ final class ChatOverviews {
 
   /// Whether the messages of a chat are kept here, with the names of then.
   bool holds(String chatId) => _overviews.containsKey(chatId);
+
+  /// Whether somebody is called otherwise there by now.
+  bool hasOldNames(Room room) {
+    final overview = _overviews[room.id];
+    if (overview == null) return false;
+    return {
+      for (final message in [?overview.last, ...overview.unread])
+        (message.senderId, message.senderName, message.senderMark?.service),
+    }.any((then) {
+      final now = _client.personIn(room, then.$1);
+      return (then.$1, now.name, now.mark?.service) != then;
+    });
+  }
 
   static Message? _lastIn(MessageIndex index) =>
       index.messages.where((m) => m.content.isNews).firstOrNull;
