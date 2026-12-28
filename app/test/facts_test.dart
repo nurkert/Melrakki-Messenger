@@ -141,7 +141,7 @@ void main() {
   test('every text of a message has its row', () {
     final used = {
       for (final match in RegExp(
-        r'texts\s*\.(\w+)',
+        r'\btexts\s*\.(\w+)',
       ).allMatches(File('lib/src/home/message_view.dart').readAsStringSync()))
         match[1]!,
     };

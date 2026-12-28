@@ -120,46 +120,51 @@ void main() {
       .evaluate()
       .isNotEmpty;
 
-  testApp('the time stands below its message, from right to left too', (
-    tester,
-  ) async {
-    final app = await open(
-      tester,
-      FakeTimeline([
-        message('mine', sender: anna, time: _start),
-        message('theirs', time: _start.subtract(const Duration(hours: 1))),
-      ]),
-    );
-    // The newest comes first. The outer edges of a bubble and of the note below it are close together.
-    void check({required bool mirrored}) {
-      final notes = find.byType(AppMessageNote);
-      for (final (i, text) in ['mine', 'theirs'].indexed) {
-        final look = tester.getRect(
-          find.descendant(
-            of: bubble(text),
-            matching: find.byType(AppBubbleLook),
-          ),
-        );
-        final note = tester.getRect(notes.at(i));
-        (text == 'mine') != mirrored
-            ? expect(note.right, closeTo(look.right, 1), reason: text)
-            : expect(note.left, closeTo(look.left, 1), reason: text);
+  testApp(
+    'the time stands in the corner of its bubble, from right to left too',
+    (tester) async {
+      final app = await open(
+        tester,
+        FakeTimeline([
+          message('mine', sender: anna, time: _start),
+          message('theirs', time: _start.subtract(const Duration(hours: 1))),
+        ]),
+      );
+      void check({required bool mirrored}) {
+        for (final text in ['mine', 'theirs']) {
+          final look = tester.getRect(
+            find.descendant(
+              of: bubble(text),
+              matching: find.byType(AppBubbleLook),
+            ),
+          );
+          final time = tester.getRect(
+            find.descendant(
+              of: bubble(text),
+              matching: find.byType(AppCornerText),
+            ),
+          );
+          expect(look.bottom - time.bottom, lessThan(12), reason: text);
+          mirrored
+              ? expect(time.left - look.left, closeTo(13, 0.1), reason: text)
+              : expect(look.right - time.right, closeTo(13, 0.1), reason: text);
+        }
       }
-    }
 
-    check(mirrored: false);
-    await app.showMirrored(
-      UncontrolledProviderScope(
-        container: (app.phase as Unlocked).content,
-        child: ActionScope(
-          registry: ActionRegistry(),
-          keymap: Keymap.defaults,
-          child: const ConversationView(chatId: 'a'),
+      check(mirrored: false);
+      await app.showMirrored(
+        UncontrolledProviderScope(
+          container: (app.phase as Unlocked).content,
+          child: ActionScope(
+            registry: ActionRegistry(),
+            keymap: Keymap.defaults,
+            child: const ConversationView(chatId: 'a'),
+          ),
         ),
-      ),
-    );
-    check(mirrored: true);
-  });
+      );
+      check(mirrored: true);
+    },
+  );
 
   group('replying', () {
     testApp('from the menu, with the quote and the draft kept', (tester) async {
@@ -352,11 +357,11 @@ void main() {
       expect(timeline.calls.last, 'edit $id line four');
       expect(typed(tester), isEmpty);
       final edited = tester.widget<AppBubble>(bubble('line four'));
-      expect(edited.mark, 'edited');
+      expect(edited.corner.mark, 'edited');
       expect(edited.semanticLabel, contains('edited'));
 
       // Every wording can be read.
-      edited.onMark!();
+      edited.corner.onMark!();
       await app.settle();
       expect(find.byType(MessageDetailsDialog), findsOneWidget);
       expect(find.text('line 4'), findsOneWidget);

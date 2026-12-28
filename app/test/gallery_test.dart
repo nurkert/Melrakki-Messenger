@@ -39,6 +39,14 @@ void main() {
   );
 
   picture(
+    'group',
+    Topic.conversation,
+    'Many people, and still easy to follow.',
+    places: [onPhone, onPhone.dark, onComputer],
+    act: (at) => at.open(Story.house),
+  );
+
+  picture(
     'poll',
     Topic.conversation,
     'A poll settles when everybody leaves.',
