@@ -1182,6 +1182,10 @@ class _QuestionsState extends State<_Questions> {
       ),
   };
 
+  late final _places = {
+    for (final field in widget.step.fields) field.id: GlobalKey(),
+  };
+
   /// The telephone number that is none yet.
   String? _badNumber;
   EntryException? _problem;
@@ -1211,7 +1215,10 @@ class _QuestionsState extends State<_Questions> {
       for (final field in widget.step.fields) field.id: _entryOf(field),
     };
     final bad = entries.entries.where((one) => one.value == null).firstOrNull;
-    if (bad != null) return setState(() => _badNumber = bad.key);
+    if (bad != null) {
+      setState(() => _badNumber = bad.key);
+      return _showField(bad.key);
+    }
     for (final field in widget.step.fields) {
       if (field.kind.isName) {
         widget.names[field.kind] = _fields[field.id]!.text;
@@ -1236,7 +1243,25 @@ class _QuestionsState extends State<_Questions> {
       // The same as with the page.
       if (mounted) setState(() => _wasLost = true);
     }
-    if (mounted) setState(() => _isBusy = false);
+    if (!mounted) return;
+    setState(() => _isBusy = false);
+    if (_problem case final problem?) _showField(problem.field);
+  }
+
+  /// With large text the button is far below the field, and nobody would see
+  /// what is wrong there.
+  void _showField(String? id) {
+    final place = _places[id] ?? _places.values.first;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = place.currentContext;
+      if (context == null || !context.mounted) return;
+      unawaited(
+        Scrollable.ensureVisible(
+          context,
+          duration: AppTheme.of(context).duration(AppDurations.fast),
+        ),
+      );
+    });
   }
 
   String? _errorOf(AppLocalizations texts, SignInField field) {
@@ -1311,6 +1336,7 @@ class _QuestionsState extends State<_Questions> {
               ),
           ] else
             AppTextField(
+              key: _places[field.id],
               label: field.kind == FieldKind.phone
                   ? texts.servicePhone
                   : _label(field),

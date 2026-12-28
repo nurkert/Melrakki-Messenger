@@ -244,13 +244,13 @@ Nobody ever writes to a bot or copies a cookie, token or command. Connecting tak
 | Done, failed | The connected account, or one sentence that says what to do next |
 | Not supported | Another way to sign in, or the bot's chat |
 
-- **The best way comes first.** Melrakki asks the bridge which ways it offers and puts the easiest for this device on top: on a phone a way without a QR code where there is one. The others stay one tap away; ways for experts are hidden behind "More".
+- **The best way comes first.** Melrakki asks the bridge which ways it offers and puts the easiest for this device on top: on a phone a way without a QR code where there is one. The others stay one tap away; ways for experts stand apart below them.
 - **Done is proven, not read.** Melrakki reads the bridge's list of accounts before and after. A new sign-in counts only if a new account ID is there and connected; signing in again counts only if the same ID changed to connected. An account that was there before proves nothing.
 - **Feedback at every moment:** loading, waiting for the service, connecting, importing chats, done. Every step has a time limit, because a bot can fall silent.
 - **Cancel** ends the sign-in on the bridge too. Where a bridge cannot cancel, as with Discord's QR code, Melrakki hides the code and says that it runs out by itself. If a sign-in from another app is open, Melrakki asks before ending it.
 - **A lost sign-in,** for example after a restart of the bridge, is named as such and starts again with one tap.
 - **An expired session** offers "Sign in again" in the affected chats and keeps the history. Bridgev2 bots report this in a machine-readable field; Melrakki trusts it only from the confirmed bot. The page names the account that is meant and says that another one would replace it, because the bridge then signs the old one out at the service. If another ID comes back, Melrakki says so clearly.
-- **Every account** has a visible "Disconnect".
+- **Every account** has a page with "Sign out".
 - **Honest notice before connecting:** the bridge can use this account like a signed-in device, and the service may object to unofficial clients. For services with a high risk it says that they forbid it and may close the account.
 
 **QR code with the service's app on the same phone.** A phone cannot scan its own screen, and Signal's app on purpose does not link from an address or a picture in the photo library, so that nobody can be tricked into linking a stranger's device. Melrakki does not work around this. The code has to be on another screen for a moment:
@@ -259,7 +259,7 @@ Nobody ever writes to a bot or copies a cookie, token or command. Connecting tak
 2. **Any second phone, tablet or computer** photographs the code, and the service's app scans that picture. Melrakki explains this in three pictures, asks for a fresh code only once the other device is ready, and shows the seconds left. Signal's bridge renews the code every 45 seconds; a late scan uses the next one.
 3. **Later, at a computer.** Linking is needed once and then serves all devices, so Melrakki offers a reminder.
 
-This applies to every QR step on a phone, whatever the service.
+This applies to every QR step on a phone, whatever the service. None of it is built: drawing a code needs a library, and none has been chosen. Until then the app says that a service needs a code to scan, and offers another way where there is one.
 
 **Web sign-in.** The page opens in a window inside Melrakki, which waits until all required values exist and the address means "signed in", passes them to the bridge and closes. Page and requested values come from the API, or from the profile when the chat is used. The API names no list of allowed domains, and what it names is chosen by the bridge. Where a profile exists, its domains are therefore the limit for the API too, and anything outside is refused. For a service without a profile Melrakki shows page, domains and requested values before the window opens, as for an imported profile. Two-factor codes, security checks and cookie notices happen on the service's page, as the person knows them.
 

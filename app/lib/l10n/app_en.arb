@@ -4610,9 +4610,9 @@
   },
   "serviceHelpUnknown": "Your server does not say what would help.",
   "serviceWishBack": "Back",
-  "serviceWishBackAnew": "Start again. This sign-in ends, and you enter everything once more.",
+  "serviceWishBackAnew": "This sign-in ends, and you enter everything once more.",
   "serviceWishSendAgain": "Send the code again",
-  "serviceWishSendAgainAnew": "Get a new code. For that this sign-in ends, and you enter everything once more.",
+  "serviceWishSendAgainAnew": "For a new code this sign-in ends, and you enter everything once more.",
   "serviceCheckDone": "Your server says that {name} has accepted the check. Send your message once more to see whether it gets through.",
   "@serviceCheckDone": {
     "placeholders": {
@@ -4677,7 +4677,7 @@
       }
     }
   },
-  "serviceSignOutText": "Your server ends the sign-in of {account} at {name}. After that nothing new comes from there, and nothing you write there arrives. Normally your chats stay here. You can sign in again at any time.",
+  "serviceSignOutText": "Your server ends the sign-in of {account} at {name}. After that nothing comes from there, and nothing you write there arrives. Normally your chats stay here.",
   "@serviceSignOutText": {
     "placeholders": {
       "account": {
@@ -4739,8 +4739,8 @@
       }
     }
   },
-  "servicePhoneBad": "This is not a whole number yet. Begin with the code of the country, for example +49.",
-  "serviceStaysPhone": "Stay in the app until it is done: leaving it ends the sign-in. If you need {name} on this same phone for it, sign in on a computer instead. Once is enough for all your devices.",
+  "servicePhoneBad": "Begin with the code of the country, for example +49, and write the whole number.",
+  "serviceStaysPhone": "Stay in the app until it is done. If you need {name} on this phone for it, sign in on a computer instead: once is enough for all your devices.",
   "@serviceStaysPhone": {
     "placeholders": {
       "name": {

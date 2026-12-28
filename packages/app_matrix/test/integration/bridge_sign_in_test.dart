@@ -312,6 +312,110 @@ void main() {
     expect(chat.where((one) => holds(one.text, '98765')), isEmpty);
   });
 
+  test('a number, a code and a password, then a code to type beside that '
+      'account, and signing one of them out', () async {
+    final storage = await accounts.newStorage();
+    final account = await open(storage);
+    await account.signInAs(await register('ways'));
+    await account.reaches(AccountState.online);
+    await account.createIdentity();
+    final connection = await confirm(account);
+    await connection.open();
+    SignInMethod way(String id) =>
+        connection.ways.singleWhere((one) => one.id == id);
+
+    /// Answers the next question, which is about [kind].
+    Future<void> say(FieldKind kind, String entry, {bool again = false}) async {
+      final now = await comes(
+        connection,
+        'the question for ${kind.name}',
+        (now) =>
+            !now.isSigningIn ||
+            now.step is AskStep &&
+                (now.step! as AskStep).fields.single.kind == kind &&
+                ((now.step! as AskStep).problem != null) == again,
+      );
+      expect(now.step, isA<AskStep>(), reason: '${reason(now)}');
+      await connection.answer(
+        now.step!.id,
+        SignInAnswer({(now.step! as AskStep).fields.single.id: Secret(entry)}),
+      );
+    }
+
+    // Numbers that are kept for films and tests.
+    final number =
+        '1555010${DateTime.now().microsecond.toString().padLeft(4, '0')}';
+    final other =
+        '1555011${DateTime.now().microsecond.toString().padLeft(4, '0')}';
+    await connection.signIn(way: way('phone'));
+    await say(FieldKind.phone, '+$number');
+    await say(FieldKind.code, '98765');
+    await say(FieldKind.code, '12345', again: true);
+    await say(FieldKind.password, 'wrong horse');
+    await say(FieldKind.password, 'right horse', again: true);
+    final first = await comes(connection, 'the end', (now) => !now.isSigningIn);
+    expect(first.step, isA<SignInDone>(), reason: '${reason(first)}');
+    expect(first.logins!.single.id.value, number);
+    connection.leave();
+
+    await connection.signIn(way: way('code'));
+    await say(FieldKind.phone, '+$other');
+    final shown = await comes(
+      connection,
+      'the code',
+      (now) => now.step is ShowStep || !now.isSigningIn,
+    );
+    expect((shown.step! as ShowStep).kind, ShowKind.code);
+    expect(shown.logins, hasLength(1), reason: 'nothing is proven yet');
+    final second = await comes(
+      connection,
+      'the end',
+      (now) => !now.isSigningIn,
+    );
+    expect(second.step, isA<SignInDone>(), reason: '${reason(second)}');
+    expect((second.step! as SignInDone).login.id.value, other);
+    connection.leave();
+
+    await connection.signOut(
+      connection.now.logins!.singleWhere((one) => one.id.value == number),
+    );
+    expect(connection.now.logins!.single.id.value, other);
+    // The user has done it, so nobody is told that the service did.
+    expect(account.services.now.signedOut, isEmpty);
+
+    const values = [
+      '98765',
+      '12345',
+      'wrong horse',
+      'right horse',
+      'ABCD-EFGH',
+    ];
+    await expectClean(account, connection, values);
+    await account.close();
+    final dump = await storage.dump();
+    for (final value in values) {
+      expect(holds(dump, value), isFalse, reason: value);
+    }
+  });
+
+  test('a way that cannot be shown yet ends on both sides, and the next one '
+      'begins', () async {
+    final account = await signedIn('scan');
+    final connection = await confirm(account);
+    await connection.open();
+    await connection.signIn(
+      way: connection.ways.singleWhere((one) => one.id == 'qr'),
+    );
+    final now = await comes(connection, 'the end', (now) => !now.isSigningIn);
+    expect(reason(now), FailReason.needsOtherMethod);
+    await connection.signIn(
+      way: connection.ways.singleWhere((one) => one.id == 'phone'),
+    );
+    await comes(connection, 'the question', (now) => now.step is AskStep);
+    await connection.cancel();
+    await expectClean(account, connection, const ['#invented']);
+  });
+
   test('one from another device is ended only with a yes, and one that a lock '
       'has ended does not stay open', () async {
     final storage = await accounts.newStorage();

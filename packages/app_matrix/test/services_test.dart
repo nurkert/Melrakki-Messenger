@@ -208,9 +208,17 @@ void main() {
       }
       final found = await start(rooms);
       expect(found, hasLength(6));
+      // What the app could connect and nobody has seen there.
+      expect(account.services.now.missing, ['Messenger']);
       for (final one in found) {
         expect(one.doubts, isEmpty, reason: one.name);
         expect(await account.services.show(one), isNull, reason: one.name);
+      }
+      expect(account.services.now.missing, ['Messenger']);
+      for (final one in account.services.now.shown) {
+        expect(one.hasAccounts, isTrue, reason: one.name);
+        // Its code to scan cannot be drawn yet.
+        expect(one.canSignIn, one.service != 'signal', reason: one.name);
       }
       for (final id in rooms.keys) {
         final isPrivate = id.contains('-dm');

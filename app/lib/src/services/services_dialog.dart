@@ -563,7 +563,8 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
     final now = ref.read(servicesProvider);
     final isOpen =
         now.found?.any((s) => s.doubts.contains(ServiceDoubt.notChecked)) ??
-        now.unanswered.isNotEmpty;
+        // Also without a question: what is missing is known only then.
+        true;
     // Not while this is built.
     if (isOpen) {
       scheduleMicrotask(() {

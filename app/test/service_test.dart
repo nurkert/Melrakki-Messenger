@@ -205,6 +205,126 @@ void main() {
     expect(connection.calls, ['open', 'sign in']);
   });
 
+  testApp('each service leads to its accounts, and what is missing is named', (
+    tester,
+  ) async {
+    final account = _account();
+    account.services
+      ..missing = ['Films', 'Letters']
+      ..shown = const [
+        _service,
+        ShownService(
+          id: 'two',
+          service: 'two',
+          name: 'Sounds',
+          bot: '@soundbot:example.org',
+          canSignIn: true,
+          hasAccounts: true,
+        ),
+        ShownService(
+          id: 'three',
+          service: 'three',
+          name: 'Papers',
+          bot: '@paperbot:example.org',
+          hasAccounts: true,
+        ),
+        // Nothing describes it, so there is no page that could only fail.
+        ShownService(
+          id: 'four',
+          service: 'four',
+          name: 'Stamps',
+          bot: '@stampbot:example.org',
+        ),
+      ];
+    final (app, _) = await open(tester, account);
+    await app.run(AppAction.openServices);
+    Finder row(String name, String text) => find.ancestor(
+      of: inDialog(find.text(text)),
+      matching: find.widgetWithText(AppRow, '\u2068$name\u2069'),
+    );
+    expect(row('Photos', 'Your account there, and signing in'), findsOneWidget);
+    expect(row('Sounds', 'No chats from there yet. Sign in'), findsOneWidget);
+    expect(row('Papers', 'Your account there'), findsOneWidget);
+    expect(
+      inDialog(find.widgetWithText(AppRow, '\u2068Stamps\u2069')),
+      findsNothing,
+    );
+    expect(
+      says('no sign yet of a connection to Films, Letters'),
+      findsOneWidget,
+    );
+  });
+
+  testApp('out of several accounts one is chosen, and none by itself', (
+    tester,
+  ) async {
+    final connection = FakeConnection(
+      logins: [
+        login('17', name: 'anna_example', state: LoginState.signInAgain),
+        login('18', name: 'work', state: LoginState.signInAgain),
+      ],
+    );
+    final (app, _) = await open(tester, _account(connection: connection));
+    await app.run(AppAction.openServices);
+    await app.tap(inDialog(find.widgetWithText(AppRow, _photos)));
+    expect(says('Choose the one'), findsOneWidget);
+    expect(find.text('Sign in again'), findsNothing);
+    await app.tap(says('work'));
+    await say(app, 'Sign in again');
+    expect(connection.calls.last, 'sign in 18');
+  });
+
+  testApp('a service that waits in its own app says so', (tester) async {
+    final connection = FakeConnection(
+      logins: [
+        BridgeLogin(
+          id: const LoginId('17'),
+          name: BridgeText('anna_example'),
+          state: LoginState.signInAgain,
+          help: LoginHelp.openApp,
+        ),
+      ],
+    );
+    final (app, _) = await open(
+      tester,
+      _account(connection: connection, isOut: true),
+    );
+    await app.press('Sign in again');
+    expect(says('Signing in again here does not help'), findsOneWidget);
+    expect(
+      tester
+          .widget<AppButton>(
+            inDialog(find.widgetWithText(AppButton, 'Sign in again')),
+          )
+          .kind,
+      AppButtonKind.secondary,
+    );
+  });
+
+  testApp('a sign-out that fails is said, and one that is gone is over', (
+    tester,
+  ) async {
+    final connection = FakeConnection(logins: [login('17'), login('18')])
+      ..signOutProblem = FailReason.noAnswer
+      ..signsOut = false;
+    final (app, _) = await open(tester, _account(connection: connection));
+    await app.run(AppAction.openServices);
+    await app.tap(inDialog(find.widgetWithText(AppRow, _photos)));
+    await app.tap(says('17'));
+    await say(app, 'Sign out');
+    await say(app, 'Sign out');
+    expect(says('did not answer in time'), findsOneWidget);
+    expect(
+      connection.calls.where((c) => c.startsWith('sign out')),
+      hasLength(1),
+    );
+    // The same answer is missing, but the list says it.
+    connection.signsOut = true;
+    await say(app, 'Sign out');
+    expect(says('17\u2069 is signed out.'), findsOneWidget);
+    expect(find.text('Sign out of Photos?'), findsNothing);
+  });
+
   testApp('what an earlier sign-in has left is said at once', (tester) async {
     final connection = FakeConnection(
       logins: [login('17', state: LoginState.signInAgain)],
@@ -818,7 +938,91 @@ void main() {
         );
         await app.settle();
         await shot('done');
-        await say(app, texts.serviceDone);
+        connection
+          ..logins = [login('17', name: 'anna_example')]
+          ..ways = _allWays
+          ..page = null
+          ..leave();
+        await connection.open();
+        await app.settle();
+        await shot('several ways');
+        await say(app, texts.serviceOtherWay);
+        await shot('ways');
+        await app.tap(says(texts.serviceWayToken));
+        AskStep phone(int id, StepWish? wish) => AskStep(
+          id: StepId(id),
+          fields: [
+            SignInField(
+              id: 'entry',
+              kind: FieldKind.phone,
+              label: _FieldName.code,
+            ),
+          ],
+          wishes: {?wish: WishWay.anew},
+        );
+        connection.go(phone(7, null));
+        await app.settle();
+        await tester.enterText(
+          inDialog(find.byType(EditableText)),
+          '+1 (555) 010-0100',
+        );
+        await app.settle();
+        await shot('number');
+        await tester.enterText(inDialog(find.byType(EditableText)), '0170 1');
+        await say(app, texts.next);
+        await shot('number bad');
+        connection.go(
+          AskStep(
+            id: const StepId(8),
+            instructions: BridgeText('Enter the code from your messages'),
+            fields: [
+              SignInField(
+                id: 'entry',
+                kind: FieldKind.code,
+                label: _FieldName.code,
+              ),
+            ],
+            wishes: const {
+              StepWish.back: WishWay.anew,
+              StepWish.sendAgain: WishWay.anew,
+            },
+          ),
+        );
+        await app.settle();
+        await shot('code with wishes');
+        await say(app, texts.serviceNewCode);
+        await shot('anew');
+        connection.go(
+          ShowStep(
+            id: const StepId(9),
+            kind: ShowKind.code,
+            data: const Secret('ABCD-EFGH'),
+            revision: 1,
+            instructions: BridgeText('Input the pairing code in the app'),
+            expiresAt: DateTime.now().add(const Duration(minutes: 10)),
+            wishes: const {StepWish.back: WishWay.anew},
+          ),
+        );
+        await app.settle();
+        await shot('pairing');
+        connection.go(
+          const SignInFailed(
+            id: StepId(10),
+            reason: FailReason.needsOtherMethod,
+          ),
+        );
+        await app.settle();
+        await shot('failed other way');
+        connection.leave();
+        await connection.open();
+        await app.settle();
+        await app.tap(says('anna_example'));
+        await shot('account');
+        await say(app, texts.serviceSignOut);
+        await shot('sign out');
+        connection.ways = _allWays.take(1).toList();
+        await say(app, texts.serviceSignOut);
+        await shot('signed out only scan');
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await app.settle();
         await app.tap(find.text('Person 1').first);
@@ -878,6 +1082,13 @@ void main() {
     });
   }
 }
+
+const _allWays = [
+  SignInMethod(id: 'scan', kind: SignInKind.qr, isRecommended: true),
+  SignInMethod(id: 'phone', kind: SignInKind.phone),
+  SignInMethod(id: 'login', kind: SignInKind.password),
+  SignInMethod(id: 'bot', kind: SignInKind.token, isForExperts: true),
+];
 
 /// Words of a bridge that a test can use as constants.
 abstract final class _FieldName {

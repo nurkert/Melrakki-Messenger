@@ -91,7 +91,7 @@ class _CodeWaitState extends State<CodeWait> {
   @override
   void initState() {
     super.initState();
-    _tick = Timer.periodic(const Duration(seconds: 5), (_) => _look());
+    _tick = Timer.periodic(AppDurations.linger, (_) => _look());
   }
 
   @override
