@@ -52,23 +52,16 @@ void main() {
         return (await writer.message(text, Delivery.sent)).id;
       }
 
-      // Synapse adds the invitation to its number once it has summed up a
-      // message that came after it, and tells that with the next one.
+      // Synapse adds the invitation to its number when it sums up a message that
+      // came after it, every 30 seconds, and says so only with the next one.
       await write('hello');
-      final end = DateTime.now().add(const Duration(minutes: 2));
-      while ((await bob.unreadIn(chat)).main != 2) {
-        if (DateTime.now().isAfter(end)) fail('It never counts the invitation');
-        await Future<void>.delayed(const Duration(seconds: 2));
-      }
+      await Future<void>.delayed(const Duration(seconds: 65));
       final id = await write('again');
+      expect((await bob.unreadIn(chat)).main, 3, reason: 'it counts one more');
       final shown = await until(
         account.chatUpdates,
         () => account.chats,
-        (chats) =>
-            chats.singleOrNull?.lastMessage?.id == id &&
-            account.sdkClient!.getRoomById(RoomId(chat))!.notificationCount ==
-                3,
-        describe: (chats) => '${chats.map((c) => c.unread)}',
+        (chats) => chats.singleOrNull?.lastMessage?.id == id,
       );
       // What was counted before the messages were looked at can come first.
       await comes(
