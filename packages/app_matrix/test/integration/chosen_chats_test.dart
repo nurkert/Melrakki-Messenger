@@ -313,7 +313,9 @@ void main() {
         'box_account_data': {'person direct', 'room direct', 'room group'},
         'box_rooms': {
           ...hosts,
-          if (late) ...{'person direct', 'room direct'},
+          // This account shows the chat, so it asks for its last message. One of
+          // a workplace device refuses the chat, see [WorkplaceLimits].
+          if (late) ...{'person direct', 'room direct', 'text direct'},
         },
         'box_preload_room_states': {
           ...hosts,

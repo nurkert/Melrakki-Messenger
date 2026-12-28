@@ -5,6 +5,7 @@ import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
 
 import 'action_queue.dart';
+import 'last_event.dart';
 import 'matrix_client.dart';
 import 'message_index.dart';
 import 'work_store.dart';
@@ -225,10 +226,15 @@ final class ChatOverviews {
       _client.isEncrypted(room) && last.senderId != _client.userID;
 
   Message? lastMessage(Room room) {
-    final last = room.lastEvent;
+    if (_overviews[room.id]?.last case final found?) return found;
+    // Until the newest is known, the one before says more than nothing.
+    final last = LastEvent.isUnknown(room)
+        ? LastEvent.formerIn(room)
+        : room.lastEvent;
     if (last == null) return null;
-    return _overviews[room.id]?.last ??
-        (needsOthers(last) && !last.redacted ? null : messageOf(_client, last));
+    return (needsOthers(last) && !last.redacted
+        ? null
+        : messageOf(_client, last));
   }
 
   /// Those of others among the newest events, newest first.
