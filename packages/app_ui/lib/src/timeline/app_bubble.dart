@@ -117,6 +117,8 @@ class AppBubble extends StatefulWidget {
     this.lane,
     this.tint,
     this.isLast = true,
+    this.joinsAbove = false,
+    this.joinsBelow = false,
     this.isQuiet = false,
     this.isPending = false,
     this.quote,
@@ -160,6 +162,10 @@ class AppBubble extends StatefulWidget {
   /// Whether the next message belongs to another block. The last one points to
   /// its writer.
   final bool isLast;
+
+  /// Whether the bubble above or below it belongs to the same block. The corners
+  /// that face each other are small then, so that the block is one shape.
+  final bool joinsAbove, joinsBelow;
 
   /// Not words of the person but about the message, such as "deleted".
   final bool isQuiet;
@@ -406,6 +412,7 @@ class _AppBubbleState extends State<AppBubble> {
           isVisible:
               (widget.isFocused || widget.isCurrentHit) && !AppLit.isLit(light),
           radius: AppRadii.xl,
+          corners: AppBubbleLook.cornersOf(widget, theme),
           child: child!,
         ),
         child: AnimatedOpacity(
@@ -590,13 +597,16 @@ class AppBubbleLook extends StatefulWidget {
     AppBubble bubble,
     AppThemeData theme,
   ) {
-    final corner = theme.radius(AppRadii.xl).topLeft;
-    final point = bubble.isLast ? theme.radius(AppRadii.xs).topLeft : corner;
+    final round = theme.radius(AppRadii.xl).topLeft;
+    final small = theme.radius(AppRadii.xs).topLeft;
+    final above = bubble.joinsAbove ? small : round;
+    final below = bubble.joinsBelow ? small : round;
+    final point = bubble.isLast ? small : below;
     return BorderRadiusDirectional.only(
-      topStart: corner,
-      topEnd: corner,
-      bottomStart: bubble.isMine ? corner : point,
-      bottomEnd: bubble.isMine ? point : corner,
+      topStart: above,
+      topEnd: above,
+      bottomStart: bubble.isMine ? below : point,
+      bottomEnd: bubble.isMine ? point : below,
     );
   }
 
@@ -668,13 +678,22 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
     );
   }
 
+  /// A neighbour that comes or goes changes the corners, and nothing else.
   @override
   Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    return TweenAnimationBuilder(
+      tween: _CornersTween(end: AppBubbleLook.cornersOf(widget.bubble, theme)),
+      duration: theme.duration(AppDurations.fast),
+      builder: (context, corners, _) => _draw(context, corners),
+    );
+  }
+
+  Widget _draw(BuildContext context, BorderRadiusDirectional corners) {
     final AppBubble(:isMine, :isQuiet, :quote, :media, :card) = widget.bubble;
     final theme = AppTheme.of(context);
     final colors = theme.colors;
     final round = theme.radius(AppRadii.xl).topLeft;
-    final corners = AppBubbleLook.cornersOf(widget.bubble, theme);
     final color = isQuiet
         ? colors.textMuted
         : isMine
@@ -940,6 +959,14 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
       child: content,
     );
   }
+}
+
+class _CornersTween extends Tween<BorderRadiusDirectional> {
+  _CornersTween({super.end});
+
+  @override
+  BorderRadiusDirectional lerp(double t) =>
+      BorderRadiusDirectional.lerp(begin, end, t)!;
 }
 
 /// The corner of a bubble where that is a picture.

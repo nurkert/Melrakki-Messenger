@@ -551,6 +551,8 @@ class MessageView extends ConsumerWidget {
             isMine: isMine,
             isQuiet: !isPlain,
             isLast: isLast,
+            joinsAbove: row.joinsOlder && !isFirst,
+            joinsBelow: row.joinsNewer && !isLast,
             isPending: isSending || isGoing,
             isFocused: AppTimelineView.isFocused(context),
             isCurrentHit: isCurrentHit,
