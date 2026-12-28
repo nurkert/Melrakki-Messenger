@@ -175,7 +175,7 @@ void main() {
 
   group('messages that an earlier version lost', () {
     /// The chat as it was left, with its messages, newest first.
-    Future<void> lose(List<String> listed, {int version = 0}) =>
+    Future<void> lose(List<String> listed, {bool isLooked = false}) =>
         storage.inspect('matrix', (db) async {
           final ids = {
             for (final row in await db.query('box_events'))
@@ -188,7 +188,7 @@ void main() {
           await db.update('box_timeline_fragments', {
             'v': jsonEncode([for (final words in listed) ids[words]]),
           }, where: "k NOT LIKE '%SENDING'");
-          await db.execute('PRAGMA user_version = $version');
+          if (!isLooked) await db.execute('PRAGMA user_version = 0');
         });
 
     late List<Map<String, Object?>> all;
@@ -242,7 +242,8 @@ void main() {
     });
 
     test('are looked for once', () async {
-      await lose(['m8', 'm0'], version: 1);
+      // The first start of a new version was that of [setUp].
+      await lose(['m8', 'm0'], isLooked: true);
       await open();
       await account!.close();
       account = null;

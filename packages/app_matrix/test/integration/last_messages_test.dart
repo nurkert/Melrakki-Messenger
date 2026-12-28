@@ -2,6 +2,8 @@
 @Timeout(Duration(minutes: 3))
 library;
 
+import 'dart:convert';
+
 import 'package:app_core/app_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart' show RoomId;
@@ -79,5 +81,67 @@ void main() {
     expect(chat(empty).lastMessage, isNull);
     // The user has come into the empty one by hand a moment ago.
     expect([for (final c in chats) c.id], [empty, second, first]);
+  });
+
+  test('messages that an earlier version lost come back', () async {
+    final bob = await RawUser.signUp('bob');
+    final alice = await RawUser.signUp('alice');
+    final storage = await Storage.temporary();
+    addTearDown(storage.delete);
+    var account = await storage.openAccount();
+    addTearDown(() => account.close());
+    await account.signInAs(bob.name);
+    await account.reaches(AccountState.online);
+    final room = await alice.createRoom(invite: [bob.id]);
+    await enter(account.sdkClient!, RoomId(room));
+    final wanted = <String>[];
+    for (var i = 0; i < 25; i++) {
+      wanted.insert(0, 'm$i');
+      await alice.send(room, 'm.room.message', {
+        'msgtype': 'm.text',
+        'body': 'm$i',
+      });
+    }
+    Future<void> hasLast() => until<List<Chat>>(
+      account.chatUpdates,
+      () => account.chats,
+      (chats) =>
+          chats.singleOrNull?.lastMessage?.content == TextContent(wanted.first),
+    );
+    await hasLast();
+    await account.close();
+    await storage.inspect('matrix', (db) async {
+      final row = (await db.query(
+        'box_timeline_fragments',
+        where: "k NOT LIKE '%SENDING'",
+      )).single;
+      final ids = jsonDecode(row['v']! as String) as List;
+      await db.update(
+        'box_timeline_fragments',
+        {
+          'v': jsonEncode([...ids.take(3), ...ids.skip(15)]),
+        },
+        where: 'k = ?',
+        whereArgs: [row['k']],
+      );
+      await db.execute('PRAGMA user_version = 0');
+    });
+    account = await storage.openAccount();
+    await account.reaches(AccountState.online);
+    // One that comes before they are here.
+    wanted.insert(0, 'later');
+    await alice.send(room, 'm.room.message', {
+      'msgtype': 'm.text',
+      'body': 'later',
+    });
+    await hasLast();
+    final timeline = await account.openTimeline(room);
+    for (var i = 0; i < 10 && timeline.state.hasOlder; i++) {
+      await timeline.loadOlder();
+    }
+    expect([
+      for (final message in timeline.state.messages)
+        if (message.content case TextContent(:final text)) text,
+    ], wanted);
   });
 }
