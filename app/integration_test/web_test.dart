@@ -22,6 +22,7 @@ import '../../packages/app_matrix/test/support/disk_search.dart' show Mark;
 import 'support/files_with.dart';
 import 'support/invented_web.dart';
 import 'support/keyboard.dart';
+import 'support/told.dart';
 import 'support/web_stage.dart';
 
 String _given(String base64) => utf8.decode(base64Decode(base64));
@@ -92,9 +93,9 @@ String _read(String path) {
 void main() {
   // On a phone tool/test_web.sh says where to write, and whether other hands
   // than those of a test move this.
-  final said = Platform.environment['WEB_SAID'];
+  final said = told('WEB_SAID');
   if (said == null) return _tests();
-  final stage = Platform.environment['WEB_STAGE'];
+  final stage = told('WEB_STAGE');
   runZoned(
     () => stage == null ? _tests() : unawaited(_stage(stage)),
     zoneSpecification: ZoneSpecification(

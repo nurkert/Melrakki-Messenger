@@ -3,7 +3,9 @@
 # Signs in on the page of an invented service with the real web engine of this
 # system, and looks for what is left of it on the disk:
 #   sh tool/test_web.sh           on this computer
-#   sh tool/test_web.sh iphone    in a new simulator of a small iPhone, on a Mac
+#   sh tool/test_web.sh iphone    in a new simulator of a small iPhone, on a Mac,
+#                                 also with real fingers; "engine" or "hands"
+#                                 behind it runs only one of the two
 # Needs openssl and a screen. On Linux without one, put xvfb-run before it:
 #   dbus-run-session -- xvfb-run -a sh tool/test_web.sh
 set -eu
@@ -13,6 +15,7 @@ case "${1:-}" in
   iphone) system=iPhone ;;
   *) echo "usage: sh tool/test_web.sh [iphone]" >&2; exit 64 ;;
 esac
+part="${2:-all}"
 work="$(mktemp -d)"
 app=
 simulator=
@@ -78,9 +81,9 @@ if [ "$system" = iPhone ]; then
   simulator="$(sh tool/new_simulator.sh "web sign-in" small)"
   xcrun simctl install "$simulator" "$work/app.app"
   id="$(sed -n 's/^app_id: //p' ids.yaml)"
-  # First with real fingers, because these tests need the longest.
-  if [ -z "${WEB_ONLY:-}" ]; then
+  if [ "$part" != engine ]; then
     python3 tool/web_hands/run.py "$simulator" "$id" "${WEB_PICTURES:-$work/hands}"
+    [ "$part" = all ] || exit 0
   fi
   : >"$work/log"
   # A program of a simulator is one of this Mac, and its last word its number.

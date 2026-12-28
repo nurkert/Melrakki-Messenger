@@ -23,9 +23,6 @@ import 'package:app/src/start/device_check.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/app_vault.dart';
-// To ask the system itself, see _told.
-// ignore: depend_on_referenced_packages
-import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode, mapEquals;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
@@ -38,6 +35,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'support/told.dart';
+
 const _passphrase = 'invented words for a test';
 
 /// On the first page of the sign-in, which asks no server for anything yet.
@@ -48,21 +47,6 @@ const _endedByItself = 'ended unexpectedly last time';
 Future<Directory> _folder() async =>
     (Platform.isAndroid ? await getExternalStorageDirectory() : null) ??
     await getApplicationDocumentsDirectory();
-
-/// What the computer has told this start. Dart says on iOS that there is
-/// nothing, whatever there is.
-String? _told(String name) {
-  if (!Platform.isIOS) return Platform.environment[name];
-  final ask = DynamicLibrary.process()
-      .lookupFunction<
-        Pointer<Utf8> Function(Pointer<Utf8>),
-        Pointer<Utf8> Function(Pointer<Utf8>)
-      >('getenv');
-  return using((arena) {
-    final answer = ask(name.toNativeUtf8(allocator: arena));
-    return answer == nullptr ? null : answer.toDartString();
-  });
-}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
@@ -78,7 +62,7 @@ void main() {
     final key = File('${folder.path}/check-key');
     void say(String line) =>
         said.writeAsStringSync('$line\n', mode: FileMode.append, flush: true);
-    final part = _told('CHECK_PART');
+    final part = told('CHECK_PART');
     if (Platform.isIOS && part == null) {
       // Somebody has opened it by hand.
       await tester.pumpWidget(const _InstallAgain());
@@ -179,7 +163,7 @@ const _realKeys = IOSOptions(
 );
 
 FlutterSecureStorage _realStore() {
-  if (_told('SIMULATOR_UDID') == null) {
+  if (told('SIMULATOR_UDID') == null) {
     fail('nothing real is touched outside a simulator');
   }
   return const FlutterSecureStorage(iOptions: _realKeys);
