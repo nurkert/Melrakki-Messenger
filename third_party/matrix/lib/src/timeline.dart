@@ -742,6 +742,9 @@ class Timeline {
       if (i < events.length) {
         // if the old status is larger than the new one, we also want to preserve the old status
         final oldStatus = events[i].status;
+        // The answer to sending it comes after the sync that has brought it, and
+        // knows nothing of a deletion since. The database keeps it as well.
+        if (!status.isSynced && oldStatus.isSynced) return;
         events[i] = event;
         // do we preserve the status? we should allow 0 -> -1 updates and status increases
         if ((latestEventStatus(status, oldStatus) == oldStatus) &&
@@ -750,6 +753,15 @@ class Timeline {
         }
         addAggregatedEvent(events[i]);
         onChange?.call(i);
+        // An own one has its place only now: what came while it was sent is
+        // older for the server.
+        if (type == EventUpdateType.timeline &&
+            status.isSynced &&
+            !oldStatus.isSynced) {
+          final own = events.removeAt(i);
+          final first = events.indexWhere((e) => e.status.isSynced);
+          events.insert(first == -1 || first > i ? i : first, own);
+        }
       } else {
         if (type == EventUpdateType.history &&
             events.indexWhere((e) => e.eventId == event.eventId) != -1) {
