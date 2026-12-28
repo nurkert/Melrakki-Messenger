@@ -50,10 +50,34 @@ grep -rqa inventedServiceCertificate "$native" || { echo "the word to search for
 "$program" >"$work/log" 2>&1 &
 app=$!
 trap 'kill "$app" 2>/dev/null || true; rm -rf "$work"' EXIT
+# What each thread waits for, for whoever has to find out why nothing goes on.
+stacks() {
+  if [ "$(uname -s)" = Darwin ]; then
+    sample "$app" 1 -mayDie 2>&1 || true
+  elif command -v gdb >/dev/null; then
+    # A system can keep a process from looking into one that it did not start.
+    may=
+    if sudo -n true 2>/dev/null; then may="sudo -n"; fi
+    $may timeout 120 gdb -batch -nx -ex 'set pagination off' -ex 'thread apply all backtrace 60' -p "$app" 2>&1 || true
+  else
+    echo "no gdb here, so no stacks"
+  fi
+}
 seconds=0
+quiet=0
+length=0
 until grep -q 'All tests passed!\|Some tests failed' "$work/log"; do
   seconds=$((seconds + 1))
-  if [ "$seconds" -gt 900 ] || ! kill -0 "$app" 2>/dev/null; then break; fi
+  if ! kill -0 "$app" 2>/dev/null; then break; fi
+  # Every test waits for 90 seconds at most for one thing, and then names it.
+  # Whoever says nothing for so long stands still.
+  now="$(wc -c <"$work/log")"
+  if [ "$now" -eq "$length" ]; then quiet=$((quiet + 1)); else quiet=0 length="$now"; fi
+  if [ "$seconds" -gt 900 ] || [ "$quiet" -gt 300 ]; then
+    echo "nothing new for $quiet seconds. The threads of the app:" >&2
+    stacks >&2
+    break
+  fi
   sleep 1
 done
 cat "$work/log"

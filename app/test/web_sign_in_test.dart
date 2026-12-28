@@ -470,6 +470,34 @@ void main() {
       late.signIn.dispose();
     });
 
+    scene('a window that never says it is closed holds nothing up', (time) {
+      final again = Scene(time, page());
+      final first = again.visit..holdsClosing = Completer();
+      again.does(again.signIn.again);
+      expect(first.isClosed, isTrue);
+      expect(again.engine.visits, hasLength(1), reason: 'it gets some time');
+      again.wait(5);
+      expect(again.engine.visits, hasLength(2));
+      expect(again.signIn.phase, WebSignInPhase.open);
+
+      final cancelled = Scene(time, page());
+      cancelled.visit.holdsClosing = Completer();
+      cancelled
+        ..does(cancelled.signIn.cancel)
+        ..wait(5);
+      expect((cancelled.isOver, cancelled.values), (true, null));
+
+      final done = Scene(time, page());
+      done.visit
+        ..set('session', 'x')
+        ..holdsClosing = Completer();
+      done
+        ..go('$own/home')
+        ..wait(5);
+      expect(done.values, {'session': 'x'});
+      again.signIn.dispose();
+    });
+
     scene('a window that never opens ends with the time', (time) {
       final engine = FakeWebEngine()..holds = Completer();
       final it = Scene(
