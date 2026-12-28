@@ -2,6 +2,7 @@
 import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/home/issue_note.dart';
 import 'package:app/src/home/unreaders_dialog.dart';
+import 'package:app/src/shared/avatars.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/rendering.dart' show SemanticsNode;
@@ -120,6 +121,23 @@ void main() {
       expect(find.widgetWithText(AppNoticeLine, title), findsOneWidget);
     });
   }
+
+  testApp('the list shows the pictures of people', (tester) async {
+    final app = await open(tester, [
+      const RecipientIssue(
+        ben,
+        RecipientProblem.someDevices,
+        name: 'Ben',
+        pictureId: 'mxc://example.org/ben',
+      ),
+    ]);
+    await app.press('Show');
+    final avatar = tester.widget<PersonAvatar>(
+      inDialog(find.byType(PersonAvatar)),
+    );
+    expect(avatar.person.pictureId, 'mxc://example.org/ben');
+    expect(avatar.chatId, 'trip');
+  });
 
   testApp('nobody has a name: then it is only the number', (tester) async {
     await open(tester, [

@@ -63,7 +63,7 @@ class AppLaneBar extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       child: AppGlass(
-        isSolid: true,
+        isOnEdge: true,
         radius: AppRadii.xxl,
         padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 4),
         child: LayoutBuilder(

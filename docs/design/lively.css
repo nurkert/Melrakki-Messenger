@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The livelier list: northern lights below it, one layer behind the fixed elements at the top, green for what is new */
+#side{position:relative;isolation:isolate}
+#lights{position:absolute;inset:0;width:100%;height:100%;z-index:-1;border-radius:inherit;pointer-events:none}
+#side #sl{position:absolute;inset:0;padding-top:calc(var(--top,120px) + var(--edge-below)*1px + var(--edge-run)*1px - 12px);padding-bottom:90px}
+#side .fill{flex:1;pointer-events:none}
+#bar,#sf,#seg,#ex,#now{z-index:3}#bar,#seg,#ex{position:relative}
+.edge{position:absolute;inset:0 0 auto;height:calc((var(--edge-below) + var(--edge-run))*1px + var(--top,66px));z-index:2;pointer-events:none;border-radius:inherit}
+.edge i{position:absolute;inset:0;backdrop-filter:blur(calc(var(--edge-blur)*1px));mask:linear-gradient(#000 calc(100% - var(--edge-run)*.55px),transparent);background:color-mix(in srgb,var(--ground) calc(var(--veil-edge)*100%),transparent)}
+#side .edge{--ground:var(--pane)}#main .edge{--ground:var(--base)}
+#app[data-glas=voll] .edge i{backdrop-filter:none;mask:none;background:var(--ground)}#app[data-glas=voll] #lights{display:none}
+@media(prefers-contrast:more){.edge i{backdrop-filter:none;mask:none;background:var(--ground)}#lights{display:none}}
+#bar h1 .fx{width:36px;height:36px;flex:none;transform:rotate(-3deg);margin-left:-6px}#app[data-mode=light] .fx{filter:drop-shadow(0 0 .5px var(--scene-fur-deep))}
+#bar{gap:6px}#bar .ib{width:44px;height:44px;border-radius:50%;flex:none}#bar .ib:not(.me){background:var(--glass);box-shadow:var(--rim),var(--flo)}
+#bar .me{padding:0;overflow:hidden}#bar .me .av{--z:44px!important;width:44px;height:44px}
+#app em{background:var(--new);color:var(--onnew);min-width:22px;line-height:22px;font-size:var(--t-small);font-weight:700;border-radius:var(--r-full);margin-block:-2px}
+.row:has(em) strong,#pins button:has(em)>span:last-child{font-weight:800}.row:has(em) time{color:var(--newt);font-weight:600}.row:has(em) .sn>span{color:var(--ink);font-weight:500}
+#head #who,#head #bk,#head .cap{height:44px;margin-top:0;box-sizing:border-box}#head #bk{width:44px}#who #hav .av{--z:34px!important}#who #name,#who #sub{line-height:1.2;margin:0}#head{align-items:center}
+#side .quiet{position:absolute;right:14px;bottom:10px;z-index:3;width:36px;height:36px;border-radius:50%;color:var(--mut)}#scroll{padding-top:108px}
+#bk svg{translate:-.9px 0}
+#app:not(:has(#tabs:not([hidden]))) #scroll{mask-image:none}
+@media(max-width:760px){#side .edge{--ground:var(--base)}#side .quiet{display:none}#bar{padding-right:14px}#app #scroll{padding-top:104px}}

@@ -34,6 +34,7 @@ class AppTimelineView extends StatefulWidget {
     this.startAt,
     this.notice,
     this.header,
+    this.topEdge,
     this.lanes,
     this.onNearTop,
     this.onAtNewest,
@@ -64,6 +65,10 @@ class AppTimelineView extends StatefulWidget {
 
   /// Above the oldest item, such as a sign that more is loading.
   final Widget? header;
+
+  /// Behind which the items go away at the top, such as an `AppTopEdge`.
+  /// Whatever the lanes say there lies above it.
+  final Widget? topEdge;
 
   /// Drawn beside the items. Null in a conversation without lanes: then there is
   /// nothing of them, not even an empty place. Call
@@ -979,6 +984,9 @@ class _AppTimelineViewState extends State<AppTimelineView> {
             ),
           ),
         ),
+        // Below what the lanes have to say at the edge.
+        if (widget.topEdge case final edge?)
+          Positioned(top: 0, left: 0, right: 0, child: edge),
         ..._lanes(isAbove: true),
         Positioned(
           left: 20,
@@ -1102,6 +1110,15 @@ class _ToNewest extends StatelessWidget {
                   color: theme.colors.text,
                 ),
                 if (showsLabel) ...[
+                  const SizedBox(width: 4),
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: theme.colors.news,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(

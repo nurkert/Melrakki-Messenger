@@ -224,6 +224,20 @@ void main() {
     // Also while there is only our own copy, which says nothing of its key.
     echoes = false;
     expect((await say(timeline, 'Again')).unreached, Unreached.everybody);
+    // With the picture that everybody else sees too.
+    const face = 'mxc://example.test/ben';
+    world.happens(
+      _dm,
+      events: [
+        event(
+          'm.room.member',
+          {'membership': 'join', 'displayname': 'Ben', 'avatar_url': face},
+          sender: ben,
+          stateKey: ben,
+        ),
+      ],
+    );
+    await timeline.shows((s) => s.issues.single.pictureId == face);
     // It is not said of what others write.
     world.happens(_dm, events: [text('Hi', sender: ben)]);
     final theirs = await timeline.shows(

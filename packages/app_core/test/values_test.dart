@@ -120,6 +120,7 @@ void main() {
       RecipientIssue('a', RecipientProblem.unconfirmedDevices),
       RecipientIssue('a', RecipientProblem.noKeys, identity: 'x'),
       RecipientIssue('a', RecipientProblem.noKeys, name: 'A'),
+      RecipientIssue('a', RecipientProblem.noKeys, pictureId: 'p'),
     ],
     'ChatRights': () => [
       ChatRights(),

@@ -1,28 +1,44 @@
 ---
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { brand, type Text } from '../../lib/site';
-import { home } from '../../lib/lanes';
-import Lanes from '../Lanes.astro';
-import Fox from '../Fox.astro';
+import { alive, SHADOW } from '../../drawing/fox.mjs';
+import { rise } from '../../drawing/rise.mjs';
+import { release } from '../../lib/release';
+import { TAIL } from '../../scripts/home/tail.js';
+import type { Text } from '../../lib/site';
+import Devices from './Devices.astro';
+import Name from './Name.astro';
+import Scenery from './Scenery.astro';
 interface Props { t: Text }
 const { t } = Astro.props;
+const preview = await release();
+/** The finished lanes, for visitors without script. */
+const lanes = [1, 2, 3, 4].map((n) =>
+  `background:linear-gradient(transparent,var(--lane-${n}) 45px calc(100% - 110px),var(--next-${n}));left:calc(max(var(--m),50% - 648px) + ${4 - n}*var(--p))`);
 ---
 <section class="hero">
   <div class="land" aria-hidden="true">
-    <svg class="orbs" id="orbs" viewBox="0 0 100 100"><circle class="disc" id="sun" cx="50" cy="50" r="50" fill="var(--sun)"/><circle class="disc" id="moon" cx="50" cy="50" r="38" fill="var(--moon)"/></svg>
-    <svg data-depth=".3" viewBox="0 0 1440 600" preserveAspectRatio="none" style="bottom:-120px;height:calc(var(--fox)*1.16 + var(--rise))"><path fill="var(--hill-far)" d="M0 420C200 420 380 370 560 240C720 124 850 20 1010 20C1160 20 1290 90 1440 170V600H0Z"/></svg>
-    <svg data-depth=".16" viewBox="0 0 1440 400" preserveAspectRatio="none" style="bottom:-60px;height:calc(32svh + 60px)"><path fill="var(--hill-near)" d="M0 150C190 90 400 90 640 130C900 174 1130 150 1440 60V400H0Z"/></svg>
-    <svg viewBox="0 0 1440 200" preserveAspectRatio="none" style="bottom:-1px;height:calc((var(--fb) + .08*var(--fox))/.62)"><path fill="var(--snow)" d="M0 60C220 20 460 30 700 58C880 78 1040 82 1180 70C1290 60 1370 44 1440 30V200H0Z"/></svg>
-    <svg class="front" viewBox="0 0 1440 100" preserveAspectRatio="none" style="bottom:-1px;height:calc(3svh + 26px)"><path fill="var(--ground)" d="M0 70C240 84 460 78 760 60C1010 44 1240 20 1440 34V101H0Z"/></svg>
+    <div class="dusk1"></div>
+    <div class="vland"><Scenery of="valley" /></div>
   </div>
+  <i id="hemline"></i><Fragment set:html={rise()} />
   <div class="wrap">
-    <h1>{brand.name}</h1>
-    <div class="run" id="run1"><noscript><Lanes of={home.run()} /></noscript></div>
-    <noscript><div class="nx"><Lanes of={home.fox()} /></div></noscript>
+    <Name />
     <div class="lede">
-      <p>{t.hero.lede.map((line, i) => <>{i > 0 && <br />}{line}</>)}</p>
-      <p>{t.hero.status}</p>
+      <p>{t.hero.lede.map((line, i) => <>{i > 0 && <br />}{i === 2 ? <b class="tp">{line}</b> : line}</>)}</p>
+      <p>{preview ? t.hero.statusPreview : t.hero.status}</p>
     </div>
   </div>
-  <Fox id="fox1" />
+  <svg class="fox" id="fox1" viewBox="150 100 520 860" aria-hidden="true">
+    <ellipse cx="445" cy="945" rx="250" ry="14" fill="var(--fur-cast-ground)" opacity=".17"/><Fragment set:html={SHADOW} />
+    <defs><clipPath id="cast1"><use href="#torso" transform="translate(24 6)"/></clipPath></defs>
+    <!-- the tail for the first picture; from then on the canvas draws the same one, moving -->
+    <g class="rest1"><Fragment set:html={TAIL.svg()} /><path clip-path="url(#cast1)" fill="var(--fur-cast)" opacity=".2" d={TAIL.outline(TAIL.rest)}/></g>
+    <Fragment set:html={alive()} />
+  </svg>
+  <div class="picture" aria-hidden="true"></div>
+  <canvas id="glow" aria-hidden="true"></canvas>
+  <button id="again" type="button" aria-label={t.hero.again}></button>
+  <button id="hush" type="button" aria-label={t.hero.pause} data-pause={t.hero.pause} data-play={t.hero.play}><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg></button>
+  <noscript>{lanes.map((style) => <i class="nl hl" style={style} />)}</noscript>
+  <Devices t={t} />
 </section>

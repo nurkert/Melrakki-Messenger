@@ -4,6 +4,7 @@ export const $ = (q) => document.querySelector(q);
 export const all = (q) => [...document.querySelectorAll(q)];
 export const root = document.documentElement;
 export const calm = matchMedia('(prefers-reduced-motion:reduce)');
+export const night = matchMedia('(prefers-color-scheme:dark)');
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 const styles = getComputedStyle(root);
@@ -36,3 +37,11 @@ export const place = (el) => {
   }
   return { l: x, t: y, r: x + el.offsetWidth, b: y + el.offsetHeight, h: el.offsetHeight };
 };
+
+/** Four colours from the design tokens, such as --light-1 to --light-4, as red, green and blue from 0 to 1. */
+export const lights = (name) =>
+  [1, 2, 3, 4].map((n) => {
+    const hex = styles.getPropertyValue(name + n).trim();
+    const long = hex.length < 7 ? hex.replace(/[^#]/g, '$&$&') : hex;
+    return [1, 3, 5].map((i) => parseInt(long.slice(i, i + 2), 16) / 255);
+  });

@@ -16,8 +16,9 @@ COLORS = {
     "bg": "background", "base": "window", "pane": "pane", "rail": "rail", "card": "card",
     "them": "bubbleTheirs", "fill": "fill", "hov": "hover", "sep": "separator", "sel": "selected",
     "glass": "glass", "tint": "tint", "veil": "lockVeil", "over": "mediaOverlay", "back": "dialogBackdrop",
-    "dlg": "dialog", "tile": "artTile", "edge": "badgeEdge", "dotb": "nodeBorder", "dot": "unreadDot",
-    "warn": "warning", "ok": "success", "okt": "successText", "badge": "badge", "on": "onColor",
+    "dlg": "dialog", "tile": "artTile", "edge": "badgeEdge", "dotb": "nodeBorder",
+    "warn": "warning", "ok": "success", "okt": "successText", "alert": "alert", "on": "onColor",
+    "new": "news", "onnew": "onNews", "newt": "newsText",
     "wa": "whatsapp", "si": "signal", "te": "telegram", "ig": "instagram", "dc": "discord", "li": "linkedin", "ma": "mail",
     "l1": "lane1", "l2": "lane2", "l3": "lane3",
     "quote": "quoteTheirs", "quoteme": "quoteMine", "quoteacc": "quoteOnAccent",
@@ -81,7 +82,11 @@ def render():
            "/// Colours and shadows of one appearance.", "final class AppColors {", "const AppColors._({"]
     names = [*COLORS.values(), *SHADOWS.values()]
     out += [f"required this.{n}," for n in names] + ["});"]
-    for mode, table in (("light", light), ("dark", {**light, **t["dark"]})):
+    both = {"light": light, "dark": {**light, **t["dark"]}}
+    if extra := {k for mode in both for k in t["over"][mode]} - COLORS.keys():
+        sys.exit(f"tokens over the northern lights that are no colours: {sorted(extra)}")
+    both |= {f"{mode}Over": {**both[mode], **t["over"][mode]} for mode in ("light", "dark")}
+    for mode, table in both.items():
         out.append(f"static const {mode} = AppColors._(")
         out += [f"{n}: {color(table[k], table)}," for k, n in COLORS.items()]
         out += [f"{n}: {shadows(table[k], table)}," for k, n in SHADOWS.items()]
@@ -105,6 +110,16 @@ def render():
     group("AppSprings", "Springs as damping ratio and response in seconds.",
           [f"static const {k} = (damping: {float(v['damping'])}, response: {float(v['response'])});"
            for k, v in t["springs"].items()])
+    names = {"blur": "blur", "veil-light": "veilLight", "veil-dark": "veilDark",
+             "below": "below", "run": "run", "shine": "shine"}
+    group("AppEdge", "The layer behind the fixed elements at the top, and glass.",
+          [f"static const double {n} = {number(str(t['edge'][k]))};" for k, n in names.items()])
+    sky = t["aurora"]
+    group("AppAuroraColors", "The northern lights behind the list of chats.",
+          [f"static const double {m} = {sky[f'strength-{m}']};" for m in ("light", "dark")]
+          + [f"static const {m}Curtains = [" + ", ".join(
+              f"(head: {color(sky[m][f'head-{i}'], {})}, foot: {color(sky[m][f'foot-{i}'], {})})" for i in (1, 2)) + "];"
+             for m in ("light", "dark")])
     group("AppAvatarColors", "Colour pairs for people without a picture.",
           ["static const List<({Color light, Color deep})> pairs = [",
            *(f"(light: {color(a['light'], {})}, deep: {color(a['deep'], {})})," for a in t["avatars"]), "];"])

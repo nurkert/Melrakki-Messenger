@@ -291,6 +291,13 @@ final entriesProvider = NotifierProvider<_CurrentEntries, Entries>(
   _CurrentEntries.new,
 );
 
+/// The invitations that ask the user something. The one place that decides it:
+/// the list, the dialog with all of them, and the notices of the system ask
+/// here and never count [Entries.invitations] themselves.
+final requestsProvider = Provider<List<Invitation>>(
+  (ref) => ref.watch(entriesProvider.select((e) => e.invitations)),
+);
+
 final class _CurrentEntries extends Notifier<Entries> {
   @override
   Entries build() {

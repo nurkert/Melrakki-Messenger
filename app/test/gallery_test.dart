@@ -375,20 +375,26 @@ void main() {
     Topic.safety,
     'Who cannot read along, why, and what helps, without a word about keys.',
     places: [onPhone.dark],
-    prepare: (app, story) =>
-        story.account.timelines[Story.hut]!.issues = const [
-          RecipientIssue(
-            mira,
-            RecipientProblem.unconfirmedDevices,
-            name: 'Mira Yılmaz',
-          ),
-          RecipientIssue(
-            '@lena:example.org',
-            RecipientProblem.noKeys,
-            name: 'Lena Fischer',
-          ),
-          RecipientIssue(ben, RecipientProblem.someDevices, name: 'Ben Brandt'),
-        ],
+    prepare: (app, story) => story.account.timelines[Story.hut]!.issues = [
+      RecipientIssue(
+        mira,
+        RecipientProblem.unconfirmedDevices,
+        name: 'Mira Yılmaz',
+        pictureId: story.who(mira).pictureId,
+      ),
+      RecipientIssue(
+        '@lena:example.org',
+        RecipientProblem.noKeys,
+        name: 'Lena Fischer',
+        pictureId: story.who('@lena:example.org').pictureId,
+      ),
+      RecipientIssue(
+        ben,
+        RecipientProblem.someDevices,
+        name: 'Ben Brandt',
+        pictureId: story.who(ben).pictureId,
+      ),
+    ],
     act: (at) async {
       await at.open(Story.hut);
       await at.app.press(at.texts.issueShow);

@@ -140,7 +140,9 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the title and the count lie on a solid ground', (tester) async {
+  testWidgets('the title and the count float on the layer at the top', (
+    tester,
+  ) async {
     for (final child in [
       const AppTitlePill(
         avatar: SizedBox(),
@@ -164,7 +166,7 @@ void main() {
         ),
       );
       final ground = tester.widget<AppGlass>(find.byType(AppGlass).first);
-      expect(ground.isSolid, isTrue);
+      expect(ground.isOnEdge, isTrue);
     }
   });
 

@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
+import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import 'issue_note.dart' show issueTitle;
@@ -174,9 +175,13 @@ class _UnreadersDialogState extends ConsumerState<UnreadersDialog> {
                 for (final issue in some)
                   AppPersonRow(
                     key: ValueKey(issue.userId),
-                    avatar: AppAvatar(
-                      id: issue.userId,
-                      name: Person(issue.userId, issue.name ?? '').shownName,
+                    avatar: PersonAvatar(
+                      Person(
+                        issue.userId,
+                        issue.name ?? '',
+                        pictureId: issue.pictureId,
+                      ),
+                      chatId: widget.chatId,
                       size: 32,
                     ),
                     title: _nameOf(texts, issue),

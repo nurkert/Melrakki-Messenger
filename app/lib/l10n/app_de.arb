@@ -237,8 +237,6 @@
   "linkAddress": "Ganze Adresse",
   "linkOpen": "Öffnen",
   "linkCopy": "Adresse kopieren",
-  "toDark": "Dunkel",
-  "toLight": "Hell",
   "signInUnreachable": "Dieser Server ist nicht erreichbar. Stimmt die Adresse? Wenn ja, prüfe deine Verbindung.",
   "endedDrafts": "Texte, die du nicht gesendet hast",
   "endedAskTitle": "Alles aus dieser Sitzung löschen?",

@@ -980,7 +980,7 @@ class AppNewLabel extends StatelessWidget {
                         width: 7,
                         height: 7,
                         decoration: BoxDecoration(
-                          color: colors.unreadDot,
+                          color: colors.news,
                           shape: BoxShape.circle,
                         ),
                       ),

@@ -349,6 +349,7 @@ class _SendButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           child: AppIcon(
+            inCircle: true,
             icon,
             size: AppTextSizes.heading,
             color: theme.onLane(color),

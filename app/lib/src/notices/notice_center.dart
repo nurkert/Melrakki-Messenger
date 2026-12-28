@@ -122,10 +122,7 @@ final class NoticeCenter {
     void watch<T>(ProviderListenable<T> provider, void Function(T) action) =>
         _ref.listen(provider, (_, next) => action(next), fireImmediately: true);
     watch(chatsProvider, (chats) => _keeper.chats = chats);
-    watch(
-      entriesProvider,
-      (entries) => _keeper.invitations = entries.invitations,
-    );
+    watch(requestsProvider, (requests) => _keeper.invitations = requests);
     watch(openChatProvider, (_) => _updateWatched());
     watch(identityPageProvider, (_) => _updateWatched());
     watch(hiddenLanesProvider, (_) => _updateWatched());

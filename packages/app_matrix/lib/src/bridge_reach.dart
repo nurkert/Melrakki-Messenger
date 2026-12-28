@@ -6,6 +6,7 @@ import 'package:matrix/matrix.dart';
 
 import 'matrix_client.dart';
 import 'message_index.dart' show nameOf, newsTypes;
+import 'whose_picture.dart';
 
 /// Whom the messages of an encrypted chat reach.
 ///
@@ -202,6 +203,7 @@ extension BridgeReach on MatrixClient {
           user,
           problem,
           name: nameOf(room, user),
+          pictureId: pictureIn(room, user),
           identity: identity,
         );
     if (changedIdentityOf(user) case final key?) {

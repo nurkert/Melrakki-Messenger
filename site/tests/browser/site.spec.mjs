@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createRequire } from 'node:module';
 import { expect, test } from '@playwright/test';
-import { address, home, imprint, pages } from './pages.mjs';
+import { address, home, imprint, name, pages } from './pages.mjs';
 
 const axe = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const all = Object.entries(pages);
 
 for (const [name, url] of all) {
-  test(`${name}: no sideways scrolling, 320 to 1920 px`, async ({ page }) => {
+  test(`${name}: no sideways scrolling, 320 to 3440 px`, async ({ page }) => {
     await page.goto(url);
-    for (const width of [320, 360, 390, 480, 600, 699, 700, 768, 899, 900, 1000, 1099, 1100, 1280, 1440, 1920]) {
+    for (const width of [320, 360, 390, 480, 600, 699, 700, 768, 899, 900, 1000, 1099, 1100, 1280, 1440, 1920, 2560, 3440]) {
       await page.setViewportSize({ width, height: 850 });
       const wide = await page.evaluate(() => {
         const limit = document.documentElement.clientWidth;
         scrollTo(500, 0);
         const cut = [...document.querySelectorAll('h1,h2,h3,p,a,button,li,.prose > *')].filter((e) => {
-          if (e.closest('.locked, .side, .skip')) return false;
+          if (e.closest('.locked, .side, .skip, .dev, .mdv, .desk')) return false;
           const box = e.getBoundingClientRect();
           // Text that is wider than its own box would run over its neighbour.
           const spills = e.matches('main h2, .prose > *') && e.scrollWidth > e.clientWidth + 1;
@@ -83,14 +83,14 @@ test('the imprint is typeset, German and marked as German', async ({ page }) => 
   await expect(page.locator('.lede')).toContainText('in German');
 });
 
-test('glass blurs what passes under it', async ({ page }) => {
-  for (const url of [home.de, imprint.de]) {
-    await page.goto(url);
-    for (const glass of await page.locator('.glass').all()) {
-      const filter = await glass.evaluate((e) => getComputedStyle(e).backdropFilter ?? getComputedStyle(e).webkitBackdropFilter);
-      expect(filter).toContain('blur(14px)');
-    }
-  }
+test('glass blurs what passes under it, but not over the moving lights', async ({ page }) => {
+  const filters = () => page.evaluate(() => [...document.querySelectorAll('.glass')].map((e) => getComputedStyle(e).backdropFilter ?? getComputedStyle(e).webkitBackdropFilter));
+  await page.goto(imprint.de);
+  for (const filter of await filters()) expect(filter).toContain('blur(14px)');
+  await page.goto(home.de);
+  for (const filter of await filters()) expect(filter).toBe('none');
+  await page.evaluate(() => document.querySelector('#security').scrollIntoView({ behavior: 'instant' }));
+  await expect.poll(async () => (await filters()).every((filter) => filter.includes('blur(14px)'))).toBe(true);
 });
 
 test('at the top of a page no lane runs behind the header', async ({ page }) => {
@@ -110,27 +110,39 @@ test('at the top of a page no lane runs behind the header', async ({ page }) => 
 
 // Linux often has none of the named fonts and puts a much wider one in their place.
 test('a wide substitute font fits', async ({ page }) => {
-  for (const url of Object.values(home)) {
+  for (const url of [...Object.values(home), address.full]) {
     await page.goto(url);
-    await page.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans", sans-serif !important }' });
+    await page.addStyleTag({ content: WIDE_FONT });
     for (const width of [320, 360, 390, 600, 700, 768, 900, 1100, 1440, 1920]) {
       await page.setViewportSize({ width, height: 850 });
-      const over = await page.evaluate(() => [
+      // The letters of the name are fitted again a moment after the window changed.
+      await expect.poll(() => page.evaluate(() => [
         document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        ...[...document.querySelectorAll('main h1, main h2, .pill')].map((e) => e.scrollWidth - e.clientWidth - 1),
-      ].filter((n) => n > 0));
-      expect(over, `${url} at ${width} px`).toEqual([]);
+        ...[...document.querySelectorAll('main h2, .pill, .sys h3, .files')].map((e) => e.scrollWidth - e.clientWidth - 1),
+        // The letters of the name; the light around the dot of its i may reach further.
+        ...[...document.querySelectorAll('main h1 > span')].map((e) => e.getBoundingClientRect().right - document.documentElement.clientWidth),
+      ].filter((n) => n > 0)), `${url} at ${width} px`).toEqual([]);
     }
   }
 });
 
-test('the name stays on one line where there is room', async ({ page }) => {
-  test.skip(process.platform !== 'darwin', 'only a Mac has the font the layout is drawn for');
-  await page.goto(home.de);
-  for (const width of [700, 768, 900, 1100, 1440, 1920]) {
-    await page.setViewportSize({ width, height: 850 });
-    const lines = await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('main h1')); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; });
-    expect(lines, `at ${width} px`).toBe(1);
+test('both lines of the name end on the same edge', async ({ page }) => {
+  for (const [width, height] of [[360, 780], [820, 1180], [1100, 800], [1440, 900], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(home.de);
+    const title = await page.evaluate(() => {
+      const range = document.createRange();
+      return { text: document.querySelector('h1 em').textContent, lines: [...document.querySelectorAll('h1 > span')].map((e) => {
+        range.selectNodeContents(e);
+        const b = range.getBoundingClientRect();
+        return { right: b.right, height: e.getBoundingClientRect().height, size: parseFloat(getComputedStyle(e).fontSize) };
+      }) };
+    });
+    expect(title.text).toBe(name);
+    const [first, second] = title.lines;
+    // Without the white space beside the last letters, so a small difference is right.
+    expect(Math.abs(first.right - second.right), `at ${width} px`).toBeLessThan(second.size * 0.12);
+    for (const line of title.lines) expect(line.height, `one line at ${width} px`).toBeLessThan(line.size * 1.3);
   }
 });
 
@@ -178,8 +190,28 @@ test('on paper: dark text, no floating header, no scene', async ({ page }) => {
   for (const hidden of ['.skip', '.tools', '.view']) await expect(page.locator(hidden)).toBeHidden();
   await expect(page.locator('.bar')).toHaveCSS('position', 'static');
   await expect(page.locator('.lines').first()).toBeVisible();
-  const [r, g, b] = await page.evaluate(() => getComputedStyle(document.querySelector('.lines')).color.match(/[\d.]+/g).map(Number));
-  expect(Math.max(r, g, b)).toBeLessThan(80);
+  // Day comes with a transition.
+  await expect.poll(() => page.evaluate(() => Math.max(...getComputedStyle(document.querySelector('.lines')).color.match(/[\d.]+/g).slice(0, 3).map(Number)))).toBeLessThan(80);
+});
+
+test('the home page on paper is its words, also for somebody who reads by night', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(address.full);
+  await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
+  const dark = async (place) => {
+    await expect(page.locator(place).first()).toBeVisible();
+    // Day comes with a transition.
+    await expect.poll(() => page.locator(place).first().evaluate((e) => Math.max(...getComputedStyle(e).color.match(/[\d.]+/g).slice(0, 3).map(Number))), place).toBeLessThan(80);
+  };
+  for (const place of ['h1 span', '.lede p', '#chat h2', '#download h2', '#download .about', '.hold p', '.dusk p', '.home']) await dark(place);
+  for (const picture of ['.cl', '.land', '.fox', '#devices', '.dev', '#hold']) expect(await page.locator(picture).evaluateAll((all) => all.filter((e) => e.getClientRects().length).length), picture).toBe(0);
+});
+
+test('with colours of the system every button has an edge', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Safari has no such mode');
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto(home.de);
+  for (const place of ['.btn', '.pill', '.send', '#hush', '#hold', '.mail']) await expect(page.locator(place).first()).toHaveCSS('outline-style', 'solid');
 });
 
 test('without an address the imprint page says so', async ({ page }) => {
@@ -294,4 +326,182 @@ test('reduced motion: the picture is finished at once and stays still', async ({
   await page.locator('#join').click();
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   await context.close();
+});
+
+/** What the first section shows at one size: nothing may lie on the text. */
+const WIDE_FONT = '* { font-family: Verdana, "DejaVu Sans", sans-serif !important }';
+const overlaps = (page) => page.evaluate(() => {
+  const box = (e) => e.getBoundingClientRect();
+  const hit = (a, b, m = 0) => a.left + m < b.right && b.left + m < a.right && a.top + m < b.bottom && b.top + m < a.bottom;
+  const lines = (e) => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()].filter((b) => b.width > 4); };
+  const words = [...document.querySelectorAll('.lede p')].flatMap(lines);
+  const title = box(document.querySelector('h1'));
+  const devices = [...document.querySelectorAll('.mdv-dev')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => box(e.querySelector('.mdv-scr')));
+  const fox = box(document.querySelector('#fox1 .neck'));
+  const end = box(document.querySelector('.hero')).bottom;
+  return [
+    devices.some((d) => words.some((w) => hit(d, w))) && 'device over text',
+    devices.some((d) => hit(d, title, 12)) && 'device over the name',
+    words.some((w) => hit(w, fox)) && 'fox over text',
+    hit(title, fox, 8) && 'fox over the name',
+    words.some((w) => w.bottom > end) && 'text below the section',
+    document.documentElement.scrollWidth > innerWidth && 'sideways',
+  ].filter(Boolean);
+});
+const SIZES = [[3440, 1440], [2560, 1300], [1920, 1080], [1920, 700], [1440, 900], [1366, 1024], [1280, 720], [1100, 800], [1024, 768], [1024, 1366], [900, 700], [844, 390], [820, 1180], [768, 600], [700, 1000], [699, 1000], [600, 900], [430, 932], [390, 844], [360, 640]];
+for (const javaScriptEnabled of [true, false]) {
+  test(`the first section holds at every size, ${javaScriptEnabled ? 'with' : 'without'} script`, async ({ browser }) => {
+    test.setTimeout(120_000); // many windows, and the lights without a graphics card
+    for (const [width, height] of SIZES) {
+      const context = await browser.newContext({ viewport: { width, height }, javaScriptEnabled, reducedMotion: 'reduce' });
+      const page = await context.newPage();
+      await page.goto(home.de);
+      expect(await overlaps(page), `${width} x ${height}`).toEqual([]);
+      await context.close();
+    }
+  });
+}
+
+// Another system puts another font in the place of the one the layout is drawn for.
+test('the first section holds with a wide font', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const url of Object.values(home)) {
+    await page.goto(url);
+    await page.addStyleTag({ content: WIDE_FONT });
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width: width - 1, height });
+      await page.setViewportSize({ width, height });
+      await expect.poll(() => overlaps(page), `${url} at ${width} x ${height}`).toEqual([]);
+    }
+  }
+});
+
+test('one button holds everything that moves in the first section', async ({ page }) => {
+  await page.goto(home.de);
+  const hush = page.locator('#hush');
+  await expect(hush).toHaveAttribute('aria-label', 'Bewegung anhalten');
+  const moving = () => page.evaluate(() => document.querySelector('#devices').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length);
+  await expect.poll(moving).toBeGreaterThan(0);
+  await hush.click();
+  await expect(hush).toHaveAttribute('aria-label', 'Bewegung fortsetzen');
+  await expect.poll(moving).toBe(0);
+  await hush.press('Enter');
+  await expect.poll(moving).toBeGreaterThan(0);
+});
+
+test('without the lights the finished picture stands in, and the button still holds the devices', async ({ page }) => {
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, { apply: (get, canvas, [kind, ...more]) => (/webgl/.test(kind) ? null : Reflect.apply(get, canvas, [kind, ...more])) }); });
+  await page.goto(home.de);
+  await expect(page.locator('html')).not.toHaveClass(/live/);
+  expect(await page.locator('.picture').evaluate((e) => getComputedStyle(e).borderImageSource)).toContain('.webp');
+  await expect(page.locator('#lanes .l').first()).toBeAttached();
+  await page.locator('#hush').click();
+  await expect(page.locator('#devices')).toHaveAttribute('data-paused', '');
+});
+
+test('the story on the phone can be held', async ({ page }) => {
+  await page.goto(home.en);
+  const hold = page.locator('#hold');
+  await hold.scrollIntoViewIfNeeded();
+  await expect(hold).toHaveAttribute('aria-label', 'Pause animation');
+  await hold.click();
+  await expect(hold).toHaveAttribute('aria-label', 'Play animation');
+});
+
+test('the devices are described, and their screens are silent', async ({ page }) => {
+  await page.goto(home.en);
+  await expect(page.locator('.mdv-text')).toContainText('Example: a laptop');
+  await expect(page.locator('.mdv-stage')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(name);
+});
+
+test('without a release nothing can be downloaded, and the page says so', async ({ page }) => {
+  await page.goto(home.de);
+  await expect(page.locator('#download h2')).toHaveText('Noch gibt es nichts herunterzuladen');
+  await expect(page.locator('#download a')).toHaveCount(0);
+  await expect(page.locator('.lede')).toContainText('noch nicht erschienen');
+});
+
+test('a release lists its files, and only those', async ({ page }) => {
+  await page.goto(address.full);
+  await expect(page.locator('#download h2')).toHaveText('Eine frühe Vorschau');
+  await expect(page.locator('#download .text')).toContainText('Version 0.0.9');
+  const links = page.locator('#sys a');
+  await expect(links).toHaveText(['Debian-Paket für Intel und AMD', 'Image für den Mac', 'So öffnest du sie', 'APK für Android']);
+  for (const href of await page.locator('#sys p:not(.about) a').evaluateAll((all) => all.map((a) => a.href))) expect(href).toContain('/releases/download/v0.0.9/');
+  await expect(page.locator('#sys')).toContainText('24,3');
+  await expect(page.locator('#sys code').first()).toHaveText('0123456789abcdef'.repeat(4));
+  await expect(page.locator('#sys > li').nth(2)).toContainText('in Entwicklung');
+  await expect(page.locator('.lede')).toContainText('frühe Vorschau');
+  await expect(page.locator('.lede')).not.toContainText('noch nicht erschienen');
+});
+
+test('beside the downloads stands what macOS and Android refuse', async ({ page }) => {
+  for (const [url, apple, android, steps] of [
+    [address.full, 'Apple hat diese Vorschau nicht geprüft.', 'nicht über diese installieren', '#auf-dem-mac-%C3%B6ffnen'],
+    [`${address.full}en/`, 'Apple has not checked this preview.', 'cannot be installed over this one', '#opening-it-on-a-mac'],
+  ]) {
+    await page.goto(url);
+    const mac = page.locator('#sys > li').nth(1);
+    await expect(mac.locator('.about')).toContainText(apple);
+    await expect(mac.locator('.about')).toBeVisible();
+    // Whoever jumps from link to link hears it as well.
+    await expect(mac.locator('a').first()).toHaveAccessibleDescription(new RegExp(apple));
+    expect(await mac.locator('.about a').getAttribute('href')).toMatch(new RegExp(`/blob/v0\\.0\\.9/docs/releases/0\\.0\\.9\\.md${steps}$`));
+    await expect(page.locator('#sys > li').nth(3).locator('a').first()).toHaveAccessibleDescription(new RegExp(android));
+  }
+  // Nothing to refuse without a download.
+  await page.goto(home.de);
+  await expect(page.locator('#download')).not.toContainText('Apple');
+});
+
+test('the sea begins above the first system, however tall the rows are', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const url of [home.de, address.full]) {
+    await page.goto(url);
+    for (const width of [1000, 1440, 3440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const gap = await page.evaluate(() => document.querySelector('.z8 > svg').getBoundingClientRect().top - document.querySelector('#sys').getBoundingClientRect().top);
+      expect(Math.abs(gap), `${url} at ${width} px`).toBeLessThan(2);
+    }
+  }
+});
+
+test('what is out of view stands still', async ({ page }) => {
+  await page.goto(home.de);
+  const running = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect.target.closest('.hero')).length);
+  await expect.poll(running).toBeGreaterThan(0);
+  await page.evaluate(() => document.querySelector('#security').scrollIntoView({ behavior: 'instant' }));
+  await expect.poll(running).toBe(0);
+});
+
+test('titles, descriptions and pictures for links promise nothing that is not there', async ({ page }) => {
+  for (const [url, plan] of [[home.de, 'soll'], [home.en, 'being built'], [address.full, 'soll']]) {
+    await page.goto(url);
+    for (const place of ['meta[name=description]', 'meta[property="og:description"]']) await expect(page.locator(place)).toHaveAttribute('content', new RegExp(plan));
+    await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(0);
+  }
+  await page.goto(home.en);
+  await expect(page.locator('.mdv-text')).toContainText('as it is planned');
+});
+
+test('the names of the systems do not run into their files, also with letters twice as large', async ({ page }) => {
+  await page.goto(address.full);
+  await page.evaluate(() => {
+    const all = [...document.querySelectorAll('#download *')].filter((e) => e instanceof HTMLElement);
+    const sizes = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
+    all.forEach((e, i) => (e.style.fontSize = `${sizes[i] * 2}px`));
+  });
+  for (const width of [390, 700, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 850 });
+    const wrong = await page.evaluate(() => [...document.querySelectorAll('#sys > li')].filter((row) => {
+      const name = row.querySelector('h3');
+      const [a, b] = [name.getBoundingClientRect(), row.querySelector('.files, h3 ~ p').getBoundingClientRect()];
+      // Letters that do not fit reach out of their box.
+      const end = Math.max(a.right, a.left + name.scrollWidth);
+      return end > b.left + 1 && b.right > a.left && a.bottom > b.top + 1 && b.bottom > a.top + 1;
+    }).length);
+    expect(wrong, `at ${width} px`).toBe(0);
+  }
 });
