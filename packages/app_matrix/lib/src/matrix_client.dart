@@ -33,6 +33,7 @@ import 'links.dart';
 import 'matrix_store.dart';
 import 'message_index.dart' show newsTypes;
 import 'oauth.dart';
+import 'quiet.dart' show waitAfter;
 import 'scheduled_store.dart' show Recipients;
 import 'search_notes.dart' show rowKey;
 import 'secure_http.dart';
@@ -794,6 +795,10 @@ final class MatrixClient extends Client with IdentityGuard {
     ];
   }
 
+  /// For `WhoseName`: what stands for somebody at no service, by their ID and
+  /// what they call themselves.
+  final namesOfOthers = <(String, String?), (String name, {bool isReadable})>{};
+
   final _aboutPeople = Expando<bool>();
 
   /// Whether [update] is part of an answer to [fetchPeople], which says nothing
@@ -1273,6 +1278,10 @@ final class MatrixClient extends Client with IdentityGuard {
   /// them once in a session and all with one question. Returns the rooms in
   /// which somebody is known now.
   Future<List<Room>> askForWriters(Map<Room, String> writers) async {
+    if (_sinceRefusal.isRunning &&
+        _sinceRefusal.elapsed < waitAfter(_refusals + 2)) {
+      return const [];
+    }
     final wanted = <Room, String>{};
     for (final MapEntry(key: room, value: id) in writers.entries) {
       if (id == userID ||
@@ -1303,8 +1312,14 @@ final class MatrixClient extends Client with IdentityGuard {
         {for (final room in wanted.keys) room.id},
         writers: {...wanted.values},
       );
+      _refusals = 0;
+      _sinceRefusal.stop();
     } catch (_) {
-      // With the next news.
+      // With the next news after a pause, which grows.
+      _refusals++;
+      _sinceRefusal
+        ..reset()
+        ..start();
       for (final MapEntry(key: room, value: id) in wanted.entries) {
         _askedContacts.remove('last ${rowKey(room.id, id)}');
       }
@@ -1313,6 +1328,9 @@ final class MatrixClient extends Client with IdentityGuard {
     }
     return [...here, ...await found()];
   }
+
+  var _refusals = 0;
+  final _sinceRefusal = Stopwatch();
 
   final _askedContacts = <String>{};
   var _isAsking = false;

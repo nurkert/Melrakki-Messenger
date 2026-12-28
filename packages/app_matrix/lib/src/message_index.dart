@@ -1345,10 +1345,15 @@ final class MessageIndex {
   }) {
     final eventType = event.type;
     var content = event.content;
+    // Others name people as their app or a bridge calls them.
+    String named(String text) => event.senderId == _me
+        ? text
+        : _client.withNames(_room, text, (edited ?? content)['m.mentions']);
     if (isLivePlace(event)) return const LivePlaceContent();
     if (pollEndTypes.contains(eventType)) return _endOf(event);
     if (pollTypes.contains(eventType)) {
-      return pollIn(edited ?? content) ?? const UnsupportedContent();
+      return pollIn(edited ?? content)?.withWords(named) ??
+          const UnsupportedContent();
     }
     if (eventType == EventTypes.Sticker) {
       return stickerIn(content, isChatEncrypted: _client.isEncrypted(_room)) ??
@@ -1361,23 +1366,25 @@ final class MessageIndex {
         isAnswer: isAnswer,
       );
       if (attachment != null) {
-        return edited == null
-            ? attachment
-            : attachment.withCaption(captionIn(edited));
+        return attachment.withCaption(
+          named(edited == null ? attachment.caption : captionIn(edited)),
+        );
       }
     }
     content = edited ?? content;
-    if (placeIn(content) case final place?) return place;
+    if (placeIn(content) case final place?) {
+      return switch (place.description) {
+        null => place,
+        final description => place.withDescription(named(description)),
+      };
+    }
     final type = content['msgtype'];
     if (eventType != EventTypes.Message ||
         type is String && !_textTypes.contains(type)) {
       return const UnsupportedContent();
     }
     final all = cleanText(content['body']);
-    final said = isAnswer ? withoutQuote(all) : all;
-    final text = event.senderId == _me
-        ? said
-        : _client.withNames(_room, said, content['m.mentions']);
+    final text = named(isAnswer ? withoutQuote(all) : all);
     final found = source == null
         ? null
         : _previewIn(event, content, text, source);

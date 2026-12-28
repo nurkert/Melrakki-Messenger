@@ -427,6 +427,136 @@ void main() {
     await timeline.close();
   });
 
+  test('also in a caption, a poll and a place, and never in a link', () async {
+    world.called[_lid] = 'Lena (WA)';
+    final named = {
+      'm.mentions': {
+        'user_ids': [_lid],
+      },
+    };
+    const text = 'org.matrix.msc1767.text';
+    const point = 'geo:52.5,13.4';
+    await start({
+      _group: world.room(
+        _group,
+        others: [bot, _lid, _lidToo],
+        marks: [markBy(bot, type: 'default')],
+        timeline: [
+          event('m.room.message', {
+            'msgtype': 'm.image',
+            'filename': 'a.png',
+            'body': 'With Lena (WA)',
+            'url': 'mxc://example.test/a',
+            ...named,
+          }, sender: _lidToo),
+          event('org.matrix.msc3381.poll.start', {
+            'org.matrix.msc3381.poll.start': {
+              'question': {text: 'Does Lena (WA) come?'},
+              'answers': [
+                {'id': 'a', text: 'Only Lena (WA)'},
+              ],
+            },
+            ...named,
+          }, sender: _lidToo),
+          event('m.room.message', {
+            'msgtype': 'm.location',
+            'body': 'Location',
+            'geo_uri': point,
+            'org.matrix.msc3488.location': {
+              'uri': point,
+              'description': 'At Lena (WA)',
+            },
+            ...named,
+          }, sender: _lidToo),
+          event('m.room.message', {
+            'msgtype': 'm.text',
+            'body': 'https://matrix.to/#/$_lid is $_lid',
+            ...named,
+          }, sender: _lidToo),
+        ],
+      ),
+    });
+    await account.looks(
+      _group,
+      (chat) => chat.bridge?.people.isNotEmpty ?? false,
+    );
+    final timeline = await account.openTimeline(_group);
+    final state = await timeline.shows((s) => s.messages.length == 4);
+    final [link, place, poll, picture] = [
+      for (final message in state.messages) message.content,
+    ];
+    expect((picture as AttachmentContent).caption, 'With Lena');
+    expect((poll as PollContent).question, 'Does Lena come?');
+    expect(poll.options.single.text, 'Only Lena');
+    expect((place as PlaceContent).description, 'At Lena');
+    expect((link as TextContent).text, 'https://matrix.to/#/$_lid is Lena');
+    await timeline.close();
+  });
+
+  test('a stranger with a number for a name does not look like one', () async {
+    const stranger = '!stranger:example.test';
+    const named = '!named:example.test';
+    world.called[mallory] = '+49 171 3920012';
+    await start({
+      stranger: world.room(
+        stranger,
+        others: [mallory],
+        marks: const [],
+        name: null,
+        creator: mallory,
+        timeline: [called(mallory, '+49 171 3920012')],
+      ),
+      named: world.room(
+        named,
+        others: [mallory],
+        marks: const [],
+        name: '+49 171 3920012',
+        creator: mallory,
+      ),
+    });
+    server.push({
+      'account_data': {
+        'events': [
+          {
+            'type': 'm.direct',
+            'content': {
+              mallory: [stranger, named],
+            },
+          },
+        ],
+      },
+    });
+    final one = await account.looks(stranger, (chat) => chat.isDirect);
+    expect(one.people, ['“+49 171 3920012”']);
+    final other = await account.looks(named, (chat) => chat.isDirect);
+    expect(other.name, '“+49 171 3920012”');
+  });
+
+  test('a server that refuses is not asked for writers all the time', () async {
+    var asked = 0;
+    server.overrides['/user/'] = (call) {
+      if (!'${call.body}'.contains('senders')) return null;
+      asked++;
+      return (400, {'errcode': 'M_UNKNOWN'});
+    };
+    await start({
+      _group: world.room(
+        _group,
+        others: [_lid],
+        marks: const [],
+        timeline: [text('0', sender: _lid)],
+      ),
+    }, isConfirmed: false);
+    for (var i = 1; i < 12; i++) {
+      world.happens(_group, events: [text('$i', sender: _lid)]);
+      await account.looks(
+        _group,
+        (c) => (c.lastMessage?.content as TextContent?)?.text == '$i',
+      );
+    }
+    expect(asked, inInclusiveRange(1, 2));
+  });
+
   test(
     'a yes to a bridge changes what was read before, beside another',
     () async {

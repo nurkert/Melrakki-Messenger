@@ -47,12 +47,19 @@ extension WhoseName on MatrixClient {
     String? pictureId,
   }) {
     final atService = bridged?.nameOf(userId, said, chatId: chatId);
-    final isReadable = atService == null && isReadableId(userId);
+    // In a big chat the same names are asked for with every message.
+    if (namesOfOthers.length > 5000) namesOfOthers.clear();
+    final other = atService != null
+        ? null
+        : namesOfOthers[(userId, said.whereType<String>().firstOrNull)] ??= (
+            nameFrom(said.whereType<String>().firstOrNull, userId),
+            isReadable: isReadableId(userId),
+          );
     return Person(
       userId,
-      atService?.name ?? nameFrom(said.whereType<String>().firstOrNull, userId),
+      atService?.name ?? other!.$1,
       pictureId: pictureId,
-      mark: isReadable
+      mark: other?.isReadable ?? false
           ? null
           : PersonMark(
               tails?.of(userId) ?? PersonTails.shortOf(userId),
@@ -81,7 +88,11 @@ extension WhoseName on MatrixClient {
                 bridged?.nameIn(room.id, id);
       for (final written in [id, said]) {
         if (written is String && written.trim().length > 1 && written != name) {
-          result = result.replaceAll(written, name);
+          // Not in the middle of a link.
+          result = result.replaceAll(
+            RegExp('(?<![/=])${RegExp.escape(written)}'),
+            name,
+          );
         }
       }
     }

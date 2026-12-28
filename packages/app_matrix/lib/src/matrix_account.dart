@@ -934,7 +934,12 @@ final class MatrixAccount implements ChatAccount {
     // one of their own here.
     final name = contact != null && look != null && client.isNamedByBridge(room)
         ? ''
-        : cleanName(room.name);
+        : switch (cleanName(room.name)) {
+            // As if it were the number of the person.
+            final number when contact != null && isNumberLike(number) =>
+              statedNumber(number),
+            final name => name,
+          };
     final isWithBot = _isBotRoom(room);
     return Chat(
       id: room.id,
