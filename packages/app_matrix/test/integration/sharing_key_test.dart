@@ -12,6 +12,7 @@ import '../support/homeserver.dart';
 import '../support/meddler.dart';
 import '../support/shared_devices.dart';
 import '../support/storage.dart';
+import '../support/waiting.dart';
 
 const _a = '!a:example.org';
 const _b = '!b:example.org';
@@ -251,8 +252,7 @@ void main() {
       'org.example.app.last',
       {'last': 1},
     );
-    await Future<void>.delayed(const Duration(seconds: 3));
-    expect(mac.note.key, isNull);
+    await staysSo(() => mac.note.key, isNull, time: const Duration(seconds: 3));
     await mac.reaches(SharingState.waitingForDevice);
   });
 
@@ -288,8 +288,11 @@ void main() {
       await phone.account.ownIdentity.setOwner(macId, isMine: false);
       go.complete();
       await first;
-      await Future<void>.delayed(const Duration(seconds: 2));
-      expect(mac.note.key, isNull);
+      await staysSo(
+        () => mac.note.key,
+        isNull,
+        time: const Duration(seconds: 2),
+      );
       // Control: with a yes the same question is answered.
       await mac.sharing.turnOff(everywhere: false);
       await phone.account.ownIdentity.setOwner(macId, isMine: true);

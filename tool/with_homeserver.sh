@@ -66,6 +66,7 @@ if [ -n "${SYNAPSE_PYTHON:-}" ]; then
     CONFIG="$(config "$folder" "$PORT" 127.0.0.1)" exec sh -c "$start") >"$folder/log" 2>&1 &
   server=$!
 else
+  sh "$(dirname "$0")/pull_images.sh" "$IMAGE"
   docker run -d --name "$name" -p "127.0.0.1:$PORT:8008" -e DIR=/tmp -e PYTHON=python \
     -e CONFIG="$(config /tmp 8008 0.0.0.0)" --entrypoint sh "$IMAGE" -c "$start" >/dev/null
 fi
