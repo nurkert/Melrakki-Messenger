@@ -288,6 +288,22 @@ void main() {
       expect((await verdictOf(other)).result, VerdictResult.verified);
     });
 
+    test('also if the provider has confirmed the domain', () async {
+      account = _trusting(account);
+      await write('Anna Berg <anna@example.org>');
+      final verdict = await verdictOf(
+        await arrive(
+          taken(
+            'From: Anna Berg <x@example.net>\r\n\r\n',
+            'dmarc=pass header.from=example.net',
+          ),
+        ),
+      );
+      expect(verdict.result, VerdictResult.unverified);
+      expect(verdict.basis, VerdictBasis.providerHeader);
+      expect(verdict.reasons, [Why.knownName]);
+    });
+
     test('in every way that looks the same', () async {
       await write('Anna Paul <anna@example.org>');
       Future<Set<Why>> odd(String name, [String at = 'x@example.net']) =>

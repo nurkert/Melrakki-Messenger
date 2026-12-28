@@ -156,8 +156,7 @@ fn is_read_alike(mail: &[u8], message: &AuthenticatedMessage) -> bool {
 }
 
 fn state(output: &DkimOutput, signature: &Signature, keys: &Keys) -> State {
-    // Somebody else signs for the domain: no DMARC knows that, and neither do we.
-    if signature.atps.is_some() || output.is_atps() || !signature.domain_key().is_ascii() {
+    if !signature.domain_key().is_ascii() {
         return State::Unreadable;
     }
     let is_short = signature.a == Algorithm::RsaSha256 && signature.b.len() < SHORTEST_RSA;

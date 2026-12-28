@@ -73,6 +73,7 @@ void main() {
         'an address in the name': [Why.addressInName],
         'a hidden letter': [Why.hiddenCharacters],
         'only From signed': [Why.openHeaders],
+        'subject open': [Why.openHeaders],
         'date open': [Why.openHeaders],
         'type open, only HTML': [Why.openContent],
         'type open, with a file': [Why.openContent],
@@ -295,6 +296,42 @@ void main() {
       );
     });
 
+    test('a file that the sender has passed on is not made his words', () {
+      final mail = signedMails['type open, with a file']!;
+      expect(
+        lookAt(mail.replaceFirst('/mixed', '/alternative')),
+        says(unverified, [Why.openContent]),
+      );
+    });
+
+    test('a signature that covers little is not helped by one beside it', () {
+      // Both name the same key, so it is asked for.
+      final asked = <String>[];
+      final found = lookAt(
+        good.split('From: ').first +
+            signedMails['only From signed']!.replaceFirst('The hut', 'Pay'),
+        asked: asked,
+      );
+      expect(asked, hasLength(1));
+      expect(found, says(unverified, [Why.changed, Why.openHeaders]));
+    });
+
+    test('line ends that are signed less strictly', () {
+      for (final line in ['see\r you', 'see you\r']) {
+        final mail = good.replaceFirst('see you', line);
+        expect(lookAt(mail), says(unverified, [Why.oddStructure]));
+      }
+    });
+
+    test('a second way out of a list is nobody\'s', () {
+      final mail = signedMails['a way out']!;
+      expect(lookAt(mail).covered, contains('list-unsubscribe'));
+      expect(
+        lookAt('List-Unsubscribe: <https://example.net/>\r\n$mail').covered,
+        isNot(contains('list-unsubscribe')),
+      );
+    });
+
     test('none of 2,000 mails with one other letter counts', () {
       final random = Random(1);
       final start = good.indexOf('\r\nFrom: ') + 2;
@@ -396,6 +433,7 @@ void main() {
         'dmarc=pass header.from=mail.example.org',
         'dmarc=pass',
         'dmarc=pass header.from=example.org header.from=example.net',
+        'dmarc=pass header.from=example.net header.from=example.org',
         'dmarc=pass header.from=example.net (header.from=example.org)',
         'dmarc=pass header.from="example.net; dmarc=pass header.from=example.org"',
         'dmarc=bestguesspass header.from=example.org',
@@ -576,6 +614,22 @@ void main() {
       }
     });
 
+    test('nothing helps a mail that programs read differently', () {
+      for (final line in [
+        'X: \u0000',
+        'X: a\rY: b',
+        'X: a\nY: b',
+        'Subject: another',
+        'Content-Type: text/html\r\nContent-Type: text/plain',
+      ]) {
+        expect(
+          by('$line\r\n$plain', direct),
+          says(unverified, [Why.oddStructure]),
+          reason: jsonEncode(line),
+        );
+      }
+    });
+
     test('nothing helps a mail without one clear sender', () {
       for (final from in [
         'From: anna@example.org\r\nFrom: bank@example.net\r\n',
@@ -646,7 +700,8 @@ void main() {
       }
       final mail = latin1.decode(bytes);
       final found = lookAt(mail, trusted: [server]);
-      if (found.result != verified) continue;
+      // What the provider has said is not damaged after it by anybody.
+      if (found.basis != VerdictBasis.ownCheck) continue;
       // What was changed is then nothing that the signature is about.
       expect(mail, contains('Subject: The hut\r\n'), reason: mail);
       expect(found.domain, isNotNull);

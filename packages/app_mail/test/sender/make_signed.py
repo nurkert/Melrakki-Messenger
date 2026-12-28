@@ -110,6 +110,7 @@ def main():
             "an address in the name": mail(sender='"anna@example.org" <x@example.net>', domain="example.net"),
             "a hidden letter": mail(sender="=?utf-8?q?An=E2=80=AEna?= <anna@example.org>"),
             "only From signed": mail(signed=("From",)),
+            "subject open": mail(signed=("From", "Date", "Content-Type")),
             "date open": mail(signed=("From", "Subject", "Content-Type")),
             "type open, plain": mail(signed=OPEN),
             "type open, both": mail(signed=OPEN, kind=SEVERAL, body=parts(PLAIN, HTML)),

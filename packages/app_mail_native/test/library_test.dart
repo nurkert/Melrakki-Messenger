@@ -241,6 +241,24 @@ void main() {
     );
   });
 
+  test('headers that the two libraries read differently are noticed', () {
+    bool alike(String head) {
+      final bytes = NativeMail(utf8.encode(head));
+      addTearDown(bytes.free);
+      return bytes.signatures(size: 1000, headers: 100).isReadAlike;
+    }
+
+    expect(alike('From: a@example.org\r\nX: y\r\n z\r\n\r\nText'), isTrue);
+    expect(alike('From: a@example.org\nX: y\n\nText'), isTrue);
+    for (final line in ['nonsense', ': x', 'X\r\n : y']) {
+      expect(
+        alike('From: a@example.org\r\n$line\r\nX: y\r\n\r\n'),
+        isFalse,
+        reason: line,
+      );
+    }
+  });
+
   test('more than the limits is refused or left out', () {
     expect(() => structureOf(mixed, size: 10), refuses(RefusalKind.tooMuch));
     expect(
