@@ -11,6 +11,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../media/attachment_status.dart';
+import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
@@ -237,7 +238,7 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
               itemBuilder: (context, i) {
                 final chat = found[i];
                 final about = [
-                  ?namesakes[chat.id],
+                  ?texts.apart(namesakes[chat.id]),
                   if (!chat.isEncrypted) texts.chatUnencrypted,
                 ];
                 return AppPersonRow(
@@ -261,7 +262,7 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
     final chat = _in(ref.watch(chatsProvider), chosen);
     final view = ref.watch(timelineProvider(chosen.id));
     final sticker = _sticker;
-    final address = ref.watch(namesakesProvider)[chosen.id];
+    final address = texts.apart(ref.watch(namesakesProvider)[chosen.id]);
     final reason = _reasonAgainst(chosen, texts);
     final canSend = reason == null && view.isOpen;
     final problem = _problem ?? reason;

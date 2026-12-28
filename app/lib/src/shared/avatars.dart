@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../media/avatar_store.dart';
+import 'chat_names.dart';
 import 'chat_texts.dart';
 
 /// The picture of a chat in every list and title.
@@ -28,14 +29,8 @@ class ChatAvatar extends StatelessWidget {
   final double size;
 
   /// The name without the marks around each part, which are no initials.
-  /// Bridges often add a word such as "(WA)" to it, which is none either: the
-  /// sign of the service says it already.
-  String _letters(String name) {
-    final clean = name.replaceAll(RegExp('[\u2068\u2069]'), '');
-    if (chat?.bridge == null) return clean;
-    final bare = clean.replaceFirst(RegExp(r'\s*\([^()]*\)$'), '');
-    return bare.isEmpty ? clean : bare;
-  }
+  static String _letters(String name) =>
+      name.replaceAll(RegExp('[\u2068\u2069]'), '');
 
   @override
   Widget build(BuildContext context) => PictureAvatar(
@@ -49,9 +44,18 @@ class ChatAvatar extends StatelessWidget {
     pictureId: chat?.pictureId,
     chatId: chat?.id,
     size: size,
-    icon: chat == null || chat!.isDirect ? null : AppIcons.group,
+    icon: switch (chat) {
+      null => null,
+      Chat(isDirect: false) => AppIcons.group,
+      final chat when chat.shownName.isNotEmpty => null,
+      final chat => _iconOf(chat.shownPeople.firstOrNull ?? ''),
+    },
   );
 }
+
+/// Whoever has no name, or only a number, has no letters.
+AppIconData? _iconOf(String name) =>
+    name.isEmpty || isNumberLike(name) ? AppIcons.person : null;
 
 /// The picture of somebody. [chatId] is the chat in which they are shown, null
 /// outside of all.
@@ -71,6 +75,7 @@ class PersonAvatar extends StatelessWidget {
   Widget build(BuildContext context) => PictureAvatar(
     id: person.id,
     name: person.shownName,
+    icon: _iconOf(person.shownName),
     pictureId: person.pictureId,
     chatId: chatId,
     size: size,

@@ -13,6 +13,7 @@ import '../media/attachment_texts.dart';
 import '../media/avatar_store.dart';
 import '../media/recording.dart';
 import '../people/chat_dialog.dart';
+import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 
@@ -167,7 +168,8 @@ class _ChatTileState extends ConsumerState<ChatTile> {
             if (typed.isNotEmpty) typed,
           ].join(' · ')
         : typed;
-    final address = ref.watch(namesakesProvider.select((n) => n[chat.id]));
+    final apart = ref.watch(namesakesProvider.select((n) => n[chat.id]));
+    final address = texts.apart(apart);
     final actions = ref.read(chatToastProvider.notifier);
     final unread = WatchedChat.unreadIn(chat, watched);
     final isUnread = actions.isUnread(chat);
@@ -201,7 +203,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
               muted: isMuted,
               hasDraft: draft.isNotEmpty,
               spoken: [
-                if (address != chat.bridge?.name) ?chat.bridge?.name,
+                if (apart is! ApartByService) ?chat.bridge?.name,
                 if (isMuted) texts.noticesNone,
                 if (unread > 0)
                   texts.unread(unread)

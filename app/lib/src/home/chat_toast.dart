@@ -23,7 +23,7 @@ class ChatToastView extends ConsumerWidget {
     if (toast == null) return const SizedBox();
     void act() => unawaited(ref.read(chatToastProvider.notifier).act());
     final person = switch (toast.person) {
-      final person? => texts.person(person.name, person.id),
+      final person? => texts.person(person),
       null => '',
     };
     final canUndo = switch (toast.note) {

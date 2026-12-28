@@ -944,6 +944,7 @@ final class MatrixAccount implements ChatAccount {
         for (final person in people)
           if (person.name.isEmpty) ?person.mark,
       ],
+      contactMark: people.where((p) => p.id == contact).firstOrNull?.mark,
       count: _countIn(room, look),
       isDirect: contact != null,
       contactId: contact,

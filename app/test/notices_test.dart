@@ -14,6 +14,7 @@ import 'package:app/src/notices/notices_dialog.dart';
 import 'package:app/src/notices/system_notices.dart';
 import 'package:app/src/people/requests.dart';
 import 'package:app/src/scheduled/scheduled_dialog.dart';
+import 'package:app/src/shared/apart.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
@@ -712,9 +713,9 @@ void main() {
     test('tell chats of the same name apart', () {
       final words = texts.notice(
         ChatNotice('a', 1, chat: chat('a', name: 'Ben')),
-        const {'a': '@ben:elsewhere.example'},
+        const {'a': ApartByPerson(Person('@ben:elsewhere.example', ''))},
       );
-      expect(words.title, 'Ben (@ben:elsewhere.example)');
+      expect(words.title, 'Ben (\u2068@ben:elsewhere.example\u2069)');
       expect(words.text, 'New message');
     });
 

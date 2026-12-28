@@ -30,13 +30,23 @@ extension ChatTexts on AppLocalizations {
   String chatName(Chat? chat) {
     final name = chat?.shownName ?? '';
     if (name.isNotEmpty) return name;
-    final people = chat?.shownPeople ?? const [];
+    final people = chat == null ? const <String>[] : chatPeople(chat);
     return switch (people) {
-      [] => chatNameless,
+      [] => switch (chat?.contact) {
+        // Nobody could tell whose name that is.
+        final person? => personName(Person(person.id, '')),
+        null => chatNameless,
+      },
       [final one] => one,
       _ => people.map(foreignName).join(', '),
     };
   }
+
+  /// The others in a chat, by name or by what stands for one.
+  List<String> chatPeople(Chat chat) => [
+    ...chat.shownPeople,
+    for (final mark in chat.nameless) _unnamed(mark),
+  ];
 
   /// A chat that is gone, by the name it had.
   String endedName(ChatEnding ending) {
@@ -51,25 +61,47 @@ extension ChatTexts on AppLocalizations {
 
   /// The members below the name of a group, or null if none is known.
   String? members(Chat chat) {
-    final people = chat.shownPeople;
+    final people = chatPeople(chat);
     return people.isEmpty ? null : people.map(foreignName).join(', ');
   }
 
-  /// Somebody by name and ID. The name is only what they call themselves.
-  String person(String? name, String userId) {
-    final clean = cleanPersonName(name ?? '', userId);
-    return clean.isEmpty || clean == userId
-        ? foreignId(userId)
-        : '${foreignName(clean)} (${foreignId(userId)})';
+  /// What stands for somebody without a name.
+  String _unnamed(PersonMark mark) => switch (mark.service) {
+    null => personUnnamed(foreignId(mark.tail)),
+    final service => personAtService(
+      foreignName(service),
+      foreignId(mark.tail),
+    ),
+  };
+
+  /// What tells somebody from others of the same name, beside or below it: their
+  /// ID, if a person can read it. The whole ID of everybody stands on the page
+  /// about them.
+  String personAddress(Person person) => switch (person.mark) {
+    null => foreignId(person.id),
+    PersonMark(:final tail, :final service?) =>
+      '${foreignName(service)} ·${foreignId(tail)}',
+    // With the server: it must not look like somebody at a service.
+    PersonMark(:final tail) => foreignId(
+      '@…$tail${person.id.substring(person.id.indexOf(':').clamp(0, person.id.length))}',
+    ),
+  };
+
+  /// Somebody by name and by what tells them apart. The name is only what they
+  /// call themselves.
+  String person(Person person) {
+    final name = person.shownName;
+    return name.isEmpty
+        ? personName(person)
+        : name == person.id
+        ? foreignId(name)
+        : '${foreignName(name)} (${personAddress(person)})';
   }
 
-  /// Who wrote a message. The ID stands there where the name does not say it.
-  String sender(Message message) {
-    final name = cleanPersonName(message.senderName, message.senderId);
-    return name.isEmpty || message.isNameShared
-        ? person(name, message.senderId)
-        : foreignName(name);
-  }
+  /// Who wrote a message. More than the name stands there where that does not
+  /// say it.
+  String sender(Message message) =>
+      personName(message.sender, isShared: message.isNameShared);
 
   /// The same in [chat], where the user can have written at the service itself.
   String senderIn(Chat? chat, Message message) =>
@@ -144,13 +176,28 @@ extension ChatTexts on AppLocalizations {
     return (line, line.lastIndexOf(text));
   }
 
-  /// Somebody by name alone, inside a sentence. With the ID if the name is one
-  /// of the [shared] ones, which are given as [comparableName] returns them.
-  String personName(Person person, {Set<String> shared = const {}}) {
+  /// Somebody by name alone, inside a sentence. With what tells them apart if
+  /// others have the name too: if it [isShared], or one of the [shared] ones,
+  /// which are given as [comparableName] returns them. A telephone number that
+  /// somebody has only given themselves is no name either.
+  String personName(
+    Person person, {
+    Set<String> shared = const {},
+    bool isShared = false,
+  }) {
     final name = person.shownName;
-    return name.isEmpty || shared.contains(comparableName(name))
-        ? this.person(name, person.id)
-        : foreignName(name);
+    final mark = person.mark;
+    if (name.isEmpty) {
+      return mark == null ? foreignId(person.id) : _unnamed(mark);
+    }
+    final service = mark?.service;
+    return !isShared &&
+            !shared.contains(comparableName(name)) &&
+            (service != null || !isNumberLike(name))
+        ? foreignName(name)
+        : service == null
+        ? this.person(person)
+        : '${foreignName(name)} ·${foreignId(mark!.tail)}';
   }
 
   String personNames(
@@ -158,9 +205,22 @@ extension ChatTexts on AppLocalizations {
     Set<String> shared = const {},
   }) => people.map((p) => personName(p, shared: shared)).join(', ');
 
-  /// The name of somebody whose ID stands beside or below it.
-  String personHeading(Person person) =>
-      person.shownName.isEmpty ? contactTitle : person.shownName;
+  /// The name of somebody whose [personAddress] can stand beside or below it.
+  String personHeading(Person person) => person.shownName.isNotEmpty
+      ? person.shownName
+      : switch (person.mark) {
+          null => contactTitle,
+          final mark => _unnamed(mark),
+        };
+
+  /// Below [personHeading]. Null where the name is enough, and where the heading
+  /// says it already.
+  String? personDetail(Person person, {bool isShared = false}) =>
+      person.shownName.isEmpty
+      ? (person.mark == null ? foreignId(person.id) : null)
+      : isShared || person.mark?.service == null && isNumberLike(person.name)
+      ? personAddress(person)
+      : null;
 
   /// The text in the conversation. A deleted message says who deleted it, if
   /// that was not its sender, and why.
@@ -171,13 +231,14 @@ extension ChatTexts on AppLocalizations {
     if (message.content case RedactedContent(
       :final byId,
       :final byName,
+      :final byMark,
       :final reason,
     )) {
       final deleted = byId == null || byId == message.senderId
           ? contentDeleted
           : byId == ownId
           ? deletedByYou
-          : deletedBy(personName(Person(byId, byName ?? '')));
+          : deletedBy(personName(Person(byId, byName ?? '', mark: byMark)));
       final why = _oneLine(reason ?? '');
       return why.isEmpty ? deleted : deletedReason(deleted, why);
     }
@@ -267,6 +328,13 @@ extension ChatTexts on AppLocalizations {
 
   String author(Message message) => message.isMine ? you : sender(message);
 
+  /// Whoever has no name yet can get one in a moment. Until then the text alone
+  /// says more than what would stand for them.
+  static bool _hasWriter(Chat chat, Message message) =>
+      message.sender.shownName.isNotEmpty ||
+      message.sender.mark == null ||
+      (chat.bridge?.own.contains(message.senderId) ?? false);
+
   /// The last message for the list, on one line.
   String preview(Chat chat) {
     final message = chat.lastMessage;
@@ -278,7 +346,7 @@ extension ChatTexts on AppLocalizations {
         ? previewNotReached(text)
         : message.delivery != null
         ? previewOwn(text)
-        : namesSender(chat, message)
+        : namesSender(chat, message) && _hasWriter(chat, message)
         ? previewFrom(senderIn(chat, message), text)
         : text;
   }

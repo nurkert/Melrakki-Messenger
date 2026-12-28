@@ -12,6 +12,7 @@ final class Chat {
     required this.name,
     required List<String> people,
     List<PersonMark> nameless = const [],
+    this.contactMark,
     this.count,
     required this.isDirect,
     required this.isEncrypted,
@@ -38,6 +39,9 @@ final class Chat {
 
   /// What stands for those of them who have no name.
   final List<PersonMark> nameless;
+
+  /// See [Person.mark], for the person of [contactId].
+  final PersonMark? contactMark;
 
   /// How many are in it with the user, without those who are hidden. Null if the
   /// server did not say.

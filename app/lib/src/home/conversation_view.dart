@@ -46,6 +46,7 @@ import '../scheduled/scheduling.dart';
 import '../search/chat_finder.dart';
 import '../search/find_bar.dart';
 import '../shared/action_button.dart';
+import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
@@ -546,7 +547,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         : null;
     final pins = view.state.pins.length;
     // Another chat has the same name.
-    final address = ref.watch(namesakesProvider)[widget.chatId];
+    final address = texts.apart(ref.watch(namesakesProvider)[widget.chatId]);
     final isInside =
         (_chatIn(ref.read(chatsProvider)) ??
             _chatIn(ref.read(chatsWithBotsProvider))) !=

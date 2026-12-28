@@ -20,6 +20,7 @@ import '../identity/person_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
 import '../shared/avatars.dart';
+import '../shared/chat_names.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import '../shared/people_texts.dart';
@@ -271,7 +272,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     const SizedBox(height: 10),
     AppFact(
       label: texts.technicalBot,
-      value: texts.person(bridge.bot.name, bridge.bot.id),
+      value: '${texts.personHeading(bridge.bot)}\n${foreignId(bridge.bot.id)}',
     ),
     if (bridge.hidden.isNotEmpty) ...[
       const SizedBox(height: 10),
@@ -279,7 +280,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
         label: texts.technicalHidden,
         value: [
           for (final person in bridge.hidden)
-            texts.person(person.name, person.id),
+            '${texts.personHeading(person)}\n${foreignId(person.id)}',
         ].join('\n'),
       ),
       const SizedBox(height: 4),
@@ -298,7 +299,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
         AppRow(
           icon: AppIcons.person,
           title: texts.serviceNotMe,
-          text: texts.person(person.name, person.id),
+          text: texts.person(person),
           leads: false,
           onPressed: _isBusy
               ? null
@@ -406,14 +407,12 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
       if (problem == null) {
         _pages.removeLast();
         _done = invited.length == 1
-            ? texts.inviteDone(
-                texts.person(invited.single.name, invited.single.id),
-              )
+            ? texts.inviteDone(texts.person(invited.single))
             : texts.inviteDoneMany(invited.length);
       } else {
         _problem = problem;
         _problemAbout = texts.inviteFailed(
-          left.values.map((p) => texts.person(p.name, p.id)).join(', '),
+          left.values.map(texts.person).join(', '),
         );
       }
     });
@@ -544,9 +543,10 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
               ),
               if (chat.isDirect && chat.bridge != null
                       ? chat.bridge!.name
-                      : switch (contactId ?? state.address) {
-                          null => null,
-                          final id => foreignId(id),
+                      : switch ((chat.contact, state.address)) {
+                          (final person?, _) => texts.personAddress(person),
+                          (_, final id?) => foreignId(id),
+                          _ => null,
                         }
                   case final about?)
                 Text(
@@ -762,7 +762,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 (
                   value: notices,
                   title: texts.notices(notices),
-                  text: texts.noticesText(notices),
+                  text: texts.noticesText(notices, chat),
                 ),
             ],
             onChanged: (notices) => unawaited(
@@ -1089,10 +1089,8 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             texts,
             OutView(
               text: isBan
-                  ? texts.memberBanText(texts.person(person.name, person.id))
-                  : texts.memberRemoveText(
-                      texts.person(person.name, person.id),
-                    ),
+                  ? texts.memberBanText(texts.person(person))
+                  : texts.memberRemoveText(texts.person(person)),
               reason: _edits.reasons[userId] ?? '',
               onChanged: (reason) => _edits.reasons[userId] = reason,
             ),

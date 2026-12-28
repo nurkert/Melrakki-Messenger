@@ -83,11 +83,16 @@ class _ContactViewState extends ConsumerState<ContactView> {
     final isIgnored = ref.watch(ignoredProvider).contains(id);
     final hasChat = ref.watch(contactsProvider).containsKey(id);
     final start = ref.watch(newChatProvider);
+    final service = widget.person.mark?.service;
+    // Nobody reads such an ID, so it does not come first.
+    final isHard = widget.person.mark != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppFact(label: texts.accountId, value: foreignId(id)),
-        const SizedBox(height: 12),
+        if (!isHard) ...[
+          AppFact(label: texts.accountId, value: foreignId(id)),
+          const SizedBox(height: 12),
+        ],
         if (isMe)
           AppRow(icon: AppIcons.person, title: texts.contactIsMe)
         else ...[
@@ -108,13 +113,24 @@ class _ContactViewState extends ConsumerState<ContactView> {
           AppRow(
             icon: isIgnored ? AppIcons.eye : AppIcons.eyeOff,
             title: isIgnored ? texts.ignoreEnd : texts.ignore,
-            text: isIgnored ? texts.ignoreEndText : texts.ignoreText,
+            text: isIgnored
+                ? texts.ignoreEndText
+                : service == null
+                ? texts.ignoreText
+                : texts.ignoreTextService(foreignName(service)),
             leads: false,
             onPressed: () => unawaited(
               _change(
                 () => isIgnored ? account.stopIgnoring(id) : account.ignore(id),
               ),
             ),
+          ),
+        ],
+        if (isHard) ...[
+          AppSectionLabel(texts.technical),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: AppFact(label: texts.accountId, value: foreignId(id)),
           ),
         ],
         if (_problem ?? start.problem case final problem?) ...[
@@ -173,14 +189,16 @@ class _IgnoredDialogState extends ConsumerState<IgnoredDialog> {
             AppPersonRow(
               key: ValueKey(id),
               avatar: PersonAvatar(
-                contacts[id] ?? Person(id, id.substring(1)),
+                contacts[id] ?? Person(id, nameFrom(null, id)),
                 chatId: null,
                 size: 32,
               ),
               title: contacts[id] == null
-                  ? foreignId(id)
+                  ? texts.personName(Person(id, ''))
                   : texts.personHeading(contacts[id]!),
-              text: contacts[id] == null ? null : foreignId(id),
+              text: contacts[id] == null
+                  ? null
+                  : texts.personAddress(contacts[id]!),
               actions: [
                 AppTextLink(
                   label: texts.ignoreEnd,

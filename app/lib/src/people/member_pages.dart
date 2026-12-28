@@ -183,17 +183,19 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final ChatMember(:person, :state, :role, :reason) = member;
-    final name = person.shownName;
     final isAsking = state == MemberState.asking;
     final said = texts.said(reason ?? '');
     final about = [
       // Before somebody is let in, who it is counts more than their name.
-      if (isNamesake || isAsking || name.isEmpty) foreignId(person.id),
+      if (isAsking)
+        texts.personAddress(person)
+      else
+        ?texts.personDetail(person, isShared: isNamesake),
       if (said.isNotEmpty) texts.endedReason(said),
     ];
     return AppPersonRow(
       avatar: PersonAvatar(person, chatId: chatId, size: 32),
-      title: name.isEmpty ? texts.contactTitle : name,
+      title: texts.personHeading(person),
       text: about.isEmpty ? null : about.join('\n'),
       isWhole: true,
       note: [

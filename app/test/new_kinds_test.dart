@@ -371,7 +371,7 @@ void main() {
           chat: chat('a', name: 'Ben', contactId: ben),
           message: message('', content: _place),
         ),
-        const <String, String>{},
+        const {},
       );
       expect(words.text, texts.placeOther);
     });

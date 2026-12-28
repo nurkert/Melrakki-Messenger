@@ -15,7 +15,7 @@ import 'support/fake_account.dart';
 
 const _bot = Person('@whatsappbot:example.org', 'WhatsApp bridge bot');
 const _lena = Person('@whatsapp_1:example.org', 'Lena');
-const _self = Person('@whatsapp_9:example.org', 'Anna (WA)');
+const _self = Person('@whatsapp_9:example.org', 'Anna Berg');
 
 ChatBridge _bridge({
   List<Person> hidden = const [_bot],
@@ -268,7 +268,7 @@ void main() {
     account.onOwn = (_, {required isOwn}) =>
         account.chats = [hiking(isKnown: isOwn)];
     final app = await open(tester, account);
-    expect(find.textContaining('Anna (WA)'), findsWidgets);
+    expect(find.textContaining('Anna Berg'), findsWidgets);
     await openDetails(app, 'Hiking');
     await app.tap(row('People'));
     await app.tap(inDialog(find.text(_self.name)));
@@ -295,7 +295,7 @@ void main() {
     expect(find.text('You: from my phone'), findsOneWidget);
     await app.tap(find.widgetWithText(AppConversationTile, 'Lena'));
     expect(find.text('You'), findsOneWidget);
-    expect(find.textContaining('Anna (WA)'), findsNothing);
+    expect(find.textContaining('Anna Berg'), findsNothing);
   });
 
   testApp('name the bot where it writes itself', (tester) async {
@@ -326,18 +326,18 @@ void main() {
       expect(avatar.id, _lena.id, reason: 'the colour of the person');
       expect(avatar.icon, isNull);
       expect(avatar.service, ServiceLook.whatsapp);
-      expect(initialsOf(avatar.name), 'LB', reason: 'not of "(WA)"');
+      expect(initialsOf(avatar.name), 'LB');
     }
 
     Chat lena({int? pinOrder}) => chat(
       'lena',
-      name: 'Lena Brandt (WA)',
-      people: ['Lena Brandt (WA)'],
+      name: 'Lena Brandt',
+      people: ['Lena Brandt'],
       contactId: _lena.id,
       bridge: _bridge(),
       pinOrder: pinOrder,
       unread: 1,
-      last: message('See you', sender: _lena.id, name: 'Lena Brandt (WA)'),
+      last: message('See you', sender: _lena.id, name: 'Lena Brandt'),
     );
 
     testApp('list, title and conversation', (tester) async {
@@ -409,7 +409,7 @@ void main() {
       );
       await app.settle();
       expect(inDialog(find.text('You have a chat')), findsOneWidget);
-      await app.tap(inDialog(find.text('Lena Brandt (WA)')));
+      await app.tap(inDialog(find.text('Lena Brandt')));
       expect(find.byType(AppDialog), findsNothing);
       expect(find.byType(AppComposer), findsOneWidget);
       expect(app.account.chats, hasLength(1));
@@ -451,7 +451,7 @@ void main() {
       expect(app.notices.shown, isEmpty);
       await tell('lena', [hello]);
       await tell('lena', [note, hello]);
-      expect(app.notices.lines, ['Lena Brandt (WA) | Hello']);
+      expect(app.notices.lines, ['Lena Brandt | Hello']);
       await tell('g', [hello]);
       await tell('g', [note, hello]);
       expect(app.notices.lines.last, 'Hiking | \u2068Lena\u2069: Hello');

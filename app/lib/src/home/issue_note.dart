@@ -55,8 +55,7 @@ String issueTitle(AppLocalizations texts, List<RecipientIssue> issues) =>
   final meant = closed.isEmpty ? issues : closed;
   final names = [
     for (final issue in meant)
-      if (Person(issue.userId, issue.name ?? '').shownName case final name
-          when name.isNotEmpty)
+      if (issue.person.shownName case final name when name.isNotEmpty)
         foreignName(name),
   ];
   final first = names.take(IssueNote.named).join(', ');

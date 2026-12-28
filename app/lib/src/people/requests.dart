@@ -379,7 +379,7 @@ class InvitationDialog extends ConsumerWidget {
           AppPersonRow(
             avatar: PersonAvatar(inviter, chatId: null),
             title: texts.personHeading(inviter),
-            text: foreignId(inviter.id),
+            text: texts.personAddress(inviter),
             isWhole: true,
           ),
           Padding(
