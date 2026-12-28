@@ -77,7 +77,39 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.macOS),
   );
 
-  for (final look in looks) {
+  testWidgets('new ones stand below the line for what is new', (tester) async {
+    final app = await AppTester.create(tester);
+    await app.createVault();
+    Message closed(int day) => message(
+      'closed $day',
+      sender: ben,
+      time: DateTime(2026, 3, day, 12),
+      content: const UndecryptableContent(),
+    );
+    app.account = FakeAccount(
+      chats: [chat('ben', name: 'Ben', last: closed(9), unread: 2)],
+      messages: {
+        'ben': [for (var i = 9; i > 4; i--) closed(i)],
+      },
+    );
+    await app.start();
+    await app.unlock();
+    await app.tap(find.widgetWithText(AppConversationTile, 'Ben'));
+    double at(String words) => tester.getCenter(find.textContaining(words)).dy;
+    expect(at('3 messages cannot'), lessThan(at('New messages')));
+    expect(at('New messages'), lessThan(at('2 messages cannot')));
+  });
+
+  for (final look in [
+    ...looks,
+    (
+      name: 'phone-largest',
+      locale: const Locale('de'),
+      size: const Size(360, 640),
+      scale: 2.0,
+      brightness: Brightness.dark,
+    ),
+  ]) {
     testWidgets(
       'pictures ${look.name}',
       (tester) async {

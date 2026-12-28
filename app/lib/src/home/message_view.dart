@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math';
+
 import 'package:app_core/app_core.dart';
+
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -101,6 +104,7 @@ class MessageView extends ConsumerWidget {
     required this.gone,
     this.chosen,
     required this.startsNew,
+    this.newFrom,
     required this.endsBlock,
     required this.now,
     required this.chat,
@@ -136,6 +140,9 @@ class MessageView extends ConsumerWidget {
 
   /// The line above the first unread message, and the end before it.
   final bool startsNew;
+
+  /// The key of that message.
+  final String? newFrom;
   final bool endsBlock;
   final DateTime now;
   final Chat? chat;
@@ -206,11 +213,26 @@ class MessageView extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (row.startsDay) AppDayLabel(texts.day(row.message.time, now)),
-        if (startsNew) AppNewLabel(texts.newMessages),
-        LockedLine(chatId: chatId, messages: row.messages),
+        for (final (i, part) in _lockedParts.indexed) ...[
+          if (startsNew && i == _lockedParts.length - 1)
+            AppNewLabel(texts.newMessages),
+          LockedLine(
+            chatId: chatId,
+            messages: part,
+            sharedNames: sharedNames,
+            now: now,
+          ),
+        ],
       ],
     ),
   );
+
+  /// Those before the first new one, if there are any, and the others.
+  List<List<Message>> get _lockedParts {
+    final all = row.messages;
+    final first = startsNew ? all.indexWhere((m) => m.key == newFrom) : 0;
+    return [if (first > 0) all.sublist(0, first), all.sublist(max(0, first))];
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

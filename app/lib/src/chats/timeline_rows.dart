@@ -183,14 +183,18 @@ bool _joins(Message older, Message newer) =>
     _isSameDay(older, newer);
 
 /// Whether both cannot be read, so that one line says it for them, whoever wrote
-/// them and on whichever day. Not where something else is said about them.
+/// them and on whichever day. What came since the device is there never stands in
+/// the line for what is older: somebody may just have sent it.
 bool _areLocked(Message older, Message newer) =>
     _isBareLocked(older) &&
     _isBareLocked(newer) &&
+    older.content == newer.content &&
     older.threadId == newer.threadId;
 
+/// Nothing else is said about it.
 bool _isBareLocked(Message message) =>
     message.content is UndecryptableContent &&
+    !_isExplained(message) &&
     message.reactions.isEmpty &&
     message.pending.isEmpty &&
     message.replyTo == null;

@@ -1201,6 +1201,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                 ? null
                 : row.album.elementAtOrNull(_tile!)?.key,
             startsNew: startsNew(i),
+            newFrom: firstNew,
             endsBlock: i > 0 && startsNew(i - 1),
             now: now,
             chat: chat,

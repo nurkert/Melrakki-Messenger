@@ -10,7 +10,6 @@ void main() {
       '@Bot:10.0.0.1',
     ]) {
       expect(BridgeSettings.askFingerprint(bot), contains("'$bot'"));
-      expect(BridgeSettings.sharesOldKeys(bot), endsWith('"$bot": admin'));
     }
     for (final bot in [
       '',
@@ -30,7 +29,6 @@ void main() {
       '@b ot:example.org',
     ]) {
       expect(BridgeSettings.askFingerprint(bot), isNull, reason: bot);
-      expect(BridgeSettings.sharesOldKeys(bot), isNull, reason: bot);
     }
   });
 }

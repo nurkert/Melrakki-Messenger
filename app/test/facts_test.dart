@@ -58,6 +58,9 @@ const _facts = {
   'lockedRun': 'Cannot be read here',
   'lockedBefore': 'Cannot be read here',
   'lockedMore': 'Cannot be read here',
+  'personName': 'Cannot be read here',
+  'issueNamesMore': 'Cannot be read here',
+  'moment': 'Cannot be read here',
   'deleteWaits': 'Deleted',
   'messageUnencrypted':
       'Not encrypted, sender not confirmed, newer version hidden',
@@ -437,11 +440,21 @@ void main() {
   );
   fact(
     'Cannot be read here',
-    note: 'without a reason if one of them is newer than the device',
-    [closed('a'), closed('b', isBefore: false), _say('one', at: 1)],
+    note: 'what came since is not hidden among them, and says from whom',
+    [
+      closed('a'),
+      closed('b'),
+      closed('c', isBefore: false),
+      closed('d', by: anna, isBefore: false),
+      _say('one', at: 1),
+    ],
     (tester) {
-      expect(find.textContaining('2 messages cannot be read'), findsOneWidget);
-      expect(find.textContaining('before this device was'), findsNothing);
+      expect(
+        find.textContaining('2 messages cannot be read'),
+        findsNWidgets(2),
+      );
+      expect(find.textContaining('before this device was'), findsOneWidget);
+      expect(find.textContaining(RegExp('Ben.*, You · ')), findsOneWidget);
     },
   );
   fact(

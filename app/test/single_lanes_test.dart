@@ -1407,14 +1407,17 @@ void main() {
     expect(find.textContaining('cannot be read on this'), findsOneWidget);
     await app.tap(find.text('What helps'));
     expect(find.text('Another device of yours'), findsOneWidget);
-    expect(find.textContaining('permissions:'), findsNothing);
+    expect(find.textContaining('admins'), findsNothing);
     timeline.bridge = BridgeCheck(
       bot: const Person('@bot:example.test', 'Bot'),
       service: 'Example',
       refusesOldKeys: true,
     );
     await app.settle();
-    expect(find.textContaining('": admin'), findsOneWidget);
+    // It says why, and leads nobody to become one.
+    expect(find.textContaining('only to its admins'), findsOneWidget);
+    expect(find.textContaining('permissions'), findsNothing);
+    expect(find.text('Copy setting'), findsNothing);
   }, variant: _mac);
 
   group('where the other person is', () {

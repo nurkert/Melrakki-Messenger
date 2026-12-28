@@ -527,7 +527,7 @@ void main() {
     'cannot-be-read',
     Topic.safety,
     'Old messages without a key are one quiet line that says what helps.',
-    places: [onPhone, onPhone.german.dark, onComputer.dark],
+    places: [onPhone],
     prepare: (app, story) {
       final timeline = story.account.timelines['mum']!;
       timeline.older = [

@@ -249,8 +249,6 @@ Old messages without a key are one quiet line that says what helps.
 
 <p>
 <a href="cannot-be-read-phone.webp"><img src="small/cannot-be-read-phone.webp" width="250" alt="Old messages without a key are one quiet line that says what helps. (phone)"></a>
-<a href="cannot-be-read-phone-dark-german.webp"><img src="small/cannot-be-read-phone-dark-german.webp" width="250" alt="Old messages without a key are one quiet line that says what helps. (phone, dark, German)"></a>
-<a href="cannot-be-read-computer-dark.webp"><img src="small/cannot-be-read-computer-dark.webp" width="520" alt="Old messages without a key are one quiet line that says what helps. (computer, dark)"></a>
 </p>
 
 Who cannot read along, why, and what helps, without a word about keys.

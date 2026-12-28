@@ -211,6 +211,32 @@ void main() {
       expect(after.keys, TimelineRows(opened).keys);
     });
 
+    test('but not what came since, or what more is said about', () {
+      Message locked(int i, {bool isBefore = false, ServiceReport? report}) =>
+          message(
+            '$i',
+            sender: ben,
+            time: DateTime(2026, 5, 1, 12, i),
+            content: UndecryptableContent(isBeforeDevice: isBefore),
+            report: report,
+          );
+      final talk = [
+        locked(6),
+        locked(5),
+        locked(4, report: const ServiceReport(ServiceAnswer.refused)),
+        locked(3),
+        locked(2),
+        locked(1, isBefore: true),
+        locked(0, isBefore: true),
+      ];
+      expect(TimelineRows(talk).rows.map((row) => row.messages.length), [
+        2,
+        1,
+        2,
+        2,
+      ]);
+    });
+
     test('older pictures that are loaded move no album on the screen', () {
       final all = [
         for (var i = 24; i >= 0; i--)

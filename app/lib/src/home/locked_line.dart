@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 
-import 'package:app_bridges/app_bridges.dart' show BridgeSettings;
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
-import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
-import 'bridge_compare.dart';
+import '../shared/chat_texts.dart';
 
 /// Whether all of [messages] are older than this device.
 bool _areBefore(List<Message> messages) => messages.every(
@@ -20,13 +18,37 @@ bool _areBefore(List<Message> messages) => messages.every(
   },
 );
 
-/// Stands for a run of messages that cannot be read here, and says why if that
-/// is known.
+/// Stands for a run of messages that cannot be read here. Says why if that is
+/// known, and otherwise who wrote them and when the last one came.
 class LockedLine extends StatelessWidget {
-  const LockedLine({super.key, required this.chatId, required this.messages});
+  const LockedLine({
+    super.key,
+    required this.chatId,
+    required this.messages,
+    required this.sharedNames,
+    required this.now,
+  });
 
   final String chatId;
+
+  /// The oldest first.
   final List<Message> messages;
+  final Set<String> sharedNames;
+  final DateTime now;
+
+  static const _mostNames = 3;
+
+  String _writers(AppLocalizations texts) {
+    final writers = {
+      for (final m in messages)
+        m.senderId: m.isMine
+            ? texts.you
+            : texts.personName(m.sender, shared: sharedNames),
+    }.values;
+    final names = writers.take(_mostNames).join(', ');
+    final more = writers.length - _mostNames;
+    return more > 0 ? texts.issueNamesMore(more, names) : names;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +61,10 @@ class LockedLine extends StatelessWidget {
           Text(
             [
               texts.lockedRun(messages.length),
-              if (_areBefore(messages)) texts.lockedBefore,
+              _areBefore(messages)
+                  ? texts.lockedBefore
+                  : '${_writers(texts)} · '
+                        '${texts.moment(context, messages.last.time, now)}',
             ].join('\n'),
             textAlign: TextAlign.center,
             style: theme.text(
@@ -84,11 +109,6 @@ class LockedDialog extends ConsumerWidget {
       timelineProvider(chatId)
           .select((view) => view.state.bridge?.refusesOldKeys ?? false),
     );
-    final setting = isRefused
-        ? BridgeSettings.sharesOldKeys(
-            ref.read(accountProvider).identity?.userId ?? '',
-          )
-        : null;
     Widget words(String text) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Text(text, style: AppTheme.of(context).text(AppTextSizes.body)),
@@ -107,13 +127,9 @@ class LockedDialog extends ConsumerWidget {
               words(isBefore ? texts.lockedWhyBefore : texts.lockedWhy),
               AppSectionLabel(texts.lockedOther, inset: 4),
               words(texts.lockedOtherText),
-              if (setting != null) ...[
+              if (isRefused) ...[
                 AppSectionLabel(texts.lockedBridge, inset: 4),
                 words(texts.lockedBridgeText),
-                const SizedBox(height: 10),
-                AppFact(label: texts.unreachedSetting, value: setting),
-                const SizedBox(height: 10),
-                CopyButton(label: texts.unreachedCopySetting, text: setting),
               ],
             ],
           ),

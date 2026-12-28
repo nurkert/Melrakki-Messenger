@@ -929,8 +929,10 @@ Nobody should have to switch security on afterwards.
   - Keys from the backup prove nobody, also not a bridge: on a new device older messages say "from the backup".
 - **Old messages of a bridge on a new device** (2026-12-28). A bridge gives its key only to the devices that were confirmed when it made it, so what comes before a new device is confirmed opens only through the backup, once an older device has put the key there.
   - Melrakki asks the backup again when such a chat is opened and every ten minutes while it is open: the SDK does not notice by itself that something was added.
-  - Then it asks the confirmed bridge. The framework (0.33.0) gives old keys only to its admins, so most people get a "no", which ends the questions for an hour.
-  - What stays closed is one line with the reason, if it is known, and what helps.
+  - Then it asks the confirmed bridge. The framework (0.33.0) gives old keys only to its admins, so most people get a "no", which ends the questions for an hour. The app does not recommend that right: an admin can run commands as any other user of the bridge, and gets the keys of every chat it has made, also of chats of others. It stands only in `server/README.md`.
+  - A key that was passed on never takes the place of one that came straight from the bridge, which shows who wrote a message.
+  - A question tells the server and the bridge that this device misses keys of a chat, and about when it was opened, also where the user has turned off that others see what was read.
+  - What stays closed is one line with the reason, or with who wrote it and when, and what helps.
 - Melrakki's own device is verified before the first message. Setup also covers an identity reset that needs approval in the browser. On phones the app closes its content when it is left, and the lock has no exception for that: an approval on the account page of the server lasts, so the user returns and starts again with a new key; one that belongs to a single request has to be given on a computer. An identity that exists is never replaced without a clear question, whatever fails. "Later" is allowed; a notice above the chats then stays.
 
 Tests: contact without keys, unsigned device, changed identity, forged ghost message.
