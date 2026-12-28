@@ -352,7 +352,8 @@ void main() {
         },
       );
       expect((end as SignInDone).login.id.value, right.substring(1));
-      expect(await accountsOf(way), {right.substring(1)});
+      // The status of this way is from before.
+    expect(await accountsOf(await opened()), {right.substring(1)});
       final asked = [
         for (final step in steps.whereType<AskStep>()) step.fields.first.id,
       ];
@@ -470,9 +471,16 @@ void main() {
       const SignInMethod(id: 'phone', kind: SignInKind.phone),
     );
     late SignInStep last;
+    var isAgain = false;
     await for (final step in running.steps) {
       last = step;
       if (step is! AskStep) continue;
+      // The real bot ends it and begins again with its first question.
+      if (step.wishes.containsKey(StepWish.sendAgain) && !isAgain) {
+        isAgain = true;
+        unawaited(running.wish(step.id, StepWish.sendAgain));
+        continue;
+      }
       final entry = switch (step.fields.single.label.value) {
         'Phone number' => inChat,
         'Code' => '12345',
@@ -483,6 +491,7 @@ void main() {
         SignInAnswer({step.fields.single.id: Secret(entry)}),
       );
     }
+    expect(isAgain, isTrue);
     final fromChat = (last as SignInDone).login;
     expect(fromChat.id.value, inChat.substring(1));
 
