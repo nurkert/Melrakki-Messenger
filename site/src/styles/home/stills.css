@@ -1,0 +1,249 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Written by scripts/make-stills.mjs, together with src/pictures/stills. Do not edit by hand. */
+/* For visitors without script or WebGL: one finished picture of the lights for each form of the first section, and the places it was made for. */
+.picture {
+  border: 0 solid transparent;
+}
+@media (min-width: 1440px) {
+  .picture {
+    left: calc(50% - 720px);
+    width: auto;
+    right: 0;
+  }
+}
+@media (max-width: 359px) {
+  :root:not(.live) {
+    --hem: 230.59px;
+    --cm: 11.19px;
+    --hh: 839px;
+    --fox: 134.39px;
+    --fb: 328px;
+    --t1: 53.11px;
+    --foot: 511.47px;
+    --dt: 232.59px;
+  }
+  :root:not(.live) .hero {
+    --hard: 773px;
+  }
+  :root:not(.live) .hero .fox {
+    left: calc(100% - 105px) !important;
+    right: auto !important;
+    translate: -50% 0;
+  }
+  :root:not(.live) .vlay {
+    --fx: calc(100cqw - 105px) !important;
+  }
+  :root:not(.live) :is(.zfx, .c-f) {
+    --x0: 100cqw - 105px !important;
+  }
+  :root:not(.live) .picture {
+    border-width: 0 111px 0 120px;
+    border-image: url(../../pictures/stills/s.webp) 0 111 0 120 fill;
+  }
+}
+@media (min-width: 360px) and (max-width: 559px) {
+  :root:not(.live) {
+    --hem: 246.8px;
+    --cm: 13.31px;
+    --hh: 908px;
+    --fox: 151.19px;
+    --fb: 328px;
+    --t1: 59.75px;
+    --foot: 580.45px;
+    --dt: 248.8px;
+  }
+  :root:not(.live) .hero {
+    --hard: 842px;
+  }
+  :root:not(.live) .hero .fox {
+    left: calc(100% - 119px) !important;
+    right: auto !important;
+    translate: -50% 0;
+  }
+  :root:not(.live) .vlay {
+    --fx: calc(100cqw - 119px) !important;
+  }
+  :root:not(.live) :is(.zfx, .c-f) {
+    --x0: 100cqw - 119px !important;
+  }
+  :root:not(.live) .picture {
+    border-width: 0 125px 0 140px;
+    border-image: url(../../pictures/stills/p.webp) 0 125 0 140 fill;
+  }
+}
+@media (min-width: 560px) and (max-width: 699px) {
+  :root:not(.live) {
+    --hem: 327.8px;
+    --cm: 15.75px;
+    --hh: 1050px;
+    --fox: 235.19px;
+    --fb: 328px;
+    --t1: 92.95px;
+    --foot: 721.97px;
+    --dt: 329.8px;
+  }
+  :root:not(.live) .hero {
+    --hard: 984px;
+  }
+  :root:not(.live) .hero .fox {
+    left: calc(100% - 185px) !important;
+    right: auto !important;
+    translate: -50% 0;
+  }
+  :root:not(.live) .vlay {
+    --fx: calc(100cqw - 185px) !important;
+  }
+  :root:not(.live) :is(.zfx, .c-f) {
+    --x0: 100cqw - 185px !important;
+  }
+  :root:not(.live) .picture {
+    border-width: 0 194px 0 180px;
+    border-image: url(../../pictures/stills/q.webp) 0 194 0 180 fill;
+  }
+}
+@media (min-width: 700px) and (orientation: portrait) {
+  :root:not(.live) {
+    --hem: 357.69px;
+    --cm: 10.22px;
+    --hh: 1078px;
+    --fox: 196px;
+    --fb: 310px;
+    --t1: 85.39px;
+    --foot: 767.52px;
+    --dt: 322.94px;
+  }
+  :root:not(.live) .hero {
+    --hard: 958px;
+  }
+  :root:not(.live) .hero .fox {
+    left: calc(100% - 140px) !important;
+    right: auto !important;
+    translate: -50% 0;
+  }
+  :root:not(.live) .vlay {
+    --fx: calc(100cqw - 140px) !important;
+  }
+  :root:not(.live) :is(.zfx, .c-f) {
+    --x0: 100cqw - 140px !important;
+  }
+  :root:not(.live) .picture {
+    border-width: 0 148px 0 210px;
+    border-image: url(../../pictures/stills/m.webp) 0 148 0 210 fill;
+  }
+}
+@media (min-width: 700px) and (max-width: 899px) and (orientation: landscape) {
+  :root:not(.live) {
+    --hem: 115.42px;
+    --cm: 5.59px;
+    --hh: 483px;
+    --fox: 119px;
+    --fb: 41.05px;
+    --t1: 47.03px;
+    --dt: 89.66px;
+  }
+  :root:not(.live) .hero {
+    --hard: 363px;
+  }
+  :root:not(.live) .hero .fox {
+    left: calc(100% - 84px) !important;
+    right: auto !important;
+    translate: -50% 0;
+  }
+  :root:not(.live) .vlay {
+    --fx: calc(100cqw - 84px) !important;
+  }
+  :root:not(.live) :is(.zfx, .c-f) {
+    --x0: 100cqw - 84px !important;
+  }
+  :root:not(.live) .picture {
+    border-width: 0 89px 0 180px;
+    border-image: url(../../pictures/stills/k.webp) 0 89 0 180 fill;
+  }
+}
+@media (min-width: 900px) and (max-width: 1099px) and (orientation: landscape) {
+  :root:not(.live) {
+    --hem: 185.5px;
+    --cm: 8.27px;
+    --hh: 700px;
+    --fox: 201.59px;
+    --fb: 59.5px;
+    --t1: 60.44px;
+    --dt: 147.41px;
+  }
+  :root:not(.live) .hero {
+    --hard: 580px;
+  }
+  :root:not(.live) .hero .fox {
+    left: calc(100% - 139px) !important;
+    right: auto !important;
+    translate: -50% 0;
+  }
+  :root:not(.live) .vlay {
+    --fx: calc(100cqw - 139px) !important;
+  }
+  :root:not(.live) :is(.zfx, .c-f) {
+    --x0: 100cqw - 139px !important;
+  }
+  :root:not(.live) .picture {
+    border-width: 0 147px 0 250px;
+    border-image: url(../../pictures/stills/n.webp) 0 147 0 250 fill;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1359px) and (orientation: landscape) {
+  :root:not(.live) {
+    --hem: 200.19px;
+    --cm: 10.11px;
+    --hh: 760px;
+    --fox: 246.39px;
+    --fb: 64.59px;
+    --t1: 73.88px;
+    --dt: 153.64px;
+  }
+  :root:not(.live) .hero {
+    --hard: 640px;
+  }
+  :root:not(.live) .hero .fox {
+    left: calc(100% - 182px) !important;
+    right: auto !important;
+    translate: -50% 0;
+  }
+  :root:not(.live) .vlay {
+    --fx: calc(100cqw - 182px) !important;
+  }
+  :root:not(.live) :is(.zfx, .c-f) {
+    --x0: 100cqw - 182px !important;
+  }
+  :root:not(.live) .picture {
+    border-width: 0 192px 0 320px;
+    border-image: url(../../pictures/stills/w.webp) 0 192 0 320 fill;
+  }
+}
+@media (min-width: 1360px) and (orientation: landscape) {
+  :root:not(.live) {
+    --hem: 222.25px;
+    --cm: 12.48px;
+    --hh: 850px;
+    --fox: 293.25px;
+    --fb: 72.25px;
+    --t1: 94.95px;
+    --dt: 164.77px;
+  }
+  :root:not(.live) .hero {
+    --hard: 730px;
+  }
+  :root:not(.live) .hero .fox {
+    left: calc(100% - 244px) !important;
+    right: auto !important;
+    translate: -50% 0;
+  }
+  :root:not(.live) .vlay {
+    --fx: calc(100cqw - 244px) !important;
+  }
+  :root:not(.live) :is(.zfx, .c-f) {
+    --x0: 100cqw - 244px !important;
+  }
+  :root:not(.live) .picture {
+    border-width: 0 256px 0 380px;
+    border-image: url(../../pictures/stills/x.webp) 0 256 0 380 fill;
+  }
+}

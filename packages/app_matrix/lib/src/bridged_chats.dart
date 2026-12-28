@@ -235,6 +235,26 @@ final class BridgedChats {
   bool isHiddenBot(String user) =>
       hides && (isBot(user) || _botChats.isBot(user));
 
+  /// The bridge that made [chatId], whatever the user has chosen to see. Null if
+  /// the user has not confirmed it, or it has stopped.
+  ConfirmedBridge? madeBy(String chatId) => switch (_looks[chatId]) {
+    ResolvedRoom(:final bridge, isBotChat: false)
+        when _registry?.holds(bridge) ?? false =>
+      bridge,
+    _ => null,
+  };
+
+  /// Whether [user] is somebody in [chatId] whom its bridge has made for a
+  /// person at the service.
+  bool isGhostIn(String chatId, String user) => switch (madeBy(chatId)) {
+    final bridge? => _registry!.isGhost(bridge, user),
+    null => false,
+  };
+
+  /// What people call the service of [bridge].
+  String serviceOf(ConfirmedBridge bridge) =>
+      _registry?[bridge.id]?.shown.serviceName.value ?? bridge.service.value;
+
   /// The private chat with [user], who stands for somebody at a service.
   String? chatWith(String user) => _byContact[user];
 

@@ -17,9 +17,16 @@ void main() {
     expect(AppColors.dark.window, const Color(0xFF0C0C0D));
   });
 
-  test('alpha and references are resolved', () {
+  test('alpha is resolved', () {
     expect(AppColors.light.glass, const Color(0x80FFFFFF));
-    expect(AppColors.dark.unreadDot, AppColors.dark.mail);
+  });
+
+  test('over the northern lights only what is said there differs', () {
+    expect(AppColors.darkOver.window, AppColors.dark.window);
+    expect(AppColors.darkOver.news, AppColors.dark.news);
+    expect(AppColors.darkOver.newsText, AppColors.dark.newsText);
+    expect(AppColors.lightOver.newsText, isNot(AppColors.light.newsText));
+    expect(AppColors.lightOver.textMuted, isNot(AppColors.light.textMuted));
   });
 
   test('shadows keep their layers in order', () {

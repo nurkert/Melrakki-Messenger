@@ -175,7 +175,7 @@ void main() {
     await atAlice.shows((s) => s.issues.isNotEmpty);
     expect(
       atAlice.state.issues,
-      hasIssue(RecipientProblem.unconfirmedDevices, idOf(bob)),
+      hasIssue(RecipientProblem.someDevices, idOf(bob)),
     );
     await atAlice.send('only for signed devices');
     await atBob.message('only for signed devices');

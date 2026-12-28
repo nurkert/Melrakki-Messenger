@@ -3,14 +3,21 @@
 import type { Text } from '../../lib/site';
 import { home } from '../../lib/lanes';
 import Lanes from '../Lanes.astro';
+import Scenery from './Scenery.astro';
+import { scenery } from '../../drawing/scenery.mjs';
 interface Props { t: Text }
 const { t } = Astro.props;
 ---
-<section id="chat"><noscript><Lanes of={home.chat()} /></noscript><div class="wrap">
+<section id="chat">
+<!-- what the places of the landscape share -->
+<svg width="0" height="0" class="defs" aria-hidden="true"><defs set:html={scenery.shared} /></svg>
+<Scenery of="chat" />
+<noscript><Lanes of={home.chat()} /></noscript><div class="wrap">
   <div class="text">
     <h2>{t.chat.title}</h2>
     <p>{t.chat.text}</p>
     <p class="try">{t.chat.try}</p>
+    <p class="note">{t.chrome.planned}</p>
   </div>
   <div class="talk">
     <div class="who glass"><span class="av" style="--c:var(--avatar-1)" aria-hidden="true">LB</span><span><b>Lena Brandt</b><small>{t.chat.services}</small></span></div>

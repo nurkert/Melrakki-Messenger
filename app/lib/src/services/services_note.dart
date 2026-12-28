@@ -28,7 +28,7 @@ class ServicesNote extends ConsumerWidget {
     final news = ref.watch(servicesNoteProvider);
     if (news != null) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
         child: _isLow(context)
             ? _line(context, ref, texts, news)
             : _card(context, ref, texts, news),
@@ -40,7 +40,7 @@ class ServicesNote extends ConsumerWidget {
     }
     final theme = AppTheme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
       child: Text(
         texts.servicesArriving(arriving),
         style: theme.text(AppTextSizes.small, color: theme.colors.textMuted),

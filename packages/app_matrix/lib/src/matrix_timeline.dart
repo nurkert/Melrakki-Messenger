@@ -7,8 +7,10 @@ import 'package:matrix/matrix.dart';
 
 import 'action_queue.dart';
 import 'attachment_event.dart';
+import 'bridge_reach.dart';
 import 'bridged_chats.dart';
 import 'link_preview_event.dart';
+import 'matrix_bot_room.dart' show dropWritingKey;
 import 'matrix_client.dart';
 import 'message_index.dart';
 import 'new_content.dart';
@@ -76,6 +78,8 @@ final class MatrixTimeline implements ChatTimeline {
   List<Message>? _published;
   var _loadsPins = false;
   var _isFetching = false;
+  BridgeCheck? _bridge;
+  Unreached? _unreached;
 
   /// Messages that could not be fetched, until [_fetchPause] ends.
   final _notFetched = <String>{};
@@ -158,13 +162,14 @@ final class MatrixTimeline implements ChatTimeline {
           result._publish();
         }),
       )
+      ..add(client.compared.listen((_) => result._onInStep()))
       ..add(
         queue.changes
             .where((id) => id == room.id)
             .listen((_) => result._publish()),
       );
     result
-      .._issues = result._findIssues()
+      .._look()
       .._index.update(result._timeline.events);
     await result._loadPeople();
     await result.attachments.lookWhoIsHere();
@@ -179,21 +184,23 @@ final class MatrixTimeline implements ChatTimeline {
   /// Members come late, and their devices only with the first message.
   Future<void> _loadRecipients() async {
     await _room.getUserDeviceKeys();
-    _issues = _findIssues();
+    _look();
     _index.refreshNames();
     _publish();
   }
 
   String get chatId => _room.id;
 
-  /// The user has said yes to the identity of somebody, wherever that was.
+  /// The user has said yes to a bridge or to the identity of somebody, or has
+  /// taken that back, wherever that was.
   void refreshIssues() {
-    _issues = _findIssues();
+    _look();
     _publish();
   }
 
   /// The user ignores other people than before.
   void refreshIgnored() {
+    _look();
     _typing = [
       for (final id in _typing)
         if (!_client.ignored.contains(id)) id,
@@ -237,7 +244,7 @@ final class MatrixTimeline implements ChatTimeline {
   };
 
   void _onInStep() {
-    _issues = _findIssues();
+    _look();
     _index.refreshProtection();
     if (_isOffline) {
       _isOffline = false;
@@ -328,6 +335,8 @@ final class MatrixTimeline implements ChatTimeline {
       seenUpToOf: _seenUpToOf,
       threads: _threads.threads,
       isMember: _isMember,
+      bridge: _bridge,
+      unreached: _unreached,
     );
     unawaited(_fetchWanted());
     polls.loadDoubted();
@@ -339,6 +348,8 @@ final class MatrixTimeline implements ChatTimeline {
         sameItems(next.pins, before.pins) &&
         next.rights == before.rights &&
         next.isMember == before.isMember &&
+        next.bridge == before.bridge &&
+        next.unreached == before.unreached &&
         next.readUpTo == before.readUpTo &&
         sameEntries(next.readUpToOf, before.readUpToOf) &&
         sameEntries(next.unreadOf, before.unreadOf) &&
@@ -488,52 +499,13 @@ final class MatrixTimeline implements ChatTimeline {
     _publish();
   }
 
-  List<RecipientIssue> _findIssues() => [
-    if (_client.isEncrypted(_room)) ..._findIssuesOfPeople(),
-  ];
-
-  List<RecipientIssue> _findIssuesOfPeople() => [
-    if (_client.changedIdentityOf(_client.userID!) case final key?)
-      RecipientIssue(
-        _client.userID!,
-        RecipientProblem.identityChanged,
-        identity: key,
-      ),
-    for (final user in _room.getParticipants([
-      Membership.join,
-      Membership.invite,
-    ]))
-      if (user.id != _client.userID) ?_issueWith(user.id),
-  ];
-
-  RecipientIssue? _issueWith(String userId) {
-    final changed = _client.changedIdentityOf(userId);
-    if (changed != null) {
-      return RecipientIssue(
-        userId,
-        RecipientProblem.identityChanged,
-        name: nameOf(_room, userId),
-        identity: changed,
-      );
-    }
-    final keys = _client.userDeviceKeys[userId];
-    if (keys == null || keys.outdated && keys.deviceKeys.isEmpty) {
-      return null; // not known yet
-    }
-    if (keys.deviceKeys.isEmpty) {
-      return RecipientIssue(
-        userId,
-        RecipientProblem.noKeys,
-        name: nameOf(_room, userId),
-      );
-    }
-    return keys.deviceKeys.values.every(_client.isConfirmed)
-        ? null
-        : RecipientIssue(
-            userId,
-            RecipientProblem.unconfirmedDevices,
-            name: nameOf(_room, userId),
-          );
+  /// Looks again at who gets the keys of what is written here.
+  void _look() {
+    _bridge = _client.checkBridge(_room, _timeline.events);
+    _unreached = _client.unreachedIn(_room, _bridge);
+    _issues = [
+      if (_client.isEncrypted(_room)) ..._client.issuesIn(_room, _bridge),
+    ];
   }
 
   @override
@@ -966,6 +938,87 @@ final class MatrixTimeline implements ChatTimeline {
     await _client.postAgain(event);
     // They failed because of the message.
     await _postFailedAgain(others);
+  });
+
+  /// Messages that are on their way once more, until the first one is deleted.
+  final _again = <String>{};
+
+  @override
+  Future<void> sendAgain(String messageId) => quietly(() async {
+    final event = _present(messageId);
+    final message = _index.message(messageId)!;
+    if (!state.canSendAgain(message)) throw _refused;
+    // Tapped twice.
+    if (!_again.add(event.eventId)) return;
+    try {
+      await _sendAgain(event, message);
+    } finally {
+      _again.remove(event.eventId);
+    }
+  });
+
+  Future<void> _sendAgain(Event event, Message message) async {
+    final content = switch (message.content) {
+      TextContent(:final text, :final preview) => {
+        'msgtype': event.messageType,
+        'body': text,
+        ...keptPreview(
+          preview == null ? null : _index.previewFrom(preview.source),
+          text,
+        ),
+      },
+      AttachmentContent(:final caption) => withCaption(
+        _withoutRelations(event),
+        caption,
+      ),
+      _ => _withoutRelations(event),
+    };
+    final answered = message.replyTo?.id;
+    // Somebody who did not get the key that is in use would not get it now.
+    if (_client.isEncrypted(_room)) {
+      await dropWritingKey(_client, RoomId(_room.id));
+    }
+    // The first one goes once the new one is stored. If the program ends in
+    // between, both are there, and the first says that nobody has got it.
+    await _client.post(_room, {
+      ...content,
+      ...await _prepareSending(
+        SendTarget(
+          threadId: message.threadId,
+          replyTo: answered != null && _index.answerable(answered) != null
+              ? answered
+              : null,
+        ),
+      ),
+    }, type: event.type);
+    await _queue.add(_room.id, ActionKind.delete, target: event.eventId);
+  }
+
+  static Map<String, Object?> _withoutRelations(Event event) => {
+    for (final MapEntry(:key, :value) in event.content.entries)
+      if (!const {'m.relates_to', 'm.mentions', waitingFiles}.contains(key))
+        key: value,
+  };
+
+  @override
+  Future<void> trustBridge(BridgeDevice device) => quietly(() async {
+    _requireOpen();
+    _look();
+    final bridge = _bridge;
+    if (bridge == null ||
+        !bridge.unsigned.contains(device) ||
+        _client.changedIdentityOf(bridge.bot.id) != null) {
+      throw _refused;
+    }
+    await _client.trustByHand(bridge.bot.id, device);
+  });
+
+  @override
+  Future<void> distrustBridge() => quietly(() async {
+    _requireOpen();
+    final bridge = _bridge;
+    if (bridge == null || _client.limits != null) throw _refused;
+    await _client.distrustByHand(bridge.bot.id);
   });
 
   Future<void> _postFailedAgain(List<Event> events) async {

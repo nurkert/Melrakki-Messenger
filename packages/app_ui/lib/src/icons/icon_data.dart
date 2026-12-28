@@ -20,10 +20,13 @@ final class IconLayer {
 
 /// An icon on a 24 by 24 grid. Take one from AppIcons.
 final class AppIconData {
-  const AppIconData(this.name, this.layers);
+  const AppIconData(this.name, this.layers, {this.optical = Offset.zero});
 
   final String name;
   final List<IconLayer> layers;
+
+  /// How far it moves in a circle to look centred there, in units of the grid.
+  final Offset optical;
 
   static const double grid = 24;
 }

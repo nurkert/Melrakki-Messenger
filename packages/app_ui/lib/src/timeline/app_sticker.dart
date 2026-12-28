@@ -172,6 +172,7 @@ class _Sign extends StatelessWidget {
         border: Border.all(color: colors.window, width: 2),
       ),
       child: AppIcon(
+        inCircle: true,
         AppIcons.play,
         size: AppTextSizes.body,
         color: colors.window,

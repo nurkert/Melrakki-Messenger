@@ -12,22 +12,34 @@ import 'package:flutter/widgets.dart';
 /// that what is new is seen. The same holds at the very top.
 class SliverKeepPlace extends SingleChildRenderObjectWidget {
   /// [sliver] is a list that shows one row for each of [ids], in that order.
-  const SliverKeepPlace({super.key, required this.ids, required Widget sliver})
-    : super(child: sliver);
+  const SliverKeepPlace({
+    super.key,
+    required this.ids,
+    this.covered = 0,
+    required Widget sliver,
+  }) : super(child: sliver);
 
   final List<String> ids;
 
+  /// What floats above the list hides so much of it.
+  final double covered;
+
   @override
   RenderSliver createRenderObject(BuildContext context) =>
-      _RenderKeepPlace(ids);
+      _RenderKeepPlace(ids, covered);
 
   @override
   void updateRenderObject(BuildContext context, RenderSliver renderObject) =>
-      (renderObject as _RenderKeepPlace).ids = ids;
+      (renderObject as _RenderKeepPlace)
+        ..ids = ids
+        ..covered = covered;
 }
 
 class _RenderKeepPlace extends RenderProxySliver {
-  _RenderKeepPlace(this._ids);
+  _RenderKeepPlace(this._ids, this.covered);
+
+  /// Taken in with the next layout: what it stands for changes the layout too.
+  double covered;
 
   List<String> _ids;
   set ids(List<String> value) {
@@ -123,12 +135,12 @@ class _RenderKeepPlace extends RenderProxySliver {
     _scrolled = scrolled;
     // Until half of it is gone.
     _isFirstInView = switch (rows[_ids.firstOrNull]) {
-      final top? => top + (rows[_ids.elementAtOrNull(1)] ?? top) >= 0,
+      final top? => top + (rows[_ids.elementAtOrNull(1)] ?? top) >= 2 * covered,
       null => false,
     };
     _seen = {
       for (final MapEntry(key: id, value: top) in rows.entries)
-        if (top >= 0 && top < constraints.viewportMainAxisExtent) id: top,
+        if (top >= covered && top < constraints.viewportMainAxisExtent) id: top,
     };
   }
 }

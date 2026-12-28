@@ -374,7 +374,7 @@ Transport, versions, tokens bound to one bridge, discovery and resuming are left
 
 **With OAuth the server's account page does what a password does elsewhere:** Melrakki opens it, after showing its address, to remove another device, to allow a new identity and to change the password. The address comes only from the server's metadata and needs TLS. New tokens are stored before they are used, and one refresh serves everybody who waits for it. No network and a fault of the server leave the session as it is; a refusal leads into the soft logout of section 6, and so does a server that has given up OAuth, once the token has ended. Signing out revokes the session at the server, and fails if the server refuses that. Whether there is an account page follows from what the server says now, so a session that began with a password uses it too after the server has moved to OAuth.
 
-Melrakki checks what a client can see (server capabilities, encryption of new bridged rooms, reachability of the provisioning API) and lists what is missing under "Technical". A missing API is shown as a possible improvement, not as a fault.
+Melrakki checks what a client can see (server capabilities, encryption of new bridged rooms, reachability of the provisioning API) and lists what is missing under "Technical". Of a bridge that is: whether its device is signed, whether it encrypts what it passes on, and whether it turns on the encryption of its chats itself. A missing API is shown as a possible improvement, not as a fault.
 
 The Matrix SDK has no sliding sync, so we use classic sync with lazy-loaded members. Prototype 4 measured this: with 1,000 rooms the SDK's defaults take 16 s until the list is usable and block the interface for up to 0.18 s. Stage 1a therefore uses the planned fallback, with medians between 10.9 and 13.8 s against a limit of 15 s. Single runs on a busy Mac took up to 15.8 s, so there is little margin:
 
@@ -865,7 +865,11 @@ Nobody should have to switch security on afterwards.
 - Rooms are created only through `app_matrix`, which always sets encryption explicitly. Calling the SDK's own create functions elsewhere fails a lint test, because they silently create an unencrypted chat when the other person has no keys yet. Melrakki encrypts anyway and says that this person may not be able to read it.
 - Room keys go only to cross-signed devices. If this excludes someone, Melrakki names the person and says why; they set up verification or the user verifies the device by hand. There is no exception per chat.
 - If a contact's identity changes, sending stops until the user confirms.
-- This needs `self_sign` on every bridge; Melrakki detects when it is missing.
+- This needs `self_sign` on every bridge; Melrakki detects when it is missing. **What is written has to arrive, or Melrakki says so** (2026-12-27):
+  - Each own message knows which devices got its key, from the SDK's own notes, and no answer of the server counts. If nobody else got it, or the bridge did not, the message says so in the chat and in the list. It never looks as if it had arrived, also after the bridge has been put in order: its key is not given out later. It can then be sent again, and the first one is deleted; not the first one of a thread, and never twice. If only an edit did not arrive, it says that. Only the device that sent a message knows this; for a message of another device nothing is said.
+  - One notice for all bridges explains it, once, with the setting to copy for whoever runs the server and a message for everybody else. Every such chat has one line at the field before anything is written. All of it goes by itself once the bridge signs its device.
+  - Whoever cannot read along is told in two lines, as a number with the first names; everybody is in the list behind it, by reason, with what helps (wish of the maintainer, 2026-12-27). A changed identity is never part of that number. The people that a confirmed bridge has made are left out, because they never have one. An account that calls itself a bridge changes the words, never the facts: it is not called by the name of a service, and everybody else who cannot read stays named. So as long as a bridge is not confirmed, its people are counted among those without a device, and it is said that a bridge would pass the messages on to them.
+  - The device of a bridge can be compared by hand. The page shows account, device and key, and the query for the database of the bridge that finds the other key; the program itself shows it nowhere. The query finds nothing if another account has a device with the same ID, because everybody chooses the ID of their device. An account whose ID is not plain cannot be compared. That device then gets keys in every chat with this account, as long as it is there with this key and the identity of the account does not change. If it goes, or the user takes the comparison back under "Technical", the next message has a new key.
 - **Discord 0.7.7 cannot sign its device.** There is no exception for it: Melrakki sends it no keys until the user has verified the device by hand. Tried in stage 2: it then reads what Melrakki sends, but answers without encryption, so Melrakki does not use it that way. See section 13. Without encryption on the bridge its chats work, are marked as unencrypted and never count as authentic.
 - A bridged message counts as authentic only if a device of the confirmed bot encrypted it that is cross-signed or was verified by hand. Its label is "secured up to the bridge", never "end-to-end encrypted".
 - Melrakki's own device is verified before the first message. Setup also covers an identity reset that needs approval in the browser. On phones the app closes its content when it is left, and the lock has no exception for that: an approval on the account page of the server lasts, so the user returns and starts again with a new key; one that belongs to a single request has to be given on a computer. An identity that exists is never replaced without a clear question, whatever fails. "Later" is allowed; a notice above the chats then stays.
@@ -1038,7 +1042,7 @@ Merges only with green CI. Minimum coverage 90 % in `core`, `vault`, `bridges`, 
 - GitHub Actions builds all platforms on every merge.
 - Versioned, signed tags; checksums, SBOM and provenance for every release.
 - macOS 13 or newer, because Flutter builds the native libraries for that: signed, notarized DMG. Windows: signed MSIX. Linux: apt repository with `.deb` files, Flatpak, AppImage and an Arch package. Android: APK and Play Store. iOS: TestFlight, then App Store.
-- Channels: nightly, beta, stable.
+- Channels: nightly, beta, stable, and before them the early previews 0.0.x, see [RELEASE.md](RELEASE.md).
 
 This needs the Apple Developer Program and, for stage 7, a Play and a Microsoft account. A Windows signing certificate is needed only for a direct download outside the Microsoft Store. The maintainer creates accounts and keys.
 
@@ -1065,7 +1069,7 @@ This needs the Apple Developer Program and, for stage 7, a Play and a Microsoft 
 - Stores, Flatpak and the apt repository deliver updates through the system. The macOS DMG uses Sparkle with EdDSA signatures in addition to notarization. The AppImage only announces a new version and links to the download. The check sends no identifier and can be switched off.
 - The Sparkle key is separate from the platform certificates and kept offline with a backup. If lost, it is replaced through Sparkle's key rotation under the same Developer ID.
 - Release signing runs only for protected tags in a protected GitHub environment with manual approval. Pull requests, forks and nightlies never see release secrets; `pull_request_target` is not used. Native libraries are pinned by checksum or built from source.
-- Nightly, beta and stable have separate app IDs and data directories.
+- Nightly, beta and stable have separate app IDs and data directories. So do the early previews: their IDs stand in `ids-preview.yaml` and never change, and `tool/check_channel.py` refuses a build that holds IDs of another channel.
 - Windows comes through the Microsoft Store first, which signs MSIX packages at no cost. A direct download follows once a certificate exists, with SignPath Foundation checked first. The Play and Microsoft accounts are needed only for stage 7.
 - `SECURITY.md` names a private reporting channel. `docs/RELEASE.md` covers a stolen key and a withdrawn release.
 
@@ -1083,13 +1087,14 @@ Test before the beta: an update from the previous build on macOS, including reje
 
 ### Website and downloads
 
-An Astro site under `site/`, deployed to GitHub Pages with GitHub Actions. It uses the same tokens as the app: `tokens.json` becomes CSS while it is built. Home, imprint, privacy and the page for wrong addresses are built. Downloads, bridge guides and changelog follow with their content.
+An Astro site under `site/`, deployed to GitHub Pages with GitHub Actions. It uses the same tokens as the app: `tokens.json` becomes CSS while it is built. Home with the downloads, imprint, privacy and the page for wrong addresses are built. Bridge guides and changelog follow with their content.
 
-- **It goes live with the first beta.** The deploy jobs run only when the maintainer sets the repository variable `SITE_LIVE` to `true` and Pages to "GitHub Actions".
-- **Change these texts first**, in `site/src/text/de.json` and `en.json`; they say that nothing is released yet: `meta.home`, `hero.status`, `server.text`, `security.note`, the group `systems` and `privacy.app`.
+- **It goes live with preview 0.0.1** (decided on 2026-12-27; before, it was the first beta). The deploy jobs run only when the maintainer sets the repository variable `SITE_LIVE` to `true` and Pages to "GitHub Actions".
+- **What works and what is planned** are never mixed: the page has a list for each, says at every example that it is the plan for 0.1.0, and calls the preview a preview. The words about the release change by themselves with the first release. Whoever moves something from one list to the other changes `systems.today` and `systems.planned` in `site/src/text/de.json` and `en.json`; `docs/STATUS.md` decides.
 
 - **Content:** home, downloads, security, bridge guides, changelog. English and German.
-- **The download page** detects the system and reads versions, sizes and checksums from the GitHub release at build time. It only lists packages that really exist.
+- **Downloads** are read from the GitHub releases while the site is built: the newest published one, previews included, with its `.deb` for amd64 and arm64, its `.dmg` and its `.apk`. The page lists only files that exist, with their size and the SHA-256 checksum GitHub computed. If the newest release has no files, because it was taken back, the page offers nothing: an older one never stands in for it. Beside the image for the Mac stands that Apple has not checked it, with a link to the steps in the notes of that release (their headings are checked), and beside the `.apk` that a newer version cannot be installed over it. A file without a checksum, or a wrong answer, stops the build, and the old site stays online. Only the official build asks (`RELEASES_URL` in `.github/workflows/site.yml`); after a release the workflow is started by hand, or the daily run brings it.
+- **The scene** of the first section, the landscape and the devices are drawn by the code in `site/src/drawing` while the site is built, and moved by `site/src/scripts/home`. Two kinds of pictures are committed as results: the bodies of the devices (`site/src/pictures/devices/README.md`) and the finished pictures for visitors without script or WebGL (`site/scripts/make-stills.mjs`).
 - **Pictures from the real app:** `tool/screenshots.sh` draws a chosen set of screens as phone, tablet and computer from the real widgets with one invented story, and always gives the same bytes on the same system. They are committed in `docs/screenshots/`, so every change of a screen shows its new pictures in the same pull request. A job on `main` draws them again and says when they are out of date; it never writes. Simulators would be slower, need a server and never give the same picture twice. The pictures are for the documentation and the website, not golden tests. They use the free fonts Inter and Noto Emoji, because Apple allows its own only for drafts and on its own systems. Real user data never appears in them.
 - **Release flow:** test, build and sign packages, capture pictures, create the release, build the site, check links, deploy. If a step fails, the old site stays online.
 - **Pull requests** build the site and attach it as an artifact without publishing it.
@@ -1099,9 +1104,10 @@ An Astro site under `site/`, deployed to GitHub Pages with GitHub Actions. It us
   - HTTPS only, no redirects, 15 seconds, 64 KB. `hast-util-sanitize` reduces the page to a few text tags without attributes; only `https`, `mailto` and `tel` links stay links.
   - If the address does not answer, the page is not titled as an imprint or it has no postal address, the build stops and the old site stays online. A maintenance notice therefore never replaces the imprint.
   - Forks set their own address (`IMPRINT_URL`, and `IMPRINT_TITLE` if the page is not called "Impressum", "Imprint" or "Legal notice") or show a note, so nobody publishes a foreign imprint by accident.
+  - If the page names no usable mail address, the build warns. It never repairs one that is written differently, such as with "(at)".
   - Pull request builds never fetch it, because their files can be downloaded. The site is deployed through the Pages action, never through a branch, so the address does not end up in a commit.
   - The Pages artifact holds the imprint, and anyone signed in to GitHub can download artifacts of a public repository. It is kept for one day at most and deleted right after the deployment.
-  - A daily build keeps the imprint current. The full check runs too, but its failure does not hold this build back; the check of links and files inside the build still does.
+  - A daily build keeps the imprint current. The full check runs too, but its failure does not hold this build back, nor one that is started by hand, for example after a release was taken back; the check of links and files inside the build still does.
 
 ## 9. License
 
@@ -1140,7 +1146,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 
 **Signing may come at any time or never** (decided on 2026-12-23). Nothing else waits for it: whatever depends on it is postponed, stays listed as open in `docs/STATUS.md`, and is kept possible in the design. Every feature has a way that works unsigned or a clear notice why it is missing. The dates for the Apple account in this plan mean "once it exists".
 
-**Until the Apple Developer Program account exists**, Apple builds run on the maintainer's own devices with free development signing. Such a build stops starting after seven days and is then reinstalled over the old one, which keeps its data. These builds use a separate, neutral development app ID, never the final one, because an ID registered under free signing may not be available to the later account. The move to the final ID is a new installation: sign in again and restore from the Matrix recovery key; local-only data moves with the encrypted export file. Push, TestFlight, the notarized DMG and the final keychain setup stay unproven until then. External TestFlight and neutral push follow as soon as the account exists. An unsigned Mac app can be built from the source; a public download for the Mac waits for signing.
+**Until the Apple Developer Program account exists**, Apple builds run on the maintainer's own devices with free development signing. Such a build stops starting after seven days and is then reinstalled over the old one, which keeps its data. These builds use a separate, neutral development app ID, never the final one, because an ID registered under free signing may not be available to the later account. The move to the final ID is a new installation: sign in again and restore from the Matrix recovery key; local-only data moves with the encrypted export file. Push, TestFlight, the notarized DMG and the final keychain setup stay unproven until then. External TestFlight and neutral push follow as soon as the account exists. An unsigned Mac app can be built from the source. The early previews are the only public download for the Mac before signing; their notes say how to open them and what that means.
 
 ## 11. Biggest risks
 
@@ -1156,6 +1162,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 
 ## 12. Decided
 
+- An early preview 0.0.1 comes before the stages are done, as an app of its own beside the later one (wish of the maintainer, 2026-12-27). It is the exception to the rule that nothing stores real data before the neutral domain is chosen: its data never moves to the real app, and its notes say so.
 - Audience: own use first, later public as open source.
 - Server: own homeserver with full access.
 - Bridges in the first version: WhatsApp, Telegram, Signal, Instagram, Discord and LinkedIn, all with mautrix, and Messenger as planned before (2026-12-24; replaces the list without Discord and LinkedIn).
@@ -1183,7 +1190,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - Auto-lock: 5 minutes after last use, 1 minute in the workplace profile, and at once when the computer locks or sleeps. Configurable.
 - Recovery: a recovery key at setup, for a password manager or for paper. Without it and the passphrase, local data is lost; there is no back door.
 - Work happens on branches with pull requests; each task has its own git worktree. A branch is merged into `main` once its checks pass, also by the coding assistant.
-- The website goes public with the first beta. Its pipeline is built earlier.
+- The website goes public with preview 0.0.1 (changed on 2026-12-27, before it was the first beta).
 - Homeserver: the existing Synapse stays; its settings are checked against the server contract (3a).
 - Desktop lock on private computers: 5 minutes without mouse or keyboard, so notices keep arriving during other work. Where Linux reports no idle time, the last use of Melrakki counts. The workplace profile locks 1 minute after the last use of Melrakki.
 - A locked desktop shows no notices; the phone does.

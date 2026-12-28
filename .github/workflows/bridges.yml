@@ -12,11 +12,13 @@ on:
       - packages/app_matrix/test/integration/bot_room_test.dart
       - packages/app_matrix/lib/src/room_people.dart
       - packages/app_matrix/test/integration/bridge_api_test.dart
+      - packages/app_matrix/test/integration/bridge_reach_test.dart
       - packages/app_matrix/test/integration/bridged_chats_test.dart
       - packages/app_matrix/test/integration/services_test.dart
       - packages/app_matrix/test/integration/simulated_bridge_test.dart
       - packages/app_matrix/test/support/*bridge*
       - packages/app_matrix/test/support/bot_talk.dart
+      - packages/app_matrix/test/support/reached.dart
       - .github/workflows/bridges.yml
   push:
     branches: [main]
@@ -41,3 +43,5 @@ jobs:
       - uses: ./.github/actions/flutter
       - run: sh tool/fetch_vodozemac.sh
       - run: python3 server/with_bridge.py sh -c 'cd packages/app_matrix && flutter test --no-pub --concurrency 1 test/integration/bridge_api_test.dart test/integration/simulated_bridge_test.dart test/integration/bot_room_test.dart test/integration/bridged_chats_test.dart test/integration/services_test.dart'
+      # A bridge that does not sign its device, as many are. The test then has it sign.
+      - run: BRIDGE_SELF_SIGN=false python3 server/with_bridge.py sh -c 'cd packages/app_matrix && flutter test --no-pub --concurrency 1 test/integration/bridge_reach_test.dart'

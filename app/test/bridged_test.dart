@@ -201,6 +201,15 @@ void main() {
     await app.tap(row('Also here: the connection to WhatsApp'));
     expect(inDialog(find.textContaining(_bot.id)), findsNWidgets(2));
     expect(inDialog(find.textContaining('read along')), findsOneWidget);
+    // It does not, while it gets no keys.
+    app.account.timelines['lena']!.bridge = BridgeCheck(
+      bot: _bot,
+      service: 'WhatsApp',
+      trust: BridgeTrust.unsigned,
+    );
+    await app.settle();
+    expect(inDialog(find.textContaining('read along')), findsNothing);
+    expect(inDialog(find.textContaining('gets no keys now')), findsOneWidget);
     await app.tap(row('Open the chat with the bot'));
     expect(find.byType(ChatDialog), findsNothing);
     expect(find.text('Hello, I am a bot'), findsOneWidget);

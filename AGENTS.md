@@ -20,10 +20,10 @@ Do not reopen decisions in section 12 of the plan. A feature that is not in the 
 1. **Tokens only.** Colours, type sizes, radii, shadows and durations come from `docs/design/tokens.json`. Never write such a value into a screen or component. If one is missing, add a token with a light and a dark value.
 2. **Shared components only.** Screens assemble components from `app_ui`. Build a missing component there, not in the screen. No Material, Cupertino or shadcn look.
 3. **Every state.** Normal, pressed, keyboard focus, disabled, light, dark, 130 % text, reduced motion.
-4. **Calm surfaces.** Content sits on solid surfaces. Glass is only for floating controls. No decorative gradients; the only fade is at a scroll edge.
-5. **Colour has a meaning** (service, warning, selection) and is never the only cue.
+4. **Calm surfaces.** Content sits on calm surfaces. Glass is only for floating controls. No decorative gradients, except the quiet northern lights below the list of chats; what goes away behind fixed elements does so as `DESIGN.md` says in "What floats, and the lights".
+5. **Colour has a meaning** (service, warning, selection, green for what is new) and is never the only cue.
 6. **Lanes** follow the "Lanes" section in `DESIGN.md`: parallel columns, round corners, no slanted lines, no crossings.
-7. **Motion explains something** or it goes. Every motion has a reduced version.
+7. **Motion explains something** or it goes; the northern lights are the one exception. Every motion has a reduced version.
 8. **Keyboard:** every command is in the action registry, so it can be found and rebound. Components never bind keys themselves.
 9. **Text** goes into the translation files, English and German together. Layouts survive text that is 40 % longer.
 10. **The logo and the scenes** are used only from `brand/` and `brand/scenes/`, not redrawn or recoloured. Scenes follow "First start and lock" in `DESIGN.md`; their colours are the `scene` tokens. Section banners in the README and main documents come from `tool/generate_headers.py`, which also prints their headings; never write either by hand.
@@ -36,7 +36,7 @@ After a visible change, look at it: desktop and phone width, light and dark. If 
 - Dependencies point inward to `app_core`.
 - New source files start with `SPDX-License-Identifier: AGPL-3.0-or-later`. Dependencies must have a licence that fits; see section 9 of the plan.
 - Tests come with the change. Never weaken or skip a test to make it pass.
-- Everything in the repository is in English. Exceptions are translation files, the German sample content in the draft and the invented imprint for tests.
+- Everything in the repository is in English. Exceptions are translation files, the release notes, which are in English and German, the German sample content in the draft and the invented imprint for tests.
 
 ## Security
 
@@ -59,6 +59,7 @@ sh tool/check_draft.sh         # clicks through the draft in Chrome; about a min
 (cd site && npm ci && npm test) # website: imprint rules, links, HTML, three browsers; about a minute
 python3 tool/check_npm_age.py  # after a change to the website's packages
 python3 tool/check_crates.py   # after a change to the crates of our own Rust library
+python3 tool/test_release_tools.py # after a change to packages, channels or release notes; seconds
 python3 tool/check_native.py <built app> # after a build that somebody gets; seconds
 sh tool/check_device.sh        # the first start on a phone on the cable, a simulator or an emulator
 sh tool/screenshots.sh         # after a visible change: draws docs/screenshots; two to three minutes
@@ -66,7 +67,7 @@ sh tool/screenshots.sh         # after a visible change: draws docs/screenshots;
 
 `sh tool/with_homeserver.sh sh tool/check_app.sh` adds the tests against a real Matrix server; it needs Docker. `sh tool/with_homeserver.sh sh tool/with_sign_in_server.sh sh tool/check_app.sh` also adds a server on which people sign in in the browser. Use it after changes in `app_matrix`; CI always does. `sh tool/with_sign_up_servers.sh <command>` puts five servers beside a command, one for each way in which people make an account; CI does so too.
 
-`python3 server/with_bridge.py <command>` starts Synapse with the simulated bridge for the tests that need a real bot, such as `simulated_bridge_test.dart`, `bot_room_test.dart`, `bridged_chats_test.dart` and `bridge_api_test.dart` in `packages/app_matrix/test/integration`. CI does so when bridge code changes.
+`python3 server/with_bridge.py <command>` starts Synapse with the simulated bridge for the tests that need a real bot, such as `simulated_bridge_test.dart`, `bot_room_test.dart`, `bridged_chats_test.dart` and `bridge_api_test.dart`, and with `BRIDGE_SELF_SIGN=false` for `bridge_reach_test.dart`, in `packages/app_matrix/test/integration`. CI does so when bridge code changes.
 
 `sh tool/with_homeserver.sh sh tool/with_element.sh sh tool/check_element.sh` runs our client against Element Web; it also needs Node and Chrome. Use it after a change to what is sent to a chat or read from it; CI does so only on `main` and by hand.
 
@@ -122,4 +123,4 @@ picture(
 - One task, one branch, one worktree beside the repository. Never commit straight to `main`.
 - Small commits with a clear English subject in the imperative.
 - Open a pull request that says what changed and how it was checked. Merge once the checks pass, then remove the branch and worktree.
-- Never force-push `main`. Releases, store uploads and repository settings need the maintainer's approval.
+- Never force-push `main`. Releases, tags, store uploads and repository settings need the maintainer's approval. `docs/RELEASE.md` says how a release is made.

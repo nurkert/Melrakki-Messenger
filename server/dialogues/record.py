@@ -59,9 +59,10 @@ rc_room_creation: {FREE}
 
 class Server:
     """A throwaway copy of the reference server with [services]. [overlay] is added
-    to its compose.yaml and [settings] to the configuration of Synapse."""
+    to its compose.yaml and [settings] to the configuration of Synapse. [bridges] are
+    lines in the configuration of all bridges, each with what stands there instead."""
 
-    def __init__(self, services, overlay=HERE / "offline.yaml", settings="", **environment):
+    def __init__(self, services, overlay=HERE / "offline.yaml", settings="", bridges=None, **environment):
         self.folder = Path(tempfile.mkdtemp(prefix="recording-", dir=SERVER))
         # Not the name of the folder: Docker refuses some of the signs in it.
         self.project = f"recording-{secrets.token_hex(4)}"
@@ -72,6 +73,7 @@ class Server:
         self.services = services
         self.overlay = overlay
         self.settings = settings
+        self.bridges = bridges or {}
 
     def __enter__(self):
         for name in ("compose.yaml", "setup.py", "config", "simulated"):
@@ -80,6 +82,13 @@ class Server:
         shutil.copy(self.overlay, self.folder)
         with (self.folder / "config/homeserver.yaml.in").open("a") as file:
             file.write(FAST + self.settings)
+        template = self.folder / "config/bridge.yaml.in"
+        text = template.read_text()
+        for line, instead in self.bridges.items():
+            if text.count(line) != 1:
+                sys.exit(f"{template.name} has no single line {line!r}")
+            text = text.replace(line, instead)
+        template.write_text(text)
         try:
             # The talking program comes from the image of the simulated bridge.
             self.run("docker", "compose", "build", "-q", "simulated", RUN_AS="0", POSTGRES_PASSWORD="none")

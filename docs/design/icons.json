@@ -1,5 +1,13 @@
 {
   "$note": "Single source for icons, drawn on a 24 by 24 grid. The draft reads them directly, the app gets generated Dart code.",
+  "optical": {
+    "$note": "How far a sign moves in a circle, in units of its grid: its weight does not lie in its middle. Beside words it stays where it is.",
+    "back": [-0.9, 0],
+    "next": [0.9, 0],
+    "play": [0.5, 0],
+    "up": [0, 0.3],
+    "edit": [-0.4, 0.1]
+  },
   "line": {
     "phone": "<path d=\"M6.5 4h2.8l1.5 4-2 1.5a11 11 0 0 0 5.7 5.7l1.5-2 4 1.5v2.8a2 2 0 0 1-2.2 2A15.5 15.5 0 0 1 4.5 6.2 2 2 0 0 1 6.5 4z\"/>",
     "video": "<rect x=\"3.5\" y=\"6.5\" width=\"12\" height=\"11\" rx=\"3\"/><path d=\"M15.5 11l5-3v8l-5-3\"/>",
