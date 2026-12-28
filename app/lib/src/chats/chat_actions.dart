@@ -6,6 +6,7 @@ import 'package:app_ui/app_ui.dart' show AppDurations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'partings.dart';
 import 'session_providers.dart';
 
 /// What has just been done from the list.
@@ -29,6 +30,16 @@ enum ChatNote {
   ignored,
   notDeleted,
 
+  /// What is said depends on [partingsProvider], and it stands as long as that
+  /// can be taken back.
+  leaving,
+
+  /// [ChatToast.chat] is there again. With [ChatToast.problem].
+  notLeft,
+
+  /// Of a bridge: only out of the list, until somebody writes.
+  hidden,
+
   /// A command that was chosen cannot run any more.
   notPossible,
   failed,
@@ -39,6 +50,7 @@ final class ChatToast {
   const ChatToast(
     this.note, {
     this.person,
+    this.chat,
     this.place,
     this.problem,
     this.onAction,
@@ -49,10 +61,13 @@ final class ChatToast {
   /// Whom it is about, with [ChatNote.declined] and [ChatNote.ignored].
   final Person? person;
 
+  /// With [ChatNote.notLeft] and [ChatNote.hidden].
+  final Chat? chat;
+
   /// With [ChatNote.pinMoved]: the first is 1.
   final ({int place, int count})? place;
 
-  /// With [ChatNote.failed].
+  /// With [ChatNote.failed] and [ChatNote.notLeft].
   final AccountException? problem;
 
   /// Takes it back. After [ChatNote.declined] it ignores the person instead.
@@ -78,11 +93,13 @@ final class ChatActions extends Notifier<ChatToast?> {
 
   ChatAccount get _account => ref.read(accountProvider);
 
-  void show(ChatToast? toast) {
+  /// One that [lasts] stays until somebody takes it away.
+  void show(ChatToast? toast, {bool lasts = false}) {
     if (!ref.mounted) return;
     _timer?.cancel();
     state = toast;
-    if (toast != null) _timer = Timer(AppDurations.undo, () => show(null));
+    if (toast == null || lasts) return;
+    _timer = Timer(AppDurations.undo, () => show(null));
   }
 
   /// Runs what the toast offers, and closes it.
@@ -326,10 +343,11 @@ final class Answers extends Notifier<Map<String, Answer>> {
     return problem == null;
   }
 
-  Future<bool> accept(Invitation invitation) =>
+  /// Goes to the chat too, if it [opens] it.
+  Future<bool> accept(Invitation invitation, {bool opens = true}) =>
       _run(invitation.chatId, () async {
         final id = await _directory.accept(invitation.chatId);
-        if (ref.mounted) ref.read(openChatProvider.notifier).open(id);
+        if (opens && ref.mounted) ref.read(openChatProvider.notifier).open(id);
       });
 
   Future<bool> decline(

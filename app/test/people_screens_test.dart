@@ -219,7 +219,7 @@ void _pictures(Look look) {
     await app.picture('list ${look.name}');
     await tester.drag(find.byType(ChatList), const Offset(0, -200));
     await app.settle();
-    await app.tap(find.text(t('Show 2 more', '2 weitere zeigen')));
+    await app.tap(find.text(t('2 requests', '2 Anfragen')));
     await app.picture('list all ${look.name}');
     final all = find.byType(RequestsDialog);
     final choir = find.descendant(

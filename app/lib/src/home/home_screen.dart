@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/chat_actions.dart';
 import '../chats/new_chat_controller.dart';
+import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../commands/palette.dart';
 import '../commands/palette_entries.dart';
@@ -320,6 +321,9 @@ class _ChatsState extends ConsumerState<_Chats> {
         ),
         AppAction.markUnread: about((c) => unawaited(actions.toggleRead(c))),
         AppAction.muteChat: about((c) => unawaited(actions.toggleMute(c))),
+        AppAction.leaveChat: about(
+          (c) => unawaited(ref.read(partingsProvider.notifier).leave(c)),
+        ),
         AppAction.pinChat: about((c) => unawaited(actions.togglePin(c.id))),
         for (final (action, by) in const [
           (AppAction.pinnedChatForward, -1),

@@ -37,6 +37,7 @@ export 'src/lanes/app_lane_lines.dart';
 export 'src/lanes/app_lane_look.dart';
 export 'src/lanes/app_lane_tabs.dart';
 export 'src/lanes/lane_colors.dart';
+export 'src/layers/app_collapse.dart';
 export 'src/layers/app_context_menu.dart';
 export 'src/layers/app_dialog.dart';
 export 'src/layers/app_find_bar.dart';

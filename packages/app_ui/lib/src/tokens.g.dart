@@ -49,6 +49,8 @@ final class AppColors {
     required this.successText,
     required this.alert,
     required this.onColor,
+    required this.swipeMute,
+    required this.swipeAway,
     required this.news,
     required this.onNews,
     required this.newsText,
@@ -106,6 +108,8 @@ final class AppColors {
     successText: Color(0xFF0B8450),
     alert: Color(0xFFD1431F),
     onColor: Color(0xFFFFFFFF),
+    swipeMute: Color(0xFF5A6785),
+    swipeAway: Color(0xFFCF3F27),
     news: Color(0xFF0B8450),
     onNews: Color(0xFFFFFFFF),
     newsText: Color(0xFF097548),
@@ -240,6 +244,8 @@ final class AppColors {
     successText: Color(0xFF6FD79A),
     alert: Color(0xFFE2553A),
     onColor: Color(0xFFFFFFFF),
+    swipeMute: Color(0xFF5A6785),
+    swipeAway: Color(0xFFCF3F27),
     news: Color(0xFF4FE0A6),
     onNews: Color(0xFF05261A),
     newsText: Color(0xFF4FE0A6),
@@ -366,6 +372,8 @@ final class AppColors {
     successText: Color(0xFF0B8450),
     alert: Color(0xFFD1431F),
     onColor: Color(0xFFFFFFFF),
+    swipeMute: Color(0xFF5A6785),
+    swipeAway: Color(0xFFCF3F27),
     news: Color(0xFF0B8450),
     onNews: Color(0xFFFFFFFF),
     newsText: Color(0xFF055434),
@@ -500,6 +508,8 @@ final class AppColors {
     successText: Color(0xFF6FD79A),
     alert: Color(0xFFE2553A),
     onColor: Color(0xFFFFFFFF),
+    swipeMute: Color(0xFF5A6785),
+    swipeAway: Color(0xFFCF3F27),
     news: Color(0xFF4FE0A6),
     onNews: Color(0xFF05261A),
     newsText: Color(0xFF4FE0A6),
@@ -625,6 +635,8 @@ final class AppColors {
       successText,
       alert,
       onColor,
+      swipeMute,
+      swipeAway,
       news,
       onNews,
       newsText,
@@ -712,7 +724,10 @@ abstract final class AppDurations {
   static const hint = Duration(milliseconds: 500);
   static const held = Duration(milliseconds: 800);
   static const spin = Duration(milliseconds: 900);
+  static const turn = Duration(milliseconds: 2200);
+  static const joined = Duration(milliseconds: 900);
   static const glow = Duration(milliseconds: 1600);
+  static const lit = Duration(milliseconds: 1900);
   static const linger = Duration(milliseconds: 2600);
   static const undo = Duration(milliseconds: 5000);
   static const typing = Duration(milliseconds: 80);

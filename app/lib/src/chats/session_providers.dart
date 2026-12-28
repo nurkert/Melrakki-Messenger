@@ -18,6 +18,7 @@ import '../start/system_links.dart';
 import '../start/waiting_picture.dart';
 import 'deletions.dart';
 import 'drafts.dart';
+import 'partings.dart';
 
 // These exist only in the container of an open vault, see AppController.
 
@@ -115,10 +116,23 @@ final class _ChatsWithBots extends Notifier<List<Chat>> {
   }
 }
 
+/// All but those that the user has put out of the list, see
+/// [awayChatsProvider].
+final _presentChatsProvider = Provider<List<Chat>>((ref) {
+  final away = ref.watch(awayChatsProvider);
+  final chats = ref.watch(chatsProvider);
+  return away.isEmpty
+      ? chats
+      : [
+          for (final chat in chats)
+            if (!away.contains(chat.id)) chat,
+        ];
+});
+
 /// The chats that the user keeps at the top, in the order of the user.
 final pinnedChatsProvider = Provider<List<Chat>>(
   (ref) => [
-    for (final chat in ref.watch(chatsProvider))
+    for (final chat in ref.watch(_presentChatsProvider))
       if (chat.isPinned) chat,
   ]..sort((a, b) => a.pinOrder!.compareTo(b.pinOrder!)),
 );
@@ -127,7 +141,7 @@ final pinnedChatsProvider = Provider<List<Chat>>(
 final listedChatsProvider = Provider<List<Chat>>(
   (ref) => [
     ...ref.watch(pinnedChatsProvider),
-    for (final chat in ref.watch(chatsProvider))
+    for (final chat in ref.watch(_presentChatsProvider))
       if (!chat.isPinned) chat,
   ],
 );
@@ -147,7 +161,8 @@ final class ChatSearch extends Notifier<String> {
 
 /// The chats whose name or people match the search, with or without the points
 /// and accents of their letters. They come by their activity, pinned or not:
-/// without a search all of them, as the list shows them.
+/// without a search all of them, as the list shows them. One that is hidden can
+/// be found here, one that is being left cannot.
 final shownChatsProvider = Provider<List<Chat>>((ref) {
   final text = ref.watch(chatSearchProvider);
   final query = SearchQuery(text);
@@ -156,9 +171,12 @@ final shownChatsProvider = Provider<List<Chat>>((ref) {
       .where((word) => word.isNotEmpty)
       .toList();
   if (words.isEmpty) return ref.watch(listedChatsProvider);
+  final leaving = ref.watch(partingsProvider);
   return [
     for (final chat in ref.watch(chatsProvider))
-      if ([?chat.name, ...chat.people].join(' ') case final names
+      if (leaving.containsKey(chat.id))
+        ...const <Chat>[]
+      else if ([?chat.name, ...chat.people].join(' ') case final names
           when words.every(SearchText.fold(names).contains) ||
               query.matches(names))
         chat,

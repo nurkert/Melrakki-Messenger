@@ -232,7 +232,11 @@ void main() {
         );
       final app = await open(tester, account);
       await app.tap(tile('Ben'));
-      await app.press('Decline');
+      await app.tap(
+        find.byWidgetPredicate(
+          (w) => w is AppPressable && w.label == 'Decline',
+        ),
+      );
       expect(find.byType(AppToast), findsOneWidget);
       await alt(app, LogicalKeyboardKey.keyZ);
       expect(bubble('nobody has it'), findsOneWidget);
@@ -561,7 +565,7 @@ void main() {
       expect(find.textContaining('mention'), findsOneWidget);
     });
 
-    testApp('is not pushed away by cards of strangers', (tester) async {
+    testApp('is not pushed away by requests of strangers', (tester) async {
       final app = await open(
         tester,
         standard()
@@ -608,7 +612,7 @@ void main() {
       // Whatever a stranger has chosen, the server of the ID can be seen.
       expect(find.textContaining(':evil.example'), findsWidgets);
       expect(tile('Ben').hitTestable(), findsOneWidget);
-      await app.tap(find.text('Show 1000 more'));
+      await app.tap(find.text('1000 requests'));
       await app.press('Decline 1000 from strangers …');
       expect(app.account.directory.calls, isEmpty);
       await app.tap(inDialog(find.text('Decline')).hitTestable().last);

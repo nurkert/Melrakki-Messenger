@@ -35,6 +35,7 @@ import '../workplace/kept_chats.dart';
 import '../workplace/kept_chats_dialog.dart';
 import '../workplace/leave_device.dart';
 import 'account_page_dialog.dart';
+import 'full_swipe.dart';
 import 'identity_dialog.dart' show inGroups;
 
 /// Who is signed in, and the way out.
@@ -192,6 +193,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                   onPressed: () => unawaited(openScheduled(context)),
                 ),
               const NoticesRow(),
+              const FullSwipeRow(),
               const LinkPreviewsRow(),
               const BridgeBotsRow(),
               // The only way to them without a keyboard.
