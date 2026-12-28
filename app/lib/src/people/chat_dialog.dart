@@ -14,6 +14,7 @@ import '../chats/chat_settings_controller.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../home/identity_dialog.dart';
+import '../home/reach_note.dart';
 import '../identity/identity_providers.dart';
 import '../identity/person_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
@@ -282,7 +283,15 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
         ].join('\n'),
       ),
       const SizedBox(height: 4),
-      _Quiet(texts.technicalHiddenText(bridge.name), padding: 4),
+      _Quiet(
+        ref.watch(
+              timelineProvider(widget.chatId)
+                  .select((view) => view.state.bridge?.isDeaf ?? false),
+            )
+            ? texts.technicalHiddenDeaf(bridge.name)
+            : texts.technicalHiddenText(bridge.name),
+        padding: 4,
+      ),
     ],
     for (final person in bridge.hidden)
       if (bridge.own.contains(person.id))
@@ -305,6 +314,56 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
           ref.read(openChatProvider.notifier).open(chatId);
         },
       ),
+  ];
+
+  /// What can be seen from here of the settings of the bridge.
+  List<Widget> _encryptionOf(AppLocalizations texts, BridgeCheck check) => [
+    AppFact(
+      label: texts.technicalSigned,
+      value: switch (check.trust) {
+        BridgeTrust.signed => texts.technicalSignedYes,
+        BridgeTrust.compared => texts.technicalSignedCompared,
+        BridgeTrust.unsigned => texts.technicalSignedNo,
+        BridgeTrust.noDevice => texts.technicalSignedNone,
+        null => texts.technicalUnknown,
+      },
+    ),
+    if (check.trust == BridgeTrust.compared)
+      AppRow(
+        icon: AppIcons.lock,
+        title: texts.compareBridgeUndo,
+        text: texts.compareBridgeUndoText,
+        onPressed: () => unawaited(
+          ref.read(timelineProvider(widget.chatId).notifier).distrustBridge(),
+        ),
+      ),
+    if (check.isDeaf)
+      AppRow(
+        icon: AppIcons.warning,
+        title: texts.unreachedHelp,
+        warns: true,
+        onPressed: () => unawaited(
+          showAppDialog<void>(
+            context,
+            closeLabel: texts.close,
+            builder: (_) => ReachDialog(chatId: widget.chatId),
+          ),
+        ),
+      ),
+    const SizedBox(height: 10),
+    AppFact(
+      label: texts.technicalEncrypts,
+      value: switch (check.encrypts) {
+        true => texts.technicalYes,
+        false => texts.technicalNo,
+        null => texts.technicalUnknown,
+      },
+    ),
+    const SizedBox(height: 10),
+    AppFact(
+      label: texts.technicalStarts,
+      value: check.startsEncryption ? texts.technicalYes : texts.technicalNo,
+    ),
   ];
 
   Future<void> _loadLink() async {
@@ -793,6 +852,14 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             children: [
               if (chat.bridge case final bridge?) ...[
                 ..._connection(texts, bridge),
+                const SizedBox(height: 14),
+              ],
+              if (ref.watch(
+                    timelineProvider(widget.chatId)
+                        .select((view) => view.state.bridge),
+                  )
+                  case final check?) ...[
+                ..._encryptionOf(texts, check),
                 const SizedBox(height: 14),
               ],
               AppFact(

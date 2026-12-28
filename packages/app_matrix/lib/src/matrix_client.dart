@@ -16,9 +16,11 @@ import 'package:http/http.dart'
         Response,
         StreamedResponse;
 import 'package:matrix/encryption.dart' show Encryption;
+import 'package:matrix/encryption/utils/session_key.dart';
 import 'package:matrix/matrix.dart';
 
 import 'bot_chat_store.dart';
+import 'bridge_reach.dart';
 import 'bridged_chats.dart';
 import 'careful_encryption.dart';
 import 'chat_names.dart';
@@ -1122,12 +1124,16 @@ final class MatrixClient extends Client with IdentityGuard {
     );
   }
 
-  /// With its key, which tells who wrote it.
-  Future<Event> _readable(Event event) async {
+  /// The key of [event] tells who wrote it, and whom an own message reached.
+  Future<void> loadKeyOf(Event event) async {
     final id = (event.originalSource ?? event).content['session_id'];
     if (id is String) {
       await encryption?.keyManager.loadInboundGroupSession(event.room.id, id);
     }
+  }
+
+  Future<Event> _readable(Event event) async {
+    await loadKeyOf(event);
     return await encryption?.decryptRoomEvent(event) ?? event;
   }
 
@@ -1135,10 +1141,7 @@ final class MatrixClient extends Client with IdentityGuard {
   /// asks neither the backup nor other devices for a missing one, so it can be
   /// used for any number of messages.
   Future<Event> readHere(Event event) async {
-    final id = (event.originalSource ?? event).content['session_id'];
-    if (id is String) {
-      await encryption?.keyManager.loadInboundGroupSession(event.room.id, id);
-    }
+    await loadKeyOf(event);
     return encryption?.decryptRoomEventSync(event) ?? event;
   }
 
@@ -1769,6 +1772,131 @@ final class MatrixClient extends Client with IdentityGuard {
       (botChats?.isCheckedDevice(bot, device.deviceId, device.ed25519Key) ??
           false);
 
+  /// Whether [device] gets the keys of what is written. In the chat with a bot
+  /// it takes more, see [mayReadBotChat].
+  bool getsRoomKeys(DeviceKeys device) =>
+      isConfirmed(device) ||
+      changedIdentityOf(device.userId) == null &&
+          isCheckedByHand(device, device.userId);
+
+  /// The user has compared a device, so somebody else gets keys now.
+  Stream<void> get compared => _compared.stream;
+  final _compared = StreamController<void>.broadcast();
+
+  /// Counts from the next message on, see [shareByHand]: what was written
+  /// before stays closed.
+  Future<void> trustByHand(String bot, BridgeDevice device) async {
+    await botChats!.addCheckedDevice(bot, device.id, device.fingerprint);
+    if (!_compared.isClosed) _compared.add(null);
+  }
+
+  /// The user takes that back. Whoever has read along so far has the key that
+  /// is in use, so the next message gets a new one.
+  Future<void> distrustByHand(String bot) async {
+    await botChats!.removeCheckedDevices(bot);
+    await renewKeysWith(bot);
+    if (!_compared.isClosed) _compared.add(null);
+  }
+
+  /// Chats with a key that somebody was to get and did not.
+  final _unshared = <String>{};
+
+  /// Whether the key of [roomId] did not get to everybody. Asked only once.
+  bool takeUnshared(String roomId) => _unshared.remove(roomId);
+
+  /// The SDK notes who gets a key before it is sent. Those that did not get it
+  /// are taken out again: the notes tell the user whom a message has reached.
+  Future<void> forgetReaders(
+    Map<String, dynamic> key,
+    Iterable<DeviceKeys> devices,
+  ) async {
+    final (room, id) = (key['room_id'], key['session_id']);
+    if (room is! String || id is! String) return;
+    final session = encryption?.keyManager.getInboundGroupSession(
+      RoomId(room),
+      id,
+    );
+    if (session == null) return;
+    var hasChanged = false;
+    for (final DeviceKeys(:userId, :curve25519Key) in devices) {
+      final read = session.allowedAtIndex[userId];
+      if (read?.remove(curve25519Key) == null) continue;
+      hasChanged = true;
+      if (read!.isEmpty) session.allowedAtIndex.remove(userId);
+    }
+    if (hasChanged) await _storeReaders(session);
+  }
+
+  Future<void> _storeReaders(SessionKey session) =>
+      store.updateInboundGroupSessionAllowedAtIndex(
+        jsonEncode(session.allowedAtIndex),
+        session.roomId,
+        session.sessionId,
+      );
+
+  /// Gives the key that is in use in [room] to the devices that the user has
+  /// compared by hand, which the SDK leaves out: nobody has signed them. If one
+  /// of them is not to have it any more, there is a new key first.
+  Future<void> shareByHand(Room room) async {
+    final checked = botChats?.checkedBots ?? const <String>{};
+    if (checked.isEmpty || botChats!.has(room.id)) return;
+    final keys = encryption!.keyManager;
+    await keys.prepareOutboundGroupSession(room.id);
+    final here = checked.intersection({
+      for (final user in room.getParticipants([
+        Membership.join,
+        Membership.invite,
+      ]))
+        user.id,
+    });
+    SessionKey? current() =>
+        switch (keys.getOutboundGroupSession(room.id)?.outboundGroupSession) {
+          final key? => keys.getInboundGroupSession(room.id, key.sessionId),
+          null => null,
+        };
+    bool isStale(SessionKey session) => checked.any((bot) {
+      final now = {
+        if (here.contains(bot))
+          for (final device in _devicesWithKeys(bot)) device.curve25519Key,
+      };
+      return !now.containsAll(session.allowedAtIndex[bot]?.keys ?? const []);
+    });
+    if (current() case final session? when isStale(session)) {
+      await _dropWritingKey(room);
+      await keys.prepareOutboundGroupSession(room.id);
+    }
+    final session = current();
+    final key = keys.getOutboundGroupSession(room.id)?.outboundGroupSession;
+    if (session == null || key == null) return;
+    final missing = [
+      for (final bot in here)
+        for (final device in _devicesWithKeys(bot))
+          if (!device.encryptToDevice &&
+              !(session.allowedAtIndex[bot]?.containsKey(
+                    device.curve25519Key,
+                  ) ??
+                  false))
+            device,
+    ];
+    if (missing.isEmpty) return;
+    for (final device in missing) {
+      (session.allowedAtIndex[device.userId] ??= {})[device.curve25519Key!] =
+          key.messageIndex;
+    }
+    await sendToDeviceEncrypted(missing, EventTypes.RoomKey, {
+      'algorithm': AlgorithmTypes.megolmV1AesSha2,
+      'room_id': room.id,
+      'session_id': key.sessionId,
+      'session_key': key.sessionKey,
+    });
+    await _storeReaders(session);
+  }
+
+  Iterable<DeviceKeys> _devicesWithKeys(String user) =>
+      (userDeviceKeys[user]?.deviceKeys.values ?? const <DeviceKeys>[]).where(
+        getsRoomKeys,
+      );
+
   /// The SDK sends a key to twenty devices at once and to the others later. In
   /// the chat with a bot the bot has to be among the first.
   @override
@@ -1780,10 +1908,66 @@ final class MatrixClient extends Client with IdentityGuard {
     final bot = botChats?.botIn(message['room_id']);
     Future<void> sendTo(Iterable<DeviceKeys> devices) =>
         super.sendToDeviceEncryptedChunked([...devices], eventType, message);
-    if (bot == null) return sendTo(deviceKeys);
+    if (bot == null) {
+      return eventType == EventTypes.RoomKey
+          ? _shareInParts(deviceKeys, message)
+          : sendTo(deviceKeys);
+    }
     final readers = deviceKeys.where((device) => mayReadBotChat(device, bot));
     await sendTo(readers.where((device) => device.userId == bot));
     await sendTo(readers.where((device) => device.userId != bot));
+  }
+
+  static const _partOfDevices = 20;
+
+  /// The SDK sends a key to twenty devices before the message leaves and to the
+  /// others later, and ends without a word at the first part that fails. Here
+  /// each is tried, more than once, and the first has those that tell whether the message
+  /// arrives: the bot of a bridge, and the devices of others before our own.
+  Future<void> _shareInParts(
+    List<DeviceKeys> deviceKeys,
+    Map<String, dynamic> message,
+  ) async {
+    final devices = [
+      for (final device in deviceKeys)
+        if (!device.blocked &&
+            (device.userId != userID || device.deviceId != deviceID))
+          device,
+    ];
+    final room = getRoomById(RoomId('${message['room_id']}'));
+    final bot = room == null ? null : bridgeBotIn(room);
+    int rank(DeviceKeys device) => device.userId == bot
+        ? 0
+        : device.userId == userID
+        ? 2
+        : 1;
+    devices.sort((a, b) {
+      final order = rank(a).compareTo(rank(b));
+      return order != 0 ? order : b.lastActive.compareTo(a.lastActive);
+    });
+    Future<void> share(int from) => sendToDeviceEncrypted(
+      devices.skip(from).take(_partOfDevices).toList(),
+      EventTypes.RoomKey,
+      message,
+    );
+    if (devices.isEmpty) return;
+    await share(0);
+    unawaited(() async {
+      for (var i = _partOfDevices; i < devices.length; i += _partOfDevices) {
+        // A connection that ends in the wrong moment is no reason to leave
+        // twenty devices without the key.
+        for (var tries = 1; tries <= 3; tries++) {
+          await Future<void>.delayed(Duration(milliseconds: 50 * tries));
+          if (_stopped) return;
+          try {
+            await share(i);
+            break;
+          } catch (_) {
+            // Noted there: the next message gets a new key.
+          }
+        }
+      }
+    }());
   }
 
   /// Room keys go to confirmed devices, secrets and old room keys only to those
@@ -1810,21 +1994,34 @@ final class MatrixClient extends Client with IdentityGuard {
         (d) => mayReadBotChat(d, bot),
       ),
       EventTypes.RoomKey => deviceKeys.where(
-        (d) => isConfirmed(d) && changedIdentityOf(userID!) == null,
+        (d) => getsRoomKeys(d) && changedIdentityOf(userID!) == null,
       ),
       final type when isForFullDevices(type) => deviceKeys.where(
         mayHaveSecrets,
       ),
       _ => deviceKeys,
     }.toList();
+    final isKey = eventType == EventTypes.RoomKey;
+    if (isKey && allowed.length < deviceKeys.length) {
+      await forgetReaders(message, {...deviceKeys}.difference({...allowed}));
+    }
     if (allowed.isEmpty) return;
-    await super.sendToDeviceEncrypted(
-      allowed,
-      eventType,
-      message,
-      messageId: messageId,
-      onlyVerified: onlyVerified,
-    );
+    try {
+      await super.sendToDeviceEncrypted(
+        allowed,
+        eventType,
+        message,
+        messageId: messageId,
+        onlyVerified: onlyVerified,
+      );
+    } catch (_) {
+      // The SDK goes on without a word if the key was in use before.
+      if (isKey) {
+        _unshared.add('${message['room_id']}');
+        await forgetReaders(message, allowed);
+      }
+      rethrow;
+    }
   }
 
   /// The SDK asks other devices for a missing message key with this, and takes

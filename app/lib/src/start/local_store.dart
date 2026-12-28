@@ -52,6 +52,8 @@ final class LocalStore {
     'notice_asked',
     'notice_ids',
     'issues:',
+    'issues_no_device',
+    'bridges_told',
     'identity_later',
     protectLater,
     'lane_hint',

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/emoji.dart';
+import '../chats/timeline_controller.dart';
 import '../chats/timeline_rows.dart';
 import '../lanes/lane_lines.dart';
 import '../lanes/lane_tabs.dart' show MessageLane;
@@ -67,6 +68,9 @@ abstract interface class MessageActions {
 
   /// For a message or one of its changes.
   void retry(String id);
+
+  /// Once more what has reached nobody. Oldest first.
+  void sendAgain(List<Message> messages);
   void takeBack(String id);
 }
 
@@ -343,16 +347,50 @@ class MessageView extends ConsumerWidget {
     final read = texts.readBy(
       texts.personNames(readers.map((r) => r.person), shared: sharedNames),
     );
+    // In place of anything that could look as if it had arrived.
+    final missed = messages.where((m) => m.unreached != null).toList();
+    final unreached = missed.isEmpty || isGone
+        ? null
+        : texts.notReached(
+            missed.first,
+            ref.watch(
+              timelineProvider(chatId).select((view) => view.state.bridge),
+            ),
+          );
+    final canSendAgain =
+        unreached != null &&
+        ref.watch(
+          timelineProvider(chatId)
+              .select((view) => missed.every(view.canSendAgain)),
+        );
+    final warns =
+        failed ||
+        unreached != null ||
+        doubt != null ||
+        hidden != null ||
+        open != null;
     final note = AppMessageNote(
-      text: [state ?? time, ?doubt, ?hidden, ?origin, ?open].join(' · '),
-      icon: failed || doubt != null || hidden != null || open != null
+      text: [
+        state ?? time,
+        ?unreached,
+        ?doubt,
+        ?hidden,
+        ?origin,
+        ?open,
+      ].join(' · '),
+      icon: warns
           ? AppIcons.warning
           : state != null
           ? AppIcons.clock
           : null,
-      warns: failed || doubt != null || hidden != null || open != null,
+      warns: warns,
       atEnd: isMine,
       actions: [
+        if (canSendAgain)
+          AppTextLink(
+            label: texts.retry,
+            onPressed: () => actions.sendAgain(missed),
+          ),
         if (failed)
           ..._again(
             texts,
@@ -592,6 +630,7 @@ class MessageView extends ConsumerWidget {
               if (preview != null) texts.linkPreview(preview),
               ?mark,
               ?state,
+              ?unreached,
               ?doubt,
               ?hidden,
               ?origin,

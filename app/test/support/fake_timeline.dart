@@ -38,6 +38,7 @@ Message message(
   List<Reaction> reactions = const [],
   List<ReadReceipt> readBy = const [],
   bool mentionsMe = false,
+  Unreached? unreached,
 }) => Message(
   id: newId('m'),
   senderId: sender,
@@ -54,6 +55,7 @@ Message message(
   reactions: reactions,
   readBy: readBy,
   mentionsMe: mentionsMe,
+  unreached: unreached,
 );
 
 /// What every part of the invented account can do: note what is called, wait,
@@ -182,6 +184,8 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   Map<String?, String> _seenUpToOf = const {};
   Map<String, ThreadHistory> _threads = const {};
   bool _isMember = true;
+  BridgeCheck? _bridge;
+  Unreached? _unreached;
   Set<String> _ignored = const {};
   FakeAnswer _answer = FakeAnswer.accepts;
   final _states = StreamController<TimelineState>.broadcast();
@@ -312,6 +316,8 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
       }(),
   };
   set isMember(bool value) => _set(() => _isMember = value);
+  set bridge(BridgeCheck? value) => _set(() => _bridge = value);
+  set unreached(Unreached? value) => _set(() => _unreached = value);
 
   /// People of whom nothing is shown.
   set ignored(Set<String> value) => _set(() => _ignored = {...value});
@@ -414,6 +420,7 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
     reactions: reactions ?? m.reactions,
     readBy: m.readBy,
     pending: pending ?? m.pending,
+    unreached: m.unreached,
   );
 
   /// [m] as it is once somebody has deleted it.
@@ -541,6 +548,8 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
       seenUpToOf: _seenUpToOf,
       threads: _histories(messages),
       isMember: _isMember,
+      bridge: _bridge,
+      unreached: _unreached,
     );
     if (identical(next.messages, state.messages) &&
         next.hasOlder == state.hasOlder &&
@@ -553,7 +562,9 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
         sameEntries(next.seenUpToOf, state.seenUpToOf) &&
         sameEntries(next.unreadOf, state.unreadOf) &&
         sameEntries(next.threads, state.threads) &&
-        next.isMember == state.isMember) {
+        next.isMember == state.isMember &&
+        next.bridge == state.bridge &&
+        next.unreached == state.unreached) {
       return;
     }
     state = next;
@@ -1038,6 +1049,56 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
     }
     _settle();
     _show();
+  }
+
+  @override
+  Future<void> sendAgain(String messageId) async {
+    await call('sendAgain $messageId');
+    final old = _stored(messageId)!;
+    require(state.canSendAgain(old));
+    _set(() {
+      _replace(old, _deleted(old, null));
+      _messages = [
+        Message(
+          id: newId('m'),
+          senderId: old.senderId,
+          senderName: old.senderName,
+          time: old.time,
+          content: old.content,
+          protection: old.protection,
+          delivery: Delivery.sent,
+        ),
+        ..._messages,
+      ];
+    });
+  }
+
+  @override
+  Future<void> trustBridge(BridgeDevice device) async {
+    await call('trustBridge ${device.id}');
+    final BridgeCheck(:bot, :service) = _bridge!;
+    _set(() {
+      _bridge = BridgeCheck(
+        bot: bot,
+        service: service,
+        trust: BridgeTrust.compared,
+      );
+      _unreached = null;
+    });
+  }
+
+  @override
+  Future<void> distrustBridge() async {
+    await call('distrustBridge');
+    final BridgeCheck(:bot, :service) = _bridge!;
+    _set(() {
+      _bridge = BridgeCheck(
+        bot: bot,
+        service: service,
+        trust: BridgeTrust.unsigned,
+      );
+      _unreached = Unreached.everybody;
+    });
   }
 
   @override

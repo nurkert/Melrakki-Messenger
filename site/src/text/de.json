@@ -141,7 +141,7 @@
     "unlock": "Entsperren",
     "protected": "Geschützt",
     "protected1": "Neue Chats sind ab der ersten Nachricht verschlüsselt.",
-    "protected2": "Nachrichten, Mails und Schlüssel speichert {short} auf dem Gerät nur verschlüsselt. Du entsperrst sie mit Gesicht, Finger, Passwort oder Wiederherstellungsschlüssel.",
+    "protected2": "Nachrichten, Mails und Schlüssel speichert {short} auf dem Gerät nur verschlüsselt. Schützt du die App, öffnen sie nur dein Gesicht, dein Finger, dein Passwort oder der Wiederherstellungsschlüssel.",
     "protected3": "Mails führen keine Skripte aus. Fremde Bilder lädt {short} erst, wenn du es willst.",
     "protected4": "Für die Verschlüsselung nutzt {short} nur bewährte, öffentliche Bibliotheken. Nutzungsdaten sammelt es nicht.",
     "limits": "Grenzen",
