@@ -761,6 +761,43 @@ void main() {
     ssss.pendingShareRequests.clear();
     await pumpEventQueue();
     await client.database.transaction(() async {});
+
+    /// Answers a question for [type] as the other app would, which is trusted.
+    Future<String?> after(String type, String secret) async {
+      await ssss.clearCache();
+      ssss.pendingShareRequests.clear();
+      await ssss.request(type);
+      await ssss.handleToDeviceEvent(
+        ToDeviceEvent(
+          sender: client.userID!,
+          type: EventTypes.SecretSend,
+          content: {
+            'request_id': ssss.pendingShareRequests.keys.single,
+            'secret': secret,
+          },
+          encryptedContent: {
+            'sender_key': client
+                .userDeviceKeys[client.userID]!
+                .deviceKeys[other.deviceID]!
+                .curve25519Key,
+          },
+        ),
+      );
+      return ssss.getCached(type);
+    }
+
+    // The key of the backup has stayed the same.
+    for (final type in [
+      EventTypes.CrossSigningSelfSigning,
+      EventTypes.CrossSigningUserSigning,
+    ]) {
+      final right = (await other.encryption!.ssss.getCached(type))!;
+      expect(right, isNot(old[type]));
+      expect(await after(type, old[type]!), isNull, reason: 'an old $type');
+      // Control: the same way is open for the right one.
+      expect(await after(type, right), right);
+    }
+    ssss.pendingShareRequests.clear();
     // As if the new ones had not arrived yet, and the old ones still lay there.
     await ssss.clearCache();
     for (final MapEntry(key: type, value: secret) in old.entries) {
