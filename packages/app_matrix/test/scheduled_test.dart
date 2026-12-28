@@ -236,11 +236,11 @@ void main() {
         at(hour + minute),
         at(hour + minute + second * 2),
       ]);
-      // It gives up its own place.
+      // It keeps its own place, and that does not count twice.
       await device.scheduled.change(ids.first, text: 'm0 again');
       await device.account.scheduled.settled();
       await device.goOn(hour + minute);
-      expect(later.texts, ['m1', 'm2', 'm3', 'm4', 'm0 again']);
+      expect(later.texts, ['m0 again', 'm1', 'm2', 'm3', 'm4']);
     });
 
     test('two at once see each other', () async {
@@ -690,17 +690,14 @@ void main() {
       expect(shown(), [('one', ScheduleState.notSent)]);
     });
 
-    test('is told if nobody is in the chat any more', () async {
+    test('is told at once if the user is not in the chat any more', () async {
       await begin();
       await add('one');
       server.pushLeave();
       await device.settle();
-      expect(shown(), [('one', ScheduleState.scheduled)]);
-      later.drops = true;
-      server.overrides['/rooms/${Uri.encodeComponent(roomId)}/messages'] = (
-        _,
-      ) => (403, {'errcode': 'M_FORBIDDEN'});
-      await device.goOn(hour + minute * 3);
+      // At once, and it is taken back: whoever comes into the chat again does
+      // not expect it any more.
+      expect(later.waiting, isEmpty);
       expect(shown(), [('one', ScheduleState.notSent)]);
       expect(only().problem?.reason, RefusalReason.notFound);
       // The words are still there.
@@ -1424,7 +1421,7 @@ void main() {
         server.pushLeave();
         return (200, <String, Object?>{});
       };
-      await device.account.leave(roomId);
+      await device.account.leave(roomId, losesScheduled: true);
       await device.account.scheduled.settled();
       await device.settle();
       expect(later.waiting, isEmpty);

@@ -155,7 +155,7 @@
   "lockInterrupted": "This device was locked or asleep meanwhile, or it took too long. That is why the app stayed locked. Please unlock it once more.",
   "lockErase": "Erase everything",
   "eraseTitle": "Erase everything on this device?",
-  "eraseText": "Do this only if you have neither the passphrase nor the recovery key, or if you want to start again here. Messages and keys stored here are gone for good. What is stored nowhere else cannot be brought back. Your account on the server stays.",
+  "eraseText": "Do this only if you have neither the passphrase nor the recovery key, or if you want to start again here. Messages and keys stored here are gone for good. What is stored nowhere else cannot be brought back. Your account on the server stays, and what it was asked to send later still goes out.",
   "eraseWord": "ERASE",
   "eraseField": "Type {word} to confirm",
   "eraseFailed": "Not everything could be erased. The keys go first, so try again to remove the rest.",
@@ -2628,14 +2628,6 @@
     }
   },
   "scheduledOpenChat": "Go to the chat",
-  "removeChatScheduled": "{count, plural, =1{1 scheduled message. If your server has it, it still goes out} other{{count} scheduled messages. Those your server has still go out}}",
-  "@removeChatScheduled": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "silenceHours": "{count, plural, =1{No messages for 1 hour} other{No messages for {count} hours}}",
   "@silenceHours": {
     "placeholders": {
@@ -2797,7 +2789,7 @@
   "scheduleAboutPlain": "This chat is not encrypted. Your server can already read the message.",
   "scheduleAboutLater": "People or devices that join later may not be able to read it.",
   "scheduleAboutFails": "If it does not go out, this device says so the next time the app is open.",
-  "scheduleAboutFiles": "Only text can be sent later. Pictures, files and voice messages cannot yet.",
+  "scheduleAboutFiles": "Pictures, files and voice messages go to your server now. It keeps them even if you cancel the message, because nobody can ask it to delete files. In an encrypted chat it cannot open them.",
   "scheduleOnlyHere": "You can change it only on this device.",
   "scheduleClock": "The clock of this device is off by {minutes, plural, =1{a minute} other{{minutes} minutes}}. The clock of your server counts.",
   "@scheduleClock": {
@@ -2816,6 +2808,17 @@
     }
   },
   "scheduleTake": "Take this time",
+  "scheduleMany": "Your server takes only a few messages in one minute. The last of these {count} is then scheduled for {when}.",
+  "@scheduleMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "scheduleLimit": "{days, plural, =1{Your server keeps messages for one day at most.} other{Your server keeps messages for {days} days at most.}}",
   "@scheduleLimit": {
     "placeholders": {
@@ -2824,7 +2827,7 @@
       }
     }
   },
-  "scheduleNeedsText": "Write the text first, then choose when it goes out. Pictures, files and voice messages cannot be sent later yet.",
+  "scheduleNeedsText": "Write the text or choose files first, then choose when it goes out.",
   "scheduleMenu": "Ways to send",
   "scheduledFor": "Scheduled for {when}",
   "@scheduledFor": {
@@ -2918,8 +2921,63 @@
   "scheduledNow": "Send now",
   "scheduledCancel": "Cancel message",
   "scheduledCancelText": "It cannot be brought back afterwards, because only text returns to the field.",
+  "scheduledCancelFilePlain": "The file and its text cannot be brought back afterwards. What your server has of the file stays there, because nobody can ask it to delete files. It can open it.",
+  "scheduledCancelFile": "The file and its text cannot be brought back afterwards. What your server has of the file stays there, because nobody can ask it to delete files. It cannot open it.",
   "scheduledCancelNoChat": "Its text goes with it, because you are not in this chat any more. Copy it first if you still need it.",
   "scheduledKeep": "Keep it",
+  "scheduledNotAllCancelled": "Your server has not confirmed yet that everything is cancelled, so nothing else has happened. Try again, or choose “{other}”.",
+  "@scheduledNotAllCancelled": {
+    "placeholders": {
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "scheduledNotConfirmed": "{count, plural, =1{1 scheduled message is not with your server, or was not sent. It is lost.} other{{count} scheduled messages are not with your server, or were not sent. They are lost.}}",
+  "@scheduledNotConfirmed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledStillCancelling": "{count, plural, =1{You have cancelled 1 of them. Your server has not confirmed that, so it can still go out.} other{You have cancelled {count} of them. Your server has not confirmed that, so they can still go out.}}",
+  "@scheduledStillCancelling": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledStillChanging": "{count, plural, =1{You have changed 1 of them. Your server has not confirmed that, so it goes out as it was before or not at all.} other{You have changed {count} of them. Your server has not confirmed that, so they go out as they were before or not at all.}}",
+  "@scheduledStillChanging": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledNotSendText": "It is cancelled on your server first, and then gone.",
+  "scheduledNotSend": "Do not send",
+  "scheduledStillSendText": "Your server sends at the chosen time, also without this device. From here you can then neither cancel it nor learn that it failed.",
+  "scheduledStillSend": "Still send",
+  "scheduledWhatNow": "{count, plural, =1{1 message is scheduled. What happens to it?} other{{count} messages are scheduled. What happens to them?}}",
+  "@scheduledWhatNow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hiddenScheduled": "What is scheduled there still goes out.",
+  "leaveScheduled": "{count, plural, =1{1 message is scheduled here. If you leave, it does not go out and is gone.} other{{count} messages are scheduled here. If you leave, they do not go out and are gone.}}",
+  "@leaveScheduled": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "scheduledPutAway": "Put away",
   "scheduledRenew": "Update it",
   "scheduledShortWaits": "Not confirmed yet",
@@ -2935,6 +2993,7 @@
   "scheduledShortEarly": "Sent too early",
   "scheduledShortPlain": "Waits unencrypted",
   "scheduledStateWaits": "Your server has not confirmed yet that it has this message. Keep the app open until then.",
+  "scheduledStateUploading": "The file is on its way to your server. Keep the app open until it is there.",
   "scheduledStateUnclear": "Your server did not answer when it was asked to keep this message. Whether it did shows when its time has come. Until then nothing can be changed.",
   "scheduledStateReplacing": "The change is on its way. Until your server has answered, the message can still go out as it was before.",
   "scheduledStateSending": "It is on its way into the chat.",
@@ -2943,6 +3002,7 @@
   "scheduledStateMissed": "It was not with your server in time, so it was not sent.",
   "scheduledStateNotSent": "It did not go out, and your server gave no reason. Perhaps it was cancelled on another device.",
   "scheduledStateRefused": "It did not go out. Your server refused it.",
+  "scheduledStateTooLarge": "It did not go out. The file is too large for your server.",
   "scheduledStateNoRight": "It did not go out, because you are not allowed to write there.",
   "scheduledStateNoChat": "It did not go out, because you are not in this chat any more.",
   "scheduledStateIdentity": "It did not go out, because somebody there has a new identity. Check it in the chat first.",
@@ -2987,11 +3047,14 @@
   "scheduledReturned": "Not scheduled any more. The text is back in the field.",
   "scheduledCancelled": "Not scheduled any more.",
   "scheduledUnsure": "Your server has not confirmed that it is cancelled. The text is back in the field, but the message can still go out.",
+  "scheduledFilesAgain": "Show the files",
+  "scheduledFilesUnsure": "Your server has not confirmed that everything is cancelled. It can still go out.",
   "scheduledBehind": "The text comes into the field once you are done with the change.",
   "scheduledTooLate": "Too late: it was just sent, or changed on another device.",
   "scheduledTooClose": "Less than two minutes are left. You can only send it now or cancel it.",
   "scheduledPutAwayDone": "Put away.",
   "scheduledIntoField": "Text into the field",
+  "scheduledWordsBack": "A message for which you had typed other words is not waiting any more. The words are in the field of its chat.",
   "scheduledInField": "The text is in the field.",
   "scheduledSentNow": "It is sent now.",
   "scheduledChanged": "Changed.",

@@ -100,14 +100,7 @@ AttachmentContent? attachmentIn(
         content[waitingFiles] is String && info['thumbnail_info'] is Map ||
         remotePart(content, AttachmentPart.preview) != null,
     blurhash: blurhash is String && isBlurhash(blurhash) ? blurhash : null,
-    cameUnencrypted:
-        isChatEncrypted &&
-        const [AttachmentPart.preview, AttachmentPart.full].any(
-          (part) => switch (remotePart(content, part)) {
-            null => false,
-            final remote => remote.secret == null,
-          },
-        ),
+    cameUnencrypted: isChatEncrypted && hasPlainFile(content),
   );
 }
 
@@ -137,6 +130,15 @@ Map<String, Object?> withCaption(Map<String, Object?> content, String caption) {
     'body': caption.trim().isEmpty ? name : caption,
   };
 }
+
+/// Whether the server can read a file that [content] names.
+bool hasPlainFile(Map<String, Object?> content) =>
+    const [AttachmentPart.full, AttachmentPart.preview].any(
+      (part) => switch (remotePart(content, part)) {
+        null => false,
+        final remote => remote.secret == null,
+      },
+    );
 
 bool hasAttachment(Map<String, Object?> content) => _kindOf(content) != null;
 

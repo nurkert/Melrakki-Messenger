@@ -324,7 +324,12 @@ abstract interface class ChatAccount {
 
   /// Ends the session on the server, then deletes everything of this account
   /// here. Fails with [AccountFailure.keysNotBackedUp] unless [loseKeys].
-  Future<void> signOut({bool loseKeys = false});
+  ///
+  /// What this device has scheduled goes out all the same if the server has it.
+  /// With [cancelsScheduled] the server is asked to cancel it first, and as
+  /// long as it has not said so this fails with [AccountFailure.unreachable]
+  /// and nobody is signed out.
+  Future<void> signOut({bool loseKeys = false, bool cancelsScheduled = false});
 
   /// Deletes what is left in [AccountState.ended].
   Future<void> deleteEndedData();
@@ -349,7 +354,11 @@ abstract interface class ChatAccount {
 
   /// Leaves a chat for good and deletes it here and from the server's list.
   /// Its open timelines and settings close. Others keep what was written.
-  Future<void> leave(String chatId);
+  ///
+  /// What is scheduled there is cancelled. Unless [losesScheduled] this fails
+  /// with [AccountFailure.unsentMessages] if there is something, whichever
+  /// device it is from, and nothing has happened.
+  Future<void> leave(String chatId, {bool losesScheduled = false});
 
   /// Whether a bridge has marked the chat, or somebody who says to be one: the
   /// user need not have confirmed it. What is done there can then also count at

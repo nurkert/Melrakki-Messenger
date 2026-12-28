@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:app_core/app_core.dart';
 import 'package:sqflite_common/sqlite_api.dart';
 
+import 'attachment_event.dart' show waitingFiles;
+
 /// How far a message from here has come. The names are in the database.
 ///
 /// Each is written before what it stands for is asked of the server, so that
@@ -197,6 +199,9 @@ final class ScheduledRow {
   final bool isChangeLost;
   final bool isTold;
 
+  /// Whether its files lie here, under its [id].
+  bool get hasFiles => content[waitingFiles] is String;
+
   /// With other words from the beginning: the server has nothing of it.
   ScheduledRow anew({
     Map<String, Object?>? content,
@@ -366,21 +371,36 @@ final class ScheduledStore {
   Iterable<ScheduledRow> get rows => _rows.values;
   ScheduledRow? operator [](String id) => _rows[id];
 
-  Future<void> add(ScheduledRow row) async {
+  /// All of them or none, whenever the program ends.
+  Future<void> add(List<ScheduledRow> rows) async {
     final (:accountId, :deviceId) = owner!;
-    // At once, so that [clear] takes it along.
-    _rows[row.id] = row;
+    final values = [
+      for (final row in rows)
+        {
+          ...row._toRow(),
+          'account_id': accountId,
+          'version': 1,
+          'changed_at': _now().millisecondsSinceEpoch,
+          'device_id': deviceId,
+          'is_deleted': 0,
+        },
+    ];
+    // At once, so that [clear] takes them along.
+    for (final row in rows) {
+      _rows[row.id] = row;
+    }
+    final names = values.first.keys;
+    final places = '(${names.map((_) => '?').join(', ')})';
     try {
-      await _db.insert('scheduled', {
-        ...row._toRow(),
-        'account_id': accountId,
-        'version': 1,
-        'changed_at': _now().millisecondsSinceEpoch,
-        'device_id': deviceId,
-        'is_deleted': 0,
-      });
+      await _db.rawInsert(
+        'INSERT INTO scheduled (${names.join(', ')}) '
+        'VALUES ${values.map((_) => places).join(', ')}',
+        [for (final row in values) ...row.values],
+      );
     } catch (_) {
-      _rows.remove(row.id);
+      for (final row in rows) {
+        _rows.remove(row.id);
+      }
       rethrow;
     }
   }

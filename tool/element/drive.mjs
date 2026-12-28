@@ -231,6 +231,10 @@ const read = (isThread) =>
               source: picture.src.split(':')[0],
             })),
           choices: [...body.querySelectorAll('input[type=radio]')].map((choice) => choice.getAttribute('aria-label')),
+          // What it says against its encryption, in the words of a screen reader.
+          warning: [...tile.querySelectorAll('[class*="e2eIcon"], [data-testid="e2e-padlock"]')]
+            .map((sign) => sign.getAttribute('aria-label') ?? sign.querySelector('[aria-label]')?.getAttribute('aria-label') ?? 'a sign')
+            .join(' ') || null,
         };
       });
   }, isThread);

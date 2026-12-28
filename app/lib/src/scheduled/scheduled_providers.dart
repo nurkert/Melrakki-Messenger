@@ -106,13 +106,6 @@ final hasScheduledProvider = Provider<bool>(
       ref.watch(scheduledProvider).isNotEmpty,
 );
 
-/// New words for scheduled messages that were typed and not saved, by the ID of
-/// the message, as long as the app is unlocked.
-final scheduledEditsProvider = Provider<Map<String, String>>((ref) {
-  ref.watch(userIdProvider);
-  return {};
-});
-
 /// Those that wait for a decision of the user.
 final scheduledTroubleProvider = Provider<List<ScheduledMessage>>(
   (ref) => [

@@ -17,6 +17,7 @@ import '../shared/failure_text.dart';
 import '../workplace/kept_chats.dart';
 import 'double_press.dart';
 import 'every_minute.dart';
+import 'new_words.dart';
 import 'schedule_dialog.dart';
 import 'schedule_texts.dart';
 import 'scheduled_providers.dart';
@@ -71,8 +72,21 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
   @override
   void initState() {
     super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    final drafts = ref.read(draftsProvider);
     // If it fails, what is known here is shown.
-    unawaited(problemIn(_scheduled.refresh));
+    if (await problemIn(_scheduled.refresh) != null || !mounted) return;
+    // From before a lock, and the message has gone since.
+    final left = ref.read(newWordsProvider).takeLeft(_scheduled.all);
+    for (final (:chatId, :words) in left) {
+      drafts.bringBack(chatId, words, SendTarget.main).ignore();
+    }
+    if (left.isEmpty || _open != null) return;
+    final text = AppLocalizations.of(context).scheduledWordsBack;
+    setState(() => _done = _say(text));
   }
 
   @override
@@ -206,13 +220,13 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
     DateTime? time,
   }) async {
     // This dialog can be closed meanwhile.
-    final edits = ref.read(scheduledEditsProvider);
+    final edits = ref.read(newWordsProvider);
     final problem = await _run(
       message,
       () => _scheduled.change(message.id, text: text, time: time),
     );
     if (problem != null) return problem;
-    if (text != null) edits.remove(message.id);
+    if (text != null) edits.keep(message, null);
     if (!mounted) return null;
     final texts = AppLocalizations.of(context);
     setState(() {
@@ -258,8 +272,8 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
   }
 
   void _changeWords(ScheduledMessage message) {
-    final now = (message.content! as TextContent).text;
-    _words.text = ref.read(scheduledEditsProvider)[message.id] ?? now;
+    _words.text =
+        ref.read(newWordsProvider).of(message) ?? NewWords.wordsOf(message)!;
     setState(() {
       _step = _Step.words;
       _problem = null;
@@ -274,7 +288,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
 
   /// The words that nobody can save any more.
   void _wordsIntoField(ScheduledMessage message) {
-    ref.read(scheduledEditsProvider).remove(message.id);
+    ref.read(newWordsProvider).keep(message, null);
     _intoField(message, _words.text.trim());
   }
 
@@ -306,12 +320,14 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
           : _fail(problem);
     }
     final drafts = ref.read(draftsProvider);
+    final takingBack = ref.read(takingBackProvider);
     late TakenBack end;
     final problem = await _run(message, () async {
       final result = await takeBackScheduled(
         _scheduled,
         drafts,
         message.id,
+        takingBack: takingBack,
         chatId: message.chatId,
         text: text,
         target: message.target,
@@ -334,6 +350,13 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
   /// but is not put there unasked: most often nobody wants it any more.
   Future<void> _putAway(ScheduledMessage message) async {
     final texts = AppLocalizations.of(context);
+    // Its file is perhaps nowhere else.
+    if (_isFile(message) &&
+        message.state != ScheduleState.sentEarly &&
+        _step != _Step.loss) {
+      expectSlip();
+      return setState(() => _step = _Step.loss);
+    }
     final text = _textOf(message);
     final problem = await _run(message, () => _scheduled.cancel(message.id));
     if (!mounted) return;
@@ -350,6 +373,9 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
             ),
     );
   }
+
+  static bool _isFile(ScheduledMessage message) =>
+      message.content is AttachmentContent;
 
   static String? _textOf(ScheduledMessage message) => switch (message.content) {
     TextContent(:final text) => text,
@@ -629,7 +655,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
               padding: EdgeInsets.all(8),
               child: Center(child: AppLateSpinner()),
             ),
-          if (canChange && text != null)
+          if (canChange && NewWords.wordsOf(message) != null)
             AppRow(
               icon: AppIcons.edit,
               title: texts.scheduledNewText,
@@ -685,7 +711,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
 
   AppDialogPage _wordsPage(AppLocalizations texts, ScheduledMessage message) {
     final isBusy = _busyWith != null;
-    final before = _textOf(message)?.trim();
+    final before = NewWords.wordsOf(message)?.trim();
     // It was sent or cancelled while somebody typed.
     final isGone = !ref.watch(scheduledProvider).any((m) => m.id == message.id);
     final now = _words.text.trim();
@@ -712,7 +738,7 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
           label: texts.save,
           kind: AppButtonKind.primary,
           busy: isBusy,
-          onPressed: isGone || now.isEmpty || now == before
+          onPressed: isGone || now.isEmpty && !_isFile(message) || now == before
               ? null
               : () {
                   if (_busyWith == null) unawaited(_saveWords(message));
@@ -731,16 +757,22 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
         action: TextInputAction.newline,
         onChanged: (text) => setState(() {
           _problem = null;
-          ref.read(scheduledEditsProvider)[message.id] = text;
+          ref.read(newWordsProvider).keep(message, text);
         }),
       ),
     );
   }
 
+  static String _lossTitle(AppLocalizations texts, ScheduledMessage message) =>
+      message.state.needsUser ? texts.scheduledPutAway : texts.scheduledCancel;
+
+  bool _isEncrypted(String chatId) =>
+      ref.read(chatsProvider).any((c) => c.id == chatId && c.isEncrypted);
+
   AppDialogPage _lossPage(AppLocalizations texts, ScheduledMessage message) =>
       AppDialogPage(
         key: const ValueKey('loss'),
-        title: texts.scheduledCancel,
+        title: _lossTitle(texts, message),
         actions: [
           AppButton(
             label: texts.scheduledKeep,
@@ -748,11 +780,14 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
             onPressed: _busyWith != null ? null : _back,
           ),
           AppButton(
-            label: texts.scheduledCancel,
+            label: _lossTitle(texts, message),
             kind: AppButtonKind.danger,
             busy: _busyWith != null,
             onPressed: () {
-              if (_busyWith == null && !isSlip) unawaited(_cancel(message));
+              if (_busyWith != null || isSlip) return;
+              unawaited(
+                message.state.needsUser ? _putAway(message) : _cancel(message),
+              );
             },
           ),
         ],
@@ -763,7 +798,14 @@ class _ScheduledDialogState extends ConsumerState<ScheduledDialog>
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
-                _textOf(message) == null
+                _isFile(message)
+                    ? !_has(message.chatId)
+                          ? texts.scheduledCancelText
+                          : _isEncrypted(message.chatId) &&
+                                !message.isStillPlain
+                          ? texts.scheduledCancelFile
+                          : texts.scheduledCancelFilePlain
+                    : _textOf(message) == null
                     ? texts.scheduledCancelText
                     : texts.scheduledCancelNoChat,
                 style: AppTheme.of(context).text(AppTextSizes.body),

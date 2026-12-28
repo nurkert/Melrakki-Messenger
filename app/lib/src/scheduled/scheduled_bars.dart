@@ -121,6 +121,17 @@ String _line(
       (!isOnline || next.problem != null)) {
     return texts.scheduledStripWaits(when);
   }
+  // A file can take longer, and the app has to stay open for it.
+  final sending = waiting
+      .where(
+        (message) =>
+            message.state == ScheduleState.waitingForServer &&
+            message.content is AttachmentContent,
+      )
+      .firstOrNull;
+  if (sending != null) {
+    return texts.scheduledStripWaits(texts.ahead(context, sending.time, now));
+  }
   final line = texts.scheduledStrip(waiting.length, when);
   return waiting.any((message) => message.staleRecipients.isNotEmpty)
       ? texts.scheduledStripOld(line)
