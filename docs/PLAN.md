@@ -295,11 +295,16 @@ The Matrix SDK does not evaluate the necessary markers, so our own `Conversation
 - Ghosts are known by the Matrix IDs the bridge returns, or by the ghost ID pattern on the bridge's own homeserver, which comes from the profile and is confirmed together with the bot. A member from another homeserver is never a ghost. If the pattern is unknown, everybody is shown.
 - `io.element.functional_members` alone never hides anyone.
 - A private chat needs `com.beeper.room_type.v2` = `dm`. The older `com.beeper.room_type` is also `dm` for groups and counts only when exactly one ghost remains.
-- The user's own ghost comes from the bridge's reply for the user's own identifier or is confirmed once, never guessed from the name.
-- Hide management rooms and the bot's join messages.
+- The user's own ghost comes from the bridge's reply for the user's own identifier, from what the bridge wrote into a private chat, or is confirmed once, never guessed from the name. Until then it is shown. What it writes is called "You" and is not counted as unread.
+- The word of the bridge counts in a private chat only if the confirmed bot itself wrote the service members, names the ghost before itself there, made the room for one account at the service (`fi.mau.receiver`), and nobody but the bridge's own people and the user was ever in it. Behind itself the framework names assistants of the service, who are not the user. Somebody else on the server could have invited the user into a chat of their own. "This is not me" stands above the word of the bridge.
+- Hide management rooms and the bot's join messages. A management room is one without a marker in which nobody but the user and the bot has ever been, and which one of the two has made; whoever invites the bot into a chat and leaves must not hide it.
+- Hiding makes nothing look safer: the encryption is called "up to the bridge" in the chat info as soon as a confirmed bridge made the room, warnings about devices go on naming everybody, and a chat with a hidden bot offers no identity to compare. Receipts of a hidden bot say nothing about the person.
+- **"Every other member" needs the whole list,** and the server names only those who write. So `app_matrix` asks once for the people of all rooms of a bridge, with one request for all of them, and notes for which rooms it knows everybody. A gap in the sync takes the note back before the sync is stored. The room keeps its look for three seconds at most, until the server has said who is there now; anybody else who joins, is invited or writes ends it at once, and so does a number of people that is not the one this device knows. Groups of more than 100 people are asked for when they are opened and show everybody until then.
+- **A bridged private chat is a private chat in every place** (decided by the maintainer on 2026-12-27): list, title, conversation, chat info, search, forwarding, chats at the top, "New chat", screen reader, and the colour and letters of its picture. A notice says "Tobi: Hello", never "Tobi in Tobi". What the hidden bot says or the user has written at the service is told by no notice and not counted in one. The rule stands in `app_core` (`Chat.tellsOf`, `Chat.namesSenderOf`), so that push follows it too.
+- **On by default, with one switch for all bridges** in the account, on this device alone. Switched off, everybody is shown as Matrix has it, at once and without a restart. The chat with the bot is then in the list as well, but without its words, and stays out of notices, search and previews. The encryption is called "up to the bridge" either way.
 - The bot stays visible in the chat info under "Technical", and "Open the chat with the bot" is there and under "Services". An invisible participant would be a security problem.
 
-Tests: a stranger forges `m.bridge`, `functional_members` and the room type, also with the ID of the real bot in it; nobody may be hidden.
+Tests: a stranger forges `m.bridge`, `functional_members` and the room type, also with the ID of the real bot in it; nobody may be hidden. The rules are plain Dart (`resolver_test.dart` in `app_bridges`); `bridged_chats_test.dart` in `app_matrix` feeds them from a server in any order, and once more from the simulated bridge.
 
 ### Bridges of our own (prepared, not built)
 
@@ -1186,6 +1191,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - The first start is one place and one sheet instead of pages that slide in. Protecting the app with a passphrase is offered first but can wait; the emergency key may go into a password manager instead of onto paper (wishes of the maintainer, 2026-12-27). Details in section 6.
 - Signing in happens inside the app by default, the browser is the other way; matrix.org is the provider that a new user finds set (2026-12-27; replaces "only the browser" for servers with OAuth). Details in section 3a.
 - DKIM signatures are checked with mail-auth, and the question for the key follows the rule in section 4 (2026-12-27).
+- Private chats over a bridge look and sound like private chats everywhere, without the bot, also in notices and push; on by default, with one switch for all bridges. Where the app is not sure, everybody stays in sight (2026-12-27). Details in section 3, "The bot disappears".
 - Faults found in libraries of others are reported to them, after the maintainer has seen the text (2026-12-27).
 - `docs/screenshots` shows the real app and is drawn anew with every visible change (2026-12-27).
 

@@ -285,6 +285,12 @@ type account struct {
 	isIn atomic.Bool
 }
 
+// The person that stands for the account. It is not called like the account, which
+// is a telephone number: so it is at WhatsApp.
+func (a *account) self() networkid.UserID {
+	return networkid.UserID("lid-" + string(a.ul.ID))
+}
+
 func (a *account) Connect(context.Context) {
 	a.ul.BridgeState.Send(status.BridgeState{StateEvent: status.StateConnected})
 }
@@ -292,7 +298,7 @@ func (a *account) Disconnect()                  {}
 func (a *account) IsLoggedIn() bool             { return a.isIn.Load() }
 func (a *account) LogoutRemote(context.Context) {}
 func (a *account) IsThisUser(_ context.Context, user networkid.UserID) bool {
-	return string(user) == string(a.ul.ID)
+	return user == a.self()
 }
 func (a *account) GetUserInfo(_ context.Context, ghost *bridgev2.Ghost) (*bridgev2.UserInfo, error) {
 	name := "Person " + string(ghost.ID)
@@ -307,7 +313,7 @@ func (a *account) HandleMatrixMessage(context.Context, *bridgev2.MatrixMessage) 
 
 func (a *account) chat(kind database.RoomType, people ...networkid.UserID) *bridgev2.ChatInfo {
 	members := bridgev2.ChatMemberMap{}
-	members[networkid.UserID(a.ul.ID)] = bridgev2.ChatMember{EventSender: bridgev2.EventSender{IsFromMe: true, Sender: networkid.UserID(a.ul.ID)}}
+	members[a.self()] = bridgev2.ChatMember{EventSender: bridgev2.EventSender{IsFromMe: true, Sender: a.self()}}
 	for _, person := range people {
 		members[person] = bridgev2.ChatMember{EventSender: bridgev2.EventSender{Sender: person}}
 	}
@@ -336,6 +342,9 @@ func (a *account) ResolveIdentifier(ctx context.Context, identifier string, _ bo
 		return nil, nil
 	}
 	person := networkid.UserID(strings.TrimPrefix(identifier, "+"))
+	if string(person) == string(a.ul.ID) {
+		person = a.self()
+	}
 	ghost, err := a.ul.Bridge.GetGhostByID(ctx, person)
 	if err != nil {
 		return nil, err

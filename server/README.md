@@ -60,7 +60,7 @@ To ask for a confirmed address instead, set `registrations_require_3pid: [email]
 
 ## Simulated bridge
 
-`simulated/` is a bridge to an invented service called Example, built on the same framework as the real ones, so its bot (`@examplebot:matrix.test`, prefix `!ex`) says the same sentences. It needs no account anywhere and is set up only on request: `./setup.py simulated`. `simulated/bridge/main.go` lists its ways to sign in and what it accepts: the code `12345` and the password `right horse`. A person called `nobody` does not exist, `broken` fails, and `expire` ends the session.
+`simulated/` is a bridge to an invented service called Example, built on the same framework as the real ones, so its bot (`@examplebot:matrix.test`, prefix `!ex`) says the same sentences. It needs no account anywhere and is set up only on request: `./setup.py simulated`. `simulated/bridge/main.go` lists its ways to sign in and what it accepts: the code `12345` and the password `right horse`. A person called `nobody` does not exist, `broken` fails, and `expire` ends the session. The person who stands for an account is called `lid-` and its number, as at WhatsApp. The bridges do not act for users whose name begins with `alone`, so a chat of theirs has a person of the bridge for the user too.
 
 `with_bridge.py` runs a command beside a throwaway copy with this bridge, on ports of its own; the tests of `app_matrix` that need a real bot use it:
 

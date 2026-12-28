@@ -226,6 +226,26 @@ abstract interface class ChatAccount {
   List<Chat> get chats;
   Stream<List<Chat>> get chatUpdates;
 
+  /// Whether chats of confirmed bridges look like chats with the people at the
+  /// service. Otherwise everybody in them is shown, the bot too. True at first,
+  /// for this device alone and until the account closes. Counts at once.
+  bool get hidesBots;
+  set hidesBots(bool value);
+
+  /// The chats that are only for talking to the bot of a bridge. They are not
+  /// among [chats], and nothing tells of what is written there. They change
+  /// together with those. Empty without [hidesBots]: then they are listed.
+  List<Chat> get chatsWithBots;
+
+  /// Notes that [userId], whom the bridge of [chatId] has made, is the user
+  /// themself at that service, or takes it back. It holds for all chats of the
+  /// bridge, on this device.
+  Future<void> setOwnAtService(
+    String chatId,
+    String userId, {
+    required bool isOwn,
+  });
+
   /// What comes from the server, for notices.
   Stream<AccountNews> get news;
 
