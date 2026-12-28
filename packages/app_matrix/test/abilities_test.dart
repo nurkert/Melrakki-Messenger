@@ -336,7 +336,7 @@ void main() {
       await until(() => sent().length == 3);
       expect(
         [for (final call in sent()) (call.body['msgtype'], call.body['body'])],
-        unorderedEquals([
+        equals([
           ('m.image', 'a.png'),
           ('m.image', 'a.png'),
           ('m.text', 'Look'),
@@ -445,6 +445,28 @@ void main() {
       failsBecause(RefusalReason.notSupported),
     );
     expect(own(), {'🎉'});
+  });
+
+  test('of several reactions only the oldest goes, once there is no room', () async {
+    final said = text('hello', sender: lena);
+    final timeline = await chat(
+      says: {..._everything, 'reaction_count': 3},
+      timeline: [said],
+    );
+    final id = said['event_id']! as String;
+    Set<String> own() => {
+      for (final reaction
+          in timeline.state.messages.firstWhere((m) => m.id == id).reactions)
+        if (reaction.isMine) reaction.symbol,
+    };
+    for (final symbol in ['👍', '🎉', '🦊']) {
+      await timeline.react(id, symbol);
+      await timeline.shows((_) => own().contains(symbol));
+    }
+    expect(own(), {'👍', '🎉', '🦊'});
+    await timeline.react(id, '🌲');
+    await timeline.shows((_) => own().contains('🌲') && own().length == 3);
+    expect(own(), {'🎉', '🦊', '🌲'});
   });
 
   test('polls, reactions and answers follow what is taken', () async {

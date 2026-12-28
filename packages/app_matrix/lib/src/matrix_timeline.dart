@@ -893,7 +893,8 @@ final class MatrixTimeline implements ChatTimeline {
     if (mostReactions == null) return;
     // The service keeps only so many, and the new one takes the place of the
     // oldest there.
-    for (final old in others.take(others.length + 1 - mostReactions)) {
+    final tooMany = max(0, others.length + 1 - mostReactions);
+    for (final old in others.take(tooMany)) {
       await _takeBack(old);
     }
   });
