@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../media/chosen_files.dart' show RefusedFiles;
+import '../shared/clock.dart';
 import 'chat_actions.dart';
 import 'deletions.dart';
 import 'drafts.dart';
@@ -109,7 +110,11 @@ final class TimelineView {
   bool canReplyInThread(Message m) =>
       !gone.contains(m.id) && state.canReplyInThread(m);
   bool canEdit(Message m) =>
-      !gone.contains(m.id) && canSend && state.canEdit(m);
+      !gone.contains(m.id) && canSend && state.canEdit(m, now: clockTime());
+
+  /// See [ChatAbilities].
+  ChatAbilities get abilities => state.abilities;
+  EditBarrier? editBarrier(Message m) => state.editBarrier(m, now: clockTime());
   bool canReact(Message m) =>
       !gone.contains(m.id) && changedIdentities.isEmpty && state.canReact(m);
   bool canVote(Message m) =>
@@ -477,6 +482,16 @@ final class TimelineController extends Notifier<TimelineView> {
 
   /// How many messages can be brought back now.
   int get undoable => _undoable.length;
+
+  /// How many of them stay at the service behind the chat.
+  int get undoableThere {
+    final now = clockTime();
+    return _undoable
+        .map(state.find)
+        .nonNulls
+        .where((m) => state.abilities.keepsDeleted(m, now))
+        .length;
+  }
 
   void undoDeletion() {
     _undoing?.cancel();

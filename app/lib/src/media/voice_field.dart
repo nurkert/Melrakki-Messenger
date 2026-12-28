@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../chats/timeline_controller.dart';
 import '../home/composer_bars.dart';
 import '../lanes/lane_texts.dart';
 import '../lanes/lanes_controller.dart';
@@ -86,6 +87,10 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
   final _level = ValueNotifier(0.0);
   VoiceRecorder? _heard;
   bool _isNearEnd = false;
+
+  /// Longer than what the service behind the chat takes as a voice message, or
+  /// soon.
+  bool _isLong = false;
   bool _hasEnded = false;
 
   String get _chatId => widget.chatId;
@@ -147,7 +152,7 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
     if (recorder == _heard) return;
     _heard?.removeListener(_onRecorder);
     _heard = recorder?..addListener(_onRecorder);
-    _isNearEnd = _hasEnded = false;
+    _isNearEnd = _hasEnded = _isLong = false;
   }
 
   void _onRecorder() {
@@ -161,11 +166,49 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
     }
     final isNearEnd = recorder.limit - recorder.duration <= Recording.warning;
     final hasEnded = recorder.phase == RecorderPhase.full;
-    if ((isNearEnd, hasEnded) == (_isNearEnd, _hasEnded)) return;
+    final isLong = _isLongIn(recorder.duration + _soon);
+    if ((isNearEnd, hasEnded, isLong) == (_isNearEnd, _hasEnded, _isLong)) {
+      return;
+    }
     setState(() {
+      _isLong = isLong;
       _isNearEnd = isNearEnd;
       _hasEnded = hasEnded;
     });
+  }
+
+  /// So long before somebody is told.
+  static const _soon = Duration(seconds: 10);
+
+  FilePlan _planFor(Duration duration) => ref
+      .read(timelineProvider(_chatId))
+      .abilities
+      .planFor(FileUse.voice, type: VoiceRecording.type, duration: duration);
+
+  bool _isLongIn(Duration duration) =>
+      _planFor(duration).use != _planFor(Duration.zero).use ||
+      _planFor(duration).barrier != null;
+
+  /// How long one may be, and what becomes of a longer one.
+  ComposerBar? _lengthBar(AppLocalizations texts) {
+    final abilities = ref.read(timelineProvider(_chatId)).abilities;
+    final longest = abilities.files?[_planFor(Duration.zero).use]?.longest;
+    if (longest == null) return null;
+    final text =
+        (_planFor(longest + _soon).barrier == null
+        ? texts.abilityVoiceAsFile
+        : texts.abilityVoiceNot)(
+          abilities.service ?? '',
+          texts.spokenLength(longest),
+        );
+    return noticeBar(
+      BarRank.service,
+      id: 'service voice',
+      icon: AppIcons.clock,
+      title: text,
+      text: text,
+      showsTitle: false,
+    );
   }
 
   /// The finger let go. While the system still asks, that is no answer to it,
@@ -320,6 +363,10 @@ class _VoiceFieldState extends ConsumerState<VoiceField> {
               panel: live == null ? null : panel(),
             ),
       [
+        if (!widget.isEditing &&
+            (live != null && _isLong ||
+                live == null && kept != null && _isLongIn(kept.duration)))
+          ?_lengthBar(texts),
         if (live != null && (_isNearEnd || _hasEnded) && !widget.isEditing)
           (
             // Once it is over there is no hurry any more.

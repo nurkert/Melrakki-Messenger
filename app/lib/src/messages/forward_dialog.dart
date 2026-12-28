@@ -315,6 +315,14 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
               ),
             ),
           const SizedBox(height: 16),
+          if (view.abilities.planFor(FileUse.sticker).use !=
+              FileUse.sticker) ...[
+            Text(
+              texts.abilityStickerAsPicture(view.abilities.service ?? ''),
+              style: quiet,
+            ),
+            const SizedBox(height: 12),
+          ],
           if (chat != null && !chat.isEncrypted) ...[
             AppNotice(
               icon: AppIcon(AppIcons.warning),

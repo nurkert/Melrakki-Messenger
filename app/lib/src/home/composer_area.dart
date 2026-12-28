@@ -22,6 +22,7 @@ import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
 import '../shared/action_button.dart';
 import '../shared/chat_texts.dart';
+import '../shared/clock.dart';
 import '../sharing/other_draft.dart';
 import 'composer_bars.dart';
 import 'issue_note.dart';
@@ -69,6 +70,7 @@ class ComposerArea extends ConsumerStatefulWidget {
     required this.focusNode,
     required this.voice,
     required this.canAttach,
+    required this.canRecord,
     required this.isTargetLost,
     required this.actions,
     this.tabsKey,
@@ -84,6 +86,7 @@ class ComposerArea extends ConsumerStatefulWidget {
   final FocusNode focusNode;
   final VoiceFieldController voice;
   final bool canAttach;
+  final bool canRecord;
 
   /// The message that the text is about could not be loaded.
   final bool isTargetLost;
@@ -116,10 +119,56 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
   void initState() {
     super.initState();
     _openBars = ref.read(openBarsProvider.notifier);
+    widget.controller.addListener(_onText);
+  }
+
+  /// How many characters are left, as long as somebody should know it, or how
+  /// many are too many, below 0.
+  int? _left;
+
+  static const _nearLimit = 100;
+
+  int? _leftIn(TimelineView view) {
+    final target = _drafts.targetOf(_chatId);
+    final changed = target?.use == DraftUse.edit
+        ? view.find(target!.messageId)?.content
+        : null;
+    final most = view.abilities.longestFor(changed);
+    if (most == null) return null;
+    final left = most - widget.controller.text.trim().length;
+    return left <= _nearLimit ? left : null;
+  }
+
+  /// Most of what is typed changes nothing here.
+  void _onText() {
+    if (_leftIn(ref.read(timelineProvider(_chatId))) != _left) {
+      _afterwards(() => setState(() {}));
+    }
+  }
+
+  /// Ends when the message in the field cannot be changed any more.
+  Timer? _tooOld;
+  DateTime? _tooOldAt;
+
+  void _followTime(TimelineView view) {
+    final target = _drafts.targetOf(_chatId);
+    final message = target?.use == DraftUse.edit
+        ? view.find(target!.messageId)
+        : null;
+    final end = message == null ? null : view.abilities.editsUntil(message);
+    if (end == _tooOldAt) return;
+    _tooOld?.cancel();
+    _tooOldAt = end;
+    final rest = end?.difference(clockTime());
+    _tooOld = rest == null || rest.isNegative || rest > const Duration(days: 1)
+        ? null
+        : Timer(rest, () => setState(() {}));
   }
 
   @override
   void dispose() {
+    _tooOld?.cancel();
+    widget.controller.removeListener(_onText);
     final (bars, chatId) = (_openBars, _chatId);
     // Nothing may change while widgets go.
     scheduleMicrotask(() => bars.close(chatId));
@@ -129,6 +178,8 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
   /// Every bar there is. A new one is one line here.
   List<ComposerBar> _bars(List<ComposerBar> ofVoice) {
     final view = ref.watch(timelineProvider(_chatId));
+    _followTime(view);
+    final left = _left = _leftIn(view);
     final all = [
       ...ofVoice,
       ?identityBar(ref, _chatId),
@@ -140,6 +191,13 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
       ?scheduledTroubleBar(ref, _chatId),
       ?_threadBar(),
       if (!view.isOpen || view.state.rights.canSend) ...[
+        ?serviceBar(
+          context,
+          view,
+          barrier: barrierIn(view, _drafts, _chatId),
+          left: left == null || left < 0 ? null : left,
+          asNew: () => _drafts.loseTarget(_chatId),
+        ),
         ?_targetBar(),
         ?otherDraftBar(
           ref,
@@ -290,6 +348,8 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
               ? texts.targetFailed
               : message == null
               ? texts.quoteLoading
+              : !isEdit && !view.abilities.takesReplies
+              ? texts.abilityReplyPlain(view.abilities.service ?? '')
               : texts.content(message.content).replaceAll(RegExp(r'\s+'), ' '),
           closeLabel: isEdit ? texts.editCancel : texts.replyCancel,
           onClose: widget.actions.clearTarget,
@@ -318,6 +378,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
     final target = _drafts.targetOf(_chatId);
     return view.canSend &&
         _block == null &&
+        barrierIn(view, _drafts, _chatId) == null &&
         (target == null || view.find(target.messageId) != null);
   }
 
@@ -411,7 +472,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
     return VoiceField(
       chatId: _chatId,
       controller: widget.voice,
-      canRecord: widget.canAttach,
+      canRecord: widget.canRecord,
       isEditing: isEdit,
       onBegin: () => actions.say(null),
       onSay: actions.say,

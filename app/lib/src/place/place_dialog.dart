@@ -135,7 +135,9 @@ class _PlaceDialogState extends ConsumerState<PlaceDialog> {
   @override
   Widget build(BuildContext context) {
     // Keeps the messages open as long as this is.
-    ref.listen(timelineProvider(widget.chatId), (_, _) {});
+    final abilities = ref.watch(
+      timelineProvider(widget.chatId).select((view) => view.abilities),
+    );
     final lanes = ref.watch(lanesProvider(widget.chatId));
     final isOpenToAll = ref.watch(
       chatsProvider.select(
@@ -227,7 +229,12 @@ class _PlaceDialogState extends ConsumerState<PlaceDialog> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-            child: Text(texts.placeNote, style: quiet),
+            child: Text(
+              abilities.place.works
+                  ? texts.placeNote
+                  : texts.abilityPlaceAsLink(abilities.service ?? ''),
+              style: quiet,
+            ),
           ),
           if (_failure case final failure?) ...[
             const SizedBox(height: 14),

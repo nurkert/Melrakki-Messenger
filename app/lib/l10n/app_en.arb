@@ -3484,5 +3484,231 @@
   "webReviewDomains": "Only pages of these addresses open",
   "webReviewValues": "Your server gets these values from it",
   "webReviewWarning": "With these values your server can use your account there. Go on only if you know the address and trust whoever runs your server.",
-  "webReviewOpen": "Open the page"
+  "webReviewOpen": "Open the page",
+  "abilityEditOverTitle": "Can no longer be changed",
+  "abilityEditOld": "{service} takes a change only within {time}.",
+  "@abilityEditOld": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityEditOften": "{service} takes no further change to this message.",
+  "@abilityEditOften": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityEditNever": "{service} takes no change to this message.",
+  "@abilityEditNever": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityReplyPlain": "Arrives at {service} without the quote",
+  "@abilityReplyPlain": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityTextLong": "{count, plural, =1{One character too many} other{{count} characters too many}}",
+  "@abilityTextLong": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "abilityTextLongText": "{service} takes at most {most} in one message. Nothing is lost: shorten it, or send it in parts.",
+  "@abilityTextLongText": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "most": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityTextNear": "{count, plural, =0{No more characters fit into a message for {service}.} =1{One more character fits into a message for {service}.} other{{count} more characters fit into a message for {service}.}}",
+  "@abilityTextNear": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityDeleteStays": "{count, plural, =1{Will be deleted here. At {service} it stays.} other{{count} messages will be deleted here. At {service} they stay.}}",
+  "@abilityDeleteStays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityDeleteSome": "Will be deleted here. Some of them stay at {service}.",
+  "@abilityDeleteSome": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityReactNot": "{service} does not take this reaction.",
+  "@abilityReactNot": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityReactOnly": "These are the ones that {service} takes.",
+  "@abilityReactOnly": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityPollAsText": "{service} takes no poll here. The question and the answers go as a text, and nobody can tap on one.",
+  "@abilityPollAsText": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityPollMost": "At most {count} answers fit into a poll for {service}. Remove some.",
+  "@abilityPollMost": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityPlaceAsLink": "{service} takes no place here. A link to a map goes out instead.",
+  "@abilityPlaceAsLink": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityStickerAsPicture": "{service} takes no stickers. It goes as a picture.",
+  "@abilityStickerAsPicture": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityTooLarge": "Too large: {service} takes at most {size}.",
+  "@abilityTooLarge": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityTooLong": "Too long: {service} takes at most {time}.",
+  "@abilityTooLong": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityNotTaken": "{service} does not take this kind of file.",
+  "@abilityNotTaken": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityBlocked": "Remove what {service} does not take to go on.",
+  "@abilityBlocked": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityAsFile": "{count, plural, =1{Goes to {service} as a file, without a preview.} other{{count} of them go to {service} as files, without a preview.}}",
+  "@abilityAsFile": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityWordsApart": "The words go as a message of their own.",
+  "abilityVoiceAsFile": "{service} takes voice messages of up to {time}. A longer one goes as a file.",
+  "@abilityVoiceAsFile": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "abilityVoiceNot": "{service} takes voice messages of up to {time}. A longer one cannot be sent.",
+  "@abilityVoiceNot": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "technicalAbilities": "What works here",
+  "technicalAbilitiesSaid": "The bridge to {service} says it for this conversation.",
+  "@technicalAbilitiesSaid": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "technicalAbilitiesKnown": "The bridge says nothing. Known to the app from: {note}",
+  "@technicalAbilitiesKnown": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "technicalAbilitiesUnsaid": "The bridge says nothing, so everything is offered."
 }
