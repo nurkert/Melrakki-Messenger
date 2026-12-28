@@ -183,6 +183,28 @@ void main() {
     expect(device.scheduled.all.single.problem?.reason, RefusalReason.notFound);
   });
 
+  test('a chat is not taken out before what waits there is cancelled, if the '
+      'user wants that', () async {
+    await add('one', _hour);
+    // The question for news may just be on its way and not hear it.
+    while (device.account.state != AccountState.offline) {
+      server.goOffline();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    final kept = device.account.keptChats!;
+    Future<void> remove() =>
+        kept.remove(roomId, loseUnsent: true, cancelsScheduled: true);
+    await expectLater(remove(), failsWith(AccountFailure.unreachable));
+    expect(kept.chosen, contains(roomId));
+    expect(device.scheduled.all, hasLength(1));
+    server.isOnline = true;
+    await device.account.reaches(AccountState.online);
+    await remove();
+    expect(kept.chosen, isEmpty);
+    expect(later.waiting, isEmpty);
+    expect(later.chat, isEmpty);
+  });
+
   test('leaving a chat cancels what waits there, and forgets it', () async {
     await add('one', _hour);
     server.overrides['/rooms/${Uri.encodeComponent(roomId)}/leave'] = (_) {

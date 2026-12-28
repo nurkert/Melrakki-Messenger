@@ -196,6 +196,23 @@ void main() {
     expect(uploads(), 7);
   });
 
+  test('of two albums at once that do not fit together, one is refused and '
+      'leaves nothing', () async {
+    await begin();
+    final results = await Future.wait([
+      for (final first in [0, 3])
+        add([for (var i = first; i < first + 3; i++) file(i)])
+            .then<Object>((ids) => ids, onError: (Object e) => e),
+    ]);
+    final ids = results.whereType<List<String>>().single;
+    expect(
+      results.whereType<AccountException>().single.reason,
+      RefusalReason.timeTaken,
+    );
+    expect(device.scheduled.all.map((m) => m.id), ids);
+    expect((await device.files()).map((f) => f.messageId).toSet(), {...ids});
+  });
+
   test('only the first file answers', () async {
     await begin();
     final timeline = await device.account.openTimeline(roomId);
@@ -274,6 +291,8 @@ void main() {
     await comes('the request', () => server.stoppedUploads == 1);
     server.readsUploads = true;
     await device.scheduled.sendNow(id);
+    // The first request does not go on beside the second one.
+    expect(server.endedUploads, 1);
     await comes('the message', () => later.chat.length == 1);
     expect(uploads(), 1);
     expect(device.scheduled.all, isEmpty);

@@ -236,11 +236,11 @@ void main() {
         at(hour + minute),
         at(hour + minute + second * 2),
       ]);
-      // It gives up its own place.
+      // It keeps its own place, and that does not count twice.
       await device.scheduled.change(ids.first, text: 'm0 again');
       await device.account.scheduled.settled();
       await device.goOn(hour + minute);
-      expect(later.texts, ['m1', 'm2', 'm3', 'm4', 'm0 again']);
+      expect(later.texts, ['m0 again', 'm1', 'm2', 'm3', 'm4']);
     });
 
     test('two at once see each other', () async {

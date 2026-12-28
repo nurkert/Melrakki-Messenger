@@ -49,6 +49,9 @@ final class FakeServer extends BaseClient {
   /// How long it takes for each piece of them.
   var uploadPause = Duration.zero;
   var stoppedUploads = 0;
+
+  /// How many of those the app has given up.
+  var endedUploads = 0;
   var _uploaded = const <int>[];
   var _logins = 0;
   var _batch = 0;
@@ -213,6 +216,7 @@ final class FakeServer extends BaseClient {
     if (isUpload && !readsUploads) {
       stoppedUploads++;
       await (request as Abortable).abortTrigger;
+      endedUploads++;
       throw RequestAbortedException(request.url);
     }
     var sent = request.finalize() as Stream<List<int>>;
