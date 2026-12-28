@@ -131,7 +131,7 @@ A profile is a JSON file, never code. It holds no flow chart, because the bot le
 - All mautrix bridgev2 bridges share one base profile. A service adds 10 to 40 lines. The old Discord bridge has a profile of its own, bound to the program and not to the service.
 - Profiles are checked against a schema. Patterns run on RE2, match a whole message and take effect only on messages of the confirmed bot. Inserted values are checked and contain no line breaks.
 - A profile contains no scripts and cannot name another recipient. Web pages need HTTPS and must lie within the listed domains.
-- An imported profile shows its commands, domains, requested values and recipient before activation. It could ask for the cookies of any site, so Melrakki says that only profiles from a trusted source belong here.
+- An imported profile shows its commands, domains, requested values and recipient before activation. It could ask for the cookies of any site, so Melrakki says that only profiles from a trusted source belong here. It has a service of its own: one with the ID, the name or nearly the name of a service that the app knows is refused, so it never gets its look.
 
 **Adding a bridge** takes the smallest of these steps that is enough:
 

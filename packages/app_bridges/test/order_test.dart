@@ -549,7 +549,7 @@ void main() {
       s.pass();
       unawaited(s.talk.close());
       s.pass();
-      expect((result! as BridgeFailure).reason, FailReason.unreachable);
+      expect((result! as BridgeFailure).reason, FailReason.noAnswer);
     });
 
     scene('also comes from an error of the chat', (s) {

@@ -58,12 +58,16 @@ final class BridgeAbilities {
 
   /// Those of [signInMethods] that can be used on this device. [hasWindow] says
   /// whether the app can show the page of this service in a window of its own.
-  /// Where it can, name and password are entered there and nowhere else.
-  List<SignInMethod> waysHere({required bool hasWindow}) => [
-    for (final method in signInMethods)
-      if (hasWindow ? !method.isWithoutWindow : method.kind != SignInKind.web)
-        method,
-  ];
+  /// Where it can and the bridge offers a page, name and password are entered
+  /// there and nowhere else.
+  List<SignInMethod> waysHere({required bool hasWindow}) {
+    bool isPage(SignInMethod method) => method.kind == SignInKind.web;
+    final showsPage = hasWindow && signInMethods.any(isPage);
+    return [
+      for (final method in signInMethods)
+        if (showsPage ? !method.isWithoutWindow : !isPage(method)) method,
+    ];
+  }
 }
 
 /// Chooses picture and wording; [other] falls back to the text of the bridge.
@@ -225,7 +229,9 @@ abstract interface class PeopleSearch {
   /// Null if the service does not know [identifier].
   Future<BridgePerson?> resolve(LoginId login, String identifier);
 
-  /// The ID of the chat, which may exist already.
+  /// The ID of the chat, which may exist already. The word of the bridge alone:
+  /// only the room itself shows whether it is a chat of this bridge, see
+  /// `ConversationResolver`.
   Future<String> startChat(LoginId login, String person);
 }
 

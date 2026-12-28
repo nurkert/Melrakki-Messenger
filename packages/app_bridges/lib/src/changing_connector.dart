@@ -24,6 +24,9 @@ final class ChangingConnector implements BridgeConnector {
   BridgeConnector _way;
   BridgeConnector? _also;
   SignIn? _signIn;
+
+  /// Where the last sign-in has begun. Its answers go there.
+  BridgeConnector? _signInWay;
   bool _isBeginning = false;
   Future<void> _signInOver = Future.value();
   final _status = StreamController<BridgeStatus>.broadcast(sync: true);
@@ -93,6 +96,14 @@ final class ChangingConnector implements BridgeConnector {
     if (_isClosed) throw const BridgeFailure(FailReason.unreachable);
     final way = _wayTo(action);
     if (way == null) throw const BridgeFailure(FailReason.notSupported);
+    return _keepOpen(way, act);
+  }
+
+  /// Runs [act] on [way], which is not closed by a change before that is over.
+  Future<T> _keepOpen<T>(
+    BridgeConnector way,
+    Future<T>? Function(BridgeConnector way) act,
+  ) async {
     final over = Completer<void>();
     final running = _acting[way] ??= {};
     running.add(over.future);
@@ -110,8 +121,10 @@ final class ChangingConnector implements BridgeConnector {
   @override
   ConfirmedBridge get bridge => _way.bridge;
 
+  /// While a sign-in runs, that of the way on which it has begun.
   @override
-  SecretTrail get secretTrail => _way.secretTrail;
+  SecretTrail get secretTrail =>
+      (_signIn == null ? _way : _signInWay!).secretTrail;
 
   void _follow() {
     if (_listeners == 0) return;
@@ -197,10 +210,15 @@ final class ChangingConnector implements BridgeConnector {
       }
       // The way can change while it is only about to begin.
       _signInOver = over.future;
-      final started = _signIn = await begin(_way);
+      final way = _way;
+      final started = await begin(way);
+      _signInWay = way;
+      _signIn = started;
       unawaited(
-        started.steps.drain<void>().whenComplete(() {
+        started.steps.drain<void>().whenComplete(() async {
           _signIn = null;
+          // Its last words to the bridge need the way as well.
+          await started.cancel();
           over.complete();
         }),
       );
@@ -214,7 +232,10 @@ final class ChangingConnector implements BridgeConnector {
   }
 
   @override
-  Future<void> signOut(LoginId login) => _way.signOut(login);
+  Future<void> signOut(LoginId login) async {
+    if (_isClosed) throw const BridgeFailure(FailReason.unreachable);
+    await _keepOpen(_way, (way) => way.signOut(login));
+  }
 
   @override
   PeopleSearch? get people =>

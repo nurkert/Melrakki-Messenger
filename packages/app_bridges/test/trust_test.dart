@@ -138,8 +138,10 @@ void main() {
     final book = _added(
       _own({
         'extends': 'mautrix-bridgev2',
-        'service': {'id': 'whatsapp', 'name': 'WhatsApp'},
-        'identify': {'welcome': r"Hello, I'm a WhatsApp bridge bot\."},
+        'identify': {
+          'called': ['WhatsApp'],
+          'welcome': r"Hello, I'm a WhatsApp bridge bot\.",
+        },
       }),
     );
     expect(book.problems, isEmpty);

@@ -244,6 +244,16 @@ void main() {
       expect(s.requests('/login/start'), hasLength(1));
     });
 
+    apiScene('nor if the list of accounts has a gap', (s) {
+      s
+        ..start('phone')
+        ..answer({'phone': '+15550100'});
+      s.api.accounts['not readable'] = 'CONNECTED';
+      wish(s, StepWish.back);
+      expect(s.failure, FailReason.noAnswer);
+      expect(s.requests('/login/start'), hasLength(1));
+    });
+
     apiScene('a cancel in the middle begins nothing', (s) {
       s
         ..start('phone')

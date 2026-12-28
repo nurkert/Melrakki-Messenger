@@ -103,6 +103,48 @@ void main() {
     }
   });
 
+  test('an added profile never passes for a service that the app knows', () {
+    String? problem(String id, String name) {
+      final service = {'id': id, 'name': name};
+      return _problem(_own((p) => p['service'] = service))?.toString();
+    }
+
+    for (final profile in ProfileBook.read(bundledProfiles()).profiles) {
+      if (profile.service case final service?) {
+        expect(problem(service.value, 'Own'), contains('service/id: taken'));
+        expect(
+          problem('own', profile.serviceName!),
+          contains('service/name: taken'),
+        );
+      }
+    }
+    for (final name in [
+      'whatsapp', 'Whats App', 'WhatsApp Business', 'W-h-a-t-s-A-p-p', //
+      'S1gnal', 'SignaI', 'Te|egram', '1nstagram', 'lnstagrarn', 'Di5cord',
+    ]) {
+      expect(problem('own', name), contains('service/name: taken'));
+    }
+    // Cyrillic, wide and with an accent.
+    for (final name in ['Sign\u0430l', '\uff33ignal', 'Sign\u00e1l', ' ']) {
+      expect(problem('own', name), isNotNull, reason: name);
+    }
+    expect(_problem(_own((p) => p.remove('service'))), isNotNull);
+    expect(problem('own', 'Own & Co. 2'), isNull);
+  });
+
+  test('where the bridge offers no page its other ways stay', () {
+    const ways = BridgeAbilities(
+      signInMethods: [
+        SignInMethod(
+          id: 'android',
+          kind: SignInKind.password,
+          isWithoutWindow: true,
+        ),
+      ],
+    );
+    expect(ways.waysHere(hasWindow: true).single.id, 'android');
+  });
+
   test('name and password are for systems without a window', () {
     final book = testBook();
     List<String> ways(String id, {required bool hasWindow}) {

@@ -191,6 +191,130 @@ void main() {
       });
     });
 
+    waysScene('signing out keeps its way open, and its answer counts', (
+      s,
+      chat,
+      way,
+    ) {
+      way.change(chat.connector);
+      Object? result;
+      way
+          .signOut(_login)
+          .then<void>((_) => result = 'out', onError: (Object e) => result = e)
+          .ignore();
+      way.change(s.sibling().connector);
+      s.pass(const Duration(seconds: 10));
+      expect(result, 'out');
+      expect(chat.bot.accounts, isEmpty);
+    });
+
+    waysScene('what was sent before the end may have happened', (s, chat, way) {
+      Object? problem;
+      way.links!
+          .join(_login, _link)
+          .catchError((Object error) => problem = error)
+          .ignore();
+      chat.bot.isSilent = true;
+      s.pass(const Duration(seconds: 1));
+      expect(chat.bot.joined, [_link]);
+      unawaited(way.close());
+      s.pass();
+      expect((problem! as BridgeFailure).reason, FailReason.noAnswer);
+    });
+
+    waysScene('who can read an answer goes by the way of the sign-in', (
+      s,
+      chat,
+      way,
+    ) {
+      way.change(chat.connector);
+      final running = s.wait(
+        way.signIn(const SignInMethod(id: 'phone', kind: SignInKind.phone)),
+      );
+      s.pass(const Duration(seconds: 5));
+      way.change(s.sibling().connector);
+      expect(way.secretTrail, SecretTrail.encryptedChat);
+      unawaited(running.cancel());
+      s.pass(const Duration(minutes: 1));
+      expect(way.secretTrail, SecretTrail.none);
+      expect(chat.bot.isSignInOpen, isFalse, reason: 'it has heard of the end');
+    });
+
+    waysScene('an account that is gone is not named to the bot', (
+      s,
+      chat,
+      way,
+    ) {
+      way.change(chat.connector);
+      expect(
+        () => s.wait(way.people!.startChat(const LoginId('1'), '15550111')),
+        _fails(FailReason.notSignedIn),
+      );
+      expect(
+        chat.bot.sent.where((line) => line.startsWith('start-chat')),
+        isEmpty,
+      );
+    });
+
+    for (var seed = 0; seed < 25; seed++) {
+      waysScene('the API comes and goes, and no chat begins twice ($seed)', (
+        s,
+        chat,
+        way,
+      ) {
+        final random = Random(seed);
+        final apis = [s];
+        final chats = [chat];
+        final results = <String, Object>{};
+        for (var i = 0; i < 12; i++) {
+          final person = '155501${10 + i}';
+          way.people!
+              .startChat(_login, person)
+              .then<void>(
+                (_) => results[person] = true,
+                onError: (Object error) => results[person] = error,
+              )
+              .ignore();
+          s.pass(Duration(milliseconds: random.nextInt(1500)));
+          final next = _Chat(s.connector.bridge);
+          next.bot
+            ..sendTime = Duration(milliseconds: random.nextInt(2000))
+            ..weather = Weather(lost: seed.isEven ? 0.2 : 0);
+          chats.add(next);
+          if (random.nextBool()) {
+            way.change(next.connector);
+          } else {
+            final api = s.sibling();
+            var calls = 0;
+            // Half of the answers are lost.
+            api.api.instead = (request) {
+              if (!request.path.contains('/create_dm/')) return null;
+              return (calls++).isEven ? throw const ApiLineBroken() : null;
+            };
+            apis.add(api);
+            way.change(api.connector, also: next.connector);
+          }
+        }
+        s.pass(const Duration(minutes: 10));
+        final begun = [
+          for (final api in apis)
+            for (final path in api.api.sent)
+              if (path.split('/create_dm/') case [_, final rest])
+                rest.split('?').first,
+          for (final chat in chats)
+            for (final line in chat.bot.sent)
+              if (line.startsWith('start-chat')) line.split(' ').last,
+        ];
+        expect(begun, isNotEmpty);
+        expect(begun.toSet(), hasLength(begun.length));
+        expect(results, hasLength(12));
+        for (final MapEntry(key: person, value: result) in results.entries) {
+          if (result == true) expect(begun, contains(person));
+          if (!begun.contains(person)) expect(result, isA<BridgeFailure>());
+        }
+      });
+    }
+
     test('random changes never do anything twice', () async {
       final bridge = await bridgeFor();
       for (var seed = 0; seed < 60; seed++) {
@@ -313,89 +437,116 @@ void main() {
     });
   });
 
+  /// The chat with a bot that goes by the profile [id].
+  (InventedBot, ChatConnector) chatOf(
+    ConfirmedBridge bridge,
+    String id,
+    List<String> known, {
+    Map<String, String> accounts = const {},
+    String? prefix,
+  }) {
+    final bot = InventedBot(accounts: accounts);
+    final talk = BotTalk(
+      profile: exampleBook[id]!,
+      room: bot,
+      bot: InventedBot.bot,
+      holds: () => true,
+      looksLikeOwnKey: (_) => false,
+      prefix: prefix,
+      now: () => bot.time,
+    );
+    final contact = Contact(
+      talk: talk,
+      room: bot,
+      accounts: AccountList([
+        for (final id in known)
+          BridgeLogin(
+            id: LoginId(id),
+            name: BridgeText(id),
+            state: LoginState.connected,
+          ),
+      ], isComplete: true),
+      methods: const [],
+    );
+    return (bot, ChatConnector(bridge, contact));
+  }
+
   test('a command without an account is only for the only one', () async {
     final bridge = await bridgeFor();
-    for (final (accounts, isSure) in [
-      (['1'], true),
-      (['1', '2'], false),
-      (['2'], false),
-      (<String>[], false),
+    const one = {'1': 'CONNECTED'};
+    const two = {...one, '2': 'CONNECTED'};
+    for (final (known, there, failure) in [
+      (['1'], one, FailReason.notUnderstood),
+      (['1', '2'], two, FailReason.notSupported),
+      (['2'], {'2': 'CONNECTED'}, FailReason.notSignedIn),
+      (<String>[], const <String, String>{}, FailReason.notSignedIn),
+      // Another device has done something that this one has not heard of.
+      (['1'], two, FailReason.notSupported),
+      (['1', '2'], one, FailReason.notUnderstood),
+      (['1'], const <String, String>{}, FailReason.notSignedIn),
     ]) {
       fakeAsync((async) {
-        final bot = InventedBot();
-        final talk = BotTalk(
-          profile: exampleBook['mautrix-whatsapp']!,
-          room: bot,
-          bot: InventedBot.bot,
-          holds: () => true,
-          looksLikeOwnKey: (_) => false,
-          now: () => bot.time,
-        );
-        final way = ChatConnector(
+        final (bot, way) = chatOf(
           bridge,
-          Contact(
-            talk: talk,
-            room: bot,
-            accounts: AccountList([
-              for (final id in accounts)
-                BridgeLogin(
-                  id: LoginId(id),
-                  name: BridgeText(id),
-                  state: LoginState.connected,
-                ),
-            ], isComplete: true),
-            methods: const [],
-          ),
+          'mautrix-whatsapp',
+          known,
+          accounts: there,
+          prefix: InventedBot.prefix,
         );
-        Object? failure;
+        Object? problem;
         way.links!
             .join(const LoginId('1'), 'https://chat.whatsapp.com/invented')
-            .catchError((Object error) => failure = error)
+            .catchError((Object error) => problem = error)
             .ignore();
-        async.elapse(const Duration(seconds: 1));
-        final sent = bot.messages.values.where((message) => message.isMine);
-        expect(sent, hasLength(isSure ? 1 : 0), reason: '$accounts');
-        if (!isSure) {
-          expect((failure! as BridgeFailure).reason, FailReason.notSupported);
-        }
+        async.elapse(const Duration(minutes: 4));
+        expect(
+          bot.sent.where((line) => line.startsWith('join')),
+          hasLength(failure == FailReason.notUnderstood ? 1 : 0),
+          reason: '$known $there',
+        );
+        expect((problem! as BridgeFailure).reason, failure);
         unawaited(way.close());
         async.elapse(const Duration(minutes: 3));
       });
     }
   });
 
+  test(
+    'an unanswered question before it means that nothing was sent',
+    () async {
+      final bridge = await bridgeFor();
+      fakeAsync((async) {
+        final (bot, way) = chatOf(bridge, 'mautrix-whatsapp', ['1']);
+        bot.isSilent = true;
+        Object? problem;
+        way.links!
+            .join(const LoginId('1'), 'https://chat.whatsapp.com/invented')
+            .catchError((Object error) => problem = error)
+            .ignore();
+        async.elapse(const Duration(minutes: 4));
+        expect(bot.messages.values.where((one) => one.isMine), hasLength(1));
+        expect((problem! as BridgeFailure).reason, FailReason.unreachable);
+        unawaited(way.close());
+        async.elapse(const Duration(minutes: 3));
+      });
+    },
+  );
+
   test('communities of an older program', () async {
     final bridge = await bridgeFor();
     fakeAsync((async) {
-      final bot = InventedBot();
-      final talk = BotTalk(
-        profile: exampleBook['mautrix-discord-legacy']!,
-        room: bot,
-        bot: InventedBot.bot,
-        holds: () => true,
-        looksLikeOwnKey: (_) => false,
-        now: () => bot.time,
-      );
-      final way = ChatConnector(
-        bridge,
-        Contact(
-          talk: talk,
-          room: bot,
-          accounts: AccountList([
-            BridgeLogin(
-              id: const LoginId('1'),
-              name: BridgeText('erika'),
-              state: LoginState.connected,
-            ),
-          ], isComplete: true),
-          methods: const [],
-        ),
-      );
+      final (bot, way) = chatOf(bridge, 'mautrix-discord-legacy', ['1']);
+      void isIn() {
+        async.elapse(const Duration(seconds: 1));
+        bot.forge("You're logged in as @erika (`1`)");
+        async.elapse(const Duration(seconds: 1));
+      }
+
       List<BridgeCommunity>? all;
       unawaited(
         way.communities!.list(const LoginId('1')).then((list) => all = list),
       );
-      async.elapse(const Duration(seconds: 1));
+      isIn();
       bot.forge(
         'List of guilds:\n\n* Tea (`17`) - never bridge messages\n'
         '* Cats (`18`) - bridge new channels',
@@ -410,7 +561,7 @@ void main() {
           .connect(const LoginId('1'), '17')
           .then((_) => result = 'done')
           .ignore();
-      async.elapse(const Duration(seconds: 1));
+      isIn();
       expect(bot.messages.values.last.body, '!discord guilds bridge 17');
       bot.forge('Successfully bridged guild');
       async.elapse(const Duration(seconds: 1));

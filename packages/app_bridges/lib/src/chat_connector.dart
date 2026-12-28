@@ -22,7 +22,10 @@ final class ChatConnector implements BridgeConnector {
     _asOf = _now();
     _contact.talk.hints.listen(
       (hint) {
-        if (hint != null) _helps[hint.id] = (hint.state, hint.help);
+        if (hint != null) {
+          _helps[hint.id] = (hint.state, hint.help);
+          if (_helps.length > _mostHelps) _helps.remove(_helps.keys.first);
+        }
         // The list is asked for, whatever the hint says.
         look().ignore();
       },
@@ -45,6 +48,7 @@ final class ChatConnector implements BridgeConnector {
   /// What the bot has said last about an account, beside its state. The list has
   /// the word for the state alone.
   final _helps = <LoginId, (LoginState, LoginHelp)>{};
+  static const _mostHelps = 200;
   late DateTime _asOf;
   var _isOver = false;
   Future<void>? _looking;
@@ -139,13 +143,17 @@ final class ChatConnector implements BridgeConnector {
     if (secretTrail == SecretTrail.readableChat) {
       throw const BridgeFailure(FailReason.chatNotSafe);
     }
-    // A bot that is not told the account takes the one it likes.
-    final isSure =
-        known.params.values.any(_isAccount) ||
-        _logins.isComplete &&
-            _logins.logins.length == 1 &&
-            _logins.logins.single.id == login;
-    if (!isSure) throw const BridgeFailure(FailReason.notSupported);
+    // A bot that is not told the account takes the one it likes, and some do so
+    // too if they do not know the one that they are told.
+    final isNamed = known.params.values.any(_isAccount);
+    if (!isNamed || _logins[login] == null) await _lookBefore();
+    if (_logins[login] == null) {
+      throw const BridgeFailure(FailReason.notSignedIn);
+    }
+    final isOnly = _logins.isComplete && _logins.logins.length == 1;
+    if (!isNamed && !isOnly) {
+      throw const BridgeFailure(FailReason.notSupported);
+    }
     try {
       return await _talk.run(action, {
         for (final MapEntry(key: name, value: param) in known.params.entries)
@@ -153,6 +161,17 @@ final class ChatConnector implements BridgeConnector {
       });
     } on ParamException {
       throw const BridgeFailure(FailReason.wrongInput);
+    }
+  }
+
+  /// Another device can have added an account or signed one out.
+  Future<void> _lookBefore() async {
+    try {
+      await look();
+    } on BridgeFailure catch (failure) {
+      if (failure.reason != FailReason.noAnswer) rethrow;
+      // That was the question. What was wanted has not left.
+      throw const BridgeFailure(FailReason.unreachable);
     }
   }
 

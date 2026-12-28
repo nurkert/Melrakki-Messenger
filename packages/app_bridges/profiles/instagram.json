@@ -24,15 +24,17 @@
     "createGroup": { "group": { "minPeople": 2, "name": "none" } }
   },
   "replies": [
-    { "when": "(?:Login failed|Failed to [^:\\n]+): (?s:.*)(?:refusing to send SMS codes|isn't offering a code right now)(?s:.*)", "then": "fail", "reason": "limitedByService" },
-    { "when": "(?:Login failed|Failed to [^:\\n]+): (?s:.*)(?:please check the official website or app|adding a different MFA method to your Facebook account|Got logged out immediately|to review or appeal the suspension|Finish it in Instagram|to review the deletion request|Do that in the Instagram app|check your account on the website or app)(?s:.*)", "then": "fail", "reason": "finishInApp" }
+    { "when": "(?:Login failed|Failed to [^:\\n]+): (?s:.*)(?:Got logged out immediately|refusing to send SMS codes|isn't offering a code right now)(?s:.*)", "then": "fail", "reason": "limitedByService" },
+    { "when": "(?:Login failed|Failed to [^:\\n]+): (?s:.*)(?:please check the official website or app|adding a different MFA method to your Facebook account|wants you to reset your password|requires Account Recovery for this sign-in|to review or appeal the suspension|Finish it in Instagram|to review the deletion request|Do that in the Instagram app|check your account on the website or app)(?s:.*)", "then": "fail", "reason": "finishInApp" }
   ],
   "errors": {
     "FI.MAU.META_CHALLENGE_ERROR": "finishInApp",
     "FI.MAU.META_CONSENT_ERROR": "finishInApp",
     "FI.MAU.META_CHECKPOINT_ERROR": "finishInApp",
     "FI.MAU.META_ACCOUNT_SUSPENDED": "finishInApp",
-    "FI.MAU.META_TOKEN_ERROR": "finishInApp",
+    "FI.MAU.META_TOKEN_ERROR": "limitedByService",
+    "FI.MAU.META_PASSWORD_RESET_REQUIRED": "finishInApp",
+    "FI.MAU.META_ACCOUNT_RECOVERY_REQUIRED": "finishInApp",
     "FI.MAU.META_OAUTH_MANDATORY": "finishInApp",
     "FI.MAU.META_PASSKEY_MANDATORY": "finishInApp",
     "FI.MAU.META_NO_SUPPORTED_MFA": "finishInApp",

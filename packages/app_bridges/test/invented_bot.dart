@@ -480,6 +480,10 @@ final class InventedBot implements BotRoom {
         say(
           'Search results:\n\n* `15550111` / [Erika ${words.last}](https://matrix.to/#/@example_15550111:matrix.test)',
         );
+      case 'start-chat':
+        say(
+          'Created chat with `${words.last}` / [Erika](https://matrix.to/#/@example_${words.last}:matrix.test): [Erika](https://matrix.to/#/!chat:matrix.test)',
+        );
       case 'join':
         joined.add(words.last);
         say('Successfully joined Example Group');

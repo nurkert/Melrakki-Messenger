@@ -381,8 +381,9 @@ final class ApiSignIn implements SignIn {
   }
 
   /// Asks for what follows on [step], with the [entry] for it if it is a
-  /// question, or for the step before it with [goesBack]. The bridge takes a repeated request with the same turn only
-  /// once, so it is repeated until there is an answer.
+  /// question, or for the step before it with [goesBack]. The bridge takes a
+  /// repeated request with the same turn only once, so it is repeated until
+  /// there is an answer.
   Future<void> _submit(
     ApiStep step, {
     Secret? entry,
@@ -668,9 +669,9 @@ final class ApiSignIn implements SignIn {
       _end(SignInDone(id: _nextId(), login: login));
       return _Look.proven;
     }
-    return _proof!.isComingIn(now, one: _claimed)
-        ? _Look.coming
-        : _Look.nothing;
+    if (_proof!.isComingIn(now, one: _claimed)) return _Look.coming;
+    // What is new can be in the gap.
+    return now.isComplete ? _Look.nothing : _Look.failed;
   }
 
   Future<void> _onWholeLimit() async {
