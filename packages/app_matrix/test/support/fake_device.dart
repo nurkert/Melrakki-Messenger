@@ -110,12 +110,18 @@ final class FakeDevice {
     return session;
   }
 
-  void share(SharedSession session, FakeServer server, {String chat = roomId}) {
+  void share(
+    SharedSession session,
+    FakeServer server, {
+    String chat = roomId,
+    Map<String, Object?> extra = const {},
+  }) {
     send(server, 'm.room_key', {
       'algorithm': 'm.megolm.v1.aes-sha2',
       'room_id': chat,
       'session_id': session._group.sessionId,
       'session_key': session._key,
+      ...extra,
     });
   }
 

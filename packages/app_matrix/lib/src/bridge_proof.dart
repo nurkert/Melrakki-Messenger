@@ -40,9 +40,13 @@ extension BridgeProof on MatrixClient {
   }
 
   /// See `MatrixClient.protectionBy`. One that was passed on names everybody
-  /// through whom it went.
+  /// through whom it went. That list is read here and not by the SDK, which
+  /// throws if a stranger has put anything else in its place.
   bool _isStraight(SessionKey session) =>
-      session.forwardingCurve25519KeyChain.isEmpty &&
+      switch (session.content['forwarding_curve25519_key_chain']) {
+        null || <Object?>[] => true,
+        _ => false,
+      } &&
       (limits != null || '${session.content['session_key']}'.startsWith('Ag'));
 
   /// The devices of [bot] that are signed or were compared, by their keys.

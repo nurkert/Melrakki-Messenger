@@ -486,7 +486,7 @@
       }
     }
   },
-  "protectionBridgedChange": "You wrote this here, and it was changed in {service}. The new words came through your connection to {service}, which can read them.",
+  "protectionBridgedChange": "You wrote the first version. The new words came through your connection to {service}, which can read them and says that you changed it there.",
   "@protectionBridgedChange": {
     "placeholders": {
       "service": {

@@ -338,7 +338,7 @@
   "editedAt": "in {service} geändert",
   "protectionBridged": "Sie kam über deine Verbindung zu {service}. Bis dorthin ist sie verschlüsselt, und die Verbindung kann sie lesen.",
   "protectionBridgedOwn": "In {service} geschrieben. Sie kam über deine Verbindung zu {service}, die sie lesen kann und sagt, dass sie von dir ist.",
-  "protectionBridgedChange": "Du hast sie hier geschrieben, und sie wurde in {service} geändert. Die neuen Worte kamen über deine Verbindung zu {service}, die sie lesen kann.",
+  "protectionBridgedChange": "Die erste Fassung ist von dir. Die neuen Worte kamen über deine Verbindung zu {service}, die sie lesen kann und sagt, dass du sie dort geändert hast.",
   "protectionRestored": "Verschlüsselt. Ihr Schlüssel kam aus der Sicherung, und die belegt nicht, wer sie geschrieben hat.",
   "versionsTitle": "Fassungen",
   "versionFirst": "Erste Fassung",

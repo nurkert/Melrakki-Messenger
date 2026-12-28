@@ -205,10 +205,7 @@ void main() {
     ]);
     expect(says('changed in WhatsApp'), isTrue);
     await details(app, 'New words');
-    expect(
-      says('You wrote this here, and it was changed in WhatsApp.'),
-      isTrue,
-    );
+    expect(says('says that you changed it there.'), isTrue);
   });
 
   test('blocks of messages', () {

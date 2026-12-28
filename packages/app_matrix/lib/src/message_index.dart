@@ -1262,7 +1262,7 @@ final class MessageIndex {
         final isAllowed =
             isReadable &&
             _protectionOf(edit).mayReplace(protection, isOwnText: isOwnText) &&
-            _isDue(edit.event, _protectionOf(edit), protection) &&
+            _isDue(edit.event, _protectionOf(edit)) &&
             _keepsKind(edit.event, event);
         final isInTime = isPoll && isAllowed
             ? _isInTime(edit.event, event, protection)
@@ -1332,13 +1332,16 @@ final class MessageIndex {
       event.type == EventTypes.Message;
 
   /// Whether the time has come that a bridge gives its change of what the user
-  /// has written here. It chooses that time itself. A later one would put its
-  /// words above everything that the user changes here until then.
-  static bool _isDue(Event edit, Protection ofEdit, Protection ofEvent) =>
-      ofEdit.index >= ofEvent.index ||
+  /// has written. It chooses that time itself. A later one would put its words
+  /// above everything that the user changes here until then, however safe the
+  /// first version is: on a new device its key comes from the backup.
+  static bool _isDue(Event edit, Protection ofEdit) =>
+      ofEdit != Protection.bridged ||
+      !_isOwnText(edit) ||
       !edit.originServerTs.isAfter(_dueUntil(edit.room.client as MatrixClient));
 
-  /// By the clock of the server, which can be a little wrong.
+  /// By the clock of the server, which can be a little wrong. So this holds
+  /// against a bridge, and not against whoever runs the server.
   static DateTime _dueUntil(MatrixClient client) =>
       DateTime.now().add(client.clockError).add(const Duration(minutes: 1));
 
@@ -1363,7 +1366,7 @@ final class MessageIndex {
       edit.type == event.type &&
       !edit.status.isError &&
       ofEdit().mayReplace(ofEvent, isOwnText: _isOwnText(event)) &&
-      _isDue(edit, ofEdit(), ofEvent) &&
+      _isDue(edit, ofEdit()) &&
       _keepsKind(edit, event);
 
   /// Whether an edit leaves what the message is: a poll stays one, and the same

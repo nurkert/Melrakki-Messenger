@@ -348,7 +348,8 @@ final class NoticeKeeper {
 
   /// In an encrypted chat a message that nobody has proven to be from its
   /// sender carries a warning, for which a notice has no room. One that came
-  /// through the confirmed bridge of its chat has none.
+  /// through the confirmed bridge of its chat has none. The bridge is asked for
+  /// too: when it has stopped, the list knows that before the messages do.
   static bool _canBeQuoted(Chat chat, Message message) =>
       switch (message.content) {
         TextContent() ||
@@ -358,8 +359,9 @@ final class NoticeKeeper {
         _ => false,
       } &&
       (!chat.isEncrypted ||
-          const {
-            Protection.bridged,
-            Protection.confirmed,
-          }.contains(message.protection));
+          switch (message.protection) {
+            Protection.confirmed => true,
+            Protection.bridged => chat.bridge != null,
+            _ => false,
+          });
 }

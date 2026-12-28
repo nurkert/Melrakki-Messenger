@@ -364,6 +364,37 @@ void main() {
     }
   });
 
+  test('a key whose list of forwarders is nonsense', () async {
+    await start({_dm: world.room(_dm, isEncrypted: true)});
+    final timeline = await openChat();
+    final stranger = owner(mallory).add('MALLORY');
+    // Whoever shares a key writes what stands beside it.
+    for (final (i, chain) in [
+      7,
+      {'a': 1},
+      [1, null],
+      ['invented'],
+    ].indexed) {
+      for (final device in [stranger, bridge]) {
+        final session = device.newSession();
+        device.share(
+          session,
+          server,
+          chat: _dm,
+          extra: {'forwarding_curve25519_key_chain': chain},
+        );
+        final words = '$i by ${device.id}';
+        world.happens(_dm, events: [say(session, words, by: lena)]);
+        final heard = await hears(timeline, words);
+        expect(heard.protection, Protection.unconfirmed, reason: words);
+        expect(heard.isBridgeUnsigned, isFalse, reason: words);
+      }
+    }
+    // Nor does it spoil anything for the messages beside it.
+    world.happens(_dm, events: [say(share(bridge), 'Hello', by: lena)]);
+    await reaches(timeline, 'Hello', Protection.bridged);
+  });
+
   test('a key for another chat', () async {
     await start({
       _dm: world.room(_dm, isEncrypted: true),
@@ -762,6 +793,57 @@ void main() {
       expect(await found('three'), ['three']);
     });
 
+    test('dated into the future, of what is not confirmed', () async {
+      // What the user has written here before comes from the backup on a new
+      // device, and what they wrote at the service came through the bridge.
+      final old = FakeDevice(userId, 'OLD').newSession();
+      await account.sdkClient!.encryption!.keyManager.setInboundGroupSession(
+        const RoomId(_dm),
+        old.id,
+        'invented',
+        {
+          'algorithm': AlgorithmTypes.megolmV1AesSha2,
+          'session_key': old.exported,
+        },
+        forwarded: true,
+      );
+      final restored = say(old, 'restored', by: userId);
+      final phone = say(session, 'phone', by: userId);
+      final later = DateTime.now()
+          .add(const Duration(days: 300))
+          .millisecondsSinceEpoch;
+      world.happens(
+        _dm,
+        events: [
+          for (final mine in [restored, phone]) ...[
+            mine,
+            {
+              ...say(session, 'x', by: userId, replaces: mine['event_id']),
+              'origin_server_ts': later,
+            },
+          ],
+          say(session, 'last', by: lena),
+        ],
+      );
+      await hears(timeline, 'last');
+      expect(said(timeline.state, 'x'), isNull);
+      for (final (mine, level) in [
+        (restored, Protection.restored),
+        (phone, Protection.bridged),
+      ]) {
+        final id = mine['event_id']! as String;
+        Message now() => timeline.state.messages.firstWhere((m) => m.id == id);
+        expect(now().protection, level);
+        expect(now().edit!.hidesNewer, isTrue);
+        // What the user changes here stands above it.
+        await timeline.edit(id, 'here ${level.name}');
+        await timeline.shows(
+          (s) => said(s, 'here ${level.name}')?.pending.isEmpty ?? false,
+        );
+        expect(now().edit!.isBridged, isFalse);
+      }
+    });
+
     test('that have to wait a little for their time', () async {
       final mine = await send(timeline, 'one');
       // A minute counts as a clock that is wrong.
@@ -886,6 +968,42 @@ void main() {
     expect(shown(mine.id)!.question, 'Soup?');
     final now = timeline.state.messages.firstWhere((m) => m.id == mine.id);
     expect(now.protection, Protection.confirmed);
+  });
+
+  test('a vote of the user that the bridge has brought', () async {
+    await start({_dm: world.room(_dm, isEncrypted: true)});
+    final timeline = await openChat();
+    await timeline.sendNew(
+      NewPoll(question: 'Soup?', options: const ['Yes', 'No']),
+    );
+    Message? poll() => timeline.state.messages
+        .where((m) => m.content is PollContent && m.id.startsWith(r'$sent-'))
+        .firstOrNull;
+    PollContent content() => poll()!.content as PollContent;
+    await timeline.shows((_) => poll() != null);
+    final options = content().options;
+    final session = share(bridge);
+    Map<String, Object?> vote(String option, {required String by}) =>
+        session.hide(
+          'org.matrix.msc3381.poll.response',
+          {
+            'org.matrix.msc3381.poll.response': {
+              'answers': [option],
+            },
+          },
+          sender: by,
+          relation: {'rel_type': 'm.reference', 'event_id': poll()!.id},
+          chat: _dm,
+        );
+    world.happens(_dm, events: [vote(options.first.id, by: lena)]);
+    await timeline.shows((_) => content().tally?.voterCount == 1);
+    // What a person at the service has chosen needs no word.
+    expect(content().tally!.unconfirmed, 0);
+
+    world.happens(_dm, events: [vote(options.last.id, by: userId)]);
+    await timeline.shows((_) => content().tally?.voterCount == 2);
+    expect(content().tally!.ownOptionIds, {options.last.id});
+    expect(content().tally!.unconfirmed, 1);
   });
 
   test('on a workplace device', () async {

@@ -430,6 +430,20 @@ void main() {
       }
     }
 
+    test(
+      'a vote of the user through a bridge says that it is not confirmed',
+      () {
+        int doubts(String who, Protection protection) => _count([
+          _vote(who, 10, ['a']),
+          _vote(who, 20, ['b'], protection: protection),
+        ]).unconfirmed;
+        expect(doubts(_me, Protection.bridged), 1);
+        expect(doubts(_me, Protection.confirmed), 0);
+        expect(doubts(_me, Protection.restored), 0);
+        expect(doubts(_ada, Protection.bridged), 0);
+      },
+    );
+
     test('clear votes and ends change nothing in an encrypted poll', () {
       final honest = [
         _vote(_ada, 10, ['a']),
