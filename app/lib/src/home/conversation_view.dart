@@ -1039,11 +1039,7 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final seenUpTo = single == null || !(chat?.isDirect ?? false)
         ? null
         : view.state.seenUpToOf[single.threadId];
-    // Newest first, so the oldest comes last.
-    final firstOfThread = {
-      for (final row in rows)
-        if (row.message.threadId case final thread?) thread: row.message.key,
-    };
+    final firstOfThread = _firstOfThreads(rows.map((row) => row.message));
     // Asked for in every frame while the messages move.
     final days = <(int, int, int), String>{};
     String day(DateTime time) {
@@ -1419,9 +1415,26 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     first: first,
   );
 
+  /// The oldest message here of each thread. [messages] begin with the newest.
+  static Map<String, String> _firstOfThreads(Iterable<Message> messages) => {
+    for (final message in messages)
+      if (message.threadId case final thread?) thread: message.key,
+  };
+
   /// A result, an edit or a reaction comes at any time, and with it a line more.
   void _holdForChanges(TimelineView last, TimelineView next) {
     if (_isAtNewest || identical(last.messages, next.messages)) return;
+    // Older ones take the words of a thread away from where it seemed to begin.
+    if (last.messages.lastOrNull?.key != next.messages.lastOrNull?.key) {
+      final now = _firstOfThreads(next.messages);
+      if (_firstOfThreads(last.messages).entries.any(
+        (first) =>
+            now[first.key] != first.value &&
+            _scroll.contextOf(_rowOf(first.value)) != null,
+      )) {
+        return _holdPlace();
+      }
+    }
     for (final message in next.messages) {
       final before = last.find(message.key);
       if (before == null || identical(before, message)) continue;
