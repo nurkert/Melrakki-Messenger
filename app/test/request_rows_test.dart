@@ -142,7 +142,10 @@ void main() {
         tester.widget<Text>(find.text(text)).style!.color;
     // Muted by a colour of its own and never by letting something through.
     expect(colorOf('Lena'), theme.colors.textMuted);
-    expect(colorOf('Would like to write to you'), theme.colors.textMuted);
+    expect(
+      colorOf('Somebody new would like to write to you'),
+      theme.colors.textMuted,
+    );
     expect(
       find.ancestor(
         of: find.text('Lena'),
@@ -175,6 +178,43 @@ void main() {
     expect(lookOf(tester, 'Lena'), AppRequestLook.waiting);
   }, platform: TargetPlatform.iOS);
 
+  testApp('one that comes below a finger is not accepted by it', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    arrive(app, [_from('i')]);
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(answer('Accept'), warnIfMissed: false);
+    await tester.pump();
+    expect(app.account.directory.calls, isEmpty);
+    await tester.pump(AppDurations.hint);
+    await tester.tap(answer('Accept'));
+    await tester.pump();
+    expect(app.account.directory.calls, ['accept i']);
+    await tester.pump(AppDurations.joined);
+    await tester.pump();
+  }, platform: TargetPlatform.iOS);
+
+  testApp('a stranger with the name of a friend is said to be new', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      invitations: [
+        _from('i', id: '@ben:evil.example', name: 'Ben'),
+        _from('j', id: ben, name: 'Ben', group: 'Hut'),
+      ],
+    );
+    Finder says(String text) => find.textContaining(text);
+    expect(says('Somebody new would like to write to you'), findsOneWidget);
+    expect(says('evil.example'), findsOneWidget);
+    expect(
+      find.descendant(of: request('Hut'), matching: says('new to you')),
+      findsNothing,
+    );
+  }, platform: TargetPlatform.iOS);
+
   testApp('several at once do not turn', (tester) async {
     final app = await open(tester);
     arrive(app, [_from('i'), _from('j', name: 'Oskar')]);
@@ -195,6 +235,7 @@ void main() {
     await tester.pump();
     expect(lookOf(tester, 'Lena'), AppRequestLook.waiting);
     expect(tester.hasRunningAnimations, isFalse);
+    await tester.pump(AppDurations.hint);
     await tester.tap(answer('Accept'));
     await tester.pump();
     await tester.pump();
@@ -379,7 +420,7 @@ void main() {
     ];
     final at = said.indexWhere((s) => s.contains('Lena'));
     expect(at, isNonNegative, reason: '$said');
-    expect(said[at], contains('Would like to write to you'));
+    expect(said[at], contains('Somebody new would like to write to you'));
     expect(said[at], contains('elsewhere.example'));
     expect(said.sublist(at + 1, at + 3), ['Decline', 'Accept']);
     expect(

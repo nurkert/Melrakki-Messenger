@@ -29,6 +29,7 @@ void main() {
     WidgetTester tester, {
     Size size = phone,
     double textScale = 1,
+    Set<String> fromBridge = const {},
   }) async {
     final app = await AppTester.create(tester);
     await app.createVault();
@@ -49,6 +50,7 @@ void main() {
           ),
       ],
     );
+    app.account.fromBridge.addAll(fromBridge);
     await app.start(size: size, textScale: textScale);
     await app.unlock();
     return app;
@@ -285,7 +287,7 @@ void main() {
     await swipe(tester, 'Hut', -300);
     expect(tile('Hut'), findsNothing);
     expect(inToast('hidden until somebody writes'), findsOneWidget);
-    expect(inToast('Nothing changes at the other service'), findsOneWidget);
+    expect(inToast('You are still in it'), findsOneWidget);
     await tester.pump(AppDurations.undo * 2);
     await tester.pump();
     expect(left(app), isEmpty);
@@ -416,7 +418,7 @@ void main() {
     expect(content(app).read(partingsProvider), isEmpty);
   }, platform: TargetPlatform.iOS);
 
-  testApp('another toast does not take its time away', (tester) async {
+  testApp('another toast does not take the way back away', (tester) async {
     final app = await open(tester);
     await swipe(tester, 'Ben', -300);
     await tester.pump(const Duration(seconds: 2));
@@ -424,7 +426,191 @@ void main() {
     expect(inToast('unread'), findsOneWidget);
     await tester.pump(AppDurations.undo);
     await tester.pump();
+    // Nothing went while nobody could take it back.
+    expect(left(app), isEmpty);
+    expect(inToast('Ben'), findsOneWidget);
+    await tester.pump(AppDurations.undo - const Duration(seconds: 1));
+    expect(left(app), isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
     expect(left(app), ['leave b']);
+  }, platform: TargetPlatform.iOS);
+
+  testApp('one that is hidden meanwhile says so, and both can come back', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    app.account.fromBridge.add('h');
+    await swipe(tester, 'Ben', -300);
+    await swipe(tester, 'Hut', -300);
+    expect(inToast('“Hut” is hidden'), findsOneWidget);
+    await app.tap(find.text('Undo'));
+    expect(tile('Hut'), findsOneWidget);
+    expect(inToast('Ben'), findsOneWidget);
+    expect(left(app), isEmpty);
+    await app.tap(find.text('Undo'));
+    expect(tile('Ben'), findsOneWidget);
+    await tester.pump(AppDurations.undo * 2);
+    expect(left(app), isEmpty);
+  }, platform: TargetPlatform.iOS);
+
+  testApp('a new message of the other person keeps the chat', (tester) async {
+    final app = await open(tester);
+    final after = now.add(const Duration(minutes: 1));
+    Chat written(String id, String name, {required bool isDirect}) => chat(
+      id,
+      name: name,
+      isDirect: isDirect,
+      contactId: isDirect ? ben : null,
+      unread: 1,
+      last: message('wait!', id: 'new', time: after),
+    );
+    await swipe(tester, 'Ben', -300);
+    await swipe(tester, 'Hut', -300);
+    app.account.addChat(written('b', 'Ben', isDirect: true));
+    app.account.addChat(written('h', 'Hut', isDirect: false));
+    await app.settle();
+    expect(tile('Ben'), findsOneWidget);
+    expect(inToast('“Ben” stays'), findsOneWidget);
+    // A group is never silent for long.
+    expect(tile('Hut'), findsNothing);
+    await tester.pump(AppDurations.undo);
+    await tester.pump();
+    await tester.pump(AppDurations.undo);
+    await tester.pump();
+    expect(left(app), ['leave h']);
+  }, platform: TargetPlatform.iOS);
+
+  testApp('also one that came while the app was locked', (tester) async {
+    final app = await open(tester);
+    await swipe(tester, 'Ben', -300);
+    final chats = [
+      chat(
+        'b',
+        name: 'Ben',
+        contactId: ben,
+        last: message('wait!', time: now.add(const Duration(minutes: 1))),
+      ),
+      ...app.account.chats.where((c) => c.id != 'b'),
+    ];
+    app.newAccount = () => FakeAccount(chats: chats);
+    await app.lock();
+    await app.unlock();
+    await app.settle();
+    expect(tile('Ben'), findsOneWidget);
+    await tester.pump(AppDurations.undo * 2);
+    expect(left(app), isEmpty);
+  }, platform: TargetPlatform.iOS);
+
+  testApp('an old note does not leave a chat that one comes back into', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    await swipe(tester, 'Hut', -300);
+    app.account.fromBridge.add('m');
+    await swipe(tester, 'Mira', -300);
+    final all = app.account.chats;
+    // Left by another device while this one was locked.
+    app.newAccount = () => FakeAccount(
+      chats: [
+        for (final chat in all)
+          if (chat.id != 'h' && chat.id != 'm') chat,
+      ],
+    );
+    await app.lock();
+    await app.unlock();
+    await app.settle();
+    for (final id in ['h', 'm']) {
+      app.account.addChat(all.firstWhere((c) => c.id == id));
+    }
+    await app.settle();
+    expect(tile('Hut'), findsOneWidget);
+    expect(tile('Mira'), findsOneWidget);
+    await tester.pump(AppDurations.undo * 2);
+    expect(left(app), isEmpty);
+  }, platform: TargetPlatform.iOS);
+
+  testApp('says that something unsent goes too', (tester) async {
+    final app = await open(tester);
+    app.account.storedDrafts[app.account.userId] = {
+      'b': const Draft('Dear Ben'),
+    };
+    await swipe(tester, 'Mira', -300);
+    expect(inToast('not sent'), findsNothing);
+    await swipe(tester, 'Ben', -300);
+    expect(inToast('not sent there goes too'), findsOneWidget);
+    await app.tap(find.text('Undo'));
+    expect(app.account.draftOf('b')!.text, 'Dear Ben');
+  }, platform: TargetPlatform.iOS);
+
+  testApp('the finger keeps its chat when another moves up', (tester) async {
+    final app = await open(tester);
+    final finger = await tester.startGesture(
+      tester.getCenter(tile('Mira')) + const Offset(150, 0),
+    );
+    for (var i = 0; i < 10; i++) {
+      await finger.moveBy(const Offset(-15, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    app.account.addChat(
+      chat(
+        'g',
+        name: 'Garden',
+        isDirect: false,
+        last: message('news', time: now.add(const Duration(minutes: 1))),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    for (var i = 0; i < 10; i++) {
+      await finger.moveBy(const Offset(-15, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await finger.up();
+    await app.settle();
+    expect(tile('Mira'), findsNothing);
+    for (final name in ['Garden', 'Ben', 'Hut']) {
+      expect(tile(name), findsOneWidget);
+    }
+    await tester.pump(AppDurations.undo);
+    await tester.pump();
+    expect(left(app), ['leave m']);
+  }, platform: TargetPlatform.iOS);
+
+  testApp('the words fit what happens, before and after', (tester) async {
+    final app = await open(tester, fromBridge: {'b'});
+    expect(
+      tester.widget<AppConversationTile>(tile('Ben')).spokenActions.keys,
+      contains('Hide until somebody writes'),
+    );
+    await swipe(tester, 'Ben', -130);
+    expect(find.text('Hide'), findsOneWidget);
+    expect(find.text('Delete'), findsNothing);
+    await app.tap(find.text('Hide'));
+    expect(inToast('hidden until somebody writes'), findsOneWidget);
+  }, platform: TargetPlatform.iOS);
+
+  testApp('a message with an older time brings a hidden one back', (
+    tester,
+  ) async {
+    final app = await open(tester, fromBridge: {'b'});
+    await swipe(tester, 'Ben', -300);
+    final last = app.account.chats.firstWhere((c) => c.id == 'b').lastMessage!;
+    // The bridge gives it the time of the other service.
+    app.account.addChat(
+      chat(
+        'b',
+        name: 'Ben',
+        contactId: ben,
+        unread: 1,
+        last: message(
+          'late',
+          time: last.time.subtract(const Duration(minutes: 5)),
+        ),
+      ),
+    );
+    await app.settle();
+    expect(tile('Ben'), findsOneWidget);
   }, platform: TargetPlatform.iOS);
 
   testApp('by the menu and by a key, with undo by a key', (tester) async {

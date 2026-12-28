@@ -32,6 +32,7 @@ class ChatToastView extends ConsumerWidget {
       ChatNote.failed ||
       ChatNote.notDeleted ||
       ChatNote.notLeft ||
+      ChatNote.wanted ||
       ChatNote.pinsFull ||
       ChatNote.notPossible => false,
       _ => true,
@@ -66,6 +67,7 @@ class ChatToastView extends ConsumerWidget {
             texts.shortChatName(toast.chat!),
             texts.problem(toast.problem!),
           ),
+          ChatNote.wanted => texts.wantedChat(texts.shortChatName(toast.chat!)),
           ChatNote.hidden => switch (toast.chat!.bridge?.name) {
             final service? => texts.hiddenOf(
               texts.shortChatName(toast.chat!),
@@ -81,6 +83,7 @@ class ChatToastView extends ConsumerWidget {
           ChatNote.failed ||
           ChatNote.notDeleted ||
           ChatNote.notLeft ||
+          ChatNote.wanted ||
           ChatNote.pinsFull ||
           ChatNote.notPossible => texts.close,
           _ => texts.undo,
@@ -112,11 +115,13 @@ extension PartingTexts on AppLocalizations {
         else if (all.any((p) => p.successor == Successor.unknown))
           leavingUnknown,
         if (all.any((p) => !p.canComeBack)) leavingManyDoor,
+        if (all.any((p) => p.losesUnsent)) leavingUnsent,
       ].join(' ');
     }
     final Parting(:chat, :successor, :canComeBack) = all.single;
     final name = shortChatName(chat);
-    if (chat.isDirect) return deleting(name);
+    final unsent = all.single.losesUnsent ? leavingUnsent : null;
+    if (chat.isDirect) return [deleting(name), ?unsent].join(' ');
     return [
       leavingGroup(name),
       ?switch (successor) {
@@ -126,6 +131,7 @@ extension PartingTexts on AppLocalizations {
         Successor.unknown => leavingUnknown,
       },
       if (!canComeBack) leavingDoor,
+      ?unsent,
     ].join(' ');
   }
 }

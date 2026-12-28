@@ -95,12 +95,17 @@ class EntryTile extends ConsumerWidget {
         final isArriving = ref.watch(
           arrivalsProvider.select((a) => a.arriving == id),
         );
+        final isStranger = ref.watch(
+          strangersProvider.select((s) => s.contains(invitation)),
+        );
         return AppRequest(
           avatarBuilder: (context, quiet) =>
               InvitationAvatar(invitation, size: avatarSize, quiet: quiet),
           avatarSize: avatarSize,
           title: texts.invitationTitle(invitation),
-          text: isIn ? texts.requestIn : texts.invitationText(invitation),
+          text: isIn
+              ? texts.requestIn
+              : texts.invitationText(invitation, isStranger: isStranger),
           address: shortId(invitation.inviter.id),
           look: isIn
               ? AppRequestLook.accepted

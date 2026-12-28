@@ -6,6 +6,7 @@ import 'package:app_ui/app_ui.dart' show AppDurations;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/clock.dart';
 import 'chat_actions.dart';
 import 'session_providers.dart';
 
@@ -30,6 +31,8 @@ final class Parting {
     this.canComeBack = true,
     this.isSent = false,
     this.wasOpen = false,
+    this.losesUnsent = false,
+    this.lastMessage,
   });
 
   final Chat chat;
@@ -44,6 +47,12 @@ final class Parting {
   /// Taken back, the chat is opened again.
   final bool wasOpen;
 
+  /// Something that the user wrote there has not been sent, and goes too.
+  final bool losesUnsent;
+
+  /// The ID of the newest message when the user let go of the chat.
+  final String? lastMessage;
+
   Parting copyWith({Successor? successor, bool? canComeBack, bool? isSent}) =>
       Parting(
         chat,
@@ -51,13 +60,34 @@ final class Parting {
         canComeBack: canComeBack ?? this.canComeBack,
         isSent: isSent ?? this.isSent,
         wasOpen: wasOpen,
+        losesUnsent: losesUnsent,
+        lastMessage: lastMessage,
       );
 }
+
+/// Whether a bridge, or somebody who says to be one, has marked a chat, by its
+/// ID. True as well if nobody can tell: then nothing final is done.
+final isFromBridgeProvider = FutureProvider.family<bool, String>((
+  ref,
+  chatId,
+) async {
+  ref.watch(userIdProvider);
+  try {
+    return await ref.watch(accountProvider).isFromBridge(chatId);
+  } on AccountException {
+    return true;
+  }
+});
+
+/// Whether putting [chat] out of the list only hides it, as far as this is
+/// known by now. Its button, its menu and what happens go by the same.
+bool onlyHides(Chat chat, AsyncValue<bool> isFromBridge) =>
+    chat.bridge != null || chat.isWithBot || (isFromBridge.value ?? false);
 
 /// The chats that are being left, by their ID.
 ///
 /// The server hears nothing before the time to undo is over, and that time only
-/// runs while the app is in front. Whoever leaves, locks or ends the app before
+/// runs while the app is in front and the toast with the way back is there. Whoever leaves, locks or ends the app before
 /// finds the chat gone and the toast there again, with all of its time: neither
 /// is a chat lost that nobody could bring back, nor is it there again as if
 /// nothing had been said. Without an answer of the server the chat is there
@@ -71,6 +101,9 @@ final class Partings extends Notifier<Map<String, Parting>> {
 
   Timer? _timer;
   bool _isAway = false;
+
+  /// So many are looked at, and may only be hidden. Nothing is said before.
+  int _unsorted = 0;
   AppLifecycleListener? _lifecycle;
 
   @override
@@ -89,8 +122,16 @@ final class Partings extends Notifier<Map<String, Parting>> {
         // Nothing of it goes over into the next session.
         if (account == AccountState.ended ||
             account == AccountState.signedOut) {
-          scheduleMicrotask(takeAllBack);
+          scheduleMicrotask(_endAll);
+        } else {
+          scheduleMicrotask(_onChats);
         }
+      })
+      ..listen(chatToastProvider, (_, toast) {
+        // Without the way back no time runs. It comes again after the other one.
+        if (_waiting.isEmpty || toast?.note == ChatNote.leaving) return;
+        _timer?.cancel();
+        if (toast == null) scheduleMicrotask(_wait);
       })
       // A provider may not change while another one does.
       ..listen(chatsProvider, (_, _) => scheduleMicrotask(_onChats));
@@ -98,10 +139,11 @@ final class Partings extends Notifier<Map<String, Parting>> {
     final store = ref.read(localStoreProvider);
     final left = {
       for (final chat in ref.read(chatsProvider))
-        if (store['$_name${chat.id}'] != null)
-          chat.id: Parting(chat, successor: Successor.asking),
+        if (store['$_name${chat.id}'] case final last?)
+          chat.id: _partingOf(chat, last),
     };
     if (left.isNotEmpty) scheduleMicrotask(() => _askAll(left.values));
+    scheduleMicrotask(_onChats);
     return left;
   }
 
@@ -123,6 +165,34 @@ final class Partings extends Notifier<Map<String, Parting>> {
     isAway ? _timer?.cancel() : _wait();
   }
 
+  static const _noMessage = 'none';
+
+  Parting _partingOf(Chat chat, String last, {bool wasOpen = false}) => Parting(
+    chat,
+    successor: Successor.asking,
+    wasOpen: wasOpen,
+    lastMessage: last == _noMessage ? null : last,
+    losesUnsent:
+        ref.read(draftsProvider).of(chat.id).trim().isNotEmpty ||
+        _account.scheduled.all.any((m) => m.chatId == chat.id) ||
+        switch (chat.lastMessage?.delivery) {
+          Delivery.sending || Delivery.failed => true,
+          _ => false,
+        },
+  );
+
+  /// Whether the other person has written since. Nobody has read that, and it
+  /// would be gone. In a group somebody always writes: there it does not count.
+  bool _isWanted(Parting parting, Chat now) {
+    final last = now.lastMessage;
+    return now.isDirect &&
+        last != null &&
+        last.senderId != ref.read(userIdProvider) &&
+        last.id != parting.lastMessage &&
+        // Not an older one, because the newest was deleted.
+        !last.time.isBefore(parting.chat.lastMessage?.time ?? last.time);
+  }
+
   Iterable<Parting> get _waiting => state.values.where((p) => !p.isSent);
 
   /// Takes [chat] out of the list, and leaves it once the time to undo is over.
@@ -133,17 +203,18 @@ final class Partings extends Notifier<Map<String, Parting>> {
     if (state.containsKey(id)) return;
     _timer?.cancel();
     final wasOpen = ref.read(openChatProvider) == id;
-    final parting = Parting(
-      chat,
-      successor: Successor.asking,
-      wasOpen: wasOpen,
-    );
+    final last = chat.lastMessage?.id ?? _noMessage;
+    final parting = _partingOf(chat, last, wasOpen: wasOpen);
     state = {...state, id: parting};
     if (wasOpen) ref.read(openChatProvider.notifier).open(null);
     final store = ref.read(localStoreProvider);
-    store['$_name$id'] = 'waiting';
+    store['$_name$id'] = last;
     // The next moment can be the last one of the app.
     unawaited(store.flush());
+    // What was said before makes room, now that there is something newer.
+    if (ref.read(chatToastProvider)?.note != ChatNote.leaving) {
+      _toasts.show(null);
+    }
     await _askAll([parting]);
   }
 
@@ -157,11 +228,15 @@ final class Partings extends Notifier<Map<String, Parting>> {
     final id = chat.id;
     var isFromBridge = chat.bridge != null || chat.isWithBot;
     if (!isFromBridge) {
+      _unsorted++;
       try {
+        // Asked anew: a mark can have come since the row was drawn.
         isFromBridge = await _account.isFromBridge(id);
       } on AccountException {
         // Nobody can tell, so nothing is done that cannot be undone.
         isFromBridge = true;
+      } finally {
+        _unsorted--;
       }
     }
     if (!_isStillWaiting(id)) return;
@@ -197,7 +272,7 @@ final class Partings extends Notifier<Map<String, Parting>> {
       }
       // This one asks the server, which can take a while. It is said meanwhile.
       _learn(id, Successor.asking, canComeBack: canComeBack);
-      _showToast();
+      _wait();
       await settings.loadMembers();
       if (!_isStillWaiting(id)) return;
       _learn(
@@ -231,7 +306,10 @@ final class Partings extends Notifier<Map<String, Parting>> {
   /// them back.
   void _wait() {
     _timer?.cancel();
-    if (_waiting.isEmpty) return;
+    if (!ref.mounted || _unsorted > 0 || _waiting.isEmpty) return;
+    // Another toast is read first. This one comes after it.
+    final toast = ref.read(chatToastProvider);
+    if (toast != null && toast.note != ChatNote.leaving) return;
     _showToast();
     if (_isAway || _waiting.any((p) => p.successor == Successor.asking)) return;
     _timer = Timer(AppDurations.undo, () => unawaited(_finish()));
@@ -262,6 +340,12 @@ final class Partings extends Notifier<Map<String, Parting>> {
     if (open != null && ref.read(openChatProvider) == null) {
       ref.read(openChatProvider.notifier).open(open.chat.id);
     }
+  }
+
+  void _endAll() {
+    if (!ref.mounted) return;
+    takeAllBack();
+    [...state.keys].forEach(_forget);
   }
 
   /// Whoever opens the chat, by a notice or from the search, wants it.
@@ -310,22 +394,44 @@ final class Partings extends Notifier<Map<String, Parting>> {
 
   void _onChats() {
     if (!ref.mounted) return;
+    final chats = {for (final chat in ref.read(chatsProvider)) chat.id: chat};
     // Left on another device, or put out by others.
     final gone = [
       for (final id in state.keys)
-        if (!_isThere(id)) id,
+        if (!chats.containsKey(id)) id,
+    ];
+    final wanted = [
+      for (final parting in _waiting)
+        if (chats[parting.chat.id] case final now? when _isWanted(parting, now))
+          now,
     ];
     gone.forEach(_forget);
-    if (gone.isNotEmpty && _waiting.isEmpty) {
+    for (final Chat(:id) in wanted) {
+      _forget(id);
+    }
+    if ((gone.isNotEmpty || wanted.isNotEmpty) && _waiting.isEmpty) {
       _timer?.cancel();
       _endToast();
     }
-    // After a start some chats come late.
+    if (wanted.lastOrNull case final chat?) {
+      _toasts.show(ChatToast(ChatNote.wanted, chat: chat));
+    }
     final store = ref.read(localStoreProvider);
+    // Whoever comes back into a chat one day does not leave it by an old note.
+    // Not right after a start, when the account does not know all of them yet.
+    if (ref.read(accountStateProvider) == AccountState.online) {
+      for (final name in store.namesWith(_name)) {
+        if (!chats.containsKey(name.substring(_name.length))) {
+          store[name] = null;
+        }
+      }
+    }
+    // After a start some chats come late.
     final late = [
       for (final chat in ref.read(chatsProvider))
-        if (store['$_name${chat.id}'] != null && !state.containsKey(chat.id))
-          Parting(chat, successor: Successor.asking),
+        if (store['$_name${chat.id}'] case final last?
+            when !state.containsKey(chat.id))
+          _partingOf(chat, last),
     ];
     if (late.isEmpty) return;
     state = {...state, for (final parting in late) parting.chat.id: parting};
@@ -333,38 +439,63 @@ final class Partings extends Notifier<Map<String, Parting>> {
   }
 }
 
-/// Chats of bridges that the user has put out of the list, by their ID, and
-/// how far they had come then. Only here: neither the server nor the other
-/// service hears of it. The next message brings one back, and so does opening
-/// it from the search.
-final hiddenChatsProvider =
-    NotifierProvider<HiddenChats, Map<String, DateTime>>(HiddenChats.new);
+/// Up to where the user knew a chat that was put out of the list.
+typedef HiddenSince = ({DateTime time, String? message});
 
-final class HiddenChats extends Notifier<Map<String, DateTime>> {
+/// Chats of bridges that the user has put out of the list, by their ID. Only
+/// here: neither the server nor the other service hears of it. The next message
+/// brings one back, and so does opening it from the search.
+final hiddenChatsProvider =
+    NotifierProvider<HiddenChats, Map<String, HiddenSince>>(HiddenChats.new);
+
+final class HiddenChats extends Notifier<Map<String, HiddenSince>> {
   static const _name = 'hidden:';
-  static final _start = DateTime.utc(1970);
 
   @override
-  Map<String, DateTime> build() {
+  Map<String, HiddenSince> build() {
     ref
       ..watch(userIdProvider)
+      ..listen(accountStateProvider, (_, _) => scheduleMicrotask(_onChats))
       ..listen(chatsProvider, (_, _) => scheduleMicrotask(_onChats));
+    scheduleMicrotask(_onChats);
     final store = ref.read(localStoreProvider);
     return {
       for (final name in store.namesWith(_name))
-        name.substring(_name.length): DateTime.tryParse(store[name]!) ?? _start,
+        name.substring(_name.length): _read(store[name]!),
     };
   }
 
-  static bool _isOver(Chat chat, DateTime until) =>
-      chat.lastMessage?.time.isAfter(until) ?? false;
+  static HiddenSince _read(String value) {
+    final [time, ...message] = value.split(' ');
+    return (
+      time: DateTime.tryParse(time) ?? DateTime.utc(1970),
+      message: message.firstOrNull,
+    );
+  }
+
+  /// A bridge gives a message the time of the other service, which can lie
+  /// before the last one. So an unread one counts too, whatever its time is.
+  static bool _isOver(Chat chat, HiddenSince since) {
+    final last = chat.lastMessage;
+    return last != null &&
+        last.id != since.message &&
+        last.key != since.message &&
+        (last.time.isAfter(since.time) || chat.unread > 0 || chat.mentions > 0);
+  }
 
   void hide(Chat chat) {
-    final until = chat.lastMessage?.time ?? _start;
-    state = {...state, chat.id: until};
-    ref.read(localStoreProvider)['$_name${chat.id}'] = until
-        .toUtc()
-        .toIso8601String();
+    final now = clockTime();
+    final last = chat.lastMessage;
+    // A clock that is wrong elsewhere must not hide it for years.
+    final since = (
+      time: last == null || last.time.isAfter(now) ? now : last.time,
+      message: last?.key,
+    );
+    state = {...state, chat.id: since};
+    ref.read(localStoreProvider)['$_name${chat.id}'] = [
+      since.time.toUtc().toIso8601String(),
+      ?since.message,
+    ].join(' ');
   }
 
   void show(String id) {
@@ -375,11 +506,13 @@ final class HiddenChats extends Notifier<Map<String, DateTime>> {
 
   /// What came back stays, also if its newest message is deleted.
   void _onChats() {
-    if (!ref.mounted) return;
-    for (final chat in ref.read(chatsProvider)) {
-      if (state[chat.id] case final until? when _isOver(chat, until)) {
-        show(chat.id);
-      }
+    if (!ref.mounted || state.isEmpty) return;
+    final chats = {for (final chat in ref.read(chatsProvider)) chat.id: chat};
+    final isOnline = ref.read(accountStateProvider) == AccountState.online;
+    for (final MapEntry(key: id, value: since) in {...state}.entries) {
+      final chat = chats[id];
+      // Whoever comes back into one that was left sees it.
+      if (chat == null ? isOnline : _isOver(chat, since)) show(id);
     }
   }
 }

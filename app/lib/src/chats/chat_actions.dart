@@ -37,6 +37,9 @@ enum ChatNote {
   /// [ChatToast.chat] is there again. With [ChatToast.problem].
   notLeft,
 
+  /// [ChatToast.chat] stays, because the other person wrote meanwhile.
+  wanted,
+
   /// Of a bridge: only out of the list, until somebody writes.
   hidden,
 
@@ -61,7 +64,7 @@ final class ChatToast {
   /// Whom it is about, with [ChatNote.declined] and [ChatNote.ignored].
   final Person? person;
 
-  /// With [ChatNote.notLeft] and [ChatNote.hidden].
+  /// With [ChatNote.notLeft], [ChatNote.wanted] and [ChatNote.hidden].
   final Chat? chat;
 
   /// With [ChatNote.pinMoved]: the first is 1.

@@ -22,6 +22,7 @@ void main() {
     TextDirection direction = TextDirection.ltr,
     bool reduceMotion = false,
     EdgeInsets system = EdgeInsets.zero,
+    double width = 400,
   }) => tester.pumpWidget(
     WidgetsApp(
       color: const Color(0xFFFFFFFF),
@@ -42,7 +43,7 @@ void main() {
                 child: Align(
                   alignment: Alignment.topLeft,
                   child: SizedBox(
-                    width: 400,
+                    width: width,
                     child: ListView(
                       children: [
                         for (var i = 0; i < rows; i++)
@@ -174,6 +175,33 @@ void main() {
     expect(leftOf(tester), 0);
     expect(find.text('Delete'), findsNothing);
   });
+
+  for (final width in [304.0, 344.0, 374.0]) {
+    testWidgets('a finger that slips on an open row of $width does nothing', (
+      tester,
+    ) async {
+      await show(tester, width: width);
+      await (await pull(tester, -120, from: width - 20)).up();
+      await tester.pumpAndSettle();
+      final rest = leftOf(tester);
+      final delete = tester.getCenter(find.text('Delete'));
+      await (await pull(tester, -40, from: delete.dx)).up();
+      await tester.pumpAndSettle();
+      expect(done, isEmpty);
+      expect(leftOf(tester), rest);
+      // Nor does pulling only as far as both can be read.
+      await tester.tapAt(const Offset(60, 30));
+      await tester.pumpAndSettle();
+      await (await pull(tester, -205, from: width - 20)).up();
+      await tester.pumpAndSettle();
+      expect(done, isEmpty);
+      expect(leftOf(tester), rest);
+      // On purpose it still goes.
+      await (await pull(tester, -100, from: width - 40)).up();
+      expect(done, ['delete 0']);
+      await tester.pumpAndSettle();
+    });
+  }
 
   testWidgets('it comes back if nobody takes it away', (tester) async {
     await show(tester);

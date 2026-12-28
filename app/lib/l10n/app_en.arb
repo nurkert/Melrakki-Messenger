@@ -609,7 +609,9 @@
   "requestsFolded": "{count, plural, =1{1 request} other{{count} requests}}",
   "requestsFoldedText": "Show all and answer them",
   "invitationDirect": "Would like to write to you",
+  "invitationDirectNew": "Somebody new would like to write to you",
   "invitationGroup": "{person} invites you",
+  "invitationGroupNew": "{person}, somebody new to you, invites you",
   "invitationAnswer": "{person} lets you in",
   "invitationSpace": "{person} invites you to a collection of chats",
   "invitationExplained": "Names can be chosen freely. Only the full ID says who it really is. If you decline, the servers see that, and so can the person.",
@@ -748,11 +750,13 @@
   "leavingLast": "Nobody else can manage it then.",
   "leavingUnknown": "Whether somebody else can manage it could not be checked.",
   "leavingDoor": "To come back you need somebody who lets you in.",
+  "leavingUnsent": "What you have not sent there goes too.",
   "leavingMany": "{count, plural, =1{1 chat is} other{{count} chats are}} being deleted or left.",
   "leavingManyLast": "Nobody else can manage one of them then.",
   "leavingManyDoor": "To come back you may need somebody who lets you in.",
   "notLeft": "“{name}” is still there. {problem}",
-  "hidden": "“{name}” is hidden until somebody writes. Nothing changes at the other service.",
+  "wantedChat": "“{name}” stays: there is a new message.",
+  "hidden": "“{name}” is hidden until somebody writes. You are still in it.",
   "hiddenOf": "“{name}” is hidden until somebody writes. Nothing changes at {service}.",
   "actionLeaveChat": "Delete or leave the chat",
   "fullSwipeTitle": "Swiping all the way",
@@ -903,6 +907,13 @@
       }
     }
   },
+  "@wantedChat": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "@notLeft": {
     "placeholders": {
       "name": {
@@ -941,6 +952,13 @@
     "placeholders": {
       "count": {
         "type": "int"
+      }
+    }
+  },
+  "@invitationGroupNew": {
+    "placeholders": {
+      "person": {
+        "type": "String"
       }
     }
   },

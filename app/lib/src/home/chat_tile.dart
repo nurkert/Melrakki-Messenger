@@ -74,7 +74,7 @@ List<AppContextMenuEntry> _entriesFor(
 /// that comes through a bridge is only hidden.
 AppContextMenuEntry _goodbye(AppLocalizations texts, WidgetRef ref, Chat chat) {
   void leave() => unawaited(ref.read(partingsProvider.notifier).leave(chat));
-  return chat.bridge != null
+  return onlyHides(chat, ref.read(isFromBridgeProvider(chat.id)))
       ? AppContextMenuEntry(texts.menuHideChat, AppIcons.eyeOff, leave)
       : chat.isDirect
       ? AppContextMenuEntry(texts.swipeDelete, AppIcons.trash, leave)
@@ -204,6 +204,8 @@ class _ChatTileState extends ConsumerState<ChatTile> {
         : texts.listTimeSpoken(last.time, widget.now);
     final pinnedSize = AppPinnedGrid.avatarSize(touch: isNarrow);
     final colors = AppTheme.of(context).colors;
+    // The words on the button say what will happen.
+    final hides = onlyHides(chat, ref.watch(isFromBridgeProvider(chat.id)));
     void open() => ref.read(openChatProvider.notifier).open(chat.id);
     void openMenu(Rect place) => openChatMenu(context, ref, chat, place);
     return Focus(
@@ -256,16 +258,14 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                   ground: colors.swipeMute,
                 ),
                 AppSwipeAction(
-                  chat.bridge != null
+                  hides
                       ? texts.swipeHide
                       : chat.isDirect
                       ? texts.swipeDelete
                       : texts.swipeLeave,
                   _goodbye(texts, ref, chat).icon,
                   _goodbye(texts, ref, chat).onPressed,
-                  ground: chat.bridge != null
-                      ? colors.swipeMute
-                      : colors.swipeAway,
+                  ground: hides ? colors.swipeMute : colors.swipeAway,
                   takesAway: true,
                 ),
               ],

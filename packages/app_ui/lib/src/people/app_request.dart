@@ -112,13 +112,23 @@ class _AppRequestState extends State<AppRequest> with TickerProviderStateMixin {
   Timer? _patience;
   bool _isSlow = false;
 
+  /// It has just pushed another row away, perhaps from below a finger that was
+  /// on its way there. The answers can be pressed a moment later.
+  Timer? _settling;
+
   bool get _isBusy => widget.answers.any((answer) => answer.isBusy);
 
   @override
   void initState() {
     super.initState();
     _waitIfBusy();
-    if (widget.look == AppRequestLook.arriving) _turn.value = 0;
+    if (widget.look == AppRequestLook.arriving) {
+      _turn.value = 0;
+      _settling = Timer(
+        AppDurations.hint,
+        () => setState(() => _settling = null),
+      );
+    }
     _turn.addStatusListener((status) {
       // Whoever listens may not change anything while widgets are built.
       if (status.isCompleted) {
@@ -170,6 +180,7 @@ class _AppRequestState extends State<AppRequest> with TickerProviderStateMixin {
   @override
   void dispose() {
     _patience?.cancel();
+    _settling?.cancel();
     _turn.dispose();
     _close.dispose();
     super.dispose();
@@ -260,14 +271,17 @@ class _AppRequestState extends State<AppRequest> with TickerProviderStateMixin {
       builder: (context, _) =>
           row(Curves.easeOutCubic.transform(_close.value.clamp(0, 1))),
     );
-    final buttons = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final (i, answer) in answers.indexed) ...[
-          if (i > 0) const SizedBox(width: 8),
-          _Answer(answer, isOpen: !_isBusy),
+    final buttons = AbsorbPointer(
+      absorbing: _settling != null,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, answer) in answers.indexed) ...[
+            if (i > 0) const SizedBox(width: 8),
+            _Answer(answer, isOpen: !_isBusy),
+          ],
         ],
-      ],
+      ),
     );
     final padding = EdgeInsets.symmetric(
       horizontal: 10,

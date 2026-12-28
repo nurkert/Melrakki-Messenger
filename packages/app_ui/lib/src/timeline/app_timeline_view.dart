@@ -1277,7 +1277,14 @@ class _ItemState extends State<_Item> {
         hasFocus: _hasFocus,
         child: AppLightUp(
           shows: widget.shows,
-          onDone: () => widget.view._onLit(widget.id, widget.shows),
+          onDone: () {
+            // Built anew at another place, it goes on there.
+            if (widget.view._items[widget.id] case final item?
+                when item != this) {
+              return;
+            }
+            widget.view._onLit(widget.id, widget.shows);
+          },
           child: widget.child,
         ),
       ),

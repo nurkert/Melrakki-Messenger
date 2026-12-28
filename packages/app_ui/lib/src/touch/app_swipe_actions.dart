@@ -44,8 +44,10 @@ final class AppSwipeAction {
 /// each point from which it counts. Afterwards the row comes back.
 ///
 /// Towards the start the row uncovers buttons and stays open for a press.
-/// Pulled over more than half of its width, the one at [full] takes all of the
-/// room and is what letting go does. A quick swipe alone never gets there.
+/// Pulled over more than half of its width, and clearly further than where it
+/// stays open, the one at [full] takes all of the room and is what letting go
+/// does. A quick swipe alone never gets there, nor does a finger that slips on
+/// an open row.
 ///
 /// Only a shortcut: a menu offers the same.
 class AppSwipeActions extends StatefulWidget {
@@ -99,6 +101,13 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
 
   /// The part of the row from which a swipe towards the start is all the way.
   static const _all = 0.56;
+
+  /// At least so much further than the open buttons. On a narrow phone they take
+  /// more than that part of the row already.
+  static const _beyondOpen = 48.0;
+
+  /// From how far on the swipe that runs now is all the way.
+  double _whole = double.infinity;
 
   /// How far the row is to the right of its place, in pixels.
   late final _at = AnimationController.unbounded(vsync: this);
@@ -181,6 +190,8 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
     });
     // From where it is, if it was still on its way back to the same side.
     _pulled = math.max(0, _at.value * _side);
+    _whole = math.max(_width * _all, _opened + _beyondOpen);
+    if (_isOpen) _whole = math.max(_whole, _pulled + _counts);
   }
 
   /// [pixels] to the right.
@@ -196,7 +207,7 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
     final beyond = math.max(0.0, _pulled - free);
     final away = math.min(_pulled, free) + 40 * (1 - math.exp(-beyond / 60));
     _at.value = away * _side;
-    final further = isToEnd ? _further : _width * _all;
+    final further = isToEnd ? _further : _whole;
     final step = _hasFurther && away >= further
         ? 2
         : away >= _counts
