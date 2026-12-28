@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:ffi';
 import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
 
 import '../media_source.dart';
 import '../opus/ogg_opus.dart';
@@ -12,12 +15,13 @@ import 'loudness.dart';
 /// in memory as a whole, the samples never are: a minute of them takes 11 MB.
 /// All work is done in an isolate of its own. [close] has to be called.
 final class VoiceFile {
-  VoiceFile._(this._isolate, this._worker, this._messages, this._samples);
+  VoiceFile._(this._end, this._worker, this._messages, this._samples);
 
   /// Three hours as voices are recorded take a tenth of it.
   static const largest = 64 * 1024 * 1024;
 
-  final Isolate _isolate;
+  /// Ends the isolate by force.
+  final void Function() _end;
   final SendPort _worker;
   final Stream<Object?> _messages;
 
@@ -45,28 +49,54 @@ final class VoiceFile {
     final port = ReceivePort();
     final messages = port.asBroadcastStream();
     final first = messages.first;
-    final isolate = await Isolate.spawn(
-      _work,
-      (port.sendPort, TransferableTypedData.fromList([file])),
-      onExit: port.sendPort,
-      // Heard, so that nothing is printed.
-      onError: port.sendPort,
+    final stop = calloc<Bool>();
+    var isGone = false;
+    // The last message, or the port was closed because there is no isolate.
+    unawaited(
+      messages
+          .firstWhere((message) => message == null, orElse: () => null)
+          .then((_) {
+            isGone = true;
+            calloc.free(stop);
+            port.close();
+          }),
     );
+    final Isolate isolate;
+    try {
+      isolate = await Isolate.spawn(
+        _work,
+        (port.sendPort, TransferableTypedData.fromList([file]), stop.address),
+        onExit: port.sendPort,
+        // Heard, so that nothing is printed.
+        onError: port.sendPort,
+      );
+    } catch (_) {
+      first.ignore();
+      port.close();
+      rethrow;
+    }
+    // Never in the middle of its work: it has finalizers, and Dart 3.14 can crash
+    // if an isolate is ended while it makes one. So it is told to stop, and ends
+    // before it would do anything else.
+    void cutOff() {
+      if (isGone) return;
+      stop.value = true;
+      isolate.kill(priority: Isolate.beforeNextEvent);
+    }
+
     final answer = await Future.any([first, ?end]);
     if (isCancelled || answer is! (SendPort, int)) {
-      isolate.kill(priority: Isolate.immediate);
-      port.close();
+      cutOff();
       if (isCancelled) throw const SourceFailed();
       throw const FormatException('not Ogg/Opus');
     }
-    final voice = VoiceFile._(isolate, answer.$1, messages, answer.$2);
+    final voice = VoiceFile._(cutOff, answer.$1, messages, answer.$2);
     voice._answers = messages.listen((message) {
       if (message is (int, Object)) {
         voice._waiting.remove(message.$1)?.complete(message.$2);
         return;
       }
       // The isolate has ended.
-      port.close();
       voice._giveUp();
     });
     return voice;
@@ -147,10 +177,7 @@ final class VoiceFile {
         );
         _worker.send(null);
         _giveUp();
-        final timer = Timer(
-          patience,
-          () => _isolate.kill(priority: Isolate.immediate),
-        );
+        final timer = Timer(patience, _end);
         await ended;
         timer.cancel();
         await _answers.cancel();
@@ -180,11 +207,12 @@ Uint8List _header(int size) {
   return header.buffer.asUint8List();
 }
 
-Future<void> _work((SendPort, TransferableTypedData) start) async {
-  final (answers, file) = start;
+Future<void> _work((SendPort, TransferableTypedData, int) start) async {
+  final (answers, file, address) = start;
+  final stop = Pointer<Bool>.fromAddress(address);
   final OggOpusReader reader;
   try {
-    reader = OggOpusReader(file.materialize().asUint8List());
+    reader = OggOpusReader(file.materialize().asUint8List(), stop: stop);
   } on FormatException {
     return; // The end of the isolate says it.
   }
@@ -216,6 +244,8 @@ Future<void> _work((SendPort, TransferableTypedData) start) async {
         running.add(work);
       case (final int id, (final int from, final int count)):
         final samples = reader.read(from, count);
+        // Nobody waits for it, and it can be large.
+        if (stop.value) continue;
         answers.send((id, TransferableTypedData.fromList([samples])));
       default:
         questions.close();

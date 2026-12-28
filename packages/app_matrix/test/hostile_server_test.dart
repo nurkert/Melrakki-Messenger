@@ -12,6 +12,7 @@ import 'support/fake_device.dart';
 import 'support/fake_server.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 const mallory = '@mallory:example.test';
@@ -149,8 +150,11 @@ void main() {
     while (server.called('/rooms/').isEmpty) {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-    expect(server.called('/rooms/').first.path, endsWith('/members'));
+    await staysSo(
+      () => server.called('/rooms/').first.path,
+      endsWith('/members'),
+      time: const Duration(milliseconds: 200),
+    );
     expect(timeline.state.messages, hasLength(1));
   });
 
