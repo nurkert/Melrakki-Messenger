@@ -141,11 +141,13 @@ void main() {
       await app.pageIsThere(web);
       // Somebody fetches a code from another app. The vault closes, and with it
       // the sign-in at the bridge. The page is the same afterwards.
-      final requests = web.seen.length;
+      // Its script and what it loads in small parts may still be on the way.
+      int opened() => web.seen.where((one) => one.path == '/login').length;
+      expect(opened(), 1);
       await app.leaveAndComeBack();
       await app.waitFor(find.byType(WebSignInPage));
-      expect(web.seen, hasLength(requests), reason: 'nothing was loaded anew');
       await app.pressInPage(web);
+      expect(opened(), 1, reason: 'the page was not opened anew');
       await app.waitFor(find.text('Example is connected'));
       expect(find.byType(WebSignInPage), findsNothing);
       await app.press('Done');
