@@ -10,7 +10,7 @@
 #side .edge{--ground:var(--pane)}#main .edge{--ground:var(--base)}
 #main .edge i{backdrop-filter:none;mask:none;background:none}#main .edge i::before,#main .edge i::after{content:"";position:absolute;inset:0}
 #main .edge i::before{backdrop-filter:blur(calc(var(--edge-bubble-blur)*1px));mask:linear-gradient(#000 calc(100% - 24px),transparent calc(100% - 4px))}
-#main .edge i::after{opacity:var(--edge-bubble-veil);background:linear-gradient(var(--ground) calc(100% - 40px),color-mix(in srgb,var(--ground) 91%,transparent) calc(100% - 30px),color-mix(in srgb,var(--ground) 69%,transparent) calc(100% - 20px),color-mix(in srgb,var(--ground) 32%,transparent) calc(100% - 10px),transparent)}
+#main .edge i::after{background:color-mix(in srgb,var(--ground) calc(var(--edge-bubble-veil)*100%),transparent);mask:linear-gradient(#000 calc(100% - 40px),rgba(0,0,0,.91) calc(100% - 30px),rgba(0,0,0,.69) calc(100% - 20px),rgba(0,0,0,.32) calc(100% - 10px),transparent)}
 #app[data-glas=voll] .edge i{backdrop-filter:none;mask:none;background:var(--ground)}#app[data-glas=voll] #main .edge i::before,#app[data-glas=voll] #main .edge i::after{display:none}#app[data-glas=voll] #main .edge i{background:var(--ground)}#app[data-glas=voll] #lights{display:none}
 @media(prefers-contrast:more){.edge i,#main .edge i{backdrop-filter:none;mask:none;background:var(--ground)}#main .edge i::before,#main .edge i::after{display:none!important}#lights{display:none}}
 #bar h1 .fx{width:36px;height:36px;flex:none;transform:rotate(-3deg);margin-left:-6px}#app[data-mode=light] .fx{filter:drop-shadow(0 0 .5px var(--scene-fur-deep))}

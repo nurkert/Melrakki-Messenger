@@ -11,11 +11,13 @@ Widget _around(
   TextDirection direction = TextDirection.ltr,
   double scale = 1,
   double width = 360,
+  AppearanceSettings settings = const AppearanceSettings(),
 }) => MediaQuery(
   data: MediaQueryData(textScaler: TextScaler.linear(scale)),
   child: Directionality(
     textDirection: direction,
     child: AppTheme(
+      settings: settings,
       child: Align(
         alignment: Alignment.topLeft,
         child: SizedBox(
@@ -407,12 +409,58 @@ void main() {
     });
   }
 
-  test('names of people can be read on every bubble', () {
-    double contrast(Color a, Color b) {
-      final (one, other) = (a.computeLuminance(), b.computeLuminance());
-      return (math.max(one, other) + 0.05) / (math.min(one, other) + 0.05);
-    }
+  double contrast(Color a, Color b) {
+    final (one, other) = (a.computeLuminance(), b.computeLuminance());
+    return (math.max(one, other) + 0.05) / (math.min(one, other) + 0.05);
+  }
 
+  for (final brightness in Brightness.values) {
+    testWidgets('the time can be read on every bubble and picture, '
+        '${brightness.name}', (tester) async {
+      final colors = brightness == Brightness.dark
+          ? AppColors.dark
+          : AppColors.light;
+      Color said() => tester.widget<Text>(find.text('12:30')).style!.color!;
+      for (final isMine in [true, false]) {
+        for (final lane in [null, colors.lane1, colors.lane2, colors.lane3]) {
+          await tester.pumpWidget(
+            _around(
+              settings: AppearanceSettings(brightness: brightness),
+              AppBubble(
+                text: 'x',
+                isMine: isMine,
+                tint: lane,
+                corner: const AppBubbleCorner(time: '12:30'),
+                semanticLabel: 'x',
+              ),
+            ),
+          );
+          final box = tester.widget<Container>(
+            find
+                .descendant(
+                  of: find.byType(AppBubbleLook),
+                  matching: find.byType(Container),
+                )
+                .first,
+          );
+          final ground = (box.decoration! as BoxDecoration).color!;
+          expect(
+            contrast(Color.alphaBlend(said(), ground), ground),
+            greaterThanOrEqualTo(4.5),
+            reason: 'mine: $isMine, lane: $lane',
+          );
+        }
+      }
+      // Snow is the worst that a picture can be.
+      final ground = Color.alphaBlend(
+        colors.mediaOverlay,
+        const Color(0xFFFFFFFF),
+      );
+      expect(contrast(colors.onColor, ground), greaterThanOrEqualTo(4.5));
+    });
+  }
+
+  test('names of people can be read on every bubble', () {
     for (final (colors, isDark) in [
       (AppColors.light, false),
       (AppColors.dark, true),

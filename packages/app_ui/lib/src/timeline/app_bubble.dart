@@ -691,6 +691,9 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
     final quiet = isMine && !isQuiet
         // On the dark bubble the muted colour would be hard to read.
         ? color.withValues(alpha: 0.72)
+        // The trace of a lane takes a little of its contrast.
+        : widget.bubble.tint != null && !isQuiet
+        ? color.withValues(alpha: 0.66)
         : colors.textMuted;
     final corner = widget.bubble.corner.isEmpty
         ? null
