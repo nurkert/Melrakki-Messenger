@@ -100,11 +100,22 @@ final class BridgeInvitations {
   }
 
   /// When the user came into [chatId], if a bridge has brought it: it fills
-  /// such a chat with messages from before. Null if that was not seen here.
+  /// such a chat with messages from before, also long after a start of the app.
+  /// Null if that is not known.
   DateTime? addedAt(String chatId) =>
       _brought.contains(chatId) || _bridged[chatId] != null
-      ? _entries[chatId]
+      ? _entries[chatId] ?? _storedEntry(chatId)
       : null;
+
+  DateTime? _storedEntry(String chatId) {
+    final client = _client;
+    final own = client
+        ?.getRoomById(RoomId(chatId))
+        ?.getState(EventTypes.RoomMember, client.userID!);
+    return own is Event && own.content['membership'] == 'join' && !_wasIn(own)
+        ? own.originServerTs
+        : null;
+  }
 
   Iterable<Room> _waiting(MatrixClient client) => client.rooms.where(
     (room) =>

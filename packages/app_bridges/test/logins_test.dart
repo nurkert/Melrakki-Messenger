@@ -31,8 +31,11 @@ void main() {
     expect(notes.all['1']!.isOut, isTrue);
     expect(notes.all['1']!.isTold, isFalse, reason: 'that is new');
     notes.take(notice(), LoginState.signedOut, at(5));
-    expect(notes.all, isEmpty, reason: 'the user has done that');
+    expect(notes.all['1']!.isOut, isFalse, reason: 'the user has done that');
     expect(notes.tell('1'), isFalse);
+    // What was said before that can come after it, with its key.
+    expect(notes.take(notice(), out, at(4)), isFalse);
+    expect(notes.all['1']!.isOut, isFalse);
   });
 
   test('what does not say whether it is signed in changes nothing', () {
@@ -61,12 +64,14 @@ void main() {
       final last = <String, bool>{};
       for (final (:login, :state, time: _) in said) {
         if (state == out) last[login] = true;
-        if (state == LoginState.connected || state == LoginState.importing) {
+        if (const {
+          LoginState.connected,
+          LoginState.importing,
+          LoginState.signedOut,
+        }.contains(state)) {
           last[login] = false;
         }
       }
-      // Without that one, whose place nobody remembers.
-      if (said.any((one) => one.state == LoginState.signedOut)) continue;
       var notes = LoginNotes();
       for (final (:login, :state, :time) in [...said]..shuffle(random)) {
         notes.take(notice(login: login), state, time);
@@ -94,6 +99,17 @@ void main() {
       () => LoginNotes.read('{"1": {"at": 1, "out": true, "name": 5}}'),
       returnsNormally,
     );
+  });
+
+  test('many former accounts leave room for one that is signed out', () {
+    final notes = LoginNotes();
+    for (var i = 0; i < 20; i++) {
+      notes.take(notice(login: '$i'), LoginState.connected, at(i));
+    }
+    expect(notes.take(notice(login: 'new'), out, at(30)), isTrue);
+    expect(notes.all['new']!.isOut, isTrue);
+    expect(notes.all, hasLength(20));
+    expect(notes.all, isNot(contains('0')), reason: 'the oldest');
   });
 
   test('a service that nothing describes uses the usual words', () async {

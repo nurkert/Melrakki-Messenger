@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
@@ -314,6 +315,65 @@ void main() {
       expect(account.services.now.found, isEmpty);
     });
   });
+
+  test('the yes ends the line about people without a device, live', () async {
+    final found = await start({_dm: world.room(_dm, isEncrypted: true)});
+    final timeline = await account.openTimeline(_dm);
+    bool saysIt(TimelineState state) => state.issues.any(
+      (one) => one.userId == lena && one.problem == RecipientProblem.noKeys,
+    );
+    Future<TimelineState> shows({required bool line}) => until(
+      timeline.states,
+      () => timeline.state,
+      (state) => saysIt(state) == line,
+      timeout: const Duration(seconds: 5),
+    );
+    await shows(line: true);
+    expect(await account.services.show(found.single), isNull);
+    await shows(line: false);
+    // Nor is anything believed any more once it is taken back.
+    await account.services.stopShowing(account.services.now.shown.single.id);
+    await shows(line: true);
+    await timeline.close();
+  });
+
+  test(
+    'who signs out while it is looked can look in the next session',
+    () async {
+      final asked = Completer<void>();
+      final answer = Completer<void>();
+      server.push({
+        'rooms': {
+          'join': {_dm: world.room(_dm)},
+        },
+      });
+      await account.signInTo(server);
+      await services((now) => now.unanswered.isNotEmpty);
+      server.overrides['/register/available'] = (_) async {
+        if (!asked.isCompleted) asked.complete();
+        await answer.future;
+        return (403, {'errcode': 'M_FORBIDDEN'});
+      };
+      final first = account.services.look();
+      await asked.future;
+      await account.signOut();
+      server.overrides['/register/available'] = (_) =>
+          (403, {'errcode': 'M_FORBIDDEN'});
+      server.push({
+        'rooms': {
+          'join': {_dm: world.room(_dm)},
+        },
+      });
+      await account.signInTo(server);
+      await services((now) => now.unanswered.isNotEmpty);
+      await account.services.look().timeout(const Duration(seconds: 5));
+      expect(account.services.now.found, hasLength(1));
+      answer.complete();
+      await first;
+      expect(account.services.now.found, hasLength(1));
+      expect(account.services.now.isLooking, isFalse);
+    },
+  );
 
   test('a new identity is one question, and its yes ends all others', () async {
     keys[bot] = 'one';
@@ -659,6 +719,22 @@ void main() {
       expect(news.expand((n) => n.invitations), isEmpty);
     }, timeout: const Timeout(Duration(minutes: 5)));
 
+    test('waits after a restart without becoming a question', () async {
+      await confirmed();
+      refuses = (_) =>
+          (429, {'errcode': 'M_LIMIT_EXCEEDED', 'retry_after_ms': 60000});
+      invite(fresh);
+      await services((now) => now.arriving == 1);
+      await account.close();
+      server.isOnline = false;
+      await open();
+      final entries = [account.directory.entries];
+      account.directory.entryUpdates.listen(entries.add);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(entries.expand((e) => e.invitations), isEmpty);
+      expect(account.services.now.arriving, 1);
+    });
+
     test('that the server refuses becomes a question', () async {
       await confirmed();
       refuses = (_) => (403, {'errcode': 'M_FORBIDDEN'});
@@ -688,7 +764,7 @@ void main() {
     test('brings no news with what was written before', () async {
       await confirmed();
       final told = <String>{};
-      account.news.listen((news) {
+      void listen() => account.news.listen((news) {
         for (final chat in news.chats) {
           if (chat.chat.id != fresh) continue;
           told.addAll([
@@ -698,6 +774,7 @@ void main() {
           ]);
         }
       });
+      listen();
       Map<String, Object?> old(String words) => {
         ...text(words, sender: lena),
         'origin_server_ts': DateTime.now()
@@ -724,6 +801,21 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
       expect(told, {'Hello'});
+
+      // It can still be at it after a restart.
+      await account.close();
+      await open();
+      told.clear();
+      listen();
+      await account.reaches(AccountState.online);
+      says(old('filled in later'));
+      await settle();
+      expect(told, isEmpty);
+      says(text('Hello again', sender: lena));
+      for (var i = 0; i < 100 && told.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(told, {'Hello again'});
     });
   });
 
@@ -942,6 +1034,61 @@ void main() {
       expect(account.services.now.signedOut, hasLength(1));
       world.happens(chat('one'), events: [text('Hi', sender: lena)]);
       await services((now) => now.signedOut.isEmpty);
+    });
+
+    test('is not lost while the bridge had stopped', () async {
+      keys[bot] = 'one';
+      await confirmed({
+        _talk: talk(timeline: [text('Hello', sender: bot)]),
+      });
+      await settle();
+      await account.sdkClient!.updateUserDeviceKeys(additionalUsers: {bot});
+      // Somebody sets it up anew, so the user is signed out as well.
+      keys[bot] = 'two';
+      server.pushDevicesChanged(bot);
+      final stop = (await services((now) => now.stopped.isNotEmpty))
+          .stopped
+          .single;
+      world.happens(_talk, events: [state('BAD_CREDENTIALS')]);
+      await settle();
+      expect(account.services.now.signedOut, isEmpty);
+      expect(await account.services.showAgain(stop), isNull);
+      await isOut();
+    });
+
+    test('nor while the user had taken the yes back', () async {
+      await confirmed({
+        _talk: talk(timeline: [text('Hello', sender: bot)]),
+      });
+      await settle();
+      await account.services.stopShowing(account.services.now.shown.single.id);
+      world.happens(_talk, events: [state('BAD_CREDENTIALS')]);
+      await settle();
+      final again = account.services.now.found!.single;
+      expect(await account.services.show(again), isNull);
+      await isOut();
+    });
+
+    test('is asked for again where the server had no answer', () async {
+      var refusals = 0;
+      await confirmed({
+        _talk: talk(timeline: [text('chatter', sender: bot)]),
+      });
+      await account.close();
+      server.overrides['/rooms/'] = (call) async {
+        if (!call.path.endsWith('/messages')) return world.membersOf(call);
+        if (refusals++ == 0) return (403, {'errcode': 'M_FORBIDDEN'});
+        return (
+          200,
+          {
+            'chunk': [state('BAD_CREDENTIALS')],
+            'start': 'a',
+          },
+        );
+      };
+      await open();
+      // Without another start or a break of the line.
+      await isOut();
     });
 
     test('goes with the bridge, and nothing of it stays', () async {

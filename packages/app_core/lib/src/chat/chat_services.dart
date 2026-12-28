@@ -165,6 +165,24 @@ final class SignedOutService {
   final String chatId;
 }
 
+/// The bot of a bridge has written something that cannot be read on this device,
+/// so nobody knows whether an account is still signed in. The chat with it is
+/// hidden, so the user has to hear of that.
+final class UnreadableService {
+  const UnreadableService({
+    required this.service,
+    required this.name,
+    required this.chatId,
+  });
+
+  /// See [FoundService.service].
+  final String service;
+  final String name;
+
+  /// The chat in which it stands, see `ChatAccount.chatsWithBots`.
+  final String chatId;
+}
+
 /// All that is known about connections to other services at one moment.
 final class ServicesNow {
   ServicesNow({
@@ -173,11 +191,13 @@ final class ServicesNow {
     this.isLooking = false,
     List<ShownService> shown = const [],
     List<SignedOutService> signedOut = const [],
+    List<UnreadableService> unreadable = const [],
     this.arriving = 0,
   }) : unanswered = Set.unmodifiable(unanswered),
        found = found == null ? null : List.unmodifiable(found),
        shown = List.unmodifiable(shown),
-       signedOut = List.unmodifiable(signedOut);
+       signedOut = List.unmodifiable(signedOut),
+       unreadable = List.unmodifiable(unreadable);
 
   /// The IDs of those that have made chats here and that the user has not
   /// chosen. Nobody was asked about them: anybody can cause such an entry, so
@@ -193,6 +213,10 @@ final class ServicesNow {
 
   /// What the user has not been told yet, or has not put away.
   final List<SignedOutService> signedOut;
+
+  /// The same. Only those whose key had time to come, and after which nothing
+  /// shows that the account still works.
+  final List<UnreadableService> unreadable;
 
   /// How many chats of these services are still to be added.
   final int arriving;
@@ -237,4 +261,7 @@ abstract interface class ChatServices {
   /// The user was told of [service]. It is not said again before the account
   /// was in between.
   Future<void> dismiss(SignedOutService service);
+
+  /// The user was told of [service]. It is said again only for a later message.
+  Future<void> dismissUnreadable(UnreadableService service);
 }

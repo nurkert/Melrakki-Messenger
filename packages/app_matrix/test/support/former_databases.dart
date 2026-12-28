@@ -187,9 +187,10 @@ const formerWork = <List<String>>[
   [
     ..._seventhWork,
     'CREATE TABLE bot_logins (chat_id TEXT PRIMARY KEY, '
-        'read_to TEXT, logins TEXT NOT NULL, locked TEXT NOT NULL)',
+        'read_to TEXT, logins TEXT NOT NULL, locked TEXT NOT NULL, '
+        'told_to INTEGER NOT NULL)',
     "INSERT INTO bot_logins VALUES ('!bot:example.test', 'last', "
-        '\'{"1555":{"at":1800,"out":true,"name":"+1 555"}}\', \'[]\')',
+        '\'{"1555":{"at":1800,"out":true,"name":"+1 555"}}\', \'[]\', 1900)',
   ],
 ];
 

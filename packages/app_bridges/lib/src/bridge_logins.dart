@@ -101,14 +101,15 @@ final class LoginNotes {
           _all[notice.login] = before._with(name: name, time: time);
           return true;
         }
-        if (before == null && _all.length >= _most) return false;
+        if (before == null && !_hasRoom()) return false;
         _all[notice.login] = NotedLogin(name: name, time: time, isOut: true);
-      case LoginState.connected || LoginState.importing:
-        if (before == null && _all.length >= _most) return false;
+      case LoginState.connected ||
+          LoginState.importing ||
+          // The user has done that. It is remembered, because something older
+          // can still come.
+          LoginState.signedOut:
+        if (before == null && !_hasRoom()) return false;
         _all[notice.login] = NotedLogin(name: name, time: time, isOut: false);
-      case LoginState.signedOut:
-        // The user has done that.
-        return _all.remove(notice.login) != null;
       case LoginState.connecting ||
           LoginState.interrupted ||
           LoginState.unknown:
@@ -118,10 +119,24 @@ final class LoginNotes {
     return true;
   }
 
+  /// Whether another account can be noted. The oldest one gives way of which
+  /// there is nothing left to say.
+  bool _hasRoom() {
+    if (_all.length < _most) return true;
+    String? oldest;
+    for (final MapEntry(key: login, value: one) in _all.entries) {
+      if (one.isOut && !one.isTold) continue;
+      if (oldest == null || one.time.isBefore(_all[oldest]!.time)) {
+        oldest = login;
+      }
+    }
+    return _all.remove(oldest) != null;
+  }
+
   /// The user was told that [login] is signed out.
   bool tell(String login) {
     final one = _all[login];
-    if (one == null || one.isTold) return false;
+    if (one == null || !one.isOut || one.isTold) return false;
     _all[login] = one._with(isTold: true);
     return true;
   }

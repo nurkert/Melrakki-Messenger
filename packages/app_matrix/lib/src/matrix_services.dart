@@ -58,6 +58,8 @@ final class MatrixServices implements ChatServices {
 
   void detach() {
     _client = null;
+    // What is still on its way is nothing for the next session.
+    _looking = null;
     unawaited(_news?.cancel());
     _news = null;
     _bots = const {};
@@ -132,6 +134,7 @@ final class MatrixServices implements ChatServices {
           ),
       ],
       signedOut: _client == null ? const [] : _logins?.signedOut ?? const [],
+      unreadable: _client == null ? const [] : _logins?.unreadable ?? const [],
       arriving: _arriving.waiting,
     );
     _changes.add(now);
@@ -152,10 +155,16 @@ final class MatrixServices implements ChatServices {
   }
 
   @override
-  Future<void> look() => _looking ??= _look().whenComplete(() {
-    _looking = null;
-    publish();
-  });
+  Future<void> look() {
+    if (_looking case final looking?) return looking;
+    late final Future<void> looking;
+    looking = _look().whenComplete(() {
+      if (!identical(_looking, looking)) return;
+      _looking = null;
+      publish();
+    });
+    return _looking = looking;
+  }
 
   Future<void> _look() async {
     final client = _client;
@@ -224,6 +233,10 @@ final class MatrixServices implements ChatServices {
   @override
   Future<void> dismiss(SignedOutService service) =>
       _logins?.tell(service).onError((_, _) {}) ?? Future.value();
+
+  @override
+  Future<void> dismissUnreadable(UnreadableService service) =>
+      _logins?.tellUnreadable(service).onError((_, _) {}) ?? Future.value();
 
   Future<ServiceProblem?> _try(
     Future<ServiceProblem?> Function() action,
