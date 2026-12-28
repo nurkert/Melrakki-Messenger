@@ -41,6 +41,11 @@ Future<void> prepare(MailStorage storage) async {
     preview: 'before',
     parts: [MailPart(path: '2', type: 'image/png', size: 1)],
   );
+  await box.checks.rest(3);
+  await box.saveVerdict(
+    6,
+    SenderVerdict(VerdictResult.unverified, checked: start),
+  );
   await box.conversations.joinLanes(4, 5);
   // The numbers of the entries are 1 to 5.
   await box.enqueue([
@@ -137,6 +142,9 @@ final mailWrites = <String, MailWrite>{
   ),
   'saveVerdict': (_, box) =>
       box.saveVerdict(1, SenderVerdict(VerdictResult.failed, checked: start)),
+  'forgetVerdicts': (_, box) => box.checks.forgetVerdicts(),
+  'rest': (_, box) => box.checks.rest(2),
+  'lookAgain': (_, box) => box.checks.lookAgain(3),
   'saveRaw': (_, box) =>
       box.saveRaw(4, _bytesOf(inventedMail(4, subject: '4'))),
   'savePart': (_, box) => box.savePart(4, '1', Stream.value([1, 2, 3])),

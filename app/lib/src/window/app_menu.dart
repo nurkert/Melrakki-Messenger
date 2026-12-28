@@ -41,6 +41,7 @@ const _app = [
     AppAction.openIgnored,
     AppAction.toggleBrightness,
     AppAction.lock,
+    AppAction.protect,
   ],
 ];
 const _conversation = [
@@ -168,6 +169,13 @@ class _AppMenuState extends State<AppMenu> {
   /// Without a server that can do it the menu does not speak of it.
   bool get _canSchedule => _possible.any((action) => action.isForScheduling);
 
+  /// An app without protection has no lock, and one with it is protected.
+  bool _isShown(AppAction action) => switch (action) {
+    AppAction.lock => !_possible.contains(AppAction.protect),
+    AppAction.protect => _possible.contains(action),
+    _ => !action.isForScheduling || _canSchedule,
+  };
+
   @override
   Widget build(BuildContext context) =>
       defaultTargetPlatform != TargetPlatform.macOS
@@ -188,7 +196,7 @@ class _AppMenuState extends State<AppMenu> {
         PlatformMenuItemGroup(
           members: [
             for (final action in group)
-              if (!action.isForScheduling || _canSchedule)
+              if (_isShown(action))
                 PlatformMenuItem(
                   label: texts.action(action),
                   shortcut: hasKeys

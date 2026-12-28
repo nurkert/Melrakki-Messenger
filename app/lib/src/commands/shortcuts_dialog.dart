@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/action_labels.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../protection/protection.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../shared/action_button.dart';
 import '../workplace/kept_chats.dart';
@@ -116,6 +117,15 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
       action.isOffered &&
       !(action.isForWindow && isTouchPlatform) &&
       !(action.isForWorkplace && ref.read(keptChatsProvider) == null) &&
+      switch (action) {
+        AppAction.lock => ref.read(protectionProvider).isProtected,
+        AppAction.protect => !ref.read(protectionProvider).isProtected,
+        // Elsewhere it is on the lock screen.
+        AppAction.eraseDevice =>
+          ref.read(keptChatsProvider) != null ||
+              !ref.read(protectionProvider).isProtected,
+        _ => true,
+      } &&
       !(action.isForScheduling && !ref.read(hasScheduledProvider));
 
   void _restore(AppAction action) {
@@ -189,7 +199,11 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
     final undo = _before == null ? null : _undo;
     final said =
         _said ??
-        (_shortcuts.isKept ? texts.shortcutsHint : texts.shortcutsNotKept);
+        (_shortcuts.isKept
+            ? texts.shortcutsHint
+            : ref.read(protectionProvider).isProtected
+            ? texts.shortcutsNotKept
+            : texts.shortcutsNotKeptOpen);
     return AppActions(
       handlers: {
         // The same keys close it again.

@@ -138,16 +138,29 @@ void main() {
       }
     });
 
+    test('a name in a comment behind the address', () {
+      final head = headOf('From: a@example.org (Anna Berg)');
+      expect(head.sender!.address, 'a@example.org');
+      expect(head.sender!.name, 'Anna Berg');
+      expect(head.warnings, isEmpty);
+      for (final odd in ['(b@example.net)', '(a) b@example.net', '(<b>)']) {
+        expect(headOf('From: a@example.org $odd').sender, isNull, reason: odd);
+      }
+    });
+
     test('a name keeps nothing that hides, and says so', () {
       final head = headOf(
         'From: =?utf-8?q?Bank=E2=80=AE_moc?= <a@example.net>',
       );
       expect(head.sender!.name, 'Bank moc');
       expect(head.warnings, {MailWarning.hiddenCharacters});
-      for (final hidden in ['\u200C', '\u200D', '\uFE0F', '\u034F', '\u2800']) {
+      for (final hidden in [
+        '\u200C', '\u200D', '\uFE0F', '\u034F', '\u2800', '\u180B', //
+        '\uFFF3', '\u{1BCA0}', '\u{1D173}', '\u{E0001}',
+      ]) {
         expect(headOf('From: Pay${hidden}pal <a@example.net>').warnings, {
           MailWarning.hiddenCharacters,
-        }, reason: hidden.codeUnits.single.toRadixString(16));
+        }, reason: hidden.runes.single.toRadixString(16));
       }
       final persian = headOf('From: می\u200Cخواهم <a@example.net>');
       expect(persian.warnings, isEmpty);
@@ -166,6 +179,12 @@ void main() {
       ]) {
         expect(warnings(name), {MailWarning.addressInName}, reason: name);
       }
+      expect(warnings('"bank@ example.com"'), {MailWarning.addressInName});
+      expect(warnings('"bank @ example.com"'), {MailWarning.addressInName});
+      expect(headOf('From: "bank@example.com  "@example.net').warnings, {
+        MailWarning.addressInName,
+      });
+      expect(warnings('"News @ Example.net"'), isEmpty);
       expect(warnings('"A@example.net"'), isEmpty);
       expect(warnings('"Ann @ Shop"'), isEmpty);
     });

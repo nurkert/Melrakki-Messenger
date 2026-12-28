@@ -381,7 +381,7 @@ void main() {
         await app.press('Later');
         await app.arrive();
         expect(find.text('New chats appear here.'), findsOneWidget);
-        const reminder = 'Write down the key of your account';
+        const reminder = 'Keep the key of your account';
         expect(find.text(reminder), findsOneWidget);
 
         // Another day it is still there, and does not come by itself.
@@ -390,13 +390,13 @@ void main() {
         expect(find.byType(AppKeySheet), findsNothing);
         await app.tap(find.text(reminder));
         expect(find.byType(AppKeySheet), findsOneWidget);
-        await app.press('I have written it down');
+        await app.press('I have kept it');
         await tester.enterText(
           find.byType(EditableText),
           testRecoveryKey.replaceFirst('5rr1', '5rr2'),
         );
         await app.press('Done');
-        expect(find.textContaining('not the key shown'), findsOneWidget);
+        expect(find.textContaining('Group 2 is not the one'), findsOneWidget);
         await tester.enterText(find.byType(EditableText), testRecoveryKey);
         await app.press('Done');
         await app.arrive();
@@ -789,7 +789,7 @@ void main() {
         app.account.failure = AccountFailure.keysNotBackedUp;
         await app.press('Sign out');
         expect(find.textContaining('only on this device'), findsOneWidget);
-        await app.press('Write down the key');
+        await app.press('Keep the key');
         await app.settle();
         expect(find.byType(AppDialog), findsNothing);
         expect(find.byType(AppKeySheet), findsOneWidget);

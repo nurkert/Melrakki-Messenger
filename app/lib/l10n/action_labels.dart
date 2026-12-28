@@ -80,6 +80,7 @@ extension ActionLabels on AppLocalizations {
     AppAction.lock => actionLock,
     AppAction.openWorkplaceChats => actionOpenWorkplaceChats,
     AppAction.eraseDevice => actionEraseDevice,
+    AppAction.protect => actionProtect,
     AppAction.openShortcuts => actionOpenShortcuts,
     AppAction.closeWindow => actionCloseWindow,
     AppAction.minimizeWindow => actionMinimizeWindow,

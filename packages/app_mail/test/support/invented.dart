@@ -22,7 +22,7 @@ MailAccount inventedAccount([String who = 'anna']) => MailAccount(
     port: 587,
     security: TransportSecurity.startTls,
   ),
-  trustedServers: ['mx.$who.example.org'],
+  trustedServers: [TrustedServer('mx.$who.example.org')],
 );
 
 /// The bytes of a mail as a server has them: with the line in which it says

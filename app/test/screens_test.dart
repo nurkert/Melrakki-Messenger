@@ -228,6 +228,7 @@ void main() {
         );
         await app.picture('setup-1-${look.name}');
         await app.press(t('Get started', 'Los geht’s'));
+        await app.press(t('Protect now', 'Jetzt schützen'));
         await app.keyboard();
         await app.picture('setup-2-${look.name}');
         await tester.enterText(find.byType(EditableText), 'short');
@@ -242,9 +243,7 @@ void main() {
         await app.press(t('Continue', 'Weiter'));
         await app.keyboard(0);
         await app.picture('setup-3-${look.name}');
-        await app.press(
-          t('I have written it down', 'Ich habe ihn aufgeschrieben'),
-        );
+        await app.press(t('I have kept it', 'Ich habe ihn aufbewahrt'));
         await app.keyboard();
         await tester.enterText(find.byType(EditableText), 'abcd efgh 12');
         await app.press(t('Finish', 'Fertigstellen'));
@@ -747,9 +746,7 @@ void main() {
         await app.picture('id-missing-${look.name}');
         await app.press(t('Set up', 'Einrichten'));
         await app.picture('id-sheet-${look.name}');
-        await app.press(
-          t('I have written it down', 'Ich habe ihn aufgeschrieben'),
-        );
+        await app.press(t('I have kept it', 'Ich habe ihn aufbewahrt'));
         await tester.enterText(find.byType(EditableText), testRecoveryKey);
         identity.failure = AccountFailure.wrongRecoveryKey;
         await app.press(t('Set up', 'Einrichten'));

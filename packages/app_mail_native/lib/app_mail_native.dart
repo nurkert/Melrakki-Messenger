@@ -6,6 +6,8 @@
 /// Every call works until it is done, so call it on an isolate of its own.
 library;
 
+export 'src/key_records.dart' hide mostTxtRecords;
+export 'src/looks.dart';
 export 'src/mail_domain.dart';
 export 'src/mail_field.dart';
 export 'src/native_mail.dart';

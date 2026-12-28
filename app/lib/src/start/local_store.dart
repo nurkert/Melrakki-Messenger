@@ -59,6 +59,7 @@ final class LocalStore {
     'issues_no_device',
     'bridges_told',
     'identity_later',
+    protectLater,
     'lane_hint',
     'link_previews',
     'link_previews_encrypted',
@@ -72,6 +73,10 @@ final class LocalStore {
     'draftBehind:',
     'draftBehindFor:',
   };
+
+  /// Somebody does not want to be reminded of the protection. It is about the
+  /// device, so it stays when another account comes.
+  static const protectLater = 'protect_later';
 
   static bool _isListed(String name) =>
       names.contains(name.substring(0, name.indexOf(':') + 1)) ||
@@ -151,7 +156,10 @@ final class LocalStore {
   /// shown to the next.
   void belongTo(String? userId) {
     if (userId != null && _values[_owner] == userId) return;
-    [..._values.keys].forEach(_remove);
+    [
+      for (final name in _values.keys)
+        if (name != protectLater) name,
+    ].forEach(_remove);
     this[_owner] = userId;
   }
 

@@ -23,17 +23,22 @@ class LastEndWay extends ConsumerWidget {
     final texts = AppLocalizations.of(context);
     return SheetWay(
       texts.lastEndWay(Brand.shortName),
-      onPressed: () async {
-        final notifier = ref.read(lastEndProvider.notifier);
-        final isDeleted = await showAppDialog<bool>(
-          context,
-          closeLabel: texts.close,
-          builder: (_) => _LastEndDialog(end.report),
-        );
-        if (isDeleted ?? false) notifier.say(null);
-      },
+      onPressed: () => unawaited(showLastEnd(context, ref)),
     );
   }
+}
+
+/// Everything that is known about the last end, with the way to delete it.
+Future<void> showLastEnd(BuildContext context, WidgetRef ref) async {
+  final end = ref.read(lastEndProvider);
+  if (end == null) return;
+  final notifier = ref.read(lastEndProvider.notifier);
+  final isDeleted = await showAppDialog<bool>(
+    context,
+    closeLabel: AppLocalizations.of(context).close,
+    builder: (_) => _LastEndDialog(end.report),
+  );
+  if (isDeleted ?? false) notifier.say(null);
 }
 
 class _LastEndDialog extends StatelessWidget {

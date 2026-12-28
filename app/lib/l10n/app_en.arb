@@ -64,10 +64,18 @@
   "copyDetails": "Copy the details",
   "lastEndWay": "{appName} ended unexpectedly last time",
   "lastEndTitle": "Ended unexpectedly",
+  "endedAgainText": "That has now happened several times in a row. So {appName} does not open by itself this time. Nothing was deleted.",
+  "@endedAgainText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
   "lastEndText": "This is all that is known about it. It holds nothing that you wrote or read. Nobody gets it unless you copy it and send it yourself. It is gone when the app is closed.",
   "lastEndDelete": "Delete",
   "welcomeTitle": "Welcome to {appName}",
-  "welcomeText": "First we protect what will be stored on this device. That takes a few minutes, a pen and paper.",
+  "welcomeText": "All your chats in one place. First you decide how what is stored on this device is protected.",
   "welcomeBegin": "Get started",
   "setupPassTitle": "Choose a passphrase",
   "setupPassText": "It encrypts everything on this device. You need it to open {appName}.",
@@ -80,15 +88,14 @@
   "setupPassDiffer": "The two do not match.",
   "setupDevice": "{kind, select, face{Open with Face ID} touch{Open with Touch ID} optic{Open with Optic ID} other{Open with biometrics}}",
   "setupDeviceHint": "The passphrase keeps working as well.",
-  "setupKeyTitle": "Write down your recovery key",
+  "setupKeyTitle": "Keep this key safe",
   "setupKeyText": "It opens {appName} if you forget the passphrase. It is shown only now. Without either, nobody can open your messages, not even we can.",
   "recoveryKey": "Recovery key",
-  "setupKeyKeep": "Keep the paper in a safe place, away from this device.",
-  "setupKeyWritten": "I have written it down",
-  "setupConfirmTitle": "Type it from the paper",
-  "setupConfirmText": "This shows that your copy is right.",
+  "setupKeyKeep": "On paper away from this device, or in a password manager that you can open without it.",
+  "setupKeyWritten": "I have kept it",
+  "setupConfirmTitle": "Do you have it?",
   "keyHint": "Capitals, spaces and hyphens do not matter.",
-  "keyMissing": "Groups are still missing. Go on with group {number}.",
+  "keyMissing": "Group {number} is still missing.",
   "@keyMissing": {
     "placeholders": {
       "number": {
@@ -137,14 +144,6 @@
       }
     }
   },
-  "setupConfirmDiffers": "This is not the key that was shown. Compare group {number} with your paper, or go back to see it again.",
-  "@setupConfirmDiffers": {
-    "placeholders": {
-      "number": {
-        "type": "int"
-      }
-    }
-  },
   "setupCreate": "Finish",
   "setupDeviceFailed": "The device did not store a key for your fingerprint or face. Finish without it; the passphrase is enough.",
   "setupCreateFailed": "The protected storage could not be created. Nothing was stored. Is there enough free space?",
@@ -154,9 +153,9 @@
   "lockOpenDevice": "{kind, select, face{Open with Face ID} touch{Open with Touch ID} optic{Open with Optic ID} other{Open with biometrics}}",
   "lockUseKey": "Passphrase forgotten",
   "lockUsePassphrase": "Use the passphrase",
-  "lockKeyText": "Type the 13 groups you wrote down during setup.",
+  "lockKeyText": "Type or paste the 13 groups you kept during setup.",
   "lockWrongPassphrase": "That passphrase is not right.",
-  "lockWrongKey": "That is not the right key. Compare each group with your paper.",
+  "lockWrongKey": "That is not the right key. Compare each group with what you kept.",
   "lockWait": "Too many attempts. Go on in {time}.",
   "lockDeviceRefused": "The device did not confirm it was you. Try again, or use another way.",
   "lockSlotUnusable": "This way in is damaged. Use another one.",
@@ -167,6 +166,7 @@
   "eraseWord": "ERASE",
   "eraseField": "Type {word} to confirm",
   "eraseFailed": "Not everything could be erased. The keys go first, so try again to remove the rest.",
+  "eraseFailedTitle": "Not everything is gone yet",
   "signInTitle": "Sign in",
   "signInAddressHint": "Such as example.org or @anna:example.org",
   "signInUser": "User name",
@@ -1057,10 +1057,10 @@
   "identityDone": "Done",
   "identitySecretsTitle": "Something is still missing",
   "identitySecretsText": "This device is confirmed, but not all secrets of your identity have arrived. Without them it cannot confirm others or read the backup. If you compared it with another device, that one sends them once you have said there, under “Devices”, that this one is yours.",
-  "identitySheetTitle": "Write down a second key",
-  "identitySheetText": "You now have two different keys. Put both on one paper and note which is which.",
+  "identitySheetTitle": "Keep a second key",
+  "identitySheetText": "You now have two different keys. Note with each what it is for.",
   "identitySheetDevice": "1. For this device",
-  "identitySheetDeviceText": "The key with 13 groups from the first start. It opens {appName} if you forget the passphrase.",
+  "identitySheetDeviceText": "The key with 13 groups. It opens {appName} if you forget the passphrase.",
   "@identitySheetDeviceText": {
     "placeholders": {
       "appName": {
@@ -1071,12 +1071,11 @@
   "identitySheetAccount": "2. For your Matrix account",
   "identitySheetAccountText": "New, with 12 groups. It confirms your next device and opens older messages there. Capitals matter.",
   "identitySheetOnce": "It is shown only now. Nobody can tell you later what it was.",
-  "identitySheetStay": "It is shown only now. Do not leave the app before you have typed it back, or it does not count.",
-  "approvePageTwice": "It wants you to approve this in your browser. This app closes as soon as you leave it, so the key you have just written down will not count. Come back right after approving and start again. The server then does not ask a second time.",
+  "identitySheetStay": "It is shown only now. If you leave the app before you are done here, it does not count.",
+  "approvePageTwice": "It wants you to approve this in your browser. This app closes as soon as you leave it, so the key you have just kept will not count. Come back right after approving and start again. The server then does not ask a second time.",
   "approvePageElsewhere": "It wants you to approve this in a browser. That does not work on this device yet, because the app closes as soon as you leave it. Set up your identity on a computer and confirm this device afterwards.",
   "identityKeyField": "Recovery key of your Matrix account",
-  "identityTypeTitle": "Type the second key",
-  "identityTypeText": "This shows that your copy is right. Nothing has changed until then.",
+  "identityTypeText": "Nothing has changed until then.",
   "identityTypeHint": "Capitals matter, spaces and hyphens do not.",
   "identityTypeWrong": "This is not the key shown. Compare every group, also small and capital letters.",
   "identityEnterTitle": "Your Matrix recovery key",
@@ -1224,9 +1223,9 @@
   "backupRenewWithheld": "The server does not show the backup that exists. A new one replaces it: older messages that are only there can then never be read again.",
   "identityRecoveryTitle": "Set up recovery",
   "identityRecoveryText": "This device is confirmed, but your account has no recovery key. To confirm others and to read older messages, set up recovery in your other app. Then check again here.",
-  "identityShownUndecided": "This was interrupted. Keep the key you wrote down last, and any from before. Which one counts shows once the server answers.",
-  "identityShownWorks": "The set-up was interrupted, but the key you wrote down last counts. Enter it to go on.",
-  "identityShownWorthless": "The key you wrote down last does not count. Cross it out. Next time you get a new one.",
+  "identityShownUndecided": "This was interrupted. Keep the key shown last, and any from before. Which one counts shows once the server answers.",
+  "identityShownWorks": "The set-up was interrupted, but the key shown last counts. Enter it to go on.",
+  "identityShownWorthless": "The key shown last does not count. Cross it out. Next time you get a new one.",
   "noticeMessages": "{count, plural, =1{New message} other{{count} new messages}}",
   "noticeInvitations": "{count, plural, =1{New invitation} other{{count} new invitations}}",
   "noticeKind": "Messages",
@@ -2708,7 +2707,6 @@
   "renewSheetTitle": "Keep the new key safe",
   "renewSheetText": "The old one still counts. Do not throw it away before you are told to.",
   "renewSheetAccount": "For your Matrix account",
-  "renewTypeTitle": "Type the new key",
   "renewUse": "Use the new key",
   "renewUnfinished": "This is not finished. Keep both keys for now. Wait a moment, check your connection and try again.",
   "renewOvertaken": "Another device or app has changed the recovery key at the same moment. Use the one that was shown there.",
@@ -3474,11 +3472,10 @@
     }
   },
   "keepLater": "If you do it later, it stays encrypted on this device. If the device is lost before, so are your messages.",
-  "keepTypeTitle": "Type it from your copy",
-  "keepNote": "Write down the key of your account",
+  "keepNote": "Keep the key of your account",
   "signOutHeldText": "The key of your account lies only on this device. If you sign out now, nobody can read your old messages again, not even you.",
-  "signOutKeep": "Write down the key",
-  "setupLongAway": "You were away for a while, so the set-up begins anew. A key that you wrote down already does not count.",
+  "signOutKeep": "Keep the key",
+  "setupLongAway": "You were away for a while, so the set-up begins anew. A key that you kept already does not count.",
   "@setupDevice": {
     "placeholders": {
       "kind": {
@@ -3585,5 +3582,194 @@
   "webReviewDomains": "Only pages of these addresses open",
   "webReviewValues": "Your server gets these values from it",
   "webReviewWarning": "With these values your server can use your account there. Go on only if you know the address and trust whoever runs your server.",
-  "webReviewOpen": "Open the page"
+  "webReviewOpen": "Open the page",
+  "choiceTitle": "Protect this device now?",
+  "choiceText": "With a passphrase, only you can open {appName} here. That is the safest way and takes about three minutes.",
+  "@choiceText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "protectNow": "Protect now",
+  "protectNotNow": "Later",
+  "withoutTitle": "Go on without a passphrase?",
+  "withoutPhone": "Whoever has this device unlocked in their hands can read everything here, and if its key store loses the key, everything that is stored only here is lost.",
+  "withoutComputer": "Whoever sits at this unlocked computer, and every program you run on it, can read everything here, and if its key store loses the key, everything that is stored only here is lost.",
+  "withoutFile": "{appName} finds no key store on this computer, so the key lies in a file: whoever gets at your files can read everything here, and if that file is lost, so is everything that is stored only here.",
+  "@withoutFile": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "withoutAnyTime": "You can add the protection at any time in your account.",
+  "withoutGo": "Go on without",
+  "withoutKeyStore": "The key store of this device does not answer. Unlock it and try again. Nothing was changed.",
+  "actionProtect": "Protect this device",
+  "protectNote": "This device is not protected yet",
+  "protectNoteAway": "Do not remind me again",
+  "protectRowText": "Not protected: opens without a passphrase",
+  "protectTitle": "Protect this device",
+  "protectText": "You choose a passphrase and keep a recovery key. Then only you can open {appName} here. That takes about three minutes.",
+  "@protectText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "protectStay": "At the end everything stored here is encrypted anew. Until that is done, you cannot use the app.",
+  "protectDo": "Protect",
+  "protectBusyTitle": "Everything here gets a new key",
+  "unprotectBusyTitle": "The protection is being taken away",
+  "protectBusyText": "Keep {appName} open until this is done. With many messages it can take a few minutes. If it is interrupted, nothing is lost.",
+  "@protectBusyText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "protectDoneTitle": "This device is protected",
+  "protectDoneText": "From now on {appName} opens only with your passphrase, your recovery key, or your fingerprint or face if you have chosen that.",
+  "@protectDoneText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "protectRemains": "The old key is still there and could not be deleted yet. Whoever finds it can open an old copy of what was stored here. {appName} tries again at the next start.",
+  "@protectRemains": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "protectNotTitle": "Not protected yet",
+  "unprotectNotTitle": "Still protected",
+  "protectKeyVoid": "Everything is as it was before. If you stop here, the recovery key you have just kept does not count: delete it.",
+  "unprotectStaysText": "Everything is as it was before. Your passphrase and your recovery key still count.",
+  "protectStopped": "The device was locked in the middle of it.",
+  "protectDiskFull": "There is not enough free space. For a moment about {size} have to be free.",
+  "@protectDiskFull": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "protectDamaged": "A file with stored messages is damaged and could not be copied without loss.",
+  "protectRefused": "The key store of this device did not take or release a key.",
+  "protectBusy": "Something was still being written. Close {appName}, open it again and try once more.",
+  "@protectBusy": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "protectFailed": "That did not work.",
+  "unprotectTitle": "Take the protection away",
+  "unprotectText": "{appName} then opens by itself, and your passphrase and your recovery key no longer count. Everything here is encrypted anew for that. Keep the app open meanwhile.",
+  "@unprotectText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "unprotectDo": "Take it away",
+  "unprotectDoneTitle": "The protection is gone",
+  "unprotectDoneText": "{appName} now opens by itself. Your passphrase and your recovery key no longer count: you can delete them. You can protect this device again at any time in your account.",
+  "@unprotectDoneText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "unprotectRemains": "An old copy is still there and could not be deleted yet. {appName} tries again at the next start.",
+  "@unprotectRemains": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "keyNotReleasedTitle": "The key does not come out",
+  "keyNotReleasedText": "{appName} does not get the key for your messages. Perhaps the key store of this device is still locked. Nothing was changed or deleted.",
+  "@keyNotReleasedText": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "keyNotReleasedErase": "Do this only if trying again never helps. Messages and keys stored here are gone for good. What is stored nowhere else cannot be brought back. Your account on the server stays.",
+  "promptTitle": "Open {appName}",
+  "@promptTitle": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "keyCopy": "Copy for a password manager",
+  "keyCopied": "Paste it into your password manager within two minutes, best as an entry of its own. After that it is gone from the clipboard.",
+  "keyCopiedAndroid": "Paste it into your password manager now, best as an entry of its own, and come back here: {appName} can take it off the clipboard only while you are here. Some keyboards keep a list of what was copied. Delete it there too.",
+  "@keyCopiedAndroid": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "keyNotCopied": "That could not be copied. Write it down instead.",
+  "keyAsk": "Look at what you kept and type groups {first}, {second} and {third}. Or paste the whole key.",
+  "@keyAsk": {
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "second": {
+        "type": "int"
+      },
+      "third": {
+        "type": "int"
+      }
+    }
+  },
+  "keyAskAll": "Look at what you kept and type the key.",
+  "keyDiffers": "Group {number} is not the one that was shown. Compare it with what you kept, or go back to see the key again.",
+  "@keyDiffers": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "noticesWhenOpen": "{appName} notifies you while it is open.",
+  "@noticesWhenOpen": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "shortcutsNotKeptOpen": "This could not be saved. It holds until the app is closed.",
+  "exportNoteOpen": "Outside {appName} the file is no longer protected. What you open elsewhere is a copy that is deleted when {appName} is closed or opened again.",
+  "@exportNoteOpen": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "exportOpenedOpen": "You see a copy. It is deleted when the app is closed or opened again. Save the file here to keep it.",
+  "protectWithoutDevice": "The next try goes without fingerprint and face. Your passphrase is enough."
 }

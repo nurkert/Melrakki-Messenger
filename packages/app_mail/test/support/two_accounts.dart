@@ -45,6 +45,7 @@ final class MarkedAccount {
       ('conversations.key', 'mails.from_address'),
       ('conversations.domain', 'mails.from_address'),
       ('knots.ref', 'links.refs'),
+      ('written_to.person', 'mails.to_people'),
     ])
       place: Mark('$word $place', text(_wordOf(source))),
   };
@@ -99,7 +100,7 @@ final class MarkedAccount {
         userName: _of('accounts.user_name'),
         incoming: server('accounts.in_host'),
         outgoing: server('accounts.out_host'),
-        trustedServers: [_of('accounts.trusted_servers')],
+        trustedServers: [TrustedServer(_of('accounts.trusted_servers'))],
       ),
     );
     id = account.id;
@@ -177,6 +178,19 @@ final class MarkedAccount {
       SendWork(sender: 'x@example.org', recipients: ['x@example.org']),
     );
     final lane = (await box.conversations.mail(alone.mailId))!.laneId;
+    // One that is certainly from the user, so its recipient is known.
+    final own = utf8.encode('Received: by mx.example.org id 62\r\n\r\n');
+    await box.send(
+      NewMail(
+        head: own,
+        size: 100,
+        received: start,
+        from: MailAddress.of('${_of('identities.address')}@example.org'),
+        to: mail.to,
+      ),
+      Stream.value(Uint8List(100)..setAll(0, own)),
+      SendWork(sender: 'x@example.org', recipients: ['x@example.org']),
+    );
     await box.conversations.joinLanes(talk.laneId, lane);
     await box.conversations.nameLane(lane, _of('topics.name'));
     // The first mail of a lane leaves it, and its number is only lent.
