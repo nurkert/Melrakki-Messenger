@@ -614,6 +614,7 @@
   "swipeDelete": "Löschen",
   "deleting": "„{name}“ wird mit den Nachrichten gelöscht. Dein Gegenüber behält sie.",
   "leavingGroup": "Du verlässt „{name}“.",
+  "leavingService": "Bei {service} bleibt sie normalerweise bestehen.",
   "leavingAsks": "Es wird geprüft, wer dort noch verwalten kann …",
   "leavingLast": "Danach kann dort niemand mehr verwalten.",
   "leavingUnknown": "Ob dort noch jemand verwalten kann, ließ sich nicht prüfen.",

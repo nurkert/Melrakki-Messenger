@@ -14,8 +14,7 @@ const mira = '@mira:example.org';
 const _names = {anna: 'Anna', ben: 'Ben', mira: 'Mira'};
 
 /// [id] with an invented name.
-Person person(String id) =>
-    Person(id, _names[id] ?? id.substring(1).split(':').first);
+Person person(String id) => Person(id, _names[id] ?? nameFrom(null, id));
 
 var _ids = 0;
 
@@ -26,6 +25,7 @@ Message message(
   String text, {
   String sender = ben,
   String? name,
+  PersonMark? mark,
   String? pictureId,
   DateTime? time,
   Delivery? delivery,
@@ -43,6 +43,7 @@ Message message(
   id: newId('m'),
   senderId: sender,
   senderName: name ?? person(sender).name,
+  senderMark: mark,
   senderPictureId: pictureId,
   time: time ?? DateTime.now(),
   isNameShared: isNameShared,
@@ -245,6 +246,9 @@ final class FakeTimeline with FakeCalls implements ChatTimeline {
   final _open = <String, ThreadReach>{};
 
   /// The pages of [threads], by what comes before them.
+  /// People that are called in another way than [person] says.
+  final called = <String, Person>{};
+
   final threadPages = <String?, ThreadPage>{};
 
   /// Something was found out about the thread while it is open.

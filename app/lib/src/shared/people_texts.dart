@@ -126,10 +126,8 @@ extension PeopleTexts on AppLocalizations {
   }
 
   /// What a Matrix link leads to.
-  String linkGoal(ChatLink link) => linkMatrix(
-    foreignId(switch (link) {
-      PersonLink(:final userId) => userId,
-      RoomLink(:final address) => address,
-    }),
-  );
+  String linkGoal(ChatLink link) => linkMatrix(switch (link) {
+    PersonLink(:final userId) => personAddress(Person(userId, '')),
+    RoomLink(:final address) => foreignId(address),
+  });
 }

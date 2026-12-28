@@ -754,6 +754,8 @@
   "swipeDelete": "Delete",
   "deleting": "“{name}” and its messages are being deleted. The other person keeps them.",
   "leavingGroup": "You are leaving “{name}”.",
+  "leavingService": "It normally stays at {service}.",
+  "@leavingService": {"placeholders": {"service": {"type": "String"}}},
   "leavingAsks": "Checking who else can manage it …",
   "leavingLast": "Nobody else can manage it then.",
   "leavingUnknown": "Whether somebody else can manage it could not be checked.",
