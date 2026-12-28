@@ -460,6 +460,7 @@ final class TimelineState {
   bool mayEdit(Message message) =>
       rights.canSend &&
       message.isMine &&
+      !message.isAtService &&
       switch (message.content) {
         TextContent() || AttachmentContent() => true,
         _ => false,
@@ -487,7 +488,7 @@ final class TimelineState {
   bool canEndPoll(Message message) =>
       rights.canEndPoll &&
       abilities.poll.end.works &&
-      (message.isMine || rights.canDeleteOthers) &&
+      (message.isMine && !message.isAtService || rights.canDeleteOthers) &&
       _isOpenPoll(message);
 
   /// Whether the user may change the poll [message]. Votes can still stand
@@ -501,6 +502,7 @@ final class TimelineState {
           abilities.source == AbilitySource.chat ||
           abilities.source == AbilitySource.unsaid) &&
       message.isMine &&
+      !message.isAtService &&
       (_isOpenPoll(message) ||
           message.content is PollContent &&
               message.delivery == Delivery.failed);
@@ -520,6 +522,7 @@ final class TimelineState {
 
   bool canDelete(Message message) =>
       message.content is! RedactedContent &&
+      !message.isAtService &&
       (message.isMine ? rights.canDeleteOwn : rights.canDeleteOthers);
 }
 

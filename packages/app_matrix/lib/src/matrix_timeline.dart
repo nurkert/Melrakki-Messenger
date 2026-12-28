@@ -210,6 +210,14 @@ final class MatrixTimeline implements ChatTimeline {
     _publish();
   }
 
+  /// What proves who has written the messages of a bridge has changed, or who
+  /// the user is there.
+  void refreshBridge() {
+    _look();
+    _index.refreshBridge();
+    _publish();
+  }
+
   /// The user ignores other people than before.
   void refreshIgnored() {
     _look();

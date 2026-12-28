@@ -93,6 +93,7 @@ bool _belong(Message older, Message newer) =>
     _isSameDay(older, newer) &&
     newer.time.difference(older.time).abs() <= _together &&
     _doubt(older) == _doubt(newer) &&
+    older.isBridgeUnsigned == newer.isBridgeUnsigned &&
     !_isExplained(older) &&
     // One that is on its way joins the others at once. If it is refused, it
     // stands alone with the reason.
@@ -169,6 +170,7 @@ const _mostInAlbum = 10;
 bool _joins(Message older, Message newer) =>
     continuesAlbum(older, newer) &&
     older.protection == newer.protection &&
+    older.isBridgeUnsigned == newer.isBridgeUnsigned &&
     older.unreached == newer.unreached &&
     _isSameDay(older, newer);
 

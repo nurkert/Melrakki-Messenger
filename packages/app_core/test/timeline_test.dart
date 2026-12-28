@@ -189,6 +189,65 @@ void main() {
     expect(guest.canPin(other), isFalse);
   });
 
+  test('what the user wrote at a service cannot be changed here', () {
+    final all = TimelineState(
+      messages: const [],
+      hasOlder: false,
+      issues: const [],
+      rights: const ChatRights(
+        canSend: true,
+        canReact: true,
+        canDeleteOwn: true,
+        canDeleteOthers: true,
+        canStartPoll: true,
+      ),
+    );
+    final mine = Message(
+      id: 'a',
+      senderId: '@whatsapp_9:example.test',
+      senderName: 'Alice',
+      time: DateTime.utc(2026),
+      content: const TextContent('Hello'),
+      protection: Protection.bridged,
+      isAtService: true,
+      delivery: Delivery.sent,
+    );
+    expect(mine.isMine, isTrue);
+    expect(all.canReply(mine), isTrue);
+    expect(all.canReact(mine), isTrue);
+    expect(all.canEdit(mine), isFalse);
+    expect(all.canDelete(mine), isFalse);
+    expect(all.canSendAgain(mine), isFalse);
+    expect(all.canChangePoll(mine), isFalse);
+  });
+
+  test('which version may stand in place of which message', () {
+    for (final before in Protection.values) {
+      for (final after in Protection.values) {
+        final isAsSafe = after.index >= before.index;
+        final at = '${after.name} for ${before.name}';
+        expect(
+          after.mayReplace(before, isOwnText: false),
+          isAsSafe,
+          reason: at,
+        );
+        // Only the bridge brings what the user has changed at the service.
+        expect(
+          after.mayReplace(before, isOwnText: true),
+          isAsSafe || after == Protection.bridged,
+          reason: at,
+        );
+      }
+    }
+    expect(Protection.values.map((level) => level.name), [
+      'none',
+      'unconfirmed',
+      'restored',
+      'bridged',
+      'confirmed',
+    ]);
+  });
+
   test('what can be done with a poll', () {
     const every = ChatRights(
       canDeleteOthers: true,

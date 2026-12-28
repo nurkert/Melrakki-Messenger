@@ -528,6 +528,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     final safe = media.padding.copyWith(top: space.top);
     // On its own line the title needs no company from the server's side.
     final isUnencrypted = chat != null && !chat.isEncrypted;
+    // Once for the chat, and not below everything that somebody says.
+    final isUnsigned =
+        !isUnencrypted && ChatTexts.saysUnsigned(view.state.bridge);
     final hasFailed = view.state.isMember && view.failed.isNotEmpty;
     final rows = lanes.rows ?? view.rows;
     final row = _focused == null
@@ -693,7 +696,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             title: chat == null && ending != null
                 ? texts.endedName(ending)
                 : texts.chatName(chat),
-            subtitle: isUnencrypted
+            subtitle: isUnsigned
+                ? [texts.chatUnconfirmed, ?typing].join(' · ')
+                : isUnencrypted
                 // The warning never gives way.
                 ? [texts.chatUnencrypted, ?typing].join(' · ')
                 : typing ??
@@ -707,7 +712,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
                           : chat == null || chat.isDirect
                           ? chat?.bridge?.name
                           : texts.members(chat)),
-            warns: isUnencrypted,
+            warns: isUnencrypted || isUnsigned,
+            warnIcon: isUnencrypted ? AppIcons.unlocked : AppIcons.warning,
             pressHint: texts.chatOpenDetails,
             onPressed: isInside
                 ? () => _open(ChatDialog(chatId: widget.chatId))

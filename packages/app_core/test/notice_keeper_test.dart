@@ -56,6 +56,7 @@ final class _Desk {
     Set<String> arrived = const {},
     ChatNotices? notices,
     bool isEncrypted = true,
+    bool hasBridge = false,
     int? count,
   }) {
     final now = unread[chat] = messages ?? unread[chat] ?? [];
@@ -69,6 +70,13 @@ final class _Desk {
       mentions: now.where((m) => m.mentionsMe).length,
       notices: notices ?? chats[chat]?.notices ?? ChatNotices.all,
       lastMessage: null,
+      bridge: hasBridge
+          ? ChatBridge(
+              service: 'whatsapp',
+              name: 'WhatsApp',
+              bot: const Person('@bot:example.test', 'Bot'),
+            )
+          : null,
     );
     return ChatNews(next, unread: now, arrived: arrived);
   }
@@ -704,6 +712,30 @@ void main() {
       expect(d.news, isEmpty);
     }, level: NoticeLevel.full);
 
+    check('quotes what a bridge has brought only while it holds', (d) {
+      final hello = d.message('1', protection: Protection.bridged);
+      ChatNews news({required bool hasBridge}) =>
+          d.about('a', messages: [hello], arrived: {'1'}, hasBridge: hasBridge);
+      MessageContent? quoted() =>
+          (d.shown['a']! as ChatNotice).message?.content;
+      d
+        ..take([news(hasBridge: true)])
+        ..wait();
+      expect(quoted(), const TextContent('secret'));
+      // The list hears first that it has stopped. The messages are looked at
+      // again a moment later.
+      d.keeper.chats = [news(hasBridge: false).chat];
+      expect(quoted(), isNull);
+
+      // Also if the notice was only about to appear.
+      d
+        ..read('a')
+        ..take([news(hasBridge: true)]);
+      d.keeper.chats = [news(hasBridge: false).chat];
+      d.wait();
+      expect(quoted(), isNull);
+    }, level: NoticeLevel.full);
+
     check('leaves out a text that would need a warning', (d) {
       for (final protection in Protection.values) {
         d
@@ -711,6 +743,7 @@ void main() {
           ..wait();
         expect(
           (d.shown['a']! as ChatNotice).message,
+          // No bridge has made this chat.
           protection == Protection.confirmed ? isNotNull : isNull,
           reason: protection.name,
         );
