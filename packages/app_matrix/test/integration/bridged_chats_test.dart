@@ -12,7 +12,7 @@ import '../support/bot_talk.dart' show Entries, goThrough;
 import '../support/bridge.dart';
 import '../support/bridge_book.dart';
 import '../support/homeserver.dart';
-import '../support/reached.dart' show callGhost;
+import '../support/reached.dart' show callChat, callGhost;
 import '../support/storage.dart';
 import '../support/test_accounts.dart';
 
@@ -296,8 +296,10 @@ void main() {
     }
 
     // Without a name the server calls them by their ID, which is a telephone
-    // number at this service.
+    // number at this service. The bridge says who they are for the chat as well.
     await callGhost(ghost, 'example_15550123');
+    await isCalled('Person [15550123](x) *y*');
+    await callChat(exampleBot, private, 'example_15550123');
     final before = await isCalled('+155 501 23');
     expect(before.name, isNull);
     // As from the service.
@@ -309,6 +311,7 @@ void main() {
       ('Lena Brandt (EX)', 'Lena Brandt'),
     ]) {
       await callGhost(ghost, said);
+      await callChat(exampleBot, private, said);
       await isCalled(shown);
     }
 
