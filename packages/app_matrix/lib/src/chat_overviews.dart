@@ -130,10 +130,10 @@ final class ChatOverviews {
     if (overview == null) return false;
     return {
       for (final message in [?overview.last, ...overview.unread])
-        (message.senderId, message.senderName, message.senderMark?.service),
+        message.sender,
     }.any((then) {
-      final now = _client.personIn(room, then.$1);
-      return (then.$1, now.name, now.mark?.service) != then;
+      final now = _client.personIn(room, then.id);
+      return now.name != then.name || now.mark?.service != then.mark?.service;
     });
   }
 
