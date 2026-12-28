@@ -14,6 +14,7 @@ import 'quiet.dart';
 import 'scheduled_store.dart';
 import 'timeline_attachments.dart' show NewMessage;
 import 'untrusted.dart';
+import 'whose_name.dart';
 import 'whose_picture.dart';
 
 /// Only for tests: the pause between two requests, a clock that nobody can set,
@@ -1373,10 +1374,16 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     final own = client.userID!;
     return [
       if (client.changedIdentityOf(own) != null)
-        StaleRecipient(client.personIn(room, own), StaleReason.identityChanged),
+        StaleRecipient(
+          client.personIn(room, own, pictureId: client.pictureIn(room, own)),
+          StaleReason.identityChanged,
+        ),
       for (final id in {...then.keys, ...now.keys}.toList()..sort())
         if (reason(id) case final reason?)
-          StaleRecipient(client.personIn(room, id), reason),
+          StaleRecipient(
+            client.personIn(room, id, pictureId: client.pictureIn(room, id)),
+            reason,
+          ),
     ];
   }
 

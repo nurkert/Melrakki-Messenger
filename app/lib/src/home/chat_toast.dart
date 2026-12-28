@@ -24,7 +24,7 @@ class ChatToastView extends ConsumerWidget {
     if (toast == null) return const SizedBox();
     void act() => unawaited(ref.read(chatToastProvider.notifier).act());
     final person = switch (toast.person) {
-      final person? => texts.person(person.name, person.id),
+      final person? => texts.person(person),
       null => '',
     };
     final canUndo = switch (toast.note) {
@@ -124,9 +124,16 @@ extension PartingTexts on AppLocalizations {
     final Parting(:chat, :successor, :canComeBack) = all.single;
     final name = shortChatName(chat);
     final unsent = all.single.losesUnsent ? leavingUnsent : null;
-    if (chat.isDirect) return [deleting(name), ?unsent].join(' ');
+    final elsewhere = switch (chat.bridge?.name) {
+      null => null,
+      final service => leavingService(foreignName(service)),
+    };
+    if (chat.isDirect) {
+      return [deleting(name), ?elsewhere, ?unsent].join(' ');
+    }
     return [
       leavingGroup(name),
+      ?elsewhere,
       ?switch (successor) {
         Successor.exists => null,
         Successor.asking => leavingAsks,

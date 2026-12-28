@@ -4,7 +4,6 @@ import 'package:matrix/matrix.dart';
 
 import 'links.dart';
 import 'matrix_client.dart';
-import 'message_index.dart' show nameOf;
 
 /// The one place that says which picture belongs to whom.
 ///
@@ -59,9 +58,6 @@ extension WhosePicture on MatrixClient {
   /// looked for.
   String? pictureOfFound(String userId, Object? address) =>
       ignored.contains(userId) ? null : mediaAddress(address)?.toString();
-
-  Person personIn(Room room, String userId) =>
-      Person(userId, nameOf(room, userId), pictureId: pictureIn(room, userId));
 
   String? _chosen(StrippedStateEvent? member) =>
       mediaAddress(member?.content['avatar_url'])?.toString();

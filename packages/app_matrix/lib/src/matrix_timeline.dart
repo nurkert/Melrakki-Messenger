@@ -206,6 +206,7 @@ final class MatrixTimeline implements ChatTimeline {
   /// taken that back, wherever that was.
   void refreshIssues() {
     _look();
+    _index.refreshNames();
     _publish();
   }
 

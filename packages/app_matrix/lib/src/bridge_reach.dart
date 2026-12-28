@@ -5,7 +5,8 @@ import 'package:matrix/encryption/utils/session_key.dart';
 import 'package:matrix/matrix.dart';
 
 import 'matrix_client.dart';
-import 'message_index.dart' show nameOf, newsTypes;
+import 'message_index.dart' show newsTypes;
+import 'whose_name.dart';
 import 'whose_picture.dart';
 
 /// Whom the messages of an encrypted chat reach.
@@ -92,7 +93,7 @@ extension BridgeReach on MatrixClient {
         )
         .firstOrNull;
     return BridgeCheck(
-      bot: Person(bot.id, nameOf(room, bot.id)),
+      bot: personIn(room, bot.id),
       service: bot.service,
       trust:
           !isEncrypted(room) ||
@@ -198,11 +199,13 @@ extension BridgeReach on MatrixClient {
   ];
 
   RecipientIssue? _issueWith(Room room, String user, BridgeCheck? bridge) {
+    final person = personIn(room, user);
     RecipientIssue issue(RecipientProblem problem, {String? identity}) =>
         RecipientIssue(
           user,
           problem,
-          name: nameOf(room, user),
+          name: person.name,
+          mark: person.mark,
           pictureId: pictureIn(room, user),
           identity: identity,
         );

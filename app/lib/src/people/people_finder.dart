@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../shared/avatars.dart';
+import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 
 /// Finds people by name, full Matrix ID or link while somebody types. Everybody
@@ -219,13 +220,28 @@ class _PeopleFinderState extends ConsumerState<PeopleFinder> {
     final FoundPerson(:person, :isConfirmed) = found;
     final isMe = person.id == own;
     final name = person.shownName;
+    final typed = _text.text.trim();
+    final isTyped = switch (ref
+        .read(accountProvider)
+        .directory
+        .readLink(typed)) {
+      PersonLink(:final userId) => userId == person.id,
+      _ =>
+        typed.isNotEmpty &&
+            person.id.toLowerCase().startsWith('@${typed.toLowerCase()}:'),
+    };
     final isChosen = isMe ? null : widget.isChosen?.call(person.id);
     return AppPersonRow(
       key: ValueKey(person.id),
       avatar: PersonAvatar(person, chatId: null, size: 36),
-      title: name.isEmpty ? foreignId(person.id) : name,
+      title: name.isEmpty ? texts.personName(person) : name,
       text: [
-        if (name.isNotEmpty) foreignId(person.id),
+        // Whoever has typed an ID, or the part of it before the server, has to
+        // see all of it.
+        if (isTyped)
+          foreignId(person.id)
+        else if (name.isNotEmpty)
+          texts.personAddress(person),
         if (!isConfirmed) texts.finderUnconfirmed,
       ].join('\n'),
       isWhole: true,

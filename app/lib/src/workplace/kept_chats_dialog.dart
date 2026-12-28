@@ -11,6 +11,7 @@ import '../chats/session_providers.dart';
 import '../media/recording.dart';
 import '../scheduled/before_ending.dart';
 import '../scheduled/scheduled_providers.dart';
+import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
@@ -177,6 +178,12 @@ class _KeptChatsDialogState extends ConsumerState<KeptChatsDialog> {
         ifAbsent: () => 1,
       );
     }
+    final alike = <String, List<Chat>>{};
+    for (final chat in all) {
+      final name = '${texts.nameToChoose(chat)}\n${texts.peopleToChoose(chat)}';
+      if (whole[name]! > 1) (alike[name] ??= []).add(chat.asInList);
+    }
+    final apart = {for (final chats in alike.values) ...tellApart(chats)};
     String? difference(ChatName chat) {
       final name = texts.nameToChoose(chat);
       final people = texts.peopleToChoose(chat);
@@ -184,7 +191,7 @@ class _KeptChatsDialogState extends ConsumerState<KeptChatsDialog> {
           ? null
           : whole['$name\n$people'] == 1
           ? people
-          : foreignId(chat.id);
+          : texts.apart(apart[chat.id]);
     }
 
     Widget note(String text) => Padding(
@@ -439,6 +446,10 @@ extension on ChatName {
     id: id,
     name: name,
     people: people,
+    count: switch (others) {
+      null => null,
+      final others => others + 1,
+    },
     isDirect: isDirect,
     isEncrypted: false,
     unread: 0,

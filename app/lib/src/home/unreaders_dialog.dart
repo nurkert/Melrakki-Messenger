@@ -118,7 +118,7 @@ class _UnreadersDialogState extends ConsumerState<UnreadersDialog> {
   }
 
   String _nameOf(AppLocalizations texts, RecipientIssue issue) =>
-      texts.personHeading(Person(issue.userId, issue.name ?? ''));
+      texts.personHeading(issue.person);
 
   Widget _groups(
     AppLocalizations texts,
@@ -176,16 +176,15 @@ class _UnreadersDialogState extends ConsumerState<UnreadersDialog> {
                   AppPersonRow(
                     key: ValueKey(issue.userId),
                     avatar: PersonAvatar(
-                      Person(
-                        issue.userId,
-                        issue.name ?? '',
-                        pictureId: issue.pictureId,
-                      ),
+                      issue.person,
                       chatId: widget.chatId,
                       size: 32,
                     ),
                     title: _nameOf(texts, issue),
-                    text: isNamesake(issue) ? foreignId(issue.userId) : null,
+                    text: texts.personDetail(
+                      issue.person,
+                      isShared: isNamesake(issue),
+                    ),
                     isWhole: true,
                     onPressed: () => setState(() => _about = issue),
                     end: switch (_askIn(issue)) {

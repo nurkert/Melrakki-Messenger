@@ -51,11 +51,9 @@ class PeopleChooser extends StatelessWidget {
                     name:
                         namesakes.contains(person.id) ||
                             person.shownName.isEmpty
-                        ? person.id
+                        ? texts.person(person)
                         : person.shownName,
-                    removeLabel: texts.groupRemovePerson(
-                      texts.person(person.name, person.id),
-                    ),
+                    removeLabel: texts.groupRemovePerson(texts.person(person)),
                     onRemove: () => onChanged({...people}..remove(person.id)),
                   ),
               ],

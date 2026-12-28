@@ -9,6 +9,7 @@
     "welcome": "Hello, I'm a (?P<service>Discord) bridge bot\\.",
     "ghosts": "discord_.+"
   },
+  "people": { "ids": "discord_[0-9]+" },
   "prefix": {
     "default": "!discord",
     "learn": "This is (?:not )?your management room: prefixing commands with `(?P<prefix>[^`\\s]+)` is (?:not )?required\\.(?s:\\n.*)?"

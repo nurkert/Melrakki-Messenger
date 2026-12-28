@@ -11,13 +11,22 @@ import '../chats/session_providers.dart';
 
 /// Shows where a link really leads. Only a press here opens it.
 class LinkDialog extends ConsumerStatefulWidget {
-  const LinkDialog({super.key, required this.address, this.title, this.text});
+  const LinkDialog({
+    super.key,
+    required this.address,
+    this.title,
+    this.text,
+    this.warnings = const [],
+  });
 
   final Uri address;
 
   /// For an address that the app made itself: what it is for, and what follows.
   final String? title;
   final String? text;
+
+  /// What speaks against opening it. Then the keyboard is not at the button.
+  final List<String> warnings;
 
   @override
   ConsumerState<LinkDialog> createState() => _LinkDialogState();
@@ -52,13 +61,22 @@ class _LinkDialogState extends ConsumerState<LinkDialog> {
         AppButton(
           label: texts.linkOpen,
           kind: AppButtonKind.primary,
-          autofocus: true,
+          autofocus: widget.warnings.isEmpty,
           onPressed: () => unawaited(_open()),
         ),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          for (final warning in widget.warnings)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: AppNotice(
+                icon: AppIcon(AppIcons.warning),
+                tone: AppNoticeTone.warning,
+                text: warning,
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
             child: Text(

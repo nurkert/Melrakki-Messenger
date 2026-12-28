@@ -9,6 +9,10 @@
     "programs": ["mautrix-instagram", "mautrix-meta"],
     "ghosts": "(?:ig|instagram|meta)_.+"
   },
+  "people": {
+    "ids": "(?:ig|instagram|meta)_[0-9]+",
+    "nameless": "Unknown user"
+  },
   "prefix": { "default": "!ig" },
   "reserved": ["toggle-encryption"],
   "logins": [

@@ -362,8 +362,23 @@ final class FakeServer extends BaseClient {
     if (path == '/keys/query') {
       return (200, {'device_keys': <String, Object?>{}});
     }
-    if (path == '/sync') return _sync(request);
-    if (path.endsWith('/filter')) return (200, {'filter_id': 'filter'});
+    if (path == '/sync') {
+      return call.url.queryParameters['filter'] == 'writers'
+          ? (200, _aboutWriters())
+          : await _sync(request);
+    }
+    if (path.endsWith('/filter')) {
+      if (body case {
+        'room': {
+          'rooms': final List<Object?> rooms,
+          'state': {'senders': final List<Object?> writers},
+        },
+      }) {
+        writersAsked.add((rooms: rooms.cast(), writers: writers.cast()));
+        return (200, {'filter_id': 'writers'});
+      }
+      return (200, {'filter_id': 'filter'});
+    }
     if (path == '/_matrix/media/v3/upload') {
       final address = 'mxc://example.test/file${files.length}';
       files[address] = _uploaded;
@@ -403,6 +418,33 @@ final class FakeServer extends BaseClient {
       return (200, {'event_id': '\$${path.split('/').last}'});
     }
     return (200, <String, Object?>{});
+  }
+
+  /// The questions who some people are that have written.
+  final writersAsked = <({List<String> rooms, List<String> writers})>[];
+
+  /// Members whom the server knows and has not named in a sync, by their room.
+  final latecomers = <String, List<Map<String, Object?>>>{};
+
+  Map<String, Object?> _aboutWriters() {
+    final (:rooms, :writers) = writersAsked.last;
+    return {
+      'next_batch': 'aside',
+      'rooms': {
+        'join': {
+          for (final id in rooms)
+            id: {
+              'state': {
+                'events': [
+                  for (final event
+                      in latecomers[id] ?? const <Map<String, Object?>>[])
+                    if (writers.contains(event['sender'])) event,
+                ],
+              },
+            },
+        },
+      },
+    };
   }
 
   Future<(int, Object)> _sync(BaseRequest request) async {
