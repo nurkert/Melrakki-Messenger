@@ -65,6 +65,9 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
   var _isComparing = false;
   var _hasChanged = false;
 
+  /// What the page gave did not get away, and it was not kept.
+  var _wasLost = false;
+
   /// What a bridge says before its question is only about how to talk to it. It
   /// shows once nothing follows.
   Timer? _patience;
@@ -140,7 +143,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
 
   Future<void> _openPage(WebStep step) async {
     if (_window != null) return;
-    _wantsPage = false;
+    _wantsPage = _wasLost = false;
     final window = _window = WebSignIn(
       page: step.page,
       engine: ref.read(webEngineProvider),
@@ -183,7 +186,8 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
       // still waits for a page that cannot give it what it needs.
       if (_connection!.now.step?.id == step.id) await _cancel();
     } on BridgeFailure {
-      // Said by the step.
+      // If the step does not say more, the question is open as before.
+      if (mounted) setState(() => _wasLost = true);
     }
   }
 
@@ -470,7 +474,10 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (step.problem case final problem?) ...[
+        if (_wasLost) ...[
+          _warning(texts.serviceFailUnreachable),
+          const SizedBox(height: 14),
+        ] else if (step.problem case final problem?) ...[
           _warning(texts.failReason(problem.reason, _name)),
           ..._said(texts, problem.text),
           const SizedBox(height: 14),
@@ -636,6 +643,7 @@ class _QuestionsState extends State<_Questions> {
       field.id: TextEditingController(text: field.initial?.value),
   };
   EntryException? _problem;
+  var _wasLost = false;
   var _isBusy = false;
 
   @override
@@ -652,6 +660,7 @@ class _QuestionsState extends State<_Questions> {
     if (_isBusy) return;
     setState(() {
       _isBusy = true;
+      _wasLost = false;
       _problem = null;
     });
     try {
@@ -664,7 +673,8 @@ class _QuestionsState extends State<_Questions> {
     } on EntryException catch (problem) {
       if (mounted) setState(() => _problem = problem);
     } on BridgeFailure {
-      // Said by the next step, or the question is open as before.
+      // The same as with the page.
+      if (mounted) setState(() => _wasLost = true);
     }
     if (mounted) setState(() => _isBusy = false);
   }
@@ -673,6 +683,9 @@ class _QuestionsState extends State<_Questions> {
     if (_problem case final problem?
         when problem.field == field.id || problem.field == null) {
       return texts.entryProblem(problem.problem);
+    }
+    if (_wasLost && field == widget.step.fields.last) {
+      return texts.serviceFailUnreachable;
     }
     return switch (widget.step.problem) {
       final problem? when field == widget.step.fields.last => texts.failReason(

@@ -324,6 +324,27 @@ void main() {
     expect(connection.given[6], {'entry': '12345'});
   });
 
+  testApp('a line that breaks is said, and nothing is kept', (tester) async {
+    final connection = FakeConnection(
+      logins: [login('17', state: LoginState.signInAgain)],
+    );
+    final (app, _) = await open(
+      tester,
+      _account(connection: connection, isOut: true),
+    );
+    await app.press('Sign in again');
+    await begin(app, connection);
+    connection.isBroken = true;
+    await give(app, {'session': 'one'});
+    expect(window, findsNothing);
+    expect(says('line to your server broke'), findsOneWidget);
+    expect(connection.given, isEmpty);
+    await say(app, 'Open the page');
+    expect(app.web.visits, hasLength(2));
+    await give(app, {'session': 'two'});
+    expect(connection.given[1], {'session': 'two'});
+  });
+
   testApp('a choice, and a password that nobody can read', (tester) async {
     final connection = FakeConnection(logins: [login('17')]);
     final (app, _) = await open(tester, _account(connection: connection));

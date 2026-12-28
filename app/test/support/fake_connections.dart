@@ -52,6 +52,9 @@ final class FakeConnection with FakeCalls implements BridgeConnection {
   List<BotDevice> devices = const [];
   BridgeText? words;
   EntryProblem? refusal;
+
+  /// Whether the next answer does not get away.
+  bool isBroken = false;
   CancelResult cancels = CancelResult.cancelled;
 
   /// Whether a compared device is still there.
@@ -153,6 +156,13 @@ final class FakeConnection with FakeCalls implements BridgeConnection {
     if (refusal case final problem?) {
       refusal = null;
       throw EntryException(problem);
+    }
+    if (isBroken) {
+      isBroken = false;
+      final open = now.step;
+      go(const WaitStep(id: StepId(98)));
+      go(open);
+      throw const BridgeFailure(FailReason.unreachable);
     }
     given[step.value] = {
       for (final MapEntry(:key, :value) in answer.values.entries)
