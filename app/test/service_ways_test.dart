@@ -440,7 +440,7 @@ void main() {
         final world = await scan(tester, isPhone: true);
         final before = world.bot.sent.length;
         await world.press('Sign in');
-        expect(find.text('Show it on another screen'), findsOneWidget);
+        expect(find.text('The code needs another screen'), findsOneWidget);
         expect(
           world.says('on a computer, or on a second phone'),
           findsOneWidget,

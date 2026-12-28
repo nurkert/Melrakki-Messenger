@@ -1989,7 +1989,7 @@
   "serviceScan2": "Such dort in den Einstellungen nach verknüpften Geräten und füge eines hinzu.",
   "serviceScan3": "Halte die Kamera auf diesen Code.",
   "serviceScanBad": "Dein Server hat einen Code geschickt, der leer ist oder zu lang zum Scannen. Brich ab und frag den Betreiber deines Servers.",
-  "serviceScreenTitle": "Zeig ihn auf einem anderen Bildschirm",
+  "serviceScreenTitle": "Der Code braucht einen anderen Bildschirm",
   "serviceScreenText": "Bei {name} meldet man sich an, indem man einen Code scannt, und ein Telefon kann seinen eigenen Bildschirm nicht scannen.",
   "serviceScreen1": "Öffne diese App an einem Computer oder auf einem zweiten Telefon.",
   "serviceScreen2": "Öffne dort „Unterhaltungen anderer Dienste“ und melde dich bei {name} an.",

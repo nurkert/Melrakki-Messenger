@@ -4794,7 +4794,7 @@
   "serviceScan2": "Look in its settings for linked devices, and add one.",
   "serviceScan3": "Point the camera at this code.",
   "serviceScanBad": "Your server has sent a code that is empty or too long to be scanned. Cancel, and ask whoever runs your server.",
-  "serviceScreenTitle": "Show it on another screen",
+  "serviceScreenTitle": "The code needs another screen",
   "serviceScreenText": "One signs in to {name} by scanning a code, and a phone cannot scan its own screen.",
   "@serviceScreenText": {
     "placeholders": {
