@@ -12,10 +12,12 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../home/bridge_compare.dart';
 import '../shared/failure_text.dart';
+import '../web_sign_in/kept_page.dart';
 import '../web_sign_in/web_engine.dart';
 import '../web_sign_in/web_sign_in.dart';
 import '../web_sign_in/web_sign_in_page.dart';
 import 'service_providers.dart';
+import 'services_providers.dart';
 import 'services_texts.dart';
 
 /// The page of a service that the user has confirmed: the accounts there, and
@@ -31,11 +33,38 @@ Future<void> openService(
   builder: (_) => ServiceDialog(service: service, login: login),
 );
 
+/// Goes on with the page that was open when somebody left the app, if there is
+/// still a service to sign in to. Otherwise the page goes.
+void resumeService(BuildContext context, WidgetRef ref) {
+  final kept = ref.read(keptPageProvider);
+  final purpose = kept.waits;
+  if (purpose == null) return;
+  final service = serviceToSignIn(ref.read(servicesProvider), purpose.bridge);
+  final held = service == null ? null : kept.take();
+  if (service == null || held == null) return kept.close();
+  unawaited(
+    showAppDialog<void>(
+      context,
+      closeLabel: AppLocalizations.of(context).close,
+      builder: (_) =>
+          ServiceDialog(service: service, login: purpose.login, held: held),
+    ),
+  );
+}
+
 class ServiceDialog extends ConsumerStatefulWidget {
-  const ServiceDialog({super.key, required this.service, this.login});
+  const ServiceDialog({
+    super.key,
+    required this.service,
+    this.login,
+    this.held,
+  });
 
   final ShownService service;
   final String? login;
+
+  /// The page that was open before. It belongs to this from now on.
+  final HeldPage? held;
 
   @override
   ConsumerState<ServiceDialog> createState() => _ServiceDialogState();
@@ -56,6 +85,9 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
   /// The user has just asked for the page, so it opens by itself.
   var _wantsPage = false;
   WebSignIn? _window;
+
+  /// Whether the window is one from before, for which no bridge has asked yet.
+  var _isResuming = false;
   StepId? _shown;
 
   /// Out of several accounts that are signed out.
@@ -73,20 +105,23 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
   Timer? _patience;
   var _isLate = false;
 
+  late final _kept = ref.read(keptPageProvider);
+
   String get _name => foreignName(widget.service.name);
 
   @override
   void initState() {
     super.initState();
     final connection = _connection;
-    if (connection == null) return;
+    if (connection == null) return widget.held?.close();
     _changes = connection.changes.listen(_onNow);
     _wait();
     // Not while this is built.
     scheduleMicrotask(() {
-      if (!mounted) return;
-      unawaited(connection.open());
+      if (!mounted) return widget.held?.close();
       unawaited(_look(connection));
+      final held = widget.held;
+      unawaited(held == null ? connection.open() : _resume(held));
     });
   }
 
@@ -94,8 +129,12 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
   void dispose() {
     _patience?.cancel();
     unawaited(_changes?.cancel());
-    // The page and what is typed there go with the screen.
-    _window?.dispose();
+    // The page and what is typed there go with the screen. If the app was left,
+    // it was handed on before, see [KeptPage.leave].
+    if (_window case final window?) {
+      _kept.ended(window);
+      window.dispose();
+    }
     super.dispose();
   }
 
@@ -114,6 +153,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
     final isOther = next.step?.id != _now.step?.id;
     setState(() => _now = next);
     if (isOther) _wait();
+    if (_isResuming) return _onResuming(next);
     // The bridge does not wait for the page any more.
     if (_window != null && next.step?.id != _shown) {
       unawaited(_window!.cancel());
@@ -144,13 +184,86 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
   Future<void> _openPage(WebStep step) async {
     if (_window != null) return;
     _wantsPage = _wasLost = false;
-    final window = _window = WebSignIn(
-      page: step.page,
+    _shown = step.id;
+    await _showWindow(
+      WebSignIn(
+        page: step.page,
+        engine: ref.read(webEngineProvider),
+        expiresAt: step.expiresAt,
+        now: ref.read(clockProvider),
+      ),
+      _now.renew?.id.value,
+    );
+  }
+
+  /// The page is there at once, and a new sign-in begins at the bridge. The one
+  /// from before is of this app, so nobody has to be asked before it is ended.
+  Future<void> _resume(HeldPage held) async {
+    final connection = _connection!;
+    _isResuming = true;
+    final window = WebSignIn.from(
+      held,
       engine: ref.read(webEngineProvider),
-      expiresAt: step.expiresAt,
       now: ref.read(clockProvider),
     );
-    _shown = step.id;
+    unawaited(_showWindow(window, widget.login));
+    for (var i = 0; ; i++) {
+      await connection.open();
+      if (!mounted || !_isResuming) return;
+      // The network of a phone needs a moment too.
+      if (connection.now.problem != ContactProblem.unreachable || i == 2) break;
+      await Future<void>.delayed(AppDurations.turn);
+      if (!mounted || !_isResuming) return;
+    }
+    final renew = [
+      for (final one in connection.now.logins ?? const <BridgeLogin>[])
+        if (one.id.value == widget.login) one,
+    ].firstOrNull;
+    // The account of which it was is not there any more, so it means another.
+    if (connection.now.phase == ConnectionPhase.open &&
+        (widget.login == null || renew != null)) {
+      await connection.signIn(renew: renew, takeOver: true);
+      if (!mounted || connection.now.isSigningIn) return;
+    }
+    if (_isResuming) _stopResuming();
+  }
+
+  void _onResuming(ConnectionNow next) {
+    switch (next.step) {
+      case null || WaitStep():
+        return;
+      case WebStep(:final id, :final page, :final expiresAt)
+          when page.isSameAs(_window!.page):
+        _isResuming = false;
+        _shown = id;
+        _window!.adopt(expiresAt: expiresAt);
+      case final step:
+        _stopResuming();
+        // Another page begins in the usual way.
+        if (step is WebStep) {
+          _wantsPage = true;
+          scheduleMicrotask(() {
+            if (mounted && _now.step?.id == step.id) unawaited(_openPage(step));
+          });
+        }
+    }
+  }
+
+  /// Nothing goes from this page to a bridge.
+  void _stopResuming() {
+    _isResuming = false;
+    final window = _window;
+    _window = null;
+    unawaited(window?.cancel());
+  }
+
+  Future<void> _showWindow(WebSignIn window, String? login) async {
+    _window = window;
+    _kept.opened(window, (
+      user: ref.read(userIdProvider),
+      bridge: widget.service.id,
+      login: login,
+    ));
     final navigator = Navigator.of(context);
     final theme = AppTheme.of(context);
     final route = PageRouteBuilder<void>(
@@ -172,19 +285,28 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
     unawaited(navigator.push(route));
     unawaited(window.start());
     final values = await window.result;
+    _kept.ended(window);
     if (route.isActive) navigator.removeRoute(route);
     if (!mounted) return;
-    _window = null;
-    _shown = null;
     // Its page still looks at it until the route has gone.
     WidgetsBinding.instance.addPostFrameCallback((_) => window.dispose());
-    if (values == null) return _cancel();
+    // Another one has taken its place, or none was wanted any more.
+    if (_window != window) return;
+    final step = _shown;
+    _window = null;
+    _shown = null;
+    if (values == null || step == null) {
+      _isResuming = false;
+      // The bridge may have gone on to something else, which has a page here.
+      final now = _connection!.now.step?.id;
+      return step == null || now == step ? _cancel() : null;
+    }
     try {
-      await _connection!.answer(step.id, SignInAnswer(values));
+      await _connection!.answer(step, SignInAnswer(values));
     } on EntryException {
       // The bridge has gone on meanwhile, which the next step says. If not, it
       // still waits for a page that cannot give it what it needs.
-      if (_connection!.now.step?.id == step.id) await _cancel();
+      if (_connection!.now.step?.id == step) await _cancel();
     } on BridgeFailure {
       // If the step does not say more, the question is open as before.
       if (mounted) setState(() => _wasLost = true);
@@ -311,7 +433,6 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
     final risk = connection == null
         ? null
         : texts.serviceRisk(connection.risk, _name);
-    final theme = AppTheme.of(context);
     return AppDialogPage(
       key: const ValueKey('accounts'),
       title: cleanName(widget.service.name),
@@ -414,14 +535,6 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
           if (canBegin) ...[
             const SizedBox(height: 14),
             if (again != null) _words(texts.serviceReplaces, isQuiet: true),
-            // Otherwise somebody goes to look for a code and has to begin anew.
-            if (ref.watch(closesWhenLeftProvider)) ...[
-              const SizedBox(height: 6),
-              DefaultTextStyle.merge(
-                style: theme.text(AppTextSizes.small),
-                child: _words(texts.serviceStays, isQuiet: true),
-              ),
-            ],
           ],
         ],
       ),
@@ -529,7 +642,15 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
         key: ValueKey(step.id.value),
         step: step,
         service: _name,
-        said: _said(texts, step.instructions),
+        said: [
+          ..._said(texts, step.instructions),
+          // The question ends with the connection, and nobody could answer it
+          // later.
+          if (ref.watch(closesWhenLeftProvider)) ...[
+            const SizedBox(height: 14),
+            _words(texts.serviceStays, isQuiet: true),
+          ],
+        ],
         onAnswer: (answer) => _connection!.answer(step.id, answer),
         onCancel: () => unawaited(_cancel()),
       ),

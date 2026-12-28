@@ -27,6 +27,7 @@ import '../notices/system_notices.dart';
 import '../protection/protection.dart';
 import '../shared/device_help.dart';
 import '../sign_in/browser_sign_in_controller.dart';
+import '../web_sign_in/kept_page.dart';
 import '../web_sign_in/web_engine.dart';
 import '../workplace/kept_chats.dart';
 import '../workplace/kept_notes.dart';
@@ -250,6 +251,10 @@ final class AppController extends Notifier<AppPhase> {
   final _picture = WaitingPicture();
   final _files = WaitingFiles();
   late final _place = LeftPlace(ref.read(environmentProvider).uptime);
+  late final _kept = KeptPage(
+    uptime: ref.read(environmentProvider).uptime,
+    now: ref.read(environmentProvider).now,
+  );
   final _lockSignals = StreamController<void>.broadcast(sync: true);
   int _signals = 0;
 
@@ -930,6 +935,7 @@ final class AppController extends Notifier<AppPhase> {
       // The drafts are where they were, and the next try goes on.
       await opened?.close();
       if (isOvertaken()) return;
+      _kept.close();
       reportEvent(AppEvent.accountNotOpened);
       state = AccountNotOpened(
         error is AccountException ? error.failure : AccountFailure.startFailed,
@@ -941,6 +947,15 @@ final class AppController extends Notifier<AppPhase> {
     // Locked or sent to the background meanwhile.
     if (isOvertaken()) return account.close();
     _place.comeBack();
+    _kept.comeBack(switch (account.state) {
+      AccountState.connecting ||
+      AccountState.online ||
+      AccountState.offline => account.identity?.userId,
+      // Nobody could sign in at a service there.
+      AccountState.signedOut ||
+      AccountState.passwordNeeded ||
+      AccountState.ended => null,
+    });
     // Left for too long, and forgotten with the rest.
     if (!_place.isProtecting) ref.read(protectingProvider.notifier).end();
     if (_wasRemoved) store[LocalStore.protectLater] = 'yes';
@@ -964,6 +979,7 @@ final class AppController extends Notifier<AppPhase> {
       drops: _drops ??= ref.read(environmentProvider).drops ?? FileDrops(),
       files: _files,
       place: _place,
+      kept: _kept,
       closesWhenLeft: _closesWhenLeft,
       eraseDevice: _eraseDevice,
       shortenDays: _shortenDays,
@@ -1084,6 +1100,7 @@ final class AppController extends Notifier<AppPhase> {
     _profile = null;
     _picture.lock();
     _files.lock();
+    _kept.close();
     unawaited(_forgetCopies());
   }
 
@@ -1120,6 +1137,8 @@ final class _Target implements LockTarget {
   @override
   Future<void> suspend() {
     if (isOver) return Future.value();
+    // First, while there is still somebody who knows of it.
+    _controller._kept.leave();
     _controller._hide(const Covered());
     _controller._place.leave();
     return _session.suspend();
@@ -1154,6 +1173,7 @@ final class _Content {
     required FileDrops drops,
     required WaitingFiles files,
     required LeftPlace place,
+    required KeptPage kept,
     required bool closesWhenLeft,
     required Future<void> Function() eraseDevice,
     required Future<void> Function(KeptDays days) shortenDays,
@@ -1180,6 +1200,7 @@ final class _Content {
            fileDropsProvider.overrideWithValue(drops),
            waitingFilesProvider.overrideWithValue(files),
            leftPlaceProvider.overrideWithValue(place),
+           keptPageProvider.overrideWithValue(kept),
            closesWhenLeftProvider.overrideWithValue(closesWhenLeft),
            eraseDeviceProvider.overrideWithValue(eraseDevice),
            shortenDaysProvider.overrideWithValue(shortenDays),
