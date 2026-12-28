@@ -1258,9 +1258,16 @@ class _RenderMessages extends RenderSliverList {
   @override
   void performLayout() {
     super.performLayout();
-    while (geometry!.scrollOffsetCorrection != null &&
-        constraints.scrollOffset == 0 &&
-        constraints.remainingPaintExtent == 0) {
+    // Once is enough. More than a few times would be a fault, and must not stop
+    // the app for ever.
+    for (
+      var i = 0;
+      i < 5 &&
+          geometry!.scrollOffsetCorrection != null &&
+          constraints.scrollOffset == 0 &&
+          constraints.remainingPaintExtent == 0;
+      i++
+    ) {
       super.performLayout();
     }
   }
