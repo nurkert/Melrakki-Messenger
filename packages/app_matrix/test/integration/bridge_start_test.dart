@@ -147,7 +147,9 @@ void main() {
     await eventually(
       'a clean chat',
       () async =>
-          timeline.state.messages.every((one) => !'${one.content}'.contains('create'))
+          timeline.state.messages.every(
+            (one) => !'${one.content}'.contains('create'),
+          )
           ? true
           : null,
     );

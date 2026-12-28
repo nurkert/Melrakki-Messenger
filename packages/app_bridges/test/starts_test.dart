@@ -92,6 +92,41 @@ final class _Rooms implements GroupRooms, GroupRoom {
   Future<void> giveUp() async => ends.add('left');
 }
 
+/// A way that hands on whatever it is told, as an API could.
+final class _Careless implements BridgeConnector, PeopleSearch, GroupCreation {
+  var made = 0;
+
+  @override
+  PeopleSearch? get people => this;
+  @override
+  GroupCreation? get groups => this;
+  @override
+  GroupNeeds get needs => const GroupNeeds();
+  @override
+  Future<BridgePerson?> resolve(LoginId login, String identifier) async =>
+      BridgePerson(
+        id: '1',
+        name: BridgeText('Admin'),
+        user: '@admin:matrix.test',
+      );
+  @override
+  Future<List<BridgePerson>> search(LoginId login, String query) async => [
+    (await resolve(login, query))!,
+  ];
+  @override
+  Future<CreatedGroup> create(
+    LoginId login,
+    List<String> people, {
+    String? name,
+  }) async {
+    made++;
+    return const CreatedGroup(_room);
+  }
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
 final class _World {
   _World(this.async, Map<String, String> accounts)
     : bot = InventedBot(accounts: accounts) {
@@ -248,6 +283,7 @@ void main() {
           ('telegram', 'https://example.org/erika', []),
           ('whatsapp', 'https://chat.whatsapp.com/a\n!wa logout', []),
           ('whatsapp', 'https://chat.whatsapp.com.example.org/abc', []),
+          ('whatsapp', 'Erika\n!wa logout', []),
           ('whatsapp', '', []),
         ]) {
       test('at $profile for "${typed.replaceAll('\n', r'\n')}"', () {
@@ -472,6 +508,65 @@ void main() {
       isA<FailReason>(),
     );
     expect(w.bot.sent, hasLength(sent));
+  });
+
+  _test('whatever the way says, only people of this bridge count', (w) {
+    final way = _Careless();
+    final starts = BridgeStarts(
+      registry: () => w.registry,
+      bridge: () => w.bridge,
+      way: () async => way,
+      chats: w.chats,
+      makesGroups: true,
+    );
+    final one =
+        w.result(
+              starts.find(_one, const StartWish(StartKind.person, '+15550111')),
+            )!
+            as List<FoundThere>;
+    expect((one.single.shown, one.single.person.user), (null, null));
+    expect(
+      w.result(starts.find(_one, const StartWish(StartKind.search, 'Admin'))),
+      isEmpty,
+    );
+    expect(
+      w.result(starts.createGroup(_one, {'@admin:matrix.test'}, name: 'x')),
+      FailReason.wrongInput,
+    );
+    expect(way.made, 0);
+  });
+
+  test('a profile sends nobody to anything but a page of the web', () {
+    fakeAsync((async) {
+      final book = ProfileBook.read(
+        {'mautrix-bridgev2.json': fileText('profiles/mautrix-bridgev2.json')},
+        added: {
+          'odd.json':
+              '{"schema": 1, "id": "odd", "extends": "mautrix-bridgev2", '
+              '"service": {"id": "odd", "name": "Odd"}, '
+              '"elsewhere": "https://odd\\\\.test/.+|tel://.+"}',
+        },
+      );
+      List<StartWish>? tel, web;
+      unawaited(() async {
+        final (registry, bridge) = await confirmedForTest(
+          service: const ServiceId('odd'),
+          book: book,
+        );
+        final starts = BridgeStarts(
+          registry: () => registry,
+          bridge: () => bridge,
+          way: () async => null,
+          chats: _Known(),
+          makesGroups: false,
+        );
+        tel = starts.wishesFor('tel://15550100');
+        web = starts.wishesFor('https://odd.test/x');
+      }());
+      async.flushMicrotasks();
+      expect(web!.single.kind, StartKind.elsewhere);
+      expect(tel, isEmpty);
+    });
   });
 
   test('in the room of a group nothing else runs', () {

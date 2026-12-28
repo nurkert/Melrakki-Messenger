@@ -411,10 +411,7 @@ void main() {
         person.user,
         chat.bot.dialect == null ? '@example_15550111:matrix.test' : isNull,
       );
-      expect(
-        result(async, way.links!.join(_login, _link)),
-        isA<BridgeText>(),
-      );
+      expect(result(async, way.links!.join(_login, _link)), isA<BridgeText>());
       expect(chat.bot.joined, [_link]);
       expect(
         result(async, way.links!.preview(_login, _link)),

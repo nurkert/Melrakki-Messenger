@@ -286,6 +286,16 @@ class _PeopleFinderState extends ConsumerState<PeopleFinder> {
       for (final found in _found ?? const <FoundPerson>[])
         found.person.id: found,
     };
+    final canAsk =
+        widget.onService != null &&
+        link == null &&
+        ref
+            .watch(startPlacesProvider)
+            .any(
+              (place) =>
+                  (widget.isAsked?.call(place) ?? true) &&
+                  place.starts.wishesFor(words).isNotEmpty,
+            );
     final next = _next(shown, {for (final person in known) person.id});
     final isWaiting =
         words.isNotEmpty &&
@@ -368,7 +378,8 @@ class _PeopleFinderState extends ConsumerState<PeopleFinder> {
                     ),
                   ),
                 ),
-              if (_found != null && shown.isEmpty)
+              // Somebody may be there at a service.
+              if (_found != null && shown.isEmpty && !canAsk)
                 Semantics(liveRegion: true, child: quiet(texts.finderNothing)),
               if (_problem case final problem?)
                 Padding(
