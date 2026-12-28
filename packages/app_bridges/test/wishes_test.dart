@@ -55,9 +55,13 @@ void main() {
     scene('only a code can be sent again', (s) {
       s
         ..start('phone')
-        ..answer('+15550100')
+        ..answer('+15550100');
+      final old = s.step.id;
+      s
         ..answer('12345')
         ..pass(const Duration(seconds: 2));
+      expect(s.question, 'Password');
+      expect(wish(s, StepWish.back, at: old), EntryProblem.questionClosed);
       expect(s.question, 'Password');
       expect(s.step.wishes, {StepWish.back: WishWay.anew});
       expect(wish(s, StepWish.sendAgain), EntryProblem.questionClosed);
@@ -71,6 +75,16 @@ void main() {
       s.bot.isSilent = true;
       wish(s, StepWish.sendAgain);
       s.pass(const Duration(minutes: 4));
+      expect(s.failure, FailReason.noAnswer);
+      expect(s.count('login phone'), 1);
+    });
+
+    scene('nor if the bot knows of none', (s) {
+      s
+        ..start('phone')
+        ..answer('+15550100');
+      s.bot.restart();
+      wish(s, StepWish.back);
       expect(s.failure, FailReason.noAnswer);
       expect(s.count('login phone'), 1);
     });
@@ -162,7 +176,9 @@ void main() {
       s.answer({'phone': '+15550100'});
       expect(s.step, isA<ShowStep>());
       expect(s.step.wishes, {StepWish.back: WishWay.bridge});
+      final before = s.steps.length;
       wish(s, StepWish.back);
+      expect(s.steps.skip(before).whereType<AskStep>(), hasLength(1));
       expect((s.step as AskStep).fields.single.id, 'phone');
       s.pass(const Duration(seconds: 30));
       expect((s.step as AskStep).fields.single.id, 'phone');
