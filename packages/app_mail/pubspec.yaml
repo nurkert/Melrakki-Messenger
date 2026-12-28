@@ -11,6 +11,8 @@ resolution: workspace
 dependencies:
   app_core: any
   app_mail_native: any
+  # Parses the markup; what may be shown of it is decided here.
+  html: 0.15.7
   meta: any # Flutter fixes the version.
   # The databases arrive opened; this is only their interface.
   sqflite_common: 2.5.17

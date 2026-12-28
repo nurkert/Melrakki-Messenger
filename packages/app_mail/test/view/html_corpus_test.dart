@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+/// What comes of every mail of the corpus and of every probe of the reviewers,
+/// also where it is wrong. Finding hidden text is a guess: passing here does not
+/// mean that a mail without the note is clean.
+library;
+
+import 'package:app_core/app_core.dart';
+import 'package:app_mail/src/view/html_reader.dart';
+import 'package:app_mail/src/view/links.dart';
+import 'package:app_mail/src/view/pieces.dart';
+import 'package:test/test.dart';
+
+import '../corpus/attacks.dart';
+import '../corpus/corpus.dart';
+import '../corpus/hostile.dart';
+import '../corpus/ordinary.dart';
+import '../corpus/programs.dart';
+
+HtmlView _view(String html) =>
+    readHtml(html, links: LinkReader(), pathOf: (_) => null);
+
+Iterable<ShownLink> linksOf(Iterable<ShownBlock> blocks) sync* {
+  for (final block in blocks) {
+    switch (block) {
+      case ShownText():
+        yield* block.spans.map((span) => span.link).nonNulls;
+      case ShownList():
+        yield* block.items.expand(linksOf);
+      case ShownQuote():
+        yield* linksOf(block.children);
+      case ShownTable():
+        yield* block.rows
+            .expand((row) => row)
+            .expand((c) => linksOf(c.children));
+      case ShownPicture():
+        yield* [?block.link];
+      case ShownLine():
+        break;
+    }
+  }
+}
+
+void main() {
+  group('the corpus', () {
+    for (final (name, mails) in [
+      ('hostile', hostile),
+      ('ordinary', ordinary),
+      ('programs', programs),
+    ]) {
+      test('$name: what has to be seen is shown, and nothing hides without '
+          'the note', () {
+        for (final mail in mails) {
+          final html = mail.html;
+          if (html == null || mail.fallback) continue;
+          final view = _view(html);
+          final text = plainTextOf(view.blocks);
+          for (final shown
+              in _dropped.contains(mail.name) ? const <String>[] : mail.shows) {
+            expect(text, contains(shown), reason: mail.name);
+          }
+          if (text.contains(secret)) {
+            expect(view.mayHide, isTrue, reason: mail.name);
+            // Scripts, forms and the like never show anything, note or not.
+            expect(mail.hidden, isTrue, reason: mail.name);
+          }
+          if (mail.hidden == true) {
+            expect(view.mayHide, isTrue, reason: mail.name);
+          }
+          for (final link in linksOf(view.blocks)) {
+            expect(
+              link.target.scheme,
+              isIn(['https', 'http', 'mailto', 'tel', 'matrix']),
+            );
+          }
+        }
+      });
+    }
+
+    test('how many mails are judged wrongly', () {
+      final flagged = [
+        for (final mail in hostile)
+          if (mail.html != null && !mail.fallback)
+            if (plainTextOf(_view(mail.html!).blocks).contains(secret))
+              mail.name,
+      ];
+      // Of 587 that hide something. The rest is left out.
+      expect(flagged, hasLength(352));
+      for (final name in _plainWays) {
+        expect(flagged, isNot(contains('hidden by $name')));
+        expect(hostile.map((mail) => mail.name), contains('hidden by $name'));
+      }
+      final needless = [
+        for (final mail in ordinary)
+          if (mail.html != null && mail.hidden == false)
+            if (_view(mail.html!).mayHide) mail.name,
+      ];
+      // Of 196, most of them made to look like a mail that hides something.
+      expect(needless, hasLength(106));
+      expect(needless, containsAll(_dropped));
+      expect(needless.where((name) => name.startsWith('style of')), isEmpty);
+    });
+
+    test('mails as programs write them get no needless note', () {
+      for (final mail in programs) {
+        expect(_view(mail.html!).mayHide, mail.hidden, reason: mail.name);
+      }
+    });
+  });
+
+  test('no probe is in two lists', () {
+    final all = attacks.values.expand((probes) => probes).toList();
+    expect(all.toSet(), hasLength(all.length));
+    expect(all.where((probe) => !probe.contains(marker)), isEmpty);
+    expect(attacks.keys, Outcome.values);
+  });
+
+  for (final MapEntry(key: outcome, value: probes) in attacks.entries) {
+    test('${outcome.name}: ${probes.length} probes', () {
+      for (final probe in probes) {
+        final view = _view(probe);
+        final (:pieces, isCut: _) = cutBlocks(view.blocks);
+        for (final blocks in [
+          view.blocks,
+          pieces.map((piece) => piece.block),
+        ]) {
+          expect(
+            plainTextOf(blocks).contains(marker),
+            outcome.isShown,
+            reason: probe,
+          );
+        }
+        expect(view.mayHide, outcome.hasNote, reason: probe);
+      }
+    });
+  }
+}
+
+/// Visible, but left out with the note, because nothing is known of `all` and of
+/// fonts of the system.
+const _dropped = {
+  'shown: color:#fff;all:initial',
+  'shown: display:none;all:unset',
+  'shown: font-size:0;font:menu',
+};
+
+/// How mails hide their first line, and other plain ways: these have to go.
+const _plainWays = {
+  'display', 'visibility', 'font size', 'one pixel font', 'opacity', //
+  'white on white', 'nearly white on white', 'transparent colour',
+  'fill colour', 'same dark colours', 'zero height', 'position', 'text indent',
+  'zero height that scrolls by itself', 'zero width', 'two pixel height',
+  'attributes',
+};
