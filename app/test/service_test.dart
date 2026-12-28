@@ -590,7 +590,7 @@ void main() {
     final line = find.textContaining('www.captcha.test was not opened. If');
     expect(line, findsOneWidget);
     await app.tap(line);
-    expect(find.textContaining('a part from www.captcha.test'), findsOneWidget);
+    expect(find.textContaining('something from www.captcha'), findsOneWidget);
     expect(
       find.textContaining('finish the check in the app of'),
       findsOneWidget,
@@ -598,7 +598,7 @@ void main() {
     // So that no page lies about what it was.
     app.web.visit.go('https://www.other.test/');
     await app.settle();
-    expect(find.textContaining('nobody else can catch'), findsOneWidget);
+    expect(find.textContaining('to open www.other.test'), findsOneWidget);
   });
 
   test('a page for a computer is asked for on a computer alone', () async {
