@@ -1211,7 +1211,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 - New mail on iOS: by default it appears when Melrakki is open and unlocked, because a locked vault has no mail password. An optional small watcher on the user's own server reports "new mail" at once; it needs access to the mailbox, so it is opt-in and says so.
 - Mail providers in the first version: plain IMAP, Gmail, iCloud Mail. Microsoft comes later.
 - Rules, merged people, drafts, pinned chats and shortcuts sync through the Matrix account, end-to-end encrypted with a key only verified devices hold. The workplace profile takes no part.
-- Auto-lock: 5 minutes after last use, 1 minute in the workplace profile, and at once when the computer locks or sleeps. If that happens while a passphrase is still checked, the app stays locked and says why. Configurable.
+- Auto-lock: 5 minutes after last use, 1 minute in the workplace profile, and at once when the computer locks or sleeps. If that happens while a passphrase is still checked, the app stays locked and says why, in the same words whether the passphrase was right or wrong. Configurable.
 - Recovery: a recovery key at setup, for a password manager or for paper. Without it and the passphrase, local data is lost; there is no back door.
 - Work happens on branches with pull requests; each task has its own git worktree. A branch is merged into `main` once its checks pass, also by the coding assistant.
 - The website goes public with preview 0.0.1 (changed on 2026-12-27, before it was the first beta).

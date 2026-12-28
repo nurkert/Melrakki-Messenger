@@ -152,7 +152,7 @@
   "lockDeviceRefused": "The device did not confirm it was you. Try again, or use another way.",
   "lockSlotUnusable": "This way in is damaged. Use another one.",
   "lockUnexpected": "That did not work. Nothing was changed. Try again.",
-  "lockInterrupted": "This device was locked or asleep while the app was opening, so it stayed locked. Please unlock it once more.",
+  "lockInterrupted": "This device was locked or asleep meanwhile, or it took too long. That is why the app stayed locked. Please unlock it once more.",
   "lockErase": "Erase everything",
   "eraseTitle": "Erase everything on this device?",
   "eraseText": "Do this only if you have neither the passphrase nor the recovery key, or if you want to start again here. Messages and keys stored here are gone for good. What is stored nowhere else cannot be brought back. Your account on the server stays.",

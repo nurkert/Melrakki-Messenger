@@ -57,8 +57,11 @@ void main() {
       );
 
   group('while the passphrase is checked', () {
-    Future<void> submit(WidgetTester tester) async {
-      await tester.enterText(find.byType(EditableText), testPassphrase);
+    Future<void> submit(
+      WidgetTester tester, [
+      String passphrase = testPassphrase,
+    ]) async {
+      await tester.enterText(find.byType(EditableText), passphrase);
       await tester.testTextInput.receiveAction(TextInputAction.done);
     }
 
@@ -97,6 +100,29 @@ void main() {
       await app.start();
       await submit(tester);
       app.computerLocks.add(null);
+      await staysLocked(tester, app);
+    });
+
+    testWidgets('a wrong one looks like the right one afterwards', (
+      tester,
+    ) async {
+      final app = await create(tester);
+      await app.start();
+      await submit(tester, 'wrong');
+      app.computerLocks.add(null);
+      await staysLocked(tester, app);
+    });
+
+    testWidgets('a check that takes too long is told truly', (tester) async {
+      final app = await create(tester);
+      var uptime = Duration.zero;
+      app
+        ..uptime = (() => uptime)
+        ..newStopwatch = (() => _AwakeSince(() => uptime));
+      await app.start();
+      await submit(tester);
+      uptime = const Duration(hours: 1);
+      expect(word, findsNothing);
       await staysLocked(tester, app);
     });
 
@@ -343,4 +369,15 @@ void main() {
     go(tester, show);
     await app.until(() => app.phase is Unlocked);
   });
+}
+
+/// Of a computer that has not slept.
+final class _AwakeSince extends Stopwatch {
+  _AwakeSince(this._uptime) : _since = _uptime();
+
+  final Duration Function() _uptime;
+  final Duration _since;
+
+  @override
+  Duration get elapsed => _uptime() - _since;
 }

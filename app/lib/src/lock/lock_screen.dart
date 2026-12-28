@@ -33,7 +33,7 @@ class LockScreen extends ConsumerStatefulWidget {
   /// Whether the app was in front when it locked.
   final bool wasOpen;
 
-  /// Whether the computer locked or slept while the vault was being opened.
+  /// See [Locked.isInterrupted].
   final bool isInterrupted;
 
   @override
