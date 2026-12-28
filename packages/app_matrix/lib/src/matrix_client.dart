@@ -2848,6 +2848,18 @@ final class MatrixClient extends Client with IdentityGuard {
     );
   }
 
+  /// Notes that nobody knows the last message of [room], because [last] is none.
+  Future<void> forgetLast(Room room, Event last) => _noteLast(
+    room,
+    last.eventId,
+    LastEvent.unknown(
+      room,
+      isBrought: isBrought?.call(room.id),
+      time: last.originServerTs,
+    ),
+    const [],
+  );
+
   /// Without an event and not sure if the server has older ones.
   Future<({Event? event, List<MatrixEvent> state, bool isSure})> _lastIn(
     Room room,
@@ -2929,7 +2941,7 @@ final class MatrixClient extends Client with IdentityGuard {
           rooms: RoomsUpdate(
             join: {
               room.id: JoinedRoomUpdate(
-                state: state,
+                state: [...state], // the SDK takes some out
                 timeline: TimelineUpdate(limited: false),
               ),
             },

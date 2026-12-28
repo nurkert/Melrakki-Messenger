@@ -79,6 +79,7 @@ final class ChatOverviews {
         () async => look = await _look(room, index, server),
       );
       final (last: newest, :reading, :isAll) = look;
+      if (newest == null && last != null) await _findAnew(room, last);
       final messages = [
         for (final message in reading.unread)
           if (!_isOwn(room.id, message.senderId)) message,
@@ -156,6 +157,22 @@ final class ChatOverviews {
     }
     return last;
   }
+
+  /// On a new device the last message can be found before the user has confirmed
+  /// the bridge. Then it may be only what the bot says about another one, which
+  /// is still to be found. If the same is found again, it is a message.
+  Future<void> _findAnew(Room room, Event last) async {
+    if (LastEvent.isPlaceholder(last) ||
+        !_isByBot(last) ||
+        _foundAgain[room.id] == last.eventId) {
+      return;
+    }
+    await _client.forgetLast(room, last);
+    _foundAgain[room.id] = last.eventId;
+  }
+
+  /// By chat, what the bot said last when that was looked for once more.
+  final _foundAgain = <String, String>{};
 
   static bool _isLost(Message message) =>
       message.delivery == Delivery.failed ||
@@ -257,8 +274,9 @@ final class ChatOverviews {
       (messages: room.notificationCount, mentions: room.highlightCount);
 
   /// Also what the bot of a bridge says: it can belong to a message before it.
-  bool _needsOthers(Event event) =>
-      needsOthers(event) ||
+  bool _needsOthers(Event event) => needsOthers(event) || _isByBot(event);
+
+  bool _isByBot(Event event) =>
       _client.bridged?.madeBy(event.room.id)?.bot == event.senderId;
 
   bool _needsLook(Room room, Event last) =>
@@ -278,7 +296,8 @@ final class ChatOverviews {
         ? LastEvent.formerIn(room)
         : room.lastEvent;
     if (last == null) return null;
-    return (_needsOthers(last) && !last.redacted
+    final isKnown = _foundAgain[room.id] == last.eventId;
+    return ((isKnown ? needsOthers(last) : _needsOthers(last)) && !last.redacted
         ? null
         : messageOf(_client, last));
   }
