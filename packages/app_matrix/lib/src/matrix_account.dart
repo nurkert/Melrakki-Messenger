@@ -279,6 +279,8 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     looksLikeOwnKey: looksLikeOwnKey,
     onProven: (bridge, login) => _logins?.prove(bridge, login.id.value),
     onSignedOut: (bridge, login) => _logins?.leave(bridge, login.id.value),
+    places: _bridged,
+    groups: _limits != null ? null : botChats,
     now: _now,
   );
 
@@ -287,6 +289,11 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     () => _signedIn,
     _work.botChats,
     now: _now,
+    leave: (client, room) => directory.leave(client, room),
+    onShown: (chatId) {
+      _bridged.arrived(chatId);
+      _publishChats();
+    },
     onHidden: (chatId) async {
       await _work.saveDraft(_writer, chatId, null);
       await _work.unpin(_writer, chatId);
@@ -966,7 +973,8 @@ final class MatrixAccount implements ChatAccount, HasConnections {
 
   static final _never = DateTime.fromMillisecondsSinceEpoch(0);
 
-  bool _isUnlisted(Room room) => _bridged.hides && _isBotRoom(room);
+  bool _isUnlisted(Room room) =>
+      _bridged.hides && (_isBotRoom(room) || _bridged.isComing(room.id));
 
   @override
   bool get hidesBots => _bridged.hides;
@@ -1049,7 +1057,9 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     null => const [],
     final client => [
       for (final room in client.rooms)
-        if (room.membership == Membership.join && _isUnlisted(room))
+        if (room.membership == Membership.join &&
+            _bridged.hides &&
+            _isBotRoom(room))
           _toChat(client, room, pinOrder: null),
     ],
   };

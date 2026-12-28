@@ -66,6 +66,7 @@ final class MatrixBotRoom implements BotRoom {
     this._room,
     this._sweep, {
     required this._isComplaint,
+    this.people = const {},
   });
 
   final MatrixClient _client;
@@ -89,6 +90,15 @@ final class MatrixBotRoom implements BotRoom {
 
   String get chatId => _room.id;
   String get bot => _sweep.bot;
+
+  /// Who has to be there beside the user and the bot, in the room of a group.
+  /// Exactly they are taken into it, so a line leaves only then. What happens
+  /// after that is the work of the bridge.
+  final Set<String> people;
+  var _hasLeft = false;
+
+  /// The lines of the user and the answers of the bot in the room of a group.
+  final talk = <String>{};
 
   late final _events = StreamController<BotRoomEvent>(
     sync: true,
@@ -191,6 +201,7 @@ final class MatrixBotRoom implements BotRoom {
       if (!_events.hasListener) continue;
       final isLate = place < _lastPlace;
       if (!isLate) _lastPlace = place;
+      if (people.isNotEmpty) talk.add(event.eventId);
       _tell(
         BotSaid(
           event.eventId,
@@ -241,7 +252,7 @@ final class MatrixBotRoom implements BotRoom {
         _end(FailReason.unreachable);
       }
       if (event.content['membership'] == 'join') _hasBot = true;
-    } else if (isThere) {
+    } else if (isThere && !people.contains(user) && !_hasLeft) {
       strangers.add(user);
       _end(FailReason.chatNotSafe);
     }
@@ -259,16 +270,17 @@ final class MatrixBotRoom implements BotRoom {
         _ => false,
       };
 
-  /// Whether [people] are the user and the bot, and nobody else is invited.
-  bool isSafe(BotChatPeople? people) {
-    if (people == null) return false;
-    final (:joined, :invited) = people;
+  /// Whether [found] are the user, the bot and [people], and nobody else is
+  /// invited.
+  bool isSafe(BotChatPeople? found) {
+    if (found == null) return false;
+    final (:joined, :invited) = found;
     final others = {...joined, ...invited}..removeAll({bot, _client.userID});
-    strangers.addAll(others);
+    strangers.addAll(others.difference(people));
     if (joined.contains(bot)) _hasBot = true;
-    return others.isEmpty &&
-        invited.isEmpty &&
-        joined.length == 2 &&
+    return others.length == people.length &&
+        others.containsAll(people) &&
+        invited.every(people.contains) &&
         joined.containsAll({bot, _client.userID});
   }
 
@@ -323,11 +335,16 @@ final class MatrixBotRoom implements BotRoom {
       throw const BridgeFailure(FailReason.unreachable);
     }
     return switch (sent) {
-      _Named(:final id) => id,
+      _Named(:final id) => _said(id),
       _NotWanted() => null,
       _Unknown() => throw const SendingUnknown(),
       _Failed(:final reason) => throw BridgeFailure(reason),
     };
+  }
+
+  String _said(String id) {
+    if (people.isNotEmpty) talk.add(id);
+    return id;
   }
 
   bool _isAllowed({required bool mustVanish, required bool mayBeReadable}) =>
@@ -410,6 +427,7 @@ final class MatrixBotRoom implements BotRoom {
           continue; // somebody has the key who may not have it any more
         }
         if (!isWanted()) return result = const _NotWanted(); // 4
+        _hasLeft = true;
         return result = await _put(request, ended);
       } finally {
         if (note != null) {
