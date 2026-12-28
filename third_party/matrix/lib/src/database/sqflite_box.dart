@@ -51,15 +51,43 @@ class BoxCollection with ZoneTransactionMixin {
 
   Batch? _activeBatch;
 
+  /// What was changed in the running transaction, by box.
+  final _changed = <Box<dynamic>, Set<String>>{};
+
+  /// Lists of the running transaction that are not in its batch yet. One that
+  /// grows with every event would be encoded and written as a whole each time.
+  final _lists = <Box<dynamic>, Map<String, Object?>>{};
+
   Future<void> transaction(
     Future<void> Function() action, {
     List<String>? boxNames,
   }) => zoneTransaction(() async {
+    // One inside of another is a part of it. With a batch of its own, what the
+    // outer one writes after it would be stored at once, before the rest.
+    if (_activeBatch != null) return action();
     final batch = _db.batch();
     _activeBatch = batch;
-    await action();
-    _activeBatch = null;
-    await batch.commit(noResult: true);
+    try {
+      await action();
+      for (final MapEntry(key: box, value: lists) in _lists.entries) {
+        for (final MapEntry(:key, :value) in lists.entries) {
+          box._insert(batch, key, value);
+        }
+      }
+      _activeBatch = null;
+      await batch.commit(noResult: true);
+    } catch (_) {
+      // Nothing of it was stored, so the cache must not say otherwise.
+      for (final MapEntry(key: box, value: keys) in _changed.entries) {
+        keys.forEach(box._quickAccessCache.remove);
+        box._quickAccessCachedKeys = null;
+      }
+      rethrow;
+    } finally {
+      _activeBatch = null;
+      _lists.clear();
+      _changed.clear();
+    }
   });
 
   Future<void> clear() => transaction(() async {
@@ -249,15 +277,18 @@ class Box<V> {
   Future<void> put(String key, V val) async {
     final txn = boxCollection._activeBatch;
 
-    final params = {'k': key, 'v': _toString(val)};
     if (txn == null) {
-      await boxCollection._db.insert(
-        name,
-        params,
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await boxCollection._db.insert(name, {
+        'k': key,
+        'v': _toString(val),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     } else {
-      txn.insert(name, params, conflictAlgorithm: ConflictAlgorithm.replace);
+      (boxCollection._changed[this] ??= {}).add(key);
+      if (val is List) {
+        (boxCollection._lists[this] ??= {})[key] = val;
+      } else {
+        _insert(txn, key, val);
+      }
     }
 
     _quickAccessCache[key] = val;
@@ -265,8 +296,14 @@ class Box<V> {
     return;
   }
 
+  void _insert(Batch batch, String key, Object? val) => batch.insert(name, {
+    'k': key,
+    'v': _toString(val as V?),
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
+
   Future<void> delete(String key, [Batch? txn]) async {
     txn ??= boxCollection._activeBatch;
+    _noteDeleted([key]);
 
     if (txn == null) {
       await boxCollection._db.delete(name, where: 'k = ?', whereArgs: [key]);
@@ -281,8 +318,16 @@ class Box<V> {
     return;
   }
 
+  /// Before [keys] are deleted. A list that is to be written goes too.
+  void _noteDeleted(Iterable<String> keys) {
+    if (boxCollection._activeBatch == null) return;
+    (boxCollection._changed[this] ??= {}).addAll(keys);
+    keys.forEach(boxCollection._lists[this]?.remove ?? (_) {});
+  }
+
   Future<void> deleteAll(List<String> keys, [Batch? txn]) async {
     txn ??= boxCollection._activeBatch;
+    _noteDeleted(keys);
 
     final placeholder = keys.map((_) => '?').join(',');
     if (txn == null) {
@@ -309,6 +354,7 @@ class Box<V> {
 
   Future<void> clear([Batch? txn]) async {
     txn ??= boxCollection._activeBatch;
+    boxCollection._lists.remove(this);
 
     if (txn == null) {
       await boxCollection._db.delete(name);
