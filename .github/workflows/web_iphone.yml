@@ -7,6 +7,8 @@ on:
     paths: &parts
       - packages/app_web/**
       - packages/app_bridges/lib/src/web_page.dart
+      - packages/app_bridges/lib/src/safe_pattern.dart
+      - packages/app_matrix/test/support/disk_search.dart
       - packages/app_ui/lib/src/layers/app_service_page.dart
       - app/lib/src/web_sign_in/**
       - app/integration_test/web_test.dart

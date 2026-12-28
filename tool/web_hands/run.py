@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 QUIET, ALL = 300, 1800
+listener = None  # Writes down what the system says about its programs.
 here = Path(__file__).resolve().parent
 simulator, app_id, folder = sys.argv[1], sys.argv[2], Path(sys.argv[3]).resolve()
 device = Path.home() / "Library/Developer/CoreSimulator/Devices" / simulator
@@ -46,6 +47,8 @@ def end(what):
 def search():
     """Also what the system itself writes down about its programs."""
     began = time.time()
+    if listener.poll() is not None or not (folder / "searched/system-log").stat().st_size:
+        raise OSError("nobody writes down what the system says")
     result = subprocess.run([str(folder / "build/find_left"), str(folder / "marks"), str(device / "data"), str(logs), str(folder / "searched")],
                             capture_output=True, text=True, check=True, timeout=230)
     say(f"  {result.stderr.strip()}, {(folder / 'searched/system-log').stat().st_size} bytes of log, "
@@ -117,6 +120,7 @@ HELP = {
 
 
 def main():
+    global listener
     (folder / "build").mkdir(parents=True, exist_ok=True)
     subprocess.run(["dart", "compile", "exe", str(here.parents[1] / "app/integration_test/support/find_left.dart"),
                     "-o", str(folder / "build/find_left")], capture_output=True, check=True)
@@ -164,12 +168,16 @@ def main():
                 hands.terminate()
                 hands.wait(30)
     text = log.read_text(errors="replace")
+    wanted = set(os.environ.get("WEB_HANDS", "").split() or re.findall(r"func (test\w+)", (here / "Hands.swift").read_text()))
+    # Also "passed" for one that was skipped or started again after a crash.
+    passed = set(re.findall(r"^Test Case '-\[\S+ (\w+)\]' passed", text, re.M)) - set(
+        re.findall(r"^Test Case '-\[\S+ (\w+)\]' (?:failed|skipped)", text, re.M))
     kept = [line for line in text.splitlines()
             if re.search(r"^NOTE |error:|Test Case .*(passed|failed)|Executed |\*\* TEST", line)]
     say("\n".join(kept if kept else text.splitlines()[-60:]))
-    if hands.returncode != 0:
+    if hands.returncode != 0 or passed != wanted:
         said = folder / "said"
-        say(f"the hands ended with {hands.returncode}. The app said:\n{said.read_text() if said.exists() else 'nothing'}")
+        say(f"the hands ended with {hands.returncode}, not passed: {sorted(wanted - passed)}. The app said:\n{said.read_text() if said.exists() else 'nothing'}")
         sys.exit(1)
 
 
