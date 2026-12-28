@@ -136,7 +136,7 @@ void main() {
     final first = await contact(account);
     expect(first.greeting!.serviceName.value, 'Example');
     expect(first.accounts.logins, isEmpty);
-    expect(first.methods, hasLength(10));
+    expect(first.methods, hasLength(11));
     expect(first.talk.version!.program, 'simulated');
     expect(first.room.secretTrail, SecretTrail.encryptedChat);
     expect(account.chats, isEmpty);
@@ -252,7 +252,7 @@ void main() {
   });
 
   for (final flow in [
-    ...['phone', 'code', 'cookies', 'select', 'qr'],
+    ...['phone', 'code', 'cookies', 'page', 'select', 'qr'],
     ...['qr-timeout', 'approve', 'passkey', 'late', 'fail'],
   ]) {
     test('nothing entered stays after a sign-in with $flow', () async {
@@ -266,6 +266,7 @@ void main() {
           'phone',
           'code',
           'cookies',
+          'page',
           'select',
           'qr',
           'approve',
@@ -293,7 +294,11 @@ void main() {
   /// Kills the program at a request of a sign-in: before the server has it, or
   /// after that and before the answer. Then the app starts anew with what is on
   /// the disk, and nobody opens the chat. False if there is no such request.
-  Future<bool> killedAt(int point, {required bool isAfter}) async {
+  Future<bool> killedAt(
+    int point, {
+    required bool isAfter,
+    required String flow,
+  }) async {
     final log = await LogPart.begin();
     final storage = await accounts.newStorage();
     final number = seed++;
@@ -305,6 +310,7 @@ void main() {
       '$number',
       '$point',
       isAfter ? 'after' : 'before',
+      flow,
     ]);
     final errors = app.stderr.transform(utf8.decoder).join();
     final output = await app.stdout
@@ -330,6 +336,8 @@ void main() {
     final entered = {
       ...{Entries(number).phone, Entries.code, Entries.wrongCode},
       ...{Entries.password, Entries.wrongPassword},
+      ...{'session-${Entries(number).nickname}'},
+      ...{'visible-${Entries(number).nickname}'},
     };
     line = Meddler();
     final again = await accounts.open(storage, line);
@@ -364,15 +372,21 @@ void main() {
     return true;
   }
 
-  for (final isAfter in [false, true]) {
-    test('nothing entered stays if the app is killed at a request, '
-        '${isAfter ? 'after' : 'before'} the server has it', () async {
-      var point = 0;
-      while (await killedAt(point, isAfter: isAfter)) {
-        point++;
-      }
-      // The command, five entries with their deletions, and the lists.
-      expect(point, greaterThan(12));
-    }, timeout: const Timeout(Duration(minutes: 12)));
+  for (final (flow, least) in [
+    // The command, five entries with their deletions, and the lists.
+    ('phone', 12),
+    // What the page has given, in one line.
+    ('page', 5),
+  ]) {
+    for (final isAfter in [false, true]) {
+      test('nothing entered stays if the app is killed at a request, '
+          '${isAfter ? 'after' : 'before'} the server has it, $flow', () async {
+        var point = 0;
+        while (await killedAt(point, isAfter: isAfter, flow: flow)) {
+          point++;
+        }
+        expect(point, greaterThan(least));
+      }, timeout: const Timeout(Duration(minutes: 12)));
+    }
   }
 }

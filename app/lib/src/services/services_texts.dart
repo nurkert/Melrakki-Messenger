@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import 'package:app_core/app_core.dart';
+import 'package:app_bridges/app_bridges.dart';
+import 'package:app_core/app_core.dart' hide SignInMethod;
 
 import '../../l10n/generated/app_localizations.dart';
 import '../shared/failure_text.dart';
@@ -58,3 +59,116 @@ extension ServicesTexts on AppLocalizations {
     ServiceProblem.failed => servicesFailed,
   };
 }
+
+/// A sentence for every way in which signing in to a service can end or not
+/// begin. Without a default, so that none can be forgotten.
+extension SigningInTexts on AppLocalizations {
+  String? serviceRisk(RiskLevel risk, String service) => switch (risk) {
+    RiskLevel.low || RiskLevel.normal => null,
+    RiskLevel.raised => serviceRiskRaised(service),
+    RiskLevel.high => serviceRiskHigh(service),
+  };
+
+  String loginState(LoginState state) => switch (state) {
+    LoginState.connecting => serviceStateConnecting,
+    LoginState.importing => serviceStateImporting,
+    LoginState.connected => serviceStateIn,
+    LoginState.interrupted => serviceStateInterrupted,
+    LoginState.signInAgain || LoginState.signedOut => serviceStateOut,
+    LoginState.unknown => serviceStateUnknown,
+  };
+
+  String contactProblem(ContactProblem problem) => switch (problem) {
+    ContactProblem.notThere => serviceContactNotThere,
+    ContactProblem.silent => serviceContactSilent,
+    ContactProblem.cannotRead => serviceContactCannotRead,
+    ContactProblem.wantsEncryption => serviceContactWantsEncryption,
+    ContactProblem.answersReadable => serviceContactAnswersReadable,
+    ContactProblem.declined => serviceContactDeclined,
+    ContactProblem.deviceNotTrusted => serviceContactDeviceNotTrusted,
+    ContactProblem.botNotChecked => serviceContactBotNotChecked,
+    ContactProblem.notAlone => serviceContactNotAlone,
+    ContactProblem.notConfirmed => serviceContactNotConfirmed,
+    ContactProblem.isOpen => serviceContactIsOpen,
+    ContactProblem.notAllowedHere => serviceContactNotAllowedHere,
+    ContactProblem.notUnderstood => serviceContactNotUnderstood,
+    ContactProblem.unreachable => serviceContactUnreachable,
+  };
+
+  String failReason(FailReason reason, String service) => switch (reason) {
+    FailReason.wrongInput => serviceFailWrongInput,
+    FailReason.captcha => serviceFailCaptcha(service),
+    FailReason.expired => serviceFailExpired,
+    FailReason.declined => serviceFailDeclined(service),
+    FailReason.cancelled => serviceFailCancelled,
+    FailReason.busy => serviceFailBusy,
+    FailReason.tooManyAccounts => serviceFailTooMany,
+    FailReason.alreadySignedIn => serviceFailAlready,
+    FailReason.notSignedIn => serviceFailNotSignedIn,
+    FailReason.notAllowed => serviceFailNotAllowed,
+    FailReason.notFound => serviceFailNotFound,
+    FailReason.limitedByService => serviceFailLimited(service),
+    FailReason.needsOtherMethod => serviceFailOtherWay,
+    FailReason.notSupported => serviceFailNotSupported(service),
+    FailReason.unknownCommand => serviceFailUnknownCommand,
+    FailReason.deviceNotTrusted => serviceContactDeviceNotTrusted,
+    FailReason.notReadable => serviceFailNotReadable,
+    FailReason.bridgeError => serviceFailBridge(service),
+    FailReason.lost => serviceFailLost,
+    FailReason.noAnswer => serviceFailNoAnswer,
+    FailReason.unreachable => serviceFailUnreachable,
+    FailReason.chatNotSafe => serviceContactNotAlone,
+    FailReason.otherBridge => serviceFailOtherBridge,
+    FailReason.notConfirmed => serviceContactNotConfirmed,
+    FailReason.notUnderstood => serviceFailNotUnderstood,
+  };
+
+  String entryProblem(EntryProblem problem) => switch (problem) {
+    EntryProblem.questionClosed => serviceEntryClosed,
+    EntryProblem.missing => serviceEntryMissing,
+    EntryProblem.notALine => serviceEntryNotALine,
+    EntryProblem.isCommand => serviceEntryCommand,
+    EntryProblem.needsConsent => serviceEntryConsent,
+    EntryProblem.isOwnKey => serviceEntryOwnKey,
+    EntryProblem.notAnOption => serviceEntryNotAnOption,
+    EntryProblem.wrongForm => serviceEntryWrongForm,
+  };
+}
+
+/// Whether another try with the same can help. After the others it does harm or
+/// leads to the same end.
+bool canRepeat(FailReason reason) => switch (reason) {
+  FailReason.wrongInput ||
+  FailReason.expired ||
+  FailReason.declined ||
+  FailReason.cancelled ||
+  FailReason.notReadable ||
+  FailReason.bridgeError ||
+  FailReason.lost ||
+  FailReason.unreachable ||
+  FailReason.unknownCommand ||
+  FailReason.notUnderstood => true,
+  // These have a way on of their own.
+  FailReason.busy ||
+  FailReason.notFound ||
+  FailReason.captcha ||
+  FailReason.tooManyAccounts ||
+  FailReason.alreadySignedIn ||
+  FailReason.notSignedIn ||
+  FailReason.notAllowed ||
+  FailReason.limitedByService ||
+  FailReason.needsOtherMethod ||
+  FailReason.notSupported ||
+  FailReason.deviceNotTrusted ||
+  FailReason.noAnswer ||
+  FailReason.chatNotSafe ||
+  FailReason.otherBridge ||
+  FailReason.notConfirmed => false,
+};
+
+/// Whether the words of the bridge say more than the sentence of the app.
+bool saysMore(FailReason reason) =>
+    reason == FailReason.bridgeError ||
+    reason == FailReason.notUnderstood ||
+    reason == FailReason.notSupported ||
+    reason == FailReason.needsOtherMethod;

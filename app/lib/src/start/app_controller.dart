@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:app_core/app_core.dart';
 import 'package:app_player/app_player.dart';
 import 'package:app_vault/app_vault.dart';
+import 'package:app_web/app_web.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -27,6 +28,8 @@ import '../notices/system_notices.dart';
 import '../protection/protection.dart';
 import '../shared/device_help.dart';
 import '../sign_in/browser_sign_in_controller.dart';
+import '../web_sign_in/kept_page.dart';
+import '../web_sign_in/web_engine.dart';
 import '../workplace/kept_chats.dart';
 import '../workplace/kept_notes.dart';
 import 'appearance.dart';
@@ -255,6 +258,10 @@ final class AppController extends Notifier<AppPhase> {
   final _picture = WaitingPicture();
   final _files = WaitingFiles();
   late final _place = LeftPlace(ref.read(environmentProvider).uptime);
+  late final _kept = KeptPage(
+    uptime: ref.read(environmentProvider).uptime,
+    now: ref.read(environmentProvider).now,
+  );
   final _lockSignals = StreamController<void>.broadcast(sync: true);
   int _signals = 0;
 
@@ -966,6 +973,7 @@ final class AppController extends Notifier<AppPhase> {
       // The drafts are where they were, and the next try goes on.
       await opened?.close();
       if (isOvertaken()) return;
+      _kept.close();
       reportEvent(AppEvent.accountNotOpened);
       state = AccountNotOpened(
         error is AccountException ? error.failure : AccountFailure.startFailed,
@@ -977,6 +985,9 @@ final class AppController extends Notifier<AppPhase> {
     // Locked or sent to the background meanwhile.
     if (isOvertaken()) return account.close();
     _place.comeBack();
+    _kept.comeBack(
+      _reachesBridges(account.state) ? account.identity?.userId : null,
+    );
     // Left for too long, and forgotten with the rest.
     if (!_place.isProtecting) ref.read(protectingProvider.notifier).end();
     if (_wasRemoved) store[LocalStore.protectLater] = 'yes';
@@ -989,6 +1000,7 @@ final class AppController extends Notifier<AppPhase> {
       now: ref.read(environmentProvider).now,
       openLink: ref.read(environmentProvider).openLink,
       pickPicture: ref.read(environmentProvider).pickPicture,
+      webEngine: ref.read(environmentProvider).openWebEngine(),
       // The screen is dark at the ear and nobody touches it. Without this a
       // long message would lock the app in the middle.
       player: ref.read(environmentProvider).openPlayer()..onUse = used,
@@ -1001,6 +1013,7 @@ final class AppController extends Notifier<AppPhase> {
       drops: _drops ??= ref.read(environmentProvider).drops ?? FileDrops(),
       files: _files,
       place: _place,
+      kept: _kept,
       closesWhenLeft: _closesWhenLeft,
       eraseDevice: _eraseDevice,
       shortenDays: _shortenDays,
@@ -1122,6 +1135,7 @@ final class AppController extends Notifier<AppPhase> {
     _profile = null;
     _picture.lock();
     _files.lock();
+    _kept.close();
     unawaited(_forgetCopies());
   }
 
@@ -1158,6 +1172,8 @@ final class _Target implements LockTarget {
   @override
   Future<void> suspend() {
     if (isOver) return Future.value();
+    // First, while there is still somebody who knows of it.
+    _controller._kept.leave();
     _controller._hide(const Covered());
     _controller._place.leave();
     return _session.suspend();
@@ -1171,12 +1187,23 @@ final class _Target implements LockTarget {
   }
 }
 
+/// Whether there is a session through which somebody can reach a bridge.
+bool _reachesBridges(AccountState state) => switch (state) {
+  AccountState.connecting ||
+  AccountState.online ||
+  AccountState.offline => true,
+  AccountState.signedOut ||
+  AccountState.passwordNeeded ||
+  AccountState.ended => false,
+};
+
 /// What exists only while the vault is open and in the foreground.
 final class _Content {
   _Content(
     this._account,
     this._store, {
     required this._player,
+    required WebEngine webEngine,
     required this._profile,
     required AppShortcuts shortcuts,
     required DateTime Function() now,
@@ -1191,6 +1218,7 @@ final class _Content {
     required FileDrops drops,
     required WaitingFiles files,
     required LeftPlace place,
+    required KeptPage kept,
     required bool closesWhenLeft,
     required Future<void> Function() eraseDevice,
     required Future<void> Function(KeptDays days) shortenDays,
@@ -1207,6 +1235,7 @@ final class _Content {
            openLinkProvider.overrideWithValue(openLink),
            pickPictureProvider.overrideWithValue(pickPicture),
            playerProvider.overrideWithValue(_player),
+           webEngineProvider.overrideWithValue(webEngine),
            systemLinksProvider.overrideWithValue(links),
            systemPowerProvider.overrideWithValue(power),
            browserTripsProvider.overrideWithValue(trips),
@@ -1216,6 +1245,7 @@ final class _Content {
            fileDropsProvider.overrideWithValue(drops),
            waitingFilesProvider.overrideWithValue(files),
            leftPlaceProvider.overrideWithValue(place),
+           keptPageProvider.overrideWithValue(kept),
            closesWhenLeftProvider.overrideWithValue(closesWhenLeft),
            eraseDeviceProvider.overrideWithValue(eraseDevice),
            shortenDaysProvider.overrideWithValue(shortenDays),
@@ -1229,7 +1259,11 @@ final class _Content {
     }
     _belong();
     // Before anything in the container hears of it.
-    _states = _account.states.listen((_) => _belong());
+    _states = _account.states.listen((state) {
+      _belong();
+      // Its page is nothing for whoever signs in next.
+      if (!_reachesBridges(state)) kept.close();
+    });
     // An answer from the browser counts whatever is on the screen.
     container.listen(browserSignInProvider, (_, _) {});
     // How chats look counts before the list is seen for the first time.

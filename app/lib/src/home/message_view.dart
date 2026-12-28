@@ -266,12 +266,21 @@ class MessageView extends ConsumerWidget {
     final shownTime = [?origin, time].join(' · ');
     // In a chat without encryption the header says it once for all, and a text
     // that is deleted or locked already says what is wrong with it.
+    final bridge = ref.watch(
+      timelineProvider(chatId).select((view) => view.state.bridge),
+    );
     final doubt = !isSaid
         ? null
         : switch (message.protection) {
             Protection.none when chat?.isEncrypted ?? true =>
               texts.messageUnencrypted,
-            Protection.unconfirmed when !isMine => texts.messageUnconfirmed,
+            // Another device of the user says it in the details only. What a
+            // bridge calls theirs may not look like that.
+            Protection.unconfirmed
+                when (!isMine || message.isAtService) &&
+                    !(message.isBridgeUnsigned &&
+                        ChatTexts.saysUnsigned(bridge)) =>
+              texts.messageUnconfirmed,
             _ => null,
           };
     final hidden = isSaid && (message.edit?.hidesNewer ?? false)
@@ -352,7 +361,7 @@ class MessageView extends ConsumerWidget {
         ? null
         : changes.contains(ChangeKind.edit)
         ? texts.editWaits
-        : texts.edited;
+        : texts.editedMark(message, bridge);
     final reactions = isDeleted ? const <Reaction>[] : _merged(messages);
     // Below a message of somebody else in a chat with one person, or with
     // their own, it would say nothing new.
@@ -369,12 +378,7 @@ class MessageView extends ConsumerWidget {
     final missed = messages.where((m) => m.unreached != null).toList();
     final unreached = missed.isEmpty || isGone
         ? null
-        : texts.notReached(
-            missed.first,
-            ref.watch(
-              timelineProvider(chatId).select((view) => view.state.bridge),
-            ),
-          );
+        : texts.notReached(missed.first, bridge);
     final canSendAgain =
         unreached != null &&
         ref.watch(

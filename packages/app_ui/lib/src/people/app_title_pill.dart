@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../controls/app_pressable.dart';
 import '../icons/app_icon.dart';
+import '../icons/icon_data.dart';
 import '../icons/icons.g.dart';
 import '../layers/app_glass.dart';
 import '../theme/app_theme.dart';
@@ -20,6 +21,7 @@ class AppTitlePill extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.warns = false,
+    this.warnIcon,
     this.onPressed,
     this.pressHint,
   });
@@ -32,6 +34,10 @@ class AppTitlePill extends StatelessWidget {
 
   /// Whether [subtitle] is a warning.
   final bool warns;
+
+  /// Stands before the warning. Without it that is the open lock, which is only
+  /// for a chat without encryption.
+  final AppIconData? warnIcon;
 
   /// Opens more about whom it names. Null makes it a plain title.
   final VoidCallback? onPressed;
@@ -107,7 +113,11 @@ class AppTitlePill extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (warns) ...[
-                          AppIcon(AppIcons.unlocked, size: sign, color: color),
+                          AppIcon(
+                            warnIcon ?? AppIcons.unlocked,
+                            size: sign,
+                            color: color,
+                          ),
                           const SizedBox(width: 4),
                         ],
                         Flexible(

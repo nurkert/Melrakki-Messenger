@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:convert';
+
 import 'bridge_text.dart';
 import 'safe_pattern.dart';
 
@@ -147,6 +149,39 @@ final class WebPage {
   /// user has to see [start], [domains] and the names of [values] and agree
   /// before anything of it opens.
   final bool needsReview;
+
+  /// Whether [other] is the same in everything: where it begins and may lead,
+  /// what is taken from it and how, and what runs in it. A page that is open
+  /// already may serve another sign-in only then.
+  bool isSameAs(WebPage other) => _all == other._all;
+
+  String get _all => jsonEncode([
+    '$start',
+    [...domains]..sort(),
+    for (final value in values)
+      [
+        value.id,
+        value.pattern?.source,
+        value.isOptional,
+        for (final place in value.places)
+          [place.source.name, place.key, place.domain, place.url?.source],
+      ],
+    finishedAt?.source,
+    asDesktop,
+    asItself,
+    userAgent,
+    for (final cookie in cookies)
+      [
+        cookie.name,
+        cookie.value.use((value) => value),
+        cookie.domain,
+        cookie.path,
+        cookie.isHttpOnly,
+      ],
+    [scripts?.atStart, scripts?.collect, scripts?.isNeeded],
+    isBackground,
+    needsReview,
+  ]);
 
   /// Whether [address] may open in the window of this sign-in.
   bool allows(String address) {

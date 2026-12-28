@@ -82,8 +82,19 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   private let id: Int
   private let channel: FlutterMethodChannel
   private var watch: NSKeyValueObservation?
+  private var back: NSObjectProtocol?
+  /// Lies among the cookies as long as they do. The process that keeps them can
+  /// end by itself, mostly while the app is behind; the page would stay, signed
+  /// out without a word. No page is ever at this address.
+  private static let anchor = HTTPCookie(properties: [
+    .name: "here", .value: "1", .domain: "app.invalid", .path: "/", .secure: "TRUE",
+  ])!
   /// Until then the address is that of a page that is not there yet.
   private var isBetween = false
+  /// What the app itself loads just now.
+  private var ours: WKNavigation?
+  /// Whose page is in the window.
+  private var host: String?
   private(set) var userAgent = ""
   /// The certificate of the invented service. Always nil outside of debug builds.
   private var testCertificate: Data?
@@ -95,6 +106,14 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     settings.websiteDataStore = .nonPersistent()
     settings.mediaTypesRequiringUserActionForPlayback = .all
     settings.preferences.javaScriptCanOpenWindowsAutomatically = false
+    settings.allowsAirPlayForMediaPlayback = false
+    settings.applicationNameForUserAgent = Name.ofBrowser
+    #if os(iOS)
+      // Without it every film would take the whole screen, the address included.
+      // With it some still can, see PageView.closeFilm.
+      settings.allowsInlineMediaPlayback = true
+      settings.allowsPictureInPictureMediaPlayback = false
+    #endif
     // Otherwise a page that wants the microphone or the camera makes the system
     // ask for the app, before the app is asked for the page. This is the only
     // public way to a page without them. It also takes parts of the engine away
@@ -102,8 +121,22 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     if #available(iOS 16.0, macOS 13.0, *) {
       settings.defaultWebpagePreferences.isLockdownModeEnabled = true
     }
+    #if os(iOS)
+      var name = arguments["agent"] as? String
+    #else
+      let name = arguments["agent"] as? String
+    #endif
     if arguments["desktop"] as? Bool == true {
       settings.defaultWebpagePreferences.preferredContentMode = .desktop
+      #if os(iOS)
+        // On a phone only the name is that of a computer, because that is what
+        // a service looks at. The page keeps the width of the phone, also one
+        // that does not say how wide it wants to be.
+        if UIDevice.current.userInterfaceIdiom == .phone {
+          settings.defaultWebpagePreferences.preferredContentMode = .mobile
+          name = name ?? Name.onComputer
+        }
+      #endif
     }
     if let script = arguments["script"] as? String {
       settings.userContentController.addUserScript(
@@ -113,6 +146,7 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
       if let port = arguments["inventedServicePort"] as? Int, let pem = arguments["inventedServiceCertificate"] as? String,
         #available(iOS 17.0, macOS 14.0, *)
       {
+        if arguments["inventedServiceKeeps"] as? Bool == true { settings.websiteDataStore = .default() }
         settings.websiteDataStore.proxyConfigurations = [
           ProxyConfiguration(
             httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: .init(rawValue: UInt16(port))!))
@@ -125,7 +159,7 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     super.init()
     view.isDark = arguments["dark"] as? Bool == true
     view.isShown = false
-    view.customUserAgent = arguments["agent"] as? String
+    view.customUserAgent = name
     view.allowsBackForwardNavigationGestures = false
     view.allowsLinkPreview = false
     view.navigationDelegate = self
@@ -140,6 +174,11 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
       // another page is on its way.
       DispatchQueue.main.async { self?.tellAddress() }
     }
+    #if os(iOS)
+      back = NotificationCenter.default.addObserver(
+        forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+      ) { [weak self] _ in self?.cookies { _ in } }
+    #endif
   }
 
   private func tell(_ method: String, _ more: [String: Any] = [:]) {
@@ -171,6 +210,8 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
       store.setCookie(made) { group.leave() }
     }
     group.enter()
+    store.setCookie(Self.anchor) { group.leave() }
+    group.enter()
     // In the empty document that every view begins with.
     view.evaluateJavaScript("navigator.userAgent", in: nil, in: .defaultClient) { [weak self] result in
       if case .success(let name) = result { self?.userAgent = name as? String ?? "" }
@@ -182,13 +223,15 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   func load(_ request: URLRequest) {
     // The view names it at once, long before it is there.
     isBetween = true
-    view.load(request)
+    ours = view.load(request)
   }
 
   func cookies(_ result: @escaping FlutterResult) {
-    view.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+    view.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
+      let isAnchor = { (cookie: HTTPCookie) in cookie.domain == Self.anchor.domain }
+      if !cookies.contains(where: isAnchor) { self?.tell("problem", ["value": "crashed"]) }
       result(
-        cookies.map {
+        cookies.filter { !isAnchor($0) }.map {
           [
             "name": $0.name, "value": $0.value, "domain": $0.domain, "path": $0.path,
             "httpOnly": $0.isHTTPOnly,
@@ -205,6 +248,8 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
 
   func close(_ done: @escaping () -> Void) {
     watch = nil
+    if let back { NotificationCenter.default.removeObserver(back) }
+    back = nil
     view.onLeave = nil
     view.navigationDelegate = nil
     view.uiDelegate = nil
@@ -239,13 +284,20 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     channel.invokeMethod(
       "ask", arguments: ["id": id, "address": address, "frame": !frame.isMainFrame]
     ) { answer in
-      guard answer as? Bool == true else { return decisionHandler(.cancel) }
-      // The system can open a link to another host in the app of the service,
-      // if that is installed, and the sign-in would go on there without us. It
-      // never does so for what an app loads by itself.
-      if action.navigationType == .linkActivated, frame.isMainFrame, action.request.httpMethod == "GET",
-        let url = action.request.url, url.host != view.url?.host
-      {
+      guard answer as? Bool == true else {
+        // It may have been what we load, and nobody tells the end of that.
+        if frame.isMainFrame { self.ours = nil }
+        return decisionHandler(.cancel)
+      }
+      // The system can open an address of another host in the app of the
+      // service, if that is installed, and the sign-in would go on there without
+      // us. It does so for a link, and also for what a form or a script leads on
+      // to, but never for what an app loads by itself. A form that is sent to
+      // another host cannot be loaded that way.
+      // A second press on a link is none of ours, even while the page of the first
+      // one is on its way.
+      let isOurs = self.ours != nil && action.navigationType != .linkActivated
+      if frame.isMainFrame, !isOurs, action.request.httpMethod == "GET", action.request.url?.host != self.host {
         decisionHandler(.cancel)
         return self.load(action.request)
       }
@@ -295,6 +347,16 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
     decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
   ) { decisionHandler(.deny) }
 
+  // Older systems, and older tools, know no such question: there a page gets the
+  // place only if the app itself may have it, which never asks for it.
+  #if compiler(>=6.4)
+    @available(iOS 27.0, macOS 27.0, *)
+    func webView(
+      _ view: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
+      initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
+    ) { decisionHandler(.deny) }
+  #endif
+
   #if os(iOS)
     func webView(
       _ view: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
@@ -336,8 +398,20 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   }
 
   func webView(_ view: WKWebView, didCommit navigation: WKNavigation!) {
-    isBetween = false
-    tellAddress()
+    #if os(iOS)
+      self.view.refuseDrags()
+    #endif
+    if ours == nil || navigation === ours {
+      ours = nil
+      host = view.url?.host
+      isBetween = false
+      tellAddress()
+    } else if let url = view.backForwardList.currentItem?.url {
+      // The page went on by itself just before what we load. The view names that
+      // already, but this one is there.
+      host = url.host
+      tell("address", ["address": url.absoluteString])
+    }
     // Long enough for a page to draw something, also if a part of it never comes.
     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.view.isShown = true }
   }
@@ -355,6 +429,9 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   func webView(
     _ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error
   ) {
+    // The end of what we load in another way now.
+    if ours != nil, navigation !== ours { return }
+    ours = nil
     isBetween = false
     tell("loading", ["value": false])
     let error = error as NSError
@@ -368,6 +445,34 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
   func webViewWebContentProcessDidTerminate(_ view: WKWebView) {
     tell("problem", ["value": "crashed"])
   }
+}
+
+/// How the engine names itself. By default it leaves out which browser it
+/// belongs to, and many pages turn away what they do not know. This is the name
+/// of the browser with the same engine on the same system, as the engine of Linux
+/// gives it by itself.
+private enum Name {
+  private static let version: String = {
+    let system = ProcessInfo.processInfo.operatingSystemVersion
+    #if os(macOS)
+      // Before 26 the browser was three numbers ahead.
+      let major = system.majorVersion < 26 ? system.majorVersion + 3 : system.majorVersion
+    #else
+      let major = system.majorVersion
+    #endif
+    return "Version/\(major).\(system.minorVersion)"
+  }()
+
+  #if os(macOS)
+    static let ofBrowser = "\(version) Safari/605.1.15"
+  #else
+    static let ofBrowser = "\(version) Mobile/15E148 Safari/604.1"
+
+    /// The one of a phone whose owner asks for the page of a computer.
+    static let onComputer =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+      + "\(version) Safari/605.1.15"
+  #endif
 }
 
 /// The view of the engine, without what leads out of it.
@@ -446,6 +551,73 @@ private final class PageView: WKWebView {
     func leave() { endEditing(true) }
 
     @objc private func escape() { onLeave?() }
+
+    /// Only what is for text: no sharing, and no search elsewhere.
+    override func buildMenu(with builder: any UIMenuBuilder) {
+      super.buildMenu(with: builder)
+      builder.remove(menu: .share)
+      builder.remove(menu: .lookup)
+    }
+
+    /// Nothing is dragged out of the page, and no file or text of another app
+    /// dropped on it. The engine makes both anew with each of its processes.
+    func refuseDrags() {
+      for part in scrollView.subviews {
+        for way in part.interactions where way is UIDragInteraction || way is UIDropInteraction {
+          part.removeInteraction(way)
+        }
+      }
+    }
+
+    /// A film may take the whole screen after a press on the page, and nobody is
+    /// asked. It would lie over the address, and over what covers the app in the
+    /// app switcher. It has a window of its own, so it is closed when one comes.
+    private func closeFilm(in other: UIWindow, tries: Int = 40) {
+      guard tries > 0, window != nil, !other.isHidden else { return }
+      closeAllMediaPresentations {}
+      // While it still opens, the engine does not listen.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak other] in
+        if let other { self?.closeFilm(in: other, tries: tries - 1) }
+      }
+    }
+
+    /// How large the page was before somebody began to type.
+    private var scale: CGFloat?
+    private var hears: [NSObjectProtocol] = []
+
+    /// iOS comes closer to a field with small letters, and stays there. So the
+    /// page gets its size back when the keyboard goes.
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      hears.forEach(NotificationCenter.default.removeObserver)
+      hears = []
+      guard window != nil else { return }
+      hears = [
+        NotificationCenter.default.addObserver(
+          forName: UIWindow.didBecomeVisibleNotification, object: nil, queue: .main
+        ) { [weak self] note in
+          // The keyboard and lists of the system have windows too. For them this
+          // does nothing.
+          guard let self, let other = note.object as? UIWindow, other !== self.window else { return }
+          self.closeFilm(in: other)
+        },
+        NotificationCenter.default.addObserver(
+          forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+          guard let self, self.scale == nil else { return }
+          self.scale = self.scrollView.zoomScale
+        },
+        NotificationCenter.default.addObserver(
+          forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+          guard let self, let scale = self.scale else { return }
+          self.scale = nil
+          if self.scrollView.zoomScale > scale {
+            self.scrollView.setZoomScale(scale, animated: !UIAccessibility.isReduceMotionEnabled)
+          }
+        },
+      ]
+    }
   #endif
 }
 

@@ -130,11 +130,13 @@ final class MatrixServices implements ChatServices {
             service: bridge.service.value,
             name: shown.serviceName.value,
             bot: bridge.bot,
+            canSignIn: registry!.profileOf(bridge)?.recommendedPage != null,
             stop: stop == null ? null : _shownStop(bridge.id, stop),
           ),
       ],
       signedOut: _client == null ? const [] : _logins?.signedOut ?? const [],
       unreadable: _client == null ? const [] : _logins?.unreadable ?? const [],
+      out: _client == null ? const {} : _logins?.out ?? const {},
       arriving: _arriving.waiting,
     );
     _changes.add(now);

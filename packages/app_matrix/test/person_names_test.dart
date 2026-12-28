@@ -576,6 +576,11 @@ void main() {
       );
     }
 
+    final told = <List<String>>[];
+    final listening = account.news.listen(
+      (all) => told.add([for (final one in all.chats) one.chat.id]),
+    );
+    addTearDown(listening.cancel);
     await start({
       for (var i = 10; i < 60; i++) own(i): chatWith(own(i), ghost(i)),
       for (var i = 10; i < 20; i++)
@@ -583,12 +588,11 @@ void main() {
     }, isConfirmed: false);
     await account.looks(other(19), (chat) => chat.lastMessage != null);
     await account.looks(own(59), (chat) => chat.lastMessage != null);
-    final told = <List<String>>[];
-    final listening = account.news.listen(
-      (all) => told.add([for (final one in all.chats) one.chat.id]),
+    // All of them are read once after the first sync, however long that takes.
+    await comes(
+      'the first look at all chats',
+      () => told.any((ids) => ids.contains(other(19))),
     );
-    addTearDown(listening.cancel);
-    // Whoever wrote last is looked for on the disk once, after the first sync.
     await comesToRest(() => told.length);
     told.clear();
     await account.confirm();

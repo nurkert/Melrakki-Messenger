@@ -132,6 +132,8 @@ A style of our own between the systems: blurred, calm, a hairline and a soft sha
 - "Show" is a list and no text: one sentence that is true of everybody, then the people in groups by reason. Only the text of a group says what is closed for them, in the words for one or for several. A row has only what can really be done: "Ask" where a private chat is there in which they can read it, and it puts the words into that field and sends nothing. For all others there is a text to copy, because they could not read it here. IDs come only after a press, under "Technical", or where two have the same name.
 - A changed identity is none of this. It stops sending, stands first with the name, and is never part of a number.
 - **An own message that did not arrive says so below it**, and has no check mark, in `warning` with a symbol: "Did not reach WhatsApp", "Did not arrive" while the bridge is not confirmed, "Nobody else can read this" without one, "The change did not arrive" if only the newest words are missing. Each such message says it itself. The list begins with "Did not arrive". "Send again" is at the message as soon as it would arrive.
+- **What came through the bridge of a chat** has nothing below it, like a confirmed message, and does not cut a block in two. Only its details speak: "It came through your connection to WhatsApp. It is encrypted up to there, and the connection can read it." The words "confirmed" and "end-to-end" and the shield are never used for it. What the user wrote on their phone stands on their side, with "Written in WhatsApp" in the details. An own message that was changed there says "changed in WhatsApp" where others say "edited", and its first version stays in the details.
+- **A bridge that does not identify itself** is said once, in the title of the chat, in `warning` with the warning sign: "Unconfirmed senders". The important word comes first, because large text cuts the end. The open lock stays for a chat without encryption alone. If something else is wrong with a message, it still says so itself.
 - **If nothing arrives,** the line above the field says it before anything is written. The whole notice comes once for all bridges together, not for each: two lines, without the word bridge. "Got it" makes it one line, in every chat and for good; only a bridge that has been in order in between is explained anew. It names the way out and no person: "What to do" has a message to copy for whoever runs the server, the setting itself, and last the comparison by hand. IDs stand only on the page where a key is compared. When all is well again, everything goes without a word.
 - **What a service does not take** is not offered, or it is said beside it what happens instead. No grey buttons, no dialogs, no lessons; the service is named, never the bridge.
   - "Edit" goes when the time for it is over, from the menu, the arrow key and the palette alike. Whoever is writing the change by then keeps every word: "Can no longer be changed" stands above the field, with the reason and "Make it a new message". The same way leads on from a change that waited too long and failed. Deleting is always there; if it comes too late for the service, the toast says "At WhatsApp it stays".
@@ -165,7 +167,7 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 | Read up to here | Line below, while one lane is shown | |
 | Not sent, and why | Sign of a warning behind the time, words and buttons below | Menu, screen reader |
 | Not arrived | The same | Screen reader |
-| Edited | Before the time | Details with all versions |
+| Edited | Before the time. An own message that was changed at a service says where: "changed in WhatsApp" | Details with all versions |
 | Edit waits | In place of "edited" | Screen reader |
 | A change was refused | Words and buttons below | |
 | Deleted | In place of the words; "Being deleted" with a clock in place of the time | Screen reader |
@@ -196,10 +198,11 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 | 4 | What the text answers or changes | It rules what the field does |
 | 5 | A preview of what the text brings along | It goes out with the text |
 | 6 | A voice message that is not sent yet, or one that has reached its end | It was begun, and it waits without harm |
-| 7 | What is written here does not arrive, or is near the limit of its service | Whoever writes has to know it before, and nothing can be done about it here. What somebody has begun still comes first; the button beside it then carries the sign of a warning |
-| 8 | Another version of the draft | Somebody has to choose between the two, but whenever they like. So it comes before what only waits |
-| 9 | Who cannot read along, and who is ignored | Good to know, and stays true |
-| 10 | What goes out later | Goes on by itself |
+| 7 | The service has signed the user out | Nothing goes out or comes in, and one press leads to signing in again. The words above the chats say the same, so it is one quiet line without a warning |
+| 8 | What is written here does not arrive, or is near the limit of its service | Whoever writes has to know it before, and nothing can be done about it here. What somebody has begun still comes first; the button beside it then carries the sign of a warning |
+| 9 | Another version of the draft | Somebody has to choose between the two, but whenever they like. So it comes before what only waits |
+| 10 | Who cannot read along, and who is ignored | Good to know, and stays true |
+| 11 | What goes out later | Goes on by itself |
 
 - If others wait behind it, the bar ends with a button such as "+2", and a screen reader and the tooltip say what they are about. If something among them was not sent or stops sending, the button carries the sign of a warning. A press or `Alt+Shift+H` (`Command+Option+Shift+H` on a Mac) shows all, one above the other. The first stays at the field and does not move, nor does the button, which then shows an arrow down. Only if no other could be seen beside it, the first becomes one line.
 - The button is as narrow as a finger allows and always at the end of the first bar, whatever that is: the words need the width.
@@ -494,7 +497,7 @@ People want their chats, not a bridge. The main path therefore never says bridge
 | Code to scan | On a light ground in both modes, with its quiet zone. It renews in place; the ring shows when. Beside it three steps with the names the service itself uses |
 | Page of the service | Below its real address, which the app draws. See below |
 | Servers | Where a service has them: nothing is chosen in advance |
-| Service | Its accounts, which one starts new chats, the connection in use, "Sign out" |
+| Service | The risk in one sentence, its accounts as the connection lists them, and one button: "Sign in", or "Sign in again" if one of them is signed out. Who can read along stands above it. Later also which account starts new chats, the connection in use, and "Sign out" |
 
 **A code on a phone.** A phone cannot scan itself. The code appears on another device with Melrakki; else three pictures explain how any second screen helps for a moment, and the code comes only when that device is ready, with the seconds left; else a reminder for the computer. Where a way without a code exists, it comes first, and it stays one tap away on these pages. A reminder shows in the list of services and can be taken back there.
 
@@ -506,7 +509,7 @@ People want their chats, not a bridge. The main path therefore never says bridge
 - What the page wanted and did not get is named in one line, with the reason behind it, and the page stays where it was. "Signed in, but something is missing" is said there too, with "Start again"; it is never a success.
 - An unknown page is a question first: where it begins, which addresses can open, what the server gets from it, and whether it runs a script there. The keyboard is on "Cancel".
 - Where it cannot work, nothing opens. One page says why and on which devices it does, and offers the other ways. A new beginning is offered only where it can help.
-- Esc in the page leads the keyboard to the button that closes the window; Esc there closes it, which cancels the sign-in. While somebody types on a phone, nothing stands below the page.
+- Esc in the page leads the keyboard to the button that closes the window; Esc there closes it, which cancels the sign-in. While somebody types on a phone, nothing stands below the page; if the phone lies across, the surface also has no edge around it, so that a whole field stays above the keys.
 
 **The picture** shows lanes and nothing else: those that are there run through it, the service stands beside them.
 
@@ -530,7 +533,9 @@ Reduced motion shows the final state; the dots stand still.
 
 **Above the chats** other services have one place, and one thing at a time stands there: first a connection that has changed, in `warning`, then that a service has signed the user out, then that a bot has said something that cannot be read here, then the one question. While messages or the identity are not in order, that comes first: the first two are one line below it, because it can stand there for weeks, and the rest waits. The question about notices and the reminder of a vault without protection wait for all of it. Where a card would leave no room for the chats, as with very large text on a small phone, it is one line that leads to the same. Many chats that are being added are one quiet line without a sign.
 
-**Signed out by the service.** Until signing in again is built, a neutral card above the chats leads to the chat with the bot. Later it is said in the chat above the message field, with "Sign in again"; the text already typed stays. The row in the chat list says it too.
+**Signed out by the service.** A neutral card above the chats has "Sign in again" and opens the page of the service. Where the app cannot show such a page for a service, it leads to the chat with the bot. The head of a chat then says "Instagram is not connected" in place of the name of the service (with large text only "Not connected", so that the word that matters is not cut), and so does a line above the message field, which leads to the same page; the text already typed stays. The row in the list begins its second line with "Not connected", in the grey of that line and without a sign, so that twenty of them stay calm. All of it is said only for the chats of an account of which the bot has said so. A chat whose account nobody can tell says it only if no other account is known there. It goes at once when the connection lists the account as connected.
+
+**Signing in on the page of the service, as it is built.** The button opens the page over everything, as soon as the bridge asks for it. After that one page waits, and nothing says "connected" before the list of accounts does. Whoever closes the dialog meanwhile finds the same step again; the page of the service does not open by itself then, a button does. A second factor that the bridge asks for has one plain page: what it is, one field, and whose question it is. What cannot be shown yet, a code to scan or a passkey, ends the sign-in on both sides with a sentence. Each failure is one sentence and at most two buttons, and "Try again" is there only where it can help: not after "too many attempts". Whoever leaves the app on a phone to fetch a code finds the page of the service where it was, for three minutes: it is on the screen at once, and the bridge is asked behind it. A phone that needs memory can end the engine meanwhile. Then the page is opened again from its beginning, and one line below it says so; nobody sees an empty page. After that, and after every lock, one begins anew. A question on a page of our own cannot be kept, so there one line says to stay in the app.
 
 **A chat from a service** looks like every other one. Its picture carries the sign of the service, the title says its name below a private chat, and a screen reader hears it after the name. The bot is not among the people; a quiet line below them, "Also here: the connection to WhatsApp", leads to "Technical", which names everybody who is not listed and opens the chat with the bot. As soon as a stranger is in the chat, everybody is listed. Two chats of the same name are told apart by their services where that is enough, otherwise by the ID. Somebody at a service who is the user themself can be marked with "This is me" on their page; "Technical" takes it back.
 

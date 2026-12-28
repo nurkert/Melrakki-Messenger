@@ -25,7 +25,7 @@ void main() {
 
     scene('the ways to sign in, the best first', (s) {
       final ways = s.result(s.talk.signInMethods())! as List<SignInMethod>;
-      expect(ways.map((way) => way.id), ['code', 'qr', 'new']);
+      expect(ways.map((way) => way.id), ['page', 'code', 'qr', 'new']);
       expect(ways.last.kind, SignInKind.other);
       expect(ways.last.text!.value, 'Something new');
     });

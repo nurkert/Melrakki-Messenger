@@ -113,6 +113,18 @@ Future<String> _inBridgeDatabase(String query) async {
   return '${done.stdout}'.trim();
 }
 
+/// Sends [content] into [chat] as [ghost], as whoever runs the server can.
+Future<void> sendAsGhost(
+  String chat,
+  String ghost,
+  Map<String, Object?> content,
+) => _asBridge(
+  ghost,
+  '/_matrix/client/v3/rooms/$chat/send/m.room.encrypted/'
+  '${DateTime.now().microsecondsSinceEpoch}',
+  content,
+);
+
 /// Calls the [ghost] of the bridge [name], as the bridge does when it hears of
 /// another name at the service.
 Future<void> callGhost(String ghost, String name) => _asBridge(

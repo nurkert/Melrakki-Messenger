@@ -114,8 +114,24 @@ enum Protection {
   /// add keys there, so it does not show who wrote the message.
   restored,
 
+  /// Encrypted by the bridge of the chat, which the user has confirmed: by a
+  /// signed or compared device of its bot. It is secured up to the bridge, which
+  /// can read it and invent words for everybody it writes for. So this is never
+  /// called confirmed or end-to-end encrypted. See `whoWrote` in `app_bridges`.
+  bridged,
+
   /// Encrypted by a device that the sender's known identity has signed.
-  confirmed,
+  confirmed;
+
+  /// Whether a new version with this level may stand in place of a message with
+  /// the level [before]: only one that is as safe. Otherwise the server could
+  /// replace the words of a confirmed message by its own.
+  ///
+  /// What the user has written here they can change at the service too. That
+  /// comes through the bridge and has to say so, see [MessageEdit.isBridged].
+  /// [isOwnText] is only for that: a message of the user, and no poll.
+  bool mayReplace(Protection before, {required bool isOwnText}) =>
+      index >= before.index || isOwnText && this == bridged;
 }
 
 /// Somebody in a chat, with the name and the picture they chose.
@@ -197,7 +213,12 @@ final class ReadReceipt {
 
 /// That a message is not the first version of itself.
 final class MessageEdit {
-  const MessageEdit(this.time, {this.hidesNewer = false, this.count = 1});
+  const MessageEdit(
+    this.time, {
+    this.hidesNewer = false,
+    this.isBridged = false,
+    this.count = 1,
+  });
 
   /// When the newest version was written.
   final DateTime time;
@@ -205,6 +226,11 @@ final class MessageEdit {
   /// The newest version is not shown: it cannot be read here, or nothing shows
   /// that the sender wrote it.
   final bool hidesNewer;
+
+  /// The words that are shown came through the bridge of the chat, and those
+  /// before did not. For an own message that means: it was changed at the
+  /// service, or the bridge says so.
+  final bool isBridged;
 
   /// How often it was changed, as far as this device knows.
   final int count;
@@ -214,10 +240,11 @@ final class MessageEdit {
       other is MessageEdit &&
       other.count == count &&
       other.time == time &&
-      other.hidesNewer == hidesNewer;
+      other.hidesNewer == hidesNewer &&
+      other.isBridged == isBridged;
 
   @override
-  int get hashCode => Object.hash(time, hidesNewer);
+  int get hashCode => Object.hash(time, hidesNewer, isBridged);
 }
 
 /// One wording of an edited message.
@@ -319,6 +346,8 @@ final class Message {
     required this.time,
     required this.content,
     required this.protection,
+    this.isBridgeUnsigned = false,
+    this.isAtService = false,
     this.delivery,
     String? key,
     this.replyTo,
@@ -354,6 +383,14 @@ final class Message {
   final MessageContent content;
 
   final Protection protection;
+
+  /// With [Protection.unconfirmed]: all that is missing is that the bridge of
+  /// the chat identifies itself. That is said once for the chat.
+  final bool isBridgeUnsigned;
+
+  /// The user has written it at the service, and the bridge brings it under
+  /// another ID than theirs. It is [isMine], but it cannot be changed here.
+  final bool isAtService;
 
   /// Null for messages from others.
   final Delivery? delivery;
@@ -403,6 +440,8 @@ final class Message {
           other.time == time &&
           other.content == content &&
           other.protection == protection &&
+          other.isBridgeUnsigned == isBridgeUnsigned &&
+          other.isAtService == isAtService &&
           other.delivery == delivery &&
           other.replyTo == replyTo &&
           other.threadId == threadId &&

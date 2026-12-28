@@ -1,6 +1,6 @@
 # Prototype 17: a service's page inside the app
 
-**Verdict: go on macOS and Linux** with a small plugin of our own over the engine of the system. **Not on Android:** its WebView lets a page lead a frame, or a form, out of the listed domains without asking, and does not forget everything. There the plan's fallback holds, and so it does on Windows, where nothing is built yet. iOS has the same engine and the same calls as macOS, but there was no simulator on this computer: it is only built.
+**Verdict: go on macOS, iOS and Linux** with a small plugin of our own over the engine of the system. **Not on Android:** its WebView lets a page lead a frame, or a form, out of the listed domains without asking, and does not forget everything. There the plan's fallback holds, and so it does on Windows, where nothing is built yet. iOS has the same engine and the same calls as macOS. It was only built at first; since 28 December 2026 the window runs in a simulator, see "On an iPhone".
 
 **Headers of requests** can be read on Linux and not on Apple systems. So the web sign-ins of LinkedIn and Discord work in the window on Linux alone. Both services have another way to sign in, which comes first.
 
@@ -41,14 +41,14 @@ Everything runs against an invented service on this computer (`prototypes/web/se
 | macOS | 27.0.1, WebKit of the system, not in a sandbox | Development Mac |
 | Linux | WebKitGTK 2.54.5 (`webkit2gtk-4.1`), Debian 13, arm64 | Container with Xvfb |
 | Android | 17 (API 37), WebView 145.0.7632.218 | Emulator |
-| iOS | | No simulator runtime on this computer |
+| iOS | 26.5, WebKit of the system | Simulator on GitHub, with the window of the app instead of a small program |
 | Windows | | From Microsoft's documentation only |
 
 ## Results
 
-"Yes" means that it ran. The columns for iOS and Windows say what the documentation promises.
+"Yes" means that it ran. The column for iOS comes from the window of the app, the one for Windows says what the documentation promises.
 
-| # | macOS | Linux | Android | iOS (not run) | Windows (not run) |
+| # | macOS | Linux | Android | iOS | Windows (not run) |
 |---|---|---|---|---|---|
 | 1 Profile of its own | Yes, `nonPersistent()` for each window | Yes, an ephemeral data manager for each | **No.** One profile for the whole app. After erasing cookies, storage and cache, the cache storage and the service worker of the last sign-in are still there | As macOS | A folder of its own, or InPrivate |
 | 2 Nothing stays | Yes: no value in any file while the window is open, after closing, or after `kill -9` | Yes, the same; `strace` shows only the caches of fonts, graphics and GStreamer | **No.** While it is open, answers, storage and databases lie in plain files. After erasing, the cache storage stays | As macOS | Lies on disk until the folder is deleted, unless InPrivate |
@@ -72,6 +72,27 @@ The documentation of Android says the same: `shouldInterceptRequest` hears only 
 - The engine of Linux can put its processes into a sandbox (bubblewrap), which it leaves off by itself. Where the system does not allow one, asking for it ends the whole app. So the plugin first tries the same walls with nothing in them, and asks for the sandbox only if that works. In a container with more rights it does, and the process of the page then has a network of its own and a filter for calls of the system; in a plain container, and for users under the rule of Ubuntu 24.04 (`apparmor_restrict_unprivileged_userns`), it does not, and there the page opens without it. The Debian package of WebKitGTK brings both programs it needs.
 - On Linux, GnuTLS as GLib uses it goes on with an earlier TLS session to the same host, for a few minutes and also from another window, and does not check its certificate again. It was checked when the session began, so nothing untrusted gets in, but the server can tell that two sign-ins came from the same app. It misled our test once: there the certificate had been taken on purpose before.
 - WebView on Android loads nothing in the first seconds behind a proxy of the system. This concerns only the test.
+
+## On an iPhone
+
+Added on 28 December 2026. The window of the app ran in a simulator (iPhone SE, the smallest screen, iOS 26.5) against the invented service: the same tests as on macOS, and real fingers that press, type, turn the phone, leave the app and come back. `sh tool/test_web.sh iphone` does both, and CI does so for every change that can touch it.
+
+The criteria hold as on macOS, headers of requests included: they cannot be read. Beyond that:
+
+- **The name of the browser.** By default the engine of Apple leaves out `Version` and `Safari`, and many pages turn away a browser they do not know. The window now names itself as Safari does on the same system, as the engine of Linux does by itself. The engine is that of Safari.
+- **Pages for a computer.** Some profiles, Instagram's among them, ask for the page of a computer. On a phone the window therefore names itself as a computer, as Safari does for "Request Desktop Website", and leaves the engine in its mode for phones, so that no page is drawn as wide as a computer. The invented page, which says that it fits any width, had the same width in both modes; what a page without that would look like was not tried.
+- **Small letters.** iOS comes closer to a field with letters below 16 points and stays there. The page gets its size back when the keyboard goes.
+- **Across.** Above the keyboard of a phone that lies across there is hardly more than one field. There the window has no edge around it.
+- **Apps of the service.** The system can open the app of a service not only for a link, but also for what a form or a script leads on to. The window now loads every page of another host by itself, which never opens an app. A form that is itself sent to another host cannot be loaded that way.
+- **Films.** iOS shows a film on the whole screen after a press on the page and asks nobody, so it lies over the address. The window closes it as soon as it opens; it can be seen for a moment.
+- **Dragging.** Nothing can be dragged out of the page or dropped on it, no file of another app either.
+- **Passwords.** iOS offers its password managers above the keys, as in any browser.
+- **The clipboard.** A page that wants to read it makes the system show "Paste". Only a finger on that gives it away.
+- **The picture for the app switcher** shows the cover of the app and nothing of the page. The keyboard is not part of the app and can be seen in it.
+- **Fetching a code** from another app or a mail: the page stays with what was typed, its cookies and its store while the app is behind, and also while the app keeps it out of sight, as behind its lock. Nothing is loaded again.
+- **Memory.** When iOS ends the process of the page meanwhile, or the one that keeps its cookies, the window says that the page has ended and offers a new beginning. WebKit tells the first by itself. For the second the window keeps a cookie of its own at an address that nobody can have, and misses it.
+
+A simulator has no camera, no app of a service, no password manager with anything in it, and more memory than a phone. These need a real iPhone.
 
 ## What the questions stop, and what they do not
 
@@ -117,7 +138,7 @@ None of this is built. Each needs a yes.
 
 ## Not tested
 
-- Anything on iOS, and on Windows.
+- Windows. On iOS a real iPhone: only a simulator was used.
 - Any real service. Whether their pages accept these engines is for the maintainer to try.
 - Passkeys. `hasPasskeys` stays false.
 - x86-64 on Linux, Wayland, and versions of WebKitGTK other than the one above.

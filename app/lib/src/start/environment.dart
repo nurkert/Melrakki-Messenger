@@ -9,6 +9,7 @@ import 'package:app_matrix/native_library.dart';
 import 'package:app_matrix/pictures.dart';
 import 'package:app_player/app_player.dart';
 import 'package:app_vault/app_vault.dart';
+import 'package:app_web/app_web.dart';
 import 'package:flutter/services.dart'
     show AssetManifest, PlatformException, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +42,7 @@ final class AppEnvironment {
     this.openLink = _openLink,
     this.pickPicture = _pickPicture,
     this.openPlayer = AppPlayer.new,
+    this.openWebEngine = SystemWebEngine.new,
     this.links,
     this.browserGate,
     this.files = const SystemFiles(),
@@ -78,6 +80,9 @@ final class AppEnvironment {
 
   /// Called once for each time the vault is open.
   final AppPlayer Function() openPlayer;
+
+  /// The same, for the pages on which one signs in to a service.
+  final WebEngine Function() openWebEngine;
 
   /// Null listens to the system.
   final SystemLinks? links;

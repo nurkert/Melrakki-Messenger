@@ -5,6 +5,7 @@ import 'dart:io' show HttpDate, HttpException;
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:app_bridges/app_bridges.dart' show WhoWrote;
 import 'package:app_core/app_core.dart';
 import 'package:http/http.dart'
     show
@@ -21,6 +22,7 @@ import 'package:matrix/matrix.dart';
 
 import 'attachment_event.dart' show hasPlainFile;
 import 'bot_chat_store.dart';
+import 'bridge_proof.dart';
 import 'bridge_reach.dart';
 import 'bridged_chats.dart';
 import 'careful_encryption.dart';
@@ -1806,22 +1808,33 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// The SDK decrypts with any key it was given, whoever gave it and for
   /// whichever chat.
-  Protection protectionOf(Event event) {
-    if (event.type == EventTypes.Encrypted) return Protection.unconfirmed;
+  Protection protectionOf(Event event) => whoWrote(event).protection;
+
+  /// The same, and whether only the signature of a bridge is missing.
+  WhoWrote whoWrote(Event event) {
+    WhoWrote level(Protection protection) =>
+        (protection: protection, isUnsigned: false);
+    if (event.type == EventTypes.Encrypted) {
+      return level(Protection.unconfirmed);
+    }
     final Event(:room, :senderId, :originalSource) = event;
     if (originalSource == null) {
-      if (!isEncrypted(room)) return Protection.none;
+      if (!isEncrypted(room)) return level(Protection.none);
       // The own copy until it comes back, and one whose source is deleted.
-      if (!event.status.isSynced) return Protection.confirmed;
-      return event.redacted ? Protection.unconfirmed : Protection.none;
+      if (!event.status.isSynced) return level(Protection.confirmed);
+      return level(event.redacted ? Protection.unconfirmed : Protection.none);
     }
     final sessionId = originalSource.content['session_id'];
-    if (sessionId is! String) return Protection.unconfirmed;
-    return protectionBy(room.id, sessionId, senderId);
+    if (sessionId is! String) return level(Protection.unconfirmed);
+    final now = protectionBy(room.id, sessionId, senderId);
+    return now == Protection.unconfirmed && !_stopped
+        ? whoWroteThrough(room.id, sessionId, senderId)
+        : level(now);
   }
 
-  /// How sure it is that [senderId] wrote what the key [sessionId] opens. The
-  /// key has to be loaded.
+  /// How sure it is that a device of [senderId] wrote what the key [sessionId]
+  /// opens. The key has to be loaded. A bridge writes for others with its own
+  /// device: only [whoWrote] knows about that.
   Protection protectionBy(RoomId roomId, String sessionId, String senderId) {
     if (_stopped) return Protection.unconfirmed;
     if (trust.isConfirmedSender(roomId, sessionId, senderId)) {
