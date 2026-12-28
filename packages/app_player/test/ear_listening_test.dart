@@ -246,6 +246,36 @@ void main() {
     });
   });
 
+  test('does not wait longer because the phone moved after the end', () {
+    run((async, phone, ear) {
+      final voice = FakeVoice(ear, second * 5)..play();
+      phone.cover(isNear: true);
+      pass(async, voice, second * 6);
+      phone.cover(isNear: false);
+      async.elapse(const Duration(milliseconds: 200));
+      phone.cover(isNear: true);
+      async.elapse(EarListening.lingering);
+      expect(phone.isEarpiece, isFalse, reason: 'music may go on');
+      expect(phone.isSensorOn, isFalse);
+      expect(async.pendingTimers, isEmpty);
+    });
+  });
+
+  test('the next one stops too if the phone was leaving already', () {
+    run((async, phone, ear) {
+      final first = FakeVoice(ear, second * 5)..play();
+      phone.cover(isNear: true);
+      pass(async, first, second * 6);
+      phone.cover(isNear: false);
+      async.elapse(const Duration(milliseconds: 200));
+      final next = FakeVoice(ear, second * 5)..play();
+      pass(async, next, second);
+      expect(next.isPlaying, isFalse, reason: 'nobody hears it in the hand');
+      expect(next.place, Duration.zero);
+      expect(phone.isEarpiece || phone.isSensorOn, isFalse);
+    });
+  });
+
   test('gives everything back if the phone leaves after the end', () {
     run((async, phone, ear) {
       final voice = FakeVoice(ear, second * 5)..play();
@@ -363,6 +393,34 @@ void main() {
     }, onUse: () => uses++);
   });
 
+  test('a row of messages does not begin the time anew', () {
+    var uses = 0;
+    run((async, phone, ear) {
+      var voice = FakeVoice(ear, second * 60)..play();
+      phone.cover(isNear: true);
+      for (var i = 0; i < 40; i++) {
+        pass(async, voice, second * 63);
+        expect(voice.isPlaying, isFalse);
+        expect(ear.isAtEar, isTrue);
+        voice = FakeVoice(ear, second * 60)..play();
+      }
+      expect(uses, inInclusiveRange(80, 91));
+      ear.close();
+    }, onUse: () => uses++);
+  });
+
+  test('is silent when it is closed on the way to the ear', () {
+    run((async, phone, ear) {
+      final voice = FakeVoice(ear, second * 60)..play();
+      phone.cover(isNear: true);
+      async.elapse(const Duration(milliseconds: 100));
+      expect(voice.isHeld, isTrue);
+      ear.close();
+      expect(voice.isPlaying, isFalse);
+      expect(phone.isSensorOn, isFalse);
+    });
+  });
+
   test('never loud at the ear when it is closed', () {
     run((async, phone, ear) {
       final voice = FakeVoice(ear, second * 60)..play();
@@ -389,6 +447,7 @@ void main() {
 
         /// How long the phone was at the ear without a break.
         var covered = Duration.zero;
+        var uncovered = Duration.zero;
         var sinceSound = Duration.zero;
 
         /// Up to where [voice] was heard, for as long as nobody else moved it.
@@ -396,12 +455,20 @@ void main() {
         void check() {
           final why = 'seed $seed: ${log.join(', ')}';
           covered = phone.isCovered ? covered + step : Duration.zero;
+          uncovered = phone.isCovered ? Duration.zero : uncovered + step;
           sinceSound = voice.isPlaying ? Duration.zero : sinceSound + step;
           if (voice.isHeard &&
               !phone.isEarpiece &&
               isOn &&
               !phone.hasHeadphones) {
             expect(covered, lessThanOrEqualTo(step * 2), reason: 'loud, $why');
+          }
+          if (voice.isHeard && phone.isEarpiece) {
+            expect(
+              uncovered,
+              lessThanOrEqualTo(EarListening.leaving + step * 2),
+              reason: 'in the hand, $why',
+            );
           }
           if (voice.isHeard) {
             expect(voice.place - step, lessThanOrEqualTo(heard), reason: why);
@@ -424,7 +491,7 @@ void main() {
         }
 
         for (var i = 0; i < 40; i++) {
-          final what = random.nextInt(12);
+          final what = random.nextInt(14);
           log.add('$what');
           switch (what) {
             case 0 || 1 || 2:
@@ -457,6 +524,21 @@ void main() {
             case 11:
               heard = voice.place = second * random.nextInt(20);
               if (voice.place >= voice.length) heard = voice.place = second * 0;
+            case 12 when voice.isPlaying:
+              // To its end, and then the phone moves.
+              heard = voice.place = voice.length - step;
+              wait(step * 3);
+              phone.cover(isNear: random.nextBool());
+              wait(step * random.nextInt(30));
+              phone.cover(isNear: random.nextBool());
+              wait(step * random.nextInt(30));
+              if (random.nextBool() && !voice.isPlaying) {
+                voice = FakeVoice(ear, second * (1 + random.nextInt(20)));
+                heard = Duration.zero;
+                voice.play();
+              }
+            case 13:
+              wait(second * 11);
           }
           wait(step * (1 + random.nextInt(random.nextBool() ? 10 : 200)));
         }
@@ -464,7 +546,9 @@ void main() {
         // One of the ways in which it ends.
         switch (random.nextInt(3)) {
           case 0:
+            final wasNear = phone.isCovered && isOn && !phone.hasHeadphones;
             ear.close();
+            if (wasNear) expect(voice.isHeard, isFalse, reason: 'loud, $why');
           case 1:
             unawaited(voice.pause());
             async.elapse(EarListening.lingering + step);

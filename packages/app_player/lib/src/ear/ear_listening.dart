@@ -80,7 +80,8 @@ final class EarListening implements EarListener {
   static const patience = Duration(seconds: 2);
 
   /// Whoever listens uses the app, but not for ever: a phone can also lie on
-  /// its face.
+  /// its face, with a long row of messages. So this is for one lift, not for one
+  /// message: every further one needs a hand that plays.
   static const use = Duration(seconds: 10);
   static const longestUse = Duration(minutes: 15);
 
@@ -106,9 +107,15 @@ final class EarListening implements EarListener {
   /// Where it was when the phone left the ear.
   Duration _leftAt = Duration.zero;
 
-  /// The one thing that is waited for: settling, leaving or lingering.
+  /// The one thing that is waited for: settling or leaving.
   Timer? _timer;
+
+  /// Runs between two messages, however the phone moves.
+  Timer? _lingers;
   Timer? _uses;
+
+  /// How often [_onUse] was called since the phone was lifted.
+  var _used = 0;
 
   /// Counts what makes an answer of the system too late.
   var _run = 0;
@@ -130,9 +137,10 @@ final class EarListening implements EarListener {
     _end();
   }
 
-  /// Not with [release] alone: at the ear the rest would be loud.
+  /// Not with [release] alone: at the ear, or on the way there, the rest would be
+  /// loud.
   void _end() {
-    if (_isAtEar) unawaited(_sound?.pause());
+    if (_isAtEar || _isHeld) unawaited(_sound?.pause());
     release();
   }
 
@@ -144,7 +152,9 @@ final class EarListening implements EarListener {
     if (!_isOn || !_mayBegin()) return;
     if (_isAtEar) {
       // The next one of a row, or the same again.
-      _timer?.cancel();
+      _lingers?.cancel();
+      // It can be leaving already. Then this one stops with it.
+      _leftAt = sound.place;
       _countUse();
       return;
     }
@@ -162,7 +172,7 @@ final class EarListening implements EarListener {
     _uses?.cancel();
     if (hasEnded && _isAtEar && _isNear && !_isHeld) {
       _sound = null;
-      _wait(lingering, release);
+      _lingers = Timer(lingering, release);
     } else {
       release();
       _sound = null;
@@ -217,6 +227,7 @@ final class EarListening implements EarListener {
     await sound.seek(place > back ? place - back : Duration.zero);
     if (run != _run) return;
     _letGo();
+    _used = 0;
     _countUse();
   }
 
@@ -235,6 +246,7 @@ final class EarListening implements EarListener {
   void release() {
     _run++;
     _timer?.cancel();
+    _lingers?.cancel();
     _uses?.cancel();
     if (_isAtEar) {
       _isAtEar = false;
@@ -268,10 +280,9 @@ final class EarListening implements EarListener {
 
   void _countUse() {
     _uses?.cancel();
+    if (_used > longestUse.inSeconds ~/ use.inSeconds) return;
+    _used++;
     _onUse?.call();
-    _uses = Timer.periodic(use, (timer) {
-      _onUse?.call();
-      if (timer.tick >= longestUse.inSeconds ~/ use.inSeconds) timer.cancel();
-    });
+    _uses = Timer(use, _countUse);
   }
 }
