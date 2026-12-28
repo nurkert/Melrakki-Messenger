@@ -234,7 +234,7 @@
     "is": "failed wrongInput",
     "content": {
      "msgtype": "m.notice",
-     "body": "Please specify a login flow, e.g. `relogin 15550105 qr`.\n\n* `qr` - Example flow qr\n* `qr-timeout` - Example flow qr-timeout\n* `code` - Example flow code\n* `phone` - Example flow phone\n* `cookies` - Example flow cookies\n* `select` - Example flow select\n* `approve` - Example flow approve\n* `passkey` - Example flow passkey\n* `late` - Example flow late\n* `fail` - Example flow fail"
+     "body": "Please specify a login flow, e.g. `relogin 15550105 qr`.\n\n* `qr` - Example flow qr\n* `qr-timeout` - Example flow qr-timeout\n* `code` - Example flow code\n* `phone` - Example flow phone\n* `cookies` - Example flow cookies\n* `page` - Example flow page\n* `select` - Example flow select\n* `approve` - Example flow approve\n* `passkey` - Example flow passkey\n* `late` - Example flow late\n* `fail` - Example flow fail"
     }
    }
   ]

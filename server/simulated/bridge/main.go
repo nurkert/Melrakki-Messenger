@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"os"
 	"reflect"
 	"slices"
@@ -106,7 +107,7 @@ func (c *connector) listCommands(ce *commands.Event) {
 	ce.Reply("All commands: %s", strings.Join(names, " "))
 }
 
-var flows = []string{"qr", "qr-timeout", "code", "phone", "cookies", "select", "approve", "passkey", "late", "fail"}
+var flows = []string{"qr", "qr-timeout", "code", "phone", "cookies", "page", "select", "approve", "passkey", "late", "fail"}
 
 func (c *connector) GetLoginFlows() (out []bridgev2.LoginFlow) {
 	for _, flow := range flows {
@@ -123,6 +124,9 @@ type login struct {
 	flow  string
 	codes int
 	phone string
+	// What answers like mautrix-instagram v26.11: the account is connected only
+	// after the bot has said that it is there, and by another sentence.
+	isSlow bool
 }
 
 func ask(id, instructions string, fields ...bridgev2.LoginInputDataField) *bridgev2.LoginStep {
@@ -183,6 +187,25 @@ func (l *login) Start(context.Context) (*bridgev2.LoginStep, error) {
 				URL: "https://example.com/login", Fields: []bridgev2.LoginCookieField{cookie("sessionid"), cookie("csrftoken")},
 			},
 		}, nil
+	case "page":
+		// The invented service of prototypes/web and tool/test_web.sh, whose page
+		// a real web engine can show. The form is that of mautrix-instagram
+		// v26.11, pkg/igconnector/login.go: cookies of one domain, some of them
+		// optional, and the address at which it is over.
+		cookie := func(name string, required bool) bridgev2.LoginCookieField {
+			return bridgev2.LoginCookieField{ID: name, Required: required, Sources: []bridgev2.LoginCookieFieldSource{
+				{Type: bridgev2.LoginCookieTypeCookie, Name: name, CookieDomain: "service.test"},
+			}}
+		}
+		return &bridgev2.LoginStep{
+			Type: bridgev2.LoginStepTypeCookies, StepID: "page",
+			Instructions: "Enter a JSON object with your cookies, or a cURL command copied from browser devtools.",
+			CookiesParams: &bridgev2.LoginCookiesParams{
+				URL:               "https://www.service.test/login",
+				Fields:            []bridgev2.LoginCookieField{cookie("session", true), cookie("visible", true), cookie("extra", false)},
+				WaitForURLPattern: `^https://www\.service\.test/home(?:\?.*)?$`,
+			},
+		}, nil
 	case "select":
 		return ask("way", "Choose how to continue.",
 			bridgev2.LoginInputDataField{
@@ -234,7 +257,32 @@ func (l *login) SubmitUserInput(ctx context.Context, input map[string]string) (*
 	return nil, errors.New("nothing entered")
 }
 
+// An account at the page of the service: the same person comes to the same one
+// again, unless the session is one of another account.
+func (l *login) submitPage(ctx context.Context, session string) (*bridgev2.LoginStep, error) {
+	hash := fnv.New32a()
+	_, _ = hash.Write([]byte(l.user.MXID))
+	number := hash.Sum32()
+	l.isSlow = true
+	switch {
+	case strings.HasPrefix(session, "wrong"):
+		return nil, errors.New("Checkpoint required, please check the official website or app and then try again")
+	case strings.HasPrefix(session, "limited"):
+		return nil, errors.New("rate limited by Example")
+	case strings.HasPrefix(session, "other"):
+		number++
+	}
+	l.phone = fmt.Sprintf("+1555%07d", number%10000000)
+	if strings.HasPrefix(session, "factor") {
+		return askCode("Enter the login code Example sent you", ""), nil
+	}
+	return l.done(ctx)
+}
+
 func (l *login) SubmitCookies(ctx context.Context, cookies map[string]string) (*bridgev2.LoginStep, error) {
+	if l.flow == "page" {
+		return l.submitPage(ctx, cookies["session"])
+	}
 	if cookies["sessionid"] != rightCookie {
 		return nil, errors.New("Checkpoint required, please check the official website or app and then try again")
 	}
@@ -274,9 +322,19 @@ func (l *login) done(ctx context.Context) (*bridgev2.LoginStep, error) {
 	if err != nil {
 		return nil, err
 	}
-	ul.Client.Connect(ctx)
+	said := "Successfully logged in as " + l.phone
+	if l.isSlow {
+		said = fmt.Sprintf("Logged in as Anna Example (%s)", ul.ID)
+		ul.BridgeState.Send(status.BridgeState{StateEvent: status.StateConnecting})
+		go func() {
+			time.Sleep(pause)
+			ul.Client.Connect(ul.Log.WithContext(ul.Bridge.BackgroundCtx))
+		}()
+	} else {
+		ul.Client.Connect(ctx)
+	}
 	return &bridgev2.LoginStep{
-		Type: bridgev2.LoginStepTypeComplete, StepID: "complete", Instructions: "Successfully logged in as " + l.phone,
+		Type: bridgev2.LoginStepTypeComplete, StepID: "complete", Instructions: said,
 		CompleteParams: &bridgev2.LoginCompleteParams{UserLoginID: ul.ID, UserLogin: ul},
 	}, nil
 }

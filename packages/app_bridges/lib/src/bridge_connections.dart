@@ -139,6 +139,11 @@ abstract interface class BridgeConnections {
   BridgeConnection? operator [](BridgeId id);
 }
 
+/// An account that has them.
+abstract interface class HasConnections {
+  BridgeConnections get connections;
+}
+
 /// The connections of one session, at most one for each confirmed bridge.
 /// Nobody else makes a [BridgeConnector].
 final class OpenConnections implements BridgeConnections {

@@ -9,8 +9,8 @@ import 'package:test/test.dart';
 import 'invented_bot.dart';
 import 'support.dart';
 
-const _right = {'sessionid': 'invented-right', 'csrftoken': 'cs-rf'};
-const _wrong = {'sessionid': 'invented-wrong', 'csrftoken': 'cs-rf'};
+const _right = {'session': 'invented-right', 'visible': 'cs-rf'};
+const _wrong = {'session': 'invented-wrong', 'visible': 'cs-rf'};
 const _account = '15550100';
 
 final class _Chats implements BotChats {
@@ -143,7 +143,7 @@ void main() {
   _test('nobody is written to before it is opened', (world) {
     expect(world.now.phase, ConnectionPhase.closed);
     expect(world.now.logins, isNull);
-    expect(world.connection.page!.start.host, 'example.com');
+    expect(world.connection.page!.start.host, 'www.service.test');
     world.wait(60);
     expect(world.chats.opened, 0);
     expect(world.connections[const BridgeId('other')], isNull);
@@ -185,7 +185,7 @@ void main() {
     world.open();
     expect(world.now.logins!.single.state, LoginState.signInAgain);
     world.begin(again: true);
-    expect(world.bot.sent, contains('relogin $_account cookies'));
+    expect(world.bot.sent, contains('relogin $_account page'));
     expect(world.now.renew!.id.value, _account);
     world.give(_right);
     expect(world.now.step, isA<SignInDone>());
@@ -256,8 +256,8 @@ void main() {
     unawaited(back.signIn());
     world.wait(20);
     expect(back.now.step, same(step));
-    expect(world.bot.sent.where((line) => line.startsWith('login c')), [
-      'login cookies',
+    expect(world.bot.sent.where((line) => line.startsWith('login p')), [
+      'login page',
     ]);
   });
 
@@ -270,7 +270,7 @@ void main() {
       world.connection
           .answer(
             world.now.step!.id,
-            const SignInAnswer({'sessionid': Secret('invented-right')}),
+            const SignInAnswer({'session': Secret('invented-right')}),
           )
           .then<void>((_) {}, onError: (Object error) => problem = error),
     );
@@ -291,7 +291,7 @@ void main() {
     Object? problem;
     unawaited(
       world.connection
-          .answer(old, const SignInAnswer({'sessionid': Secret('late')}))
+          .answer(old, const SignInAnswer({'session': Secret('late')}))
           .then<void>((_) {}, onError: (Object error) => problem = error),
     );
     world.wait(5);
@@ -326,7 +326,7 @@ void main() {
 
   _test('a sign-in from elsewhere is ended only with a yes', (world) {
     world.open();
-    world.bot.forgeCommand('login cookies');
+    world.bot.forgeCommand('login page');
     world
       ..wait(5)
       ..begin();

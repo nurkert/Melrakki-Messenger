@@ -90,6 +90,8 @@ final class Chat {
 /// about who can read has to count them.
 final class ChatBridge {
   ChatBridge({
+    this.id = '',
+    this.account,
     required this.service,
     required this.name,
     required this.bot,
@@ -98,6 +100,13 @@ final class ChatBridge {
     this.people = const {},
     this.botChatId,
   }) : hidden = List.unmodifiable(hidden);
+
+  /// The connection itself, see `ShownService.id`.
+  final String id;
+
+  /// To which account of the user at the service the chat belongs, in the words
+  /// of the bridge. Not to be shown. Null where nobody can tell.
+  final String? account;
 
   /// What the service is called in the data, such as `whatsapp`. Nothing but a
   /// colour and a sign may depend on it.

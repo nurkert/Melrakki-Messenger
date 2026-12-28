@@ -5,13 +5,24 @@
   "service": { "id": "example", "name": "Example" },
   "identify": { "bots": ["examplebot"], "protocols": ["example.invalid/simulated"], "programs": ["simbridge"], "ghosts": "example_.+" },
   "prefix": { "default": "!ex" },
-  "logins": [{ "flow": "cookies", "kind": "web", "recommended": true }],
+  "logins": [{ "flow": "page", "kind": "web", "recommended": true }],
   "actions": {
     "createDm": { "params": { "person": { "kind": "person", "accepts": ["phone", "id"] } } },
     "createGroup": { "group": { "minPeople": 2, "name": "required", "maxName": 30 } }
   },
   "fields": { "Nickname": "text" },
   "web": {
+    "page": {
+      "url": "https://www.service.test/login",
+      "domains": ["service.test"],
+      "desktop": true,
+      "done": "https://www\\.service\\.test/home(?:\\?.*)?",
+      "values": [
+        { "name": "session", "from": "cookie", "domain": "service.test" },
+        { "name": "visible", "from": "cookie", "domain": "service.test" },
+        { "name": "extra", "from": "cookie", "domain": "service.test", "optional": true }
+      ]
+    },
     "example": {
       "url": "https://example.com/login",
       "domains": ["example.com"],
