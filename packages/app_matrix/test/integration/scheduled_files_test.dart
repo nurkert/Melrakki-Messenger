@@ -64,62 +64,72 @@ void main() {
       if (message.content case final AttachmentContent file) file,
   ];
 
-  test(
-    'an album of five arrives whole and in its order, with its device off',
-    () async {
-      final alice = await signedIn(await register('alice'));
-      await alice.createIdentity();
-      final bob = await signedIn(await register('bob'));
-      await bob.createIdentity();
-      final chat = await alice.createChat([bob.identity!.userId]);
-      await enter(bob.sdkClient!, RoomId(chat));
-      await shows(alice, (_) => alice.scheduled.limits != null);
-      final atBob = await bob.openTimeline(chat);
-      final due = after(25);
-      await alice.scheduled.addFiles(chat, due, [
-        for (var i = 0; i < 4; i++) picture(i, caption: i == 0 ? 'Look' : ''),
-        NewAttachment(
-          kind: AttachmentKind.voice,
-          name: 'voice.ogg',
-          bytes: Stream.value(Uint8List.fromList([...'OggS'.codeUnits, 1, 2])),
-          duration: const Duration(seconds: 2),
-          waveform: const [1, 2, 3],
-        ),
-      ]);
-      await hands(alice);
-      await alice.close();
-      expect(DateTime.now().toUtc().isBefore(due), isTrue);
+  test('an album of five arrives whole and in its order, with its device off', () async {
+    final alice = await signedIn(await register('alice'));
+    await alice.createIdentity();
+    final bob = await signedIn(await register('bob'));
+    await bob.createIdentity();
+    final chat = await alice.createChat([bob.identity!.userId]);
+    await enter(bob.sdkClient!, RoomId(chat));
+    await shows(alice, (_) => alice.scheduled.limits != null);
+    final atBob = await bob.openTimeline(chat);
+    final due = after(25);
+    await alice.scheduled.addFiles(chat, due, [
+      for (var i = 0; i < 4; i++) picture(i, caption: i == 0 ? 'Look' : ''),
+      NewAttachment(
+        kind: AttachmentKind.voice,
+        name: 'voice.ogg',
+        bytes: Stream.value(Uint8List.fromList([...'OggS'.codeUnits, 1, 2])),
+        duration: const Duration(seconds: 2),
+        waveform: const [1, 2, 3],
+      ),
+    ]);
+    await hands(alice);
+    // An album that would reach into the next minute goes there as a whole, so
+    // what counts is what the account says, up to a minute later.
+    final planned = [for (final m in alice.scheduled.all) m.time];
+    expect(planned.first.isBefore(due), isFalse);
+    await alice.close();
+    expect(DateTime.now().toUtc().isBefore(due), isTrue);
 
-      await atBob.shows((_) => filesIn(atBob).length == 5);
-      expect(
-        [for (final file in filesIn(atBob)) file.name],
-        [for (var i = 0; i < 4; i++) 'sea $i.jpg', 'voice.ogg'],
+    await until(
+      atBob.states,
+      () => atBob.state,
+      (_) => filesIn(atBob).length == 5,
+      timeout: const Duration(minutes: 2),
+      describe: (_) => filesIn(atBob).map((file) => file.name).join(', '),
+    );
+    expect(
+      [for (final file in filesIn(atBob)) file.name],
+      [for (var i = 0; i < 4; i++) 'sea $i.jpg', 'voice.ogg'],
+    );
+    expect(filesIn(atBob).first.caption, 'Look');
+    expect(filesIn(atBob).last.kind, AttachmentKind.voice);
+    final arrived = [
+      for (final message in atBob.state.messages.reversed)
+        if (message.content is AttachmentContent) message,
+    ];
+    for (final (i, message) in arrived.indexed) {
+      expect(message.protection, Protection.confirmed);
+      // At its time, and not only after the one before.
+      final late = message.time.difference(planned[i]);
+      expect(late.isNegative, isFalse, reason: '$i: $late');
+      expect(late, lessThan(const Duration(seconds: 20)), reason: '$i');
+      if (i == 4) continue;
+      final file = await atBob.attachments.load(
+        message.id,
+        AttachmentPart.full,
       );
-      expect(filesIn(atBob).first.caption, 'Look');
-      expect(filesIn(atBob).last.kind, AttachmentKind.voice);
-      final arrived = [
-        for (final message in atBob.state.messages.reversed)
-          if (message.content is AttachmentContent) message,
-      ];
-      for (final (i, message) in arrived.indexed) {
-        expect(message.protection, Protection.confirmed);
-        expect(message.time.isBefore(due), isFalse);
-        if (i == 4) continue;
-        final file = await atBob.attachments.load(
-          message.id,
-          AttachmentPart.full,
-        );
-        expect(await file!.readAll(), jpeg(i));
-        final small = await atBob.attachments.load(
-          message.id,
-          AttachmentPart.preview,
-        );
-        expect(await small!.readAll(), jpeg(100 + i));
-      }
-      // One album for whoever looks at it.
-      expect(continuesAlbum(arrived[0], arrived[1]), isTrue);
-    },
-  );
+      expect(await file!.readAll(), jpeg(i));
+      final small = await atBob.attachments.load(
+        message.id,
+        AttachmentPart.preview,
+      );
+      expect(await small!.readAll(), jpeg(100 + i));
+    }
+    // One album for whoever looks at it.
+    expect(continuesAlbum(arrived[0], arrived[1]), isTrue);
+  });
 
   test('another device gives a file other words, and cancels one', () async {
     final name = await register('alice');

@@ -24,9 +24,6 @@ void main() {
 
   setUpAll(loadLibrary);
 
-  DateTime after(int seconds) =>
-      DateTime.now().toUtc().add(Duration(seconds: seconds));
-
   Future<void> hands(MatrixAccount account) async {
     await until(
       account.scheduled.updates,
@@ -67,7 +64,15 @@ void main() {
         final plain = await element.message('readable for the server');
         expect(plain.warning, isNotNull);
 
-        final due = after(20);
+        // A whole minute, as people choose it: there is room for both.
+        final soon = DateTime.now().toUtc().add(const Duration(seconds: 80));
+        final due = DateTime.utc(
+          soon.year,
+          soon.month,
+          soon.day,
+          soon.hour,
+          soon.minute,
+        );
         await alice.scheduled.add(chat, due, 'later');
         await alice.scheduled.addFiles(chat, due, [
           NewAttachment(
@@ -84,6 +89,7 @@ void main() {
         signsOut ? await alice.signOut(loseKeys: true) : await alice.close();
         expect(DateTime.now().toUtc().isBefore(due), isTrue);
 
+        await Future<void>.delayed(due.difference(DateTime.now()));
         final text = await element.message('later');
         expect(text.sender, sender);
         final picture = await element.shows(
