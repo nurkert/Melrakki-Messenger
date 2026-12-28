@@ -43,6 +43,12 @@ final class LeftPlace {
   /// The page about the identity on which a key is typed or written down.
   String? identityStep;
 
+  /// Whether the pages that protect the vault were open.
+  var isProtecting = false;
+
+  /// Whether the dialog that takes the protection away was open.
+  var isUnprotecting = false;
+
   /// Whether the dialog to sign in again was open.
   var isRenewing = false;
 
@@ -65,6 +71,8 @@ final class LeftPlace {
     _signIn = null;
     identityStep = null;
     isRenewing = false;
+    isProtecting = false;
+    isUnprotecting = false;
     _typed.clear();
   }
 

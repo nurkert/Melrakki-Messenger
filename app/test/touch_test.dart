@@ -208,9 +208,10 @@ void main() {
   ) async {
     final app = await open(tester, withVault: false);
     await app.press('Get started');
+    await app.press('Protect now');
     await app.choosePassphrase();
     final key = tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text;
-    await app.press('I have written it down');
+    await app.press('I have kept it');
     await tester.enterText(find.byType(EditableText), key.substring(0, 9));
     await swipeBack(app);
     expect(find.byType(AppKeySheet), findsOneWidget);
@@ -221,9 +222,10 @@ void main() {
     expect(typed(), testPassphrase);
     await app.press('Continue');
     expect(tester.widget<AppKeySheet>(find.byType(AppKeySheet)).text, key);
-    await app.press('I have written it down');
-    expect(typed(), key.substring(0, 9));
-    for (var i = 0; i < 5; i++) {
+    await app.press('I have kept it');
+    // Other groups are asked for after a look at the key.
+    expect(typed(), isEmpty);
+    for (var i = 0; i < 6; i++) {
       await swipeBack(app);
     }
     expect(find.text('Get started'), findsOneWidget);
