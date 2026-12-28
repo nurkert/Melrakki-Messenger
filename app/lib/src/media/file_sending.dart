@@ -41,6 +41,12 @@ mixin FileSending<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     ({String label, VoidCallback go})? way,
   });
 
+  /// Schedules what was chosen. Null where nothing can be sent later.
+  ScheduleFiles? get laterFiles;
+
+  /// Why [text] cannot go out now, see [SendDialog.whyHeld].
+  Future<String?> whyHeld(String text);
+
   late final WaitingFiles waitingFiles = ref.read(waitingFilesProvider);
   late final FileDrops drops = ref.read(fileDropsProvider);
   late final SystemFiles system = ref.read(systemFilesProvider);
@@ -201,6 +207,9 @@ mixin FileSending<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         onMore: attach,
         onPaste: pasteFiles,
         onSend: (files, draft, to) => _sendFiles(files, draft, to, again),
+        // What the server did not take goes out in the place of that.
+        onSchedule: again == null ? laterFiles : null,
+        whyHeld: whyHeld,
       ),
     );
     // Not when the app was covered or locked: then this never goes on.

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/bridged_world.dart';
 import 'support/fake_server.dart';
+import 'support/later_server.dart';
 import 'support/matchers.dart';
 import 'support/storage.dart';
 
@@ -121,6 +122,68 @@ void main() {
     caption: caption,
     isCleaned: true,
   );
+
+  group('sent later', () {
+    late LaterServer later;
+    setUp(() {
+      LaterServer.startNow();
+      later = LaterServer(server);
+    });
+
+    Future<void> begin(Map<String, Object?> file) async {
+      await chat(
+        says: {
+          'file': {
+            'm.image': {
+              'mime_types': {'*/*': 2},
+              ...file,
+            },
+          },
+          'max_text_length': 120,
+        },
+      );
+      await until(() => account.scheduled.limits != null);
+    }
+
+    DateTime time() => later.now.add(const Duration(hours: 1));
+    Future<List<String>> add(List<NewAttachment> files) =>
+        account.scheduled.addFiles(_dm, time(), files);
+    List<MessageContent?> all() => [
+      for (final message in account.scheduled.all) message.content,
+    ];
+
+    test('a file that the service does not take is refused with all others, '
+        'and nothing stays', () async {
+      await begin({'max_size': 90000});
+      await expectLater(
+        add([picture(), picture(size: 90001)]),
+        failsBecause(RefusalReason.tooLong),
+      );
+      expect(all(), isEmpty);
+      final files = await storage.opened['matrix_files']!.query('files');
+      expect(files, isEmpty);
+      expect(server.called('/_matrix/media/v3/upload'), isEmpty);
+    });
+
+    test('words that the service does not take below a file are a message of '
+        'their own, and nobody can give it others', () async {
+      await begin({'caption': -1});
+      final ids = await add([picture(caption: 'Look')]);
+      expect(ids, hasLength(2));
+      expect((all().first! as AttachmentContent).caption, '');
+      expect(all().last, const TextContent('Look'));
+      await until(() => later.waiting.length == 2);
+      await expectLater(
+        account.scheduled.change(ids.first, text: 'words'),
+        failsBecause(RefusalReason.tooLong),
+      );
+      await expectLater(
+        account.scheduled.change(ids.last, text: 'x' * 121),
+        failsBecause(RefusalReason.tooLong),
+      );
+      expect(later.waiting, hasLength(2));
+    });
+  });
 
   group('what the bridge says', () {
     test('counts at once, and is still known after a restart', () async {

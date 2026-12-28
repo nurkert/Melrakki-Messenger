@@ -62,6 +62,7 @@ import 'schema_steps.dart' show deleteForGood;
 import 'secure_http.dart';
 import 'server_talk.dart';
 import 'shared_store.dart';
+import 'timeline_attachments.dart' show NewMessage;
 import 'trust_store.dart';
 import 'whose_name.dart';
 import 'whose_picture.dart';
@@ -153,6 +154,8 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       draftOf: (chatId) => draftOf(chatId) ?? otherDraftOf(chatId),
       scheduledIn: (chatId) =>
           scheduled.all.where((m) => m.isFromHere && m.chatId == chatId).length,
+      lettingGo: (chatId, end, {required cancels}) =>
+          scheduled.letGo(end, chatId: chatId, cancels: cancels),
       publish: _publishChats,
     ),
   };
@@ -295,6 +298,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   late final MatrixScheduledMessages scheduled = MatrixScheduledMessages(
     _work.scheduled,
     prepare: _prepareForLater,
+    prepareFiles: _prepareFilesForLater,
     isOnline: () => state == AccountState.online,
     now: _now,
     timing: _scheduleTiming,
@@ -532,6 +536,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   Future<MatrixClient> _newClient() async {
     final line = FreshTokens(_http);
     final files = FileTransfers(_files, line, _crypto, patience: _filePatience);
+    _files.isHeld = (messageId) => _work.scheduled[messageId] != null;
     return MatrixClient(
       store: await MatrixStore.init(
         _messages,
@@ -1625,7 +1630,10 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       quietly(() => _signedIn.accountPage('org.matrix.profile'));
 
   @override
-  Future<void> signOut({bool loseKeys = false}) => _step(() async {
+  Future<void> signOut({
+    bool loseKeys = false,
+    bool cancelsScheduled = false,
+  }) => _step(() async {
     final client = _client;
     if (client == null) throw const AccountException(AccountFailure.wrongState);
     // The backup is no help if the only key to it goes with this device.
@@ -1636,6 +1644,11 @@ final class MatrixAccount implements ChatAccount, HasConnections {
                 .isNotEmpty)) {
       throw const AccountException(AccountFailure.keysNotBackedUp);
     }
+    await scheduled.letGo(() => _endSession(client), cancels: cancelsScheduled);
+    _setState(AccountState.signedOut);
+  });
+
+  Future<void> _endSession(MatrixClient client) async {
     // What was written here last is for the other devices.
     await _sharing.finish();
     await connections.close(patience: const Duration(seconds: 4));
@@ -1654,8 +1667,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     }
     await _stop();
     await _wipe();
-    _setState(AccountState.signedOut);
-  });
+  }
 
   /// False if the server has given up the way on which the session was begun.
   /// Then the token counts like any other, or not at all.
@@ -1833,12 +1845,23 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     String chatId,
     String text,
     SendTarget target,
+  ) => _withTimeline(chatId, (chat) => chat.textForLater(text, target));
+
+  Future<List<NewMessage>> _prepareFilesForLater(
+    String chatId,
+    List<NewAttachment> files,
+    SendTarget target,
+  ) => _withTimeline(chatId, (chat) => chat.filesForLater(files, target));
+
+  Future<T> _withTimeline<T>(
+    String chatId,
+    Future<T> Function(MatrixTimeline timeline) act,
   ) async {
     if (_isBotChat(chatId)) {
       throw const AccountException(AccountFailure.wrongState);
     }
     final open = _timelines.where((t) => t.chatId == chatId).firstOrNull;
-    if (open != null) return open.textForLater(text, target);
+    if (open != null) return act(open);
     final own = await MatrixTimeline.open(
       _signedIn,
       _joined(chatId),
@@ -1846,7 +1869,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       onClosed: (_) {},
     );
     try {
-      return await own.textForLater(text, target);
+      return await act(own);
     } finally {
       await own.close();
     }
@@ -1888,15 +1911,19 @@ final class MatrixAccount implements ChatAccount, HasConnections {
   });
 
   @override
-  Future<void> leave(String chatId) => quietly(() async {
-    Future<void> leave() async {
-      await directory.leave(_signedIn, _joined(chatId));
-      await scheduled.cancelIn(chatId);
-    }
+  Future<void> leave(String chatId, {bool losesScheduled = false}) =>
+      quietly(() async {
+        if (!losesScheduled && await scheduled.hasIn(chatId)) {
+          throw const AccountException(AccountFailure.unsentMessages);
+        }
+        Future<void> leave() async {
+          await directory.leave(_signedIn, _joined(chatId));
+          await scheduled.cancelIn(chatId);
+        }
 
-    await (keptChats?.leaving(chatId, leave) ?? leave());
-    await _closeChat(chatId);
-  });
+        await (keptChats?.leaving(chatId, leave) ?? leave());
+        await _closeChat(chatId);
+      });
 
   @override
   Future<bool> isFromBridge(String chatId) => quietly(() async {

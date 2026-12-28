@@ -11,12 +11,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/chat_actions.dart';
 import '../chats/chat_settings_controller.dart';
+import '../chats/partings.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../home/identity_dialog.dart';
 import '../home/reach_note.dart';
 import '../identity/identity_providers.dart';
 import '../identity/person_dialog.dart';
+import '../media/recording.dart';
+import '../scheduled/scheduled_dialog.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../search/chat_finder.dart';
 import '../shared/ability_texts.dart';
@@ -73,16 +76,19 @@ final class _Out extends _Page {
 
 /// Everything about a chat but its messages. Shows only what the user may do.
 class ChatDialog extends ConsumerStatefulWidget {
-  const ChatDialog({super.key, required this.chatId});
+  const ChatDialog({super.key, required this.chatId, this.asksToLeave = false});
 
   final String chatId;
+
+  /// Begins with the question whether to leave, and ends with it.
+  final bool asksToLeave;
 
   @override
   ConsumerState<ChatDialog> createState() => _ChatDialogState();
 }
 
 class _ChatDialogState extends ConsumerState<ChatDialog> {
-  final _pages = <_Page>[];
+  late final _pages = <_Page>[if (widget.asksToLeave) const _Leave()];
 
   /// Whom to invite, in the order they were chosen.
   Map<String, Person> _invited = const {};
@@ -112,6 +118,12 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
       .putIfAbsent(widget.chatId, ChatEdit.new);
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.asksToLeave) unawaited(Future(_settings.loadMembers));
+  }
+
+  @override
   void dispose() {
     _name?.dispose();
     _topic?.dispose();
@@ -129,7 +141,14 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     }
   });
 
-  void _back() => setState(() {
+  void _back() {
+    if (widget.asksToLeave && _pages.length == 1) {
+      return Navigator.pop(context);
+    }
+    setState(_goBack);
+  }
+
+  void _goBack() {
     if (_pages.removeLast() case _Simple(kind: _Plain.edit)) {
       _name?.dispose();
       _topic?.dispose();
@@ -137,7 +156,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     }
     _problem = _problemAbout = null;
     _done = null;
-  });
+  }
 
   /// Runs [action] and goes back, or says why it failed.
   Future<bool> _run(
@@ -182,11 +201,22 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     final account = ref.read(accountProvider);
     final open = ref.read(openChatProvider.notifier);
     final isOpen = ref.read(openChatProvider) == widget.chatId;
-    if (await _run(() => account.leave(widget.chatId))) {
+    // Only what the question has named goes with it.
+    final losesScheduled = _scheduledHere(read: true) > 0;
+    if (await _run(
+      () => account.leave(widget.chatId, losesScheduled: losesScheduled),
+      pagesBack: 0,
+    )) {
       if (isOpen) open.open(null);
       if (mounted) Navigator.pop(context);
     }
   }
+
+  /// How many messages would still go out here, or did not.
+  int _scheduledHere({bool read = false}) =>
+      (read ? ref.read(scheduledProvider) : ref.watch(scheduledProvider))
+          .where((message) => message.chatId == widget.chatId)
+          .length;
 
   /// The identity of the other person, and the way to be sure of it. Null where
   /// there is nobody or more than one to compare with.
@@ -1016,7 +1046,39 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // First: it is why a swipe leads here.
+              if (_scheduledHere() case final count when count > 0) ...[
+                AppNotice(
+                  icon: AppIcon(AppIcons.clock),
+                  tone: AppNoticeTone.warning,
+                  text: texts.leaveScheduled(count),
+                  actions: [
+                    AppButton(
+                      label: texts.scheduledShow,
+                      onPressed: _isBusy
+                          ? null
+                          : () => unawaited(
+                              openScheduled(context, chatId: widget.chatId),
+                            ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
               _Words(texts.leaveText(state.access, chat)),
+              if (hasUnsent(ref.read(accountProvider), chat) ||
+                  ref.watch(
+                    recordingProvider.select(
+                      (view) => view.kept.containsKey(widget.chatId),
+                    ),
+                  )) ...[
+                const SizedBox(height: 14),
+                AppNotice(
+                  icon: AppIcon(AppIcons.warning),
+                  tone: AppNoticeTone.warning,
+                  text: texts.leavingUnsent,
+                ),
+              ],
               if (state.isOnlyAdmin) ...[
                 const SizedBox(height: 14),
                 AppNotice(

@@ -368,6 +368,11 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     // Every way here, not only the button.
     if (!isEdit && ref.read(lanesProvider(widget.chatId)).block != null) return;
     _isSending = true;
+    final held = isEdit ? null : await whyHeld(_text.text);
+    if (held != null || !mounted) {
+      _isSending = false;
+      return mounted ? say(held) : null;
+    }
     final isStored = await _timeline.send(_text.text);
     _isSending = false;
     if (!mounted || !isStored) return;

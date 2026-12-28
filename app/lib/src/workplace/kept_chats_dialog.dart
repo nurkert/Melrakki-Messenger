@@ -9,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../media/recording.dart';
+import '../scheduled/before_ending.dart';
+import '../scheduled/scheduled_providers.dart';
 import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
@@ -35,6 +37,9 @@ class _KeptChatsDialogState extends ConsumerState<KeptChatsDialog> {
   /// Why a chat could not be added, by its ID.
   final _problems = <String, AccountException>{};
   ({ChatName chat, UnsentWork unsent})? _removing;
+
+  /// Whether what is scheduled there is cancelled before.
+  bool _cancelsScheduled = false;
   AccountException? _notRemoved;
   bool _isRemoving = false;
 
@@ -85,6 +90,7 @@ class _KeptChatsDialogState extends ConsumerState<KeptChatsDialog> {
     setState(() {
       _notRemoved = problem;
       _removing = (chat: chat, unsent: unsent);
+      _cancelsScheduled = false;
     });
   }
 
@@ -93,7 +99,11 @@ class _KeptChatsDialogState extends ConsumerState<KeptChatsDialog> {
     setState(() => _isRemoving = true);
     // The page has named what is lost.
     final problem = await problemIn(
-      () => _kept.remove(chat.id, loseUnsent: true),
+      () => _kept.remove(
+        chat.id,
+        loseUnsent: true,
+        cancelsScheduled: _cancelsScheduled,
+      ),
     );
     if (!mounted) return;
     setState(() {
@@ -342,11 +352,18 @@ class _KeptChatsDialogState extends ConsumerState<KeptChatsDialog> {
     final lost = [
       if (unsent.messages > 0) texts.removeChatMessages(unsent.messages),
       if (unsent.changes > 0) texts.removeChatChanges(unsent.changes),
-      if (unsent.scheduled > 0) texts.removeChatScheduled(unsent.scheduled),
       if (unsent.hasDraft) texts.removeChatDraft,
       if (files != null) texts.removeChatFiles(files),
       if (hasRecording) texts.removeChatRecording,
     ];
+    final scheduled = scheduledFromHere(
+      ref.watch(scheduledProvider),
+      chatId: chat.id,
+    );
+    final isNotCancelled =
+        _cancelsScheduled &&
+        _notRemoved?.failure == AccountFailure.unreachable &&
+        scheduled.atServer > 0;
     return AppDialogPage(
       key: const ValueKey('remove'),
       title: texts.removeChatTitle,
@@ -359,7 +376,9 @@ class _KeptChatsDialogState extends ConsumerState<KeptChatsDialog> {
               : () => setState(() => _removing = null),
         ),
         AppButton(
-          label: lost.isEmpty ? texts.removeChat : texts.removeChatAnyway,
+          label: lost.isEmpty && scheduled.notThere == 0
+              ? texts.removeChat
+              : texts.removeChatAnyway,
           kind: AppButtonKind.danger,
           busy: _isRemoving,
           onPressed: () => unawaited(_remove()),
@@ -384,7 +403,15 @@ class _KeptChatsDialogState extends ConsumerState<KeptChatsDialog> {
               text: lost.join('\n'),
             ),
           ],
-          if (_notRemoved case final problem?) ...[
+          ScheduledBeforeEnding(
+            chatId: chat.id,
+            cancels: _cancelsScheduled,
+            hasFailed: isNotCancelled,
+            onChanged: _isRemoving
+                ? null
+                : (cancels) => setState(() => _cancelsScheduled = cancels),
+          ),
+          if (_notRemoved case final problem? when !isNotCancelled) ...[
             const SizedBox(height: 14),
             AppNotice(
               icon: AppIcon(AppIcons.warning),

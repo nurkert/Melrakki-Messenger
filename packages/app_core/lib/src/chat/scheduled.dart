@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'account.dart';
+import 'attachment.dart';
 import 'message.dart';
 import 'send_target.dart';
 import 'values.dart';
@@ -126,8 +127,12 @@ final class ScheduledMessage {
     this.isChangeLost = false,
     this.isStillPlain = false,
     this.isTold = false,
+    bool? mayGoOut,
     List<StaleRecipient> staleRecipients = const [],
-  }) : staleRecipients = List.unmodifiable(staleRecipients);
+  }) : mayGoOut =
+           mayGoOut ??
+           !state.needsUser && state != ScheduleState.waitingForServer,
+       staleRecipients = List.unmodifiable(staleRecipients);
 
   /// Of this device, never the one of the server.
   final String id;
@@ -136,6 +141,10 @@ final class ScheduledMessage {
   /// A moment, by the clock of the server.
   final DateTime time;
   final ScheduleState state;
+
+  /// Whether the server may have it, and so sends it also without this device.
+  /// It can have it before it has said so.
+  final bool mayGoOut;
 
   /// Whether this device has scheduled it, and so says if it did not go out.
   final bool isFromHere;
@@ -179,6 +188,7 @@ final class ScheduledMessage {
       other.chatId == chatId &&
       other.time == time &&
       other.state == state &&
+      other.mayGoOut == mayGoOut &&
       other.isFromHere == isFromHere &&
       other.content == content &&
       other.target == target &&
@@ -240,8 +250,26 @@ abstract interface class ScheduledMessages {
     SendTarget target = SendTarget.main,
   });
 
+  /// Schedules [files], each as a message of its own and in this order, from
+  /// [time] on. Completes with their IDs once all of them are stored here, or
+  /// fails and then stores none, for the same reasons as [add]. Where the
+  /// service behind the chat takes no words with a file, those are one more
+  /// message.
+  ///
+  /// The files go to the server as soon as there is a connection, and each only
+  /// once: a change of its words or its time leaves it where it is. They stay
+  /// here until the message was sent, cancelled or put away. The server cannot
+  /// be asked to delete one that it has.
+  Future<List<String>> addFiles(
+    String chatId,
+    DateTime time,
+    List<NewAttachment> files, {
+    SendTarget target = SendTarget.main,
+  });
+
   /// Gives it another text or time, and encrypts it anew for those who are in
-  /// the chat now. With neither it does only that.
+  /// the chat now. With neither it does only that. With a file, [text] is what
+  /// stands below it and may be empty.
   ///
   /// Completes once the former one is cancelled for sure and the new one is
   /// stored. If it is with the server this fails instead of waiting: with
