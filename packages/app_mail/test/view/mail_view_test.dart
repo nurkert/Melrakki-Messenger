@@ -332,6 +332,26 @@ void main() {
       expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
     }, timeout: const Timeout(Duration(minutes: 1)));
 
+    test('names without an end, and numbers of no letter', () {
+      // The parser needs minutes for a megabyte of these.
+      for (final html in [
+        '<font' * 200000,
+        '</p${'x' * 1000000}>',
+        '<!DOCTYPE ${'x' * 1000000}>',
+        '<!doctype html PUBLIC "${'x' * 1000000}">',
+      ]) {
+        expect(
+          () => readHtml(html, links: LinkReader()),
+          throwsA(isA<TooMuchHtml>()),
+        );
+      }
+      // It fails at these, and the rest of the mail would be lost.
+      for (final number in ['99999999999999999999', 'x${'f' * 40}']) {
+        final view = readHtml('<p>a&#$number;b</p>', links: LinkReader());
+        expect(plainTextOf(view.blocks), 'a\uFFFDb');
+      }
+    });
+
     test('styles that are made to keep the rules busy end soon', () {
       String many(int count, String Function(int) of) =>
           Iterable.generate(count, of).join();

@@ -36,7 +36,10 @@ HtmlView readHtml(
   required LinkReader links,
   String? Function(String contentId)? pathOf,
 }) {
-  final parser = _BoundedParser(source);
+  // The parser puts names together letter by letter, in the square of their
+  // length.
+  if (_endlessName.hasMatch(source)) throw const TooMuchHtml();
+  final parser = _BoundedParser(source.replaceAll(_hugeNumber, '&#xFFFD'));
   final document = parser.parse();
   final aside = _checkSize(document);
   final styles = Styles(document, isOld: parser.compatMode == 'quirks');
@@ -67,6 +70,14 @@ HtmlView readHtml(
         !reader.leavesOutLater,
   );
 }
+
+final _endlessName = RegExp(
+  r'<(?:/?[a-z][^\s/>]{1000}|!doctype[^>]{2000})',
+  caseSensitive: false,
+);
+
+/// Of a letter that does not exist. The parser gives up on it.
+final _hugeNumber = RegExp('&#(?:[0-9]{9,}|[xX][0-9a-fA-F]{9,})');
 
 /// Stops while the tree still grows. Letters such as `<b>` that are never closed
 /// are repeated in every paragraph after them, so a few thousand letters of HTML
