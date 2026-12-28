@@ -99,6 +99,7 @@
   "lockDeviceRefused": "Das Gerät hat dich nicht bestätigt. Versuche es noch einmal oder nimm einen anderen Weg.",
   "lockSlotUnusable": "Dieser Zugang ist beschädigt. Nimm einen anderen.",
   "lockUnexpected": "Das hat nicht geklappt. Es wurde nichts verändert. Versuche es noch einmal.",
+  "lockInterrupted": "Das Gerät wurde gesperrt oder hat geschlafen, während die App geöffnet wurde. Darum blieb sie gesperrt. Bitte entsperre sie noch einmal.",
   "lockErase": "Alles löschen",
   "eraseTitle": "Alles auf diesem Gerät löschen?",
   "eraseText": "Tu das nur, wenn du weder das Passwort noch den Wiederherstellungsschlüssel hast oder wenn du hier neu anfangen willst. Die Nachrichten und Schlüssel hier sind dann endgültig weg. Was nirgends sonst liegt, lässt sich nicht zurückholen. Dein Konto auf dem Server bleibt.",

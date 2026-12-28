@@ -62,16 +62,34 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
     }
 
-    Future<void> staysLocked(WidgetTester tester, AppTester app) async {
+    final word = find.textContaining('locked or asleep');
+
+    Future<void> staysLocked(
+      WidgetTester tester,
+      AppTester app, {
+      bool isSaid = true,
+    }) async {
       final seen = <AppPhase>[];
       app.container!.listen(appControllerProvider, (_, p) => seen.add(p));
       await app.until(() => seen.isNotEmpty);
+      await tester.pump();
+      expect(typed(tester), '', reason: 'nobody else finds it there');
+      if (isSaid) {
+        // Or the press would seem to have done nothing.
+        await app.until(() => word.evaluate().isNotEmpty);
+        await tester.enterText(find.byType(EditableText), 'wrong');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await app.until(
+          () => find.textContaining('is not right').evaluate().isNotEmpty,
+        );
+        expect(word, findsNothing);
+      }
       await app.lock();
       expect(seen, everyElement(isA<Locked>()));
       expect(find.text('Ben Brandt'), findsNothing);
-      expect(typed(tester), '');
       await app.unlock();
       expect(find.text('Ben Brandt'), findsOneWidget);
+      expect(word, findsNothing);
     }
 
     testWidgets('the computer locks', (tester) async {
@@ -80,6 +98,15 @@ void main() {
       await submit(tester);
       app.computerLocks.add(null);
       await staysLocked(tester, app);
+    });
+
+    testWidgets('somebody locks the app, who knows why', (tester) async {
+      final app = await create(tester);
+      await app.start();
+      await submit(tester);
+      final locked = app.container!.read(appControllerProvider.notifier).lock();
+      await staysLocked(tester, app, isSaid: false);
+      await tester.runAsync(() => locked);
     });
 
     testWidgets('the computer sleeps without saying so', (tester) async {

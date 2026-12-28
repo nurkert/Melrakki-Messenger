@@ -86,13 +86,17 @@ final class FirstStart extends AppPhase {
 }
 
 final class Locked extends AppPhase {
-  const Locked(this.ways, {this.wasOpen = false});
+  const Locked(this.ways, {this.wasOpen = false, this.isInterrupted = false});
 
   final Set<Slot> ways;
 
   /// Whether the app was in front when it locked, or when it ended without
   /// being asked. Whoever locked it does not want to be let in again at once.
   final bool wasOpen;
+
+  /// Whether the computer locked or slept while somebody opened the vault. The
+  /// secret was right, and without a word the press would seem to do nothing.
+  final bool isInterrupted;
 }
 
 /// The vault has no protection, and the system does not hand out its key. Never
@@ -250,6 +254,9 @@ final class AppController extends Notifier<AppPhase> {
   late final _place = LeftPlace(ref.read(environmentProvider).uptime);
   final _lockSignals = StreamController<void>.broadcast(sync: true);
   int _signals = 0;
+
+  /// How many of them were no signal of the computer, but [lock].
+  int _asked = 0;
 
   /// The lock that is still running.
   Future<void> _locking = Future.value();
@@ -806,6 +813,7 @@ final class AppController extends Notifier<AppPhase> {
   Future<void> _open(Future<VaultSession> Function() open) async {
     final environment = ref.read(environmentProvider);
     final signals = _signals;
+    final asked = _asked;
     final since = environment.uptime();
     final awake = environment.newStopwatch()..start();
     final session = await open();
@@ -821,7 +829,12 @@ final class AppController extends Notifier<AppPhase> {
         (signals != _signals ||
             passed - awake.elapsed > const Duration(seconds: 2) ||
             passed >= policy.limit)) {
-      state = Locked(_ways, wasOpen: _change != null);
+      state = Locked(
+        _ways,
+        wasOpen: _change != null,
+        // Whoever asked for the lock knows it.
+        isInterrupted: asked == _asked,
+      );
       return _locking = session.lock().then((_) {}, onError: (_) {});
     }
     // For the same reason: what watched over the vault before the change must
@@ -1044,6 +1057,7 @@ final class AppController extends Notifier<AppPhase> {
     if (!(_session?.canLock ?? true)) return;
     // An opening that is still running locks as soon as it is done.
     _signals++;
+    _asked++;
     await _autoLock?.lock();
     await _locking;
     await _withdraw();
