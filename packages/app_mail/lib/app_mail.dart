@@ -26,3 +26,4 @@ export 'src/talks/filing_rules.dart' show ConversationKind;
 export 'src/talks/mail_conversations.dart';
 export 'src/view/mail_view.dart' hide saysTheSame, viewContent, viewWithoutHtml;
 export 'src/view/view_limits.dart';
+export 'src/web/web_pictures.dart';
