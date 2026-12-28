@@ -239,7 +239,8 @@ class AppBubble extends StatefulWidget {
   static const faceSize = 28.0;
 
   /// How much higher a bubble is for the reactions on its lower edge.
-  static const reactionRoom = 4.0;
+  static double reactionRoomOf(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(4);
 
   /// What a message of somebody else leaves free for their picture.
   static const faceRoom = faceSize + AppBeside.gap;
@@ -713,7 +714,9 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
     // The reactions lie on the lower edge, clear of the last line.
     final foot =
         theme.space(9) +
-        (widget.bubble.reactions == null ? 0 : AppBubble.reactionRoom);
+        (widget.bubble.reactions == null
+            ? 0
+            : AppBubble.reactionRoomOf(context));
     if (media != null && media.isBare) {
       return LayoutBuilder(
         builder: (context, box) => Column(
@@ -795,7 +798,7 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
                                     8 +
                                     (widget.bubble.reactions == null
                                         ? 0
-                                        : AppBubble.reactionRoom),
+                                        : AppBubble.reactionRoomOf(context)),
                                 child: _OnPicture(widget.bubble.corner),
                               ),
                             ],

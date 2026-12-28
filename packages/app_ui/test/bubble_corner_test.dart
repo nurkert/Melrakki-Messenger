@@ -186,6 +186,63 @@ void main() {
     }
   });
 
+  testWidgets('reactions stay clear of the time', (tester) async {
+    for (final scale in [1.0, 2.0, 3.0]) {
+      await tester.pumpWidget(
+        _around(
+          scale: scale,
+          AppBubble(
+            text: 'x',
+            isMine: true,
+            corner: const AppBubbleCorner(
+              time: '12:30',
+              sign: AppBubbleSign.sent,
+            ),
+            reactions: AppReactions(
+              reactions: [
+                AppReaction(
+                  symbol: '+',
+                  count: 2,
+                  isMine: false,
+                  label: 'x',
+                  onPressed: () {},
+                ),
+              ],
+              onDetails: () {},
+            ),
+            semanticLabel: 'x',
+          ),
+        ),
+      );
+      final time = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.text('12:30'),
+          matching: find.byType(RichText),
+        ),
+      );
+      final foot = time
+          .localToGlobal(
+            Offset(
+              0,
+              time.getDryBaseline(time.constraints, TextBaseline.alphabetic)!,
+            ),
+          )
+          .dy;
+      final chip = tester
+          .getRect(
+            find
+                .descendant(
+                  of: find.byType(AppReactions),
+                  matching: find.byType(DecoratedBox),
+                )
+                .first,
+          )
+          .top;
+      // They have a ring of 2 around them.
+      expect(chip - 2, greaterThan(foot + 2 * scale), reason: '$scale');
+    }
+  });
+
   testWidgets('a press on the mark and one on a link both arrive', (
     tester,
   ) async {

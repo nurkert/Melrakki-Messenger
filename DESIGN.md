@@ -93,7 +93,7 @@ A style of our own between the systems: blurred, calm, a hairline and a soft sha
 - An own message is deleted at once and can be brought back for five seconds. Leaving the chat ends that time. The words say "will be deleted", because the server has not answered yet, and a refusal is said wherever the user is. For a message of somebody else a dialog asks first and says that the reason is not encrypted.
 - What waits is said about what waits: a message, a reaction, an edit or a deletion each in its own words. A change that waits is dimmed or has a clock. One that failed stands below the message with "Send again" and "Leave it".
 - Who has read is shown by tiny pictures beside the message up to which they read, at its lower edge on the free side. They never change its height. Where a wide bubble leaves little room there is one, and a press names all. In a chat with one person only beside own messages.
-- **Reactions** hang at the lower edge, half of them below it. The bubble is 4 higher for them, so that they stay clear of the last line.
+- **Reactions** hang at the lower edge, half of them below it. The bubble is 4 higher for them, more in large text, so that they stay clear of the last line.
 - If a message further up changes its height, by an edit, a reaction or a refusal, what somebody reads keeps its place.
 - Who is writing stands in place of the names below the title. The warning that a chat is not encrypted stays before it.
 - Somebody who left a chat or was put out of it can read on, with the reason, until they close it. Whoever may not write is told so in place of the field.
