@@ -1025,7 +1025,7 @@ Merges only with green CI. Minimum coverage 90 % in `core`, `vault`, `bridges`, 
 - GitHub Actions builds all platforms on every merge.
 - Versioned, signed tags; checksums, SBOM and provenance for every release.
 - macOS 13 or newer, because Flutter builds the native libraries for that: signed, notarized DMG. Windows: signed MSIX. Linux: apt repository with `.deb` files, Flatpak, AppImage and an Arch package. Android: APK and Play Store. iOS: TestFlight, then App Store.
-- Channels: nightly, beta, stable.
+- Channels: nightly, beta, stable, and before them the early previews 0.0.x, see [RELEASE.md](RELEASE.md).
 
 This needs the Apple Developer Program and, for stage 7, a Play and a Microsoft account. A Windows signing certificate is needed only for a direct download outside the Microsoft Store. The maintainer creates accounts and keys.
 
@@ -1052,7 +1052,7 @@ This needs the Apple Developer Program and, for stage 7, a Play and a Microsoft 
 - Stores, Flatpak and the apt repository deliver updates through the system. The macOS DMG uses Sparkle with EdDSA signatures in addition to notarization. The AppImage only announces a new version and links to the download. The check sends no identifier and can be switched off.
 - The Sparkle key is separate from the platform certificates and kept offline with a backup. If lost, it is replaced through Sparkle's key rotation under the same Developer ID.
 - Release signing runs only for protected tags in a protected GitHub environment with manual approval. Pull requests, forks and nightlies never see release secrets; `pull_request_target` is not used. Native libraries are pinned by checksum or built from source.
-- Nightly, beta and stable have separate app IDs and data directories.
+- Nightly, beta and stable have separate app IDs and data directories. So do the early previews: their IDs stand in `ids-preview.yaml` and never change, and `tool/check_channel.py` refuses a build that holds IDs of another channel.
 - Windows comes through the Microsoft Store first, which signs MSIX packages at no cost. A direct download follows once a certificate exists, with SignPath Foundation checked first. The Play and Microsoft accounts are needed only for stage 7.
 - `SECURITY.md` names a private reporting channel. `docs/RELEASE.md` covers a stolen key and a withdrawn release.
 
@@ -1127,7 +1127,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 
 **Signing may come at any time or never** (decided on 2026-12-23). Nothing else waits for it: whatever depends on it is postponed, stays listed as open in `docs/STATUS.md`, and is kept possible in the design. Every feature has a way that works unsigned or a clear notice why it is missing. The dates for the Apple account in this plan mean "once it exists".
 
-**Until the Apple Developer Program account exists**, Apple builds run on the maintainer's own devices with free development signing. Such a build stops starting after seven days and is then reinstalled over the old one, which keeps its data. These builds use a separate, neutral development app ID, never the final one, because an ID registered under free signing may not be available to the later account. The move to the final ID is a new installation: sign in again and restore from the Matrix recovery key; local-only data moves with the encrypted export file. Push, TestFlight, the notarized DMG and the final keychain setup stay unproven until then. External TestFlight and neutral push follow as soon as the account exists. An unsigned Mac app can be built from the source; a public download for the Mac waits for signing.
+**Until the Apple Developer Program account exists**, Apple builds run on the maintainer's own devices with free development signing. Such a build stops starting after seven days and is then reinstalled over the old one, which keeps its data. These builds use a separate, neutral development app ID, never the final one, because an ID registered under free signing may not be available to the later account. The move to the final ID is a new installation: sign in again and restore from the Matrix recovery key; local-only data moves with the encrypted export file. Push, TestFlight, the notarized DMG and the final keychain setup stay unproven until then. External TestFlight and neutral push follow as soon as the account exists. An unsigned Mac app can be built from the source. The early previews are the only public download for the Mac before signing; their notes say how to open them and what that means.
 
 ## 11. Biggest risks
 
@@ -1143,6 +1143,7 @@ Accessibility, both languages, keyboard operation, reduced motion and the defaul
 
 ## 12. Decided
 
+- An early preview 0.0.1 comes before the stages are done, as an app of its own beside the later one (wish of the maintainer, 2026-12-27). It is the exception to the rule that nothing stores real data before the neutral domain is chosen: its data never moves to the real app, and its notes say so.
 - Audience: own use first, later public as open source.
 - Server: own homeserver with full access.
 - Bridges in the first version: WhatsApp, Telegram, Signal, Instagram, Discord and LinkedIn, all with mautrix, and Messenger as planned before (2026-12-24; replaces the list without Discord and LinkedIn).
