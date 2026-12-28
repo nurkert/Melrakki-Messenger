@@ -35,3 +35,5 @@ Planned first for iPhone, iPad, macOS and Linux, then for Windows and Android. E
 [AGPL-3.0-or-later](LICENSE), with an [exception for the Apple App Store](APP_STORE_EXCEPTION.md). Anyone who distributes a changed version, or runs one as a network service, must offer its source to the people who use it.
 
 Names and search words of the emoji come from the Unicode Consortium under the [Unicode License](app/assets/emoji/LICENSE).
+
+Melrakki is an independent project. The names of other services belong to their owners and only say where a chat comes from; none of them has made, checked or approved this app. The signs beside the chats are our own drawings and no logos.

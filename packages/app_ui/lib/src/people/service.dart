@@ -12,6 +12,10 @@ enum ServiceLook {
   whatsapp,
   signal,
   telegram,
+  instagram,
+  messenger,
+  discord,
+  linkedin,
   mail,
   other;
 
@@ -22,6 +26,10 @@ enum ServiceLook {
         whatsapp,
         signal,
         telegram,
+        instagram,
+        messenger,
+        discord,
+        linkedin,
       }.where((look) => look.name == id).firstOrNull ??
       other;
 
@@ -31,6 +39,10 @@ enum ServiceLook {
     whatsapp => AppIcons.whatsapp,
     signal => AppIcons.signal,
     telegram => AppIcons.telegram,
+    instagram => AppIcons.instagram,
+    messenger => AppIcons.messenger,
+    discord => AppIcons.discord,
+    linkedin => AppIcons.linkedin,
     mail => AppIcons.mail,
     other => AppIcons.link,
   };
@@ -40,6 +52,10 @@ enum ServiceLook {
     whatsapp => colors.whatsapp,
     signal => colors.signal,
     telegram => colors.telegram,
+    instagram => colors.instagram,
+    messenger => colors.messenger,
+    discord => colors.discord,
+    linkedin => colors.linkedin,
     mail => colors.mail,
     other => colors.textMuted,
   };
