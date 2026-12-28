@@ -1371,6 +1371,10 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     if (origin != null && _limits == null) {
       await _trust.noteOwn(OwnNote.origin, origin.name);
     }
+    await _trust.noteOwn(
+      OwnNote.deviceSince,
+      '${_now().millisecondsSinceEpoch}',
+    );
     await _trust.noteOwn(OwnNote.signUp, null);
   }
 

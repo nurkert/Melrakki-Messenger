@@ -114,6 +114,7 @@ final class BridgeCheck {
     List<BridgeDevice> unsigned = const [],
     this.encrypts,
     this.startsEncryption = false,
+    this.refusesOldKeys = false,
   }) : unsigned = List.unmodifiable(unsigned);
 
   final Person bot;
@@ -135,6 +136,10 @@ final class BridgeCheck {
   /// Whether the bridge itself has turned on the encryption of the chat.
   final bool startsEncryption;
 
+  /// It was asked for the keys of old messages, and gives them only to people
+  /// with more rights than the user has there.
+  final bool refusesOldKeys;
+
   /// It cannot read what is written here now.
   bool get isDeaf => !(trust?.getsKeys ?? true);
 
@@ -146,7 +151,8 @@ final class BridgeCheck {
       other.trust == trust &&
       sameItems(other.unsigned, unsigned) &&
       other.encrypts == encrypts &&
-      other.startsEncryption == startsEncryption;
+      other.startsEncryption == startsEncryption &&
+      other.refusesOldKeys == refusesOldKeys;
 
   @override
   int get hashCode => Object.hash(bot, service, trust, encrypts);

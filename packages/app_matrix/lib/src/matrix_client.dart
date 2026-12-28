@@ -38,6 +38,7 @@ import 'links.dart';
 import 'matrix_store.dart';
 import 'message_index.dart' show MessageIndex, newsTypes;
 import 'oauth.dart';
+import 'old_keys.dart';
 import 'quiet.dart' show waitAfter;
 import 'scheduled_store.dart' show Recipients;
 import 'search_notes.dart' show rowKey;
@@ -194,6 +195,24 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// How the rooms of confirmed bridges look.
   BridgedChats? bridged;
+
+  late OldKeys oldKeys = OldKeys(this);
+
+  /// What stands for [event], for which there is no key. The time is that of the
+  /// server of its sender, and it decides nothing but these words.
+  UndecryptableContent lockedContent(Event event) {
+    final since = _deviceSince ??= int.tryParse(
+      trust.own(OwnNote.deviceSince) ?? '',
+    );
+    return UndecryptableContent(
+      isBeforeDevice:
+          since != null &&
+          event.originServerTs.millisecondsSinceEpoch <
+              since + clockError.inMilliseconds,
+    );
+  }
+
+  int? _deviceSince;
 
   final SecureHttpClient _network;
 
@@ -2841,6 +2860,18 @@ final class MatrixClient extends Client with IdentityGuard {
     );
   }
 
+  /// Notes that nobody knows the last message of [room], because [last] is none.
+  Future<void> forgetLast(Room room, Event last) => _noteLast(
+    room,
+    last.eventId,
+    LastEvent.unknown(
+      room,
+      isBrought: isBrought?.call(room.id),
+      time: last.originServerTs,
+    ),
+    const [],
+  );
+
   /// Without an event and not sure if the server has older ones.
   Future<({Event? event, List<MatrixEvent> state, bool isSure})> _lastIn(
     Room room,
@@ -2922,7 +2953,7 @@ final class MatrixClient extends Client with IdentityGuard {
           rooms: RoomsUpdate(
             join: {
               room.id: JoinedRoomUpdate(
-                state: state,
+                state: [...state], // the SDK takes some out
                 timeline: TimelineUpdate(limited: false),
               ),
             },
