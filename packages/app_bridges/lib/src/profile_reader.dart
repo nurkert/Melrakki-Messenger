@@ -44,6 +44,7 @@ final _id = RegExp(r'^[a-z0-9][a-z0-9-]{0,39}$');
 final _day = RegExp(r'^20\d\d-[01]\d-[0-3]\d$');
 final _word = RegExp(r'^[!-~]{1,60}$');
 final _flow = RegExp(r'^[A-Za-z0-9_-]{1,40}$');
+final _ending = RegExp(r'^\([^()\s][^()]{0,37}\)$');
 final _paramName = RegExp(r'^[a-z]{1,20}$');
 final commandGap = RegExp(r'\{([a-z]{1,20})\}');
 
@@ -299,6 +300,7 @@ final class _Build {
       ),
       web: web,
       risk: _top.oneOf('risk', RiskLevel.values) ?? RiskLevel.normal,
+      people: _people(),
       chats: _chats(_top.node('chats')),
       isAdded: isAdded,
     );
@@ -352,6 +354,23 @@ final class _Build {
     );
     node.done();
     return signs;
+  }
+
+  PeopleRules _people() {
+    final node = _top.node('people');
+    if (node == null) return const PeopleRules();
+    final rules = PeopleRules(
+      ids: _pattern(node, 'ids', also: {'phone', 'username'}),
+      endings: {
+        for (final ending in node.list('endings'))
+          ending is String && ending.length <= 40 && _ending.hasMatch(ending)
+              ? ending
+              : node.fail('endings', 'not allowed'),
+      },
+      nameless: _pattern(node, 'nameless'),
+    );
+    node.done();
+    return rules;
   }
 
   List<BotLogin> _logins(Map<String, WebPage> web) {

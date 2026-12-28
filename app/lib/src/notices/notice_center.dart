@@ -13,9 +13,9 @@ import '../chats/session_providers.dart';
 import '../identity/identity_providers.dart';
 import '../scheduled/scheduled_note.dart';
 import '../scheduled/scheduled_providers.dart';
+import '../shared/apart.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
-import '../shared/failure_text.dart';
 import '../start/local_store.dart';
 import 'system_notices.dart';
 
@@ -190,7 +190,7 @@ final class NoticeCenter {
     if (texts == null) return;
     final names = notice is ChatNotice && notice.chat != null
         ? _ref.read(namesakesProvider)
-        : const <String, String>{};
+        : const <String, Apart>{};
     unawaited(
       _system.show(
         _ids.show(notice.key),
@@ -316,7 +316,7 @@ final class _NoticeIds {
 extension NoticeTexts on AppLocalizations {
   /// What the system shows. Nothing in it can be longer than a line or two,
   /// hide something or turn the direction of the text.
-  NoticeWords notice(Notice notice, Map<String, String> namesakes) {
+  NoticeWords notice(Notice notice, Map<String, Apart> namesakes) {
     final plain = switch (notice) {
       InvitationNotice() => noticeInvitations(notice.count),
       ScheduledNotice(:final areEarly) => scheduledTrouble(
@@ -328,12 +328,12 @@ extension NoticeTexts on AppLocalizations {
     final (title, text) = switch (notice) {
       ChatNotice(chat: null) => (plain, ''),
       ChatNotice(:final count, :final chat?, :final message) => (
-        _counted(_name(chat, namesakes[chat.id]), count),
+        _counted(_name(chat, apart(namesakes[chat.id])), count),
         message == null ? plain : _said(chat, message),
       ),
       InvitationNotice(:final inviterId) => (
         plain,
-        inviterId == null ? '' : foreignId(inviterId),
+        inviterId == null ? '' : personAddress(Person(inviterId, '')),
       ),
       ManyNotice(:final chats) => (plain, noticeChats(chats)),
       ScheduledNotice() => (plain, ''),

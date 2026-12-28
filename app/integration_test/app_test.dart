@@ -642,6 +642,15 @@ void main() {
     // The app does this when it starts, and the others are here before it.
     await loadEncryptionLibrary();
     final [anna, ben] = [for (final name in names) await _sideDoor(name)];
+    // Like most people Ben has a name, so the list says who wrote its last line.
+    final benToken = await _tokenOf(names.last);
+    final benId = (await _call('GET', '/account/whoami', benToken))['user_id']!;
+    await _call(
+      'PUT',
+      '/profile/${Uri.encodeComponent('$benId')}/displayname',
+      benToken,
+      {'displayname': 'Ben'},
+    );
     // Anna is in three chats, of which one is never chosen here.
     final token = await _tokenOf(names.first);
     final me = (await _call('GET', '/account/whoami', token))['user_id']!;

@@ -15,6 +15,7 @@ import '../media/avatar_store.dart';
 import '../media/recording.dart';
 import '../people/chat_dialog.dart';
 import '../services/services_providers.dart';
+import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import 'full_swipe.dart';
@@ -187,7 +188,8 @@ class _ChatTileState extends ConsumerState<ChatTile> {
             if (typed.isNotEmpty) typed,
           ].join(' · ')
         : typed;
-    final address = ref.watch(namesakesProvider.select((n) => n[chat.id]));
+    final apart = ref.watch(namesakesProvider.select((n) => n[chat.id]));
+    final address = texts.apart(apart);
     final actions = ref.read(chatToastProvider.notifier);
     final unread = WatchedChat.unreadIn(chat, watched);
     final isUnread = actions.isUnread(chat);
@@ -226,14 +228,14 @@ class _ChatTileState extends ConsumerState<ChatTile> {
           ? AppPinnedTile(
               avatar: ChatAvatar(chat: chat, size: pinnedSize),
               avatarSize: pinnedSize,
-              name: texts.chatName(chat),
+              name: texts.chatRowName(chat),
               address: address,
               unread: unread,
               isMarked: isMarked,
               muted: isMuted,
               hasDraft: draft.isNotEmpty,
               spoken: [
-                if (address != chat.bridge?.name) ?chat.bridge?.name,
+                if (apart is! ApartByService) ?chat.bridge?.name,
                 if (isMuted) texts.noticesNone,
                 if (unread > 0)
                   texts.unread(unread)
@@ -290,7 +292,7 @@ class _ChatTileState extends ConsumerState<ChatTile> {
                   chat: chat,
                   size: listedAvatar(isNarrow: isNarrow),
                 ),
-                name: texts.chatName(chat),
+                name: texts.chatRowName(chat),
                 address: address,
                 service: chat.bridge?.name,
                 preview: preview,

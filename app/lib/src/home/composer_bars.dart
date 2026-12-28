@@ -211,7 +211,7 @@ ComposerBar? identityBar(WidgetRef ref, String chatId) {
     tone: AppNoticeTone.warning,
     title: isOwn
         ? texts.identityOwnTitle
-        : texts.identityTitle(texts.person(changed.name, changed.userId)),
+        : texts.identityTitle(texts.person(changed.person)),
     text: texts.identityNotice,
     line: texts.barIdentity,
     ways: [
