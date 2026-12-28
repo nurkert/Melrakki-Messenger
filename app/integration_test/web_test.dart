@@ -7,13 +7,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/web_sign_in/web_sign_in.dart';
 import 'package:app/src/web_sign_in/web_sign_in_page.dart';
-import 'package:app/src/window/window_frame.dart';
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart';
-import 'package:app_ui/app_ui.dart';
 import 'package:app_web/app_web.dart';
 import 'package:app_web/testing.dart';
 import 'package:flutter/widgets.dart';
@@ -25,6 +22,7 @@ import '../../packages/app_matrix/test/support/disk_search.dart' show Mark;
 import 'support/files_with.dart';
 import 'support/invented_web.dart';
 import 'support/keyboard.dart';
+import 'support/web_stage.dart';
 
 String _given(String base64) => utf8.decode(base64Decode(base64));
 final certificate = _given(const String.fromEnvironment('WEB_CERTIFICATE'));
@@ -91,59 +89,63 @@ String _read(String path) {
   }
 }
 
-/// Somebody may sit at this computer.
-class _WhatThisIs extends StatelessWidget {
-  const _WhatThisIs();
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: IgnorePointer(
-      child: ExcludeSemantics(
-        child: Text(
-          'Automatic test with an invented page. Closes by itself.',
-          style: AppTheme.of(context).text(AppTextSizes.caption),
-        ),
-      ),
+void main() {
+  // On a phone tool/test_web.sh says where to write, and whether other hands
+  // than those of a test move this.
+  final said = Platform.environment['WEB_SAID'];
+  if (said == null) return _tests();
+  final stage = Platform.environment['WEB_STAGE'];
+  runZoned(
+    () => stage == null ? _tests() : unawaited(_stage(stage)),
+    zoneSpecification: ZoneSpecification(
+      print: (_, _, _, line) =>
+          File(said).writeAsStringSync('$line\n', mode: FileMode.append),
     ),
   );
 }
 
-void main() {
-  final said = Platform.environment['WEB_SAID'];
-  if (said == null) return _tests();
-  // A phone has no place where a program writes to.
-  final file = File(said);
-  runZoned(
-    _tests,
-    zoneSpecification: ZoneSpecification(
-      print: (_, _, _, line) =>
-          file.writeAsStringSync('$line\n', mode: FileMode.append),
-    ),
+Marks _freshMarks() {
+  final random = Random.secure();
+  return Marks(
+    () =>
+        'm${[for (var i = 0; i < 6; i++) random.nextInt(1 << 32).toRadixString(16).padLeft(8, '0')].join()}',
   );
+}
+
+Future<InventedWeb> _startWeb(Marks marks) => InventedWeb.start(
+  port: const int.fromEnvironment('WEB_PORT'),
+  certificate: certificate,
+  key: key,
+  marks: marks,
+);
+
+Future<void> _stage(String folder) async {
+  final web = await _startWeb(_freshMarks());
+  WebStage(
+    folder,
+    web,
+    ({required keeps}) => SystemWebEngine(
+      invented: InventedService(
+        port: web.port,
+        certificate: certificate,
+        keeps: keeps,
+      ),
+    ),
+  ).run();
 }
 
 void _tests() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
       LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
   final started = DateTime.now().subtract(const Duration(seconds: 1));
-  final random = Random.secure();
-  final marks = Marks(
-    () =>
-        'm${[for (var i = 0; i < 6; i++) random.nextInt(1 << 32).toRadixString(16).padLeft(8, '0')].join()}',
-  );
+  final marks = _freshMarks();
   late InventedWeb web;
   WebSignIn? last;
   late WebEngine engine;
   final actions = ActionRegistry();
 
   setUpAll(() async {
-    web = await InventedWeb.start(
-      port: const int.fromEnvironment('WEB_PORT'),
-      certificate: certificate,
-      key: key,
-      marks: marks,
-    );
+    web = await _startWeb(marks);
     engine = SystemWebEngine(
       invented: InventedService(port: web.port, certificate: certificate),
     );
@@ -193,40 +195,7 @@ void _tests() {
       engine: by ?? engine,
       expiresAt: expiresAt,
     );
-    await tester.pumpWidget(
-      WidgetsApp(
-        color: AppColors.light.accent,
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        debugShowCheckedModeBanner: false,
-        builder: (_, _) => AppTheme(
-          // The frame of the real app, with its place for the buttons.
-          child: ActionScope(
-            registry: actions,
-            keymap: Keymap.defaults,
-            child: WindowFrame(
-              child: Stack(
-                children: [
-                  // As a page of the app has it, so that the keys do something.
-                  FocusScope(
-                    autofocus: true,
-                    child: Overlay.wrap(
-                      child: WebSignInPage(
-                        signIn: signIn,
-                        service: 'Invented Service',
-                        isChecked: true,
-                      ),
-                    ),
-                  ),
-                  const _WhatThisIs(),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    await tester.pumpWidget(WebWindow(signIn: signIn, actions: actions));
     unawaited(signIn.start());
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox());

@@ -113,6 +113,7 @@ private final class Visit: NSObject, WKNavigationDelegate, WKUIDelegate {
       if let port = arguments["inventedServicePort"] as? Int, let pem = arguments["inventedServiceCertificate"] as? String,
         #available(iOS 17.0, macOS 14.0, *)
       {
+        if arguments["inventedServiceKeeps"] as? Bool == true { settings.websiteDataStore = .default() }
         settings.websiteDataStore.proxyConfigurations = [
           ProxyConfiguration(
             httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: .init(rawValue: UInt16(port))!))

@@ -77,10 +77,15 @@ grep -rqa inventedServiceCertificate "$native" || { echo "the word to search for
 if [ "$system" = iPhone ]; then
   simulator="$(sh tool/new_simulator.sh "web sign-in" small)"
   xcrun simctl install "$simulator" "$work/app.app"
+  id="$(sed -n 's/^app_id: //p' ids.yaml)"
+  # First with real fingers, because these tests need the longest.
+  if [ -z "${WEB_ONLY:-}" ]; then
+    python3 tool/web_hands/run.py "$simulator" "$id" "${WEB_PICTURES:-$work/hands}"
+  fi
   : >"$work/log"
   # A program of a simulator is one of this Mac, and its last word its number.
   app="$(SIMCTL_CHILD_WEB_SAID="$work/log" xcrun simctl launch "$simulator" \
-    "$(sed -n 's/^app_id: //p' ids.yaml)" | grep -oE '[0-9]+$')"
+    "$id" | grep -oE '[0-9]+$')"
 else
   "$program" >"$work/log" 2>&1 &
   app=$!

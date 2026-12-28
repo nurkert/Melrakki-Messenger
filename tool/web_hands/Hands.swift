@@ -1,0 +1,408 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import XCTest
+
+/// Fingers for the window with the page of a service, in a simulator: they
+/// press, type, turn the phone, leave the app and come back. What they press is
+/// `app/integration_test/support/web_stage.dart`; what only the Mac can do is
+/// asked of `run.py`, which starts this. All three talk through files.
+@MainActor
+final class Hands: XCTestCase {
+  private static let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["WEB_STAGE"] ?? "/nowhere")
+  private static let app = XCUIApplication(bundleIdentifier: ProcessInfo.processInfo.environment["WEB_APP"] ?? "")
+  private static var asked = 0
+  private static var helped = 0
+  private static var pictures = 0
+
+  private let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+  private var app: XCUIApplication { Self.app }
+  private var page: XCUIElement { app.webViews.firstMatch }
+  private var close: XCUIElement { app.buttons["Cancel"].firstMatch }
+  private var keyboard: XCUIElement { app.keyboards.firstMatch }
+
+  private struct State: Decodable {
+    var number: Int
+    var phase, end, host, refused, agent, result, said: String
+    var isLoading: Bool
+    var answers: Int
+    var seen: [String]
+    var reports: [String: String]
+  }
+
+  private struct View: Decodable {
+    var scale: Double
+    var width, height, wide: Double
+    var focus: String
+  }
+
+  private struct Found: Decodable {
+    var number: Int
+    var result: [String: [String]]
+  }
+
+  struct Late: Error, CustomStringConvertible { var description: String }
+
+  // MARK: Talking
+
+  private func write(_ name: String, _ values: [String: Any]) throws {
+    try JSONSerialization.data(withJSONObject: values)
+      .write(to: Self.folder.appendingPathComponent(name), options: .atomic)
+  }
+
+  private func state() -> State? {
+    (try? Data(contentsOf: Self.folder.appendingPathComponent("state")))
+      .flatMap { try? JSONDecoder().decode(State.self, from: $0) }
+  }
+
+  private func until(_ what: String, _ seconds: Double = 60, _ holds: () -> Bool) throws {
+    let end = Date(timeIntervalSinceNow: seconds)
+    while !holds() {
+      if Date() > end {
+        picture("late")
+        throw Late(description: "waited too long for \(what). Last state: \(state().map { "\($0)" } ?? "none")")
+      }
+      RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+    }
+  }
+
+  @discardableResult
+  private func until(_ what: String, _ seconds: Double = 60, state holds: (State) -> Bool) throws -> State {
+    var last: State?
+    try until(what, seconds) {
+      last = state()
+      return last.map(holds) ?? false
+    }
+    return last!
+  }
+
+  /// Without waiting for the stage to have done it.
+  private func say(_ what: String, _ more: [String: Any] = [:]) throws {
+    Self.asked += 1
+    try write("ask", more.merging(["number": Self.asked, "do": what]) { $1 })
+  }
+
+  private func ask(_ what: String, _ more: [String: Any] = [:]) throws {
+    try say(what, more)
+    let number = Self.asked
+    try until("the stage to \(what)") { $0.number == number }
+  }
+
+  private func help(_ what: String) throws -> [String: [String]] {
+    Self.helped += 1
+    try write("help", ["number": Self.helped, "do": what])
+    var found: Found?
+    try until("the help to \(what)", 240) {
+      found = (try? Data(contentsOf: Self.folder.appendingPathComponent("helped")))
+        .flatMap { try? JSONDecoder().decode(Found.self, from: $0) }
+      return found?.number == Self.helped
+    }
+    return found!.result
+  }
+
+  private func note(_ text: String) { print("NOTE \(text)") }
+
+  private func picture(_ name: String) {
+    Self.pictures += 1
+    let file = String(format: "%03d-%@.png", Self.pictures, name)
+    try? XCUIScreen.main.screenshot().pngRepresentation
+      .write(to: Self.folder.appendingPathComponent(file))
+  }
+
+  private func start() throws {
+    for name in ["ask", "state"] {
+      try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(name))
+    }
+    app.launchEnvironment = [
+      "WEB_STAGE": Self.folder.path, "WEB_SAID": Self.folder.appendingPathComponent("said").path,
+    ]
+    app.launch()
+    try until("the stage", 120) { $0.phase == "none" }
+  }
+
+  private func open(_ path: String, _ more: [String: Any] = [:]) throws {
+    try ask("open", more.merging(["path": path]) { $1 })
+    try until("the page \(path)") { $0.phase == "open" && $0.host != "" && !$0.isLoading }
+  }
+
+  private func press(_ button: String) throws {
+    let button = page.buttons[button]
+    try until("the button \(button)") { button.exists && button.isHittable }
+    button.tap()
+  }
+
+  override func setUp() async throws {
+    continueAfterFailure = true
+    XCUIDevice.shared.orientation = .portrait
+    XCUIDevice.shared.appearance = .light
+    if app.state != .runningForeground { try start() }
+  }
+
+  /// A question of the system would lie over the app or be one of its own.
+  private func expectNoQuestion(_ after: String) {
+    for (whose, one) in [
+      ("system", system.alerts.firstMatch), ("app", app.alerts.firstMatch), ("app", app.sheets.firstMatch),
+    ] where one.exists {
+      picture("question-\(after)")
+      XCTFail("\(after): a question of the \(whose): \(one.label)")
+      if one.buttons.firstMatch.exists { one.buttons.element(boundBy: one.buttons.count - 1).tap() }
+    }
+    XCTAssertEqual(app.state, .runningForeground, "\(after) led out of the app")
+  }
+
+  // MARK: The page
+
+  func test01SignIn() throws {
+    for dark in [false, true] {
+      XCUIDevice.shared.appearance = dark ? .dark : .light
+      try open("/login")
+      try until("the page to be seen") { self.page.secureTextFields.firstMatch.isHittable }
+      picture("login-\(dark ? "dark" : "light")")
+      note("agent \(state()!.agent)")
+      try press("Sign in")
+      let end = try until("the values") { $0.result != "" }
+      XCTAssertEqual(end.result, "session")
+    }
+  }
+
+  // MARK: The keyboard
+
+  private func view() -> View? {
+    state()?.reports["view"].flatMap { try? JSONDecoder().decode(View.self, from: Data($0.utf8)) }
+  }
+
+  /// Whether all of [field] can be seen, between the address and the keyboard.
+  private func isSeen(_ field: XCUIElement) -> Bool {
+    let frame = field.frame
+    let screen = app.windows.firstMatch.frame
+    return frame.height > 0 && frame.minY >= close.frame.maxY && frame.maxY <= keyboardTop && frame.minX >= 0
+      && frame.maxX <= screen.maxX
+  }
+
+  /// With the row of buttons that WebKit puts above the keys.
+  private var keyboardTop: CGFloat {
+    guard keyboard.exists else { return app.windows.firstMatch.frame.maxY }
+    let row = app.toolbars.firstMatch
+    return min(keyboard.frame.minY, row.exists && row.frame.minY > close.frame.maxY ? row.frame.minY : .infinity)
+  }
+
+  private func type(_ text: String, into field: XCUIElement, id: String, _ name: String) throws {
+    field.tap()
+    try until("the keyboard for \(id)") { self.keyboard.exists && self.keyboard.frame.height > 50 }
+    // What the system says once about its keyboard.
+    let hint = app.buttons["Continue"]
+    if hint.exists { hint.tap() }
+    do {
+      try until("the field \(id) to be in sight", 15) { self.isSeen(field) }
+    } catch {
+      XCTFail("\(name): \(id) is at \(field.frame), between \(close.frame.maxY) and \(keyboardTop)")
+    }
+    XCTAssertTrue(close.isHittable, "\(name): the way out")
+    XCTAssertLessThanOrEqual(close.frame.maxY, keyboardTop, "\(name): the way out")
+    note("\(name) \(id): field \(field.frame), page \(close.frame.maxY) to \(keyboardTop), \(state()?.reports["view"] ?? "")")
+    picture("\(name)-\(id)")
+    field.typeText(text)
+    try until("the letters") { $0.reports["typed \(id)"] == text }
+  }
+
+  private func fill(across: Bool, text: Double, desktop: Bool, dark: Bool) throws {
+    let name = "\(across ? "across" : "upright")-\(Int(text * 100))\(desktop ? "-desktop" : "")\(dark ? "-dark" : "")"
+    XCUIDevice.shared.appearance = dark ? .dark : .light
+    XCUIDevice.shared.orientation = across ? .landscapeLeft : .portrait
+    try open("/form", ["text": text, "desktop": desktop])
+    let first = page.textFields["Name"]
+    try until("the first field") { self.view() != nil && first.exists }
+    let before = view()!
+    note("\(name): \(state()?.reports["view"] ?? "") agent \(state()?.agent ?? "")")
+    picture("\(name)-form")
+    if !desktop { XCTAssertLessThanOrEqual(before.wide, app.windows.firstMatch.frame.width, name) }
+    try type("robin", into: first, id: "name", name)
+    note("\(name) offers: \(app.buttons.allElementsBoundByIndex.map(\.label)) \(app.toolbars.buttons.allElementsBoundByIndex.map(\.label))")
+    try type("pass", into: page.secureTextFields["Password"], id: "secret", name)
+    picture("\(name)-typed")
+    note("\(name) offers: \(app.buttons.allElementsBoundByIndex.map(\.label))")
+    // By the finger, between the address and the keys.
+    let last = page.textFields["Code"]
+    let window = app.windows.firstMatch
+    let (top, bottom) = (close.frame.maxY + 6, keyboardTop - 6)
+    func point(_ y: CGFloat) -> XCUICoordinate {
+      window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.frame.width / 2, dy: y))
+    }
+    var drags = 0
+    while !isSeen(last), drags < 25 {
+      drags += 1
+      point(bottom).press(forDuration: 0.05, thenDragTo: point(top))
+    }
+    note("\(name): \(drags) drags of \(bottom - top)")
+    XCTAssertTrue(isSeen(last), "\(name): the page cannot be scrolled to its end")
+    try type("204", into: last, id: "code", name)
+    let done = app.toolbars.buttons["Done"].exists ? app.toolbars.buttons["Done"] : app.buttons["Done"]
+    if done.exists { done.tap() } else { note("\(name): nothing puts the keyboard away") }
+    try until("the keyboard to go") { !self.keyboard.exists }
+    do {
+      try until("the size from before", 10) { abs((self.view()?.scale ?? 0) - before.scale) < 0.02 }
+    } catch {
+      XCTFail("\(name): the page stays larger, \(state()?.reports["view"] ?? ""), before \(before)")
+    }
+    picture("\(name)-after")
+    try press("Sign in")
+    try until("the values") { $0.result == "session" }
+  }
+
+  func test02KeyboardUpright() throws { try fill(across: false, text: 1, desktop: false, dark: false) }
+  func test03KeyboardAcross() throws { try fill(across: true, text: 1, desktop: false, dark: true) }
+  func test04KeyboardLargeText() throws { try fill(across: false, text: 2, desktop: false, dark: true) }
+  func test05KeyboardAcrossLargeText() throws { try fill(across: true, text: 2, desktop: false, dark: false) }
+  func test06KeyboardAsComputer() throws { try fill(across: false, text: 1, desktop: true, dark: false) }
+
+  // MARK: What it may not have
+
+  func test07Asking() throws {
+    try open("/asking")
+    let names = [
+      "camera", "microphone", "place", "motion", "notices", "share", "clipboard", "passkey", "dialog", "print", "full",
+      "opened", "left", "app", "choose",
+    ]
+    for (kind, names) in [("button", names), ("link", ["outside", "beside", "phone", "matrix", "saved", "stored"])] {
+      for name in names {
+        let one = kind == "button" ? page.buttons[name] : page.links[name]
+        try until("\(name) to be there") { one.exists }
+        one.tap()
+        do {
+          try until("the finger on \(name)", 10) { $0.reports["pressed"] == name }
+        } catch {
+          XCTFail("\(error)")
+        }
+        // What comes, comes with an animation.
+        _ = system.alerts.firstMatch.waitForExistence(timeout: 2)
+        let now = state()!
+        note("\(name): \(now.reports[name] ?? "says nothing"), refused \(now.refused), at \(now.host), \(now.phase)")
+        picture("asking-\(name)")
+        expectNoQuestion(name)
+        XCTAssertFalse(now.reports[name]?.hasPrefix("granted") ?? false, "\(name) was granted")
+        XCTAssertEqual(now.phase, "open", name)
+        XCTAssertEqual(now.host, "www.service.test", name)
+        XCTAssertTrue(close.isHittable, "\(name) lies over the way out")
+      }
+    }
+    XCTAssertEqual(state()!.seen.filter { $0.contains("hit") }, [])
+  }
+
+  // MARK: Leaving and coming back
+
+  func test08Background() throws {
+    try open("/form")
+    try type("robin", into: page.textFields["Name"], id: "name", "background")
+    XCUIDevice.shared.press(.home)
+    try until("the app to be behind") { self.app.state != .runningForeground }
+    picture("background")
+    let kept = try help("snapshot")
+    note("snapshot \(kept)")
+    XCTAssertFalse(kept.isEmpty, "the system has stored no picture")
+    for (file, colours) in kept { XCTAssertEqual(colours, ["1"], "\(file) shows something") }
+    let seen = try help("screenshot")
+    note("control \(seen)")
+    app.activate()
+    try until("the app to be back") { self.app.state == .runningForeground }
+    try until("the page to be back") { self.page.textFields["Name"].exists }
+    picture("background-back")
+    XCTAssertEqual(page.textFields["Name"].value as? String, "robin")
+    XCTAssertEqual(try help("search"), [:])
+    try ask("run", ["script": "document.getElementById('next').click()"])
+    try until("the values") { $0.result == "session" }
+  }
+
+  func test09DeviceLocked() throws {
+    try open("/form")
+    try type("robin", into: page.textFields["Name"], id: "name", "locked")
+    XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+    try until("the app to be behind") { self.app.state != .runningForeground }
+    XCUIDevice.shared.press(.home)
+    app.activate()
+    try until("the page to be back") { self.page.textFields["Name"].exists }
+    picture("locked-back")
+    XCTAssertEqual(page.textFields["Name"].value as? String, "robin")
+    // As the app does it when it locks itself, with the keyboard still there.
+    try ask("dispose")
+    try until("the keyboard to go") { !self.keyboard.exists }
+    XCTAssertFalse(page.exists)
+    XCTAssertEqual(try help("search"), [:])
+  }
+
+  // MARK: Closing
+
+  func test10Closing() throws {
+    // While the server keeps it waiting, with two fingers.
+    try ask("open", ["path": "/slow"])
+    try until("the request") { $0.seen.contains("www.service.test/slow") }
+    close.doubleTap()
+    try until("the end") { $0.result == "nothing" }
+    // With the keyboard.
+    try open("/form")
+    try type("robin", into: page.textFields["Name"], id: "name", "closing")
+    close.tap()
+    try until("the end") { $0.result == "nothing" }
+    try ask("dispose")
+    try until("the keyboard to go") { !self.keyboard.exists }
+    // With a list of the system over the page.
+    try open("/form")
+    page.descendants(matching: .any)["Country"].firstMatch.tap()
+    let choice = app.descendants(matching: .any)["Iceland"].firstMatch
+    try until("the list") { choice.exists }
+    picture("closing-list")
+    try ask("cancel")
+    try ask("dispose")
+    try until("the list to go") { !choice.exists }
+    picture("closing-list-gone")
+    XCTAssertEqual(try until("the answers") { $0.answers == 3 }.result, "nothing")
+    // Behind.
+    try open("/login")
+    XCUIDevice.shared.press(.home)
+    try until("the app to be behind") { self.app.state != .runningForeground }
+    try say("dispose")
+    app.activate()
+    let number = Self.asked
+    try until("the end") { $0.number == number && $0.phase == "none" }
+    XCTAssertFalse(page.exists)
+    // Everything still works.
+    try open("/login")
+    try press("Sign in")
+    try until("the values") { $0.result == "session" }
+    XCTAssertEqual(try help("search"), [:])
+  }
+
+  func test11EngineEnds() throws {
+    try open("/login")
+    XCTAssertNotEqual(try help("end the page"), [:])
+    try until("the news") { $0.end == "crashed" }
+    picture("crashed")
+    XCTAssertEqual(try help("search"), [:])
+    app.buttons["Start again"].tap()
+    try until("the page") { $0.phase == "open" && $0.host != "" && !$0.isLoading }
+    try press("Sign in")
+    try until("the values") { $0.result == "session" }
+  }
+
+  // MARK: What is left
+
+  func test12Left() throws {
+    // First that the search finds what a page leaves, with a profile that lies
+    // on the disk.
+    try open("/login", ["keeps": true])
+    var found: [String: [String]] = [:]
+    for _ in 0..<20 where found["storage"] == nil || found["visible"] == nil {
+      found = try help("search")
+    }
+    note("control: \(found)")
+    XCTAssertNotNil(found["storage"])
+    XCTAssertNotNil(found["visible"])
+    try ask("dispose")
+    // With marks of its own.
+    app.terminate()
+    try start()
+    try open("/login")
+    try until("all of it") { $0.seen.contains("www.service.test/heavy") }
+    XCTAssertEqual(try help("search"), [:], "while it is open")
+    XCTAssertNotEqual(try help("end the app"), [:])
+    try until("the app to be gone") { self.app.state == .notRunning }
+    XCTAssertEqual(try help("search"), [:], "after a sudden end")
+  }
+}
