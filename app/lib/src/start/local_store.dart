@@ -64,6 +64,7 @@ final class LocalStore {
     'link_previews',
     'link_previews_encrypted',
     'bridge_bots',
+    'services_asked',
     'thread:',
     'poll:',
     'pollChange:',

@@ -11,6 +11,7 @@ final class BridgeMark {
     this.protocol,
     this.name, {
     required this.isDirect,
+    this.isAccountSpace = false,
     this.account,
   });
 
@@ -29,6 +30,10 @@ final class BridgeMark {
   /// Whether it calls the room a chat with one person. The older word for that
   /// also stands at groups, so whoever uses this has to count the people.
   final bool isDirect;
+
+  /// Whether it calls the room a collection of all chats of one account of the
+  /// user at the service.
+  final bool isAccountSpace;
 
   /// At a private chat, to which account at the service it belongs. Null where
   /// only the older word calls it private.
@@ -60,6 +65,7 @@ final class BridgeMark {
       text == null || text.isEmpty ? null : text,
       // The older word counts only where the newer one is missing altogether.
       isDirect: (type ?? olderType) == 'dm',
+      isAccountSpace: type == 'personal_filtering_space',
       account:
           type == 'dm' &&
               account is String &&
@@ -99,6 +105,21 @@ final class BridgeMark {
   static const maxAccount = 200;
 }
 
+/// What the account of the user is called for which a bridge has made the
+/// collection [room], or null. The framework of the mautrix bridges calls that
+/// "WhatsApp (+1 555 0100)". Only for showing it: it is the word of the bot.
+BridgeText? accountIn(MarkedRoom room, String bot) {
+  final (sender, name) = room.spaceName ?? ('', '');
+  if (sender != bot ||
+      !room.marks.any((m) => m.isAccountSpace && m.sender == bot)) {
+    return null;
+  }
+  final start = name.indexOf('(');
+  if (start < 0 || !name.endsWith(')')) return null;
+  final text = BridgeText(name.substring(start + 1, name.length - 1), max: 60);
+  return text.isEmpty ? null : text;
+}
+
 /// Whom a room calls its service members: a claim of [sender] as well. Alone it
 /// hides nobody. See [ConversationResolver.ownIn].
 final class ServiceMembers {
@@ -115,7 +136,12 @@ final class ServiceMembers {
 
 /// A room that the user is in and that has a mark.
 final class MarkedRoom {
-  const MarkedRoom({required this.id, required this.marks, this.others});
+  const MarkedRoom({
+    required this.id,
+    required this.marks,
+    this.others,
+    this.spaceName,
+  });
 
   final String id;
   final List<BridgeMark> marks;
@@ -124,6 +150,12 @@ final class MarkedRoom {
   /// Null if it knows that somebody is missing. Good for counting, but before
   /// anything is sent the server has to be asked.
   final Set<String>? others;
+
+  /// Set if it is no chat but a collection of them: what it is called, and who
+  /// has called it that. See [accountIn].
+  final (String sender, String name)? spaceName;
+
+  bool get isSpace => spaceName != null;
 }
 
 /// What the server says about the profile of somebody.
@@ -161,9 +193,12 @@ enum NameState {
   free,
   unknown,
 
-  /// The server answers no such question now, so there is no use in going on.
-  /// That is usual where nobody can register.
+  /// The server answers no such question, so there is no use in going on. That
+  /// is usual where nobody can register.
   refused,
+
+  /// It wants no more questions for now.
+  limited,
 }
 
 /// The encryption identity of a bot, as the server names it.

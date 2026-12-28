@@ -308,7 +308,7 @@ void main() {
         ((200, <String, Object?>{}), NameState.unknown),
         ((400, {'errcode': 'M_INVALID_USERNAME'}), NameState.unknown),
         ((403, {'errcode': 'M_FORBIDDEN'}), NameState.refused),
-        ((429, {'errcode': 'M_LIMIT_EXCEEDED'}), NameState.refused),
+        ((429, {'errcode': 'M_LIMIT_EXCEEDED'}), NameState.limited),
         ((404, {'errcode': 'M_UNRECOGNIZED'}), NameState.refused),
       ]) {
         answers(name: answer);

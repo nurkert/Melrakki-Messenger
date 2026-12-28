@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
 import 'support/fake_identity.dart';
+import 'support/fake_services.dart';
 import 'support/fake_sign_up.dart';
 import 'support/fake_timeline.dart';
 import 'support/gallery.dart';
@@ -501,6 +502,20 @@ void main() {
       await at.type(find.byType(AppTextField), testRecoveryKey);
       await at.app.press(at.texts.next);
     },
+  );
+
+  picture(
+    'other-services',
+    Topic.settings,
+    'One question for all services that the server is connected to.',
+    places: [onPhone, onPhone.dark.german, onComputer],
+    prepare: (app, story) => story.account.services.there = [
+      foundService('whatsapp', 'WhatsApp', chats: 48, isReserved: true),
+      foundService('signal', 'Signal', chats: 12, isReserved: true),
+      foundService('telegram', 'Telegram', accounts: ['Anna']),
+      foundService('instagram', 'Instagram'),
+    ],
+    act: (at) => at.app.press(at.texts.servicesShow),
   );
 
   picture(

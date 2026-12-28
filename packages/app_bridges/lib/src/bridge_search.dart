@@ -89,6 +89,8 @@ final class BridgeCandidate {
     required this.use,
     required this.identity,
     required this.confirmed,
+    required this.nameState,
+    required this.accounts,
   });
 
   /// Of the user for whom it was found.
@@ -126,6 +128,14 @@ final class BridgeCandidate {
 
   /// The bridge that the user has confirmed with this bot already.
   final BridgeId? confirmed;
+
+  /// To whom its name belongs, by the word of the server. Null if that was not
+  /// asked, or not yet.
+  final NameState? nameState;
+
+  /// What the accounts of the user there are called, as far as the bot has
+  /// written it into a room, see [accountIn].
+  final List<BridgeText> accounts;
 
   /// Whether [serviceName] comes from a profile and not from a stranger.
   bool get isKnownService => profile != null;
@@ -213,6 +223,31 @@ final class BridgeSearch {
     return found.stream;
   }
 
+  /// The same, but only the bots that have marked a room of the user or are
+  /// alone with them in one, so no profile is asked for. Never fails, and ends
+  /// in time.
+  Future<FoundBridges> inRooms() async {
+    final facts = _Facts.of(this);
+    if (facts == null) {
+      return const FoundBridges(
+        [],
+        isComplete: true,
+        unanswered: {...BridgeFinder.values},
+      );
+    }
+    await facts.readRooms();
+    final bots = {
+      for (final one in facts.candidates())
+        if (facts.isHere(one.bot)) one.bot,
+    };
+    await Future.wait([facts.askIdentities(bots), facts.askNames(bots)]);
+    return FoundBridges(
+      facts.candidates(),
+      isComplete: true,
+      unanswered: {...facts.unanswered},
+    );
+  }
+
   /// The bot with the full ID [id], which the user has typed for [service].
   /// Null if that is no ID, or their own. Never fails, and ends in time.
   Future<BridgeCandidate?> typed(String id, ServiceId service) async {
@@ -244,6 +279,31 @@ Future<T?> _ask<T extends Object>(Future<T> Function() question) async {
   }
 }
 
+/// Runs [question] for each of [bots] until one says that there is no use in
+/// going on, the time is over, or [isOver].
+Future<void> _askEach(
+  Iterable<String> bots,
+  int atOnce,
+  Future<bool> Function(String bot) question, {
+  required bool Function() isOver,
+}) async {
+  final left = bots.toList().iterator;
+  var hasEnded = false;
+  Future<void> work() async {
+    while (!hasEnded && !isOver() && left.moveNext()) {
+      if (!await question(left.current)) hasEnded = true;
+    }
+  }
+
+  await Future.wait([for (var i = 0; i < atOnce; i++) work()]).timeout(
+    BridgeSearch._patienceForNames,
+    onTimeout: () {
+      hasEnded = true;
+      return const [];
+    },
+  );
+}
+
 /// One search that is running.
 final class _Finding {
   _Finding(this._search, this._found);
@@ -261,7 +321,12 @@ final class _Finding {
     final usual = facts.usualNames.keys;
     await Future.wait([
       facts.readRooms().then((_) => _tell()),
-      _askEach(usual, BridgeSearch._atOnce, facts.askProfile).then((_) {
+      _askEach(
+        usual,
+        BridgeSearch._atOnce,
+        facts.askProfile,
+        isOver: () => _isOver,
+      ).then((_) {
         if (usual.any((bot) => facts.isOpen(bot))) {
           facts.unanswered.add(BridgeFinder.usualNames);
         }
@@ -277,40 +342,14 @@ final class _Finding {
     final names = {...bots, ...usual.where(facts.isOpen)};
     await Future.wait([
       facts.askIdentities(bots),
-      _askEach(names, 1, facts.askName).then((_) {
-        if (names.any((bot) => !facts.isNameClear(bot))) {
-          facts.unanswered.add(BridgeFinder.reservedNames);
-        } else {
-          // That also says who is there.
+      facts.askNames(names, isOver: () => _isOver).then((_) {
+        // That also says who is there.
+        if (names.every(facts.isNameClear)) {
           facts.unanswered.remove(BridgeFinder.usualNames);
         }
       }),
     ]);
     _finish();
-  }
-
-  /// Runs [question] for each of [bots] until one says that there is no use in
-  /// going on, or the time is over.
-  Future<void> _askEach(
-    Iterable<String> bots,
-    int atOnce,
-    Future<bool> Function(String bot) question,
-  ) async {
-    final left = bots.toList().iterator;
-    var isOver = false;
-    Future<void> work() async {
-      while (!isOver && !_isOver && left.moveNext()) {
-        if (!await question(left.current)) isOver = true;
-      }
-    }
-
-    await Future.wait([for (var i = 0; i < atOnce; i++) work()]).timeout(
-      BridgeSearch._patienceForNames,
-      onTimeout: () {
-        isOver = true;
-        return const [];
-      },
-    );
   }
 
   void _tell({bool isComplete = false}) {
@@ -434,6 +473,7 @@ final class _Facts {
   }
 
   static const _mostNamesOfOne = 16;
+  static const _mostAccounts = 5;
 
   /// False if there is no use in asking for others.
   Future<bool> askProfile(String bot) async {
@@ -450,7 +490,19 @@ final class _Facts {
     final state =
         await _ask(() => _sources.nameState(name)) ?? NameState.unknown;
     _names[bot] = state;
-    return state != NameState.refused;
+    return state != NameState.refused && state != NameState.limited;
+  }
+
+  /// Asks for the names of [bots], one after the other.
+  Future<void> askNames(Set<String> bots, {bool Function()? isOver}) async {
+    await _askEach(bots, 1, askName, isOver: isOver ?? () => false);
+    if (!bots.every(isNameClear)) unanswered.add(BridgeFinder.reservedNames);
+    // Where one is refused, so are all.
+    if (_names.containsValue(NameState.refused)) {
+      for (final bot in bots) {
+        _names[bot] ??= NameState.refused;
+      }
+    }
   }
 
   Future<void> askIdentities(Set<String> bots) async {
@@ -694,6 +746,13 @@ final class _Facts {
           : null,
       identity: _identities[bot]?.key,
       confirmed: confirmed?.bridge.id,
+      nameState: _names[bot],
+      accounts: List.unmodifiable(
+        {
+          for (final room in _rooms.where((room) => room.isSpace))
+            ?accountIn(room, bot),
+        }.take(_mostAccounts),
+      ),
     );
   }
 
@@ -710,7 +769,7 @@ final class _Facts {
     var isAtLeast = false;
     final people = <String>{};
     for (final room in _rooms) {
-      if (!room.marks.any(isOwn)) continue;
+      if (room.isSpace || !room.marks.any(isOwn)) continue;
       final others = room.others?.difference({bot});
       final isClear =
           others != null &&
