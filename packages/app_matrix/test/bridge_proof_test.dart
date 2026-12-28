@@ -395,6 +395,64 @@ void main() {
     await reaches(timeline, 'Hello', Protection.bridged);
   });
 
+  test('a key that came twice', () async {
+    await start({_dm: world.room(_dm, isEncrypted: true)});
+    final timeline = await openChat();
+    final keys = account.sdkClient!.encryption!.keyManager;
+    Future<void> restore(SharedSession session) => keys.setInboundGroupSession(
+      const RoomId(_dm),
+      session.id,
+      (bridge.keys()['keys']! as Map)['curve25519:BRIDGE']! as String,
+      {
+        'algorithm': AlgorithmTypes.megolmV1AesSha2,
+        'session_key': session.exported,
+      },
+      forwarded: true,
+    );
+    // Nothing that comes later takes away what the device itself has proven.
+    final direct = share(bridge);
+    world.happens(_dm, events: [say(direct, 'direct', by: lena)]);
+    await reaches(timeline, 'direct', Protection.bridged);
+    await restore(direct);
+    world.happens(_dm, events: [say(direct, 'still', by: lena)]);
+    await reaches(timeline, 'still', Protection.bridged);
+    expect(said(timeline.state, 'direct')!.protection, Protection.bridged);
+
+    // Nor does a stranger who passes on the very same key become its maker, or
+    // make the key of somebody else that of the bridge.
+    final stranger = owner(mallory).add('MALLORY')
+      ..share(direct, server, chat: _dm);
+    final theirs = stranger.newSession();
+    stranger.share(theirs, server, chat: _dm);
+    world.happens(
+      _dm,
+      events: [
+        say(theirs, 'forged', by: lena),
+        say(direct, 'again', by: lena),
+      ],
+    );
+    await reaches(timeline, 'again', Protection.bridged);
+    expect(said(timeline.state, 'forged')!.protection, Protection.unconfirmed);
+  });
+
+  test('another device under the ID of the first', () async {
+    await start({_dm: world.room(_dm, isEncrypted: true)});
+    final timeline = await openChat();
+    world.happens(_dm, events: [say(share(bridge), 'before', by: lena)]);
+    await reaches(timeline, 'before', Protection.bridged);
+    owner(bot).signed.clear();
+    final second = owner(bot).add('BRIDGE', isSigned: false);
+    server.pushDevicesChanged(bot);
+    world.happens(_dm, events: [say(share(second), 'after', by: lena)]);
+    final after = await hears(timeline, 'after');
+    expect(after.protection, Protection.unconfirmed);
+    // Also once the new list of devices is here for certain.
+    await account.close();
+    await open();
+    final again = await account.openTimeline(_dm);
+    expect((await hears(again, 'after')).protection, Protection.unconfirmed);
+  });
+
   test('a key for another chat', () async {
     await start({
       _dm: world.room(_dm, isEncrypted: true),
