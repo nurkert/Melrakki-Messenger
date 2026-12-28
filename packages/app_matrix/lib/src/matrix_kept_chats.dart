@@ -28,7 +28,7 @@ final class MatrixKeptChats implements KeptChats {
     required this._close,
     required this._draftOf,
     required this._scheduledIn,
-    required this._cancelScheduled,
+    required this._lettingGo,
     required this._publish,
   });
 
@@ -49,7 +49,15 @@ final class MatrixKeptChats implements KeptChats {
 
   /// How many messages from here go out later in a chat.
   final int Function(String chatId) _scheduledIn;
-  final Future<void> Function(String chatId) _cancelScheduled;
+
+  /// Takes a chat out with what is given, after what waits there is cancelled
+  /// or not.
+  final Future<void> Function(
+    String chatId,
+    Future<void> Function() end, {
+    required bool cancels,
+  })
+  _lettingGo;
 
   /// Shows the chats as they are now.
   final void Function() _publish;
@@ -232,8 +240,7 @@ final class MatrixKeptChats implements KeptChats {
       if (!loseUnsent && !(await unsentIn(chatId)).isEmpty) {
         throw const AccountException(AccountFailure.unsentMessages);
       }
-      if (cancelsScheduled) await _cancelScheduled(chatId);
-      await _drop(chatId);
+      await _lettingGo(chatId, () => _drop(chatId), cancels: cancelsScheduled);
     }),
   );
 

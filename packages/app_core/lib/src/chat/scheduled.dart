@@ -127,8 +127,12 @@ final class ScheduledMessage {
     this.isChangeLost = false,
     this.isStillPlain = false,
     this.isTold = false,
+    bool? mayGoOut,
     List<StaleRecipient> staleRecipients = const [],
-  }) : staleRecipients = List.unmodifiable(staleRecipients);
+  }) : mayGoOut =
+           mayGoOut ??
+           !state.needsUser && state != ScheduleState.waitingForServer,
+       staleRecipients = List.unmodifiable(staleRecipients);
 
   /// Of this device, never the one of the server.
   final String id;
@@ -137,6 +141,10 @@ final class ScheduledMessage {
   /// A moment, by the clock of the server.
   final DateTime time;
   final ScheduleState state;
+
+  /// Whether the server may have it, and so sends it also without this device.
+  /// It can have it before it has said so.
+  final bool mayGoOut;
 
   /// Whether this device has scheduled it, and so says if it did not go out.
   final bool isFromHere;
@@ -180,6 +188,7 @@ final class ScheduledMessage {
       other.chatId == chatId &&
       other.time == time &&
       other.state == state &&
+      other.mayGoOut == mayGoOut &&
       other.isFromHere == isFromHere &&
       other.content == content &&
       other.target == target &&

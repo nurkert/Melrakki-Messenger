@@ -199,6 +199,10 @@ final class MatrixScheduledMessages implements ScheduledMessages {
   var _runsAgain = false;
   var _isStopped = true;
 
+  /// Whether this device is about to let go of what it has. Then nothing new is
+  /// handed over: the user was told that it is lost.
+  var _isEnding = false;
+
   final _updates = StreamController<List<ScheduledMessage>>.broadcast();
   ScheduleLimits? _shownLimits;
 
@@ -490,6 +494,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     }
     switch (row.state) {
       case RowState.waiting:
+        if (_isEnding) return false;
         if (_isOnline()) return !await _isUploading(row) && await _hand(row);
         // Without a connection the clock here has to do.
         if (_guess().isAfter(row.due.add(_exact)) && _hasFailed) {
@@ -626,7 +631,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     )) {
       return false;
     }
-    if (_uploading == null && !_isStopped) {
+    if (_uploading == null && !_isStopped && !_isEnding) {
       _uploading = row;
       unawaited(_upload(client, room, row, isEncrypted: isEncrypted));
     }
@@ -693,6 +698,7 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     } catch (e) {
       return _refused(row, AccountException(failureOf(e), reasonOf(e)));
     }
+    if (_isEnding) return false;
     final next = await _save(
       row.become(
         RowState.handing,
@@ -1953,12 +1959,43 @@ final class MatrixScheduledMessages implements ScheduledMessages {
     return has();
   }
 
-  /// Cancels everything that this device has scheduled, or only in [chatId],
-  /// before nobody here can any more. Fails as long as the server has not said
-  /// that of each.
-  Future<void> cancelFromHere({String? chatId}) async {
+  /// Runs [end], after which nobody here can do anything any more about what is
+  /// scheduled, or only about that in [chatId]. With [cancels] all of it is
+  /// cancelled before, and as long as the server has not said that of each this
+  /// fails and does not run [end].
+  Future<T> letGo<T>(
+    Future<T> Function() end, {
+    required bool cancels,
+    String? chatId,
+  }) async {
     bool isMeant(ScheduledRow row) => chatId == null || row.chatId == chatId;
+    _isEnding = true;
+    try {
+      await (cancels ? _cancelAll(isMeant) : _askOnceMore(isMeant));
+      return await end();
+    } finally {
+      _isEnding = false;
+      _run();
+    }
+  }
+
+  /// What the user has cancelled should not go out because of an answer that was
+  /// lost. If it does not come now either, the user was told.
+  Future<void> _askOnceMore(bool Function(ScheduledRow row) isMeant) async {
+    Future<void> ask() async {
+      for (final row in [..._store.rows.where(isMeant)]) {
+        if (row.state != RowState.cancelling || row.next != null) continue;
+        await cancel(row.id).then((_) {}, onError: (_) {});
+      }
+    }
+
+    await ask().timeout(const Duration(seconds: 10), onTimeout: () {});
+  }
+
+  Future<void> _cancelAll(bool Function(ScheduledRow row) isMeant) async {
     for (final ScheduledRow(:id) in [..._store.rows.where(isMeant)]) {
+      // Whoever is just handing it over is done first.
+      await _locked(id, () async {});
       final row = _store[id];
       if (row == null || row.sealed == null) continue;
       try {
@@ -1970,11 +2007,24 @@ final class MatrixScheduledMessages implements ScheduledMessages {
         }
       }
     }
-    // One whose request can still arrive.
+    // One whose request can still arrive, or that a server without a list may
+    // have.
     if (_store.rows.any(
-      (row) => isMeant(row) && row.state == RowState.cancelling,
+      (row) =>
+          isMeant(row) &&
+          const {
+            RowState.handing,
+            RowState.scheduled,
+            RowState.cancelling,
+          }.contains(row.state),
     )) {
       throw const AccountException(AccountFailure.unreachable);
+    }
+    // These would go there by themselves if the end does not come.
+    for (final row in [..._store.rows.where(isMeant)]) {
+      if (row.state == RowState.waiting || row.state == RowState.missed) {
+        await cancel(row.id);
+      }
     }
   }
 
@@ -2075,6 +2125,11 @@ final class MatrixScheduledMessages implements ScheduledMessages {
             RowState.gone,
           }.contains(row.state) &&
           state != ScheduleState.checking,
+      mayGoOut: const {
+        RowState.handing,
+        RowState.scheduled,
+        RowState.cancelling,
+      }.contains(row.state),
       problem: row.problem,
       isChangeLost: row.isChangeLost,
       isTold: row.isTold,

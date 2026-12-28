@@ -150,7 +150,8 @@ final class MatrixAccount implements ChatAccount {
       draftOf: (chatId) => draftOf(chatId) ?? otherDraftOf(chatId),
       scheduledIn: (chatId) =>
           scheduled.all.where((m) => m.isFromHere && m.chatId == chatId).length,
-      cancelScheduled: (chatId) => scheduled.cancelFromHere(chatId: chatId),
+      lettingGo: (chatId, end, {required cancels}) =>
+          scheduled.letGo(end, chatId: chatId, cancels: cancels),
       publish: _publishChats,
     ),
   };
@@ -1579,7 +1580,11 @@ final class MatrixAccount implements ChatAccount {
                 .isNotEmpty)) {
       throw const AccountException(AccountFailure.keysNotBackedUp);
     }
-    if (cancelsScheduled) await scheduled.cancelFromHere();
+    await scheduled.letGo(() => _endSession(client), cancels: cancelsScheduled);
+    _setState(AccountState.signedOut);
+  });
+
+  Future<void> _endSession(MatrixClient client) async {
     // What was written here last is for the other devices.
     await _sharing.finish();
     // Afterwards nobody could delete what was entered there.
@@ -1597,8 +1602,7 @@ final class MatrixAccount implements ChatAccount {
     }
     await _stop();
     await _wipe();
-    _setState(AccountState.signedOut);
-  });
+  }
 
   /// False if the server has given up the way on which the session was begun.
   /// Then the token counts like any other, or not at all.

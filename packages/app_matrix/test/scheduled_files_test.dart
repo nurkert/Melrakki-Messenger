@@ -608,4 +608,134 @@ void main() {
       expect(await device.files(), isEmpty);
     });
   }
+
+  test(
+    '"Do not send" also counts for what was still on its way, if signing out '
+    'fails after that',
+    () async {
+      await begin();
+      server.overrides['/logout'] = (_) => (502, 'no');
+      server.readsUploads = false;
+      await add([file(1), file(2)]);
+      await device.scheduled.add(roomId, at(hour * 2), 'text');
+      await comes('the request', () => server.stoppedUploads == 1);
+      await comes('the text', () => later.waiting.length == 1);
+      await expectLater(
+        device.account.signOut(loseKeys: true, cancelsScheduled: true),
+        failsWith(AccountFailure.unexpected),
+      );
+      server.readsUploads = true;
+      await device.settle();
+      expect(later.waiting, isEmpty);
+      expect(device.scheduled.all, isEmpty);
+      expect(await device.files(), isEmpty);
+      await device.goOn(hour * 3);
+      expect(later.chat, isEmpty);
+    },
+  );
+
+  test(
+    'while this device lets go, nothing new goes to the server: it was called '
+    'lost',
+    () async {
+      await begin();
+      await device.account.scheduled.letGo(cancels: false, () async {
+        await add([file(1)]);
+        await device.scheduled.add(roomId, at(hour * 2), 'text');
+        await device.settle();
+        expect(uploads(), 0);
+        expect(later.waiting, isEmpty);
+        expect(device.scheduled.all.map((m) => m.mayGoOut), [false, false]);
+      });
+      // It did not come to that, so it goes on.
+      await device.settle();
+      expect(later.waiting, hasLength(2));
+      expect(device.scheduled.all.map((m) => m.mayGoOut), [true, true]);
+    },
+  );
+
+  test('a server without a list may have what it did not answer: "Do not send" '
+      'does not claim that it is cancelled', () async {
+    server.overrides['/logout'] = (_) => (200, <String, Object?>{});
+    later.offer(isListed: false);
+    await begin();
+    device.line.isSlow = true;
+    await device.scheduled.add(roomId, at(hour), 'one');
+    await comes('the request', () => device.line.late.isNotEmpty);
+    await restart();
+    expect(one().state, ScheduleState.unclear);
+    expect(one().mayGoOut, isTrue);
+    await expectLater(
+      device.account.signOut(loseKeys: true, cancelsScheduled: true),
+      failsWith(AccountFailure.unreachable),
+    );
+    expect(device.account.state, AccountState.online);
+    expect(server.called('/logout'), isEmpty);
+  });
+
+  test('what was cancelled without an answer is asked for once more before the '
+      'user is signed out', () async {
+    await begin();
+    server.overrides['/logout'] = (_) => (200, <String, Object?>{});
+    final [id] = await add([file(1)]);
+    await device.settle();
+    const path = '/_matrix/client/unstable/org.matrix.msc4140/delayed_events';
+    final usual = server.overrides[path]!;
+    server.overrides[path] = (_) => (502, 'no');
+    await expectLater(
+      device.scheduled.cancel(id),
+      failsWith(AccountFailure.unreachable),
+    );
+    expect(one().state, ScheduleState.cancelling);
+    server.overrides[path] = usual;
+    await device.account.signOut(loseKeys: true);
+    expect(later.waiting, isEmpty);
+  });
+
+  test('another time while the file is on its way: it is sent once, and goes '
+      'out then', () async {
+    await begin();
+    server.uploadPause = const Duration(milliseconds: 100);
+    final [id] = await add([file(1)]);
+    await comes('the upload', () => uploads() == 1);
+    await device.scheduled.change(id, time: at(hour * 2));
+    server.uploadPause = Duration.zero;
+    await device.settle();
+    expect(later.waiting.values.single.due, at(hour * 2));
+    expect(uploads(), 1);
+    await device.goOn(hour + minute);
+    expect(later.chat, isEmpty);
+    await device.goOn(hour);
+    expect(later.chat, hasLength(1));
+  });
+
+  test('cancelled and sent now at the same moment, it goes out once or not at '
+      'all, and one of the two is told', () async {
+    for (final cancelsFirst in [true, false]) {
+      await begin();
+      final [id] = await add([file(1)]);
+      await device.settle();
+      final acts = [
+        () => device.scheduled.cancel(id),
+        () => device.scheduled.sendNow(id),
+      ];
+      final results = await Future.wait([
+        for (final act in cancelsFirst ? acts : acts.reversed)
+          act().then<Object?>((_) => 'done', onError: (Object e) => e),
+      ]);
+      await device.settle();
+      expect(results.whereType<AccountException>(), hasLength(1));
+      if (!cancelsFirst) {
+        await comes('the message', () => later.chat.length == 1);
+      }
+      await device.goOn(hour * 2);
+      expect(later.chat, hasLength(cancelsFirst ? 0 : 1));
+      await device.account.close();
+      server = FakeServer();
+      later = LaterServer(server);
+      device = LaterDevice(later, await Storage.temporary());
+      left.add(device.storage);
+    }
+    await device.open();
+  });
 }
