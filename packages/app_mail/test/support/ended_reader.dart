@@ -81,11 +81,12 @@ Future<void> main() async {
   if ((await viewMail(page, knownDomains: known)).view == null) {
     throw StateError('no view');
   }
-  for (var i = 0; i < 2500; i++) {
+  // It begins two isolates each time, one for the plain text alone.
+  for (var i = 0; i < 700; i++) {
     await viewMail(page, knownDomains: known, limit: Duration.zero);
   }
   await Future.wait([
-    for (var i = 0; i < 2000; i++)
+    for (var i = 0; i < 500; i++)
       viewMail(
         page,
         knownDomains: known,
