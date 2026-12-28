@@ -48,7 +48,6 @@
       "reply": 2,
       "thread": 0,
       "edit": 2,
-      "edit_max_age": 172800,
       "delete": 2,
       "poll": 2,
       "poll_end": 0,
@@ -90,13 +89,14 @@
       }
     },
     "direct": {
+      "edit_max_age": 172800,
       "poll": -2,
       "state": {},
       "member_actions": {}
     },
     "group": {
       "state": { "m.room.name": {"level": 2}, "m.room.avatar": {"level": 2}, "m.room.topic": {"level": 2} },
-      "member_actions": { "invite": 2, "ban": 2 }
+      "member_actions": { "invite": 2, "kick": 2, "ban": 2 }
     }
   }
 }

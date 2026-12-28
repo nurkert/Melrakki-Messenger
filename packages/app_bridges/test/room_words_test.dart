@@ -455,6 +455,35 @@ void main() {
     }
   });
 
+  test('a table keeps back nothing that works in some chats of a service', () {
+    final book = ProfileBook.read(bundledProfiles());
+    ChatAbilities of(String id, {required bool isDirect}) => book.profiles
+        .firstWhere((profile) => profile.id == id)
+        .chats!
+        .abilitiesOf('X', isDirect: isDirect);
+    // Only some ways to sign in to Instagram take these.
+    final group = of('mautrix-instagram', isDirect: false);
+    expect(group.poll.works, isTrue);
+    expect(group.poll.isAlwaysSeveral, isTrue);
+    for (final isDirect in [true, false]) {
+      final plan = of(
+        'mautrix-instagram',
+        isDirect: isDirect,
+      ).planFor(FileUse.file, type: 'application/pdf', caption: 'Look');
+      expect(plan.barrier, isNull);
+      expect(plan.isCaptionApart, isTrue);
+    }
+    // Small and large groups of Telegram differ.
+    final telegram = of('mautrix-telegram', isDirect: false);
+    expect(telegram.editsFor, isNull);
+    expect(telegram.allows(GroupChange.remove), isTrue);
+    expect(telegram.allows(GroupChange.ban), isTrue);
+    expect(
+      of('mautrix-telegram', isDirect: true).editsFor,
+      const Duration(hours: 48),
+    );
+  });
+
   group('a table is refused', () {
     ProfileException? problem(Object? chats) => ProfileBook.read({
       'x.json': jsonEncode({
