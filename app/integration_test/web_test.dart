@@ -107,10 +107,14 @@ void main() {
 
 Marks _freshMarks() {
   final random = Random.secure();
-  return Marks(
-    () =>
-        'm${[for (var i = 0; i < 6; i++) random.nextInt(1 << 32).toRadixString(16).padLeft(8, '0')].join()}',
-  );
+  String some() => [
+    for (var i = 0; i < 4; i++)
+      random.nextInt(1 << 32).toRadixString(16).padLeft(8, '0'),
+  ].join();
+  // The beginning is the same for all, so that a whole simulator is searched
+  // for one mark and not for nine.
+  final common = 'm${some()}';
+  return Marks(() => '$common${some()}');
 }
 
 Future<InventedWeb> _startWeb(Marks marks) => InventedWeb.start(

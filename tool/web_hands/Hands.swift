@@ -139,6 +139,11 @@ final class Hands: XCTestCase {
 
   /// Once it has come to rest.
   private func tap(_ one: XCUIElement) throws {
+    try rest(one)
+    one.tap()
+  }
+
+  private func rest(_ one: XCUIElement) throws {
     var last = CGRect.null
     try until("\(one) to stand still") {
       let now = one.frame
@@ -146,7 +151,6 @@ final class Hands: XCTestCase {
       if now != last { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2)) }
       return now == last
     }
-    one.tap()
   }
 
   /// Before each touch the system waits up to a minute until nothing in the app
@@ -226,8 +230,17 @@ final class Hands: XCTestCase {
   }
 
   private func type(_ text: String, into field: XCUIElement, id: String, _ name: String) throws {
+    let isThere = { self.view()?.focus == id && self.keyboard.exists && self.keyboard.frame.height > 50 }
     try tap(field)
-    try until("the keyboard for \(id)") { self.keyboard.exists && self.keyboard.frame.height > 50 }
+    do {
+      try until("the keyboard for \(id)", 10, isThere)
+    } catch {
+      // The phone was still turning.
+      note("\(name): the first touch on \(id) was lost")
+      try tap(field)
+      try until("the keyboard for \(id)", 60, isThere)
+    }
+    try rest(keyboard)
     // What the system says once about its keyboard.
     let hint = app.buttons["Continue"]
     if hint.exists { hint.tap() }
@@ -241,7 +254,13 @@ final class Hands: XCTestCase {
     note("\(name) \(id): field \(field.frame), page \(close.frame.maxY) to \(keyboardTop), \(state()?.reports["view"] ?? "")")
     picture("\(name)-\(id)")
     field.typeText(text)
-    try until("the letters") { $0.reports["typed \(id)"] == text }
+    // From the page itself: its reports can overtake each other.
+    var said = ""
+    for _ in 0..<20 where said != text {
+      try ask("run", ["script": "document.getElementById('\(id)').value"])
+      said = state()!.said
+    }
+    XCTAssertEqual(said, text, "\(name): the letters in \(id)")
   }
 
   private func fill(across: Bool, text: Double, desktop: Bool, dark: Bool) throws {
@@ -261,7 +280,7 @@ final class Hands: XCTestCase {
     try type("pass", into: page.secureTextFields["Password"], id: "secret", name)
     picture("\(name)-typed")
     let last = page.textFields["Code"]
-    scroll(to: last, name)
+    try scroll(to: last, name)
     try type("204", into: last, id: "code", name)
     let done = app.toolbars.buttons["Done"].exists ? app.toolbars.buttons["Done"] : app.buttons["Done"]
     if done.exists { done.tap() } else { note("\(name): nothing puts the keyboard away") }
@@ -272,13 +291,13 @@ final class Hands: XCTestCase {
       XCTFail("\(name): the page stays larger, \(state()?.reports["view"] ?? ""), before \(before)")
     }
     picture("\(name)-after")
-    scroll(to: page.buttons["Sign in"], name)
+    try scroll(to: page.buttons["Sign in"], name)
     try press("Sign in")
     try until("the values") { $0.result == "session" }
   }
 
   /// By the finger, on what is seen of the page between the address and the keys.
-  private func scroll(to one: XCUIElement, _ name: String) {
+  private func scroll(to one: XCUIElement, _ name: String) throws {
     let window = app.windows.firstMatch
     var drags = 0
     while !isSeen(one), drags < 40 {
@@ -293,6 +312,7 @@ final class Hands: XCTestCase {
       }
       let (from, to) = away > 0 ? (bottom, bottom - way) : (top, top + way)
       point(from).press(forDuration: 0.05, thenDragTo: point(to), withVelocity: .default, thenHoldForDuration: 0.1)
+      try rest(one)
     }
     note("\(name): \(drags) drags, \(state()?.reports["view"] ?? "")")
     XCTAssertTrue(isSeen(one), "\(name): the page cannot be scrolled to \(one)")
@@ -316,7 +336,7 @@ final class Hands: XCTestCase {
       for name in names {
         let one = kind == "button" ? page.buttons[name] : page.links[name]
         try until("\(name) to be there") { one.exists }
-        scroll(to: one, name)
+        try scroll(to: one, name)
         try tap(one)
         do {
           try until("the finger on \(name)", 10) { $0.reports["pressed"] == name }
@@ -418,7 +438,6 @@ final class Hands: XCTestCase {
     try ask("dispose")
     try until("the keyboard to go") { !self.keyboard.exists }
     XCTAssertFalse(page.exists)
-    XCTAssertEqual(try help("search"), [:])
   }
 
   /// The page as it was: what was typed, its cookies, its store, and no request
@@ -541,7 +560,6 @@ final class Hands: XCTestCase {
     XCTAssertNotEqual(try help("end the page"), [:])
     try until("the news") { $0.end == "crashed" }
     picture("crashed")
-    XCTAssertEqual(try help("search"), [:])
     app.buttons["Start again"].tap()
     try until("the page") { $0.phase == "open" && $0.host != "" && !$0.isLoading }
     try press("Sign in")
