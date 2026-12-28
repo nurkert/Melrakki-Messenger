@@ -15,6 +15,7 @@ import 'support/fake_server.dart';
 import 'support/matchers.dart';
 import 'support/pictures.dart';
 import 'support/storage.dart';
+import 'support/waiting.dart';
 
 const bob = '@bob:example.test';
 const carol = '@carol:example.test';
@@ -583,8 +584,11 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 50));
         first.cancel();
         want(account);
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        expect(asked(face), hasLength(2));
+        await staysSo(
+          () => asked(face),
+          hasLength(2),
+          time: const Duration(milliseconds: 100),
+        );
       },
     );
 
@@ -665,8 +669,11 @@ void main() {
       await account.pictures.refuse(face);
       expect(account.pictures.has(face, ProfileSize.small), isFalse);
       want(account);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(asked(face), hasLength(1));
+      await staysSo(
+        () => asked(face),
+        hasLength(1),
+        time: const Duration(milliseconds: 50),
+      );
     });
 
     test('goes with the last chat in which it was seen', () async {

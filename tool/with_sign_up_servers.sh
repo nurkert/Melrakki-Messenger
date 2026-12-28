@@ -114,6 +114,7 @@ wait
 SH
 chmod -R a+rX "$folder"
 
+sh "$(dirname "$0")/pull_images.sh" "$IMAGE"
 docker create --name "$name" -p "127.0.0.1:$PORT-$((PORT + 4)):$PORT-$((PORT + 4))" \
   --entrypoint sh "$IMAGE" /servers/start.sh >/dev/null
 docker cp -q "$folder/." "$name:/servers"

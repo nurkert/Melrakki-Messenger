@@ -15,6 +15,7 @@ import 'package:matrix/matrix.dart' show BasicEvent;
 import '../support/homeserver.dart';
 import '../support/shared_devices.dart';
 import '../support/storage.dart';
+import '../support/waiting.dart';
 
 const _a = '!a:example.org';
 const _b = '!b:example.org';
@@ -126,8 +127,12 @@ void main() {
       );
     }
     final writes = phone.writes + mac.writes;
-    await Future<void>.delayed(const Duration(seconds: 5));
-    expect(phone.writes + mac.writes, writes, reason: 'at rest');
+    await staysSo(
+      () => phone.writes + mac.writes,
+      writes,
+      time: const Duration(seconds: 5),
+      reason: 'at rest',
+    );
     await agree(devices);
     // ignore: avoid_print
     print('$_rounds rounds, writes in a round: $counts, kept: $kept, $winners');
@@ -261,8 +266,11 @@ void main() {
       phone
         ..write(chat(5), '5 $text!')
         ..write(chat(0), '0 $text$text$text');
-      await Future<void>.delayed(const Duration(seconds: 2));
-      expect(phone.writes, writes);
+      await staysSo(
+        () => phone.writes,
+        writes,
+        time: const Duration(seconds: 2),
+      );
       expect(mac.texts[chat(0)], '0 $text');
       // The same after a restart.
       await phone.close();
@@ -535,8 +543,11 @@ void main() {
     mac.write(chat, 'Mac');
     await agree([phone, mac]);
     final writes = phone.writes + mac.writes;
-    await Future<void>.delayed(const Duration(seconds: 4));
-    expect(phone.writes + mac.writes, writes);
+    await staysSo(
+      () => phone.writes + mac.writes,
+      writes,
+      time: const Duration(seconds: 4),
+    );
     final texts = {
       for (final device in [phone, mac]) ...[
         device.texts[chat],
@@ -587,8 +598,17 @@ void main() {
       expect(isOver, isFalse, reason: 'the loop of the SDK has an end now');
       // Only so that the test can end. The loop looks again after a sync.
       other.accountData[type] = mine!;
-      await other.setAccountData(other.userID!, 'org.example.app.wake', {});
-      await stored.timeout(const Duration(seconds: 40));
+      // One piece of news can go to a sync that was on its way, and the next
+      // one waits half a minute for more.
+      var wakes = 0;
+      await comes('the end of the loop', () async {
+        await other.setAccountData(other.userID!, 'org.example.app.wake', {
+          'number': wakes++,
+        });
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        return isOver;
+      });
+      await stored;
 
       // Ours does not wait for the sync: here no news come at all.
       phone.line.holds = (request) =>

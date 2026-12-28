@@ -12,8 +12,9 @@ import pathlib
 import re
 import sys
 import urllib.parse
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+
+from asking import ask
 
 DAYS = 14
 ALLOWED = {}  # "package 1.2.3": "advisory or reason"
@@ -22,8 +23,7 @@ SITE = pathlib.Path(__file__).resolve().parent.parent / "site"
 
 
 def published(name):
-    with urllib.request.urlopen(REGISTRY + urllib.parse.quote(name, safe="@"), timeout=30) as answer:
-        return json.load(answer)["time"]
+    return json.loads(ask(REGISTRY + urllib.parse.quote(name, safe="@")))["time"]
 
 
 def main():

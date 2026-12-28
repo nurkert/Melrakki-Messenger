@@ -49,6 +49,7 @@ cat >"$folder/config.json" <<JSON
   "default_theme": "light"
 }
 JSON
+sh "$(dirname "$0")/pull_images.sh" "$IMAGE"
 docker create --name "$name" -p "127.0.0.1:$PORT:80" "$IMAGE" >/dev/null
 docker cp -q "$folder/config.json" "$name:/app/config.json"
 docker start "$name" >/dev/null
