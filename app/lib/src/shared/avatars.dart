@@ -68,13 +68,17 @@ class PersonAvatar extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => PictureAvatar(
-    id: person.id,
-    name: person.shownName,
-    pictureId: person.pictureId,
-    chatId: chatId,
-    size: size,
-  );
+  Widget build(BuildContext context) => person.pictureId == null
+      // Nothing can come, so nobody has to wait for it. In a conversation there
+      // is one beside nearly every message.
+      ? AppAvatar(id: person.id, name: person.shownName, size: size)
+      : PictureAvatar(
+          id: person.id,
+          name: person.shownName,
+          pictureId: person.pictureId,
+          chatId: chatId,
+          size: size,
+        );
 }
 
 /// An [AppAvatar] that gets its picture by itself, as long as it is on the

@@ -107,6 +107,25 @@ class AppAvatar extends StatelessWidget {
                   .copyWith(letterSpacing: 0, height: 1),
             ),
     );
+    if (picture == null &&
+        !isComing &&
+        label == null &&
+        service.icon == null &&
+        !MediaQuery.highContrastOf(context)) {
+      // Letters alone need nothing to lie on each other.
+      return ExcludeSemantics(
+        child: SizedBox.square(
+          dimension: size,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: background,
+              shape: BoxShape.circle,
+            ),
+            child: letters,
+          ),
+        ),
+      );
+    }
     final face = switch (picture) {
       null => isComing ? null : letters,
       _ => _Appearing(

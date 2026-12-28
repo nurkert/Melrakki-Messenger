@@ -1044,6 +1044,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       for (final row in rows)
         if (row.message.threadId case final thread?) thread: row.message.key,
     };
+    // Asked for in every frame while the messages move.
+    final days = <(int, int, int), String>{};
+    String day(DateTime time) {
+      final DateTime(:year, :month, :day) = time.toLocal();
+      return days[(year, month, day)] ??= texts.day(time, now);
+    }
+
     final query = finder?.query;
     final found = query == null || query.isTooShort ? null : query;
     return FocusTraversalGroup(
@@ -1075,10 +1082,8 @@ class _ConversationViewState extends ConsumerState<ConversationView>
             arrived == 0 ? texts.toNewest : texts.arrived(arrived),
         topPadding: _coveredTop(safe, finder) + AppTopEdge.reach,
         topEdge: AppTopEdge(covered: _coveredTop(safe, finder)),
-        dayAt: (i) => (
-          text: texts.day(rows[i].message.time, now),
-          isLabelled: rows[i].startsDay,
-        ),
+        dayAt: (i) =>
+            (text: day(rows[i].message.time), isLabelled: rows[i].startsDay),
         bottomPadding: bottom,
         // After a failure only the button tries again.
         onAtNewest: (isAtNewest) {

@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../icons/app_icon.dart';
+import '../icons/icon_data.dart';
 import '../icons/icons.g.dart';
 import '../layers/app_overlap.dart';
 import '../theme/app_theme.dart';
@@ -44,23 +45,17 @@ class AppCornerText extends StatelessWidget {
     final style = theme
         .text(AppTextSizes.caption, color: color)
         .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
-    final now = [
-      if (time != null) Flexible(child: Text(time, style: style)),
-      if (sign != null)
-        Padding(
-          padding: EdgeInsetsDirectional.only(start: time == null ? 0 : 3),
-          child: AppIcon(
-            switch (sign) {
-              AppBubbleSign.waiting => AppIcons.clock,
-              AppBubbleSign.sent => AppIcons.check,
-              AppBubbleSign.problem => AppIcons.warning,
-            },
-            size: AppTextSizes.caption,
-            color: color,
-          ),
-        ),
-    ];
-    final state = Row(mainAxisSize: MainAxisSize.min, children: now);
+    final hasState = time != null || sign != null;
+    final state = _WithSign(
+      icon: switch (sign) {
+        AppBubbleSign.waiting => AppIcons.clock,
+        AppBubbleSign.sent => AppIcons.check,
+        AppBubbleSign.problem => AppIcons.warning,
+        null => null,
+      },
+      color: color,
+      child: Text(time ?? '', style: style),
+    );
     if (mark == null) return state;
     final said = Text(mark, style: style);
     return Wrap(
@@ -78,8 +73,103 @@ class AppCornerText extends StatelessWidget {
               child: said,
             ),
           ),
-        if (now.isNotEmpty) state,
+        if (hasState) state,
       ],
+    );
+  }
+}
+
+/// A time with a sign behind it. There is one at every block, so it is a single
+/// object and not a row of them.
+class _WithSign extends SingleChildRenderObjectWidget {
+  const _WithSign({
+    required this.icon,
+    required this.color,
+    required super.child,
+  });
+
+  final AppIconData? icon;
+  final Color color;
+
+  @override
+  _RenderWithSign createRenderObject(BuildContext context) => _RenderWithSign(
+    icon,
+    color,
+    isRtl: Directionality.of(context) == TextDirection.rtl,
+  );
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderWithSign renderObject) =>
+      renderObject.update(
+        icon,
+        color,
+        isRtl: Directionality.of(context) == TextDirection.rtl,
+      );
+}
+
+class _RenderWithSign extends RenderShiftedBox {
+  _RenderWithSign(this._icon, this._color, {required this._isRtl})
+    : super(null);
+
+  AppIconData? _icon;
+  Color _color;
+  bool _isRtl;
+
+  static const _size = AppTextSizes.caption;
+
+  void update(AppIconData? icon, Color color, {required bool isRtl}) {
+    if ((icon == null) != (_icon == null) || isRtl != _isRtl) markNeedsLayout();
+    _icon = icon;
+    _color = color;
+    _isRtl = isRtl;
+    markNeedsPaint();
+  }
+
+  double get _room => _icon == null ? 0 : _size + 3;
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      super.computeMinIntrinsicWidth(height) + _room;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      super.computeMaxIntrinsicWidth(height) + _room;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final words = child!.getDryLayout(
+      constraints.loosen().deflate(EdgeInsets.only(left: _room)),
+    );
+    return constraints.constrain(Size(words.width + _room, words.height));
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child!
+      ..layout(
+        constraints.loosen().deflate(EdgeInsets.only(left: _room)),
+        parentUsesSize: true,
+      );
+    size = constraints.constrain(
+      Size(child.size.width + _room, child.size.height),
+    );
+    (child.parentData! as BoxParentData).offset = Offset(_isRtl ? _room : 0, 0);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    final icon = _icon;
+    if (icon == null) return;
+    final place = Offset(
+      _isRtl ? 0 : size.width - _size,
+      (size.height - _size) / 2,
+    );
+    paintAppIcon(
+      context.canvas,
+      icon,
+      offset + place & const Size.square(_size),
+      _color,
     );
   }
 }
@@ -147,7 +237,7 @@ class AppCornerSpot extends StatelessWidget {
   }
 }
 
-enum AppCornerSlot { text, corner }
+enum AppCornerSlot { name, text, corner }
 
 /// A [text] with a [corner] at the end of its last line, or on a line of its own
 /// if that is full. The text keeps its lines whatever stands in the corner.
@@ -155,19 +245,24 @@ class AppTextWithCorner
     extends SlottedMultiChildRenderObjectWidget<AppCornerSlot, RenderBox> {
   const AppTextWithCorner({
     super.key,
+    this.name,
     required this.text,
-    required this.corner,
+    this.corner,
   });
+
+  /// One line above the text, if there is one.
+  final Widget? name;
 
   /// Holds one paragraph.
   final Widget text;
-  final Widget corner;
+  final Widget? corner;
 
   @override
   Iterable<AppCornerSlot> get slots => AppCornerSlot.values;
 
   @override
-  Widget childForSlot(AppCornerSlot slot) => switch (slot) {
+  Widget? childForSlot(AppCornerSlot slot) => switch (slot) {
+    AppCornerSlot.name => name,
     AppCornerSlot.text => text,
     AppCornerSlot.corner => corner,
   };
@@ -212,8 +307,12 @@ class RenderTextWithCorner extends RenderBox
   /// How much higher the small text stands to share the line of the large one.
   static const _raise = 1.0;
 
+  /// No line of a message is lower.
+  static const _lowestLine = AppTextSizes.body * 1.2;
+
   RenderBox get _text => childForSlot(AppCornerSlot.text)!;
-  RenderBox get _corner => childForSlot(AppCornerSlot.corner)!;
+  RenderBox? get _corner => childForSlot(AppCornerSlot.corner);
+  RenderBox? get _name => childForSlot(AppCornerSlot.name);
 
   static RenderParagraph? _paragraphIn(RenderObject box) {
     if (box is RenderParagraph) return box;
@@ -226,6 +325,10 @@ class RenderTextWithCorner extends RenderBox
   (double, double) _lastLine() {
     final paragraph = _paragraphIn(_text);
     if (paragraph == null) return (0, _text.size.width);
+    // One line, as in most messages, is as wide as all of it.
+    if (paragraph.size.height < 2 * _lowestLine * _scale) {
+      return (0, paragraph.size.width);
+    }
     final length = paragraph.text.toPlainText().length;
     final Size(:width, :height) = paragraph.size;
     int at(double x) =>
@@ -235,10 +338,11 @@ class RenderTextWithCorner extends RenderBox
     final boxes = paragraph.getBoxesForSelection(
       TextSelection(baseOffset: from, extentOffset: length),
     );
+    final line = paragraph.getFullHeightForCaret(TextPosition(offset: length));
     var (left, right) = (width, 0.0);
     for (final box in boxes) {
       // The middle tells lines apart, as an emoji can be higher than its line.
-      if ((box.top + box.bottom) / 2 < height - _lineOf(paragraph)) continue;
+      if ((box.top + box.bottom) / 2 < height - line) continue;
       left = math.min(left, box.left);
       right = math.max(right, box.right);
     }
@@ -248,25 +352,27 @@ class RenderTextWithCorner extends RenderBox
         : (left, right);
   }
 
-  double _lineOf(RenderParagraph paragraph) => paragraph.getFullHeightForCaret(
-    TextPosition(offset: paragraph.text.toPlainText().length),
-  );
-
   @override
   double computeMinIntrinsicWidth(double height) => math.max(
     _text.getMinIntrinsicWidth(height),
-    _corner.getMinIntrinsicWidth(height),
+    _corner?.getMinIntrinsicWidth(height) ?? 0,
   );
 
   @override
-  double computeMaxIntrinsicWidth(double height) =>
+  double computeMaxIntrinsicWidth(double height) {
+    final corner = _corner;
+    return math.max(
       _text.getMaxIntrinsicWidth(height) +
-      gap +
-      _corner.getMaxIntrinsicWidth(height);
+          (corner == null ? 0 : gap + corner.getMaxIntrinsicWidth(height)),
+      _name?.getMaxIntrinsicWidth(height) ?? 0,
+    );
+  }
 
   @override
   double computeMinIntrinsicHeight(double width) =>
-      _text.getMinIntrinsicHeight(width) + _corner.getMinIntrinsicHeight(width);
+      (_name?.getMinIntrinsicHeight(width) ?? 0) +
+      _text.getMinIntrinsicHeight(width) +
+      (_corner?.getMinIntrinsicHeight(width) ?? 0);
 
   @override
   double computeMaxIntrinsicHeight(double width) =>
@@ -280,32 +386,44 @@ class RenderTextWithCorner extends RenderBox
         : distance + (_text.parentData! as BoxParentData).offset.dy;
   }
 
+  void _put(RenderBox child, double x, double y) =>
+      (child.parentData! as BoxParentData).offset = Offset(x, y);
+
   @override
   void performLayout() {
     final loose = constraints.loosen();
+    final name = _name?..layout(loose, parentUsesSize: true);
+    final corner = _corner?..layout(loose, parentUsesSize: true);
     _text.layout(loose, parentUsesSize: true);
-    _corner.layout(loose, parentUsesSize: true);
-    final (words, corner) = (_text.size, _corner.size);
-    final (left, right) = _lastLine();
-    final used = _isRtl ? words.width - left : right;
-    final least = used + gap + corner.width;
-    final fits = least <= constraints.maxWidth;
+    final words = _text.size;
+    final said = name?.size ?? Size.zero;
+    final state = corner?.size ?? Size.zero;
+    var least = state.width;
+    var fits = true;
+    if (corner != null) {
+      final (left, right) = _lastLine();
+      final whole = (_isRtl ? words.width - left : right) + gap + state.width;
+      fits = whole <= constraints.maxWidth;
+      if (fits) least = whole;
+    }
     size = constraints.constrain(
       Size(
-        math.max(words.width, fits ? least : corner.width),
-        fits
-            ? math.max(words.height, corner.height)
-            : words.height + corner.height,
+        math.max(math.max(words.width, said.width), least),
+        said.height +
+            (fits
+                ? math.max(words.height, state.height)
+                : words.height + state.height),
       ),
     );
-    (_text.parentData! as BoxParentData).offset = Offset(
-      _isRtl ? size.width - words.width : 0,
-      0,
-    );
-    (_corner.parentData! as BoxParentData).offset = Offset(
-      _isRtl ? 0 : size.width - corner.width,
-      size.height - corner.height - (fits ? _raise * _scale : 0),
-    );
+    if (name != null) _put(name, _isRtl ? size.width - said.width : 0, 0);
+    _put(_text, _isRtl ? size.width - words.width : 0, said.height);
+    if (corner != null) {
+      _put(
+        corner,
+        _isRtl ? 0 : size.width - state.width,
+        size.height - state.height - (fits ? _raise * _scale : 0),
+      );
+    }
   }
 
   @override
@@ -320,7 +438,7 @@ class RenderTextWithCorner extends RenderBox
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    for (final child in [_corner, _text]) {
+    for (final child in [?_corner, _text]) {
       final isHit = result.addWithPaintOffset(
         offset: (child.parentData! as BoxParentData).offset,
         position: position,

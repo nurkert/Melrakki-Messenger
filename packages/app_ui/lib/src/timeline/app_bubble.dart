@@ -509,24 +509,25 @@ class _AppBubbleState extends State<AppBubble> {
             // lane opens.
             final share = (box.maxWidth + indent + (gutter?.inset ?? 0)) * 0.78;
             final widest = math.max(0, math.min(math.min(share, room), 460));
-            final line = [
-              Flexible(
-                child: AppBeside(
-                  bubble: AppOverlap(below: AppBubble._reach, child: spoken),
-                  widest: widest.toDouble(),
-                  face: widget.face,
-                  readers: widget.readers,
-                  isFlipped: isMine == _isLtr(context),
-                ),
-              ),
-              ?toolsIn(box.maxWidth - widest),
-            ];
+            final isRight = isMine == _isLtr(context);
+            final beside = AppBeside(
+              bubble: isTouchPlatform
+                  ? AppOverlap(below: AppBubble._reach, child: spoken)
+                  : spoken,
+              widest: widest.toDouble(),
+              face: widget.face,
+              readers: widget.readers,
+              isFlipped: isRight,
+            );
+            // A finger never brings the tools.
+            if (isTouchPlatform || widget.tools.isEmpty) return beside;
             return Row(
               mainAxisSize: MainAxisSize.min,
-              textDirection: isMine == _isLtr(context)
-                  ? TextDirection.rtl
-                  : TextDirection.ltr,
-              children: line,
+              textDirection: isRight ? TextDirection.rtl : TextDirection.ltr,
+              children: [
+                Flexible(child: beside),
+                ?toolsIn(box.maxWidth - widest),
+              ],
             );
           },
         ),
@@ -669,24 +670,27 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
         : colors.textMuted;
     final corner = widget.bubble.corner.isEmpty
         ? null
-        : ExcludeSemantics(
-            child: AppCornerText(widget.bubble.corner, color: quiet),
-          );
+        : AppCornerText(widget.bubble.corner, color: quiet);
     final words = Text.rich(
       _text(foundTextStyle(theme)),
       style: theme.text(AppTextSizes.body, color: color),
     );
-    final text = corner == null
-        ? words
-        : AppTextWithCorner(text: words, corner: corner);
-    // The reactions lie on the lower edge, clear of the last line.
-    final foot =
-        theme.space(9) +
-        (widget.bubble.reactions == null ? 0 : AppBubble.reactionRoom);
+    final isPlain = media == null && quote == null && card == null;
     final name = switch (widget.bubble.sender) {
       final sender? => _Name(sender),
       null => null,
     };
+    final text = corner == null && (name == null || !isPlain)
+        ? words
+        : AppTextWithCorner(
+            name: isPlain ? name : null,
+            text: words,
+            corner: corner,
+          );
+    // The reactions lie on the lower edge, clear of the last line.
+    final foot =
+        theme.space(9) +
+        (widget.bubble.reactions == null ? 0 : AppBubble.reactionRoom);
     if (media != null && media.isBare) {
       return LayoutBuilder(
         builder: (context, box) => Column(
@@ -696,7 +700,10 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (name != null)
-              Padding(padding: const EdgeInsets.only(bottom: 3), child: name),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: ExcludeSemantics(child: name),
+              ),
             if (quote != null)
               ExcludeSemantics(
                 child: Container(
@@ -775,15 +782,18 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
                                 padding: EdgeInsets.fromLTRB(8, 4, 8, foot - 3),
                                 child: Align(
                                   alignment: AlignmentDirectional.centerEnd,
-                                  child: corner,
+                                  child: ExcludeSemantics(child: corner),
                                 ),
                               ),
                             ],
                           )
                   : media.placesCorner
-                  ? AppCornerScope(corner: corner, child: view)
+                  ? AppCornerScope(
+                      corner: ExcludeSemantics(child: corner),
+                      child: view,
+                    )
                   : AppCornerScope(
-                      corner: corner,
+                      corner: ExcludeSemantics(child: corner),
                       child: AppCornerSpot(child: view),
                     );
             }
@@ -801,7 +811,7 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
                         13,
                         media.isFlush || quote != null ? 5 : 0,
                       ),
-                      child: name,
+                      child: ExcludeSemantics(child: name),
                     ),
                   if (quote != null)
                     Padding(
@@ -845,8 +855,7 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
         ),
       );
     }
-    final isPlain = quote == null && card == null;
-    final content = isPlain && name == null
+    final content = isPlain
         ? text
         : IntrinsicWidth(
             child: Column(
@@ -856,30 +865,27 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
                 if (name != null)
                   Padding(
                     padding: EdgeInsets.fromLTRB(
-                      isPlain ? 0 : 7,
-                      isPlain ? 0 : theme.space(7),
-                      isPlain ? 0 : 7,
+                      7,
+                      theme.space(7),
+                      7,
                       quote == null ? 0 : 5,
                     ),
                     child: name,
                   ),
                 ?quote,
-                if (isPlain)
-                  text
-                else
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      7,
-                      quote != null
-                          ? theme.space(6)
-                          : name != null
-                          ? 0
-                          : theme.space(8),
-                      7,
-                      card == null ? 0 : theme.space(8),
-                    ),
-                    child: text,
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    7,
+                    quote != null
+                        ? theme.space(6)
+                        : name != null
+                        ? 0
+                        : theme.space(8),
+                    7,
+                    card == null ? 0 : theme.space(8),
                   ),
+                  child: text,
+                ),
                 ?card,
               ],
             ),
@@ -936,32 +942,34 @@ class _Name extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
-    return ExcludeSemantics(
-      child: Text.rich(
-        TextSpan(
-          text: sender.name,
-          children: [
-            if (sender.id case final id?)
-              TextSpan(
-                text: '  $id',
-                style: theme.text(
-                  AppTextSizes.caption,
-                  color: theme.colors.textMuted,
+    final style = theme
+        .text(AppTextSizes.small, weight: FontWeight.w600, color: sender.color)
+        .copyWith(height: 1.3);
+    final id = sender.id;
+    return id == null
+        ? Text(
+            sender.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          )
+        : Text.rich(
+            TextSpan(
+              text: sender.name,
+              children: [
+                TextSpan(
+                  text: '  $id',
+                  style: theme.text(
+                    AppTextSizes.caption,
+                    color: theme.colors.textMuted,
+                  ),
                 ),
-              ),
-          ],
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: theme
-            .text(
-              AppTextSizes.small,
-              weight: FontWeight.w600,
-              color: sender.color,
-            )
-            .copyWith(height: 1.3),
-      ),
-    );
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          );
   }
 }
 
