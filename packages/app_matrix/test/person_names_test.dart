@@ -401,4 +401,36 @@ void main() {
       expect(page.hits.single.sender.mark!.service, 'WhatsApp');
     },
   );
+
+  test('whom a text names is called as everywhere', () async {
+    world.called[_lid] = 'Lena (WA)';
+    Map<String, Object?> naming(String body, List<Object?> ids) =>
+        event('m.room.message', {
+          'msgtype': 'm.text',
+          'body': body,
+          'm.mentions': {'user_ids': ids},
+        }, sender: _lid);
+    await start({
+      _group: world.room(
+        _group,
+        others: [bot, _lid, _lidToo],
+        marks: [markBy(bot, type: 'default')],
+        timeline: [
+          naming('Ask Lena (WA) or $_lidToo', [_lid, _lidToo, 7]),
+          naming('Lena (WA) is not named here', const []),
+        ],
+      ),
+    });
+    await account.looks(
+      _group,
+      (chat) => chat.bridge?.people.isNotEmpty ?? false,
+    );
+    final timeline = await account.openTimeline(_group);
+    final state = await timeline.shows((s) => s.messages.length == 2);
+    expect(
+      [for (final m in state.messages) (m.content as TextContent).text],
+      ['Lena (WA) is not named here', 'Ask Lena or @…1234'],
+    );
+    await timeline.close();
+  });
 }

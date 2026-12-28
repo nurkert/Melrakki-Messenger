@@ -1374,7 +1374,10 @@ final class MessageIndex {
       return const UnsupportedContent();
     }
     final all = cleanText(content['body']);
-    final text = isAnswer ? withoutQuote(all) : all;
+    final said = isAnswer ? withoutQuote(all) : all;
+    final text = event.senderId == _me
+        ? said
+        : _client.withNames(_room, said, content['m.mentions']);
     final found = source == null
         ? null
         : _previewIn(event, content, text, source);

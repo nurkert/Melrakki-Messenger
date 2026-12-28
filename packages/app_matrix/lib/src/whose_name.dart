@@ -61,6 +61,35 @@ extension WhoseName on MatrixClient {
     );
   }
 
+  /// [text] of somebody else with the people that it names in [mentions] called
+  /// as everywhere. A bridge writes its own name for them into the text, and
+  /// other apps an ID. Everything else stays as it was written.
+  String withNames(Room room, String text, Object? mentions) {
+    final ids = mentions is Map ? mentions['user_ids'] : null;
+    if (ids is! List) return text;
+    var result = text;
+    for (final id in ids.whereType<String>().toSet().take(_mostNamed)) {
+      final person = personIn(room, id);
+      final mark = person.mark;
+      if (mark == null) continue;
+      final name = person.shownName.isEmpty
+          ? '@…${mark.tail}'
+          : person.shownName;
+      final said = mark.service == null
+          ? null
+          : room.getState(EventTypes.RoomMember, id)?.content['displayname'] ??
+                bridged?.nameIn(room.id, id);
+      for (final written in [id, said]) {
+        if (written is String && written.trim().length > 1 && written != name) {
+          result = result.replaceAll(written, name);
+        }
+      }
+    }
+    return result;
+  }
+
+  static const _mostNamed = 50;
+
   /// Whether the bridge of the private chat [room] has given it its name. That
   /// is the name of the person then, with whatever the bridge puts behind it.
   bool isNamedByBridge(Room room) =>
