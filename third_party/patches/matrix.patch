@@ -5,17 +5,25 @@ Box.get, Box.getAll and Box.getAllKeys no longer replace newer cached values
 with what an older query returned. Reported for get and getAll as
 https://github.com/famedly/matrix-dart-sdk/issues/2641
 
-Not covered: a read that overlaps with Box.clear or clearQuickAccessCache can
-still bring an old value back into the cache.
+Not covered: a read that has begun before Box.clear or clearQuickAccessCache can
+still bring an old value back into the cache. The box for IndexedDB, which this
+app does not use, has none of the corrections of transactions.
 
 BoxCollection.transaction inside of another one is a part of that one. It had a
 batch of its own and ended the outer one by that: the rest of a sync, with its
 token, was stored at once and by itself, and what came first in it was written
-over that at the end. After a restart messages were missing for good. A
-transaction that fails leaves no batch behind, into which later writes went and
-were lost, and nothing in the cache that was not stored. A list is encoded and
-written once at the end: the IDs of a timeline were written anew for each event
-of a sync. Not reported yet.
+over that at the end. After a restart messages were missing for good. The outer
+one waits for those that nobody has waited for, and one that is begun once it is
+being stored has its own turn (ZoneTransactionMixin). A transaction that fails
+leaves no batch behind, into which later writes went and were lost, and nothing
+in the cache that was not stored. A list is encoded and written once at the end:
+the IDs of a timeline were written anew for each event of a sync. Not reported
+yet.
+
+Box.put and Box.delete outside of a transaction change the cache at once and not
+after the write: a transaction that began meanwhile went on from the older value,
+or lost its own one in the cache. Box.getAllValues, and all reads after Box.clear,
+see what the running transaction has written. Not reported yet.
 
 Timeline._findEvent goes through all loaded events for each new one, and made
 two sets and looked for a transaction in each step. Now it only compares, with
@@ -60,19 +68,19 @@ same way trust that was taken from a device could stay. Not reported yet.
    Future<void> setInboundGroupSession(
      RoomId roomId,
      String sessionId,
-@@ -118,6 +124,12 @@
-     } catch (e, s) {
+@@ -119,6 +125,12 @@
        Logs().e('[Vodozemac] Could not create new InboundGroupSession', e, s);
        return Future.value();
-+    }
+     }
 +    // The ID is the public key of whoever writes with the session. A backup or
 +    // another device may claim any ID for a session of its own.
 +    if (inboundGroupSession.sessionId != sessionId) {
 +      Logs().w('[KeyManager] The session has another ID than claimed');
 +      return;
-     }
++    }
      final newSession = SessionKey(
        content: content,
+       inboundGroupSession: inboundGroupSession,
 @@ -132,7 +144,17 @@
      );
      final oldFirstIndex = oldSession?.inboundGroupSession?.firstKnownIndex ?? 0;
@@ -144,12 +152,16 @@ same way trust that was taken from a device could stay. Not reported yet.
        await send(EventTypes.KeyVerificationDone, {});
 --- a/lib/src/database/sqflite_box.dart
 +++ b/lib/src/database/sqflite_box.dart
-@@ -51,15 +51,43 @@
+@@ -51,17 +51,60 @@
  
    Batch? _activeBatch;
  
 +  /// What was changed in the running transaction, by box.
 +  final _changed = <Box<dynamic>, Set<String>>{};
++
++  /// Boxes that were emptied in the running transaction. What is still in their
++  /// tables is gone.
++  final _cleared = <Box<dynamic>>{};
 +
 +  /// Lists of the running transaction that are not in its batch yet. One that
 +  /// grows with every event would be encoded and written as a whole each time.
@@ -158,44 +170,72 @@ same way trust that was taken from a device could stay. Not reported yet.
    Future<void> transaction(
      Future<void> Function() action, {
      List<String>? boxNames,
-   }) => zoneTransaction(() async {
-+    // One inside of another is a part of it. With a batch of its own, what the
-+    // outer one writes after it would be stored at once, before the rest.
-+    if (_activeBatch != null) return action();
-     final batch = _db.batch();
-     _activeBatch = batch;
+-  }) => zoneTransaction(() async {
+-    final batch = _db.batch();
+-    _activeBatch = batch;
 -    await action();
 -    _activeBatch = null;
 -    await batch.commit(noResult: true);
-+    try {
-+      await action();
+-  });
++  }) => zoneTransaction(
++    () {
++      // One inside of another is a part of it. With a batch of its own, what the
++      // outer one writes after it would be stored at once, before the rest.
++      _activeBatch ??= _db.batch();
++      return action();
++    },
++    commit: () async {
++      final batch = _activeBatch!;
 +      for (final MapEntry(key: box, value: lists) in _lists.entries) {
 +        for (final MapEntry(:key, :value) in lists.entries) {
 +          box._insert(batch, key, value);
 +        }
 +      }
++      // What is written from now on is newer, and waits for the batch.
 +      _activeBatch = null;
++      _lists.clear();
 +      await batch.commit(noResult: true);
-+    } catch (_) {
++      _forgetChanges();
++    },
++    rollback: () {
 +      // Nothing of it was stored, so the cache must not say otherwise.
 +      for (final MapEntry(key: box, value: keys) in _changed.entries) {
 +        keys.forEach(box._quickAccessCache.remove);
 +        box._quickAccessCachedKeys = null;
 +      }
-+      rethrow;
-+    } finally {
++      for (final box in _cleared) {
++        box.clearQuickAccessCache();
++      }
 +      _activeBatch = null;
 +      _lists.clear();
-+      _changed.clear();
-+    }
-   });
++      _forgetChanges();
++    },
++  );
  
++  void _forgetChanges() {
++    _changed.clear();
++    _cleared.clear();
++  }
++
    Future<void> clear() => transaction(() async {
-@@ -154,10 +182,21 @@
+     for (final name in boxNames) {
+       await _db.delete(name);
+@@ -148,31 +191,58 @@
+     }
+   }
+ 
++  bool get _isCleared => boxCollection._cleared.contains(this);
++
+   Future<List<String>> getAllKeys([Transaction? txn]) async {
+     if (_quickAccessCachedKeys != null) return _quickAccessCachedKeys!.toList();
+ 
      final executor = txn ?? boxCollection._db;
  
-     final result = await executor.query(name, columns: ['k']);
+-    final result = await executor.query(name, columns: ['k']);
 -    final keys = result.map((row) => row['k'] as String).toList();
++    final result = _isCleared
++        ? const <Map<String, Object?>>[]
++        : await executor.query(name, columns: ['k']);
 +    final keys = result.map((row) => row['k'] as String).toSet();
  
 -    _quickAccessCachedKeys = keys.toSet();
@@ -216,7 +256,36 @@ same way trust that was taken from a device could stay. Not reported yet.
    }
  
    Future<Map<String, V>> getAllValues([Transaction? txn]) async {
-@@ -184,8 +223,8 @@
+     final executor = txn ?? boxCollection._db;
+ 
+-    final result = await executor.query(name);
+-    return Map.fromEntries(
++    final result = _isCleared
++        ? const <Map<String, Object?>>[]
++        : await executor.query(name);
++    final values = Map.fromEntries(
+       result.map(
+         (row) => MapEntry(row['k'] as String, _fromString(row['v']) as V),
+       ),
+     );
++    // Those of the running transaction are not in the table yet.
++    for (final key in boxCollection._changed[this] ?? const <String>{}) {
++      if (_quickAccessCache[key] case final value?) {
++        values[key] = value;
++      } else {
++        values.remove(key);
++      }
++    }
++    return values;
+   }
+ 
+   Future<V?> get(String key, [Transaction? txn]) async {
+     if (_quickAccessCache.containsKey(key)) return _quickAccessCache[key];
++    if (_isCleared) return null;
+ 
+     final executor = txn ?? boxCollection._db;
+ 
+@@ -184,12 +254,12 @@
      );
  
      final value = result.isEmpty ? null : _fromString(result.single['v']);
@@ -227,7 +296,12 @@ same way trust that was taken from a device could stay. Not reported yet.
    }
  
    Future<List<V?>> getAll(List<String> keys, [Transaction? txn]) async {
-@@ -220,25 +259,36 @@
+-    if (!keys.any((key) => !_quickAccessCache.containsKey(key))) {
++    if (_isCleared || !keys.any((key) => !_quickAccessCache.containsKey(key))) {
+       return keys.map((key) => _quickAccessCache[key]).toList();
+     }
+ 
+@@ -220,67 +290,104 @@
      // We want to make sure that they values are returnd in the exact same
      // order than the given keys. That's why we do this instead of just return
      // `resultMap.values`.
@@ -259,10 +333,22 @@ same way trust that was taken from a device could stay. Not reported yet.
 -        params,
 -        conflictAlgorithm: ConflictAlgorithm.replace,
 -      );
-+      await boxCollection._db.insert(name, {
-+        'k': key,
-+        'v': _toString(val),
-+      }, conflictAlgorithm: ConflictAlgorithm.replace);
++      // Before the database has it: a transaction that begins meanwhile goes on
++      // from this value, and must not be written over by it afterwards.
++      _quickAccessCache[key] = val;
++      _quickAccessCachedKeys?.add(key);
++      try {
++        await boxCollection._db.insert(name, {
++          'k': key,
++          'v': _toString(val),
++        }, conflictAlgorithm: ConflictAlgorithm.replace);
++      } catch (_) {
++        if (identical(_quickAccessCache[key], val)) {
++          _quickAccessCache.remove(key);
++          _quickAccessCachedKeys = null;
++        }
++        rethrow;
++      }
      } else {
 -      txn.insert(name, params, conflictAlgorithm: ConflictAlgorithm.replace);
 +      (boxCollection._changed[this] ??= {}).add(key);
@@ -271,11 +357,13 @@ same way trust that was taken from a device could stay. Not reported yet.
 +      } else {
 +        _insert(txn, key, val);
 +      }
++      _quickAccessCache[key] = val;
++      _quickAccessCachedKeys?.add(key);
      }
- 
-     _quickAccessCache[key] = val;
-@@ -246,8 +296,14 @@
-     return;
+-
+-    _quickAccessCache[key] = val;
+-    _quickAccessCachedKeys?.add(key);
+-    return;
    }
  
 +  void _insert(Batch batch, String key, Object? val) => batch.insert(name, {
@@ -288,13 +376,38 @@ same way trust that was taken from a device could stay. Not reported yet.
 +    _noteDeleted([key]);
  
      if (txn == null) {
-       await boxCollection._db.delete(name, where: 'k = ?', whereArgs: [key]);
-@@ -262,8 +318,16 @@
-     return;
+-      await boxCollection._db.delete(name, where: 'k = ?', whereArgs: [key]);
++      await _deleteAtOnce([key], 'k = ?');
+     } else {
+       txn.delete(name, where: 'k = ?', whereArgs: [key]);
+     }
++  }
+ 
+-    // Set to null instead remove() so that inside of transactions null is
+-    // returned.
+-    _quickAccessCache[key] = null;
+-    _quickAccessCachedKeys?.remove(key);
+-    return;
++  Future<void> _deleteAtOnce(List<String> keys, String where) async {
++    try {
++      await boxCollection._db.delete(name, where: where, whereArgs: keys);
++    } catch (_) {
++      for (final key in keys) {
++        if (_quickAccessCache[key] == null) _quickAccessCache.remove(key);
++      }
++      _quickAccessCachedKeys = null;
++      rethrow;
++    }
    }
  
 +  /// Before [keys] are deleted. A list that is to be written goes too.
 +  void _noteDeleted(Iterable<String> keys) {
++    for (final key in keys) {
++      // Set to null instead remove() so that inside of transactions null is
++      // returned.
++      _quickAccessCache[key] = null;
++      _quickAccessCachedKeys?.remove(key);
++    }
 +    if (boxCollection._activeBatch == null) return;
 +    (boxCollection._changed[this] ??= {}).addAll(keys);
 +    keys.forEach(boxCollection._lists[this]?.remove ?? (_) {});
@@ -306,14 +419,106 @@ same way trust that was taken from a device could stay. Not reported yet.
  
      final placeholder = keys.map((_) => '?').join(',');
      if (txn == null) {
-@@ -290,6 +354,7 @@
+-      await boxCollection._db.delete(
+-        name,
+-        where: 'k IN ($placeholder)',
+-        whereArgs: keys,
+-      );
++      await _deleteAtOnce(keys, 'k IN ($placeholder)');
+     } else {
+       txn.delete(name, where: 'k IN ($placeholder)', whereArgs: keys);
+     }
+-
+-    for (final key in keys) {
+-      _quickAccessCache[key] = null;
+-      _quickAccessCachedKeys?.removeAll(keys);
+-    }
+-    return;
+   }
+ 
+   void clearQuickAccessCache() {
+@@ -290,6 +397,10 @@
  
    Future<void> clear([Batch? txn]) async {
      txn ??= boxCollection._activeBatch;
-+    boxCollection._lists.remove(this);
++    if (boxCollection._activeBatch != null) {
++      boxCollection._cleared.add(this);
++      boxCollection._lists.remove(this);
++    }
  
      if (txn == null) {
        await boxCollection._db.delete(name);
+--- a/lib/src/database/zone_transaction_mixin.dart
++++ b/lib/src/database/zone_transaction_mixin.dart
+@@ -12,7 +12,17 @@
+   Completer<void>? _transactionLock;
+   final _transactionZones = <Zone>{};
+ 
+-  Future<void> zoneTransaction(Future<void> Function() action) async {
++  /// Transactions inside of the running one that have not ended yet.
++  final _innerTransactions = <Future<void>>{};
++
++  /// [commit] stores what [action] has gathered. A transaction that work left
++  /// behind by [action] begins from then on is one of its own, with its own turn.
++  /// [rollback] follows if either of them fails.
++  Future<void> zoneTransaction(
++    Future<void> Function() action, {
++    Future<void> Function()? commit,
++    void Function()? rollback,
++  }) async {
+     // first we try to determine if we are inside of a transaction currently
+     var isInTransaction = false;
+     Zone? zone = Zone.current;
+@@ -27,7 +37,13 @@
+     }
+     // if we are inside a transaction....just run the action
+     if (isInTransaction) {
+-      return await action();
++      final inner = action();
++      _innerTransactions.add(inner);
++      try {
++        return await inner;
++      } finally {
++        _innerTransactions.remove(inner);
++      }
+     }
+     // if we are *not* in a transaction, time to wait for the lock!
+     while (_transactionLock != null) {
+@@ -38,7 +54,7 @@
+     _transactionLock = lock;
+     try {
+       // run the action inside of a new zone
+-      return await runZoned(() async {
++      await runZoned(() async {
+         try {
+           // don't forget to add the new zone to _transactionZones!
+           _transactionZones.add(Zone.current);
+@@ -46,10 +62,25 @@
+           await action();
+           return;
+         } finally {
++          // Also those that [action] has not waited for: their writes would
++          // otherwise go out one by one, or into the transaction of others.
++          while (_innerTransactions.isNotEmpty) {
++            final inner = _innerTransactions.first;
++            try {
++              await inner;
++            } catch (_) {
++              // Whoever has begun it hears of that.
++            }
++            _innerTransactions.remove(inner);
++          }
+           // aaaand remove the zone from _transactionZones again
+           _transactionZones.remove(Zone.current);
+         }
+       });
++      await commit?.call();
++    } catch (_) {
++      rollback?.call();
++      rethrow;
+     } finally {
+       // aaaand finally release the lock
+       _transactionLock = null;
 --- a/lib/src/timeline.dart
 +++ b/lib/src/timeline.dart
 @@ -493,31 +493,17 @@

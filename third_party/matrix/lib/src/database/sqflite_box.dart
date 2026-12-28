@@ -54,6 +54,10 @@ class BoxCollection with ZoneTransactionMixin {
   /// What was changed in the running transaction, by box.
   final _changed = <Box<dynamic>, Set<String>>{};
 
+  /// Boxes that were emptied in the running transaction. What is still in their
+  /// tables is gone.
+  final _cleared = <Box<dynamic>>{};
+
   /// Lists of the running transaction that are not in its batch yet. One that
   /// grows with every event would be encoded and written as a whole each time.
   final _lists = <Box<dynamic>, Map<String, Object?>>{};
@@ -61,34 +65,45 @@ class BoxCollection with ZoneTransactionMixin {
   Future<void> transaction(
     Future<void> Function() action, {
     List<String>? boxNames,
-  }) => zoneTransaction(() async {
-    // One inside of another is a part of it. With a batch of its own, what the
-    // outer one writes after it would be stored at once, before the rest.
-    if (_activeBatch != null) return action();
-    final batch = _db.batch();
-    _activeBatch = batch;
-    try {
-      await action();
+  }) => zoneTransaction(
+    () {
+      // One inside of another is a part of it. With a batch of its own, what the
+      // outer one writes after it would be stored at once, before the rest.
+      _activeBatch ??= _db.batch();
+      return action();
+    },
+    commit: () async {
+      final batch = _activeBatch!;
       for (final MapEntry(key: box, value: lists) in _lists.entries) {
         for (final MapEntry(:key, :value) in lists.entries) {
           box._insert(batch, key, value);
         }
       }
+      // What is written from now on is newer, and waits for the batch.
       _activeBatch = null;
+      _lists.clear();
       await batch.commit(noResult: true);
-    } catch (_) {
+      _forgetChanges();
+    },
+    rollback: () {
       // Nothing of it was stored, so the cache must not say otherwise.
       for (final MapEntry(key: box, value: keys) in _changed.entries) {
         keys.forEach(box._quickAccessCache.remove);
         box._quickAccessCachedKeys = null;
       }
-      rethrow;
-    } finally {
+      for (final box in _cleared) {
+        box.clearQuickAccessCache();
+      }
       _activeBatch = null;
       _lists.clear();
-      _changed.clear();
-    }
-  });
+      _forgetChanges();
+    },
+  );
+
+  void _forgetChanges() {
+    _changed.clear();
+    _cleared.clear();
+  }
 
   Future<void> clear() => transaction(() async {
     for (final name in boxNames) {
@@ -176,12 +191,16 @@ class Box<V> {
     }
   }
 
+  bool get _isCleared => boxCollection._cleared.contains(this);
+
   Future<List<String>> getAllKeys([Transaction? txn]) async {
     if (_quickAccessCachedKeys != null) return _quickAccessCachedKeys!.toList();
 
     final executor = txn ?? boxCollection._db;
 
-    final result = await executor.query(name, columns: ['k']);
+    final result = _isCleared
+        ? const <Map<String, Object?>>[]
+        : await executor.query(name, columns: ['k']);
     final keys = result.map((row) => row['k'] as String).toSet();
 
     // Keys may have been written or deleted while the query ran, or in a
@@ -202,16 +221,28 @@ class Box<V> {
   Future<Map<String, V>> getAllValues([Transaction? txn]) async {
     final executor = txn ?? boxCollection._db;
 
-    final result = await executor.query(name);
-    return Map.fromEntries(
+    final result = _isCleared
+        ? const <Map<String, Object?>>[]
+        : await executor.query(name);
+    final values = Map.fromEntries(
       result.map(
         (row) => MapEntry(row['k'] as String, _fromString(row['v']) as V),
       ),
     );
+    // Those of the running transaction are not in the table yet.
+    for (final key in boxCollection._changed[this] ?? const <String>{}) {
+      if (_quickAccessCache[key] case final value?) {
+        values[key] = value;
+      } else {
+        values.remove(key);
+      }
+    }
+    return values;
   }
 
   Future<V?> get(String key, [Transaction? txn]) async {
     if (_quickAccessCache.containsKey(key)) return _quickAccessCache[key];
+    if (_isCleared) return null;
 
     final executor = txn ?? boxCollection._db;
 
@@ -228,7 +259,7 @@ class Box<V> {
   }
 
   Future<List<V?>> getAll(List<String> keys, [Transaction? txn]) async {
-    if (!keys.any((key) => !_quickAccessCache.containsKey(key))) {
+    if (_isCleared || !keys.any((key) => !_quickAccessCache.containsKey(key))) {
       return keys.map((key) => _quickAccessCache[key]).toList();
     }
 
@@ -278,10 +309,22 @@ class Box<V> {
     final txn = boxCollection._activeBatch;
 
     if (txn == null) {
-      await boxCollection._db.insert(name, {
-        'k': key,
-        'v': _toString(val),
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      // Before the database has it: a transaction that begins meanwhile goes on
+      // from this value, and must not be written over by it afterwards.
+      _quickAccessCache[key] = val;
+      _quickAccessCachedKeys?.add(key);
+      try {
+        await boxCollection._db.insert(name, {
+          'k': key,
+          'v': _toString(val),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      } catch (_) {
+        if (identical(_quickAccessCache[key], val)) {
+          _quickAccessCache.remove(key);
+          _quickAccessCachedKeys = null;
+        }
+        rethrow;
+      }
     } else {
       (boxCollection._changed[this] ??= {}).add(key);
       if (val is List) {
@@ -289,11 +332,9 @@ class Box<V> {
       } else {
         _insert(txn, key, val);
       }
+      _quickAccessCache[key] = val;
+      _quickAccessCachedKeys?.add(key);
     }
-
-    _quickAccessCache[key] = val;
-    _quickAccessCachedKeys?.add(key);
-    return;
   }
 
   void _insert(Batch batch, String key, Object? val) => batch.insert(name, {
@@ -306,20 +347,32 @@ class Box<V> {
     _noteDeleted([key]);
 
     if (txn == null) {
-      await boxCollection._db.delete(name, where: 'k = ?', whereArgs: [key]);
+      await _deleteAtOnce([key], 'k = ?');
     } else {
       txn.delete(name, where: 'k = ?', whereArgs: [key]);
     }
+  }
 
-    // Set to null instead remove() so that inside of transactions null is
-    // returned.
-    _quickAccessCache[key] = null;
-    _quickAccessCachedKeys?.remove(key);
-    return;
+  Future<void> _deleteAtOnce(List<String> keys, String where) async {
+    try {
+      await boxCollection._db.delete(name, where: where, whereArgs: keys);
+    } catch (_) {
+      for (final key in keys) {
+        if (_quickAccessCache[key] == null) _quickAccessCache.remove(key);
+      }
+      _quickAccessCachedKeys = null;
+      rethrow;
+    }
   }
 
   /// Before [keys] are deleted. A list that is to be written goes too.
   void _noteDeleted(Iterable<String> keys) {
+    for (final key in keys) {
+      // Set to null instead remove() so that inside of transactions null is
+      // returned.
+      _quickAccessCache[key] = null;
+      _quickAccessCachedKeys?.remove(key);
+    }
     if (boxCollection._activeBatch == null) return;
     (boxCollection._changed[this] ??= {}).addAll(keys);
     keys.forEach(boxCollection._lists[this]?.remove ?? (_) {});
@@ -331,20 +384,10 @@ class Box<V> {
 
     final placeholder = keys.map((_) => '?').join(',');
     if (txn == null) {
-      await boxCollection._db.delete(
-        name,
-        where: 'k IN ($placeholder)',
-        whereArgs: keys,
-      );
+      await _deleteAtOnce(keys, 'k IN ($placeholder)');
     } else {
       txn.delete(name, where: 'k IN ($placeholder)', whereArgs: keys);
     }
-
-    for (final key in keys) {
-      _quickAccessCache[key] = null;
-      _quickAccessCachedKeys?.removeAll(keys);
-    }
-    return;
   }
 
   void clearQuickAccessCache() {
@@ -354,7 +397,10 @@ class Box<V> {
 
   Future<void> clear([Batch? txn]) async {
     txn ??= boxCollection._activeBatch;
-    boxCollection._lists.remove(this);
+    if (boxCollection._activeBatch != null) {
+      boxCollection._cleared.add(this);
+      boxCollection._lists.remove(this);
+    }
 
     if (txn == null) {
       await boxCollection._db.delete(name);

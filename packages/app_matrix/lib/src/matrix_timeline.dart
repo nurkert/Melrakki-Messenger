@@ -144,6 +144,12 @@ final class MatrixTimeline implements ChatTimeline {
             .where((s) => s.status == SyncStatus.error)
             .listen((_) => result._onOffline()),
       )
+      // The SDK can also give an answer up without a word.
+      ..add(
+        client.onSyncStatus.stream
+            .where((_) => result._isBehind && !client.isStoringNews)
+            .listen((_) => result._publish()),
+      )
       // After the SDK, which began to listen in `getTimeline`.
       ..add(
         client.onSync.stream

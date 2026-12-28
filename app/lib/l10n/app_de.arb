@@ -164,6 +164,7 @@
   "noChatText": "Oder beginne eine neue. Sie ist ab der ersten Nachricht verschlüsselt.",
   "firstChatTitle": "Hier ist es noch still",
   "firstChatText": "Beginne eine Unterhaltung. Sie ist ab der ersten Nachricht verschlüsselt.",
+  "chatNotLooked": "Die letzte Nachricht ist noch nicht geladen.",
   "conversationEmpty": "Noch keine Nachrichten.",
   "messageField": "Nachricht",
   "send": "Senden",
