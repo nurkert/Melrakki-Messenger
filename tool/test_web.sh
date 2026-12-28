@@ -92,8 +92,9 @@ if [ "$system" = iPhone ]; then
   fi
   : >"$work/log"
   # A program of a simulator is one of this Mac, and its last word its number.
-  app="$(SIMCTL_CHILD_WEB_SAID="$work/log" xcrun simctl launch "$simulator" \
-    "$id" | grep -oE '[0-9]+$')"
+  # The hands leave the app open, and one that runs is not told anything new.
+  app="$(SIMCTL_CHILD_WEB_SAID="$work/log" xcrun simctl launch \
+    --terminate-running-process "$simulator" "$id" | grep -oE '[0-9]+$')"
 else
   "$program" >"$work/log" 2>&1 &
   app=$!
