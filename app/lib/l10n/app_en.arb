@@ -229,6 +229,24 @@
   "takeBack": "Take back",
   "contentDeleted": "Message deleted",
   "contentLocked": "This message cannot be decrypted here",
+  "previewLocked": "Cannot be read here",
+  "lockedRun": "{count, plural, =1{One message cannot be read on this device} other{{count} messages cannot be read on this device}}",
+  "@lockedRun": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lockedBefore": "Written before this device was there",
+  "lockedMore": "What helps",
+  "lockedTitle": "Messages that cannot be read here",
+  "lockedWhy": "These messages are encrypted, and this device does not have the key for them.",
+  "lockedWhyBefore": "These messages are encrypted, and this device does not have the key for them. They were written before it was there.",
+  "lockedOther": "Another device of yours",
+  "lockedOtherText": "If another device can read them, open the app there and leave it open for a moment. If the backup is on, the keys then come here by themselves.",
+  "lockedBridge": "The bridge of this chat",
+  "lockedBridgeText": "The app has asked it too, but it gives old keys only to its admins. They can do everything there, also in the name of others, so nobody should become one just for this.",
   "contentUnsupported": "{appName} cannot show this yet",
   "messageUnencrypted": "Was not encrypted",
   "messageUnconfirmed": "Sender not confirmed",
@@ -495,7 +513,7 @@
       }
     }
   },
-  "protectionRestored": "Encrypted. Its key came from the backup, which does not show who wrote it.",
+  "protectionRestored": "Encrypted. Its key came from the backup or was passed on by a bridge, which does not show who wrote it.",
   "versionsTitle": "Versions",
   "versionFirst": "First version",
   "versionNumber": "Version {number}",
@@ -4534,6 +4552,37 @@
   "serviceFailExpired": "It took too long. Nothing was connected.",
   "serviceFailDeclined": "{name} has refused the sign-in. Nothing was connected.",
   "@serviceFailDeclined": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceFailFinishInApp": "{name} wants something from you first. Open the app or the website of {name}, finish it there, then sign in here again.",
+  "@serviceFailFinishInApp": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceHelpWait": "There is nothing for you to do. It goes on by itself.",
+  "serviceHelpSignIn": "Sign in again, then your messages come once more.",
+  "serviceHelpOpenApp": "{name} wants something from you. Open the app of {name} and finish it there. Signing in again here does not help.",
+  "@serviceHelpOpenApp": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceHelpUnknown": "Your server does not say what would help.",
+  "serviceWishBack": "Back",
+  "serviceWishBackAnew": "Start again. This sign-in ends, and you enter everything once more.",
+  "serviceWishSendAgain": "Send the code again",
+  "serviceWishSendAgainAnew": "Get a new code. For that this sign-in ends, and you enter everything once more.",
+  "serviceCheckDone": "Your server says that {name} has accepted the check. Send your message once more to see whether it gets through.",
+  "@serviceCheckDone": {
     "placeholders": {
       "name": {
         "type": "String"

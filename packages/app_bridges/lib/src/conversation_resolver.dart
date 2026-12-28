@@ -113,13 +113,21 @@ final class ConversationResolver {
     if (own.length == people.length) own.clear();
     final shown = people.difference(own).toList()..sort();
     if (shown.isEmpty) return plain;
+    final hidden = {if (others.contains(bot)) bot, ...own};
+    // A program that does not say so may have it said by its profile. A group
+    // that others have left stays one.
+    final isPrivate = marks.every(
+      (mark) =>
+          mark.isDirect ||
+          !mark.saysKind &&
+              (profile?.isAlonePrivate ?? false) &&
+              room.former.every((user) => user == bot || own.contains(user)),
+    );
     return ResolvedRoom._(
       bridge,
-      hidden: {if (others.contains(bot)) bot, ...own},
+      hidden: hidden,
       people: {...shown},
-      contact: shown.length == 1 && marks.every((mark) => mark.isDirect)
-          ? shown.single
-          : null,
+      contact: shown.length == 1 && isPrivate ? shown.single : null,
     );
   }
 

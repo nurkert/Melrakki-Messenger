@@ -105,7 +105,7 @@ void main() {
       s.bot.forge('Failed to submit input: ${token.substring(0, 3000)} is bad');
       s.pass();
       final text = (s.step as SignInFailed).text!.value;
-      expect(text, 'Failed to submit input: ••• is bad');
+      expect(text, s.bot.words('Failed to submit input: ••• is bad'));
     });
 
     scene('is not shown with something invisible in it', (s) {
@@ -115,7 +115,7 @@ void main() {
       s.bot.forge('Failed to submit input: hunter\u200B22secret');
       s.pass();
       final text = (s.step as SignInFailed).text!.value;
-      expect(text, 'Failed to submit input: •••');
+      expect(text, s.bot.words('Failed to submit input: •••'));
     });
 
     scene('is not shown in a label', (s) {
@@ -209,8 +209,9 @@ void main() {
           ..losesConfirmation = false;
       }
 
-      String entry(Scene s) =>
-          s.bot.messages.values.lastWhere((m) => m.body == '!ex +15550100').id;
+      String entry(Scene s) => s.bot.messages.values
+          .lastWhere((m) => m.body.endsWith(' +15550100'))
+          .id;
 
       scene('counts if that $how confirmed', (s) {
         enter(s);
@@ -233,7 +234,7 @@ void main() {
         ..start('phone')
         ..answer('+15550100');
       final entry = s.bot.messages.values
-          .lastWhere((m) => m.body == '!ex +15550100')
+          .lastWhere((m) => m.body.endsWith(' +15550100'))
           .id;
       s.result(s.signIn.cancel(), const Duration(seconds: 10));
       s.bot.say('`ABCD-EFGH`', answers: entry);

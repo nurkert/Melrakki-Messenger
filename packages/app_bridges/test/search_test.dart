@@ -318,19 +318,20 @@ void main() {
     });
 
     test('an added profile is seen as such and never replaces', () async {
+      const net = ServiceId('a-net');
       String profile(String id, String service, List<String> bots) =>
           jsonEncode({
             'schema': 1,
             'id': id,
             'extends': 'mautrix-bridgev2',
-            'service': {'id': service, 'name': 'WhatsApp'},
+            'service': {'id': service, 'name': 'Net'},
             'identify': {'bots': bots, 'ghosts': '.+'},
             'prefix': {'default': '!x'},
           });
       final book = ProfileBook.read(
         bundledProfiles(),
         added: {
-          'a.json': profile('a', 'whatsapp', ['whatsappbot', 'evilbot']),
+          'a.json': profile('a', net.value, ['whatsappbot', 'evilbot']),
           'b.json': profile('b', 'other', [
             for (var i = 0; i < 100; i++) 'name$i',
           ]),
@@ -341,12 +342,12 @@ void main() {
         ..add('whatsappbot')
         ..add('evilbot', state: NameState.reserved)
         ..addRoom(
-          [mark(here('evilbot'), 'whatsapp')],
+          [mark(here('evilbot'), net.value)],
           others: {here('evilbot'), here('bob')},
         );
       final found = await find(book);
       final own = found.of(whatsapp).firstWhere((o) => !o.isAdded);
-      final added = found.of(whatsapp).firstWhere((o) => o.isAdded);
+      final added = found.of(net).firstWhere((o) => o.isAdded);
       expect(own.bot, here('whatsappbot'));
       expect(added.bot, here('evilbot'));
       expect(added.isUsual, isFalse);

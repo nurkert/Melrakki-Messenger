@@ -16,7 +16,10 @@ Map<String, String> bundledProfiles() => {
 /// Those and one for the invented service of the simulated bridge.
 ProfileBook testBook() => ProfileBook.read(
   bundledProfiles(),
-  added: {'example.json': fileText('test/data/example.json')},
+  added: {
+    'example.json': fileText('test/data/example.json'),
+    'second.json': fileText('test/data/second.json'),
+  },
 );
 
 List<Map<String, Object?>> jsonList(String path) =>

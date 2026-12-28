@@ -235,6 +235,12 @@ What a bridge cannot read is never shown as if it had arrived.
 <a href="not-arrived-phone.webp"><img src="small/not-arrived-phone.webp" width="250" alt="What a bridge cannot read is never shown as if it had arrived. (phone)"></a>
 </p>
 
+Old messages without a key are one quiet line that says what helps.
+
+<p>
+<a href="cannot-be-read-phone.webp"><img src="small/cannot-be-read-phone.webp" width="250" alt="Old messages without a key are one quiet line that says what helps. (phone)"></a>
+</p>
+
 Who cannot read along, why, and what helps, without a word about keys.
 
 <p>

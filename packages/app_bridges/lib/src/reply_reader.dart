@@ -52,6 +52,11 @@ final class ReplyReader {
           id: LoginId(account.login),
           name: _name(account.name ?? account.login),
           state: profile.stateOf(account.state),
+          help: profile.helpIn(
+            profile.stateOf(account.state),
+            code: account.code,
+            action: account.action,
+          ),
         ),
         text == null ? null : _text(text),
       );

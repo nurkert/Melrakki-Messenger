@@ -932,6 +932,9 @@ const Map<String, Map<String, String>> keptKinds = {
     'signUp':
         'an account that is being made: its name, server and email address; '
         'goes with the first sign-in and does not count after a day',
+    'deviceSince':
+        'when the user signed in here, for the words at messages from before; '
+        'goes at sign-out',
     'origin': 'never here: this device sets up no identity',
     'held': 'never here: a recovery key that the user does not have yet',
   },

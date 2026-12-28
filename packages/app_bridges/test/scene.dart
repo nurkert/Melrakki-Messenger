@@ -116,18 +116,33 @@ final class Scene {
 
 final exampleBook = testBook();
 
-/// A test with a talk of its own.
+/// The bridges that have to pass the same tests, by the name behind the test:
+/// one that talks like the framework, and one that has nothing of it but its
+/// abilities.
+final inventedBridges = <String, Dialect?>{
+  '': null,
+  ', second bridge': Dialect.read(fileText('test/data/second-words.json')),
+};
+
+/// A test with a talk of its own, for each of the [inventedBridges], or only for
+/// the first where [isOfFramework].
 void scene(
   String name,
   void Function(Scene scene) body, {
   Map<String, String> accounts = const {},
   String? prefix,
-}) => test(name, () {
-  fakeAsync((async) {
-    final bot = InventedBot(accounts: accounts);
-    final talk = talkWith(bot, exampleBook, prefix: prefix);
-    body(Scene(async, bot, talk));
-    unawaited(talk.close());
-    async.flushMicrotasks();
-  });
-});
+  bool isOfFramework = false,
+}) {
+  for (final MapEntry(key: which, value: dialect) in inventedBridges.entries) {
+    if (dialect != null && isOfFramework) continue;
+    test('$name$which', () {
+      fakeAsync((async) {
+        final bot = InventedBot(accounts: accounts, dialect: dialect);
+        final talk = talkWith(bot, exampleBook, prefix: prefix);
+        body(Scene(async, bot, talk));
+        unawaited(talk.close());
+        async.flushMicrotasks();
+      });
+    });
+  }
+}

@@ -113,7 +113,7 @@ Screens never know how Melrakki talks to a bridge. They see one **connector** pe
 | **Provisioning API** (mautrix bridgev2) over HTTPS; v4 for signing in, and v3 for the rest and if the bridge answers `M_UNRECOGNIZED` | Where it is reachable and names the confirmed bot | Second, stage 2, optional |
 | **A protocol of our own** | See "Bridges of our own" | Prepared, not built |
 
-Changing from the chat to the API needs no new sign-in, because both use the same bot and the same account IDs. The new address is confirmed once. A running sign-in never changes its way. A room without a bridge is plain Matrix.
+Changing from the chat to the API needs no new sign-in, because both use the same bot and the same account IDs. The new address is confirmed once. **Each ability has its own way:** the API first, and the chat for what it lacks, such as joining by link. The way is chosen before anything is sent. A running sign-in never changes its way, and what has failed or may have happened is not tried in the other one. A room without a bridge is plain Matrix.
 
 **What the bot chat cannot do well:**
 
@@ -126,12 +126,12 @@ Changing from the chat to the API needs no new sign-in, because both use the sam
 
 ### Profiles: a bridge as data
 
-A profile is a JSON file, never code. It holds no flow chart, because the bot leads; it says what each reply means: a question, a QR code, a code, a web page, a list, a note, done, refused, failed or not supported. It also names the service, the usual names of the bot, the command prefix, the ways to sign in, the actions, how risky the use is for the account and what its chats can do.
+A profile is a JSON file, never code. It holds no flow chart, because the bot leads; it says what each reply means: a question, a QR code, a code, a web page, a list, a note, done, refused, failed or not supported. It also names the service, the usual names of the bot, the command prefix, the ways to sign in, the actions, how risky the use is for the account and what its chats can do, what helps by the codes that a program gives, and which ways to sign in are only for systems on which the page of the service cannot be shown.
 
 - All mautrix bridgev2 bridges share one base profile. A service adds 10 to 40 lines. The old Discord bridge has a profile of its own, bound to the program and not to the service.
 - Profiles are checked against a schema. Patterns run on RE2, match a whole message and take effect only on messages of the confirmed bot. Inserted values are checked and contain no line breaks.
 - A profile contains no scripts and cannot name another recipient. Web pages need HTTPS and must lie within the listed domains.
-- An imported profile shows its commands, domains, requested values and recipient before activation. It could ask for the cookies of any site, so Melrakki says that only profiles from a trusted source belong here.
+- An imported profile shows its commands, domains, requested values and recipient before activation. It could ask for the cookies of any site, so Melrakki says that only profiles from a trusted source belong here. It has a service of its own: one with the ID, the name or nearly the name of a service that the app knows is refused, so it never gets its look.
 
 **Adding a bridge** takes the smallest of these steps that is enough:
 
@@ -929,6 +929,12 @@ Nobody should have to switch security on afterwards.
   - What the user has written at the service stands on their side, and the details say "Written in WhatsApp". Where the bridge writes under another ID, once the user has said "This is me", it cannot be edited or deleted here.
   - If the bot's device is not signed, that is said once in the title of the chat instead of below each message, and notices stay without text. A message of which something else is missing still says so itself.
   - Keys from the backup prove nobody, also not a bridge: on a new device older messages say "from the backup".
+- **Old messages of a bridge on a new device** (2026-12-28). A bridge gives its key only to the devices that were confirmed when it made it, so what comes before a new device is confirmed opens only through the backup, once an older device has put the key there.
+  - Melrakki asks the backup again when such a chat is opened and every ten minutes while it is open: the SDK does not notice by itself that something was added.
+  - Then it asks the confirmed bridge. The framework (0.33.0) gives old keys only to its admins, so most people get a "no", which ends the questions for an hour. The app does not recommend that right: an admin can run commands as any other user of the bridge, and gets the keys of every chat it has made, also of chats of others. It stands only in `server/README.md`.
+  - A key that was passed on never takes the place of one that came straight from the bridge, which shows who wrote a message.
+  - A question tells the server and the bridge that this device misses keys of a chat, and about when it was opened, also where the user has turned off that others see what was read.
+  - What stays closed is one line with the reason, or with who wrote it and when, and what helps.
 - Melrakki's own device is verified before the first message. Setup also covers an identity reset that needs approval in the browser. On phones the app closes its content when it is left, and the lock has no exception for that: an approval on the account page of the server lasts, so the user returns and starts again with a new key; one that belongs to a single request has to be given on a computer. An identity that exists is never replaced without a clear question, whatever fails. "Later" is allowed; a notice above the chats then stays.
 
 Tests: contact without keys, unsigned device, changed identity, forged ghost message.

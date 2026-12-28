@@ -1587,7 +1587,7 @@ final class MessageIndex {
         protection != Protection.bridged;
     return (
       content: event.type == EventTypes.Encrypted
-          ? const UndecryptableContent()
+          ? _client.lockedContent(event)
           : switch (_contentOf(
               event,
               isAnswer: isAnswer,
@@ -2649,7 +2649,7 @@ MessageContent? contentOf(MatrixClient client, Event event) =>
     _kindOf(event) != _Kind.message || event.redacted
     ? null
     : event.type == EventTypes.Encrypted
-    ? const UndecryptableContent()
+    ? client.lockedContent(event)
     : MessageIndex(
         client,
         event.room,

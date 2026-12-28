@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "id": "second",
+  "service": { "id": "second", "name": "Second" },
+  "identify": { "bots": ["doorkeeper"], "protocols": ["example.invalid/second"], "programs": ["doorkeeper"], "ghosts": "second-.+", "welcome": "Good day\\. I keep the door to Second\\." },
+  "people": { "ids": "second-(?P<phone>[1-9][0-9]{6,14})" },
+  "alonePrivate": true,
+  "prefix": { "default": "%", "learn": "Say `(?P<prefix>[^`\\s]+)` first\\.(?s:.*)" },
+  "reserved": ["commands", "about", "who", "leave", "find", "greet", "stop", "ways", "enter", "visit"],
+  "logins": [{ "flow": "page", "kind": "web", "recommended": true }],
+  "actions": {
+    "help": { "send": "commands" },
+    "version": {
+      "send": "about",
+      "replies": [{ "when": "I am (?P<program>[a-z]+), build (?P<version>[0-9.]+)", "then": "done" }]
+    },
+    "flows": {
+      "send": "ways",
+      "replies": [{ "when": "Doors:\\n(?P<list>(?s:.+))", "then": "items", "each": "(?P<id>[a-z]+): (?P<name>.*)" }]
+    },
+    "login": { "send": "enter {flow}", "params": { "flow": { "kind": "flow" } } },
+    "relogin": {
+      "send": "enter {flow} as {account}",
+      "params": { "flow": { "kind": "flow" }, "account": { "kind": "account" } }
+    },
+    "accounts": {
+      "send": "who",
+      "replies": [
+        { "when": "Nobody is inside", "then": "items" },
+        { "when": "(?P<list>Inside: (?s:.+))", "then": "items", "each": "Inside: (?P<id>[^ ]+) = (?P<name>.*) \\[(?P<state>[a-z ]+)\\]" }
+      ]
+    },
+    "logout": {
+      "send": "leave {account}",
+      "params": { "account": { "kind": "account" } },
+      "replies": [{ "when": "The door is shut behind you", "then": "done" }]
+    },
+    "cancel": {
+      "send": "stop",
+      "replies": [{ "when": "Stopped|(?P<remark>There is nothing to stop)", "then": "done" }]
+    },
+    "search": {
+      "send": "find {account} {query}",
+      "params": { "account": { "kind": "account" }, "query": { "kind": "text" } },
+      "replies": [{ "when": "People:\\n(?P<list>(?s:.+))", "then": "items", "each": "(?P<id>[0-9]+) is (?P<name>.+) at (?P<user>@[!-~]+)" }]
+    },
+    "createDm": {
+      "send": "greet {person} from {account}",
+      "params": { "account": { "kind": "account" }, "person": { "kind": "person", "accepts": ["phone", "id"] } },
+      "timeout": 60,
+      "replies": [{ "when": "You can talk to (?P<id>[^ ]+) in (?P<room>![!-~]+)", "then": "done" }]
+    },
+    "joinByLink": {
+      "send": "visit {link} with {account}",
+      "params": { "account": { "kind": "account" }, "link": { "kind": "link", "pattern": "https://example\\.com/join/[!-~]+" } },
+      "replies": [{ "when": "You are now in (?P<name>.+)", "then": "done" }]
+    }
+  },
+  "replies": [
+    { "when": "(?P<data>[^\\n]+)", "image": true, "then": "qr" },
+    { "when": "Type (?P<data>[A-Z]{4}-[A-Z]{4}) there", "then": "code" },
+    { "when": "Go to (?P<url>https://[!-~]+)", "then": "web" },
+    { "when": "I cannot do this in a chat", "then": "unsupported" },
+    { "when": "What is your (?P<field>[^\\n?]+)\\?(?: One of (?P<options>[^.\\n]+)\\.)?(?: Or `(?P<skip>[^`\\n]+)`\\.)?(?: \\((?P<hint>[^\\n]+)\\))?", "then": "ask", "each": "`(?P<value>[^`]+)`(?: \\((?P<name>.*)\\))?" },
+    { "when": "Come in, (?P<name>[^\\n]+)", "then": "done" },
+    { "when": "That is not (?:right|how it looks)(?::[^\\n]*)?", "then": "retry", "reason": "wrongInput" },
+    { "when": "Somebody is at the door already", "then": "fail", "reason": "busy" },
+    { "when": "Stopped", "then": "fail", "reason": "cancelled" },
+    { "when": "The door stays shut: it was stopped", "then": "fail", "reason": "cancelled" },
+    { "when": "The door stays shut: (?s:.*)timed out", "then": "fail", "reason": "expired" },
+    { "when": "The door stays shut: (?s:.*)", "then": "fail", "reason": "bridgeError" },
+    { "when": "Nobody called [^\\n]+ is inside", "then": "fail", "reason": "notSignedIn" },
+    { "when": "What do you mean\\?", "then": "fail", "reason": "unknownCommand" },
+    { "when": "Now: [^\\n]+", "then": "note" }
+  ],
+  "fields": { "Phone number": "phone", "Password": "password", "Code": "code", "Nickname": "text" },
+  "states": { "on": "connected", "coming in": "connecting", "sent out": "signInAgain", "unpacking": "importing", "away": "interrupted", "lost": "interrupted" },
+  "web": {
+    "page": {
+      "url": "https://www.service.test/login",
+      "domains": ["service.test"],
+      "values": [
+        { "name": "session", "from": "cookie", "domain": "service.test" },
+        { "name": "visible", "from": "cookie", "domain": "service.test" }
+      ]
+    },
+    "example": {
+      "url": "https://example.com/login",
+      "domains": ["example.com"],
+      "values": [
+        { "name": "sessionid", "from": "cookie", "domain": "example.com" },
+        { "name": "csrftoken", "from": "cookie", "domain": "example.com" }
+      ]
+    }
+  }
+}

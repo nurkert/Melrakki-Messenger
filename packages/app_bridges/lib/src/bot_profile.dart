@@ -124,6 +124,7 @@ final class BotLogin {
     required this.kind,
     this.isRecommended = false,
     this.isForExperts = false,
+    this.isWithoutWindow = false,
     this.action,
   });
 
@@ -132,6 +133,9 @@ final class BotLogin {
   final SignInKind kind;
   final bool isRecommended;
   final bool isForExperts;
+
+  /// See [SignInMethod.isWithoutWindow].
+  final bool isWithoutWindow;
 
   /// Its own command. Null where the general one fits.
   final BotAction? action;
@@ -204,6 +208,9 @@ final class BotProfile {
     required this.web,
     required this.risk,
     this.people = const PeopleRules(),
+    this.helps = const {},
+    this.errors = const {},
+    this.isAlonePrivate = false,
     this.chats,
     this.delivery,
     this.isAdded = false,
@@ -235,6 +242,18 @@ final class BotProfile {
   final Map<String, WebPage> web;
   final RiskLevel risk;
   final PeopleRules people;
+
+  /// What helps, by the code that the bridge gives beside the state of an
+  /// account, or by what it says that the user should do.
+  final Map<String, LoginHelp> helps;
+
+  /// Why a sign-in failed, by the code of the program.
+  final Map<String, FailReason> errors;
+
+  /// Whether a room is a chat with one person if somebody of the service is
+  /// alone with the user there. Only for a program that marks its rooms and
+  /// does not say which of them are such chats.
+  final bool isAlonePrivate;
 
   /// What can be done in the chats of the service, where its bridge does not say
   /// so itself. Null if nothing is known.
@@ -276,6 +295,7 @@ final class BotProfile {
           kind: known[flow]?.kind ?? SignInKind.other,
           isRecommended: known[flow]?.isRecommended ?? false,
           isForExperts: known[flow]?.isForExperts ?? false,
+          isWithoutWindow: known[flow]?.isWithoutWindow ?? false,
           text: text,
         ),
     ];
@@ -298,6 +318,17 @@ final class BotProfile {
   }
 
   LoginState stateOf(String? word) => states[word] ?? LoginState.unknown;
+
+  /// What helps in [state]. The [code] says most. What the bridge wants the
+  /// user to do, its [action], comes second: some write "sign in" beside every
+  /// account that does not work.
+  LoginHelp helpIn(LoginState state, {String? code, String? action}) =>
+      switch (state) {
+        LoginState.connected ||
+        LoginState.connecting ||
+        LoginState.importing => state.help,
+        _ => helps[code] ?? helps[action] ?? state.help,
+      };
 
   /// The word in front of commands that [help] of the bot names, or null.
   String? prefixIn(String help) {

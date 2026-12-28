@@ -30,6 +30,43 @@ final class Weather {
   final double unsure;
 }
 
+/// Another program with words of its own, as data: which sentence of the
+/// framework it says how, and which of its commands does the same.
+final class Dialect {
+  Dialect.read(String text) {
+    final json = jsonDecode(text) as Map<String, Object?>;
+    profile = json['profile']! as String;
+    _hears = _rules(json['hears']);
+    _says = _rules(json['says']);
+  }
+
+  late final String profile;
+  late final List<(RegExp, String)> _hears;
+  late final List<(RegExp, String)> _says;
+
+  static List<(RegExp, String)> _rules(Object? json) => [
+    for (final rule in (json! as List).cast<List<Object?>>())
+      (RegExp(rule[0]! as String, dotAll: true), rule[1]! as String),
+  ];
+
+  static String _with(String text, List<(RegExp, String)> rules) {
+    var result = text;
+    for (final (from, to) in rules) {
+      result = result.replaceAllMapped(
+        from,
+        (match) => to.replaceAllMapped(
+          RegExp(r'\$(\d)'),
+          (gap) => match[int.parse(gap[1]!)] ?? '',
+        ),
+      );
+    }
+    return result;
+  }
+
+  String hear(String text) => _with(text, _hears);
+  String say(String text) => _with(text, _says);
+}
+
 final class ChatMessage {
   ChatMessage(this.id, this.body, {required this.isMine});
 
@@ -50,6 +87,7 @@ final class InventedBot implements BotRoom {
   InventedBot({
     this.weather = Weather.calm,
     int seed = 0,
+    this.dialect,
     Map<String, String> accounts = const {},
   }) : random = Random(seed),
        accounts = {...accounts};
@@ -58,6 +96,13 @@ final class InventedBot implements BotRoom {
   static const prefix = '!ex';
 
   Weather weather;
+
+  /// How it talks, if not like the ones of the framework. All else here knows
+  /// the sentences of the framework only.
+  final Dialect? dialect;
+
+  /// The links with which it has joined something.
+  final joined = <String>[];
 
   /// What the registry says of its bridge.
   bool isConfirmed = true;
@@ -327,6 +372,9 @@ final class InventedBot implements BotRoom {
   /// The same person writes from another device.
   void forgeCommand(String text) => _read(_add('$prefix $text', isMine: true));
 
+  /// How it says this sentence of the framework.
+  String words(String text) => dialect?.say(text) ?? text;
+
   BotSaid _said(
     ChatMessage message, {
     bool isImage = false,
@@ -336,7 +384,7 @@ final class InventedBot implements BotRoom {
   }) {
     final shown = {
       'msgtype': isImage ? 'm.image' : 'm.notice',
-      'body': message.body,
+      'body': isImage ? message.body : words(message.body),
     };
     return BotSaid(
       message.id,
@@ -394,7 +442,7 @@ final class InventedBot implements BotRoom {
   }
 
   void _read(ChatMessage message) {
-    var text = message.body;
+    var text = dialect?.hear(message.body) ?? message.body;
     if (!text.startsWith('$prefix ')) {
       if (text != 'help') return;
     } else {
@@ -432,6 +480,13 @@ final class InventedBot implements BotRoom {
         say(
           'Search results:\n\n* `15550111` / [Erika ${words.last}](https://matrix.to/#/@example_15550111:matrix.test)',
         );
+      case 'start-chat':
+        say(
+          'Created chat with `${words.last}` / [Erika](https://matrix.to/#/@example_${words.last}:matrix.test): [Erika](https://matrix.to/#/!chat:matrix.test)',
+        );
+      case 'join':
+        joined.add(words.last);
+        say('Successfully joined Example Group');
       case 'cancel':
         final cancel = _cancel;
         final isOpen = isSignInOpen;
@@ -631,7 +686,7 @@ final class InventedBot implements BotRoom {
 /// What an honest list of accounts cannot tell: who was connected when.
 BotTalk talkWith(InventedBot bot, ProfileBook book, {String? prefix}) =>
     BotTalk(
-      profile: book['example']!,
+      profile: book[bot.dialect?.profile ?? 'example']!,
       room: bot,
       bot: InventedBot.bot,
       holds: () => bot.isConfirmed,

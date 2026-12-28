@@ -106,6 +106,16 @@ final class WebScripts {
   final bool isNeeded;
 }
 
+/// A frame of another company in the page of a service, for a security check.
+final class WebFrame {
+  const WebFrame({required this.host, required this.path});
+
+  final String host;
+
+  /// With what its address begins.
+  final String path;
+}
+
 /// The page of a service on which somebody signs in, and all it may lead to.
 final class WebPage {
   const WebPage({
@@ -120,6 +130,7 @@ final class WebPage {
     this.scripts,
     this.isBackground = false,
     this.needsReview = false,
+    this.closedFrames = const [],
   });
 
   final Uri start;
@@ -149,6 +160,10 @@ final class WebPage {
   /// user has to see [start], [domains] and the names of [values] and agree
   /// before anything of it opens.
   final bool needsReview;
+
+  /// Frames that the page would like to have. None of them opens: whether they
+  /// may is not decided, and nothing reads this list but its own test.
+  final List<WebFrame> closedFrames;
 
   /// Whether [other] is the same in everything: where it begins and may lead,
   /// what is taken from it and how, and what runs in it. A page that is open
@@ -181,6 +196,7 @@ final class WebPage {
     [scripts?.atStart, scripts?.collect, scripts?.isNeeded],
     isBackground,
     needsReview,
+    for (final frame in closedFrames) [frame.host, frame.path],
   ]);
 
   /// Whether [address] may open in the window of this sign-in.

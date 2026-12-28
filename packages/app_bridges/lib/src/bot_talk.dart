@@ -399,6 +399,10 @@ final class BotTalk {
       return await exchange.answer;
     } on BridgeFailure catch (failure) {
       exchange.fail(failure);
+      // Closed after the line had left.
+      if (exchange.isAway && failure.reason == FailReason.unreachable) {
+        throw const BridgeFailure(FailReason.noAnswer);
+      }
       rethrow;
     } finally {
       if (_exchange == exchange) _exchange = null;

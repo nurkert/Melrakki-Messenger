@@ -67,7 +67,10 @@ final class ConnectionNow {
   final Leftovers leftovers;
 
   bool get isSigningIn =>
-      step != null && step is! SignInDone && step is! SignInFailed;
+      step != null &&
+      step is! SignInDone &&
+      step is! CheckDone &&
+      step is! SignInFailed;
 
   /// The sign-in was meant for one account and has led to another.
   bool get isOther => switch (step) {
@@ -126,6 +129,9 @@ abstract interface class BridgeConnection {
 
   /// See [SignIn.answer]. Fails with `EntryException` if nothing was sent.
   Future<void> answer(StepId step, SignInAnswer answer);
+
+  /// See [SignIn.wish].
+  Future<void> wish(StepId step, StepWish wish);
 
   /// Null if none runs.
   Future<CancelResult?> cancel();
@@ -449,7 +455,9 @@ final class _Connection implements BridgeConnection {
         ),
       );
     }
-    if (step is SignInFailed || step is SignInDone) _signIn = null;
+    if (step is SignInFailed || step is SignInDone || step is CheckDone) {
+      _signIn = null;
+    }
     if (step case SignInDone(:final login)) {
       // It is from the list, so that is what the list says now.
       _set(
@@ -477,12 +485,18 @@ final class _Connection implements BridgeConnection {
     WebStep() ||
     WaitStep() ||
     SignInDone() ||
+    CheckDone() ||
     SignInFailed() => true,
   };
 
   @override
   Future<void> answer(StepId step, SignInAnswer answer) =>
       _signIn?.answer(step, answer) ??
+      Future.error(const EntryException(EntryProblem.questionClosed));
+
+  @override
+  Future<void> wish(StepId step, StepWish wish) =>
+      _signIn?.wish(step, wish) ??
       Future.error(const EntryException(EntryProblem.questionClosed));
 
   @override

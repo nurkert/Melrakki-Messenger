@@ -68,6 +68,12 @@ MAY_READ_NAMES = {
         "whose_name", "matrix_directory", "matrix_settings", "matrix_pictures", "chat_names", "room_people",
         "message_search", "matrix_bridges", "bridge_marks", "links", "matrix_account")
 } | {"app/lib/src/chats/timeline_controller.dart"}  # compares names, and shows none
+# Names of bridge programs and of services stand in the bridges package and its profiles, so that a new one needs no code.
+BRIDGE_NAMES = re.compile(
+    r"mautrix|beeper|fi\.mau|half-shot|whatsapp|telegram|instagram|linkedin|discord|signal(?=bot|go\b)", re.I)
+MAY_NAME_BRIDGES = {
+    "packages/app_ui/lib/src/people/service.dart",  # the looks, by the ID of the service
+    "packages/app_matrix/lib/src/link_preview_event.dart"}  # an older form of previews in messages
 INVENTED_IMPRINT = "site/tests/"
 INVENTED = re.compile(r"Musterstraße \d+|12345 Musterstadt|Platz 42")  # the last one is a seat on a train
 errors = []
@@ -308,6 +314,19 @@ def check_name(path, text):
             fail(path, line_of(text, m.start()), "product name in code; use brand.yaml")
 
 
+def bridge_names(text):
+    """The lines of Dart code, without comments, that name a bridge program or a service."""
+    return [number for number, line in enumerate(text.split("\n"), 1)
+            if BRIDGE_NAMES.search(line) and not line.lstrip().startswith("//")]
+
+
+def check_bridge_names(path, text):
+    is_code = re.match(r"(?:app|packages/(?!app_bridges/)\w+)/lib/", path) and path.endswith(".dart")
+    if is_code and not path.endswith(".g.dart") and path not in MAY_NAME_BRIDGES:
+        for number in bridge_names(text):
+            fail(path, number, "name of a bridge program or a service; it belongs into app_bridges and its profiles")
+
+
 def check_license(path, text):
     if path.endswith((".dart", ".py", ".sh", ".js", ".mjs", ".ts", ".astro", ".css", ".rs", ".go")) \
             and "SPDX-License-Identifier: AGPL-3.0-or-later" not in "\n".join(text.split("\n")[:3]):
@@ -393,6 +412,8 @@ def main():
     for sample in OWN_TARGETS + NO_OWN_TARGETS:
         if bool(own_targets(sample)) != (sample in OWN_TARGETS):
             fail("tool/check_rules.py", 0, f"judges {sample!r} wrong")
+    if bridge_names("// WhatsApp\nfinal a = 'com.beeper.x';\nfinal b = 'mautrix';\nfinal c = signal;") != [2, 3]:
+        fail("tool/check_rules.py", 0, "does not find the names of bridges")
     paths = tracked()
     check_screenshots(paths)
     for path in paths:
@@ -411,6 +432,7 @@ def main():
             check_css(path, text)
         elif path.endswith(".dart"):
             check_dart(path, text)
+            check_bridge_names(path, text)
         elif path.endswith(".md"):
             check_links(path, text)
         elif path.endswith(".pbxproj"):
