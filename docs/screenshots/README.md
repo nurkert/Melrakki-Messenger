@@ -223,6 +223,14 @@ A new recovery key takes the place of the old one, and everything else stays.
 <a href="recovery-key-phone-dark.webp"><img src="small/recovery-key-phone-dark.webp" width="250" alt="A new recovery key takes the place of the old one, and everything else stays. (phone, dark)"></a>
 </p>
 
+One question for all services that the server is connected to.
+
+<p>
+<a href="other-services-phone.webp"><img src="small/other-services-phone.webp" width="250" alt="One question for all services that the server is connected to. (phone)"></a>
+<a href="other-services-phone-dark-german.webp"><img src="small/other-services-phone-dark-german.webp" width="250" alt="One question for all services that the server is connected to. (phone, dark, German)"></a>
+<a href="other-services-computer.webp"><img src="small/other-services-computer.webp" width="520" alt="One question for all services that the server is connected to. (computer)"></a>
+</p>
+
 All devices of an account, and which of them are confirmed.
 
 <p>
