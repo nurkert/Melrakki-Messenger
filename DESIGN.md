@@ -51,7 +51,7 @@ A style of our own between the systems: blurred, calm, a hairline and a soft sha
 | Signs in circles | Stand by their weight and not by their outline: the arrow back 0.9 of 24 further out. `optical` in `icons.json` has the list. Beside words they stay where they are; from right to left it is mirrored |
 | Below | Nothing fades. The list goes on to the edge of the screen and passes behind the search or the field. In a chat with lanes the messages end above the bends, because the lines need clear ground |
 | Above | One layer behind the fixed elements blurs what passes (`blur`) and covers it with the ground (`veil`). It is whole down to 6 below the lowest fixed element, whatever its real height is, and runs out over the next 34. Content begins where it is over, and a row that gets the keyboard or a screen reader comes out down to there. What is hidden behind the fixed elements takes no press |
-| Glass | Of what lies behind, a fifth shows (`shine`), blurred and more colourful, on the ground of the mode. So words on it keep 4.5 above a white picture as above a black one. On the layer it needs no blur of its own |
+| Glass | Of what lies behind, a fifth shows (`shine`), blurred and more colourful, on the ground of the mode. So words on it keep 4.5 above a white picture as above a black one. On the layer it needs no blur of its own. A blur is the most expensive thing on the screen, more than all the rows together: one for the layer, one for the field below, never two on each other, and all in one `BackdropGroup` |
 | Dialogs and sheets | Their buttons stand still below the content and do not float. There the short fade into their ground stays |
 | Less transparency, more contrast | Solid, with a line below the layer, and no lights |
 

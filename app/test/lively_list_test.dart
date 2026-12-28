@@ -8,6 +8,7 @@ import 'package:app/src/shared/action_button.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/rendering.dart' show RenderBackdropFilter;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -375,6 +376,30 @@ void main() {
       await tester.binding.delayed(const Duration(milliseconds: 900));
       expect(tester.binding.hasScheduledFrame, isFalse);
     }
+  }, platform: TargetPlatform.iOS);
+
+  testApp('two blurs are enough, and they share one look behind them', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    void check(Type place) {
+      final blurs = tester
+          .renderObjectList<RenderBackdropFilter>(
+            find.descendant(
+              of: find.byType(place),
+              matching: find.byType(BackdropFilter),
+            ),
+          )
+          .toList();
+      // The layer at the top and the field at the bottom.
+      expect(blurs, hasLength(2));
+      expect(blurs.map((blur) => blur.backdropKey).toSet(), hasLength(1));
+      expect(blurs.first.backdropKey, isNotNull);
+    }
+
+    check(ChatList);
+    await app.tap(find.text('Chat 0'));
+    check(ConversationView);
   }, platform: TargetPlatform.iOS);
 
   testApp('from right to left the head and the title are mirrored', (

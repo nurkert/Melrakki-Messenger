@@ -35,7 +35,8 @@ abstract final class AppFloat {
 /// system asks for less transparency.
 ///
 /// What lies behind is blurred and dimmed towards the ground, so words on the
-/// glass can be read whatever passes below it.
+/// glass can be read whatever passes below it. Glass in one [BackdropGroup]
+/// shares the costly look at what lies behind.
 class AppGlass extends StatelessWidget {
   const AppGlass({
     super.key,
@@ -104,7 +105,7 @@ class AppGlass extends StatelessWidget {
           ? content
           : ClipRRect(
               borderRadius: corners,
-              child: BackdropFilter(
+              child: BackdropFilter.grouped(
                 filter: _filters[theme.isDark]!,
                 child: content,
               ),
@@ -238,22 +239,23 @@ class AppTopEdge extends StatelessWidget {
     }
     final veil = theme.isDark ? AppEdge.veilDark : AppEdge.veilLight;
     final height = whole + AppEdge.run;
-    // One fine blur that reaches down to the end, and the strong one, both
-    // running out by a mask: a hard end of either would be seen as a line.
-    Widget blurred(double sigma, double from, double to) => Positioned.fill(
-      child: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-          child: CustomPaint(painter: _Mask(from, to)),
-        ),
-      ),
-    );
     return SizedBox(
       height: height,
       child: Stack(
         children: [
-          blurred(AppEdge.blurEnd, whole + AppEdge.run * 0.4, height),
-          blurred(AppEdge.blur, whole, whole + AppEdge.run * 0.8),
+          // One blur that runs out by a mask, or its end would be seen as a
+          // line. Not two: each of them costs as much as all of the list.
+          Positioned.fill(
+            child: ClipRect(
+              child: BackdropFilter.grouped(
+                filter: ImageFilter.blur(
+                  sigmaX: AppEdge.blur,
+                  sigmaY: AppEdge.blur,
+                ),
+                child: CustomPaint(painter: _Mask(whole + AppEdge.run * 0.45, height)),
+              ),
+            ),
+          ),
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(

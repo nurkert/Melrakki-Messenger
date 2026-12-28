@@ -27,20 +27,22 @@ class AppFloating extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FocusTraversalGroup(
     policy: OrderedTraversalPolicy(),
-    child: CustomMultiChildLayout(
-      delegate: _FloatingLayout(),
-      children: [
-        _part(
-          _Part.body,
-          1,
-          LayoutBuilder(
-            builder: (context, constraints) =>
-                builder(context, (constraints as _BodyConstraints).covered),
+    child: BackdropGroup(
+      child: CustomMultiChildLayout(
+        delegate: _FloatingLayout(),
+        children: [
+          _part(
+            _Part.body,
+            1,
+            LayoutBuilder(
+              builder: (context, constraints) =>
+                  builder(context, (constraints as _BodyConstraints).covered),
+            ),
           ),
-        ),
-        _part(_Part.top, 0, top),
-        _part(_Part.bottom, 2, bottom),
-      ],
+          _part(_Part.top, 0, top),
+          _part(_Part.bottom, 2, bottom),
+        ],
+      ),
     ),
   );
 

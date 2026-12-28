@@ -716,132 +716,136 @@ class _ConversationViewState extends ConsumerState<ConversationView>
       handlers: isCovered
           ? {for (final action in handlers.keys) action: null}
           : handlers,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned.fill(
-            bottom: media.viewInsets.bottom,
-            child: ValueListenableBuilder(
-              valueListenable: _bottom,
-              builder: (_, bottom, _) => _content(
-                texts,
-                view,
-                chat,
-                safe,
-                ending,
-                finder,
-                bottom: _belowMessages(bottom, safe, lanes, canSend: canSend),
-                lanes: lanes,
-                toast: toast,
-                built: built,
+      // The layer at the top and the glass below look at what lies behind them
+      // only once.
+      child: BackdropGroup(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+              bottom: media.viewInsets.bottom,
+              child: ValueListenableBuilder(
+                valueListenable: _bottom,
+                builder: (_, bottom, _) => _content(
+                  texts,
+                  view,
+                  chat,
+                  safe,
+                  ending,
+                  finder,
+                  bottom: _belowMessages(bottom, safe, lanes, canSend: canSend),
+                  lanes: lanes,
+                  toast: toast,
+                  built: built,
+                ),
               ),
             ),
-          ),
-          Positioned(
-            top: 0,
-            left: safe.left,
-            right: safe.right,
-            child: AppWindowRow(
-              padding: EdgeInsetsDirectional.only(
-                start: isNarrow ? 10 : 14,
-                end: 14,
-              ).resolve(Directionality.of(context)),
-              child: finder != null
-                  ? AppMeasured(
-                      onHeight: (height) => setState(() => _bar = height),
-                      child: FindBar(
-                        focusNode: _findFocus,
-                        onClose: _finder.close,
-                      ),
-                    )
-                  : hasBarInRow
-                  ? Row(
-                      children: [
-                        Expanded(child: title),
-                        const SizedBox(width: 12),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: barWidth),
-                          child: _laneBarOf(texts, lanes),
-                        ),
-                      ],
-                    )
-                  : title,
-            ),
-          ),
-          if (!lanes.filter.isAll && !hasBarInRow)
             Positioned(
-              top: safe.top + _barTop(safe, finder),
+              top: 0,
+              left: safe.left,
+              right: safe.right,
+              child: AppWindowRow(
+                padding: EdgeInsetsDirectional.only(
+                  start: isNarrow ? 10 : 14,
+                  end: 14,
+                ).resolve(Directionality.of(context)),
+                child: finder != null
+                    ? AppMeasured(
+                        onHeight: (height) => setState(() => _bar = height),
+                        child: FindBar(
+                          focusNode: _findFocus,
+                          onClose: _finder.close,
+                        ),
+                      )
+                    : hasBarInRow
+                    ? Row(
+                        children: [
+                          Expanded(child: title),
+                          const SizedBox(width: 12),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: barWidth),
+                            child: _laneBarOf(texts, lanes),
+                          ),
+                        ],
+                      )
+                    : title,
+              ),
+            ),
+            if (!lanes.filter.isAll && !hasBarInRow)
+              Positioned(
+                top: safe.top + _barTop(safe, finder),
+                left: safe.left + 14,
+                right: safe.right + 14,
+                child: AppMeasured(
+                  onHeight: (height) {
+                    if (height != _laneBar) setState(() => _laneBar = height);
+                  },
+                  child: _laneBarOf(texts, lanes, isWide: true),
+                ),
+              ),
+            if (isNarrow)
+              Positioned(
+                top: safe.top + _besideTop(safe, finder),
+                left: safe.left + 14,
+                right: safe.right + 14,
+                child: AppMeasured(
+                  onHeight: (height) => setState(() => _playing = height),
+                  child: PlayingBar(
+                    slot: widget.chatId,
+                    padding: const EdgeInsets.only(bottom: 8),
+                  ),
+                ),
+              ),
+            Positioned(
               left: safe.left + 14,
               right: safe.right + 14,
+              bottom: 12 + media.viewInsets.bottom + safe.bottom,
               child: AppMeasured(
                 onHeight: (height) {
-                  if (height != _laneBar) setState(() => _laneBar = height);
+                  final above = _measureAboveTabs(height, media, safe);
+                  if ((above > 0) != (_aboveTabs > 0) &&
+                      _room.columns.isNotEmpty) {
+                    // The field may grow higher or less high now.
+                    setState(() {});
+                  }
+                  _aboveTabs = above;
+                  _bottom.value = height;
                 },
-                child: _laneBarOf(texts, lanes, isWide: true),
-              ),
-            ),
-          if (isNarrow)
-            Positioned(
-              top: safe.top + _besideTop(safe, finder),
-              left: safe.left + 14,
-              right: safe.right + 14,
-              child: AppMeasured(
-                onHeight: (height) => setState(() => _playing = height),
-                child: PlayingBar(
-                  slot: widget.chatId,
-                  padding: const EdgeInsets.only(bottom: 8),
+                onLayout: _toTabs.moved,
+                child: ComposerArea(
+                  chatId: widget.chatId,
+                  ending: ending,
+                  maxHeight: _roomForField(media, safe, finder),
+                  controller: _text,
+                  focusNode: composerFocus,
+                  voice: _voice,
+                  canAttach: canAttach(view),
+                  isTargetLost: _hasBegun && !_isFinding,
+                  tabsKey: _tabs,
+                  tabsLink: _toTabs,
+                  actions: this,
                 ),
               ),
             ),
-          Positioned(
-            left: safe.left + 14,
-            right: safe.right + 14,
-            bottom: 12 + media.viewInsets.bottom + safe.bottom,
-            child: AppMeasured(
-              onHeight: (height) {
-                final above = _measureAboveTabs(height, media, safe);
-                if ((above > 0) != (_aboveTabs > 0) &&
-                    _room.columns.isNotEmpty) {
-                  // The field may grow higher or less high now.
-                  setState(() {});
-                }
-                _aboveTabs = above;
-                _bottom.value = height;
-              },
-              onLayout: _toTabs.moved,
-              child: ComposerArea(
-                chatId: widget.chatId,
-                ending: ending,
-                maxHeight: _roomForField(media, safe, finder),
-                controller: _text,
-                focusNode: composerFocus,
-                voice: _voice,
-                canAttach: canAttach(view),
-                isTargetLost: _hasBegun && !_isFinding,
-                tabsKey: _tabs,
-                tabsLink: _toTabs,
-                actions: this,
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: ValueListenableBuilder(
-              valueListenable: drops,
-              builder: (context, isOver, _) => AppDropTarget(
-                // Then the preview is the target.
-                isVisible: isOver && !isPreviewing,
-                text: texts.attachDrop(foreignName(texts.chatName(chat))),
-                note: texts.attachDropNote,
-                padding: EdgeInsets.fromLTRB(
-                  14,
-                  safe.top + _headerHeight,
-                  14,
-                  14 + safe.bottom,
+            Positioned.fill(
+              child: ValueListenableBuilder(
+                valueListenable: drops,
+                builder: (context, isOver, _) => AppDropTarget(
+                  // Then the preview is the target.
+                  isVisible: isOver && !isPreviewing,
+                  text: texts.attachDrop(foreignName(texts.chatName(chat))),
+                  note: texts.attachDropNote,
+                  padding: EdgeInsets.fromLTRB(
+                    14,
+                    safe.top + _headerHeight,
+                    14,
+                    14 + safe.bottom,
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

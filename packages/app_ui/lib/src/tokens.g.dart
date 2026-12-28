@@ -732,7 +732,6 @@ abstract final class AppSprings {
 /// The layer behind the fixed elements at the top, and glass.
 abstract final class AppEdge {
   static const double blur = 22;
-  static const double blurEnd = 5;
   static const double veilLight = 0.82;
   static const double veilDark = 0.78;
   static const double below = 6;

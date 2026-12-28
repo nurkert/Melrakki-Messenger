@@ -110,7 +110,7 @@ def render():
     group("AppSprings", "Springs as damping ratio and response in seconds.",
           [f"static const {k} = (damping: {float(v['damping'])}, response: {float(v['response'])});"
            for k, v in t["springs"].items()])
-    names = {"blur": "blur", "blur-end": "blurEnd", "veil-light": "veilLight", "veil-dark": "veilDark",
+    names = {"blur": "blur", "veil-light": "veilLight", "veil-dark": "veilDark",
              "below": "below", "run": "run", "shine": "shine"}
     group("AppEdge", "The layer behind the fixed elements at the top, and glass.",
           [f"static const double {n} = {number(str(t['edge'][k]))};" for k, n in names.items()])
