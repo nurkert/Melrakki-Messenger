@@ -153,7 +153,9 @@ final class TimelineView {
       if (!m.isMine || m.content is RedactedContent) continue;
       final hasGone = switch (m.report?.answer) {
         ServiceAnswer.arrived => true,
-        null => !isNewest && m.unreached == null && m.delivery == Delivery.sent,
+        null =>
+          m.isAtService ||
+              !isNewest && m.unreached == null && m.delivery == Delivery.sent,
         _ => false,
       };
       if (hasGone) break;

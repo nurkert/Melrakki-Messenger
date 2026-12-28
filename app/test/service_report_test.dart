@@ -255,7 +255,7 @@ void main() {
             kind: ChangeKind.edit,
             delivery: Delivery.failed,
             text: 'New words',
-            report: _unsure,
+            report: ServiceReport(ServiceAnswer.unsure),
           ),
         ],
       ),
