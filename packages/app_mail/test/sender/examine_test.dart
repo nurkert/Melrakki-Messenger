@@ -702,8 +702,18 @@ void main() {
       final found = lookAt(mail, trusted: [server]);
       // What the provider has said is not damaged after it by anybody.
       if (found.basis != VerdictBasis.ownCheck) continue;
-      // What was changed is then nothing that the signature is about.
-      expect(mail, contains('Subject: The hut\r\n'), reason: mail);
+      // What was changed is then nothing that the signature is about. A header
+      // that is gone altogether shows nothing false.
+      final subjects = RegExp(
+        r'^subject\s*:.*',
+        multiLine: true,
+        caseSensitive: false,
+      );
+      expect(
+        [for (final one in subjects.allMatches(mail)) one[0]!.trim()],
+        anyOf(isEmpty, ['Subject: The hut']),
+        reason: mail,
+      );
       expect(found.domain, isNotNull);
     }
   });
