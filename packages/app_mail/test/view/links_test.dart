@@ -42,6 +42,9 @@ void main() {
     expect(doubts('https://evil.com/', 'BANK.com'), other);
     expect(doubts('https://bank.com.evil.com/', 'bank.com'), other);
     expect(doubts('https://evil.example/', 'www.bank.example'), other);
+    // Neither many spaces nor another name in front can hide it.
+    expect(doubts('https://evil.com/', '${' \n' * 400}www.bank.com'), other);
+    expect(doubts('https://evil.com/', 'evil.com www.bank.com'), other);
     expect(doubts('https://bank.com/', 'www.bank.com'), isEmpty);
     expect(doubts('https://login.bank.com/a', 'bank.com'), isEmpty);
     expect(doubts('https://bank.com/', 'Your bank'), isEmpty);
@@ -86,12 +89,49 @@ void main() {
     });
     expect(doubts('mailto:ada@example.org', 'Ada@Example.org'), isEmpty);
     expect(read('mailto:a@example.org?subject=%FF', 'x'), isNull);
+    // Somebody who gets it without being named.
+    for (final (address, text, isOdd) in [
+      ('mailto:ada@example.org,spy@evil.com', 'ada@example.org', true),
+      ('mailto:ada@example.org;spy@evil.com', 'Write', true),
+      ('mailto:xada@example.org', 'ada@example.org', true),
+      ('mailto:ada@example.org', 'ada@example.org or bob@example.org', true),
+      (
+        'mailto:a@example.org,b@example.org',
+        'a@example.org b@example.org',
+        false,
+      ),
+    ]) {
+      expect(
+        doubts(address, text),
+        isOdd ? {LinkDoubt.otherPlace} : isEmpty,
+        reason: address,
+      );
+    }
+    // A line of the head is not to be had.
+    expect(read('mailto:a@example.org%0D%0ABcc:spy@evil.com', 'x'), isNull);
+    expect(
+      '${read('mailto:a@example.org?subject=1+1%0ABcc:%20x', 'x')!.target}',
+      'mailto:a@example.org?subject=1%2B1%20Bcc%3A%20x',
+    );
+    expect(read('mailto:%E2%80%AEa@example.org', 'x')!.place, 'a@example.org');
   });
 
   test('a number', () {
     expect(doubts('tel:+4930123456', '030 / 123 456'), isEmpty);
     expect(doubts('tel:+4930123456', '0900 555 777'), {LinkDoubt.otherPlace});
     expect(doubts('tel:+4930123456', 'Call us'), isEmpty);
-    expect(read('tel:%FF', 'x')!.place, '%FF');
+    expect('${read('tel:+49-30/12(34)', 'x')!.target}', 'tel:+49301234');
+    // Commands for the network, and numbers that go on dialling.
+    for (final number in [
+      '*21*0900555777%23', '%2A%2A21%2A1%23', '*%2306%23', '0301,,900', //
+      '030p1', '%FF', '', '+', '1;x=1,2,3#',
+    ]) {
+      final link = read('tel:$number', 'x');
+      expect(
+        link == null || '${link.target}' == 'tel:1',
+        isTrue,
+        reason: number,
+      );
+    }
   });
 }

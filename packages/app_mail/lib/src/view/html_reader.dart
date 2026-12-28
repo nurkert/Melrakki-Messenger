@@ -271,7 +271,14 @@ final class _HtmlReader {
       case 'a':
         final link = _links.read(
           element.attributes['href'],
-          seenLetters(element.text),
+          seenLetters(
+            // A picture that is not loaded shows its words.
+            [
+              element.text,
+              for (final picture in element.getElementsByTagName('img'))
+                ?picture.attributes['alt'],
+            ].join(' '),
+          ),
         );
         children(
           _Around(
