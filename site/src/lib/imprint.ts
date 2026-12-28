@@ -6,6 +6,7 @@ import { fromHtml } from 'hast-util-from-html';
 import { sanitize, type Schema } from 'hast-util-sanitize';
 import { toHtml } from 'hast-util-to-html';
 import { toString } from 'hast-util-to-string';
+import { warn } from './warn.ts';
 
 export interface Block { html: string; /** Short facts, such as a postal address or a phone number. */ lines: boolean }
 export interface Section { heading: string | null; blocks: Block[] }
@@ -194,7 +195,7 @@ export async function loadImprint(address = process.env.IMPRINT_URL, title = pro
   return (once ??= fetchPage(address.trim()).then((html) => {
     const sections = readPage(html, title?.trim() || undefined);
     // Said loudly, but no reason to keep the old site: the page is the owner's own.
-    if (!hasContact(sections)) console.warn('::warning title=Imprint::The page names no usable mail address. Visitors cannot write to the owner.');
+    if (!hasContact(sections)) warn('Imprint', 'The page names no usable mail address. Visitors cannot write to the owner.');
     return sections;
   }));
 }

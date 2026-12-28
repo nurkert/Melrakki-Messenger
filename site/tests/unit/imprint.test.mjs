@@ -15,6 +15,7 @@ before(async () => {
     const routes = {
       '/good': () => answer.writeHead(200, html).end(invented),
       '/moved': () => answer.writeHead(302, { location: '/good' }).end(),
+      '/nomail': () => answer.writeHead(200, html).end(invented.replaceAll('erika@beispiel.example', 'erika (at) beispiel.example')),
       '/gone': () => answer.writeHead(404, html).end(invented),
       '/broken': () => answer.writeHead(500, html).end(invented),
       '/text': () => answer.writeHead(200, { 'content-type': 'text/plain' }).end(invented),
@@ -164,4 +165,14 @@ test('a page without a usable mail address is noticed, and nothing is guessed', 
   assert.equal(hasContact(without), false);
   assert.match(JSON.stringify(without), /erika \(at\) beispiel\.example/);
   assert.equal(hasContact(page(`${long}<p><a href="mailto:erika.beispiel.example">erika</a></p>`)), false);
+});
+
+test('a page without a usable address is taken, with a warning that GitHub shows', async (t) => {
+  const { mock } = t.mock.method(console, 'warn', () => {});
+  assert.ok(await loadImprint(`${server.address}/nomail`));
+  assert.equal(mock.callCount(), 1);
+  const [said] = mock.calls[0].arguments;
+  // GitHub reads a command only at the start of a line, and the build stands in the middle of one.
+  assert.match(said, /^\n::warning title=Imprint::/);
+  assert.ok(!said.includes('beispiel'), 'a warning must not contain the page');
 });

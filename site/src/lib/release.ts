@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { fetchReleases, isPreview, readReleases, type Release } from './releases';
 import { brand } from './site';
+import { warn } from './warn';
 
 let once: Promise<Release | null> | undefined;
 
 const read = async (address: string, token?: string) => {
   const found = readReleases(await fetchReleases(address, token), brand.repository);
   if (found && !isPreview(found)) {
-    console.warn('::warning title=Downloads::This is no preview any more, but the page still calls it one. Change the texts in site/src/text.');
+    warn('Downloads', 'This is no preview any more, but the page still calls it one. Change the texts in site/src/text.');
   }
   return found;
 };
