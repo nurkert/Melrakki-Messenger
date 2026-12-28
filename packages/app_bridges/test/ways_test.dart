@@ -196,13 +196,14 @@ void main() {
       chat,
       way,
     ) {
+      final next = s.sibling().connector;
       way.change(chat.connector);
       Object? result;
       way
           .signOut(_login)
           .then<void>((_) => result = 'out', onError: (Object e) => result = e)
           .ignore();
-      way.change(s.sibling().connector);
+      way.change(next);
       s.pass(const Duration(seconds: 10));
       expect(result, 'out');
       expect(chat.bot.accounts, isEmpty);
