@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
@@ -11,7 +12,7 @@ import 'package:html/src/token.dart' show Token;
 
 import 'links.dart';
 import 'sight.dart';
-import 'style_sheet.dart' show lower;
+import 'style_sheet.dart' show lower, viewWidth;
 import 'view_limits.dart';
 
 /// What [readHtml] found.
@@ -154,6 +155,9 @@ final _unseen = RegExp(
 String seenLetters(String text) => text.replaceAll(_unseen, '');
 
 final _gaps = RegExp(r'[ \t\r\n\f]+');
+
+/// It can push what follows out of a box.
+final _longGap = RegExp('(?:\u00A0 ?){16}');
 
 /// What the elements around a text make of it.
 final class _Around {
@@ -302,7 +306,14 @@ final class _HtmlReader {
     if (isBlank && _spans.isEmpty) return;
     if (isBlank ? look.sight() == Sight.hidden : !_isSeen(look)) return;
     if (!isBlank) {
-      if (look.room.isFinite && _isWide(text, look)) _note();
+      final room = min(
+        look.isClipped ? min(look.room, viewWidth) : look.room,
+        look.groundRoom,
+      );
+      if (room.isFinite && _isWide(text, look, room) ||
+          _longGap.hasMatch(text)) {
+        _note();
+      }
       _heading = around.heading;
       _isPreformatted |= look.isPreformatted;
     }
@@ -321,9 +332,9 @@ final class _HtmlReader {
   }
 
   /// Whether a word is wider than the box that cuts it off.
-  static bool _isWide(String text, Look look) {
+  static bool _isWide(String text, Look look, double room) {
     var start = 0;
-    final most = look.room / ((look.size ?? 16) * .5);
+    final most = room / ((look.size ?? 16) * .5);
     for (final gap in _gaps.allMatches(text)) {
       if (gap.start - start > most) return true;
       start = gap.end;
@@ -399,7 +410,9 @@ final class _HtmlReader {
     final written = seenLetters(element.attributes['alt'] ?? '')
         .replaceAll(_gaps, ' ')
         .trim();
-    if ((width ?? 0) > look.room) _note();
+    if (look.isClipped && (width ?? 0) > min(look.room, viewWidth) * .8) {
+      _note();
+    }
     if ((width ?? 99) <= 2 || (height ?? 99) <= 2) {
       // Only there to tell the sender that somebody looks.
       if (written.isNotEmpty) _note();

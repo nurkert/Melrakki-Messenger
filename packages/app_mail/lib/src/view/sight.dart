@@ -116,7 +116,7 @@ final class Look {
         size == null ||
         size < 6 ||
         size > 200 ||
-        contrast < _faint ||
+        ink.faded(opacity).contrastOn(ground) < _faint ||
         escapes &&
             grounds.any((one) => one == null || ink.contrastOn(one) < _faint);
     return isDoubtful ? Sight.doubtful : Sight.shown;
@@ -275,7 +275,8 @@ final class Styles {
         ConditionKind.ends => value != '' && (written ?? '').endsWith(value!),
         ConditionKind.contains =>
           value != '' && (written ?? '').contains(value!),
-        ConditionKind.word => written?.split(' ').contains(value) ?? false,
+        ConditionKind.word =>
+          value != '' && (written?.split(' ').contains(value) ?? false),
         ConditionKind.link =>
           element.localName == 'a' && element.attributes.containsKey('href'),
         ConditionKind.first => element.previousElementSibling == null,
@@ -480,6 +481,7 @@ final class _Box {
   bool _hasPicture = false;
   bool _isHidden = false;
   bool _isRound = false;
+  double _radius = 0;
   bool _isNoWrap = false;
   double _opacity = 1;
   double? _line;
@@ -534,6 +536,12 @@ final class _Box {
     }
 
     if (attributes.containsKey('hidden')) _isHidden = true;
+    if (const {'table', 'img', 'iframe'}.contains(_tag)) {
+      _floats = const {
+        'left',
+        'right',
+      }.contains(lower(attributes['align'] ?? ''));
+    }
     if (attributes.containsKey('popover')) mayCover = true;
     _isRtl = switch (lower(attributes['dir'] ?? '')) {
       'rtl' => true,
@@ -555,7 +563,8 @@ final class _Box {
     }
     // Space around every cell.
     for (final name in const ['cellpadding', 'cellspacing']) {
-      if ((int.tryParse(attributes[name] ?? '') ?? 0) > 100) mayCover = true;
+      final space = int.tryParse(attributes[name] ?? '') ?? 0;
+      if (space > (parent.isClipped ? 25 : 100)) mayCover = true;
     }
     if (_tag == 'font') colour('color', (value) => _ink = value);
   }
@@ -695,7 +704,9 @@ final class _Box {
       case 'border-radius' || '-webkit-border-radius':
       case 'border-top-left-radius' || 'border-top-right-radius':
       case 'border-bottom-left-radius' || 'border-bottom-right-radius':
+        final radius = _lengths(value.replaceAll(' / ', ' ')).nonNulls;
         _isRound = value.contains('%');
+        _radius = radius.fold(0, max);
         return !value.contains('(');
       case 'list-style' || 'list-style-type':
         return !value.contains(RegExp('["\']'));
@@ -890,12 +901,27 @@ final class _Box {
     }
 
     final isClipped = parent.isClipped || cuts && _cuts;
-    final beside = max(of('margin-left') ?? 0, 0) + (of('padding-left') ?? 0);
-    final isFull = hasGround && height != null && _needsMore(height);
+    // Browsers move what is in these by themselves.
+    final own = switch (_tag) {
+      'ul' || 'ol' || 'blockquote' || 'dd' || 'menu' || 'dir' => 40,
+      _ => 0,
+    };
+    final beside =
+        max(of('margin-left') ?? 0, 0) + (of('padding-left') ?? 0) + own;
+    final isFull =
+        height != null &&
+        (hasGround || !isOfTable) &&
+        (_needsMore(height) || hasGround && !isOfTable && !_isLine(height));
+    // How wide a table gets is not worked out.
+    final isWideTable =
+        _tag == 'table' && min(parent.room, parent.groundRoom) < viewWidth ||
+        _tag == 'tr' && element.children.length > 4 && parent.isClipped;
     final ownWidth = of('width') ?? of('min-width') ?? _width;
     final isNarrow =
         isFull ||
         _isRound ||
+        // More than the round ends of a button.
+        _radius > 60 && (height ?? 0) > 100 ||
         _line != null && _line! < (_size ?? 16) * .7 ||
         !isPart &&
             (height != null && height < 14 && !isOfTable ||
@@ -904,7 +930,7 @@ final class _Box {
         parent.isDoubtful ||
         cuts &&
             (height != null && (_cuts || height < 40) ||
-                width != null && width < 60 ||
+                width != null && width < 300 ||
                 isOfTable && _cuts ||
                 parent.isRow ||
                 _display.contains('flex') ||
@@ -920,6 +946,7 @@ final class _Box {
         (of('word-spacing') ?? 0).abs() > 10 ||
         isClipped &&
             (_isNoWrap ||
+                isWideTable ||
                 _isPreformatted ||
                 parent.inset + beside > min(parent.room, viewWidth) * .4 ||
                 (ownWidth ?? 0) > min(parent.room, viewWidth) * 1.1 ||
@@ -947,6 +974,9 @@ final class _Box {
           parent.isNarrow ||
           (ownWidth ?? 0) > parent.groundRoom * 1.1 ||
           isFull ||
+          isWideTable ||
+          parent.groundRoom < viewWidth &&
+              (_isPreformatted || beside > parent.groundRoom * .3) ||
           _isNoWrap,
       ink: _ink,
       fill: _fill,
@@ -977,6 +1007,17 @@ final class _Box {
   }
 
   double? get _width => double.tryParse(element.attributes['width'] ?? '');
+
+  /// Whether it is a line of words such as a button, that fits into [height].
+  bool _isLine(double height) =>
+      (_size ?? 99) <= height &&
+      (_line ?? 0) <= height * 1.2 &&
+      element
+          .querySelectorAll(
+            'p,div,h1,h2,h3,h4,h5,h6,hr,img,br,table,ul,ol,pre,center,button,'
+            'blockquote,iframe,input,video,object',
+          )
+          .isEmpty;
 
   /// Whether the words need more lines than fit into [height], by a rough count.
   bool _needsMore(double height) {

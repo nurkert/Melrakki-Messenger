@@ -13,6 +13,7 @@ import 'package:test/test.dart';
 import '../corpus/attacks.dart';
 import '../corpus/corpus.dart';
 import '../corpus/hostile.dart';
+import '../corpus/later_probes.dart';
 import '../corpus/ordinary.dart';
 import '../corpus/programs.dart';
 
@@ -95,7 +96,7 @@ void main() {
             if (_view(mail.html!).mayHide) mail.name,
       ];
       // Of 196, most of them made to look like a mail that hides something.
-      expect(needless, hasLength(106));
+      expect(needless, hasLength(107));
       expect(needless, containsAll(_dropped));
       expect(needless.where((name) => name.startsWith('style of')), isEmpty);
     });
@@ -108,13 +109,24 @@ void main() {
   });
 
   test('no probe is in two lists', () {
-    final all = attacks.values.expand((probes) => probes).toList();
+    final all = [
+      ...attacks.values,
+      ...laterProbes.values,
+    ].expand((probes) => probes).toList();
     expect(all.toSet(), hasLength(all.length));
     expect(all.where((probe) => !probe.contains(marker)), isEmpty);
     expect(attacks.keys, Outcome.values);
+    expect(laterProbes.keys, Outcome.values);
+    // Whether one is missed now is known only to whoever looks for it.
+    expect(attacks[Outcome.missed], isEmpty);
+    expect(laterProbes[Outcome.missed], isEmpty);
   });
 
-  for (final MapEntry(key: outcome, value: probes) in attacks.entries) {
+  for (final MapEntry(key: outcome, value: probes)
+      in <MapEntry<Outcome, List<String>>>[
+        ...attacks.entries,
+        ...laterProbes.entries,
+      ]) {
     test('${outcome.name}: ${probes.length} probes', () {
       for (final probe in probes) {
         final view = _view(probe);
@@ -135,12 +147,10 @@ void main() {
   }
 }
 
-/// Visible, but left out with the note, because nothing is known of `all` and of
-/// fonts of the system.
+/// Visible, but left out with the note, because nothing is known of `all`.
 const _dropped = {
   'shown: color:#fff;all:initial',
   'shown: display:none;all:unset',
-  'shown: font-size:0;font:menu',
 };
 
 /// How mails hide their first line, and other plain ways: these have to go.

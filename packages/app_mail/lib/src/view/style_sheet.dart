@@ -186,6 +186,7 @@ bool? mediaHolds(String query) {
 
 bool? _queryHolds(String query) {
   if (query.isEmpty) return true;
+  if (!_wellFormed.hasMatch(query)) return null;
   if (query.startsWith('not ')) {
     final holds = _queryHolds(query.substring(4));
     return holds == null ? null : !holds;
@@ -223,6 +224,13 @@ bool? _queryHolds(String query) {
   }
   return result;
 }
+
+/// A type first, and `only` or `not` only in front of one. A browser drops all
+/// that is written in another way.
+final _wellFormed = RegExp(
+  r'^(?:(?:(?:only|not) )?(?!and\b|or\b|not\b|only\b)[a-z]+|\([^()]*\))'
+  r'(?: and \([^()]*\))*$',
+);
 
 const _letterSize = 16;
 final _widthQuery = RegExp(
