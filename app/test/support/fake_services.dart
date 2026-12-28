@@ -41,6 +41,9 @@ final class FakeServices with FakeCalls implements ChatServices {
   List<SignedOutService> _out = [];
   List<UnreadableService> _unreadable = [];
   int _arriving = 0;
+
+  /// What looking does not find.
+  List<String> missing = const [];
   bool _isLooking = false;
 
   /// What the next yes comes to, by the ID of the service.
@@ -61,6 +64,7 @@ final class FakeServices with FakeCalls implements ChatServices {
     unreadable: _unreadable,
     out: _goneOut,
     arriving: _arriving,
+    missing: _found == null ? const [] : missing,
   );
 
   @override

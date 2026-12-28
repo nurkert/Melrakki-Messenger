@@ -11,7 +11,6 @@ import '../chats/bridge_bots.dart';
 import '../chats/session_providers.dart';
 import '../shared/failure_text.dart';
 import 'service_dialog.dart';
-import 'service_providers.dart';
 import 'services_providers.dart';
 import 'services_texts.dart';
 
@@ -564,7 +563,8 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
     final now = ref.read(servicesProvider);
     final isOpen =
         now.found?.any((s) => s.doubts.contains(ServiceDoubt.notChecked)) ??
-        now.unanswered.isNotEmpty;
+        // Also without a question: what is missing is known only then.
+        true;
     // Not while this is built.
     if (isOpen) {
       scheduleMicrotask(() {
@@ -596,6 +596,9 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
     final texts = AppLocalizations.of(context);
     final now = ref.watch(servicesProvider);
     final hides = ref.watch(hidesBotsProvider);
+    final withChats = {
+      for (final chat in ref.watch(chatsProvider)) ?chat.bridge?.id,
+    };
     final lines = <String, _Line>{
       for (final one in now.shown)
         '${one.bot} ${one.service}': (
@@ -643,7 +646,7 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
                     ref.read(hidesBotsProvider.notifier).set(hides: hides),
               ),
               for (final one in now.shown)
-                if (serviceToSignIn(now, one.id) != null)
+                if (one.stop == null && (one.canSignIn || one.hasAccounts))
                   AppRow(
                     key: ValueKey('accounts ${one.id}'),
                     icon: AppIcons.person,
@@ -651,7 +654,11 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
                     // Another account there can still work.
                     text: now.out[one.id]?.isAll ?? false
                         ? texts.serviceNotConnectedRow
-                        : texts.serviceOpenRow,
+                        : !one.canSignIn
+                        ? texts.serviceAccountsRow
+                        : withChats.contains(one.id)
+                        ? texts.serviceOpenRow
+                        : texts.serviceNoChatsRow,
                     onPressed: () => unawaited(openService(context, one)),
                   ),
               if (all.isNotEmpty) AppSectionLabel(texts.servicesEach),
@@ -659,6 +666,12 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
                 _line(texts, line, hides: hides),
                 const SizedBox(height: 6),
               ],
+              if (now.missing.isNotEmpty)
+                _words(
+                  context,
+                  texts.servicesMissing(now.missing.join(', ')),
+                  isQuiet: true,
+                ),
               if (now.isLooking && all.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(18),

@@ -40,6 +40,8 @@ void main() {
     );
     expect(ServicesNow(shown: [well, wrong]).stopped, [wrong]);
     expect(well.canSignIn, isFalse);
+    expect(well.hasAccounts, isFalse);
+    expect(ServicesNow(missing: ['C']).missing, ['C']);
   });
 
   test('two finds are the same only if all about them is', () {

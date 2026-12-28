@@ -35,6 +35,8 @@ A Dart workspace of small packages. Dependencies only point inward to `app_core`
 
 Libraries: `matrix` (Famedly) with `vodozemac`, `sqlite3` with SQLCipher, `flutter_secure_storage`, `riverpod`, `re2`, and `enough_mail` (MPL-2.0) behind our own interface, at least 3.0.0 because older versions have serious security bugs. If it fails the stage 3a check (QRESYNC, IDLE, OAuth, large mailboxes, malformed mails), a Rust IMAP and MIME library takes its place.
 
+The squares of a code to scan are worked out by `qr` (BSD-3-Clause, needs only `meta`, pinned): a small library that has long existed for exactly this, while one with widgets would bring a drawing of its own. Melrakki draws the squares itself. Nothing in the app reads codes or pictures of them.
+
 Pictures are read by Flutter and written by `image`; `mime` names the type of a file. `blurhash_dart` has had no release since 2023. It stays because it only turns a short text into a tiny picture and back, and that text is checked for its length and its number of parts first. If it breaks, a preview without a blurhash takes its place.
 
 For video and sound: AVPlayer on Apple systems, GStreamer (LGPL-2.1, from the Linux distribution, not shipped by us), Media3 (Apache-2.0) on Android, `record` (BSD-3-Clause) for the microphone, and `libogg`, `libopus`, `libopusenc` and `opusfile` (all BSD-3-Clause) for voice messages. A build hook downloads the sources of these four, checks their SHA-256 and compiles them. No scanner watches them, so their releases are checked by hand before each of ours.
@@ -244,13 +246,13 @@ Nobody ever writes to a bot or copies a cookie, token or command. Connecting tak
 | Done, failed | The connected account, or one sentence that says what to do next |
 | Not supported | Another way to sign in, or the bot's chat |
 
-- **The best way comes first.** Melrakki asks the bridge which ways it offers and puts the easiest for this device on top: on a phone a way without a QR code where there is one. The others stay one tap away; ways for experts are hidden behind "More".
+- **The best way comes first.** Melrakki asks the bridge which ways it offers and puts the easiest for this device on top: on a phone a way without a QR code where there is one. The others stay one tap away; ways for experts stand apart below them.
 - **Done is proven, not read.** Melrakki reads the bridge's list of accounts before and after. A new sign-in counts only if a new account ID is there and connected; signing in again counts only if the same ID changed to connected. An account that was there before proves nothing.
 - **Feedback at every moment:** loading, waiting for the service, connecting, importing chats, done. Every step has a time limit, because a bot can fall silent.
 - **Cancel** ends the sign-in on the bridge too. Where a bridge cannot cancel, as with Discord's QR code, Melrakki hides the code and says that it runs out by itself. If a sign-in from another app is open, Melrakki asks before ending it.
 - **A lost sign-in,** for example after a restart of the bridge, is named as such and starts again with one tap.
 - **An expired session** offers "Sign in again" in the affected chats and keeps the history. Bridgev2 bots report this in a machine-readable field; Melrakki trusts it only from the confirmed bot. The page names the account that is meant and says that another one would replace it, because the bridge then signs the old one out at the service. If another ID comes back, Melrakki says so clearly.
-- **Every account** has a visible "Disconnect".
+- **Every account** has a page with "Sign out".
 - **Honest notice before connecting:** the bridge can use this account like a signed-in device, and the service may object to unofficial clients. For services with a high risk it says that they forbid it and may close the account.
 
 **QR code with the service's app on the same phone.** A phone cannot scan its own screen, and Signal's app on purpose does not link from an address or a picture in the photo library, so that nobody can be tricked into linking a stranger's device. Melrakki does not work around this. The code has to be on another screen for a moment:
@@ -259,7 +261,7 @@ Nobody ever writes to a bot or copies a cookie, token or command. Connecting tak
 2. **Any second phone, tablet or computer** photographs the code, and the service's app scans that picture. Melrakki explains this in three pictures, asks for a fresh code only once the other device is ready, and shows the seconds left. Signal's bridge renews the code every 45 seconds; a late scan uses the next one.
 3. **Later, at a computer.** Linking is needed once and then serves all devices, so Melrakki offers a reminder.
 
-This applies to every QR step on a phone, whatever the service.
+This applies to every QR step on a phone, whatever the service. Built is the small form: the app draws the code with the help of `qr` (section 2), and a phone first says to open the app on a computer or on a second phone and to sign in there. The first way needs a transport between devices, and the second one does not work yet, because leaving the app to scan the photo ends the sign-in. There is no reminder.
 
 **Web sign-in.** The page opens in a window inside Melrakki, which waits until all required values exist and the address means "signed in", passes them to the bridge and closes. Page and requested values come from the API, or from the profile when the chat is used. The API names no list of allowed domains, and what it names is chosen by the bridge. Where a profile exists, its domains are therefore the limit for the API too, and anything outside is refused. For a service without a profile Melrakki shows page, domains and requested values before the window opens, as for an imported profile. Two-factor codes, security checks and cookie notices happen on the service's page, as the person knows them.
 

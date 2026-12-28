@@ -185,6 +185,12 @@ bool canRepeat(FailReason reason) => switch (reason) {
   FailReason.notConfirmed => false,
 };
 
+/// Whether another way to sign in can lead further than the one that has ended.
+bool hasOtherWay(FailReason reason) =>
+    reason == FailReason.needsOtherMethod ||
+    reason == FailReason.notSupported ||
+    reason == FailReason.captcha;
+
 /// Whether the words of the bridge say more than the sentence of the app.
 bool saysMore(FailReason reason) =>
     reason == FailReason.bridgeError ||

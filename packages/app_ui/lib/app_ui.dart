@@ -15,6 +15,7 @@ export 'src/controls/app_key_recorder.dart';
 export 'src/controls/app_pressable.dart';
 export 'src/controls/app_progress_line.dart';
 export 'src/controls/app_row.dart';
+export 'src/controls/app_scan_code.dart';
 export 'src/controls/app_segmented.dart';
 export 'src/controls/app_slider.dart';
 export 'src/controls/app_spinner.dart';

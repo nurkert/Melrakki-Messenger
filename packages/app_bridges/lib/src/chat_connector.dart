@@ -71,6 +71,12 @@ final class ChatConnector implements BridgeConnector {
         login,
   ];
 
+  /// Whether the last list was understood in full and does not name [login].
+  bool isGone(LoginId login) => _logins.isComplete && _logins[login] == null;
+
+  /// The ways to sign in that the bot has named.
+  List<SignInMethod> get methods => _contact.methods;
+
   /// What still lies in the chat although it should be gone.
   Stream<Leftovers> get leftovers => _contact.room.leftovers;
 
