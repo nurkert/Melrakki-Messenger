@@ -350,6 +350,8 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
         if (before != null)
           Text(
             before,
+            // The name above is only to be seen.
+            semanticsLabel: '$name. $before',
             style: theme.text(
               AppTextSizes.small,
               color: theme.colors.textMuted,

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app/src/commands/shortcuts.dart';
 import 'package:app/src/commands/shortcuts_dialog.dart';
+import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:app_vault/app_vault.dart' show ProfileStore;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'home_test.dart' show testApp;
@@ -321,6 +323,37 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testApp('from right to left it fits too, and is read with its name', (
+    tester,
+  ) async {
+    final (app, sharing) = await _open(
+      tester,
+      size: const Size(360, 640),
+      textScale: 2,
+    );
+    sharing.receive(SharedKind.shortcuts, 'linux/goBack', {'combo': 'F6'});
+    await app.settle();
+    await openEditor(app);
+    final said = find.bySemanticsLabel(
+      RegExp(r'^.+\. From another device\. Before: .+$'),
+    );
+    expect(said, findsOneWidget);
+    await app.showMirrored(
+      UncontrolledProviderScope(
+        container: (app.phase as Unlocked).content,
+        child: const ShortcutsDialog(),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final row = find.byKey(const ValueKey(AppAction.goBack));
+    final name = find.descendant(of: row, matching: find.byType(Text)).first;
+    expect(tester.getTopRight(name).dx, greaterThan(tester.getCenter(row).dx));
+    expect(
+      tester.getTopLeft(find.byType(AppKeyRecorder).first).dx,
+      lessThan(180),
+    );
   });
 
   testApp('the notice fits on a small screen with large text', (tester) async {
