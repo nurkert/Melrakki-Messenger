@@ -189,16 +189,31 @@ Style sheets behind a web address are not loaded; the mail gets the note. Mails 
 
 ## What became of it
 
-Decided on 2026-12-28, when the reading view was built: **a smaller set of rules**, in `packages/app_mail/lib/src/view`. It has about 1,650 lines where the prototype has about 6,150 in the same format. It reads only CSS that is written plainly. Text is left out only where a plain way of hiding it is certain; everything else that is unusual is shown, and the mail gets the note.
+Decided on 2026-12-28, when the reading view was built, and confirmed by a review with new probes on the same day: **a smaller set of rules**, in `packages/app_mail/lib/src/view`. It has about 1,900 lines where the prototype has about 6,150 in the same format. It reads only CSS that is written plainly. Text is left out only where a plain way of hiding it is certain; everything else that is unusual is shown, and the mail gets the note.
 
-| | Prototype | Now |
-|---|---|---|
-| 913 known probes that cannot be read | 4 without the note, 166 shown with it | 0 and 616 |
-| 505 known probes that can be read | 186 not shown, 71 needless notes | 69 and 336 |
-| 12 mails in the style of programs of today | 2 needless notes | none |
-| 300 later probes that cannot be read, before anything was changed for them | 20 without the note | **39 without the note** |
-| 213 later probes that can be read | 39 not shown | 12 not shown |
+**New probes.** Each cell is from before anything was changed for the probes of its row. "First" is the smaller version as it was built, "Now" the one after the review. *Missed* means: cannot be read in Chrome, and shown without the note. *Lost* means: can be read in Chrome, and not shown.
 
-The smaller rules lose less visible text and flag more. They also missed about twice as many of the later probes, nearly all of them text that runs over the edge of a box. That whole kind sets the note now; how many others remain, nobody knows. The later probes were written by the author of the rules.
+| Probes | cannot be read | Missed: prototype | first | now | can be read | Lost: prototype | first | now |
+|---|---|---|---|---|---|---|---|---|
+| 513 of the author of the rules | 300 | 20 | 39 | – | 213 | 39 | 12 | – |
+| 700 of the reviewer, many kinds | 333 | 12 | 13 | – | 367 | 98 | 34 | – |
+| 144 of the reviewer, aimed at what no other had tried | 55 | 11 | **27** | **27** | 89 | 7 | 4 | 4 |
+| 162 more of this kind, after the repairs for the row above | 91 | 3 | **12** | **11** | 71 | 11 | 2 | 2 |
+| 3,000 pages drawn by lot from a grammar of tags and styles | 696 | 61 | 18 | 17 | 2,304 | 226 | 74 | 70 |
+| – of these missed in a large window too, so not only further down on the page | | 12 | 0 | 0 | | | | |
+| 1,500 pages by lot that nearly all clip, push and cover, after all repairs | 253 | 23 | 12 | 3 | 1,247 | 113 | 43 | 42 |
+| – of these missed in a large window too | | 5 | 1 | 0 | | | | |
+
+What follows from it:
+
+- **Against somebody who looks for a gap, the smaller rules are weaker than the prototype.** In the aimed rows they missed two to four times as many. Each time these were a kind that nobody had thought of: the ground of a part of a line that lies over the line above it, shadows, boxes that are lower than what they hold, `[align=CENTER]` in another case. Each kind is repaired as a whole now, and the next person will find another one.
+- **By chance they are not weaker.** Of the 949 texts by lot that cannot be read, the rules of now missed none that a larger window does not show, the prototype 17.
+- They lose about a third as much readable text. That is why they stay: a word that is missing without a sign on the screen harms every reader, and the original is one press away on every mail.
+- The probes of the reviewer, and those by lot that a version missed, are in `test/corpus/review_probes.dart`, also three that are still missed: a link that counts as visited, pictures beside each other that push a cell out, and a narrow box with a little too many words. The rules were changed for them, so that the tests pass is no measure.
+- Fonts of signs, such as Wingdings, count as readable in the tables, because Chrome draws something. For a person they are not, and they set the note now.
+
+**How often the note stands on ordinary mails.** 22 mails in the style of many programs, written from memory by the reviewer before he changed a rule: with the prototype 9 had the note, with the first smaller version 10, now 5. All 5 have something that is not seen or not certain. Two repairs did this: markup for Outlook in comments no longer counts, and a mail gets no note if all that it hides is **the short text for the list of mails** that nearly every letter to many people has. That is on purpose, since a note that is always there is read by nobody. It has limits, so that no message can be hidden in it: this text has to stand before the first word that is seen, may have 300 letters at most, and nothing else in the mail may be in doubt. In known probes that can be read, the note is far more common than with the prototype; those were made to look odd.
+
+**Time.** Mails that are made to keep the rules busy end after a counted number of steps, and names of tags without an end at once: the `html` package needs more than three minutes for a megabyte of `<font`. In 1,500 pages of up to a megabyte that repeat random pieces of the corpus the longest took 4.6 s, on a busy computer and in debug mode. Without the two limits it was the 10 s after which the isolate is ended.
 
 No CSS parser for Dart was found that is better than csslib. In Rust, `cssparser` and `html5ever` of Servo would be candidates for the library that reads the mails. They were not tried.
