@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:math';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_vault/app_vault.dart';
@@ -288,16 +289,21 @@ final class SetupController extends Notifier<SetupState> {
     _goOn(SetupStep.repeat);
   }
 
+  /// Chooses the groups in place of [Random.secure].
+  @visibleForTesting
+  Random? chance;
+
   void keyKept() {
     if (state.step != SetupStep.showKey) return;
     // From here on it has to come from where it was kept.
     unawaited(DeviceHelp.forgetSecret());
     state = state._with(
       check:
-          state.check?.again() ??
+          state.check?.again(random: chance) ??
           KeyCheck(
             state.recoveryKey!.text.split('-'),
             read: NewRecoveryKey.read,
+            random: chance,
           ),
     );
     _goOn(SetupStep.showKey);

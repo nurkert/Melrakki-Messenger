@@ -55,7 +55,7 @@ void main() {
     await app.start(size: size);
     await app.unlock();
     await app.tap(find.text('Harz in January'));
-    await _decode(app);
+    await app.pictures();
     return app;
   }
 
@@ -79,7 +79,7 @@ void main() {
   bool isShown(WidgetTester tester) =>
       tester.widget<AppSticker>(sticker.first).image != null;
   Future<void> shown(AppTester app) =>
-      _decode(app, until: () => isShown(app.tester));
+      app.pictures(until: () => isShown(app.tester));
 
   Future<void> key(
     AppTester app,
@@ -203,7 +203,7 @@ void main() {
           lessThan(261),
         );
         await tester.tap(load);
-        await _decode(app, until: () => sticker.evaluate().isNotEmpty);
+        await app.pictures(until: () => sticker.evaluate().isNotEmpty);
         await shown(app);
         expect(chat_.files.calls, ['load full']);
       });
@@ -230,7 +230,7 @@ void main() {
         expect(chat_.files.calls, isEmpty);
         expect(find.textContaining('Load'), findsOneWidget);
         chat_.files.allow(previews: true);
-        await _decode(app);
+        await app.pictures();
         expect(chat_.files.calls, isNotEmpty);
         expect(find.textContaining('Load'), findsNothing);
       });
@@ -272,7 +272,7 @@ void main() {
       expect(sticker, findsNothing);
       chat_.files.problem = null;
       await tester.tap(find.text('Try again'));
-      await _decode(app, until: () => sticker.evaluate().isNotEmpty);
+      await app.pictures(until: () => sticker.evaluate().isNotEmpty);
       await shown(app);
     });
 
@@ -384,13 +384,13 @@ void main() {
       await shown(app);
       expect(now(tester).isResting, isFalse);
       final first = now(tester).image;
-      await _decode(app, until: () => now(tester).image != first);
-      await _decode(app, until: () => now(tester).isResting);
+      await app.pictures(until: () => now(tester).image != first);
+      await app.pictures(until: () => now(tester).isResting);
       final last = now(tester).image;
-      await _decode(app);
+      await app.pictures();
       expect(now(tester).image, same(last));
       await tester.tap(sticker);
-      await _decode(app, until: () => now(tester).image != last);
+      await app.pictures(until: () => now(tester).image != last);
       expect(now(tester).isResting, isFalse);
       // And a press stops it.
       await tester.tap(sticker);
@@ -408,30 +408,30 @@ void main() {
       await shown(app);
       final still = now(tester).image;
       expect(now(tester).isResting, isTrue);
-      await _decode(app);
+      await app.pictures();
       expect(now(tester).image, same(still));
       await tester.tap(sticker);
-      await _decode(app, until: () => now(tester).image != still);
-      await _decode(app, until: () => now(tester).isResting);
+      await app.pictures(until: () => now(tester).image != still);
+      await app.pictures(until: () => now(tester).isResting);
     });
 
     test('stops while the app is hidden', (tester) async {
       final app = await open(tester, moving);
       await shown(app);
       final first = now(tester).image;
-      await _decode(app, until: () => now(tester).image != first);
+      await app.pictures(until: () => now(tester).image != first);
       void go(List<AppLifecycleState> states) =>
           states.forEach(tester.binding.handleAppLifecycleStateChanged);
       go([AppLifecycleState.inactive, AppLifecycleState.hidden]);
       final held = now(tester).image;
       // Long enough for all its rounds.
       for (var i = 0; i < 12; i++) {
-        await _decode(app);
+        await app.pictures();
       }
       go([AppLifecycleState.inactive, AppLifecycleState.resumed]);
       await tester.pump();
       expect(now(tester).isResting, isFalse, reason: 'its rounds are left');
-      await _decode(app, until: () => now(tester).image != held);
+      await app.pictures(until: () => now(tester).image != held);
     });
 
     test('stops where nobody sees it', (tester) async {
@@ -463,23 +463,23 @@ void main() {
         await tester.drag(list, const Offset(0, 40));
         await tester.pump();
       }
-      await _decode(app, until: () => image() != null);
+      await app.pictures(until: () => image() != null);
       final first = image();
-      await _decode(app, until: () => image() != first);
+      await app.pictures(until: () => image() != first);
       while (place().overlaps(view)) {
         await tester.drag(list, const Offset(0, -40));
         await tester.pump();
       }
       expect(all, findsOneWidget, reason: 'it is still built');
-      await _decode(app);
+      await app.pictures();
       final held = image();
-      await _decode(app);
+      await app.pictures();
       expect(image(), same(held));
       while (!place().overlaps(view)) {
         await tester.drag(list, const Offset(0, 40));
         await tester.pump();
       }
-      await _decode(app, until: () => image() != held);
+      await app.pictures(until: () => image() != held);
     });
 
     test('waits while four others play, and plays at once when asked', (
@@ -497,9 +497,9 @@ void main() {
         for (final (i, s) in all().indexed)
           if (s.isResting) i,
       };
-      await _decode(app, until: () => all().every((s) => s.image != null));
+      await app.pictures(until: () => all().every((s) => s.image != null));
       expect(all(), hasLength(7));
-      await _decode(app, until: () => resting().length == 3);
+      await app.pictures(until: () => resting().length == 3);
       final waiting = resting();
       final stills = [for (final s in all()) s.image];
       for (var i = 0; i < 3; i++) {
@@ -515,7 +515,7 @@ void main() {
       final one = waiting.first;
       expect(all()[one].label, 'Play sticker');
       await tester.tap(sticker.at(one));
-      await _decode(app, until: () => all()[one].image != stills[one]);
+      await app.pictures(until: () => all()[one].image != stills[one]);
       // The others follow by themselves, and then all rest.
       final moved = <int>{};
       for (var i = 0; i < 400 && moved.length < 3; i++) {
@@ -528,7 +528,7 @@ void main() {
         }
       }
       expect(moved, waiting);
-      await _decode(app, until: () => resting().length == 7);
+      await app.pictures(until: () => resting().length == 7);
     });
 
     test('whose file breaks off comes to rest', (tester) async {
@@ -542,8 +542,7 @@ void main() {
           ),
         ];
       });
-      await _decode(
-        app,
+      await app.pictures(
         until: () =>
             find.byType(AppStickerNote).evaluate().isNotEmpty ||
             now(tester).isResting,
@@ -566,17 +565,17 @@ void main() {
       );
       await shown(app);
       await tester.pump(const Duration(seconds: 17));
-      await _decode(app);
+      await app.pictures();
       expect(now(tester).isResting, isTrue);
     });
 
     test('is played from its menu too', (tester) async {
       final app = await open(tester, moving);
-      await _decode(app, until: () => now(tester).isResting);
+      await app.pictures(until: () => now(tester).isResting);
       final last = now(tester).image;
       await openMenu(app);
       await app.tap(find.text('Play sticker'));
-      await _decode(app, until: () => now(tester).image != last);
+      await app.pictures(until: () => now(tester).image != last);
       await openMenu(app);
       expect(find.text('Stop sticker'), findsOneWidget);
     });
@@ -604,7 +603,7 @@ void main() {
 
     Future<void> send(AppTester app, FakeTimeline to) async {
       await app.tester.tap(find.widgetWithText(AppButton, 'Send'));
-      await _decode(app, until: () => to.sentNew.isNotEmpty);
+      await app.pictures(until: () => to.sentNew.isNotEmpty);
     }
 
     test('a private chat of a bridge is a person in the list of chats', (
@@ -748,7 +747,7 @@ void main() {
         await key(app, LogicalKeyboardKey.tab);
       }
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await _decode(app, until: () => other.sentNew.isNotEmpty);
+      await app.pictures(until: () => other.sentNew.isNotEmpty);
     });
 
     for (final (why, prepare, words) in <(String, void Function(), String)>[
@@ -787,8 +786,7 @@ void main() {
       await app.tap(row('Ben Brandt'));
       chat_.account.changeChat('b', isEncrypted: false);
       await tester.tap(find.widgetWithText(AppButton, 'Send'));
-      await _decode(
-        app,
+      await app.pictures(
         until: () => find.textContaining('changed just').evaluate().isNotEmpty,
       );
       expect(other.sentNew, isEmpty);
@@ -815,7 +813,7 @@ void main() {
         // Without a frame in between: the button is still as it was.
         await tester.tap(find.widgetWithText(AppButton, 'Send'));
         change();
-        await _decode(app);
+        await app.pictures();
         expect(other.sentNew, isEmpty);
         expect(dialog, findsOneWidget);
         await key(app, LogicalKeyboardKey.escape);
@@ -835,8 +833,8 @@ void main() {
       await tester.tap(button);
       await tester.pump();
       await tester.tap(button, warnIfMissed: false);
-      await _decode(app, until: () => dialog.evaluate().isEmpty);
-      await _decode(app);
+      await app.pictures(until: () => dialog.evaluate().isEmpty);
+      await app.pictures();
       expect(other.sentNew, hasLength(1));
     });
 
@@ -868,8 +866,7 @@ void main() {
       await app.tap(row('Ben Brandt'));
       other.failure = AccountFailure.unexpected;
       await tester.tap(find.widgetWithText(AppButton, 'Send'));
-      await _decode(
-        app,
+      await app.pictures(
         until: () => dialog.evaluate().isNotEmpty && canSend(tester),
       );
       expect(other.sentNew, isEmpty);
@@ -887,7 +884,7 @@ void main() {
       await openDialog(app);
       await app.tap(row('Ben Brandt'));
       await tester.tap(find.widgetWithText(AppButton, 'Send'));
-      await _decode(app);
+      await app.pictures();
       expect(find.textContaining('could not be loaded'), findsOneWidget);
       expect(other.sentNew, isEmpty);
     });
@@ -898,8 +895,7 @@ void main() {
       await openDialog(app);
       await app.tap(row('Ben Brandt'));
       await tester.tap(find.widgetWithText(AppButton, 'Send'));
-      await _decode(
-        app,
+      await app.pictures(
         until: () =>
             find.textContaining('cannot be forwarded').evaluate().isNotEmpty,
       );
@@ -936,7 +932,7 @@ void main() {
       await openDialog(app);
       await app.tap(row('Harz in January'));
       await send(app, chat_.timeline);
-      await _decode(app);
+      await app.pictures();
       expect(dialog, findsNothing);
       expect(find.byType(StickerView), findsNWidgets(2));
     });
@@ -972,14 +968,4 @@ void main() {
       }
     });
   });
-}
-
-Future<void> _decode(AppTester app, {bool Function()? until}) async {
-  for (var i = 0; i < 12; i++) {
-    await app.tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 15)),
-    );
-    await app.tester.pump(const Duration(milliseconds: 20));
-  }
-  until == null ? await app.settle() : await app.until(until);
 }

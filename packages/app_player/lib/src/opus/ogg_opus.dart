@@ -22,10 +22,12 @@ const longestVoice = Duration(hours: 3);
 
 /// Reads a file at any place. Left and right are in turn, also for a file with
 /// one channel. [close] has to be called. If the isolate is ended before that,
-/// its memory is freed all the same.
+/// its memory is freed all the same; it must be ended between two events.
 final class OggOpusReader implements Finalizable {
-  /// Throws a [FormatException] if [file] is not Ogg/Opus.
-  OggOpusReader(Uint8List file) : _file = malloc<Uint8>(max(1, file.length)) {
+  /// Throws a [FormatException] if [file] is not Ogg/Opus. Once [stop] is true,
+  /// [read] returns at once with what it has.
+  OggOpusReader(Uint8List file, {this._stop})
+    : _file = malloc<Uint8>(max(1, file.length)) {
     _memory.attach(this, _file.cast(), detach: this);
     _file.asTypedList(file.length).setAll(0, file);
     final error = malloc<Int>();
@@ -58,6 +60,7 @@ final class OggOpusReader implements Finalizable {
   static final _handles = NativeFinalizer(native.fileFreeAddress);
   static final _memory = NativeFinalizer(malloc.nativeFree);
 
+  final Pointer<Bool>? _stop;
   final Pointer<Uint8> _file;
   late final native.Handle _handle;
   late final Pointer<Int16> _samples;
@@ -77,7 +80,7 @@ final class OggOpusReader implements Finalizable {
     }
     var failures = 0;
     var unpacked = 0;
-    while (unpacked < count + _spare) {
+    while (unpacked < count + _spare && !(_stop?.value ?? false)) {
       final read = native.fileRead(_handle, _samples, _room);
       // The library goes on after a hole.
       if (read < 0 && ++failures < 100) continue;

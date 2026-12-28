@@ -15,6 +15,8 @@ import tarfile
 import tempfile
 import urllib.request
 
+from asking import ask
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TARGET = ROOT / "third_party"
 
@@ -27,8 +29,7 @@ KEPT = ("lib/", "LICENSES/", "LICENSE", "README.md", "CHANGELOG.md", "REUSE.toml
 
 
 def fetch(url, body=None):
-    with urllib.request.urlopen(urllib.request.Request(url, body), timeout=60) as answer:
-        return answer.read()
+    return ask(urllib.request.Request(url, body))
 
 
 def build(name, folder):
