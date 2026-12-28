@@ -651,6 +651,7 @@ void main() {
         ?CustomSemanticsAction.getAction(id)!.label,
     };
     expect(labels, {
+      'Delete',
       'Mark as read', 'Unmute', 'Remove from the top', 'Move forward', //
       'About this chat',
     });
