@@ -102,6 +102,7 @@ final class FakeConnection with FakeCalls implements BridgeConnection {
         phase: ConnectionPhase.opening,
         logins: now.logins,
         step: now.step,
+        leftovers: now.leftovers,
       ),
     );
     await call('open');

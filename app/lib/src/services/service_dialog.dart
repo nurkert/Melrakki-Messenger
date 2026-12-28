@@ -40,7 +40,7 @@ void resumeService(BuildContext context, WidgetRef ref) {
   final purpose = kept.waits;
   if (purpose == null) return;
   final service = serviceToSignIn(ref.read(servicesProvider), purpose.bridge);
-  final held = service == null ? null : kept.take();
+  final held = service == null ? null : kept.offer();
   if (service == null || held == null) return kept.close();
   unawaited(
     showAppDialog<void>(
@@ -63,7 +63,7 @@ class ServiceDialog extends ConsumerStatefulWidget {
   final ShownService service;
   final String? login;
 
-  /// The page that was open before. It belongs to this from now on.
+  /// The page that was open before. It belongs to this once it is there.
   final HeldPage? held;
 
   @override
@@ -207,6 +207,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
   /// from before is of this app, so nobody has to be asked before it is ended.
   Future<void> _resume(HeldPage held) async {
     final connection = _connection!;
+    _kept.taken(held);
     _begins = true;
     if (held.isClosed) {
       _wantsPage = _wasReopened = true;
@@ -226,8 +227,8 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
     for (var i = 0; ; i++) {
       await connection.open();
       if (!mounted || !_begins) return;
-      // The network of a phone needs a moment too.
-      if (connection.now.problem != ContactProblem.unreachable || i == 2) break;
+      // The network of a phone needs a moment too, and the page would be lost.
+      if (connection.now.problem != ContactProblem.unreachable || i == 9) break;
       await Future<void>.delayed(AppDurations.turn);
       if (!mounted || !_begins) return;
     }
@@ -386,6 +387,14 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
+    // The accounts here are nothing for whoever signs in next.
+    ref.listen(accountStateProvider, (_, state) {
+      final route = ModalRoute.of(context);
+      if ((state == AccountState.signedOut || state == AccountState.ended) &&
+          (route?.isActive ?? false)) {
+        Navigator.of(context).removeRoute(route!);
+      }
+    });
     final step = _now.step;
     final comparing = _comparing;
     return AppDialog.pages(
@@ -524,9 +533,11 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
               ].join(' '),
               isQuiet: true,
             ),
-            ..._left(texts),
-            const SizedBox(height: 14),
           ],
+          // Also of a sign-in before the app was started again.
+          ..._left(texts),
+          if (_now.step != null || !_now.leftovers.isEmpty)
+            const SizedBox(height: 14),
           for (final one in logins ?? const <BridgeLogin>[])
             AppRow(
               key: ValueKey(one.id.value),

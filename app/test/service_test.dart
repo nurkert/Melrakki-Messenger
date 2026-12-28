@@ -205,6 +205,19 @@ void main() {
     expect(connection.calls, ['open', 'sign in']);
   });
 
+  testApp('what an earlier sign-in has left is said at once', (tester) async {
+    final connection = FakeConnection(
+      logins: [login('17', state: LoginState.signInAgain)],
+    )..go(null, leftovers: const Leftovers(refused: 1));
+    final (app, _) = await open(
+      tester,
+      _account(connection: connection, isOut: true),
+    );
+    await app.press('Sign in again');
+    expect(says('does not let the app delete'), findsOneWidget);
+    expect(says('Signed out'), findsOneWidget);
+  });
+
   testApp('cancelled in the window, it is cancelled at the bridge', (
     tester,
   ) async {

@@ -253,46 +253,46 @@ final class _Connection implements BridgeConnection {
 
   Future<void> _open() async {
     _set(now._with(phase: ConnectionPhase.opening));
-    final made = await _contact();
-    if (_isClosed) {
-      if (made case (_, final Contact contact)) await contact.talk.close();
-      return;
+    final registry = _home._registry();
+    final bridge = registry?[_id]?.bridge;
+    if (registry == null || bridge == null) {
+      return _fail(ContactProblem.notConfirmed);
     }
+    final made = await _contact(registry, bridge);
+    // Stopped, taken back or closed while the bot was asked.
+    final holds = !_isClosed && registry.holds(bridge);
+    if (made is Contact && !holds) await made.talk.close();
+    if (_isClosed) return;
     switch (made) {
-      case (final bridge, final Contact contact):
-        _use(ChatConnector(bridge, contact, now: _home._now));
-      case (_, NoContact(:final problem, :final text, :final devices)):
+      case Contact() when holds:
+        _use(ChatConnector(bridge, made, now: _home._now));
+      case Contact():
+        _fail(ContactProblem.notConfirmed);
+      case NoContact(:final problem, :final text, :final devices):
         _fail(problem, words: text, devices: devices);
     }
   }
 
-  Future<(ConfirmedBridge, FirstContact)> _contact() async {
-    final registry = _home._registry();
-    final bridge = registry?[_id]?.bridge;
-    if (registry == null || bridge == null) {
-      throw StateError('not a confirmed bridge');
-    }
+  Future<FirstContact> _contact(
+    BridgeRegistry registry,
+    ConfirmedBridge bridge,
+  ) async {
     final BotProfile? profile;
     final ProfileBook book;
     try {
       book = await _home._profiles();
       profile = registry.profileOf(bridge);
     } on Exception {
-      return (bridge, const NoContact(ContactProblem.notUnderstood));
+      return const NoContact(ContactProblem.notUnderstood);
     }
-    if (profile == null) {
-      return (bridge, const NoContact(ContactProblem.notUnderstood));
-    }
-    return (
-      bridge,
-      await FirstContact.make(
-        bridge: bridge,
-        registry: registry,
-        profile: profile,
-        book: book,
-        chats: _home._chats,
-        looksLikeOwnKey: _home._looksLikeOwnKey,
-      ),
+    if (profile == null) return const NoContact(ContactProblem.notUnderstood);
+    return FirstContact.make(
+      bridge: bridge,
+      registry: registry,
+      profile: profile,
+      book: book,
+      chats: _home._chats,
+      looksLikeOwnKey: _home._looksLikeOwnKey,
     );
   }
 

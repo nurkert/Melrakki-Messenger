@@ -45,6 +45,7 @@ final class KeptPage {
 
   /// [window] is on the screen, for [purpose].
   void opened(WebSignIn window, PagePurpose purpose) {
+    // One that [window] goes on with is closed for this already.
     close();
     _open = window;
     _purpose = purpose;
@@ -94,25 +95,29 @@ final class KeptPage {
     return _held == null ? null : _purpose;
   }
 
-  /// The page, for whoever shows it now and has to close it from then on. It can
-  /// be gone, see [HeldPage.isGone]: then what it was for still holds, and it is
-  /// opened again.
-  HeldPage? take() {
-    if (waits == null) return null;
-    final held = _held;
+  /// The page, for whoever is about to show it. It stays here until [taken]: a
+  /// phone that is left again at once never builds that screen, and then nobody
+  /// else would close the page. It can be gone, see [HeldPage.isGone]: then what
+  /// it was for still holds, and it is opened again.
+  HeldPage? offer() => waits == null ? null : _held;
+
+  /// Somebody shows [held] now, or opens it again, and closes it from then on.
+  void taken(HeldPage held) {
+    if (_held != held) return;
+    _timer?.cancel();
     _held = null;
     _leftAt = null;
     _purpose = null;
-    _timer?.cancel();
-    return held;
   }
 
-  /// At once, with everything that the page has left.
+  /// At once, with everything that the page has left, also if it is on the
+  /// screen.
   void close() {
     _timer?.cancel();
     _held?.close();
     _held = null;
     _leftAt = null;
+    unawaited(_open?.cancel());
     _open = null;
     _purpose = null;
   }

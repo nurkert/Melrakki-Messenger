@@ -483,6 +483,30 @@ void main() {
     expect(world.bot.sent, hasLength(before));
   });
 
+  _test('a bridge that is taken back is not asked, and nobody waits', (world) {
+    final connection = world.connection;
+    unawaited(world.registry.remove(world.bridge.id));
+    world.async.flushMicrotasks();
+    unawaited(connection.open());
+    world.wait(60);
+    expect(connection.now.problem, ContactProblem.notConfirmed);
+    expect(world.chats.opened, 0);
+  });
+
+  _test('taken back while the bot answers, it never counts as open', (world) {
+    final connection = world.connection;
+    unawaited(connection.open());
+    // The last question is on its way.
+    while (!world.bot.sent.contains('login ?')) {
+      world.async.elapse(const Duration(milliseconds: 10));
+    }
+    unawaited(world.registry.remove(world.bridge.id));
+    world.wait(60);
+    expect(connection.now.phase, ConnectionPhase.failed);
+    expect(connection.now.problem, ContactProblem.notConfirmed);
+    expect(connection.now.logins, isNull);
+  });
+
   _test('the end of the session ends it at the bridge too', (world) {
     world
       ..open()

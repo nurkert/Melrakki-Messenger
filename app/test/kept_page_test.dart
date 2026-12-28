@@ -6,6 +6,7 @@ import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/web_sign_in/kept_page.dart';
 import 'package:app/src/web_sign_in/web_sign_in.dart';
 import 'package:app/src/web_sign_in/web_sign_in_page.dart';
+import 'package:app/src/workplace/kept_chats.dart';
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart' hide SignInMethod;
 import 'package:app_ui/app_ui.dart';
@@ -13,10 +14,12 @@ import 'package:app_vault/app_vault.dart';
 import 'package:app_web/app_web.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
+import 'support/fake_identity.dart';
 import 'support/fake_web.dart';
 
 const _purpose = (user: anna, bridge: 'one', login: '17');
@@ -71,7 +74,9 @@ void main() {
       later(const Duration(minutes: 2));
       kept.comeBack(anna);
       expect(kept.waits, _purpose);
-      final next = WebSignIn.from(kept.take()!, engine: engine);
+      final held = kept.offer()!;
+      kept.taken(held);
+      final next = WebSignIn.from(held, engine: engine);
       expect(next.visit, isNull, reason: 'it could be gone');
       await next.start();
       expect(next.visit, isNotNull);
@@ -107,7 +112,7 @@ void main() {
       signedIn();
       await pumpEventQueue();
       expect(visit.asked, asked, reason: 'while it is left');
-      final next = WebSignIn.from(kept.take()!, engine: engine);
+      final next = WebSignIn.from(kept.offer()!, engine: engine);
       signedIn();
       await pumpEventQueue();
       expect(visit.asked, asked, reason: 'and before the bridge has asked');
@@ -143,12 +148,12 @@ void main() {
         engine.visit.watcher.onProblem(problem);
         expect(engine.visit.isClosed, isTrue);
         kept.comeBack(anna);
-        expect(kept.take()?.isGone ?? false, isGone, reason: problem.name);
+        expect(kept.offer()?.isGone ?? false, isGone, reason: problem.name);
       }
       await left();
       engine.visit.watcher.onProblem(WebProblem.crashed);
       later(KeptPage.patience);
-      expect(kept.take(), isNull, reason: 'too late for that too');
+      expect(kept.offer(), isNull, reason: 'too late for that too');
     });
 
     test('one that is empty is never shown', () {
@@ -156,7 +161,7 @@ void main() {
         unawaited(left());
         time.flushMicrotasks();
         engine.visit.address = '';
-        final next = WebSignIn.from(kept.take()!, engine: engine);
+        final next = WebSignIn.from(kept.offer()!, engine: engine);
         unawaited(next.start());
         time.flushMicrotasks();
         expect(next.visit, isNull);
@@ -172,7 +177,7 @@ void main() {
         unawaited(left());
         time.flushMicrotasks();
         engine.visit.address = '';
-        final next = WebSignIn.from(kept.take()!, engine: engine);
+        final next = WebSignIn.from(kept.offer()!, engine: engine);
         unawaited(next.start());
         time.elapse(const Duration(milliseconds: 500));
         engine.visit.go('https://www.service.test/next');
@@ -190,7 +195,7 @@ void main() {
         pass();
         kept.comeBack(anna);
         expect(visit.isClosed, isTrue, reason: how);
-        expect(kept.take(), isNull, reason: how);
+        expect(kept.offer(), isNull, reason: how);
       }
 
       await over('both', () => later(KeptPage.patience));
@@ -206,7 +211,7 @@ void main() {
       later(const Duration(minutes: 2));
       kept.comeBack(anna);
       later(const Duration(minutes: 2));
-      expect(kept.take(), isNull);
+      expect(kept.offer(), isNull);
       expect(engine.visit.isClosed, isTrue);
     });
 
@@ -229,6 +234,33 @@ void main() {
         expect(engine.visit.isClosed, isTrue, reason: '$user');
         expect(kept.waits, isNull);
       }
+    });
+
+    test('nobody has taken it over yet: every end still reaches it', () async {
+      // The phone draws nothing any more, so its screen is never built.
+      await left();
+      expect(kept.offer(), isNotNull);
+      kept.close();
+      expect(engine.visit.isClosed, isTrue, reason: 'locked');
+
+      await left();
+      later(const Duration(minutes: 2));
+      expect(kept.offer(), isNotNull);
+      kept.leave();
+      expect(engine.visit.isClosed, isFalse, reason: 'left at once again');
+      expect(kept.waits, _purpose);
+      later(const Duration(minutes: 1));
+      kept.comeBack(anna);
+      expect(engine.visit.isClosed, isTrue, reason: 'the time goes on');
+
+      // Whoever has it closes it.
+      await left();
+      final held = kept.offer()!;
+      kept
+        ..taken(held)
+        ..close();
+      expect(engine.visit.isClosed, isFalse);
+      held.close();
     });
 
     test('one that was closed before is not kept', () async {
@@ -519,6 +551,90 @@ void main() {
       expect(find.textContaining('ended unexpectedly'), findsOneWidget);
     }, variant: _onPhone);
 
+    for (final (at, isAsked, isReading) in [
+      ('before the bridge has asked', false, false),
+      ('while the values are read', true, true),
+    ]) {
+      testWidgets('the system says it on the screen, $at: one page anew', (
+        tester,
+      ) async {
+        final (app, accounts) = await open(tester);
+        final old = app.web.visit;
+        await leave(app);
+        final now = accounts.last.connections.all['one']!;
+        final reads = isReading ? old.holdsCookies = Completer<void>() : null;
+        // All of it is there, and then the engine loses it.
+        old
+          ..set('session', 'old')
+          ..go('https://www.service.test/home');
+        if (isAsked) now.go(step(7));
+        await app.settle();
+        old.watcher.onProblem(WebProblem.crashed);
+        reads?.complete();
+        await app.settle();
+        if (!isAsked) now.go(step(7));
+        await app.settle();
+        expect(old.isClosed, isTrue);
+        expect(now.given, isEmpty);
+        expect(app.web.visits, hasLength(2));
+        expect(surface, findsOneWidget);
+        expect(find.textContaining('had to be opened again'), findsOneWidget);
+        // Told twice, or late, it says nothing about the new one.
+        old.watcher.onProblem(WebProblem.crashed);
+        await app.settle();
+        expect(app.web.visits, hasLength(2));
+        app.web.visit
+          ..set('session', 'new')
+          ..go('https://www.service.test/home');
+        await app.settle();
+        expect(now.given, {
+          7: {'session': 'new'},
+        });
+        expect(now.calls, ['open', 'sign in 17 and end the other']);
+      }, variant: _onPhone);
+    }
+
+    testWidgets('the engine ends once the values are taken: they go once', (
+      tester,
+    ) async {
+      final (app, accounts) = await open(tester);
+      final old = app.web.visit;
+      await leave(app);
+      final now = accounts.last.connections.all['one']!;
+      old
+        ..holdsClosing = Completer<void>()
+        ..set('session', 'secret')
+        ..go('https://www.service.test/home');
+      now.go(step(7));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(now.given, isEmpty, reason: 'it closes first');
+      old.watcher.onProblem(WebProblem.crashed);
+      old.holdsClosing!.complete();
+      await app.settle();
+      expect(now.given, {
+        7: {'session': 'secret'},
+      });
+      expect(app.web.visits, hasLength(1));
+      expect(window, findsNothing);
+    }, variant: _onPhone);
+
+    testWidgets('left while the page closes with its values: nothing goes', (
+      tester,
+    ) async {
+      final (app, accounts) = await open(tester);
+      final first = accounts.last.connections.all['one']!;
+      final visit = app.web.visit
+        ..holdsClosing = Completer<void>()
+        ..set('session', 'secret')
+        ..go('https://www.service.test/home');
+      await tester.pump(const Duration(milliseconds: 20));
+      await leave(app, meanwhile: () async => visit.holdsClosing!.complete());
+      expect(first.given, isEmpty);
+      expect(accounts.last.connections.all['one']!.given, isEmpty);
+      expect(visit.isClosed, isTrue);
+      expect(window, findsNothing);
+    }, variant: _onPhone);
+
     testWidgets('left again and again, it is still the same page', (
       tester,
     ) async {
@@ -636,6 +752,69 @@ void main() {
       }, variant: _onPhone);
     }
 
+    for (final (how, end) in <(String, Future<void> Function(AppTester))>[
+      ('signed out by hand', (app) => app.account.signOut()),
+      ('erased', (app) => _content(app).read(eraseDeviceProvider)()),
+    ]) {
+      testWidgets('$how while the page waits: it goes at once', (tester) async {
+        final (app, _) = await open(
+          tester,
+          // The question about this device lies in its way.
+          prepare: (account, opening) =>
+              account.ownIdentity.status = opening == 0
+              ? allDone
+              : const IdentityStatus(state: IdentityState.unconfirmed),
+        );
+        await leave(app);
+        final visit = app.web.visit;
+        expect(window, findsNothing);
+        expect(visit.isClosed, isFalse, reason: 'the control');
+        var isOver = false;
+        unawaited(end(app).whenComplete(() => isOver = true));
+        await app.until(() => isOver);
+        await app.settle();
+        expect(visit.isClosed, isTrue);
+      }, variant: _onPhone);
+
+      testWidgets('$how while the page is open: it goes', (tester) async {
+        final (app, _) = await open(tester);
+        await leave(app);
+        expect(window, findsOneWidget);
+        var isOver = false;
+        unawaited(end(app).whenComplete(() => isOver = true));
+        await app.until(() => isOver);
+        await app.settle();
+        expect(app.web.visit.isClosed, isTrue);
+        expect(window, findsNothing);
+        expect(find.byType(AppDialog), findsNothing);
+        expect(app.web.visits, hasLength(1));
+      }, variant: _onPhone);
+    }
+
+    testWidgets('a network that needs its time costs nobody the page', (
+      tester,
+    ) async {
+      final (app, accounts) = await open(
+        tester,
+        prepare: (account, opening) {
+          if (opening == 0) return;
+          account.connections.all['one']!.problem = ContactProblem.unreachable;
+        },
+      );
+      await leave(app);
+      final now = accounts.last.connections.all['one']!;
+      await tester.pump(const Duration(seconds: 12));
+      expect(window, findsOneWidget);
+      now.problem = null;
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(window, findsOneWidget);
+      expect(now.calls.last, 'sign in 17 and end the other');
+      // One that does not come back is said.
+      expect(app.web.visit.isClosed, isFalse);
+    }, variant: _onPhone);
+
     testWidgets('locked while it is out of sight', (tester) async {
       final (app, _) = await open(tester);
       await leave(
@@ -693,5 +872,7 @@ void main() {
     }, variant: _onPhone);
   });
 }
+
+ProviderContainer _content(AppTester app) => (app.phase as Unlocked).content;
 
 final _onPhone = TargetPlatformVariant.only(TargetPlatform.iOS);

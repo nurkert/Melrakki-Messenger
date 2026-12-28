@@ -353,7 +353,9 @@ void main() {
     await rest(tester, 2000);
     expect(left(), isEmpty, reason: 'while nobody sees it');
 
-    final next = last = WebSignIn.from(kept.take()!, engine: engine);
+    final held = kept.offer()!;
+    kept.taken(held);
+    final next = last = WebSignIn.from(held, engine: engine);
     await show(tester, next);
     unawaited(next.start());
     await until(tester, () => next.visit != null, what: 'the page again');
@@ -374,7 +376,7 @@ void main() {
     kept.leave();
     isLeft = true;
     kept.comeBack('a');
-    expect(kept.take(), isNull);
+    expect(kept.offer(), isNull);
     await tester.pumpWidget(const SizedBox());
     await rest(tester, 500);
     expect(left(), isEmpty);

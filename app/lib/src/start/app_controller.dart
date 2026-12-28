@@ -948,15 +948,9 @@ final class AppController extends Notifier<AppPhase> {
     // Locked or sent to the background meanwhile.
     if (isOvertaken()) return account.close();
     _place.comeBack();
-    _kept.comeBack(switch (account.state) {
-      AccountState.connecting ||
-      AccountState.online ||
-      AccountState.offline => account.identity?.userId,
-      // Nobody could sign in at a service there.
-      AccountState.signedOut ||
-      AccountState.passwordNeeded ||
-      AccountState.ended => null,
-    });
+    _kept.comeBack(
+      _reachesBridges(account.state) ? account.identity?.userId : null,
+    );
     // Left for too long, and forgotten with the rest.
     if (!_place.isProtecting) ref.read(protectingProvider.notifier).end();
     if (_wasRemoved) store[LocalStore.protectLater] = 'yes';
@@ -1155,6 +1149,16 @@ final class _Target implements LockTarget {
   }
 }
 
+/// Whether there is a session through which somebody can reach a bridge.
+bool _reachesBridges(AccountState state) => switch (state) {
+  AccountState.connecting ||
+  AccountState.online ||
+  AccountState.offline => true,
+  AccountState.signedOut ||
+  AccountState.passwordNeeded ||
+  AccountState.ended => false,
+};
+
 /// What exists only while the vault is open and in the foreground.
 final class _Content {
   _Content(
@@ -1217,7 +1221,11 @@ final class _Content {
     }
     _belong();
     // Before anything in the container hears of it.
-    _states = _account.states.listen((_) => _belong());
+    _states = _account.states.listen((state) {
+      _belong();
+      // Its page is nothing for whoever signs in next.
+      if (!_reachesBridges(state)) kept.close();
+    });
     // An answer from the browser counts whatever is on the screen.
     container.listen(browserSignInProvider, (_, _) {});
     // How chats look counts before the list is seen for the first time.
