@@ -125,7 +125,6 @@ class AppBubble extends StatefulWidget {
     this.media,
     this.card,
     this.corner = const AppBubbleCorner(),
-    this.hoverTime,
     this.face,
     this.hasFaces = false,
     this.readers,
@@ -183,9 +182,6 @@ class AppBubble extends StatefulWidget {
 
   /// Time and state, at the end of the last line.
   final AppBubbleCorner corner;
-
-  /// The time of a message that does not show it, while a mouse is at it.
-  final String? hoverTime;
 
   /// The picture of the writer, beside the last message of a block, as large as
   /// [faceSize]. With [hasFaces] every message of others leaves room for one.
@@ -452,32 +448,11 @@ class _AppBubbleState extends State<AppBubble> {
     if (onDoublePress != null) {
       bubble = Listener(onPointerDown: _onDown, child: bubble);
     }
-    // Within [free], beside a bubble as wide as it can be.
-    Widget? toolsIn(double free) {
+    Widget? shownTools() {
       if (!_hasMouse || widget.tools.isEmpty) return null;
-      final scale = MediaQuery.textScalerOf(context).scale(1);
-      final hasTime =
-          free >=
-          widget.tools.length * AppControlSizes.compact + 20 + 56 * scale;
       Widget tools = Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.hoverTime case final time? when hasTime)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  time,
-                  style: theme.text(
-                    AppTextSizes.caption,
-                    color: colors.textMuted,
-                  ),
-                ),
-              ),
-            ...widget.tools,
-          ],
-        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: widget.tools),
       );
       // The line from the lane to the message ends beside them.
       if (gutter != null) {
@@ -550,7 +525,7 @@ class _AppBubbleState extends State<AppBubble> {
               textDirection: isRight ? TextDirection.rtl : TextDirection.ltr,
               children: [
                 Flexible(child: beside),
-                ?toolsIn(box.maxWidth - widest),
+                ?shownTools(),
               ],
             );
           },

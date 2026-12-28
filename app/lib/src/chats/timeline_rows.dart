@@ -156,7 +156,7 @@ MessageRow _row(List<Message> messages, List<_Backup> backups, int i) {
   final newer = i > 0 ? messages[i - 1] : null;
   final silence = older == null ? null : message.time.difference(older.time);
   bool isLone(int i) => backups[i] == _Backup.alone;
-  // The time of a block says it for all of it.
+  // The block has one origin.
   bool splits(int older, int newer) =>
       backups[newer] == _Backup.starts || isLone(older) != isLone(newer);
   final isFirst = older == null || splits(i + 1, i) || !_belong(older, message);

@@ -230,29 +230,15 @@ void main() {
   final two = [_say('one'), _say('two', at: 1)];
   fact('Time', two, (tester) {
     expect(within('two', find.text('12:01\u202FPM')), findsOneWidget);
-    expect(within('one', find.text('12:00\u202FPM')), findsNothing);
+    expect(within('one', find.text('12:00\u202FPM')), findsOneWidget);
     expect(spoken(tester, 'one'), contains('12:00\u202FPM'));
   });
   fact(
     'Time',
-    note: 'by the mouse and in the menu',
+    note: 'with its day in the menu',
     two,
     (tester) => expect(find.text('Yesterday, 12:00\u202FPM'), findsOneWidget),
-    act: (app) async {
-      final mouse = await app.tester.createGesture(
-        kind: PointerDeviceKind.mouse,
-      );
-      await mouse.addPointer(
-        location: app.tester.getCenter(
-          within('one', find.byType(AppBubbleLook)),
-        ),
-      );
-      await app.tester.pump();
-      expect(within('one', find.text('12:00\u202FPM')), findsOneWidget);
-      await mouse.removePointer();
-      await app.tester.pump();
-      await openMenu(app, 'one');
-    },
+    act: (app) => openMenu(app, 'one'),
   );
   fact(
     'Day',
@@ -293,7 +279,7 @@ void main() {
       // Also in the middle of a block.
       expect(corner(tester, 'two').sign, AppBubbleSign.waiting);
       expect(spoken(tester, 'two'), contains('Waiting to be sent'));
-      expect(corner(tester, 'one').isEmpty, isTrue);
+      expect(corner(tester, 'one').sign, AppBubbleSign.sent);
     },
   );
   fact('Sent', [_say('one', by: anna)], (tester) {
@@ -350,7 +336,7 @@ void main() {
     'Edited',
     [_say('one', edit: MessageEdit(_noon)), _say('two', at: 1)],
     (tester) {
-      expect(corner(tester, 'one').time, isNull);
+      expect(corner(tester, 'one').time, startsWith('12:00'));
       expect(find.byType(AppDialog), findsOneWidget);
     },
     // Its own press leads to all versions.
@@ -474,7 +460,7 @@ void main() {
   fact('From the backup', backup, (tester) {
     // Once, however often it changes. One that stands alone among others says it.
     expect(corner(tester, 'five').time, startsWith('from the backup · 12:04'));
-    expect(corner(tester, 'three').time, isNull);
+    expect(corner(tester, 'three').time, startsWith('12:02'));
     expect(corner(tester, 'four').time, startsWith('12:03'));
     expect(spoken(tester, 'five'), contains('from the backup'));
     expect(find.textContaining('Messages from the backup'), findsOneWidget);

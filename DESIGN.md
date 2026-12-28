@@ -74,7 +74,7 @@ A style of our own between the systems: blurred, calm, a hairline and a soft sha
 ## Conversation
 
 - **Between two messages stands nothing but a gap:** 2 within a block of one person, 8 between people, 16 above a day. A block ends after five minutes, at midnight, where a thread changes, and where something has to be explained. Within a block the corners that face each other are small (`xs`) on both sides, so that it is one shape with thin gaps; only its outer corners are round, and the last bubble points to its writer. A reaction hangs into the gap and changes no corner. Beside a sticker, which has no bubble, a corner is round. Everything else is in the bubble, beside it, or below it as a reason; the table "What a message says, and where" has each fact.
-- **Time and state** stand once for each block, small, at the end of the last line of its last bubble, and on a line of their own only if that line is full. The text never changes its lines for them. An own message has a sign behind the time, a clock until the server has it, then a check mark, or the sign of a warning; all are equally wide. What is on its way shows its clock wherever it stands in the block.
+- **Time and state** stand at every bubble, small, at the end of its last line, and on a line of their own only if that line is full. The text never changes its lines for them. An own message has a sign behind the time, a clock until the server has it, then a check mark, or the sign of a warning; all are equally wide.
 - On a picture without words the time stands on the picture, at the lower end, on a ground that keeps 4.5 on snow as well. A small one has it below. A sticker, which has no bubble, has it below as well.
 - **The time of every single message** is beside it while a mouse is at it, at the head of its menu, and part of what a screen reader says.
 - **The name** is the first line in the bubble, in groups only, on one line in the colour of the person. An ID follows only where two people have the same name or somebody calls themselves "You". It is quiet, and it is never cut at its end, which says whose it is: whoever takes a name also takes the picture and a similar ID. If it does not fit behind the name, it stands below it; of a very long one the middle is missing. Without a name the ID stands in its place.
@@ -159,7 +159,7 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 
 | Fact | In the conversation | In full |
 |---|---|---|
-| Time | End of the last line, once for each block | Mouse, menu, screen reader; the day in the menu |
+| Time | End of the last line of every bubble | Menu, screen reader; the day in the menu |
 | Day | Label above its first message, then the sign at the top | Menu, details |
 | Silence | In the label, where lanes are | |
 | New messages | Line above the first one | |
