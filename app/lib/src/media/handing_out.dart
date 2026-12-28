@@ -83,7 +83,7 @@ Future<HandedOut> handOut(
         export,
         mayReplace: (name) async {
           final context = ref.context;
-          return context.mounted && await _mayReplace(context, texts, name);
+          return context.mounted && await mayReplaceFile(context, texts, name);
         },
       ),
       WayOut.open => system.openElsewhere(export),
@@ -113,7 +113,8 @@ Future<HandedOut> handOut(
 WayOut keepingOn(SystemFiles system) =>
     system.canSave ? WayOut.save : WayOut.share;
 
-Future<bool> _mayReplace(
+/// Asks before a file with [name] is replaced.
+Future<bool> mayReplaceFile(
   BuildContext context,
   AppLocalizations texts,
   String name,

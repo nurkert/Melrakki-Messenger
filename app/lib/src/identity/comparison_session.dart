@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
-import '../shared/failure_text.dart';
+import '../shared/chat_texts.dart';
 import 'identity_texts.dart';
 import 'owner_question.dart';
 
@@ -75,7 +75,7 @@ class ComparisonSession extends ChangeNotifier {
   // The words for it.
 
   String text(AppLocalizations texts, {required bool lacksSecrets}) {
-    final user = foreignId(comparison.userId);
+    final user = texts.personAddress(Person(comparison.userId, ''));
     final isOwn = comparison.isOwnDevice;
     return switch (state) {
       ComparisonState.asked =>

@@ -11,7 +11,6 @@ import 'links.dart';
 import 'matrix_client.dart';
 import 'matrix_settings.dart' show PreparePicture;
 import 'media_types.dart';
-import 'message_index.dart' show nameFrom;
 import 'picture_shelf.dart';
 import 'quiet.dart';
 

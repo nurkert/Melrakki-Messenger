@@ -166,6 +166,23 @@ final class BotSigns {
   final SafePattern? ghosts;
 }
 
+/// How a bridge calls the people of its service, see `PersonNames`.
+final class PeopleRules {
+  const PeopleRules({this.ids, this.endings = const {}, this.nameless});
+
+  /// Describes the first part of the Matrix ID of one of them. Its part `phone`
+  /// is a telephone number with the country code, without a sign, and
+  /// `username` what people at the service call a user name. A part that is only
+  /// perhaps such a thing must not be named.
+  final SafePattern? ids;
+
+  /// What the program puts behind every name, such as "(WA)".
+  final Set<String> endings;
+
+  /// Describes what it says of somebody without a name.
+  final SafePattern? nameless;
+}
+
 enum RiskLevel { low, normal, raised, high }
 
 /// All that is known about one kind of bot. Data from a file, no code.
@@ -185,6 +202,7 @@ final class BotProfile {
     required this.states,
     required this.web,
     required this.risk,
+    this.people = const PeopleRules(),
     this.chats,
     this.isAdded = false,
   });
@@ -214,6 +232,7 @@ final class BotProfile {
   final Map<String, LoginState> states;
   final Map<String, WebPage> web;
   final RiskLevel risk;
+  final PeopleRules people;
 
   /// What can be done in the chats of the service, where its bridge does not say
   /// so itself. Null if nothing is known.

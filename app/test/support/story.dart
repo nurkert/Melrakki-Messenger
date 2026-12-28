@@ -638,6 +638,57 @@ final class Story {
           ),
   ]..sort((a, b) => b.time.compareTo(a.time));
 
+  /// A group at a service. One of them is only a number there, one has not even
+  /// that, and two are called the same.
+  static const climbing = 'climbing';
+
+  void addClimbing() {
+    Person at(String id, String name, String tail) => Person(
+      '@whatsapp_$id:example.org',
+      name,
+      mark: PersonMark(tail, service: 'WhatsApp'),
+    );
+    final nobody = at('lid-91827364551234', '', '1234');
+    final number = at('491713920012', '+49 171 392 0012', '0012');
+    final first = at('lid-55500069876', 'Lena', '9876');
+    final second = at('lid-55500065432', 'Lena', '5432');
+    Message say(Person who, double clock, String en, String de) => message(
+      t(en, de),
+      sender: who.id,
+      name: who.name,
+      mark: who.mark,
+      isNameShared: who.name == 'Lena',
+      time: _at(0, clock),
+    );
+    _chat(
+      climbing,
+      t('Climbing', 'Klettern'),
+      [
+        say(
+          nobody,
+          16.02,
+          'Saturday at nine at the wall?',
+          'Samstag um neun an der Wand?',
+        ),
+        say(
+          number,
+          16.05,
+          'Is there room for one more?',
+          'Ist noch Platz für eine Person?',
+        ),
+        say(first, 16.08, 'I can drive', 'Ich kann fahren'),
+        say(
+          second,
+          16.11,
+          'Then I bring the ropes',
+          'Dann bringe ich die Seile mit',
+        ),
+      ],
+      isDirect: false,
+      bridge: _through('whatsapp', 'WhatsApp'),
+    );
+  }
+
   /// The way to a service, with a bot that nobody sees in the chat.
   static ChatBridge _through(String service, String name) {
     final bot = Person('@${service}bot:example.org', '$name bridge bot');
