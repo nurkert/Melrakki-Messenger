@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -226,4 +227,42 @@ void main() {
     ]);
     expect(all, everyElement(600));
   });
+
+  test(
+    'an isolate can be ended while it works in the room of another',
+    () async {
+      expect(NativeRoom.open, 0);
+      final room = NativeRoom();
+      expect(NativeRoom.open, 1);
+      final said = ReceivePort();
+      final messages = StreamIterator<Object?>(said);
+      final isolate = await Isolate.spawn(_asksForEver, (
+        room.address,
+        said.sendPort,
+      ), onExit: said.sendPort);
+      // It has begun, and what it asks in the room is answered.
+      expect(await messages.moveNext(), isTrue);
+      expect(messages.current, 3);
+      isolate.kill(priority: Isolate.immediate);
+      expect(await messages.moveNext(), isTrue);
+      expect(messages.current, isNull);
+      said.close();
+      room
+        ..close()
+        ..close();
+      expect(NativeRoom.open, 0);
+    },
+  );
+}
+
+void _asksForEver((int, SendPort) start) {
+  final (room, port) = start;
+  NativeRoom.enter(room);
+  const mail =
+      'Content-Type: multipart/mixed; boundary=b\r\n\r\n'
+      '--b\r\n\r\none\r\n--b\r\n\r\ntwo\r\n--b--\r\n';
+  port.send(structureOf(mail).parts.length);
+  while (true) {
+    structureOf(mail);
+  }
 }
