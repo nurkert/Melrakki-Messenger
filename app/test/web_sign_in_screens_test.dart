@@ -257,22 +257,32 @@ void main() {
   );
 
   testWidgets(
-    'the keyboard of a phone leaves room for the page and the way out',
+    'the keyboard of a phone lies over the page, which keeps its size',
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     (tester) async {
       final app = await AppTester.create(tester);
       await app.start(size: const Size(375, 667));
       final window = _Window(app);
       await window.show();
+      // With the bar at the lower edge, which the keyboard covers.
+      final ratio = tester.view.devicePixelRatio;
+      tester.view
+        ..viewPadding = FakeViewPadding(top: 47 * ratio, bottom: 34 * ratio)
+        ..padding = FakeViewPadding(top: 47 * ratio, bottom: 34 * ratio);
+      addTearDown(tester.view.reset);
       await window.goes('$_own/sign-in');
-      tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
-      addTearDown(tester.view.resetViewInsets);
       await app.settle();
-      final inset = 300 * 3 / tester.view.devicePixelRatio;
-      final end = 667 - inset;
+      final before = tester.getRect(_surface);
+      for (final keyboard in [60.0, 180.0, 300.0]) {
+        tester.view
+          ..viewInsets = FakeViewPadding(bottom: keyboard * ratio)
+          ..padding = FakeViewPadding(top: 47 * ratio);
+        await app.settle();
+        expect(tester.getRect(_surface), before, reason: '$keyboard');
+      }
+      const end = 667 - 300;
       expect(tester.getBottomLeft(_icon('Cancel')).dy, lessThan(end));
-      expect(tester.getSize(_surface).height, greaterThan(end * 0.3));
-      expect(find.textContaining('does not read'), findsNothing);
+      expect(end - before.top, greaterThan(200));
       expect(tester.takeException(), isNull);
     },
   );

@@ -330,6 +330,18 @@ final class Hands: XCTestCase {
   func test05KeyboardAcrossLargeText() throws { try fill(across: true, text: 2, desktop: false, dark: false) }
   func test06KeyboardAsComputer() throws { try fill(across: false, text: 1, desktop: true, dark: false) }
 
+  /// A page that draws its fields anew whenever its size changes keeps the
+  /// keyboard, because the keyboard does not change it.
+  func test18DrawsAnew() throws {
+    try open("/anew")
+    for (label, id) in [("Name", "name"), ("Code", "code")] {
+      let field = page.textFields[label]
+      try until("the field \(id)") { field.exists }
+      try scroll(to: field, "anew")
+      try type("204", into: field, id: id, "anew")
+    }
+  }
+
   // MARK: What it may not have
 
   func test07Asking() throws {
