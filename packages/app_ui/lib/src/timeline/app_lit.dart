@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -85,8 +86,9 @@ class _Light extends InheritedWidget {
 class AppLit extends StatelessWidget {
   const AppLit({super.key, required this.corners, required this.child});
 
-  /// The shape of [child]. Null follows what is drawn in it, as with a sticker.
-  final BorderRadiusGeometry? corners;
+  /// The shape of [child] when it is painted. Null follows what is drawn in it,
+  /// as with a sticker.
+  final ValueListenable<BorderRadius>? corners;
   final Widget child;
 
   /// The highest it lifts, as a share and in pixels at its longer side.
@@ -130,7 +132,7 @@ class AppLit extends StatelessWidget {
     final theme = AppTheme.of(context);
     return _Lit(
       light: context.dependOnInheritedWidgetOfExactType<_Light>()?.light,
-      corners: corners?.resolve(Directionality.of(context)),
+      corners: corners,
       colors: theme.isDark
           ? AppAuroraColors.darkRing
           : AppAuroraColors.lightRing,
@@ -150,7 +152,7 @@ class _Lit extends SingleChildRenderObjectWidget {
   });
 
   final Animation<double>? light;
-  final BorderRadius? corners;
+  final ValueListenable<BorderRadius>? corners;
   final List<Color> colors;
   final bool isStill;
 
@@ -212,8 +214,9 @@ class _RenderLit extends RenderProxyBox {
     }
   }
 
-  BorderRadius? _corners;
-  set corners(BorderRadius? value) {
+  /// Asked at each step of the light, so nobody has to listen.
+  ValueListenable<BorderRadius>? _corners;
+  set corners(ValueListenable<BorderRadius>? value) {
     if (value == _corners) return;
     _corners = value;
     markNeedsPaint();
@@ -294,7 +297,7 @@ class _RenderLit extends RenderProxyBox {
         if (corners == null) _outline(context, offset, glow);
         super.paint(context, offset);
         if (corners != null) {
-          final shape = corners.toRRect(Offset.zero & size).scaleRadii();
+          final shape = corners.value.toRRect(Offset.zero & size).scaleRadii();
           if (shape != _shape) _way = _Way(_shape = shape);
           _ring(context.canvas, offset, glow);
         }

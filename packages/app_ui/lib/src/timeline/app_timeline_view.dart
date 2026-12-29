@@ -20,6 +20,7 @@ import '../theme/app_theme.dart';
 import '../tokens.g.dart';
 import '../touch/app_keyboard_space.dart';
 import 'app_bubble.dart' show AppDaySign;
+import 'app_bubble_shape.dart';
 import 'app_lit.dart';
 
 /// Scrolls messages with the newest at the bottom.
@@ -293,6 +294,8 @@ class _AppTimelineViewState extends State<AppTimelineView> {
 
   /// The item that was gone to, until its light is out, and how often there was
   /// one.
+  /// The bubbles of the messages that are built.
+  final _shapes = AppBubbleShapes();
   String? _lit;
   int _shows = 0;
 
@@ -959,27 +962,33 @@ class _AppTimelineViewState extends State<AppTimelineView> {
       index: index,
       view: this,
       shows: id == _lit ? _shows : null,
-      child: Builder(
-        builder: (context) {
-          final item = widget.itemBuilder(context, index);
-          return switch (widget.lanes) {
-            final lanes? => AppLaneGutter(
-              row: lanes.rowAt(index),
-              rows: _rows,
-              inset: lanes.inset,
-              child: switch (lanes.look) {
-                final look? => AppLaneFade(
-                  look: look,
-                  graph: lanes.rowAt(index).graph,
-                  isShared: lanes.isShared,
-                  child: item,
-                ),
-                null => item,
-              },
-            ),
-            null => item,
-          };
-        },
+      child: AppBubblePlace(
+        shapes: _shapes,
+        id: id,
+        above: widget.ids.elementAtOrNull(index + 1),
+        below: index == 0 ? null : widget.ids[index - 1],
+        child: Builder(
+          builder: (context) {
+            final item = widget.itemBuilder(context, index);
+            return switch (widget.lanes) {
+              final lanes? => AppLaneGutter(
+                row: lanes.rowAt(index),
+                rows: _rows,
+                inset: lanes.inset,
+                child: switch (lanes.look) {
+                  final look? => AppLaneFade(
+                    look: look,
+                    graph: lanes.rowAt(index).graph,
+                    isShared: lanes.isShared,
+                    child: item,
+                  ),
+                  null => item,
+                },
+              ),
+              null => item,
+            };
+          },
+        ),
       ),
     );
   }
