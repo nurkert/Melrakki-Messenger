@@ -16,6 +16,10 @@ class MainActivity : FlutterActivity() {
     private val notices by lazy { SystemNotices(this) }
     private val help by lazy { DeviceHelp(this) }
     private val power by lazy { SystemPower(this) }
+    private val icon by lazy { LauncherIcon(this) }
+
+    /** The app itself opened something else, such as the camera or a sign-in in the browser, and waits for it. */
+    private var isWaiting = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,6 +38,24 @@ class MainActivity : FlutterActivity() {
         notices.connect(flutterEngine.dartExecutor.binaryMessenger)
         help.connect(flutterEngine.dartExecutor.binaryMessenger)
         power.connect(flutterEngine.dartExecutor.binaryMessenger)
+        icon.connect(flutterEngine.dartExecutor.binaryMessenger)
+    }
+
+    // Everything that is started from here comes through this one, also without a result.
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        super.startActivityForResult(intent, requestCode, options)
+        isWaiting = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isWaiting = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // The answer would be lost if the system ended the app now.
+        if (!isWaiting) icon.left()
     }
 
     override fun onDestroy() {

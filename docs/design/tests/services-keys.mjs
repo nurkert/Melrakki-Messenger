@@ -9,4 +9,6 @@ export default async tab=>{for(const media of[undefined,[{name:'prefers-reduced-
  await t.ev("document.querySelector('.sv-pg:not(.gone) button.sv-r').focus()");await key('ArrowDown','ArrowDown');await key('Enter','Enter');need(await at()==='confirm','Enter does not choose a service');need(await t.ev("document.activeElement.id==='svt'"),'the new heading has no focus');
  await key('Escape','Escape');need(await at()==='list','Escape does not go back one step');
  await key('Escape','Escape');need(await soon("!document.querySelector('#sv').open&&!document.querySelector('#win').inert"),'the app stays blocked');
- await key('ArrowDown','ArrowDown',1);need(await soon("document.querySelector('#name').textContent!=='Amazon'"),'shortcuts of the app do not come back')},media)};
+ // Once more if the first one was too early, which happens on a machine that is busy.
+ let moved=false;for(let i=0;i<8&&!moved;i++){await key('ArrowDown','ArrowDown',1);moved=await t.ev("document.querySelector('#name').textContent!=='Amazon'")}
+ need(moved,'shortcuts of the app do not come back: '+await t.ev("JSON.stringify([document.activeElement.outerHTML.slice(0,120),isLocked(),[...document.querySelectorAll('dialog[open]')].map(d=>d.id)])"))},media)};

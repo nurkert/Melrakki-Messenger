@@ -74,7 +74,13 @@ final class AppBubbleMedia {
 /// Who wrote a message, in the first line of its bubble.
 @immutable
 final class AppBubbleSender {
-  const AppBubbleSender(this.name, {required this.color, this.id});
+  const AppBubbleSender(
+    this.name, {
+    required this.color,
+    this.id,
+    this.avatar,
+    this.onPressed,
+  });
 
   /// Empty if there is none, and only the [id] says it.
   final String name;
@@ -86,6 +92,13 @@ final class AppBubbleSender {
   /// Only where the name does not tell two people apart. It is never cut: its
   /// end says whose it is, and whoever takes a name also takes a similar ID.
   final String? id;
+
+  /// Their picture before the name. It gets the size, which goes with the text.
+  final Widget Function(double size)? avatar;
+
+  /// Leads to them, from the picture and the name. A screen reader has it among
+  /// the [AppBubble.spokenActions].
+  final VoidCallback? onPressed;
 }
 
 /// Says above a message that it stands in another lane than the main one.
@@ -125,8 +138,7 @@ class AppBubble extends StatefulWidget {
     this.media,
     this.card,
     this.corner = const AppBubbleCorner(),
-    this.face,
-    this.hasFaces = false,
+    this.isInGroup = false,
     this.readers,
     this.reactions,
     this.gapAbove = 0,
@@ -183,10 +195,9 @@ class AppBubble extends StatefulWidget {
   /// Time and state, at the end of the last line.
   final AppBubbleCorner corner;
 
-  /// The picture of the writer, beside the last message of a block, as large as
-  /// [faceSize]. With [hasFaces] every message of others leaves room for one.
-  final Widget? face;
-  final bool hasFaces;
+  /// Whether more than one person writes to the user here. Their messages may be
+  /// a little wider then.
+  final bool isInGroup;
 
   /// Who has read up to here, at the free side. They take what the bubble leaves.
   final Widget? readers;
@@ -238,14 +249,12 @@ class AppBubble extends StatefulWidget {
   /// Further down it reaches into the gap of the next one.
   static double get _reach => isTouchPlatform ? 4 : 0;
 
-  static const faceSize = 28.0;
+  /// The picture before the name of the writer, where the text is not enlarged.
+  static const senderAvatar = 20.0;
 
   /// How much higher a bubble is for the reactions on its lower edge.
   static double reactionRoomOf(BuildContext context) =>
       MediaQuery.textScalerOf(context).scale(4);
-
-  /// What a message of somebody else leaves free for their picture.
-  static const faceRoom = faceSize + AppBeside.gap;
 
   static _AppBubbleState? _find(BuildContext context) {
     _AppBubbleState? found;
@@ -349,6 +358,7 @@ class _LaneLine extends StatelessWidget {
 
 class _AppBubbleState extends State<AppBubble> {
   final _look = GlobalKey();
+  final _sender = GlobalKey();
   bool _hasMouse = false;
 
   /// When and where the mouse was pressed last.
@@ -375,6 +385,30 @@ class _AppBubbleState extends State<AppBubble> {
     if (isSecond) widget.onDoublePress?.call();
   }
 
+  /// Whether a press [at] this point of the screen means the writer. A finger
+  /// gets more height than their line has, from the gap above and from the words
+  /// below; a link or a quote there still comes first.
+  bool _isAtSender(Offset at) {
+    final box = _sender.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return false;
+    final name = box.localToGlobal(Offset.zero) & box.size;
+    final bubble = place;
+    // The picture stands between the edge and the name.
+    final (left, right) = _isLtr(context)
+        ? (bubble.left, name.right)
+        : (name.left, bubble.right);
+    if (!isTouchPlatform) {
+      return Rect.fromLTRB(left, name.top, right, name.bottom).contains(at);
+    }
+    final most = bubble.top - (widget.lane == null ? widget.gapAbove : 0);
+    return Rect.fromLTWH(
+      left,
+      math.max(most, name.center.dy - AppControlSizes.touch / 2),
+      right - left,
+      math.max(name.height, AppControlSizes.touch),
+    ).contains(at);
+  }
+
   void _setMouse(bool value) {
     if (_hasMouse != value) setState(() => _hasMouse = value);
   }
@@ -396,6 +430,7 @@ class _AppBubbleState extends State<AppBubble> {
     final gutter = LaneRowScope.maybeOf(context);
     gutter?.places.bubble = _look;
     final light = AppLit.lightOf(context);
+    final settings = MediaQuery.maybeGestureSettingsOf(context);
     Widget bubble = Padding(
       padding: EdgeInsets.only(
         top: widget.lane == null ? widget.gapAbove : 0,
@@ -417,10 +452,10 @@ class _AppBubbleState extends State<AppBubble> {
           duration: theme.duration(AppDurations.base),
           // Of a sticker only that itself lights up, not its time below.
           child: widget.media?.isBare ?? false
-              ? AppBubbleLook(widget)
+              ? AppBubbleLook(widget, senderKey: _sender)
               : AppLit(
                   corners: AppBubbleLook.cornersOf(widget, theme),
-                  child: AppBubbleLook(widget),
+                  child: AppBubbleLook(widget, senderKey: _sender),
                 ),
         ),
       ),
@@ -428,20 +463,38 @@ class _AppBubbleState extends State<AppBubble> {
     bubble = GestureDetector(
       excludeFromSemantics: true,
       onSecondaryTapUp: onMenu == null ? null : (_) => onMenu(place),
-      child: GestureDetector(
+      // One for both: there is one around every message.
+      child: RawGestureDetector(
         excludeFromSemantics: true,
         behavior: HitTestBehavior.opaque,
-        // A mouse has its other button.
-        supportedDevices: const {
-          PointerDeviceKind.touch,
-          PointerDeviceKind.stylus,
+        gestures: {
+          if (onMenu != null)
+            LongPressGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<
+                  LongPressGestureRecognizer
+                >(
+                  // A mouse has its other button.
+                  () => LongPressGestureRecognizer(
+                    supportedDevices: const {
+                      PointerDeviceKind.touch,
+                      PointerDeviceKind.stylus,
+                    },
+                  ),
+                  (press) => press
+                    ..gestureSettings = settings
+                    ..onLongPressStart = (_) {
+                      AppHaptics.of(context).mark();
+                      onMenu(place);
+                    },
+                ),
+          if (widget.sender?.onPressed case final onSender?)
+            _SenderTap: GestureRecognizerFactoryWithHandlers<_SenderTap>(
+              () => _SenderTap(_isAtSender),
+              (tap) => tap
+                ..gestureSettings = settings
+                ..onTap = onSender,
+            ),
         },
-        onLongPressStart: onMenu == null
-            ? null
-            : (_) {
-                AppHaptics.of(context).mark();
-                onMenu(place);
-              },
         child: bubble,
       ),
     );
@@ -477,7 +530,6 @@ class _AppBubbleState extends State<AppBubble> {
       },
       child: bubble,
     );
-    final indent = widget.hasFaces && !isMine ? AppBubble.faceRoom : 0.0;
     Widget content = Column(
       crossAxisAlignment: isMine
           ? CrossAxisAlignment.end
@@ -503,10 +555,11 @@ class _AppBubbleState extends State<AppBubble> {
             final room = isTouchPlatform || widget.tools.isEmpty
                 ? box.maxWidth - 24
                 : box.maxWidth - 2 * AppControlSizes.compact - 12;
-            // As wide as without lanes and without the picture beside it, as far
-            // as there is room: then most texts keep their lines when the first
-            // lane opens.
-            final share = (box.maxWidth + indent + (gutter?.inset ?? 0)) * 0.78;
+            // As wide as without lanes, as far as there is room: then most texts
+            // keep their lines when the first lane opens.
+            final share =
+                (box.maxWidth + (gutter?.inset ?? 0)) *
+                (widget.isInGroup && !isMine ? 0.87 : 0.78);
             final widest = math.max(0, math.min(math.min(share, room), 460));
             final isRight = isMine == _isLtr(context);
             final beside = AppBeside(
@@ -514,7 +567,6 @@ class _AppBubbleState extends State<AppBubble> {
                   ? AppOverlap(below: AppBubble._reach, child: spoken)
                   : spoken,
               widest: widest.toDouble(),
-              face: widget.face,
               readers: widget.readers,
               isFlipped: isRight,
             );
@@ -534,12 +586,6 @@ class _AppBubbleState extends State<AppBubble> {
         ?footer,
       ],
     );
-    if (indent > 0) {
-      content = Padding(
-        padding: EdgeInsetsDirectional.only(start: indent),
-        child: content,
-      );
-    }
     if (onReply != null) {
       content = AppSwipeToReply(
         towardsEnd: !isMine,
@@ -562,11 +608,26 @@ class _AppBubbleState extends State<AppBubble> {
       Directionality.of(context) == TextDirection.ltr;
 }
 
+/// Knows nothing of a press anywhere else, so that it takes none away from what
+/// lies around the bubble.
+class _SenderTap extends TapGestureRecognizer {
+  _SenderTap(this._isAt);
+
+  final bool Function(Offset at) _isAt;
+
+  @override
+  bool isPointerAllowed(PointerDownEvent event) =>
+      _isAt(event.position) && super.isPointerAllowed(event);
+}
+
 /// What an [AppBubble] looks like, without anything that can be done with it.
 class AppBubbleLook extends StatefulWidget {
-  const AppBubbleLook(this.bubble, {super.key});
+  const AppBubbleLook(this.bubble, {super.key, this.senderKey});
 
   final AppBubble bubble;
+
+  /// Finds the name of the writer.
+  final GlobalKey? senderKey;
 
   static BorderRadiusDirectional cornersOf(
     AppBubble bubble,
@@ -698,7 +759,7 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
     );
     final isPlain = media == null && quote == null && card == null;
     final name = switch (widget.bubble.sender) {
-      final sender? => _Name(sender),
+      final sender? => _Sender(sender, nameKey: widget.senderKey),
       null => null,
     };
     final text = corner == null && (name == null || !isPlain)
@@ -708,6 +769,8 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
             text: words,
             corner: corner,
           );
+    // A picture is higher than the letters of the name.
+    final head = theme.space(widget.bubble.sender?.avatar == null ? 7 : 5);
     // The reactions lie on the lower edge, clear of the last line.
     final foot =
         theme.space(9) +
@@ -834,7 +897,7 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
                     Padding(
                       padding: EdgeInsets.fromLTRB(
                         13,
-                        theme.space(7),
+                        head,
                         13,
                         media.isFlush || quote != null ? 5 : 0,
                       ),
@@ -893,7 +956,7 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
                   Padding(
                     padding: EdgeInsets.fromLTRB(
                       7,
-                      theme.space(7),
+                      head,
                       7,
                       quote == null ? 0 : 5,
                     ),
@@ -919,7 +982,12 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
           );
     return Container(
       padding: isPlain
-          ? EdgeInsets.fromLTRB(13, theme.space(name == null ? 8 : 7), 13, foot)
+          ? EdgeInsets.fromLTRB(
+              13,
+              name == null ? theme.space(8) : head,
+              13,
+              foot,
+            )
           : EdgeInsets.fromLTRB(
               6,
               quote != null && name == null ? 6 : 0,
@@ -968,10 +1036,44 @@ class _OnPicture extends StatelessWidget {
   }
 }
 
+/// Their picture and [_Name].
+class _Sender extends StatelessWidget {
+  const _Sender(this.sender, {this.nameKey});
+
+  final AppBubbleSender sender;
+  final GlobalKey? nameKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = _Name(sender, key: nameKey);
+    final avatar = sender.avatar;
+    if (avatar == null) return name;
+    final line = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: AppBeside.gap,
+      // Letters stand low in their line, so with both at the top the middle of
+      // the picture is that of the name. An ID can stand below it.
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        avatar(MediaQuery.textScalerOf(context).scale(AppBubble.senderAvatar)),
+        Flexible(child: name),
+      ],
+    );
+    // There is one at most messages of a group, and a finger has no cursor.
+    if (isTouchPlatform || sender.onPressed == null) return line;
+    return Align(
+      alignment: AlignmentDirectional.topStart,
+      widthFactor: 1,
+      heightFactor: 1,
+      child: MouseRegion(cursor: SystemMouseCursors.click, child: line),
+    );
+  }
+}
+
 /// The name is one line. An ID stands behind it, or below it if it does not fit
 /// there as a whole.
 class _Name extends StatelessWidget {
-  const _Name(this.sender);
+  const _Name(this.sender, {super.key});
 
   final AppBubbleSender sender;
 

@@ -165,6 +165,7 @@ Future<void> _run(Directory folder) async {
               // A closed account is gone.
               : _invented(AccountState.online),
           brightnessFile: () async => File('${folder.path}/brightness'),
+          launcherIconFile: () async => File('${folder.path}/icon'),
           browserGate: FakeBrowser(),
           notices: FakeNotices(),
           files: FakeSystemFiles(),

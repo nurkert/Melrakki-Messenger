@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<!-- app-icon.svg in one colour, for systems that colour icons themselves: the bubble, and the fox cut out by a line. -->
+<defs>
+<path id="bubble" d="M520 100C756 100 920 276 920 496C920 726 746 890 520 890C450 890 380 878 326 850C268 898 196 928 96 938C142 888 168 832 170 764C138 694 120 600 120 496C120 276 284 100 520 100Z"/>
+<g id="head">
+<path d="M250 496C222 384 224 300 264 264C292 240 338 268 408 356Z"/>
+<path d="M520 366C566 280 626 222 676 230C724 242 742 336 722 452C718 478 716 496 718 516C690 510 650 470 620 440Z"/>
+<path d="M470 334C584 332 664 384 694 458C714 508 738 552 734 600C728 662 652 696 580 728C500 762 402 772 318 748C282 738 240 726 214 712C186 696 180 666 196 644C212 624 226 610 229 582C231 556 231 528 243 490C272 398 362 336 470 334Z"/>
+</g>
+<mask id="lines" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+<rect width="1024" height="1024" fill="#fff"/>
+<!-- where the tail begins -->
+<path fill="none" stroke="#000" stroke-width="28" d="M960 430C930 500 890 540 850 570C856 590 858 604 854 626C790 690 700 716 600 722"/>
+<use href="#head" stroke="#000" stroke-width="56" stroke-linejoin="round"/>
+<use href="#head" fill="#fff"/>
+<g fill="none" stroke="#000" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+<path transform="translate(330 566) rotate(12)" d="M-30 0Q0 34 30 0"/>
+<path transform="translate(524 570) rotate(-12)" d="M-36 0Q0 40 36 0"/>
+</g>
+<path d="M186 662C182 634 206 618 238 624C264 630 266 654 248 670C228 686 192 686 186 662Z"/>
+</mask>
+</defs>
+<use href="#bubble" fill="currentColor" mask="url(#lines)"/>
+</svg>

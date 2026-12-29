@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Writes the scenes of the first start and the lock, brand/scenes/{welcome,locked}.svg, as Dart paths for app_ui.
 
-The head of the fox by itself comes from brand/app-icon.svg.
+The sleeping fox in its bubble comes from the group "mark" of brand/app-icon.svg, with its gradients.
 The files stay the single source: nothing is drawn here. What moves in the app keeps a list of its own: the four
 lanes, the head, the near ear and the eyes. The hills go on beyond both edges, so that no window shows an end.
 With --check, only compares."""
@@ -73,11 +73,11 @@ def arc(x1, y1, r, large, sweep, x2, y2):
 
 
 def commands(d):
-    """Absolute M, L, C and Z only."""
+    """As absolute M, L, C and Z only."""
     out, x, y, begin = [], 0, 0, (0, 0)
     for op, args in re.findall(r"([A-Za-z])([^A-Za-z]*)", d):
         v = [float(n) for n in re.findall(r"-?\d*\.?\d+", args)]
-        size = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "A": 7, "Z": 0}.get(op)
+        size = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "A": 7, "Q": 4, "Z": 0}.get(op)
         if size is None:
             sys.exit(f"unknown command {op} in {d[:40]}")
         for i in range(0, len(v), size) if size else [0]:
@@ -88,6 +88,9 @@ def commands(d):
                 continue
             if op == "A":
                 out += arc(x, y, p[0], p[3], p[4], p[5], p[6])
+            elif op == "Q":
+                third = [(a + 2 * b) / 3 for a, b in ((x, p[0]), (y, p[1]), (p[2], p[0]), (p[3], p[1]))]
+                out.append(("C", [*third, *p[2:]]))
             elif op in "HV":
                 out.append(("L", [p[0], y] if op == "H" else [x, p[0]]))
             else:
@@ -235,35 +238,52 @@ def locked():
             "closedEyes": shapes(lids, ids, start, {}, ())}
 
 
-def head():
-    """The head of the fox from brand/app-icon.svg, for the top of the list: every flat area of it. The crescent of
-    light at its edge is left out: at this size it would only make the edge look dirty."""
+def gradient(e):
+    """A gradient from point to point as Dart. Only plain colours, given in the units of the drawing."""
+    if e.tag != SVG + "linearGradient" or e.get("gradientUnits") != "userSpaceOnUse" or e.get("gradientTransform"):
+        sys.exit(f"{e.get('id')} is no plain gradient from point to point")
+    x1, y1, x2, y2 = (number(float(e.get(k))) for k in ("x1", "y1", "x2", "y2"))
+    colors = ", ".join(f"Color({hexed(stop.get('stop-color'))})" for stop in e)
+    stops = ", ".join(str(float(stop.get("offset"))) for stop in e)
+    return f"Gradient.linear(const Offset({x1}, {y1}), const Offset({x2}, {y2}), const [{colors}], const [{stops}])"
+
+
+def mark():
+    """The bubble with the sleeping fox, without sky and glow: every part as (path, colour or gradient, alpha, width of
+    a line or None, whether it is cut at the bubble). And the bubble, and the tail in it."""
     root = ET.parse(ROOT / "brand/app-icon.svg").getroot()
     ids = {e.get("id"): e for e in root.iter() if e.get("id")}
-    # The group that holds the group of the two eyes.
-    found = one([g for g in root.iter(SVG + "g") for f in g if f.tag == SVG + "g"
-                 and sum(e.tag == SVG + "ellipse" for e in f) == 2], "head in app-icon.svg")
     out = []
 
-    def add(e, fill, clips):
-        fill = e.get("fill", fill)
-        if e.tag == SVG + "mask" or e.get("mask"):
-            return
+    def draw(e, style, is_inside):
+        known = {"id", "d", "href", "transform", "fill", "stroke", "stroke-width", "stroke-linejoin", "opacity",
+                 "clip-path", "cx", "cy", "rx", "ry"}
+        if unknown := set(e.attrib) - known:
+            sys.exit(f"the mark in app-icon.svg has {', '.join(sorted(unknown))}, which nobody draws")
+        style = {**style, **{k: v for k, v in e.attrib.items() if k in ("fill", "stroke", "stroke-width")}}
         if e.tag == SVG + "g":
-            if clip := e.get("clip-path"):
-                (area,) = list(ids[re.fullmatch(r"url\(#([\w-]+)\)", clip)[1]])
-                clips = (*clips, commands(area.get("d")))
+            if e.get("opacity") or e.get("transform"):
+                sys.exit("a group in the mark of app-icon.svg fades or moves, which nobody draws")
+            if e.get("clip-path") not in (None, "url(#inside)"):
+                sys.exit("the mark in app-icon.svg is cut by something else now")
             for child in e:
-                add(child, fill, clips)
+                draw(child, style, is_inside or e.get("clip-path") is not None)
             return
-        path = ellipse(e) if e.tag == SVG + "ellipse" else commands(e.get("d"))
-        out.append(Shape(moved(path, matrix(e.get("transform"))), hexed(fill), clips=clips))
+        if e.tag not in (SVG + "path", SVG + "ellipse", SVG + "use"):
+            sys.exit(f"unknown element {e.tag} in the mark of app-icon.svg")
+        source = ids[e.get("href")[1:]] if e.tag == SVG + "use" else e
+        m = matrix(e.get("transform"))
+        path = moved(ellipse(source) if source.tag == SVG + "ellipse" else commands(source.get("d")), m)
+        for kind, width in (("fill", None), ("stroke", float(style.get("stroke-width", 1)) * scale_of(m))):
+            if (paint := style.get(kind, "none")) != "none":
+                link = re.fullmatch(r"url\(#([\w-]+)\)", paint)
+                if link and m != matrix(None):
+                    sys.exit("a gradient in the mark of app-icon.svg is moved, which nobody draws")
+                out.append((path, gradient(ids[link[1]]) if link else hexed(paint), float(e.get("opacity", 1)),
+                            width, is_inside))
 
-    for child in found:
-        add(child, None, ())
-    if len(out) != 14:
-        sys.exit("the head in app-icon.svg is made of other parts now")
-    return out
+    draw(ids["mark"], {}, False)
+    return out, commands(ids["bubble"].get("d")), commands(ids["tail-side"].get("d"))
 
 
 def hexed(value):
@@ -286,15 +306,14 @@ def dart(path):
 def render():
     parts, frame = welcome()
     parts |= locked()
-    face = head()
     areas = []
-    for group in [*parts.values(), face]:
+    for group in parts.values():
         for s in group:
             for c in s.clips:
                 if c not in areas:
                     areas.append(c)
     out = ["// SPDX-License-Identifier: AGPL-3.0-or-later",
-           "// Generated by tool/generate_scenes.py from brand/scenes. Do not edit.",
+           "// Generated by tool/generate_scenes.py from brand/scenes and brand/app-icon.svg. Do not edit.",
            "import 'dart:ui';", "", "import 'scene_shape.dart';", ""]
     out += [f"final _area{i} = {dart(c)};" for i, c in enumerate(areas)]
     for name, group in parts.items():
@@ -309,11 +328,21 @@ def render():
                 extra += f", clips: [{', '.join(f'_area{areas.index(c)}' for c in s.clips)}]"
             out.append(f"SceneShape({dart(s.path)}, '{s.tone}'{extra}),")
         out.append("];")
-    out += ["", "/// The head of the fox by itself, in units of which its width is 624.",
-            "final foxHead = <({Path path, Color color, List<Path> clips})>["]
-    for s in face:
-        clips = ", ".join(f"_area{areas.index(c)}" for c in s.clips)
-        out.append(f"(path: {dart(s.path)}, color: const Color({s.tone}), clips: [{clips}]),")
+    drawn, bubble, tail = mark()
+    # The bubble touches its bounds only at points of its line, so they are the bounds.
+    points = [p[i:i + 2] for op, p in bubble for i in range(0, len(p), 2)]
+    left, top = min(x for x, _ in points), min(y for _, y in points)
+    right, bottom = max(x for x, _ in points), max(y for _, y in points)
+    out += ["", "/// The bubble around the sleeping fox. Its tail is the tip.", f"final markBubble = {dart(bubble)};",
+            "", "/// Where the tail is, also a little beyond the bubble.", f"final markTail = {dart(tail)};",
+            "", "/// The place of the bubble in its own units.",
+            f"const markBounds = Rect.fromLTRB({', '.join(map(number, (left, top, right, bottom)))});",
+            "", "/// The sleeping fox in its bubble, in the order in which it is drawn.",
+            "final mark = <MarkPart>["]
+    for path, paint, alpha, width, is_inside in drawn:
+        color = f"color: const Color({paint})" if paint.startswith("0x") else f"gradient: {paint}"
+        extra = (f", alpha: {alpha}" if alpha != 1 else "") + (f", width: {number(width)}" if width else "")
+        out.append(f"MarkPart({dart(path)}, {color}{extra}{', isInside: true' if is_inside else ''}),")
     out.append("];")
     a, b, c, d, e, f = frame
     out += ["", "/// From the head of the fox, in which it turns, to the scene.",

@@ -50,23 +50,14 @@ def render():
 
 
 def head():
-    """The head of the fox by itself, from brand/app-icon.svg, without the crescent of light at its edge."""
-    import xml.etree.ElementTree as ET
-    ns = "{http://www.w3.org/2000/svg}"
-    tree = ET.parse(SCENES.parent / "app-icon.svg").getroot()
-    ids = {e.get("id"): e for e in tree.iter() if e.get("id")}
-    (found,) = [g for g in tree.iter(ns + "g") for f in g if len(f.findall(ns + "ellipse")) == 2]
-    clips = {}
-
-    def draw(e):
-        if e.tag == ns + "mask" or e.get("mask"):
-            return ""
-        if e.tag == ns + "g" and (clip := e.get("clip-path")):
-            name = re.search(r"#([\w-]+)", clip)[1]
-            clips[name] = ids[name][0].get("d")
-        attributes = "".join(f' {k}="{v.replace("url(#", "url(#fox-")}"' for k, v in e.attrib.items())
-        return f"<{e.tag[len(ns):]}{attributes}>" + "".join(map(draw, e)) + f"</{e.tag[len(ns):]}>"
-
-    body = "".join(map(draw, found))
-    areas = "".join(f'<clipPath id="fox-{k}"><path d="{d}"/></clipPath>' for k, d in clips.items())
-    return f'<svg class="fx" viewBox="-322 -318 644 644" aria-hidden="true">{areas}{body}</svg>'
+    """The sleeping fox in its bubble, the group "mark" of brand/app-icon.svg. The edge of the tail is for a light
+    ground, see lively.css."""
+    text = (SCENES.parent / "app-icon.svg").read_text()
+    defs = re.search(r"<defs>.*?</defs>", text, re.S)[0]
+    mark = re.search(r'<g id="mark">.*</g>', text, re.S)[0]
+    tail = re.search(r'id="tail-side"[^>]* d="([^"]+)"', text)[1]
+    edge = (f'<clipPath id="edge"><path d="{tail}"/></clipPath><g class="edge" clip-path="url(#edge)">'
+            '<use href="#bubble" fill="none" stroke="var(--scene-fur-deep)" stroke-width="40"/></g>')
+    drawn = re.sub(r"<!--.*?-->", "", defs + edge + mark, flags=re.S)
+    drawn = re.sub(r'(id="|url\(#|href="#)', r"\1fox-", drawn)
+    return f'<svg class="fx" viewBox="78 89 860 860" aria-hidden="true">{drawn}</svg>'

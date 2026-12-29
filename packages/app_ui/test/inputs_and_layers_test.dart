@@ -1259,13 +1259,10 @@ void main() {
                   'Jemand mit einem langen Namen in der Gruppe',
                   color: AppColors.light.text,
                   id: '@jemand-mit-langem-namen:example.org',
+                  avatar: (size) =>
+                      AppAvatar(id: 'a', name: 'Ein Name', size: size),
                 ),
-                hasFaces: true,
-                face: const AppAvatar(
-                  id: 'a',
-                  name: 'Ein Name',
-                  size: AppBubble.faceSize,
-                ),
+                isInGroup: true,
                 semanticLabel: 'Text',
                 footer: AppMessageNote(
                   text: 'Nicht gesendet und mit weiteren Worten dahinter',

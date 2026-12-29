@@ -13,7 +13,7 @@
 #main .edge i::after{background:color-mix(in srgb,var(--ground) calc(var(--edge-bubble-veil)*100%),transparent);mask:linear-gradient(#000 calc(100% - 40px),rgba(0,0,0,.91) calc(100% - 30px),rgba(0,0,0,.69) calc(100% - 20px),rgba(0,0,0,.32) calc(100% - 10px),transparent)}
 #app[data-glas=voll] .edge i{backdrop-filter:none;mask:none;background:var(--ground)}#app[data-glas=voll] #main .edge i::before,#app[data-glas=voll] #main .edge i::after{display:none}#app[data-glas=voll] #main .edge i{background:var(--ground)}#app[data-glas=voll] #lights{display:none}
 @media(prefers-contrast:more){.edge i,#main .edge i{backdrop-filter:none;mask:none;background:var(--ground)}#main .edge i::before,#main .edge i::after{display:none!important}#lights{display:none}}
-#bar h1 .fx{width:36px;height:36px;flex:none;transform:rotate(-3deg);margin-left:-6px}#app[data-mode=light] .fx{filter:drop-shadow(0 0 .5px var(--scene-fur-deep))}
+#bar h1 .fx{width:44px;height:44px;flex:none;margin-left:-6px}#app[data-mode=dark] .fx .edge{display:none}
 #bar{gap:6px}#bar .ib{width:44px;height:44px;border-radius:50%;flex:none}#bar .ib:not(.me){background:var(--glass);box-shadow:var(--rim),var(--flo)}
 #bar .me{padding:0;overflow:hidden}#bar .me .av{--z:44px!important;width:44px;height:44px}
 #app em{background:var(--new);color:var(--onnew);min-width:22px;line-height:22px;font-size:var(--t-small);font-weight:700;border-radius:var(--r-full);margin-block:-2px}

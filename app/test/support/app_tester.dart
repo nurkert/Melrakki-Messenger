@@ -301,6 +301,7 @@ final class AppTester {
                     ..storedDrafts = (storedDrafts..addAll(next.storedDrafts));
                 },
                 brightnessFile: () async => File('${root.path}/brightness'),
+                launcherIconFile: () async => File('${root.path}/icon'),
                 openLink: (address) async {
                   opened.add(address);
                   return opens;

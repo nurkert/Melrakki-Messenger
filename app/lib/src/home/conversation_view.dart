@@ -1765,6 +1765,10 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     MessageDetailsDialog(chatId: widget.chatId, messageKey: message.key),
   );
 
+  @override
+  void openSender(Message message) =>
+      _open(ChatDialog(chatId: widget.chatId, person: message.sender));
+
   void _openThreads() =>
       _open(ThreadsDialog(chatId: widget.chatId, onShow: _openThread));
 
@@ -2852,6 +2856,13 @@ class _ConversationViewState extends ConsumerState<ConversationView>
               view.isPinned(message) ? texts.menuUnpin : texts.menuPin,
               AppIcons.pin,
               _togglePin,
+            ),
+          // Where a press on the writer leads, for the keyboard.
+          if (bubble.sender?.onPressed != null)
+            entry(
+              texts.actionOpenPerson(texts.sender(message)),
+              AppIcons.person,
+              openSender,
             ),
           entry(texts.menuDetails, AppIcons.info, openDetails),
           // Of an album each picture has its own.

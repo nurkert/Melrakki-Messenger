@@ -55,7 +55,7 @@ final class ChatSettingsController extends Notifier<ChatSettingsView> {
   final String chatId;
   ChatSettings? _settings;
   StreamSubscription<void>? _updates;
-  bool _isOpening = false;
+  Future<void>? _opening;
 
   @override
   ChatSettingsView build() {
@@ -70,16 +70,17 @@ final class ChatSettingsController extends Notifier<ChatSettingsView> {
 
   /// Also tries again after a failure.
   Future<void> open() async {
-    if (!ref.mounted || _settings != null || _isOpening) return;
-    _isOpening = true;
+    if (!ref.mounted || _settings != null) return;
+    await (_opening ??= _open().whenComplete(() => _opening = null));
+  }
+
+  Future<void> _open() async {
     final ChatSettings settings;
     try {
       settings = await ref.read(accountProvider).openSettings(chatId);
     } on AccountException catch (e) {
       if (ref.mounted) state = ChatSettingsView(problem: e);
       return;
-    } finally {
-      _isOpening = false;
     }
     if (!ref.mounted) return unawaited(settings.close());
     _settings = settings;
@@ -96,8 +97,10 @@ final class ChatSettingsController extends Notifier<ChatSettingsView> {
   }
 
   Future<void> loadMembers() async {
+    // A page can ask before the chat is open.
+    await open();
     final settings = _settings;
-    if (settings == null || state.isLoadingMembers) return;
+    if (!ref.mounted || settings == null || state.isLoadingMembers) return;
     if (settings.state.hasAllMembers) return;
     void show({required bool isLoading, AccountException? problem}) =>
         state = ChatSettingsView(
