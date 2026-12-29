@@ -7,13 +7,17 @@ import 'user_id.dart';
 
 /// How somebody at a service is called.
 final class ServiceName {
-  const ServiceName(this.name, this.service);
+  const ServiceName(this.name, this.service, {this.isByNumber = false});
 
   /// Empty if there is none that could be shown. Then [PersonMark] stands there.
   final String name;
 
   /// What people call the service.
   final String service;
+
+  /// Whether their ID is a telephone number. A service that goes over to IDs of
+  /// its own leaves such a person behind for each one that it has made anew.
+  final bool isByNumber;
 }
 
 /// The one place that decides how people at a service are called.
@@ -81,7 +85,7 @@ final class PersonNames {
         stated ??= _statedIn(seen);
         continue;
       }
-      return ServiceName(name, service);
+      return ServiceName(name, service, isByNumber: id['phone'] != null);
     }
     return ServiceName(
       number ??
@@ -90,6 +94,7 @@ final class PersonNames {
             final name => '@${cleanName(name)}',
           },
       service,
+      isByNumber: id['phone'] != null,
     );
   }
 
