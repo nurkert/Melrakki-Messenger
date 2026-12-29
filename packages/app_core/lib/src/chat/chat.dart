@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'message.dart';
 import 'names.dart';
+import 'service_report.dart';
 
 /// About which messages of a chat the user is told.
 enum ChatNotices { all, mentions, none }
@@ -87,12 +88,19 @@ final class Chat {
   final String? goesOnIn;
 
   /// Whether the list folds it away at its end: not what the user keeps at the
-  /// top, nor what names them or could not be sent.
+  /// top, nor what names them, nor where their last message did not arrive.
   bool get isFolded =>
       (isQuiet || goesOnIn != null) &&
       !isPinned &&
       mentions == 0 &&
-      lastMessage?.delivery != Delivery.failed;
+      !_isLastLost;
+  bool get _isLastLost =>
+      lastMessage?.delivery == Delivery.failed ||
+      lastMessage?.unreached != null ||
+      switch (lastMessage?.report?.answer) {
+        ServiceAnswer.refused || ServiceAnswer.unsure => true,
+        ServiceAnswer.arrived || ServiceAnswer.trying || null => false,
+      };
   final Message? lastMessage;
 
   /// Whether nobody has looked yet if there is a newer message. Then none is no

@@ -68,7 +68,17 @@ void main() {
         last: message('x', delivery: Delivery.failed),
       ),
       chat('c', name: 'News', isQuiet: true, unread: 3),
+      chat(
+        'd',
+        name: 'Not there',
+        isQuiet: true,
+        last: message(
+          'x',
+          report: const ServiceReport(ServiceAnswer.refused),
+        ),
+      ),
     ]);
+    expect(row('Not there'), findsOneWidget);
     expect(row('Named'), findsOneWidget);
     expect(row('Stuck'), findsOneWidget);
     expect(row('News'), findsNothing);
@@ -106,7 +116,10 @@ void main() {
     await app.tap(row('Bridged'));
     await app.run(AppAction.quietChat);
     expect(app.account.calls, contains('setQuiet a true'));
-    expect(row('Bridged'), findsNothing);
+    expect(
+      tester.getTopLeft(row('Bridged')).dy,
+      greaterThan(tester.getTopLeft(fold).dy),
+    );
     expect(find.text(en.toastQuietOf(foreignName('Invented'))), findsOneWidget);
     expect(en.toastQuietOf('Invented'), contains('Nothing changes'));
     expect(
@@ -116,6 +129,25 @@ void main() {
     await app.tap(find.text(en.undo));
     expect(app.account.calls, contains('setQuiet a false'));
     expect(row('Bridged'), findsOneWidget);
+  });
+
+  testWidgets('the open one stays in the list until another is open', (
+    tester,
+  ) async {
+    final app = await open(tester, [
+      chat('a', name: 'First', last: message('x')),
+      chat('b', name: 'Named', isQuiet: true, mentions: 1, unread: 1),
+      chat('c', name: 'Aside', isQuiet: true, last: message('x')),
+    ]);
+    await app.tap(row('Named'));
+    // Reading it ends what kept it among the others.
+    app.account.changeChat('b', mentions: 0, unread: 0);
+    await app.settle();
+    expect(row('Named'), findsOneWidget);
+    expect(row('Aside'), findsNothing);
+    expect(find.descendant(of: fold, matching: find.text('2')), findsOneWidget);
+    await app.tap(row('First'));
+    expect(row('Named'), findsNothing);
   });
 
   testWidgets('one that was replaced is folded away and leads on', (

@@ -25,7 +25,8 @@ import 'identity_dialog.dart';
 ///
 /// A name is no setting and may change.
 enum BarRank {
-  /// Nothing can be sent until somebody has decided something.
+  /// Nothing can be sent until somebody has decided something, or sending
+  /// decides something that has to be known before.
   blocked,
 
   /// The recording ends soon. Nothing else here goes by itself.
@@ -373,7 +374,7 @@ ComposerBar? requestBar(
   final texts = AppLocalizations.of(ref.context);
   final service = foreignName(bridge.name);
   return noticeBar(
-    BarRank.people,
+    BarRank.blocked,
     id: 'request there',
     icon: AppIcons.person,
     title: texts.requestThere(service),

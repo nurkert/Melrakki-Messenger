@@ -159,13 +159,18 @@ final class QuietOpen extends Notifier<bool> {
 }
 
 /// As the list shows them: first the pinned ones, and the quiet ones last, if
-/// they are unfolded.
+/// they are unfolded. The open one is always there, or it would go in the moment
+/// in which it is read, and the keyboard would start again at the top.
 final listedChatsProvider = Provider<List<Chat>>(
   (ref) => [
     ...ref.watch(pinnedChatsProvider),
     for (final chat in ref.watch(_presentChatsProvider))
       if (!chat.isPinned && !chat.isFolded) chat,
-    if (ref.watch(quietOpenProvider)) ...ref.watch(quietChatsProvider),
+    ...ref.watch(quietOpenProvider)
+        ? ref.watch(quietChatsProvider)
+        : ref
+              .watch(quietChatsProvider)
+              .where((chat) => chat.id == ref.watch(openChatProvider)),
   ],
 );
 

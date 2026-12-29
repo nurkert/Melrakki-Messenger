@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:app/l10n/generated/app_localizations_en.dart';
+import 'package:app/src/home/composer_area.dart';
+import 'package:app/src/home/composer_bars.dart';
 import 'package:app/src/people/chat_dialog.dart';
 import 'package:app/src/shared/failure_text.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
@@ -146,6 +149,21 @@ void main() {
     await app.tap(find.widgetWithText(AppButton, en.requestThereAccept));
     expect(toldThere(app), ['acceptThere']);
     expect(find.text(en.requestThereText(service)), findsNothing);
+  });
+
+  testWidgets('that stands before all that the field has to say', (
+    tester,
+  ) async {
+    final app = await open(tester, const StandingThere(isRequest: true));
+    // Behind another bar nobody would read it before the first word goes out.
+    await app.run(AppAction.reply);
+    await app.settle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ComposerArea)),
+    );
+    container.read(openBarsProvider.notifier).close('a');
+    await app.settle();
+    expect(find.text(en.requestThereText(service)), findsOneWidget);
   });
 
   testWidgets('without a way to accept there is no button', (tester) async {

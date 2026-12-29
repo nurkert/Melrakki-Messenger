@@ -640,12 +640,16 @@ class _ChatsState extends ConsumerState<_Chats> {
       }
     });
     final joining = ref.watch(joiningProvider);
+    final listed = ref.watch(listedChatsProvider);
     final chats = [
-      for (final chat in ref.watch(listedChatsProvider))
+      for (final chat in listed)
         if (!chat.isFolded && !joining.containsKey(chat.id)) chat,
     ];
     final quiet = ref.watch(quietChatsProvider);
-    final shownQuiet = ref.watch(quietOpenProvider) ? quiet : const <Chat>[];
+    final shownQuiet = [
+      for (final chat in listed)
+        if (chat.isFolded) chat,
+    ];
     // The news of a chat and the end of its request need not come together.
     final here = {for (final chat in chats) chat.id};
     final waiting = [
