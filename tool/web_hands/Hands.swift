@@ -417,6 +417,15 @@ final class Hands: XCTestCase {
 
   // MARK: Leaving and coming back
 
+  /// Every picture that iOS has kept is one empty ground with the sign of the
+  /// app in its middle. The numbers are the colours beside it and in it.
+  private func expectCover(_ kept: [String: [String]]) {
+    for (file, colours) in kept {
+      XCTAssertEqual(colours.first, "1", "\(file) shows something of the app")
+      XCTAssertNotEqual(colours.last, "1", "\(file) does not show the sign")
+    }
+  }
+
   func test08Background() throws {
     try open("/form")
     try type("robin", into: page.textFields["Name"], id: "name", "background")
@@ -428,7 +437,7 @@ final class Hands: XCTestCase {
     note("snapshot \(kept)")
     XCTAssertFalse(kept.isEmpty, "the system has stored no picture")
     // The keyboard is not of the app and lies above what covers it.
-    for (file, colours) in kept { XCTAssertEqual(colours, ["1"], "\(file) shows something of the app") }
+    expectCover(kept)
     app.activate()
     try until("the app to be back") { self.app.state == .runningForeground }
     try until("the page to be back") { self.page.textFields["Name"].exists }
@@ -495,7 +504,7 @@ final class Hands: XCTestCase {
     try leave()
     let kept = try help("snapshot")
     XCTAssertFalse(kept.isEmpty, "the system has stored no picture")
-    for (file, colours) in kept { XCTAssertEqual(colours, ["1"], "\(file) shows something") }
+    expectCover(kept)
     RunLoop.current.run(until: Date(timeIntervalSinceNow: away))
     try comeBack()
     XCTAssertFalse(page.exists)

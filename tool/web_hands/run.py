@@ -78,23 +78,28 @@ def search():
     return found
 
 
-def colours(picture):
-    """How many the upper half of a picture has, which no keyboard covers, up to 1000."""
+def colours(picture, sign=0):
+    """How many the upper half of a picture has, which no keyboard covers, up to 1000: outside of the
+    square in the middle that is [sign] pixels wide, and in it."""
     flat = folder / "flat.bmp"
     subprocess.run(["sips", "-s", "format", "bmp", str(picture), "--out", str(flat)], capture_output=True, check=True)
     data = flat.read_bytes()
     start, width = int.from_bytes(data[10:14], "little"), int.from_bytes(data[18:22], "little")
     size = int.from_bytes(data[28:30], "little") // 8
     line = (width * size + 3) // 4 * 4
-    found = set()
+    outside, inside = set(), set()
+    left, right = (width - sign) // 2 * size, (width + sign) // 2 * size
     rows = list(range(start, len(data) - line + 1, line))
     # The first line of the file is the lowest one, unless the height is negative.
-    upper = rows[len(rows) // 2:] if int.from_bytes(data[22:26], "little", signed=True) > 0 else rows[:len(rows) // 2]
-    for row in upper:
-        found.update(data[at:at + 3] for at in range(row, row + width * size, size))
-        if len(found) >= 1000:
+    upper = rows[len(rows) // 2:] if int.from_bytes(data[22:26], "little", signed=True) > 0 else rows[:len(rows) // 2][::-1]
+    # From the middle upwards.
+    for number, row in enumerate(upper):
+        for at in range(row, row + width * size, size):
+            is_in = number <= sign // 2 and left <= at - row < right
+            (inside if is_in else outside).add(data[at:at + 3])
+        if len(outside) >= 1000:
             break
-    return str(len(found))
+    return [str(len(outside)), str(len(inside))]
 
 
 def snapshot():
@@ -111,7 +116,9 @@ def snapshot():
                 picture = folder / f"snapshot-{number}.png"
                 subprocess.run(["sips", "-s", "format", "png", str(file), "--out", str(picture)], capture_output=True,
                                check=True)
-                result[file.name] = [colours(picture)]
+                # The sign of the cover, 96 points, and what its edge touches.
+                scale = int(re.search(r"@(\d)x", file.name)[1])
+                result[file.name] = colours(picture, sign=98 * scale)
             return result
         time.sleep(0.2)
     say("\n".join(str(file.relative_to(home)) for file in (home / "Library").rglob("*")))
@@ -121,7 +128,7 @@ def snapshot():
 def screenshot():
     subprocess.run(["xcrun", "simctl", "io", simulator, "screenshot", str(folder / "screen.png")], capture_output=True,
                    check=True)
-    return {"screen": [colours(folder / "screen.png")]}
+    return {"screen": colours(folder / "screen.png")[:1]}
 
 
 def look(how):
