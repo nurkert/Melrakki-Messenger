@@ -319,6 +319,100 @@ void main() {
     await timeline.close();
   });
 
+  /// Who is told apart by more than the name, of those who have written.
+  Future<Set<String>> toldApart(
+    List<Map<String, Object?>> people, {
+    bool isConfirmed = true,
+  }) async {
+    final ids = [for (final one in people) one['state_key']! as String];
+    final left = <String>[];
+    for (final one in people) {
+      final content = one['content']! as Map<String, Object?>;
+      final id = one['state_key']! as String;
+      world.called[id] = content['displayname']! as String;
+      if (content['membership'] == 'leave') left.add(id);
+    }
+    await start({
+      _group: world.room(
+        _group,
+        others: [bot, ...ids.where((id) => !left.contains(id))],
+        former: left,
+        marks: [markBy(bot, type: 'default')],
+        timeline: [
+          ...people,
+          for (final id in ids) text('from $id', sender: id),
+        ],
+      ),
+    }, isConfirmed: isConfirmed);
+    if (isConfirmed) {
+      await account.looks(
+        _group,
+        (chat) => chat.bridge?.people.isNotEmpty ?? false,
+      );
+    }
+    final timeline = await account.openTimeline(_group);
+    final state = await timeline.shows((s) => s.messages.length == ids.length);
+    await timeline.close();
+    return {
+      for (final message in state.messages)
+        if (message.isNameShared) message.senderId,
+    };
+  }
+
+  Map<String, Object?> gone(String id, String name) => event(
+    'm.room.member',
+    {'membership': 'leave', 'displayname': name},
+    sender: id,
+    stateKey: id,
+  );
+
+  test('the number that somebody had before is not another person', () async {
+    expect(
+      await toldApart([gone(_phone, 'Lena (WA)'), called(_lid, 'Lena (WA)')]),
+      isEmpty,
+    );
+  });
+
+  test('two who are there are told apart, whatever their IDs', () async {
+    expect(
+      await toldApart([
+        gone(_phone, 'Lena (WA)'),
+        called(_lid, 'Lena (WA)'),
+        called(_lidToo, 'Lena (WA)'),
+      ]),
+      {_phone, _lid, _lidToo},
+    );
+  });
+
+  test('a number that is still there is another person', () async {
+    expect(
+      await toldApart([called(_phone, 'Lena (WA)'), called(_lid, 'Lena (WA)')]),
+      {_phone, _lid},
+    );
+  });
+
+  test('two numbers that have left are two people', () async {
+    const other = '@whatsapp_491713920013:example.test';
+    expect(
+      await toldApart([
+        gone(_phone, 'Lena (WA)'),
+        gone(other, 'Lena (WA)'),
+        called(_lid, 'Mia (WA)'),
+      ]),
+      {_phone, other},
+    );
+  });
+
+  test('without a yes to the bridge whoever has left counts', () async {
+    expect(
+      await toldApart([
+        gone(_phone, 'Lena (WA)'),
+        called(_lid, 'Lena (WA)'),
+      ], isConfirmed: false),
+      {_phone, _lid},
+    );
+  });
+
   test('who has written last is asked for with one question for all', () async {
     final rooms = [for (var i = 0; i < 12; i++) '!$i:example.test'];
     await start({

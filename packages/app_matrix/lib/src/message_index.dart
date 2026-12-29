@@ -59,17 +59,37 @@ final class RoomNames {
 
   /// How many members have a name that looks the same. The user and those who
   /// stand for them at the service are one person.
+  ///
+  /// So are the two that WhatsApp has made of many people: one by their number,
+  /// who has left since, and one by an ID that says nothing. Whoever has left
+  /// counts otherwise, as their messages are still there.
   late final _counts = () {
     final client = _room.client as MatrixClient;
     final look = client.bridged?[_room.id];
     final own = look == null ? const <String>{} : client.bridged!.ownOf(look);
     final counts = <String, int>{};
+    final replaced = <String, int>{};
     for (final id in _members) {
       if (own.contains(id)) continue;
-      counts.update(comparableName(of(id)), (n) => n + 1, ifAbsent: () => 1);
+      (_isLeftNumber(client, id) ? replaced : counts).update(
+        comparableName(of(id)),
+        (n) => n + 1,
+        ifAbsent: () => 1,
+      );
+    }
+    for (final MapEntry(:key, :value) in replaced.entries) {
+      counts.putIfAbsent(key, () => value);
     }
     return counts;
   }();
+
+  /// Somebody at the service of a confirmed bridge, by their number, who is not
+  /// in the chat any more.
+  bool _isLeftNumber(MatrixClient client, String id) =>
+      _room.getState(EventTypes.RoomMember, id)?.content['membership'] ==
+          'leave' &&
+      (client.bridged?.nameOf(id, const [], chatId: _room.id)?.isByNumber ??
+          false);
 
   String of(String userId) => _personOf(userId).name;
 
