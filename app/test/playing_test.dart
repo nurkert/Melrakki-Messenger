@@ -13,6 +13,7 @@ import 'package:app/src/media/recording.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:app_vault/app_vault.dart' show LockPolicy;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -288,6 +289,11 @@ void main() {
             [spoken(const Duration(minutes: 20), time: _at(1))],
             size: phone,
             prepare: (app) => app
+              // Otherwise a Mac on which somebody works counts as use.
+              ..policy = LockPolicy(
+                LockPolicy.personal.limit,
+                countsSystemUse: false,
+              )
               ..uptime = (() => now)
               ..clock = () => start.add(now),
           );
@@ -1278,6 +1284,67 @@ void main() {
           await app.settle();
           await app.settle();
           expect(count('load full'), lessThan(8));
+        },
+      );
+
+      testWidgets(
+        'one that was scrolled away and back while it waited gets it too',
+        variant: _phone,
+        (tester) async {
+          final reading = Completer<void>();
+          final app = await look(tester, [
+            for (var i = 0; i < 40; i++) sent(40 - 2 * i),
+          ], before: () => sound.reading = reading.future);
+          await app.until(() => sound.calls.contains('open'));
+          await app.settle();
+          final list = find.byType(AppTimelineView);
+          await tester.drag(list, const Offset(0, 4000));
+          await app.settle();
+          await tester.drag(list, const Offset(0, -4000));
+          await app.settle();
+          // Well between the head and the field.
+          final middle = tester.getRect(list).deflate(150);
+          final films = [
+            for (final film in find.byType(AttachmentPicture).evaluate())
+              if (film.widget case final AttachmentPicture picture
+                  when middle.contains(
+                    tester.getCenter(find.byWidget(picture)),
+                  ))
+                picture.message.key,
+          ];
+          expect(films.length, greaterThan(1));
+          reading.complete();
+          for (final key in films) {
+            final pictures = find.descendant(
+              of: find.byWidgetPredicate(
+                (w) => w is AttachmentPicture && w.message.key == key,
+              ),
+              matching: find.byType(AppPicture),
+            );
+            await app.until(
+              () => tester
+                  .widgetList<AppPicture>(pictures)
+                  .any((picture) => picture.image != null),
+            );
+          }
+        },
+      );
+
+      testWidgets(
+        'one that cannot be kept is not read again',
+        variant: _phone,
+        (tester) async {
+          final app = await look(tester, [
+            sent(0),
+          ], before: () => media.files.keepsNothing = true);
+          await app.until(() => count('keep preview') == 1);
+          await app.tap(find.text('Somewhere else'));
+          await app.settle();
+          await app.tap(find.text('Harz in January').first);
+          await app.settle();
+          await app.pictures();
+          expect(count('keep preview'), 1);
+          expect(sound.calls.where((c) => c == 'open'), hasLength(1));
         },
       );
 
