@@ -72,10 +72,7 @@ void main() {
         'd',
         name: 'Not there',
         isQuiet: true,
-        last: message(
-          'x',
-          report: const ServiceReport(ServiceAnswer.refused),
-        ),
+        last: message('x', report: const ServiceReport(ServiceAnswer.refused)),
       ),
     ]);
     expect(row('Not there'), findsOneWidget);
