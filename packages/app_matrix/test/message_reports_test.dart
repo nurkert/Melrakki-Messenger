@@ -568,11 +568,19 @@ void main() {
       );
       await timeline.shows((s) => find(s, r'$end') != null);
       expect(find(timeline.state)!.report, isNull);
-      await expectLater(
-        timeline.sendAgain(r'$one'),
-        failsWith(AccountFailure.refused),
-      );
-      expect(sent(), 1);
+      // As long as its deletion is under way, one more tap does nothing. Then
+      // it is refused. It never goes out again.
+      await comes('the refusal', () async {
+        try {
+          await timeline.sendAgain(r'$one');
+        } on AccountException catch (error) {
+          expect(error.failure, AccountFailure.refused);
+          return true;
+        } finally {
+          expect(sent(), 1);
+        }
+        return false;
+      });
     });
 
     Iterable<Call> deletions() =>
