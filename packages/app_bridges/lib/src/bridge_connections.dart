@@ -104,10 +104,16 @@ abstract interface class BridgeConnection {
   /// Every change of [now].
   Stream<ConnectionNow> get changes;
 
-  /// The page on which one signs in to the service, if the profile knows one
-  /// and it is the way to recommend. Null means that this app does not offer to
-  /// sign in here.
-  WebPage? get page;
+  /// The ways to sign in that the bridge offers, the best one first. Empty until
+  /// it has said so.
+  List<SignInMethod> get ways;
+
+  /// The one of the sign-in in [ConnectionNow.step].
+  SignInMethod? get way;
+
+  /// The page of the service to which [way] leads. Null if there is none or if
+  /// nobody can tell which.
+  WebPage? pageOf(SignInMethod way);
 
   /// How much the service minds that a bridge uses an account.
   RiskLevel get risk;
@@ -123,9 +129,14 @@ abstract interface class BridgeConnection {
   /// was shown. Opens if it is.
   Future<bool> checkByHand(BotDevice device);
 
-  /// Begins on [page]. With [renew] this account signs in again. Does nothing
-  /// while a sign-in runs. Every fault is a [ConnectionNow.step].
-  Future<void> signIn({BridgeLogin? renew, bool takeOver = false});
+  /// Begins with [way], or on the page of the service that comes first. With
+  /// [renew] this account signs in again. Does nothing while a sign-in runs.
+  /// Every fault is a [ConnectionNow.step].
+  Future<void> signIn({
+    SignInMethod? way,
+    BridgeLogin? renew,
+    bool takeOver = false,
+  });
 
   /// See [SignIn.answer]. Fails with `EntryException` if nothing was sent.
   Future<void> answer(StepId step, SignInAnswer answer);
@@ -138,6 +149,12 @@ abstract interface class BridgeConnection {
 
   /// The user has seen how the sign-in ended.
   void leave();
+
+  /// Ends the session of [login] at the bridge. Over only when the bridge does
+  /// not list it any more, otherwise fails with [BridgeFailure]. After
+  /// [FailReason.noAnswer] it may have happened, so it is never sent again by
+  /// itself; [ConnectionNow.logins] is what the bridge lists then.
+  Future<void> signOut(BridgeLogin login);
 }
 
 abstract interface class BridgeConnections {
@@ -155,13 +172,15 @@ abstract interface class HasConnections {
 final class OpenConnections implements BridgeConnections {
   /// [registry] is the one of this session, or null while there is none.
   /// [onProven] hears of every account that the list of a bridge shows as
-  /// signed in, whoever has done that.
+  /// signed in, whoever has done that, and [onSignedOut] of every one that the
+  /// user has signed out here.
   OpenConnections({
     required this._registry,
     required this._profiles,
     required this._chats,
     required this._looksLikeOwnKey,
     this._onProven,
+    this._onSignedOut,
     this._now = DateTime.now,
   });
 
@@ -170,6 +189,7 @@ final class OpenConnections implements BridgeConnections {
   final BotChats _chats;
   final bool Function(String entry) _looksLikeOwnKey;
   final void Function(ConfirmedBridge bridge, BridgeLogin login)? _onProven;
+  final void Function(ConfirmedBridge bridge, BridgeLogin login)? _onSignedOut;
   final DateTime Function() _now;
 
   final _all = <BridgeId, _Connection>{};
@@ -235,7 +255,13 @@ final class _Connection implements BridgeConnection {
   };
 
   @override
-  WebPage? get page => _profile?.recommendedPage?.$2;
+  List<SignInMethod> ways = const [];
+
+  @override
+  SignInMethod? way;
+
+  @override
+  WebPage? pageOf(SignInMethod way) => _profile?.pageOf(way.id);
 
   @override
   RiskLevel get risk => _profile?.risk ?? RiskLevel.high;
@@ -299,6 +325,7 @@ final class _Connection implements BridgeConnection {
       book: book,
       chats: _home._chats,
       looksLikeOwnKey: _home._looksLikeOwnKey,
+      now: _home._now,
     );
   }
 
@@ -321,6 +348,7 @@ final class _Connection implements BridgeConnection {
     unawaited(_left?.cancel());
     _left = way.leftovers.listen((left) => _set(now._with(leftovers: left)));
     unawaited(way.ended.then((_) => _onEnded(way)));
+    ways = List.unmodifiable(way.methods);
     _set(now._with(phase: ConnectionPhase.open, logins: way.logins));
   }
 
@@ -390,7 +418,11 @@ final class _Connection implements BridgeConnection {
   // The sign-in
 
   @override
-  Future<void> signIn({BridgeLogin? renew, bool takeOver = false}) async {
+  Future<void> signIn({
+    SignInMethod? way,
+    BridgeLogin? renew,
+    bool takeOver = false,
+  }) async {
     if (_isClosed || now.isSigningIn) return;
     if (_way == null) {
       // The chat has ended since the last look at it.
@@ -398,6 +430,7 @@ final class _Connection implements BridgeConnection {
       if (_isClosed || _way == null || now.isSigningIn) return;
     }
     final round = ++_round;
+    this.way = way;
     _set(
       now._with(
         step: () => const WaitStep(id: StepId(0)),
@@ -418,13 +451,14 @@ final class _Connection implements BridgeConnection {
     final SignIn started;
     try {
       final offered = await connector.abilities();
-      final flow = _profile?.recommendedPage?.$1;
+      final flow = way?.id ?? _profile?.recommendedPage?.$1;
       final method = offered.signInMethods
           .where((one) => one.id == flow)
           .firstOrNull;
       if (method == null) return fail(FailReason.notSupported);
       // Cancelled or closed in the meantime.
       if (round != _round) return;
+      this.way = method;
       started = await connector.signIn(
         method,
         renew: renew?.id,
@@ -476,10 +510,9 @@ final class _Connection implements BridgeConnection {
     _set(now._with(step: () => step));
   }
 
-  /// Codes to scan and passkeys have no page yet. Whoever adds one takes it out
-  /// here.
+  /// Passkeys have no page yet. Whoever adds one takes them out here.
   static bool _canShow(SignInStep step) => switch (step) {
-    ShowStep(kind: ShowKind.qr) || PasskeyStep() => false,
+    PasskeyStep() => false,
     ShowStep() ||
     AskStep() ||
     WebStep() ||
@@ -524,7 +557,47 @@ final class _Connection implements BridgeConnection {
   @override
   void leave() {
     if (now.step == null || now.isSigningIn) return;
+    way = null;
     _set(now._with(step: () => null, renew: () => null));
+  }
+
+  /// Those that are on their way. A second wish for the same account, also from
+  /// another screen, is the first one.
+  final _signingOut = <LoginId, Future<void>>{};
+
+  @override
+  Future<void> signOut(BridgeLogin login) =>
+      _signingOut[login.id] ??= _signOutOnce(login).whenComplete(() {
+        unawaited(_signingOut.remove(login.id));
+      });
+
+  Future<void> _signOutOnce(BridgeLogin login) async {
+    if (_way == null) {
+      await open();
+      if (_way == null) throw const BridgeFailure(FailReason.unreachable);
+    }
+    final way = _way!;
+    // Another device can have been faster. Nothing is named to the bot that it
+    // does not list.
+    if (!(now.logins ?? const []).any((one) => one.id == login.id)) return;
+    try {
+      await _connector!.signOut(login.id);
+    } on BridgeFailure {
+      // Whatever came of it, the list says it. One that was not understood in
+      // full does not.
+      if (_way == way) await _look(way);
+      if (!way.isGone(login.id)) rethrow;
+    }
+    _home._onSignedOut?.call(way.bridge, login);
+    _set(
+      now._with(
+        logins: [
+          for (final one in now.logins ?? const <BridgeLogin>[])
+            if (one.id != login.id) one,
+        ],
+      ),
+    );
+    if (_way == way) await _look(way);
   }
 
   // The end

@@ -216,7 +216,9 @@ void main() {
         (one) =>
             one.bridge != null &&
             one.lastMessage?.id == (isWord ? r'$one' : last['event_id']) &&
-            asked == 2,
+            asked == 2 &&
+            // The answer is in, not only the question out.
+            !one.isLastUnknown,
       );
       // And not again and again.
       world.happens(_dm, events: [mark]);

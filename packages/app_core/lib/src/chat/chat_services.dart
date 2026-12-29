@@ -130,6 +130,7 @@ final class ShownService {
     required this.name,
     required this.bot,
     this.canSignIn = false,
+    this.hasAccounts = false,
     this.stop,
   });
 
@@ -138,8 +139,12 @@ final class ShownService {
   final String name;
   final String bot;
 
-  /// Whether one can sign in to it here, on the page of the service.
+  /// Whether there is a way to sign in to it with this app.
   final bool canSignIn;
+
+  /// Whether the accounts of the user there can be looked at and signed out
+  /// here.
+  final bool hasAccounts;
 
   /// Null while all is well.
   final ServiceStop? stop;
@@ -220,12 +225,14 @@ final class ServicesNow {
     List<UnreadableService> unreadable = const [],
     Map<String, AccountsOut> out = const {},
     this.arriving = 0,
+    List<String> missing = const [],
   }) : unanswered = Set.unmodifiable(unanswered),
        found = found == null ? null : List.unmodifiable(found),
        shown = List.unmodifiable(shown),
        signedOut = List.unmodifiable(signedOut),
        unreadable = List.unmodifiable(unreadable),
-       out = Map.unmodifiable(out);
+       out = Map.unmodifiable(out),
+       missing = List.unmodifiable(missing);
 
   /// The IDs of those that have made chats here and that the user has not
   /// chosen. Nobody was asked about them: anybody can cause such an entry, so
@@ -259,6 +266,10 @@ final class ServicesNow {
           ? gone.isAll
           : gone.accounts.contains(bridge.account),
   };
+
+  /// What the services are called that this app knows and of which there is no
+  /// sign on the server of the user. Empty until somebody has looked.
+  final List<String> missing;
 
   /// How many chats of these services are still to be added.
   final int arriving;

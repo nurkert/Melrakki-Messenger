@@ -49,6 +49,7 @@ export 'src/reply_reader.dart' show ReplyReader;
 export 'src/room_words.dart';
 export 'src/safe_pattern.dart';
 export 'src/sign_in.dart';
+export 'src/telephone_number.dart';
 export 'src/web_page.dart'
     show
         WebCookie,

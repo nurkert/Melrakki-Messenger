@@ -183,6 +183,15 @@ final class InventedBot implements BotRoom {
   bool hasPage = true;
   bool hasSentence = true;
 
+  /// The other ways that it names, with a text for each.
+  Map<String, String> ways = const {
+    'code': 'Pair with a code',
+    'qr': 'Scan a QR code',
+  };
+
+  /// Whether it names one that no profile knows.
+  bool hasNewWay = true;
+
   // The bot's side of a sign-in.
   String? question;
   void Function(String entry)? _next;
@@ -587,9 +596,9 @@ final class InventedBot implements BotRoom {
       default:
         say(
           'Invalid login flow `$flow`. Available options:\n\n'
-          '* `code` - Pair with a code\n* `qr` - Scan a QR code\n'
+          '${[for (final MapEntry(:key, :value) in ways.entries) '* `$key` - $value\n'].join()}'
           '${hasPage ? '* `page` - Sign in on the page\n' : ''}'
-          '* `new` - Something new',
+          '${hasNewWay ? '* `new` - Something new' : ''}',
         );
     }
   }

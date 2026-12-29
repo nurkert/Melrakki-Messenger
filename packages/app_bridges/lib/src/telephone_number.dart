@@ -10,6 +10,42 @@ const _two = {
   '86', '90', '91', '92', '93', '94', '95', '98',
 };
 
+final _fillers = RegExp(
+  // Whatever people write between digits, and the signs of direction that come
+  // along when a number is copied from an address book.
+  r'[\s()./\u00A0\u2007\u202F\u2010-\u2015\u200E\u200F\u202A-\u202E\u2066-\u2069-]',
+);
+final _international = RegExp(r'^\+[1-9][0-9]{6,14}$');
+
+/// The telephone number that somebody has [typed], as a bridge wants it: a plus
+/// sign, the code of the country and digits alone. Null without that code: which
+/// country is meant is never guessed, because the code to sign in would go to
+/// somebody else.
+String? numberToSend(String typed) {
+  final number = _withoutFillers(typed);
+  return _international.hasMatch(number) && !hasZeroTooMany(typed)
+      ? number
+      : null;
+}
+
+/// Whether the code of the country stands before the zero that is only dialled
+/// within it, as in +49 0171. Of the countries whose code has two digits, only
+/// in Italy a number can begin with one.
+bool hasZeroTooMany(String typed) {
+  final number = _withoutFillers(typed);
+  if (!RegExp(r'^\+[1-9][0-9]0').hasMatch(number)) return false;
+  final code = number.substring(1, 3);
+  return code != '39' && _two.contains(code);
+}
+
+String _withoutFillers(String typed) {
+  final number = typed
+      // The zero that is only dialled within the country.
+      .replaceFirst(RegExp(r'\(0\)'), '')
+      .replaceAll(_fillers, '');
+  return number.startsWith('00') ? '+${number.substring(2)}' : number;
+}
+
 /// The telephone number [digits], which begin with the country code, so that a
 /// person can read it. Null if it cannot be one.
 ///

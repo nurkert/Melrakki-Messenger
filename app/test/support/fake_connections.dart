@@ -9,8 +9,11 @@ import 'fake_timeline.dart';
 final class FakeConnections implements BridgeConnections {
   final all = <String, FakeConnection>{};
 
+  /// Those of a test that brings a bot of its own.
+  final real = <String, BridgeConnection>{};
+
   @override
-  BridgeConnection? operator [](BridgeId id) => all[id.value];
+  BridgeConnection? operator [](BridgeId id) => real[id.value] ?? all[id.value];
 }
 
 BridgeLogin login(
@@ -63,8 +66,32 @@ final class FakeConnection with FakeCalls implements BridgeConnection {
   /// What was given to the bridge, by the ID of the step.
   final given = <int, Map<String, String>>{};
 
-  @override
   WebPage? page;
+
+  /// As the bridge offers them.
+  @override
+  List<SignInMethod> ways = const [
+    SignInMethod(id: 'page', kind: SignInKind.web, isRecommended: true),
+  ];
+  @override
+  SignInMethod? way;
+  @override
+  WebPage? pageOf(SignInMethod way) => way.kind == SignInKind.web ? page : null;
+
+  /// What the next sign-out comes to, and whether the account goes with it.
+  FailReason? signOutProblem;
+  bool signsOut = true;
+
+  @override
+  Future<void> signOut(BridgeLogin login) async {
+    await call('sign out ${login.id.value}');
+    if (signsOut) logins = [...logins]..removeWhere((l) => l.id == login.id);
+    set(ConnectionNow(phase: ConnectionPhase.open, logins: logins));
+    if (signOutProblem case final problem? when !signsOut) {
+      throw BridgeFailure(problem);
+    }
+  }
+
   @override
   RiskLevel risk = RiskLevel.raised;
   @override
@@ -131,7 +158,12 @@ final class FakeConnection with FakeCalls implements BridgeConnection {
   }
 
   @override
-  Future<void> signIn({BridgeLogin? renew, bool takeOver = false}) async {
+  Future<void> signIn({
+    SignInMethod? way,
+    BridgeLogin? renew,
+    bool takeOver = false,
+  }) async {
+    this.way = way;
     set(
       ConnectionNow(
         phase: ConnectionPhase.open,
@@ -152,7 +184,13 @@ final class FakeConnection with FakeCalls implements BridgeConnection {
   final wished = <StepWish>[];
 
   @override
-  Future<void> wish(StepId step, StepWish wish) async => wished.add(wish);
+  Future<void> wish(StepId step, StepWish wish) async {
+    wished.add(wish);
+    if (isBroken) {
+      isBroken = false;
+      throw const BridgeFailure(FailReason.unreachable);
+    }
+  }
 
   @override
   Future<void> answer(StepId step, SignInAnswer answer) async {

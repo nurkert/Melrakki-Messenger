@@ -339,7 +339,8 @@ void main() {
         inDialog(find.widgetWithText(AppSwitchRow, '\u2068$name\u2069'));
     expect(tester.widget<AppSwitchRow>(line('WhatsApp')).value, isTrue);
     await app.tap(line('WhatsApp'));
-    expect(account.services.calls.first, 'stop one');
+    // Looking alone writes to nobody.
+    expect(account.services.calls.take(2), ['look', 'stop one']);
     expect(tester.widget<AppSwitchRow>(line('WhatsApp')).value, isFalse);
     expect(note, findsNothing, reason: 'nobody asks after that');
     await app.tap(line('WhatsApp'));

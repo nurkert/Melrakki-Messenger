@@ -171,6 +171,19 @@ void main() {
     ]);
     expect(ways('mautrix-whatsapp', hasWindow: true), ['qr', 'phone']);
     expect(ways('mautrix-whatsapp', hasWindow: false), ['qr', 'phone']);
+    // Where the page can be shown, it comes before a password.
+    expect(ways('mautrix-linkedin', hasWindow: true), ['cookies', 'password']);
+    expect(ways('mautrix-linkedin', hasWindow: false), ['password']);
+  });
+
+  test('every service of the app has a way to sign in', () {
+    final book = testBook();
+    for (final profile in book.profiles) {
+      if (profile.service == null) continue;
+      expect(profile.hasWayHere, isTrue, reason: profile.id);
+    }
+    // Nobody knows what such a bot is for.
+    expect(book['mautrix-bridgev2']!.hasWayHere, isFalse);
   });
 
   group('refuses', () {

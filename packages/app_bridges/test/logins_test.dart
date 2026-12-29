@@ -31,11 +31,17 @@ void main() {
     expect(notes.all['1']!.isOut, isTrue);
     expect(notes.all['1']!.isTold, isFalse, reason: 'that is new');
     notes.take(notice(), LoginState.signedOut, at(5));
-    expect(notes.all['1']!.isOut, isFalse, reason: 'the user has done that');
+    // Nothing arrives there, but the user has done that and knows it.
+    expect(notes.all['1']!.isOut, isTrue);
+    expect(notes.all['1']!.isTold, isTrue);
     expect(notes.tell('1'), isFalse);
     // What was said before that can come after it, with its key.
     expect(notes.take(notice(), out, at(4)), isFalse);
-    expect(notes.all['1']!.isOut, isFalse);
+    expect(notes.all['1']!.isTold, isTrue);
+    // Signed in once more elsewhere, and then the service has ended that.
+    final again = LoginNotes.read(notes.write())..take(notice(), out, at(6));
+    expect(again.all['1']!.isOut, isTrue);
+    expect(again.all['1']!.isTold, isFalse, reason: 'that is new');
   });
 
   test('what does not say whether it is signed in changes nothing', () {
@@ -63,11 +69,10 @@ void main() {
       ];
       final last = <String, bool>{};
       for (final (:login, :state, time: _) in said) {
-        if (state == out) last[login] = true;
+        if (state == out || state == LoginState.signedOut) last[login] = true;
         if (const {
           LoginState.connected,
           LoginState.importing,
-          LoginState.signedOut,
         }.contains(state)) {
           last[login] = false;
         }

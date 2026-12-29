@@ -278,6 +278,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     chats: botChats,
     looksLikeOwnKey: looksLikeOwnKey,
     onProven: (bridge, login) => _logins?.prove(bridge, login.id.value),
+    onSignedOut: (bridge, login) => _logins?.leave(bridge, login.id.value),
     now: _now,
   );
 
