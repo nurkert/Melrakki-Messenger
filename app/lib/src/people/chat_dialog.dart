@@ -109,6 +109,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
 
   /// Whether [_done] says that nobody knows.
   bool _isDoubtful = false;
+  final _notice = GlobalKey();
 
   // What is chosen or typed on a page and not saved yet.
   ChatAccess? _access;
@@ -234,6 +235,11 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
       setState(() {
         _done = isSo ? done : texts.thereUnknown(foreignName(service));
         _isDoubtful = !isSo;
+      });
+      // The page below can be scrolled, and nobody may miss this.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final notice = _notice.currentContext;
+        if (notice != null) unawaited(Scrollable.ensureVisible(notice));
       });
     }
   }
@@ -569,6 +575,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
+              key: _notice,
               padding: const EdgeInsets.only(bottom: 12),
               child: _problem == null
                   ? AppNotice(
@@ -1232,7 +1239,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 AppRow(
                   icon: AppIcons.eyeOff,
                   title: texts.blockThere(service),
-                  text: texts.ignoreNotThere(service),
+                  text: texts.blockThereNotSaid(service),
                   onPressed: () => _go(_Block(userId)),
                 ),
               // With nobody else there it can only be the other one.

@@ -19,7 +19,16 @@ const _contact = '@invented_1:example.org';
 
 void main() {
   setUpAll(loadPictureFont);
-  for (final look in looks) {
+  for (final look in [
+    ...looks,
+    (
+      name: 'phone-largest',
+      locale: const Locale('de'),
+      size: const Size(360, 640),
+      scale: 2.0,
+      brightness: Brightness.light,
+    ),
+  ]) {
     _pictures(look);
   }
 }

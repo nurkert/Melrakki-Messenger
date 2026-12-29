@@ -773,11 +773,12 @@ class _QuietRow extends ConsumerWidget {
     final unread = chats
         .where((chat) => chat.unread > 0 || chat.isMarkedUnread)
         .length;
+    final isOpen = ref.watch(quietOpenProvider);
     return MergeSemantics(
       child: Semantics(
-        expanded: ref.watch(quietOpenProvider),
+        expanded: isOpen,
         child: AppRow(
-          icon: AppIcons.archive,
+          icon: isOpen ? AppIcons.chevronDown : AppIcons.archive,
           title: texts.quietChats,
           value: unread == 0
               ? '${chats.length}'

@@ -3361,7 +3361,15 @@
   },
   "blockTitle": "Ignore or block?",
   "onlyHere": "Only here",
-  "ignoreNotThere": "Nothing new from them is shown here. On {service} they are not blocked, and what they write still arrives there.",
+  "ignoreNotThere": "Nothing new from them is shown here. This does not block them on {service}: what they write still arrives there.",
+  "blockThereNotSaid": "You ignore them here. The connection to {service} does not say that they are blocked there.",
+  "@blockThereNotSaid": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
   "@ignoreNotThere": {
     "placeholders": {
       "service": {
