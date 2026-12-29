@@ -133,7 +133,7 @@ class AppPoll extends StatelessWidget {
           isTouchPlatform &&
               onShow == null &&
               (onMore != null || onVotes != null && ownNote == null)
-          ? 10
+          ? 7
           : 0,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),

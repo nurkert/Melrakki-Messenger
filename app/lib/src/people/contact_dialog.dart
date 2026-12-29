@@ -13,6 +13,7 @@ import '../services/service_start.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
+import 'avatar_viewer.dart';
 
 /// Somebody by their Matrix ID, and what the user can do with them.
 class ContactDialog extends ConsumerWidget {
@@ -38,12 +39,16 @@ class ContactView extends ConsumerStatefulWidget {
     super.key,
     required this.person,
     required this.onOpened,
+    this.chatId,
     this.canWrite = true,
     this.children = const [],
     this.onIgnore,
   });
 
   final Person person;
+
+  /// Where they are shown, for their picture. Null outside of all chats.
+  final String? chatId;
 
   /// The chat with them is open now.
   final VoidCallback onOpened;
@@ -93,9 +98,23 @@ class _ContactViewState extends ConsumerState<ContactView> {
     final service = widget.person.mark?.service;
     // Nobody reads such an ID, so it does not come first.
     final isHard = widget.person.mark != null;
+    final face = PersonAvatar(widget.person, chatId: widget.chatId, size: 120);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Center(
+          child: switch (widget.person.pictureId) {
+            null => face,
+            final id => AvatarButton(
+              label: texts.pictureShow,
+              pictureId: id,
+              chatId: widget.chatId,
+              title: texts.personHeading(widget.person),
+              child: face,
+            ),
+          },
+        ),
+        const SizedBox(height: 16),
         if (service != null && isStatedNumber(widget.person.shownName)) ...[
           AppNotice(
             icon: AppIcon(AppIcons.info),

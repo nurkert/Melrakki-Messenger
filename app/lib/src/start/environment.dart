@@ -39,6 +39,7 @@ final class AppEnvironment {
     this.endSignals,
     this.openAccount = _openAccount,
     this.brightnessFile = _brightnessFile,
+    this.launcherIconFile = _launcherIconFile,
     this.openLink = _openLink,
     this.pickPicture = _pickPicture,
     this.openPlayer = AppPlayer.new,
@@ -75,6 +76,9 @@ final class AppEnvironment {
   )
   openAccount;
   final Future<File> Function() brightnessFile;
+
+  /// Only where the system does not remember the icon itself.
+  final Future<File> Function() launcherIconFile;
   final Future<bool> Function(Uri address) openLink;
   final Future<Uint8List?> Function() pickPicture;
 
@@ -147,6 +151,9 @@ final class AppEnvironment {
   /// Beside the vault, not in it.
   static Future<File> _brightnessFile() async =>
       File('${(await vaultDirectory()).parent.path}/brightness');
+
+  static Future<File> _launcherIconFile() async =>
+      File('${(await vaultDirectory()).parent.path}/icon');
 
   static Future<ChatAccount> _openAccount(
     DeviceProfile profile,

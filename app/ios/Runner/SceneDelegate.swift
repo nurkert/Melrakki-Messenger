@@ -25,6 +25,7 @@ class SceneDelegate: FlutterSceneDelegate {
       SystemNotices.shared.connect(controller.binaryMessenger)
       DeviceHelp.shared.connect(controller.binaryMessenger)
       SystemPower.shared.connect(controller.binaryMessenger)
+      LauncherIcon.shared.connect(controller.binaryMessenger)
     }
     connectionOptions.urlContexts.first.map { SystemLinks.shared.open($0.url) }
   }

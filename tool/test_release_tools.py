@@ -18,6 +18,7 @@ sys.path[:0] = [str(ROOT / "tool"), str(ROOT / "packaging/macos"), str(ROOT / "p
 import build_deb  # noqa: E402
 import build_dmg  # noqa: E402
 import check_channel  # noqa: E402
+import check_l10n  # noqa: E402
 import check_manifest  # noqa: E402
 import draw_window  # noqa: E402
 import generate_brand  # noqa: E402
@@ -109,6 +110,21 @@ class Channels(unittest.TestCase):
             self.assertIn(name, texts.splitlines())
 
 
+class Texts(unittest.TestCase):
+    def test_the_values_of_a_text_are_found_wherever_they_stand(self):
+        for text, names in {
+            "Hello": set(),
+            "Hello {name}, {day}": {"name", "day"},
+            "{icon, select, main{Asleep} awake{Awake} other{}}": {"icon"},
+            # A value right behind a letter, in one case of a choice and beside one.
+            "{kind, select, a{Dr{name}} other{x}}": {"kind", "name"},
+            "Nr{number}: {kind, select, a{A} other{B}}": {"number", "kind"},
+            "{count, plural, =0{None} one{Chat} other{{count} in {place}}} of {all}": {"count", "place", "all"},
+            "{a, plural, other{{b, select, c{{d}} other{E}}}}{f}": {"a", "b", "d", "f"},
+        }.items():
+            self.assertEqual(check_l10n.placeholders(text), names, text)
+
+
 class Manifest(unittest.TestCase):
     ID = "x.preview.app"
 
@@ -125,6 +141,19 @@ class Manifest(unittest.TestCase):
         self.assertEqual(check_manifest.faults(self.manifest(), self.ID), [])
         self.assertTrue(check_manifest.faults(self.manifest(), "x.other.app"))
         self.assertTrue(check_manifest.faults("", self.ID))
+
+    def test_an_icon_opens_only_the_app_itself(self):
+        def alias(name, target):
+            return self.manifest(more=[("activity-alias", [("name", f'"{name}"'), ("exported", "true"), ("targetActivity", f'"{target}"')])])
+        own = "app.messenger.MainActivity"
+        self.assertEqual(check_manifest.faults(alias("app.messenger.icon.Main", own), self.ID), [])
+        self.assertTrue(check_manifest.faults(alias("app.messenger.icon.Main", "a.Other"), self.ID))
+        self.assertTrue(check_manifest.faults(alias("a.Icon", own), self.ID))
+
+    def test_exactly_one_icon_is_on_at_first(self):
+        text = (ROOT / generate_brand.MANIFEST).read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'name="(\.icon\.\w+)"[^>]*?enabled="true"', text), [".icon.Main"])
+        self.assertEqual(text.count("android.intent.category.LAUNCHER"), text.count("<activity-alias"))
 
     def test_what_a_library_or_a_slip_brings_is_noticed(self):
         for name in ("debuggable", "testOnly", "usesCleartextTraffic"):

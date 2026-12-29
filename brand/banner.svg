@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 520" role="img" aria-label="Melrakki Messenger">
-<!-- The scene of app-icon.svg, drawn on to both sides. The icon is the part from x 621 to 1141. -->
+<!-- The scene of app-icon-awake.svg, drawn on to both sides. The icon is the part from x 621 to 1141. -->
 <clipPath id="card"><rect width="1280" height="520" rx="32"/></clipPath>
 <g clip-path="url(#card)"><defs>
 <linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070c1c"/><stop offset=".5" stop-color="#0d1a33"/><stop offset="1" stop-color="#14315a"/></linearGradient>

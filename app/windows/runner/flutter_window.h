@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "file_drops.h"
+#include "launcher_icon.h"
 #include "system_notices.h"
 #include "win32_window.h"
 #include "window_frame.h"
@@ -38,6 +39,7 @@ class FlutterWindow : public Win32Window {
   // Takes files that are let go over the window.
   std::unique_ptr<FileDrops> drops_;
   std::unique_ptr<SystemNotices> notices_;
+  std::unique_ptr<LauncherIcon> icon_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

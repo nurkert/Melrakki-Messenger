@@ -1,54 +1,162 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Renders the app icon of brand.yaml for every platform. Needs rsvg-convert and ImageMagick.
+# Renders the app icon of brand.yaml, and the others to choose from, for every platform. Needs rsvg-convert and
+# ImageMagick. Their versions draw a little differently, so --check draws nothing: it compares the drawings and the
+# pictures with the sums that were written when the pictures were made. -strip takes out the time, so that the same
+# drawing gives the same file.
 set -eu
 cd "$(dirname "$0")/.."
-square=$(sed -n 's/^app_icon: //p' brand.yaml)
+sums=tool/app_icons.sha256
+main=$(sed -n 's/^app_icon: //p' brand.yaml)
+others=$(sed -n 's/^other_app_icons: //p' brand.yaml)
+
+ios=app/ios/Runner/Assets.xcassets
+mac=app/macos/Runner/Assets.xcassets/AppIcon.appiconset
+res=app/android/app/src/main/res
+
+# Everything that the pictures come from, and every picture.
+files() {
+  echo "tool/generate_app_icon.sh"
+  echo "$main"
+  echo "${main%.svg}-small.svg"
+  echo "${main%.svg}-mono.svg"
+  echo "brand/logo-mono.svg"
+  for name in $others; do echo "${main%.svg}-$name.svg"; done
+  find "$ios"/AppIcon*.appiconset "$mac" "$res"/mipmap-* "$res"/drawable-*dpi app/assets/icons app/linux/icons \
+    app/windows/runner/resources -type f ! -name '.*' | LC_ALL=C sort
+}
+
+if [ "${1:-}" = --check ]; then
+  if ! shasum -a 256 --check --status "$sums" || [ "$(files)" != "$(cut -c67- "$sums")" ]; then
+    echo "the app icons are out of date; run sh tool/generate_app_icon.sh" >&2
+    exit 1
+  fi
+  exit 0
+fi
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# The sky is blurred, and a blur gets dark where the picture ends. So the artwork is
-# drawn larger, with what lies beyond its sides, and then cut.
-sed 's/viewBox="0 0 1024 1024"/viewBox="-60 -60 1144 1144"/' "$square" > "$work/wide.svg"
-rsvg-convert -w 2288 -h 2288 "$work/wide.svg" | magick - -crop 2048x2048+120+120 +repage -alpha off "PNG24:$work/square.png"
+render() { rsvg-convert -w "$2" -h "$2" "$1" -o "$3"; }
 
-# frame <file> <margin> <radius>: the square artwork inside a rounded shape
+# square <drawing> <picture>: a blur gets dark where the picture ends. So the artwork is drawn larger, with what lies
+# beyond its sides, and then cut.
+square() {
+  sed 's/viewBox="0 0 1024 1024"/viewBox="-60 -60 1144 1144"/' "$1" > "$work/wide.svg"
+  rsvg-convert -w 2288 -h 2288 "$work/wide.svg" | magick - -crop 2048x2048+120+120 +repage -alpha off -strip -define png:compression-level=9 "PNG24:$2"
+}
+
+# frame <file> <margin> <radius> <picture>: the square artwork inside a rounded shape
 frame() {
   side=$((1024 - 2 * $2))
   {
     printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'
     printf '<clipPath id="frame"><rect x="%s" y="%s" width="%s" height="%s" rx="%s"/></clipPath>' "$2" "$2" "$side" "$side" "$3"
-    printf '<image clip-path="url(#frame)" x="%s" y="%s" width="%s" height="%s" href="square.png"/></svg>\n' "$2" "$2" "$side" "$side"
+    printf '<image clip-path="url(#frame)" x="%s" y="%s" width="%s" height="%s" href="%s"/></svg>\n' "$2" "$2" "$side" "$side" "$4"
   } > "$1"
 }
-render() { rsvg-convert -w "$2" -h "$2" "$1" -o "$3"; }
 
-frame "$work/mac.svg" 100 185    # Apple's grid for macOS icons
-frame "$work/round.svg" 32 210   # Linux, Windows, Android
+# layer <drawing> <square> <picture>: what Android cuts its shape out of. Of 108 parts it shows the 72 in the middle,
+# which are the view "circle" of the drawing, or all of it. A drawing without that view does not go on beyond its
+# sides, so its edge does.
+layer() {
+  view=$(sed -n 's/^<view id="circle" viewBox="\([^"]*\)".*/\1/p' "$1")
+  if [ -n "$view" ]; then
+    wide=$(echo "$view" | awk '{print $1 - $3 / 4, $2 - $4 / 4, $3 * 1.5, $4 * 1.5}')
+    sed "s/viewBox=\"0 0 1024 1024\"/viewBox=\"$wide\"/" "$1" > "$work/layer.svg"
+    rsvg-convert -w 1296 -h 1296 "$work/layer.svg" | magick - -alpha off -strip -define png:compression-level=9 "PNG24:$3"
+  else
+    magick "$2" -resize 864x864 -virtual-pixel edge -define distort:viewport=1296x1296-216-216 -distort SRT 0 +repage \
+      -alpha off -strip -define png:compression-level=9 "PNG24:$3"
+  fi
+}
 
-mac=app/macos/Runner/Assets.xcassets/AppIcon.appiconset
-for size in 16 32 64 128 256 512 1024; do render "$work/mac.svg" $size "$mac/app_icon_$size.png"; done
+# android <name in the resources> <drawing> <square> <drawing in one colour> <its scale>
+android() {
+  frame "$work/round.svg" 32 210 "$3"
+  layer "$2" "$3" "$work/layer.png"
+  # Not one of the coloured pictures: the system takes what is not transparent and gives it a colour of its own.
+  {
+    printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="%s">' "$5"
+    sed -e 's/currentColor/#fff/g' -e '/<svg /d' -e '/<\/svg>/d' "$4"
+    printf '</svg>\n'
+  } > "$work/one.svg"
+  for entry in mdpi:4 hdpi:6 xhdpi:8 xxhdpi:12 xxxhdpi:16; do
+    part=${entry#*:}
+    dir="$res/mipmap-${entry%:*}"
+    mkdir -p "$dir"
+    render "$work/round.svg" $((12 * part)) "$dir/$1.png"
+    magick "$work/layer.png" -resize "$((27 * part))x$((27 * part))" -alpha off -strip -define png:compression-level=9 "PNG24:$dir/$1_layer.png"
+    render "$work/one.svg" $((27 * part)) "$dir/$1_mono.png"
+  done
+  mkdir -p "$res/mipmap-anydpi-v26"
+  cat > "$res/mipmap-anydpi-v26/$1.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated by tool/generate_app_icon.sh. Do not edit. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/$1_layer"/>
+    <foreground android:drawable="@android:color/transparent"/>
+    <monochrome android:drawable="@mipmap/$1_mono"/>
+</adaptive-icon>
+XML
+}
+
+square "$main" "$work/square.png"
+# At 32 pixels and below a simpler drawing of the same fox: there its face would go.
+square "${main%.svg}-small.svg" "$work/small.png"
+artwork() { if [ "$1" -le 32 ]; then echo small; else echo square; fi; }
+for kind in square small; do
+  frame "$work/mac-$kind.svg" 100 185 "$kind.png"   # Apple's grid for macOS icons
+  frame "$work/round-$kind.svg" 32 210 "$kind.png"  # Linux, Windows, Android
+done
+
+for size in 16 32 64 128 256 512 1024; do render "$work/mac-$(artwork $size).svg" $size "$mac/app_icon_$size.png"; done
 
 # iOS rounds the corners itself and refuses transparency.
-for file in app/ios/Runner/Assets.xcassets/AppIcon.appiconset/*.png; do
-  spec=$(basename "$file" .png | sed 's/Icon-App-//')
-  size=$(echo "$spec" | awk -F'[x@]' '{print $1 * $3}')
-  magick "$work/square.png" -resize "${size}x$size" -alpha off "PNG24:$file"
+for file in "$ios"/AppIcon.appiconset/*.png; do
+  size=$(basename "$file" .png | sed 's/Icon-App-//' | awk -F'[x@]' '{print $1 * $3}')
+  magick "$work/$(artwork "$size").png" -resize "${size}x$size" -alpha off -strip -define png:compression-level=9 "PNG24:$file"
 done
 
-for entry in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-  render "$work/round.svg" "${entry#*:}" "app/android/app/src/main/res/mipmap-${entry%:*}/ic_launcher.png"
-done
+android ic_launcher "$main" "$work/square.png" "${main%.svg}-mono.svg" "-394.5 -284.5 1707 1707"
 
 # Android draws the small sign of a notice in one colour and looks only at what is transparent.
 sed 's/currentColor/#fff/g' brand/logo-mono.svg > "$work/notice.svg"
 for entry in mdpi:24 hdpi:36 xhdpi:48 xxhdpi:72 xxxhdpi:96; do
-  mkdir -p "app/android/app/src/main/res/drawable-${entry%:*}"
-  render "$work/notice.svg" "${entry#*:}" "app/android/app/src/main/res/drawable-${entry%:*}/ic_notice.png"
+  mkdir -p "$res/drawable-${entry%:*}"
+  render "$work/notice.svg" "${entry#*:}" "$res/drawable-${entry%:*}/ic_notice.png"
 done
 
-for size in 16 24 32 48 64 128 256; do render "$work/round.svg" $size "$work/win-$(printf %03d $size).png"; done
+for size in 16 24 32 48 64 128 256; do
+  render "$work/round-$(artwork $size).svg" $size "$work/win-$(printf %03d $size).png"
+done
 magick "$work"/win-*.png app/windows/runner/resources/app_icon.ico
 
 mkdir -p app/linux/icons
-for size in 48 128 256 512; do render "$work/round.svg" $size "app/linux/icons/app-$size.png"; done
+for size in 48 128 256 512; do render "$work/round-square.svg" $size "app/linux/icons/app-$size.png"; done
+
+# The pictures of the choice in the settings, which are also what a computer shows in place of the icon.
+rm -rf app/assets/icons "$ios"/AppIcon-*.appiconset "$res"/mipmap-*/ic_launcher_[!lm]*
+mkdir -p app/assets/icons
+choice() { magick "$1" -resize 512x512 -alpha off -strip -define png:compression-level=9 "PNG24:app/assets/icons/$2.png"; }
+choice "$work/square.png" main
+
+for name in $others; do
+  drawing="${main%.svg}-$name.svg"
+  square "$drawing" "$work/$name.png"
+  choice "$work/$name.png" "$name"
+  set="$ios/AppIcon-$name.appiconset"
+  mkdir -p "$set"
+  magick "$work/$name.png" -resize 1024x1024 -alpha off -strip -define png:compression-level=9 "PNG24:$set/Icon-1024.png"
+  cat > "$set/Contents.json" <<'JSON'
+{
+  "images": [
+    { "filename": "Icon-1024.png", "idiom": "universal", "platform": "ios", "size": "1024x1024" }
+  ],
+  "info": { "author": "xcode", "version": 1 }
+}
+JSON
+  android "ic_launcher_$name" "$drawing" "$work/$name.png" brand/logo-mono.svg "-512 -512 2048 2048"
+done
+
+files | while read -r file; do shasum -a 256 "$file"; done > "$sums"

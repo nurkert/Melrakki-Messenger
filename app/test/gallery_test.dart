@@ -747,4 +747,15 @@ void main() {
       await at.app.press(at.texts.devicesOpen);
     },
   );
+
+  picture(
+    'app-icon',
+    Topic.settings,
+    'The app has more than one icon, and you choose.',
+    places: [onPhone, onComputer.dark],
+    act: (at) async {
+      await at.run(AppAction.openAccount);
+      await at.app.tap(find.text(at.texts.appIconTitle));
+    },
+  );
 }

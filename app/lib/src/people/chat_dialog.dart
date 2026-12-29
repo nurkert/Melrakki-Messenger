@@ -82,9 +82,18 @@ final class _Out extends _Page {
 
 /// Everything about a chat but its messages. Shows only what the user may do.
 class ChatDialog extends ConsumerStatefulWidget {
-  const ChatDialog({super.key, required this.chatId, this.asksToLeave = false});
+  const ChatDialog({
+    super.key,
+    required this.chatId,
+    this.asksToLeave = false,
+    this.person,
+  });
 
   final String chatId;
+
+  /// Begins with the page of this person, as a message of theirs shows them, and
+  /// ends with it.
+  final Person? person;
 
   /// Begins with the question whether to leave, and ends with it.
   final bool asksToLeave;
@@ -94,7 +103,13 @@ class ChatDialog extends ConsumerStatefulWidget {
 }
 
 class _ChatDialogState extends ConsumerState<ChatDialog> {
-  late final _pages = <_Page>[if (widget.asksToLeave) const _Leave()];
+  late final _pages = <_Page>[
+    if (widget.asksToLeave) const _Leave(),
+    if (widget.person case final person?) _Member(person.id),
+  ];
+
+  /// The way back from the page it began with closes it.
+  late final _hasStart = _pages.isNotEmpty;
 
   /// Whom to invite, in the order they were chosen.
   Map<String, Person> _invited = const {};
@@ -129,7 +144,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
   @override
   void initState() {
     super.initState();
-    if (widget.asksToLeave) unawaited(Future(_settings.loadMembers));
+    if (_hasStart) unawaited(Future(_settings.loadMembers));
   }
 
   @override
@@ -151,7 +166,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
   });
 
   void _back() {
-    if (widget.asksToLeave && _pages.length == 1) {
+    if (_hasStart && _pages.length == 1) {
       return Navigator.pop(context);
     }
     setState(_goBack);
@@ -188,7 +203,8 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     });
     if (problem != null) return false;
     for (var i = 0; i < pagesBack && _pages.isNotEmpty; i++) {
-      _back();
+      // What was done is said on the page below, also on the first one.
+      done == null ? _back() : setState(_goBack);
     }
     if (done != null) setState(() => _done = done);
     return true;
@@ -1184,8 +1200,10 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
         );
       case _Member(:final userId):
         final now = member(userId);
+        final said = widget.person;
         final person =
             now?.person ??
+            (said?.id == userId ? said : null) ??
             ref.read(contactsProvider)[userId] ??
             Person(userId, '');
         final abilities = _abilitiesOf(chat);
@@ -1200,6 +1218,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
           texts.personHeading(person),
           ContactView(
             person: person,
+            chatId: widget.chatId,
             canWrite: chat.contactId != userId,
             onOpened: () => Navigator.pop(context),
             onIgnore: standing.canBlock && !standing.isBlocked
@@ -1247,6 +1266,11 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                   onPressed: () =>
                       unawaited(_setOwn(userId, isOwn: true, bridge: bridge)),
                 ),
+              if (now == null)
+                if (state.hasAllMembers)
+                  AppRow(icon: AppIcons.info, title: texts.memberGone)
+                else if (view.isLoadingMembers)
+                  const Center(child: AppLateSpinner()),
               if (now != null)
                 MemberView(
                   member: now,

@@ -29,8 +29,8 @@ Text size, roundness, density, glass and motion are factors on top of all tokens
 
 Names in this list leave out the `App` prefix that the classes carry, such as `AppButton`.
 
-- **Surface:** `Glass` (frosted, or solid), `TopEdge` (the layer behind the fixed elements at the top), `Floating` with `CoveredScroll` and `CoveredList` (a list and what floats above it), `NorthernLights`, `OverLights` (colours for what stands on them), `FoxHead`, `Cover` (the ground with that head in the middle, while nothing may be seen), `ScrollEdge` (the fade in dialogs and sheets), `Split` (list beside or before what is open)
-- **Controls:** `Button` (primary, secondary, danger, quiet, icon; wide on a sheet, where its words fade over when they change), `TextLink`, `Segmented`, `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `ProgressLine` along an edge, `ScanCode` (a code to scan, dark on light in both modes), `Tooltip` with the shortcut (never for what comes up below a resting pointer; also for a name that is cut), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `CheckRow` (something to agree to), `CornerSetting` (what is set now, small in the corner of a sheet, and the way to change it), `PasteButton`, `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
+- **Surface:** `Glass` (frosted, or solid), `TopEdge` (the layer behind the fixed elements at the top), `Floating` with `CoveredScroll` and `CoveredList` (a list and what floats above it), `NorthernLights`, `OverLights` (colours for what stands on them), `CurledFox` (the sign of the app), `Cover` (the ground with that sign in the middle, while nothing may be seen), `ScrollEdge` (the fade in dialogs and sheets), `Split` (list beside or before what is open)
+- **Controls:** `Button` (primary, secondary, danger, quiet, icon; wide on a sheet, where its words fade over when they change), `TextLink`, `Segmented`, `PictureChoices` (one of a few pictures with names, with a check mark), `SwitchRow`, `Spinner` (`LateSpinner` where it is usually fast), `ProgressLine` along an edge, `ScanCode` (a code to scan, dark on light in both modes), `Tooltip` with the shortcut (never for what comes up below a resting pointer; also for a name that is cut), `CountButton`, `KeyRecorder` (shows the keys of a command and records other ones), `Row` (something to open or do in a dialog, with what is set now), `Choices` (a few choices with what follows from each), `CheckRow` (something to agree to), `CornerSetting` (what is set now, small in the corner of a sheet, and the way to change it), `PasteButton`, `Slider` and `Scrub` (moves through what lasts, by finger, arrow key or screen reader)
 - **People:** `Avatar`, `ServiceBadge`, `ServiceMark`, `ConversationTile`, `SearchHit` (a found message in the list), `TitlePill` (opens everything about the chat), `ComparedPictures`, `Readers`, `PersonRow`, `PersonGroup` (people of whom the same is true) and `SectionLabel` for dialogs, `PersonChip` (somebody who was chosen), `Request` (a row for somebody who waits for an answer), `PinnedGrid` with `PinnedTile` (what stays at the top of the list)
 - **Timeline:** `TimelineView`, `Bubble` with its corner (`TextWithCorner`, `CornerSpot`) and what stands beside it (`Beside`), `DaySign`, `Quote`, `MessageNote`, `DayLabel`, `NewLabel`, `VoiceMessage` with `Waveform`, `PlayButton` and `SpeedButton`, `PlaceCard`, `Poll`, `LinkCard`, `Sticker` and `StickerNote`, `Lit` with `LightUp` (the light around what somebody went to), the lanes beside them all (`LaneLines`) and the look at one (`LaneLook`), `LaneBar` (not all lanes are shown); later `MailCard`, `OrderCard`, `JoiningLane`
 - **Mail:** `MailView` (what somebody wrote, in its frame), `MailFacts` (the one line above it), `MailPiece`, `MailPicture` and `MailSource`
@@ -164,7 +164,7 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 | Day | Label above its first message, then the sign at the top | Menu, details |
 | Silence | In the label, where lanes are | |
 | New messages | Line above the first one | |
-| Writer | First line of the first bubble in a group, colour, picture beside the last bubble | Details, screen reader with every message |
+| Writer | First line of the first bubble in a group: picture, name, colour; a press opens their page | Details, screen reader with every message |
 | ID of the writer | Behind the name if two have the same one | Details |
 | Thread | Line beside the message, words where it begins or has no line | Screen reader with every message |
 | Beginning and end of a thread | The lanes | Screen reader |
@@ -332,10 +332,11 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 
 - **Letters or a symbol stand there first,** on the colour that belongs to the person. A picture that comes from the server fades in over them (`fast`), once. One that is on the device is there in the first frame, or a moment later on the empty ground: letters that vanish at once would flicker. Another picture takes the place of the old one without letters in between. Nothing ever changes its size.
 - They are round and filled, with the middle of the picture. High contrast gives them an edge. Beside a name they are decoration; one that stands alone has words for a screen reader.
-- A chat with one person shows the person, a group its own picture. Groups without one keep the symbol. In a group the picture of the writer, 28 wide, stands beside the last bubble of a block, 6 before it, never beside own ones. It costs the bubbles no width as long as there is any. In a chat with one person there is none.
+- A chat with one person shows the person, a group its own picture. Groups without one keep the symbol. In a group the picture of the writer stands on the line of their name in the first bubble of a block, 6 before it: 20 wide, and larger with the text. The other bubbles of the block have neither, and no column beside them stays free: what others write begins at the edge of the conversation and may take 87 % of its width, own messages 78 %. A picture or a file gets the line on top of its bubble, a sticker above itself. In a chat with one person there is none.
 - At the head of the list the own picture stands in place of the symbol for the account and fills its circle. Without one the symbol stays.
 - Strangers who invite show none, unless the user has a chat with them already. Ignored people show none.
-- A press on the picture in the details of a chat shows it large. It grows out of its circle and goes back.
+- **A press on the picture or the name in a conversation opens the page of that person,** and the way back closes it. A finger has 44 there, from the gap above and the words below; a link or a quote in that place comes first. Screen readers have it as an action of the first bubble of a block, keyboards in its menu. Whoever has left the chat has the page too, and it says so.
+- A press on the picture on the page of a person or in the details of a chat shows it large. It grows out of its circle and goes back.
 - **An own picture** and that of a group have the same page: it says who sees them and that they are not encrypted. After choosing, the part is moved below a circle by finger, mouse or arrow keys and zoomed with two fingers, the wheel, plus and minus. Nothing leaves before "Use picture". Then "Undo" brings the old one back as long as the page is open.
 
 ## Chats at the top
@@ -447,7 +448,7 @@ Everything between the first start and the chats happens in one place, and so do
 
 ## The fox
 
-`brand/app-icon.svg` is the model for every picture of the fox: its face, its amount of detail and its way of shading. The maintainer chose it on 2026-12-27. A new picture is held beside it before it is merged.
+`brand/app-icon-awake.svg` is the model for every picture of the fox that is awake: its face, its amount of detail and its way of shading. The maintainer chose it on 2026-12-27. The fox of the app icon sleeps and has rules of its own, see below. A new picture is held beside it before it is merged.
 
 | Part | Rule |
 |---|---|
@@ -457,9 +458,21 @@ Everything between the first start and the chats happens in one place, and so do
 | Light | One hard crescent on the side of the northern lights, in their green, that runs out at both ends. Where there are none, there is no crescent |
 | Detail | Two tufts of hair in each ear, one shaded plane on the cheek away from the light, one small gleam on the nose. Not more: no whiskers, no mouth, no single hairs, no tufts at the cheeks |
 | Around it | The sky may be soft and glow. Mountains and snow are flat and calm, in few blues. No rainbow of colours behind the head |
-| Small sizes | At 32 pixels and below, details may go. The eyes, the nose and the white mask stay. Above the list of chats the head stands without the crescent; on a light ground it has a hard edge in a grey of its fur. `tool/generate_scenes.py` takes it from `brand/app-icon.svg` |
+| Small sizes | At 32 pixels and below, details may go. The eyes, the nose and the white mask stay. |
 
-`brand/banner.svg`, the picture at the top of the README, is the whole scene, and the app icon is exactly a square cut out of it. Whoever changes one changes the other. `tool/generate_app_icon.sh` makes the icons of all platforms from the square.
+`brand/banner.svg`, the picture at the top of the README, is the whole scene, and `brand/app-icon-awake.svg` is exactly a square cut out of it. Whoever changes one changes the other.
+
+**The sign of the app** is the fox asleep, curled up into a speech bubble of northern lights; its tail is the tip of the bubble. The maintainer chose it on 2026-12-29, and it is not redrawn. `brand/app-icon.svg` is the single source.
+
+- It is the app icon, with the night sky and a glow around it. In the app it stands without both, only as the bubble: beside the name above the list of chats, and on the cover.
+- The bubble, the tail and the near ear have gradients, unlike every other fox.
+- On a light ground the white tail has a hard edge in a grey of its fur. The rest of the bubble needs none.
+- It looks to the left everywhere, also where people read from right to left. Beside the name it is as high as the buttons and gives way when the name needs the room.
+- `app-icon-small.svg` is the same drawing for 32 pixels and less, with larger eyes and a larger nose and without the tuft of hair. `app-icon-mono.svg` is the one colour for systems that colour icons themselves: the bubble, with the fox cut out by a line.
+- No shape of a system may cut the tail, the nose or an ear. Android shows a circle, so there the fox is smaller; the drawing says by how much.
+- `tool/generate_app_icon.sh` makes the icons of all platforms, `tool/generate_scenes.py` the sign in the app.
+
+**Other icons** can be chosen in the settings, as pictures with their names. The list is `other_app_icons` in `brand.yaml`, each with a drawing `brand/app-icon-<name>.svg`. Where a system shows another icon only while the app runs, the settings say so. Where it cannot, as on Linux, the setting is not there.
 
 The foxes of the website follow this table; `site/src/drawing/fox.mjs` draws them. In its first section the northern lights stand on the right, so the crescent is there and the shaded cheek on the left. The tail is white, and light runs in it only while there are lights.
 
