@@ -18,6 +18,7 @@ sys.path[:0] = [str(ROOT / "tool"), str(ROOT / "packaging/macos"), str(ROOT / "p
 import build_deb  # noqa: E402
 import build_dmg  # noqa: E402
 import check_channel  # noqa: E402
+import check_l10n  # noqa: E402
 import check_manifest  # noqa: E402
 import draw_window  # noqa: E402
 import generate_brand  # noqa: E402
@@ -107,6 +108,21 @@ class Channels(unittest.TestCase):
                           for package in ("app_matrix", "app_vault", "app_player", "app_mail_native"))
         for name in ("SQLCipher", "OpenSSL", "curve25519-dalek", "mail-parser", "aws-lc-sys", "opus"):
             self.assertIn(name, texts.splitlines())
+
+
+class Texts(unittest.TestCase):
+    def test_the_values_of_a_text_are_found_wherever_they_stand(self):
+        for text, names in {
+            "Hello": set(),
+            "Hello {name}, {day}": {"name", "day"},
+            "{icon, select, main{Asleep} awake{Awake} other{}}": {"icon"},
+            # A value right behind a letter, in one case of a choice and beside one.
+            "{kind, select, a{Dr{name}} other{x}}": {"kind", "name"},
+            "Nr{number}: {kind, select, a{A} other{B}}": {"number", "kind"},
+            "{count, plural, =0{None} one{Chat} other{{count} in {place}}} of {all}": {"count", "place", "all"},
+            "{a, plural, other{{b, select, c{{d}} other{E}}}}{f}": {"a", "b", "d", "f"},
+        }.items():
+            self.assertEqual(check_l10n.placeholders(text), names, text)
 
 
 class Manifest(unittest.TestCase):

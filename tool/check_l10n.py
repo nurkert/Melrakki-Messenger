@@ -20,23 +20,48 @@ def messages(path):
 
 
 def placeholders(text):
-    if ", select," in text:
-        # A choice that is one plain word, such as "awake{Awake}", is no placeholder.
-        text = re.sub(r"(?<=\w)\{\w+\}", "", text)
-    return set(re.findall(r"\{(\w+)[,}]", text))
+    """The names of the values in a message, also of those inside the cases of a choice. The words of a case, as in
+    "awake{Awake}", are none."""
+    found, at = set(), 0
+
+    def words():
+        nonlocal at
+        while at < len(text) and text[at] != "}":
+            at += 1
+            if text[at - 1] == "{":
+                value()
+
+    def value():
+        nonlocal at
+        name, end = re.compile(r"\s*(\w*)\s*([,}]?)").match(text, at).groups()
+        found.add(name)
+        at = re.compile(r"[^{}]*").match(text, at).end()
+        while end == "," and text[at:at + 1] == "{":
+            at += 1
+            words()
+            at = re.compile(r"[^{}]*").match(text, at + 1).end()
+        at += 1
+
+    words()
+    return found
 
 
-source = messages(ROOT / "l10n/app_en.arb")
-for path in sorted((ROOT / "l10n").glob("app_*.arb")):
-    texts = messages(path)
-    errors += [f"{path.name}: {k} is missing" for k in sorted(source.keys() - texts.keys())]
-    errors += [f"{path.name}: {k} does not exist in English" for k in sorted(texts.keys() - source.keys())]
-    for key in sorted(source.keys() & texts.keys()):
-        if not texts[key].strip():
-            errors.append(f"{path.name}: {key} is empty")
-        if placeholders(source[key]) != placeholders(texts[key]):
-            errors.append(f"{path.name}: {key} has other placeholders than English")
-code = "\n".join(p.read_text(encoding="utf-8") for p in ROOT.rglob("*.dart") if "generated" not in p.parts)
-errors += [f"{k} is never used" for k in sorted(source) if not re.search(rf"\b{k}\b", code)]
-print("\n".join(errors) if errors else "All texts are complete.")
-sys.exit(bool(errors))
+def main():
+    source = messages(ROOT / "l10n/app_en.arb")
+    for path in sorted((ROOT / "l10n").glob("app_*.arb")):
+        texts = messages(path)
+        errors.extend(f"{path.name}: {k} is missing" for k in sorted(source.keys() - texts.keys()))
+        errors.extend(f"{path.name}: {k} does not exist in English" for k in sorted(texts.keys() - source.keys()))
+        for key in sorted(source.keys() & texts.keys()):
+            if not texts[key].strip():
+                errors.append(f"{path.name}: {key} is empty")
+            if placeholders(source[key]) != placeholders(texts[key]):
+                errors.append(f"{path.name}: {key} has other placeholders than English")
+    code = "\n".join(p.read_text(encoding="utf-8") for p in ROOT.rglob("*.dart") if "generated" not in p.parts)
+    errors.extend(f"{k} is never used" for k in sorted(source) if not re.search(rf"\b{k}\b", code))
+    print("\n".join(errors) if errors else "All texts are complete.")
+    sys.exit(bool(errors))
+
+
+if __name__ == "__main__":
+    main()
