@@ -72,7 +72,7 @@ Encryption reaches up to the bridge. Whoever runs it can read everything that go
 
 ## Double puppeting
 
-**What it does:** the bridge may act as your user on your own server. New chats are there at once and not as an invitation each. What you write on your phone stands on your side here. Private chats are marked as private, and pinned and muted chats come over, by default only when the chat is made. Archived chats of WhatsApp need `network.archive_tag: m.lowpriority` as well (read).
+**What it does:** the bridge may act as your user on your own server. New chats are there at once and not as an invitation each. What you write on your phone stands on your side here. Private chats are marked as private, and pinned and muted chats come over, by default only when the chat is made. Archived chats of WhatsApp need `network.archive_tag: m.lowpriority` as well (read); the app then folds them away with its quiet chats, and does so with every chat that has this tag.
 
 **What it costs:** one token that can act as every user of your server that the file names. Whoever has it can read and write as them. Limit `regex` to those who use bridges, and protect the file like a password.
 
@@ -182,7 +182,7 @@ network:
 
 | Setting | Why |
 |---|---|
-| `bridge.bridge_matrix_leave: false` | With `true`, leaving a chat here also leaves the group at the service. The app says that one normally stays, and does not ask yet |
+| `bridge.bridge_matrix_leave: false` | With `true`, leaving a chat here also leaves the group at the service. The app cannot see this setting. It only says that one normally stays, and that some servers pass the leaving on |
 | `bridge.cleanup_on_logout`, off | With `delete` for lost sessions, all chats would go when the service signs the bridge out |
 | `bridge.split_portals: false` | Cannot be taken back, by its own comment |
 | `encryption.delete_keys`, all off | A bridge that has deleted keys may not understand apps that still use an old one |

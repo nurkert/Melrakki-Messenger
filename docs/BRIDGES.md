@@ -60,6 +60,15 @@ The app says "connected" only when the bridge lists the account. Your chats then
 
 "New chat" also asks the services you have connected. Write a number with its country, a name, a user name or a link; the table below says what each takes. The service learns whom you look for once you tap its line, not before. A group stays within one service.
 
+## Blocking, requests and quiet chats
+
+- **Ignoring somebody** counts only here. In a private chat, where the bridge says that it can block, the app asks each time: "Only here" comes first, and "Block on … too" is a choice of its own. It says that it worked only once the bridge has said so. If the bridge says nothing, look in the service's own app; nothing is tried again by itself. LinkedIn's block cannot be taken back from here. In a group nobody can be blocked at the service.
+- **A request** from somebody you have not let in at the service says so above the field, where the bridge knows it (Signal, Instagram, Messenger, LinkedIn). Writing back accepts it. "Accept" without writing is there where the bridge can do it.
+- **Quiet chats** stand folded at the end of the list. Put a chat there from its menu. A new message does not bring it back, but one that names you or that could not be sent does. Chats that you have archived in WhatsApp arrive there only if the server passes it on, see the [guide for the server](../server/BRIDGES.md#double-puppeting). The mark is Matrix's own for low priority, so your server can read which chats are quiet.
+- **A chat that its bridge has replaced** goes to the quiet ones too, and leads to the new one.
+
+None of this was tried with a real service. The simulated bridge has taken blocks and requests.
+
 ## What the signs mean
 
 | What you see | What it means |
@@ -120,7 +129,7 @@ Replies and reactions work at all of them. WhatsApp, Signal, Messenger and Insta
 | **Several bridges for one service** | The app shows them apart as "Not certain". It cannot say which one new chats should use, and you cannot type in the address of a bridge |
 | **Your yes on all devices** | Each device asks for itself which bridges it may show like other chats |
 | **Older messages** | You see what the bridge brought along when it made the chat. The app cannot fetch what is older |
-| **Leaving, blocking, archiving** | They count here. "Leave" normally leaves you in the group at the service, and somebody you ignore here is not blocked there. The app does not ask yet whether it should happen there too. Do it in the service's own app |
+| **Leaving a group there, muting and archiving there** | From here you cannot. Taking a chat out of the list normally leaves you in the group at the service, and a chat that you mute or move to the quiet ones here stays as it is there. The bridge does not pass that on, or only if its server is set up so, which the app cannot see. Do it in the service's own app |
 | **Names from your address book** | The app does not read it. You see the name that the bridge gives |
 
 ## When something goes wrong
