@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:flutter/widgets.dart';
+
+import '../theme/app_theme.dart';
+import '../tokens.g.dart';
+import 'scene_shape.dart';
+import 'scenes.g.dart';
+
+/// The arctic fox asleep, curled up into a speech bubble: the sign of the app,
+/// beside its name and on its cover. Decoration: the name says what it is. It
+/// is the same in every direction of reading.
+class AppCurledFox extends StatelessWidget {
+  const AppCurledFox({super.key, this.size = 44});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    // Once painted it stays, whatever moves around it.
+    child: RepaintBoundary(
+      child: CustomPaint(
+        size: Size.square(size),
+        painter: _MarkPainter(isDark: AppTheme.of(context).isDark),
+      ),
+    ),
+  );
+}
+
+/// Hides everything: the ground of the window with the sleeping fox in the
+/// middle, without a word. The runner of iOS draws the same at the same place
+/// while the app is not in front, and while it starts, so nothing jumps when
+/// one takes the place of the other. `app/test/cover_test.dart` compares both.
+class AppCover extends StatelessWidget {
+  const AppCover({super.key});
+
+  static const signSize = 96.0;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: AppTheme.of(context).colors.window,
+    child: const Center(child: AppCurledFox(size: signSize)),
+  );
+}
+
+class _MarkPainter extends CustomPainter {
+  const _MarkPainter({required this.isDark});
+
+  final bool isDark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // One point on every side for the edge.
+    final scale = (size.shortestSide - 2) / markBounds.longestSide;
+    canvas
+      ..save()
+      ..translate(size.width / 2, size.height / 2)
+      ..scale(scale)
+      ..translate(-markBounds.center.dx, -markBounds.center.dy);
+    if (!isDark) {
+      // A white tail on a white ground needs an edge. A hard one, no shadow.
+      canvas
+        ..save()
+        ..clipPath(markTail)
+        ..drawPath(
+          markBubble,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeJoin = StrokeJoin.round
+            ..strokeWidth = 2 / scale
+            ..color = AppSceneColors.light.furDeep,
+        )
+        ..restore();
+    }
+    canvas
+      ..save()
+      ..clipPath(markBubble);
+    for (final part in mark.where((part) => part.isInside)) {
+      canvas.drawPath(part.path, part.paint);
+    }
+    canvas.restore();
+    for (final part in mark.where((part) => !part.isInside)) {
+      canvas.drawPath(part.path, part.paint);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_MarkPainter old) => isDark != old.isDark;
+}

@@ -126,6 +126,19 @@ class Manifest(unittest.TestCase):
         self.assertTrue(check_manifest.faults(self.manifest(), "x.other.app"))
         self.assertTrue(check_manifest.faults("", self.ID))
 
+    def test_an_icon_opens_only_the_app_itself(self):
+        def alias(name, target):
+            return self.manifest(more=[("activity-alias", [("name", f'"{name}"'), ("exported", "true"), ("targetActivity", f'"{target}"')])])
+        own = "app.messenger.MainActivity"
+        self.assertEqual(check_manifest.faults(alias("app.messenger.icon.Main", own), self.ID), [])
+        self.assertTrue(check_manifest.faults(alias("app.messenger.icon.Main", "a.Other"), self.ID))
+        self.assertTrue(check_manifest.faults(alias("a.Icon", own), self.ID))
+
+    def test_exactly_one_icon_is_on_at_first(self):
+        text = (ROOT / generate_brand.MANIFEST).read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'name="(\.icon\.\w+)"[^>]*?enabled="true"', text), [".icon.Main"])
+        self.assertEqual(text.count("android.intent.category.LAUNCHER"), text.count("<activity-alias"))
+
     def test_what_a_library_or_a_slip_brings_is_noticed(self):
         for name in ("debuggable", "testOnly", "usesCleartextTraffic"):
             self.assertEqual(check_manifest.faults(self.manifest(f"        A: {name}(0x0101000f)=true\n"), self.ID), [f"{name} is on"])

@@ -87,7 +87,7 @@ export 'src/people/service.dart';
 export 'src/reactions/app_emoji_picker.dart';
 export 'src/reactions/app_message_menu.dart';
 export 'src/reactions/app_reactions.dart';
-export 'src/scene/app_fox_head.dart';
+export 'src/scene/app_curled_fox.dart';
 export 'src/scene/app_northern_lights.dart';
 export 'src/theme/app_theme.dart' hide inFixedWidth;
 export 'src/timeline/app_beside.dart';

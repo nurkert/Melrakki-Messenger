@@ -179,7 +179,7 @@ void main() {
     await open(tester);
     double left(Finder finder) => tester.getRect(finder).left;
     final places = [
-      left(find.byType(AppFoxHead)),
+      left(find.byType(AppCurledFox)),
       left(find.text(Brand.shortName)),
       left(button(AppAction.lock)),
       left(button(AppAction.newConversation)),

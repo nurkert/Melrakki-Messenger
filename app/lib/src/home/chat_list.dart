@@ -400,7 +400,7 @@ class _Head extends StatelessWidget {
 
   final bool isNarrow;
 
-  static const _fox = 36.0;
+  static const _fox = 44.0;
 
   /// With less room for the name than this the fox gives way.
   static const _least = 88.0;
@@ -424,7 +424,7 @@ class _Head extends StatelessWidget {
           return Row(
             children: [
               if (room - _fox - 8 >= _least * (isNarrow ? 1 : 0.7)) ...[
-                const AppFoxHead(size: _fox),
+                const AppCurledFox(size: _fox),
                 const SizedBox(width: 8),
               ],
               Expanded(
