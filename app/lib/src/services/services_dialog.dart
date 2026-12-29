@@ -304,6 +304,13 @@ AppDialogPage aboutService(
   final texts = AppLocalizations.of(context);
   // Whoever has typed an address has not chosen anything yet.
   final asks = !service.isSure || service.isTyped;
+  final isFar = service.doubts.contains(ServiceDoubt.otherServer);
+  final reads = _words(
+    context,
+    isFar ? texts.servicesReadsElsewhere : texts.servicesReads,
+    inset: 4,
+  );
+  final isCrowded = isFar && hasLittleRoom(context);
   final facts = [
     if (service.accounts.isNotEmpty) ...[
       AppFact(
@@ -318,15 +325,8 @@ AppDialogPage aboutService(
   return AppDialogPage(
     key: ValueKey('about ${service.id}'),
     title: cleanName(service.name),
-    foot: !asks
-        ? null
-        : _words(
-            context,
-            service.doubts.contains(ServiceDoubt.otherServer)
-                ? texts.servicesReadsElsewhere
-                : texts.servicesReads,
-            inset: 4,
-          ),
+    // Without room for both, what speaks against it has to be in sight.
+    foot: !asks || isCrowded ? null : reads,
     actions: [
       if (asks)
         _ShowAnyway(
@@ -368,6 +368,7 @@ AppDialogPage aboutService(
             const SizedBox(height: 14),
           ],
           ...facts,
+          if (isCrowded) reads,
         ],
       ],
     ),
@@ -701,7 +702,10 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
         AppDialogPage(
           key: const ValueKey('services'),
           title: texts.bridgeChatsTitle,
-          foot: all.isEmpty ? null : _words(context, texts.servicesReads),
+          // Nothing is agreed to here, so the list may have the room.
+          foot: all.isEmpty || hasLittleRoom(context)
+              ? null
+              : _words(context, texts.servicesReads),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -762,6 +766,10 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
                 _problem(texts.serviceProblem(failure)),
               const SizedBox(height: 10),
               ..._search(texts, now, byName),
+              if (all.isNotEmpty && hasLittleRoom(context)) ...[
+                const SizedBox(height: 10),
+                _words(context, texts.servicesReads),
+              ],
             ],
           ),
         ),

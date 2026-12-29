@@ -949,8 +949,8 @@ void main() {
           ]
           ..named = [
             foundService(
-              'telegram',
-              'Telegram',
+              'messenger',
+              'Messenger',
               isUsual: true,
               isReserved: true,
               doubts: {ServiceDoubt.noChats},
@@ -978,16 +978,22 @@ void main() {
         account.connections.all['two'] = FakeConnection();
         await app.settle();
         await app.picture('services two ${look.name}', isCut: true);
-        await app.tap(search);
+        Future<void> press(Finder row) async {
+          await tester.ensureVisible(row);
+          await app.settle();
+          await app.tap(row);
+        }
+
+        await press(search);
         await tester.ensureVisible(search);
         await app.settle();
         await app.picture('services by name ${look.name}', isCut: true);
-        await app.tap(
-          inDialog(find.widgetWithText(AppRow, '\u2068Telegram\u2069')),
+        await press(
+          inDialog(find.widgetWithText(AppRow, '\u2068Messenger\u2069')),
         );
         await app.picture('services named ${look.name}', isCut: true);
         await _key(app, LogicalKeyboardKey.escape);
-        await app.tap(
+        await press(
           inDialog(
             find.widgetWithText(
               AppRow,
@@ -999,13 +1005,13 @@ void main() {
         await app.settle();
         await say(app, t('Look at it', 'Ansehen'));
         await app.picture('services address ${look.name}', isCut: true);
-        await app.tap(
+        await press(
           inDialog(find.widgetWithText(AppRow, '\u2068Signal\u2069')),
         );
         await app.picture('services elsewhere ${look.name}', isCut: true);
         await _key(app, LogicalKeyboardKey.escape);
         await _key(app, LogicalKeyboardKey.escape);
-        await app.tap(
+        await press(
           inDialog(find.widgetWithText(AppRow, '\u2068WhatsApp\u2069')).last,
         );
         await app.picture('services which ${look.name}', isCut: true);
