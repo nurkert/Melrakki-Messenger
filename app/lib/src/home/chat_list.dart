@@ -108,20 +108,35 @@ class _ChatListState extends ConsumerState<ChatList> {
 
   bool get _isSearching => ref.read(chatSearchProvider).trim().isNotEmpty;
 
-  Future<void> _openFirst() async {
-    final first = ref.read(shownChatsProvider).firstOrNull;
-    if (first != null) {
-      ref.read(openChatProvider.notifier).open(first.id);
-      return _toComposer();
-    }
-    // Messages come a moment after the last key.
+  /// The confirm button of the keyboard, or Enter in the field. A row that is
+  /// marked has the keyboard, and takes Enter itself.
+  void _onSubmitted() {
+    if (_openOnly()) return;
+    // Now there is room to go through what was found.
+    if (isTouchPlatform) _hideKeyboard();
+  }
+
+  /// Opens what was found if there is no doubt about it: one thing in all, and
+  /// nothing more can come.
+  bool _openOnly() {
     final typed = ref.read(chatSearchProvider);
-    final results = ref.read(searchResultsProvider.notifier);
-    final hit = (await results.current()).firstOrNull;
-    if (!mounted || hit == null || ref.read(chatSearchProvider) != typed) {
-      return;
+    if (typed.trim().isEmpty) return false;
+    final view = ref.read(searchResultsProvider);
+    final isSettled =
+        SearchQuery(typed).isTooShort ||
+        view.readiness == SearchReadiness.ready &&
+            !view.hasFailed &&
+            !view.isWaiting &&
+            view.next == null;
+    final chats = ref.read(shownChatsProvider);
+    if (!isSettled || chats.length + view.hits.length != 1) return false;
+    if (chats.firstOrNull case final chat?) {
+      ref.read(openChatProvider.notifier).open(chat.id);
+      _toComposer();
+    } else {
+      ref.read(searchResultsProvider.notifier).open(view.hits.single);
     }
-    results.open(hit);
+    return true;
   }
 
   KeyEventResult _onFieldKey(FocusNode node, KeyEvent event) {
@@ -198,7 +213,7 @@ class _ChatListState extends ConsumerState<ChatList> {
                 child: AppKeyCaps(shortcutOf(context, AppAction.searchList)),
               ),
         onChanged: ref.read(chatSearchProvider.notifier).search,
-        onSubmitted: (_) => unawaited(_openFirst()),
+        onSubmitted: (_) => _onSubmitted(),
         onCancel: isPhone
             ? _closeSearch
             : isTouchPlatform

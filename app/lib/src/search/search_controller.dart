@@ -65,7 +65,6 @@ final class SearchResults extends Notifier<SearchView> {
 
   /// Counts up, so that a late answer to an older question is dropped.
   int _asked = 0;
-  Completer<void>? _answer;
 
   MessageSearch get _search => ref.read(accountProvider).search;
 
@@ -85,7 +84,6 @@ final class SearchResults extends Notifier<SearchView> {
       ..onDispose(() {
         _asked++;
         _timer?.cancel();
-        _finish();
         unawaited(updates.cancel());
       })
       ..listen(chatSearchProvider, (_, next) => _onText(next))
@@ -97,21 +95,14 @@ final class SearchResults extends Notifier<SearchView> {
     return SearchView(readiness: search.status.readiness);
   }
 
-  void _finish() {
-    if (_answer case final answer? when !answer.isCompleted) answer.complete();
-    _answer = null;
-  }
-
   void _onText(String text) {
     if (!ref.mounted) return;
     _asked++;
     _timer?.cancel();
     if (SearchQuery(text).isTooShort) {
-      _finish();
       state = SearchView(readiness: state.readiness);
       return;
     }
-    _answer ??= Completer();
     state = state.copyWith(isWaiting: true);
     _timer = Timer(AppDurations.typing, () => unawaited(_ask()));
   }
@@ -172,7 +163,6 @@ final class SearchResults extends Notifier<SearchView> {
       readiness: _search.status.readiness,
       openId: state.openId,
     );
-    _finish();
   }
 
   Future<void> loadMore() async {
@@ -199,12 +189,6 @@ final class SearchResults extends Notifier<SearchView> {
       readiness: state.readiness,
       openId: state.openId,
     );
-  }
-
-  /// The hits for what is typed now, once they are here.
-  Future<List<SearchHit>> current() async {
-    await _answer?.future;
-    return ref.mounted ? state.hits : const [];
   }
 
   /// Goes to a hit. The search stays, so that the next one is a step away.

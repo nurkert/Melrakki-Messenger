@@ -213,6 +213,110 @@ void main() {
       }
     }, platform: TargetPlatform.android);
 
+    group('the confirm button', () {
+      Future<void> confirm(AppTester app) async {
+        await app.tester.testTextInput.receiveAction(TextInputAction.search);
+        await app.settle();
+      }
+
+      bool isOpen() => find.byType(AppTimelineView).evaluate().isNotEmpty;
+
+      testApp('of several only puts the keyboard away', (tester) async {
+        final app = await searching(tester);
+        // Two chats; then a chat and a message in it.
+        app.account.search.hits = [hit('ask mira about it', chatId: 'a')];
+        for (final (text, seen) in [
+          ('zebra', 'Zebra group 1'),
+          ('mira', 'Mira'),
+          ('', 'Pinned one'),
+        ]) {
+          if (!hasKeyboard(tester)) await app.tap(field);
+          await tester.enterText(_listField, text);
+          await app.settle();
+          await confirm(app);
+          expect(isOpen(), isFalse, reason: text);
+          expect(hasKeyboard(tester), isFalse, reason: text);
+          expect(tester.widget<EditableText>(_listField).controller.text, text);
+          expect(find.text(seen), findsOneWidget, reason: text);
+        }
+      }, platform: TargetPlatform.iOS);
+
+      testApp('leaves the hits where they were scrolled to', (tester) async {
+        final app = await searching(tester);
+        app.account.search.hits = [
+          for (var i = 0; i < 20; i++) hit('a zebra number $i', chatId: 'a'),
+        ];
+        await tester.enterText(_listField, 'zebra');
+        await app.settle();
+        await tester.drag(find.text('Zebra group 1'), const Offset(0, -300));
+        await app.settle();
+        final first = find.byType(AppSearchHit).first;
+        final place = tester.getTopLeft(first).dy;
+        await app.tap(field);
+        await confirm(app);
+        expect(hasKeyboard(tester), isFalse);
+        expect(tester.getTopLeft(first).dy, place);
+      }, platform: TargetPlatform.iOS);
+
+      for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+        testApp('opens the only one, a chat or a message, '
+            '${platform.name}', (tester) async {
+          final app = await _open(tester, _sample().account, size: phone);
+          for (final text in ['mira', 'zebra number 25']) {
+            await app.tap(field);
+            await tester.enterText(_listField, text);
+            await app.settle();
+            await confirm(app);
+            expect(isOpen(), isTrue, reason: text);
+            await app.tap(find.bySemanticsLabel('Back'));
+            await app.settle();
+          }
+        }, platform: platform);
+      }
+
+      testApp('opens nothing if nothing was found', (tester) async {
+        final app = await searching(tester);
+        await tester.enterText(_listField, 'nowhere');
+        await app.settle();
+        await confirm(app);
+        expect(isOpen(), isFalse);
+        expect(hasKeyboard(tester), isFalse);
+        expect(find.text('Nothing on this device matches.'), findsOneWidget);
+      }, platform: TargetPlatform.iOS);
+
+      testApp('does not trust one while more can come', (tester) async {
+        final app = await searching(tester);
+        final search = app.account.search;
+        final answer = Completer<void>();
+        search.delay = answer.future;
+        await tester.enterText(_listField, 'mira');
+        await app.settle();
+        expect(find.text('Mira'), findsOneWidget);
+        await confirm(app);
+        expect(isOpen(), isFalse, reason: 'messages are still looked for');
+        answer.complete();
+        await app.settle();
+        expect(isOpen(), isFalse, reason: 'nothing opens by itself later');
+        search.delay = Future.value();
+        for (final readiness in [
+          SearchReadiness.preparing,
+          SearchReadiness.behind,
+          SearchReadiness.unavailable,
+          SearchReadiness.ready,
+        ]) {
+          search.status = SearchStatus(readiness);
+          await app.settle();
+          if (!hasKeyboard(tester)) await app.tap(field);
+          await confirm(app);
+          expect(
+            isOpen(),
+            readiness == SearchReadiness.ready,
+            reason: readiness.name,
+          );
+        }
+      }, platform: TargetPlatform.iOS);
+    });
+
     testApp('in a narrow window of a computer a press opens the chat', (
       tester,
     ) async {
@@ -304,9 +408,13 @@ void main() {
       expect(_hasFocus(tester, _listField), isFalse);
       await _keys(app, LogicalKeyboardKey.arrowUp);
       expect(_hasFocus(tester, _listField), isTrue);
+      // None is marked now, and nobody can know which one is meant.
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await app.settle();
-      expect(app.container, isNotNull);
+      expect(find.byType(AppComposer), findsNothing);
+      expect(_hasFocus(tester, _listField), isTrue);
+      await _keys(app, LogicalKeyboardKey.arrowDown);
+      await _keys(app, LogicalKeyboardKey.enter);
       expect(find.textContaining('a zebra number 5'), findsWidgets);
       expect(find.byType(AppComposer), findsOneWidget);
     });
