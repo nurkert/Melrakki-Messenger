@@ -609,7 +609,17 @@ final class _Facts {
           _profiles[bot]?.existence == Existence.there ||
           _names[bot] == NameState.ordinary;
       if (!isThere && _names[bot] != NameState.reserved) continue;
-      for (final profile in profiles) {
+      // Two services share some names. If the bot has written one of them into
+      // its own rooms, it is that one, and the name says nothing beyond it.
+      final own = {
+        for (final name in _named[bot]?.keys ?? const <String>[])
+          for (final profile in _profilesFor(name)) profile.service,
+      };
+      final said = [
+        for (final profile in profiles)
+          if (own.contains(profile.service)) profile,
+      ];
+      for (final profile in said.isEmpty ? profiles : said) {
         add(
           bot,
           profile.service!,

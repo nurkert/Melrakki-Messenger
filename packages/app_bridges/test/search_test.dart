@@ -165,6 +165,30 @@ void main() {
       expect(registry.bridges, isEmpty);
     });
 
+    test('a name of two services, and its rooms say which', () async {
+      server
+        ..add('metabot', state: NameState.reserved)
+        ..addRoom([mark(here('metabot'), 'instagramgo')]);
+      final one = (await find()).candidates.single;
+      expect(one.service, const ServiceId('instagram'));
+      // It can be both, if it says so itself.
+      server.addRoom([mark(here('metabot'), 'facebookgo')]);
+      expect((await find()).candidates.map((one) => one.service.value), {
+        'instagram',
+        'messenger',
+      });
+    });
+
+    test('what others say about its rooms does not count for that', () async {
+      server
+        ..add('metabot', state: NameState.reserved)
+        ..addRoom([mark(here('metabot'), 'instagramgo', by: here('mallory'))]);
+      expect((await find()).candidates.map((one) => one.service.value), {
+        'instagram',
+        'messenger',
+      });
+    });
+
     test('a confirmed one comes first and says so', () async {
       server
         ..add('instagrambot', state: NameState.reserved)
