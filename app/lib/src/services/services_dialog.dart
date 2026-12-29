@@ -34,6 +34,9 @@ bool hasLittleRoom(BuildContext context) =>
         MediaQuery.textScalerOf(context).scale(1) <
     480;
 
+/// The bot of [service], by which two connections are told apart.
+String serviceAddress(ShownService service) => foreignId(service.bot);
+
 Widget _words(
   BuildContext context,
   String text, {
@@ -656,7 +659,8 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
       if (chat.bridge?.id case final id?) chats[id] = (chats[id] ?? 0) + 1;
     }
     String? apart(ShownService one) => hasTwin(now, one)
-        ? texts.serviceApart(one, chats: chats[one.id] ?? 0)
+        ? '${texts.serviceApart(one, chats: chats[one.id] ?? 0)}\n'
+              '${serviceAddress(one)}'
         : null;
     final byName = now.byName ?? const <FoundService>[];
     final lines = <String, _Line>{

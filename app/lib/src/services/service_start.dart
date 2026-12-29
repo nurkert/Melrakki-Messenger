@@ -15,6 +15,7 @@ import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import 'service_dialog.dart';
 import 'service_providers.dart';
+import 'services_dialog.dart' show serviceAddress;
 import 'services_providers.dart';
 import 'services_texts.dart';
 
@@ -159,7 +160,7 @@ class ServiceWishes extends ConsumerWidget {
             one.service.id != place.service.id &&
             one.service.service == place.service.service,
       )
-      ? foreignId(place.service.bot)
+      ? serviceAddress(place.service)
       : null;
 
   /// Of a range that belongs to nobody. It is only compared, never sent.

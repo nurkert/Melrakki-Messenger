@@ -59,17 +59,14 @@ extension ServicesTexts on AppLocalizations {
     return reasons.isEmpty ? null : reasons.join(' ');
   }
 
-  /// By what a connection is told apart from another one to the same service.
-  /// Its address stands last.
+  /// By what a connection is told apart from another one to the same service,
+  /// above its address.
   String serviceApart(ShownService service, {required int chats}) {
     final parts = [
       for (final account in service.accounts) foreignName(account),
       if (chats > 0) servicesChats(chats),
     ];
-    return [
-      parts.isEmpty ? servicesNever : parts.join(' · '),
-      foreignId(service.bot),
-    ].join('\n');
+    return parts.isEmpty ? servicesNever : parts.join(' · ');
   }
 
   /// Who can read the chats that [bot] brings to [user].

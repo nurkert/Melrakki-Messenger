@@ -325,6 +325,151 @@ void main() {
     });
   });
 
+  group('a connection that has made no chat', () {
+    const whatsapp = '@whatsappbot:example.test';
+    Iterable<String> asked(String path) => [
+      for (final call in server.calls)
+        if (call.path.contains(path)) call.path,
+    ];
+
+    /// Only [there] have a profile.
+    void people(Set<String> there) => server.overrides['/profile/'] = (call) {
+      final path = Uri.decodeComponent(call.path);
+      return there.any(path.contains)
+          ? (200, <String, Object?>{})
+          : (404, {'errcode': 'M_NOT_FOUND'});
+    };
+
+    test('is found by its name, only when the user wants it', () async {
+      people({whatsapp});
+      server.overrides['/register/available'] = (_) =>
+          (400, {'errcode': 'M_EXCLUSIVE'});
+      await account.signInTo(server);
+      await account.services.look();
+      expect(asked('/profile/@whatsappbot'), isEmpty);
+      expect(asked('/register/available'), isEmpty);
+      expect(account.services.now.byName, isNull);
+
+      await account.services.search();
+      final now = account.services.now;
+      expect(now.isSearching, isFalse);
+      expect(now.isSearchOpen, isFalse);
+      expect(now.found, isEmpty, reason: 'no question comes of it');
+      expect(now.unanswered, isEmpty);
+      final one = now.byName!.single;
+      expect(one.bot, whatsapp);
+      expect(one.isReserved, isTrue);
+      expect(one.isSure, isFalse);
+      expect(now.shown, isEmpty);
+      final names = [
+        for (final path in asked('/profile/'))
+          if (path.contains('bot')) path,
+      ];
+      expect(names.toSet(), hasLength(names.length), reason: 'once each');
+      expect(names.length, lessThan(20));
+      expect(asked('/register/available'), hasLength(1));
+      expect(written(), isEmpty);
+
+      expect(await account.services.show(one), isNull);
+      expect(account.services.now.shown.single.bot, whatsapp);
+      expect(account.services.now.byName, isEmpty);
+      expect(written(), isEmpty, reason: 'nor after the yes');
+    });
+
+    test('a yes counts only for what was shown', () async {
+      people({whatsapp});
+      await account.signInTo(server);
+      await account.services.search();
+      final before = account.services.now.byName!.single;
+      server.overrides['/register/available'] = (_) =>
+          (400, {'errcode': 'M_USER_IN_USE'});
+      await account.services.search();
+      expect(
+        await account.services.show(before),
+        ServiceProblem.changed,
+        reason: 'by now it is an ordinary account',
+      );
+      expect(account.services.now.shown, isEmpty);
+    });
+
+    test('a server that does not answer leaves it open', () async {
+      server.overrides['/profile/'] = (_) => (500, <String, Object?>{});
+      await account.signInTo(server);
+      await account.services.search();
+      expect(account.services.now.byName, isEmpty);
+      expect(account.services.now.isSearchOpen, isTrue);
+    });
+
+    test('by an address that was typed', () async {
+      await account.close();
+      final book = appBook();
+      account = await storage.openAccount(
+        httpClient: server,
+        loadProfiles: () async => book,
+      );
+      people({whatsapp, '@wa:example.test', '@metabot:example.test'});
+      await account.signInTo(server);
+      final services = account.services;
+      Future<AddressProblem?> problem(String id) async =>
+          (await services.typed(id)).problem;
+      server.calls.clear();
+      for (final id in ['', 'wa', '@wa', '@wa:', '@w\u0430:example.test']) {
+        expect(await problem(id), AddressProblem.notAnAddress, reason: id);
+      }
+      expect(await problem(account.identity!.userId), AddressProblem.own);
+      final which = await services.typed('@wa:example.test');
+      expect(which.problem, AddressProblem.whichService);
+      expect(which.services, containsPair('whatsapp', 'WhatsApp'));
+      expect(asked('/profile/@'), isEmpty, reason: 'nobody was asked yet');
+      final two = await services.typed('@metabot:example.test');
+      expect(two.services.keys, {'instagram', 'messenger'});
+      expect(
+        (await services.typed(
+          '@nobody:example.test',
+          service: 'signal',
+        )).problem,
+        AddressProblem.notThere,
+      );
+
+      final found = (await services.typed(
+        '@wa:example.test',
+        service: 'whatsapp',
+      )).found!;
+      expect(found.isTyped, isTrue);
+      expect(found.doubts, contains(ServiceDoubt.noChats));
+      expect(found.doubts, contains(ServiceDoubt.unusualName));
+      expect(services.now.shown, isEmpty);
+      expect(await services.show(found), isNull);
+      expect(services.now.shown.single.bot, '@wa:example.test');
+      expect(
+        (await services.typed('@wa:example.test', service: 'whatsapp')).problem,
+        AddressProblem.known,
+      );
+
+      final far = (await services.typed(' @whatsappbot:elsewhere.test '))
+          .found!;
+      expect(far.doubts, contains(ServiceDoubt.otherServer));
+      expect(far.isUsual, isFalse);
+      expect(await services.show(far), isNull);
+      expect(services.now.shown, hasLength(2));
+      expect(written(), isEmpty);
+    });
+
+    test('nothing of a search reaches the next session', () async {
+      people({whatsapp});
+      await account.signInTo(server);
+      await account.services.search();
+      final typed = (await account.services.typed(whatsapp)).found!;
+      await account.signOut();
+      expect(account.services.now.byName, isNull);
+      expect(
+        await account.services.show(typed),
+        ServiceProblem.changed,
+        reason: 'typed by somebody else',
+      );
+    });
+  });
+
   test('the yes ends the line about people without a device, live', () async {
     final found = await start({_dm: world.room(_dm, isEncrypted: true)});
     final timeline = await account.openTimeline(_dm);

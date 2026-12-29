@@ -74,6 +74,74 @@ void main() {
     expect(registry.bridges, hasLength(6));
   });
 
+  test(
+    'what was found by its name is never sure, whatever the server says',
+    () async {
+      server
+        ..add('whatsappbot', state: NameState.reserved, identity: 'key')
+        ..add('signalbot')
+        ..add('telegrambot', state: NameState.ordinary)
+        ..contacts.add(here('signalbot'));
+      bridge('discordbot', 'discord', state: NameState.unknown);
+      server.add('discordbot');
+      final all = (await (await open()).find().last).candidates;
+      final named = {
+        for (final one in BridgeQuestion.byName(all))
+          one.bot: BridgeQuestion.describe(one),
+      };
+      expect(named.keys, {
+        here('whatsappbot'),
+        here('signalbot'),
+        here('telegrambot'),
+      });
+      expect(named.values.any((one) => one.isSure), isFalse);
+      expect(named[here('whatsappbot')]!.doubts, {ServiceDoubt.noChats});
+      expect(named[here('whatsappbot')]!.isReserved, isTrue);
+      expect(named[here('signalbot')]!.doubts, {
+        ServiceDoubt.noChats,
+        ServiceDoubt.notChecked,
+      });
+      expect(named[here('signalbot')]!.isUsual, isTrue);
+      expect(named[here('telegrambot')]!.doubts, {
+        ServiceDoubt.noChats,
+        ServiceDoubt.ordinaryAccount,
+      });
+      // The one that has made a chat belongs to the other question.
+      expect(BridgeQuestion.among(all).single.bot, here('discordbot'));
+    },
+  );
+
+  test('another server is named as that, and nothing is asked of it', () async {
+    server.faults['profile'] = InventedServer.fail;
+    final search = await open();
+    Future<FoundService> typed(String id) async =>
+        BridgeQuestion.describe((await search.typed(id, whatsapp))!);
+    final usual = await typed('@whatsappbot:elsewhere.test');
+    expect(usual.doubts, {ServiceDoubt.otherServer, ServiceDoubt.noChats});
+    expect(usual.isUsual, isFalse, reason: 'not on the own server');
+    expect((await typed('@wa:elsewhere.test')).doubts, {
+      ServiceDoubt.otherServer,
+      ServiceDoubt.noChats,
+      ServiceDoubt.unusualName,
+    });
+    expect(server.asked.any((q) => q.startsWith('name')), isFalse);
+  });
+
+  test(
+    'a second one beside a bridge that has made no chat is not sure',
+    () async {
+      server.add('wa', state: NameState.refused);
+      final search = await open();
+      final first = (await search.typed(here('wa'), whatsapp))!;
+      await registry.confirm(first, accepted: first.warnings);
+      bridge('whatsappbot', 'whatsapp');
+      final second = BridgeQuestion.among((await search.inRooms()).candidates);
+      expect(BridgeQuestion.describe(second.single).doubts, {
+        ServiceDoubt.several,
+      });
+    },
+  );
+
   test('it asks only about bots in rooms, and writes to nobody', () async {
     bridge('whatsappbot', 'whatsapp');
     server.add('signalbot');
