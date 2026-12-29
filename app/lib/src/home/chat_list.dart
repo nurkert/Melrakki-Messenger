@@ -601,6 +601,32 @@ class _ChatsState extends ConsumerState<_Chats> {
     );
   }
 
+  /// What stands behind the ordinary chats, part by part in this order. The
+  /// list leaves the room below the last of them.
+  List<Widget> _endOfList(List<Chat> quiet, List<Chat> shown, DateTime now) => [
+    if (quiet.isNotEmpty)
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+        sliver: SliverToBoxAdapter(child: _QuietRow(quiet)),
+      ),
+    SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      sliver: SliverList.builder(
+        itemCount: shown.length,
+        itemBuilder: (context, i) => Padding(
+          key: ValueKey(shown[i].id),
+          padding: const EdgeInsets.only(top: 2),
+          child: ChatTile(
+            chat: shown[i],
+            isNarrow: widget.isNarrow,
+            now: now,
+            nodes: _nodes,
+          ),
+        ),
+      ),
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
@@ -731,27 +757,7 @@ class _ChatsState extends ConsumerState<_Chats> {
               ),
             ),
           ),
-          if (quiet.isNotEmpty)
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-              sliver: SliverToBoxAdapter(child: _QuietRow(quiet)),
-            ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            sliver: SliverList.builder(
-              itemCount: shownQuiet.length,
-              itemBuilder: (context, i) => Padding(
-                key: ValueKey(shownQuiet[i].id),
-                padding: const EdgeInsets.only(top: 2),
-                child: ChatTile(
-                  chat: shownQuiet[i],
-                  isNarrow: isNarrow,
-                  now: now,
-                  nodes: _nodes,
-                ),
-              ),
-            ),
-          ),
+          ..._endOfList(quiet, shownQuiet, now),
           SliverToBoxAdapter(
             child: SizedBox(height: widget.covered.bottom + 12),
           ),
