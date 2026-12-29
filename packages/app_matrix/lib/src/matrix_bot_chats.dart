@@ -53,8 +53,8 @@ final class MatrixBotChats implements BotChats, GroupRooms {
   /// were there before.
   Set<String>? _before;
 
-  /// How many others are in the room that is being made.
-  var _others = 1;
+  /// Who alone will be in the room for a group that is being made.
+  Set<String>? _chosen;
 
   /// The rooms in which a group is being made. Nobody has to see them before
   /// that is done.
@@ -135,7 +135,15 @@ final class MatrixBotChats implements BotChats, GroupRooms {
       _store.unusedRooms.contains(room.id) ||
       _before != null &&
           !_before!.contains(room.id) &&
-          _countIn(room) == _others;
+          (_chosen == null ? _countIn(room) == 1 : _isForGroup(room));
+
+  /// The server can bring its people one after the other.
+  bool _isForGroup(Room room) =>
+      room.getState(EventTypes.RoomCreate)?.senderId == _client?.userID &&
+      [
+        ...?room.states[EventTypes.RoomMember]?.keys,
+        ...?room.summary.mHeroes,
+      ].every((id) => id == _client?.userID || _chosen!.contains(id));
 
   bool isBot(String userId) => _store.isBot(userId);
 
@@ -577,7 +585,7 @@ final class MatrixBotChats implements BotChats, GroupRooms {
     Duration patience,
   ) async {
     _before = {for (final room in client.rooms) room.id};
-    _others = people.length + 1;
+    _chosen = {bot, ...people};
     String? made;
     try {
       // Not as private chats: a bridge would make one of the room.
@@ -617,7 +625,7 @@ final class MatrixBotChats implements BotChats, GroupRooms {
       rethrow;
     } finally {
       _before = null;
-      _others = 1;
+      _chosen = null;
     }
   }
 

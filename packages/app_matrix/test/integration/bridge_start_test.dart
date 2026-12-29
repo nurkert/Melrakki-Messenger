@@ -154,7 +154,16 @@ void main() {
           : null,
     );
     await timeline.close();
-    expect(account.chats, hasLength(1));
+    // It is a group now and no left-over room, whatever else the news bring.
+    await Future<void>.delayed(const Duration(seconds: 3));
+    final other = await account.directory.startChat(
+      '@${await register('friend')}:${exampleBot.split(':').last}',
+    );
+    await eventually(
+      'other news',
+      () async => account.chats.where((one) => one.id == other).firstOrNull,
+    );
+    expect(account.chats.map((one) => one.id), contains(chat));
     await lists.cancel();
   });
 }

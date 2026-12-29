@@ -61,13 +61,16 @@ void main() {
     storage.delete();
   });
 
-  Future<GroupRoom> make({bool holds = true}) => account.botChats.makeGroupRoom(
+  Future<GroupRoom> make({
+    bool holds = true,
+    Duration patience = const Duration(milliseconds: 300),
+  }) => account.botChats.makeGroupRoom(
     _bot,
     _ghosts,
     name: 'Garden',
     isComplaint: (_) => false,
     holds: () => holds,
-    patience: const Duration(milliseconds: 300),
+    patience: patience,
   );
 
   Matcher failsWith(FailReason reason) =>
@@ -141,6 +144,34 @@ void main() {
     server.push({});
     await isLeft();
     expect(account.chats, isEmpty);
+  });
+
+  test('another new chat at the same moment stays in sight', () async {
+    const other = '!other:example.test';
+    isSeen = false;
+    final making = make(patience: const Duration(seconds: 3))
+        .then<void>((_) {}, onError: (_) {});
+    for (var i = 0; server.called('/createRoom').isEmpty && i < 100; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    server.pushOther('join', other, {
+      'summary': {
+        'm.joined_member_count': 1,
+        'm.invited_member_count': 1,
+        'm.heroes': ['@ben:example.test'],
+      },
+      'state': {
+        'events': [
+          event('m.room.create', {'room_version': '10'}, stateKey: ''),
+          member(userId),
+          member('@ben:example.test', membership: 'invite'),
+        ],
+      },
+    });
+    await account.chatUpdates
+        .firstWhere((all) => all.any((one) => one.id == other))
+        .timeout(const Duration(seconds: 2));
+    await making;
   });
 
   test('nobody is invited without the yes of the user', () async {
