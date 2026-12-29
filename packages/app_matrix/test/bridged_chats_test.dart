@@ -1505,6 +1505,33 @@ void main() {
       expect(await after(lena), isNull);
     });
 
+    test('stays if the bot of another bridge says so', () async {
+      const other = '@signalbot:example.test';
+      final from = world.room(_dm);
+      ((from['state']! as Map)['events'] as List).add(end(other));
+      await start({
+        _dm: from,
+        next: world.room(
+          next,
+          others: [other, ben],
+          marks: [
+            markBy(
+              other,
+              names: other,
+              protocol: 'signal',
+              key: 'example.test/signal',
+            ),
+          ],
+          creator: other,
+        ),
+      });
+      await account.confirm(bot: other, service: const ServiceId('signal'));
+      await account.looks(_dm, (chat) => chat.bridge != null);
+      await account.looks(next, (chat) => chat.bridge != null);
+      await settle();
+      expect(account.chat(_dm)!.goesOnIn, isNull);
+    });
+
     test('goes on if both name each other', () async {
       expect(await after(userId, predecessor: {'room_id': _dm}), next);
     });

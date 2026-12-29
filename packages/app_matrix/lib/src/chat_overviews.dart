@@ -56,6 +56,7 @@ final class ChatOverviews {
     Iterable<Room> rooms, {
     Set<String> open = const {},
   }) async {
+    Set<String>? unsent;
     for (final room in rooms) {
       final server = _serverNow(room);
       final last = room.lastEvent;
@@ -65,7 +66,13 @@ final class ChatOverviews {
       final needsLook = last == null
           // The server also counts the invitation.
           ? server.messages > 0
-          : open.contains(room.id) || _needsLook(room, last);
+          : open.contains(room.id) ||
+                _needsLook(room, last) ||
+                // The SDK takes the news of others for the last message, and
+                // nobody would see what did not go out before it.
+                (unsent ??= {
+                  for (final id in (await _client.store.unsentIds()).keys) id,
+                }).contains(room.id);
       if (!needsLook) {
         _overviews.remove(room.id);
         _server[room.id] = server;

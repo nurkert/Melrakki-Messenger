@@ -270,6 +270,41 @@ void main() {
     expect(last.time.millisecondsSinceEpoch, weeksAgo.millisecondsSinceEpoch);
   });
 
+  test('one that could not be sent is not folded away behind news', () async {
+    final others = server.overrides['/rooms/']!;
+    server.overrides['/rooms/'] = (call) => call.path.contains('/send/')
+        ? (403, {'errcode': 'M_FORBIDDEN'})
+        : others(call);
+    await open();
+    push({
+      old: {
+        ...chat('Old', [at(weeksAgo, text('first', sender: bob))]),
+        'account_data': {
+          'events': [
+            {
+              'type': 'm.tag',
+              'content': {
+                'tags': {'m.lowpriority': <String, Object?>{}},
+              },
+            },
+          ],
+        },
+      },
+    });
+    await account!.signInTo(server);
+    await shows((c) => c.singleOrNull?.isFolded ?? false);
+    final timeline = await account!.openTimeline(old);
+    await timeline.send('lost');
+    await shows((c) => !c.single.isFolded);
+    await timeline.close();
+    push({
+      old: chat('Old', [text('news', sender: bob)], isFirst: false),
+      other: chat('Other', [text('x', sender: bob)]),
+    });
+    final chats = await shows((c) => c.length == 2);
+    expect(chats.firstWhere((c) => c.id == old).isFolded, isFalse);
+  });
+
   test('a message behind hundreds of edits is not called none', () async {
     final first = at(longAgo, text('first', sender: bob));
     messages[old] = [

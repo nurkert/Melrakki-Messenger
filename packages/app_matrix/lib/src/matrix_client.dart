@@ -2620,8 +2620,10 @@ final class MatrixClient extends Client with IdentityGuard {
       return true;
     } on MatrixException {
       rethrow;
-    } on AccountException {
-      rethrow;
+    } on AccountException catch (e) {
+      // [sendMessage] says this of every answer that did not come.
+      if (e.failure != AccountFailure.unreachable) rethrow;
+      return false;
     } on Exception {
       return false;
     }

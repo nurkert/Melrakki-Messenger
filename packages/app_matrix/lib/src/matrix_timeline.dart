@@ -1053,14 +1053,22 @@ final class MatrixTimeline implements ChatTimeline {
     if (_isOffline) throw const AccountException(AccountFailure.unreachable);
     _isTelling = true;
     try {
+      // Null as long as it has said nothing. If it counts no more, nobody will.
+      bool? said() => _client.bridged?.connectionOf(_room.id) == null
+          ? false
+          : isSo(_abilities.now.standing)
+          ? true
+          : null;
       final synced = _client.onSync.stream
-          .map((_) => isSo(_abilities.now.standing))
-          .firstWhere((isDone) => isDone, orElse: () => false)
+          .map((_) => said())
+          .firstWhere((isDone) => isDone != null, orElse: () => false)
           .timeout(_answerThere, onTimeout: () => false);
       // Whether the server has it or its answer was lost: only what the bridge
-      // says then counts.
-      await _client.tellOnce(_room, type, content);
-      return isSo(_abilities.now.standing) || await synced;
+      // says then counts. Without a connection it could wait here for ever.
+      await _client
+          .tellOnce(_room, type, content)
+          .timeout(_answerThere, onTimeout: () => false);
+      return said() ?? await synced ?? false;
     } finally {
       _isTelling = false;
     }

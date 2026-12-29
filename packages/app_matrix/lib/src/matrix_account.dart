@@ -1156,11 +1156,12 @@ final class MatrixAccount implements ChatAccount, HasConnections {
         room.id) {
       return null;
     }
+    // What one bridge has made is not for the bot of another to end.
+    final own = _bridged.madeBy(room.id);
+    if (own != null && own.id != bridge.id) return null;
     if (end.senderId == bridge.bot) return next;
     final before = to.getState(EventTypes.RoomCreate)?.content['predecessor'];
-    return _bridged.madeBy(room.id)?.id == bridge.id &&
-            before is Map &&
-            before['room_id'] == room.id
+    return own != null && before is Map && before['room_id'] == room.id
         ? next
         : null;
   }
