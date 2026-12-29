@@ -77,12 +77,32 @@ extension ServicesTexts on AppLocalizations {
 
   /// Everything that is different about a service that has stopped.
   List<String> serviceStop(ServiceStop stop) => [
+    if (stop.isUnchecked)
+      servicesStopUnchecked
+    else if (stop.isProposal)
+      servicesStopNotHere,
+    if (stop.isTold) servicesStopTold,
     if (stop.hasOtherIdentity)
       stop.hasIdentity ? servicesStopKey : servicesStopNoKey,
     if (stop.otherNames.isNotEmpty)
       servicesStopOther(serviceNames(stop.otherNames)),
-    if (stop.hasOtherDescription) servicesStopDescription,
+    if (stop.hasOtherDescription)
+      stop.isProposal ? servicesStopNoDescription : servicesStopDescription,
+    for (final doubt in ServiceDoubt.values)
+      if (stop.doubts.contains(doubt))
+        switch (doubt) {
+          ServiceDoubt.otherServer => servicesDoubtServer,
+          ServiceDoubt.ordinaryAccount => servicesDoubtAccount,
+          _ => servicesDoubtName,
+        },
   ];
+
+  /// What a service that does not count at the moment is called.
+  String serviceStopTitle(ServiceStop stop, String name) => stop.isUnchecked
+      ? servicesStopTitleUnchecked(name)
+      : stop.isProposal
+      ? servicesStopTitleNotHere(name)
+      : servicesStopTitle(name);
 
   String serviceProblem(ServiceProblem problem) => switch (problem) {
     ServiceProblem.changed => servicesChanged,

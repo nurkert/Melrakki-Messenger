@@ -201,6 +201,10 @@ final class MatrixServices implements ChatServices {
       hasIdentity: stop.identity != null,
       hasOtherDescription: stop.hasOtherProfile,
       otherNames: stop.announced,
+      doubts: {for (final one in stop.doubts) BridgeQuestion.doubtFor(one)},
+      isProposal: stop.isProposal,
+      isUnchecked: stop.isUnchecked,
+      isTold: stop.isTold,
     );
     _stops[id] = (stop, shown);
     return shown;

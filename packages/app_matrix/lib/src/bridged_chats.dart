@@ -8,6 +8,7 @@ import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
 
 import 'bot_chat_store.dart';
+import 'bridge_sharing.dart';
 import 'matrix_bridges.dart';
 import 'matrix_client.dart';
 import 'quiet.dart';
@@ -30,6 +31,7 @@ final class BridgedChats implements ServiceChats {
     this._loadProfiles, {
     required this._onChanged,
     required this._onBridges,
+    this._shares = _none,
   });
 
   final MatrixBridges _bridges;
@@ -45,6 +47,12 @@ final class BridgedChats implements ServiceChats {
   /// Told whenever the bridges that the user has confirmed are others, or one of
   /// them has stopped.
   final void Function() _onBridges;
+
+  /// What the user's devices tell each other of their bridges. Null where
+  /// nothing is shared.
+  final BridgeSharing? Function() _shares;
+  static BridgeSharing? _none() => null;
+  StreamSubscription<void>? _told;
 
   final _news = StreamController<void>.broadcast();
 
@@ -112,7 +120,15 @@ final class BridgedChats implements ServiceChats {
     _client = client..bridged = this;
     if (_loadProfiles == null) return;
     try {
-      if (_hasNone = (await _bridges.readBridges()).isEmpty) return;
+      final shares = _shares();
+      _told = shares?.changes.listen((_) {
+        // From here on the registry listens itself.
+        if (_registry == null && _isAnyShared(shares)) registry().ignore();
+      });
+      if (_hasNone =
+          (await _bridges.readBridges()).isEmpty && !_isAnyShared(shares)) {
+        return;
+      }
       await registry();
       await _looking;
     } catch (_) {
@@ -120,8 +136,18 @@ final class BridgedChats implements ServiceChats {
     }
   }
 
+  /// Whether another device has said that there is a bridge.
+  bool _isAnyShared(BridgeSharing? shares) =>
+      shares != null &&
+      SharedBridges.read(
+        shares.values,
+        account: _bridges.account,
+      ).yes.values.any((one) => !one.isGone);
+
   void detach() {
     _client = null;
+    unawaited(_told?.cancel());
+    _told = null;
     _hasNone = false;
     unawaited(_changes?.cancel());
     _changes = null;
@@ -176,6 +202,7 @@ final class BridgedChats implements ServiceChats {
       _bridges,
       _bridges,
       await profiles(),
+      shares: _shares(),
     );
     if (_client != client) {
       registry.close();

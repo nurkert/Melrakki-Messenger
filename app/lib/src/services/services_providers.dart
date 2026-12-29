@@ -171,7 +171,11 @@ final servicesNoteProvider = Provider<ServicesNews?>((ref) {
   if (ref.watch(accountStateProvider) == AccountState.passwordNeeded) {
     return null;
   }
-  if (now.stopped.firstOrNull case final stopped?) return StoppedNews(stopped);
+  // What is only not checked yet may be so in a moment, without the user.
+  final stopped = now.stopped
+      .where((one) => !one.stop!.isUnchecked)
+      .firstOrNull;
+  if (stopped != null) return StoppedNews(stopped);
   if (now.signedOut.firstOrNull case final out?) return SignedOutNews(out);
   if (ref.watch(servicesNoteIsSecondProvider)) return null;
   // Until all is restored its key can still come.
