@@ -1187,7 +1187,7 @@ void main() {
     });
 
     group('without a preview from its sender', () {
-      const colors = [Color(0xFF885533), Color(0xFF335588)];
+      final colors = [AppColors.light.signal, AppColors.light.lane3];
       const small = 'example.mp4';
 
       /// On the server, as others see it.

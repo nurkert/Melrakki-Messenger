@@ -6,7 +6,6 @@ import 'dart:ui' as ui;
 
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_ui/app_ui.dart';
-import 'package:app_vault/app_vault.dart';
 import 'package:app_vault/testing_vault.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -81,8 +80,8 @@ void main() {
               as Map;
       int part(String name) => int.parse(parts[name] as String);
       expect(
-        Color.fromARGB(255, part('red'), part('green'), part('blue')),
-        (isDark ? AppColors.dark : AppColors.light).window,
+        0xFF000000 | part('red') << 16 | part('green') << 8 | part('blue'),
+        (isDark ? AppColors.dark : AppColors.light).window.toARGB32(),
       );
     });
   }
