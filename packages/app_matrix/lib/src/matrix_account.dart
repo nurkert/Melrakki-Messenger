@@ -785,7 +785,11 @@ final class MatrixAccount implements ChatAccount, HasConnections {
         // Closed meanwhile, or the database failed. The list stays usable.
       }
       if (_overviews != overviews) return;
-      _publishNews();
+      // Nobody is told of a message that the list does not show yet. What a
+      // bridge brings of long ago is no such message.
+      arrived.values.any((ids) => ids.isNotEmpty)
+          ? _publishChats()
+          : _publishNews();
       unawaited(
         _client
             ?.askForContacts(() {
@@ -798,7 +802,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
         timeline.showUnread(overviews.unreadIn(timeline.chatId));
       }
       final client = _client;
-      // As they are now: the list itself can follow a moment later.
+      // As they are now: without a new message the list can follow later.
       final pins = _pins;
       _news.add(
         AccountNews(
