@@ -402,6 +402,11 @@ abstract interface class ChatAccount {
   /// Marks a chat as unread for the own devices. [markRead] ends it.
   Future<void> markUnread(String chatId);
 
+  /// Puts a chat aside, or back into the list, for all devices of the user. It
+  /// is the mark that other Matrix apps call low priority, so the server can
+  /// read it. A service that the chat comes from hears nothing of it.
+  Future<void> setQuiet(String chatId, {required bool isQuiet});
+
   /// Keeps a chat at the top of the list, directly behind the pinned chat
   /// [after], or before all others without one. Also moves it there. [Chat.pinOrder]
   /// changes at once. The server never learns which chats these are, see

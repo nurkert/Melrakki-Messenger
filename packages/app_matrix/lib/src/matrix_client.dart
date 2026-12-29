@@ -2598,6 +2598,37 @@ final class MatrixClient extends Client with IdentityGuard {
     type,
   );
 
+  /// Sends an event outside of the queue, a single time: it is not stored, and
+  /// nothing sends it again. False if it is not known whether it has arrived.
+  Future<bool> tellOnce(
+    Room room,
+    String type,
+    Map<String, Object?> content,
+  ) async {
+    final sealed = isEncrypted(room)
+        ? await encryption!.encryptGroupMessagePayload(room.id, {
+            ...content,
+          }, type: type)
+        : null;
+    try {
+      await sendMessage(
+        room.id,
+        sealed == null ? type : EventTypes.Encrypted,
+        generateUniqueTransactionId(),
+        sealed ?? content,
+      );
+      return true;
+    } on MatrixException {
+      rethrow;
+    } on AccountException catch (e) {
+      // [sendMessage] says this of every answer that did not come.
+      if (e.failure != AccountFailure.unreachable) rethrow;
+      return false;
+    } on Exception {
+      return false;
+    }
+  }
+
   /// Also with other words, if the server refused the first ones.
   Future<void> postAgain(Event event, {Map<String, Object?>? content}) =>
       _enqueue(event.room, event.eventId, content ?? event.content, event.type);

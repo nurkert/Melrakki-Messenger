@@ -209,6 +209,47 @@ final class PollRule {
   int get hashCode => Object.hash(start, end, hidden, mostOptions);
 }
 
+/// How the user stands with the other side of a chat at its service, and what
+/// can be done about it there. All of it in the words of the bridge: where it
+/// says nothing, nothing is offered.
+final class StandingThere {
+  const StandingThere({
+    this.canBlock = false,
+    this.canUnblock = false,
+    this.isBlocked = false,
+    this.isRequest = false,
+    this.canAccept = false,
+  });
+
+  static const unsaid = StandingThere();
+
+  /// Whether the one other person can be blocked there from here.
+  final bool canBlock;
+
+  /// Whether that can be taken back from here too.
+  final bool canUnblock;
+  final bool isBlocked;
+
+  /// Somebody whom the user has not let in there yet wrote this.
+  final bool isRequest;
+
+  /// Whether they can be let in from here without an answer.
+  final bool canAccept;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StandingThere &&
+      other.canBlock == canBlock &&
+      other.canUnblock == canUnblock &&
+      other.isBlocked == isBlocked &&
+      other.isRequest == isRequest &&
+      other.canAccept == canAccept;
+
+  @override
+  int get hashCode =>
+      Object.hash(canBlock, canUnblock, isBlocked, isRequest, canAccept);
+}
+
 /// What the other side of a chat takes. In a chat without a bridge that is
 /// everything, and none of this shows.
 ///
@@ -239,6 +280,7 @@ final class ChatAbilities {
     this.showsReading,
     this.timers,
     this.changes,
+    this.standing = StandingThere.unsaid,
   });
 
   /// A chat without a bridge.
@@ -298,6 +340,35 @@ final class ChatAbilities {
 
   /// What of a group can be changed from here. Null if it is not said.
   final Set<GroupChange>? changes;
+
+  final StandingThere standing;
+
+  ChatAbilities withStanding(StandingThere standing) => ChatAbilities(
+    source: source,
+    service: service,
+    note: note,
+    reaction: reaction,
+    mostReactions: mostReactions,
+    symbols: symbols,
+    reply: reply,
+    thread: thread,
+    edit: edit,
+    mostEdits: mostEdits,
+    editsFor: editsFor,
+    delete: delete,
+    deletesFor: deletesFor,
+    files: files,
+    poll: poll,
+    place: place,
+    formatting: formatting,
+    longestText: longestText,
+    mention: mention,
+    showsTyping: showsTyping,
+    showsReading: showsReading,
+    timers: timers,
+    changes: changes,
+    standing: standing,
+  );
 
   bool get isBridged => source != AbilitySource.chat;
 
@@ -445,7 +516,8 @@ final class ChatAbilities {
               other.timers != null &&
                   timers != null &&
                   sameItems(other.timers!, timers!)) &&
-          _sameSet(other.changes, changes);
+          _sameSet(other.changes, changes) &&
+          other.standing == standing;
 
   @override
   int get hashCode =>

@@ -56,6 +56,7 @@ final class ChatOverviews {
     Iterable<Room> rooms, {
     Set<String> open = const {},
   }) async {
+    Set<String>? unsent;
     for (final room in rooms) {
       final server = _serverNow(room);
       final last = room.lastEvent;
@@ -65,7 +66,17 @@ final class ChatOverviews {
       final needsLook = last == null
           // The server also counts the invitation.
           ? server.messages > 0
-          : open.contains(room.id) || _needsLook(room, last);
+          : open.contains(room.id) ||
+                _needsLook(room, last) ||
+                // The SDK takes the news of others for the last message, and
+                // nobody would see what did not go out before it. Only asked
+                // where a chat can be folded away: it is a look into the
+                // database, and this runs after every sync.
+                _canFold(room) &&
+                    (unsent ??= {
+                      for (final id in (await _client.store.unsentIds()).keys)
+                        id,
+                    }).contains(room.id);
       if (!needsLook) {
         _overviews.remove(room.id);
         _server[room.id] = server;
@@ -278,6 +289,10 @@ final class ChatOverviews {
 
   bool _isByBot(Event event) =>
       _client.bridged?.madeBy(event.room.id)?.bot == event.senderId;
+
+  static bool _canFold(Room room) =>
+      room.tags.containsKey(TagType.lowPriority) ||
+      room.getState(EventTypes.RoomTombstone) != null;
 
   bool _needsLook(Room room, Event last) =>
       _needsOthers(last) ||

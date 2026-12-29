@@ -96,6 +96,79 @@ void main() {
   ChatAbilities read(List<RoomWord> words, {bool isDirect = true}) =>
       reader.abilitiesIn(bridge, words, isDirect: isDirect);
 
+  group('how the user stands with somebody there', () {
+    RoomWord mark(Map<String, Object?> channel, {String? by, String? key}) =>
+        word(
+          {'bridgebot': _bot, 'channel': channel},
+          by: by,
+          key: key ?? 'x',
+          type: 'm.bridge',
+        );
+    const blocked = {'com.beeper.user_blocked': true};
+    const asks = {'com.beeper.message_request': true};
+    const features = {
+      'block_user': true,
+      'message_request': {'accept_with_button': 2},
+    };
+
+    test('is what the bridge says of this chat', () {
+      expect(
+        read([mark(const {}), word(features)]).standing,
+        const StandingThere(canBlock: true, canUnblock: true),
+      );
+      expect(
+        read([
+          mark(blocked),
+          word({...features, 'no_unblock': true}),
+        ]).standing,
+        const StandingThere(canBlock: true, isBlocked: true),
+      );
+      expect(
+        read([mark(asks), word(features)]).standing,
+        const StandingThere(
+          canBlock: true,
+          canUnblock: true,
+          isRequest: true,
+          canAccept: true,
+        ),
+      );
+      expect(
+        read([
+          mark(asks),
+          word({
+            'message_request': {'accept_with_message': 2},
+          }),
+        ]).standing,
+        const StandingThere(isRequest: true),
+      );
+    });
+
+    test('nobody is blocked in a group', () {
+      expect(
+        read([mark(blocked), word(features)], isDirect: false).standing,
+        StandingThere.unsaid,
+      );
+    });
+
+    test('nobody but the bot says any of it', () {
+      const other = '@whatsapp_1:example.test';
+      expect(
+        read([
+          mark({...blocked, ...asks}, by: other),
+          word(features, by: other),
+        ]).standing,
+        StandingThere.unsaid,
+      );
+      // Not of another chat that the same bridge once made of this room.
+      expect(
+        read([mark(const {}), word(features, key: 'y')]).standing,
+        StandingThere.unsaid,
+      );
+      expect(read([word(features)]).standing, StandingThere.unsaid);
+      expect(read([mark(const {})]).standing, StandingThere.unsaid);
+    });
+  });
+
   test('all that a bridge states is understood', () {
     final abilities = read([word(_said)]);
     expect(abilities.source, AbilitySource.bridge);

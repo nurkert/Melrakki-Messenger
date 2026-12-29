@@ -347,6 +347,14 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
             Text(form, style: quiet),
             const SizedBox(height: 12),
           ],
+          if (chat?.bridge case final bridge?
+              when view.abilities.standing.isRequest) ...[
+            AppNotice(
+              icon: AppIcon(AppIcons.person),
+              text: texts.requestThereText(foreignName(bridge.name)),
+            ),
+            const SizedBox(height: 12),
+          ],
           if (chat != null && !chat.isEncrypted) ...[
             AppNotice(
               icon: AppIcon(AppIcons.warning),

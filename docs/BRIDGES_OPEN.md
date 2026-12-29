@@ -16,6 +16,9 @@ Nothing on this page counts as done. The page for people who use the app is [BRI
 | Clean names, and what a chat can do | Descriptions from the source of the bridges, and the simulated bridge |
 | Starting chats and groups | The screens with an invented bot, the simulated bridge without screens |
 | Joining by link | An invented bot only: the simulated bridge cannot do it |
+| Blocking somebody, accepting a request | The simulated bridge without screens, and the screens with invented answers. At no service |
+| Quiet chats | Synapse. A bridge that marks an archived chat: only read |
+| A chat that its bridge has replaced | An invented server only |
 | Two accounts at one service | An invented bot only |
 | Finding a bridge by its name or address, and the first sign-in there | The simulated bridge without screens, the screens with invented answers |
 | Several bridges for one service, and bridges on another server | Invented answers only |
@@ -83,7 +86,8 @@ Discord is missing: the app does not sign in there, see the first decision.
 - ☐ Choosing servers and channels of Discord
 - ☐ Sharing confirmed bridges between the devices of a user
 - ☐ Loading messages that are older than what the bridge brought
-- ☐ Words and a choice for leaving, blocking and archiving: only here, or at the service too
+- ☐ Leaving a group, muting and archiving so that it counts at the service too: the pinned bridges take none of it from Matrix without a setting that the app cannot see, or not at all
+- ☐ Taking over the chats that are pinned at a service
 - ☐ A sign-in with a code that outlives leaving the app on a phone
 - ☐ A screen that uses the provisioning API
 - ☐ Names from the address book of the system
@@ -102,5 +106,5 @@ For the maintainer. None is taken.
    - ☐ Ubuntu 24.04: ship an AppArmor profile, open no page there, or go on without the engine's sandbox as now.
 3. ☐ **Names from the address book:** a piece of its own in stage 2, or stage 4 with the other suggestions from there.
 4. ☐ **A bridge that does not sign its device:** how loud the app is about it.
-5. ☐ **Leaving, blocking and archiving:** whether the app asks each time if it counts at the service too.
+5. ☐ **Blocking at the service:** the app asks each time now, with "Only here" first. Keep it so?
 6. ☐ **Chats of an account that the user signed out themselves** say "Not connected" now, without a card. Keep it?

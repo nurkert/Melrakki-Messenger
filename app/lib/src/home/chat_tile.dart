@@ -57,6 +57,12 @@ List<AppContextMenuEntry> _entriesFor(
           icon,
           () => unawaited(actions.movePin(chat.id, by)),
         ),
+    if (chat.isQuiet || chat.goesOnIn == null)
+      AppContextMenuEntry(
+        chat.isQuiet ? texts.menuNotQuiet : texts.menuQuiet,
+        AppIcons.archive,
+        () => unawaited(actions.toggleQuiet(chat)),
+      ),
     _goodbye(texts, ref, chat),
     AppContextMenuEntry(
       texts.actionChatDetails,

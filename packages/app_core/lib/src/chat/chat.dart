@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'message.dart';
 import 'names.dart';
+import 'service_report.dart';
 
 /// About which messages of a chat the user is told.
 enum ChatNotices { all, mentions, none }
@@ -24,6 +25,8 @@ final class Chat {
     this.contactId,
     this.pictureId,
     this.pinOrder,
+    this.isQuiet = false,
+    this.goesOnIn,
     this.bridge,
     this.isWithBot = false,
     this.isLastUnknown = false,
@@ -75,6 +78,29 @@ final class Chat {
   /// stands before a higher one, and no two are equal.
   final int? pinOrder;
   bool get isPinned => pinOrder != null;
+
+  /// Put aside by the user, or by a bridge for them, such as a chat that is
+  /// archived at its service. The server can read this, unlike [pinOrder].
+  final bool isQuiet;
+
+  /// The ID of the chat in which this one goes on, if the same confirmed bridge
+  /// has replaced it. Nobody reads any more what is written here.
+  final String? goesOnIn;
+
+  /// Whether the list folds it away at its end: not what the user keeps at the
+  /// top, nor what names them, nor where their last message did not arrive.
+  bool get isFolded =>
+      (isQuiet || goesOnIn != null) &&
+      !isPinned &&
+      mentions == 0 &&
+      !_isLastLost;
+  bool get _isLastLost =>
+      lastMessage?.delivery == Delivery.failed ||
+      lastMessage?.unreached != null ||
+      switch (lastMessage?.report?.answer) {
+        ServiceAnswer.refused || ServiceAnswer.unsure => true,
+        ServiceAnswer.arrived || ServiceAnswer.trying || null => false,
+      };
   final Message? lastMessage;
 
   /// Whether nobody has looked yet if there is a newer message. Then none is no

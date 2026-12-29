@@ -104,6 +104,45 @@ void main() {
     });
   }
 
+  test(
+    'what is put aside is said, by whichever app, also after a start',
+    () async {
+      final both = {
+        '!a:example.test': chat('Aside', [
+          at(today, text('x', sender: bob)),
+        ], tag: 'm.lowpriority'),
+        '!b:example.test': chat('Other', [
+          at(today, text('x', sender: bob)),
+        ], tag: 'm.favourite'),
+      };
+      await order(both);
+      Map<String?, bool> aside() => {
+        for (final chat in account!.chats) chat.name: chat.isQuiet,
+      };
+      expect(aside(), {'Aside': true, 'Other': false});
+
+      await account!.close();
+      server.isOnline = false;
+      account = await storage.openAccount(httpClient: server);
+      expect(aside(), {'Aside': true, 'Other': false});
+    },
+  );
+
+  test('putting aside sets one mark of Matrix and takes it away', () async {
+    final seen = <String>[];
+    server.overrides['/user/'] = (call) {
+      if (!call.path.contains('/tags/')) return null;
+      seen.add('${call.method} ${call.url.pathSegments.last}');
+      return (200, <String, Object?>{});
+    };
+    await order({
+      '!a:example.test': chat('A', [at(today, text('x', sender: bob))]),
+    });
+    await account!.setQuiet('!a:example.test', isQuiet: true);
+    await account!.setQuiet('!a:example.test', isQuiet: false);
+    expect(seen, ['PUT m.lowpriority', 'DELETE m.lowpriority']);
+  });
+
   test('something that is no message moves no chat', () async {
     final old = at(weeksAgo, text('long ago', sender: bob));
     expect(

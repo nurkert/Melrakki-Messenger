@@ -25,7 +25,8 @@ import 'identity_dialog.dart';
 ///
 /// A name is no setting and may change.
 enum BarRank {
-  /// Nothing can be sent until somebody has decided something.
+  /// Nothing can be sent until somebody has decided something, or sending
+  /// decides something that has to be known before.
   blocked,
 
   /// The recording ends soon. Nothing else here goes by itself.
@@ -351,6 +352,76 @@ ComposerBar? failureBar(WidgetRef ref, String chatId, {VoidCallback? onAgain}) {
     line: use == DraftUse.edit ? texts.barNotSaved : texts.barNotSent,
     text: texts.failure(failure),
     ways: [if (onAgain != null) (label: texts.tryAgain, go: onAgain)],
+  );
+}
+
+/// Somebody whom the user has not let in at the service yet has written this.
+/// Writing back lets them in as well, so it is said before.
+ComposerBar? requestBar(
+  WidgetRef ref,
+  String chatId, {
+  required void Function(String text) onProblem,
+}) {
+  final standing = ref.watch(
+    timelineProvider(chatId).select((view) => view.abilities.standing),
+  );
+  final bridge = ref.watch(
+    chatsProvider.select(
+      (all) => all.where((one) => one.id == chatId).firstOrNull?.bridge,
+    ),
+  );
+  if (!standing.isRequest || bridge == null) return null;
+  final texts = AppLocalizations.of(ref.context);
+  final service = foreignName(bridge.name);
+  return noticeBar(
+    BarRank.blocked,
+    id: 'request there',
+    icon: AppIcons.person,
+    title: texts.requestThere(service),
+    text: texts.requestThereText(service),
+    ways: [
+      if (standing.canAccept)
+        (
+          label: texts.requestThereAccept,
+          go: () async {
+            var isSo = true;
+            final problem = await problemIn(() async {
+              isSo = await ref
+                  .read(timelineProvider(chatId).notifier)
+                  .acceptThere();
+            });
+            if (problem != null) {
+              onProblem(texts.problem(problem));
+            } else if (!isSo) {
+              onProblem(texts.thereUnknown(service));
+            }
+          },
+        ),
+    ],
+  );
+}
+
+/// Nobody reads any more what is written here.
+ComposerBar? goesOnBar(WidgetRef ref, String chatId) {
+  final next = ref.watch(
+    chatsProvider.select(
+      (all) => all.where((one) => one.id == chatId).firstOrNull?.goesOnIn,
+    ),
+  );
+  if (next == null) return null;
+  final texts = AppLocalizations.of(ref.context);
+  return noticeBar(
+    BarRank.blocked,
+    id: 'goes on',
+    icon: AppIcons.info,
+    title: texts.goesOnTitle,
+    text: texts.goesOnText,
+    ways: [
+      (
+        label: texts.goesOnOpen,
+        go: () => ref.read(openChatProvider.notifier).open(next),
+      ),
+    ],
   );
 }
 

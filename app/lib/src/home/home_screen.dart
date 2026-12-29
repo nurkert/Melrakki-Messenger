@@ -352,6 +352,7 @@ class _ChatsState extends ConsumerState<_Chats> {
         ),
         AppAction.markUnread: about((c) => unawaited(actions.toggleRead(c))),
         AppAction.muteChat: about((c) => unawaited(actions.toggleMute(c))),
+        AppAction.quietChat: about((c) => unawaited(actions.toggleQuiet(c))),
         AppAction.leaveChat: about(
           (c) => unawaited(ref.read(partingsProvider.notifier).leave(c)),
         ),

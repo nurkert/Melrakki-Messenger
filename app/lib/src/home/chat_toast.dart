@@ -52,6 +52,11 @@ class ChatToastView extends ConsumerWidget {
           ChatNote.onlyMentions => texts.toastUnmutedMentions,
           ChatNote.pinned => texts.toastPinned,
           ChatNote.unpinned => texts.toastUnpinned,
+          ChatNote.quiet => switch (toast.chat!.bridge?.name) {
+            final service? => texts.toastQuietOf(foreignName(service)),
+            null => texts.toastQuiet,
+          },
+          ChatNote.notQuiet => texts.toastNotQuiet,
           ChatNote.pinMoved => texts.toastPinMoved(
             toast.place!.place,
             toast.place!.count,
