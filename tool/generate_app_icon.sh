@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Renders the app icon of brand.yaml, and the others to choose from, for every platform. Needs rsvg-convert and
 # ImageMagick. Their versions draw a little differently, so --check draws nothing: it compares the drawings and the
-# pictures with the sums that were written when the pictures were made.
+# pictures with the sums that were written when the pictures were made. -strip takes out the time, so that the same
+# drawing gives the same file.
 set -eu
 cd "$(dirname "$0")/.."
 sums=tool/app_icons.sha256
@@ -42,7 +43,7 @@ render() { rsvg-convert -w "$2" -h "$2" "$1" -o "$3"; }
 # beyond its sides, and then cut.
 square() {
   sed 's/viewBox="0 0 1024 1024"/viewBox="-60 -60 1144 1144"/' "$1" > "$work/wide.svg"
-  rsvg-convert -w 2288 -h 2288 "$work/wide.svg" | magick - -crop 2048x2048+120+120 +repage -alpha off "PNG24:$2"
+  rsvg-convert -w 2288 -h 2288 "$work/wide.svg" | magick - -crop 2048x2048+120+120 +repage -alpha off -strip -define png:compression-level=9 "PNG24:$2"
 }
 
 # frame <file> <margin> <radius> <picture>: the square artwork inside a rounded shape
@@ -63,10 +64,10 @@ layer() {
   if [ -n "$view" ]; then
     wide=$(echo "$view" | awk '{print $1 - $3 / 4, $2 - $4 / 4, $3 * 1.5, $4 * 1.5}')
     sed "s/viewBox=\"0 0 1024 1024\"/viewBox=\"$wide\"/" "$1" > "$work/layer.svg"
-    rsvg-convert -w 1296 -h 1296 "$work/layer.svg" | magick - -alpha off "PNG24:$3"
+    rsvg-convert -w 1296 -h 1296 "$work/layer.svg" | magick - -alpha off -strip -define png:compression-level=9 "PNG24:$3"
   else
     magick "$2" -resize 864x864 -virtual-pixel edge -define distort:viewport=1296x1296-216-216 -distort SRT 0 +repage \
-      -alpha off "PNG24:$3"
+      -alpha off -strip -define png:compression-level=9 "PNG24:$3"
   fi
 }
 
@@ -85,7 +86,7 @@ android() {
     dir="$res/mipmap-${entry%:*}"
     mkdir -p "$dir"
     render "$work/round.svg" $((12 * part)) "$dir/$1.png"
-    magick "$work/layer.png" -resize "$((27 * part))x$((27 * part))" -alpha off "PNG24:$dir/$1_layer.png"
+    magick "$work/layer.png" -resize "$((27 * part))x$((27 * part))" -alpha off -strip -define png:compression-level=9 "PNG24:$dir/$1_layer.png"
     render "$work/one.svg" $((27 * part)) "$dir/$1_mono.png"
   done
   mkdir -p "$res/mipmap-anydpi-v26"
@@ -114,7 +115,7 @@ for size in 16 32 64 128 256 512 1024; do render "$work/mac-$(artwork $size).svg
 # iOS rounds the corners itself and refuses transparency.
 for file in "$ios"/AppIcon.appiconset/*.png; do
   size=$(basename "$file" .png | sed 's/Icon-App-//' | awk -F'[x@]' '{print $1 * $3}')
-  magick "$work/$(artwork "$size").png" -resize "${size}x$size" -alpha off "PNG24:$file"
+  magick "$work/$(artwork "$size").png" -resize "${size}x$size" -alpha off -strip -define png:compression-level=9 "PNG24:$file"
 done
 
 android ic_launcher "$main" "$work/square.png" "${main%.svg}-mono.svg" "-394.5 -284.5 1707 1707"
@@ -137,7 +138,7 @@ for size in 48 128 256 512; do render "$work/round-square.svg" $size "app/linux/
 # The pictures of the choice in the settings, which are also what a computer shows in place of the icon.
 rm -rf app/assets/icons "$ios"/AppIcon-*.appiconset "$res"/mipmap-*/ic_launcher_[!lm]*
 mkdir -p app/assets/icons
-choice() { magick "$1" -resize 512x512 -alpha off -define png:compression-level=9 "PNG24:app/assets/icons/$2.png"; }
+choice() { magick "$1" -resize 512x512 -alpha off -strip -define png:compression-level=9 "PNG24:app/assets/icons/$2.png"; }
 choice "$work/square.png" main
 
 for name in $others; do
@@ -146,7 +147,7 @@ for name in $others; do
   choice "$work/$name.png" "$name"
   set="$ios/AppIcon-$name.appiconset"
   mkdir -p "$set"
-  magick "$work/$name.png" -resize 1024x1024 -alpha off "PNG24:$set/Icon-1024.png"
+  magick "$work/$name.png" -resize 1024x1024 -alpha off -strip -define png:compression-level=9 "PNG24:$set/Icon-1024.png"
   cat > "$set/Contents.json" <<'JSON'
 {
   "images": [
