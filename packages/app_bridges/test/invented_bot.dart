@@ -507,6 +507,7 @@ final class InventedBot implements BotRoom {
           'Search results:\n\n* `15550111` / [Erika ${words.last}](https://matrix.to/#/@example_15550111:matrix.test)',
         );
       case 'resolve-identifier':
+        if (losing.remove('resolve-identifier')) return;
         final id = words.last.replaceFirst('+', '');
         say(
           words.last == 'nobody' || id == '15550190'

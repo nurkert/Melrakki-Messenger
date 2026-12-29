@@ -158,6 +158,8 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
           ? texts.startGroupTitle(service)
           : texts.startTitle(service),
       child: ServiceStartView(
+        // Never the page of another task that is still on its way out.
+        key: ObjectKey(task),
         task: task,
         onOpened: _end,
         onBusy: (isBusy) => setState(() => _isTaskBusy = isBusy),
@@ -189,6 +191,14 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
 
   AppDialogPage _startPage(AppLocalizations texts, NewChatState state) {
     final contacts = ref.watch(contactsProvider);
+    final places = ref.watch(startPlacesProvider);
+    // Not with somebody of a service whom its bridge cannot look for.
+    bool canBegin(String id) =>
+        contacts.containsKey(id) ||
+        switch (placeOf(places, id)) {
+          null => true,
+          final place => place.starts.wishOf(id) != null,
+        };
     final ignored = ref.watch(ignoredProvider).length;
     return AppDialogPage(
       key: const ValueKey('start'),
@@ -198,7 +208,7 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
         children: [
           PeopleFinder(
             label: texts.finderLabel,
-            hint: ref.watch(startPlacesProvider).isEmpty
+            hint: places.isEmpty
                 ? texts.finderHint
                 : '${texts.finderHint} ${texts.startHint}',
             initial: _input.search,
@@ -207,8 +217,12 @@ class _NewChatDialogState extends ConsumerState<NewChatDialog> {
               ref.read(newChatProvider.notifier).clearProblem();
             },
             onPerson: (person) => unawaited(_begin(person)),
-            noteOf: (id) =>
-                contacts.containsKey(id) ? texts.finderHasChat : null,
+            canPress: canBegin,
+            noteOf: (id) => contacts.containsKey(id)
+                ? texts.finderHasChat
+                : canBegin(id)
+                ? null
+                : texts.startNotPossible,
             busyId: state.personId,
             onRoom: (link) => setState(() => _room = link),
             onService: _ask,

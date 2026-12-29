@@ -143,7 +143,7 @@ class ServiceWishes extends ConsumerWidget {
             },
             onPressed: () => task.wish.kind == StartKind.elsewhere
                 ? unawaited(
-                    ref.read(openLinkProvider)(Uri.parse(task.wish.text)),
+                    ref.read(openLinkProvider)(webLink(task.wish.text)!),
                   )
                 : onTask(task),
           ),
@@ -237,7 +237,10 @@ class ServiceStartView extends ConsumerStatefulWidget {
 
 class _ServiceStartViewState extends ConsumerState<ServiceStartView> {
   var _stage = _Stage.opening;
+
+  /// Those that can be used, and whether there are others.
   List<BridgeLogin> _logins = const [];
+  var _hasSeveral = false;
   BridgeLogin? _login;
   List<FoundThere> _found = const [];
   BridgeText? _linkName;
@@ -293,6 +296,7 @@ class _ServiceStartViewState extends ConsumerState<ServiceStartView> {
       _last = ({again = false}) => _open();
       return _go(_Stage.failed);
     }
+    _hasSeveral = (now.logins?.length ?? 0) > 1;
     _logins = [
       for (final one in now.logins ?? const <BridgeLogin>[])
         if (one.state == LoginState.connected) one,
@@ -318,8 +322,7 @@ class _ServiceStartViewState extends ConsumerState<ServiceStartView> {
   }
 
   /// Whether the bot would join with whichever account it likes.
-  bool get _isUnclear =>
-      _logins.length > 1 && !_starts.namesAccount(StartKind.link);
+  bool get _isUnclear => _hasSeveral && !_starts.namesAccount(StartKind.link);
 
   void _fail(BridgeFailure failure) {
     _failure = failure;
@@ -410,8 +413,8 @@ class _ServiceStartViewState extends ConsumerState<ServiceStartView> {
     );
   }
 
-  Future<void> _openApp(String link) async {
-    final isOpen = await ref.read(openLinkProvider)(Uri.parse(link));
+  Future<void> _openApp(Uri link) async {
+    final isOpen = await ref.read(openLinkProvider)(link);
     if (mounted) setState(() => _hasNoBrowser = !isOpen);
   }
 
@@ -423,7 +426,7 @@ class _ServiceStartViewState extends ConsumerState<ServiceStartView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_logins.length > 1 && _login != null && _stage != _Stage.account)
+        if (_hasSeveral && _login != null && _stage != _Stage.account)
           _words(texts.startWith(_nameOf(_login!)), isQuiet: true),
         ...switch (_stage) {
           _Stage.opening => [_waits(texts.serviceAsking)],
@@ -524,6 +527,10 @@ class _ServiceStartViewState extends ConsumerState<ServiceStartView> {
 
   List<Widget> _people(AppLocalizations texts) {
     if (_found.isEmpty) return [_live(texts.startNobody(_service))];
+    if (widget.onPerson != null && _found.every((one) => one.shown == null)) {
+      // Without a user of the bridge nobody can be put into a group.
+      return [_live(texts.startNotPossible)];
+    }
     final wish = (widget.task as WishTask).wish;
     return [
       for (final found in _found)
@@ -555,7 +562,7 @@ class _ServiceStartViewState extends ConsumerState<ServiceStartView> {
   List<Widget> _link(AppLocalizations texts, String link) => _isUnclear
       ? [
           _words(texts.startOneAccount(_service)),
-          _buttons([_inApp(texts, link)]),
+          _buttons([?_inApp(texts, link)]),
         ]
       : [
           _words('\u2066$link\u2069', isQuiet: true),
@@ -583,10 +590,14 @@ class _ServiceStartViewState extends ConsumerState<ServiceStartView> {
           ]),
         ];
 
-  Widget _inApp(AppLocalizations texts, String link) => AppButton(
-    label: texts.startOpenApp(_service),
-    onPressed: () => unawaited(_openApp(link)),
-  );
+  Widget? _inApp(AppLocalizations texts, String link) =>
+      switch (webLink(link)) {
+        null => null,
+        final address => AppButton(
+          label: texts.startOpenApp(_service),
+          onPressed: () => unawaited(_openApp(address)),
+        ),
+      };
 
   List<Widget> _group(AppLocalizations texts, GroupTask task) {
     final needs = _needs;
@@ -713,7 +724,7 @@ class _ServiceStartViewState extends ConsumerState<ServiceStartView> {
         if (link != null &&
             (reason == FailReason.notSupported ||
                 reason == FailReason.finishInApp))
-          _inApp(texts, link),
+          ?_inApp(texts, link),
         if (canRetry || isOut)
           AppButton(
             label: texts.tryAgain,

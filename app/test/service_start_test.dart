@@ -109,11 +109,12 @@ final class _World {
     double textScale = 1,
     Brightness brightness = Brightness.light,
     bool canGroup = true,
+    String Function(String profile)? changed,
   }) async {
     final bot = InventedBot(accounts: {...accounts});
     final book = ProfileBook.read({
       'mautrix-bridgev2.json': _file('profiles/mautrix-bridgev2.json'),
-      'example.json': _file('test/data/example.json'),
+      'example.json': (changed ?? (it) => it)(_file('test/data/example.json')),
     });
     final (registry, bridge) = await confirmedForTest(
       bot: InventedBot.bot,
@@ -286,6 +287,50 @@ void main() {
     expect(w.says('With your account'), findsOneWidget);
   });
 
+  testApp('one of two accounts is signed out: which one acts is said', (
+    t,
+  ) async {
+    final w = await _World.open(
+      t,
+      accounts: {'15550100': 'BAD_CREDENTIALS', '15550101': 'CONNECTED'},
+    );
+    await w.look('+15550111');
+    await w.tap(w.row('Look for'));
+    expect(w.says('With your account'), findsOneWidget);
+    expect(w.bot.sent.last, 'resolve-identifier 15550101 +15550111');
+  });
+
+  testApp('somebody without a user cannot be put into a group', (t) async {
+    final w = await _World.open(t);
+    w.bot.personOf = (_) => '@admin:matrix.test';
+    await w.app.run(AppAction.newConversation);
+    await w.tap(w.row('New group'));
+    await w.type('+15550111');
+    await w.tap(w.row('Look for'));
+    expect(w.says('not possible'), findsOneWidget);
+  });
+
+  testApp('nobody can press what the connection cannot begin', (t) async {
+    final w = await _World.open(
+      t,
+      changed: (it) => it.replaceAll(
+        '"accepts": ["phone", "id"]',
+        '"accepts": ["phone", "id"], "pattern": "[0-9+]+"',
+      ),
+    );
+    w.account.directory.people.add(
+      Person(
+        _user('lid-7'),
+        'Channel',
+        mark: const PersonMark('7', service: 'Example'),
+      ),
+    );
+    await w.look('Channel');
+    expect(w.person('Channel'), findsOneWidget);
+    expect(t.widget<AppPersonRow>(w.person('Channel')).onPressed, isNull);
+    expect(w.says('not possible'), findsOneWidget);
+  });
+
   testApp('no account that works, and none at all', (t) async {
     final w = await _World.open(t, accounts: {'15550100': 'BAD_CREDENTIALS'});
     await w.look('+15550111');
@@ -437,6 +482,50 @@ void main() {
       await w.tap(w.button('Weiter'));
       await w.tap(w.row('+15550100'));
       await picture('7-group');
+      await w.tap(find.bySemanticsLabel('Zurück').last);
+      await w.tap(w.person('Mia').last);
+      await w.tap(w.button('Weiter'));
+      await w.tap(w.row('+15550100'));
+      await w.type('Garten');
+      w.bot.notAdded = ['15550113'];
+      await w.tap(w.button('Gruppe erstellen'));
+      await w.wait(30);
+      expect(w.person('Mia'), findsOneWidget);
+      await picture('8-missing');
+    });
+    testApp('every end in German, $name', (t) async {
+      final w = await _World.open(
+        t,
+        size: size,
+        textScale: scale,
+        brightness: brightness,
+        locale: const Locale('de'),
+      );
+      Future<void> picture(String page) async {
+        expect(t.takeException(), isNull, reason: page);
+        if (drawsLetters) await w.app.picture('start-$page-$name');
+      }
+
+      await w.look('+15550190');
+      await w.tap(w.row('suchen'));
+      expect(w.says('niemand gefunden'), findsOneWidget);
+      await picture('9-nobody');
+      await w.tap(find.bySemanticsLabel('Zurück').last);
+      await w.type(_link);
+      await w.tap(w.row('Diesen Link'));
+      await w.tap(w.button('Beitreten'));
+      await w.wait(30);
+      expect(w.says('Das hat geklappt'), findsOneWidget);
+      await picture('10-later');
+      await w.tap(find.bySemanticsLabel('Zurück').last);
+      w.bot.losing.add('resolve-identifier');
+      await w.type('+15550111');
+      await w.tap(w.row('suchen'));
+      await w.wait(90);
+      expect(w.button('Erneut versuchen'), findsOneWidget);
+      await picture('11-failed');
+      // An answer that is late can still come.
+      await w.wait(120);
     });
   }
 }
