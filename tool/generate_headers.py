@@ -29,6 +29,7 @@ BANNERS = {
     "threat-model": ("Threat model", "lock"),
     "prototypes": ("Stage 0 prototypes", "flask"),
     "server": ("Reference server", "rack"),
+    "bridges": ("Bridges", "bubble"),
 }
 
 # Colours of brand/logo.svg (light) and brand/title.svg (dark), lanes from top to bottom.
