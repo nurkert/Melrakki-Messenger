@@ -1171,6 +1171,80 @@ void main() {
     expect(members.map((row) => row['room']), isNot(contains(_dm)));
   });
 
+  // After a start the SDK has nobody in memory, and only the look knows them.
+  for (final isAgain in [false, true]) {
+    test('a new name is told in every order, also while a look runs'
+        '${isAgain ? ', after a start' : ''}', () async {
+      await start({_dm: world.room(_dm)});
+      await account.looks(_dm, (chat) => chat.people.contains('Lena'));
+      if (isAgain) {
+        await account.close();
+        await open();
+        await account.looks(_dm, (chat) => chat.people.contains('Lena'));
+      }
+      // Not a name: the next place that has one counts, so that one old name left
+      // anywhere is seen.
+      const without = 'whatsapp_lid-1';
+      final random = Random(3);
+      for (var round = 0; round < 15; round++) {
+        for (final name in ['Lena', without]) {
+          final person = being(lena, 'join', name);
+          final chat = event(
+            'm.room.name',
+            {'name': name},
+            sender: bot,
+            stateKey: '',
+          );
+          // Another look at the same room begins with each of them, and with a
+          // gap the server is asked who is there, some of it before the new name.
+          final again = markBy(bot);
+          if (round % 5 == 4) {
+            final gate = Completer<void>();
+            world
+              ..holds = gate.future
+              ..happens(
+                _dm,
+                hasGap: true,
+                events: [text('later', sender: bot)],
+              );
+            unawaited(
+              Future<void>.delayed(
+                Duration(milliseconds: random.nextInt(30)),
+                gate.complete,
+              ),
+            );
+            await Future<void>.delayed(
+              Duration(milliseconds: random.nextInt(20)),
+            );
+          }
+          world.called[lena] = name;
+          final order = [person, chat, again]..shuffle(random);
+          final parts = switch (round % 3) {
+            0 => [order],
+            1 => [
+              for (final one in order) [one],
+            ],
+            _ => [order.sublist(0, 2), order.sublist(2)],
+          };
+          for (final part in parts) {
+            world.happens(_dm, events: part);
+            final wait = random.nextInt(4);
+            if (wait > 0) {
+              await Future<void>.delayed(Duration(milliseconds: wait * 3));
+            }
+          }
+          final people = [if (name != without) name];
+          await account.looks(
+            _dm,
+            (chat) => chat.people.length == people.length,
+          );
+          await comesToRest(() => server.calls.length);
+          expect(account.chat(_dm)!.people, people, reason: 'round $round');
+        }
+      }
+    }, timeout: const Timeout(Duration(minutes: 4)));
+  }
+
   test('that a bot joins, is no message and no news', () async {
     await start({
       _dm: world.room(_dm, others: [lena], marks: [markBy(lena)]),
