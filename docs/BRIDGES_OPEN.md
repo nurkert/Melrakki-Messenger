@@ -99,7 +99,6 @@ For the maintainer. None is taken.
    - ☐ Lockdown mode on Apple systems: keep it, though a service may not work in it?
    - ☐ Ubuntu 24.04: ship an AppArmor profile, open no page there, or go on without the engine's sandbox as now.
 3. ☐ **Names from the address book:** a piece of its own in stage 2, or stage 4 with the other suggestions from there.
-4. ☐ **One yes for all bridges,** as built, or a page for each.
-5. ☐ **A bridge that does not sign its device:** how loud the app is about it.
-6. ☐ **Leaving, blocking and archiving:** whether the app asks each time if it counts at the service too.
-7. ☐ **Chats of an account that the user signed out themselves** say "Not connected" now, without a card. Keep it?
+4. ☐ **A bridge that does not sign its device:** how loud the app is about it.
+5. ☐ **Leaving, blocking and archiving:** whether the app asks each time if it counts at the service too.
+6. ☐ **Chats of an account that the user signed out themselves** say "Not connected" now, without a card. Keep it?

@@ -121,7 +121,7 @@ matrix:
 | Line | What it does | What it costs |
 |---|---|---|
 | `message_status_events` | The bridge says of each message whether the service took it, tries again or refused it, with the reason. The app shows "arrived at …", "Not sent to …" and what helps. It also reports refused changes that are silent otherwise (read) | One or two more events for each message (read). They are not encrypted: your server sees state and reason |
-| `delivery_receipts` | The bot marks a message as read once the service has it. The app shows "arrived at …" | No more events. By itself it says nothing about refusals, and a message that the bridge drops without a word then looks as if it had arrived |
+| `delivery_receipts` | The bot marks a message as read once the service has it. The app shows "arrived at …" | No more events. By itself it says nothing about refusals: a message that the bridge drops without a word then only lacks the "arrived". The server keeps the newest receipt alone, so after a restart older messages lack it too |
 
 If you want only one, take `message_status_events`. Both together were tried, and neither. With neither, the app learns only of failures, from the notices of the bot; `message_error_notices` is on by default and should stay on.
 
