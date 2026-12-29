@@ -399,7 +399,8 @@ final class _Groups implements GroupCreation {
       );
     } on BridgeFailure catch (failure) {
       if (failure.reason == FailReason.noAnswer ||
-          failure.reason == FailReason.notUnderstood) {
+          failure.reason == FailReason.notUnderstood ||
+          failure.reason == FailReason.lost) {
         room.leaveOpen();
         throw BridgeFailure(failure.reason, failure.text, room.chat);
       }

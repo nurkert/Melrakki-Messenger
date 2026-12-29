@@ -13,7 +13,6 @@
     "ids": "(?:ig|instagram|meta)_[0-9]+",
     "nameless": "Unknown user"
   },
-  "elsewhere": "https://ig\\.me/j/[!-~]+",
   "prefix": { "default": "!ig" },
   "reserved": ["toggle-encryption"],
   "logins": [

@@ -28,6 +28,18 @@ enum StartKind {
   elsewhere,
 }
 
+/// The address of the web that [text] is, also without its scheme. Null for
+/// everything else: it goes to the system, whatever a profile says.
+Uri? webLink(String text) =>
+    switch (Uri.tryParse(text.contains('://') ? text : 'https://$text')) {
+      final Uri uri
+          when uri.scheme == 'https' &&
+              uri.host.isNotEmpty &&
+              uri.userInfo.isEmpty =>
+        uri,
+      _ => null,
+    };
+
 /// Something that a service can be asked for. Made without asking anybody.
 final class StartWish {
   const StartWish(this.kind, this.text, {this.user});
@@ -141,6 +153,7 @@ final class BridgeStarts {
     required this._way,
     required this._chats,
     required this._makesGroups,
+    required this._hasOneAccount,
   });
 
   final BridgeRegistry? Function() _registry;
@@ -154,6 +167,9 @@ final class BridgeStarts {
 
   /// Whether a room for a group can be made here.
   final bool _makesGroups;
+
+  /// Whether the user has a single account there, signed out ones included.
+  final bool Function() _hasOneAccount;
 
   /// How long a chat may take to come after the bridge has named it, and after
   /// an answer that was lost.
@@ -207,7 +223,8 @@ final class BridgeStarts {
         if (can.contains(BridgeAbility.joinByLink) &&
             _fits(profile, BridgeAbility.joinByLink, text))
           StartWish(StartKind.link, text)
-        else if (_isWeb(text) && (profile.elsewhere?.matches(text) ?? false))
+        else if (webLink(text) != null &&
+            (profile.elsewhere?.matches(text) ?? false))
           StartWish(StartKind.elsewhere, text),
       ];
     }
@@ -237,12 +254,6 @@ final class BridgeStarts {
       !text.contains(RegExp(r'\s')) &&
       (text.contains('://') ||
           RegExp(r'^[a-z0-9-]+(\.[a-z0-9-]+)+/').hasMatch(text));
-
-  /// It goes to the system, whatever the profile says.
-  static bool _isWeb(String text) => switch (Uri.tryParse(text)) {
-    Uri(scheme: 'https', :final host, userInfo: '') => host.isNotEmpty,
-    _ => false,
-  };
 
   static bool _fits(BotProfile profile, String action, String text) {
     final known = profile.actions[action];
@@ -309,10 +320,13 @@ final class BridgeStarts {
 
   /// The private chat with [user] through [login] that is there already.
   String? chatWith(String user, {LoginId? login}) => _among(
-    (chat) =>
-        chat.contact == user &&
-        (login == null || chat.login == null || chat.login == login.value),
+    (chat) => chat.contact == user && (login == null || _isOf(chat, login)),
   )?.id;
+
+  /// Whether [chat] belongs to [login]. Of several accounts another one can be
+  /// meant where the bridge does not say so.
+  bool _isOf(ServiceChat chat, LoginId login) =>
+      chat.login == login.value || chat.login == null && _hasOneAccount();
 
   List<ServiceChat> get _all => switch (_bridge()) {
     null => const [],
@@ -443,6 +457,7 @@ final class BridgeStarts {
     bool again = false,
   }) {
     final user = person.user;
+    final before = _ids;
     bool isTheirs(ServiceChat chat) =>
         chat.contact != null &&
         (user == null || chat.contact == user) &&
@@ -451,7 +466,10 @@ final class BridgeStarts {
       'chat ${login.value} ${person.id}',
       again: again,
       begin: () => _Unsure(
-        (chat, id) => isTheirs(chat) && (user != null || chat.id == id),
+        (chat, _) =>
+            user != null &&
+            isTheirs(chat) &&
+            (_isOf(chat, login) || !before.contains(chat.id)),
       ),
       act: (_) async {
         if (user != null && !isPerson(user)) {
@@ -460,9 +478,7 @@ final class BridgeStarts {
         final there = _among(
           (chat) =>
               isTheirs(chat) &&
-              // Of several accounts another one can be meant.
-              (user != null && chat.login == login.value ||
-                  chat.id == person.chat),
+              (user != null && _isOf(chat, login) || chat.id == person.chat),
         );
         if (there != null) return StartedChat(there.id);
         final people = _part((await _connector()).people);
@@ -540,6 +556,17 @@ final class BridgeStarts {
           throw const BridgeFailure(FailReason.wrongInput);
         }
         checkGroup(groups.needs, people, title, bot: _bridge()?.bot ?? '');
+        // After a restart nobody remembers that it may have been made.
+        final there = _among(
+          (chat) =>
+              title.isNotEmpty &&
+              chat.contact == null &&
+              chat.title == title &&
+              (chat.login == null || chat.login == login.value) &&
+              chat.people.length == people.length &&
+              chat.people.containsAll(people),
+        );
+        if (there != null && !again) return StartedChat(there.id);
         final made = await groups.create(
           login,
           sorted,

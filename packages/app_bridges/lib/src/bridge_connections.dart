@@ -297,6 +297,7 @@ final class _Connection implements BridgeConnection {
       },
       chats: chats,
       makesGroups: _home._groups != null,
+      hasOneAccount: () => now.logins?.length == 1,
     ),
   };
 

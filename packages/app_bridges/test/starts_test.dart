@@ -232,6 +232,7 @@ void main() {
             way: () async => null,
             chats: _Known(),
             makesGroups: true,
+            hasOneAccount: () => true,
           );
         }());
         async.flushMicrotasks();
@@ -263,8 +264,8 @@ void main() {
           ),
           (
             'telegram',
-            'https://t.me/+abc',
-            [(StartKind.link, 'https://t.me/+abc')],
+            'https://t.me/+abcdefgh',
+            [(StartKind.link, 'https://t.me/+abcdefgh')],
           ),
           (
             'telegram',
@@ -280,6 +281,24 @@ void main() {
             [(StartKind.elsewhere, 'https://signal.group/#abc')],
           ),
           ('signal', 'https://user@signal.group/#abc', []),
+          ('signal', 'https://signal.group/../x', []),
+          (
+            'discord',
+            'https://discord.gg/abc-1',
+            [(StartKind.elsewhere, 'https://discord.gg/abc-1')],
+          ),
+          ('discord', 'https://discord.com/invite/../login', []),
+          // What the bridge itself would not read as a link or a name.
+          ('telegram', 'https://t.me/+abc', []),
+          ('telegram', 'https://t.me/erika/12', []),
+          ('telegram', '@eri', []),
+          ('telegram', '@erika_', []),
+          ('telegram', 'channel-12345', [(StartKind.search, 'channel-12345')]),
+          (
+            'telegram',
+            't.me/joinchat/abcdefgh',
+            [(StartKind.link, 't.me/joinchat/abcdefgh')],
+          ),
           ('telegram', 'https://example.org/erika', []),
           ('whatsapp', 'https://chat.whatsapp.com/a\n!wa logout', []),
           ('whatsapp', 'https://chat.whatsapp.com.example.org/abc', []),
@@ -396,6 +415,61 @@ void main() {
     expect(w.bot.sent, contains('start-chat 15550100 15550111'));
   }, accounts: {'15550100': 'CONNECTED', '15550101': 'CONNECTED'});
 
+  _test('a chat of nobody knows which account is not opened for another', (w) {
+    w.chats.add(
+      const ServiceChat(
+        id: '!old:matrix.test',
+        contact: _erika,
+        people: {_erika},
+      ),
+    );
+    w.bot.losing.add('start-chat');
+    expect(w.starts.chatWith(_erika, login: _one), isNull);
+    expect(
+      w.result(w.starts.startChat(_one, _person(_erika))),
+      isA<StartUnsure>(),
+    );
+    w.chats.add(
+      const ServiceChat(
+        id: '!new:matrix.test',
+        contact: _erika,
+        people: {_erika},
+      ),
+    );
+    final late = w.result(w.starts.startChat(_one, _person(_erika)));
+    expect((late! as StartedChat).chat, '!new:matrix.test');
+    expect(w.bot.started, hasLength(1));
+  }, accounts: {'15550100': 'CONNECTED', '15550101': 'BAD_CREDENTIALS'});
+
+  _test('with a single account the chat that is there is enough', (w) {
+    w.chats.add(
+      const ServiceChat(
+        id: '!old:matrix.test',
+        contact: _erika,
+        people: {_erika},
+      ),
+    );
+    w.find('+15550111');
+    final result = w.result(w.starts.startChat(_one, _person(_erika)));
+    expect((result! as StartedChat).chat, '!old:matrix.test');
+    expect(w.bot.started, isEmpty);
+  });
+
+  test('only an address of the web goes to the system', () {
+    expect('${webLink('t.me/+abc')}', 'https://t.me/+abc');
+    expect('${webLink('https://t.me/a')}', 'https://t.me/a');
+    for (final odd in [
+      'tg://join?invite=a',
+      'http://t.me/a',
+      'https://a@t.me/b',
+      'file:///etc/x',
+      'https://',
+      '',
+    ]) {
+      expect(webLink(odd), isNull, reason: odd);
+    }
+  });
+
   _test('by link, with a lost answer and a chat that only came by chance', (w) {
     w.bot.onJoin = () => w.chats.add(
       const ServiceChat(id: '!x:matrix.test', people: {_erika}, title: 'Other'),
@@ -487,6 +561,24 @@ void main() {
       expect(w.rooms.made, hasLength(1));
     });
 
+    _test('one that is there since before a restart is no second one', (w) {
+      w.chats.add(
+        const ServiceChat(id: _room, people: {_erika, _max}, title: 'Garden'),
+      );
+      Object? make({bool again = false}) => w.result(
+        w.starts.createGroup(
+          _one,
+          {_erika, _max},
+          name: 'Garden',
+          again: again,
+        ),
+      );
+      expect((make()! as StartedChat).chat, _room);
+      expect(w.rooms.made, isEmpty);
+      make(again: true);
+      expect(w.rooms.made, hasLength(1));
+    });
+
     _test('made, but its chat does not come', (w) {
       Object? make() =>
           w.result(w.starts.createGroup(_one, {_erika, _max}, name: 'Garden'));
@@ -518,6 +610,7 @@ void main() {
       way: () async => way,
       chats: w.chats,
       makesGroups: true,
+      hasOneAccount: () => true,
     );
     final one =
         w.result(
@@ -559,6 +652,7 @@ void main() {
           way: () async => null,
           chats: _Known(),
           makesGroups: false,
+          hasOneAccount: () => true,
         );
         tel = starts.wishesFor('tel://15550100');
         web = starts.wishesFor('https://odd.test/x');
