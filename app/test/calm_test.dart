@@ -115,7 +115,15 @@ void main() {
         await open(tester);
         await tester.drag(find.byType(AppTimelineView), const Offset(0, 700));
         await tester.pumpAndSettle();
-        final view = tester.getRect(find.byType(AppTimelineView));
+        final list = find.byType(AppTimelineView);
+        final AppTimelineView(:topPadding, :bottomPadding) = tester.widget(
+          list,
+        );
+        // Between what floats at the top and the field, as the view sees it.
+        final view = EdgeInsets.only(
+          top: topPadding,
+          bottom: bottomPadding,
+        ).deflateRect(tester.getRect(list));
         final before = looks(tester);
         // The one that holds the middle is not the one that changes.
         final middle = before.entries.reduce(

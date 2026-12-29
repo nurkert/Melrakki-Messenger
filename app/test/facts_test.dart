@@ -248,8 +248,8 @@ void main() {
   fact('Writer', two, (tester) {
     expect(within('one', find.textContaining('Ben')), findsOneWidget);
     expect(within('two', find.textContaining('Ben')), findsNothing);
-    expect(within('one', find.byType(AppAvatar)), findsNothing);
-    expect(within('two', find.byType(AppAvatar)), findsOneWidget);
+    expect(within('one', find.byType(AppAvatar)), findsOneWidget);
+    expect(within('two', find.byType(AppAvatar)), findsNothing);
     expect(spoken(tester, 'two'), contains('Ben'));
   });
   fact(
@@ -260,7 +260,7 @@ void main() {
     (tester) {
       expect(find.byType(AppBubble), findsNWidgets(2));
       expect(within('one', find.textContaining('Ben')), findsNothing);
-      expect(within('two', find.byType(AppAvatar)), findsNothing);
+      expect(within('one', find.byType(AppAvatar)), findsNothing);
     },
   );
   fact(
