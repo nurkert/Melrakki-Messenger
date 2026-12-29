@@ -3,7 +3,9 @@ import 'package:app_bridges/app_bridges.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:app_matrix/src/matrix_bot_room.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vodozemac/vodozemac.dart';
 
+import 'support/fake_device.dart';
 import 'support/fake_server.dart';
 import 'support/storage.dart';
 
@@ -144,6 +146,41 @@ void main() {
     server.push({});
     await isLeft();
     expect(account.chats, isEmpty);
+  });
+
+  test('once the command has left, the room is never left again', () async {
+    final device = FakeDevice(_bot, 'BOT');
+    final (main, own) = (PkSigning(), PkSigning());
+    server.overrides['/keys/query'] = (call) => (
+      200,
+      {
+        'device_keys': {
+          for (final id in (call.body['device_keys']! as Map).keys)
+            id as String: {if (id == _bot) 'BOT': device.keys(signedBy: own)},
+        },
+        'master_keys': {
+          _bot: crossSigningKey(_bot, main, ['master']),
+        },
+        'self_signing_keys': {
+          _bot: crossSigningKey(_bot, own, ['self_signing'], signedBy: main),
+        },
+      },
+    );
+    server.overrides['/keys/claim'] = (_) => (200, device.claim());
+    server.overrides['$path/send/'] = (_) => (200, {'event_id': r'$line'});
+    final room = await make();
+    room.talk.events.listen((_) {});
+    final id = await room.talk.send(
+      Secret('create-group'),
+      mustVanish: false,
+      mayBeReadable: false,
+      isWanted: () => true,
+    );
+    expect(id, r'$line');
+    room.keep();
+    server.push({});
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(server.called('$path/leave'), isEmpty);
   });
 
   test('another new chat at the same moment stays in sight', () async {

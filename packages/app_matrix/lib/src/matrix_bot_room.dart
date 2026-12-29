@@ -101,6 +101,9 @@ final class MatrixBotRoom implements BotRoom {
   final Future<void> Function()? _onLeaving;
   var _hasLeft = false;
 
+  /// A chat with a bot has no such end: there a stranger always ends the talk.
+  bool get _isDone => people.isNotEmpty && _hasLeft;
+
   /// The lines of the user and the answers of the bot in the room of a group.
   final talk = <String>{};
 
@@ -256,7 +259,7 @@ final class MatrixBotRoom implements BotRoom {
         _end(FailReason.unreachable);
       }
       if (event.content['membership'] == 'join') _hasBot = true;
-    } else if (isThere && !people.contains(user) && !_hasLeft) {
+    } else if (isThere && !people.contains(user) && !_isDone) {
       strangers.add(user);
       _end(FailReason.chatNotSafe);
     }
