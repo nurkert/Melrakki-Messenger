@@ -2036,6 +2036,8 @@ final class MatrixAccount implements ChatAccount, HasConnections {
         await (isQuiet
             ? room.addTag(TagType.lowPriority)
             : room.removeTag(TagType.lowPriority));
+        // What did not go out there has to be known before it is folded away.
+        _look([room]);
       });
 
   void _onClosed(MatrixTimeline timeline) {
