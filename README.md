@@ -21,6 +21,7 @@ Planned first for iPhone, iPad, macOS and Linux, then for Windows and Android. E
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="brand/headers/read-more-dark.svg"><img src="brand/headers/read-more-light.svg" alt="Read more" width="830"></picture><rp>Read more</rp>
 
+- [Bridges: using them](docs/BRIDGES.md), and the [settings for whoever runs the server](server/BRIDGES.md)
 - [Implementation plan](docs/PLAN.md)
 - [Design system](DESIGN.md)
 - [Product overview](PRODUCT.md)
