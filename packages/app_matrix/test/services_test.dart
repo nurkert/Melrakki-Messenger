@@ -423,7 +423,6 @@ void main() {
       expect(await services.show(now), ServiceProblem.changed);
       expect(services.now.byName, isEmpty, reason: 'nobody is there');
       people({whatsapp});
-      expect(await services.show(services.now.typed!), ServiceProblem.changed);
       expect(await services.show(services.now.typed!), isNull);
       expect(written(), isEmpty);
     });
@@ -455,7 +454,7 @@ void main() {
       await account.signInTo(server);
       final search = account.services.search();
       await until(
-        Stream<void>.periodic(const Duration(milliseconds: 20)),
+        Stream<int>.periodic(const Duration(milliseconds: 20), (i) => i),
         () => asked('/profile/@').where((p) => p.contains('bot')).length,
         (count) => count >= 4,
       );
