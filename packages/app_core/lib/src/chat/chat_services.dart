@@ -5,6 +5,12 @@ import 'values.dart';
 /// What speaks against showing the chats of a service without a closer look.
 /// Each has its own words on the page about it.
 enum ServiceDoubt {
+  /// Another server runs it.
+  otherServer,
+
+  /// It has made no chat for the user, so nothing shows what it is.
+  noChats,
+
   /// Its bot does not have the name that such a bot usually has, and the server
   /// does not vouch for it either.
   unusualName,
@@ -37,6 +43,8 @@ final class FoundService {
     required this.name,
     required this.bot,
     this.isReserved = false,
+    this.isUsual = false,
+    this.isTyped = false,
     Set<ServiceDoubt> doubts = const {},
     Set<String> otherNames = const {},
     this.chats,
@@ -60,6 +68,12 @@ final class FoundService {
 
   /// Whether the server itself says that nobody else can have this name.
   final bool isReserved;
+
+  /// Whether it has the usual name of such a bot, on the server of the user.
+  final bool isUsual;
+
+  /// Whether the user has typed its ID.
+  final bool isTyped;
 
   /// Empty only where everything speaks for it.
   final Set<ServiceDoubt> doubts;
@@ -131,6 +145,7 @@ final class ShownService {
     required this.bot,
     this.canSignIn = false,
     this.hasAccounts = false,
+    this.accounts = const [],
     this.stop,
   });
 
@@ -145,6 +160,10 @@ final class ShownService {
   /// Whether the accounts of the user there can be looked at and signed out
   /// here.
   final bool hasAccounts;
+
+  /// What the accounts of the user there are called, as far as the chats say
+  /// it. Empty until somebody has looked.
+  final List<String> accounts;
 
   /// Null while all is well.
   final ServiceStop? stop;
@@ -219,7 +238,10 @@ final class ServicesNow {
   ServicesNow({
     Set<String> unanswered = const {},
     List<FoundService>? found,
+    List<FoundService>? byName,
     this.isLooking = false,
+    this.isSearching = false,
+    this.isSearchOpen = false,
     List<ShownService> shown = const [],
     List<SignedOutService> signedOut = const [],
     List<UnreadableService> unreadable = const [],
@@ -228,6 +250,7 @@ final class ServicesNow {
     List<String> missing = const [],
   }) : unanswered = Set.unmodifiable(unanswered),
        found = found == null ? null : List.unmodifiable(found),
+       byName = byName == null ? null : List.unmodifiable(byName),
        shown = List.unmodifiable(shown),
        signedOut = List.unmodifiable(signedOut),
        unreadable = List.unmodifiable(unreadable),
@@ -242,6 +265,14 @@ final class ServicesNow {
   /// What came of looking at them. Null until somebody has asked for it.
   final List<FoundService>? found;
   final bool isLooking;
+
+  /// What [ChatServices.search] has found besides, by its name alone. Null until
+  /// the user has asked for it.
+  final List<FoundService>? byName;
+  final bool isSearching;
+
+  /// Whether the server did not answer everything, so that more can be there.
+  final bool isSearchOpen;
 
   /// Oldest first.
   final List<ShownService> shown;
@@ -289,6 +320,46 @@ enum ServiceProblem {
   failed,
 }
 
+/// Why an ID that the user has typed leads no further.
+enum AddressProblem {
+  /// It is no full Matrix ID.
+  notAnAddress,
+
+  /// It is the ID of the user.
+  own,
+
+  /// The user has said yes to it already.
+  known,
+
+  /// The server of the user says that there is nobody of that name.
+  notThere,
+
+  /// Its name does not tell which service it is for, so the user has to say it.
+  whichService,
+
+  /// It could not be done.
+  failed,
+}
+
+/// What came of looking at an ID that the user has typed: either [found] or
+/// [problem].
+final class TypedAddress {
+  const TypedAddress(FoundService this.found)
+    : problem = null,
+      services = const {};
+  const TypedAddress.not(
+    AddressProblem this.problem, {
+    this.services = const {},
+  }) : found = null;
+
+  final FoundService? found;
+  final AddressProblem? problem;
+
+  /// With [AddressProblem.whichService], the names of those that could be meant,
+  /// by [FoundService.service].
+  final Map<String, String> services;
+}
+
 /// The services to which the server of the user is connected, and which of them
 /// the user wants to see like all other chats. Nothing here writes to a bot.
 abstract interface class ChatServices {
@@ -298,6 +369,15 @@ abstract interface class ChatServices {
   /// Looks closer at [ServicesNow.unanswered], which asks the server. Ends in
   /// time and never fails.
   Future<void> look();
+
+  /// Asks the server once for each usual name of such a bot. Only when the user
+  /// wants it. Ends in time and never fails.
+  Future<void> search();
+
+  /// Asks for the bot with the full ID [address], which the user has typed. It is
+  /// for [service], see [FoundService.service], if its name does not say that.
+  /// Never fails.
+  Future<TypedAddress> typed(String address, {String? service});
 
   /// The user has seen [service] with all of its doubts and says yes. Counts at
   /// once for all chats. Null if it worked.

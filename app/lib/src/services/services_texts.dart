@@ -33,6 +33,8 @@ extension ServicesTexts on AppLocalizations {
 
   String serviceDoubt(FoundService service, ServiceDoubt doubt) =>
       switch (doubt) {
+        ServiceDoubt.otherServer => servicesDoubtServer,
+        ServiceDoubt.noChats => servicesDoubtNoChats,
         ServiceDoubt.unusualName => servicesDoubtName,
         ServiceDoubt.ordinaryAccount => servicesDoubtAccount,
         ServiceDoubt.notChecked => servicesDoubtUnchecked,
@@ -43,6 +45,36 @@ extension ServicesTexts on AppLocalizations {
         ServiceDoubt.otherIdentity => servicesDoubtIdentity,
         ServiceDoubt.unknownService => servicesDoubtUnknown,
       };
+
+  /// What speaks for [service] where the user has to decide about it. Null if
+  /// nothing does.
+  String? serviceFor(FoundService service) {
+    final reasons = [
+      if (service.isReserved)
+        servicesForReserved
+      else if (service.isUsual)
+        servicesForUsual,
+      if (service.isTyped) servicesForTyped,
+    ];
+    return reasons.isEmpty ? null : reasons.join(' ');
+  }
+
+  /// By what a connection is told apart from another one to the same service.
+  /// Its address stands last.
+  String serviceApart(ShownService service, {required int chats}) {
+    final parts = [
+      for (final account in service.accounts) foreignName(account),
+      if (chats > 0) servicesChats(chats),
+    ];
+    return [
+      parts.isEmpty ? servicesNever : parts.join(' · '),
+      foreignId(service.bot),
+    ].join('\n');
+  }
+
+  /// Who can read the chats that [bot] brings to [user].
+  String serviceReads(String bot, String? user) =>
+      isElsewhere(bot, user) ? servicesReadsElsewhere : servicesReads;
 
   /// Everything that is different about a service that has stopped.
   List<String> serviceStop(ServiceStop stop) => [
@@ -167,6 +199,16 @@ extension SigningInTexts on AppLocalizations {
     EntryProblem.wrongForm => serviceEntryWrongForm,
   };
 }
+
+/// Whether [bot] is on another server than [user].
+bool isElsewhere(String bot, String? user) =>
+    user != null && partsOfUserId(bot)?.server != partsOfUserId(user)?.server;
+
+/// Whether the user has said yes to another connection to the same service as
+/// [service].
+bool hasTwin(ServicesNow now, ShownService service) => now.shown.any(
+  (one) => one.id != service.id && one.service == service.service,
+);
 
 /// Whether another try with the same can help. After the others it does harm or
 /// leads to the same end.

@@ -135,10 +135,11 @@ class ServiceWishes extends ConsumerWidget {
             },
             title: _title(texts, task),
             text: switch (task.wish.kind) {
-              StartKind.person || StartKind.search => texts.startTells(
-                foreignName(task.place.name),
-              ),
-              StartKind.link => null,
+              StartKind.person || StartKind.search => [
+                texts.startTells(foreignName(task.place.name)),
+                ?_address(places, task.place),
+              ].join('\n'),
+              StartKind.link => _address(places, task.place),
               StartKind.elsewhere => texts.startElsewhereText,
             },
             onPressed: () => task.wish.kind == StartKind.elsewhere
@@ -150,6 +151,16 @@ class ServiceWishes extends ConsumerWidget {
       ],
     );
   }
+
+  /// Tells [place] from another connection to the same service.
+  static String? _address(List<StartPlace> places, StartPlace place) =>
+      places.any(
+        (one) =>
+            one.service.id != place.service.id &&
+            one.service.service == place.service.service,
+      )
+      ? foreignId(place.service.bot)
+      : null;
 
   /// Of a range that belongs to nobody. It is only compared, never sent.
   static const _number = '+15550100100';

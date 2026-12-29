@@ -170,7 +170,7 @@ final class MatrixBridges implements BridgeSources, BridgeRecords {
       );
     } on MatrixException catch (e) {
       if (e.error == MatrixError.M_LIMIT_EXCEEDED) {
-        return const BotProfileAnswer(Existence.limited);
+        return BotProfileAnswer(Existence.limited, wait: waitOf(e));
       }
       // Another server may say no more than that it does not want to.
       final isOwn = UserId(user).domain == client.userID!.domain;

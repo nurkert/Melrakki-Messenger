@@ -198,6 +198,11 @@ final class BridgeSearch {
   /// As many profiles at once. Synapse allows hundreds before it slows down.
   static const _atOnce = 4;
 
+  /// How often a search waits because the server asks for it, and how long at
+  /// most. After that it ends with what it has.
+  static const _mostRests = 2;
+  static const longestRest = Duration(seconds: 8);
+
   /// Limits for what strangers write, and for profiles that were added.
   static const _mostNames = 40;
   static const mostCandidates = 30;
@@ -285,14 +290,16 @@ Future<T?> _ask<T extends Object>(Future<T> Function() question) async {
 Future<void> _askEach(
   Iterable<String> bots,
   int atOnce,
-  Future<bool> Function(String bot) question, {
+  Future<bool> Function(String bot, bool Function() isOver) question, {
   required bool Function() isOver,
 }) async {
   final left = bots.toList().iterator;
   var hasEnded = false;
   Future<void> work() async {
     while (!hasEnded && !isOver() && left.moveNext()) {
-      if (!await question(left.current)) hasEnded = true;
+      if (!await question(left.current, () => hasEnded || isOver())) {
+        hasEnded = true;
+      }
     }
   }
 
@@ -340,12 +347,13 @@ final class _Finding {
         if (facts.isHere(one.bot)) one.bot,
     };
     // The server may keep a name of which it does not want to say more.
-    final names = {...bots, ...usual.where(facts.isOpen)};
+    // But not of a server that has just had enough.
+    final names = {...bots, if (!facts.isLimited) ...usual.where(facts.isOpen)};
     await Future.wait([
       facts.askIdentities(bots),
       facts.askNames(names, isOver: () => _isOver).then((_) {
         // That also says who is there.
-        if (names.every(facts.isNameClear)) {
+        if (!facts.isLimited && names.every(facts.isNameClear)) {
           facts.unanswered.remove(BridgeFinder.usualNames);
         }
       }),
@@ -476,17 +484,41 @@ final class _Facts {
   static const _mostNamesOfOne = 16;
   static const _mostAccounts = 5;
 
+  /// One pause for all questions that are on their way.
+  Future<void> _rest = Future.value();
+  var _rests = 0;
+
+  /// Whether the server wants no more questions about profiles.
+  bool get isLimited =>
+      _profiles.values.any((one) => one.existence == Existence.limited);
+
   /// False if there is no use in asking for others.
-  Future<bool> askProfile(String bot) async {
-    final answer =
-        await _ask(() => _sources.profileOf(bot)) ??
-        const BotProfileAnswer(Existence.unknown);
-    _profiles[bot] = answer;
-    return answer.existence != Existence.limited;
+  Future<bool> askProfile(String bot, [bool Function()? isOver]) async {
+    while (true) {
+      final rest = _rest;
+      await rest;
+      if (isOver?.call() ?? false) return false;
+      final answer =
+          await _ask(() => _sources.profileOf(bot)) ??
+          const BotProfileAnswer(Existence.unknown);
+      if (answer
+          case BotProfileAnswer(existence: Existence.limited, :final wait?)
+          when wait <= BridgeSearch.longestRest) {
+        // Another question was told the same, and waits already.
+        if (!identical(rest, _rest)) continue;
+        if (_rests < BridgeSearch._mostRests) {
+          _rests++;
+          _rest = Future.delayed(wait);
+          continue;
+        }
+      }
+      _profiles[bot] = answer;
+      return answer.existence != Existence.limited;
+    }
   }
 
   /// The same.
-  Future<bool> askName(String bot) async {
+  Future<bool> askName(String bot, [bool Function()? _]) async {
     final name = partsOfUserId(bot)!.name;
     final state =
         await _ask(() => _sources.nameState(name)) ?? NameState.unknown;
@@ -600,6 +632,12 @@ final class _Facts {
     final services = <ServiceId, int>{};
     for (final (_, service) in found.keys) {
       services[service] = (services[service] ?? 0) + 1;
+    }
+    // Also one that was confirmed before it has made a chat.
+    for (final KnownBridge(:bridge) in _registry.bridges) {
+      if (!found.containsKey((bridge.bot, bridge.service))) {
+        services[bridge.service] = (services[bridge.service] ?? 0) + 1;
+      }
     }
     final all = [
       for (final MapEntry(key: (bot, service), value: guess) in found.entries)

@@ -540,7 +540,7 @@ void main() {
       }
     });
 
-    testApp('is not offered to whoever has no such chat', (tester) async {
+    testApp('is offered also without such a chat', (tester) async {
       final app = await open(
         tester,
         FakeAccount(
@@ -548,7 +548,7 @@ void main() {
         ),
       );
       await app.tap(find.bySemanticsLabel('Account'));
-      expect(row('Chats from other services'), findsNothing);
+      expect(row('Chats from other services'), findsOneWidget);
     });
   });
 
