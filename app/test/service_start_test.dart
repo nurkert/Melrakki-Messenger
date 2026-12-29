@@ -287,6 +287,27 @@ void main() {
     expect(w.says('With your account'), findsOneWidget);
   });
 
+  testApp('two connections to one service: each has its address', (t) async {
+    final w = await _World.open(t);
+    const other = '@other:matrix.test';
+    w.account.connections.real['other'] = w.account.connections.real[w.bridge]!;
+    w.account.services.shown = [
+      ...w.account.services.shown,
+      const ShownService(
+        id: 'other',
+        service: 'example',
+        name: 'Example',
+        bot: other,
+        canSignIn: true,
+      ),
+    ];
+    await w.look('+15550111');
+    expect(w.row('Look for'), findsNWidgets(2));
+    expect(w.says(other), findsOneWidget);
+    expect(w.says(InventedBot.bot), findsOneWidget);
+    expect(w.bot.sent, isEmpty, reason: 'none is chosen in advance');
+  });
+
   testApp('one of two accounts is signed out: which one acts is said', (
     t,
   ) async {
