@@ -138,6 +138,7 @@ final class BridgedChats implements ServiceChats {
       timer?.cancel();
     }
     _coming.clear();
+    _hadMoment.clear();
     _looks.clear();
     _names.clear();
     _logins.clear();
@@ -233,12 +234,24 @@ final class BridgedChats implements ServiceChats {
   bool isComing(String chatId) => _coming.containsKey(chatId);
 
   /// The user is about to be in [chatId], because a bridge has invited them.
-  void expect(String chatId) => _coming.putIfAbsent(chatId, () => null);
+  void expect(String chatId) {
+    if (_hadMoment.add(chatId)) _coming[chatId] = null;
+  }
+
+  /// Nobody can keep a chat out of the list by bringing it again and again.
+  final _hadMoment = <String>{};
 
   /// The user is in [chatId], or will not be there if [isHere] says no.
   void arrived(String chatId, {bool isHere = true}) {
+    final wasComing = _coming.containsKey(chatId);
+    if (!wasComing && !_hadMoment.add(chatId)) return;
     _coming.remove(chatId)?.cancel();
-    if (!isHere || _isKnown(chatId)) return;
+    if (!isHere) _hadMoment.remove(chatId);
+    if (!isHere || _isKnown(chatId)) {
+      // The sync can have been faster, and then nothing else shows it.
+      if (wasComing) _onChanged({chatId}, isAll: false);
+      return;
+    }
     _coming[chatId] = Timer(_comingFor, () {
       if (_coming.remove(chatId) != null) _onChanged({chatId}, isAll: false);
     });

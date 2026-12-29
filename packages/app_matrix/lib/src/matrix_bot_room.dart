@@ -67,6 +67,7 @@ final class MatrixBotRoom implements BotRoom {
     this._sweep, {
     required this._isComplaint,
     this.people = const {},
+    this._onLeaving,
   });
 
   final MatrixClient _client;
@@ -95,6 +96,9 @@ final class MatrixBotRoom implements BotRoom {
   /// Exactly they are taken into it, so a line leaves only then. What happens
   /// after that is the work of the bridge.
   final Set<String> people;
+
+  /// Told before a line can leave.
+  final Future<void> Function()? _onLeaving;
   var _hasLeft = false;
 
   /// The lines of the user and the answers of the bot in the room of a group.
@@ -390,6 +394,7 @@ final class MatrixBotRoom implements BotRoom {
         // The guard as well: a kill after the line would lose both. It counts
         // for every line, since the answer to a mere command can be a code.
         await _sweep.written;
+        await _onLeaving?.call();
         // It must not have to be renewed with the line already on its way.
         final soon = DateTime.now().add(_sendLimit * 2);
         if (_client.accessTokenExpiresAt?.isBefore(soon) ?? false) {

@@ -53,6 +53,9 @@ final class MatrixBotChats implements BotChats, GroupRooms {
   /// were there before.
   Set<String>? _before;
 
+  /// How many others are in the room that is being made.
+  var _others = 1;
+
   /// The rooms in which a group is being made. Nobody has to see them before
   /// that is done.
   final _making = <String>{};
@@ -81,6 +84,7 @@ final class MatrixBotChats implements BotChats, GroupRooms {
               for (final sweep in _sweeps.values) {
                 sweep.onOnline();
               }
+              unawaited(_leaveUnused(client));
             }),
       );
     if (client.limits != null) return;
@@ -128,11 +132,10 @@ final class MatrixBotChats implements BotChats, GroupRooms {
   bool hides(Room room) =>
       _store.has(room.id) ||
       _making.contains(room.id) ||
+      _store.unusedRooms.contains(room.id) ||
       _before != null &&
           !_before!.contains(room.id) &&
-          (_countIn(room) == 1 ||
-              room.getState(EventTypes.RoomCreate)?.senderId ==
-                  _client?.userID);
+          _countIn(room) == _others;
 
   bool isBot(String userId) => _store.isBot(userId);
 
@@ -542,7 +545,14 @@ final class MatrixBotChats implements BotChats, GroupRooms {
           await client.updateUserDeviceKeys(additionalUsers: {bot});
         }
         if (!asks()) return (null, FailReason.notConfirmed);
-        final room = await _makeGroup(client, bot, people, name, reads);
+        final room = await _makeGroup(
+          client,
+          bot,
+          people,
+          name,
+          reads,
+          patience,
+        );
         final reason = await _gather(client, room.talk, patience);
         if (reason == null) return (room, FailReason.unreachable);
         await room.giveUp();
@@ -564,8 +574,11 @@ final class MatrixBotChats implements BotChats, GroupRooms {
     Set<String> people,
     String? name,
     bool Function(BotMessage message) isComplaint,
+    Duration patience,
   ) async {
     _before = {for (final room in client.rooms) room.id};
+    _others = people.length + 1;
+    String? made;
     try {
       // Not as private chats: a bridge would make one of the room.
       final id = await client
@@ -575,16 +588,18 @@ final class MatrixBotChats implements BotChats, GroupRooms {
             invite: [UserId(bot), ...people.map(UserId.new)],
           )
           .timeout(_requestTimeout);
+      made = id;
       _making.add(id);
+      // Before anything else: the program can end at any time.
+      await _store.addUnusedRoom(id);
       await client.trust.rememberEncryptedRoom(id);
       await client.sees(() {
         final room = client.getRoomById(id);
         return room?.membership == Membership.join &&
             room!.getState(EventTypes.Encryption) != null;
-      });
+      }, patience: patience);
       final room = client.getRoomById(id);
       if (room == null) {
-        _making.remove(id);
         throw const AccountException(AccountFailure.unexpected);
       }
       final talk = _rooms[id] = MatrixBotRoom(
@@ -593,10 +608,37 @@ final class MatrixBotChats implements BotChats, GroupRooms {
         BotChatSweep(client, _store, id, _now, bot: bot),
         isComplaint: isComplaint,
         people: people,
+        onLeaving: () => _store.useRoom(id),
       );
       return _GroupRoom(this, client, room, talk);
+    } catch (_) {
+      // It stays hidden, and is left once a sync has brought it.
+      _making.remove(made);
+      rethrow;
     } finally {
       _before = null;
+      _others = 1;
+    }
+  }
+
+  final _leaving = <String>{};
+
+  /// Leaves the rooms that were made for a group and have become none.
+  Future<void> _leaveUnused(MatrixClient client) async {
+    for (final id in _store.unusedRooms) {
+      final room = client.getRoomById(RoomId(id));
+      if (room == null || _making.contains(id) || !_leaving.add(id)) continue;
+      try {
+        await quietly(() => _leave(client, room));
+      } on AccountException catch (problem) {
+        // Then the user has to see it. Without an answer the next sync tries.
+        if (problem.failure == AccountFailure.refused) {
+          await _store.useRoom(id);
+          _onShown(id);
+        }
+      } finally {
+        _leaving.remove(id);
+      }
     }
   }
 
@@ -707,11 +749,8 @@ final class _GroupRoom implements GroupRoom {
 
   @override
   Future<void> giveUp() async {
-    try {
-      await quietly(() => _home._leave(_client, _room));
-    } on Exception {
-      // Then it stands in the list, where the user can leave it.
-    }
+    await _home._store.addUnusedRoom(chat);
     _home._end(chat);
+    await _home._leaveUnused(_client);
   }
 }

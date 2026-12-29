@@ -20,10 +20,18 @@ void main() {
   late Storage storage;
   late MatrixAccount account;
   late List<Map<String, Object?>> members;
+  late bool isSeen;
   final path = '/rooms/${Uri.encodeComponent(_new)}';
+
+  void brings() => server.pushOther('join', _new, {
+    'state': {
+      'events': [member(userId), encryption()],
+    },
+  });
 
   setUp(() async {
     server = FakeServer();
+    isSeen = true;
     storage = await Storage.temporary();
     members = [
       member(userId),
@@ -31,11 +39,7 @@ void main() {
       for (final ghost in _ghosts) member(ghost, membership: 'invite'),
     ];
     server.overrides['/createRoom'] = (_) {
-      server.pushOther('join', _new, {
-        'state': {
-          'events': [member(userId), encryption()],
-        },
-      });
+      if (isSeen) brings();
       return (200, {'room_id': _new});
     };
     server.overrides['$path/members'] = (_) => (200, {'chunk': members});
@@ -113,6 +117,31 @@ void main() {
       expect(server.called('$path/send/'), isEmpty);
     });
   }
+
+  Future<void> isLeft() async {
+    for (var i = 0; server.called('$path/leave').isEmpty; i++) {
+      expect(i, lessThan(100), reason: 'the room is never left');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+
+  test('a room that the news bring late is left all the same', () async {
+    isSeen = false;
+    await expectLater(make(), failsWith(FailReason.unreachable));
+    brings();
+    await isLeft();
+    expect(account.chats, isEmpty);
+  });
+
+  test('the program ends before the command: left at the next start', () async {
+    await make();
+    expect(server.called('$path/leave'), isEmpty);
+    await account.close();
+    account = await storage.openAccount(httpClient: server);
+    server.push({});
+    await isLeft();
+    expect(account.chats, isEmpty);
+  });
 
   test('nobody is invited without the yes of the user', () async {
     await expectLater(make(holds: false), failsWith(FailReason.notConfirmed));

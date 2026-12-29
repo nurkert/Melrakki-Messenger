@@ -1576,11 +1576,14 @@ final class MatrixClient extends Client with IdentityGuard {
 
   /// Waits until the sync shows what the server has accepted. Not for ever:
   /// it is done either way, and shows later.
-  Future<void> sees(bool Function() isThere) async {
+  Future<void> sees(
+    bool Function() isThere, {
+    Duration patience = const Duration(seconds: 10),
+  }) async {
     if (isThere()) return;
     await onSync.stream
         .firstWhere((_) => isThere())
-        .timeout(const Duration(seconds: 10))
+        .timeout(patience)
         .then<void>((_) {}, onError: (_) {});
   }
 
