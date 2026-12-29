@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
+import 'place_room.dart';
 import 'scenes.g.dart';
 
 /// The arctic fox asleep, curled up into a speech bubble: the sign of the app,
@@ -26,13 +27,13 @@ class AppCurledFox extends StatelessWidget {
 }
 
 /// Hides everything: the ground of the window with the sleeping fox in the
-/// middle, without a word. The runner of iOS draws the same at the same place
+/// middle, without a word. The lock page has its sign at the same place. The runner of iOS draws the same at the same place
 /// while the app is not in front, and while it starts, so nothing jumps when
 /// one takes the place of the other. `app/test/cover_test.dart` compares both.
 class AppCover extends StatelessWidget {
   const AppCover({super.key});
 
-  static const signSize = 96.0;
+  static const signSize = PlaceRoom.signSize;
 
   @override
   Widget build(BuildContext context) => ColoredBox(
@@ -47,42 +48,46 @@ class _MarkPainter extends CustomPainter {
   final bool isDark;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    // One point on every side for the edge.
-    final scale = (size.shortestSide - 2) / markBounds.longestSide;
-    canvas
-      ..save()
-      ..translate(size.width / 2, size.height / 2)
-      ..scale(scale)
-      ..translate(-markBounds.center.dx, -markBounds.center.dy);
-    if (!isDark) {
-      // A white tail on a white ground needs an edge. A hard one, no shadow.
-      canvas
-        ..save()
-        ..clipPath(markTail)
-        ..drawPath(
-          markBubble,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeJoin = StrokeJoin.round
-            ..strokeWidth = 2 / scale
-            ..color = AppSceneColors.light.furDeep,
-        )
-        ..restore();
-    }
-    canvas
-      ..save()
-      ..clipPath(markBubble);
-    for (final part in mark.where((part) => part.isInside)) {
-      canvas.drawPath(part.path, part.paint);
-    }
-    canvas.restore();
-    for (final part in mark.where((part) => !part.isInside)) {
-      canvas.drawPath(part.path, part.paint);
-    }
-    canvas.restore();
-  }
+  void paint(Canvas canvas, Size size) =>
+      paintSign(canvas, Offset.zero & size, isDark: isDark);
 
   @override
   bool shouldRepaint(_MarkPainter old) => isDark != old.isDark;
+}
+
+/// Draws the sign into [place].
+void paintSign(Canvas canvas, Rect place, {required bool isDark}) {
+  // One point on every side for the edge.
+  final scale = (place.shortestSide - 2) / markBounds.longestSide;
+  canvas
+    ..save()
+    ..translate(place.center.dx, place.center.dy)
+    ..scale(scale)
+    ..translate(-markBounds.center.dx, -markBounds.center.dy);
+  if (!isDark) {
+    // A white tail on a white ground needs an edge. A hard one, no shadow.
+    canvas
+      ..save()
+      ..clipPath(markTail)
+      ..drawPath(
+        markBubble,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = 2 / scale
+          ..color = AppSceneColors.light.furDeep,
+      )
+      ..restore();
+  }
+  canvas
+    ..save()
+    ..clipPath(markBubble);
+  for (final part in mark.where((part) => part.isInside)) {
+    canvas.drawPath(part.path, part.paint);
+  }
+  canvas.restore();
+  for (final part in mark.where((part) => !part.isInside)) {
+    canvas.drawPath(part.path, part.paint);
+  }
+  canvas.restore();
 }
