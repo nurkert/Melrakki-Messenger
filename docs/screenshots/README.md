@@ -303,6 +303,13 @@ All devices of an account, and which of them are confirmed.
 <a href="devices-phone.webp"><img src="small/devices-phone.webp" width="250" alt="All devices of an account, and which of them are confirmed. (phone)"></a>
 </p>
 
+The app has more than one icon, and you choose.
+
+<p>
+<a href="app-icon-phone.webp"><img src="small/app-icon-phone.webp" width="250" alt="The app has more than one icon, and you choose. (phone)"></a>
+<a href="app-icon-computer-dark.webp"><img src="small/app-icon-computer-dark.webp" width="520" alt="The app has more than one icon, and you choose. (computer, dark)"></a>
+</p>
+
 ## About the pictures
 
 They are written in [Inter](../../tool/fonts/Inter-LICENSE.txt) and show [Noto Emoji](https://github.com/googlefonts/noto-emoji), because the fonts of phones and computers may not be used for this everywhere. On a device the app uses the font of the system. How to add a picture stands in [AGENTS.md](../../AGENTS.md#screenshots).
