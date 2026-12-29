@@ -68,6 +68,12 @@ final class _Member extends _Page {
   final String userId;
 }
 
+/// Whether ignoring somebody counts at their service too.
+final class _Block extends _Page {
+  const _Block(this.userId);
+  final String userId;
+}
+
 final class _Out extends _Page {
   const _Out(this.userId, {required this.isBan});
   final String userId;
@@ -100,6 +106,9 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
 
   /// What was done on this page, said once.
   String? _done;
+
+  /// Whether [_done] says that nobody knows.
+  bool _isDoubtful = false;
 
   // What is chosen or typed on a page and not saved yet.
   ChatAccess? _access;
@@ -169,6 +178,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
       _isBusy = true;
       _problem = _problemAbout = null;
       _done = null;
+      _isDoubtful = false;
     });
     final problem = await problemIn(action);
     if (!mounted) return problem == null;
@@ -196,6 +206,37 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
     pagesBack: pagesBack,
     done: done,
   );
+
+  /// Ignores somebody here, and only if [there] at the service as well.
+  Future<void> _block(String userId, String service, {bool there = false}) {
+    final texts = AppLocalizations.of(context);
+    final account = ref.read(accountProvider);
+    return _askThere(service, () async {
+      if (!account.ignoredPeople.contains(userId)) await account.ignore(userId);
+      return !there ||
+          await ref
+              .read(timelineProvider(widget.chatId).notifier)
+              .blockThere(isBlocked: true);
+    }, done: there ? texts.blockThereDone(foreignName(service)) : null);
+  }
+
+  /// [action] is false if nobody knows whether it counts at the service.
+  Future<void> _askThere(
+    String service,
+    Future<bool> Function() action, {
+    int pagesBack = 1,
+    String? done,
+  }) async {
+    var isSo = true;
+    if (await _run(() async => isSo = await action(), pagesBack: pagesBack) &&
+        mounted) {
+      final texts = AppLocalizations.of(context);
+      setState(() {
+        _done = isSo ? done : texts.thereUnknown(foreignName(service));
+        _isDoubtful = !isSo;
+      });
+    }
+  }
 
   Future<void> _leave() async {
     final account = ref.read(accountProvider);
@@ -530,7 +571,15 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: _problem == null
-                  ? AppNotice(icon: AppIcon(AppIcons.check), text: _done!)
+                  ? AppNotice(
+                      icon: AppIcon(
+                        _isDoubtful ? AppIcons.warning : AppIcons.check,
+                      ),
+                      tone: _isDoubtful
+                          ? AppNoticeTone.warning
+                          : AppNoticeTone.info,
+                      text: _done!,
+                    )
                   : AppNotice(
                       icon: AppIcon(AppIcons.warning),
                       tone: AppNoticeTone.warning,
@@ -1141,6 +1190,11 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             Person(userId, '');
         final abilities = _abilitiesOf(chat);
         final isThere = chat.bridge?.people.contains(userId) ?? false;
+        final standing = chat.contactId == userId
+            ? abilities.standing
+            : StandingThere.unsaid;
+        final service = foreignName(chat.bridge?.name ?? '');
+        final isIgnored = ref.watch(ignoredProvider).contains(userId);
         return built(
           ('member', userId),
           texts.personHeading(person),
@@ -1148,7 +1202,39 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
             person: person,
             canWrite: chat.contactId != userId,
             onOpened: () => Navigator.pop(context),
+            onIgnore: standing.canBlock && !standing.isBlocked
+                ? () => _go(_Block(userId))
+                : null,
             children: [
+              if (standing.isBlocked)
+                AppRow(
+                  icon: AppIcons.eyeOff,
+                  title: standing.canUnblock
+                      ? texts.unblockThere(service)
+                      : texts.blockedThere(service),
+                  text: standing.canUnblock
+                      ? texts.unblockThereText
+                      : texts.blockedThereText(service),
+                  leads: false,
+                  onPressed: standing.canUnblock && !_isBusy
+                      ? () => unawaited(
+                          _askThere(
+                            chat.bridge!.name,
+                            () => ref
+                                .read(timelineProvider(widget.chatId).notifier)
+                                .blockThere(isBlocked: false),
+                            pagesBack: 0,
+                          ),
+                        )
+                      : null,
+                )
+              else if (standing.canBlock && isIgnored)
+                AppRow(
+                  icon: AppIcons.eyeOff,
+                  title: texts.blockThere(service),
+                  text: texts.ignoreNotThere(service),
+                  onPressed: () => _go(_Block(userId)),
+                ),
               // With nobody else there it can only be the other one.
               if (chat.bridge case final bridge?
                   when bridge.people.length > 1 &&
@@ -1177,6 +1263,42 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                 ),
             ],
           ),
+        );
+      case _Block(:final userId):
+        final name = chat.bridge?.name ?? '';
+        final service = foreignName(name);
+        final standing = _abilitiesOf(chat).standing;
+        return built(
+          ('block', userId),
+          texts.blockTitle,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!ref.watch(ignoredProvider).contains(userId))
+                AppRow(
+                  icon: AppIcons.eyeOff,
+                  title: texts.onlyHere,
+                  text: texts.ignoreNotThere(service),
+                  leads: false,
+                  onPressed: _isBusy
+                      ? null
+                      : () => unawaited(_block(userId, name)),
+                ),
+              AppRow(
+                icon: AppIcons.close,
+                title: texts.blockThere(service),
+                text: standing.canUnblock
+                    ? texts.blockThereText(service)
+                    : texts.blockThereFinal(service),
+                value: _isBusy ? texts.thereAsking(service) : null,
+                leads: false,
+                onPressed: _isBusy || !standing.canBlock || standing.isBlocked
+                    ? null
+                    : () => unawaited(_block(userId, name, there: true)),
+              ),
+            ],
+          ),
+          [AppButton(label: texts.cancel, onPressed: _isBusy ? null : _back)],
         );
       case _Out(:final userId, :final isBan):
         final person = member(userId)?.person ?? Person(userId, '');

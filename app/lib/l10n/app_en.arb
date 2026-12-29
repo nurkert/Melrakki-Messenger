@@ -3359,6 +3359,106 @@
       }
     }
   },
+  "blockTitle": "Ignore or block?",
+  "onlyHere": "Only here",
+  "ignoreNotThere": "Nothing new from them is shown here. On {service} they are not blocked, and what they write still arrives there.",
+  "@ignoreNotThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockThere": "Block on {service} too",
+  "@blockThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockThereText": "They are blocked on {service} as if you had done it there, and nothing new is shown here. You can take it back here.",
+  "@blockThereText": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockThereFinal": "They are blocked on {service} as if you had done it there, and nothing new is shown here. From here you cannot take it back, only in the app of {service}.",
+  "@blockThereFinal": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockThereDone": "Blocked on {service}, and ignored here",
+  "@blockThereDone": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "unblockThere": "Unblock on {service}",
+  "@unblockThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "unblockThereText": "They can write to you there again. Whether you ignore them here stays as it is.",
+  "blockedThere": "Blocked on {service}",
+  "@blockedThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockedThereText": "You can take this back only in the app of {service}.",
+  "@blockedThereText": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "thereAsking": "Waiting for {service} …",
+  "@thereAsking": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "thereUnknown": "Nobody has said whether this counts on {service}. Look in its app. It is not tried again by itself.",
+  "@thereUnknown": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "requestThere": "A request on {service}",
+  "@requestThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "requestThereText": "You have not let this person write to you on {service} yet. If you answer, you accept the request.",
+  "@requestThereText": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "requestThereAccept": "Accept",
   "ignoreTextService": "Nothing new from them is shown here. On {service} they are not blocked: what they write still arrives there. Block them there if you want that.",
   "@ignoreTextService": {
     "placeholders": {

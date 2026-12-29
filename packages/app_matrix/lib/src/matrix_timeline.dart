@@ -1020,6 +1020,52 @@ final class MatrixTimeline implements ChatTimeline {
   });
 
   @override
+  Future<bool> blockThere({required bool isBlocked}) => _tellThere(
+    'com.beeper.block_user',
+    {'block': isBlocked},
+    may: (now) => isBlocked
+        ? now.canBlock && !now.isBlocked
+        : now.canUnblock && now.isBlocked,
+    isSo: (now) => now.isBlocked == isBlocked,
+  );
+
+  @override
+  Future<bool> acceptThere() => _tellThere(
+    'com.beeper.accept_message_request',
+    const {},
+    may: (now) => now.isRequest && now.canAccept,
+    isSo: (now) => !now.isRequest,
+  );
+
+  /// So long the bridge may take to say that something is so.
+  static const _answerThere = Duration(seconds: 20);
+  var _isTelling = false;
+
+  Future<bool> _tellThere(
+    String type,
+    Map<String, Object?> content, {
+    required bool Function(StandingThere now) may,
+    required bool Function(StandingThere now) isSo,
+  }) => quietly(() async {
+    _requireOpen();
+    if (_isTelling || !may(_abilities.now.standing)) throw _refused;
+    if (_isOffline) throw const AccountException(AccountFailure.unreachable);
+    _isTelling = true;
+    try {
+      final synced = _client.onSync.stream
+          .map((_) => isSo(_abilities.now.standing))
+          .firstWhere((isDone) => isDone, orElse: () => false)
+          .timeout(_answerThere, onTimeout: () => false);
+      // Whether the server has it or its answer was lost: only what the bridge
+      // says then counts.
+      await _client.tellOnce(_room, type, content);
+      return isSo(_abilities.now.standing) || await synced;
+    } finally {
+      _isTelling = false;
+    }
+  });
+
+  @override
   Future<void> report(String messageId, {String? reason}) => quietly(() async {
     _requireOpen();
     final event = _index.messageEvent(messageId);

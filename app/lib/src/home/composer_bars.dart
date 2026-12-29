@@ -354,6 +354,52 @@ ComposerBar? failureBar(WidgetRef ref, String chatId, {VoidCallback? onAgain}) {
   );
 }
 
+/// Somebody whom the user has not let in at the service yet has written this.
+/// Writing back lets them in as well, so it is said before.
+ComposerBar? requestBar(
+  WidgetRef ref,
+  String chatId, {
+  required void Function(String text) onProblem,
+}) {
+  final standing = ref.watch(
+    timelineProvider(chatId).select((view) => view.abilities.standing),
+  );
+  final bridge = ref.watch(
+    chatsProvider.select(
+      (all) => all.where((one) => one.id == chatId).firstOrNull?.bridge,
+    ),
+  );
+  if (!standing.isRequest || bridge == null) return null;
+  final texts = AppLocalizations.of(ref.context);
+  final service = foreignName(bridge.name);
+  return noticeBar(
+    BarRank.people,
+    id: 'request there',
+    icon: AppIcons.person,
+    title: texts.requestThere(service),
+    text: texts.requestThereText(service),
+    ways: [
+      if (standing.canAccept)
+        (
+          label: texts.requestThereAccept,
+          go: () async {
+            var isSo = true;
+            final problem = await problemIn(() async {
+              isSo = await ref
+                  .read(timelineProvider(chatId).notifier)
+                  .acceptThere();
+            });
+            if (problem != null) {
+              onProblem(texts.problem(problem));
+            } else if (!isSo) {
+              onProblem(texts.thereUnknown(service));
+            }
+          },
+        ),
+    ],
+  );
+}
+
 /// The user ignores the only other person here.
 ComposerBar? ignoredBar(
   WidgetRef ref,

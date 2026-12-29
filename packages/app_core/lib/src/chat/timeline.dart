@@ -696,6 +696,17 @@ abstract interface class ChatTimeline {
   /// message on they get no keys any more.
   Future<void> distrustBridge();
 
+  /// Blocks the other person at the service of this chat, or takes that back.
+  /// Refused unless [ChatAbilities.standing] offers it.
+  ///
+  /// The bridge is told once, and never again by itself. True as soon as the
+  /// bridge says that it is so, false if it has not said that for a while: then
+  /// nobody knows, and the service itself has to be looked at.
+  Future<bool> blockThere({required bool isBlocked});
+
+  /// Lets somebody in who has asked at the service. As [blockThere].
+  Future<bool> acceptThere();
+
   /// Takes back a message that is not sent, or a [PendingChange]. If the server
   /// got a message in the same moment, it stays and shows as sent.
   Future<void> cancel(String id);

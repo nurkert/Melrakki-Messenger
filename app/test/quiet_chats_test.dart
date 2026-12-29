@@ -4,7 +4,6 @@ import 'package:app/l10n/generated/app_localizations_en.dart';
 import 'package:app/src/shared/failure_text.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_tester.dart';
