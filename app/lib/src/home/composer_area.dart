@@ -241,6 +241,7 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
       ?reachBar(ref, _chatId),
       ?notTakenBar(ref, _chatId),
       ?issueBar(ref, _chatId),
+      ?goesOnBar(ref, _chatId),
       ?requestBar(
         ref,
         _chatId,

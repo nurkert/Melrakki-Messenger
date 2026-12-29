@@ -1126,6 +1126,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       isMarkedUnread: !isWithBot && _queue!.isMarkedUnread(room),
       notices: _noticeRules.of(client, room.id),
       pinOrder: pinOrder,
+      goesOnIn: isWithBot ? null : _successorOf(client, room),
       isQuiet: !isWithBot && room.tags.containsKey(TagType.lowPriority),
       lastMessage: isWithBot ? null : _overviews!.lastMessage(room),
       isLastUnknown: LastEvent.isUnknown(room),
@@ -1134,6 +1135,34 @@ final class MatrixAccount implements ChatAccount, HasConnections {
           ? null
           : _connections[room.id] ??= _bridgeOf(client, room, look),
     );
+  }
+
+  /// Where the chat of a bridge goes on. Whoever may change the state of a room
+  /// can write that, and it puts the chat out of sight. So it counts only by the
+  /// word of the bot that also made the other chat, or if both chats are of one
+  /// bridge and name each other.
+  String? _successorOf(MatrixClient client, Room room) {
+    final end = room.getState(EventTypes.RoomTombstone);
+    if (end is! Event) return null;
+    final next = end.content['replacement_room'];
+    if (next is! String || next == room.id) return null;
+    final to = client.getRoomById(RoomId(next));
+    final bridge = _bridged.madeBy(next);
+    if (to == null || to.membership != Membership.join || bridge == null) {
+      return null;
+    }
+    // Otherwise two that name each other would both go.
+    if (to.getState(EventTypes.RoomTombstone)?.content['replacement_room'] ==
+        room.id) {
+      return null;
+    }
+    if (end.senderId == bridge.bot) return next;
+    final before = to.getState(EventTypes.RoomCreate)?.content['predecessor'];
+    return _bridged.madeBy(room.id)?.id == bridge.id &&
+            before is Map &&
+            before['room_id'] == room.id
+        ? next
+        : null;
   }
 
   /// As many as a server names of a chat without a name.

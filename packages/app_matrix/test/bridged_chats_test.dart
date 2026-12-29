@@ -1390,4 +1390,71 @@ void main() {
       );
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  group('a chat that was replaced', () {
+    const next = '!next:example.test';
+    Map<String, Object?> end(String by) => event(
+      'm.room.tombstone',
+      {'body': 'moved', 'replacement_room': next},
+      sender: by,
+      stateKey: '',
+    );
+
+    /// Where [_dm] goes on, once the bridge is confirmed.
+    Future<String?> after(
+      String by, {
+      List<Map<String, Object?>>? marks,
+      Map<String, Object?>? predecessor,
+      Map<String, Object?>? back,
+    }) async {
+      final to = world.room(next, marks: marks);
+      final events = (to['state']! as Map)['events'] as List;
+      if (predecessor != null) {
+        ((events.first as Map)['content'] as Map)['predecessor'] = predecessor;
+      }
+      if (back != null) events.add(back);
+      final from = world.room(_dm);
+      ((from['state']! as Map)['events'] as List).add(end(by));
+      await start({_dm: from, next: to});
+      await account.looks(_dm, (chat) => chat.bridge != null);
+      await settle();
+      return account.chat(_dm)!.goesOnIn;
+    }
+
+    test('goes on where its bot says', () async {
+      expect(await after(bot), next);
+      expect(account.chat(_dm)!.isFolded, isTrue);
+      expect(account.chat(next)!.isFolded, isFalse);
+    });
+
+    test('stays if somebody else says so', () async {
+      expect(await after(lena), isNull);
+    });
+
+    test('goes on if both name each other', () async {
+      expect(await after(userId, predecessor: {'room_id': _dm}), next);
+    });
+
+    test('stays if the other is no chat of the bridge', () async {
+      expect(
+        await after(bot, marks: [], predecessor: {'room_id': _dm}),
+        isNull,
+      );
+    });
+
+    test('two that name each other as the next both stay', () async {
+      expect(
+        await after(
+          bot,
+          back: event(
+            'm.room.tombstone',
+            {'body': 'moved', 'replacement_room': _dm},
+            sender: bot,
+            stateKey: '',
+          ),
+        ),
+        isNull,
+      );
+    });
+  });
 }

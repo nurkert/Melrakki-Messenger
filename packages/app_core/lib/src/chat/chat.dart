@@ -25,6 +25,7 @@ final class Chat {
     this.pictureId,
     this.pinOrder,
     this.isQuiet = false,
+    this.goesOnIn,
     this.bridge,
     this.isWithBot = false,
     this.isLastUnknown = false,
@@ -81,10 +82,14 @@ final class Chat {
   /// archived at its service. The server can read this, unlike [pinOrder].
   final bool isQuiet;
 
+  /// The ID of the chat in which this one goes on, if the same confirmed bridge
+  /// has replaced it. Nobody reads any more what is written here.
+  final String? goesOnIn;
+
   /// Whether the list folds it away at its end: not what the user keeps at the
   /// top, nor what names them or could not be sent.
   bool get isFolded =>
-      isQuiet &&
+      (isQuiet || goesOnIn != null) &&
       !isPinned &&
       mentions == 0 &&
       lastMessage?.delivery != Delivery.failed;

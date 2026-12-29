@@ -117,4 +117,19 @@ void main() {
     expect(app.account.calls, contains('setQuiet a false'));
     expect(row('Bridged'), findsOneWidget);
   });
+
+  testWidgets('one that was replaced is folded away and leads on', (
+    tester,
+  ) async {
+    final app = await open(tester, [
+      chat('a', name: 'Old one', goesOnIn: 'b', last: message('x')),
+      chat('b', name: 'New one', last: message('x')),
+    ]);
+    expect(row('Old one'), findsNothing);
+    await app.tap(fold);
+    await app.tap(row('Old one'));
+    expect(find.text(en.goesOnText), findsOneWidget);
+    await app.tap(find.widgetWithText(AppButton, en.goesOnOpen));
+    expect(find.text(en.goesOnText), findsNothing);
+  });
 }

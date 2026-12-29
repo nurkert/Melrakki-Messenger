@@ -3459,6 +3459,9 @@
     }
   },
   "requestThereAccept": "Accept",
+  "goesOnTitle": "This chat goes on elsewhere",
+  "goesOnText": "The connection to the service has moved it into another chat. What you write here does not arrive there.",
+  "goesOnOpen": "Open that chat",
   "ignoreTextService": "Nothing new from them is shown here. On {service} they are not blocked: what they write still arrives there. Block them there if you want that.",
   "@ignoreTextService": {
     "placeholders": {

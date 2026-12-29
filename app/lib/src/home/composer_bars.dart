@@ -400,6 +400,30 @@ ComposerBar? requestBar(
   );
 }
 
+/// Nobody reads any more what is written here.
+ComposerBar? goesOnBar(WidgetRef ref, String chatId) {
+  final next = ref.watch(
+    chatsProvider.select(
+      (all) => all.where((one) => one.id == chatId).firstOrNull?.goesOnIn,
+    ),
+  );
+  if (next == null) return null;
+  final texts = AppLocalizations.of(ref.context);
+  return noticeBar(
+    BarRank.blocked,
+    id: 'goes on',
+    icon: AppIcons.info,
+    title: texts.goesOnTitle,
+    text: texts.goesOnText,
+    ways: [
+      (
+        label: texts.goesOnOpen,
+        go: () => ref.read(openChatProvider.notifier).open(next),
+      ),
+    ],
+  );
+}
+
 /// The user ignores the only other person here.
 ComposerBar? ignoredBar(
   WidgetRef ref,
