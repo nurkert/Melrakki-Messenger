@@ -44,6 +44,9 @@ final class FakeAttachments with FakeCalls implements ChatAttachments {
   /// What was given to [keepPreview].
   final kept = <Uint8List>[];
 
+  /// As if the disk were full.
+  bool keepsNothing = false;
+
   /// What was given to [send].
   final sent = <NewAttachment>[];
 
@@ -173,6 +176,7 @@ final class FakeAttachments with FakeCalls implements ChatAttachments {
   @override
   Future<void> keepPreview(String messageId, Uint8List bytes) async {
     calls.add('keep preview');
+    if (keepsNothing) throw const AccountException(AccountFailure.unexpected);
     kept.add(bytes);
     _set(
       _place(messageId, AttachmentPart.preview),

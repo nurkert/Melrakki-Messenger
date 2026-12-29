@@ -547,6 +547,13 @@ void main() {
       final timeline = await chat([film, other]);
       final files = timeline.attachments;
       await files.keepPreview(idOf(other), jpeg(5));
+      // Without its file the message can be gone as well.
+      await expectLater(
+        files.keepPreview(idOf(film), jpeg(5)),
+        throwsA(isA<AccountException>()),
+      );
+      await files.load(idOf(film), full);
+      server.calls.clear();
       final seen = StreamIterator(files.watch(idOf(film), preview));
       expect(await seen.moveNext(), isTrue);
       expect(seen.current.file, isNull);
@@ -562,7 +569,9 @@ void main() {
       expect((file.size, file.kind), (5, AttachmentKind.picture));
       expect(server.called('/media/'), isEmpty);
       expect(server.called(upload), isEmpty);
-      expect(await stored(), hasLength(1), reason: 'the other needs none');
+      expect([
+        for (final row in await stored()) (row['message_id'], row['part']),
+      ], unorderedEquals([(idOf(film), 'full'), (idOf(film), 'preview')]));
     });
 
     test('large files do not come without a click', () async {

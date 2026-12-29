@@ -198,15 +198,20 @@ bool loadsUnasked(AttachmentContent content, AttachmentPart part) {
   if (part == AttachmentPart.preview) return content.hasPreview;
   if (part == AttachmentPart.linkPicture && content.hasPreview) return true;
   final size = content.size;
-  return size != null &&
-      size <=
-          switch (content.kind) {
-            AttachmentKind.picture || AttachmentKind.voice => largestUnasked,
-            AttachmentKind.video when !content.hasPreview =>
-              largestVideoUnasked,
-            _ => -1,
-          };
+  final canCome = switch (content.kind) {
+    AttachmentKind.picture || AttachmentKind.voice => true,
+    AttachmentKind.video => !content.hasPreview,
+    _ => false,
+  };
+  return canCome && size != null && size <= mostUnasked(content, part);
 }
+
+/// How many bytes of a part come at most without a click, whatever its sender
+/// or the server says about it.
+int mostUnasked(AttachmentContent content, AttachmentPart part) =>
+    part == AttachmentPart.full && content.kind == AttachmentKind.video
+    ? largestVideoUnasked
+    : largestUnasked;
 
 const largestUnasked = 5 * 1000 * 1000;
 const largestVideoUnasked = 20 * 1000 * 1000;

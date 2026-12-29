@@ -22,18 +22,22 @@ final class VideoPictures {
 
   final AppPlayer _player;
 
-  /// Broken, or nothing but sound. Not asked again as long as the vault is open.
+  /// Broken, nothing but sound, or not to be kept. Not asked again as long as the
+  /// vault is open.
   final _none = <AttachmentPlace>{};
   final _lengths = <AttachmentPlace, Duration>{};
-  final _waiting = <AttachmentPlace>{};
+
+  /// Whether those that wait, or are being looked at, are wanted still. Of each
+  /// the one who has asked last knows it: a place that was scrolled away and
+  /// back is another one.
+  final _isWanted = <AttachmentPlace, bool Function()>{};
   Future<void> _last = Future.value();
 
   /// How long the video at [place] is, if it was looked at.
   Duration? lengthOf(AttachmentPlace place) => _lengths[place];
 
   /// Whether it makes sense to call [make].
-  bool canMake(AttachmentPlace place) =>
-      !_none.contains(place) && !_waiting.contains(place);
+  bool canMake(AttachmentPlace place) => !_none.contains(place);
 
   /// Gets the file from [load], which may give none, and hands the picture to
   /// [keep]. Before each step it asks whether it [isWanted] still.
@@ -44,15 +48,17 @@ final class VideoPictures {
     required bool Function() isWanted,
   }) async {
     if (!canMake(place)) return;
-    _waiting.add(place);
+    final isWaiting = _isWanted.containsKey(place);
+    _isWanted[place] = isWanted;
+    if (isWaiting) return;
     final before = _last;
     final done = Completer<void>();
     _last = done.future;
     await before;
     try {
-      if (!isWanted()) return;
+      if (!_isWanted[place]!()) return;
       final file = await load();
-      if (file == null || !isWanted()) return;
+      if (file == null || !_isWanted[place]!()) return;
       final type = file.type;
       final look = file.kind == AttachmentKind.video && type != null
           ? await _player.look(sourceOf(file, type), longest: _longest)
@@ -61,19 +67,20 @@ final class VideoPictures {
         _lengths[place] = length;
       }
       final picture = look?.picture;
-      if (picture == null) {
-        _none.add(place);
-        return;
-      }
+      // Also if it cannot be kept, as on a full disk: the same work again would
+      // end the same.
+      _none.add(place);
+      if (picture == null) return;
       try {
         await keep((await previewOf(picture)).preview.bytes);
+        _none.remove(place);
       } finally {
         picture.dispose();
       }
     } catch (_) {
       // The vault is closing, or the message has gone. What is there stays.
     } finally {
-      _waiting.remove(place);
+      _isWanted.remove(place);
       done.complete();
     }
   }
