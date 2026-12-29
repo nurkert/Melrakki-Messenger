@@ -663,6 +663,11 @@ void main() {
     await phone.sharing.setValue(SharedKind.shortcuts, 'macos/Zugvogel', {
       'combo': 'Murmeltier',
     });
+    await phone.sharing.setValue(
+      SharedKind.services,
+      'yes @feldhamster:example.org rohrdommel',
+      {'name': 'Eisvogel'},
+    );
     final mac = await nextDevice(user, recoveryKey, isPlain: true);
     mac.write('!b:example.org', 'Ein Faultier');
     await agree([phone, mac]);
@@ -676,6 +681,9 @@ void main() {
       Mark('chat', 'Quokkakolonie'),
       Mark('pin', 'Nachtigall'),
       Mark('shortcut', 'Zugvogel'),
+      Mark('bot of a bridge', 'feldhamster'),
+      Mark('service of a bridge', 'rohrdommel'),
+      Mark('name of a bridge', 'Eisvogel'),
       Mark('keys of a shortcut', 'Murmeltier'),
       Mark.bytes('sharing key', phone.note.key!.bytes),
     ];

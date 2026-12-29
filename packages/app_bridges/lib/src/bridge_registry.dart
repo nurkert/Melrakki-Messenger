@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:app_core/app_core.dart' show Stamp;
 
 import 'bot_profile.dart';
 import 'bridge_search.dart';
+import 'bridge_shares.dart';
 import 'bridge_sources.dart';
 import 'bridge_text.dart';
 import 'connector.dart';
@@ -92,6 +96,7 @@ final class ShownBridge {
 
   ShownBridge _with({
     required Set<String> announced,
+    required Set<CandidateWarning> warnings,
     required BotProfile? profile,
     required String? source,
   }) => ShownBridge(
@@ -105,8 +110,14 @@ final class ShownBridge {
     source: source,
   );
 
-  /// With what the user has said since, see [KnownBridge.own].
-  String _write(Set<String> own, Set<String> notOwn) => jsonEncode({
+  /// With what the user has said since, see [KnownBridge.own], and when they
+  /// said yes, knowing which stop.
+  String _write(
+    Set<String> own,
+    Set<String> notOwn, {
+    required Stamp yes,
+    required StopTimes over,
+  }) => jsonEncode({
     'name': serviceName.value,
     'evidence': [for (final one in evidence) one.name],
     'warnings': [for (final one in warnings) one.name],
@@ -117,6 +128,8 @@ final class ShownBridge {
     'source': source,
     if (own.isNotEmpty) 'own': [...own],
     if (notOwn.isNotEmpty) 'notOwn': [...notOwn],
+    'yes': writeStamp(yes),
+    if (over.isNotEmpty) 'over': over,
   });
 }
 
@@ -132,11 +145,20 @@ final class BridgeStop {
     this.hasOtherIdentity = false,
     this.identity,
     this.hasOtherProfile = false,
+    this.doubts = const {},
+    this.isProposal = false,
+    this.isTold = false,
+    this.isNew = false,
   });
 
   factory BridgeStop._read(String text) {
     final json = jsonDecode(text) as Map<String, Object?>;
+    final doubts = CandidateWarning.values.asNameMap();
     return BridgeStop(
+      doubts: {for (final name in _words(json['doubts'])) ?doubts[name]},
+      isProposal: json['isProposal'] == true,
+      isTold: json['isTold'] == true,
+      isNew: json['isNew'] == true,
       announced: _words(json['announced']),
       hasOtherIdentity: json['hasOtherIdentity'] == true,
       identity: json['identity'] as String?,
@@ -157,14 +179,65 @@ final class BridgeStop {
   /// The added profile is gone or not the one from before.
   final bool hasOtherProfile;
 
+  /// What this device has found against a bridge that the user has confirmed on
+  /// another one. With [isNew] also what they agreed to there, because an entry
+  /// cannot be asked.
+  final Set<CandidateWarning> doubts;
+
+  /// The user has said yes on another device, and this one has not seen for
+  /// itself yet that the bridge is the same.
+  final bool isProposal;
+
+  /// Whether another device of the user has stopped it.
+  final bool isTold;
+
+  /// The user has never said yes to it on this device, only on another one. The
+  /// server can have left out that it was stopped or removed since, so no entry
+  /// alone makes it count here. Nothing but a yes of a person ends this.
+  final bool isNew;
+
+  /// Whether it is only new here: nobody has stopped it, and it was not found to
+  /// be another one than there.
+  bool get isOnlyNew =>
+      isNew &&
+      !isTold &&
+      !hasOtherIdentity &&
+      !hasOtherProfile &&
+      announced.isEmpty;
+
+  /// Whether nothing speaks against it, but nobody could say.
+  bool get isUnchecked =>
+      isProposal &&
+      !isTold &&
+      announced.isEmpty &&
+      doubts.isEmpty &&
+      !hasOtherIdentity &&
+      !hasOtherProfile;
+
   BridgeStop _and(BridgeStop other) => BridgeStop(
     announced: {...announced, ...other.announced},
     hasOtherIdentity: hasOtherIdentity || other.hasOtherIdentity,
     identity: other.hasOtherIdentity ? other.identity : identity,
     hasOtherProfile: hasOtherProfile || other.hasOtherProfile,
+    doubts: {...doubts, ...other.doubts},
+    isProposal: isProposal || other.isProposal,
+    isTold: isTold || other.isTold,
+    isNew: isNew || other.isNew,
   );
 
-  String _write() => jsonEncode({
+  /// Whether [other] names a reason that this one does not have. Which
+  /// identity it is now is none: two devices could tell each other for ever.
+  bool _lacks(BridgeStop other) =>
+      !hasOtherIdentity && other.hasOtherIdentity ||
+      !announced.containsAll(other.announced);
+
+  /// With [at], when other devices were told.
+  String _write(StopTimes at) => jsonEncode({
+    if (at.isNotEmpty) 'at': at,
+    if (doubts.isNotEmpty) 'doubts': [for (final one in doubts) one.name],
+    if (isProposal) 'isProposal': true,
+    if (isTold) 'isTold': true,
+    if (isNew) 'isNew': true,
     'announced': [...announced],
     'hasOtherIdentity': hasOtherIdentity,
     'identity': identity,
@@ -177,6 +250,11 @@ final class BridgeStop {
       other.hasOtherIdentity == hasOtherIdentity &&
       other.identity == identity &&
       other.hasOtherProfile == hasOtherProfile &&
+      other.isProposal == isProposal &&
+      other.isTold == isTold &&
+      other.isNew == isNew &&
+      other.doubts.length == doubts.length &&
+      other.doubts.containsAll(doubts) &&
       other.announced.length == announced.length &&
       other.announced.containsAll(announced);
 
@@ -185,6 +263,10 @@ final class BridgeStop {
     hasOtherIdentity,
     identity,
     hasOtherProfile,
+    isProposal,
+    isTold,
+    isNew,
+    Object.hashAllUnordered(doubts),
     Object.hashAllUnordered(announced),
   );
 }
@@ -199,6 +281,9 @@ final class KnownBridge {
     this._notOwn = const {},
     this._identity,
     this.stop,
+    required this._yes,
+    this._over = const {},
+    this._stops = const {},
   });
 
   final ConfirmedBridge bridge;
@@ -221,6 +306,19 @@ final class KnownBridge {
   /// Null while it holds.
   final BridgeStop? stop;
 
+  /// When and where the user said yes, and the stops of which they knew.
+  final Stamp _yes;
+  final StopTimes _over;
+
+  /// When [stop] was told to other devices, or by them. Empty for a reason that
+  /// concerns this device alone.
+  final StopTimes _stops;
+
+  /// Every stop that somebody who says yes to this one knows.
+  StopTimes get _seen => joined(_over, _stops);
+
+  BridgePair get _pair => (bot: bridge.bot, service: bridge.service.value);
+
   /// Whether the user agreed to another identity than [now], which is null if
   /// nobody said, or has not agreed to a changed one yet.
   bool knewOther(BotIdentity? now) =>
@@ -235,6 +333,7 @@ final class KnownBridge {
     Set<String>? notOwn,
     String? identity,
     BridgeStop? stop,
+    StopTimes? stops,
   }) => KnownBridge._(
     bridge ?? this.bridge,
     shown ?? this.shown,
@@ -243,7 +342,25 @@ final class KnownBridge {
     notOwn: notOwn ?? _notOwn,
     identity: identity ?? _identity,
     stop: stop ?? this.stop,
+    yes: _yes,
+    over: _over,
+    stops: stops ?? _stops,
   );
+
+  /// After this device has found the same as the user on another one. If it is
+  /// new here, they are still asked, with the [doubts] about it.
+  KnownBridge _proven(String? identity, Set<CandidateWarning> doubts) =>
+      KnownBridge._(
+        bridge,
+        shown,
+        isForNewChats: isForNewChats,
+        own: own,
+        notOwn: _notOwn,
+        identity: identity ?? _identity,
+        stop: stop!.isNew ? BridgeStop(isNew: true, doubts: doubts) : null,
+        yes: _yes,
+        over: _over,
+      );
 
   StoredBridge _write() => StoredBridge(
     id: bridge.id.value,
@@ -252,8 +369,8 @@ final class KnownBridge {
     confirmedAt: bridge.confirmedAt,
     isForNewChats: isForNewChats,
     identity: _identity,
-    shown: shown._write(own, _notOwn),
-    stop: stop?._write(),
+    shown: shown._write(own, _notOwn, yes: _yes, over: _over),
+    stop: stop?._write(_stops),
   );
 }
 
@@ -287,17 +404,25 @@ final class NotConfirmed implements Exception {
 /// It never writes to a bot. What a bot or a room says can only stop a bridge,
 /// never confirm one.
 final class BridgeRegistry {
-  BridgeRegistry._(this._sources, this._records, this._book, this._now);
+  BridgeRegistry._(
+    this._sources,
+    this._records,
+    this._book,
+    this._now,
+    this._shares,
+  );
 
   /// Reads what is stored. An entry that cannot be read is left where it is and
   /// counts as not confirmed. Fails only if the records cannot be read at all.
+  /// With [shares] the devices of the user tell each other what is confirmed.
   static Future<BridgeRegistry> open(
     BridgeSources sources,
     BridgeRecords records,
     ProfileBook book, {
     DateTime Function() now = DateTime.now,
+    BridgeShares? shares,
   }) async {
-    final registry = BridgeRegistry._(sources, records, book, now);
+    final registry = BridgeRegistry._(sources, records, book, now, shares);
     for (final row in await records.readBridges()) {
       if (registry._read(row) case final known?) {
         registry._all[known.bridge.id] = known;
@@ -308,6 +433,8 @@ final class BridgeRegistry {
       onDone: registry.close,
     );
     registry._look();
+    registry._told = shares?.changes.listen((_) => registry._meet());
+    registry._meet();
     // What came before the last end can be missing in the records.
     if (registry._all.isNotEmpty) await registry._readMarks();
     return registry;
@@ -326,9 +453,13 @@ final class BridgeRegistry {
   final BridgeRecords _records;
   final ProfileBook _book;
   final DateTime Function() _now;
+
+  /// Null where nothing is shared.
+  final BridgeShares? _shares;
   final _all = <BridgeId, KnownBridge>{};
   final _changes = StreamController<List<KnownBridge>>.broadcast();
   StreamSubscription<BridgeNews>? _news;
+  StreamSubscription<void>? _told;
   Future<void> _turn = Future.value();
   var _isClosed = false;
 
@@ -345,6 +476,7 @@ final class BridgeRegistry {
       if (row.id.isEmpty || row.service.isEmpty || !_canBeBot(row.bot)) {
         return null;
       }
+      final shown = jsonDecode(row.shown) as Map;
       return KnownBridge._(
         ConfirmedBridge._(
           id: BridgeId(row.id),
@@ -355,9 +487,18 @@ final class BridgeRegistry {
         ),
         ShownBridge._read(row.shown),
         isForNewChats: row.isForNewChats,
-        own: _words((jsonDecode(row.shown) as Map)['own']),
-        notOwn: _words((jsonDecode(row.shown) as Map)['notOwn']),
+        own: _words(shown['own']),
+        notOwn: _words(shown['notOwn']),
         identity: row.identity,
+        yes:
+            readStamp(shown['yes']) ??
+            Stamp(math.max(row.confirmedAt.millisecondsSinceEpoch, 1), ''),
+        over: readStopTimes(shown['over']) ?? const {},
+        stops: switch (row.stop) {
+          null => const {},
+          final text =>
+            readStopTimes((jsonDecode(text) as Map)['at']) ?? const {},
+        },
         stop: switch (row.stop) {
           null => null,
           final text => BridgeStop._read(text),
@@ -412,6 +553,10 @@ final class BridgeRegistry {
             known.isForNewChats != (known == chosen))
           (known, known._with(isForNewChats: known == chosen)),
     ]);
+    await _tell(
+      SharedBridges.keyForNewChats(chosen.bridge.service.value),
+      SharedBridges.writeForNewChats(chosen.bridge.bot),
+    );
   });
 
   /// The profile of [bridge]: the one that the user has seen, or for one of the
@@ -489,7 +634,9 @@ final class BridgeRegistry {
         isOwn ? own.add(user) : own.remove(user);
         isOwn ? notOwn.remove(user) : notOwn.add(user);
         if (notOwn.length > _mostOwn) notOwn.remove(notOwn.first);
-        await _store([(known, known._with(own: own, notOwn: notOwn))]);
+        final next = known._with(own: own, notOwn: notOwn);
+        await _store([(known, next)]);
+        _tellOwn(next);
       });
 
   /// The same for all of [users] because the bridge itself has said so, see
@@ -511,9 +658,9 @@ final class BridgeRegistry {
             if (isNew(known, user)) user,
         };
         if (known == null || own.length == known.own.length) return;
-        await _store([
-          (known, known._with(own: {...own.take(_mostOwn)})),
-        ]);
+        final next = known._with(own: {...own.take(_mostOwn)});
+        await _store([(known, next)]);
+        _tellOwn(next);
       });
     } on NotConfirmed {
       // The session has ended meanwhile.
@@ -577,13 +724,16 @@ final class BridgeRegistry {
       throw const NotConfirmed(NotConfirmedReason.warned);
     }
     final now = await _askFor(candidate.bot);
-    final before = _all.values
-        .where(
-          (known) =>
-              known.bridge.bot == candidate.bot &&
-              known.bridge.service == candidate.service,
-        )
-        .firstOrNull;
+    final pair = (bot: candidate.bot, service: candidate.service.value);
+    final before = _of(pair);
+    // Not one that comes while this waits: nobody has seen that.
+    final over = before == null
+        ? _readShares()?.timesOf(pair) ?? const <String, int>{}
+        : before._seen;
+    if (before?.stop case final stop? when stop.isNew && !stop.isOnlyNew) {
+      // Something came that the page of a candidate does not say.
+      throw const NotConfirmed(NotConfirmedReason.changed);
+    }
     final isWarned = candidate.warnings.contains(
       CandidateWarning.identityChanged,
     );
@@ -619,6 +769,7 @@ final class BridgeRegistry {
     }
     return _confirm(
       before: before,
+      over: over,
       bot: candidate.bot,
       service: candidate.service,
       identity: now == null ? candidate.identity ?? before?._identity : now.key,
@@ -642,29 +793,44 @@ final class BridgeRegistry {
     BridgeId id, {
     required BridgeStop seen,
   }) => _inTurn(() async {
+    var agreed = seen;
+    if (_all[id] case final known? when known.stop?.isUnchecked ?? false) {
+      await _prove(known);
+      if (_all[id] case KnownBridge(stop: null, :final bridge)) return bridge;
+      // It is the same, and there is nothing that the user has not seen.
+      if (_all[id]?.stop case final now?
+          when known.stop == seen && now == const BridgeStop(isNew: true)) {
+        agreed = now;
+      }
+    }
     final first = _all[id];
     if (first == null) throw const NotConfirmed(NotConfirmedReason.gone);
     final now = await _askFor(first.bridge.bot);
     if (_isClosed) throw const NotConfirmed(NotConfirmedReason.gone);
     // Something can have come meanwhile.
-    if (now != null) _identified(_all[id]!, now);
-    final known = _all[id]!;
-    if (known.stop != seen) {
+    if (now != null && _all[id] != null) _identified(_all[id]!, now);
+    final known = _all[id];
+    if (known == null) throw const NotConfirmed(NotConfirmedReason.gone);
+    if (known.stop != agreed) {
       throw const NotConfirmed(NotConfirmedReason.changed);
     }
-    if (seen.hasOtherIdentity && now == null) {
+    if (now == null &&
+        (seen.hasOtherIdentity ||
+            (seen.isProposal || seen.isNew) && known._identity != null)) {
       throw const NotConfirmed(NotConfirmedReason.noAnswer);
     }
     final bridge = known.bridge;
     final profile = _profileOf(bridge.service, known.shown);
     return _confirm(
       before: known,
+      over: known._seen,
       bot: bridge.bot,
       service: bridge.service,
       identity: now == null ? known._identity : now.key,
       isChanged: now?.isChanged ?? false,
       shown: known.shown._with(
         announced: {...known.shown.announced, ...seen.announced},
+        warnings: {...known.shown.warnings, ...seen.doubts},
         profile: profile,
         source: _sourceOf(profile),
       ),
@@ -682,6 +848,7 @@ final class BridgeRegistry {
 
   Future<ConfirmedBridge> _confirm({
     required KnownBridge? before,
+    required StopTimes over,
     required String bot,
     required ServiceId service,
     required String? identity,
@@ -700,6 +867,7 @@ final class BridgeRegistry {
       for (final known in _all.values)
         if (known.bridge.service == service && known != before) known,
     ];
+    final pair = (bot: bot, service: service.value);
     final known = KnownBridge._(
       ConfirmedBridge._(
         id: before?.bridge.id ?? _newId(),
@@ -713,8 +881,12 @@ final class BridgeRegistry {
       own: before?.own ?? const {},
       notOwn: before?._notOwn ?? const {},
       identity: identity,
+      yes: _stampAfter([before?._yes, _readShares()?.yes[pair]?.at]),
+      over: over,
     );
     await _store([(before, known)]);
+    // Together with this one, others learn what came meanwhile.
+    _meet();
     _look();
     // For a new one nobody has listened until now.
     unawaited(_readMarks());
@@ -747,6 +919,17 @@ final class BridgeRegistry {
   Future<void> remove(BridgeId id) => _inTurn(() async {
     final gone = _all[id];
     if (gone == null) return;
+    // First this: ended in between, nothing brings the bridge back.
+    if (_shares case final shares?) {
+      final pair = gone._pair;
+      if (SharedBridges.canShare(pair)) {
+        final at = _stampAfter([gone._yes, _readShares()?.yes[pair]?.at]);
+        await shares.write(
+          SharedBridges.keyOfYes(pair),
+          SharedYes.gone(at).toJson(),
+        );
+      }
+    }
     final left = [
       for (final known in _all.values)
         if (known != gone && known.bridge.service == gone.bridge.service) known,
@@ -756,6 +939,7 @@ final class BridgeRegistry {
       if (left case [final only] when !only.isForNewChats)
         (only, only._with(isForNewChats: true)),
     ], removed: id);
+    _meet();
   });
 
   /// First on the disk, then here. Each of [saved] is what was there before and
@@ -774,8 +958,11 @@ final class BridgeRegistry {
           ? known._with(identity: now?._identity)
           : known;
       // What came while it was written was not seen by anybody.
-      if (now?.stop case final stop? when stop != before?.stop) {
-        _stop(_all[known.bridge.id]!, stop);
+      if (now?.stop case final stop?
+          when stop != before?.stop && stop != const BridgeStop(isNew: true)) {
+        final next = _all[known.bridge.id]!;
+        final at = standing(now!._stops, next._over);
+        _stop(next, stop, at: at.isEmpty ? null : at);
       }
     }
     _all.remove(removed);
@@ -842,7 +1029,10 @@ final class BridgeRegistry {
   void _lookAt(BridgeId id) {
     final known = _all[id]!;
     final now = _sources.identityOf(known.bridge.bot);
-    if (now != null) _identified(known, now);
+    // What this device has from before can be old, see [_prove].
+    if (now != null && !(known.stop?.isUnchecked ?? false)) {
+      _identified(known, now);
+    }
     if (known.shown.isAdded) {
       final profile = _profileOf(known.bridge.service, known.shown);
       if (profile == null ||
@@ -866,12 +1056,26 @@ final class BridgeRegistry {
     }
   }
 
-  void _stop(KnownBridge known, BridgeStop why) {
-    final stop = known.stop?._and(why) ?? why;
-    if (stop == known.stop) return;
-    _all[known.bridge.id] = known._with(stop: stop);
+  /// With [at] other devices know of it already.
+  void _stop(KnownBridge known, BridgeStop why, {StopTimes? at}) {
+    final before = known.stop;
+    final stop = before?._and(why) ?? why;
+    // What this device has never found to be the same is not news to others.
+    final isNews =
+        at == null &&
+        _shares != null &&
+        !stop.isProposal &&
+        !stop.isNew &&
+        (before ?? const BridgeStop())._lacks(why);
+    final stops = isNews ? _timeOfStop(known) : at;
+    if (stop == before && stops == null) return;
+    _all[known.bridge.id] = known._with(
+      stop: stop,
+      stops: joined(known._stops, stops ?? const {}),
+    );
     _publish();
     _save(known.bridge.id);
+    if (isNews) _tellStop(_all[known.bridge.id]!, _readShares()!);
   }
 
   /// It holds here already. If it cannot be written, the next start finds the
@@ -882,11 +1086,448 @@ final class BridgeRegistry {
     }
   }).ignore();
 
+  // What the devices of the user tell each other.
+
+  KnownBridge? _of(BridgePair pair) =>
+      _all.values.where((known) => known._pair == pair).firstOrNull;
+
+  SharedBridges? _readShares() {
+    final shares = _shares;
+    return shares == null
+        ? null
+        : SharedBridges.read(shares.values, account: _sources.account);
+  }
+
+  /// Later than all of [before], also where a clock is wrong.
+  Stamp _stampAfter(Iterable<Stamp?> before) => Stamp(
+    math.max(
+      math.max(_now().millisecondsSinceEpoch, 1),
+      (latestOf(before)?.time ?? 0) + 1,
+    ),
+    _shares?.device ?? '',
+  );
+
+  /// Later than every stop that this device has ever told of [known].
+  StopTimes _timeOfStop(KnownBridge known) {
+    final device = _shares!.device;
+    final before = joined(known._seen, _readShares()!.timesOf(known._pair));
+    return {
+      device: _stampAfter([
+        if (before[device] case final time?) Stamp(time, device),
+      ]).time,
+    };
+  }
+
+  /// Brings together what is here and what the devices have told each other. It
+  /// looks at all of it each time, so it does not matter what came first, or
+  /// where the program has ended.
+  void _meet() {
+    if (_isClosed || _shares == null) return;
+    final SharedBridges told;
+    try {
+      told = _readShares()!;
+    } catch (_) {
+      return; // the session is over
+    }
+    // First what this device alone knows: a yes or a removal could take it away.
+    for (final known in [..._all.values]) {
+      var next = known;
+      if (known.stop case final stop?
+          when known._stops.isEmpty &&
+              !stop.isProposal &&
+              !stop.isNew &&
+              const BridgeStop()._lacks(stop)) {
+        // Stopped before devices told each other.
+        next = known._with(stops: _timeOfStop(known));
+        _all[known.bridge.id] = next;
+        _save(known.bridge.id);
+      }
+      if (_tellStop(next, told) case final stop?) {
+        (told.stops[known._pair] ??= []).add(stop);
+      }
+    }
+    for (final MapEntry(key: pair, value: yes) in told.yes.entries) {
+      final known = _of(pair);
+      if (known != null && known._yes.compareTo(yes.at) >= 0) continue;
+      if (!yes.isGone) {
+        _propose(pair, yes, known);
+      } else if (known != null) {
+        _drop(known.bridge.id);
+      }
+    }
+    for (final MapEntry(key: pair, value: stops) in told.stops.entries) {
+      for (final stop in stops) {
+        final known = _of(pair);
+        if (known == null || !stands(stop.at, known._seen)) continue;
+        _stop(
+          known,
+          BridgeStop(
+            announced: stop.announced,
+            hasOtherIdentity: stop.hasOtherIdentity,
+            identity: stop.identity,
+            isTold: true,
+          ),
+          at: {stop.at.device: stop.at.time},
+        );
+      }
+    }
+    for (final MapEntry(key: pair, value: (:own, :notOwn))
+        in told.own.entries) {
+      final known = _of(pair);
+      if (known == null ||
+          _isSame(known.own, own) && _isSame(known._notOwn, notOwn)) {
+        continue;
+      }
+      _all[known.bridge.id] = known._with(own: own, notOwn: notOwn);
+      _publish();
+      _save(known.bridge.id);
+    }
+    for (final known in [..._all.values]) {
+      _tellYes(known, told);
+      if (!told.own.containsKey(known._pair) &&
+          (known.own.isNotEmpty || known._notOwn.isNotEmpty)) {
+        _tellOwn(known);
+      }
+    }
+    _settleNewChats(told);
+    unawaited(_proveAll());
+  }
+
+  static bool _isSame(Set<String> a, Set<String> b) =>
+      a.length == b.length && a.containsAll(b);
+
+  static bool _isLater(Stamp stamp, Stamp? other) =>
+      other == null || stamp.compareTo(other) > 0;
+
+  /// The user has said [yes] on another device. Here it is a proposal.
+  void _propose(BridgePair pair, SharedYes yes, KnownBridge? before) {
+    if (!_canBeBot(pair.bot)) return;
+    final service = ServiceId(pair.service);
+    final own = yes.profile == null ? null : _book[yes.profile!];
+    final isSameProfile =
+        yes.addedPrint == null ||
+        own != null &&
+            own.isAdded &&
+            own.service == service &&
+            _printOf(own) == yes.addedPrint;
+    final added = yes.addedPrint != null && isSameProfile ? own : null;
+    final shown = ShownBridge(
+      serviceName: _nameFor(service, yes),
+      evidence: yes.evidence,
+      warnings: yes.warnings,
+      announced: yes.announced,
+      profile: yes.profile,
+      isAdded: yes.addedPrint != null,
+      ghosts: added?.signs.ghosts?.source,
+      source: _sourceOf(added),
+    );
+    // What this device has seen of the same bridge still counts. Where one of
+    // the two has seen no identity, the other one counts, as if it came now.
+    final isKnown =
+        before != null &&
+        before.stop == null &&
+        (before._identity == yes.identity ||
+            (before._identity == null || yes.identity == null) &&
+                standing(yes.over, before._over).isEmpty) &&
+        before.shown.isAdded == shown.isAdded &&
+        before.shown.source == shown.source;
+    final known = KnownBridge._(
+      ConfirmedBridge._(
+        id: before?.bridge.id ?? _newId(),
+        account: _sources.account,
+        bot: pair.bot,
+        service: service,
+        confirmedAt: DateTime.fromMillisecondsSinceEpoch(
+          math.min(yes.at.time, _latestDate),
+          isUtc: true,
+        ),
+      ),
+      shown,
+      isForNewChats: before?.isForNewChats ?? false,
+      own: before?.own ?? const {},
+      notOwn: before?._notOwn ?? const {},
+      identity: isKnown ? yes.identity ?? before._identity : yes.identity,
+      stop: isKnown
+          ? null
+          : BridgeStop(
+              isProposal: true,
+              hasOtherProfile: !isSameProfile,
+              isNew: before?.stop?.isNew ?? before == null,
+            ),
+      yes: yes.at,
+      over: yes.over,
+    );
+    _all[known.bridge.id] = known;
+    // A stop of which that yes did not know.
+    if (standing(before?._stops ?? const {}, yes.over) case final at
+        when at.isNotEmpty) {
+      _stop(
+        known,
+        BridgeStop(
+          announced: before!.stop!.announced,
+          hasOtherIdentity: before.stop!.hasOtherIdentity,
+          identity: before.stop!.identity,
+          isTold: before.stop!.isTold,
+        ),
+        at: at,
+      );
+    }
+    _publish();
+    _save(known.bridge.id);
+  }
+
+  /// The largest time that [DateTime] takes.
+  static const _latestDate = 8640000000000000;
+
+  String? _printOf(BotProfile profile) => switch (_sourceOf(profile)) {
+    null => null,
+    final source => _shares?.fingerprint(source),
+  };
+
+  /// Never what an entry says where a profile of this device knows better, and
+  /// never the name of another service.
+  BridgeText _nameFor(ServiceId service, SharedYes yes) {
+    final known = _book.profiles
+        .where((one) => one.service == service && one.serviceName != null)
+        .firstOrNull;
+    return BridgeText(
+      known?.serviceName ??
+          (_book.isLikeKnown(yes.name) ? service.value : yes.name),
+      max: 40,
+    );
+  }
+
+  /// Gone from here because another device said so.
+  void _drop(BridgeId id) {
+    _all.remove(id);
+    _publish();
+    _inTurn(() async {
+      if (!_all.containsKey(id)) {
+        await _records.writeBridges(const [], removed: id.value);
+      }
+    }).ignore();
+  }
+
+  void _tellYes(KnownBridge known, SharedBridges told) {
+    final theirs = told.yes[known._pair];
+    final isLater = _isLater(known._yes, theirs?.at);
+    // The first identity that was seen, if the user has said yes before that.
+    final hasFirst =
+        known._yes == theirs?.at &&
+        theirs?.identity == null &&
+        known._identity != null &&
+        known.stop == null;
+    if (!isLater && !hasFirst) return;
+    final KnownBridge(:shown) = known;
+    final yes = SharedYes(
+      at: known._yes,
+      over: known._over,
+      name: shown.serviceName.value,
+      identity: known._identity,
+      profile: shown.profile,
+      addedPrint: shown.isAdded
+          ? _shares!.fingerprint(shown.source ?? '')
+          : null,
+      evidence: shown.evidence,
+      warnings: shown.warnings,
+      announced: shown.announced,
+    ).toJson();
+    final key = SharedBridges.keyOfYes(known._pair);
+    // What others could not read, or what has no room, stays here.
+    if (!SharedBridges.canShare(known._pair) ||
+        SharedYes.read(yes) == null ||
+        !SharedBridges.hasRoomFor(_shares!.values, key, yes)) {
+      return;
+    }
+    _shares.write(key, yes).ignore();
+  }
+
+  /// Tells others when this device has stopped [known] last, unless it is in
+  /// [told] or has to wait for room. Returns what it has written.
+  SharedStop? _tellStop(KnownBridge known, SharedBridges told) {
+    final KnownBridge(_pair: pair, :stop, :_stops, :_over) = known;
+    final device = _shares!.device;
+    final time = _stops[device];
+    if (stop == null || time == null || !SharedBridges.canShare(pair)) {
+      return null;
+    }
+    final at = Stamp(time, device);
+    if (!stands(at, told.timesOf(pair))) return null;
+    final (key, all) = (
+      SharedBridges.keyOfStop(pair, device),
+      SharedStop(
+        at: at,
+        hasOtherIdentity: stop.hasOtherIdentity,
+        identity: stop.identity,
+        announced: stop.announced,
+      ),
+    );
+    final value = all.toJson();
+    // Others that do not know the bridge, or have stopped it already, can wait.
+    // What they still use must not.
+    final isUrgent =
+        told.yes.containsKey(pair) &&
+        !(told.stops[pair]?.any((one) => stands(one.at, _over)) ?? false);
+    if (!isUrgent && !SharedBridges.hasRoomFor(_shares.values, key, value)) {
+      return null;
+    }
+    _shares.write(key, value).ignore();
+    return all;
+  }
+
+  /// Writes [value] unless it is new and would take the room of a stop.
+  Future<void> _tell(String key, Map<String, Object?> value) async {
+    final shares = _shares;
+    if (shares == null) return;
+    final values = shares.values;
+    if (values.containsKey(key) ||
+        SharedBridges.hasRoomFor(values, key, value)) {
+      await shares.write(key, value);
+    }
+  }
+
+  void _tellOwn(KnownBridge known) {
+    if (!SharedBridges.canShare(known._pair)) return;
+    _tell(
+      SharedBridges.keyOfOwn(known._pair),
+      SharedBridges.writeOwn((own: known.own, notOwn: known._notOwn)),
+    ).ignore();
+  }
+
+  /// Through which of several bridges of one service new chats go is the same
+  /// on all devices. If it cannot be told, the user has to say it.
+  void _settleNewChats(SharedBridges told) {
+    final services = {for (final known in _all.values) known.bridge.service};
+    for (final service in services) {
+      final all = [
+        for (final known in _all.values)
+          if (known.bridge.service == service) known,
+      ];
+      final bot = told.forNewChats[service.value];
+      final chosen =
+          all.where((known) => known.bridge.bot == bot).firstOrNull ??
+          (all.length == 1
+              ? all.single
+              : bot == null
+              ? all.where((known) => known.isForNewChats).firstOrNull
+              : null);
+      if (chosen != null &&
+          chosen.bridge.bot != bot &&
+          SharedBridges.canShare(chosen._pair)) {
+        _tell(
+          SharedBridges.keyForNewChats(service.value),
+          SharedBridges.writeForNewChats(chosen.bridge.bot),
+        ).ignore();
+      }
+      for (final known in all) {
+        final isChosen = known == chosen;
+        if (known.isForNewChats == isChosen) continue;
+        _all[known.bridge.id] = known._with(isForNewChats: isChosen);
+        _publish();
+        _save(known.bridge.id);
+      }
+    }
+  }
+
+  var _isProving = false;
+
+  /// Looks at all proposals about which nothing is known here.
+  Future<void> _proveAll() async {
+    if (_isProving) return;
+    _isProving = true;
+    final tried = <ConfirmedBridge>{};
+    try {
+      while (!_isClosed) {
+        final next = _all.values
+            .where(
+              (known) =>
+                  (known.stop?.isUnchecked ?? false) &&
+                  !tried.contains(known.bridge),
+            )
+            .firstOrNull;
+        if (next == null) return;
+        tried.add(next.bridge);
+        await _prove(next);
+      }
+    } finally {
+      _isProving = false;
+    }
+  }
+
+  /// Compares what the user has confirmed on another device with what this one
+  /// sees: the identity of the bot, how it calls itself, its server and its
+  /// profile. Without an answer it stays a proposal.
+  Future<void> _prove(KnownBridge proposal) async {
+    final KnownBridge(:bridge, :shown) = proposal;
+    final now = await _askFor(bridge.bot);
+    if (_isClosed || now == null) return;
+    final seen = await BridgeSearch(
+      _sources,
+      _book,
+      this,
+    ).typed(bridge.bot, bridge.service);
+    KnownBridge? current() => switch (_all[bridge.id]) {
+      final known?
+          when !_isClosed &&
+              identical(known.bridge, bridge) &&
+              (known.stop?.isUnchecked ?? false) =>
+        known,
+      _ => null,
+    };
+    final known = current();
+    if (known == null || seen == null) return;
+    final isOther = known._identity == null
+        ? now.isChanged
+        : known._identity != now.key;
+    final names = {
+      for (final name in seen.otherNames)
+        if (!_isKnownName(bridge.bot, name)) name,
+    };
+    final all = {
+      for (final one in seen.warnings)
+        if (one.needsYes &&
+            one != CandidateWarning.otherService &&
+            one != CandidateWarning.identityChanged)
+          one,
+    };
+    final doubts = all.difference(shown.warnings);
+    if (isOther || names.isNotEmpty || doubts.isNotEmpty) {
+      _stop(
+        known,
+        BridgeStop(
+          hasOtherIdentity: isOther,
+          identity: isOther ? now.key : null,
+          announced: names,
+          doubts: doubts,
+        ),
+      );
+      return;
+    }
+    // For one that is new here, the yes of the user does that.
+    if (now.isChanged && now.key != null && !known.stop!.isNew) {
+      try {
+        // Exactly the one to which the user has said yes.
+        await _sources.acceptIdentity(bridge.bot, now.key!).timeout(patience);
+      } catch (_) {
+        return;
+      }
+    }
+    if (current() case final known?) {
+      _all[bridge.id] = known._proven(now.key, all);
+      _publish();
+      _save(bridge.id);
+      _look();
+      _meet();
+    }
+  }
+
   /// Looks at everything once more: what the rooms say, and which identities
   /// the server names. Called when the account is online and before the chat
   /// with a bot is opened. Never fails, and ends in time.
   Future<void> review() async {
     if (_isClosed || _all.isEmpty) return;
+    await _proveAll();
+    if (_isClosed) return;
     final before = {..._all};
     await _readMarks();
     try {
@@ -898,8 +1539,9 @@ final class BridgeRegistry {
         final current = _all[known.bridge.id];
         // Confirmed anew meanwhile, with what was the case then.
         if (!identical(current?.bridge, known.bridge)) continue;
-        if (now[known.bridge.bot] case final identity?) {
-          _identified(current!, identity);
+        if (now[known.bridge.bot] case final identity?
+            when !(current!.stop?.isUnchecked ?? false)) {
+          _identified(current, identity);
         }
       }
     } catch (_) {
@@ -912,6 +1554,7 @@ final class BridgeRegistry {
     if (_isClosed) return;
     _isClosed = true;
     _news?.cancel().ignore();
+    _told?.cancel().ignore();
     _all.clear();
     _changes.add(const []);
     unawaited(_changes.close());

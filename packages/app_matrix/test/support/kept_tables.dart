@@ -125,7 +125,7 @@ const List<Kept> keptOnWorkplaceDevice = [
     goes: 'by hand, or with everything',
   ),
   (
-    feature: 'Shared drafts, pins and shortcuts',
+    feature: 'Shared drafts, pins, shortcuts and confirmed bridges',
     offered: 'no; its own drafts stay there',
     stored: 'shared, never sent',
     goes: 'sent, deleted, or after the days',
@@ -961,6 +961,7 @@ const Map<String, Map<String, String>> keptKinds = {
     'drafts': 'only for chosen chats',
     'pins': 'only of chosen chats',
     'shortcuts': 'never here: they are not shared',
+    'services': 'never here: they are not shared',
   },
   'matrix_work.scheduled': {
     'waiting': 'the server does not have it',
