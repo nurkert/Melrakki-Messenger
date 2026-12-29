@@ -61,7 +61,11 @@ abstract final class BridgeQuestion {
   static Set<ServiceDoubt> doubtsOf(BridgeCandidate one) => {
     if (one.isAdded || !one.isKnownService) ServiceDoubt.unknownService,
     if (!one.evidence.contains(Evidence.markedRoom)) ServiceDoubt.noChats,
-    if (!one.isStrong && !_hasUsualName(one)) ServiceDoubt.unusualName,
+    // A server keeps names for the people of a service too, so without a chat
+    // that alone does not make it a bot.
+    if (!_hasUsualName(one) &&
+        (!one.isStrong || !one.evidence.contains(Evidence.markedRoom)))
+      ServiceDoubt.unusualName,
     // The server has to have said it, or that it answers no such question. It
     // cannot say anything about a name on another one.
     if (_isHere(one) &&
@@ -69,6 +73,9 @@ abstract final class BridgeQuestion {
         one.nameState != NameState.refused &&
         one.nameState != NameState.ordinary)
       ServiceDoubt.notChecked,
+    if (one.nameState == NameState.refused &&
+        !one.evidence.contains(Evidence.markedRoom))
+      ServiceDoubt.notSaid,
     for (final warning in one.warnings)
       switch (warning) {
         CandidateWarning.ordinaryAccount => ServiceDoubt.ordinaryAccount,

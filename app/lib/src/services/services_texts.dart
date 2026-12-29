@@ -35,9 +35,11 @@ extension ServicesTexts on AppLocalizations {
       switch (doubt) {
         ServiceDoubt.otherServer => servicesDoubtServer,
         ServiceDoubt.noChats => servicesDoubtNoChats,
-        ServiceDoubt.unusualName => servicesDoubtName,
+        ServiceDoubt.unusualName =>
+          service.isReserved ? servicesDoubtNameKept : servicesDoubtName,
         ServiceDoubt.ordinaryAccount => servicesDoubtAccount,
         ServiceDoubt.notChecked => servicesDoubtUnchecked,
+        ServiceDoubt.notSaid => servicesDoubtNotSaid,
         ServiceDoubt.several => servicesDoubtSeveral(foreignName(service.name)),
         ServiceDoubt.otherService => servicesDoubtOther(
           serviceNames(service.otherNames),

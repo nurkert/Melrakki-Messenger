@@ -54,6 +54,9 @@ final class FakeServices with FakeCalls implements ChatServices {
   /// something open.
   List<FoundService> named = const [];
   bool leavesOpen = false;
+
+  /// What a typed one is by now.
+  FoundService? typedNow;
   List<FoundService>? _byName;
   bool _isSearching = false;
 
@@ -77,6 +80,7 @@ final class FakeServices with FakeCalls implements ChatServices {
     found: _found,
     isLooking: _isLooking,
     byName: _byName,
+    typed: typedNow,
     isSearching: _isSearching,
     isSearchOpen: _byName != null && leavesOpen,
     shown: _shown,

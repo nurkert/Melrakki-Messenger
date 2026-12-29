@@ -21,6 +21,10 @@ enum ServiceDoubt {
   /// The server did not say whose name that is, though it could have.
   notChecked,
 
+  /// The server answers no questions about names, and there is no chat either
+  /// that would say more.
+  notSaid,
+
   /// There is another one for the same service.
   several,
 
@@ -239,6 +243,7 @@ final class ServicesNow {
     Set<String> unanswered = const {},
     List<FoundService>? found,
     List<FoundService>? byName,
+    this.typed,
     this.isLooking = false,
     this.isSearching = false,
     this.isSearchOpen = false,
@@ -269,6 +274,9 @@ final class ServicesNow {
   /// What [ChatServices.search] has found besides, by its name alone. Null until
   /// the user has asked for it.
   final List<FoundService>? byName;
+
+  /// The last one that [ChatServices.typed] has found, as it is by now.
+  final FoundService? typed;
   final bool isSearching;
 
   /// Whether the server did not answer everything, so that more can be there.

@@ -1551,6 +1551,8 @@
   "servicesEach": "Dienste",
   "servicesDoubtServer": "Ein anderer Server betreibt sie, nicht deiner. Wer jenen betreibt, bekommt, was du dort schreibst, und den Zugang zu deinem Konto bei dem Dienst.",
   "servicesDoubtNoChats": "Sie hat noch keine Unterhaltung für dich angelegt. Ein Name allein zeigt nicht, was sie ist.",
+  "servicesDoubtNameKept": "Ihr Name ist nicht der übliche. Dein Server hält solche Namen auch für die Personen frei, die eine Verbindung mitbringt.",
+  "servicesDoubtNotSaid": "Dein Server sagt nicht, wem dieser Name gehört. Es kann ein Konto wie jedes andere sein.",
   "servicesFor": "Was dafür spricht",
   "servicesForReserved": "Dein Server hält diesen Namen für ein eigenes Programm frei. Niemand sonst kann ihn nehmen.",
   "servicesForUsual": "Sie ist auf deinem eigenen Server und hat den üblichen Namen einer solchen Verbindung.",

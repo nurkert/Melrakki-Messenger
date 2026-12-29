@@ -127,6 +127,27 @@ void main() {
     expect(server.asked.any((q) => q.startsWith('name')), isFalse);
   });
 
+  test('the name of a person whom a bridge brings is not that of a bot, and '
+      'a server that says nothing about names is named', () async {
+    server
+      ..add('whatsapp_49', state: NameState.reserved)
+      ..add('signalbot', state: NameState.refused);
+    final search = await open();
+    final person = await search.typed(here('whatsapp_49'), whatsapp);
+    expect(BridgeQuestion.describe(person!).doubts, {
+      ServiceDoubt.noChats,
+      ServiceDoubt.unusualName,
+    });
+    final silent = await search.typed(
+      here('signalbot'),
+      const ServiceId('signal'),
+    );
+    expect(BridgeQuestion.describe(silent!).doubts, {
+      ServiceDoubt.noChats,
+      ServiceDoubt.notSaid,
+    });
+  });
+
   test(
     'a second one beside a bridge that has made no chat is not sure',
     () async {

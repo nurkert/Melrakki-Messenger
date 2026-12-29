@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
 import 'package:app/src/notices/system_notices.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
@@ -502,6 +504,60 @@ void main() {
       expect(inDialog(find.text('What speaks against it')), findsNothing);
       await say(app, 'Use it');
       expect(account.services.calls.last, 'show $bot');
+    });
+
+    testApp('what the yes finds out about a typed one stands on its page', (
+      tester,
+    ) async {
+      const bot = '@signalbot:example.org';
+      FoundService typed(Set<ServiceDoubt> doubts) =>
+          foundService('signal', 'Signal', isTyped: true, doubts: doubts);
+      final before = typed({ServiceDoubt.noChats});
+      final account = alone()
+        ..services.addresses[bot] = TypedAddress(before)
+        ..services.problems[before.id] = ServiceProblem.changed;
+      final app = await open(tester, account);
+      await app.run(AppAction.openServices);
+      await app.tap(search);
+      await app.tap(type);
+      await tester.enterText(inDialog(find.byType(EditableText)), bot);
+      await app.settle();
+      await say(app, 'Look at it');
+      final ordinary = find.textContaining('it is an account like any other');
+      expect(ordinary, findsNothing);
+      account.services.typedNow = typed({
+        ServiceDoubt.noChats,
+        ServiceDoubt.ordinaryAccount,
+      });
+      await say(app, 'Use it all the same');
+      expect(ordinary, findsOneWidget);
+      expect(find.textContaining('Look at it once more'), findsOneWidget);
+    });
+
+    testApp('a late answer to a yes does not take anybody elsewhere', (
+      tester,
+    ) async {
+      final account = alone();
+      account.services
+        ..canSignIn = true
+        ..named = [
+          foundService('signal', 'Signal', doubts: {ServiceDoubt.noChats}),
+        ];
+      final connection =
+          account.connections.all['@signalbot:example.org signal'] =
+              FakeConnection();
+      final app = await open(tester, account);
+      await app.run(AppAction.openServices);
+      await app.tap(search);
+      await app.tap(signal);
+      final gate = Completer<void>();
+      account.services.delay = gate.future;
+      await say(app, 'Use it all the same');
+      await app.tap(find.bySemanticsLabel('Back').hitTestable());
+      gate.complete();
+      await app.settle();
+      expect(account.services.calls, contains('show @signalbot:example.org'));
+      expect(connection.calls, isEmpty);
     });
 
     testApp('two for one service are told apart, and none is chosen', (

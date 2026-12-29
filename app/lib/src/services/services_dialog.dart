@@ -620,7 +620,8 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
   /// The user has said yes to one that has made no chat yet, so the next thing
   /// is to sign in there.
   void _isShown(FoundService service) {
-    if (!mounted) return;
+    // Whoever has gone on meanwhile stays where they are.
+    if (!mounted || (_typed?.id ?? _about) != service.id) return;
     setState(() {
       _about = _typed = null;
       _isTyping = false;
@@ -690,8 +691,10 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
         final order = a.name.toLowerCase().compareTo(b.name.toLowerCase());
         return order != 0 ? order : a.id.compareTo(b.id);
       });
+    final typed = _typed;
     final about =
-        _typed ??
+        // As it is by now, if a yes has shown something new.
+        (typed != null && now.typed?.id == typed.id ? now.typed : typed) ??
         lines[_about]?.found ??
         byName.where((one) => one.id == _about).firstOrNull;
     return AppDialog.pages(

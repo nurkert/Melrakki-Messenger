@@ -392,6 +392,82 @@ void main() {
       expect(account.services.now.shown, isEmpty);
     });
 
+    test('the yes asks once more whose name it is', () async {
+      people({whatsapp});
+      void says(String code) =>
+          server.overrides['/register/available'] = (_) =>
+              (400, {'errcode': code});
+      says('M_EXCLUSIVE');
+      await account.signInTo(server);
+      final services = account.services;
+      await services.search();
+      final found = services.now.byName!.single;
+      final typed = (await services.typed(whatsapp)).found!;
+      expect(found.doubts, {ServiceDoubt.noChats});
+      // Somebody else has it by now.
+      says('M_USER_IN_USE');
+      for (final one in [found, typed]) {
+        expect(await services.show(one), ServiceProblem.changed);
+        expect(services.now.shown, isEmpty);
+      }
+      // The page says so, and a yes to that counts.
+      final now = services.now.byName!.single;
+      expect(now.id, found.id);
+      expect(now.isTyped, isFalse);
+      expect(now.doubts, contains(ServiceDoubt.ordinaryAccount));
+      expect(
+        services.now.typed!.doubts,
+        contains(ServiceDoubt.ordinaryAccount),
+      );
+      people({});
+      expect(await services.show(now), ServiceProblem.changed);
+      expect(services.now.byName, isEmpty, reason: 'nobody is there');
+      people({whatsapp});
+      expect(await services.show(services.now.typed!), ServiceProblem.changed);
+      expect(await services.show(services.now.typed!), isNull);
+      expect(written(), isEmpty);
+    });
+
+    test('another key since the look refuses one yes, not all', () async {
+      people({whatsapp});
+      keys[whatsapp] = 'one';
+      await account.signInTo(server);
+      final services = account.services;
+      await services.search();
+      keys[whatsapp] = 'two';
+      final found = services.now.byName!.single;
+      expect(await services.show(found), ServiceProblem.changed);
+      expect(services.now.shown, isEmpty);
+      expect(await services.show(services.now.byName!.single), isNull);
+    });
+
+    test('a typed one is told apart from what was found by its name', () async {
+      people({whatsapp});
+      await account.signInTo(server);
+      await account.services.search();
+      final far = await account.services.typed('@whatsappbot:elsewhere.test');
+      expect(far.found!.doubts, contains(ServiceDoubt.several));
+    });
+
+    test('a search asks nothing for the session after it', () async {
+      server.overrides['/profile/'] = (_) =>
+          (429, {'errcode': 'M_LIMIT_EXCEEDED', 'retry_after_ms': 1500});
+      await account.signInTo(server);
+      final search = account.services.search();
+      await until(
+        Stream<void>.periodic(const Duration(milliseconds: 20)),
+        () => asked('/profile/@').where((p) => p.contains('bot')).length,
+        (count) => count >= 4,
+      );
+      await account.signOut();
+      await search;
+      server.calls.clear();
+      await account.signInTo(server);
+      await Future<void>.delayed(const Duration(seconds: 2));
+      expect(asked('/profile/@').where((p) => p.contains('bot')), isEmpty);
+      expect(account.services.now.byName, isNull);
+    });
+
     test('a server that does not answer leaves it open', () async {
       server.overrides['/profile/'] = (_) => (500, <String, Object?>{});
       await account.signInTo(server);

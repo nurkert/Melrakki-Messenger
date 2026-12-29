@@ -255,14 +255,43 @@ final class BridgeSearch {
   }
 
   /// The bot with the full ID [id], which the user has typed for [service].
+  /// With [hasOthers] there are more for the same, which this does not look for.
   /// Null if that is no ID, or their own. Never fails, and ends in time.
-  Future<BridgeCandidate?> typed(String id, ServiceId service) async {
-    final bot = id.trim();
+  Future<BridgeCandidate?> typed(
+    String id,
+    ServiceId service, {
+    bool hasOthers = false,
+  }) => _lookAt(id.trim(), service, Evidence.typedByUser, hasOthers: hasOthers);
+
+  /// Looks at [one] anew, right before the user says yes to it: what the server
+  /// has said of it can be old. The same way as [typed].
+  Future<BridgeCandidate?> again(
+    BridgeCandidate one, {
+    bool hasOthers = false,
+  }) => _lookAt(
+    one.bot,
+    one.service,
+    one.evidence.contains(Evidence.typedByUser) ? Evidence.typedByUser : null,
+    hasOthers:
+        hasOthers || one.warnings.contains(CandidateWarning.severalForService),
+  );
+
+  Future<BridgeCandidate?> _lookAt(
+    String bot,
+    ServiceId service,
+    Evidence? evidence, {
+    required bool hasOthers,
+  }) async {
     final facts = _Facts.of(this);
     if (facts == null || partsOfUserId(bot) == null || bot == facts.account) {
       return null;
     }
-    facts.typed = (bot: bot, service: service);
+    facts.wanted = (
+      bot: bot,
+      service: service,
+      evidence: evidence,
+      hasOthers: hasOthers,
+    );
     await Future.wait([
       facts.readRooms(),
       facts.askProfile(bot),
@@ -424,7 +453,8 @@ final class _Facts {
   final String account;
   final String _server;
 
-  ({String bot, ServiceId service})? typed;
+  /// The one that is looked at alone.
+  ({String bot, ServiceId service, Evidence? evidence, bool hasOthers})? wanted;
   final unanswered = <BridgeFinder>{};
 
   var _rooms = const <MarkedRoom>[];
@@ -617,7 +647,12 @@ final class _Facts {
         }
       }
     }
-    if (typed case (:final bot, :final service)) {
+    if (wanted case (
+      :final bot,
+      :final service,
+      :final evidence,
+      hasOthers: _,
+    )) {
       final profile = _book.profiles
           .where((one) => one.service == service)
           .firstOrNull;
@@ -626,10 +661,13 @@ final class _Facts {
         service,
         profile,
         profile == null ? BridgeText(service.value, max: 40) : _nameIn(profile),
-        Evidence.typedByUser,
+        evidence,
       );
     }
-    final services = <ServiceId, int>{};
+    final services = <ServiceId, int>{
+      if (wanted case (:final service, hasOthers: true, bot: _, evidence: _))
+        service: 1,
+    };
     for (final (_, service) in found.keys) {
       services[service] = (services[service] ?? 0) + 1;
     }

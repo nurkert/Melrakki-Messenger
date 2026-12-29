@@ -3326,6 +3326,8 @@
   "servicesEach": "Services",
   "servicesDoubtServer": "Another server runs it, not yours. Whoever runs that one gets what you write there and the key to your account at the service.",
   "servicesDoubtNoChats": "It has made no chat for you yet. A name alone does not show what it is.",
+  "servicesDoubtNameKept": "Its name is not the usual one. Your server keeps such names also for the people whom a connection brings.",
+  "servicesDoubtNotSaid": "Your server does not say whose name this is. It can be an account like any other.",
   "servicesFor": "What speaks for it",
   "servicesForReserved": "Your server keeps this name for a program of its own. Nobody else can take it.",
   "servicesForUsual": "It is on your own server and has the usual name of such a connection.",
