@@ -32,6 +32,7 @@ class AppTimelineView extends StatefulWidget {
     required this.ids,
     required this.itemBuilder,
     required this.toNewestLabel,
+    this.toNewestEnd = 20,
     this.controller,
     this.startAt,
     this.notice,
@@ -57,6 +58,10 @@ class AppTimelineView extends StatefulWidget {
   /// Names the button at the bottom. It gets the number of items that arrived
   /// below since the newest was in view.
   final String Function(int arrived) toNewestLabel;
+
+  /// What the button that leads there leaves free at its end, so that it stands
+  /// above the round button of the field.
+  final double toNewestEnd;
   final AppTimelineController? controller;
 
   /// The item to begin with, near the top, such as the first unread one. It
@@ -1096,28 +1101,43 @@ class _AppTimelineViewState extends State<AppTimelineView> {
             ),
           ),
         Positioned(
-          left: 20,
-          right: 20,
+          left: 0,
+          right: 0,
           bottom: widget.bottomPadding - 4,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AnimatedSwitcher(
-                duration: theme.duration(AppDurations.base),
-                child: _isAway
-                    ? _ToNewest(
-                        label: widget.toNewestLabel(_arrived),
-                        showsLabel: _arrived > 0,
-                        onPressed: _toNewest,
-                      )
-                    : const SizedBox(),
+              Padding(
+                padding: EdgeInsetsDirectional.only(
+                  start: 20,
+                  end: widget.toNewestEnd,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  heightFactor: 1,
+                  child: AnimatedSwitcher(
+                    duration: theme.duration(AppDurations.base),
+                    child: _isAway
+                        ? _ToNewest(
+                            label: widget.toNewestLabel(_arrived),
+                            showsLabel: _arrived > 0,
+                            onPressed: _toNewest,
+                          )
+                        : const SizedBox(),
+                  ),
+                ),
               ),
               AnimatedSwitcher(
                 duration: theme.duration(AppDurations.base),
                 child: widget.notice == null
                     ? const SizedBox()
                     : Padding(
-                        padding: EdgeInsets.only(top: _isAway ? 8 : 0),
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          _isAway ? 8 : 0,
+                          20,
+                          0,
+                        ),
                         child: AppMeasured(
                           // The one before may still be fading out.
                           key: ValueKey(widget.notice!.key),

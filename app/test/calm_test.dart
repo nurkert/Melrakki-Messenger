@@ -6,6 +6,7 @@ import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/gestures.dart' show HitTestTarget;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -371,4 +372,95 @@ void main() {
       },
     );
   }
+
+  group('the button to the newest message', () {
+    for (final (name, size, scale, brightness, isRtl) in [
+      ('phone', phone, 1.0, Brightness.light, false),
+      ('phone-dark', phone, 1.0, Brightness.dark, false),
+      ('large', const Size(360, 740), 2.0, Brightness.dark, false),
+      ('mirrored', phone, 1.0, Brightness.light, true),
+      ('wide', desktop, 1.0, Brightness.light, false),
+    ]) {
+      testWidgets(
+        'stands above the round one of the field, $name',
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+        (tester) async {
+          final app = await open(tester, size: size, scale: scale);
+          tester.platformDispatcher.platformBrightnessTestValue = brightness;
+          if (isRtl) {
+            await app.showMirrored(
+              UncontrolledProviderScope(
+                container: (app.phase as Unlocked).content,
+                child: ActionScope(
+                  registry: ActionRegistry(),
+                  keymap: Keymap.defaults,
+                  child: const ConversationView(chatId: 'busy'),
+                ),
+              ),
+            );
+          }
+          await app.settle();
+          final button = find.descendant(
+            of: find.byType(AppTimelineView),
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is AppPressable &&
+                  (w.label == 'To the newest message' ||
+                      (w.label?.contains('new message') ?? false)),
+            ),
+          );
+          expect(button, findsNothing);
+          await tester.drag(find.byType(AppTimelineView), const Offset(0, 400));
+          await app.settle();
+          final field = find.byType(AppComposer);
+          double middle() => tester.getCenter(find.byType(AppVoiceButton)).dx;
+          double gap() =>
+              tester.getTopLeft(field).dy - tester.getBottomLeft(button).dy;
+          final round = tester.getRect(button);
+          expect(round.size, const Size.square(44));
+          expect(round.center.dx, moreOrLessEquals(middle(), epsilon: 0.5));
+          expect(
+            round.center.dx < tester.getCenter(field).dx,
+            isRtl,
+            reason: 'at the end',
+          );
+          final before = gap();
+          expect(before, greaterThan(0));
+          await app.picture('to-newest-$name', isCut: true);
+
+          // What has come is said in words, from the same edge on.
+          for (var i = 0; i < 12; i++) {
+            timeline.receive(message('one more', sender: ben));
+          }
+          await app.settle();
+          final words = tester.getRect(button);
+          expect(words.width, greaterThan(round.width));
+          expect(
+            isRtl ? words.left : words.right,
+            moreOrLessEquals(isRtl ? round.left : round.right, epsilon: 0.5),
+          );
+          expect(words.left, greaterThanOrEqualTo(0));
+          final said = find.descendant(
+            of: button,
+            matching: find.byType(RichText),
+          );
+          for (final text in tester.renderObjectList<RenderParagraph>(said)) {
+            expect(text.didExceedMaxLines, isFalse);
+          }
+          await app.picture('to-newest-count-$name', isCut: true);
+
+          // It goes along with the field and the keyboard.
+          await tester.enterText(
+            find.descendant(of: field, matching: find.byType(EditableText)),
+            'one\ntwo\nthree',
+          );
+          await app.keyboard(200);
+          expect(gap(), moreOrLessEquals(before, epsilon: 0.5));
+          await app.tap(button);
+          await app.settle();
+          expect(button, findsNothing);
+        },
+      );
+    }
+  });
 }

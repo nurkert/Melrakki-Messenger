@@ -127,6 +127,7 @@ A style of our own between the systems: blurred, calm, a hairline and a soft sha
 - For a screen reader the message stays one part: after its text "The sender's preview of" and the site, and an action that opens the link.
 - "Link previews" in the account has two switches, for encrypted chats (off at first) and for all others (on). They work at once. A device at work has none.
 - What can be done with a message is in its menu: right click, long press, or Enter or the space bar on the focused message.
+- **The way to the newest message** is a round button at the end side, on one line with the round button of the field below it, so that both are one column. What has arrived stands in it in words, and it grows from there towards the middle. It goes along with the field and the keyboard.
 - A toast at the bottom lifts the newest messages by its height, so that it lies on none of them. Whoever reads further up is not moved.
 - The title, the count of pins and the way back float on the layer that blurs the messages below them, see "What floats, and the lights".
 - **Somebody who cannot read along** is told once in two lines, a number and the first two names: "3 people cannot read along yet", "Anna, Ben and 1 more". Whoever reads along on one of their devices is not in that number. If nobody of them has a device, it says just that: people at another service have none, and yet they get the messages. "Got it" and "Show" stand in one row. Afterwards it is one line. That people have no device at all is told in full once for all chats.
