@@ -495,7 +495,7 @@ void main() {
       final which = await services.typed('@wa:example.test');
       expect(which.problem, AddressProblem.whichService);
       expect(which.services, containsPair('whatsapp', 'WhatsApp'));
-      expect(asked('/profile/@'), isEmpty, reason: 'nobody was asked yet');
+      expect(asked('@wa:'), isEmpty, reason: 'nobody was asked yet');
       final two = await services.typed('@metabot:example.test');
       expect(two.services.keys, {'instagram', 'messenger'});
       expect(
