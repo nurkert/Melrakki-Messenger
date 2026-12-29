@@ -43,6 +43,7 @@ for part in $parts; do
     python3 tool/generate_tokens.py --check
     python3 tool/generate_icons.py --check
     python3 tool/generate_scenes.py --check
+    sh tool/generate_app_icon.sh --check
     python3 tool/generate_headers.py --check
     python3 tool/check_l10n.py
     dart format --output none --set-exit-if-changed app/lib app/test app/integration_test packages tool

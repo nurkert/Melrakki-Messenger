@@ -42,7 +42,7 @@ const STILL =
   pawL('q') +
   pawR();
 export const SHADOW = `<g class="under" fill="var(--scene-ink)"><ellipse class="ul" cx="292" cy="946" rx="60" ry="6" opacity=".15"/><ellipse cx="399" cy="954" rx="69" ry="7" opacity=".17"/><ellipse cx="528" cy="946" rx="98" ry="6" opacity=".15"/></g>`;
-/* ---- the head, the same for every fox: DESIGN.md, "The fox", and brand/app-icon.svg ---- */
+/* ---- the head, the same for every fox: DESIGN.md, "The fox", and brand/app-icon-awake.svg ---- */
 export const SKULL =
   'M0 -222C100 -222 182 -196 230 -128C270 -70 310 2 312 66C314 130 232 176 166 232C116 274 60 316 0 316C-60 316 -116 274 -166 232C-232 176 -314 130 -312 66C-310 2 -270 -70 -230 -128C-182 -196 -100 -222 0 -222Z';
 const MASK =

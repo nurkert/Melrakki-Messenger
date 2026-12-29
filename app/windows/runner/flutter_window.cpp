@@ -33,6 +33,8 @@ bool FlutterWindow::OnCreate() {
       GetHandle(), flutter_controller_->engine()->messenger());
   notices_ = std::make_unique<SystemNotices>(
       GetHandle(), flutter_controller_->engine()->messenger());
+  icon_ = std::make_unique<LauncherIcon>(
+      GetHandle(), flutter_controller_->engine()->messenger());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -49,6 +51,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   drops_ = nullptr;
   notices_ = nullptr;
+  icon_ = nullptr;
   frame_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;

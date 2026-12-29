@@ -34,7 +34,7 @@ void main() {
               child: Center(
                 child: RepaintBoundary(
                   key: drawn,
-                  child: const AppFoxHead(size: AppCover.headSize),
+                  child: const AppCurledFox(size: AppCover.signSize),
                 ),
               ),
             ),
@@ -101,7 +101,7 @@ void main() {
     await app.start(size: screen);
     final fox = find.descendant(
       of: find.byType(AppCover),
-      matching: find.byType(AppFoxHead),
+      matching: find.byType(AppCurledFox),
     );
     await app.until(() => keys.asked == 1);
     expect(app.phase, isA<Locked>());

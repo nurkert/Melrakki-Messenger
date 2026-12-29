@@ -41,6 +41,7 @@ import '../workplace/leave_device.dart';
 import 'account_page_dialog.dart';
 import 'full_swipe.dart';
 import 'identity_dialog.dart' show inGroups;
+import 'launcher_icon_dialog.dart';
 
 /// Who is signed in, and the way out.
 class AccountDialog extends ConsumerStatefulWidget {
@@ -208,6 +209,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
               const NoticesRow(),
               const ListensAtEarRow(),
               const FullSwipeRow(),
+              const LauncherIconRow(),
               const LinkPreviewsRow(),
               const ServicesRow(),
               // The only way to them without a keyboard.

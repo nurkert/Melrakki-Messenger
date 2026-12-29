@@ -62,7 +62,7 @@ The chat with Jonas Weber holds a link with the preview of its sender. The quest
 
 ## The list
 
-`lively.js` and `lively.css`: the northern lights below the list, the layer behind what floats at the top, green for what is new, and the head of the fox. "Aussehen" stands at the lower end of the list on a computer and is only in the draft.
+`lively.js` and `lively.css`: the northern lights below the list, the layer behind what floats at the top, green for what is new, and the sign of the app. "Aussehen" stands at the lower end of the list on a computer and is only in the draft.
 
 `actions.js` and `actions.css`: a request stands between the chats and can be accepted, a chat is swiped to the left for "Stumm" and "Löschen", all the way deletes it, and a search hit or an answered message in the chat gets the light of its own shape. Many requests, a slow or failing server, chats of a bridge and the setting for a full swipe are only in the app.
 
