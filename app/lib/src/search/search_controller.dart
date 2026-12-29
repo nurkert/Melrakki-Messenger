@@ -76,8 +76,12 @@ final class SearchResults extends Notifier<SearchView> {
       final isReady =
           next.readiness == SearchReadiness.ready &&
           state.readiness != SearchReadiness.ready;
-      state = state.copyWith(readiness: next.readiness);
-      // More can be found now.
+      final isTooShort = SearchQuery(ref.read(chatSearchProvider)).isTooShort;
+      // More can be found now, so what is there is not the answer yet.
+      state = state.copyWith(
+        readiness: next.readiness,
+        isWaiting: isReady && !isTooShort ? true : null,
+      );
       if (isReady) _askAgain(Duration.zero);
     });
     ref
@@ -142,6 +146,8 @@ final class SearchResults extends Notifier<SearchView> {
   Future<void> _ask() async {
     final asked = ++_asked;
     final query = SearchQuery(ref.read(chatSearchProvider));
+    // As it is now: what the index learns meanwhile is not in the answer.
+    final readiness = _search.status.readiness;
     // Whoever has scrolled keeps what is there.
     final count = state.query == query ? state.hits.length : 0;
     SearchPage? page;
@@ -160,7 +166,7 @@ final class SearchResults extends Notifier<SearchView> {
       hits: page?.hits ?? const [],
       next: page?.next,
       hasFailed: page == null,
-      readiness: _search.status.readiness,
+      readiness: readiness,
       openId: state.openId,
     );
   }

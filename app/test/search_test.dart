@@ -284,6 +284,42 @@ void main() {
         expect(find.text('Nothing on this device matches.'), findsOneWidget);
       }, platform: TargetPlatform.iOS);
 
+      testApp('does not trust what was found before the last word', (
+        tester,
+      ) async {
+        final app = await searching(tester);
+        app.account.search.hits = [hit('ask mira about it', chatId: 'a')];
+        // Together, as a keyboard sends a word that it has completed.
+        await tester.enterText(_listField, 'mira');
+        await confirm(app);
+        expect(isOpen(), isFalse);
+      }, platform: TargetPlatform.iOS);
+
+      for (final isAsking in [false, true]) {
+        testApp('does not trust one that the index knew before it was ready'
+            '${isAsking ? ', while it is asked' : ''}', (tester) async {
+          final app = await searching(tester);
+          final search = app.account.search;
+          search.status = const SearchStatus(SearchReadiness.behind);
+          final first = Completer<void>(), second = Completer<void>();
+          if (isAsking) search.delay = first.future;
+          await tester.enterText(_listField, 'mira');
+          await app.settle();
+          search
+            ..hits = [hit('ask mira about it', chatId: 'a')]
+            ..delay = second.future
+            ..status = const SearchStatus(SearchReadiness.ready);
+          first.complete();
+          await app.settle();
+          await confirm(app);
+          expect(isOpen(), isFalse, reason: 'it is looked for again');
+          second.complete();
+          await app.settle();
+          await confirm(app);
+          expect(isOpen(), isFalse, reason: 'two now');
+        }, platform: TargetPlatform.iOS);
+      }
+
       testApp('does not trust one while more can come', (tester) async {
         final app = await searching(tester);
         final search = app.account.search;

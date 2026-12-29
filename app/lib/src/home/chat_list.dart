@@ -122,9 +122,12 @@ class _ChatListState extends ConsumerState<ChatList> {
     final typed = ref.read(chatSearchProvider);
     if (typed.trim().isEmpty) return false;
     final view = ref.read(searchResultsProvider);
+    final query = SearchQuery(typed);
     final isSettled =
-        SearchQuery(typed).isTooShort ||
-        view.readiness == SearchReadiness.ready &&
+        query.isTooShort ||
+        // The keyboard can send a word and the confirming at once.
+        view.query == query &&
+            view.readiness == SearchReadiness.ready &&
             !view.hasFailed &&
             !view.isWaiting &&
             view.next == null;
