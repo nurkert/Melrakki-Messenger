@@ -378,8 +378,12 @@ final class Hands: XCTestCase {
           // Only a finger on "Paste" gives it away. One beside it does not.
           let paste = app.descendants(matching: .any)["Paste"].firstMatch
           if paste.exists {
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)).tap()
-            try until("the refusal") { $0.reports["clipboard"]?.hasPrefix("refused") ?? false }
+            let beside = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
+            try insist(on: "the refusal") {
+              beside.tap()
+            } until: {
+              state()?.reports["clipboard"]?.hasPrefix("refused") ?? false
+            }
           }
         }
         expectNoQuestion(name)
