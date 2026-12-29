@@ -85,8 +85,12 @@ void main() {
     await enter(bot, chatId);
     expect(await opening, isA<BotChatOpened>());
 
-    // A new device has the service at once, and hides that chat.
+    // A new device offers the service at once. An entry alone is not enough:
+    // the server could have left out that it was stopped since.
     final mac = await nextDevice(user, recoveryKey, loadProfiles: profiles);
+    final offered = await shows(mac, id, (one) => one.stop!.isOnlyNew);
+    expect(mac.account.chats.any((chat) => chat.id == chatId), isTrue);
+    expect(await mac.account.services.showAgain(offered), isNull);
     final there = await shows(mac, id, (one) => one.stop == null);
     expect(there.name, (await known(phone, id)).shown.serviceName.value);
     await eventually(

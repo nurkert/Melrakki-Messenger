@@ -34,6 +34,22 @@ abstract interface class BridgeShares {
 /// each device, so they are of no use between two.
 typedef BridgePair = ({String bot, String service});
 
+/// By device the time of its latest stop. Each device counts for itself: the
+/// clock of one says nothing about what it knew of another.
+typedef StopTimes = Map<String, int>;
+
+/// Whether [over] does not cover [stop], so that nobody has seen it yet.
+bool stands(Stamp stop, StopTimes over) => stop.time > (over[stop.device] ?? 0);
+
+/// Those of [times] that [over] does not cover, so which nobody has seen yet.
+StopTimes standing(StopTimes times, StopTimes over) => {
+  for (final MapEntry(key: device, value: time) in times.entries)
+    if (time > (over[device] ?? 0)) device: time,
+};
+
+/// The later time of each device.
+StopTimes joined(StopTimes a, StopTimes b) => {...a, ...standing(b, a)};
+
 /// That the user has said yes to a bridge, or has removed it.
 ///
 /// For the device that reads it this is a proposal: it has the yes of the user
@@ -42,7 +58,7 @@ typedef BridgePair = ({String bot, String service});
 final class SharedYes {
   const SharedYes({
     required this.at,
-    this.over,
+    this.over = const {},
     this.name = '',
     this.identity,
     this.profile,
@@ -54,7 +70,7 @@ final class SharedYes {
 
   const SharedYes.gone(this.at)
     : isGone = true,
-      over = null,
+      over = const {},
       name = '',
       identity = null,
       profile = null,
@@ -69,8 +85,8 @@ final class SharedYes {
   /// Whether the user has removed the bridge.
   final bool isGone;
 
-  /// The latest stop of which the user knew. Null without one.
-  final Stamp? over;
+  /// The stops of which the user knew.
+  final StopTimes over;
   final String name;
   final String? identity;
   final String? profile;
@@ -83,14 +99,16 @@ final class SharedYes {
 
   /// Whether [stop] still stands after this yes. A stop that the user did not
   /// know then does, also if the yes is the later one.
-  bool isStoppedBy(Stamp stop) => over == null || stop.compareTo(over!) > 0;
+  bool isStoppedBy(Stamp stop) => stands(stop, over);
 
   /// Null for everything that is damaged or beyond the limits.
   static SharedYes? read(Map<String, Object?> json) {
     final at = readStamp(json['at']);
     if (at == null) return null;
     if (json['gone'] == true) return SharedYes.gone(at);
-    final over = readStamp(json['over']);
+    final over = json['over'] == null
+        ? const <String, int>{}
+        : readStopTimes(json['over']);
     final announced = _names(json['announced']);
     final evidence = _names(json['evidence']);
     final warnings = _names(json['warnings']);
@@ -106,7 +124,7 @@ final class SharedYes {
             _fits(identity) &&
             _fits(profile) &&
             (added == null || added is String && _fits(added)) &&
-            (over != null || json['over'] == null) &&
+            over != null &&
             announced != null &&
             evidence != null &&
             warnings != null) {
@@ -130,7 +148,7 @@ final class SharedYes {
   Map<String, Object?> toJson() => {
     'at': writeStamp(at),
     'gone': isGone ? true : null,
-    'over': over == null ? null : writeStamp(over!),
+    'over': over.isEmpty ? null : over,
     'name': isGone ? null : name,
     'identity': identity,
     'profile': profile,
@@ -172,15 +190,22 @@ final class SharedStop {
     );
   }
 
-  Map<String, Object?> toJson() => {
-    'at': writeStamp(at),
-    'other': hasOtherIdentity ? true : null,
-    'identity': identity,
-    'announced': [
-      for (final name in announced.take(_mostNames))
-        if (_fits(name)) name,
-    ],
-  };
+  /// With as many names as have room. That there is a stop always has to get
+  /// there, and a bot can give itself as many names as it likes.
+  Map<String, Object?> toJson() {
+    final names = <String>[];
+    for (final name in announced) {
+      if (_bytes([...names, name]) <= _mostOfNames) names.add(name);
+    }
+    return {
+      'at': writeStamp(at),
+      'other': hasOtherIdentity ? true : null,
+      'identity': _fits(identity) ? identity : null,
+      'announced': names,
+    };
+  }
+
+  static const _mostOfNames = 100;
 }
 
 /// Who the user is at a service, and who they are not.
@@ -206,9 +231,10 @@ final class SharedBridges {
         }
         continue;
       }
-      final [kind, bot, ...rest] = key.split(' ').length < 3
-          ? const ['', '']
-          : key.split(' ');
+      final parts = key.split(' ');
+      // A stop has the device that wrote it in its name.
+      if (parts.first == _stop && parts.length > 1) parts.removeAt(1);
+      final [kind, bot, ...rest] = parts.length < 3 ? const ['', ''] : parts;
       final service = rest.join(' ');
       if (partsOfUserId(bot) == null ||
           bot == account ||
@@ -220,7 +246,9 @@ final class SharedBridges {
         case _yes when all.yes.length < mostShared:
           if (SharedYes.read(json) case final one?) all.yes[pair] = one;
         case _stop:
-          if (SharedStop.read(json) case final one?) all.stops[pair] = one;
+          if (SharedStop.read(json) case final one?) {
+            (all.stops[pair] ??= []).add(one);
+          }
         case _own:
           all.own[pair] = (
             own: _users(json['own']),
@@ -234,12 +262,19 @@ final class SharedBridges {
   /// Far more than somebody has.
   static const mostShared = 100;
 
-  /// How many bytes everything together may have with one more yes. What
-  /// remains is for stops, which always have to get there.
-  static const roomForYes = 9 * 1024;
+  /// How many bytes everything together may have with one more entry. A stop is
+  /// never asked, because it always has to get there, so there is room for one
+  /// of each yes in this.
+  static const room = 11 * 1024;
+
+  /// What the name and the value of a stop have at most beside the bridge.
+  static const _sizeOfStop = 270;
 
   final Map<BridgePair, SharedYes> yes;
-  final Map<BridgePair, SharedStop> stops;
+
+  /// Each device writes only its own latest one, so none can take the place of
+  /// that of another device.
+  final Map<BridgePair, List<SharedStop>> stops;
   final Map<BridgePair, SharedOwn> own;
 
   /// By service the bot through which new chats go.
@@ -251,10 +286,15 @@ final class SharedBridges {
   static const _use = 'use';
   static const _chat = 'chat';
 
+  /// When each device has stopped [pair] last.
+  StopTimes timesOf(BridgePair pair) => {
+    for (final SharedStop(:at) in stops[pair] ?? const []) at.device: at.time,
+  };
+
   static String keyOfYes(BridgePair pair) =>
       '$_yes ${pair.bot} ${pair.service}';
-  static String keyOfStop(BridgePair pair) =>
-      '$_stop ${pair.bot} ${pair.service}';
+  static String keyOfStop(BridgePair pair, String device) =>
+      '$_stop $device ${pair.bot} ${pair.service}';
   static String keyOfOwn(BridgePair pair) =>
       '$_own ${pair.bot} ${pair.service}';
   static String keyForNewChats(String service) => '$_use $service';
@@ -282,20 +322,25 @@ final class SharedBridges {
   /// Whether other devices could read [pair].
   static bool canShare(BridgePair pair) => _isService(pair.service);
 
+  /// Whether [key] can be written without taking the room of a stop.
   static bool hasRoomFor(
     Map<String, Map<String, Object?>> values,
     String key,
     Map<String, Object?> value,
   ) {
+    final all = {...values, key: value};
+    // What a record has beside its value.
+    int sizeOf(String name, int value) => name.length + 120 + value;
     var size = 0;
-    for (final MapEntry(key: name, value: one) in {
-      ...values,
-      key: value,
-    }.entries) {
-      // What a record has beside its value.
-      size += name.length + 120 + utf8.encode(jsonEncode(one)).length;
+    for (final MapEntry(key: name, value: one) in all.entries) {
+      size += sizeOf(name, _bytes(one));
+      if (!name.startsWith('$_yes ') || one['gone'] == true) continue;
+      final pair = name.substring(_yes.length);
+      if (!all.keys.any((k) => k.startsWith('$_stop ') && k.endsWith(pair))) {
+        size += sizeOf(pair, _sizeOfStop);
+      }
     }
-    return size <= roomForYes;
+    return size <= room;
   }
 
   static bool _isService(String service) =>
@@ -330,6 +375,17 @@ Stamp? readStamp(Object? json) => switch (json) {
 
 List<Object?> writeStamp(Stamp stamp) => [stamp.time, stamp.device];
 
+int _bytes(Object? json) => utf8.encode(jsonEncode(json)).length;
+
+/// Null for anything else than times of devices.
+StopTimes? readStopTimes(Object? json) =>
+    json is Map &&
+        json.length <= _mostDevices &&
+        json.entries.every((one) => readStamp([one.value, one.key]) != null)
+    ? json.cast<String, int>()
+    : null;
+
+const _mostDevices = 50;
 const _latest = 1 << 52;
 const _mostNames = 16;
 const _longest = 100;

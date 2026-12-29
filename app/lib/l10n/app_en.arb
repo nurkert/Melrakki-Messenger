@@ -3332,9 +3332,18 @@
       }
     }
   },
+  "servicesStopTitleNew": "Show {name} like this here too?",
+  "@servicesStopTitleNew": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "servicesStopText": "Its chats show everybody until you have looked at it.",
   "servicesStopOpen": "Look at it",
-  "servicesStopUnchecked": "You said yes to it on another device. This one could not ask your server yet whether it is the same. It tries again by itself.",
+  "servicesStopUnchecked": "You said yes to it on another device. This one could not ask your server yet whether it is the same. It tries again once it is online.",
+  "servicesStopNew": "You said yes to it on another device. Every device asks once for itself.",
   "servicesStopNotHere": "You said yes to it on another device. This one looks for itself, and has found something else.",
   "servicesStopTold": "Another of your devices has noticed this.",
   "servicesStopKey": "It has a new key. That happens when somebody sets it up anew on your server. If nobody told you, ask whoever runs your server first.",

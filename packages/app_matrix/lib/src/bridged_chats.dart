@@ -336,7 +336,10 @@ final class BridgedChats implements ServiceChats {
 
   /// Whether [user] is the bot of a bridge that the user has confirmed.
   bool isBot(String user) =>
-      _registry?.bridges.any((known) => known.bridge.bot == user) ?? false;
+      _registry?.bridges.any(
+        (known) => known.bridge.bot == user && !(known.stop?.isNew ?? false),
+      ) ??
+      false;
 
   /// Whether [user] is a bot that nobody has to find.
   bool isHiddenBot(String user) =>

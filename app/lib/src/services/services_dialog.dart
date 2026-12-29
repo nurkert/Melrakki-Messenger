@@ -513,7 +513,9 @@ class _StoppedServiceDialogState extends ConsumerState<StoppedServiceDialog> {
         ),
         if (service != null)
           AppButton(
-            label: texts.servicesStopYes,
+            label: service.stop!.isNew
+                ? texts.servicesShow
+                : texts.servicesStopYes,
             kind: AppButtonKind.primary,
             busy: _isBusy,
             onPressed: () => unawaited(_show(service)),
@@ -560,7 +562,7 @@ class ServicesRow extends ConsumerWidget {
     return AppRow(
       icon: AppIcons.group,
       title: AppLocalizations.of(context).bridgeChatsTitle,
-      warns: now.stopped.any((one) => !one.stop!.isUnchecked),
+      warns: now.stopped.any((one) => !one.stop!.isQuiet),
       onPressed: () => unawaited(_open(context, const ServicesDialog())),
     );
   }
@@ -863,7 +865,7 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
         key: ValueKey(line.id),
         icon: AppIcons.warning,
         title: texts.serviceStopTitle(shown.stop!, foreignName(name)),
-        warns: !shown.stop!.isUnchecked,
+        warns: !shown.stop!.isQuiet,
         onPressed: () => unawaited(openStoppedService(context, shown)),
       );
     }

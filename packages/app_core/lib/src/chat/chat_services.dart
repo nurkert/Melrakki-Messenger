@@ -129,6 +129,7 @@ final class ServiceStop {
     this.isProposal = false,
     this.isUnchecked = false,
     this.isTold = false,
+    this.isNew = false,
   }) : otherNames = Set.unmodifiable(otherNames),
        doubts = Set.unmodifiable(doubts);
 
@@ -156,6 +157,22 @@ final class ServiceStop {
 
   /// Another device of the user has stopped it.
   final bool isTold;
+
+  /// The user has said yes only on another device, never on this one.
+  final bool isNew;
+
+  /// Whether it only waits for the user here: nobody has stopped it, and it was
+  /// not found to be another one.
+  bool get isOnlyNew =>
+      isNew &&
+      !isProposal &&
+      !isTold &&
+      !hasOtherIdentity &&
+      !hasOtherDescription &&
+      otherNames.isEmpty;
+
+  /// Whether nothing is wrong with it, so that nobody has to be warned.
+  bool get isQuiet => isUnchecked || isOnlyNew;
 }
 
 /// A service whose chats the user has chosen to see like all others.

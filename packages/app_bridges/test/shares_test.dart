@@ -19,7 +19,7 @@ void main() {
   group('what is shared', () {
     const yes = SharedYes(
       at: Stamp(5, 'A'),
-      over: Stamp(4, 'B'),
+      over: {'B': 4},
       name: 'WhatsApp',
       identity: 'key',
       profile: 'mautrix-whatsapp',
@@ -34,7 +34,7 @@ void main() {
     test('comes back as it was', () {
       final back = SharedYes.read(through(yes.toJson()))!;
       expect(back.toJson(), yes.toJson());
-      expect(back.over, const Stamp(4, 'B'));
+      expect(back.over, {'B': 4});
       expect(back.warnings, {CandidateWarning.ordinaryAccount});
       expect(
         SharedYes.read(through(const SharedYes.gone(Stamp(9, 'A')).toJson()))!
@@ -52,9 +52,10 @@ void main() {
         ),
       )!;
       expect(
-        (stop.at, stop.hasOtherIdentity, stop.identity, stop.announced.single),
-        (const Stamp(7, 'C'), true, 'new', 'x'),
+        (stop.hasOtherIdentity, stop.identity, stop.announced.single),
+        (true, 'new', 'x'),
       );
+      expect(stop.at, const Stamp(7, 'C'));
     });
 
     test('names every field, so that none from before stays', () {
@@ -66,8 +67,8 @@ void main() {
 
     test('a stop that a yes did not know stands', () {
       expect(yes.isStoppedBy(const Stamp(4, 'B')), isFalse);
-      expect(yes.isStoppedBy(const Stamp(4, 'C')), isTrue);
-      expect(yes.isStoppedBy(const Stamp(3, 'Z')), isFalse);
+      expect(yes.isStoppedBy(const Stamp(1, 'C')), isTrue);
+      expect(yes.isStoppedBy(const Stamp(3, 'B')), isFalse);
       expect(
         const SharedYes(at: Stamp(99, 'A')).isStoppedBy(const Stamp(1, '')),
         isTrue,
@@ -92,6 +93,9 @@ void main() {
         ['1', 'A'],
         [5, 'A', 'B'],
         <String, Object?>{},
+        {'A': 5},
+        {'A': 0},
+        {'A': '5'},
       ];
       final long = 'x' * 101;
       Object? any() => random.nextInt(8) == 0
@@ -108,7 +112,7 @@ void main() {
         final stop = {'at': any(), 'other': any(), 'announced': any()};
         final all = SharedBridges.read({
           'yes $_bot whatsapp': through(json),
-          'stop $_bot whatsapp': through(stop),
+          'stop A $_bot whatsapp': through(stop),
           'own $_bot whatsapp': {'own': any(), 'not': any()},
           'use whatsapp': {'bot': any()},
         }, account: alice);
@@ -118,7 +122,10 @@ void main() {
           expect(one.at.time, inInclusiveRange(1, 1 << 52));
           expect(one.toJson().toString().length, lessThan(4000));
           // A yes that knew a stop never comes without it.
-          expect(one.over == null, json['over'] == null);
+          expect(
+            one.over.isEmpty,
+            ((json['over'] ?? const <String, Object?>{}) as Map).isEmpty,
+          );
         }
       }
       expect(read, greaterThan(100));
@@ -186,9 +193,30 @@ void main() {
       }
     }
 
-    test('a new one has the services at once, proven by itself', () async {
+    /// The user says yes once on every device where a bridge is only new.
+    Future<void> shareAll([List<Device>? devices]) async {
+      await syncAll(devices);
+      for (final device in devices ?? [a, b]) {
+        for (final known in device.registry.bridges) {
+          if (known.stop case final stop?
+              when stop.isOnlyNew && !stop.isProposal && stop.doubts.isEmpty) {
+            await device.registry.confirmAgain(known.bridge.id, seen: stop);
+          }
+        }
+      }
+      await syncAll(devices);
+    }
+
+    test('a new one offers the services at once, proven by itself', () async {
       final first = await a.confirm(_bot);
       await syncAll();
+      expect(b.holds(_bot), isFalse);
+      expect(b[_bot]!.stop, const BridgeStop(isNew: true));
+      final found = await b.look(_bot, whatsapp);
+      expect((found.confirmed, found.otherNames.length), (null, 0));
+      await b.registry.confirm(found);
+      await syncAll();
+      expect(a.holds(_bot), isTrue);
       expect(b.holds(_bot), isTrue);
       final known = b[_bot]!;
       expect(known.shown.serviceName.value, 'WhatsApp');
@@ -216,8 +244,10 @@ void main() {
       );
       b.server.faults.clear();
       await b.registry.review();
-      expect(b.holds(_bot), isTrue);
-      expect(a.holds(_bot), isTrue);
+      expect(b.holds(_bot), isFalse);
+      expect(b[_bot]!.stop!.isUnchecked, isFalse);
+      await shareAll();
+      expect((a.holds(_bot), b.holds(_bot)), (true, true));
     });
 
     test('another identity is not trusted, and that stays here', () async {
@@ -292,7 +322,7 @@ void main() {
 
     test('a stop and the yes after it travel', () async {
       await a.confirm(_bot);
-      await syncAll();
+      await shareAll();
       a.server.identities[_bot] = a.server.seen[_bot] = 'new';
       a.server.newsOf.add(const BridgeNews());
       expect(a.holds(_bot), isFalse);
@@ -315,7 +345,7 @@ void main() {
 
     test('a stop wins over a later yes that did not know it', () async {
       await a.confirm(_bot);
-      await syncAll();
+      await shareAll();
       a.server.newsOf.add(BridgeNews([mark(_bot, 'signal')]));
       expect(a.holds(_bot), isFalse);
       // Later, and offline.
@@ -331,7 +361,7 @@ void main() {
 
     test('a removal travels, and nothing brings the bridge back', () async {
       await a.confirm(_bot);
-      await syncAll();
+      await shareAll();
       final old = cloud.state;
       await b.registry.remove(b[_bot]!.bridge.id);
       await syncAll();
@@ -342,7 +372,7 @@ void main() {
       await b.restart();
       expect((a[_bot], b[_bot]), (null, null));
       await a.confirm(_bot);
-      await syncAll();
+      await shareAll();
       expect((a.holds(_bot), b.holds(_bot)), (true, true));
     });
 
@@ -360,7 +390,7 @@ void main() {
 
     test('an old entry never makes a stopped bridge trusted', () async {
       await a.confirm(_bot);
-      await syncAll();
+      await shareAll();
       a.server.newsOf.add(BridgeNews([mark(_bot, 'signal')]));
       await syncAll();
       for (final old in [...cloud.before]) {
@@ -374,7 +404,7 @@ void main() {
 
     test('who the user is there, and who not, travels', () async {
       await a.confirm(_bot);
-      await syncAll();
+      await shareAll();
       final id = a[_bot]!.bridge.id;
       final (me, other) = (here('whatsapp_1'), here('whatsapp_2'));
       await a.registry.setOwn(id, me, isOwn: true);
@@ -419,7 +449,7 @@ void main() {
       final c = Device('C', cloud, added, now: () => time);
       c.server.add('minebot', identity: 'm');
       await c.open();
-      await syncAll([c]);
+      await shareAll([c]);
       expect(c.holds(here('minebot')), isTrue);
 
       // The same name, and other people.
@@ -442,7 +472,7 @@ void main() {
       bothSee((server) => server.add('second', identity: 'two'));
       await a.confirm(_bot);
       await b.confirm(here('second'));
-      await syncAll();
+      await shareAll();
       String? chosen(Device device) =>
           device.registry.forNewChats(whatsapp)?.bot;
       expect(chosen(a), isNotNull);
@@ -541,7 +571,7 @@ void main() {
         await syncAll();
         await a.registry.review();
         await b.registry.review();
-        await syncAll();
+        await shareAll();
         Object state(Device device) => [
           for (final bot in bots)
             if (device[bot] case final known?)
@@ -559,7 +589,8 @@ void main() {
           held++;
           // Whoever said the yes that counts knew every stop there ever was.
           for (final stop in [...a.shares.stops, ...b.shares.stops]) {
-            if (stop.$1 != SharedBridges.keyOfStop(pair)) continue;
+            final key = SharedBridges.keyOfStop(pair, stop.$2.at.device);
+            if (stop.$1 != key) continue;
             expect(
               told.yes[pair]!.isStoppedBy(stop.$2.at),
               isFalse,

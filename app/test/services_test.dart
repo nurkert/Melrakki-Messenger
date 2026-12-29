@@ -667,6 +667,30 @@ void main() {
     );
   });
 
+  testApp('one that is only new here is offered and warns nobody', (
+    tester,
+  ) async {
+    final account = _account()
+      ..services.shown = [
+        _shown(
+          stop: ServiceStop(
+            isNew: true,
+            doubts: const {ServiceDoubt.ordinaryAccount},
+          ),
+        ),
+      ];
+    final app = await open(tester, account);
+    expect(note, findsNothing);
+    await app.run(AppAction.openServices);
+    await app.tap(
+      inDialog(find.text('Show \u2068WhatsApp\u2069 like this here too?')),
+    );
+    expect(find.textContaining('Every device asks once'), findsOneWidget);
+    expect(find.textContaining('an account like any other'), findsOneWidget);
+    await app.press('Show them');
+    expect(account.services.calls.last, 'again ${_bot.id}');
+  });
+
   testApp('one that is not the same here says why', (tester) async {
     final account = _account()
       ..services.shown = [

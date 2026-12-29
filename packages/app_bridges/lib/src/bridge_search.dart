@@ -733,8 +733,10 @@ final class _Facts {
     final confirmed = known
         .where((one) => one.bridge.service == service)
         .firstOrNull;
+    // One that is only new here is still a question.
+    final isAsked = confirmed?.stop?.isOnlyNew ?? false;
     // Once confirmed, that profile counts, whatever was added since.
-    final profile = confirmed == null
+    final profile = confirmed == null || isAsked
         ? guess.profile
         : _registry.profileOf(confirmed.bridge);
     final others =
@@ -747,7 +749,7 @@ final class _Facts {
         }..removeWhere(
           (name) =>
               isNameOf(profile, service, name) ||
-              (confirmed?.shown.announced.contains(name) ?? false),
+              !isAsked && (confirmed?.shown.announced.contains(name) ?? false),
         );
     final isReserved = _names[bot] == NameState.reserved;
     final answer = _profiles[bot];
@@ -783,7 +785,7 @@ final class _Facts {
           profile != null &&
           !profile.isAdded &&
           profile.signs.bots.contains(parts.name),
-      use: confirmed != null
+      use: confirmed != null && !isAsked
           ? _use(
               (mark) => _registry.madeBy(mark)?.id == confirmed.bridge.id,
               profile,
@@ -802,7 +804,7 @@ final class _Facts {
             )
           : null,
       identity: _identities[bot]?.key,
-      confirmed: confirmed?.bridge.id,
+      confirmed: isAsked ? null : confirmed?.bridge.id,
       nameState: _names[bot],
       accounts: List.unmodifiable(
         {

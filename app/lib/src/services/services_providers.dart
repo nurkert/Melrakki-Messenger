@@ -171,10 +171,9 @@ final servicesNoteProvider = Provider<ServicesNews?>((ref) {
   if (ref.watch(accountStateProvider) == AccountState.passwordNeeded) {
     return null;
   }
-  // What is only not checked yet may be so in a moment, without the user.
-  final stopped = now.stopped
-      .where((one) => !one.stop!.isUnchecked)
-      .firstOrNull;
+  // What is only not checked yet may be so in a moment, and what is only new
+  // here is asked below or stands in the settings.
+  final stopped = now.stopped.where((one) => !one.stop!.isQuiet).firstOrNull;
   if (stopped != null) return StoppedNews(stopped);
   if (now.signedOut.firstOrNull case final out?) return SignedOutNews(out);
   if (ref.watch(servicesNoteIsSecondProvider)) return null;

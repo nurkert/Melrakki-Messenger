@@ -80,7 +80,9 @@ extension ServicesTexts on AppLocalizations {
     if (stop.isUnchecked)
       servicesStopUnchecked
     else if (stop.isProposal)
-      servicesStopNotHere,
+      servicesStopNotHere
+    else if (stop.isNew)
+      servicesStopNew,
     if (stop.isTold) servicesStopTold,
     if (stop.hasOtherIdentity)
       stop.hasIdentity ? servicesStopKey : servicesStopNoKey,
@@ -102,6 +104,8 @@ extension ServicesTexts on AppLocalizations {
       ? servicesStopTitleUnchecked(name)
       : stop.isProposal
       ? servicesStopTitleNotHere(name)
+      : stop.isOnlyNew
+      ? servicesStopTitleNew(name)
       : servicesStopTitle(name);
 
   String serviceProblem(ServiceProblem problem) => switch (problem) {
