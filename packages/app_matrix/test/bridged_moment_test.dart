@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import 'package:app_matrix/app_matrix.dart';
 import 'package:app_matrix/src/bridged_chats.dart';
 import 'package:app_matrix/src/work_store.dart';
 import 'package:flutter_test/flutter_test.dart';

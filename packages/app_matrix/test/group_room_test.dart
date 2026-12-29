@@ -171,7 +171,7 @@ void main() {
     final room = await make();
     room.talk.events.listen((_) {});
     final id = await room.talk.send(
-      Secret('create-group'),
+      const Secret('create-group'),
       mustVanish: false,
       mayBeReadable: false,
       isWanted: () => true,
