@@ -12,6 +12,7 @@ export 'src/controls/app_count_button.dart';
 export 'src/controls/app_details.dart';
 export 'src/controls/app_key_cap.dart';
 export 'src/controls/app_key_recorder.dart';
+export 'src/controls/app_picture_choices.dart';
 export 'src/controls/app_pressable.dart';
 export 'src/controls/app_progress_line.dart';
 export 'src/controls/app_row.dart';

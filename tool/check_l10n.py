@@ -20,6 +20,9 @@ def messages(path):
 
 
 def placeholders(text):
+    if ", select," in text:
+        # A choice that is one plain word, such as "awake{Awake}", is no placeholder.
+        text = re.sub(r"(?<=\w)\{\w+\}", "", text)
     return set(re.findall(r"\{(\w+)[,}]", text))
 
 

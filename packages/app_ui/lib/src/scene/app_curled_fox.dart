@@ -3,7 +3,6 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/app_theme.dart';
 import '../tokens.g.dart';
-import 'scene_shape.dart';
 import 'scenes.g.dart';
 
 /// The arctic fox asleep, curled up into a speech bubble: the sign of the app,

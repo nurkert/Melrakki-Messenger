@@ -16,6 +16,7 @@ class MainActivity : FlutterActivity() {
     private val notices by lazy { SystemNotices(this) }
     private val help by lazy { DeviceHelp(this) }
     private val power by lazy { SystemPower(this) }
+    private val icon by lazy { LauncherIcon(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,6 +35,12 @@ class MainActivity : FlutterActivity() {
         notices.connect(flutterEngine.dartExecutor.binaryMessenger)
         help.connect(flutterEngine.dartExecutor.binaryMessenger)
         power.connect(flutterEngine.dartExecutor.binaryMessenger)
+        icon.connect(flutterEngine.dartExecutor.binaryMessenger)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        icon.left()
     }
 
     override fun onDestroy() {

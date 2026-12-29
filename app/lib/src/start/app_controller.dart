@@ -37,6 +37,7 @@ import 'appearance.dart';
 import 'device_check.dart';
 import 'environment.dart';
 import 'former_drafts.dart';
+import 'launcher_icon.dart';
 import 'left_place.dart';
 import 'local_store.dart';
 import 'quiet.dart';
@@ -315,6 +316,7 @@ final class AppController extends Notifier<AppPhase> {
     // At once: it takes the click that has started the app.
     _notices ??= environment.notices ?? SystemNotices.ofThisSystem();
     await ref.read(appearanceProvider.notifier).restore();
+    unawaited(ref.read(launcherIconProvider.notifier).restore());
     unawaited(_forgetCopies());
     Unsafe? trouble;
     try {
@@ -780,6 +782,7 @@ final class AppController extends Notifier<AppPhase> {
     await vault.erase();
     await _trips?.cancel();
     await ref.read(appearanceProvider.notifier).reset();
+    unawaited(ref.read(launcherIconProvider.notifier).reset());
     ref.read(protectingProvider.notifier).end();
     _said = _again = null;
     state = const FirstStart();

@@ -880,6 +880,20 @@
   "fullSwipeMute": "Mute",
   "fullSwipeNothing": "Nothing",
   "fullSwipeNothingText": "Only the two buttons appear.",
+  "appIconTitle": "App icon",
+  "appIconName": "{icon, select, main{Asleep} awake{Awake} other{}}",
+  "appIconTextIphone": "iOS confirms every change with a message of its own.",
+  "appIconTextAndroid": "The icon changes when you leave the app. On some home screens it then has to be put in its place again.",
+  "appIconTextMac": "The Dock shows it while the app is running. In the Finder, and in the Dock once you quit, the icon that came with the app stays.",
+  "appIconTextWindows": "The window and the taskbar show it while the app is running. In the Start menu and on the desktop, the icon that came with the app stays.",
+  "appIconFailed": "The system did not take the new icon. The one before stays.",
+  "@appIconName": {
+    "placeholders": {
+      "icon": {
+        "type": "String"
+      }
+    }
+  },
   "endedRefused": "You were not let in",
   "@@locale": "en",
   "@noticeMessages": {

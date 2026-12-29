@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../brand.g.dart';
+import 'environment.dart';
+
+/// The icon of the app that is chosen now, one of [LauncherIcon.names].
+final launcherIconProvider = NotifierProvider<LauncherIcon, String>(
+  LauncherIcon.new,
+);
+
+/// Changes the icon under which the system shows the app. `LauncherIcon` in the
+/// runners answers.
+///
+/// Phones keep the choice themselves. Computers show another icon only while the
+/// app runs, so there it lies in a small file beside the vault, not in it: the
+/// icon can be seen before the vault is open, and by everybody.
+final class LauncherIcon extends Notifier<String> {
+  /// The one that comes with the app.
+  static const main = 'main';
+  static const names = [main, ...Brand.otherIcons];
+
+  static const _channel = MethodChannel('app/icon');
+
+  /// Linux takes the icon from the entry in its list of apps, which belongs to
+  /// the system. On Wayland a window has none of its own.
+  static bool get canChange =>
+      defaultTargetPlatform != TargetPlatform.linux &&
+      defaultTargetPlatform != TargetPlatform.fuchsia;
+
+  /// Whether the system remembers the choice, and shows it always.
+  static bool get isKeptBySystem =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.android;
+
+  static String pictureOf(String name) => 'assets/icons/$name.png';
+
+  Future<void> _changing = Future.value();
+
+  @override
+  String build() => main;
+
+  /// Finds out which one is chosen, and shows it where the system has forgotten
+  /// it. Any other word is ignored, and so is a file that cannot be read.
+  Future<void> restore() async {
+    if (!canChange) return;
+    try {
+      if (isKeptBySystem) {
+        final name = await _channel.invokeMethod<String>('chosen');
+        if (names.contains(name)) state = name!;
+        return;
+      }
+      final file = await ref.read(environmentProvider).launcherIconFile();
+      if (!file.existsSync()) return;
+      final name = file.readAsStringSync().trim();
+      if (name != main && names.contains(name) && await _show(name)) {
+        state = name;
+      }
+    } on Object {
+      return;
+    }
+  }
+
+  /// False if the system did not take it: then everything stays as it was.
+  Future<bool> choose(String name) {
+    final done = _changing.then((_) => _choose(name));
+    _changing = done;
+    return done;
+  }
+
+  /// With everything else that is erased.
+  Future<void> reset() async {
+    if (canChange) await choose(main);
+  }
+
+  Future<bool> _choose(String name) async {
+    if (name == state) return true;
+    if (!await _show(name)) return false;
+    state = name;
+    if (isKeptBySystem) return true;
+    try {
+      final file = await ref.read(environmentProvider).launcherIconFile();
+      if (name != main) {
+        file.writeAsStringSync(name, flush: true);
+      } else if (file.existsSync()) {
+        file.deleteSync();
+      }
+    } on Object {
+      // It still holds until the app is closed.
+    }
+    return true;
+  }
+
+  Future<bool> _show(String name) async {
+    try {
+      return await _channel.invokeMethod<bool>('choose', {
+            'name': name,
+            // The first one is in the program itself.
+            if (!isKeptBySystem && name != main) 'picture': await _framed(name),
+          }) ??
+          false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// The picture in the shape that icons have on this computer, as
+  /// `tool/generate_app_icon.sh` gives it to the first one.
+  static Future<Uint8List> _framed(String name) async {
+    final (side, margin, radius) = defaultTargetPlatform == TargetPlatform.macOS
+        ? (512.0, 100 / 1024, 185 / 1024)
+        : (256.0, 32 / 1024, 210 / 1024);
+    final data = await rootBundle.load(pictureOf(name));
+    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+    final artwork = (await codec.getNextFrame()).image;
+    final place = (ui.Offset.zero & ui.Size.square(side)).deflate(
+      margin * side,
+    );
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder)
+      ..clipRRect(
+        ui.RRect.fromRectAndRadius(place, ui.Radius.circular(radius * side)),
+      )
+      ..drawImageRect(
+        artwork,
+        ui.Offset.zero &
+            ui.Size(artwork.width.toDouble(), artwork.height.toDouble()),
+        place,
+        ui.Paint()..filterQuality = ui.FilterQuality.medium,
+      );
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(side.toInt(), side.toInt());
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    codec.dispose();
+    artwork.dispose();
+    picture.dispose();
+    image.dispose();
+    return bytes!.buffer.asUint8List();
+  }
+}
