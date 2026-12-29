@@ -208,13 +208,12 @@ To use it with another program, put a reverse proxy with HTTPS in front, and pas
 
 ## The first sign-in
 
-The app finds a bridge by the chats that it has made, and asks nobody else. So a bridge that is new for a user does not appear in the app, and the first account has to be connected through the bot. This is a gap in the app. The steps are read, not tried at a real service:
+The app shows a bridge by itself only once it has made a chat for the user. Before that the user opens "Chats from other services" and presses "Look for connections". The app then asks this server for the usual names of the bots, such as `@whatsappbot:example.org`, and shows what is there. After a yes the user signs in on the page of the service. Tried with the simulated bridge, not with a real one.
 
-1. In a Matrix app, open an encrypted private chat with the bot, for example `@whatsappbot:example.org`.
-2. Write `help`. If it answers, write `login` and follow what it says.
-3. Once the first chats are there, the app shows the card "Your server is connected to …".
+- **Leave the bots their usual names,** and let the registration file of the bridge reserve them (`exclusive: true`, the standard). Then the server confirms that the name belongs to a program.
+- **With another name** give your users the full address of the bot. They enter it under "Enter an address".
 
-Codes and passwords go through that chat. Nobody else may be in it. Delete what you entered if the bot does not.
+Users of other apps write `login` to the bot in an encrypted private chat. Nobody else may be in it.
 
 ## Discord
 

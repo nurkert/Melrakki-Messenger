@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/services.dart' show TextInputAction, TextInputType;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -32,6 +33,9 @@ bool hasLittleRoom(BuildContext context) =>
     MediaQuery.sizeOf(context).height /
         MediaQuery.textScalerOf(context).scale(1) <
     480;
+
+/// The bot of [service], by which two connections are told apart.
+String serviceAddress(ShownService service) => foreignId(service.bot);
 
 Widget _words(
   BuildContext context,
@@ -206,7 +210,9 @@ class _ServicesQuestionDialogState
           aboutService(
             context,
             about,
-            onDone: () => setState(() => _about = null),
+            onDone: () {
+              if (mounted) setState(() => _about = null);
+            },
           ),
       ],
     );
@@ -262,7 +268,10 @@ class _UnsureRow extends StatelessWidget {
     icon: AppIcons.warning,
     title: foreignName(service.name),
     // Two of the same name are told apart by it.
-    text: foreignId(service.bot),
+    text: [
+      ?AppLocalizations.of(context).serviceDetails(service),
+      foreignId(service.bot),
+    ].join('\n'),
     onPressed: onPressed,
   );
 }
@@ -288,8 +297,20 @@ AppDialogPage aboutService(
   BuildContext context,
   FoundService service, {
   required VoidCallback onDone,
+
+  /// Instead of [onDone] after a yes.
+  VoidCallback? onShown,
 }) {
   final texts = AppLocalizations.of(context);
+  // Whoever has typed an address has not chosen anything yet.
+  final asks = !service.isSure || service.isTyped;
+  final isFar = service.doubts.contains(ServiceDoubt.otherServer);
+  final reads = _words(
+    context,
+    isFar ? texts.servicesReadsElsewhere : texts.servicesReads,
+    inset: 4,
+  );
+  final isCrowded = isFar && hasLittleRoom(context);
   final facts = [
     if (service.accounts.isNotEmpty) ...[
       AppFact(
@@ -304,16 +325,20 @@ AppDialogPage aboutService(
   return AppDialogPage(
     key: ValueKey('about ${service.id}'),
     title: cleanName(service.name),
-    foot: service.isSure
-        ? null
-        : _words(context, texts.servicesReads, inset: 4),
+    // Without room for both, what speaks against it has to be in sight.
+    foot: !asks || isCrowded ? null : reads,
     actions: [
-      if (!service.isSure) _ShowAnyway(service: service, onDone: onDone),
+      if (asks)
+        _ShowAnyway(
+          service: service,
+          onDone: onDone,
+          onShown: onShown ?? onDone,
+        ),
     ],
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (service.isSure) ...[
+        if (!asks) ...[
           ...facts,
           AppFact(
             label: texts.servicesWhy,
@@ -325,18 +350,25 @@ AppDialogPage aboutService(
           AppFact(label: texts.servicesReads, value: texts.servicesReadsMore),
         ] else ...[
           // First: it is why this page is there.
-          AppNotice(
-            icon: AppIcon(AppIcons.warning),
-            tone: AppNoticeTone.warning,
-            title: texts.servicesWhyNot,
-            text: [
-              for (final doubt in ServiceDoubt.values)
-                if (service.doubts.contains(doubt))
-                  texts.serviceDoubt(service, doubt),
-            ].join('\n'),
-          ),
-          const SizedBox(height: 14),
+          if (!service.isSure) ...[
+            AppNotice(
+              icon: AppIcon(AppIcons.warning),
+              tone: AppNoticeTone.warning,
+              title: texts.servicesWhyNot,
+              text: [
+                for (final doubt in ServiceDoubt.values)
+                  if (service.doubts.contains(doubt))
+                    texts.serviceDoubt(service, doubt),
+              ].join('\n'),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (texts.serviceFor(service) case final reason?) ...[
+            AppFact(label: texts.servicesFor, value: reason),
+            const SizedBox(height: 14),
+          ],
           ...facts,
+          if (isCrowded) reads,
         ],
       ],
     ),
@@ -344,10 +376,15 @@ AppDialogPage aboutService(
 }
 
 class _ShowAnyway extends ConsumerStatefulWidget {
-  const _ShowAnyway({required this.service, required this.onDone});
+  const _ShowAnyway({
+    required this.service,
+    required this.onDone,
+    required this.onShown,
+  });
 
   final FoundService service;
   final VoidCallback onDone;
+  final VoidCallback onShown;
 
   @override
   ConsumerState<_ShowAnyway> createState() => _ShowAnywayState();
@@ -363,9 +400,11 @@ class _ShowAnywayState extends ConsumerState<_ShowAnyway> {
       _failure = null;
     });
     final services = ref.read(servicesProvider.notifier);
+    final onShown = widget.onShown;
     final problem = await services.show(widget.service);
+    // This page can be gone by then, because nobody has to be asked any more.
+    if (problem == null) return onShown();
     if (!mounted) return;
-    if (problem == null) return widget.onDone();
     setState(() {
       _isBusy = false;
       _failure = problem;
@@ -394,7 +433,11 @@ class _ShowAnywayState extends ConsumerState<_ShowAnyway> {
               onPressed: _isBusy ? null : widget.onDone,
             ),
             AppButton(
-              label: texts.servicesShowThis,
+              label: widget.service.isSure
+                  ? texts.servicesUse
+                  : widget.service.doubts.contains(ServiceDoubt.noChats)
+                  ? texts.servicesUseThis
+                  : texts.servicesShowThis,
               busy: _isBusy,
               onPressed: () => unawaited(_show()),
             ),
@@ -502,27 +545,14 @@ class _StoppedServiceDialogState extends ConsumerState<StoppedServiceDialog> {
   }
 }
 
-/// Whether there is anything about other services to be looked at or changed.
-final hasServicesProvider = Provider<bool>((ref) {
-  final now = ref.watch(servicesProvider);
-  return now.unanswered.isNotEmpty ||
-      now.shown.isNotEmpty ||
-      ref.watch(
-        chatsProvider.select((all) => all.any((c) => c.bridge != null)),
-      ) ||
-      ref.watch(chatsWithBotsProvider.select((all) => all.isNotEmpty)) ||
-      // Whoever has switched it off must find the way back.
-      !ref.watch(hidesBotsProvider);
-});
-
-/// The line in the settings, for whoever has chats of other services. It keeps
-/// what the note above the chats has asked, also after "Later".
+/// The line in the settings. It is always there, because it is also the way to a
+/// connection that has made no chat yet, and it keeps what the note above the
+/// chats has asked, also after "Later".
 class ServicesRow extends ConsumerWidget {
   const ServicesRow({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(hasServicesProvider)) return const SizedBox();
     final now = ref.watch(servicesProvider);
     return AppRow(
       icon: AppIcons.group,
@@ -557,6 +587,10 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
   String? _about;
   ServiceProblem? _failure;
 
+  /// Whether the page for an address is open, and what came of the last one.
+  var _isTyping = false;
+  FoundService? _typed;
+
   @override
   void initState() {
     super.initState();
@@ -570,6 +604,32 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
       scheduleMicrotask(() {
         if (mounted) unawaited(ref.read(servicesProvider.notifier).look());
       });
+    }
+  }
+
+  void _back() => setState(() {
+    if (_about != null) {
+      _about = null;
+    } else if (_typed != null) {
+      _typed = null;
+    } else {
+      _isTyping = false;
+    }
+  });
+
+  /// The user has said yes to one that has made no chat yet, so the next thing
+  /// is to sign in there.
+  void _isShown(FoundService service) {
+    // Whoever has gone on meanwhile stays where they are.
+    if (!mounted || (_typed?.id ?? _about) != service.id) return;
+    setState(() {
+      _about = _typed = null;
+      _isTyping = false;
+    });
+    final shown = ref.read(servicesProvider.notifier).shownAs(service);
+    if (shown == null || shown.stop != null) return;
+    if (shown.canSignIn || shown.hasAccounts) {
+      unawaited(openService(context, shown));
     }
   }
 
@@ -596,9 +656,15 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
     final texts = AppLocalizations.of(context);
     final now = ref.watch(servicesProvider);
     final hides = ref.watch(hidesBotsProvider);
-    final withChats = {
-      for (final chat in ref.watch(chatsProvider)) ?chat.bridge?.id,
-    };
+    final chats = <String, int>{};
+    for (final chat in ref.watch(chatsProvider)) {
+      if (chat.bridge?.id case final id?) chats[id] = (chats[id] ?? 0) + 1;
+    }
+    String? apart(ShownService one) => hasTwin(now, one)
+        ? '${texts.serviceApart(one, chats: chats[one.id] ?? 0)}\n'
+              '${serviceAddress(one)}'
+        : null;
+    final byName = now.byName ?? const <FoundService>[];
     final lines = <String, _Line>{
       for (final one in now.shown)
         '${one.bot} ${one.service}': (
@@ -625,16 +691,24 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
         final order = a.name.toLowerCase().compareTo(b.name.toLowerCase());
         return order != 0 ? order : a.id.compareTo(b.id);
       });
-    final about = lines[_about]?.found;
+    final typed = _typed;
+    final about =
+        // As it is by now, if a yes has shown something new.
+        (typed != null && now.typed?.id == typed.id ? now.typed : typed) ??
+        lines[_about]?.found ??
+        byName.where((one) => one.id == _about).firstOrNull;
     return AppDialog.pages(
       closeLabel: texts.close,
       backLabel: texts.back,
-      onBack: () => setState(() => _about = null),
+      onBack: _back,
       pages: [
         AppDialogPage(
           key: const ValueKey('services'),
           title: texts.bridgeChatsTitle,
-          foot: all.isEmpty ? null : _words(context, texts.servicesReads),
+          // Nothing is agreed to here, so the list may have the room.
+          foot: all.isEmpty || hasLittleRoom(context)
+              ? null
+              : _words(context, texts.servicesReads),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -652,18 +726,27 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
                     icon: AppIcons.person,
                     title: foreignName(one.name),
                     // Another account there can still work.
-                    text: now.out[one.id]?.isAll ?? false
-                        ? texts.serviceNotConnectedRow
-                        : !one.canSignIn
-                        ? texts.serviceAccountsRow
-                        : withChats.contains(one.id)
-                        ? texts.serviceOpenRow
-                        : texts.serviceNoChatsRow,
+                    text: [
+                      if (now.out[one.id]?.isAll ?? false)
+                        texts.serviceNotConnectedRow
+                      else if (apart(one) == null)
+                        !one.canSignIn
+                            ? texts.serviceAccountsRow
+                            : chats.containsKey(one.id)
+                            ? texts.serviceOpenRow
+                            : texts.serviceNoChatsRow,
+                      ?apart(one),
+                    ].join('\n'),
                     onPressed: () => unawaited(openService(context, one)),
                   ),
               if (all.isNotEmpty) AppSectionLabel(texts.servicesEach),
               for (final line in all) ...[
-                _line(texts, line, hides: hides),
+                _line(
+                  texts,
+                  line,
+                  hides: hides,
+                  apart: line.shown == null ? null : apart(line.shown!),
+                ),
                 const SizedBox(height: 6),
               ],
               if (now.missing.isNotEmpty)
@@ -684,20 +767,93 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
                 ),
               if (_failure case final failure?)
                 _problem(texts.serviceProblem(failure)),
+              const SizedBox(height: 10),
+              ..._search(texts, now, byName),
+              if (all.isNotEmpty && hasLittleRoom(context)) ...[
+                const SizedBox(height: 10),
+                _words(context, texts.servicesReads),
+              ],
             ],
           ),
         ),
+        if (_isTyping)
+          AppDialogPage(
+            key: const ValueKey('address'),
+            title: texts.servicesType,
+            child: _AddressForm(
+              onFound: (found) => setState(() => _typed = found),
+            ),
+          ),
         if (about != null)
           aboutService(
             context,
             about,
-            onDone: () => setState(() => _about = null),
+            onDone: () {
+              if (mounted) setState(() => _about = _typed = null);
+            },
+            onShown:
+                about.doubts.contains(ServiceDoubt.noChats) || about.isTyped
+                ? () => _isShown(about)
+                : null,
           ),
       ],
     );
   }
 
-  Widget _line(AppLocalizations texts, _Line line, {required bool hides}) {
+  /// The way to a connection that has made no chat yet. Nothing is asked before
+  /// the user wants it, and an address is the last thing that is offered.
+  List<Widget> _search(
+    AppLocalizations texts,
+    ServicesNow now,
+    List<FoundService> byName,
+  ) => [
+    if (byName.isNotEmpty) ...[
+      AppSectionLabel(texts.servicesByName),
+      _words(context, texts.servicesByNameText, isQuiet: true),
+      const SizedBox(height: 6),
+      for (final one in byName)
+        _UnsureRow(
+          key: ValueKey('name ${one.id}'),
+          service: one,
+          onPressed: () => setState(() => _about = one.id),
+        ),
+    ],
+    if (now.byName != null && !now.isSearching)
+      if (now.isSearchOpen)
+        _problem(texts.servicesByNameOpen)
+      else if (byName.isEmpty)
+        Semantics(
+          liveRegion: true,
+          child: _words(context, texts.servicesByNameNone, isQuiet: true),
+        ),
+    AppRow(
+      key: const ValueKey('search'),
+      icon: AppIcons.search,
+      title: texts.servicesSearch,
+      text: now.isSearching
+          ? texts.servicesSearching
+          : texts.servicesSearchText,
+      leads: false,
+      onPressed: now.isSearching
+          ? null
+          : () => unawaited(ref.read(servicesProvider.notifier).search()),
+    ),
+    if (now.byName != null)
+      AppRow(
+        key: const ValueKey('type'),
+        icon: AppIcons.edit,
+        title: texts.servicesType,
+        text: texts.servicesTypeText,
+        onPressed: () => setState(() => _isTyping = true),
+      ),
+  ];
+
+  Widget _line(
+    AppLocalizations texts,
+    _Line line, {
+    required bool hides,
+    String? apart,
+  }) {
     final (id: _, :name, service: _, :shown, :found) = line;
     if (shown != null && shown.stop != null) {
       return AppRow(
@@ -718,12 +874,109 @@ class _ServicesDialogState extends ConsumerState<ServicesDialog> {
     return AppSwitchRow(
       key: ValueKey(line.id),
       label: foreignName(name),
-      hint: found == null ? null : texts.serviceDetails(found),
+      hint: found == null ? apart : texts.serviceDetails(found),
       value: shown != null && hides,
       // With all of them off, one alone cannot be on.
       onChanged: _busy.containsKey(line.id) || !hides
           ? null
           : (isOn) => unawaited(_switch(line, isOn: isOn)),
+    );
+  }
+}
+
+/// Takes the full address of a bot, and asks which service it is for if its name
+/// does not tell. Leads only to the page with what speaks against it.
+class _AddressForm extends ConsumerStatefulWidget {
+  const _AddressForm({required this.onFound});
+
+  final ValueChanged<FoundService> onFound;
+
+  @override
+  ConsumerState<_AddressForm> createState() => _AddressFormState();
+}
+
+class _AddressFormState extends ConsumerState<_AddressForm> {
+  final _address = TextEditingController();
+  bool _isBusy = false;
+  AddressProblem? _problem;
+  var _services = const <String, String>{};
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  Future<void> _look([String? service]) async {
+    if (_isBusy) return;
+    setState(() {
+      _isBusy = true;
+      _problem = null;
+    });
+    final typed = await ref
+        .read(servicesProvider.notifier)
+        .typed(_address.text, service: service);
+    if (!mounted) return;
+    setState(() {
+      _isBusy = false;
+      _problem = typed.problem;
+      _services = typed.services;
+    });
+    if (typed.found case final found?) widget.onFound(found);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    final asksWhich = _services.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _words(context, texts.servicesTypeMore, inset: 4),
+        const SizedBox(height: 14),
+        AppTextField(
+          label: texts.servicesTypeLabel,
+          controller: _address,
+          enabled: !_isBusy,
+          autofocus: true,
+          keyboardType: TextInputType.emailAddress,
+          action: TextInputAction.done,
+          error: switch (_problem) {
+            null || AddressProblem.whichService => null,
+            AddressProblem.notAnAddress => texts.servicesTypeBad,
+            AddressProblem.own => texts.servicesTypeOwn,
+            AddressProblem.known => texts.servicesTypeKnown,
+            AddressProblem.notThere => texts.servicesTypeNobody,
+            AddressProblem.failed => texts.servicesTypeFailed,
+          },
+          // What was chosen belongs to the address from before.
+          onChanged: (_) => setState(() {
+            _problem = null;
+            _services = const {};
+          }),
+          onSubmitted: (_) => unawaited(_look()),
+        ),
+        const SizedBox(height: 14),
+        if (asksWhich) ...[
+          AppSectionLabel(texts.servicesTypeWhich),
+          for (final MapEntry(key: id, value: name) in _services.entries)
+            AppRow(
+              key: ValueKey('for $id'),
+              icon: AppIcons.link,
+              title: foreignName(name),
+              onPressed: _isBusy ? null : () => unawaited(_look(id)),
+            ),
+        ] else
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: AppButton(
+              label: texts.servicesTypeLook,
+              kind: AppButtonKind.primary,
+              busy: _isBusy,
+              onPressed: () => unawaited(_look()),
+            ),
+          ),
+      ],
     );
   }
 }

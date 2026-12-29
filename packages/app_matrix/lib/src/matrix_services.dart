@@ -33,6 +33,18 @@ final class MatrixServices implements ChatServices {
   var _bots = const <String>{};
   Map<String, BridgeCandidate>? _candidates;
 
+  /// Those that were found by their names, and the last one that was typed.
+  Map<String, BridgeCandidate>? _byName;
+  BridgeCandidate? _typed;
+  var _isSearchOpen = false;
+  Future<void>? _searching;
+
+  /// Ends the search that is running, so that it asks nobody any more.
+  void Function()? _endSearch;
+
+  /// What the accounts at the confirmed ones are called.
+  var _accounts = const <BridgeId, List<String>>{};
+
   /// The services that a profile of the app describes, with their names.
   var _known = const <(String, String)>{};
   Future<void>? _looking;
@@ -62,11 +74,15 @@ final class MatrixServices implements ChatServices {
   void detach() {
     _client = null;
     // What is still on its way is nothing for the next session.
-    _looking = null;
+    _looking = _searching = null;
+    _endSearch?.call();
     unawaited(_news?.cancel());
     _news = null;
     _bots = const {};
-    _candidates = null;
+    _candidates = _byName = null;
+    _typed = null;
+    _isSearchOpen = false;
+    _accounts = const {};
     _hasRead = false;
     _stops.clear();
     publish();
@@ -114,6 +130,18 @@ final class MatrixServices implements ChatServices {
     final registry = _client == null ? null : _bridged.openRegistry;
     final known = registry?.bridges ?? const <KnownBridge>[];
     final confirmed = {for (final one in known) one.bridge.bot};
+    final byName = _byName == null
+        ? null
+        : [
+            for (final MapEntry(key: id, value: one) in _byName!.entries)
+              if (!(_candidates?.containsKey(id) ?? false) &&
+                  !known.any(
+                    (it) =>
+                        it.bridge.bot == one.bot &&
+                        it.bridge.service == one.service,
+                  ))
+                BridgeQuestion.describe(one),
+          ];
     now = ServicesNow(
       unanswered: {
         for (final bot in _bots)
@@ -125,7 +153,11 @@ final class MatrixServices implements ChatServices {
               for (final one in _candidates!.values)
                 BridgeQuestion.describe(one),
             ],
+      byName: byName,
+      typed: _typed == null ? null : BridgeQuestion.describe(_typed!),
       isLooking: _looking != null,
+      isSearching: _searching != null,
+      isSearchOpen: _isSearchOpen,
       shown: [
         for (final KnownBridge(:bridge, :shown, :stop) in known)
           ShownService(
@@ -135,6 +167,7 @@ final class MatrixServices implements ChatServices {
             bot: bridge.bot,
             canSignIn: registry!.profileOf(bridge)?.hasWayHere ?? false,
             hasAccounts: registry.profileOf(bridge) != null,
+            accounts: _accounts[bridge.id] ?? const [],
             stop: stop == null ? null : _shownStop(bridge.id, stop),
           ),
       ],
@@ -146,8 +179,8 @@ final class MatrixServices implements ChatServices {
           ? const []
           : _missing({
               for (final one in known) one.bridge.service.value,
-              for (final one in _candidates!.values)
-                BridgeQuestion.describe(one).service,
+              for (final one in _candidates!.values) one.service.value,
+              for (final one in byName ?? const <FoundService>[]) one.service,
             }),
     );
     _changes.add(now);
@@ -196,10 +229,12 @@ final class MatrixServices implements ChatServices {
       final found = await BridgeSearch(_bridges, profiles, registry).inRooms();
       if (_client != client) return;
       _known = {
-        for (final BotProfile(:service, :serviceName, :isAdded)
-            in profiles.profiles)
-          if (!isAdded && service != null && serviceName != null)
-            (service.value, serviceName),
+        for (final MapEntry(:key, :value) in _namesIn(profiles).entries)
+          (key, value),
+      };
+      _accounts = {
+        for (final one in found.candidates)
+          ?one.confirmed: [for (final account in one.accounts) account.value],
       };
       _candidates = {
         for (final one in BridgeQuestion.among(found.candidates))
@@ -211,18 +246,179 @@ final class MatrixServices implements ChatServices {
     }
   }
 
+  /// The services that the app itself describes, by their IDs.
+  static Map<String, String> _namesIn(ProfileBook profiles) => {
+    for (final BotProfile(:service, :serviceName, :isAdded)
+        in profiles.profiles)
+      if (!isAdded && service != null && serviceName != null)
+        service.value: serviceName,
+  };
+
+  @override
+  Future<void> search() {
+    if (_searching case final searching?) return searching;
+    late final Future<void> searching;
+    searching = _search().whenComplete(() {
+      if (!identical(_searching, searching)) return;
+      _searching = null;
+      publish();
+    });
+    return _searching = searching;
+  }
+
+  Future<void> _search() async {
+    final client = _client;
+    if (client == null) return;
+    scheduleMicrotask(publish);
+    try {
+      final registry = await _bridged.registry();
+      final profiles = await _bridged.profiles();
+      if (_client != client) return;
+      final found = await _last(BridgeSearch(_bridges, profiles, registry));
+      if (_client != client || found == null) return;
+      _byName = {
+        for (final one in BridgeQuestion.byName(found.candidates))
+          BridgeQuestion.describe(one).id: one,
+      };
+      _isSearchOpen = found.unanswered.contains(BridgeFinder.usualNames);
+    } on Exception {
+      if (_client != client) return;
+      _byName ??= const {};
+      _isSearchOpen = true;
+    }
+  }
+
+  /// What [search] has found in the end. Null if the session ended before.
+  Future<FoundBridges?> _last(BridgeSearch search) {
+    final done = Completer<FoundBridges?>();
+    FoundBridges? last;
+    void end() {
+      _endSearch = null;
+      if (!done.isCompleted) done.complete(last);
+    }
+
+    final heard = search.find().listen((found) => last = found, onDone: end);
+    _endSearch = () {
+      last = null;
+      unawaited(heard.cancel());
+      end();
+    };
+    return done.future;
+  }
+
+  /// Whether another one than [bot] was found by its name for [service].
+  bool _hasOthers(String bot, ServiceId service) =>
+      _byName?.values.any((one) => one.bot != bot && one.service == service) ??
+      false;
+
+  /// A name that is still free belongs to nobody either.
+  static bool _isNobody(BridgeCandidate one) =>
+      one.warnings.contains(CandidateWarning.notFound) ||
+      one.nameState == NameState.free;
+
+  @override
+  Future<TypedAddress> typed(String address, {String? service}) async {
+    final client = _client;
+    final bot = address.trim();
+    if (client == null) return const TypedAddress.not(AddressProblem.failed);
+    if (partsOfUserId(bot) case final parts?) {
+      if (bot == _bridges.account) {
+        return const TypedAddress.not(AddressProblem.own);
+      }
+      try {
+        final registry = await _bridged.registry();
+        final profiles = await _bridged.profiles();
+        final names = _namesIn(profiles);
+        final services = service != null
+            ? {service}
+            : {
+                for (final one in profiles.profiles)
+                  if (!one.isAdded && one.signs.bots.contains(parts.name))
+                    ?one.service?.value,
+              };
+        if (services.length != 1 || !names.containsKey(services.single)) {
+          return TypedAddress.not(
+            AddressProblem.whichService,
+            services: services.length > 1
+                ? {
+                    for (final MapEntry(:key, :value) in names.entries)
+                      if (services.contains(key)) key: value,
+                  }
+                : names,
+          );
+        }
+        final id = ServiceId(services.single);
+        if (registry.bridges.any(
+          (one) => one.bridge.bot == bot && one.bridge.service == id,
+        )) {
+          return const TypedAddress.not(AddressProblem.known);
+        }
+        final found = await BridgeSearch(
+          _bridges,
+          profiles,
+          registry,
+        ).typed(bot, id, hasOthers: _hasOthers(bot, id));
+        if (_client != client || found == null) {
+          return const TypedAddress.not(AddressProblem.failed);
+        }
+        if (_isNobody(found)) {
+          return const TypedAddress.not(AddressProblem.notThere);
+        }
+        _typed = found;
+        return TypedAddress(BridgeQuestion.describe(found));
+      } on Exception {
+        return const TypedAddress.not(AddressProblem.failed);
+      }
+    }
+    return const TypedAddress.not(AddressProblem.notAnAddress);
+  }
+
+  /// What [service] was made from. What was typed is only that, also if the
+  /// same bot was found.
+  BridgeCandidate? _candidateFor(FoundService service) {
+    if (service.isTyped) {
+      final typed = _typed;
+      return typed != null && BridgeQuestion.describe(typed).id == service.id
+          ? typed
+          : null;
+    }
+    return _candidates?[service.id] ?? _byName?[service.id];
+  }
+
   @override
   Future<ServiceProblem?> show(FoundService service) => _try(() async {
-    final candidate = _candidates?[service.id];
+    final candidate = _candidateFor(service);
     if (candidate == null) return ServiceProblem.changed;
-    final now = BridgeQuestion.describe(candidate);
-    // Fewer doubts and another number are fine.
-    if (now.bot != service.bot ||
-        now.name != service.name ||
-        !service.doubts.containsAll(now.doubts) ||
-        !service.otherNames.containsAll(now.otherNames)) {
-      return ServiceProblem.changed;
+    // Nothing but words of the server speaks for one without a chat, and they
+    // can be as old as the session.
+    if (service.isTyped || !candidate.evidence.contains(Evidence.markedRoom)) {
+      final client = _client;
+      final now =
+          await BridgeSearch(
+            _bridges,
+            await _bridged.profiles(),
+            await _bridged.registry(),
+          ).again(
+            candidate,
+            hasOthers: _hasOthers(candidate.bot, candidate.service),
+          );
+      if (client == null || _client != client || now == null) {
+        return ServiceProblem.failed;
+      }
+      // The page shows this from now on, and the next yes is to this.
+      if (service.isTyped) {
+        _typed = now;
+      } else if (_isNobody(now)) {
+        _byName?.remove(service.id);
+      } else {
+        _byName?[service.id] = now;
+      }
+      if (_isNobody(now) || !_isSeen(service, now)) {
+        return ServiceProblem.changed;
+      }
     }
+    // This one, so that also another key than back then is noticed.
+    if (!_isSeen(service, candidate)) return ServiceProblem.changed;
     await (await _bridged.registry()).confirm(
       candidate,
       // The page of a service with doubts names all of them.
@@ -231,6 +427,17 @@ final class MatrixServices implements ChatServices {
     _candidates?.remove(service.id);
     return null;
   });
+
+  /// Whether [service], which the user has seen, says all that has to be said
+  /// about [candidate].
+  static bool _isSeen(FoundService service, BridgeCandidate candidate) {
+    final now = BridgeQuestion.describe(candidate);
+    // Fewer doubts and another number are fine.
+    return now.bot == service.bot &&
+        now.name == service.name &&
+        service.doubts.containsAll(now.doubts) &&
+        service.otherNames.containsAll(now.otherNames);
+  }
 
   @override
   Future<ServiceProblem?> showAgain(ShownService service) => _try(() async {

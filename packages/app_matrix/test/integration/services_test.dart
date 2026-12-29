@@ -167,6 +167,61 @@ void main() {
     expect(work.chats, hasLength(1));
   });
 
+  test('a user without any chat of the bridge finds it by its name, and signs '
+      'in after one yes', () async {
+    final line = _Noted();
+    final account = await open(await accounts.newStorage(), line: line);
+    await account.signInAs(await register('newcomer'));
+    await account.reaches(AccountState.online);
+    await account.createIdentity();
+    line.written.clear();
+    await account.services.look();
+    expect(account.services.now.found, isEmpty);
+    expect(account.services.now.byName, isNull);
+
+    await account.services.search();
+    final service = account.services.now.byName!.singleWhere(
+      (one) => one.bot == exampleBot,
+    );
+    expect(service.isReserved, isTrue, reason: 'Synapse keeps its name');
+    expect(service.isSure, isFalse);
+    expect(service.doubts, {ServiceDoubt.noChats});
+    expect(await account.services.show(service), isNull);
+    expect(account.chats, isEmpty);
+    expect(account.chatsWithBots, isEmpty);
+    expect(line.written, isEmpty, reason: 'neither before nor by the yes');
+
+    // The page of the service, and "Sign in" there.
+    final shown = account.services.now.shown.single;
+    expect(shown.canSignIn, isTrue);
+    final connection = account.connections[BridgeId(shown.id)]!;
+    await connection.open();
+    expect(connection.now.problem, isNull);
+    expect(connection.now.logins, isEmpty);
+    await connection.signIn();
+    final now = await eventually(
+      'the page',
+      () async => connection.now.step is WebStep || !connection.now.isSigningIn
+          ? connection.now
+          : null,
+    );
+    final time = DateTime.now().microsecondsSinceEpoch;
+    await connection.answer(
+      (now.step! as WebStep).id,
+      SignInAnswer({
+        'session': Secret('newcomer-invented%3A$time'),
+        'visible': Secret('visible-$time'),
+      }),
+    );
+    final done = await eventually(
+      'the end',
+      () async => connection.now.isSigningIn ? null : connection.now,
+    );
+    expect(done.step, isA<SignInDone>());
+    expect(done.logins!.single.state, LoginState.connected);
+    expect(account.chatsWithBots, hasLength(1));
+  });
+
   test('chats come without a question, and signed out is said', () async {
     final storage = await accounts.newStorage();
     final account = await open(storage);

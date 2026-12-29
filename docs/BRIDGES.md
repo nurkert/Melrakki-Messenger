@@ -8,7 +8,7 @@ This page is for people who use the app. Whoever runs the server finds the setti
 
 - A Matrix server with a bridge for the service. Either you run it, or somebody you trust does. The app brings no bridge along. Public servers usually have none for you.
 - An account at the service, and mostly the phone on which you use it.
-- For now, a bridge that has already made a chat for you. The app finds a bridge by the chats that it has made. If yours has made none yet, the first sign-in has to be done by writing to the bridge's bot. The [guide](../server/BRIDGES.md#the-first-sign-in) says how.
+- If the bridge has made no chat for you yet: one tap, see [The first sign-in at a new bridge](#the-first-sign-in-at-a-new-bridge).
 
 ## Showing the chats
 
@@ -17,6 +17,20 @@ When the app finds bridges on your own server, a card above your chats says "You
 What stands under "Not certain" has no tick. Look at each one first, and say yes only if you know that it is yours. If unsure, ask whoever runs the server.
 
 Later you find all this in your account under "Chats from other services".
+
+### The first sign-in at a new bridge
+
+A bridge that has made no chat for you yet does not show by itself.
+
+1. Open "Chats from other services" in your account and press "Look for connections". The app asks your own server once for each usual name of such a bridge. It writes to nobody.
+2. What it finds stands under "Found by name", without a tick, because a name alone does not show what is behind it. Open it, read what speaks for and against it, and press "Use it all the same" only if you know that it is yours.
+3. The page of the service opens. Press "Sign in".
+
+If nothing is found, the bridge may have another name. "Enter an address" then takes the full address of its bot, such as `@name:example.org`. Enter only one that you have from whoever runs the bridge. If it is on another server, that server gets what you write there and the key to your account at the service, and the app says so.
+
+### Several bridges for one service
+
+Each has a line of its own with your account there, the number of its chats or "Never used", and its address below. The page of a service says which one it is about. In "New chat" each has a line of its own too, and the one that you press is used.
 
 ## Connecting an account
 
@@ -125,8 +139,6 @@ Replies and reactions work at all of them. WhatsApp, Signal, Messenger and Insta
 | | Why |
 |---|---|
 | **Discord** | The bridge 0.7.7 answers without encryption, so your server could read every code. The app does not sign in with it. Channels of Discord's servers cannot be chosen in the app either |
-| **The first sign-in at a new bridge** | The app finds a bridge only by a chat that it has made |
-| **Several bridges for one service** | The app shows them apart as "Not certain". It cannot say which one new chats should use, and you cannot type in the address of a bridge |
 | **Your yes on all devices** | Each device asks for itself which bridges it may show like other chats |
 | **Older messages** | You see what the bridge brought along when it made the chat. The app cannot fetch what is older |
 | **Leaving a group there, muting and archiving there** | From here you cannot. Taking a chat out of the list normally leaves you in the group at the service, and a chat that you mute or move to the quiet ones here stays as it is there. The bridge does not pass that on, or only if its server is set up so, which the app cannot see. Do it in the service's own app |

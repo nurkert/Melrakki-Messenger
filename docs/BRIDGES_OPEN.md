@@ -20,6 +20,8 @@ Nothing on this page counts as done. The page for people who use the app is [BRI
 | Quiet chats | Synapse. A bridge that marks an archived chat: only read |
 | A chat that its bridge has replaced | An invented server only |
 | Two accounts at one service | An invented bot only |
+| Finding a bridge by its name or address, and the first sign-in there | The simulated bridge without screens, the screens with invented answers |
+| Several bridges for one service, and bridges on another server | Invented answers only |
 | The provisioning API | The simulated bridge, by tests. No screen opens it |
 | What the real bridges say | Recorded without an account, up to the first contact with the service |
 | Homeservers other than Synapse, screen readers by ear | Not at all |
@@ -75,12 +77,12 @@ Discord is missing: the app does not sign in there, see the first decision.
 - ☐ A bridge set up anew: the question comes once, and one yes is enough
 - ☐ An identity reset by a user, with `cross-signed-tofu`
 - ☐ A reverse proxy with a certificate in front of the provisioning API
-- ☐ The first sign-in through the bot, then the card in the app
+- ☐ The first sign-in at a bridge that has made no chat yet: found by its name, or by its address
+- ☐ Two bridges for one service on one server, and a new chat through each of them
+- ☐ A bridge on another server
 
 ## Missing in the app
 
-- ☐ Finding a bridge that has made no chat yet, and typing in the address of one
-- ☐ Several bridges for one service, and which of them new chats use
 - ☐ Choosing servers and channels of Discord
 - ☐ Sharing confirmed bridges between the devices of a user
 - ☐ Loading messages that are older than what the bridge brought

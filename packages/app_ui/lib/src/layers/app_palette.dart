@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -87,6 +88,9 @@ class _AppPaletteState<T> extends State<AppPalette<T>> {
   final _text = TextEditingController();
   final _scroll = ScrollController();
   final _marked = GlobalKey();
+
+  /// The height of the lowest row that was marked, see [_page].
+  double _lowest = double.infinity;
   late List<AppPaletteEntry<T>> _entries = widget.entriesFor('');
   String _shownFor = '';
   int _at = 0;
@@ -124,6 +128,7 @@ class _AppPaletteState<T> extends State<AppPalette<T>> {
     setState(() {
       _entries = widget.entriesFor(_shownFor);
       _at = 0;
+      _lowest = double.infinity;
     });
     // Once somebody stops typing: what Enter would take.
     _saying?.cancel();
@@ -175,8 +180,10 @@ class _AppPaletteState<T> extends State<AppPalette<T>> {
 
   /// Rows on one page.
   int get _page {
-    final height = _marked.currentContext?.size?.height ?? 0;
-    if (height == 0 || !_scroll.hasClients) return 1;
+    final marked = _marked.currentContext?.size?.height ?? 0;
+    if (marked == 0 || !_scroll.hasClients) return 1;
+    // A row that needs two lines must not make the way back shorter.
+    final height = _lowest = min(_lowest, marked);
     return (_scroll.position.viewportDimension / height).floor().clamp(1, 20);
   }
 

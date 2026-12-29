@@ -576,6 +576,9 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
     );
   }
 
+  String _reads(AppLocalizations texts) =>
+      texts.serviceReads(widget.service.bot, ref.watch(userIdProvider));
+
   Widget _warning(String text) => AppNotice(
     icon: AppIcon(AppIcons.warning),
     tone: AppNoticeTone.warning,
@@ -663,7 +666,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
     return AppDialogPage(
       key: const ValueKey('accounts'),
       title: cleanName(widget.service.name),
-      foot: _words(texts.servicesReads, isQuiet: true),
+      foot: _words(_reads(texts), isQuiet: true),
       actions: [
         if (problem != null && problem != ContactProblem.notConfirmed)
           AppButton(
@@ -706,6 +709,15 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (risk != null) ...[_words(risk), const SizedBox(height: 14)],
+          // Which one it is, where that is not clear.
+          if (hasTwin(ref.watch(servicesProvider), widget.service) ||
+              isElsewhere(widget.service.bot, ref.watch(userIdProvider))) ...[
+            AppFact(
+              label: texts.servicesAddress,
+              value: foreignId(widget.service.bot),
+            ),
+            const SizedBox(height: 14),
+          ],
           if (_now.step != null) ...[
             _words(
               [
@@ -855,7 +867,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
     return AppDialogPage(
       key: const ValueKey('ways'),
       title: texts.serviceWaysTitle,
-      foot: _words(texts.servicesReads, isQuiet: true),
+      foot: _words(_reads(texts), isQuiet: true),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

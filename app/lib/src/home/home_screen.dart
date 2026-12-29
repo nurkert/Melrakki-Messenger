@@ -328,9 +328,9 @@ class _ChatsState extends ConsumerState<_Chats> {
         AppAction.openAccount: unlessDialog(
           () => unawaited(_open(const AccountDialog())),
         ),
-        AppAction.openServices: ref.watch(hasServicesProvider)
-            ? unlessDialog(() => unawaited(_open(const ServicesDialog())))
-            : null,
+        AppAction.openServices: unlessDialog(
+          () => unawaited(_open(const ServicesDialog())),
+        ),
         AppAction.openPalette: unlessDialog(() => unawaited(_openPalette())),
         AppAction.openShortcuts: unlessDialog(
           () => unawaited(_open(const ShortcutsDialog())),
