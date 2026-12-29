@@ -18,7 +18,11 @@ class LauncherIcon(private val activity: Activity) {
     fun connect(messenger: BinaryMessenger) {
         MethodChannel(messenger, "app/icon").setMethodCallHandler { call, result ->
             when (call.method) {
-                "chosen" -> result.success(next ?: shown())
+                "chosen" -> {
+                    // A change that broke off in the middle leaves two entries. The next time the app is left, one goes.
+                    if (next == null && entries().count { isOn(it) } != 1) next = shown()
+                    result.success(next ?: shown())
+                }
                 "choose" -> {
                     val name = call.argument<String>("name")
                     val exists = name != null && entries().any { nameOf(it) == name }
@@ -37,11 +41,12 @@ class LauncherIcon(private val activity: Activity) {
     fun left() {
         val name = next ?: return
         next = null
-        if (name == shown()) return
         // The new one first, so that there is always one.
         for (entry in entries().sortedByDescending { nameOf(it) == name }) {
+            val isChosen = nameOf(entry) == name
+            if (isOn(entry) == isChosen) continue
             val state =
-                if (nameOf(entry) == name) {
+                if (isChosen) {
                     PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                 } else {
                     PackageManager.COMPONENT_ENABLED_STATE_DISABLED

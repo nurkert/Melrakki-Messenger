@@ -16,6 +16,8 @@ logo: brand/logo.svg
 app_icon: brand/app-icon.svg
 # What people can choose instead in the settings: names of brand/app-icon-<name>.svg with a space between them.
 # After a change also run: sh tool/generate_app_icon.sh. The names people read are "appIconName" in app/lib/l10n.
+# Never take away or rename one that a release had: on an Android phone where it was chosen, the app would no longer
+# be in the list of apps. Give it another drawing instead.
 other_app_icons: awake
 # Where somebody makes an account who does not know any place for it. A name as people write it, without
 # an address. This is the only place where it stands; everybody can choose another one in the app.
