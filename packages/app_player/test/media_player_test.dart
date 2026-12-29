@@ -609,7 +609,8 @@ void main() {
       expect(pixels.getUint32(0), 0xFF0000FF);
       expect(pixels.getUint32(4 * 2 * 3), 0x0000FFFF);
       image.dispose();
-      expect(system.calls.last, 'close $id');
+      // A player of a test before can still close after it.
+      expect(system.calls, contains('close $id'));
     });
     debugDefaultTargetPlatformOverride = null;
   });
