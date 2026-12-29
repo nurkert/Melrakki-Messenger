@@ -142,6 +142,25 @@ void main() {
       expect(lines(), isEmpty);
     });
 
+    test('with a bot whose devices are not named at first', () async {
+      final account = await alice();
+      final bot = await signedBot();
+      var lost = 0;
+      line.change = (request, json) {
+        if (request.path != '/keys/query') return json;
+        final named = (json! as Map)['device_keys'] as Map?;
+        // What comes by itself once the bot is there is lost as well.
+        if ((named?.containsKey(bot.userID) ?? false) && lost < 2) {
+          lost++;
+          named!.remove(bot.userID);
+        }
+        return json;
+      };
+      final (room, _) = await talking(account, bot);
+      expect(lost, greaterThan(0));
+      expect(await send(room, 'Hello'), isNotNull);
+    });
+
     test('with a bot that comes and stays silent', () async {
       final account = await alice();
       final bot = await signedBot();

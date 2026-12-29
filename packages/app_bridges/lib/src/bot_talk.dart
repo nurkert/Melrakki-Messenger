@@ -32,6 +32,7 @@ final class BotTalk {
     required this.holds,
     required this.looksLikeOwnKey,
     String? prefix,
+    this.isNewRoom = false,
     DateTime Function()? now,
   }) : _prefix = prefix ?? profile.prefix,
        now = now ?? DateTime.now,
@@ -46,6 +47,10 @@ final class BotTalk {
 
   final BotProfile profile;
   final BotRoom room;
+
+  /// Whether [room] was made for a group: only what makes one runs there, and
+  /// nothing else, above all no sign-in.
+  final bool isNewRoom;
   final bool Function() holds;
   final bool Function(String entry) looksLikeOwnKey;
   final DateTime Function() now;
@@ -210,7 +215,7 @@ final class BotTalk {
   /// [FailReason.noAnswer] says that it may have happened all the same. After
   /// [FailReason.unreachable] nothing was sent.
   Future<BotReply> run(String action, [Map<String, String> values = const {}]) {
-    if (profile.actions[action]?.place == CommandPlace.newRoom) {
+    if ((profile.actions[action]?.place == CommandPlace.newRoom) != isNewRoom) {
       return Future.error(const BridgeFailure(FailReason.notSupported));
     }
     return _run(
@@ -237,6 +242,7 @@ final class BotTalk {
   /// See [BridgeConnector.signIn]. Needs [learn] before: only then an entry is
   /// refused that begins with a command which only this bot has.
   SignIn signIn(SignInMethod method, {LoginId? renew, bool takeOver = false}) {
+    if (isNewRoom) throw const BridgeFailure(FailReason.notSupported);
     if (_isSigningIn) throw const BridgeFailure(FailReason.busy);
     if (_isClosed) throw const BridgeFailure(FailReason.unreachable);
     _forget?.cancel();

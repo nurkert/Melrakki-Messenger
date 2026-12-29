@@ -341,6 +341,7 @@ final class _Build {
       people: _people(),
       chats: _chats(_top.node('chats')),
       delivery: _delivery(_top.node('delivery')),
+      elsewhere: _elsewhere(),
       isAdded: isAdded,
     );
     _top.done();
@@ -536,6 +537,15 @@ final class _Build {
     if (reason.$1.matches('')) node.fail('when', 'fits everything');
     node.done();
     return reason;
+  }
+
+  /// They are handed to the system, so only addresses of the web.
+  SafePattern? _elsewhere() {
+    final pattern = _pattern(_top, 'elsewhere');
+    if (pattern != null && !pattern.source.startsWith('https://')) {
+      _top.fail('elsewhere', 'has to begin with https://');
+    }
+    return pattern;
   }
 
   GroupNeeds? _group(_Node? node) {

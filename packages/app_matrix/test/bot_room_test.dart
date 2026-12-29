@@ -961,6 +961,15 @@ void main() {
     expect(deleted().skip(1), unorderedEquals([r'$a', r'$mine']));
   });
 
+  test('a stranger ends the talk also after a line has left', () async {
+    final room = await talking();
+    room.events.listen((_) {});
+    await send(room);
+    server.push(update(timeline: [member('@eve:example.test')]));
+    await happens('the end', () => room.isOver);
+    await expectLater(send(room), failsFor(FailReason.chatNotSafe));
+  });
+
   test('a workplace device never writes to a bot', () async {
     await account.close();
     storage.delete();

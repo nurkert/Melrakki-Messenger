@@ -295,7 +295,12 @@ void main() {
                 countsSystemUse: false,
               )
               ..uptime = (() => now)
-              ..clock = () => start.add(now),
+              ..clock = (() => start.add(now))
+              // Otherwise a hand at the mouse of this computer counts as use.
+              ..policy = const LockPolicy(
+                Duration(minutes: 5),
+                countsSystemUse: false,
+              ),
           );
           sound.length = const Duration(minutes: 20);
           await app.tap(labelled('Play'));

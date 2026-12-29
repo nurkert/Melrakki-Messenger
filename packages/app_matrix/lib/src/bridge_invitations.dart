@@ -203,13 +203,16 @@ final class BridgeInvitations {
       try {
         // Before the answer, because the sync can be faster.
         _brought.add(id);
+        _bridged.expect(id);
         await quietly(() => _join(client, id));
+        _bridged.arrived(id);
         if (_client != client) return;
         _failures = 0;
         if (client.getRoomById(RoomId(id))?.membership == Membership.invite) {
           _joined.add(id);
         }
       } on AccountException catch (problem) {
+        _bridged.arrived(id, isHere: false);
         if (_client != client) return;
         if (problem.failure == AccountFailure.refused) {
           final tries = _refusals[id] = (_refusals[id] ?? 0) + 1;

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
+import '../services/service_start.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
@@ -28,6 +29,8 @@ class PeopleFinder extends ConsumerStatefulWidget {
     this.canPress,
     this.busyId,
     this.onRoom,
+    this.onService,
+    this.isAsked,
     this.whenEmpty = const [],
   });
 
@@ -51,6 +54,13 @@ class PeopleFinder extends ConsumerStatefulWidget {
 
   /// If links to chats have a use here.
   final ValueChanged<RoomLink>? onRoom;
+
+  /// If something can be begun at a connected service here. Links to its groups
+  /// have a use where [onRoom] is.
+  final ValueChanged<WishTask>? onService;
+
+  /// Which services can be asked. Without it all of them.
+  final bool Function(StartPlace place)? isAsked;
 
   /// Below the field while it is empty, before the known people.
   final List<Widget> whenEmpty;
@@ -276,6 +286,16 @@ class _PeopleFinderState extends ConsumerState<PeopleFinder> {
       for (final found in _found ?? const <FoundPerson>[])
         found.person.id: found,
     };
+    final canAsk =
+        widget.onService != null &&
+        link == null &&
+        ref
+            .watch(startPlacesProvider)
+            .any(
+              (place) =>
+                  (widget.isAsked?.call(place) ?? true) &&
+                  place.starts.wishesFor(words).isNotEmpty,
+            );
     final next = _next(shown, {for (final person in known) person.id});
     final isWaiting =
         words.isNotEmpty &&
@@ -340,6 +360,14 @@ class _PeopleFinderState extends ConsumerState<PeopleFinder> {
                   isFirst: i == 0,
                   isNext: found.person == next,
                 ),
+              if (widget.onService case final onService?
+                  when words.isNotEmpty && link == null)
+                ServiceWishes(
+                  typed: words,
+                  onTask: onService,
+                  isAsked: widget.isAsked,
+                  onlyPeople: widget.onRoom == null,
+                ),
               if (isWaiting)
                 Padding(
                   padding: const EdgeInsets.all(14),
@@ -350,7 +378,8 @@ class _PeopleFinderState extends ConsumerState<PeopleFinder> {
                     ),
                   ),
                 ),
-              if (_found != null && shown.isEmpty)
+              // Somebody may be there at a service.
+              if (_found != null && shown.isEmpty && !canAsk)
                 Semantics(liveRegion: true, child: quiet(texts.finderNothing)),
               if (_problem case final problem?)
                 Padding(

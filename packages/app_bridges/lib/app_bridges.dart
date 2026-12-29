@@ -33,6 +33,7 @@ export 'src/bridge_registry.dart'
 export 'src/bridge_search.dart';
 export 'src/bridge_settings.dart';
 export 'src/bridge_sources.dart';
+export 'src/bridge_starts.dart';
 export 'src/bridge_text.dart';
 export 'src/changing_connector.dart';
 export 'src/chat_connector.dart';
@@ -41,6 +42,7 @@ export 'src/conversation_resolver.dart';
 export 'src/entry.dart';
 export 'src/fail_reason.dart';
 export 'src/first_contact.dart';
+export 'src/group_check.dart' show fitsGroupName;
 export 'src/message_words.dart';
 export 'src/person_names.dart';
 export 'src/profile_book.dart';

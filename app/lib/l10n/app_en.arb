@@ -5200,5 +5200,215 @@
         "type": "String"
       }
     }
-  }
+  },
+  "startServices": "At a connected service",
+  "startSearch": "Look for {text} at {service}",
+  "@startSearch": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      },
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startTells": "{service} learns whom you look for once you tap.",
+  "@startTells": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startLink": "Look at this link at {service}",
+  "@startLink": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startElsewhere": "Open this link in {service}",
+  "@startElsewhere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startElsewhereText": "Your connection cannot join with it. The chat appears here once you are in it.",
+  "startOpenApp": "Open in {service}",
+  "@startOpenApp": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startHint": "A telephone number works too, and names at the services you have connected.",
+  "startTitle": "At {service}",
+  "@startTitle": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startGroupTitle": "Group at {service}",
+  "@startGroupTitle": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startAccount": "Which account do you want to use?",
+  "startWith": "With your account {account}",
+  "@startWith": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "startAsking": "{service} is being asked",
+  "@startAsking": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startBegins": "{service} is setting up the chat",
+  "@startBegins": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startNobody": "Nobody was found for this at {service}.",
+  "@startNobody": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startNoAccount": "No account of yours at {service} is signed in here.",
+  "@startNoAccount": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startToService": "To the connection",
+  "startChat": "Start a chat",
+  "startLater": "That worked. The chat appears in your list as soon as {service} has set it up.",
+  "@startLater": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startUnsure": "No answer came. It may have worked all the same, so nothing was sent again.",
+  "startUnsureGroup": "No answer came. The group may be there all the same. Look in {service} first, or you may get a second one.",
+  "@startUnsureGroup": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startLook": "Look again",
+  "startAnyway": "Send it again",
+  "startLinkTo": "This link leads to {name}.",
+  "@startLinkTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "startLinkUnknown": "{service} does not say before joining what this link leads to.",
+  "@startLinkUnknown": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startOneAccount": "You have several accounts at {service}, and the connection cannot be told which of them is to join. Open the link there.",
+  "@startOneAccount": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startGroupOne": "A group stays within one service.",
+  "startGroupNot": "Not possible in this group",
+  "startGroupNone": "No groups through this connection",
+  "startGroupMin": "{count, plural, one{Choose at least 1 person.} other{Choose at least {count} people.}}",
+  "@startGroupMin": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "startGroupLong": "This name is too long for {service}.",
+  "@startGroupLong": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startGroupMissing": "These people could not be added. Try it again in {service}.",
+  "@startGroupMissing": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startFailed": "That did not work at {service}.",
+  "@startFailed": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startRefused": "{service} does not accept this.",
+  "@startRefused": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startNotAllowed": "{service} does not allow this.",
+  "@startNotAllowed": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startNotPossible": "That is not possible through this connection.",
+  "startLimited": "{service} wants a pause. Try again later, not at once.",
+  "@startLimited": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "startExpired": "This link is not valid any more.",
+  "startNoAnswer": "The connection did not answer in time."
 }

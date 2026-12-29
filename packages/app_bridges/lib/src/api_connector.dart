@@ -14,6 +14,7 @@ import 'bridge_registry.dart' show BridgeRegistry, ConfirmedBridge;
 import 'bridge_text.dart';
 import 'connector.dart';
 import 'fail_reason.dart';
+import 'group_check.dart';
 import 'sign_in.dart';
 
 /// What came of trying the API of a bridge.
@@ -461,17 +462,8 @@ final class _Groups implements GroupCreation {
     List<String> people, {
     String? name,
   }) async {
-    final server = _way.bridge.bot.substring(_way.bridge.bot.indexOf(':'));
     final title = name?.trim() ?? '';
-    final max = needs.maxName;
-    if (people.length < needs.minPeople ||
-        people.any((id) => !id.startsWith('@') || !id.endsWith(server)) ||
-        title.isEmpty && needs.name == GroupName.required ||
-        title.isNotEmpty && needs.name == GroupName.none ||
-        // The bridge counts bytes.
-        max != null && utf8.encode(title).length > max) {
-      throw const BridgeFailure(FailReason.wrongInput);
-    }
+    checkGroup(needs, people, title, bot: _way.bridge.bot);
     final json = await _way._act(
       BridgeAbility.createGroup,
       login,

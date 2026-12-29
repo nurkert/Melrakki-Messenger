@@ -331,7 +331,7 @@ final class _Links implements LinkJoining {
   );
 
   @override
-  Future<void> join(LoginId login, String link) => _ways._act(
+  Future<BridgeText?> join(LoginId login, String link) => _ways._act(
     BridgeAbility.joinByLink,
     (way) => way.links?.join(login, link),
   );
