@@ -868,8 +868,10 @@ void main() {
       expect(pictures.has(face, ProfileSize.small), isFalse);
       await look(face, roomId);
       await look(door, roomId);
-      expect(pictures.has(face, ProfileSize.small), isTrue);
-      expect(pictures.has(door, ProfileSize.small), isTrue);
+      // They are put away after they were shown.
+      for (final id in [face, door]) {
+        await comes('$id', () => pictures.has(id, ProfileSize.small));
+      }
       now = now.add(const Duration(days: 4));
       await pictures.read(door, ProfileSize.small, chatId: roomId);
       await account.close();
