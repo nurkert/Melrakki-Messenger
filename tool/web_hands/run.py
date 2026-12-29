@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-QUIET, ALL = 300, 1800
+QUIET, ALL = 300, 2700
 here = Path(__file__).resolve().parent
 simulator, app_id, folder = sys.argv[1], sys.argv[2], Path(sys.argv[3]).resolve()
 device = Path.home() / "Library/Developer/CoreSimulator/Devices" / simulator

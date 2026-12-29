@@ -54,7 +54,12 @@ final class Hands: XCTestCase {
       .flatMap { try? JSONDecoder().decode(State.self, from: $0) }
   }
 
-  private func until(_ what: String, _ seconds: Double = 60, _ holds: () -> Bool) throws {
+  /// A simulator on GitHub needs more than a minute now and then until an
+  /// engine that has ended is there again. Waiting costs nothing where all is
+  /// well.
+  private nonisolated static let patience = 180.0
+
+  private func until(_ what: String, _ seconds: Double = Hands.patience, _ holds: () -> Bool) throws {
     let end = Date(timeIntervalSinceNow: seconds)
     while !holds() {
       if Date() > end {
@@ -66,7 +71,7 @@ final class Hands: XCTestCase {
   }
 
   @discardableResult
-  private func until(_ what: String, _ seconds: Double = 60, state holds: (State) -> Bool) throws -> State {
+  private func until(_ what: String, _ seconds: Double = Hands.patience, state holds: (State) -> Bool) throws -> State {
     var last: State?
     try until(what, seconds) {
       last = state()
@@ -141,6 +146,21 @@ final class Hands: XCTestCase {
   private func tap(_ one: XCUIElement) throws {
     try rest(one)
     one.tap()
+  }
+
+  /// Presses, and once more when nothing has come of it after a while: a first
+  /// press can be lost while something still moves.
+  private func insist(on what: String, press: () throws -> Void, until holds: () -> Bool) throws {
+    var pressed = Date.distantPast
+    let end = Date(timeIntervalSinceNow: Self.patience)
+    while !holds() {
+      if Date() > end { try until(what, 0) { holds() } }
+      if Date().timeIntervalSince(pressed) > 12 {
+        try press()
+        pressed = Date()
+      }
+      RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+    }
   }
 
   private func rest(_ one: XCUIElement) throws {
@@ -388,16 +408,10 @@ final class Hands: XCTestCase {
     let words = page.staticTexts["Invented Service"].firstMatch
     try until("the words") { words.exists }
     let copy = app.menuItems["Copy"].firstMatch
-    // Whoever presses and sees nothing presses once more: a page that has just
-    // come can miss the first one.
-    var pressed = Date.distantPast
-    try until("the menu") {
-      if copy.exists { return true }
-      if Date().timeIntervalSince(pressed) > 12 {
-        words.press(forDuration: 1.2)
-        pressed = Date()
-      }
-      return copy.exists
+    try insist(on: "the menu") {
+      words.press(forDuration: 1.2)
+    } until: {
+      copy.exists
     }
     picture("menu-text")
     note("menu: \(app.menuItems.allElementsBoundByIndex.map(\.label))")
@@ -453,8 +467,13 @@ final class Hands: XCTestCase {
     try type("robin", into: page.textFields["Name"], id: "name", "locked")
     XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
     try until("the app to be behind") { self.app.state != .runningForeground }
-    XCUIDevice.shared.press(.home)
-    app.activate()
+    // Opens the lock, behind which the app stands. To call the app before the
+    // lock is open fails.
+    try insist(on: "the lock to open") {
+      XCUIDevice.shared.press(.home)
+    } until: {
+      self.app.state == .runningForeground
+    }
     try until("the page to be back") { self.page.textFields["Name"].exists }
     picture("locked-back")
     XCTAssertEqual(page.textFields["Name"].value as? String, "robin")
@@ -638,7 +657,12 @@ final class Hands: XCTestCase {
     XCTAssertNotEqual(try help("end the page"), [:])
     try until("the news") { $0.end == "crashed" }
     picture("crashed")
-    app.buttons["Start again"].tap()
+    let again = app.buttons["Start again"]
+    try insist(on: "a new start") {
+      if again.exists { try tap(again) }
+    } until: {
+      state()?.end != "crashed"
+    }
     try until("the page") { $0.phase == "open" && $0.host != "" && !$0.isLoading }
     try press("Sign in")
     try until("the values") { $0.result == "session" }
