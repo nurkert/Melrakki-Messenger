@@ -721,27 +721,7 @@ final class _Facts {
       ? BridgeText(name, max: 40)
       : text;
 
-  bool _isLikeKnown(String name) => _knownNames.contains(_folded(name));
-
-  late final _knownNames = {
-    for (final profile in _book.profiles)
-      for (final name in [
-        profile.service?.value,
-        profile.serviceName,
-        ...profile.signs.called,
-        ...profile.signs.protocols,
-      ])
-        if (name != null) _folded(name),
-  };
-
-  /// Only its letters and digits, without the letters that show nothing.
-  static String _folded(String name) =>
-      name.toLowerCase().replaceAll(_noLetter, '');
-
-  static final _noLetter = RegExp(
-    r'[^\p{L}\p{N}]|[\u115F\u1160\u3164\uFFA0]',
-    unicode: true,
-  );
+  bool _isLikeKnown(String name) => _book.isLikeKnown(name);
 
   BridgeCandidate _candidate(
     String bot,
