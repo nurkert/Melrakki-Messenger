@@ -329,7 +329,8 @@ void main() {
     const whatsapp = '@whatsappbot:example.test';
     Iterable<String> asked(String path) => [
       for (final call in server.calls)
-        if (call.path.contains(path)) call.path,
+        if (Uri.decodeComponent(call.path) case final it when it.contains(path))
+          it,
     ];
 
     /// Only [there] have a profile.
@@ -450,20 +451,19 @@ void main() {
 
     test('a search asks nothing for the session after it', () async {
       server.overrides['/profile/'] = (_) =>
-          (429, {'errcode': 'M_LIMIT_EXCEEDED', 'retry_after_ms': 1500});
+          (429, {'errcode': 'M_LIMIT_EXCEEDED', 'retry_after_ms': 3000});
       await account.signInTo(server);
       final search = account.services.search();
-      await until(
-        Stream<int>.periodic(const Duration(milliseconds: 20), (i) => i),
-        () => asked('/profile/@').where((p) => p.contains('bot')).length,
-        (count) => count >= 4,
-      );
+      while (asked('bot:').isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
       await account.signOut();
-      await search;
       server.calls.clear();
+      // While the pause of the old search still runs.
       await account.signInTo(server);
-      await Future<void>.delayed(const Duration(seconds: 2));
-      expect(asked('/profile/@').where((p) => p.contains('bot')), isEmpty);
+      await search;
+      await Future<void>.delayed(const Duration(seconds: 5));
+      expect(asked('bot:'), isEmpty);
       expect(account.services.now.byName, isNull);
     });
 
