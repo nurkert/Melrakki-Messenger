@@ -7,7 +7,6 @@ import 'dart:async';
 import 'package:app/src/chats/timeline_controller.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
 import 'package:app/src/media/attachment_picture.dart';
-import 'package:app/src/media/attachment_status.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/media/playing.dart';
 import 'package:app/src/media/recording.dart';

@@ -145,6 +145,7 @@
   "chats": "Unterhaltungen",
   "search": "Suchen",
   "searchClear": "Suche leeren",
+  "searchClose": "Suche schließen",
   "searchNothing": "Auf diesem Gerät passt nichts dazu.",
   "listEmpty": "Neue Unterhaltungen erscheinen hier.",
   "stateConnecting": "Verbinde …",

@@ -58,7 +58,23 @@ class _ChatListState extends ConsumerState<ChatList> {
   void initState() {
     super.initState();
     _waitForMidnight();
+    widget.searchFocus.addListener(_onSearchFocus);
   }
+
+  bool _hasSearchFocus = false;
+
+  void _onSearchFocus() {
+    if (_hasSearchFocus == widget.searchFocus.hasFocus) return;
+    setState(() => _hasSearchFocus = !_hasSearchFocus);
+  }
+
+  /// Everything at once, whatever was typed: one press leads out, always.
+  void _closeSearch() {
+    _hideKeyboard();
+    ref.read(chatSearchProvider.notifier).search('');
+  }
+
+  void _hideKeyboard() => widget.searchFocus.unfocus();
 
   /// "Today" becomes "Yesterday" without anything else happening.
   void _waitForMidnight() {
@@ -72,6 +88,7 @@ class _ChatListState extends ConsumerState<ChatList> {
   @override
   void dispose() {
     _midnight.cancel();
+    widget.searchFocus.removeListener(_onSearchFocus);
     _search.dispose();
     _scroll.dispose();
     _searchScroll.dispose();
@@ -157,6 +174,10 @@ class _ChatListState extends ConsumerState<ChatList> {
     final isSearching = ref.watch(
       chatSearchProvider.select((s) => s.trim().isNotEmpty),
     );
+    // With the keyboard of a phone up, the way out must not lead into a chat.
+    final isPhone = isNarrow && isTouchPlatform;
+    final isLeaving = isPhone && _hasSearchFocus && !isSearching;
+    final canClose = isPhone && (_hasSearchFocus || isSearching);
     final ground = isNarrow ? theme.colors.window : theme.colors.pane;
     final search = Focus(
       canRequestFocus: false,
@@ -178,7 +199,13 @@ class _ChatListState extends ConsumerState<ChatList> {
               ),
         onChanged: ref.read(chatSearchProvider.notifier).search,
         onSubmitted: (_) => unawaited(_openFirst()),
-        onCancel: isTouchPlatform ? null : _toComposer,
+        onCancel: isPhone
+            ? _closeSearch
+            : isTouchPlatform
+            ? null
+            : _toComposer,
+        closeLabel: canClose ? texts.searchClose : null,
+        onClose: canClose ? _closeSearch : null,
       ),
     );
     // The ground goes to the edge of the screen, the words do not.
@@ -233,7 +260,7 @@ class _ChatListState extends ConsumerState<ChatList> {
         ],
       ),
     );
-    return AppActions(
+    final list = AppActions(
       handlers: {AppAction.scrollToTop: _toTop},
       child: Stack(
         fit: StackFit.expand,
@@ -253,24 +280,41 @@ class _ChatListState extends ConsumerState<ChatList> {
                       offstage: isSearching,
                       child: ExcludeFocus(
                         excluding: isSearching,
-                        child: _Chats(
-                          isNarrow: isNarrow,
-                          scroll: _scroll,
-                          covered: covered,
+                        child: AnimatedOpacity(
+                          opacity: isLeaving ? 0.45 : 1,
+                          duration: theme.duration(AppDurations.fast),
+                          child: _Chats(
+                            isNarrow: isNarrow,
+                            scroll: _scroll,
+                            covered: covered,
+                          ),
                         ),
                       ),
                     ),
                   ),
+                  // Takes every finger, whatever it wants from the list. A
+                  // screen reader still gets to the chats.
+                  if (isLeaving)
+                    GestureDetector(
+                      key: const ValueKey('leaves the search'),
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      onTap: _closeSearch,
+                      onPanStart: (_) => _closeSearch(),
+                    ),
                   if (isSearching)
                     Padding(
                       padding: sides,
-                      child: SearchResultsView(
-                        isNarrow: isNarrow,
-                        scroll: _searchScroll,
-                        results: _results,
-                        covered: covered,
-                        onLeave: widget.searchFocus.requestFocus,
-                        onType: _typeOn,
+                      child: _HidesKeyboard(
+                        onHide: isPhone ? _hideKeyboard : null,
+                        child: SearchResultsView(
+                          isNarrow: isNarrow,
+                          scroll: _searchScroll,
+                          results: _results,
+                          covered: covered,
+                          onLeave: widget.searchFocus.requestFocus,
+                          onType: _typeOn,
+                        ),
                       ),
                     ),
                   Positioned(
@@ -294,7 +338,42 @@ class _ChatListState extends ConsumerState<ChatList> {
         ],
       ),
     );
+    return PopScope(
+      // An open chat lies above this and goes first.
+      canPop: !canClose || ref.watch(openChatProvider) != null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !canClose || ref.read(openChatProvider) != null) return;
+        _closeSearch();
+      },
+      child: list,
+    );
   }
+}
+
+/// Lets go of the keyboard when a finger pulls the results, or presses where
+/// none is.
+class _HidesKeyboard extends StatelessWidget {
+  const _HidesKeyboard({required this.onHide, required this.child});
+
+  final VoidCallback? onHide;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollStartNotification>(
+        onNotification: (start) {
+          if (start.dragDetails != null) onHide?.call();
+          return false;
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: onHide,
+          // Few results do not scroll.
+          onVerticalDragStart: onHide == null ? null : (_) => onHide!(),
+          child: child,
+        ),
+      );
 }
 
 /// The fox, the name of the app, and what can be done from every place.

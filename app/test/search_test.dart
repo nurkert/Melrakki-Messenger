@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -88,6 +89,140 @@ const _shift = LogicalKeyboardKey.shiftLeft;
 }
 
 void main() {
+  group('on a phone', () {
+    final field = find.byType(AppSearchField);
+    bool hasKeyboard(WidgetTester tester) =>
+        tester.state<EditableTextState>(_listField).widget.focusNode.hasFocus;
+    Finder close() => find.bySemanticsLabel('Close the search');
+
+    /// With a pinned chat, a request, and the search open.
+    Future<AppTester> searching(WidgetTester tester) async {
+      final account = _sample().account;
+      account.chats = [
+        chat('p', name: 'Pinned one', pinOrder: 0),
+        ...account.chats,
+      ];
+      account.directory.entries = Entries(
+        invitations: [
+          Invitation(
+            chatId: 'i',
+            inviter: person('@lena:example.org'),
+            name: 'A garden',
+            topic: null,
+            isDirect: false,
+            isEncrypted: true,
+          ),
+        ],
+      );
+      final app = await _open(tester, account, size: phone);
+      await app.tap(field);
+      expect(hasKeyboard(tester), isTrue);
+      return app;
+    }
+
+    void isOut(WidgetTester tester, String what) {
+      expect(hasKeyboard(tester), isFalse, reason: what);
+      expect(find.byType(AppTimelineView), findsNothing, reason: what);
+      expect(find.byType(AppMenuEntries), findsNothing, reason: what);
+      expect(find.byType(AppDialog), findsNothing, reason: what);
+      expect(close(), findsNothing, reason: what);
+    }
+
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      testApp('the first press on the list only leaves the search, '
+          '${platform.name}', (tester) async {
+        final app = await searching(tester);
+        for (final (name, press) in <(String, Future<void> Function(Offset))>[
+          ('a press', tester.tapAt),
+          ('a long one', tester.longPressAt),
+          ('a swipe', (at) => tester.dragFrom(at, const Offset(-200, 0))),
+          ('a pull', (at) => tester.dragFrom(at, const Offset(0, 120))),
+        ]) {
+          for (final (text, place) in [
+            for (final text in ['Pinned one', 'A garden', 'Mira'])
+              (text, find.text(text)),
+            (
+              'Accept',
+              find.byWidgetPredicate(
+                (w) => w is AppPressable && w.label == 'Accept',
+              ),
+            ),
+          ]) {
+            if (!hasKeyboard(tester)) await app.tap(field);
+            await press(tester.getCenter(place.first));
+            await app.settle();
+            isOut(tester, '$name on $text');
+          }
+        }
+        expect(app.account.directory.calls, isEmpty);
+        // The next one does what it says.
+        await app.tap(find.text('Mira'));
+        expect(find.byType(AppTimelineView), findsOneWidget);
+      }, platform: platform);
+    }
+
+    testApp('a hit opens, and a press beside the hits only hides the '
+        'keyboard', (tester) async {
+      final app = await searching(tester);
+      await tester.enterText(_listField, 'mira');
+      await app.settle();
+      final hit = tester.getRect(find.text('Mira'));
+      await tester.tapAt(Offset(hit.center.dx, hit.bottom + 250));
+      await app.settle();
+      expect(hasKeyboard(tester), isFalse);
+      expect(find.text('Pinned one'), findsNothing, reason: 'still the hits');
+      await app.tap(field);
+      await tester.dragFrom(hit.center, const Offset(0, 60));
+      await app.settle();
+      expect(hasKeyboard(tester), isFalse);
+      await app.tap(field);
+      await app.tap(find.text('Mira'));
+      expect(find.byType(AppTimelineView), findsOneWidget);
+    }, platform: TargetPlatform.iOS);
+
+    testApp('one button closes all of it, and so does the step back', (
+      tester,
+    ) async {
+      final app = await searching(tester);
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      // A screen reader is not kept from the chats.
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel(RegExp('^Mira')).first)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+      expect(tester.getSize(close()).shortestSide, greaterThanOrEqualTo(44));
+      semantics.dispose();
+      for (final way in [
+        () => app.tap(close()),
+        tester.binding.handlePopRoute,
+        () => _keys(app, LogicalKeyboardKey.escape),
+      ]) {
+        for (final text in ['', 'zebra']) {
+          if (!hasKeyboard(tester)) await app.tap(field);
+          if (text.isNotEmpty) await tester.enterText(_listField, text);
+          await app.settle();
+          await way();
+          await app.settle();
+          isOut(tester, text);
+          expect(find.text('Pinned one'), findsOneWidget);
+        }
+      }
+    }, platform: TargetPlatform.android);
+
+    testApp('in a narrow window of a computer a press opens the chat', (
+      tester,
+    ) async {
+      final app = await _open(tester, _sample().account, size: phone);
+      await app.tap(field);
+      await app.tap(find.text('Mira'));
+      expect(find.byType(AppTimelineView), findsOneWidget);
+    }, platform: TargetPlatform.macOS);
+  });
+
   group('in the list', () {
     testApp('finds chats at once and messages a moment later', (tester) async {
       final app = await _open(tester, _sample().account);
