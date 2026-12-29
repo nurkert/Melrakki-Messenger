@@ -182,7 +182,11 @@ void main() {
       places: _everywhere,
       act: (at) async {
         await at.open(Story.house);
-        final name = find.textContaining('Mira');
+        // The list beside it names her too.
+        final name = find.descendant(
+          of: find.byType(AppBubbleLook),
+          matching: find.textContaining('Mira'),
+        );
         await at.scrollTo(name);
         await at.tap(name.first);
         expect(find.byType(ChatDialog), findsOneWidget);
