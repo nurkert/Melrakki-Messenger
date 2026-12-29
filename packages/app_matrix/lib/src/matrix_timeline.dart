@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:app_bridges/app_bridges.dart' show BridgeMark;
 import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
 
@@ -1021,7 +1022,7 @@ final class MatrixTimeline implements ChatTimeline {
 
   @override
   Future<bool> blockThere({required bool isBlocked}) => _tellThere(
-    'com.beeper.block_user',
+    BridgeMark.blockType,
     {'block': isBlocked},
     may: (now) => isBlocked
         ? now.canBlock && !now.isBlocked
@@ -1031,7 +1032,7 @@ final class MatrixTimeline implements ChatTimeline {
 
   @override
   Future<bool> acceptThere() => _tellThere(
-    'com.beeper.accept_message_request',
+    BridgeMark.acceptType,
     const {},
     may: (now) => now.isRequest && now.canAccept,
     isSo: (now) => !now.isRequest,

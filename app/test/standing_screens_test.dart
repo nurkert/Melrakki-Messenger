@@ -6,14 +6,12 @@ import 'package:app/l10n/generated/app_localizations.dart';
 import 'package:app/src/shared/failure_text.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'screens_test.dart' show Look, looks;
 import 'support/app_tester.dart';
 import 'support/fake_account.dart';
-import 'support/sample_pictures.dart';
 
 const _contact = '@invented_1:example.org';
 

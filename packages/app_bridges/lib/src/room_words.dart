@@ -410,6 +410,11 @@ final class BridgeMark {
   /// Stands in the part about the chat, `channel`.
   static const accountKey = 'fi.mau.receiver';
 
+  /// What the user can send into such a room to change that, see
+  /// [ChatAbilities.standing].
+  static const blockType = 'com.beeper.block_user';
+  static const acceptType = 'com.beeper.accept_message_request';
+
   /// In the same part, how the user stands with the other side.
   static const blockedKey = 'com.beeper.user_blocked';
   static const requestKey = 'com.beeper.message_request';

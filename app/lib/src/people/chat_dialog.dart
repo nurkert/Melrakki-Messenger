@@ -109,7 +109,6 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
 
   /// Whether [_done] says that nobody knows.
   bool _isDoubtful = false;
-  final _notice = GlobalKey();
 
   // What is chosen or typed on a page and not saved yet.
   ChatAccess? _access;
@@ -235,11 +234,6 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
       setState(() {
         _done = isSo ? done : texts.thereUnknown(foreignName(service));
         _isDoubtful = !isSo;
-      });
-      // The page below can be scrolled, and nobody may miss this.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final notice = _notice.currentContext;
-        if (notice != null) unawaited(Scrollable.ensureVisible(notice));
       });
     }
   }
@@ -575,18 +569,17 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              key: _notice,
               padding: const EdgeInsets.only(bottom: 12),
               child: _problem == null
-                  ? AppNotice(
-                      icon: AppIcon(
-                        _isDoubtful ? AppIcons.warning : AppIcons.check,
-                      ),
-                      tone: _isDoubtful
-                          ? AppNoticeTone.warning
-                          : AppNoticeTone.info,
-                      text: _done!,
-                    )
+                  ? _isDoubtful
+                        ? _InSight(
+                            child: AppNotice(
+                              icon: AppIcon(AppIcons.warning),
+                              tone: AppNoticeTone.warning,
+                              text: _done!,
+                            ),
+                          )
+                        : AppNotice(icon: AppIcon(AppIcons.check), text: _done!)
                   : AppNotice(
                       icon: AppIcon(AppIcons.warning),
                       tone: AppNoticeTone.warning,
@@ -1493,4 +1486,27 @@ class _Quiet extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls its page to [child] once: nobody may miss it.
+class _InSight extends StatefulWidget {
+  const _InSight({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_InSight> createState() => _InSightState();
+}
+
+class _InSightState extends State<_InSight> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(Scrollable.ensureVisible(context));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
