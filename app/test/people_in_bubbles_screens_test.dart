@@ -4,6 +4,8 @@
 // picture is written there. people_in_bubbles_test.dart says what has to hold.
 import 'dart:typed_data';
 
+import 'package:app/src/people/avatar_viewer.dart';
+import 'package:app/src/people/chat_dialog.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -168,6 +170,23 @@ void main() {
       act: (at) async {
         await at.open('talk');
         if (!end) await at.scrollTo(find.byType(AppSticker), height: 0.75);
+      },
+    );
+  }
+
+  for (final isLarge in [false, true]) {
+    picture(
+      isLarge ? 'person-in-large' : 'person',
+      Topic.people,
+      'A press on a picture leads to the page of that person.',
+      places: _everywhere,
+      act: (at) async {
+        await at.open(Story.house);
+        final name = find.textContaining('Mira');
+        await at.scrollTo(name);
+        await at.tap(name.first);
+        expect(find.byType(ChatDialog), findsOneWidget);
+        if (isLarge) await at.tap(find.byType(AvatarButton));
       },
     );
   }
