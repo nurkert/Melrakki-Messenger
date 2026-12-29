@@ -14,6 +14,8 @@ FoundService foundService(
   int? chats,
   bool isAtLeast = false,
   bool isReserved = false,
+  bool isUsual = false,
+  bool isTyped = false,
   List<String> accounts = const [],
 }) {
   final id = bot ?? '@${service}bot:example.org';
@@ -27,6 +29,8 @@ FoundService foundService(
     chats: chats,
     isAtLeast: isAtLeast,
     isReserved: isReserved,
+    isUsual: isUsual,
+    isTyped: isTyped,
     accounts: accounts,
   );
 }
@@ -46,6 +50,22 @@ final class FakeServices with FakeCalls implements ChatServices {
   List<String> missing = const [];
   bool _isLooking = false;
 
+  /// What asking for the usual names finds, and whether the server left
+  /// something open.
+  List<FoundService> named = const [];
+  bool leavesOpen = false;
+
+  /// What a typed one is by now.
+  FoundService? typedNow;
+  List<FoundService>? _byName;
+  bool _isSearching = false;
+
+  /// What comes of each typed ID, also with the service behind a space.
+  final addresses = <String, TypedAddress>{};
+
+  /// Whether one can sign in at what the user says yes to.
+  bool canSignIn = false;
+
   /// What the next yes comes to, by the ID of the service.
   final problems = <String, ServiceProblem>{};
 
@@ -59,6 +79,10 @@ final class FakeServices with FakeCalls implements ChatServices {
     unanswered: {for (final one in there) one.bot},
     found: _found,
     isLooking: _isLooking,
+    byName: _byName,
+    typed: typedNow,
+    isSearching: _isSearching,
+    isSearchOpen: _byName != null && leavesOpen,
     shown: _shown,
     signedOut: _out,
     unreadable: _unreadable,
@@ -115,11 +139,30 @@ final class FakeServices with FakeCalls implements ChatServices {
   }
 
   @override
+  Future<void> search() async {
+    _isSearching = true;
+    tell();
+    await call('search');
+    _isSearching = false;
+    _byName = [...named];
+    tell();
+  }
+
+  @override
+  Future<TypedAddress> typed(String address, {String? service}) async {
+    final asked = [address, ?service].join(' ');
+    await call('typed $asked');
+    return addresses[asked] ??
+        const TypedAddress.not(AddressProblem.notAnAddress);
+  }
+
+  @override
   Future<ServiceProblem?> show(FoundService service) async {
     await call('show ${service.bot}');
     if (problems.remove(service.id) case final problem?) return problem;
     there = [...there]..removeWhere((one) => one.id == service.id);
     _found = [...?_found]..removeWhere((one) => one.id == service.id);
+    _byName = _byName?.where((one) => one.id != service.id).toList();
     shown = [
       ..._shown,
       ShownService(
@@ -127,6 +170,8 @@ final class FakeServices with FakeCalls implements ChatServices {
         service: service.service,
         name: service.name,
         bot: service.bot,
+        canSignIn: canSignIn,
+        hasAccounts: canSignIn,
       ),
     ];
     onShown?.call(_shown);

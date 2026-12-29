@@ -551,6 +551,57 @@ void main() {
       expect(found.unanswered, contains(BridgeFinder.usualNames));
     });
 
+    test('it waits as long as the server asks for, and then goes on', () {
+      fakeAsync((async) {
+        server.add('telegrambot');
+        const wait = Duration(seconds: 3);
+        final slow = _Picky(server, const {}, limits: 4, wait: wait);
+        FoundBridges? last;
+        unawaited(
+          BridgeRegistry.open(slow, records, bundled).then((registry) {
+            BridgeSearch(
+              slow,
+              bundled,
+              registry,
+            ).find().listen((found) => last = found);
+          }),
+        );
+        async.elapse(const Duration(milliseconds: 2900));
+        expect(slow.profiles, 4, reason: 'nothing is asked in the pause');
+        async.elapse(const Duration(seconds: 1));
+        expect(last!.isComplete, isTrue);
+        expect(last!.candidates.single.bot, here('telegrambot'));
+        expect(last!.unanswered, isNot(contains(BridgeFinder.usualNames)));
+      });
+    });
+
+    test('a server that always wants a pause, or a long one, is left', () {
+      for (final wait in const [Duration(seconds: 1), Duration(minutes: 5)]) {
+        fakeAsync((async) {
+          final slow = _Picky(server, const {}, isLimited: true, wait: wait);
+          FoundBridges? last;
+          unawaited(
+            BridgeRegistry.open(slow, MemoryRecords(), bundled).then((all) {
+              BridgeSearch(
+                slow,
+                bundled,
+                all,
+              ).find().listen((found) => last = found);
+            }),
+          );
+          async.elapse(BridgeSearch.longest);
+          expect(last!.isComplete, isTrue);
+          expect(last!.unanswered, contains(BridgeFinder.usualNames));
+          expect(slow.profiles, lessThanOrEqualTo(12), reason: '$wait');
+          expect(
+            server.asked.where((q) => q.startsWith('name')),
+            isEmpty,
+            reason: 'nor in another way',
+          );
+        });
+      }
+    });
+
     test('nothing more is asked once nobody listens', () async {
       final (search, _) = await open();
       final heard = search.find().listen((_) {});
@@ -617,17 +668,29 @@ void main() {
 /// The server says nothing about the profiles in [_open], or that it has had
 /// enough.
 final class _Picky implements BridgeSources {
-  _Picky(this._server, this._open, {this.isLimited = false});
+  _Picky(
+    this._server,
+    this._open, {
+    this.isLimited = false,
+    this.limits = 0,
+    this.wait,
+  });
 
   final InventedServer _server;
   final Set<String> _open;
   final bool isLimited;
+
+  /// How many questions are refused before all is well.
+  final int limits;
+  final Duration? wait;
   var profiles = 0;
 
   @override
   Future<BotProfileAnswer> profileOf(String user) async {
     profiles++;
-    if (isLimited) return const BotProfileAnswer(Existence.limited);
+    if (isLimited || profiles <= limits) {
+      return BotProfileAnswer(Existence.limited, wait: wait);
+    }
     return _open.contains(user)
         ? const BotProfileAnswer(Existence.unknown)
         : _server.profileOf(user);

@@ -102,6 +102,17 @@ final class Services extends Notifier<ServicesNow> {
     ?bot,
   });
 
+  Future<void> search() => _services.search();
+
+  Future<TypedAddress> typed(String address, {String? service}) =>
+      _services.typed(address, service: service);
+
+  /// [service] once the user has said yes to it. Not from [state], which hears
+  /// of it a little later.
+  ShownService? shownAs(FoundService service) => _services.now.shown
+      .where((one) => one.bot == service.bot && one.service == service.service)
+      .firstOrNull;
+
   Future<ServiceProblem?> show(FoundService service) => _services.show(service);
 
   Future<ServiceProblem?> showAgain(ShownService service) =>
