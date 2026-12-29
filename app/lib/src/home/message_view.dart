@@ -47,6 +47,9 @@ abstract interface class MessageActions {
   /// Only the symbols, beside the message.
   void openReactions(Message message, Rect place);
   void openDetails(Message message);
+
+  /// The page of whoever wrote it.
+  void openSender(Message message);
   void openLink(Uri address);
 
   /// The way to a map, which first says where it leads.
@@ -515,6 +518,11 @@ class MessageView extends ConsumerWidget {
         chat != null && texts.namesSender(chat, message) && !isMine && isFirst
         ? texts.nameInBubble(chat, message)
         : null;
+    // What a bridge calls theirs has no page of its own.
+    final leadsToSender =
+        isGroup &&
+        sender != null &&
+        !(chat.bridge?.own.contains(message.senderId) ?? false);
     final silence = beside == null || this.silence == null
         ? null
         : texts.silence(this.silence!);
@@ -622,14 +630,7 @@ class MessageView extends ConsumerWidget {
                   ),
             corner: corner,
             gapAbove: theme.space(isFirst ? _gap : _near),
-            hasFaces: isGroup,
-            face: isGroup && !isMine && isLast
-                ? PersonAvatar(
-                    message.sender,
-                    chatId: chatId,
-                    size: AppBubble.faceSize,
-                  )
-                : null,
+            isInGroup: isGroup,
             readers: readers.isEmpty || isGone || !showsReaders
                 ? null
                 : AppReaders(
@@ -704,6 +705,9 @@ class MessageView extends ConsumerWidget {
                 ? () => actions.toggleReaction(message, heart)
                 : null,
             spokenActions: {
+              if (leadsToSender)
+                texts.actionOpenPerson(texts.sender(message)): () =>
+                    actions.openSender(message),
               if (canReply) texts.actionReply: () => actions.reply(message),
               if (canStartThread)
                 texts.actionReplyInThread: () => actions.replyInThread(message),
@@ -737,6 +741,16 @@ class MessageView extends ConsumerWidget {
                     sender.name,
                     id: sender.id,
                     color: theme.personText(message.senderId),
+                    avatar: !isGroup
+                        ? null
+                        : (size) => PersonAvatar(
+                            message.sender,
+                            chatId: chatId,
+                            size: size,
+                          ),
+                    onPressed: leadsToSender
+                        ? () => actions.openSender(message)
+                        : null,
                   ),
             lane: switch (lane) {
               final lane? when hasLaneLine => AppBubbleLane(
@@ -824,7 +838,7 @@ class MessageView extends ConsumerWidget {
               alignment: isMine
                   ? AlignmentDirectional.centerEnd
                   : AlignmentDirectional.centerStart,
-              child: _aside(note, isGroup: isGroup, isMine: isMine),
+              child: note,
             ),
           if (seenBy case final name?)
             AppMessageNote(
@@ -836,18 +850,6 @@ class MessageView extends ConsumerWidget {
       ),
     );
   }
-
-  /// Below the bubble and not below the picture beside it.
-  static Widget _aside(
-    Widget note, {
-    required bool isGroup,
-    required bool isMine,
-  }) => Padding(
-    padding: EdgeInsetsDirectional.only(
-      start: isGroup && !isMine ? AppBubble.faceRoom : 0,
-    ),
-    child: note,
-  );
 
   List<Widget> _again(
     AppLocalizations texts,

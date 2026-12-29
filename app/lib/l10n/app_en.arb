@@ -406,6 +406,7 @@
   "actionDeleteMessage": "Delete the message",
   "actionPinMessage": "Pin or unpin the message",
   "actionShowAnswered": "Go to the answered message",
+  "actionOpenPerson": "Open the page of {name}",
   "actionMessageDetails": "Details of the message",
   "actionReportMessage": "Report the message",
   "actionOpenPins": "Pinned messages",
@@ -818,6 +819,7 @@
   "stateInvited": "Invited",
   "stateAsking": "Asks to join",
   "stateBanned": "Banned",
+  "memberGone": "No longer in this chat",
   "roleTitle": "Role",
   "roleSave": "Change role",
   "roleOwner": "Owner",
@@ -1135,6 +1137,13 @@
   "@memberBanText": {
     "placeholders": {
       "person": {
+        "type": "String"
+      }
+    }
+  },
+  "@actionOpenPerson": {
+    "placeholders": {
+      "name": {
         "type": "String"
       }
     }
