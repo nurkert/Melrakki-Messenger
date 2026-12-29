@@ -870,7 +870,7 @@ void main() {
       await look(door, roomId);
       // They are put away after they were shown.
       for (final id in [face, door]) {
-        await comes('$id', () => pictures.has(id, ProfileSize.small));
+        await comes(id, () => pictures.has(id, ProfileSize.small));
       }
       now = now.add(const Duration(days: 4));
       await pictures.read(door, ProfileSize.small, chatId: roomId);
