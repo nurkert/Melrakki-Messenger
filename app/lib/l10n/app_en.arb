@@ -565,6 +565,31 @@
   "toastMuted": "Muted",
   "toastUnmuted": "No longer muted",
   "toastUnmutedMentions": "No longer muted, but only for mentions",
+  "actionQuietChat": "Move the chat to the quiet ones or back",
+  "menuQuiet": "Move to quiet chats",
+  "menuNotQuiet": "Back to the list",
+  "quietChats": "Quiet chats",
+  "quietUnread": "{count}, {unread} unread",
+  "@quietUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "unread": {
+        "type": "int"
+      }
+    }
+  },
+  "toastQuiet": "Now with the quiet chats, at the end of the list",
+  "toastQuietOf": "Now with the quiet chats, at the end of the list. Nothing changes on {service}.",
+  "@toastQuietOf": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "toastNotQuiet": "Back in the list",
   "toastDeclined": "Invitation declined",
   "toastIgnore": "Ignore person",
   "toastIgnored": "You ignore {person}",

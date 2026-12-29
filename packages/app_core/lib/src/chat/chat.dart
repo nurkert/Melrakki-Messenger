@@ -24,6 +24,7 @@ final class Chat {
     this.contactId,
     this.pictureId,
     this.pinOrder,
+    this.isQuiet = false,
     this.bridge,
     this.isWithBot = false,
     this.isLastUnknown = false,
@@ -75,6 +76,18 @@ final class Chat {
   /// stands before a higher one, and no two are equal.
   final int? pinOrder;
   bool get isPinned => pinOrder != null;
+
+  /// Put aside by the user, or by a bridge for them, such as a chat that is
+  /// archived at its service. The server can read this, unlike [pinOrder].
+  final bool isQuiet;
+
+  /// Whether the list folds it away at its end: not what the user keeps at the
+  /// top, nor what names them or could not be sent.
+  bool get isFolded =>
+      isQuiet &&
+      !isPinned &&
+      mentions == 0 &&
+      lastMessage?.delivery != Delivery.failed;
   final Message? lastMessage;
 
   /// Whether nobody has looked yet if there is a newer message. Then none is no

@@ -616,8 +616,10 @@ class _ChatsState extends ConsumerState<_Chats> {
     final joining = ref.watch(joiningProvider);
     final chats = [
       for (final chat in ref.watch(listedChatsProvider))
-        if (!joining.containsKey(chat.id)) chat,
+        if (!chat.isFolded && !joining.containsKey(chat.id)) chat,
     ];
+    final quiet = ref.watch(quietChatsProvider);
+    final shownQuiet = ref.watch(quietOpenProvider) ? quiet : const <Chat>[];
     // The news of a chat and the end of its request need not come together.
     final here = {for (final chat in chats) chat.id};
     final waiting = [
@@ -630,6 +632,7 @@ class _ChatsState extends ConsumerState<_Chats> {
     ];
     final rows = _withGoing(mixRows(chats.sublist(pinned.length), waiting), {
       for (final chat in pinned) chat.id,
+      for (final chat in quiet) chat.id,
     });
     final now = clockTime();
     return Semantics(
@@ -641,7 +644,7 @@ class _ChatsState extends ConsumerState<_Chats> {
         covered: _covered,
         slivers: [
           SliverToBoxAdapter(child: SizedBox(height: _covered.top)),
-          if (chats.isEmpty && waiting.isEmpty)
+          if (chats.isEmpty && waiting.isEmpty && quiet.isEmpty)
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
               sliver: SliverToBoxAdapter(child: _NoChats(isNarrow: isNarrow)),
@@ -680,7 +683,7 @@ class _ChatsState extends ConsumerState<_Chats> {
               ),
             ),
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(8, 0, 8, widget.covered.bottom + 12),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             sliver: SliverKeepPlace(
               covered: widget.covered.top,
               ids: [for (final row in rows) _idOf(row)],
@@ -728,7 +731,60 @@ class _ChatsState extends ConsumerState<_Chats> {
               ),
             ),
           ),
+          if (quiet.isNotEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+              sliver: SliverToBoxAdapter(child: _QuietRow(quiet)),
+            ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            sliver: SliverList.builder(
+              itemCount: shownQuiet.length,
+              itemBuilder: (context, i) => Padding(
+                key: ValueKey(shownQuiet[i].id),
+                padding: const EdgeInsets.only(top: 2),
+                child: ChatTile(
+                  chat: shownQuiet[i],
+                  isNarrow: isNarrow,
+                  now: now,
+                  nodes: _nodes,
+                ),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: SizedBox(height: widget.covered.bottom + 12),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Unfolds and folds what was put aside.
+class _QuietRow extends ConsumerWidget {
+  const _QuietRow(this.chats);
+
+  final List<Chat> chats;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final texts = AppLocalizations.of(context);
+    final unread = chats
+        .where((chat) => chat.unread > 0 || chat.isMarkedUnread)
+        .length;
+    return MergeSemantics(
+      child: Semantics(
+        expanded: ref.watch(quietOpenProvider),
+        child: AppRow(
+          icon: AppIcons.archive,
+          title: texts.quietChats,
+          value: unread == 0
+              ? '${chats.length}'
+              : texts.quietUnread(chats.length, unread),
+          leads: false,
+          onPressed: ref.read(quietOpenProvider.notifier).toggle,
+        ),
       ),
     );
   }

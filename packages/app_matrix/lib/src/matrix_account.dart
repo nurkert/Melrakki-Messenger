@@ -1126,6 +1126,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       isMarkedUnread: !isWithBot && _queue!.isMarkedUnread(room),
       notices: _noticeRules.of(client, room.id),
       pinOrder: pinOrder,
+      isQuiet: !isWithBot && room.tags.containsKey(TagType.lowPriority),
       lastMessage: isWithBot ? null : _overviews!.lastMessage(room),
       isLastUnknown: LastEvent.isUnknown(room),
       isWithBot: isWithBot,
@@ -1994,6 +1995,18 @@ final class MatrixAccount implements ChatAccount, HasConnections {
     if (_queue!.isMarkedUnread(_joined(chatId))) return;
     await _queue!.add(chatId, ActionKind.markUnread);
   });
+
+  @override
+  Future<void> setQuiet(String chatId, {required bool isQuiet}) =>
+      quietly(() async {
+        final room = _joined(chatId);
+        if (_isBotChat(chatId)) {
+          throw const AccountException(AccountFailure.wrongState);
+        }
+        await (isQuiet
+            ? room.addTag(TagType.lowPriority)
+            : room.removeTag(TagType.lowPriority));
+      });
 
   void _onClosed(MatrixTimeline timeline) {
     _timelines.remove(timeline);

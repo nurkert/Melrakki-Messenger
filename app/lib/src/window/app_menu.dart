@@ -82,6 +82,7 @@ const _conversation = [
     AppAction.openPins,
     AppAction.markUnread,
     AppAction.muteChat,
+    AppAction.quietChat,
     AppAction.leaveChat,
   ],
 ];

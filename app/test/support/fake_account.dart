@@ -45,6 +45,7 @@ Chat chat(
   bool isMarkedUnread = false,
   ChatNotices notices = ChatNotices.all,
   int? pinOrder,
+  bool isQuiet = false,
   Message? last,
   ChatBridge? bridge,
   bool isWithBot = false,
@@ -64,6 +65,7 @@ Chat chat(
   isMarkedUnread: isMarkedUnread,
   notices: notices,
   pinOrder: pinOrder,
+  isQuiet: isQuiet,
   lastMessage: last,
   bridge: bridge,
   isWithBot: isWithBot,
@@ -193,6 +195,7 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
     isMarkedUnread: c.isMarkedUnread,
     notices: c.notices,
     pinOrder: pinOrder,
+    isQuiet: c.isQuiet,
     last: c.lastMessage,
     bridge: c.bridge,
     isWithBot: c.isWithBot,
@@ -307,6 +310,7 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
     bool? isMarkedUnread,
     ChatNotices? notices,
     String? Function()? pictureId,
+    bool? isQuiet,
   }) => chats = [
     for (final c in _chats)
       if (c.id != id)
@@ -324,6 +328,7 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
           mentions: mentions ?? c.mentions,
           isMarkedUnread: isMarkedUnread ?? c.isMarkedUnread,
           notices: notices ?? c.notices,
+          isQuiet: isQuiet ?? c.isQuiet,
           last: c.lastMessage,
           bridge: c.bridge,
         ),
@@ -634,6 +639,13 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
     await call('markUnread $chatId');
     _chat(chatId);
     changeChat(chatId, isMarkedUnread: true);
+  }
+
+  @override
+  Future<void> setQuiet(String chatId, {required bool isQuiet}) async {
+    await call('setQuiet $chatId $isQuiet');
+    _chat(chatId);
+    changeChat(chatId, isQuiet: isQuiet);
   }
 
   @override

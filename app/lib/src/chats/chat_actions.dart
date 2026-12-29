@@ -21,6 +21,10 @@ enum ChatNote {
   pinned,
   unpinned,
 
+  /// Of [ChatToast.chat].
+  quiet,
+  notQuiet,
+
   /// To [ChatToast.place].
   pinMoved,
 
@@ -65,7 +69,8 @@ final class ChatToast {
   /// Whom it is about, with [ChatNote.declined] and [ChatNote.ignored].
   final Person? person;
 
-  /// With [ChatNote.notLeft], [ChatNote.wanted] and [ChatNote.hidden].
+  /// With [ChatNote.quiet], [ChatNote.notQuiet], [ChatNote.notLeft],
+  /// [ChatNote.wanted] and [ChatNote.hidden].
   final Chat? chat;
 
   /// With [ChatNote.pinMoved]: the first is 1.
@@ -200,6 +205,27 @@ final class ChatActions extends Notifier<ChatToast?> {
         onAction: () async {
           await setNotices(chat.id, next, chat.notices);
           if (isMuted) store['$_noticesBefore${chat.id}'] = before;
+        },
+      ),
+    );
+  }
+
+  /// Puts [chat] aside, or back into the list. Only here: its service is told
+  /// nothing. It cannot be at the top and at the end at once.
+  Future<void> toggleQuiet(Chat chat) {
+    final isQuiet = !chat.isQuiet;
+    final before = isQuiet && _isPinned(chat.id) ? _before(chat.id) : null;
+    return _try(
+      () async {
+        await _account.setQuiet(chat.id, isQuiet: isQuiet);
+        if (before != null) await _account.unpin(chat.id);
+      },
+      ChatToast(
+        isQuiet ? ChatNote.quiet : ChatNote.notQuiet,
+        chat: chat,
+        onAction: () async {
+          await _account.setQuiet(chat.id, isQuiet: !isQuiet);
+          if (before != null) await _putBack(chat.id, before);
         },
       ),
     );

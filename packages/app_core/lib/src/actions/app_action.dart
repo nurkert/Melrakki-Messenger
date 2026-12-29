@@ -52,6 +52,11 @@ enum AppAction {
   ),
   markUnread(ActionGroup.conversation, 'alt+U', apple: 'primary+alt+U'),
   muteChat(ActionGroup.conversation, 'alt+N', apple: 'primary+alt+N'),
+  quietChat(
+    ActionGroup.conversation,
+    'alt+shift+Q',
+    apple: 'primary+alt+shift+Q',
+  ),
   leaveChat(
     ActionGroup.conversation,
     'alt+shift+C',

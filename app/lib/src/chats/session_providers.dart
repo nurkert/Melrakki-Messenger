@@ -137,12 +137,35 @@ final pinnedChatsProvider = Provider<List<Chat>>(
   ]..sort((a, b) => a.pinOrder!.compareTo(b.pinOrder!)),
 );
 
-/// As the list shows them: first the pinned ones.
+/// The chats that are folded away at the end of the list, see [Chat.isFolded].
+final quietChatsProvider = Provider<List<Chat>>(
+  (ref) => [
+    for (final chat in ref.watch(_presentChatsProvider))
+      if (chat.isFolded) chat,
+  ],
+);
+
+/// Whether the list shows [quietChatsProvider] too.
+final quietOpenProvider = NotifierProvider<QuietOpen, bool>(QuietOpen.new);
+
+final class QuietOpen extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.watch(userIdProvider);
+    return false;
+  }
+
+  void toggle() => state = !state;
+}
+
+/// As the list shows them: first the pinned ones, and the quiet ones last, if
+/// they are unfolded.
 final listedChatsProvider = Provider<List<Chat>>(
   (ref) => [
     ...ref.watch(pinnedChatsProvider),
     for (final chat in ref.watch(_presentChatsProvider))
-      if (!chat.isPinned) chat,
+      if (!chat.isPinned && !chat.isFolded) chat,
+    if (ref.watch(quietOpenProvider)) ...ref.watch(quietChatsProvider),
   ],
 );
 
