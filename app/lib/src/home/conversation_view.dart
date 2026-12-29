@@ -1104,6 +1104,9 @@ class _ConversationViewState extends ConsumerState<ConversationView>
         ),
         toNewestLabel: (arrived) =>
             arrived == 0 ? texts.toNewest : texts.arrived(arrived),
+        // The field stands 14 from the edge.
+        toNewestEnd:
+            14 + AppComposer.inside + (_isRtl ? safe.left : safe.right),
         topPadding: _coveredTop(safe, finder) + AppTopEdge.reach,
         topEdge: AppTopEdge(
           covered: _coveredTop(safe, finder),

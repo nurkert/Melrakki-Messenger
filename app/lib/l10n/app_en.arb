@@ -199,6 +199,7 @@
   "chats": "Chats",
   "search": "Search",
   "searchClear": "Clear the search",
+  "searchClose": "Close the search",
   "searchNothing": "Nothing on this device matches.",
   "listEmpty": "New chats appear here.",
   "stateConnecting": "Connecting …",

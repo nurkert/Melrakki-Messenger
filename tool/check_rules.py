@@ -193,6 +193,10 @@ def check_dart(path, text):
         # screen reader asked for it.
         for m in re.finditer(r"\b(?:OverlayPortal|RawTooltip|RawMenuAnchor|RawAutocomplete|ensureSemantics)\b(?=[.(<])", text):
             fail(path, line_of(text, m.start()), f"{m[0]} breaks screen readers on desktops; see AppTooltip")
+        # The one field sets what every field needs, such as the look of the keyboard.
+        if path != "packages/app_ui/lib/src/input/app_text_input.dart":
+            for m in re.finditer(r"\b(?:EditableText|(?:Cupertino)?(?:Search)?TextField|TextFormField)\(", text):
+                fail(path, line_of(text, m.start()), f"{m[0].rstrip('(')} by itself; use AppTextInput or AppTextField")
         # Dart 3.14.2 crashes when an isolate is ended while it makes a finalizer. The reader of mails makes
         # none, see NativeRoom.
         if path != "packages/app_mail/lib/src/content/run_apart.dart":

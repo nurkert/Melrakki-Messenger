@@ -345,6 +345,24 @@ void main() {
       expect(call.url.queryParameters['animated'], isNot('true'));
     });
 
+    test('comes with no more than 5 MB', () async {
+      var given = 0;
+      Stream<List<int>> endless() async* {
+        final piece = Uint8List(1024 * 1024);
+        while (true) {
+          given += piece.length;
+          yield piece;
+        }
+      }
+
+      server.overrides['/media/thumbnail/'] = (_) => (200, endless());
+      const plain = {'og:image': 'mxc://example.test/plain'};
+      final message = _message(_link, [_entry('A garden', more: plain)]);
+      final timeline = await known([message]);
+      expect(await load(timeline, message['event_id']! as String), isNull);
+      expect(given, lessThan(largestUnasked + 5 * 1024 * 1024));
+    });
+
     test('is not shown if it is not the one that was sent', () async {
       final wrong = await encrypted(
         wrong: {

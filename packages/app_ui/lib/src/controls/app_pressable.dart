@@ -194,6 +194,7 @@ class AppFocusRing extends StatelessWidget {
     super.key,
     required this.isVisible,
     required this.radius,
+    this.corners,
     required this.child,
   });
 
@@ -201,6 +202,9 @@ class AppFocusRing extends StatelessWidget {
 
   /// One of [AppRadii].
   final double radius;
+
+  /// In place of [radius], where not all corners are the same.
+  final BorderRadiusGeometry? corners;
   final Widget child;
 
   @override
@@ -208,7 +212,11 @@ class AppFocusRing extends StatelessWidget {
     final theme = AppTheme.of(context);
     return CustomPaint(
       foregroundPainter: isVisible
-          ? _FocusRing(theme.colors.accent, theme.radius(radius))
+          ? _FocusRing(
+              theme.colors.accent,
+              corners?.resolve(Directionality.of(context)) ??
+                  theme.radius(radius),
+            )
           : null,
       child: child,
     );

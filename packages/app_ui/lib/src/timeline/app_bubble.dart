@@ -117,13 +117,14 @@ class AppBubble extends StatefulWidget {
     this.lane,
     this.tint,
     this.isLast = true,
+    this.joinsAbove = false,
+    this.joinsBelow = false,
     this.isQuiet = false,
     this.isPending = false,
     this.quote,
     this.media,
     this.card,
     this.corner = const AppBubbleCorner(),
-    this.hoverTime,
     this.face,
     this.hasFaces = false,
     this.readers,
@@ -161,6 +162,10 @@ class AppBubble extends StatefulWidget {
   /// its writer.
   final bool isLast;
 
+  /// Whether the bubble above or below it belongs to the same block. The corners
+  /// that face each other are small then, so that the block is one shape.
+  final bool joinsAbove, joinsBelow;
+
   /// Not words of the person but about the message, such as "deleted".
   final bool isQuiet;
 
@@ -177,9 +182,6 @@ class AppBubble extends StatefulWidget {
 
   /// Time and state, at the end of the last line.
   final AppBubbleCorner corner;
-
-  /// The time of a message that does not show it, while a mouse is at it.
-  final String? hoverTime;
 
   /// The picture of the writer, beside the last message of a block, as large as
   /// [faceSize]. With [hasFaces] every message of others leaves room for one.
@@ -406,6 +408,7 @@ class _AppBubbleState extends State<AppBubble> {
           isVisible:
               (widget.isFocused || widget.isCurrentHit) && !AppLit.isLit(light),
           radius: AppRadii.xl,
+          corners: AppBubbleLook.cornersOf(widget, theme),
           child: child!,
         ),
         child: AnimatedOpacity(
@@ -445,32 +448,11 @@ class _AppBubbleState extends State<AppBubble> {
     if (onDoublePress != null) {
       bubble = Listener(onPointerDown: _onDown, child: bubble);
     }
-    // Within [free], beside a bubble as wide as it can be.
-    Widget? toolsIn(double free) {
+    Widget? shownTools() {
       if (!_hasMouse || widget.tools.isEmpty) return null;
-      final scale = MediaQuery.textScalerOf(context).scale(1);
-      final hasTime =
-          free >=
-          widget.tools.length * AppControlSizes.compact + 20 + 56 * scale;
       Widget tools = Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (widget.hoverTime case final time? when hasTime)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  time,
-                  style: theme.text(
-                    AppTextSizes.caption,
-                    color: colors.textMuted,
-                  ),
-                ),
-              ),
-            ...widget.tools,
-          ],
-        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: widget.tools),
       );
       // The line from the lane to the message ends beside them.
       if (gutter != null) {
@@ -543,7 +525,7 @@ class _AppBubbleState extends State<AppBubble> {
               textDirection: isRight ? TextDirection.rtl : TextDirection.ltr,
               children: [
                 Flexible(child: beside),
-                ?toolsIn(box.maxWidth - widest),
+                ?shownTools(),
               ],
             );
           },
@@ -590,13 +572,16 @@ class AppBubbleLook extends StatefulWidget {
     AppBubble bubble,
     AppThemeData theme,
   ) {
-    final corner = theme.radius(AppRadii.xl).topLeft;
-    final point = bubble.isLast ? theme.radius(AppRadii.xs).topLeft : corner;
+    final round = theme.radius(AppRadii.xl).topLeft;
+    final small = theme.radius(AppRadii.xs).topLeft;
+    final above = bubble.joinsAbove ? small : round;
+    final below = bubble.joinsBelow ? small : round;
+    final point = bubble.isLast ? small : below;
     return BorderRadiusDirectional.only(
-      topStart: corner,
-      topEnd: corner,
-      bottomStart: bubble.isMine ? corner : point,
-      bottomEnd: bubble.isMine ? point : corner,
+      topStart: above,
+      topEnd: above,
+      bottomStart: bubble.isMine ? below : point,
+      bottomEnd: bubble.isMine ? point : below,
     );
   }
 
@@ -668,13 +653,22 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
     );
   }
 
+  /// A neighbour that comes or goes changes the corners, and nothing else.
   @override
   Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    return TweenAnimationBuilder(
+      tween: _CornersTween(end: AppBubbleLook.cornersOf(widget.bubble, theme)),
+      duration: theme.duration(AppDurations.fast),
+      builder: (context, corners, _) => _draw(context, corners),
+    );
+  }
+
+  Widget _draw(BuildContext context, BorderRadiusDirectional corners) {
     final AppBubble(:isMine, :isQuiet, :quote, :media, :card) = widget.bubble;
     final theme = AppTheme.of(context);
     final colors = theme.colors;
     final round = theme.radius(AppRadii.xl).topLeft;
-    final corners = AppBubbleLook.cornersOf(widget.bubble, theme);
     final color = isQuiet
         ? colors.textMuted
         : isMine
@@ -940,6 +934,14 @@ class _AppBubbleLookState extends State<AppBubbleLook> {
       child: content,
     );
   }
+}
+
+class _CornersTween extends Tween<BorderRadiusDirectional> {
+  _CornersTween({super.end});
+
+  @override
+  BorderRadiusDirectional lerp(double t) =>
+      BorderRadiusDirectional.lerp(begin, end, t)!;
 }
 
 /// The corner of a bubble where that is a picture.

@@ -65,7 +65,6 @@ final class SearchResults extends Notifier<SearchView> {
 
   /// Counts up, so that a late answer to an older question is dropped.
   int _asked = 0;
-  Completer<void>? _answer;
 
   MessageSearch get _search => ref.read(accountProvider).search;
 
@@ -77,15 +76,18 @@ final class SearchResults extends Notifier<SearchView> {
       final isReady =
           next.readiness == SearchReadiness.ready &&
           state.readiness != SearchReadiness.ready;
-      state = state.copyWith(readiness: next.readiness);
-      // More can be found now.
+      final isTooShort = SearchQuery(ref.read(chatSearchProvider)).isTooShort;
+      // More can be found now, so what is there is not the answer yet.
+      state = state.copyWith(
+        readiness: next.readiness,
+        isWaiting: isReady && !isTooShort ? true : null,
+      );
       if (isReady) _askAgain(Duration.zero);
     });
     ref
       ..onDispose(() {
         _asked++;
         _timer?.cancel();
-        _finish();
         unawaited(updates.cancel());
       })
       ..listen(chatSearchProvider, (_, next) => _onText(next))
@@ -97,21 +99,14 @@ final class SearchResults extends Notifier<SearchView> {
     return SearchView(readiness: search.status.readiness);
   }
 
-  void _finish() {
-    if (_answer case final answer? when !answer.isCompleted) answer.complete();
-    _answer = null;
-  }
-
   void _onText(String text) {
     if (!ref.mounted) return;
     _asked++;
     _timer?.cancel();
     if (SearchQuery(text).isTooShort) {
-      _finish();
       state = SearchView(readiness: state.readiness);
       return;
     }
-    _answer ??= Completer();
     state = state.copyWith(isWaiting: true);
     _timer = Timer(AppDurations.typing, () => unawaited(_ask()));
   }
@@ -151,6 +146,8 @@ final class SearchResults extends Notifier<SearchView> {
   Future<void> _ask() async {
     final asked = ++_asked;
     final query = SearchQuery(ref.read(chatSearchProvider));
+    // As it is now: what the index learns meanwhile is not in the answer.
+    final readiness = _search.status.readiness;
     // Whoever has scrolled keeps what is there.
     final count = state.query == query ? state.hits.length : 0;
     SearchPage? page;
@@ -169,10 +166,9 @@ final class SearchResults extends Notifier<SearchView> {
       hits: page?.hits ?? const [],
       next: page?.next,
       hasFailed: page == null,
-      readiness: _search.status.readiness,
+      readiness: readiness,
       openId: state.openId,
     );
-    _finish();
   }
 
   Future<void> loadMore() async {
@@ -199,12 +195,6 @@ final class SearchResults extends Notifier<SearchView> {
       readiness: state.readiness,
       openId: state.openId,
     );
-  }
-
-  /// The hits for what is typed now, once they are here.
-  Future<List<SearchHit>> current() async {
-    await _answer?.future;
-    return ref.mounted ? state.hits : const [];
   }
 
   /// Goes to a hit. The search stays, so that the next one is a step away.

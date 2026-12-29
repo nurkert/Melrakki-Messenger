@@ -226,6 +226,7 @@ final class TimelineAttachments implements ChatAttachments {
       _key(messageId, part),
       _remote(messageId, part),
       isAsked: isAsked,
+      mostUnasked: mostUnasked(content, part),
       // One that nobody asked for can have to wait for others first.
       isAllowed: () => loadsByItself,
     );
@@ -248,6 +249,20 @@ final class TimelineAttachments implements ChatAttachments {
     if (_index.message(messageId)?.delivery == Delivery.sending) return;
     _files.cancel(_key(messageId, part));
   }
+
+  @override
+  Future<void> keepPreview(String messageId, Uint8List bytes) =>
+      quietly(() async {
+        const part = AttachmentPart.full;
+        final content = _content(messageId, part);
+        if (_isClosed ||
+            content == null ||
+            content.kind != AttachmentKind.video ||
+            content.hasPreview) {
+          return;
+        }
+        await _files.keepPreview(_key(messageId, part), bytes);
+      });
 
   @override
   Future<int?> uploadLimit() => quietly(_files.uploadLimit);

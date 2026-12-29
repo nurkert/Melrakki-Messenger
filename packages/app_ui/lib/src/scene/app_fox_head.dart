@@ -23,6 +23,22 @@ class AppFoxHead extends StatelessWidget {
   );
 }
 
+/// Hides everything: the ground of the window with the head of the fox in the
+/// middle, without a word. The runner of iOS draws the same at the same place
+/// while the app is not in front, and while it starts, so nothing jumps when
+/// one takes the place of the other. `app/test/cover_test.dart` compares both.
+class AppCover extends StatelessWidget {
+  const AppCover({super.key});
+
+  static const headSize = 96.0;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: AppTheme.of(context).colors.window,
+    child: const Center(child: AppFoxHead(size: headSize)),
+  );
+}
+
 class _HeadPainter extends CustomPainter {
   const _HeadPainter({required this.isDark});
 
