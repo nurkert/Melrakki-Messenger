@@ -112,10 +112,10 @@ Screens never know how Melrakki talks to a bridge. They see one **connector** pe
 | Way to talk | When | State |
 |---|---|---|
 | **Chat with the bridge's bot,** in the background, described by a profile | Always. It is enough by itself and needs no change on the server | First, stage 2 |
-| **Provisioning API** (mautrix bridgev2) over HTTPS; v4 for signing in, and v3 for the rest and if the bridge answers `M_UNRECOGNIZED` | Where it is reachable and names the confirmed bot | Second, stage 2, optional |
+| **Provisioning API** (mautrix bridgev2) over HTTPS; v4 for signing in, and v3 for the rest and if the bridge answers `M_UNRECOGNIZED` | Where it is reachable and names the confirmed bot | Second, optional. The code is there and tested, but no screen opens it yet |
 | **A protocol of our own** | See "Bridges of our own" | Prepared, not built |
 
-Changing from the chat to the API needs no new sign-in, because both use the same bot and the same account IDs. The new address is confirmed once. **Each ability has its own way:** the API first, and the chat for what it lacks, such as joining by link. The way is chosen before anything is sent. A running sign-in never changes its way, and what has failed or may have happened is not tried in the other one. A room without a bridge is plain Matrix.
+Changing from the chat to the API needs no new sign-in, because both use the same bot and the same account IDs. The new address is confirmed once. **Each ability has its own way:** once the API is in use, it comes first, and the chat does what it lacks, such as joining by link. Today everything goes through the chat. The way is chosen before anything is sent. A running sign-in never changes its way, and what has failed or may have happened is not tried in the other one. A room without a bridge is plain Matrix.
 
 **What the bot chat cannot do well:**
 

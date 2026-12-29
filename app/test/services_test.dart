@@ -919,6 +919,96 @@ void main() {
           t('Chats from other services', 'Unterhaltungen anderer Dienste'),
         );
         await app.picture('services settings ${look.name}', isCut: true);
+        final search = inDialog(
+          find.widgetWithText(
+            AppRow,
+            t('Look for connections', 'Nach Verbindungen suchen'),
+          ),
+        );
+        const far = '@wa:elsewhere.org';
+        account.services
+          ..arriving = 0
+          ..shown = [
+            const ShownService(
+              id: 'one',
+              service: 'whatsapp',
+              name: 'WhatsApp',
+              bot: '@whatsappbot:example.org',
+              canSignIn: true,
+              hasAccounts: true,
+              accounts: ['+49 151 0000 0000'],
+            ),
+            const ShownService(
+              id: 'two',
+              service: 'whatsapp',
+              name: 'WhatsApp',
+              bot: '@wa:example.org',
+              canSignIn: true,
+              hasAccounts: true,
+            ),
+          ]
+          ..named = [
+            foundService(
+              'telegram',
+              'Telegram',
+              isUsual: true,
+              isReserved: true,
+              doubts: {ServiceDoubt.noChats},
+            ),
+          ]
+          ..addresses.addAll({
+            far: const TypedAddress.not(
+              AddressProblem.whichService,
+              services: {'signal': 'Signal', 'whatsapp': 'WhatsApp'},
+            ),
+            '$far signal': TypedAddress(
+              foundService(
+                'signal',
+                'Signal',
+                bot: far,
+                isTyped: true,
+                doubts: {
+                  ServiceDoubt.otherServer,
+                  ServiceDoubt.noChats,
+                  ServiceDoubt.unusualName,
+                },
+              ),
+            ),
+          });
+        account.connections.all['two'] = FakeConnection();
+        await app.settle();
+        await app.picture('services two ${look.name}', isCut: true);
+        await app.tap(search);
+        await tester.ensureVisible(search);
+        await app.settle();
+        await app.picture('services by name ${look.name}', isCut: true);
+        await app.tap(
+          inDialog(find.widgetWithText(AppRow, '\u2068Telegram\u2069')),
+        );
+        await app.picture('services named ${look.name}', isCut: true);
+        await _key(app, LogicalKeyboardKey.escape);
+        await app.tap(
+          inDialog(
+            find.widgetWithText(
+              AppRow,
+              t('Enter an address', 'Adresse eingeben'),
+            ),
+          ),
+        );
+        await tester.enterText(inDialog(find.byType(EditableText)), far);
+        await app.settle();
+        await say(app, t('Look at it', 'Ansehen'));
+        await app.picture('services address ${look.name}', isCut: true);
+        await app.tap(
+          inDialog(find.widgetWithText(AppRow, '\u2068Signal\u2069')),
+        );
+        await app.picture('services elsewhere ${look.name}', isCut: true);
+        await _key(app, LogicalKeyboardKey.escape);
+        await _key(app, LogicalKeyboardKey.escape);
+        await app.tap(
+          inDialog(find.widgetWithText(AppRow, '\u2068WhatsApp\u2069')).last,
+        );
+        await app.picture('services which ${look.name}', isCut: true);
         expect(tester.takeException(), isNull);
       },
       variant: TargetPlatformVariant.only(
