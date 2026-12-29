@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<!-- app-icon.svg for 32 pixels and less: the same drawing without the finest parts, with larger eyes and a larger nose. -->
+<defs>
+<linearGradient id="night" gradientUnits="userSpaceOnUse" x1="0" y1="-60" x2="0" y2="1084"><stop offset="0" stop-color="#0b1030"/><stop offset=".6" stop-color="#10204a"/><stop offset="1" stop-color="#14345c"/></linearGradient>
+<filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="44"/></filter>
+<linearGradient id="lights" gradientUnits="userSpaceOnUse" x1="200" y1="120" x2="800" y2="860"><stop offset="0" stop-color="#8a5cf6"/><stop offset=".32" stop-color="#4a7df0"/><stop offset=".62" stop-color="#1fc3b8"/><stop offset="1" stop-color="#7dffc0"/></linearGradient>
+<linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="400" y1="640" x2="560" y2="920"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c6d6e8"/></linearGradient>
+<linearGradient id="ear" gradientUnits="userSpaceOnUse" x1="668" y1="236" x2="560" y2="400"><stop offset="0" stop-color="#d3deeb"/><stop offset=".55" stop-color="#dde6f1"/><stop offset="1" stop-color="#e6edf6"/></linearGradient>
+<linearGradient id="hollow" gradientUnits="userSpaceOnUse" x1="650" y1="300" x2="600" y2="480"><stop offset="0" stop-color="#8398b8"/><stop offset="1" stop-color="#a9b9ce"/></linearGradient>
+<path id="bubble" d="M520 100C756 100 920 276 920 496C920 726 746 890 520 890C450 890 380 878 326 850C268 898 196 928 96 938C142 888 168 832 170 764C138 694 120 600 120 496C120 276 284 100 520 100Z"/>
+<clipPath id="inside"><use href="#bubble"/></clipPath>
+</defs>
+<rect id="sky" x="-512" y="-512" width="2048" height="2048" fill="url(#night)"/>
+<use id="shine" href="#bubble" fill="url(#lights)" filter="url(#glow)" opacity=".5"/>
+<g id="mark">
+<g clip-path="url(#inside)">
+<!-- the lights -->
+<use href="#bubble" fill="url(#lights)"/>
+<path fill="#ffffff" opacity=".12" d="M0 580C130 220 440 100 660 230C840 330 850 540 780 740L1000 700V40H60Z"/>
+<path fill="#ffffff" opacity=".11" d="M0 700C130 330 420 180 630 310C760 400 760 570 700 720L1000 700V40H60Z"/>
+<!-- the tail, its shaded side, and the shadow of the head -->
+<path id="tail-side" fill="url(#tail)" d="M960 430C930 500 890 540 850 570C856 590 858 604 854 626C790 690 700 716 600 722C420 734 260 690 150 740L40 980H980Z"/>
+<path fill="#b7cfe7" d="M960 600C860 790 700 826 540 818C430 812 340 806 262 852C300 838 310 846 326 862L400 940H980Z"/>
+<path fill="#0b1430" opacity=".24" transform="translate(14 22)" d="M470 334C584 332 664 384 694 458C714 508 738 552 734 600C728 662 652 696 580 728C500 762 402 772 318 748C282 738 240 726 214 712C186 696 180 666 196 644C212 624 226 610 229 582C231 556 231 528 243 490C272 398 362 336 470 334ZM520 366C566 280 626 222 676 230C724 242 742 336 722 452C718 478 716 496 718 516C690 510 650 470 620 440Z"/>
+</g>
+<!-- the ear that is farther away, and the back of the near one -->
+<path fill="#cdd8e6" d="M250 496C222 384 224 300 264 264C292 240 338 268 408 356Z"/>
+<path fill="#9fb1c9" d="M282 424C266 372 266 326 284 308C302 298 330 322 364 370Z"/>
+<path fill="#a3b5cd" d="M520 366C566 280 626 222 676 230C724 242 742 336 722 452C718 478 716 496 718 516C690 510 650 470 620 440Z"/>
+<!-- the head: its shaded edge, the fur, the white of the far cheek -->
+<path fill="#b4c3d6" d="M470 334C584 332 664 384 694 458C714 508 738 552 734 600C728 662 652 696 580 728C500 762 402 772 318 748C282 738 240 726 214 712C186 696 180 666 196 644C212 624 226 610 229 582C231 556 231 528 243 490C272 398 362 336 470 334Z"/>
+<path fill="#e6edf6" d="M470 334C566 334 640 382 670 456C690 506 710 546 706 588C700 642 632 674 562 704C490 736 398 748 318 730C282 722 240 716 214 706C186 692 180 666 196 644C212 624 226 610 229 582C231 556 231 528 243 490C272 398 362 336 470 334Z"/>
+<path fill="#ffffff" d="M238 508C262 528 272 566 266 602C262 626 250 642 234 652L190 660C190 640 226 616 229 582C231 556 231 532 238 508Z"/>
+<!-- the near ear, its hollow, and the white mask over both -->
+<path fill="url(#ear)" d="M470 398C520 372 548 300 590 262C616 238 644 230 664 238C698 254 706 356 682 492C672 540 640 560 600 540C540 512 490 460 470 398Z"/>
+<path fill="url(#hollow)" d="M566 420C578 358 606 306 640 292C664 288 670 360 656 470C652 492 640 498 626 490C598 474 576 450 566 420Z"/>
+<path fill="#ffffff" d="M668 476C612 482 584 530 544 580C506 628 452 648 386 648C344 648 300 646 268 660L214 700C240 708 284 716 320 722C398 738 484 726 556 696C624 668 688 638 694 586C698 548 684 512 668 476Z"/>
+<!-- the closed eyes and the nose -->
+<g fill="none" stroke="#111827" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
+<path transform="translate(330 564) rotate(12)" d="M-36 0Q0 38 36 0"/>
+<path transform="translate(524 568) rotate(-12)" d="M-42 0Q0 44 42 0"/>
+</g>
+<path fill="#111827" transform="translate(222 654) scale(1.35) translate(-222 -654)" d="M186 662C182 634 206 618 238 624C264 630 266 654 248 670C228 686 192 686 186 662Z"/>
+</g>
+</svg>
