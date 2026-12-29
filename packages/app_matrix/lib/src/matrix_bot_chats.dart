@@ -275,7 +275,12 @@ final class MatrixBotChats implements BotChats, GroupRooms {
       final problem = await _enter(client, opened, patience, holds);
       if (problem != null) return BotChatNotOpened(problem);
       if (!mayBeReadable) {
-        final devices = await botDevices(bot);
+        var devices = await botDevices(bot);
+        if (devices.isEmpty) {
+          // One question can get lost, or come before the bot has its device.
+          await client.updateUserDeviceKeys(additionalUsers: {bot});
+          devices = await botDevices(bot);
+        }
         if (devices.isEmpty) {
           return const BotChatNotOpened(ContactProblem.cannotRead);
         }
