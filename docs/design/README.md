@@ -22,7 +22,7 @@ Open it with a hash; reload after changing it:
 
 ## A calm conversation
 
-`calm.js` and `calm.css`: `fluss.html#see` starts in a group with many changes of person. Time and state stand at the end of the last line, the name in the first one, the picture beside the last bubble of somebody, and the day stays at the top. What the bubble leaves out, such as the time of every single message, is in the menu in the app.
+`calm.js` and `calm.css`: `fluss.html#see` starts in a group with many changes of person. Time and state stand at the end of the last line, picture and name of somebody in the first line of their first bubble, and the day stays at the top. What the bubble leaves out, such as the time of every single message, is in the menu in the app.
 
 ## Pictures in large
 

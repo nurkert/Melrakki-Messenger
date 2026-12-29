@@ -164,7 +164,7 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 | Day | Label above its first message, then the sign at the top | Menu, details |
 | Silence | In the label, where lanes are | |
 | New messages | Line above the first one | |
-| Writer | First line of the first bubble in a group, colour, picture beside the last bubble | Details, screen reader with every message |
+| Writer | First line of the first bubble in a group: picture, name, colour; a press opens their page | Details, screen reader with every message |
 | ID of the writer | Behind the name if two have the same one | Details |
 | Thread | Line beside the message, words where it begins or has no line | Screen reader with every message |
 | Beginning and end of a thread | The lanes | Screen reader |
@@ -329,10 +329,11 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 
 - **Letters or a symbol stand there first,** on the colour that belongs to the person. A picture that comes from the server fades in over them (`fast`), once. One that is on the device is there in the first frame, or a moment later on the empty ground: letters that vanish at once would flicker. Another picture takes the place of the old one without letters in between. Nothing ever changes its size.
 - They are round and filled, with the middle of the picture. High contrast gives them an edge. Beside a name they are decoration; one that stands alone has words for a screen reader.
-- A chat with one person shows the person, a group its own picture. Groups without one keep the symbol. In a group the picture of the writer, 28 wide, stands beside the last bubble of a block, 6 before it, never beside own ones. It costs the bubbles no width as long as there is any. In a chat with one person there is none.
+- A chat with one person shows the person, a group its own picture. Groups without one keep the symbol. In a group the picture of the writer stands on the line of their name in the first bubble of a block, 6 before it: 20 wide, and larger with the text. The other bubbles of the block have neither, and no column beside them stays free: what others write begins at the edge of the conversation and may take 87 % of its width, own messages 78 %. A picture or a file gets the line on top of its bubble, a sticker above itself. In a chat with one person there is none.
 - At the head of the list the own picture stands in place of the symbol for the account and fills its circle. Without one the symbol stays.
 - Strangers who invite show none, unless the user has a chat with them already. Ignored people show none.
-- A press on the picture in the details of a chat shows it large. It grows out of its circle and goes back.
+- **A press on the picture or the name in a conversation opens the page of that person,** and the way back closes it. A finger has 44 there, from the gap above and the words below; a link or a quote in that place comes first. Screen readers have it as an action of the first bubble of a block, keyboards in its menu. Whoever has left the chat has the page too, and it says so.
+- A press on the picture on the page of a person or in the details of a chat shows it large. It grows out of its circle and goes back.
 - **An own picture** and that of a group have the same page: it says who sees them and that they are not encrypted. After choosing, the part is moved below a circle by finger, mouse or arrow keys and zoomed with two fingers, the wheel, plus and minus. Nothing leaves before "Use picture". Then "Undo" brings the old one back as long as the page is open.
 
 ## Chats at the top

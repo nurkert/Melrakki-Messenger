@@ -461,7 +461,7 @@ class RenderTextWithCorner extends RenderBox
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    for (final child in [?_corner, _text]) {
+    for (final child in [?_corner, _text, ?_name]) {
       final isHit = result.addWithPaintOffset(
         offset: (child.parentData! as BoxParentData).offset,
         position: position,
