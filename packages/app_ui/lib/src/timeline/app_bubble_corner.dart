@@ -87,7 +87,7 @@ class AppCornerText extends StatelessWidget {
   }
 }
 
-/// A time with a sign behind it. There is one at every block, so it is a single
+/// A time with a sign behind it. There is one at every bubble, so it is a single
 /// object and not a row of them.
 class _WithSign extends SingleChildRenderObjectWidget {
   const _WithSign({

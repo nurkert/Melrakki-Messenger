@@ -32,6 +32,7 @@ class AppTimelineView extends StatefulWidget {
     required this.ids,
     required this.itemBuilder,
     required this.toNewestLabel,
+    this.toNewestEnd = 20,
     this.controller,
     this.startAt,
     this.notice,
@@ -57,6 +58,10 @@ class AppTimelineView extends StatefulWidget {
   /// Names the button at the bottom. It gets the number of items that arrived
   /// below since the newest was in view.
   final String Function(int arrived) toNewestLabel;
+
+  /// What the button that leads there leaves free at its end, so that it stands
+  /// above the round button of the field.
+  final double toNewestEnd;
   final AppTimelineController? controller;
 
   /// The item to begin with, near the top, such as the first unread one. It
@@ -337,6 +342,12 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     // The label comes from below and is replaced where it would go away.
     _day.value = day.isLabelled && top + 16 > sign ? null : day.text;
   }
+
+  /// Whether the lit one stands on the older side of [_center].
+  bool get _isLitOlder => switch (_lit) {
+    final id? => widget.ids.indexOf(id) >= _newer,
+    null => false,
+  };
 
   /// Whoever scrolls away and comes back sees no second light.
   void _onLit(String id, int? shows) {
@@ -1033,6 +1044,10 @@ class _AppTimelineViewState extends State<AppTimelineView> {
                     center: _center,
                     // The fixed point lies above the floating field.
                     anchor: (bottom / height).clamp(0, 1),
+                    // The part with the lit message lies above the other one.
+                    paintOrder: _isLitOlder
+                        ? SliverPaintOrder.lastIsTop
+                        : SliverPaintOrder.firstIsTop,
                     physics: _FollowNewest(
                       isPlacing: () => _isPlacing,
                       isHolding: () => _isHolding,
@@ -1086,28 +1101,43 @@ class _AppTimelineViewState extends State<AppTimelineView> {
             ),
           ),
         Positioned(
-          left: 20,
-          right: 20,
+          left: 0,
+          right: 0,
           bottom: widget.bottomPadding - 4,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AnimatedSwitcher(
-                duration: theme.duration(AppDurations.base),
-                child: _isAway
-                    ? _ToNewest(
-                        label: widget.toNewestLabel(_arrived),
-                        showsLabel: _arrived > 0,
-                        onPressed: _toNewest,
-                      )
-                    : const SizedBox(),
+              Padding(
+                padding: EdgeInsetsDirectional.only(
+                  start: 20,
+                  end: widget.toNewestEnd,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  heightFactor: 1,
+                  child: AnimatedSwitcher(
+                    duration: theme.duration(AppDurations.base),
+                    child: _isAway
+                        ? _ToNewest(
+                            label: widget.toNewestLabel(_arrived),
+                            showsLabel: _arrived > 0,
+                            onPressed: _toNewest,
+                          )
+                        : const SizedBox(),
+                  ),
+                ),
               ),
               AnimatedSwitcher(
                 duration: theme.duration(AppDurations.base),
                 child: widget.notice == null
                     ? const SizedBox()
                     : Padding(
-                        padding: EdgeInsets.only(top: _isAway ? 8 : 0),
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          _isAway ? 8 : 0,
+                          20,
+                          0,
+                        ),
                         child: AppMeasured(
                           // The one before may still be fading out.
                           key: ValueKey(widget.notice!.key),
@@ -1252,8 +1282,50 @@ class _Messages extends SliverList {
 /// that changes nothing for a list out of sight, which is asked again with the
 /// same answer until the view gives up. Nobody sees it, so it puts its items
 /// right by itself.
-class _RenderMessages extends RenderSliverList {
+class _RenderMessages extends RenderSliverList implements LitPlane {
   _RenderMessages({required super.childManager});
+
+  final _lit = <RenderObject>{};
+
+  @override
+  void setLit(RenderObject thing, {required bool isLit}) {
+    if (isLit ? _lit.add(thing) : _lit.remove(thing)) markNeedsPaint();
+  }
+
+  bool _holdsLit(RenderBox child) => _lit.any((thing) {
+    RenderObject? node = thing;
+    while (node != null && node != child) {
+      node = node.parent;
+    }
+    return node != null;
+  });
+
+  /// As the base does it, but what is lit comes last, above its neighbours. Only
+  /// the order changes, and every message keeps the picture that it has.
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    _lit.removeWhere((thing) => !thing.attached);
+    if (_lit.isEmpty) return super.paint(context, offset);
+    final above = <RenderBox>[];
+    void draw(RenderBox child) {
+      final at = childMainAxisPosition(child);
+      if (at >= constraints.remainingPaintExtent ||
+          at + paintExtentOf(child) <= 0) {
+        return;
+      }
+      final place = Matrix4.identity();
+      applyPaintTransform(child, place);
+      context.paintChild(
+        child,
+        offset + MatrixUtils.transformPoint(place, Offset.zero),
+      );
+    }
+
+    for (var child = firstChild; child != null; child = childAfter(child)) {
+      _holdsLit(child) ? above.add(child) : draw(child);
+    }
+    above.forEach(draw);
+  }
 
   @override
   void performLayout() {

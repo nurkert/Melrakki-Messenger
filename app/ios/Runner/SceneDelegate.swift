@@ -11,7 +11,10 @@ class SceneDelegate: FlutterSceneDelegate {
   ) {
     super.scene(scene, willConnectTo: session, options: connectionOptions)
     if let controller = window?.rootViewController as? FlutterViewController {
-      controls = WindowControls(controller)
+      controls = WindowControls(controller) { [weak self] style in
+        self?.style = style
+        self?.cover?.overrideUserInterfaceStyle = style
+      }
       FlutterMethodChannel(
         name: "app/biometry", binaryMessenger: controller.binaryMessenger
       ).setMethodCallHandler { call, result in
@@ -35,11 +38,13 @@ class SceneDelegate: FlutterSceneDelegate {
   /// the screen for the app switcher and stores it unencrypted.
   private var cover: UIView?
 
+  /// Light or dark as the app is, which can differ from the system. Until the
+  /// app has said it, as the system is.
+  private var style = UIUserInterfaceStyle.unspecified
+
   override func sceneWillResignActive(_ scene: UIScene) {
     if cover == nil, let window = window {
-      let view = UIView(frame: window.bounds)
-      view.backgroundColor = .systemBackground
-      view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      let view = coverView(window.bounds)
       window.addSubview(view)
       cover = view
     }
@@ -50,6 +55,23 @@ class SceneDelegate: FlutterSceneDelegate {
     super.sceneDidBecomeActive(scene)
     cover?.removeFromSuperview()
     cover = nil
+  }
+
+  /// The sign of the app in the middle, as on the launch screen and as
+  /// `AppCover` draws it.
+  private func coverView(_ frame: CGRect) -> UIView {
+    let view = UIView(frame: frame)
+    view.overrideUserInterfaceStyle = style
+    view.backgroundColor = UIColor(named: "LaunchGround") ?? .systemBackground
+    view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    let sign = UIImageView(image: UIImage(named: "LaunchImage"))
+    sign.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(sign)
+    NSLayoutConstraint.activate([
+      sign.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      sign.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+    ])
+    return view
   }
 }
 
@@ -67,18 +89,31 @@ private func biometryKind() -> String {
   }
 }
 
-/// Tells the app how much room the window controls of iPadOS take. The normal
+/// Tells the app how much room the window controls of iPadOS take, and hears
+/// how the app looks. The normal
 /// safe area does not contain them. Older systems have none.
 private final class WindowControls {
   private let channel: FlutterMethodChannel
   private let probe = Probe()
 
-  init(_ controller: FlutterViewController) {
+  /// [onLook] hears whether the app is light or dark, whenever that changes.
+  init(
+    _ controller: FlutterViewController, onLook: @escaping (UIUserInterfaceStyle) -> Void
+  ) {
     channel = FlutterMethodChannel(
       name: "app/window", binaryMessenger: controller.binaryMessenger)
     let probe = self.probe
     channel.setMethodCallHandler { call, result in
-      result(call.method == "state" ? probe.state : FlutterMethodNotImplemented)
+      switch call.method {
+      case "state":
+        result(probe.state)
+      case "paint":
+        let values = call.arguments as? [String: Any]
+        onLook(values?["dark"] as? Bool == true ? .dark : .light)
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
     }
     probe.isUserInteractionEnabled = false
     probe.isAccessibilityElement = false

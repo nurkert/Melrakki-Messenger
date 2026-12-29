@@ -40,13 +40,20 @@ class TestDeviceKeys implements DeviceKeyHolder {
   /// As if the person cancelled or the device had no biometrics.
   bool refuses = false;
 
+  /// How often the person was asked, and what they take their time for.
+  int asked = 0;
+  Future<void>? thinking;
+
   @override
   Future<void> store(String id, SecureKey key) async =>
       refuses ? throw StateError('refused') : _keys[id] = key.copy();
 
   @override
-  Future<SecureKey?> release(String id) async =>
-      refuses ? null : _keys[id]?.copy();
+  Future<SecureKey?> release(String id) async {
+    asked++;
+    await thinking;
+    return refuses ? null : _keys[id]?.copy();
+  }
 
   @override
   Future<void> keepOnly(String? id) async =>

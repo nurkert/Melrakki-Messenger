@@ -159,6 +159,28 @@ final class FileTransfers {
   /// What has begun, gone on, ended, or was deleted.
   Stream<FileKey> get changes => _changes.stream;
 
+  /// Stores a small picture that was made on this device of the file [full].
+  /// Fails if that has gone, as with its message.
+  Future<void> keepPreview(FileKey full, Uint8List bytes) async {
+    final key = (
+      chatId: full.chatId,
+      messageId: full.messageId,
+      part: AttachmentPart.preview,
+    );
+    if (await store.find(key) != null) return;
+    // Looked for while the store is writing already. A deletion before that has
+    // taken the file, and one after it ends the writing.
+    Stream<Uint8List> source() async* {
+      if (await store.find(full) == null) {
+        throw const AccountException.refused(RefusalReason.notFound);
+      }
+      yield bytes;
+    }
+
+    await store.add(key, source());
+    _changed(key);
+  }
+
   AttachmentProgress? progressOf(FileKey key) => _running[key]?.progress;
 
   AttachmentProblem? problemOf(FileKey key) => _problems[key]?.$1;
@@ -175,13 +197,14 @@ final class FileTransfers {
   }
 
   /// Null if it did not work, see [problemOf]. Unless it [isAsked] for, not
-  /// more is loaded than the sender has announced, and what has failed is left
-  /// alone for a while. Whether it still [isAllowed] is asked when its turn has
-  /// come.
+  /// more is loaded than the sender has announced and than [mostUnasked], and
+  /// what has failed is left alone for a while. Whether it still [isAllowed] is
+  /// asked when its turn has come.
   Future<StoredFile?> load(
     FileKey key,
     RemotePart? remote, {
     required bool isAsked,
+    int mostUnasked = largestUnasked,
     bool Function()? isAllowed,
   }) async {
     if (_stopped.isCompleted) return null;
@@ -217,6 +240,7 @@ final class FileTransfers {
       remote,
       transfer,
       isAsked: isAsked,
+      mostUnasked: mostUnasked,
       isAllowed: isAllowed,
     );
   }
@@ -226,6 +250,7 @@ final class FileTransfers {
     RemotePart remote,
     _Transfer transfer, {
     required bool isAsked,
+    required int mostUnasked,
     bool Function()? isAllowed,
   }) async {
     final isPreview = key.part == AttachmentPart.preview;
@@ -240,7 +265,7 @@ final class FileTransfers {
           transfer,
           () async => isAllowed?.call() ?? true
               ? await fetch(
-                  isPreview ? _largestPreview : min(size, largestUnasked),
+                  isPreview ? _largestPreview : min(size, mostUnasked),
                 )
               : null,
         );

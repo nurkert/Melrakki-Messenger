@@ -203,7 +203,15 @@ void main() {
       'info': info,
     };
     expect(read(content({'thumbnail_url': address}))!.hasPreview, isFalse);
-    expect(read(content({'thumbnail_file': secret}))!.hasPreview, isTrue);
+    // Bridges say nothing else about it, or something wrong.
+    for (final about in [null, const <String, Object?>{}, 'x']) {
+      final film = content({
+        'thumbnail_file': secret,
+        'thumbnail_info': ?about,
+      });
+      expect(read(film)!.hasPreview, isTrue);
+      expect(remotePart(film, AttachmentPart.preview)!.size, isNull);
+    }
   });
 
   test('only addresses of files on a Matrix server are asked for', () {

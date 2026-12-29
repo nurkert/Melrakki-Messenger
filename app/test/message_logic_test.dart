@@ -286,6 +286,49 @@ void main() {
       );
     });
 
+    test('bubbles of a block are one shape, but not beside a sticker', () {
+      Message by(
+        String id, [
+        MessageContent content = const TextContent('x'),
+      ]) => Message(
+        id: id,
+        senderId: ben,
+        senderName: 'Ben',
+        time: start,
+        content: content,
+        protection: Protection.confirmed,
+      );
+      final sticker = StickerContent(
+        name: 'A fox',
+        picture: AttachmentContent(kind: AttachmentKind.picture, name: 'fox'),
+      );
+      final older = [by('b', sticker), by('a')];
+      final rows = TimelineRows([by('e'), by('d'), by('c'), ...older]);
+      List<(bool, bool)> joins(TimelineRows rows) => [
+        for (final row in rows.rows) (row.joinsOlder, row.joinsNewer),
+      ];
+      expect(joins(rows), [
+        (true, false),
+        (true, true),
+        (false, true),
+        (false, false),
+        (false, false),
+      ]);
+      // Deleted, it is a bubble as well, and its neighbours hear of it.
+      final after = [
+        by('e'),
+        by('d'),
+        by('c'),
+        by('b', const RedactedContent()),
+        by('a'),
+      ];
+      expect(joins(rows.showing(after)), [
+        (true, false),
+        for (var i = 0; i < 3; i++) (true, true),
+        (false, true),
+      ]);
+    });
+
     test('a block ends where something has to be said', () {
       Message by(
         String id, {

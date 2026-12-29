@@ -10,6 +10,8 @@ final class MessageRow {
     required this.startsDay,
     required this.isFirst,
     required this.isLast,
+    this.joinsOlder = false,
+    this.joinsNewer = false,
     this.silence,
     this.startsBackup = false,
     this.isLoneBackup = false,
@@ -39,6 +41,11 @@ final class MessageRow {
   /// Whether a block of messages from one person begins or ends here.
   final bool isFirst;
   final bool isLast;
+
+  /// Whether its bubble and that of the neighbour in the same block are drawn as
+  /// one shape. Not beside a sticker, which has none.
+  final bool joinsOlder;
+  final bool joinsNewer;
 
   /// Messages from the backup begin here, after others. Said once, and again only
   /// after a day without any: people and devices change over one after the other.
@@ -149,14 +156,19 @@ MessageRow _row(List<Message> messages, List<_Backup> backups, int i) {
   final newer = i > 0 ? messages[i - 1] : null;
   final silence = older == null ? null : message.time.difference(older.time);
   bool isLone(int i) => backups[i] == _Backup.alone;
-  // The time of a block says it for all of it.
+  // The block has one origin.
   bool splits(int older, int newer) =>
       backups[newer] == _Backup.starts || isLone(older) != isLone(newer);
+  final isFirst = older == null || splits(i + 1, i) || !_belong(older, message);
+  final isLast = newer == null || splits(i, i - 1) || !_belong(message, newer);
+  bool hasBubble(Message m) => m.content is! StickerContent;
   return MessageRow(
     message,
     startsDay: older == null || !_isSameDay(older, message),
-    isFirst: older == null || splits(i + 1, i) || !_belong(older, message),
-    isLast: newer == null || splits(i, i - 1) || !_belong(message, newer),
+    isFirst: isFirst,
+    isLast: isLast,
+    joinsOlder: !isFirst && hasBubble(message) && hasBubble(older),
+    joinsNewer: !isLast && hasBubble(message) && hasBubble(newer),
     startsBackup: backups[i] == _Backup.starts,
     isLoneBackup: isLone(i),
     silence: silence != null && silence >= longSilence ? silence : null,
@@ -301,6 +313,8 @@ final class TimelineRows {
           startsDay: single[i].startsDay,
           isFirst: single[i].isFirst,
           isLast: single[end].isLast,
+          joinsOlder: single[i].joinsOlder,
+          joinsNewer: single[end].joinsNewer,
           silence: single[i].silence,
           startsBackup: single[i].startsBackup,
           isLoneBackup: single[i].isLoneBackup,
@@ -326,6 +340,8 @@ final class TimelineRows {
             known.startsDay == row.startsDay &&
             known.isFirst == row.isFirst &&
             known.isLast == row.isLast &&
+            known.joinsOlder == row.joinsOlder &&
+            known.joinsNewer == row.joinsNewer &&
             known.silence == row.silence &&
             known.startsBackup == row.startsBackup &&
             known.isLoneBackup == row.isLoneBackup &&

@@ -25,6 +25,7 @@ void main() {
     bool reduceMotion = false,
     double topPadding = 100,
     double bottomPadding = 80,
+    double gap = 20,
   }) async {
     tester.view
       ..physicalSize = _size
@@ -59,10 +60,7 @@ void main() {
                           topPadding: topPadding,
                           bottomPadding: bottomPadding,
                           itemBuilder: (_, i) => Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 10,
-                            ),
+                            padding: EdgeInsets.fromLTRB(20, 0, 20, gap),
                             child: itemOf(int.parse(ids[i])),
                           ),
                         ),
@@ -224,6 +222,204 @@ void main() {
       });
     }
   }
+
+  // Bubbles of one person stand 2 apart, so all of the light falls on their
+  // neighbours, whichever of them is painted first.
+  for (final isDark in [false, true]) {
+    for (final (name, media) in [
+      ('a text', null),
+      (
+        'an album',
+        AppBubbleMedia(
+          width: (_) => 200,
+          isFlush: true,
+          builder: (_, width) => SizedBox(
+            width: width,
+            height: 60,
+            child: const ColoredBox(color: Color(0xFF885533)),
+          ),
+        ),
+      ),
+      (
+        'a sticker',
+        AppBubbleMedia(
+          width: (_) => 200,
+          isBare: true,
+          builder: (_, width) => SizedBox(
+            width: width,
+            height: 60,
+            child: const ColoredBox(color: Color(0xFF885533)),
+          ),
+        ),
+      ),
+    ]) {
+      testWidgets('the light of $name lies on its neighbours'
+          '${isDark ? ', dark' : ''}', (tester) async {
+        const last = 5;
+        var built = 0;
+        final controller = await show(
+          tester,
+          (i) {
+            built++;
+            return bubble(
+              i,
+              isMine: true,
+              text: media != null && i.isEven ? '' : 'a message of many words',
+              media: i.isEven ? media : null,
+            );
+          },
+          count: last + 1,
+          isDark: isDark,
+          gap: 2,
+          bottomPadding: 8,
+        );
+        final before = await shoot(tester);
+        // The first and the last ones, and those between two others.
+        for (final i in [0, 2, 3, last]) {
+          controller.show('$i');
+          await tester.pump();
+          final was = built;
+          await tester.pump(top);
+          final during = await shoot(tester);
+          expect(built, was, reason: 'nothing is built for it');
+          final place = placeOf(tester, i);
+          for (final (other, edge) in [
+            if (i < last) (i + 1, place.topCenter - const Offset(0, 5)),
+            if (i > 0) (i - 1, place.bottomCenter + const Offset(0, 4)),
+          ]) {
+            expect(placeOf(tester, other).contains(edge), isTrue);
+            expect(
+              greenOf(at(during, edge)) - greenOf(at(before, edge)),
+              greaterThan(0.05),
+              reason: '$i on $other',
+            );
+          }
+          await tester.pumpAndSettle();
+          final after = await shoot(tester);
+          expect(after.buffer.asUint8List(), before.buffer.asUint8List());
+        }
+      });
+    }
+  }
+
+  testWidgets(
+    'the light goes along with scrolling, and lies on newer ones that '
+    'come',
+    (tester) async {
+      final controller = await show(
+        tester,
+        (i) => bubble(i, isMine: true, text: 'a message of many words'),
+        gap: 2,
+      );
+      controller.show('10');
+      await tester.pump();
+      await tester.pump(top);
+      double greenAbove(ByteData data) =>
+          greenOf(at(data, placeOf(tester, 10).topCenter - const Offset(0, 5)));
+      final first = placeOf(tester, 10);
+      expect(greenAbove(await shoot(tester)), greaterThan(0.05));
+      final finger = await tester.startGesture(first.center);
+      await finger.moveBy(const Offset(0, -60));
+      await finger.moveBy(const Offset(0, -20));
+      await tester.pump();
+      expect(placeOf(tester, 10).top, lessThan(first.top));
+      expect(greenAbove(await shoot(tester)), greaterThan(0.05));
+      await finger.up();
+      await tester.pumpAndSettle();
+
+      // The list goes on in another part of the view from here.
+      controller.toNewest();
+      await tester.pumpAndSettle();
+      items.value = ['61', '60', ...items.value];
+      await tester.pumpAndSettle();
+      final before = await shoot(tester);
+      for (final i in [0, 60]) {
+        controller.show('$i');
+        await tester.pump();
+        await tester.pump(top);
+        final during = await shoot(tester);
+        final place = placeOf(tester, i);
+        for (final edge in [
+          place.topCenter - const Offset(0, 5),
+          place.bottomCenter + const Offset(0, 4),
+        ]) {
+          expect(
+            greenOf(at(during, edge)) - greenOf(at(before, edge)),
+            greaterThan(0.05),
+            reason: '$i at $edge',
+          );
+        }
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets('within a block the corners that face each other are small, and '
+      'nothing moves when a neighbour comes', (tester) async {
+    BorderRadius corners() =>
+        ((tester
+                        .widget<Container>(
+                          find
+                              .descendant(
+                                of: find.byType(AppBubbleLook),
+                                matching: find.byType(Container),
+                              )
+                              .first,
+                        )
+                        .decoration!
+                    as BoxDecoration)
+                .borderRadius!)
+            .resolve(TextDirection.ltr);
+    Future<void> look({
+      bool isMine = false,
+      bool above = false,
+      bool below = false,
+    }) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: AppTheme(
+            settings: const AppearanceSettings(),
+            child: Center(
+              child: AppBubble(
+                text: 'one line',
+                isMine: isMine,
+                joinsAbove: above,
+                joinsBelow: below,
+                isLast: !below,
+                semanticLabel: 'one line',
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    const round = Radius.circular(AppRadii.xl);
+    const small = Radius.circular(AppRadii.xs);
+    await look();
+    final place = tester.getRect(find.byType(AppBubbleLook));
+    expect(
+      corners(),
+      const BorderRadius.all(round).copyWith(bottomLeft: small),
+      reason: 'one alone points to its writer',
+    );
+    await look(below: true);
+    await tester.pump();
+    expect(tester.getRect(find.byType(AppBubbleLook)), place);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(AppBubbleLook)), place);
+    expect(corners(), const BorderRadius.vertical(top: round, bottom: small));
+    await look(above: true, below: true);
+    await tester.pumpAndSettle();
+    expect(corners(), const BorderRadius.all(small));
+    await look(above: true, isMine: true);
+    await tester.pumpAndSettle();
+    expect(
+      corners(),
+      const BorderRadius.all(small).copyWith(bottomLeft: round),
+    );
+  });
 
   /// How large the bubble is drawn.
   double drawn(WidgetTester tester, int i) {

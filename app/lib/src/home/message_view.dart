@@ -440,7 +440,7 @@ class MessageView extends ConsumerWidget {
               .select((view) => messages.every(view.canTryAgain)),
         );
     // What needs words stands below the bubble. Everything else is at the end of
-    // its last line, once for each block, and at what is on its way.
+    // its last line.
     final reasons = [
       if (failed) ?state,
       ?unreached,
@@ -486,23 +486,17 @@ class MessageView extends ConsumerWidget {
                 ),
             ],
           );
-    final showsTime = isLast || isSending || isGoing;
     final corner = AppBubbleCorner(
       mark: mark,
       onMark: edit == null ? null : () => actions.openDetails(message),
-      time: !showsTime
-          ? null
-          : isGoing
+      time: isGoing
           ? texts.deleteWaits
           // A file says it itself.
           : file == null || file.kind.isSeen
           ? share ?? shownTime
           : shownTime,
-      sign: !showsTime
-          ? null
-          : failed ||
-                unreached != null ||
-                (reported?.report?.isFailure ?? false)
+      sign:
+          failed || unreached != null || (reported?.report?.isFailure ?? false)
           ? AppBubbleSign.problem
           : isSending || isGoing || answer == ServiceAnswer.trying
           ? AppBubbleSign.waiting
@@ -551,6 +545,8 @@ class MessageView extends ConsumerWidget {
             isMine: isMine,
             isQuiet: !isPlain,
             isLast: isLast,
+            joinsAbove: row.joinsOlder && !isFirst,
+            joinsBelow: row.joinsNewer && !isLast,
             isPending: isSending || isGoing,
             isFocused: AppTimelineView.isFocused(context),
             isCurrentHit: isCurrentHit,
@@ -626,7 +622,6 @@ class MessageView extends ConsumerWidget {
                   ),
             corner: corner,
             gapAbove: theme.space(isFirst ? _gap : _near),
-            hoverTime: showsTime ? null : time,
             hasFaces: isGroup,
             face: isGroup && !isMine && isLast
                 ? PersonAvatar(
