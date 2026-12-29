@@ -50,6 +50,10 @@ final class LauncherIcon extends ValueNotifier<String> {
 
   Future<void> _changing = Future.value();
 
+  /// The system shows one that this version no longer has, so also [main] has
+  /// to be asked for.
+  bool _isUnknown = false;
+
   bool _isDisposed = false;
 
   @override
@@ -64,12 +68,15 @@ final class LauncherIcon extends ValueNotifier<String> {
 
   /// Finds out which one is chosen, and shows it where the system has forgotten
   /// it. Any other word is ignored, and so is a file that cannot be read.
-  Future<void> restore() async {
+  Future<void> restore() => _changing = _changing.then((_) => _restore());
+
+  Future<void> _restore() async {
     if (!canChange) return;
     try {
       if (isKeptBySystem) {
         final name = await _channel.invokeMethod<String>('chosen');
-        if (names.contains(name)) _say(name!);
+        _isUnknown = !names.contains(name);
+        if (!_isUnknown) _say(name!);
         return;
       }
       final file = await _file();
@@ -96,10 +103,11 @@ final class LauncherIcon extends ValueNotifier<String> {
   }
 
   Future<bool> _choose(String name) async {
-    if (name == value) return true;
-    if (!await _show(name)) return false;
+    if ((name != value || _isUnknown) && !await _show(name)) return false;
+    _isUnknown = false;
     _say(name);
     if (isKeptBySystem) return true;
+    // Also if it is shown already: the file can hold one that was refused.
     try {
       final file = await _file();
       if (name != main) {
@@ -133,7 +141,7 @@ final class LauncherIcon extends ValueNotifier<String> {
         ? (512.0, 100 / 1024, 185 / 1024)
         : (256.0, 32 / 1024, 210 / 1024);
     final data = await rootBundle.load(pictureOf(name));
-    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+    final codec = await ui.instantiateImageCodec(Uint8List.sublistView(data));
     final artwork = (await codec.getNextFrame()).image;
     final place = (ui.Offset.zero & ui.Size.square(side)).deflate(
       margin * side,

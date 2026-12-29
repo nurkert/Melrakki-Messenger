@@ -213,6 +213,51 @@ void main() {
     expect(system.shown, 'main');
   }, platform: TargetPlatform.iOS);
 
+  testApp('an icon that this version no longer has can be left', (
+    tester,
+  ) async {
+    final system = _System(tester)..shown = 'former';
+    final app = await open(tester);
+    expect(chosen(app), 'main');
+    expect(system.calls, isEmpty, reason: 'nobody has asked for a change');
+    await openChoice(app);
+    await app.tap(choice('Asleep'));
+    expect(system.shown, 'main');
+    await app.tap(choice('Asleep'));
+    expect(system.calls, hasLength(1));
+  }, platform: TargetPlatform.iOS);
+
+  testApp('erasing takes the file along, also if the system had refused', (
+    tester,
+  ) async {
+    final system = _System(tester)..refuses = true;
+    final app = await AppTester.create(tester);
+    file(app).writeAsStringSync('awake');
+    await app.createVault();
+    await app.start();
+    await app.until(() => system.calls.isNotEmpty);
+    expect(chosen(app), 'main');
+    unawaited(app.controller!.erase());
+    await app.until(() => app.phase is FirstStart && !file(app).existsSync());
+  }, platform: TargetPlatform.macOS);
+
+  testApp('erasing holds against a start that is still showing the icon', (
+    tester,
+  ) async {
+    final system = _System(tester)..waiting = Completer();
+    final app = await AppTester.create(tester);
+    file(app).writeAsStringSync('awake');
+    await app.createVault();
+    await app.start();
+    await app.until(() => system.calls.isNotEmpty);
+    unawaited(app.controller!.erase());
+    await app.until(() => app.phase is FirstStart);
+    system.waiting!.complete();
+    await app.until(() => !file(app).existsSync());
+    expect(system.shown, 'main');
+    expect(chosen(app), 'main');
+  }, platform: TargetPlatform.macOS);
+
   testApp('it is not offered where it cannot work', (tester) async {
     final system = _System(tester);
     final app = await open(tester);
