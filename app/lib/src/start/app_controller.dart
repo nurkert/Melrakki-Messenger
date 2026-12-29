@@ -316,7 +316,7 @@ final class AppController extends Notifier<AppPhase> {
     // At once: it takes the click that has started the app.
     _notices ??= environment.notices ?? SystemNotices.ofThisSystem();
     await ref.read(appearanceProvider.notifier).restore();
-    unawaited(ref.read(launcherIconProvider.notifier).restore());
+    unawaited(ref.read(launcherIconProvider).restore());
     unawaited(_forgetCopies());
     Unsafe? trouble;
     try {
@@ -782,7 +782,7 @@ final class AppController extends Notifier<AppPhase> {
     await vault.erase();
     await _trips?.cancel();
     await ref.read(appearanceProvider.notifier).reset();
-    unawaited(ref.read(launcherIconProvider.notifier).reset());
+    unawaited(ref.read(launcherIconProvider).reset());
     ref.read(protectingProvider.notifier).end();
     _said = _again = null;
     state = const FirstStart();
@@ -1032,6 +1032,7 @@ final class AppController extends Notifier<AppPhase> {
         newKeyPlace: newKeyPlace,
         remove: removeProtection,
       ),
+      icon: ref.read(launcherIconProvider),
     );
     // What the first frame shows is opened before it, as far as it is here.
     await content.preparePictures();
@@ -1229,6 +1230,7 @@ final class _Content {
     required this._forgetCopies,
     required LastEndNotifier lastEnd,
     required ProtectionDoor protection,
+    required LauncherIcon icon,
   }) : container = ProviderContainer(
          overrides: [
            accountProvider.overrideWithValue(_account),
@@ -1255,6 +1257,7 @@ final class _Content {
            shortenDaysProvider.overrideWithValue(shortenDays),
            lastEndProvider.overrideWith(() => lastEnd),
            protectionProvider.overrideWithValue(protection),
+           launcherIconProvider.overrideWithValue(icon),
          ],
        ) {
     if (_account.keptChats case final kept?) {

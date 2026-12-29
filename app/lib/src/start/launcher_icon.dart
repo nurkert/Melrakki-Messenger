@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -9,18 +10,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../brand.g.dart';
 import 'environment.dart';
 
-/// The icon of the app that is chosen now, one of [LauncherIcon.names].
-final launcherIconProvider = NotifierProvider<LauncherIcon, String>(
-  LauncherIcon.new,
-);
+/// One for the whole app: what belongs to an account gets the same.
+final launcherIconProvider = Provider<LauncherIcon>((ref) {
+  final icon = LauncherIcon(ref.read(environmentProvider).launcherIconFile);
+  ref.onDispose(icon.dispose);
+  return icon;
+});
 
-/// Changes the icon under which the system shows the app. `LauncherIcon` in the
-/// runners answers.
+/// The icon under which the system shows the app, one of [names], and the way to
+/// change it. `LauncherIcon` in the runners answers.
 ///
 /// Phones keep the choice themselves. Computers show another icon only while the
 /// app runs, so there it lies in a small file beside the vault, not in it: the
 /// icon can be seen before the vault is open, and by everybody.
-final class LauncherIcon extends Notifier<String> {
+final class LauncherIcon extends ValueNotifier<String> {
+  LauncherIcon(this._file) : super(main);
+
+  /// Where a computer remembers it.
+  final Future<File> Function() _file;
+
   /// The one that comes with the app.
   static const main = 'main';
   static const names = [main, ...Brand.otherIcons];
@@ -42,8 +50,17 @@ final class LauncherIcon extends Notifier<String> {
 
   Future<void> _changing = Future.value();
 
+  bool _isDisposed = false;
+
   @override
-  String build() => main;
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+
+  void _say(String name) {
+    if (!_isDisposed) value = name;
+  }
 
   /// Finds out which one is chosen, and shows it where the system has forgotten
   /// it. Any other word is ignored, and so is a file that cannot be read.
@@ -52,14 +69,14 @@ final class LauncherIcon extends Notifier<String> {
     try {
       if (isKeptBySystem) {
         final name = await _channel.invokeMethod<String>('chosen');
-        if (names.contains(name)) state = name!;
+        if (names.contains(name)) _say(name!);
         return;
       }
-      final file = await ref.read(environmentProvider).launcherIconFile();
+      final file = await _file();
       if (!file.existsSync()) return;
       final name = file.readAsStringSync().trim();
       if (name != main && names.contains(name) && await _show(name)) {
-        state = name;
+        _say(name);
       }
     } on Object {
       return;
@@ -79,12 +96,12 @@ final class LauncherIcon extends Notifier<String> {
   }
 
   Future<bool> _choose(String name) async {
-    if (name == state) return true;
+    if (name == value) return true;
     if (!await _show(name)) return false;
-    state = name;
+    _say(name);
     if (isKeptBySystem) return true;
     try {
-      final file = await ref.read(environmentProvider).launcherIconFile();
+      final file = await _file();
       if (name != main) {
         file.writeAsStringSync(name, flush: true);
       } else if (file.existsSync()) {

@@ -17,15 +17,18 @@ class LauncherIconRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (!LauncherIcon.canChange) return const SizedBox();
     final texts = AppLocalizations.of(context);
-    return AppRow(
-      icon: AppIcons.picture,
-      title: texts.appIconTitle,
-      value: texts.appIconName(ref.watch(launcherIconProvider)),
-      onPressed: () => unawaited(
-        showAppDialog<void>(
-          context,
-          closeLabel: texts.close,
-          builder: (_) => const LauncherIconDialog(),
+    return ValueListenableBuilder(
+      valueListenable: ref.read(launcherIconProvider),
+      builder: (context, name, _) => AppRow(
+        icon: AppIcons.picture,
+        title: texts.appIconTitle,
+        value: texts.appIconName(name),
+        onPressed: () => unawaited(
+          showAppDialog<void>(
+            context,
+            closeLabel: texts.close,
+            builder: (_) => const LauncherIconDialog(),
+          ),
         ),
       ),
     );
@@ -49,7 +52,7 @@ class _LauncherIconDialogState extends ConsumerState<LauncherIconDialog> {
       _isBusy = true;
       _hasFailed = false;
     });
-    final isDone = await ref.read(launcherIconProvider.notifier).choose(name);
+    final isDone = await ref.read(launcherIconProvider).choose(name);
     if (!mounted) return;
     setState(() {
       _isBusy = false;
@@ -90,18 +93,21 @@ class _LauncherIconDialogState extends ConsumerState<LauncherIconDialog> {
             ),
             const SizedBox(height: 14),
           ],
-          AppPictureChoices<String>(
-            label: texts.appIconTitle,
-            value: ref.watch(launcherIconProvider),
-            choices: [
-              for (final name in LauncherIcon.names)
-                (
-                  value: name,
-                  title: texts.appIconName(name),
-                  picture: AssetImage(LauncherIcon.pictureOf(name)),
-                ),
-            ],
-            onChanged: (name) => unawaited(_choose(name)),
+          ValueListenableBuilder(
+            valueListenable: ref.read(launcherIconProvider),
+            builder: (context, chosen, _) => AppPictureChoices<String>(
+              label: texts.appIconTitle,
+              value: chosen,
+              choices: [
+                for (final name in LauncherIcon.names)
+                  (
+                    value: name,
+                    title: texts.appIconName(name),
+                    picture: AssetImage(LauncherIcon.pictureOf(name)),
+                  ),
+              ],
+              onChanged: (name) => unawaited(_choose(name)),
+            ),
           ),
         ],
       ),

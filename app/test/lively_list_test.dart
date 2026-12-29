@@ -8,7 +8,8 @@ import 'package:app/src/shared/action_button.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
-import 'package:flutter/rendering.dart' show RenderBackdropFilter;
+import 'package:flutter/rendering.dart'
+    show RenderBackdropFilter, debugOnProfilePaint;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -188,6 +189,49 @@ void main() {
     expect(places, [...places]..sort());
     expect(button(AppAction.toggleBrightness), findsNothing);
   }, platform: TargetPlatform.iOS);
+
+  testApp('the fox makes the head no higher and stays while the list moves', (
+    tester,
+  ) async {
+    await open(tester);
+    final fox = find.byType(AppCurledFox);
+    final lock = tester.getRect(button(AppAction.lock));
+    expect(tester.getRect(fox).height, lessThanOrEqualTo(lock.height));
+    expect(tester.getCenter(fox).dy, lock.center.dy);
+    final sign = tester.renderObject(
+      find.descendant(of: fox, matching: find.byType(CustomPaint)),
+    );
+    var paints = 0, others = 0;
+    debugOnProfilePaint = (object) => object == sign ? paints++ : others++;
+    await tester.drag(inList(Scrollable).first, const Offset(0, -300));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(others, greaterThan(0));
+    expect(paints, 0);
+    // It would have been noticed.
+    sign.markNeedsPaint();
+    await tester.pump();
+    debugOnProfilePaint = null;
+    expect(paints, 1);
+  }, platform: TargetPlatform.iOS);
+
+  for (final (width, scale, isThere) in [
+    (360.0, 1.0, true),
+    (360.0, 2.0, false),
+    (300.0, 1.0, false),
+  ]) {
+    testApp('at $width points and text at $scale the fox '
+        '${isThere ? 'stands there' : 'gives way to the name'}', (
+      tester,
+    ) async {
+      await open(tester, size: Size(width, 780), textScale: scale);
+      expect(
+        find.byType(AppCurledFox),
+        isThere ? findsOneWidget : findsNothing,
+      );
+      expect(find.text(Brand.shortName), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }, platform: TargetPlatform.iOS);
+  }
 
   testApp('what stands on the lights has the colours made for them', (
     tester,
