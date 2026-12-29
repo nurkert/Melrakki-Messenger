@@ -104,6 +104,23 @@ final class InventedBot implements BotRoom {
   /// The links with which it has joined something.
   final joined = <String>[];
 
+  /// With whom it has started a chat, how many groups it has made, and what
+  /// happens in the account then.
+  final started = <String>[];
+  int groups = 0;
+  void Function(String id)? onStart;
+  void Function()? onGroup, onJoin;
+
+  /// The commands whose next answer never comes.
+  final losing = <String>{};
+
+  /// Whom it names in place of the right one.
+  String Function(String id)? personOf;
+
+  /// Who could not be added to a group, or why there is none.
+  List<String> notAdded = const [];
+  String? groupFault;
+
   /// What the registry says of its bridge.
   bool isConfirmed = true;
   final Random random;
@@ -489,12 +506,33 @@ final class InventedBot implements BotRoom {
         say(
           'Search results:\n\n* `15550111` / [Erika ${words.last}](https://matrix.to/#/@example_15550111:matrix.test)',
         );
+      case 'resolve-identifier':
+        if (losing.remove('resolve-identifier')) return;
+        final id = words.last.replaceFirst('+', '');
+        say(
+          words.last == 'nobody' || id == '15550190'
+              ? 'Identifier ${words.last} not found'
+              : 'Found `$id` / [Erika](https://matrix.to/#/${personOf?.call(id) ?? '@example_$id:matrix.test'})',
+        );
+      case 'create-group':
+        groups++;
+        onGroup?.call();
+        if (losing.remove('create-group')) return;
+        say(
+          groupFault ??
+              'Successfully created group `garden`${notAdded.isEmpty ? '' : '\n\nFailed to add some participants:\n${[for (final id in notAdded) '* `$id`: not allowed'].join('\n')}'}',
+        );
       case 'start-chat':
+        started.add(words.last);
+        onStart?.call(words.last);
+        if (losing.remove('start-chat')) return;
         say(
           'Created chat with `${words.last}` / [Erika](https://matrix.to/#/@example_${words.last}:matrix.test): [Erika](https://matrix.to/#/!chat:matrix.test)',
         );
       case 'join':
         joined.add(words.last);
+        onJoin?.call();
+        if (losing.remove('join')) return;
         say('Successfully joined Example Group');
       case 'cancel':
         final cancel = _cancel;

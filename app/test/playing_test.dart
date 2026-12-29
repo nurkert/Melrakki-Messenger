@@ -12,6 +12,7 @@ import 'package:app/src/media/recording.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
+import 'package:app_vault/app_vault.dart' show LockPolicy;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -287,7 +288,12 @@ void main() {
             size: phone,
             prepare: (app) => app
               ..uptime = (() => now)
-              ..clock = () => start.add(now),
+              ..clock = (() => start.add(now))
+              // Otherwise a hand at the mouse of this computer counts as use.
+              ..policy = const LockPolicy(
+                Duration(minutes: 5),
+                countsSystemUse: false,
+              ),
           );
           sound.length = const Duration(minutes: 20);
           await app.tap(labelled('Play'));

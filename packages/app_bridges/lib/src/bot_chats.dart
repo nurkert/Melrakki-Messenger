@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'bot_message.dart';
 import 'bot_room.dart';
+import 'connector.dart' show BridgeFailure;
 
 /// Why there is no talk with a bot.
 enum ContactProblem {
@@ -110,6 +111,38 @@ final class BotChatNotOpened extends BotChatOpening {
 
   /// With [ContactProblem.botNotChecked], what can be compared.
   final List<BotDevice> devices;
+}
+
+/// A room that was made for a group and becomes its chat.
+abstract interface class GroupRoom {
+  String get chat;
+
+  /// For the one command that makes the group. A line leaves only while exactly
+  /// the user, the bot and the chosen people are there; see [BotRoom.send].
+  BotRoom get talk;
+
+  /// The group is there. Takes the command and the answer out of the chat.
+  void keep();
+
+  /// Nobody can tell whether it is there. The room stays as it is.
+  void leaveOpen();
+
+  /// There is no group. The user leaves the room.
+  Future<void> giveUp();
+}
+
+/// Makes the rooms for groups. Whoever implements it knows Matrix.
+abstract interface class GroupRooms {
+  /// An encrypted room with the user, [bot] and [people] alone, which is called
+  /// [name]. Invites nobody unless [holds] says yes. Fails with a
+  /// [BridgeFailure] and leaves nothing behind.
+  Future<GroupRoom> makeGroupRoom(
+    String bot,
+    Set<String> people, {
+    required String? name,
+    required bool Function(BotMessage message) isComplaint,
+    required bool Function() holds,
+  });
 }
 
 /// Opens the chat with a bot. Whoever implements it knows Matrix.

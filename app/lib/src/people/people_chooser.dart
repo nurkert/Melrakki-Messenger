@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../chats/chat_settings_controller.dart';
+import '../services/service_start.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
 import 'people_finder.dart';
@@ -20,6 +21,8 @@ class PeopleChooser extends StatelessWidget {
     this.onSearch,
     this.noteOf,
     this.canChoose,
+    this.onService,
+    this.isAsked,
   });
 
   /// Who is chosen, by their ID, in the order they were chosen.
@@ -29,6 +32,8 @@ class PeopleChooser extends StatelessWidget {
   final ValueChanged<String>? onSearch;
   final String? Function(String userId)? noteOf;
   final bool Function(String userId)? canChoose;
+  final ValueChanged<WishTask>? onService;
+  final bool Function(StartPlace place)? isAsked;
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +72,8 @@ class PeopleChooser extends StatelessWidget {
           noteOf: noteOf,
           isChosen: people.containsKey,
           canPress: canChoose,
+          onService: onService,
+          isAsked: isAsked,
           onPerson: (person) => onChanged(
             people.containsKey(person.id)
                 ? ({...people}..remove(person.id))

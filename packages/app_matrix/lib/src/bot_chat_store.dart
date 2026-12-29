@@ -43,7 +43,13 @@ typedef BotGuard = ({String since, DateTime until});
 /// The chats with the bots of bridges, in the database of our own work. Holds
 /// IDs, but nothing of what was said.
 final class BotChatStore {
-  BotChatStore._(this._db, this._chats, this._guards, this._devices);
+  BotChatStore._(
+    this._db,
+    this._chats,
+    this._guards,
+    this._devices,
+    this._unusedRooms,
+  );
 
   /// Step 7 of the store, see `work_store.dart`.
   static Future<void> create(Transaction t) async {
@@ -62,6 +68,10 @@ final class BotChatStore {
       'ed25519_key TEXT NOT NULL, PRIMARY KEY (bot, device_id, ed25519_key))',
     );
   }
+
+  /// Step 9 of the store.
+  static Future<void> addGroupRooms(Transaction t) =>
+      t.execute('CREATE TABLE group_rooms (chat_id TEXT PRIMARY KEY)');
 
   static Future<BotChatStore> open(Database db) async {
     final chats = await db.query('bot_chats', orderBy: 'is_used DESC, rowid');
@@ -91,6 +101,10 @@ final class BotChatStore {
             row['ed25519_key']! as String,
           ),
       },
+      {
+        for (final row in await db.query('group_rooms'))
+          row['chat_id']! as String,
+      },
     );
   }
 
@@ -100,6 +114,25 @@ final class BotChatStore {
   final Map<String, String> _chats;
   final Map<String, BotGuard> _guards;
   final Set<(String, String, String)> _devices;
+
+  /// The rooms that were made for a group at a service and have become none.
+  /// The user leaves them, after a restart as well.
+  final Set<String> _unusedRooms;
+
+  Set<String> get unusedRooms => {..._unusedRooms};
+
+  Future<void> addUnusedRoom(String chatId) async {
+    if (!_unusedRooms.add(chatId)) return;
+    await _db.insert('group_rooms', {
+      'chat_id': chatId,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  /// From now on there can be a group in [chatId].
+  Future<void> useRoom(String chatId) async {
+    _unusedRooms.remove(chatId);
+    await _db.delete('group_rooms', where: 'chat_id = ?', whereArgs: [chatId]);
+  }
 
   Iterable<String> get chatIds => [..._chats.keys];
 
@@ -228,7 +261,7 @@ final class BotChatStore {
     await _db.delete('bot_devices', where: 'bot = ?', whereArgs: [bot]);
   }
 
-  static const _tables = ['bot_chats', 'bot_deletions'];
+  static const _tables = ['bot_chats', 'bot_deletions', 'group_rooms'];
 
   /// The user is not in the chat any more.
   Future<void> removeChat(Transaction t, String chatId) async {
@@ -254,6 +287,7 @@ final class BotChatStore {
   void _forget(bool Function(String chatId) goes) {
     _chats.removeWhere((id, _) => goes(id));
     _guards.removeWhere((id, _) => goes(id));
+    _unusedRooms.removeWhere(goes);
   }
 
   Future<void> clear() async {

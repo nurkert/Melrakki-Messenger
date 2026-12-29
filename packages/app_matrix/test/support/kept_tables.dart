@@ -148,8 +148,8 @@ const List<Kept> keptOnWorkplaceDevice = [
     feature: 'Chats with the bots of bridges',
     offered: 'no: they are refused there',
     stored:
-        'nothing; bot_chats, bot_logins, bot_deletions and bot_devices stay '
-        'empty',
+        'nothing; bot_chats, bot_logins, bot_deletions, group_rooms and '
+        'bot_devices stay empty',
     goes: '',
   ),
   (
@@ -692,6 +692,11 @@ const Map<String, Map<String, KeptTable>> keptTables = {
         'locked': 'messages of the bot without a key, as the server has them',
         'told_to': 'the time of the last of those that the user knows of',
       },
+    ),
+    'group_rooms': (
+      why: 'never here: no groups are made at a service',
+      goes: 'once a group is there, with the chat, or at sign-out',
+      columns: {'chat_id': 'a room made for a group that has become none'},
     ),
     'bot_deletions': (
       why: 'never here: this device writes to no bot',

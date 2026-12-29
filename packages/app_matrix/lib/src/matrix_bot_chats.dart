@@ -14,12 +14,14 @@ import 'quiet.dart';
 
 /// The chats with the bots of bridges: finds or makes the right one, and cleans
 /// up in all of them as long as somebody is signed in.
-final class MatrixBotChats implements BotChats {
+final class MatrixBotChats implements BotChats, GroupRooms {
   MatrixBotChats(
     this._signedIn,
     this._store, {
     required this._now,
     required this._onHidden,
+    required this._leave,
+    required this._onShown,
   });
 
   /// Fails while nobody is signed in.
@@ -29,6 +31,11 @@ final class MatrixBotChats implements BotChats {
 
   /// Told about a chat that the app does not show any more.
   final Future<void> Function(String chatId) _onHidden;
+
+  final Future<void> Function(MatrixClient client, Room room) _leave;
+
+  /// Told that a room which was left out until now can be shown.
+  final void Function(String chatId) _onShown;
 
   static const _requestTimeout = Duration(seconds: 35);
 
@@ -45,6 +52,13 @@ final class MatrixBotChats implements BotChats {
   /// While a chat is made, the news of it can be faster than the answer. These
   /// were there before.
   Set<String>? _before;
+
+  /// Who alone will be in the room for a group that is being made.
+  Set<String>? _chosen;
+
+  /// The rooms in which a group is being made. Nobody has to see them before
+  /// that is done.
+  final _making = <String>{};
 
   /// Null while nobody is signed in.
   MatrixClient? _client;
@@ -70,6 +84,7 @@ final class MatrixBotChats implements BotChats {
               for (final sweep in _sweeps.values) {
                 sweep.onOnline();
               }
+              unawaited(_leaveUnused(client));
             }),
       );
     if (client.limits != null) return;
@@ -88,6 +103,7 @@ final class MatrixBotChats implements BotChats {
       room.close();
     }
     _rooms.clear();
+    _making.clear();
     final sweeps = [..._sweeps.values];
     _sweeps.clear();
     await Future.wait([for (final sweep in sweeps) sweep.stop()]);
@@ -115,7 +131,19 @@ final class MatrixBotChats implements BotChats {
   /// Whether the app leaves [room] out: of the list, the search and notices.
   bool hides(Room room) =>
       _store.has(room.id) ||
-      _before != null && !_before!.contains(room.id) && _countIn(room) == 1;
+      _making.contains(room.id) ||
+      _store.unusedRooms.contains(room.id) ||
+      _before != null &&
+          !_before!.contains(room.id) &&
+          (_chosen == null ? _countIn(room) == 1 : _isForGroup(room));
+
+  /// The server can bring its people one after the other.
+  bool _isForGroup(Room room) =>
+      room.getState(EventTypes.RoomCreate)?.senderId == _client?.userID &&
+      [
+        ...?room.states[EventTypes.RoomMember]?.keys,
+        ...?room.summary.mHeroes,
+      ].every((id) => id == _client?.userID || _chosen!.contains(id));
 
   bool isBot(String userId) => _store.isBot(userId);
 
@@ -134,6 +162,13 @@ final class MatrixBotChats implements BotChats {
     }
     for (final MapEntry(key: chatId, value: update)
         in (sync.rooms?.join ?? const <String, JoinedRoomUpdate>{}).entries) {
+      if (_making.contains(chatId)) {
+        for (final event in update.state ?? const <MatrixEvent>[]) {
+          _rooms[chatId]?.onEvent(
+            Event.fromMatrixEvent(event, client.getRoomById(RoomId(chatId))!),
+          );
+        }
+      }
       final sweep = _sweeps[chatId];
       if (sweep == null) continue;
       // Who came in can stand here alone, if much has happened.
@@ -240,7 +275,12 @@ final class MatrixBotChats implements BotChats {
       final problem = await _enter(client, opened, patience, holds);
       if (problem != null) return BotChatNotOpened(problem);
       if (!mayBeReadable) {
-        final devices = await botDevices(bot);
+        var devices = await botDevices(bot);
+        if (devices.isEmpty) {
+          // One question can get lost, or come before the bot has its device.
+          await client.updateUserDeviceKeys(additionalUsers: {bot});
+          devices = await botDevices(bot);
+        }
         if (devices.isEmpty) {
           return const BotChatNotOpened(ContactProblem.cannotRead);
         }
@@ -496,6 +536,171 @@ final class MatrixBotChats implements BotChats {
     NoticeRules().set(client, chatId, ChatNotices.none).onError((_, _) {}),
   );
 
+  // Groups
+
+  @override
+  Future<GroupRoom> makeGroupRoom(
+    String bot,
+    Set<String> people, {
+    required String? name,
+    required bool Function(BotMessage message) isComplaint,
+    required bool Function() holds,
+    Duration patience = const Duration(seconds: 20),
+  }) async {
+    final asks = Zone.current.bindCallback(holds);
+    final reads = Zone.current.bindUnaryCallback(isComplaint);
+    // In turn with the chats of bots: both leave out what comes meanwhile.
+    final making = _turn.then(
+      (_) => quietly<(_GroupRoom?, FailReason)>(() async {
+        final client = _signedIn();
+        if (client.limits != null) return (null, FailReason.notAllowed);
+        if (client.userDeviceKeys[bot] == null) {
+          await client.updateUserDeviceKeys(additionalUsers: {bot});
+        }
+        if (!asks()) return (null, FailReason.notConfirmed);
+        final room = await _makeGroup(
+          client,
+          bot,
+          people,
+          name,
+          reads,
+          patience,
+        );
+        final reason = await _gather(client, room.talk, patience);
+        if (reason == null) return (room, FailReason.unreachable);
+        await room.giveUp();
+        return (null, reason);
+      }),
+    );
+    _turn = making.then<void>((_) {}, onError: (_) {});
+    try {
+      final (room, reason) = await making;
+      return room ?? (throw BridgeFailure(reason));
+    } on AccountException {
+      throw const BridgeFailure(FailReason.unreachable);
+    }
+  }
+
+  Future<_GroupRoom> _makeGroup(
+    MatrixClient client,
+    String bot,
+    Set<String> people,
+    String? name,
+    bool Function(BotMessage message) isComplaint,
+    Duration patience,
+  ) async {
+    _before = {for (final room in client.rooms) room.id};
+    _chosen = {bot, ...people};
+    String? made;
+    try {
+      // Not as private chats: a bridge would make one of the room.
+      final id = await client
+          .createRoom(
+            preset: CreateRoomPreset.privateChat,
+            name: name,
+            invite: [UserId(bot), ...people.map(UserId.new)],
+          )
+          .timeout(_requestTimeout);
+      made = id;
+      _making.add(id);
+      // Before anything else: the program can end at any time.
+      await _store.addUnusedRoom(id);
+      await client.trust.rememberEncryptedRoom(id);
+      await client.sees(() {
+        final room = client.getRoomById(id);
+        return room?.membership == Membership.join &&
+            room!.getState(EventTypes.Encryption) != null;
+      }, patience: patience);
+      final room = client.getRoomById(id);
+      if (room == null) {
+        throw const AccountException(AccountFailure.unexpected);
+      }
+      final talk = _rooms[id] = MatrixBotRoom(
+        client,
+        room,
+        BotChatSweep(client, _store, id, _now, bot: bot),
+        isComplaint: isComplaint,
+        people: people,
+        onLeaving: () => _store.useRoom(id),
+      );
+      return _GroupRoom(this, client, room, talk);
+    } catch (_) {
+      // It stays hidden, and is left once a sync has brought it.
+      _making.remove(made);
+      rethrow;
+    } finally {
+      _before = null;
+      _chosen = null;
+    }
+  }
+
+  final _leaving = <String>{};
+
+  /// Leaves the rooms that were made for a group and have become none.
+  Future<void> _leaveUnused(MatrixClient client) async {
+    for (final id in _store.unusedRooms) {
+      final room = client.getRoomById(RoomId(id));
+      if (room == null || _making.contains(id) || !_leaving.add(id)) continue;
+      try {
+        await quietly(() => _leave(client, room));
+      } on AccountException catch (problem) {
+        // Then the user has to see it. Without an answer the next sync tries.
+        if (problem.failure == AccountFailure.refused) {
+          await _store.useRoom(id);
+          _onShown(id);
+        }
+      } finally {
+        _leaving.remove(id);
+      }
+    }
+  }
+
+  /// Gives the bot its rights and waits until everybody is there. Says why not
+  /// if that does not happen.
+  Future<FailReason?> _gather(
+    MatrixClient client,
+    MatrixBotRoom chat,
+    Duration patience,
+  ) async {
+    final id = RoomId(chat.chatId);
+    try {
+      // The bridge marks the room as its own and adds or puts out people.
+      final levels = await client
+          .getRoomStateWithKey(id, EventTypes.RoomPowerLevels, '')
+          .timeout(_requestTimeout);
+      await client
+          .setRoomStateWithKey(id, EventTypes.RoomPowerLevels, '', {
+            ...levels,
+            'users': {
+              if (levels['users'] case final Map<Object?, Object?> users)
+                for (final MapEntry(:key, :value) in users.entries)
+                  '$key': value,
+              chat.bot: 100,
+            },
+          })
+          .timeout(_requestTimeout);
+      final watch = Stopwatch()..start();
+      while (watch.elapsed < patience) {
+        if (chat.isSafe(await peopleIn(client, chat.chatId))) return null;
+        if (chat.strangers.isNotEmpty) return FailReason.chatNotSafe;
+        await client.onSync.stream
+            .firstWhere(
+              (sync) => sync.rooms?.join?.containsKey(chat.chatId) ?? false,
+            )
+            .timeout(const Duration(seconds: 2))
+            .then<void>((_) {}, onError: (_) {});
+      }
+      return FailReason.unreachable;
+    } on Exception {
+      return FailReason.unreachable;
+    }
+  }
+
+  void _end(String chatId) {
+    _rooms.remove(chatId)?.close();
+    if (_making.remove(chatId)) _onShown(chatId);
+  }
+
   /// The chat of [room], for "Open the chat with the bot".
   String chatIdOf(BotRoom room) => (room as MatrixBotRoom).chatId;
 
@@ -525,5 +730,40 @@ final class MatrixBotChats implements BotChats {
     if (!isThere) return false;
     await _store.addCheckedDevice(bot, device.id, device.fingerprint);
     return true;
+  }
+}
+
+final class _GroupRoom implements GroupRoom {
+  _GroupRoom(this._home, this._client, this._room, this.talk);
+
+  final MatrixBotChats _home;
+  final MatrixClient _client;
+  final Room _room;
+
+  @override
+  final MatrixBotRoom talk;
+
+  @override
+  String get chat => _room.id;
+
+  @override
+  void keep() {
+    for (final id in talk.talk) {
+      // It works without. The words are harmless, only not for this chat.
+      unawaited(
+        quietly(() => _room.redactEvent(EventId(id))).onError((_, _) => null),
+      );
+    }
+    _home._end(chat);
+  }
+
+  @override
+  void leaveOpen() => _home._end(chat);
+
+  @override
+  Future<void> giveUp() async {
+    await _home._store.addUnusedRoom(chat);
+    _home._end(chat);
+    await _home._leaveUnused(_client);
   }
 }

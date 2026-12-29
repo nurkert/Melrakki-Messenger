@@ -13,6 +13,7 @@
     "ids": "signal_(?:pni__)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
     "nameless": "Unknown user"
   },
+  "elsewhere": "https://signal\\.group/#[A-Za-z0-9_=-]+",
   "prefix": { "default": "!signal" },
   "reserved": ["discard-sender-key"],
   "logins": [{ "flow": "qr", "kind": "qr", "recommended": true }],

@@ -38,6 +38,11 @@ bool hasZeroTooMany(String typed) {
   return code != '39' && _two.contains(code);
 }
 
+/// Whether [typed] is meant as a telephone number: enough digits, and nothing
+/// but what people write between them.
+bool isLikeNumber(String typed) =>
+    RegExp(r'^\+?[0-9]{5,20}$').hasMatch(_withoutFillers(typed));
+
 String _withoutFillers(String typed) {
   final number = typed
       // The zero that is only dialled within the country.

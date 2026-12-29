@@ -288,7 +288,9 @@ abstract interface class LinkJoining {
 
   /// Null if the bridge cannot look before joining.
   Future<BridgeText?> preview(LoginId login, String link);
-  Future<void> join(LoginId login, String link);
+
+  /// Returns what the bridge calls it, if it says so.
+  Future<BridgeText?> join(LoginId login, String link);
 }
 
 final class BridgeCommunity {
@@ -311,10 +313,13 @@ abstract interface class Communities {
 
 /// Why an action of a bridge came to nothing.
 final class BridgeFailure implements Exception {
-  const BridgeFailure(this.reason, [this.text]);
+  const BridgeFailure(this.reason, [this.text, this.chat]);
 
   final FailReason reason;
   final BridgeText? text;
+
+  /// The room that was made for it, if it may have happened there.
+  final String? chat;
 
   @override
   String toString() => 'BridgeFailure(${reason.name})';

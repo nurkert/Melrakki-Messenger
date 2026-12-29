@@ -12,6 +12,7 @@ import 'matrix_bridges.dart';
 import 'matrix_client.dart';
 import 'quiet.dart';
 import 'room_people.dart';
+import 'whose_name.dart';
 
 /// Reads the profiles of bridges. Can throw [BridgesUnavailable].
 typedef LoadProfiles = Future<ProfileBook> Function();
@@ -22,7 +23,7 @@ typedef LoadProfiles = Future<ProfileBook> Function();
 ///
 /// Whatever is not known shows everybody. So a fault here can make a chat look
 /// less native, but hides nobody.
-final class BridgedChats {
+final class BridgedChats implements ServiceChats {
   BridgedChats(
     this._bridges,
     this._botChats,
@@ -44,6 +45,8 @@ final class BridgedChats {
   /// Told whenever the bridges that the user has confirmed are others, or one of
   /// them has stopped.
   final void Function() _onBridges;
+
+  final _news = StreamController<void>.broadcast();
 
   /// Rooms with more people are looked at once they are opened: the list says
   /// nothing about them that would be worth so many names.
@@ -131,6 +134,11 @@ final class BridgedChats {
       timer.cancel();
     }
     _kept.clear();
+    for (final timer in _coming.values) {
+      timer?.cancel();
+    }
+    _coming.clear();
+    _hadMoment.clear();
     _looks.clear();
     _names.clear();
     _logins.clear();
@@ -216,6 +224,70 @@ final class BridgedChats {
   /// To which account at the service the private chat [chatId] belongs. Null
   /// where its bridge does not say so.
   String? loginOf(String chatId) => _logins[chatId];
+
+  /// Chats that a bridge has just brought, until it is known who is there. They
+  /// would stand in the list as a room with a bot for a moment. Only for a
+  /// moment: with whatever then is not a chat of the bridge everybody is shown.
+  final _coming = <String, Timer?>{};
+  static const _comingFor = Duration(seconds: 5);
+
+  bool isComing(String chatId) => _coming.containsKey(chatId);
+
+  /// The user is about to be in [chatId], because a bridge has invited them.
+  void expect(String chatId) {
+    if (_hadMoment.add(chatId)) _coming[chatId] = null;
+  }
+
+  /// Nobody can keep a chat out of the list by bringing it again and again.
+  final _hadMoment = <String>{};
+
+  /// The user is in [chatId], or will not be there if [isHere] says no.
+  void arrived(String chatId, {bool isHere = true}) {
+    final wasComing = _coming.containsKey(chatId);
+    if (!wasComing && !_hadMoment.add(chatId)) return;
+    _coming.remove(chatId)?.cancel();
+    if (!isHere) _hadMoment.remove(chatId);
+    if (!isHere || _isKnown(chatId)) {
+      // The sync can have been faster, and then nothing else shows it.
+      if (wasComing) _onChanged({chatId}, isAll: false);
+      return;
+    }
+    _coming[chatId] = Timer(_comingFor, () {
+      if (_coming.remove(chatId) != null) _onChanged({chatId}, isAll: false);
+    });
+  }
+
+  bool _isKnown(String chatId) => switch (_looks[chatId]) {
+    ResolvedRoom(:final isResolved, :final isBotChat) =>
+      isResolved || isBotChat,
+    null => false,
+  };
+
+  @override
+  List<ServiceChat> of(ConfirmedBridge bridge) {
+    final client = _client;
+    return [
+      if (client != null)
+        for (final id in _looks.keys)
+          if (madeBy(id)?.id == bridge.id)
+            if (client.getRoomById(RoomId(id)) case final room?
+                when room.membership == Membership.join)
+              ServiceChat(
+                id: id,
+                contact: _looks[id]!.contact,
+                people: _looks[id]!.people,
+                login: _logins[id],
+                title: cleanName(room.name),
+              ),
+    ];
+  }
+
+  @override
+  Stream<void> get changes => _news.stream;
+
+  @override
+  Person person(String user, String said) =>
+      _client?.personFound(user, said) ?? Person(user, '');
 
   /// Whether anybody is hidden at all, as the user has chosen it.
   var hides = true;
@@ -694,11 +766,13 @@ final class BridgedChats {
     };
     for (final id in changed) {
       next[id] == null ? _looks.remove(id) : _looks[id] = next[id]!;
+      if (_isKnown(id)) _coming.remove(id)?.cancel();
     }
     if (changed.isEmpty && rooms != null) return;
     final bots = _byBot;
     _index();
     _onChanged(changed, isAll: rooms == null || bots.length != _byBot.length);
+    _news.add(null);
   }
 
   void _index() {

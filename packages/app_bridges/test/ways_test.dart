@@ -213,7 +213,7 @@ void main() {
       Object? problem;
       way.links!
           .join(_login, _link)
-          .catchError((Object error) => problem = error)
+          .then<void>((_) {}, onError: (Object error) => problem = error)
           .ignore();
       chat.bot.isSilent = true;
       s.pass(const Duration(seconds: 1));
@@ -411,7 +411,7 @@ void main() {
         person.user,
         chat.bot.dialect == null ? '@example_15550111:matrix.test' : isNull,
       );
-      expect(result(async, way.links!.join(_login, _link)), 'done');
+      expect(result(async, way.links!.join(_login, _link)), isA<BridgeText>());
       expect(chat.bot.joined, [_link]);
       expect(
         result(async, way.links!.preview(_login, _link)),
@@ -497,7 +497,7 @@ void main() {
         Object? problem;
         way.links!
             .join(const LoginId('1'), 'https://chat.whatsapp.com/invented')
-            .catchError((Object error) => problem = error)
+            .then<void>((_) {}, onError: (Object error) => problem = error)
             .ignore();
         async.elapse(const Duration(minutes: 4));
         expect(
@@ -522,7 +522,7 @@ void main() {
         Object? problem;
         way.links!
             .join(const LoginId('1'), 'https://chat.whatsapp.com/invented')
-            .catchError((Object error) => problem = error)
+            .then<void>((_) {}, onError: (Object error) => problem = error)
             .ignore();
         async.elapse(const Duration(minutes: 4));
         expect(bot.messages.values.where((one) => one.isMine), hasLength(1));

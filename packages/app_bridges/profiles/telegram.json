@@ -22,14 +22,14 @@
     { "flow": "manual", "kind": "token", "expert": true }
   ],
   "actions": {
-    "resolveIdentifier": { "params": { "person": { "kind": "person", "accepts": ["phone", "username", "link", "id"] } } },
-    "createDm": { "params": { "person": { "kind": "person", "accepts": ["phone", "username", "link", "id"] } } },
+    "resolveIdentifier": { "params": { "person": { "kind": "person", "accepts": ["phone", "username", "link", "id"], "pattern": "\\+?[0-9]+|(?:@|(?:https://)?t(?:elegram)?\\.(?:me|dog)/)?[A-Za-z][A-Za-z0-9_]{3,30}[A-Za-z0-9]" } } },
+    "createDm": { "params": { "person": { "kind": "person", "accepts": ["phone", "username", "link", "id"], "pattern": "\\+?[0-9]+|(?:@|(?:https://)?t(?:elegram)?\\.(?:me|dog)/)?[A-Za-z][A-Za-z0-9_]{3,30}[A-Za-z0-9]" } } },
     "createGroup": { "group": { "minPeople": 1, "name": "required", "maxName": 255 } },
     "joinByLink": {
       "send": "join {account} {link}",
       "params": {
         "account": { "kind": "account" },
-        "link": { "kind": "link", "pattern": "(?:https://)?t(?:elegram)?\\.(?:me|dog)/[!-~]+" }
+        "link": { "kind": "link", "pattern": "(?:https://)?t(?:elegram)?\\.(?:me|dog)/(?:(?:joinchat/|\\+)[A-Za-z0-9_-]{8,64}|[A-Za-z][A-Za-z0-9_]{3,30}[A-Za-z0-9])(?:\\?[!-~]+)?" }
       },
       "timeout": 60,
       "replies": [

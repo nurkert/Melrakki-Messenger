@@ -103,6 +103,7 @@ final class WorkStore {
     BridgeStore.create,
     BotChatStore.create,
     BotLoginStore.create,
+    BotChatStore.addGroupRooms,
   ];
 
   final Database _db;
