@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 
@@ -500,6 +502,10 @@ final class VaultMailDesk implements MailDesk {
 
   // Writing
 
+  /// Here, so that nothing of this object goes to the other isolate.
+  static Future<Uint8List> _writeApart(MailDraft draft, String id) =>
+      Isolate.run(() => writeMail(draft, messageId: id));
+
   /// Stores a mail and has it sent once its time has come.
   Future<int> compose(HeldAccount held, MailDraft draft, String own) async {
     final sender = addressOnWire(draft.from.address);
@@ -513,7 +519,15 @@ final class VaultMailDesk implements MailDesk {
             }.length) {
       throw const MailException(MailFailure.invalidAddress);
     }
-    final bytes = writeMail(draft, messageId: newMessageId(sender));
+    final size = draft.files.fold(0, (all, file) => all + file.bytes.length);
+    if (size > MailFileToSend.most) {
+      throw const MailException(MailFailure.tooLarge);
+    }
+    final id = newMessageId(sender);
+    final bytes = size == 0 && draft.files.isEmpty
+        ? writeMail(draft, messageId: id)
+        // Large ones would hold up the screen.
+        : await _writeApart(draft, id);
     final head = headBlockOf(bytes);
     final [read] = await readHeads([head]);
     if (read == null) throw const MailException(MailFailure.unexpected);
@@ -523,7 +537,11 @@ final class VaultMailDesk implements MailDesk {
       SendWork(sender: sender, recipients: [...recipients]),
       due: _now().add(undo),
     );
-    await held.box.saveContent(sent.mailId, preview: own);
+    if (draft.files.isEmpty) {
+      await held.box.saveContent(sent.mailId, preview: own);
+    } else {
+      await AccountLine.readContent(held.box, sent.mailId, bytes);
+    }
     held.line.hurry();
     return sent.mailId;
   }
@@ -534,6 +552,7 @@ final class VaultMailDesk implements MailDesk {
     required String to,
     required String subject,
     required String text,
+    List<MailFileToSend> files = const [],
   }) => _guard(() async {
     final held = _account(accountId);
     final person = personOf('', to);
@@ -546,6 +565,7 @@ final class VaultMailDesk implements MailDesk {
         subject: subject,
         text: text,
         written: _now(),
+        files: files,
       ),
       text,
     );

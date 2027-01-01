@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart';
@@ -116,6 +117,61 @@ Hello
         }),
         isEmpty,
       );
+    }
+  });
+
+  test('files arrive as they were, with their names', () async {
+    final random = Random(9);
+    final files = [
+      for (final (name, type) in [
+        ('plan.pdf', 'application/pdf'),
+        ('Grüße an "alle"; 你好 😀 ${'lang ' * 20}.PNG', 'image/png'),
+        ('mail.eml', 'message/rfc822'),
+        ('odd', 'x/y\r\nBcc: evil@example.net'),
+        ('', ''),
+        ('empty.txt', 'text/plain'),
+      ])
+        MailFileToSend(
+          name: name,
+          type: type,
+          bytes: Uint8List.fromList([
+            for (
+              var i = name == 'empty.txt' ? 0 : random.nextInt(5000);
+              i > 0;
+              i--
+            )
+              random.nextInt(256),
+          ]),
+        ),
+    ];
+    final bytes = writeMail(
+      MailDraft(
+        from: const MailContact('bert@example.org'),
+        to: const [MailContact('anna@example.net')],
+        subject: 'Files',
+        text: '--\n=_ \nHere they are',
+        written: written,
+        files: files,
+      ),
+      messageId: 'abc@example.org',
+    );
+    final mail = await readMail(bytes) as MailContent;
+    expect(mail.plain!.trimRight(), '--\n=_ \nHere they are');
+    expect(mail.head.bcc, isEmpty);
+    expect(mail.warnings, isEmpty);
+    expect(mail.files.map((one) => one.type), [
+      'application/pdf', 'image/png', 'application/octet-stream', //
+      'application/octet-stream', 'application/octet-stream', 'text/plain',
+    ]);
+    for (final (i, file) in mail.files.indexed) {
+      expect(await readFile(bytes, file), files[i].bytes);
+      expect(
+        file.name,
+        files[i].name.isEmpty ? 'file' : cleanFileName(files[i].name),
+      );
+    }
+    for (final line in ascii.decode(bytes).split('\r\n')) {
+      expect(line.length, lessThan(100));
     }
   });
 

@@ -20,6 +20,7 @@ final class MailDraft {
     required this.written,
     this.answersTo,
     this.references = const [],
+    this.files = const [],
   });
 
   final MailContact from;
@@ -33,6 +34,7 @@ final class MailDraft {
   /// before it.
   final String? answersTo;
   final List<String> references;
+  final List<MailFileToSend> files;
 }
 
 /// The address of [contact] as networks write it, or null if no mail can go
@@ -86,10 +88,68 @@ Uint8List writeMail(MailDraft draft, {required String messageId}) {
     header('References', references.map((id) => '<$id>').join('\r\n '));
   }
   header('MIME-Version', '1.0');
-  header('Content-Type', 'text/plain; charset=utf-8');
-  header('Content-Transfer-Encoding', 'quoted-printable');
-  return ascii.encode('$head\r\n${quotedPrintable(draft.text)}');
+  final text =
+      'Content-Type: text/plain; charset=utf-8\r\n'
+      'Content-Transfer-Encoding: quoted-printable\r\n\r\n'
+      '${quotedPrintable(draft.text)}';
+  if (draft.files.isEmpty) return ascii.encode('$head$text');
+  // An equals sign followed by an underscore is in no text in quoted-printable
+  // and in no base64, so no part can hold it.
+  final border = '=_${messageId.substring(0, messageId.lastIndexOf('@'))}';
+  header('Content-Type', 'multipart/mixed; boundary="$border"');
+  head.write('\r\n--$border\r\n$text');
+  for (final file in draft.files) {
+    head.write('\r\n--$border\r\n${_fileHead(file)}\r\n');
+    final body = base64.encode(file.bytes);
+    for (var at = 0; at < body.length; at += 76) {
+      head.write('${body.substring(at, min(at + 76, body.length))}\r\n');
+    }
+  }
+  head.write('\r\n--$border--\r\n');
+  return ascii.encode('$head');
 }
+
+final _type = RegExp(r'^[a-z0-9][a-z0-9+.-]{0,60}/[a-z0-9][a-z0-9+.-]{0,60}$');
+
+/// A name that is not plain stands there as RFC 2231 has it, in pieces that keep
+/// the lines short.
+String _fileHead(MailFileToSend file) {
+  final small = file.type.toLowerCase();
+  // These may not be in base64.
+  final isPlain =
+      _type.hasMatch(small) &&
+      !small.startsWith('multipart/') &&
+      !small.startsWith('message/');
+  final clean = cleanFileName(file.name);
+  final name = clean.isEmpty ? 'file' : clean;
+  final simple = name.replaceAll(RegExp(r'[^A-Za-z0-9 ._()+-]'), '_');
+  final coded = [
+    for (final byte in utf8.encode(name))
+      _plainInName(byte)
+          ? String.fromCharCode(byte)
+          : '%${byte.toRadixString(16).toUpperCase().padLeft(2, '0')}',
+  ];
+  final lines = <String>[];
+  if (simple != name || simple.length > 60) {
+    for (var at = 0; at < coded.length; at += 20) {
+      final piece = coded.sublist(at, min(at + 20, coded.length)).join();
+      lines.add('filename*${at ~/ 20}*=${at == 0 ? "utf-8''" : ''}$piece');
+    }
+  } else {
+    lines.add('filename="$name"');
+  }
+  return 'Content-Type: ${isPlain ? small : 'application/octet-stream'}\r\n'
+      'Content-Transfer-Encoding: base64\r\n'
+      'Content-Disposition: attachment;\r\n ${lines.join(';\r\n ')}\r\n';
+}
+
+bool _plainInName(int byte) =>
+    byte >= 0x30 && byte <= 0x39 ||
+    byte >= 0x41 && byte <= 0x5A ||
+    byte >= 0x61 && byte <= 0x7A ||
+    byte == 0x2D ||
+    byte == 0x2E ||
+    byte == 0x5F;
 
 /// The header block of what [writeMail] has written, with its empty line.
 Uint8List headBlockOf(Uint8List mail) {

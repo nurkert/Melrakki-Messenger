@@ -157,37 +157,42 @@ final class OpenTalk implements OpenMailTalk {
       _guard(() => _check(_mail(mailId).mail.id, CheckOccasion.request));
 
   @override
-  Future<void> answer(String mailId, String text, {bool toAll = false}) =>
-      _guard(() async {
-        final mail = _mail(mailId).mail;
-        final head = await _held.items.headOf(mail);
-        final to = head?.answersTo;
-        if (head == null || to == null) {
-          throw const MailException(MailFailure.invalidAddress);
-        }
-        final account = _held.account;
-        final from = mail.from;
-        final draft = MailDraft(
-          from: MailContact(account.address, account.name),
-          to: [to],
-          cc: toAll ? head.others : const [],
-          subject: answerSubject(mail.subject),
-          text: withQuote(
-            text,
-            author: from == null || from.name.isEmpty
-                ? from?.address ?? to.address
-                : from.name,
-            written: mail.written ?? mail.received,
-            quote: await _wordsOf(mail),
-          ),
-          written: _desk.now(),
-          answersTo: mail.messageId,
-          references: head.references,
-        );
-        await _desk.compose(_held, draft, text);
-        await load();
-        _tell();
-      });
+  Future<void> answer(
+    String mailId,
+    String text, {
+    bool toAll = false,
+    List<MailFileToSend> files = const [],
+  }) => _guard(() async {
+    final mail = _mail(mailId).mail;
+    final head = await _held.items.headOf(mail);
+    final to = head?.answersTo;
+    if (head == null || to == null) {
+      throw const MailException(MailFailure.invalidAddress);
+    }
+    final account = _held.account;
+    final from = mail.from;
+    final draft = MailDraft(
+      from: MailContact(account.address, account.name),
+      to: [to],
+      cc: toAll ? head.others : const [],
+      subject: answerSubject(mail.subject),
+      text: withQuote(
+        text,
+        author: from == null || from.name.isEmpty
+            ? from?.address ?? to.address
+            : from.name,
+        written: mail.written ?? mail.received,
+        quote: await _wordsOf(mail),
+      ),
+      written: _desk.now(),
+      answersTo: mail.messageId,
+      references: head.references,
+      files: files,
+    );
+    await _desk.compose(_held, draft, text);
+    await load();
+    _tell();
+  });
 
   /// What [mail] says, without what it quotes itself. Empty if it cannot be had
   /// now: an answer does not wait for a connection.

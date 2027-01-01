@@ -309,6 +309,7 @@ final class FakeMailDesk implements MailDesk {
     required String to,
     required String subject,
     required String text,
+    List<MailFileToSend> files = const [],
   }) async {
     if (sendFailure case final failure?) throw MailException(failure);
     said.add('write $to "$subject" "$text"');
@@ -418,7 +419,12 @@ final class FakeOpenTalk implements OpenMailTalk {
   }
 
   @override
-  Future<void> answer(String mailId, String text, {bool toAll = false}) async {
+  Future<void> answer(
+    String mailId,
+    String text, {
+    bool toAll = false,
+    List<MailFileToSend> files = const [],
+  }) async {
     if (_desk.sendFailure case final failure?) throw MailException(failure);
     final answered = _desk._find(mailId).$2;
     _desk.said.add(
