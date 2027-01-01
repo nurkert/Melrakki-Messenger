@@ -1,24 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:app_core/app_core.dart' show ConversationKind;
+
 import '../content/head_reader.dart';
 import '../content/mail_head.dart' show MailDomain;
 import 'personal_domains.g.dart';
 
-/// Whom or what a conversation is with. The names are in the database.
-enum ConversationKind {
-  /// One address, however its domain and the capitals from A to Z are written.
-  /// Whether two addresses are one person only the user can say.
-  person,
-
-  /// A mailing list, by its `List-Id`.
-  list,
-
-  /// The user wrote it and named nobody else.
-  self,
-
-  /// Mails of which nobody can say who wrote them: without one clear address,
-  /// or with one that was shown to be false. Each stands alone.
-  unclear,
-}
+export 'package:app_core/app_core.dart' show ConversationKind;
 
 /// To which conversation a mail belongs. [key] is an address or the ID of a
 /// list, and empty for the two kinds of which there is only one.

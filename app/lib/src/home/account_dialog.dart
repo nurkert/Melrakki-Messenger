@@ -16,6 +16,8 @@ import '../commands/shortcuts_dialog.dart';
 import '../identity/devices_dialog.dart';
 import '../identity/identity_providers.dart';
 import '../identity/identity_texts.dart';
+import '../mail/mail_accounts_dialog.dart';
+import '../mail/mail_providers.dart';
 import '../media/avatar_store.dart';
 import '../media/ear_setting.dart';
 import '../messages/link_previews.dart';
@@ -212,6 +214,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
               const LauncherIconRow(),
               const LinkPreviewsRow(),
               const ServicesRow(),
+              const MailRow(),
               // The only way to them without a keyboard.
               AppRow(
                 icon: AppIcons.search,
@@ -316,7 +319,13 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Text(
-                    texts.signOutText,
+                    [
+                      texts.signOutText,
+                      if (ref.watch(
+                        mailNowProvider.select((m) => m.accounts.isNotEmpty),
+                      ))
+                        texts.signOutMailStays,
+                    ].join(' '),
                     style: theme.text(AppTextSizes.body),
                   ),
                 ),

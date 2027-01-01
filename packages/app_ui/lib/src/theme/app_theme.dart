@@ -201,6 +201,29 @@ class AppOverLights extends StatelessWidget {
   }
 }
 
+/// What stands on the ground of an own message: that is black in the light mode
+/// and white in the dark one, so the colours of the other mode belong on it.
+class AppOnAccent extends StatelessWidget {
+  const AppOnAccent({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    return _ThemeScope(
+      data: AppThemeData(
+        brightness: theme.isDark ? Brightness.light : Brightness.dark,
+        radiusScale: theme.radiusScale,
+        density: theme.density,
+        reduceMotion: theme.reduceMotion,
+        reduceTransparency: theme.reduceTransparency,
+      ),
+      child: child,
+    );
+  }
+}
+
 class _ThemeScope extends InheritedWidget {
   const _ThemeScope({required this.data, required super.child});
 

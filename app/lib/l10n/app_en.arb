@@ -932,6 +932,13 @@
       }
     }
   },
+  "@noticeMails": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@noticeInvitations": {
     "placeholders": {
       "count": {
@@ -1393,6 +1400,7 @@
   "identityShownWorks": "The set-up was interrupted, but the key shown last counts. Enter it to go on.",
   "identityShownWorthless": "The key shown last does not count. Cross it out. Next time you get a new one.",
   "noticeMessages": "{count, plural, =1{New message} other{{count} new messages}}",
+  "noticeMails": "{count, plural, =1{New mail} other{{count} new mails}}",
   "noticeInvitations": "{count, plural, =1{New invitation} other{{count} new invitations}}",
   "noticeKind": "Messages",
   "noticeChats": "In {count} chats",
@@ -5666,6 +5674,315 @@
   },
   "startExpired": "This link is not valid any more.",
   "startNoAnswer": "The connection did not answer in time.",
+  "mailsTitle": "Mail accounts",
+  "mailsNone": "Mails appear between your chats, with one conversation for each person.",
+  "mailsAdd": "Add mail account",
+  "mailsConnect": "Sign in",
+  "mailsPasswordHint": "It stays in the vault of this device and goes only to your mail provider.",
+  "mailsNameField": "Your name, as others see it",
+  "mailsAppPassword": "{provider} wants a password made for apps, not your usual one. You make one on its website.",
+  "@mailsAppPassword": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsAppPasswordOpen": "How to make one",
+  "mailsUnknownTitle": "Which servers?",
+  "mailsUnknownText": "The servers of {domain} are not known here. Its provider may have published them. Asking tells it that somebody sets up mail, but not your address.",
+  "@mailsUnknownText": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsAsk": "Ask {domain}",
+  "@mailsAsk": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsByHand": "Enter by hand",
+  "mailsConfirmText": "Your password goes to these servers. Are they the ones of your provider?",
+  "mailsIncoming": "Server for receiving (IMAP)",
+  "mailsOutgoing": "Server for sending (SMTP)",
+  "mailsUser": "User name",
+  "mailsServerHint": "With its port, such as {example}. The connection is always encrypted.",
+  "@mailsServerHint": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerWrong": "This is not a server with a port.",
+  "mailsOnline": "Connected",
+  "mailsConnecting": "Connecting …",
+  "mailsFirstSync": "Your mails are coming …",
+  "mailsOffline": "No connection. It tries again by itself.",
+  "mailsRenew": "Enter the password again",
+  "mailsRemove": "Remove account",
+  "mailsRemoveTitle": "Remove {address}?",
+  "@mailsRemoveTitle": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsRemoveText": "Its mails and the password are deleted from this device. With your provider everything stays.",
+  "mailsRemoveUnsent": "{count, plural, =1{1 mail has not gone out. It is lost then.} other{{count} mails have not gone out. They are lost then.}}",
+  "@mailsRemoveUnsent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailFailAddress": "This is not a mail address.",
+  "mailFailSettings": "No servers were found for this address.",
+  "mailFailConnection": "The mail server does not answer. Check your connection and try again.",
+  "mailFailServer": "There is no mail server with this name.",
+  "mailFailCertificate": "The mail server cannot prove who it is. Nothing was sent to it.",
+  "mailFailEncryption": "This mail server offers no encryption. Nothing was sent to it.",
+  "mailFailPassword": "The mail server does not accept address and password. Many providers want a password made for apps.",
+  "mailFailAppPassword": "This provider wants a password made for apps. You make one on its website.",
+  "mailFailNoPassword": "This provider lets no app sign in with a password. That way is still missing here.",
+  "mailFailAttempts": "Too many attempts. Wait a few minutes.",
+  "mailFailAdded": "This address is here already.",
+  "mailFailFolder": "The mail server has no folder for this.",
+  "mailFailRecipient": "The mail server does not accept this recipient.",
+  "mailFailLarge": "This mail is too large.",
+  "mailFailGone": "This mail is not there any more.",
+  "mailFailRefused": "The mail server refused.",
+  "mailFailUnexpected": "That did not work. Try again.",
+  "mailService": "Mail",
+  "mailWith": "Mail · {address}",
+  "@mailWith": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailUnclear": "Unclear senders",
+  "mailSelf": "Notes to yourself",
+  "mailNoSubject": "No subject",
+  "mailListLine": "{subject}: {words}",
+  "@mailListLine": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "words": {
+        "type": "String"
+      }
+    }
+  },
+  "mailTo": "Mail to {address}",
+  "@mailTo": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailToMany": "Mail to {address} and {count} more",
+  "@mailToMany": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailToAll": "To all",
+  "mailAnswerOther": "Not the address that the mail came from",
+  "mailWrite": "Write a mail",
+  "mailWriteTo": "Write a mail to {address}",
+  "@mailWriteTo": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailSendNow": "Send mail",
+  "mailNewTitle": "New mail",
+  "mailFromField": "From",
+  "mailToField": "To",
+  "mailSubjectField": "Subject",
+  "mailTextField": "Text",
+  "mailToMissing": "Who should get this mail? Enter an address.",
+  "mailTextMissing": "There is no text yet.",
+  "mailSubjectMissing": "There is no subject. Press again to send it like this.",
+  "mailNoAnswer": "Nobody can be answered here, because the sender is unclear.",
+  "mailAnswerThis": "Answer this mail",
+  "mailAnswerNewest": "Answer the newest mail instead",
+  "mailShowAll": "Show all",
+  "mailShowLess": "Show less",
+  "mailOpen": "Open mail",
+  "mailLoad": "Load mail ({size})",
+  "@mailLoad": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "mailReadingNow": "Opening the mail …",
+  "mailAlsoTo": "Also to {names}",
+  "@mailAlsoTo": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "mailAlsoToMore": "Also to {names} and {count} more",
+  "@mailAlsoToMore": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailHasHidden": "Text may be hidden",
+  "mailNotConfirmed": "Sender not confirmed",
+  "mailNotChecked": "Sender not checked",
+  "mailIsFalse": "This sender is false",
+  "mailWhy": "Why?",
+  "mailCheckNow": "Check now",
+  "mailWhyText": "Anybody can write any sender on a mail. Be careful with links, files and requests for money in this one.",
+  "mailCheckText": "Nobody has looked yet who really sent this mail. Checking asks the domain of the sender, which can then learn that the mail was read.",
+  "mailReasonClear": "It names no sender, several, or one that can be read in different ways.",
+  "mailReasonOdd": "It is written so that programs read it differently.",
+  "mailReasonHidden": "There are invisible characters in the name or the subject.",
+  "mailReasonDenies": "Your provider says that it does not come from this domain.",
+  "mailReasonNoProof": "Nothing in it proves who sent it.",
+  "mailReasonOther": "{domain} has signed it, not the domain of the sender.",
+  "@mailReasonOther": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "mailReasonShared": "Nobody can say who owns this address.",
+  "mailReasonPassed": "It was passed on, for example by a mailing list.",
+  "mailReasonChanged": "It was changed after it was signed.",
+  "mailReasonExpired": "Its signature has expired.",
+  "mailReasonKey": "The key for its signature was not found or is not good enough.",
+  "mailReasonOpen": "Its signature leaves a part of it open.",
+  "mailReasonSilent": "The domain of the sender has not answered yet.",
+  "mailReasonMuch": "It is too large to be checked.",
+  "mailReasonName": "The name of the sender holds another address than the real one.",
+  "mailReasonKnown": "You know this name from another address.",
+  "mailReasonAlike": "Its domain looks like one that you know, but it is another one.",
+  "mailReasonYou": "It says that it is from you.",
+  "mailWaits": "Goes out in a moment",
+  "mailWaitsLong": "Waits for a connection",
+  "mailOnItsWay": "Is being sent",
+  "mailNotSent": "Not sent",
+  "mailPerhapsSent": "Perhaps sent",
+  "mailPerhapsText": "The connection broke off at the very end, so nobody knows. Look into the sent mails of your provider first. If you send it again, it may arrive twice.",
+  "mailSendAgain": "Send again",
+  "mailTakeBack": "Take back",
+  "mailArchive": "Archive",
+  "mailTrash": "Move to trash",
+  "mailTrashShort": "Trash",
+  "mailArchived": "{count, plural, =1{1 mail archived} other{{count} mails archived}}",
+  "@mailArchived": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailTrashed": "{count, plural, =1{1 mail moved to the trash} other{{count} mails moved to the trash}}",
+  "@mailTrashed": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailActions": "What can be done with these mails",
+  "mailTalkGone": "There are no mails here any more.",
+  "mailFrom": "Mail from {name}",
+  "@mailFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailOwn": "Your mail",
+  "mailCopy": "Copy text",
+  "mailFileMissing": "This file could not be opened.",
+  "mailNews": "New mails",
+  "mailNotHere": "The text of this mail could not be loaded. {reason}",
+  "@mailNotHere": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "mailSentAt": "Sent",
+  "mailFileSave": "Save all the same",
+  "mailFileProgram": "This file is a program or can hold one. Save it only if you expected it from this person.",
+  "mailFileRow": "File {name}, {size}",
+  "@mailFileRow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "mailFileOddName": "The name was made to look like another one.",
+  "mailPicturesLoad": "Load from the web",
+  "mailUnreadableShort": "This mail cannot be shown here as usual.",
+  "mailsPasswordMissing": "Enter the password.",
+  "mailsUserMissing": "Enter the user name.",
+  "signOutMailStays": "Your mail accounts stay on this device until you remove them.",
+  "mailsPassword": "Password",
+  "mailFilesTooLarge": "Together these files are too large. A mail carries up to {size}.",
+  "@mailFilesTooLarge": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "mailFileUnready": "{name} could not be prepared, so nothing was sent. Remove it or choose it again.",
+  "@mailFileUnready": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailSearchAll": "Show all {count} by mail",
+  "@mailSearchAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "samePerson": "Same person",
   "samePersonHint": "Put chats from several services into one",
   "samePersonText": "Is {name} somebody you also write with elsewhere? Both become one line in the list, and above the chat you choose where you write.",

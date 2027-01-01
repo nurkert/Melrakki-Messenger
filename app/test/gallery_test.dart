@@ -4,6 +4,7 @@
 // AGENTS.md says how to add one.
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/lanes/lanes_controller.dart';
+import 'package:app/src/mail/mail_accounts_dialog.dart';
 import 'package:app/src/media/chosen_files.dart';
 import 'package:app/src/start/start_record.dart';
 import 'package:app_bridges/app_bridges.dart' show LoginState;
@@ -16,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/app_tester.dart';
 import 'support/fake_connections.dart';
 import 'support/fake_identity.dart';
+import 'support/fake_mail.dart';
 import 'support/fake_services.dart';
 import 'support/fake_sign_up.dart';
 import 'support/fake_sound.dart';
@@ -25,6 +27,7 @@ import 'support/media_chat.dart';
 import 'support/sample_mail.dart';
 import 'support/sample_pictures.dart';
 import 'support/story.dart';
+import 'support/story_mail.dart';
 
 /// Of what WhatsApp takes only what is seen here.
 const _whatsapp = ChatAbilities(
@@ -206,6 +209,69 @@ void main() {
     places: [onPhone, onPhone.german, onComputer.dark],
     act: (at) async {
       await showMail(at.tester, mailWith(hutMail(at.story.t)));
+    },
+  );
+
+  picture(
+    'mail-list',
+    Topic.chats,
+    'Mails stand between the chats, with one conversation for each person.',
+    places: [onPhone, onComputer],
+    prepare: (app, story) => app.mail = storyMail(story),
+  );
+
+  picture(
+    'mail-conversation',
+    Topic.conversation,
+    'Mails as a conversation: it always says that an answer goes out as a '
+        'mail, and to whom.',
+    places: [onPhone, onPhone.dark.german, onComputer.dark],
+    prepare: (app, story) => app.mail = storyMail(story),
+    act: (at) async {
+      await at.open(hutsTalk);
+      await at.app.until(
+        () => find
+            .textContaining('Greta Holm', findRichText: true)
+            .evaluate()
+            .isNotEmpty,
+      );
+    },
+  );
+
+  picture(
+    'mail-account',
+    Topic.settings,
+    'A mail account needs an address and a password. Nobody else is asked.',
+    places: [onPhone],
+    prepare: (app, story) => app.mail = storyMail(story)
+      ..accounts = const []
+      ..stored = []
+      ..proposals = [
+        MailSettingsProposal(
+          MailSettings(
+            userName: ownMail,
+            incoming: MailServer(
+              host: 'imap.example.org',
+              port: 993,
+              security: TransportSecurity.tls,
+            ),
+            outgoing: MailServer(
+              host: 'smtp.example.org',
+              port: 465,
+              security: TransportSecurity.tls,
+            ),
+          ),
+          MailSettingsSource.builtIn,
+          needsAppPassword: true,
+          help: Uri.https('example.org', '/help'),
+        ),
+      ],
+    act: (at) async {
+      await at.run(AppAction.openAccount);
+      await at.tap(find.byType(MailRow));
+      await at.type(find.byType(AppTextField).first, ownMail);
+      await at.tester.pump(AppDurations.base);
+      await at.settle();
     },
   );
 

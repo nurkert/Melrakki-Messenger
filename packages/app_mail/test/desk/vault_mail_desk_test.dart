@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+@Timeout(Duration(minutes: 2))
+library;
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:app_core/app_core.dart';
+import 'package:app_mail/app_mail.dart';
+import 'package:test/test.dart';
+
+import '../support/mail_servers.dart';
+import '../support/mail_storage.dart';
+import '../support/waiting.dart';
+
+void main() {
+  if (noServers case final why?) {
+    test('against servers', () {}, skip: why);
+    return;
+  }
+  late MailStorage storage;
+  late VaultMailDesk desk;
+  late String user;
+
+  setUp(() async {
+    storage = await MailStorage.temporary();
+    addTearDown(storage.dispose);
+    desk = await openDesk(storage);
+    addTearDown(() => desk.close());
+    user = someone('bert');
+  });
+
+  Future<OwnMailAccount> add({MailServer? incoming, MailServer? outgoing}) =>
+      desk.addAccount(
+        address: user,
+        password: password,
+        settings: settingsOf(user, incoming: incoming, outgoing: outgoing),
+        name: 'Bert Tal',
+      );
+
+  for (final old in [false, true]) {
+    final at = old ? 'OLD_IMAPS' : 'IMAPS';
+    final name = old ? 'old' : 'dovecot';
+    group('with the server $name', () {
+      test('mails come, are answered, read and put away', () async {
+        final here = server(at);
+        await makeFolders(user, ['Sent', 'Trash', 'Archive'], at: here);
+        await deliver(user, [inventedMail(to: user)], at: here);
+        final account = await add(incoming: here);
+        await comes('the first mail', () => desk.talks.length == 1);
+        expect(desk.talks.single.address, 'anna@example.net');
+        expect(desk.talks.single.unread, 1);
+        await comes('its text', () => desk.talks.single.newest.preview != null);
+        expect(desk.talks.single.newest.preview, startsWith('Hello'));
+        await comes(
+          'it is online',
+          () =>
+              desk.accounts.single.state == MailAccountState.online &&
+              !desk.accounts.single.isFirstSync,
+        );
+
+        await deliver(user, [
+          inventedMail(to: user, subject: 'More', body: 'Second\r\n'),
+        ], at: here);
+        await comes('the second', () => desk.talks.single.count == 2);
+
+        final talk = await desk.openTalk(desk.talks.single.id);
+        expect(talk.mails, hasLength(2));
+        await talk.markRead();
+        await comes(
+          'read on the server',
+          () async => (await stateOf(
+            user,
+            'INBOX',
+            server: name,
+          )).every((mail) => '$mail'.contains('Seen')),
+        );
+        await comes('read here', () => desk.talks.single.unread == 0);
+
+        final first = talk.mails.last;
+        await talk.answer(first.id, 'Thank you, Ännchen');
+        expect(talk.mails.first.isOwn, isTrue);
+        expect(talk.mails.first.subject, 'Re: Plans');
+        expect(talk.mails.first.laneId, first.laneId);
+        await comes(
+          'sent',
+          () => talk.mails.first.sending == MailSendState.sent,
+        );
+        await comes(
+          'one copy on the server',
+          () async => (await stateOf(user, 'Sent', server: name)).length == 1,
+        );
+        // Anna is at example.net, which the server takes too.
+        final anna = await imap('anna@example.net');
+        addTearDown(anna.close);
+
+        final step = await talk.putAway(MailShelf.trash);
+        expect(step.count, 3);
+        await comes(
+          'the trash',
+          () async => (await stateOf(user, 'Trash', server: name)).length == 3,
+        );
+        await comes('no conversation', () => desk.talks.isEmpty);
+        await step.takeBack();
+        await comes(
+          'back again',
+          () async =>
+              (await stateOf(user, 'INBOX', server: name)).length == 2 ||
+              old && (await stateOf(user, 'INBOX', server: name)).length >= 2,
+        );
+        await comes('the conversation', () => desk.talks.length == 1);
+        expect(account.address, user);
+      });
+    });
+  }
+
+  test('a mail that begins a conversation arrives, with its words', () async {
+    final other = someone('clara');
+    final account = await add();
+    final id = await desk.write(
+      accountId: account.id,
+      to: other,
+      subject: 'Grüße aus dem Garten',
+      text: 'Hallo Clara,\n.\nFrom here: ${'lang ' * 300}\n= ü',
+    );
+    expect(MailTalk.isIdOf(id), isTrue);
+    final talk = await desk.openTalk(id);
+    await comes('sent', () => talk.mails.single.sending == MailSendState.sent);
+    final inbox = await imap(other);
+    addTearDown(inbox.close);
+    final opened = await inbox.select('INBOX');
+    expect(opened.count, 1);
+    final raw = await inbox.bytes(1);
+    final read = await readMail(raw!) as MailContent;
+    expect(read.head.subject, 'Grüße aus dem Garten');
+    expect(read.head.sender!.name, 'Bert Tal');
+    expect(
+      read.plain!.trimRight(),
+      'Hallo Clara,\n.\nFrom here: ${'lang ' * 300}\n= ü',
+    );
+    expect(ascii.decode(raw), isNot(contains('Bcc')));
+    await comes(
+      'one copy',
+      () async => (await stateOf(user, 'Sent')).length == 1,
+    );
+  });
+
+  test('files go out, and the other side can open them', () async {
+    final other = someone('clara');
+    final account = await add();
+    final picture = Uint8List.fromList([
+      for (var i = 0; i < 700000; i++) i * 31 % 251,
+    ]);
+    final id = await desk.write(
+      accountId: account.id,
+      to: other,
+      subject: 'Pictures',
+      text: 'Look',
+      files: [
+        MailFileToSend(name: 'Öl.png', type: 'image/png', bytes: picture),
+      ],
+    );
+    final talk = await desk.openTalk(id);
+    expect(talk.mails.single.fileCount, 1);
+    expect(talk.mails.single.preview, 'Look');
+    await comes('sent', () => talk.mails.single.sending == MailSendState.sent);
+
+    final storage = await MailStorage.temporary();
+    addTearDown(storage.dispose);
+    final theirs = await openDesk(storage);
+    addTearDown(theirs.close);
+    await theirs.addAccount(
+      address: other,
+      password: password,
+      settings: settingsOf(other),
+    );
+    await comes('the mail', () => theirs.talks.isNotEmpty);
+    final got = await theirs.openTalk(theirs.talks.single.id);
+    final raw = await got.source(got.mails.single.id);
+    final mail = await readMail(raw) as MailContent;
+    expect(mail.files.single.name, 'Öl.png');
+    expect(await readFile(raw, mail.files.single), picture);
+
+    await expectLater(
+      desk.write(
+        accountId: account.id,
+        to: other,
+        subject: 'x',
+        text: 'x',
+        files: [
+          MailFileToSend(name: 'x', bytes: Uint8List(MailFileToSend.most + 1)),
+        ],
+      ),
+      throwsA(
+        isA<MailException>().having(
+          (e) => e.failure,
+          'why',
+          MailFailure.tooLarge, //
+        ),
+      ),
+    );
+  });
+
+  for (final old in [false, true]) {
+    test(
+      'tells what is new in the inbox${old ? ', without IDLE' : ''}',
+      () async {
+        final here = server(old ? 'OLD_IMAPS' : 'IMAPS');
+        final proxy = await Fault.open({'to': old ? 'oldImaps' : 'imaps'});
+        addTearDown(proxy.shut);
+        await makeFolders(user, ['Sent', 'Trash', 'Archive'], at: here);
+        await deliver(user, [inventedMail(to: user, subject: 'Old')], at: here);
+        final told = <MailNews>[];
+        final listening = desk.news.listen(told.add);
+        addTearDown(listening.cancel);
+        List<String> unread() => [
+          for (final talk in told.lastOrNull?.talks ?? const <MailTalkNews>[])
+            for (final mail in talk.unread) mail.subject,
+        ];
+        List<(Arrival, int)> arrivals() => [
+          for (final MailNews(:arrival, :talks) in told)
+            for (final talk in talks)
+              if (talk.arrived.isNotEmpty) (arrival, talk.arrived.length),
+        ];
+        await add(incoming: serverAt(proxy.port));
+        await comes(
+          'the first round',
+          () =>
+              desk.talks.length == 1 &&
+              desk.accounts.single.state == MailAccountState.online &&
+              !desk.accounts.single.isFirstSync,
+        );
+        expect(told, isEmpty);
+
+        await deliver(user, [
+          inventedMail(to: user, subject: 'New'),
+          inventedMail(to: user, from: user, subject: 'Own'),
+        ], at: here);
+        await deliver(
+          user,
+          [inventedMail(to: user, subject: 'Filed')],
+          folder: 'Archive',
+          at: here,
+        );
+        await comes('the new one', () => unread().contains('New'));
+        expect(told.first.arrival, Arrival.live);
+        expect(told.last.talks.single.talkId, desk.talks.first.id);
+        await comes('all of them', () async {
+          final talk = await desk.openTalk(told.last.talks.single.talkId);
+          addTearDown(talk.close);
+          return talk.mails.length == 3;
+        });
+        expect(unread(), ['New']);
+
+        // What is put away is no news, and none when it is back.
+        final talk = await desk.openTalk(told.last.talks.single.talkId);
+        final mail = talk.mails.firstWhere((one) => one.subject == 'New');
+        final step = await talk.putAway(MailShelf.trash, mailId: mail.id);
+        await comes('it is gone', () => unread().isEmpty);
+        final before = arrivals().length;
+        await comes(
+          'the trash',
+          () async =>
+              (await stateOf(
+                user,
+                'Trash',
+                server: old ? 'old' : 'dovecot',
+              )).length ==
+              1,
+        );
+        await step.takeBack();
+        await comes(
+          'it is back',
+          () => talk.mails.any((one) => one.subject == 'New'),
+        );
+
+        // While the connection is lost.
+        await proxy.change({
+          'to': old ? 'oldImaps' : 'imaps',
+          'cutDown': 1,
+          'how': 'reset', //
+        });
+        await proxy.cut();
+        await deliver(user, [
+          inventedMail(to: user, subject: 'Late'),
+        ], at: here);
+        await proxy.change({'to': old ? 'oldImaps' : 'imaps'});
+        await desk.refresh();
+        await comes('the late one', () => unread().contains('Late'));
+        expect(unread(), ['Late']);
+        expect(arrivals().skip(before), [(Arrival.late, 1)]);
+
+        // Another program reads it.
+        final other = await imap(user, at: here);
+        addTearDown(other.close);
+        final opened = await other.select('INBOX');
+        final all = await other.mailsAt(1, opened.count);
+        await other.mark([
+          for (final one in all) one.uid!,
+        ], add: MailFlags(const [MailFlag.seen]));
+        await comes('read elsewhere', () => unread().isEmpty);
+        final count = told.length;
+
+        await desk.close();
+        desk = await openDesk(storage);
+        final again = <MailNews>[];
+        final listeningAgain = desk.news.listen(again.add);
+        addTearDown(listeningAgain.cancel);
+        await comes(
+          'online again',
+          () => desk.accounts.single.state == MailAccountState.online,
+        );
+        await staysSo(() => again.length, 0, time: const Duration(seconds: 1));
+        expect(told, hasLength(count));
+      },
+    );
+  }
+}
