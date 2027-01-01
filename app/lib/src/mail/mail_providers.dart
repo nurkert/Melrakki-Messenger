@@ -152,12 +152,12 @@ final class MailToast {
       count = 0;
 
   /// With [step] a mail for it waits to go out.
-  const MailToast.unsubscribed(MailTalk this.unsubscribed, this.step)
+  MailToast.unsubscribed(MailTalk this.unsubscribed, this.step)
     : shelf = null,
       failure = null,
       joined = null,
       count = 0,
-      undo = null;
+      undo = step?.takeBack;
 
   final MailShelf? shelf;
 

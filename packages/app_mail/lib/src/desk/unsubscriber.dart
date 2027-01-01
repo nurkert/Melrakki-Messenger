@@ -13,7 +13,8 @@ import 'vault_mail_desk.dart';
 /// Takes the user off the list of a sender, after a press.
 ///
 /// Whoever unsubscribes says that the address is real and read. So nothing is
-/// offered unless the sender is confirmed and the mail is outside spam.
+/// sent unless the sender is confirmed and the mail is outside spam. Where nobody
+/// can confirm him, as with much that was passed on, the user can open his page.
 final class Unsubscriber {
   const Unsubscriber(this._desk, this._held, this._check);
 
@@ -41,8 +42,9 @@ final class Unsubscriber {
       if (known == null) throw const MailException(MailFailure.gone);
     }
     final StoredMail(:verdict) = known.mail;
+    final page = ways.whereType<UnsubscribeOnPage>().firstOrNull;
     return switch (verdict?.result) {
-      null => const UnsubscribeOffer.doubtful(UnsubscribeDoubt.notNow),
+      null => UnsubscribeOffer.doubtful(UnsubscribeDoubt.notNow, [?page]),
       VerdictResult.failed => const UnsubscribeOffer.doubtful(
         UnsubscribeDoubt.falseSender,
       ),
@@ -50,6 +52,7 @@ final class Unsubscriber {
         verdict!.reasons.contains(VerdictReason.noAnswer)
             ? UnsubscribeDoubt.notNow
             : UnsubscribeDoubt.notConfirmed,
+        [?page],
       ),
       VerdictResult.verified => UnsubscribeOffer([
         for (final way in ways)

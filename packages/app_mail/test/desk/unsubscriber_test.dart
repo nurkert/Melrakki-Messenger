@@ -262,10 +262,13 @@ void main() {
       final id = talk.mails.single.id;
       final offer = await talk.unsubscribeWays(id);
       expect(offer.doubt, doubt);
-      expect(offer.ways, isEmpty);
+      // Nothing is sent. A page is no more than a link in the mail.
+      final isStranger = doubt == UnsubscribeDoubt.notConfirmed;
+      expect(offer.ways, [if (isStranger) UnsubscribeOnPage(page)]);
       for (final way in [
         const UnsubscribeByMail('leave@lists.example.org', subject: 'out 7'),
-        UnsubscribeOnPage(page),
+        UnsubscribeByClick(page),
+        if (!isStranger) UnsubscribeOnPage(page),
       ]) {
         await expectLater(
           talk.unsubscribe(id, way),

@@ -82,8 +82,8 @@ final class UnsubscribeOnPage extends UnsubscribeWay {
   int get hashCode => Object.hash(UnsubscribeOnPage, page);
 }
 
-/// Why no way is offered, though the mail names one. Any sign of life would tell
-/// a stranger that somebody reads at this address.
+/// Why the app itself asks nobody, though the mail names a way. Any sign of life
+/// would tell a stranger that somebody reads at this address.
 enum UnsubscribeDoubt {
   /// It lies in the spam folder.
   spam,
@@ -101,10 +101,13 @@ enum UnsubscribeDoubt {
 /// What can be done about a mail, once its sender was looked at.
 final class UnsubscribeOffer {
   const UnsubscribeOffer(this.ways) : doubt = null;
-  const UnsubscribeOffer.doubtful(UnsubscribeDoubt this.doubt)
-    : ways = const [];
+  const UnsubscribeOffer.doubtful(
+    UnsubscribeDoubt this.doubt, [
+    this.ways = const [],
+  ]);
 
-  /// The best first. Empty with a [doubt].
+  /// The best first. With a [doubt] at most a page that the user opens, which is
+  /// no more than a link in the mail. None in spam and of a false sender.
   final List<UnsubscribeWay> ways;
   final UnsubscribeDoubt? doubt;
 }

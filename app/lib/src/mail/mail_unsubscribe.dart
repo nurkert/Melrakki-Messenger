@@ -207,7 +207,11 @@ class _UnsubscribeDialogState extends ConsumerState<UnsubscribeDialog> {
       return LinkDialog(
         address: way.page,
         title: title,
-        text: [?_said, _sentence(texts, way)].join(' '),
+        text: [
+          ?_said,
+          if (offer!.doubt case final doubt?) _doubt(texts, doubt),
+          _sentence(texts, way),
+        ].join(' '),
       );
     }
     void close() => Navigator.pop(context);
