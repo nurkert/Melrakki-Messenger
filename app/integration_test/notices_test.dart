@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:app/src/app.dart';
 import 'package:app/src/brand.g.dart';
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/notices/notice_center.dart';
 import 'package:app/src/start/app_controller.dart';
 import 'package:app/src/start/environment.dart';
 import 'package:app/src/start/start_record.dart';
@@ -54,6 +55,8 @@ void main() {
     String what,
     Future<bool> Function() condition,
   ) async {
+    // If the app is gone, this was the last it waited for.
+    debugPrint('CASE $what');
     final clock = Stopwatch()..start();
     while (!await condition()) {
       if (clock.elapsed.inSeconds > 30) fail('waited too long: $what');
@@ -131,6 +134,14 @@ void main() {
     (tester) async {
       await start(tester);
       await until(tester, 'the window', _hasWindow);
+      // Before the service has answered, closing ends the app.
+      await until(
+        tester,
+        'the service',
+        () async => (container.read(appControllerProvider) as Unlocked).content
+            .read(noticeCenterProvider)!
+            .isHeard,
+      );
 
       // The way of the desktop, as with the button or Alt and F4.
       await _run('wmctrl', ['-c', Brand.name]);
