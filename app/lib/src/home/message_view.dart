@@ -203,8 +203,9 @@ class MessageView extends ConsumerWidget {
   /// What it leaves free on both sides: as much as the field below.
   static const side = 14.0;
 
-  /// Between two people, and between messages of the same person.
-  static const _gap = 8.0, _near = 2.0;
+  /// Between two people, and between messages of the same person. That is a thin
+  /// line, the same with every density.
+  static const _gap = 8.0, _near = 1.0;
 
   /// More would hide the conversation behind them.
   static const _mostReactions = 8;
@@ -629,7 +630,7 @@ class MessageView extends ConsumerWidget {
                     onOpen: () => actions.openLink(preview.link),
                   ),
             corner: corner,
-            gapAbove: theme.space(isFirst ? _gap : _near),
+            gapAbove: isFirst ? theme.space(_gap) : _near,
             isInGroup: isGroup,
             readers: readers.isEmpty || isGone || !showsReaders
                 ? null
