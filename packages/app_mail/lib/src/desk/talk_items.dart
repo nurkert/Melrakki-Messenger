@@ -9,6 +9,7 @@ import '../store/mail_box.dart';
 import '../store/mail_entries.dart';
 import '../store/mail_values.dart';
 import '../talks/conversation_values.dart';
+import '../talks/sender_names.dart';
 
 /// What an answer to a mail needs of its header block.
 typedef AnswerHead = ({
@@ -51,22 +52,40 @@ final class TalkItems {
     final filed = await _box.conversations.mail(newest.id);
     if (filed == null) return null;
     final [item] = await items([filed], sends: sends);
+    final address = conversation.kind == ConversationKind.person
+        ? conversation.address
+        : conversation.key;
+    final name = _nameOf(conversation, newest.from);
     return MailTalk(
       id: talkId(_accountId, conversation.id),
       accountId: _accountId,
       kind: conversation.kind,
-      address: conversation.kind == ConversationKind.person
-          ? conversation.address
-          : conversation.key,
-      name:
-          conversation.name ??
-          (conversation.claimedNames.length == 1
-              ? conversation.claimedNames.single
-              : null),
+      address: address,
+      addresses: conversation.addresses,
+      name: name == address ? null : name,
       count: conversation.count,
       unread: conversation.unread,
       newest: item,
     );
+  }
+
+  static String? _nameOf(MailConversation talk, MailAddress? newest) {
+    final MailConversation(:name, :claimedNames, :address, :key) = talk;
+    return switch (talk.kind) {
+      ConversationKind.person => talkName(
+        chosen: name,
+        names: claimedNames,
+        address: address,
+      ),
+      // One whose name and ID say nothing is called after who wrote last.
+      ConversationKind.list =>
+        name ??
+            claimedNames.firstOrNull ??
+            (realListName(key.split('.').first) != null || newest == null
+                ? null
+                : talkName(names: [newest.name], address: newest.address)),
+      _ => name,
+    };
   }
 
   /// What is to be sent, by the mail.

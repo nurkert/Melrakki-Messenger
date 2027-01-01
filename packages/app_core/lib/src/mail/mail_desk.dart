@@ -168,13 +168,15 @@ final class MailContact {
   int get hashCode => Object.hash(address, name);
 }
 
-/// A conversation by mail with one person or one list, as a line of the list.
+/// A conversation by mail with one person, one service or one list, as a line of
+/// the list. A service can write from several addresses.
 final class MailTalk {
   const MailTalk({
     required this.id,
     required this.accountId,
     required this.kind,
     required this.address,
+    this.addresses = const [],
     this.name,
     required this.count,
     required this.unread,
@@ -191,11 +193,17 @@ final class MailTalk {
   final String accountId;
   final ConversationKind kind;
 
-  /// Of the person, or the ID of the list. Empty for the other kinds.
+  /// Of the person, as in the newest mail, or the ID of the list. Empty for the
+  /// other kinds. Always the real one, also behind a relay.
   final String address;
 
-  /// What the user calls it, otherwise what the sender calls itself, if that is
-  /// clear. Null without one.
+  /// All that are one here. With more than one, [MailDesk.separateTalk] works.
+  final List<String> addresses;
+
+  /// What the user calls it, otherwise a name that the newest mails have, or else
+  /// the domain of an office or whom a relay hides. Senders choose theirs freely,
+  /// so [address] always stands somewhere beside it. Null if [address] says it
+  /// best.
   final String? name;
   final int count;
   final int unread;
@@ -336,6 +344,10 @@ abstract interface class MailStep {
   Future<void> takeBack();
 }
 
+/// With whom a conversation can be one. [likely] have the same name or a domain
+/// of the same owner, which proves nothing.
+typedef MailCandidates = ({List<MailTalk> likely, List<MailTalk> others});
+
 /// Where mails can be put. Nothing is ever deleted for good.
 enum MailShelf { archive, trash }
 
@@ -443,6 +455,19 @@ abstract interface class MailDesk {
   Future<MailTalk?> talkWith(String accountId, String address);
 
   Future<OpenMailTalk> openTalk(String talkId);
+
+  /// The conversations of the same account with which [talkId] can be one, in
+  /// each group the newest first. With [query] only those with it in their name or
+  /// an address. Not all if there are many: then the search finds the rest.
+  Future<MailCandidates> candidatesFor(String talkId, {String query = ''});
+
+  /// Makes one of two conversations. Returns the way back. It stays so, and
+  /// whoever belongs to one of them by name and domain comes along.
+  Future<Future<void> Function()> joinTalks(String talkId, String otherId);
+
+  /// Takes back what the user has joined, or else what the app has. Returns the
+  /// way back. It never joins them by itself again.
+  Future<Future<void> Function()> separateTalk(String talkId);
 
   /// A new mail that begins a lane of its own. Returns the ID of its
   /// conversation, where it waits like [OpenMailTalk.answer].

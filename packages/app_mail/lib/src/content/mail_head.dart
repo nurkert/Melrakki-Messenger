@@ -55,7 +55,7 @@ final class MailHeader {
 
 /// The mailing list a mail says it came through (RFC 2919).
 final class MailList {
-  const MailList(this.id, this.name, {this.post});
+  const MailList(this.id, this.name, {this.post, this.isForMany = false});
 
   /// In small letters.
   final String id;
@@ -63,6 +63,10 @@ final class MailList {
 
   /// Where one writes to everybody on it (RFC 2369), if it says so.
   final MailPerson? post;
+
+  /// Whether people write to each other there. Newsletters have an ID too, but
+  /// nobody can write to them: then it is only a letter from its sender.
+  final bool isForMany;
 }
 
 /// How to leave a list (RFC 2369). Nothing of it is ever asked by itself.
@@ -105,6 +109,7 @@ final class MailHead {
     required this.references,
     required this.list,
     required this.unsubscribe,
+    required this.isMachineMade,
     required this.warnings,
   });
 
@@ -149,6 +154,10 @@ final class MailHead {
   final List<String> references;
   final MailList? list;
   final Unsubscribe? unsubscribe;
+
+  /// It says that a program has sent it to many, or by itself. Not of an answer
+  /// that comes by itself while somebody is away: that is from a person.
+  final bool isMachineMade;
   final Set<MailWarning> warnings;
 }
 

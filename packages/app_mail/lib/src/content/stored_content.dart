@@ -35,8 +35,9 @@ extension StoredHead on MailHead {
   /// What decides about the conversation and the lane of the mail.
   MailLinks get links => MailLinks(
     references: [...references, ...inReplyTo],
-    listId: list?.id,
+    listId: list?.isForMany ?? false ? list!.id : null,
     listName: list?.name ?? '',
+    isMachineMade: isMachineMade,
     answersTo: [
       for (final person in [...replyTo, ?list?.post])
         if (person.identity != author?.identity) ?person.identity,

@@ -46,6 +46,11 @@ final class MarkedAccount {
       ('conversations.domain', 'mails.from_address'),
       ('knots.ref', 'links.refs'),
       ('written_to.person', 'mails.to_people'),
+      ('conversations.caller', 'mails.from_name'),
+      ('filed.caller', 'mails.from_name'),
+      ('conversations.bond', 'mails.from_name'),
+      ('conversations.together', 'mails.from_name'),
+      ('hands.bond', 'mails.from_name'),
     ])
       place: Mark('$word $place', text(_wordOf(source))),
   };
@@ -199,6 +204,22 @@ final class MarkedAccount {
     await box.saveVerdict(
       (await box.allMails()).last.id - 1,
       SenderVerdict(VerdictResult.failed, checked: start),
+    );
+    // Offices at two houses. Those of one the user has separated.
+    await box.arrive(inbox.id, {
+      for (final (i, address) in [
+        'info@example.net', 'news@example.net', //
+        'info@example.com', 'news@example.com',
+      ].indexed)
+        70 + i: NewMail(
+          head: utf8.encode('Received: by mx.example.org id ${70 + i}\r\n\r\n'),
+          size: 100,
+          received: start.add(const Duration(days: 40)),
+          from: MailAddress.of(address, _of('mails.from_name')),
+        ),
+    });
+    await box.conversations.separate(
+      (await box.conversations.withPerson('info@example.net'))!.id,
     );
     await box.enqueue([
       (1, MoveWork(from: inbox.id, to: other.id)),

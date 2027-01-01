@@ -26,8 +26,14 @@ T _one<T>(Random random, List<T> of) => of[random.nextInt(of.length)];
 
 const _people = [
   'bob@example.net', 'Bob@example.net', 'carol@example.net', //
-  'dave+x@example.com', 'dave@example.com', 'noreply@shop.example',
-  'help@shop.example',
+  'dave+x@example.com', 'dave@example.com', 'noreply@shop.example.net',
+  'help@example.net', 'news@mail.example.net', 'lea.berg@example.net',
+  'lea.berg2@example.net',
+  // A house of the user as soon as he has an address there.
+  'noreply@example.com', 'help@mail.example.com',
+];
+const _names = [
+  'Example', 'example.net', 'The Example', 'the  EXAMPLE', 'Lea Berg', //
 ];
 const _mine = ['anna@example.org', 'anna.work@example.com'];
 const _lists = ['talk.example', 'news.example'];
@@ -57,7 +63,15 @@ List<Letter> _letters(Random random, int count) {
   return [
     for (var i = 0; i < count; i++)
       Letter(
-        from: chance(3) ? null : '${chance(50) ? 'Name $i ' : ''}<${author()}>',
+        from: chance(3)
+            ? null
+            : '${chance(5)
+                      ? 'Name $i '
+                      : chance(60)
+                      ? '${_names[random.nextInt(random.nextBool() ? 2 : 5)]} '
+                      : ''}'
+                  '<${author()}>',
+        unsubscribe: chance(60) ? '<https://example.net/u>' : null,
         to: chance(5) ? null : several(3),
         cc: chance(25) ? several(2) : null,
         replyTo: chance(15) ? several(2) : null,
@@ -84,10 +98,11 @@ String? _addressOf(NewMail mail) => mail.from?.address;
 String _tokenOf(NewMail mail) => '${mail.received.millisecondsSinceEpoch}';
 
 /// The conversations and lanes that the store has, with tokens for mails.
-Future<Map<Place, Set<Set<String>>>> _storedLanes(MailBox box) async {
-  final result = <Place, Set<Set<String>>>{};
+Future<Map<String, Set<Set<String>>>> _storedLanes(MailBox box) async {
+  final result = <String, Set<Set<String>>>{};
   for (final one in await conversationsOf(box)) {
-    final lanes = result[(one.kind, one.key)] = {};
+    // That with himself and the unclear one have the same name here.
+    final lanes = result[_nameOf({...one.addresses})] ??= {};
     for (final lane in await lanesOf(box, one.id)) {
       lanes.add({
         for (final filed in await filedIn(box, one.id, lane: lane.id)) ...[
@@ -100,29 +115,52 @@ Future<Map<Place, Set<Set<String>>>> _storedLanes(MailBox box) async {
   return result;
 }
 
+/// Of a conversation, by all that are one in it.
+String _nameOf(Set<String> keys) => (keys.toList()..sort()).join(' + ');
+
 Future<String> _copyToken(MailBox box, int id) async =>
     'copy ${(await box.mail(id))!.received.millisecondsSinceEpoch}';
 
 /// Sets in sets, as text that can be compared.
-List<String> _said(Map<Place, Set<Set<String>>> lanes) => [
-  for (final MapEntry(key: (kind, key), value: some) in lanes.entries)
-    for (final lane in some)
-      '${kind.name} $key: ${(lane.toList()..sort()).join(' ')}',
+List<String> _said(Map<String, Set<Set<String>>> lanes) => [
+  for (final MapEntry(key: name, value: some) in lanes.entries)
+    for (final lane in some) '$name: ${(lane.toList()..sort()).join(' ')}',
 ]..sort();
 
 /// The same from the model.
-Map<Place, Set<Set<String>>> _modelLanes(TalkModel model) {
+Map<String, Set<Set<String>>> _modelLanes(TalkModel model) {
   final copies = model.copies();
-  final result = <Place, Set<Set<String>>>{};
+  final groups = <Object, (Set<String>, Set<Set<String>>)>{};
   for (final lane in model.lanes()) {
-    (result[model.mails[lane.first]!.place!] ??= {}).add({
+    final place = model.mails[lane.first]!.place!;
+    final (keys, lanes) = groups.putIfAbsent(
+      // All that are unclear have no key, as all that the user wrote to himself.
+      model.groupOf(place),
+      () => ({}, {}),
+    );
+    if (place.$2.isNotEmpty) keys.add(place.$2);
+    lanes.add({
       for (final id in lane)
         '${copies.containsKey(id) ? 'copy ' : ''}'
             '${_tokenOf(model.mails[id]!.mail)}',
     });
   }
-  return result;
+  return {
+    for (final (keys, lanes) in groups.values)
+      _nameOf(keys): {...?_nameless(groups, keys), ...lanes},
+  };
 }
+
+/// The conversation with himself and the unclear one have the same name here.
+Set<Set<String>>? _nameless(
+  Map<Object, (Set<String>, Set<Set<String>>)> groups,
+  Set<String> keys,
+) => keys.isNotEmpty
+    ? null
+    : {
+        for (final (others, lanes) in groups.values)
+          if (others.isEmpty) ...lanes,
+      };
 
 /// What is different at the end of an order from its beginning.
 typedef _World = ({
@@ -429,9 +467,11 @@ final class _History {
           );
           model.own.add(_mine.last);
         }
-      case < 92:
+      case < 91:
         await _joinOrPart();
-      case < 94:
+      case < 93:
+        await _joinOrPartTalks();
+      case < 95:
         await _name();
       case < 97:
         log.add('rebuild');
@@ -449,7 +489,13 @@ final class _History {
   Future<void> _joinOrPart() async {
     final all = await conversationsOf(box);
     if (all.isEmpty) return;
-    final lanes = await lanesOf(box, _one(_random, all).id);
+    final every = await lanesOf(box, _one(_random, all).id);
+    // Lanes of two addresses cannot be joined.
+    final place = model.mails[_laneOf(_one(_random, every).id).first]!.place;
+    final lanes = [
+      for (final lane in every)
+        if (model.mails[_laneOf(lane.id).first]!.place == place) lane,
+    ];
     if (lanes.length < 2 || _chance(30)) {
       final lane = _one(_random, lanes).id;
       log.add('part $lane');
@@ -464,6 +510,85 @@ final class _History {
       log.add('join $one $other');
       await box.conversations.joinLanes(one, other);
       model.joined.add((one, other));
+    }
+  }
+
+  Map<int, Place> _rows = const {};
+
+  /// The rows of all conversations, also of those that show nothing.
+  Future<Map<int, Place>> _readRows() async => {
+    for (final row in await storage.opened['mail_1']!.query('conversations'))
+      row['id']! as int: (
+        ConversationKind.values.byName(row['kind']! as String),
+        row['key']! as String,
+      ),
+  };
+
+  /// All that are one with [id].
+  Set<Place> _groupOf(int id) {
+    final group = model.groupOf(_rows[id]!);
+    return {
+      for (final place in _rows.values)
+        if (model.groupOf(place) == group) place,
+    };
+  }
+
+  Future<void> _joinOrPartTalks() async {
+    _rows = await _readRows();
+    final all = [
+      for (final one in await conversationsOf(box))
+        if (const {
+          ConversationKind.person, ConversationKind.list, //
+        }.contains(one.kind))
+          one,
+    ];
+    final sides = {...model.sides}, hands = {...model.hands};
+    final HandsBefore before;
+    final joined = [
+      for (final one in all)
+        if (one.addresses.length > 1) one,
+    ];
+    if (joined.isNotEmpty && _chance(50)) {
+      final id = _one(_random, joined).id;
+      final group = _groupOf(id);
+      log.add('separate $id');
+      before = await box.conversations.separate(id);
+      final gone = {
+        for (final place in group) ?model.sides.remove(place),
+        for (final place in group) ?model.hands[model.bondOf(place)],
+      };
+      model.hands.removeWhere((_, side) => gone.contains(side));
+      // Nothing that the user had joined: then the rule was it.
+      if ({for (final place in group) model.groupOf(place)}.length == 1) {
+        model.hands[model.bondOf(group.first)!] = null;
+      }
+    } else if (all.length > 1) {
+      final [one, other, ...] = [for (final one in all) one.id]
+        ..shuffle(_random);
+      log.add('join $one $other');
+      final group = {..._groupOf(one), ..._groupOf(other)};
+      before = await box.conversations.join(one, other);
+      final old = {for (final place in group) ?model.sides[place]};
+      final side = min(one, other);
+      model.hands.updateAll((_, at) => old.contains(at) ? side : at);
+      for (final place in group) {
+        if (model.bondOf(place) case final bond?) {
+          model.hands.putIfAbsent(bond, () => side);
+        }
+        model.sides[place] = side;
+      }
+    } else {
+      return;
+    }
+    if (_chance(40)) {
+      log.add('undo');
+      await box.conversations.restore(before);
+      model.sides
+        ..clear()
+        ..addAll(sides);
+      model.hands
+        ..clear()
+        ..addAll(hands);
     }
   }
 
@@ -488,7 +613,7 @@ final class _History {
     )).entries)
       if (const {
         'filed', 'knots', 'conversations', 'conversation_counts', //
-        'lane_counts', 'topics', 'joined',
+        'lane_counts', 'topics', 'joined', 'hands', 'talk_counts',
       }.contains(key))
         key: value,
   };
@@ -534,9 +659,39 @@ final class _History {
     }
     model.settle(deleted: before.difference(stored.keys.toSet()));
 
-    final wanted = model.conversations();
+    _rows = await _readRows();
+    model.sides.removeWhere((place, _) => !_rows.containsValue(place));
+    // Who stands for each group: the oldest one.
+    final heads = <Object, int>{};
+    for (final MapEntry(key: id, value: place) in _rows.entries) {
+      heads.update(
+        model.groupOf(place),
+        (other) => min(id, other),
+        ifAbsent: () => id,
+      );
+      // Its number is the same as long as it is there.
+      expect(
+        _conversations.putIfAbsent(place, () {
+          expect(_said.add(id), isTrue, reason: 'a number given twice');
+          return id;
+        }),
+        id,
+      );
+    }
+    final wanted = <int, List<(int, bool)>>{};
+    for (final MapEntry(key: place, value: mails)
+        in model.conversations().entries) {
+      (wanted[heads[model.groupOf(place)]!] ??= []).addAll(mails);
+    }
+    for (final mails in wanted.values) {
+      mails.sort(
+        (a, b) => TalkModel.byTime(model.mails[b.$1]!, model.mails[a.$1]!),
+      );
+    }
     final found = await conversationsOf(box, limit: 1 + _random.nextInt(4));
-    expect({for (final one in found) (one.kind, one.key)}, wanted.keys.toSet());
+    expect({for (final one in found) one.id}, wanted.keys.toSet());
+    final times = [for (final one in found) one.newest!.received];
+    expect(times, [...times]..sort((a, b) => b.compareTo(a)));
     final copies = model.copies();
     final lanes = {
       for (final lane in model.lanes())
@@ -544,16 +699,17 @@ final class _History {
     };
     final numbered = <Set<int>, int>{};
     for (final one in found) {
-      final place = (one.kind, one.key);
-      final mails = wanted[place]!;
-      // Its number is the same as long as it is there.
-      expect(
-        _conversations.putIfAbsent(place, () {
-          expect(_said.add(one.id), isTrue, reason: 'a number given twice');
-          return one.id;
-        }),
-        one.id,
-      );
+      final mails = wanted[one.id]!;
+      expect(one.addresses.toSet(), {
+        for (final place in _groupOf(one.id))
+          if (place.$2.isNotEmpty && model.conversations().containsKey(place))
+            place.$2,
+      });
+      // Every number of the group leads to it.
+      for (final MapEntry(key: id, value: place) in _rows.entries) {
+        if (heads[model.groupOf(place)] != one.id) continue;
+        expect((await box.conversations.conversation(id))!.id, one.id);
+      }
       final filed = await filedIn(box, one.id, limit: 1 + _random.nextInt(4));
       expect([for (final f in filed) f.mail.id], [for (final m in mails) m.$1]);
       expect(
@@ -622,13 +778,10 @@ final class _History {
     }
     // One whose mails are all hidden is still there, and one without a mail is
     // forgotten.
-    final there = {
-      for (final row in await storage.opened['mail_1']!.query('conversations'))
-        row['id'],
-    };
-    _conversations.removeWhere((_, id) => !there.contains(id));
+    _conversations.removeWhere((_, id) => !_rows.containsKey(id));
     final [kept] = await storage.opened['mail_1']!.rawQuery(
-      'SELECT count(*) AS n FROM conversations c WHERE NOT EXISTS '
+      'SELECT count(*) AS n FROM conversations c '
+      'WHERE c.side IS NULL AND NOT EXISTS '
       '(SELECT 1 FROM filed WHERE conversation_id = c.id) AND NOT EXISTS '
       '(SELECT 1 FROM topics WHERE conversation_id = c.id)',
     );

@@ -13,6 +13,7 @@ import '../content/stored_content.dart';
 import '../talks/filing.dart';
 import '../talks/filing_rules.dart';
 import '../talks/mail_conversations.dart';
+import '../talks/together.dart';
 import 'mail_checks.dart';
 import 'mail_entries.dart';
 import 'mail_limits.dart';
@@ -142,6 +143,7 @@ final class MailBox {
     await result._fileOlder();
     await result._findAuthors();
     await result._noteOlderFolders();
+    result.regrouped = result._regroup();
     return result;
   }
 
@@ -187,7 +189,7 @@ final class MailBox {
         (db) => db.rawQuery(
           'SELECT m.id, h.bytes FROM mails m JOIN links l ON l.mail_id = m.id '
           'JOIN heads h ON h.mail_id = m.id '
-          'WHERE l.read_with < $headRules AND m.from_address IS NULL LIMIT 200',
+          'WHERE l.read_with < 1 AND m.from_address IS NULL LIMIT 200',
         ),
       );
       if (rows.isEmpty) return;
@@ -227,6 +229,71 @@ final class MailBox {
     }
   }
 
+  /// Completes when all mails are filed by the rules of now, or the box closes.
+  /// Nothing waits for it: until then they stand as before.
+  @visibleForTesting
+  late final Future<void> regrouped;
+
+  /// Brings mails of an older version of the app to where they belong now, a few
+  /// at a time, so that everything else goes on. Whoever is stopped does the rest
+  /// the next time.
+  Future<void> _regroup() async {
+    try {
+      await _readHeadsAgain();
+      await _write(
+        (t, changes) => Filing(t, changes, _own).renameNewsletters(),
+      );
+      for (var after = 0; ;) {
+        final mails = await _read(
+          (db) async => [
+            for (final row in await db.rawQuery(
+              'SELECT mail_id FROM filed WHERE is_plain IS NULL '
+              'AND mail_id > ? ORDER BY mail_id LIMIT 100',
+              [after],
+            ))
+              row['mail_id']! as int,
+          ],
+        );
+        if (mails.isEmpty) return;
+        after = mails.last;
+        await _write((t, changes) => Filing(t, changes, _own).refile(mails));
+      }
+    } on AccountException {
+      // It closes, or fails altogether.
+    }
+  }
+
+  Future<void> _readHeadsAgain() async {
+    while (true) {
+      final rows = await _read(
+        (db) => db.rawQuery(
+          'SELECT m.id, h.bytes FROM links l JOIN mails m ON m.id = l.mail_id '
+          'JOIN heads h ON h.mail_id = m.id '
+          'WHERE l.read_with < $headRules LIMIT 200',
+        ),
+      );
+      if (rows.isEmpty) return;
+      final heads = await readHeads([
+        for (final row in rows) row['bytes']! as Uint8List,
+      ]);
+      await _write((t, changes) async {
+        final updates = t.batch();
+        for (final (i, row) in rows.indexed) {
+          final id = row['id']! as int;
+          updates.update(
+            'links',
+            heads[i] == null
+                ? {'read_with': headRules}
+                : rowOfLinks(id, heads[i]!.links),
+            where: 'mail_id = ?',
+            whereArgs: [id],
+          );
+        }
+        await updates.commit(noResult: true);
+      });
+    }
+  }
+
   /// Looks once for what the user has sent before anybody took note of it.
   Future<void> _noteOlderFolders() async {
     final isDone = await _read((db) async {
@@ -251,9 +318,10 @@ final class MailBox {
     // Whatever comes from here on is filed with them.
     _own = ownIn(addresses);
     final mails = [
-      ...await _write(
-        (t, changes) => Filing(t, changes, _own).decidedBy(changed),
-      ),
+      ...await _write((t, changes) async {
+        await Together(t, changes, _own).ownChanged(changed);
+        return Filing(t, changes, _own).decidedBy(changed);
+      }),
     ]..sort();
     // Small ones: a page asks several times, and waits for one each time.
     final portion = min(Filing.portion, 50);
@@ -288,6 +356,7 @@ final class MailBox {
       };
       await WrittenTo(t, changes, _own).note(mails);
       await Filing(t, changes, _own).refile({...mails, ...changes.mails});
+      await Together(t, changes, _own).settle();
       return result;
     });
     if (!changes.isEmpty) _tell(changes.of(accountId));
@@ -1269,6 +1338,7 @@ final class MailBox {
             [idList(mails)],
           );
           await _deleteMails(t, changes, mails);
+          await Together(t, changes, _own).settle();
           return mails;
         });
         if (some.isEmpty) break;
@@ -1299,6 +1369,7 @@ final class MailBox {
           );
         }
         await Filing(t, changes, _own).refile(early);
+        await Together(t, changes, _own).settle();
       });
     });
     await _raw.removeForGood(gone);

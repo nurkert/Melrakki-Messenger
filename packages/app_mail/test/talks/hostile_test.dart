@@ -368,7 +368,6 @@ void main() {
     final said = <Object>[
       one, filed, lane, await box.conversations.thread(1), //
       filed.mail, filed.mail.from!, MailLinks(references: ['secret@x']),
-      const JoinSuggestion('secret.example', [1]),
       const Letter(subject: 'secret', id: 'secret@x').toMail(1).links,
     ];
     await storage.opened['mail_1']!.execute(
@@ -403,6 +402,7 @@ void main() {
     final head = utf8.encode(
       'From: ${'x' * 60}@example.net\r\n'
       'List-Id: <${'l' * 250}>\r\n'
+      'List-Post: <mailto:all@example.net>\r\n'
       'Reply-To: ${[for (var i = 0; i < 2000; i++) 'r$i@example.net'].join(', ')}\r\n'
       'References: ${[for (var i = 0; i < 90; i++) '<${'$i'.padRight(990, 'i')}>'].join(' ')}\r\n\r\n',
     );

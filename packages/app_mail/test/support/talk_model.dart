@@ -378,15 +378,67 @@ final class TalkModel {
               other.mail.written == mail.mail.written &&
               other.mail.subject == mail.mail.subject)
             other,
-      ]..sort(_byTime);
+      ]..sort(byTime);
       if (alike.first != mail) result[mail.id] = alike.first.id;
     }
     return result;
   }
 
-  static int _byTime(ModelLetter a, ModelLetter b) {
+  static int byTime(ModelLetter a, ModelLetter b) {
     final byTime = a.mail.received.compareTo(b.mail.received);
     return byTime != 0 ? byTime : a.id.compareTo(b.id);
+  }
+
+  // Which addresses are one conversation. The names are those that the invented
+  // mails have, so the rule is written down here in another way than in the app.
+
+  /// What the user has joined, and what he has said of a bond.
+  final sides = <Place, int>{};
+  final hands = <String, int?>{};
+
+  static const _houses = {
+    'example.net': 'example.net',
+    'shop.example.net': 'example.net',
+    'mail.example.net': 'example.net',
+    'example.com': 'example.com',
+    'mail.example.com': 'example.com',
+  };
+  static const _offices = {'noreply', 'help', 'news'};
+
+  /// The house and the name that [place] has in common with others, or null.
+  String? bondOf(Place place) {
+    if (place.$1 != ConversationKind.person) return null;
+    final [local, domain] = place.$2.split('@');
+    final house = _houses[domain];
+    if (house == null || own.any((one) => one.endsWith('@$house'))) return null;
+    final from = [
+      for (final mail in mails.values)
+        if (mail.place == place && !isOwn(mail)) mail,
+    ];
+    final names = {
+      for (final mail in from)
+        if (mail.mail.from!.name.trim().toLowerCase() case final name
+            when name.isNotEmpty)
+          // That of the other house is only a name.
+          name == 'example' || name == house
+              ? ''
+              : name.replaceAll(RegExp(' +'), ' '),
+    };
+    if (names.length > 1) return null;
+    final isOffice = _offices.contains(local);
+    final areMade = from.every((mail) => mail.mail.links.isMachineMade);
+    if (names.isEmpty) return isOffice ? '$house\n' : null;
+    final [name] = [...names];
+    final isOfHouse = name.isEmpty || name.contains(house.split('.').first);
+    return isOffice || areMade && isOfHouse ? '$house\n$name' : null;
+  }
+
+  /// The same for all that are one conversation.
+  Object groupOf(Place place) {
+    final bond = bondOf(place);
+    final side = sides[place] ?? hands[bond];
+    if (side != null) return side;
+    return bond == null || hands.containsKey(bond) ? place : bond;
   }
 
   /// Every conversation with the mails that it shows, the newest first, each
@@ -399,7 +451,7 @@ final class TalkModel {
           (pair) => pair.value == mail.id && mails[pair.key]!.isUnread,
         );
     final result = <Place, List<(int, bool)>>{};
-    for (final mail in mails.values.toList()..sort((a, b) => _byTime(b, a))) {
+    for (final mail in mails.values.toList()..sort((a, b) => byTime(b, a))) {
       if (mail.place == null || copies.containsKey(mail.id)) continue;
       (result[mail.place!] ??= []).add((mail.id, isUnread(mail)));
     }
