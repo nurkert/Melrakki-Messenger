@@ -98,6 +98,11 @@
       "member_actions": { "invite": 2, "kick": 2, "ban": 2 }
     }
   },
+  "calls": [
+    { "when": "Incoming call", "is": "incoming" },
+    { "when": "Started a (?:(?P<video>video) )?call", "is": "started" },
+    { "when": "Call ended", "is": "ended" }
+  ],
   "delivery": {
     "reasons": [
       { "when": "failed to send to Signal", "is": "unreachable" },

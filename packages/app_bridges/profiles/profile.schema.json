@@ -588,6 +588,36 @@
         "high"
       ]
     },
+    "calls": {
+      "type": "array",
+      "description": "How the program says that there is or was a call at the service. In a file that extends another one these go in front of its own.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "when",
+          "is"
+        ],
+        "properties": {
+          "when": {
+            "type": "string",
+            "description": "The whole text. Its part video is there for a call with pictures, its part length is how long it took."
+          },
+          "is": {
+            "enum": [
+              "incoming",
+              "started",
+              "missed",
+              "ended"
+            ]
+          },
+          "plain": {
+            "type": "boolean",
+            "description": "It also counts as an ordinary message, which anybody at the service could write. Only for a sentence that nobody would."
+          }
+        }
+      }
+    },
     "delivery": {
       "type": "object",
       "additionalProperties": false,

@@ -162,6 +162,9 @@
       "member_actions": {}
     }
   },
+  "calls": [
+    { "when": "started a call", "is": "started" }
+  ],
   "delivery": {
     "refused": "⚠️? Your (?:message|reaction|redaction) was not bridged: (?P<why>(?s:.*))",
     "unsure": "⚠️? Your (?:message|reaction|redaction) may not have been bridged: (?P<why>(?s:.*))",

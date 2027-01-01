@@ -1128,7 +1128,11 @@ void main() {
       );
       final app = await _start(tester, desk);
       await _open(app, shows: 'And the key?');
-      await app.until(() => find.byType(AppQuote).evaluate().length == 2);
+      await app.until(
+        () =>
+            find.byType(AppQuote).evaluate().length == 2 &&
+            find.textContaining('wrote:').evaluate().isEmpty,
+      );
       AppQuote quote(String text) => tester
           .widgetList<AppQuote>(find.byType(AppQuote))
           .singleWhere((one) => one.text == text);

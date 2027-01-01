@@ -2,7 +2,13 @@
 import 'dart:math';
 
 import 'package:app_bridges/app_bridges.dart'
-    show ConfirmedBridge, MessageWord, RoomWord, WhoWrote, whatBecameOf;
+    show
+        CallKind,
+        ConfirmedBridge,
+        MessageWord,
+        RoomWord,
+        WhoWrote,
+        whatBecameOf;
 import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
 
@@ -1803,11 +1809,38 @@ final class MessageIndex {
       return const UnsupportedContent();
     }
     final all = cleanText(content['body']);
+    if (_callIn(event, content, all) case final call?) return call;
     final text = named(isAnswer ? withoutQuote(all) : all);
     final found = source == null
         ? null
         : _previewIn(event, content, text, source);
     return TextContent(text, preview: found?.preview);
+  }
+
+  /// What the bridge of this chat says about a call there, in its words [said].
+  CallContent? _callIn(Event event, Map<String, Object?> content, String said) {
+    final bridged = _client.bridged;
+    final bridge = bridged?.madeBy(_room.id);
+    if (bridge == null) return null;
+    final word = bridged!.reader?.callWord(
+      bridge,
+      RoomWord(type: event.type, sender: event.senderId, content: content),
+    );
+    return word == null
+        ? null
+        : CallContent(
+            step: switch (word.kind) {
+              null => null,
+              CallKind.incoming => CallStep.incoming,
+              CallKind.started => CallStep.started,
+              CallKind.missed => CallStep.missed,
+              CallKind.ended => CallStep.ended,
+            },
+            isVideo: word.isVideo,
+            length: word.length,
+            service: bridged.serviceOf(bridge),
+            said: said,
+          );
   }
 
   /// None on a workplace device. If the message or the edit was encrypted, so

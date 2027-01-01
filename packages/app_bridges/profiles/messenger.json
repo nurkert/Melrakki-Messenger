@@ -138,6 +138,10 @@
       "member_actions": { "invite": 2, "kick": 2 }
     }
   },
+  "calls": [
+    { "when": "Missed (?:(?P<video>video)|audio) call", "is": "missed" },
+    { "when": "(?:(?P<video>Video)|Audio) call(?: \\((?P<length>[0-9:]+)\\))?", "is": "ended" }
+  ],
   "delivery": {
     "reasons": [
       { "when": "(?:not connected to|no response from|failed to reach) Facebook", "is": "unreachable" },
