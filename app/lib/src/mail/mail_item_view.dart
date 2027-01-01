@@ -665,7 +665,7 @@ void openMailPage(
 }
 
 /// The whole mail: who, to whom and when, then the reading view.
-class MailPage extends ConsumerStatefulWidget {
+class MailPage extends StatelessWidget {
   const MailPage({
     super.key,
     required this.mail,
@@ -680,10 +680,63 @@ class MailPage extends ConsumerStatefulWidget {
   final VoidCallback onCheck;
 
   @override
-  ConsumerState<MailPage> createState() => _MailPageState();
+  Widget build(BuildContext context) {
+    final texts = AppLocalizations.of(context);
+    return AppDialog.pages(
+      closeLabel: texts.close,
+      backLabel: texts.back,
+      onBack: null,
+      pages: [mailDialogPage(texts, mail, read, onCheck: onCheck)],
+    );
+  }
 }
 
-class _MailPageState extends ConsumerState<MailPage> {
+/// A whole mail as a page of a dialog. With [hasBack] it lies on another one.
+AppDialogPage mailDialogPage(
+  AppLocalizations texts,
+  MailItem mail,
+  MailsRead read, {
+  required VoidCallback onCheck,
+  VoidCallback? onRead,
+  bool hasBack = false,
+  List<Widget> actions = const [],
+}) => AppDialogPage(
+  key: const ValueKey('mail'),
+  title: texts.mailSubject(mail.subject),
+  hasTitle: false,
+  head: _MailHead(mail, hasBack: hasBack),
+  isList: true,
+  actions: actions,
+  child: _MailBody(
+    key: ValueKey(mail.id),
+    mail: mail,
+    read: read,
+    onCheck: onCheck,
+    onRead: onRead,
+  ),
+);
+
+class _MailBody extends ConsumerStatefulWidget {
+  const _MailBody({
+    super.key,
+    required this.mail,
+    required this.read,
+    required this.onCheck,
+    required this.onRead,
+  });
+
+  final MailItem mail;
+  final MailsRead read;
+  final VoidCallback onCheck;
+
+  /// Its words are there.
+  final VoidCallback? onRead;
+
+  @override
+  ConsumerState<_MailBody> createState() => _MailBodyState();
+}
+
+class _MailBodyState extends ConsumerState<_MailBody> {
   ReadMailNow? _now;
   MailFailure? _failure;
 
@@ -712,6 +765,7 @@ class _MailPageState extends ConsumerState<MailPage> {
       _failure = failure;
       _code = code;
     });
+    if (now != null) widget.onRead?.call();
   }
 
   @override
@@ -719,81 +773,72 @@ class _MailPageState extends ConsumerState<MailPage> {
     final texts = AppLocalizations.of(context);
     final mail = widget.mail;
     final now = _now;
-    return AppDialog.pages(
-      closeLabel: texts.close,
-      backLabel: texts.back,
-      onBack: null,
-      pages: [
-        AppDialogPage(
-          key: const ValueKey('mail'),
-          title: texts.mailSubject(mail.subject),
-          hasTitle: false,
-          head: _MailHead(mail),
-          isList: true,
-          child: now == null
-              ? SizedBox(
-                  height: 240,
-                  child: Center(
-                    child: _failure == null
-                        ? const AppLateSpinner()
-                        : Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: AppNotice(
-                              icon: AppIcon(AppIcons.warning),
-                              text: texts.mailFailureWith(_failure!, _code),
-                              actions: [
-                                AppButton(
-                                  label: texts.tryAgain,
-                                  onPressed: () {
-                                    setState(() => _failure = null);
-                                    unawaited(_load());
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
+    if (now == null) {
+      return SizedBox(
+        height: 240,
+        child: Center(
+          child: _failure == null
+              ? const AppLateSpinner()
+              : Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: AppNotice(
+                    icon: AppIcon(AppIcons.warning),
+                    text: texts.mailFailureWith(_failure!, _code),
+                    actions: [
+                      AppButton(
+                        label: texts.tryAgain,
+                        onPressed: () {
+                          setState(() => _failure = null);
+                          unawaited(_load());
+                        },
+                      ),
+                    ],
                   ),
-                )
-              : MailReading(
-                  viewed: now.viewed,
-                  raw: now.raw,
-                  loadPicture: ref.read(loadMailPictureProvider),
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                  below: [
-                    for (final file in _filesOf(now))
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: MailFileRow(file, raw: now.raw),
-                      ),
-                  ],
-                  above: [
-                    Text(
-                      texts.mailSubject(mail.subject),
-                      style: AppTheme.of(context)
-                          .text(AppTextSizes.title, weight: FontWeight.w700),
-                    ),
-                    if (texts.mailMark(mail.mark) case final said?)
-                      AppNotice(
-                        icon: AppIcon(
-                          mail.mark == SenderMark.notChecked
-                              ? AppIcons.info
-                              : AppIcons.warning,
-                        ),
-                        tone: mail.mark == SenderMark.notChecked
-                            ? AppNoticeTone.info
-                            : AppNoticeTone.warning,
-                        text: said,
-                        actions: [
-                          AppButton(
-                            label: texts.mailWhy,
-                            onPressed: () =>
-                                explainSender(context, mail, widget.onCheck),
-                          ),
-                        ],
-                      ),
-                  ],
                 ),
         ),
+      );
+    }
+    return MailReading(
+      viewed: now.viewed,
+      raw: now.raw,
+      isSpam: mail.isSpam,
+      loadPicture: ref.read(loadMailPictureProvider),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      below: [
+        for (final file in _filesOf(now))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: MailFileRow(file, raw: now.raw),
+          ),
+      ],
+      above: [
+        Text(
+          texts.mailSubject(mail.subject),
+          style: AppTheme.of(context)
+              .text(AppTextSizes.title, weight: FontWeight.w700),
+        ),
+        if (mail.isSpam)
+          AppNotice(icon: AppIcon(AppIcons.spam), text: texts.mailInSpam),
+        if (texts.mailMark(mail.mark) case final said?
+            // Nobody is ever asked for a mail in spam.
+            when !mail.isSpam || mail.mark != SenderMark.notChecked)
+          AppNotice(
+            icon: AppIcon(
+              mail.mark == SenderMark.notChecked
+                  ? AppIcons.info
+                  : AppIcons.warning,
+            ),
+            tone: mail.mark == SenderMark.notChecked
+                ? AppNoticeTone.info
+                : AppNoticeTone.warning,
+            text: said,
+            actions: [
+              AppButton(
+                label: texts.mailWhy,
+                onPressed: () => explainSender(context, mail, widget.onCheck),
+              ),
+            ],
+          ),
       ],
     );
   }
@@ -802,9 +847,10 @@ class _MailPageState extends ConsumerState<MailPage> {
 /// Who sent a mail and when, in one line. A press shows everybody who got it,
 /// with the whole addresses.
 class _MailHead extends StatefulWidget {
-  const _MailHead(this.mail);
+  const _MailHead(this.mail, {required this.hasBack});
 
   final MailItem mail;
+  final bool hasBack;
 
   @override
   State<_MailHead> createState() => _MailHeadState();
@@ -903,6 +949,15 @@ class _MailHeadState extends State<_MailHead> {
         children: [
           Row(
             children: [
+              if (widget.hasBack)
+                Builder(
+                  builder: (context) => AppIconButton(
+                    icon: AppIcon(AppIcons.back, mirrored: true),
+                    label: texts.back,
+                    touch: isTouchPlatform,
+                    onPressed: AppPageStack.backOf(context),
+                  ),
+                ),
               Expanded(
                 child: MergeSemantics(
                   child: Semantics(

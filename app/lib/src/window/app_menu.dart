@@ -42,6 +42,7 @@ const _app = [
   [
     AppAction.openAccount,
     AppAction.openServices,
+    AppAction.openMailFolders,
     AppAction.openIgnored,
     AppAction.toggleBrightness,
     AppAction.lock,

@@ -1431,6 +1431,113 @@ abstract final class AppIcons {
       fill: false,
     ),
   ]);
+  static final folder = AppIconData('folder', [
+    IconLayer(
+      Path()
+        ..moveTo(4, 8)
+        ..arcToPoint(
+          const Offset(6, 6),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(9.6, 6)
+        ..lineTo(11.8, 8.4)
+        ..lineTo(18, 8.4)
+        ..arcToPoint(
+          const Offset(20, 10.4),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(20, 17)
+        ..arcToPoint(
+          const Offset(18, 19),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(6, 19)
+        ..arcToPoint(
+          const Offset(4, 17),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..close(),
+      fill: false,
+    ),
+  ]);
+  static final inbox = AppIconData('inbox', [
+    IconLayer(
+      Path()
+        ..moveTo(4, 13.5)
+        ..lineTo(6.6, 6.5)
+        ..arcToPoint(
+          const Offset(8.5, 5.2),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(15.5, 5.2)
+        ..arcToPoint(
+          const Offset(17.4, 6.5),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(20, 13.5)
+        ..lineTo(20, 17)
+        ..arcToPoint(
+          const Offset(18, 19),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..lineTo(6, 19)
+        ..arcToPoint(
+          const Offset(4, 17),
+          radius: const Radius.elliptical(2, 2),
+          rotation: 0,
+          largeArc: false,
+          clockwise: true,
+        )
+        ..close()
+        ..moveTo(4, 13.5)
+        ..lineTo(8.5, 13.5)
+        ..lineTo(9.7, 15.8)
+        ..lineTo(14.3, 15.8)
+        ..lineTo(15.5, 13.5)
+        ..lineTo(20, 13.5),
+      fill: false,
+    ),
+  ]);
+  static final spam = AppIconData('spam', [
+    IconLayer(
+      Path()
+        ..moveTo(8.7, 4)
+        ..lineTo(15.3, 4)
+        ..lineTo(20, 8.7)
+        ..lineTo(20, 15.3)
+        ..lineTo(15.3, 20)
+        ..lineTo(8.7, 20)
+        ..lineTo(4, 15.3)
+        ..lineTo(4, 8.7)
+        ..close()
+        ..moveTo(12, 8.3)
+        ..lineTo(12, 12.7)
+        ..moveTo(12, 15.7)
+        ..lineTo(12.01, 15.7),
+      fill: false,
+    ),
+  ]);
   static final music = AppIconData('music', [
     IconLayer(
       Path()

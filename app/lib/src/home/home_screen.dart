@@ -21,6 +21,7 @@ import '../identity/identity_providers.dart';
 import '../identity/identity_screen.dart';
 import '../lanes/lanes_controller.dart';
 import '../mail/mail_files.dart';
+import '../mail/mail_folders_dialog.dart';
 import '../mail/mail_providers.dart';
 import '../mail/mail_talk_view.dart';
 import '../mail/mail_unsubscribe.dart';
@@ -367,6 +368,10 @@ class _ChatsState extends ConsumerState<_Chats> {
         AppAction.openServices: unlessDialog(
           () => unawaited(_open(const ServicesDialog())),
         ),
+        AppAction.openMailFolders:
+            ref.watch(mailNowProvider.select((now) => now.accounts.isNotEmpty))
+            ? unlessDialog(() => unawaited(openMailFolders(context)))
+            : null,
         AppAction.openPalette: unlessDialog(() => unawaited(_openPalette())),
         AppAction.openShortcuts: unlessDialog(
           () => unawaited(_open(const ShortcutsDialog())),

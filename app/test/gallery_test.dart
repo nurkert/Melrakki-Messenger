@@ -347,6 +347,27 @@ void main() {
     },
   );
 
+  void Function(AppTester, Story) withFolders({bool isKnown = false}) =>
+      (app, story) {
+        final lost = storyLost(story);
+        final mail = app.mail = storyMail(story)
+          ..folderList = storyFolders(story, lost);
+        if (isKnown) mail.knownSpam.add(lost);
+      };
+
+  picture(
+    'mail-spam',
+    Topic.conversation,
+    'Spam is a folder like the others. Every name there has its address beside '
+        'it, and one press brings a mail back.',
+    places: [onPhone, onComputer.dark],
+    prepare: withFolders(),
+    act: (at) async {
+      await at.run(AppAction.openMailFolders);
+      await at.tap(find.text(at.texts.mailFolderSpam));
+    },
+  );
+
   picture(
     'mail-account',
     Topic.settings,

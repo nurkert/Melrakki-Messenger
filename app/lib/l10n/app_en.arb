@@ -5954,6 +5954,70 @@
       }
     }
   },
+  "actionOpenMailFolders": "Mail folders",
+  "otherWordsMailFolders": "spam junk trash bin deleted archive drafts sent inbox",
+  "@otherWordsMailFolders": {
+    "description": "Never shown. What people type into the command palette when they look for the folders of their mail; the words of other programs, in all their forms."
+  },
+  "mailFolders": "Folders",
+  "mailFoldersHint": "Spam, trash, archive and your own",
+  "mailFoldersNone": "The mail server has no other folders.",
+  "mailFolderOwn": "Your folders",
+  "mailFolderSpam": "Spam",
+  "mailFolderTrash": "Trash",
+  "mailFolderArchive": "Archive",
+  "mailFolderSent": "Sent",
+  "mailFolderDrafts": "Drafts",
+  "mailFolderAll": "All mail",
+  "mailFolderFlagged": "Starred",
+  "mailFolderEmpty": "No mails here.",
+  "mailFolderUnread": "{count, plural, =1{1 unread} other{{count} unread}}",
+  "@mailFolderUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailSpam": "Spam",
+  "mailNotSpam": "Not spam",
+  "mailPutBack": "Put back",
+  "mailToInbox": "Move to the inbox",
+  "mailMovedToSpam": "{count, plural, =1{1 mail is in spam now} other{{count} mails are in spam now}}",
+  "@mailMovedToSpam": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailMovedBack": "{count, plural, =1{1 mail is back} other{{count} mails are back}}",
+  "@mailMovedBack": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailInSpam": "In spam. No pictures are loaded from the web, and links show first where they lead.",
+  "mailSpamLink": "This mail is in spam. Open the link only if you expected it.",
+  "mailSpamKnown": "A mail in spam says it is from {address}.",
+  "@mailSpamKnown": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailSpamKnownMany": "{count, plural, other{{count} mails in spam say they are from people you know.}}",
+  "@mailSpamKnownMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mailSpamLook": "Have a look",
   "actionUnsubscribe": "Unsubscribe from mails like this",
   "mailUnsubscribe": "Unsubscribe",
   "mailUnsubscribed": "Unsubscribed on {date}",

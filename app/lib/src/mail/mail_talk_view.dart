@@ -646,6 +646,14 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
           () =>
               unawaited(toasts.putAway(talk, MailShelf.trash, mailId: mail.id)),
         ),
+        if (!mail.isOwn)
+          (
+            texts.mailSpam,
+            AppIcons.spam,
+            () => unawaited(
+              toasts.putAway(talk, MailShelf.spam, mailId: mail.id),
+            ),
+          ),
       ],
     ];
   }

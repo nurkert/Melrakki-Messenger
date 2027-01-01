@@ -13,6 +13,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../home/link_dialog.dart';
 import '../media/avatar_store.dart';
 import '../shared/failure_text.dart';
+import 'mail_folders_dialog.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
 import 'mail_tidy_dialog.dart';
@@ -542,6 +543,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
           title: texts.mailsAdd,
           onPressed: () => _go(_Step.add),
         ),
+        if (accounts.isNotEmpty) const MailFoldersRow(),
         if (accounts.isNotEmpty) const MailTidyRow(),
         if (accounts.isNotEmpty) const SenderLogosRow(),
       ],

@@ -173,6 +173,46 @@ MailServersFound foundAt({
   help: help,
 );
 
+/// A folder with mails that are there from the beginning.
+final class FakeMailFolder {
+  FakeMailFolder(
+    this.kind, {
+    String? name,
+    this.accountId = 'one',
+    this.above = const [],
+    this.mails = const [],
+    this.older = const [],
+    this.beyond = 0,
+  }) : name = name ?? kind.name;
+
+  final MailFolderKind kind;
+  final String name;
+  final String accountId;
+  final List<String> above;
+
+  /// The newest first. Each says itself who sent it.
+  List<FakeMailItem> mails;
+
+  /// Come with each call for older ones.
+  List<FakeMailItem> older;
+
+  /// Unread ones that only the server has.
+  int beyond;
+
+  String get id => '$accountId:${above.join()}$name';
+
+  MailFolderInfo get info => MailFolderInfo(
+    id: id,
+    accountId: accountId,
+    kind: kind,
+    name: name,
+    above: above,
+    unread: kind == MailFolderKind.spam || kind == MailFolderKind.own
+        ? beyond + mails.where((mail) => mail.isUnread).length
+        : 0,
+  );
+}
+
 /// Mail without a server. Nothing waits: what the real one does in the
 /// background happens when a test says so.
 final class FakeMailDesk implements MailDesk {
@@ -186,11 +226,23 @@ final class FakeMailDesk implements MailDesk {
       ),
     ],
     List<FakeMailTalk> talks = const [],
+    this.folderList = const [],
     this.now = DateTime.now,
   }) : stored = [...talks];
 
   final DateTime Function() now;
   List<FakeMailTalk> stored;
+  List<FakeMailFolder> folderList;
+  final openedFolders = <FakeOpenFolder>[];
+
+  /// What the next call of these fails with.
+  MailFailure? folderFailure, readFailure, moveFailure;
+
+  /// An open folder asks its server until this is done.
+  Completer<void>? reads;
+
+  /// IDs of mails in spam that say they are from somebody the user knows.
+  final knownSpam = <FakeMailItem>{};
   final opened = <FakeOpenTalk>[];
   final _updates = StreamController<void>.broadcast(sync: true);
   final _news = StreamController<MailNews>.broadcast(sync: true);
@@ -264,7 +316,66 @@ final class FakeMailDesk implements MailDesk {
     for (final one in opened) {
       one._tell();
     }
+    for (final one in openedFolders) {
+      one._tell();
+    }
   }
+
+  MailItem itemIn(FakeMailFolder folder, FakeMailItem mail) {
+    final isSpam = folder.kind == MailFolderKind.spam;
+    return MailItem(
+      id: mail.id = _idOf(mail),
+      laneId: '0',
+      subject: mail.subject,
+      // Spam is not read before somebody opens it.
+      preview: isSpam ? null : mail.text,
+      time: mail.time,
+      size: mail.raw.length,
+      from: mail.isOwn ? const MailContact(ownMail, 'Anna') : mail.from,
+      to: mail.to,
+      peopleCount: mail.to.length,
+      isOwn: mail.isOwn,
+      isUnread: mail.isUnread,
+      mark: mail.mark,
+      reasons: mail.reasons,
+      isSpam: isSpam,
+    );
+  }
+
+  @override
+  Future<List<MailFolderInfo>> folders() async => [
+    for (final folder in folderList) folder.info,
+  ];
+
+  @override
+  Future<void> lookForFolders() async => said.add('look for folders');
+
+  @override
+  Future<OpenMailFolder> openFolder(String folderId) async {
+    if (folderFailure case final failure?) throw MailException(failure);
+    final folder = folderList.where((one) => one.id == folderId).firstOrNull;
+    if (folder == null) throw const MailException(MailFailure.noFolder);
+    final open = FakeOpenFolder._(this, folder);
+    openedFolders.add(open);
+    unawaited(open.read());
+    return open;
+  }
+
+  @override
+  Future<List<KnownInSpam>> knownInSpam({
+    Set<String> people = const {},
+  }) async => [
+    for (final folder in folderList)
+      if (folder.kind == MailFolderKind.spam)
+        for (final mail in folder.mails)
+          if (mail.isUnread &&
+              (knownSpam.contains(mail) || people.contains(mail.from!.address)))
+            KnownInSpam(
+              accountId: folder.accountId,
+              folderId: folder.id,
+              mail: itemIn(folder, mail),
+            ),
+  ];
 
   MailItem itemOf(FakeMailTalk talk, FakeMailItem mail) {
     mail.id = _idOf(mail);
@@ -890,6 +1001,110 @@ final class FakeOpenTalk implements OpenMailTalk {
   Future<void> close() async {
     isClosed = true;
     _desk.opened.remove(this);
+    await _changes.close();
+  }
+}
+
+final class FakeOpenFolder implements OpenMailFolder {
+  FakeOpenFolder._(this._desk, this._folder);
+
+  final FakeMailDesk _desk;
+  final FakeMailFolder _folder;
+  final _changes = StreamController<void>.broadcast(sync: true);
+  var isClosed = false;
+
+  void _tell() {
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  FakeMailItem _mail(String id) => _folder.mails.firstWhere(
+    (mail) => _desk._idOf(mail) == id,
+    orElse: () => throw const MailException(MailFailure.gone),
+  );
+
+  @override
+  MailFolderInfo? get folder => _folder.info;
+
+  @override
+  List<MailItem> get mails => [
+    for (final mail in _folder.mails) _desk.itemIn(_folder, mail),
+  ];
+
+  @override
+  bool get hasOlder => _folder.older.isNotEmpty;
+
+  @override
+  bool isReading = false;
+
+  @override
+  MailFailure? problem;
+
+  @override
+  Stream<void> get updates => _changes.stream;
+
+  @override
+  Future<void> read() async {
+    isReading = true;
+    problem = null;
+    await _desk.reads?.future;
+    isReading = false;
+    problem = _desk.readFailure;
+    _tell();
+  }
+
+  @override
+  Future<void> loadOlder() async {
+    _folder
+      ..mails = [..._folder.mails, ..._folder.older]
+      ..older = const [];
+    _tell();
+  }
+
+  @override
+  Future<Uint8List> source(String mailId) async {
+    if (_desk.sourceFailure case final failure?) throw MailException(failure);
+    return _mail(mailId).raw;
+  }
+
+  @override
+  Future<void> checkSender(String mailId) async => _desk.said.add('check');
+
+  @override
+  Future<void> mark(String mailId, {required bool isRead}) async {
+    _mail(mailId).isUnread = !isRead;
+    _desk
+      ..said.add(isRead ? 'read' : 'unread')
+      ..tell();
+  }
+
+  @override
+  List<MailShelf> shelvesFor(String mailId) => switch (_folder.kind) {
+    MailFolderKind.spam => const [MailShelf.back, MailShelf.trash],
+    MailFolderKind.trash => const [MailShelf.back],
+    MailFolderKind.sent || MailFolderKind.drafts => const [MailShelf.trash],
+    _ => const [MailShelf.back, MailShelf.spam, MailShelf.trash],
+  };
+
+  @override
+  Future<MailStep> move(String mailId, MailShelf shelf) async {
+    if (_desk.moveFailure case final failure?) throw MailException(failure);
+    final before = _folder.mails, mail = _mail(mailId);
+    _folder.mails = [...before]..remove(mail);
+    _desk
+      ..said.add('${shelf.name} "${mail.subject}"')
+      ..tell();
+    return _FakeStep(1, _desk.now(), () {
+      _folder.mails = before;
+      _desk
+        ..said.add('taken back')
+        ..tell();
+    });
+  }
+
+  @override
+  Future<void> close() async {
+    isClosed = true;
+    _desk.openedFolders.remove(this);
     await _changes.close();
   }
 }
