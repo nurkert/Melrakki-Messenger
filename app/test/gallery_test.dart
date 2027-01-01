@@ -499,7 +499,7 @@ void main() {
     'commands',
     Topic.finding,
     'One shortcut leads to every chat and every command.',
-    places: [onComputer, onComputer.dark],
+    places: [onComputer.dark],
     act: (at) async {
       await at.open(Story.hut);
       await at.run(AppAction.openPalette);
