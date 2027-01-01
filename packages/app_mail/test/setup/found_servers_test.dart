@@ -57,7 +57,7 @@ Map<String, Object?> _smtp(
     if (taken != null)
       [
         RegExp.escape(
-          base64.encode(utf8.encode('\u0000$taken\u0000$password')),
+          base64.encode(utf8.encode('$taken\u0000$taken\u0000$password')),
         ),
         '235 2.7.0 fine\r\n',
       ],

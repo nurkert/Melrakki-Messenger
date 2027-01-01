@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../home/link_dialog.dart';
+import '../media/avatar_store.dart';
 import '../shared/failure_text.dart';
 import 'mail_providers.dart';
 import 'mail_texts.dart';
@@ -42,7 +43,9 @@ Future<void> openMailAccounts(BuildContext context, {String address = ''}) =>
       builder: (_) => MailAccountsDialog(address: address),
     );
 
-enum _Step { add, unknown, servers }
+/// What is open beside the list of accounts. [stranger] and [servers] are also for
+/// an account that is there already.
+enum _Step { add, stranger, servers, name, password, remove }
 
 /// The mail accounts of the user: what state they are in, a new one, and the way
 /// out of each.
@@ -65,20 +68,25 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
   final _outgoing = TextEditingController();
   late final MailDesk _desk = ref.read(mailDeskProvider)!;
 
-  /// What lies on the list of accounts. Without an account there is no list.
+  /// What lies on the list of accounts, or on the page of [_shown]. Without an
+  /// account there is no list.
   final _steps = <_Step>[];
-
-  /// The account whose password is asked for again, or that is to be removed.
-  OwnMailAccount? _renewing, _removing;
 
   /// The account whose page is open.
   String? _shown;
   int _unsent = 0;
 
-  /// What is known about the address that was typed, without asking anybody.
-  MailSettingsProposal? _known;
-  String _knownFor = '';
+  /// What is known about the provider, without asking anybody, and of whom.
+  MailProviderHint? _hint;
+  String _hintFor = '';
   Timer? _pause;
+
+  /// The servers that were found last, for the fields as they were then.
+  MailServersFound? _found;
+  (String, String)? _foundFor;
+
+  /// What is going on, in one line. Null while nothing is.
+  String? _doing;
   bool _isBusy = false;
   bool _isChecked = false;
   MailFailure? _failure;
@@ -110,43 +118,57 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     super.dispose();
   }
 
-  String? get _typed => mailAddressIn(_address.text);
+  AppLocalizations get _texts => AppLocalizations.of(context);
+
+  OwnMailAccount? get _account =>
+      _desk.accounts.where((one) => one.id == _shown).firstOrNull;
+
+  /// Of the account that is open, or as it was typed.
+  String? get _mail => _account?.address ?? mailAddressIn(_address.text);
+
+  static String _domainOf(String address) =>
+      foreignName(address.substring(address.lastIndexOf('@') + 1));
 
   void _look() {
-    final address = _typed ?? '';
-    if (address == _knownFor) return;
-    _knownFor = address;
-    if (_known != null) setState(() => _known = null);
+    final address = mailAddressIn(_address.text) ?? '';
+    if (address == _hintFor) return;
     _pause?.cancel();
+    _hintFor = address;
+    if (_hint != null) setState(() => _hint = null);
     if (address.isEmpty) return;
-    _pause = Timer(AppDurations.base, () async {
-      try {
-        final found = await _desk.proposeSettings(address);
-        if (!mounted || _knownFor != address) return;
-        setState(
-          () => _known = found
-              .where((one) => one.source == MailSettingsSource.builtIn)
-              .firstOrNull,
-        );
-      } on MailException {
-        // Said once somebody goes on.
-      }
-    });
+    _pause = Timer(AppDurations.base, () => unawaited(_learn(address)));
   }
 
-  Future<T?> _run<T>(Future<T> Function() work) async {
-    if (_isBusy) return null;
+  Future<void> _learn(String address) async {
+    _hintFor = address;
+    try {
+      final hint = await _desk.hintFor(address);
+      if (mounted && _hintFor == address) setState(() => _hint = hint);
+    } on MailException {
+      // Said once somebody goes on.
+    }
+  }
+
+  /// Says whether [work] went well. What went wrong stands in [_failure].
+  Future<bool> _run(Future<void> Function() work) async {
+    if (_isBusy) return false;
     setState(() {
       _isBusy = true;
       _failure = null;
     });
     try {
-      return await work();
+      await work();
+      return true;
     } on MailException catch (e) {
       if (mounted) setState(() => _failure = e.failure);
-      return null;
+      return false;
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) {
+        setState(() {
+          _isBusy = false;
+          _doing = null;
+        });
+      }
     }
   }
 
@@ -159,130 +181,184 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
   void _back() => setState(() {
     _failure = null;
     _isChecked = false;
-    _password.clear();
-    if (_renewing != null || _removing != null) {
-      _renewing = _removing = null;
-    } else if (_shown != null && _steps.isEmpty) {
+    final left = _steps.isEmpty ? null : _steps.removeLast();
+    // The password is still needed while the servers are looked at.
+    if (left == null) {
       _shown = null;
-    } else {
-      _steps.removeLast();
+    } else if (left != _Step.servers && left != _Step.stranger ||
+        _shown != null) {
+      _password.clear();
     }
   });
 
-  static String _written(MailServer server) => '${server.host}:${server.port}';
-
-  /// Implicit TLS, but where a port is known for the other way.
-  static MailServer? _serverIn(String text) {
-    final parts = text.trim().split(':');
-    final port = parts.length == 2 ? int.tryParse(parts.last) : null;
-    if (port == null) return null;
-    try {
-      return MailServer(
-        host: parts.first,
-        port: port,
-        security: const {143, 587, 25, 2525}.contains(port)
-            ? TransportSecurity.startTls
-            : TransportSecurity.tls,
-      );
-    } on AccountException {
-      return null;
+  void _edited(String _) {
+    if (_isChecked || _failure != null) {
+      setState(() {
+        _isChecked = false;
+        _failure = null;
+      });
     }
   }
 
-  MailSettings? get _settings {
-    final (incoming, outgoing) = (
-      _serverIn(_incoming.text),
-      _serverIn(_outgoing.text),
-    );
-    final user = _user.text.trim();
-    return incoming == null || outgoing == null || user.isEmpty
-        ? null
-        : MailSettings(userName: user, incoming: incoming, outgoing: outgoing);
-  }
+  // A new account
 
-  void _fill(MailSettings settings) {
-    _user.text = settings.userName;
-    _incoming.text = _written(settings.incoming);
-    _outgoing.text = _written(settings.outgoing);
+  /// What others see: as in another account, or as in the chats.
+  String get _usualName =>
+      _desk.accounts
+          .map((one) => one.name.trim())
+          .where((name) => name.isNotEmpty)
+          .firstOrNull ??
+      ref.read(meProvider)?.name.trim() ??
+      '';
+
+  void _keepFound(MailServersFound found) {
+    _found = found;
+    _incoming.text = found.incoming.host;
+    _outgoing.text = found.outgoing.host;
+    _foundFor = (_incoming.text, _outgoing.text);
   }
 
   Future<void> _begin() async {
-    final address = _typed;
+    final address = mailAddressIn(_address.text);
     if (address == null || _password.text.isEmpty) {
       return setState(() => _isChecked = true);
     }
-    final found = await _run(() => _desk.proposeSettings(address));
-    if (!mounted || found == null) return;
-    final known = found
-        .where((one) => one.source == MailSettingsSource.builtIn)
-        .firstOrNull;
-    if (known != null) return _add(known.settings);
-    final guess = found.firstOrNull?.settings;
-    if (guess != null) {
-      _fill(guess);
-    } else if (_user.text.isEmpty) {
-      _user.text = address;
-    }
-    _go(_Step.unknown);
+    MailServersFound? found;
+    await _run(() async {
+      setState(() => _doing = _texts.mailsLooking(_domainOf(address)));
+      found = await _desk.findServers(address);
+    });
+    if (!mounted) return;
+    if (found case final found?) await _goOn(found);
   }
 
-  Future<void> _ask() async {
-    final address = _typed!;
-    final found = await _run(
-      () => _desk.proposeSettings(address, asksProvider: true),
-    );
-    if (!mounted || found == null) return;
-    final best = found.firstOrNull;
-    if (best == null) {
-      return setState(() => _failure = MailFailure.unknownSettings);
+  /// With the servers that were looked for: signs in, or says what is missing.
+  Future<void> _goOn(MailServersFound found) async {
+    setState(() => _keepFound(found));
+    final settings = found.settings;
+    if (settings == null) {
+      if (found.failure case final failure?) {
+        // About the address or the network. The fields would not help.
+        setState(() => _failure = failure);
+      }
+      if (_steps.last == _Step.add &&
+          (found.failure == null ||
+              found.failure == MailFailure.unknownSettings)) {
+        _go(_Step.servers);
+      }
+      return;
     }
-    _fill(best.settings);
-    _go(_Step.servers);
+    if (found.strangers.isNotEmpty) return _go(_Step.stranger);
+    await _signIn(settings, {settings.incoming.host, settings.outgoing.host});
   }
 
-  Future<void> _add(MailSettings settings) async {
-    final added = await _run(
-      () => _desk.addAccount(
-        address: _typed!,
-        password: _password.text,
-        settings: settings,
-        name: _name.text.trim(),
-      ),
+  /// [seen] are servers that the user has typed or agreed to.
+  Future<void> _signIn(MailSettings settings, Set<String> seen) async {
+    final user = _user.text.trim();
+    final all = MailSettings(
+      incoming: settings.incoming,
+      outgoing: settings.outgoing,
+      userName: user.isEmpty ? settings.userName : user,
     );
-    if (!mounted || added == null) return;
-    TextInput.finishAutofillContext();
+    final isTyped = _steps.contains(_Step.servers);
+    final isAgreed = _steps.last == _Step.stranger;
+    final confirmed = isTyped || isAgreed ? seen : const <String>{};
+    final account = _account;
+    final address = _mail;
+    if (address == null) return;
+    final isDone = await _run(() async {
+      setState(
+        () =>
+            _doing = _texts.mailsSigningIn(foreignName(settings.incoming.host)),
+      );
+      if (account != null) {
+        await _desk.changeServers(account.id, all, confirmed: confirmed);
+      } else {
+        await _desk.addAccount(
+          address: address,
+          password: _password.text,
+          settings: all,
+          confirmed: confirmed,
+          name: _usualName,
+        );
+      }
+    });
+    if (!mounted || !isDone) return;
+    if (account == null) TextInput.finishAutofillContext();
     _password.clear();
     setState(_steps.clear);
   }
 
-  Future<void> _renew(OwnMailAccount account) async {
-    if (_password.text.isEmpty) return;
-    var isDone = false;
+  /// With what stands in the fields for the servers.
+  Future<void> _check() async {
+    if (_incoming.text.trim().isEmpty || _outgoing.text.trim().isEmpty) {
+      return setState(() => _isChecked = true);
+    }
+    final typed = (_incoming.text, _outgoing.text);
+    // Nobody has changed anything since they were found.
+    if (_found case final known?
+        when known.settings != null && _foundFor == typed) {
+      return _goOn(known);
+    }
+    MailServersFound? found;
     await _run(() async {
-      await _desk.renewPassword(account.id, _password.text);
-      isDone = true;
+      final address = _mail!;
+      setState(() => _doing = _texts.mailsLooking(_domainOf(address)));
+      found = await _desk.findServers(
+        address,
+        incoming: typed.$1,
+        outgoing: typed.$2,
+      );
     });
+    if (!mounted) return;
+    if (found case final found?) await _goOn(found);
+  }
+
+  // One that is there
+
+  void _openServers(OwnMailAccount account) {
+    final settings = account.settings!;
+    MailServerFinding at(MailServer server) =>
+        MailServerFinding(host: server.host, server: server);
+    _keepFound(
+      MailServersFound(
+        incoming: at(settings.incoming),
+        outgoing: at(settings.outgoing),
+        source: MailSettingsSource.remembered,
+      ),
+    );
+    final user = settings.userName ?? '';
+    final local = account.address.split('@').first;
+    _user.text = [account.address, local].contains(user) ? '' : user;
+    _go(_Step.servers);
+  }
+
+  Future<void> _renew(OwnMailAccount account) async {
+    if (_password.text.isEmpty) return setState(() => _isChecked = true);
+    final isDone = await _run(
+      () => _desk.renewPassword(account.id, _password.text),
+    );
+    if (mounted && isDone) _back();
+  }
+
+  Future<void> _rename(OwnMailAccount account) async {
+    final isDone = await _run(() => _desk.rename(account.id, _name.text));
     if (mounted && isDone) _back();
   }
 
   Future<void> _askToRemove(OwnMailAccount account) async {
-    final unsent = await _run(() => _desk.countUnsent(account.id));
+    var unsent = 0;
+    await _run(() async => unsent = await _desk.countUnsent(account.id));
     if (!mounted) return;
-    setState(() {
-      _removing = account;
-      _unsent = unsent ?? 0;
-    });
+    _unsent = unsent;
+    _go(_Step.remove);
   }
 
   Future<void> _remove(OwnMailAccount account) async {
-    var isDone = false;
-    await _run(() async {
-      await _desk.removeAccount(account.id);
-      isDone = true;
-    });
+    final isDone = await _run(() => _desk.removeAccount(account.id));
     if (!mounted || !isDone) return;
     setState(() {
-      _removing = null;
+      _steps.clear();
       _shown = null;
     });
   }
@@ -291,39 +367,105 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
   Widget build(BuildContext context) {
     final texts = AppLocalizations.of(context);
     final accounts = ref.watch(mailNowProvider.select((now) => now.accounts));
+    final account = accounts.where((one) => one.id == _shown).firstOrNull;
     final hasList = accounts.isNotEmpty || _steps.isEmpty;
-    final isFirst = !hasList && _steps.length <= 1;
+    final isFirst = hasList
+        ? _steps.isEmpty && account == null
+        : _steps.length <= 1;
     return AppDialog.pages(
       closeLabel: texts.close,
       backLabel: texts.back,
       onBack: _isBusy || isFirst ? null : _back,
       pages: [
         if (hasList) _listPage(texts, accounts),
-        for (final account in accounts)
-          if (account.id == _shown) _accountPage(texts, account),
+        if (account != null) _accountPage(texts, account),
         for (final step in _steps)
-          switch (step) {
+          ?switch (step) {
             _Step.add => _addPage(texts),
-            _Step.unknown => _unknownPage(texts),
-            _Step.servers => _serversPage(texts),
+            _Step.stranger => _strangerPage(texts),
+            _Step.servers => _serversPage(texts, account),
+            _ when account == null => null,
+            _Step.name => _namePage(texts, account),
+            _Step.password => _passwordPage(texts, account),
+            _Step.remove => _removePage(texts, account),
           },
-        if (_renewing case final account?) _renewPage(texts, account),
-        if (_removing case final account?) _removePage(texts, account),
       ],
     );
   }
 
-  Widget _problem(AppLocalizations texts) => switch (_failure) {
-    null => const SizedBox(),
-    final failure => Padding(
+  /// What went wrong on the page of [step], or what is going on there. With the
+  /// way out of it, if there is one.
+  Widget _state(AppLocalizations texts, _Step? step) {
+    if (_steps.lastOrNull != step) return const SizedBox();
+    if (_doing case final doing?) {
+      final theme = AppTheme.of(context);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+        child: Semantics(
+          liveRegion: true,
+          child: Text(
+            doing,
+            style: theme.text(
+              AppTextSizes.small,
+              color: theme.colors.textMuted,
+            ),
+          ),
+        ),
+      );
+    }
+    final failure = _failure;
+    if (failure == null) return const SizedBox();
+    final help = _found?.help ?? _hint?.help;
+    return Padding(
       padding: const EdgeInsets.only(top: 14),
       child: AppNotice(
         icon: AppIcon(AppIcons.warning),
         tone: AppNoticeTone.warning,
-        text: texts.mailFailure(failure),
+        // Of a search it means that nothing at all can be reached.
+        text:
+            failure == MailFailure.noConnection &&
+                _found?.failure == MailFailure.noConnection
+            ? texts.mailFailOffline
+            : texts.mailFailure(failure),
+        actions: [
+          if (help != null && help.isScheme('https'))
+            if (failure == MailFailure.appPasswordNeeded)
+              _helpButton(texts.mailsAppPasswordOpen, help)
+            else if (const {
+              MailFailure.imapOff, MailFailure.passwordOrImapOff, //
+            }.contains(failure))
+              _helpButton(texts.mailsSwitchOn, help),
+          if (step != _Step.servers && _isAboutServers(failure))
+            AppButton(
+              label: texts.mailsByHand,
+              onPressed: () => _go(_Step.servers),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Whether other servers could help, once some were looked for.
+  bool _isAboutServers(MailFailure failure) =>
+      _found != null &&
+      !const {
+        MailFailure.wrongPassword, MailFailure.appPasswordNeeded, //
+        MailFailure.imapOff, MailFailure.passwordOrImapOff,
+        MailFailure.tooManyAttempts, MailFailure.alreadyAdded,
+        MailFailure.passwordNotTaken, MailFailure.invalidAddress,
+        MailFailure.closed,
+      }.contains(failure);
+
+  Widget _helpButton(String label, Uri help) => AppButton(
+    label: label,
+    onPressed: () => unawaited(
+      showAppDialog<void>(
+        context,
+        closeLabel: _texts.close,
+        builder: (_) => LinkDialog(address: help),
       ),
     ),
-  };
+  );
 
   Widget _words(String text) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
@@ -364,37 +506,65 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
   );
 
   /// One account: what state it is in, and what can be done with it.
-  AppDialogPage _accountPage(AppLocalizations texts, OwnMailAccount account) =>
-      AppDialogPage(
-        key: const ValueKey('account'),
-        title: shownAddress(account.address),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _words(texts.mailAccountState(account)),
-            if (account.state == MailAccountState.stopped)
-              AppRow(
-                icon: AppIcons.lock,
-                title: texts.mailsRenew,
-                onPressed: _isBusy
-                    ? null
-                    : () => setState(() {
-                        _failure = null;
-                        _renewing = account;
-                      }),
-              ),
+  AppDialogPage _accountPage(AppLocalizations texts, OwnMailAccount account) {
+    final settings = account.settings;
+    final needsPassword = const {
+      MailFailure.wrongPassword, MailFailure.appPasswordNeeded, //
+      MailFailure.passwordOrImapOff, MailFailure.imapOff,
+    }.contains(account.problem);
+    return AppDialogPage(
+      key: const ValueKey('account'),
+      title: shownAddress(account.address),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _words(texts.mailAccountState(account)),
+          if (settings != null) ...[
             AppRow(
-              icon: AppIcons.trash,
-              title: texts.mailsRemove,
-              warns: true,
+              icon: AppIcons.lock,
+              title: needsPassword
+                  ? texts.mailsRenew
+                  : texts.mailsChangePassword,
               onPressed: _isBusy
                   ? null
-                  : () => unawaited(_askToRemove(account)),
+                  : () {
+                      unawaited(_learn(account.address));
+                      _go(_Step.password);
+                    },
             ),
-            if (_removing == null && _renewing == null) _problem(texts),
+            AppRow(
+              icon: AppIcons.person,
+              title: texts.mailsNameField,
+              text: account.name.trim().isEmpty
+                  ? texts.mailsNameNone
+                  : foreignName(account.name),
+              onPressed: _isBusy
+                  ? null
+                  : () {
+                      _name.text = account.name;
+                      _go(_Step.name);
+                    },
+            ),
+            AppRow(
+              icon: AppIcons.globe,
+              title: texts.mailsServers,
+              text: {
+                settings.incoming.host, settings.outgoing.host, //
+              }.map(foreignName).join(', '),
+              onPressed: _isBusy ? null : () => _openServers(account),
+            ),
           ],
-        ),
-      );
+          AppRow(
+            icon: AppIcons.trash,
+            title: texts.mailsRemove,
+            warns: true,
+            onPressed: _isBusy ? null : () => unawaited(_askToRemove(account)),
+          ),
+          _state(texts, null),
+        ],
+      ),
+    );
+  }
 
   Widget _passwordField(
     AppLocalizations texts, {
@@ -413,20 +583,48 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
     enabled: !_isBusy,
     action: TextInputAction.done,
     autofillHints: const [AutofillHints.password],
-    onChanged: (_) {
-      if (_isChecked || _failure != null) {
-        setState(() {
-          _isChecked = false;
-          _failure = null;
-        });
-      }
-    },
+    onChanged: _edited,
     onSubmitted: (_) => onDone(),
   );
 
+  /// What is worth knowing before anybody is asked.
+  Widget? _hintNotice(AppLocalizations texts) {
+    final hint = _hint;
+    final help = hint?.help;
+    if (hint == null) return null;
+    if (hint.didYouMean case final meant?) {
+      return AppNotice(
+        icon: AppIcon(AppIcons.info),
+        isNews: true,
+        text: texts.mailsDidYouMean(shownAddress(meant)),
+        actions: [
+          AppButton(
+            label: texts.mailsUse(shownAddress(meant)),
+            onPressed: _isBusy ? null : () => _address.text = meant,
+          ),
+        ],
+      );
+    }
+    if (!hint.takesPassword) {
+      return AppNotice(
+        icon: AppIcon(AppIcons.info),
+        text: texts.mailFailNoPassword,
+      );
+    }
+    return hint.needsAppPassword
+        ? AppNotice(
+            icon: AppIcon(AppIcons.info),
+            text: texts.mailsAppPassword(_domainOf(_hintFor)),
+            actions: [
+              if (help != null && help.isScheme('https'))
+                _helpButton(texts.mailsAppPasswordOpen, help),
+            ],
+          )
+        : null;
+  }
+
   AppDialogPage _addPage(AppLocalizations texts) {
-    final known = _known;
-    final help = known?.help;
+    final notice = _hintNotice(texts);
     return AppDialogPage(
       key: const ValueKey('add'),
       title: texts.mailsAdd,
@@ -446,156 +644,214 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
               label: texts.mailField,
               controller: _address,
               placeholder: 'anna@example.org',
-              error: _isChecked && _typed == null
+              error: _isChecked && mailAddressIn(_address.text) == null
                   ? texts.mailFailAddress
                   : null,
               autofocus: widget.address.isEmpty,
               enabled: !_isBusy,
               keyboardType: TextInputType.emailAddress,
               autofillHints: const [AutofillHints.email],
-              onChanged: (_) {
-                if (_isChecked) setState(() => _isChecked = false);
+              onChanged: (text) {
+                // The servers of another address say nothing here.
+                _found = null;
+                _edited(text);
               },
             ),
-            if (known != null && known.needsAppPassword) ...[
-              const SizedBox(height: 12),
-              AppNotice(
-                icon: AppIcon(AppIcons.info),
-                text: texts.mailsAppPassword(
-                  foreignName(_knownFor.substring(_knownFor.indexOf('@') + 1)),
-                ),
-                actions: [
-                  if (help != null && help.isScheme('https'))
-                    AppButton(
-                      label: texts.mailsAppPasswordOpen,
-                      onPressed: () => unawaited(
-                        showAppDialog<void>(
-                          context,
-                          closeLabel: texts.close,
-                          builder: (_) => LinkDialog(address: help),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
+            if (notice != null) ...[const SizedBox(height: 12), notice],
             const SizedBox(height: 16),
             _passwordField(
               texts,
               autofocus: widget.address.isNotEmpty,
               onDone: () => unawaited(_begin()),
             ),
-            const SizedBox(height: 16),
-            AppTextField(
-              label: texts.mailsNameField,
-              controller: _name,
-              enabled: !_isBusy,
-              capitalization: TextCapitalization.words,
-              action: TextInputAction.done,
-              onSubmitted: (_) => unawaited(_begin()),
-            ),
-            if (_steps.lastOrNull == _Step.add) _problem(texts),
+            _state(texts, _Step.add),
           ],
         ),
       ),
     );
   }
 
-  AppDialogPage _unknownPage(AppLocalizations texts) {
-    final address = _typed ?? '';
-    final domain = foreignName(address.substring(address.indexOf('@') + 1));
+  /// Servers of somebody else that only the name server has named.
+  AppDialogPage _strangerPage(AppLocalizations texts) {
+    final found = _found;
+    final hosts = [...?found?.strangers.map(foreignName)];
     return AppDialogPage(
-      key: const ValueKey('unknown'),
-      title: texts.mailsUnknownTitle,
+      key: const ValueKey('stranger'),
+      title: texts.mailsStrangerTitle,
       actions: [
+        if (!_steps.contains(_Step.servers))
+          AppButton(
+            label: texts.mailsByHand,
+            onPressed: _isBusy ? null : () => _go(_Step.servers),
+          ),
         AppButton(
-          label: texts.mailsByHand,
-          onPressed: _isBusy ? null : () => _go(_Step.servers),
-        ),
-        AppButton(
-          label: texts.mailsAsk(domain),
+          label: texts.mailsStrangerYes,
           kind: AppButtonKind.primary,
           busy: _isBusy,
-          onPressed: () => unawaited(_ask()),
+          onPressed: () {
+            if (found?.settings case final settings?) {
+              unawaited(
+                _signIn(settings, {
+                  settings.incoming.host,
+                  settings.outgoing.host,
+                }),
+              );
+            }
+          },
         ),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _words(texts.mailsUnknownText(domain)),
-          if (_steps.lastOrNull == _Step.unknown) _problem(texts),
+          _words(
+            texts.mailsStrangerText(
+              _domainOf(_mail ?? ''),
+              hosts.length == 2
+                  ? texts.mailsStrangerAnd(hosts.first, hosts.last)
+                  : hosts.join(', '),
+            ),
+          ),
+          _state(texts, _Step.stranger),
         ],
       ),
     );
   }
 
-  AppDialogPage _serversPage(AppLocalizations texts) {
-    void connect() {
-      final settings = _settings;
-      settings == null
-          ? setState(() => _isChecked = true)
-          : unawaited(_add(settings));
-    }
-
-    Widget server(
-      String label,
-      TextEditingController controller,
-      String example, {
-      TextInputAction action = TextInputAction.next,
-    }) => AppTextField(
-      label: label,
-      controller: controller,
-      hint: texts.mailsServerHint(example),
-      error: _isChecked && _serverIn(controller.text) == null
-          ? texts.mailsServerWrong
-          : null,
-      enabled: !_isBusy,
-      keyboardType: TextInputType.url,
-      action: action,
-      onChanged: (_) {
-        if (_isChecked) setState(() => _isChecked = false);
-      },
-      onSubmitted: action == TextInputAction.done ? (_) => connect() : null,
+  Widget _serverField(
+    AppLocalizations texts,
+    String label,
+    TextEditingController controller,
+    String example, {
+    required MailServerFinding? finding,
+    required bool isSame,
+  }) {
+    final now = isSame ? finding : null;
+    final isEmpty = controller.text.trim().isEmpty;
+    final meant = now?.didYouMean;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AppTextField(
+          label: label,
+          controller: controller,
+          hint: switch (now?.server) {
+            null => texts.mailsServerName(example),
+            final server => texts.mailsServerFound('${server.port}'),
+          },
+          error: _isChecked && isEmpty
+              ? texts.mailsServerEmpty
+              : now == null
+              ? null
+              : texts.mailServerProblem(now),
+          enabled: !_isBusy,
+          keyboardType: TextInputType.url,
+          onChanged: (text) {
+            _edited(text);
+            // What is said about the former name goes.
+            setState(() {});
+          },
+        ),
+        if (meant != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 0, 0),
+            child: AppButton(
+              label: texts.mailsUse(foreignName(meant)),
+              onPressed: _isBusy
+                  ? null
+                  : () => setState(() => controller.text = meant),
+            ),
+          ),
+      ],
     );
+  }
+
+  AppDialogPage _serversPage(AppLocalizations texts, OwnMailAccount? account) {
+    final found = _found;
+    final isMissing =
+        account == null && found != null && found.settings == null;
     return AppDialogPage(
       key: const ValueKey('servers'),
-      title: texts.mailsUnknownTitle,
+      title: texts.mailsServers,
       actions: [
         AppButton(
-          label: texts.mailsConnect,
+          label: account == null ? texts.mailsConnect : texts.save,
           kind: AppButtonKind.primary,
           busy: _isBusy,
-          onPressed: connect,
+          onPressed: () => unawaited(_check()),
         ),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _words(texts.mailsConfirmText),
-          server(texts.mailsIncoming, _incoming, 'imap.example.org:993'),
+          _words(isMissing ? texts.mailsNotFoundText : texts.mailsServersText),
+          _serverField(
+            texts,
+            texts.mailsIncoming,
+            _incoming,
+            'imap.example.org',
+            finding: found?.incoming,
+            isSame: _foundFor?.$1 == _incoming.text,
+          ),
           const SizedBox(height: 16),
-          server(texts.mailsOutgoing, _outgoing, 'smtp.example.org:465'),
+          _serverField(
+            texts,
+            texts.mailsOutgoing,
+            _outgoing,
+            'smtp.example.org',
+            finding: found?.outgoing,
+            isSame: _foundFor?.$2 == _outgoing.text,
+          ),
           const SizedBox(height: 16),
           AppTextField(
             label: texts.mailsUser,
             controller: _user,
-            error: _isChecked && _user.text.trim().isEmpty
-                ? texts.mailsUserMissing
-                : null,
+            hint: texts.mailsUserHint,
             enabled: !_isBusy,
             action: TextInputAction.done,
-            onSubmitted: (_) => connect(),
+            onChanged: _edited,
+            onSubmitted: (_) => unawaited(_check()),
           ),
-          _problem(texts),
+          _state(texts, _Step.servers),
         ],
       ),
     );
   }
 
-  AppDialogPage _renewPage(AppLocalizations texts, OwnMailAccount account) =>
+  AppDialogPage _namePage(AppLocalizations texts, OwnMailAccount account) =>
       AppDialogPage(
-        key: const ValueKey('renew'),
-        title: texts.mailsRenew,
+        key: const ValueKey('name'),
+        title: texts.mailsNameField,
+        actions: [
+          AppButton(
+            label: texts.save,
+            kind: AppButtonKind.primary,
+            busy: _isBusy,
+            onPressed: () => unawaited(_rename(account)),
+          ),
+        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppTextField(
+              label: texts.mailsNameField,
+              controller: _name,
+              hint: texts.mailsNameHint,
+              autofocus: true,
+              enabled: !_isBusy,
+              capitalization: TextCapitalization.words,
+              action: TextInputAction.done,
+              onChanged: _edited,
+              onSubmitted: (_) => unawaited(_rename(account)),
+            ),
+            _state(texts, _Step.name),
+          ],
+        ),
+      );
+
+  AppDialogPage _passwordPage(AppLocalizations texts, OwnMailAccount account) =>
+      AppDialogPage(
+        key: const ValueKey('password'),
+        title: texts.mailsChangePassword,
         actions: [
           AppButton(
             label: texts.mailsConnect,
@@ -615,7 +871,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
                 autofocus: true,
                 onDone: () => unawaited(_renew(account)),
               ),
-              _problem(texts),
+              _state(texts, _Step.password),
             ],
           ),
         ),
@@ -648,7 +904,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
                 tone: AppNoticeTone.warning,
                 text: texts.mailsRemoveUnsent(_unsent),
               ),
-            _problem(texts),
+            _state(texts, _Step.remove),
           ],
         ),
       );

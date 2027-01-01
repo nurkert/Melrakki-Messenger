@@ -124,6 +124,49 @@ final class FakeMailTalk {
   int? pinOrder, endOrder;
 }
 
+MailServer mailServer(String host, int port) => MailServer(
+  host: host,
+  port: port,
+  security: port == 587 ? TransportSecurity.startTls : TransportSecurity.tls,
+);
+
+final ownSettings = MailSettings(
+  userName: ownMail,
+  incoming: mailServer('imap.example.org', 993),
+  outgoing: mailServer('smtp.example.org', 465),
+);
+
+/// What a search ends with. Without an [incoming] or [outgoing] failure they are
+/// good.
+MailServersFound foundAt({
+  String incoming = 'imap.example.org',
+  String outgoing = 'smtp.example.org',
+  MailFailure? incomingFailure,
+  MailFailure? outgoingFailure,
+  MailFailure? failure,
+  String? otherName,
+  String? didYouMean,
+  List<String> strangers = const [],
+  Uri? help,
+}) => MailServersFound(
+  incoming: MailServerFinding(
+    host: incoming,
+    server: incomingFailure == null ? mailServer(incoming, 993) : null,
+    failure: incomingFailure,
+    otherName: otherName,
+    didYouMean: didYouMean,
+  ),
+  outgoing: MailServerFinding(
+    host: outgoing,
+    server: outgoingFailure == null ? mailServer(outgoing, 465) : null,
+    failure: outgoingFailure,
+  ),
+  source: MailSettingsSource.guess,
+  failure: failure,
+  strangers: strangers,
+  help: help,
+);
+
 /// Mail without a server. Nothing waits: what the real one does in the
 /// background happens when a test says so.
 final class FakeMailDesk implements MailDesk {
@@ -149,10 +192,17 @@ final class FakeMailDesk implements MailDesk {
   var _next = 1;
 
   /// What the next call of these fails with.
-  MailFailure? addFailure, sendFailure, sourceFailure, openFailure;
+  MailFailure? addFailure, findFailure, sendFailure, sourceFailure, openFailure;
   MailFailure? lookFailure, unsubscribeFailure;
-  List<MailSettingsProposal> proposals = const [];
-  List<MailSettingsProposal> published = const [];
+  MailProviderHint hint = const MailProviderHint();
+
+  /// What the search finds, and what it finds of servers that were typed in.
+  MailServersFound found = foundAt();
+  MailServersFound? typed;
+
+  /// The next search waits for it.
+  Future<void>? searching;
+  Future<void>? signingIn;
 
   /// What the desk was told, in words.
   final said = <String>[];
@@ -291,12 +341,20 @@ final class FakeMailDesk implements MailDesk {
       stored.where((one) => one.id == talk.id).firstOrNull?.logo;
 
   @override
-  Future<List<MailSettingsProposal>> proposeSettings(
+  Future<MailProviderHint> hintFor(String address) async => hint;
+
+  @override
+  Future<MailServersFound> findServers(
     String address, {
-    bool asksProvider = false,
+    String? incoming,
+    String? outgoing,
   }) async {
-    if (asksProvider) said.add('asked');
-    return asksProvider ? published : proposals;
+    said.add(
+      incoming == null ? 'search $address' : 'look at $incoming, $outgoing',
+    );
+    await searching;
+    if (findFailure case final failure?) throw MailException(failure);
+    return incoming == null ? found : typed ?? found;
   }
 
   @override
@@ -304,9 +362,14 @@ final class FakeMailDesk implements MailDesk {
     required String address,
     required String password,
     required MailSettings settings,
+    Set<String> confirmed = const {},
     String name = '',
   }) async {
-    said.add('add $address at ${settings.incoming.host}');
+    said.add(
+      'add $address at ${settings.incoming.host}'
+      '${confirmed.isEmpty ? '' : ', seen ${confirmed.join(' ')}'}',
+    );
+    await signingIn;
     if (addFailure case final failure?) throw MailException(failure);
     this.password = password;
     final added = OwnMailAccount(
@@ -315,16 +378,19 @@ final class FakeMailDesk implements MailDesk {
       name: name,
       state: MailAccountState.connecting,
       isFirstSync: true,
+      settings: settings,
     );
     accounts = [...accounts, added];
     tell();
     return added;
   }
 
-  @override
-  Future<void> renewPassword(String accountId, String password) async {
-    if (addFailure case final failure?) throw MailException(failure);
-    this.password = password;
+  void _change(
+    String accountId, {
+    String? name,
+    MailSettings? settings,
+    MailAccountState? state,
+  }) {
     accounts = [
       for (final one in accounts)
         one.id != accountId
@@ -332,10 +398,39 @@ final class FakeMailDesk implements MailDesk {
             : OwnMailAccount(
                 id: one.id,
                 address: one.address,
-                state: MailAccountState.online,
+                name: name ?? one.name,
+                state: state ?? one.state,
+                settings: settings ?? one.settings,
               ),
     ];
     tell();
+  }
+
+  @override
+  Future<void> renewPassword(String accountId, String password) async {
+    if (addFailure case final failure?) throw MailException(failure);
+    this.password = password;
+    _change(accountId, state: MailAccountState.online);
+  }
+
+  @override
+  Future<void> changeServers(
+    String accountId,
+    MailSettings settings, {
+    Set<String> confirmed = const {},
+  }) async {
+    said.add(
+      'move to ${settings.incoming.host} ${settings.outgoing.host} '
+      'as ${settings.userName}',
+    );
+    if (addFailure case final failure?) throw MailException(failure);
+    _change(accountId, settings: settings);
+  }
+
+  @override
+  Future<void> rename(String accountId, String name) async {
+    said.add('call $name');
+    _change(accountId, name: name);
   }
 
   @override
