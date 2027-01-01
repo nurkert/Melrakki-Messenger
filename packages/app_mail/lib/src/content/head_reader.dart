@@ -43,6 +43,9 @@ final class _HeadReader {
     final from = _people('from');
     final to = _people('to');
     final cc = _people('cc');
+    final sender = _sender(from.people, from.count);
+    final list = _list();
+    final unsubscribe = _unsubscribe();
     if (_structure.headerCount > _headers.length) {
       _warnings.add(MailWarning.moreInHead);
     }
@@ -55,7 +58,8 @@ final class _HeadReader {
       headers: _headers,
       headerCount: _structure.headerCount,
       from: from.people,
-      sender: _sender(from.people, from.count),
+      sender: sender,
+      author: sender ?? _author(from.people),
       sentBy: _people('sender').people,
       replyTo: _people('reply-to').people,
       to: to.people,
@@ -67,8 +71,8 @@ final class _HeadReader {
       messageId: _ids('message-id').firstOrNull,
       inReplyTo: _ids('in-reply-to'),
       references: _ids('references'),
-      list: _list(),
-      unsubscribe: _unsubscribe(),
+      list: list,
+      unsubscribe: unsubscribe,
       warnings: _warnings,
     );
   }
@@ -138,6 +142,63 @@ final class _HeadReader {
       MailWarning.brokenFrom,
     };
     return _warnings.any(unclear.contains) ? null : people.single;
+  }
+
+  /// The only address in the `From` that is there, however oddly it is written.
+  /// What stands in quotes, in a comment or in front of the brackets is never
+  /// taken for the address, but where it could be a second one there is none.
+  MailPerson? _author(List<MailPerson> people) {
+    final fields = _of('from');
+    final odd = _structure.headers.where(
+      (header) =>
+          header.name.toLowerCase().replaceAll(_notLetter, '') == 'from',
+    );
+    // Some programs would show another one.
+    if (fields.isEmpty || odd.length != fields.length) return null;
+    MailPerson? result;
+    for (final field in fields) {
+      final person = _authorIn(field);
+      if (person == null) return null;
+      if (result != null && result.identity != person.identity) return null;
+      result ??= person;
+    }
+    // What the parser of mails has found has to agree.
+    return people.every(
+          (one) => !one.isValid || one.identity == result!.identity,
+        )
+        ? result
+        : null;
+  }
+
+  MailPerson? _authorIn(MailHeader field) {
+    final value = field.valueIn(_raw);
+    if (value.length > ContentLimits.peopleField) return null;
+    final written = utf8.decode(value, allowMalformed: true);
+    final bare = _withoutQuotes(written) ?? written.replaceAll('"', '');
+    if (bare.contains('<') || bare.contains('>')) {
+      final match = _lastInBrackets.firstMatch(bare);
+      if (match == null) return null;
+      // Two people, of whom one has no brackets.
+      final before = match[1]!;
+      if (before.contains(_separator) && before.contains(_atSign)) return null;
+      final person = personOf(_nameBefore(field), match[2]!);
+      return person.isValid ? person : null;
+    }
+    final alone = _alone.firstMatch(bare);
+    if (alone == null) return null;
+    final person = personOf('', alone[1]!);
+    return person.isValid ? person : null;
+  }
+
+  /// What stands in front of the brackets, as people read it.
+  String _nameBefore(MailHeader field) {
+    final text = _field(field, ContentLimits.peopleField).text();
+    final end = text.lastIndexOf('<');
+    final name = text.substring(0, max(0, end)).trim();
+    final quoted = _quoted.firstMatch(name);
+    return quoted == null
+        ? name
+        : quoted[1]!.replaceAllMapped(_escaped, (match) => match[1]!);
   }
 
   /// Whether a `From` stands behind blanks, or its name is not only that: some
@@ -256,6 +317,24 @@ final class _HeadReader {
 }
 
 final _notLetter = RegExp('[^a-z]');
+final _atSign = RegExp('[@\uFF20\uFE6B]');
+final _separator = RegExp('[,;:]');
+
+/// Whatever it says, as long as it is no second address.
+const _anyComment = '\\([^()<>@\uFF20\uFE6B]*\\)';
+
+/// One pair of brackets at the end, with nothing but a comment or a separator
+/// behind it.
+final _lastInBrackets = RegExp(
+  '^([^<>]*)<\\s*([^<>\\s]+)\\s*>\\s*(?:$_anyComment)?\\s*[,;]?\\s*\$',
+);
+
+/// An address by itself, in a group of one or with a comment.
+final _alone = RegExp(
+  '^\\s*(?:[^<>@:;,"]*:)?\\s*([^\\s<>(),:;]+)(?:\\s*$_anyComment)?\\s*[,;]?\\s*\$',
+);
+final _quoted = RegExp(r'^"((?:[^"\\]|\\.)*)"$');
+final _escaped = RegExp(r'\\(.)');
 
 /// Also with the wide and the small copy of its sign.
 final _addressLike = RegExp(
@@ -317,8 +396,10 @@ MailPerson personOf(String name, String address) {
   );
 }
 
-/// Before the @ (RFC 5321 and 6531): words with dots, or a quoted text.
+/// Before the @ (RFC 5321 and 6531): words with dots, or a quoted text. Not only
+/// the 64 letters that the standard allows: "Hide My Email" makes a longer part
+/// out of a whole address, and such mails do arrive.
 final _local = RegExp(
-  r'^(?:[^\s\u0000-\u001F\u007F-\u009F"(),:;<>@[\\\]]{1,64}'
+  r'^(?:[^\s\u0000-\u001F\u007F-\u009F"(),:;<>@[\\\]]+'
   r'|"(?:[^"\\\u0000-\u001F\u007F-\u009F]|\\[ -~]){0,62}")$',
 );

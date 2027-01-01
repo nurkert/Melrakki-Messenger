@@ -91,6 +91,7 @@ final class MailHead {
     required this.headerCount,
     required this.from,
     required this.sender,
+    required this.author,
     required this.sentBy,
     required this.replyTo,
     required this.to,
@@ -118,6 +119,13 @@ final class MailHead {
   /// `From` with exactly one valid address, written in a way that every program
   /// reads the same.
   final MailPerson? sender;
+
+  /// Whose mail it is: [sender], or the only address in a `From` that is not
+  /// written as it should be, such as `Hut (North): News <news@example.org>`.
+  /// Only for putting the mail where it belongs. Programs may read it in another
+  /// way, so nothing confirms such a mail. Null if there is more than one
+  /// address to choose from, or none.
+  final MailPerson? author;
 
   /// `Sender`: who sent it for somebody else.
   final List<MailPerson> sentBy;
