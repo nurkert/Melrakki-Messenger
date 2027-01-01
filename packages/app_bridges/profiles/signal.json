@@ -11,7 +11,8 @@
   },
   "people": {
     "ids": "signal_(?:pni__)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-    "nameless": "Unknown user"
+    "nameless": "Unknown user",
+    "topic": "Signal private chat with \\+(?P<phone>[1-9][0-9]{6,14})"
   },
   "elsewhere": "https://signal\\.group/#[A-Za-z0-9_=-]+",
   "prefix": { "default": "!signal" },

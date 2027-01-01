@@ -20,6 +20,7 @@ class MainFlutterWindow: NSWindow {
     SystemNotices.shared.connect(flutterViewController.engine.binaryMessenger)
     DeviceHelp.shared.connect(flutterViewController.engine.binaryMessenger)
     SystemPower.shared.connect(flutterViewController.engine.binaryMessenger)
+    SystemContacts.shared.connect(flutterViewController.engine.binaryMessenger)
     LauncherIcon.shared.connect(flutterViewController.engine.binaryMessenger)
     controls = WindowFrame(window: self, content: flutterViewController)
     drops = FileDrops(window: self, messenger: flutterViewController.engine.binaryMessenger)

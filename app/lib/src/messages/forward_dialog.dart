@@ -14,6 +14,7 @@ import '../media/attachment_status.dart';
 import '../services/signed_out_chats.dart';
 import '../shared/apart.dart';
 import '../shared/avatars.dart';
+import '../shared/chat_names.dart';
 import '../shared/chat_texts.dart';
 import '../shared/failure_text.dart';
 import 'sticker_view.dart';
@@ -211,9 +212,9 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
     final called = <Chat>[];
     final others = <Chat>[];
     for (final chat in chats) {
-      if (fits([chat.name])) {
+      if (fits([chat.entry?.name, chat.name])) {
         called.add(chat);
-      } else if (fits([chat.name, ...chat.people])) {
+      } else if (fits([...chat.allNames])) {
         others.add(chat);
       }
     }

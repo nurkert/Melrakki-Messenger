@@ -12,6 +12,7 @@ export 'src/actions/key_rules.dart';
 export 'src/actions/keymap.dart';
 export 'src/chat/abilities.dart';
 export 'src/chat/account.dart';
+export 'src/chat/address_book.dart';
 export 'src/chat/attachment.dart';
 export 'src/chat/browser_sign_in.dart';
 export 'src/chat/chat.dart';

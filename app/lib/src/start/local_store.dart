@@ -68,6 +68,8 @@ final class LocalStore {
     'lane_hint',
     'matrix_sign',
     'sender_logos',
+    'contacts',
+    'contacts_chosen',
     'link_previews',
     'link_previews_encrypted',
     'bridge_bots',

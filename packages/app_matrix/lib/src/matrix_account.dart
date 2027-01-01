@@ -1182,6 +1182,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       count: _countIn(room, look),
       isDirect: contact != null,
       contactId: contact,
+      number: contact == null ? null : _bridged.numberIn(room, contact),
       pictureId: client.pictureOfChat(room, contactId: contact),
       isEncrypted: client.isEncrypted(room),
       unread: isWithBot ? 0 : _overviews!.unread(room),

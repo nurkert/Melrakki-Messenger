@@ -153,6 +153,9 @@ final class MatrixClient extends Client with IdentityGuard {
          httpClient: line,
          shareKeysWith: ShareKeysWith.crossVerified,
          roomPreviewLastEvents: {...newsTypes},
+         // Of a private chat it can say who that is, see `numberIn`, and the
+         // list needs that before the chat is opened.
+         importantStateEvents: {EventTypes.RoomTopic},
          onSoftLogout: (client) => (client as MatrixClient)._renew(),
          // Until then a message counts as being sent and is tried again.
          sendTimelineEventTimeout: const Duration(days: 1),

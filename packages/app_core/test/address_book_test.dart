@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:app_core/app_core.dart';
+import 'package:test/test.dart';
+
+const _number = '+4915550100200';
+const _other = '+4915550100300';
+
+Chat _chat(
+  String id, {
+  String? number,
+  String name = 'Len 🌊',
+  bool isDirect = true,
+  bool isWithBot = false,
+  String? goesOnIn,
+}) => Chat(
+  id: id,
+  name: null,
+  people: [name],
+  isDirect: isDirect,
+  contactId: '@$id:example.org',
+  number: number,
+  isWithBot: isWithBot,
+  isEncrypted: true,
+  unread: 3,
+  mentions: 2,
+  lastMessage: null,
+  goesOnIn: goesOnIn,
+  pictureId: 'theirs',
+);
+
+final _lena = BookEntry(
+  id: 'E/1',
+  name: 'Lena Brandt',
+  numbers: const [_number, _other],
+  addresses: const ['Lena@Example.org'],
+  picture: '7-1',
+);
+
+BookedPeople _people(
+  List<BookEntry> entries, {
+  Map<String, String> chosen = const {},
+  List<List<String>> joined = const [],
+}) => BookedPeople(
+  AddressBook(entries),
+  chosen: chosen,
+  joined: JoinedPeople({
+    for (final (i, ids) in joined.indexed)
+      '$i': JoinedPeople.valueOf([for (final id in ids) '@$id:example.org']),
+  }),
+);
+
+void main() {
+  test('a known number gives name and picture', () {
+    final chat = _chat('wa', number: _number);
+    final named = _people([_lena]).nameIn([chat]).single;
+    expect(named.entry, _lena);
+    expect(named.pictureId, _lena.pictureId);
+    expect(BookEntry.entryOfPicture(named.pictureId!), 'E/1');
+    expect(BookEntry.entryOfPicture('mxc://example.org/a'), isNull);
+    // What the service says stays, and everything else too.
+    expect(named.people, chat.people);
+    expect((named.unread, named.mentions, named.number), (3, 2, _number));
+  });
+
+  test('nothing else does by itself', () {
+    for (final chat in [
+      _chat('none'),
+      _chat('stranger', number: '+4915550100999'),
+      _chat('alike', name: 'Lena Brandt'),
+      _chat('said', name: '“+49 155 501 002 00”'),
+      _chat('group', number: _number, isDirect: false),
+      _chat('bot', number: _number, isWithBot: true),
+    ]) {
+      final named = _people([_lena]).nameIn([chat]);
+      expect(named.single.entry, isNull, reason: chat.id);
+    }
+  });
+
+  test('a number in two entries is nobody', () {
+    final family = BookEntry(id: '2', name: 'Ben', numbers: const [_number]);
+    final people = _people([_lena, family]);
+    expect(people.ownOf(_chat('a', number: _number)), isNull);
+    expect(people.ownOf(_chat('b', number: _other)), _lena);
+    final office = BookEntry(
+      id: '3',
+      name: 'Office',
+      addresses: const ['lena@example.org'],
+    );
+    expect(people.book.withAddress('LENA@example.org'), _lena);
+    expect(
+      AddressBook([_lena, office]).withAddress('lena@example.org'),
+      isNull,
+    );
+  });
+
+  test('an entry without a name says nothing', () {
+    final nameless = BookEntry(id: '4', name: '', numbers: const [_number]);
+    expect(AddressBook([nameless]).isEmpty, isTrue);
+  });
+
+  test('the same name only says whom to look at first', () {
+    final book = AddressBook([_lena]);
+    expect(book.namedAs(_chat('a', name: 'lena brandt')), _lena);
+    expect(book.namedAs(_chat('a')), isNull);
+    final twin = BookEntry(id: '5', name: 'Lena  Brandt');
+    final chat = _chat('a', name: 'Lena Brandt');
+    expect(AddressBook([_lena, twin]).namedAs(chat), isNull);
+  });
+
+  test('what the user says counts more than a number', () {
+    final ben = BookEntry(id: '2', name: 'Ben');
+    BookEntry? own(String chosen) => _people(
+      [_lena, ben],
+      chosen: {'@a:example.org': chosen},
+    ).ownOf(_chat('a', number: _number));
+    expect(own('2'), ben);
+    expect(own(''), isNull);
+    // The entry was deleted.
+    expect(own('gone'), _lena);
+  });
+
+  test('a service without numbers gets the entry through another way', () {
+    final chats = [_chat('insta'), _chat('wa', number: _number)];
+    final joined = [
+      ['insta', 'wa'],
+    ];
+    final people = _people([_lena], joined: joined);
+    final named = people.nameIn(chats);
+    expect(named.map((chat) => chat.entry), [_lena, _lena]);
+    final line = people.joined.join(named).single;
+    expect(line.entry, _lena);
+    expect(line.pictureId, _lena.pictureId);
+    expect(people.ownOf(chats.first), isNull);
+    // Not where the user says no.
+    final no = _people(
+      [_lena],
+      joined: joined,
+      chosen: {'@insta:example.org': ''},
+    );
+    expect(no.nameIn(chats).map((chat) => chat.entry), [null, _lena]);
+  });
+
+  test('of a person with two entries the word of the user comes first', () {
+    final ben = BookEntry(id: '2', name: 'Ben', numbers: const ['+15550100']);
+    final chats = [_chat('a', number: '+15550100'), _chat('b')];
+    final people = _people(
+      [_lena, ben],
+      joined: [
+        ['a', 'b'],
+      ],
+      chosen: {'@b:example.org': 'E/1'},
+    );
+    expect(people.nameIn(chats).map((chat) => chat.entry), [_lena, _lena]);
+  });
+
+  test('several chats of one entry are proposed until they are joined', () {
+    final chats = [
+      _chat('wa', number: _number),
+      _chat('signal', number: _other),
+      _chat('ben', number: '+4915550100999'),
+      _chat('old', number: _number, goesOnIn: 'wa'),
+    ];
+    final found = _people([_lena]).proposalsIn(chats).single;
+    expect(found.entry, _lena);
+    expect(found.ways.map((way) => way.id), ['wa', 'signal']);
+    final done = _people(
+      [_lena],
+      joined: [
+        ['wa', 'signal'],
+      ],
+    );
+    expect(done.proposalsIn(chats), isEmpty);
+    expect(_people(const []).proposalsIn(chats), isEmpty);
+  });
+}

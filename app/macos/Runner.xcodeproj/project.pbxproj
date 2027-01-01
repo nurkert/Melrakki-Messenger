@@ -26,6 +26,7 @@
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
 		A1D0F00200000000000000B1 /* SystemNotices.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00200000000000000A1 /* SystemNotices.swift */; };
 		A1D0F0F100000000000000B1 /* SystemPower.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F0F100000000000000A1 /* SystemPower.swift */; };
+		A1D0F0C700000000000000B1 /* SystemContacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F0C700000000000000A1 /* SystemContacts.swift */; };
 		33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F22044A3C60003C045 /* Assets.xcassets */; };
 		33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F42044A3C60003C045 /* MainMenu.xib */; };
 		A1D0F00100000000000000B1 /* WindowFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F00100000000000000A1 /* WindowFrame.swift */; };
@@ -35,6 +36,7 @@
 		A1D0F02000000000000000B1 /* LauncherIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0F02000000000000000A1 /* LauncherIcon.swift */; };
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
+		7F1D0A012F00000100000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 7F1D0A042F00000100000001 /* InfoPlist.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -76,6 +78,7 @@
 		33CC10F02044A3C60003C045 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		A1D0F00200000000000000A1 /* SystemNotices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SystemNotices.swift; path = ../darwin/SystemNotices.swift; sourceTree = SOURCE_ROOT; };
 		A1D0F0F100000000000000A1 /* SystemPower.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SystemPower.swift; path = ../darwin/SystemPower.swift; sourceTree = SOURCE_ROOT; };
+		A1D0F0C700000000000000A1 /* SystemContacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SystemContacts.swift; path = ../darwin/SystemContacts.swift; sourceTree = SOURCE_ROOT; };
 		33CC10F22044A3C60003C045 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Runner/Assets.xcassets; sourceTree = "<group>"; };
 		33CC10F52044A3C60003C045 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.xib; name = Base; path = Base.lproj/MainMenu.xib; sourceTree = "<group>"; };
 		A1D0E0012F0000000000DE01 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/MainMenu.strings; sourceTree = "<group>"; };
@@ -95,6 +98,8 @@
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		7F1D0A022F00000100000001 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		7F1D0A032F00000100000001 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -161,6 +166,7 @@
 				33CC10F22044A3C60003C045 /* Assets.xcassets */,
 				33CC10F42044A3C60003C045 /* MainMenu.xib */,
 				33CC10F72044A3C60003C045 /* Info.plist */,
+				7F1D0A042F00000100000001 /* InfoPlist.strings */,
 			);
 			name = Resources;
 			path = ..;
@@ -184,6 +190,7 @@
 				33CC10F02044A3C60003C045 /* AppDelegate.swift */,
 				A1D0F00200000000000000A1 /* SystemNotices.swift */,
 				A1D0F0F100000000000000A1 /* SystemPower.swift */,
+				A1D0F0C700000000000000A1 /* SystemContacts.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				A1D0F00100000000000000A1 /* WindowFrame.swift */,
 				A1D0F00300000000000000A1 /* FileDrops.swift */,
@@ -318,6 +325,7 @@
 			files = (
 				33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */,
 				33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */,
+				7F1D0A012F00000100000001 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -386,6 +394,7 @@
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				A1D0F00200000000000000B1 /* SystemNotices.swift in Sources */,
 				A1D0F0F100000000000000B1 /* SystemPower.swift in Sources */,
+				A1D0F0C700000000000000B1 /* SystemContacts.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -413,6 +422,16 @@
 				A1D0E0012F0000000000DE01 /* de */,
 			);
 			name = MainMenu.xib;
+			path = Runner;
+			sourceTree = "<group>";
+		};
+		7F1D0A042F00000100000001 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				7F1D0A022F00000100000001 /* en */,
+				7F1D0A032F00000100000001 /* de */,
+			);
+			name = InfoPlist.strings;
 			path = Runner;
 			sourceTree = "<group>";
 		};

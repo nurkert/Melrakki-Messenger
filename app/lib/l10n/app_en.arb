@@ -6208,5 +6208,60 @@
         "type": "String"
       }
     }
+  },
+  "contacts": "Contacts",
+  "contactsOn": "On",
+  "contactsHint": "Names and pictures that you know",
+  "contactsWhy": "Where the number of a chat stands in your contacts, the chat gets the name and the picture from there. You also see who writes to you in several ways.",
+  "contactsPrivate": "Names, numbers and mail addresses are copied into the vault of this device. They go to no server, no service and none of your other devices. Notices keep the name from the service. Switch it off, and the copy is deleted.",
+  "contactsUse": "Use contacts",
+  "contactsCount": "{count, plural, =0{No contact can be seen.} one{1 contact can be seen.} other{{count} contacts can be seen.}}",
+  "@contactsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "contactsReading": "The contacts are being read …",
+  "contactsDeniedTitle": "No access to the contacts",
+  "contactsDenied": "{app} may not see them, and no copy of them is here. You can change that in the settings of the system.",
+  "@contactsDenied": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "contactsRestricted": "A rule of this device forbids access to the contacts.",
+  "contactsLimited": "You have shared only some contacts. Nobody else is known here.",
+  "contactsSeveral": "One contact, several chats",
+  "contactsSeveralText": "The numbers of these chats stand in one contact. Choose what belongs together.",
+  "contactsSeveralNone": "No contact stands for two chats that could be put together.",
+  "contactsByNumber": "In your contacts, with the number {number}",
+  "@contactsByNumber": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "contactsChosen": "In your contacts, as you said",
+  "contactsByOther": "In your contacts, through another chat with them",
+  "contactsNot": "Not them",
+  "contactsSameName": "The same name in your contacts. That proves nothing.",
+  "contactsChoose": "Choose from your contacts",
+  "contactsSearch": "Search contacts",
+  "contactsNobody": "No contact found",
+  "contactsAsk": "Is this the same person?",
+  "contactsAskText": "The chat gets the name and the picture from your contacts, only on this device. Nobody has checked who writes there.",
+  "contactsYes": "Yes, the same",
+  "contactsNameThere": "Called {name} there",
+  "@contactsNameThere": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

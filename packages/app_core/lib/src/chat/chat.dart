@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'address_book.dart';
 import 'message.dart';
 import 'names.dart';
 import 'pins.dart';
@@ -24,6 +25,8 @@ final class Chat {
     this.isMarkedUnread = false,
     this.notices = ChatNotices.all,
     this.contactId,
+    this.number,
+    this.entry,
     this.pictureId,
     this.pinOrder,
     this.endOrder,
@@ -53,6 +56,8 @@ final class Chat {
       count: first.count,
       isDirect: true,
       contactId: first.contactId,
+      number: first.number,
+      entry: lead.entry ?? chats.map((c) => c.entry).nonNulls.firstOrNull,
       pictureId:
           lead.pictureId ?? chats.map((c) => c.pictureId).nonNulls.firstOrNull,
       isEncrypted: chats.every((chat) => chat.isEncrypted),
@@ -73,6 +78,35 @@ final class Chat {
       joined: chats,
     );
   }
+
+  /// The same chat with somebody who stands in the address book of this device.
+  Chat inBook(BookEntry entry) => Chat(
+    id: id,
+    name: name,
+    people: people,
+    nameless: nameless,
+    contactMark: contactMark,
+    count: count,
+    isDirect: isDirect,
+    isEncrypted: isEncrypted,
+    unread: unread,
+    lastMessage: lastMessage,
+    mentions: mentions,
+    isMarkedUnread: isMarkedUnread,
+    notices: notices,
+    contactId: contactId,
+    number: number,
+    entry: entry,
+    pictureId: entry.pictureId ?? pictureId,
+    pinOrder: pinOrder,
+    endOrder: endOrder,
+    isQuiet: isQuiet,
+    goesOnIn: goesOnIn,
+    bridge: bridge,
+    isWithBot: isWithBot,
+    isLastUnknown: isLastUnknown,
+    joined: joined,
+  );
 
   final String id;
 
@@ -98,6 +132,15 @@ final class Chat {
   /// The ID of that person. Somebody else can have written there before, so a
   /// message by neither of the two needs the name of its sender.
   final String? contactId;
+
+  /// The telephone number of that person with its country, such as +4915550100.
+  /// Only where a confirmed bridge itself knows it, never from a name.
+  final String? number;
+
+  /// That person in the address book of this device, if it says something about
+  /// them. It gives them the name and the picture, and proves nothing. Nothing
+  /// of it may leave the device.
+  final BookEntry? entry;
 
   /// The picture that stands for the chat, see `ProfilePictures`: in a chat with
   /// one person that of the person, otherwise that of the chat. Null without
