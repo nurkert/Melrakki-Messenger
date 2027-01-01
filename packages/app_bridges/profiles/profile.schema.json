@@ -100,6 +100,10 @@
         "nameless": {
           "description": "What it says of somebody without a name, after the ending was taken off.",
           "$ref": "#/$defs/pattern"
+        },
+        "topic": {
+          "description": "The topic that the bot itself gives a private chat. Only the telephone number of the person there with its country code may be the part 'phone'.",
+          "$ref": "#/$defs/pattern"
         }
       }
     },

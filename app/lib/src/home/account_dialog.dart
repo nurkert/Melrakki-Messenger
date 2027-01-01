@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../address_book/contacts_dialog.dart';
 import '../brand.g.dart';
 import '../chats/session_providers.dart';
 import '../commands/run_action.dart';
@@ -220,6 +221,7 @@ class _AccountDialogState extends ConsumerState<AccountDialog> {
               const MatrixSignRow(),
               const LinkPreviewsRow(),
               const ServicesRow(),
+              const ContactsRow(),
               const MailRow(),
               // The only way to them without a keyboard.
               AppRow(

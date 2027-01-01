@@ -5707,162 +5707,6 @@
   "senderLogosText": "About once a month, this device gets the logo from the website of the domain a mail is from. The website learns your internet address and when, but not your mail address or what you read.",
   "mailsAdd": "Add mail account",
   "mailsConnect": "Sign in",
-  "mailsLooking": "Looking for the servers of {domain} …",
-  "@mailsLooking": {
-    "placeholders": {
-      "domain": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsSigningIn": "Signing in at {host} …",
-  "@mailsSigningIn": {
-    "placeholders": {
-      "host": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsDidYouMean": "Did you mean {address}?",
-  "@mailsDidYouMean": {
-    "placeholders": {
-      "address": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsUse": "Use {name}",
-  "@mailsUse": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsStrangerTitle": "Is this your provider?",
-  "mailsStrangerText": "The mail of {domain} seems to be at {hosts}. Only the name server says so, and somebody in your network could change that. Your password goes there if you agree.",
-  "@mailsStrangerText": {
-    "placeholders": {
-      "domain": {
-        "type": "String"
-      },
-      "hosts": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsStrangerYes": "Yes, sign in there",
-  "mailsStrangerAnd": "{first} and {second}",
-  "@mailsStrangerAnd": {
-    "placeholders": {
-      "first": {
-        "type": "String"
-      },
-      "second": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsServers": "Servers",
-  "mailsNotFoundText": "Not every server was found. Your provider names them on its help pages, mostly under IMAP.",
-  "mailsServersText": "The connection is always encrypted, and the port is found by itself.",
-  "mailsServerName": "Such as {example}",
-  "@mailsServerName": {
-    "placeholders": {
-      "example": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsServerFound": "Found, with encryption on port {port}",
-  "@mailsServerFound": {
-    "placeholders": {
-      "port": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsServerMissing": "Not found. Enter the name that your provider gives.",
-  "mailsServerEmpty": "Enter the name of the server.",
-  "mailsServerUnknown": "There is no server called {host}. Check how it is written.",
-  "@mailsServerUnknown": {
-    "placeholders": {
-      "host": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsServerSilent": "{host} does not answer where mail servers do. Check the name, or try another network.",
-  "@mailsServerSilent": {
-    "placeholders": {
-      "host": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsServerOther": "{host} has a certificate for {other} only. Nothing was sent to it.",
-  "@mailsServerOther": {
-    "placeholders": {
-      "host": {
-        "type": "String"
-      },
-      "other": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsServerOtherName": "The certificate of {host} is for another name. Nothing was sent to it. Ask your provider for the right name.",
-  "@mailsServerOtherName": {
-    "placeholders": {
-      "host": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsServerUntrusted": "The certificate of {host} is out of date, or nobody vouches for it. Somebody could be reading along, so nothing was sent to it. Try another network, or ask your provider.",
-  "@mailsServerUntrusted": {
-    "placeholders": {
-      "host": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsServerPlain": "{host} offers no encryption, so your password does not go there. Ask your provider for another server.",
-  "@mailsServerPlain": {
-    "placeholders": {
-      "host": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsServerNoPassword": "{host} lets no app sign in with a password.",
-  "@mailsServerNoPassword": {
-    "placeholders": {
-      "host": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsServerOdd": "{host} does not answer as a mail server does. Check the name.",
-  "@mailsServerOdd": {
-    "placeholders": {
-      "host": {
-        "type": "String"
-      }
-    }
-  },
-  "mailsUserHint": "Only if your provider gave you one. Otherwise your address is used.",
-  "mailsSwitchOn": "How to switch it on",
-  "mailsNameHint": "It stands beside your address in the mails you send.",
-  "mailsNameNone": "None",
-  "mailsChangePassword": "Change the password",
-  "mailFailDomain": "There is no domain with this name. Check the address for a typing error.",
-  "mailFailPorts": "No mail server answers. Some networks, such as in hotels and offices, block mail. Try another network, such as that of your phone.",
-  "mailFailOffline": "There is no connection to the internet. Check it and try again.",
-  "mailFailName": "The certificate of the mail server is for another name. Nothing was sent to it. Check the name of the server.",
-  "mailFailImapOff": "IMAP is switched off for this mailbox. Switch it on at your provider and try again.",
-  "mailFailPasswordOrImap": "Your provider said no. Either the password is wrong, or IMAP is not switched on yet. You do that on its website.",
-  "mailFailSending": "Receiving works, but the server for sending refuses this password. Check that server, or ask your provider.",
   "mailsPasswordHint": "It stays in the vault of this device and goes only to your mail provider.",
   "mailsNameField": "Your name, as others see it",
   "mailsAppPassword": "{provider} wants a password made for apps, not your usual one. You make one on its website.",
@@ -6285,6 +6129,263 @@
       }
     }
   },
+  "mailSeparated": "{name} is separated again.",
+  "@mailSeparated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "samePerson": "Same person",
+  "samePersonHint": "Put chats from several services into one",
+  "samePersonText": "Is {name} somebody you also write with elsewhere? Both become one line in the list, and above the chat you choose where you write.",
+  "@samePersonText": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "samePersonSearch": "Who is the same person?",
+  "sameNameOnly": "Has the same name. That proves nothing.",
+  "separatePerson": "Separate",
+  "joinPersonTitle": "Is this one person?",
+  "joinPerson": "Put together",
+  "joinPersonText": "Only you see this, and you can separate them again at any time. No message moves, and what you write goes only where you write it.",
+  "wayMatrix": "Matrix",
+  "toastJoined": "{name} has one line in the list now.",
+  "@toastJoined": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "toastSeparated": "{name} has a line of their own again.",
+  "@toastSeparated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sharedPeople": "who is the same person",
+  "contacts": "Contacts",
+  "contactsFile": "Choose a vCard file",
+  "contactsOtherFile": "Read another file",
+  "contactsNoFile": "No contacts were found in this file.",
+  "contactsOn": "On",
+  "contactsHint": "Names and pictures that you know",
+  "contactsWhy": "Chats get the name and picture from your contacts where the number fits. You also see who writes to you in several ways.",
+  "contactsPrivate": "A copy of names, numbers and mail addresses stays in the vault of this device. Nobody else gets it, and it is deleted when you switch this off. Notices keep the name from the service.",
+  "contactsUse": "Use contacts",
+  "contactsCount": "{count, plural, =0{No contact can be seen.} one{1 contact can be seen.} other{{count} contacts can be seen.}}",
+  "@contactsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "contactsReading": "The contacts are being read …",
+  "contactsDeniedTitle": "No access to the contacts",
+  "contactsDenied": "{app} may not see them, and no copy of them is here. You can change that in the settings of the system.",
+  "@contactsDenied": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "contactsRestricted": "A rule of this device forbids access to the contacts.",
+  "contactsLimited": "You have shared only some contacts. Nobody else is known here.",
+  "contactsSeveral": "One contact, several chats",
+  "contactsSeveralText": "The numbers of these chats stand in one contact. Choose what belongs together.",
+  "contactsSeveralNone": "No contact stands for two chats that could be put together.",
+  "contactsByNumber": "In your contacts, with the number {number}",
+  "@contactsByNumber": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "contactsChosen": "In your contacts, as you said",
+  "contactsByOther": "In your contacts, through another chat with them",
+  "contactsNot": "Not them",
+  "contactsSameName": "The same name in your contacts. That proves nothing.",
+  "contactsChoose": "Choose from your contacts",
+  "contactsSearch": "Search contacts",
+  "contactsMail": "Mail with the same contact, in a line of its own",
+  "contactsNobody": "No contact found",
+  "contactsAsk": "Is this the same person?",
+  "contactsAskText": "The chat gets the name and the picture from your contacts, only on this device. Nobody has checked who writes there.",
+  "contactsYes": "Yes, the same",
+  "contactsNameThere": "Called {name} there",
+  "@contactsNameThere": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsLooking": "Looking for the servers of {domain} …",
+  "@mailsLooking": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsSigningIn": "Signing in at {host} …",
+  "@mailsSigningIn": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsDidYouMean": "Did you mean {address}?",
+  "@mailsDidYouMean": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsUse": "Use {name}",
+  "@mailsUse": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsStrangerTitle": "Is this your provider?",
+  "mailsStrangerText": "The mail of {domain} seems to be at {hosts}. Only the name server says so, and somebody in your network could change that. Your password goes there if you agree.",
+  "@mailsStrangerText": {
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      },
+      "hosts": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsStrangerYes": "Yes, sign in there",
+  "mailsStrangerAnd": "{first} and {second}",
+  "@mailsStrangerAnd": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServers": "Servers",
+  "mailsNotFoundText": "Not every server was found. Your provider names them on its help pages, mostly under IMAP.",
+  "mailsServersText": "The connection is always encrypted, and the port is found by itself.",
+  "mailsServerName": "Such as {example}",
+  "@mailsServerName": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerFound": "Found, with encryption on port {port}",
+  "@mailsServerFound": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerMissing": "Not found. Enter the name that your provider gives.",
+  "mailsServerEmpty": "Enter the name of the server.",
+  "mailsServerUnknown": "There is no server called {host}. Check how it is written.",
+  "@mailsServerUnknown": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerSilent": "{host} does not answer where mail servers do. Check the name, or try another network.",
+  "@mailsServerSilent": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerOther": "{host} has a certificate for {other} only. Nothing was sent to it.",
+  "@mailsServerOther": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerOtherName": "The certificate of {host} is for another name. Nothing was sent to it. Ask your provider for the right name.",
+  "@mailsServerOtherName": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerUntrusted": "The certificate of {host} is out of date, or nobody vouches for it. Somebody could be reading along, so nothing was sent to it. Try another network, or ask your provider.",
+  "@mailsServerUntrusted": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerPlain": "{host} offers no encryption, so your password does not go there. Ask your provider for another server.",
+  "@mailsServerPlain": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerNoPassword": "{host} lets no app sign in with a password.",
+  "@mailsServerNoPassword": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsServerOdd": "{host} does not answer as a mail server does. Check the name.",
+  "@mailsServerOdd": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "mailsUserHint": "Only if your provider gave you one. Otherwise your address is used.",
+  "mailsSwitchOn": "How to switch it on",
+  "mailsNameHint": "It stands beside your address in the mails you send.",
+  "mailsNameNone": "None",
+  "mailsChangePassword": "Change the password",
+  "mailFailDomain": "There is no domain with this name. Check the address for a typing error.",
+  "mailFailPorts": "No mail server answers. Some networks, such as in hotels and offices, block mail. Try another network, such as that of your phone.",
+  "mailFailOffline": "There is no connection to the internet. Check it and try again.",
+  "mailFailName": "The certificate of the mail server is for another name. Nothing was sent to it. Check the name of the server.",
+  "mailFailImapOff": "IMAP is switched off for this mailbox. Switch it on at your provider and try again.",
+  "mailFailPasswordOrImap": "Your provider said no. Either the password is wrong, or IMAP is not switched on yet. You do that on its website.",
+  "mailFailSending": "Receiving works, but the server for sending refuses this password. Check that server, or ask your provider.",
   "mailJoinCount": "{count, plural, other{Join {count} conversations}}",
   "@mailJoinCount": {
     "placeholders": {
@@ -6376,48 +6477,6 @@
       }
     }
   },
-  "mailSeparated": "{name} is separated again.",
-  "@mailSeparated": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "samePerson": "Same person",
-  "samePersonHint": "Put chats from several services into one",
-  "samePersonText": "Is {name} somebody you also write with elsewhere? Both become one line in the list, and above the chat you choose where you write.",
-  "@samePersonText": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "samePersonSearch": "Who is the same person?",
-  "sameNameOnly": "Has the same name. That proves nothing.",
-  "separatePerson": "Separate",
-  "joinPersonTitle": "Is this one person?",
-  "joinPerson": "Put together",
-  "joinPersonText": "Only you see this, and you can separate them again at any time. No message moves, and what you write goes only where you write it.",
-  "wayMatrix": "Matrix",
-  "toastJoined": "{name} has one line in the list now.",
-  "@toastJoined": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "toastSeparated": "{name} has a line of their own again.",
-  "@toastSeparated": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "sharedPeople": "who is the same person",
   "mailLanes": "Addresses that write here",
   "mailLaneMenu": "Menu of the address",
   "mailLaneOnly": "Only {name}",
@@ -6519,5 +6578,18 @@
   },
   "wayNext": "Next message on this service",
   "wayPrevious": "Previous message on this service",
-  "mailLaneSeparate": "Separate this address"
+  "mailLaneSeparate": "Separate this address",
+  "contactsOffer": "Is this {name} from your contacts?",
+  "@contactsOffer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contactsAlike": "Only the same name",
+  "contactsAlikeText": "The service gives no number of these people. The name proves nothing, so choose only those whom you know there.",
+  "contactsAll": "Choose all",
+  "contactsNone": "Choose none",
+  "contactsAssign": "These are my contacts"
 }

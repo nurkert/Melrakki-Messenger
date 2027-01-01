@@ -106,8 +106,8 @@ extension MailWords on AppLocalizations {
     ConversationKind.unclear => mailUnclear,
     ConversationKind.self => mailSelf,
     _ =>
-      (talk.name ?? '').trim().isNotEmpty
-          ? foreignName(talk.name!)
+      (talk.shownName ?? '').trim().isNotEmpty
+          ? foreignName(talk.shownName!)
           : readableAddress(talk.address),
   };
 

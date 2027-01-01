@@ -7,6 +7,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../address_book/address_book.dart';
+import '../address_book/book_texts.dart';
+import '../address_book/person_entry.dart';
 import '../chats/chat_actions.dart';
 import '../chats/session_providers.dart';
 import '../shared/avatars.dart';
@@ -74,6 +77,12 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
 
   /// Who is about to be joined. Nothing happens before the page is confirmed.
   Chat? _other;
+
+  /// The user looks for the entry of the address book.
+  bool _isChoosing = false;
+
+  /// What they think is the person.
+  BookEntry? _entry;
   bool _isBusy = false;
   AccountException? _problem;
 
@@ -98,13 +107,13 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
     return problem == null;
   }
 
-  Future<void> _join(Chat chat, Chat other) async {
+  Future<void> _join(Chat chat, List<String> others) async {
     final toasts = ref.read(chatToastProvider.notifier);
     Future<void> Function()? undo;
     final isDone = await _run(
       () async => undo = await ref.read(accountProvider).joins.join([
         chat.contactId!,
-        other.contactId!,
+        ...others,
       ]),
     );
     if (!isDone || !mounted) return;
@@ -131,15 +140,22 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
     final chats = ref.watch(chatsProvider);
     final chat = chats.where((chat) => chat.id == widget.chatId).firstOrNull;
     final other = _other;
+    final entry = _entry;
     return PopScope(
       canPop: !_isBusy,
       child: AppDialog.pages(
         closeLabel: texts.close,
         backLabel: texts.back,
-        onBack: _isBusy || other == null
+        onBack: _isBusy || other == null && !_isChoosing && entry == null
             ? null
             : () => setState(() {
-                _other = null;
+                if (_entry != null) {
+                  _entry = null;
+                } else if (_isChoosing) {
+                  _isChoosing = false;
+                } else {
+                  _other = null;
+                }
                 _problem = null;
               }),
         pages: [
@@ -155,6 +171,37 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
           else ...[
             _ways(texts, chat, chats),
             if (other != null) _question(texts, chat, other),
+            if (_isChoosing)
+              AppDialogPage(
+                key: const ValueKey('entries'),
+                title: texts.contacts,
+                isList: true,
+                child: EntrySearch(
+                  chat: chat,
+                  onChosen: (entry) => setState(() => _entry = entry),
+                ),
+              ),
+            if (entry != null)
+              AppDialogPage(
+                key: const ValueKey('entry'),
+                title: texts.contactsAsk,
+                actions: [
+                  AppButton(
+                    label: texts.contactsYes,
+                    kind: AppButtonKind.primary,
+                    onPressed: () {
+                      ref
+                          .read(addressBookProvider.notifier)
+                          .choose(chat, entry);
+                      setState(() {
+                        _entry = null;
+                        _isChoosing = false;
+                      });
+                    },
+                  ),
+                ],
+                child: EntryQuestion(chat: chat, entry: entry),
+              ),
           ],
         ],
       ),
@@ -185,10 +232,7 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
     final found = [
       for (final other in chats)
         if (canJoin(ref, other) &&
-            words.every(
-              SearchText.fold([?other.name, ...other.people].join(' '))
-                  .contains,
-            ) &&
+            words.every(SearchText.fold(other.allNames.join(' ')).contains) &&
             seen.add(other.contactId))
           (chat: other, isAlike: areNamedAlike(chat, other)),
     ];
@@ -214,28 +258,6 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (ways.length == 1)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Text(
-                  texts.samePersonText(texts.chatName(chat)),
-                  style: quiet,
-                ),
-              )
-            else
-              for (final way in ways)
-                AppPersonRow(
-                  key: ValueKey('way ${way.id}'),
-                  avatar: ChatAvatar(chat: way, size: 32),
-                  title: texts.chatName(way),
-                  text: texts.wayInFull(way),
-                  isWhole: true,
-                  end: AppButton(
-                    label: texts.separatePerson,
-                    onPressed: _isBusy ? null : () => unawaited(_separate(way)),
-                  ),
-                ),
-            if (ways.length > 1) const SizedBox(height: 12),
             ?_trouble(texts),
             AppSearchField(
               controller: _search,
@@ -247,36 +269,80 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
           ],
         ),
       ),
-      child: found.isEmpty
-          ? Padding(
-              padding: const EdgeInsets.fromLTRB(26, 14, 26, 26),
+      child: ListView.builder(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+        itemCount: found.isEmpty ? 2 : found.length + 1,
+        itemBuilder: (context, i) {
+          if (i == 0) {
+            // Whoever looks for somebody wants to see them.
+            if (_search.text.trim().isNotEmpty) return const SizedBox();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (ways.length == 1)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+                    child: Text(
+                      texts.samePersonText(texts.chatName(chat)),
+                      style: quiet,
+                    ),
+                  )
+                else
+                  for (final way in ways)
+                    AppPersonRow(
+                      key: ValueKey('way ${way.id}'),
+                      avatar: ChatAvatar(chat: way, size: 32),
+                      title: texts.chatName(way),
+                      text: [
+                        texts.wayInFull(way),
+                        ?texts.nameThere(way),
+                      ].join('\n'),
+                      isWhole: true,
+                      end: AppButton(
+                        label: texts.separatePerson,
+                        onPressed: _isBusy
+                            ? null
+                            : () => unawaited(_separate(way)),
+                      ),
+                    ),
+                PersonEntry(
+                  chat: chat,
+                  onChoose: () => setState(() => _isChoosing = true),
+                  onJoin: _isBusy
+                      ? null
+                      : (others) => unawaited(_join(chat, others)),
+                ),
+              ],
+            );
+          }
+          if (found.isEmpty) {
+            return Padding(
+              padding: const EdgeInsets.all(8),
               child: Semantics(
                 liveRegion: true,
                 child: Text(texts.forwardNothing, style: quiet),
               ),
-            )
-          : ListView.builder(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
-              itemCount: found.length,
-              itemBuilder: (context, i) {
-                final (chat: other, :isAlike) = found[i];
-                return AppPersonRow(
-                  key: ValueKey(other.id),
-                  avatar: ChatAvatar(chat: other, size: 32),
-                  title: texts.chatName(other),
-                  text: [
-                    texts.wayInFull(other),
-                    if (isAlike) texts.sameNameOnly,
-                  ].join('\n'),
-                  isWhole: true,
-                  onPressed: () => setState(() {
-                    _other = other;
-                    _problem = null;
-                  }),
-                );
-              },
-            ),
+            );
+          }
+          final (chat: other, :isAlike) = found[i - 1];
+          return AppPersonRow(
+            key: ValueKey(other.id),
+            avatar: ChatAvatar(chat: other, size: 32),
+            title: texts.chatName(other),
+            text: [
+              texts.wayInFull(other),
+              ?texts.nameThere(other),
+              if (isAlike) texts.sameNameOnly,
+            ].join('\n'),
+            isWhole: true,
+            onPressed: () => setState(() {
+              _other = other;
+              _problem = null;
+            }),
+          );
+        },
+      ),
     );
   }
 
@@ -290,7 +356,7 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
           label: texts.joinPerson,
           kind: AppButtonKind.primary,
           busy: _isBusy,
-          onPressed: () => unawaited(_join(chat, other)),
+          onPressed: () => unawaited(_join(chat, [other.contactId!])),
         ),
       ],
       child: Column(

@@ -128,7 +128,9 @@ final class NoticeCenter {
     _system;
     void watch<T>(ProviderListenable<T> provider, void Function(T) action) =>
         _ref.listen(provider, (_, next) => action(next), fireImmediately: true);
-    watch(chatsProvider, (chats) => _keeper.chats = chats);
+    // The system keeps what it has shown, so nothing of the address book goes
+    // there.
+    watch(serviceChatsProvider, (chats) => _keeper.chats = chats);
     // What is shown of a chat goes when the chat goes out of the list.
     _ref.listen(asideChatsProvider, (last, next) {
       for (final id in next.difference(last ?? const {})) {
@@ -241,7 +243,7 @@ final class NoticeCenter {
     final texts = this.texts;
     if (texts == null) return;
     final names = notice is ChatNotice && notice.chat != null
-        ? _ref.read(namesakesProvider)
+        ? _ref.read(serviceNamesakesProvider)
         : const <String, Apart>{};
     unawaited(
       _system.show(

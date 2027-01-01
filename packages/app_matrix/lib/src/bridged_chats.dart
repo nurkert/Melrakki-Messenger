@@ -204,6 +204,7 @@ final class BridgedChats implements ServiceChats {
     _hadMoment.clear();
     _looks.clear();
     _names.clear();
+    _numbers.clear();
     _logins.clear();
     _people.clear();
     _byContact = const {};
@@ -250,6 +251,7 @@ final class BridgedChats implements ServiceChats {
     _registry = registry;
     _changes = registry.changes.listen((_) {
       _names.clear();
+      _numbers.clear();
       _dropStopped(registry);
       _look(null);
       _onBridges();
@@ -515,6 +517,30 @@ final class BridgedChats implements ServiceChats {
       said.whereType<String>().join('\n'),
     ), () => PersonNames(registry).of(user, said: said, madeBy: by));
   }
+
+  /// The telephone number of [user], with whom [room] is, see
+  /// [PersonNames.numberOf]. Null where no confirmed bridge that holds has made
+  /// the chat.
+  String? numberIn(Room room, String user) {
+    final registry = _registry;
+    final by = madeBy(room.id);
+    if (registry == null || by == null) return null;
+    final said = room.getState(EventTypes.RoomTopic);
+    // The server of whoever invites can put any sender into what comes with an
+    // invitation.
+    final topic = said is Event
+        ? (sender: said.senderId, text: said.content['topic'])
+        : null;
+    if (_numbers.length > 5000) _numbers.clear();
+    return _numbers.putIfAbsent((
+      user,
+      by.id.value,
+      topic?.sender,
+      '${topic?.text}',
+    ), () => PersonNames(registry).numberOf(user, madeBy: by, topic: topic));
+  }
+
+  final _numbers = <(String, String, String?, String), String?>{};
 
   /// The names that people of [chatId] chose, as they came.
   Object? nameIn(String chatId, String user) => _people[chatId]?.present[user];

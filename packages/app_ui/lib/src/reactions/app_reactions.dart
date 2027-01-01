@@ -243,14 +243,11 @@ class _ChipState extends State<_Chip> with SingleTickerProviderStateMixin {
               padding: const EdgeInsets.symmetric(horizontal: 8),
               decoration: BoxDecoration(
                 color: isMine
-                    ? Color.alphaBlend(colors.fill, colors.window)
+                    ? theme.ownReaction
                     : state.hovered
                     ? Color.alphaBlend(colors.hover, colors.card)
                     : colors.card,
                 borderRadius: theme.radius(AppRadii.full),
-                border: isMine
-                    ? Border.all(color: colors.accent, width: 1.5)
-                    : null,
                 // Keeps it apart from the bubble below.
                 boxShadow: [BoxShadow(color: colors.window, spreadRadius: 2)],
               ),
@@ -277,6 +274,7 @@ class _ChipState extends State<_Chip> with SingleTickerProviderStateMixin {
                       style: theme.text(
                         AppTextSizes.caption,
                         weight: FontWeight.w600,
+                        color: isMine ? theme.ownText : null,
                       ),
                     ),
                   ],

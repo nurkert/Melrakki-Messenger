@@ -635,7 +635,7 @@ Pattern detection runs on the device. Regexes run on RE2 in linear time, so a cr
 
 **Person.** A person has a random ID and any number of identities: bridge, login and remote user ID; a Matrix ID; or a mail address. Ghost ID, room ID, phone number and name are attributes, not keys. If a bridge replaces a ghost or room, the identity is updated and the link stays.
 
-Suggestions need the same phone number or address from a confirmed bridge or verified mail, or one entry of the system address book that holds both, see below. The same name never causes a suggestion; it only sorts the manual merge dialog and is marked as not proven. Manual merging is one action from any chat. Every merge shows the identifiers and can be undone. A new identity never becomes the reply channel on its own.
+Suggestions need the same phone number or address from a confirmed bridge or verified mail, or one entry of the system address book that holds both, see below. The same name never causes a merge: it sorts the manual merge dialog, and it offers the entry of the address book that alone has it, always marked as not proven. Manual merging is one action from any chat. Every merge shows the identifiers and can be undone. A new identity never becomes the reply channel on its own.
 
 **Built first, before the rest of stage 4** (wish of the maintainer, 2027-01-01): joining chats by hand.
 
@@ -664,8 +664,19 @@ Tests: changed WhatsApp IDs, room replacement, two strangers with one name, undo
 |---|---|
 | iPhone, iPad, Mac | The system's contacts |
 | Android | The system's contacts |
-| Linux | No common interface. GNOME's contacts where present, otherwise an imported vCard file |
-| Windows | Checked at the start of stage 7, otherwise an imported vCard file |
+| Linux | No common interface: a vCard file that the user chooses |
+| Windows | The same |
+
+**Built on 2027-01-01** for iPhone, iPad, Mac and Android with `flutter_contacts` 2.6.4 (MIT, chosen by the maintainer), and for Linux and Windows with a vCard file that its reader opens:
+
+- **Only `SystemContacts` in the app uses the package,** which could write as well. The app asks for the right to read, has no right to write on Android, and no entitlement for notes. It reads names, numbers, mail addresses and the organisation, which is the name of an entry without one.
+- **Where a number comes from:** the ID of somebody at WhatsApp, if the profile knows it as a number and not as an internal one (`lid-`), and the topic of a private chat at Signal, if the bot itself has written it (on by default in its settings). Telegram, Instagram, Messenger, LinkedIn and Discord name none. What the API of a bridge says of its contacts would close the gap at WhatsApp; it is not asked yet.
+- **Without a number** somebody at a confirmed bridge who has the name of exactly one entry, and is the only one of that name there, is offered: in the details of the chat, under "Same person", and for all at once in "Contacts", where nobody is chosen in advance. Any other entry can be chosen by hand. Nothing of it happens by itself, and it stays on this device. Whoever is joined has the entry in all ways that one of them leads to.
+- **The name:** what the user has given by hand, then the entry, then the services.
+- **Numbers without a country** get the one of the user's own number, if a bridge says it, or else the one that at least three numbers and two thirds of them have, and only where a zero before them or ten digits in North America make it sure. The language of the device says nothing. Everything else fits nobody. This is the place for an established library, which needs the maintainer's yes.
+- **The copy** has names, numbers and addresses, and is there in the first frame after unlocking. Pictures are asked of the system each time and not stored. Notices do not use the entry.
+- **Mail** of an address that one entry has gets its name and picture, unless the newest mail is not confirmed. Conversations by mail with one entry are proposed to be one.
+- **Open:** entries in the search for a new chat; mail and chats of one entry in one line; names in groups.
 
 The way for each system, above all inside the Mac and Flatpak sandboxes, is tried out at the start of stage 2. Import of a vCard file works everywhere as the fallback.
 

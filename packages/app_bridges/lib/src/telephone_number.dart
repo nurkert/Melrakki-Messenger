@@ -43,6 +43,74 @@ bool hasZeroTooMany(String typed) {
 bool isLikeNumber(String typed) =>
     RegExp(r'^\+?[0-9]{5,20}$').hasMatch(_withoutFillers(typed));
 
+/// The codes of countries in which a number is dialled with one zero that goes
+/// when it is called from abroad. Only such a number is surely one without its
+/// country, and not one without the code of a town: Austria, Australia, Belgium,
+/// Switzerland, Germany, Finland, France, the United Kingdom, Ireland, the
+/// Netherlands, New Zealand and Sweden.
+const _dialledWithZero = {
+  '43', '61', '32', '41', '49', '358', '33', '44', '353', '31', '64', '46', //
+};
+
+/// The code of the country of [number], which is written with it, as in
+/// +4915550100. North America has one for all.
+String? countryOf(String number) {
+  if (!_international.hasMatch(number)) return null;
+  final digits = number.substring(1);
+  return digits.startsWith(RegExp('[17]'))
+      ? digits[0]
+      : _two.contains(digits.substring(0, 2))
+      ? digits.substring(0, 2)
+      : digits.substring(0, 3);
+}
+
+/// The country that is meant where somebody has [written] numbers without one:
+/// that of their [own], or else the one that is clearly the most frequent among
+/// those that are written with it. Null if neither says it. The language of a
+/// device says nothing about it.
+String? countryAmong(
+  Iterable<String> written, {
+  Iterable<String> own = const [],
+}) {
+  final mine = {for (final number in own) ?countryOf(number)};
+  if (mine.length == 1) return mine.single;
+  final counts = <String, int>{};
+  for (final number in written.map(numberToSend).nonNulls.toSet()) {
+    if (countryOf(number) case final country?) {
+      counts.update(country, (count) => count + 1, ifAbsent: () => 1);
+    }
+  }
+  final all = counts.entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  if (all.isEmpty || all.first.value < _leastNumbers) return null;
+  final others = all.skip(1).fold(0, (sum, one) => sum + one.value);
+  return all.first.value >= 2 * others ? all.first.key : null;
+}
+
+/// From fewer nobody can tell what is usual.
+const _leastNumbers = 3;
+
+/// The same as [numberToSend], also for a number that was written without a
+/// country by somebody in [country], such as 49. Null wherever more than one
+/// number could be meant.
+///
+/// Only to compare a number with one that is known in full. None made here may
+/// be dialled or sent.
+String? numberToCompare(String written, {String? country}) {
+  final whole = numberToSend(written);
+  if (whole != null) return whole;
+  final digits = _withoutFillers(written);
+  if (country == '1') {
+    return RegExp(r'^1?[2-9][0-9]{2}[2-9][0-9]{6}$').hasMatch(digits)
+        ? '+1${digits.substring(digits.length - 10)}'
+        : null;
+  }
+  return _dialledWithZero.contains(country) &&
+          RegExp(r'^0[1-9][0-9]{6,12}$').hasMatch(digits)
+      ? numberToSend('+$country${digits.substring(1)}')
+      : null;
+}
+
 String _withoutFillers(String typed) {
   final number = typed
       // The zero that is only dialled within the country.

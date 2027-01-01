@@ -9,6 +9,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../address_book/book_texts.dart';
+import '../address_book/person_entry.dart';
 import '../chats/chat_actions.dart';
 import '../chats/chat_settings_controller.dart';
 import '../chats/partings.dart';
@@ -664,7 +666,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
                         }
                   case final about?)
                 Text(
-                  about,
+                  [about, ?texts.nameThere(chat)].join('\n'),
                   style: theme.text(
                     AppTextSizes.small,
                     color: theme.colors.textMuted,
@@ -688,6 +690,7 @@ class _ChatDialogState extends ConsumerState<ChatDialog> {
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: head,
             ),
+            EntryOffer(chat: chat),
             if (state.topic case final topic?)
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),

@@ -6,6 +6,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_player/app_player.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../address_book/address_book.dart';
 import '../commands/recent_commands.dart';
 import '../mail/mail_providers.dart';
 import '../media/chosen_files.dart';
@@ -93,16 +94,30 @@ final userIdProvider = Provider<String?>((ref) {
   return ref.watch(accountProvider).identity?.userId;
 });
 
-/// Newest activity first.
-final chatsProvider = NotifierProvider<_Chats, List<Chat>>(_Chats.new);
+/// Newest activity first. Whoever stands in the address book of this device is
+/// called and looks as there.
+final chatsProvider = NotifierProvider<_Chats, List<Chat>>(
+  () => _Chats(isBooked: true),
+);
+
+/// The same without the address book, for what leaves the app, such as notices.
+final serviceChatsProvider = NotifierProvider<_Chats, List<Chat>>(
+  () => _Chats(isBooked: false),
+);
 
 final class _Chats extends Notifier<List<Chat>> {
+  _Chats({required this.isBooked});
+
+  final bool isBooked;
+
   @override
   List<Chat> build() {
     final account = ref.watch(accountProvider);
-    final updates = account.chatUpdates.listen((next) => state = next);
+    final people = isBooked ? ref.watch(bookedPeopleProvider) : null;
+    List<Chat> named(List<Chat> chats) => people?.nameIn(chats) ?? chats;
+    final updates = account.chatUpdates.listen((next) => state = named(next));
     ref.onDispose(updates.cancel);
-    return account.chats;
+    return named(account.chats);
   }
 }
 
@@ -520,9 +535,7 @@ final shownChatsProvider = Provider<List<Chat>>((ref) {
         if (!leaving.containsKey(chat.id)) chat,
     ]))
       // Each way has its own name for the person.
-      if ([
-            for (final one in chat.all) ...[?one.name, ...one.people],
-          ].join(' ')
+      if ([for (final one in chat.all) ...one.allNames].join(' ')
           case final names
           when words.every(SearchText.fold(names).contains) ||
               query.matches(names))
@@ -790,6 +803,11 @@ String _nameToCompare(Chat chat) {
 /// by the ID of the chat.
 final namesakesProvider = Provider<Map<String, Apart>>(
   (ref) => _namesakesAmong(ref.watch(chatsProvider)),
+);
+
+/// The same for notices, which know nothing of the address book.
+final serviceNamesakesProvider = Provider<Map<String, Apart>>(
+  (ref) => _namesakesAmong(ref.watch(serviceChatsProvider)),
 );
 
 /// The same for the lines of the list, where the ways of one person need no

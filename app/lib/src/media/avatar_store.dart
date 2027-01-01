@@ -9,6 +9,7 @@ import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../address_book/book_pictures.dart';
 import '../chats/session_providers.dart';
 
 /// How large the picture of a chat is in a row of the list.
@@ -229,7 +230,7 @@ final class _MemoryPressure with WidgetsBindingObserver {
 /// Lives as long as the vault is open and somebody is signed in.
 final avatarStoreProvider = Provider<AvatarStore>((ref) {
   ref.watch(userIdProvider);
-  final store = AvatarStore(ref.watch(accountProvider).pictures);
+  final store = AvatarStore(ref.watch(shownPicturesProvider));
   final pressure = _MemoryPressure(store.shrink);
   ref.onDispose(() {
     pressure.dispose();

@@ -144,7 +144,7 @@ Replies and reactions work at all of them. WhatsApp, Signal, Messenger and Insta
 | **Your yes on all devices** | Each device asks for itself which bridges it may show like other chats |
 | **Older messages** | You see what the bridge brought along when it made the chat. The app cannot fetch what is older |
 | **Leaving a group there, muting and archiving there** | From here you cannot. Taking a chat out of the list normally leaves you in the group at the service, and a chat that you mute or move to the quiet ones here stays as it is there. The bridge does not pass that on, or only if its server is set up so, which the app cannot see. Do it in the service's own app |
-| **Names from your address book** | The app does not read it. You see the name that the bridge gives |
+| **Names from your contacts** | The app can use them if you switch that on; on Linux and Windows it reads a vCard file. It needs the telephone number, and the bridge does not always name one: WhatsApp now has people without it, and Instagram has none. Then you say yourself which contact it is |
 
 ## When something goes wrong
 

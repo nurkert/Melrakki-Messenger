@@ -43,6 +43,8 @@
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Names, numbers and mail addresses stay on this device. They only give chats the names and pictures that you know.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>For voice messages that you record.</string>
 	<key>NSPrincipalClass</key>

@@ -1225,6 +1225,7 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       contactId: contact,
       likelyId: likely,
       pictureId: client.pictureOfChat(room, contactId: person),
+      number: person == null ? null : _bridged.numberIn(room, person),
       isEncrypted: client.isEncrypted(room),
       unread: isWithBot ? 0 : _overviews!.unread(room),
       mentions: isWithBot ? 0 : _overviews!.mentions(room),
@@ -1306,6 +1307,11 @@ final class MatrixAccount implements ChatAccount, HasConnections {
       bot: person(bot),
       hidden: [for (final id in look.hidden) person(id)],
       own: _bridged.ownOf(look),
+      ownNumber: _bridged
+          .ownOf(look)
+          .map((id) => _bridged.numberIn(room, id))
+          .nonNulls
+          .firstOrNull,
       people: look.people,
       botChatId: _bridged.botChatWith(bot),
     );

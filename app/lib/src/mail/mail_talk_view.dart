@@ -1336,6 +1336,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView>
       doubt: doubt,
       icon: isFalse ? AppIcons.warning : AppIcons.info,
       warns: isFalse,
+      isBrief: mail.mark == SenderMark.notChecked,
       onDoubt: doubt == null
           ? null
           : () => explainSender(context, mail, () => _check(mail)),

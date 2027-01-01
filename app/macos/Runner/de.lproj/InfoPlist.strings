@@ -1,0 +1,3 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+"NSContactsUsageDescription" = "Namen, Nummern und Mail-Adressen bleiben auf diesem Gerät. Sie geben Unterhaltungen nur die Namen und Bilder, die du kennst.";
+"NSMicrophoneUsageDescription" = "Für Sprachnachrichten, die du aufnimmst.";

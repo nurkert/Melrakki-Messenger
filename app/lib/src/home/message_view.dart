@@ -935,6 +935,7 @@ class MessageView extends ConsumerWidget {
                 for (final p in [...before.people, ...reaction.people]) p.id: p,
               }.values.toList(),
               isMine: before.isMine || reaction.isMine,
+              ownAtService: {...before.ownAtService, ...reaction.ownAtService},
             );
     }
     return merged.values.toList();
@@ -972,7 +973,7 @@ class MessageView extends ConsumerWidget {
           AppReaction(
             symbol: reaction.symbol,
             count: reaction.count,
-            isMine: reaction.isMine,
+            isMine: reaction.isOwn,
             isPending: waiting.contains(reaction.symbol),
             label: switch (texts.reaction(
               reaction,
