@@ -77,6 +77,9 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
   bool _isInFront = true;
   bool _isAtNewest = false;
   bool _isReading = false;
+
+  /// Something has changed since [_isReading], which was not looked at.
+  bool _looksAgain = false;
   bool _isLoadingOlder = false;
   bool _isSending = false;
   MailFailure? _olderFailure;
@@ -162,6 +165,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
 
   void _checkRead() {
     final open = _open;
+    if (_isReading) _looksAgain = true;
     if (!mounted ||
         open == null ||
         _isReading ||
@@ -174,11 +178,15 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
       return;
     }
     _isReading = true;
+    _looksAgain = false;
     unawaited(
       open
           .markRead()
           .then((_) {}, onError: (_) {})
-          .whenComplete(() => _isReading = false),
+          .whenComplete(() {
+            _isReading = false;
+            if (_looksAgain) _checkRead();
+          }),
     );
   }
 

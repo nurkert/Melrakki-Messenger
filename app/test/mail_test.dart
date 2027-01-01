@@ -2,6 +2,8 @@
 //
 // Mail between the chats: the accounts, the list, a conversation and a new mail.
 
+import 'dart:async';
+
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/new_chat_dialog.dart';
 import 'package:app/src/mail/mail_accounts_dialog.dart';
@@ -591,6 +593,27 @@ void main() {
       desk.tell();
       await app.settle();
       expect(desk.talks.single.unread, 1);
+    });
+
+    testWidgets('what comes while the others are marked as read is read too', (
+      tester,
+    ) async {
+      final desk = _desk();
+      final isDone = Completer<void>();
+      desk.reading = () => isDone.future;
+      final app = await _start(tester, desk);
+      await _open(app, shows: 'See you on Friday');
+      final talk = desk.stored.single;
+      talk.mails = [
+        FakeMailItem('And bring wood', time: DateTime.now(), isUnread: true),
+        ...talk.mails,
+      ];
+      desk.tell();
+      await app.settle();
+      expect(desk.talks.single.unread, 1);
+      isDone.complete();
+      await app.settle();
+      expect(desk.talks.single.unread, 0);
     });
 
     testWidgets('the open one is unread again from the list, and stays so', (

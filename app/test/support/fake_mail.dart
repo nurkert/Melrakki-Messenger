@@ -149,6 +149,9 @@ final class FakeMailDesk implements MailDesk {
   var _next = 1;
 
   /// What the next call of these fails with.
+  /// Mails are marked as read, and whoever asked still waits for this.
+  Future<void> Function()? reading;
+
   MailFailure? addFailure, sendFailure, sourceFailure, openFailure;
   MailFailure? lookFailure, unsubscribeFailure;
   List<MailSettingsProposal> proposals = const [];
@@ -678,6 +681,7 @@ final class FakeOpenTalk implements OpenMailTalk {
       mail.isUnread = false;
     }
     _desk.tell();
+    await _desk.reading?.call();
   }
 
   @override
