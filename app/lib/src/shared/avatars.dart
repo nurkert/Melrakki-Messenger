@@ -47,7 +47,8 @@ class ChatAvatar extends ConsumerWidget {
     final ways = this.ways ?? chat?.joined ?? const [];
     final signs = [
       if (ways.length > 1)
-        for (final way in ways) _lookOf(way)
+        // Always in the same order, whoever wrote last.
+        ...ways.map(_lookOf).toList()..sort((a, b) => a.index - b.index)
       else if (chat case final chat?
           when chat.bridge != null || ref.watch(showsMatrixSignProvider))
         _lookOf(chat),
