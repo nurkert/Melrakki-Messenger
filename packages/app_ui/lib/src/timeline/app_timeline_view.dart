@@ -577,15 +577,20 @@ class _AppTimelineViewState extends State<AppTimelineView> {
   List<String> _byMiddle() {
     final height = context.size!.height;
     final middle = (widget.topPadding + height - widget.bottomPadding) / 2;
-    final near = <(String, double)>[];
+    final near = <(String, double, double)>[];
     for (final id in _items.keys) {
       final place = _placeOf(id);
       if (place == null || _spotOf(id).keptAlive) continue;
       final away = math.max(place.top - middle, middle - place.bottom);
-      near.add((id, math.max(0, away)));
+      near.add((id, math.max(0, away), place.top));
     }
-    near.sort((a, b) => a.$2.compareTo(b.$2));
-    return [for (final (id, _) in near) id];
+    // Where two meet exactly in the middle, it is the upper one: the gap between
+    // them is a part of the lower one.
+    near.sort((a, b) {
+      final byDistance = a.$2.compareTo(b.$2);
+      return byDistance != 0 ? byDistance : a.$3.compareTo(b.$3);
+    });
+    return [for (final (id, _, _) in near) id];
   }
 
   /// What was hidden did not arrive when it is shown again.
