@@ -71,6 +71,14 @@ abstract final class DeviceHelp {
   /// Keeps the screen on, and a computer from falling asleep by itself.
   static Future<void> stayAwake({required bool on}) => _ask('stayAwake', on);
 
+  /// Keeps macOS from slowing down the app while nobody sees its window: it
+  /// would hear of messages late. The Mac still falls asleep by itself.
+  static Future<void> stayAttentive({required bool on}) async {
+    if (defaultTargetPlatform == TargetPlatform.macOS) {
+      await _ask('stayAttentive', on);
+    }
+  }
+
   static Future<bool> _ask(String method, [Object? arguments]) async {
     try {
       return await _channel.invokeMethod<bool>(method, arguments) ?? false;

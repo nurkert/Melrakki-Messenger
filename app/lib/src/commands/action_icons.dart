@@ -56,7 +56,9 @@ AppIconData iconOf(AppAction action) => switch (action) {
   AppAction.deleteMessage || AppAction.eraseDevice => AppIcons.trash,
   AppAction.reportMessage => AppIcons.flag,
   AppAction.retryFailed || AppAction.undo => AppIcons.retry,
-  AppAction.takeBackFailed || AppAction.closeWindow => AppIcons.close,
+  AppAction.takeBackFailed ||
+  AppAction.closeWindow ||
+  AppAction.quit => AppIcons.close,
   AppAction.recordVoiceMessage => AppIcons.mic,
   AppAction.shareLocation => AppIcons.place,
   AppAction.newPoll => AppIcons.poll,
@@ -77,5 +79,5 @@ AppIconData iconOf(AppAction action) => switch (action) {
   AppAction.openWorkplaceChats => AppIcons.check,
   AppAction.focusComposer || AppAction.openShortcuts => AppIcons.keys,
   AppAction.minimizeWindow => AppIcons.minimize,
-  AppAction.toggleFullScreen => AppIcons.maximize,
+  AppAction.toggleFullScreen || AppAction.showWindow => AppIcons.maximize,
 };

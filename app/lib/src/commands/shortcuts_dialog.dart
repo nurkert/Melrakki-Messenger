@@ -121,6 +121,7 @@ class _ShortcutsDialogState extends ConsumerState<ShortcutsDialog> {
   bool _isOffered(AppAction action) =>
       action.isOffered &&
       !(action.isForWindow && isTouchPlatform) &&
+      action.isOn(isApple: isApplePlatform) &&
       !(action.isForWorkplace && ref.read(keptChatsProvider) == null) &&
       switch (action) {
         AppAction.lock => ref.read(protectionProvider).isProtected,

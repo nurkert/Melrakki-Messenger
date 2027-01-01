@@ -75,6 +75,8 @@ sh tool/screenshots.sh         # after a visible change: draws docs/screenshots;
 
 `sh tool/with_mail_server.sh <command>` puts mail servers beside a command, also hostile ones; see `server/mail/README.md`. Use it after changes in `app_mail`, as in `sh tool/with_mail_server.sh sh tool/check_app.sh app_mail`: without them the tests of everything that talks to a server are left out. CI always does.
 
+`sh tool/test_notices.sh` closes the window of the real app and looks whether a new message still gives a notice and the window comes back. Use it after a change to the window or the notices of a computer; CI does so on macOS and Linux.
+
 `sh tool/test_web.sh` signs in on the page of an invented service with the real web engine of this system and looks for what is left on the disk. Use it after a change in `app_web` or to the window for such a page; CI does so on macOS and Linux. `sh tool/test_web.sh iphone` does the same in a simulator, also with real fingers; it needs Xcode with a simulator of iOS. `python3 server/with_bridge.py env WEB_TARGET=integration_test/bridge_sign_in_test.dart sh tool/test_web.sh` goes through the screens of the app instead, beside the simulated bridge.
 
 While you work, `sh tool/check_app.sh changed` runs only what the changes since `main` can break, and `sh tool/check_app.sh app_core` one package. CI runs all parts side by side before a merge.

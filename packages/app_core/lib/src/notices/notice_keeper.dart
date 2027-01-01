@@ -66,6 +66,7 @@ final class NoticeKeeper {
   Timer? _timer;
 
   NoticeLevel _level = NoticeLevel.off;
+  NoticeLevel get level => _level;
   set level(NoticeLevel value) {
     if (value == _level) return;
     _level = value;

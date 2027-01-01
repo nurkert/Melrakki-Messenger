@@ -140,8 +140,9 @@ final class SystemNotices: NSObject, UNUserNotificationCenterDelegate {
 
   private func open(_ id: String) {
     #if os(macOS)
-      // The system brings the app to the front, but no window out of the Dock.
-      NSApp.windows.first { $0.isMiniaturized }?.deminiaturize(nil)
+      // The system brings the app to the front, but no window out of the Dock,
+      // and none that was closed.
+      NSApp.showMainWindow()
     #endif
     if isHeard {
       channel?.invokeMethod("open", arguments: id)

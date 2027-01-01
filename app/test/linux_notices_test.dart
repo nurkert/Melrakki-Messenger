@@ -141,6 +141,7 @@ void main() {
       expect(hints['desktop-entry'], const DBusString(PermanentIds.appId));
       expect(hints['urgency'], const DBusByte(1));
       expect(hints, isNot(contains('suppress-sound')));
+      expect(hints['sound-name'], const DBusString('message-new-instant'));
     });
 
     test('gets the picture from memory, and none if there is none', () async {
@@ -177,13 +178,67 @@ void main() {
 
     test('that reads no markup gets the text as it is', () async {
       abilities = ['body'];
-      addTearDown(() => abilities = ['body', 'body-markup']);
+      addTearDown(() => abilities = ['actions', 'body', 'body-markup']);
       final notices = await start();
       await notices.show('a', words, NoticeAlert.quiet);
       expect(service.last.values[4].asString(), _evil);
       final hints = service.last.values[6].asStringVariantDict();
       expect(hints['urgency'], const DBusByte(0));
       expect(hints['suppress-sound'], const DBusBoolean(true));
+      expect(hints, isNot(contains('sound-name')));
+    });
+
+    test('that knows no clicks is offered none', () async {
+      var notices = await start();
+      await notices.show('a', words, NoticeAlert.loud);
+      expect(service.last.values[5].asStringArray(), ['default', '']);
+      await notices.close();
+      await desktop.releaseName(name);
+      await desktop.unregisterObject(service);
+      abilities = ['body'];
+      addTearDown(() => abilities = ['actions', 'body', 'body-markup']);
+      notices = await start();
+      await notices.show('a', words, NoticeAlert.loud);
+      expect(service.last.values[5].asStringArray(), isEmpty);
+    });
+
+    test('that is started again knows none of the old numbers', () async {
+      final notices = await start();
+      var changes = 0;
+      notices.onChanged = () => changes++;
+      await notices.show('a', words, NoticeAlert.loud);
+      await desktop.releaseName(name);
+      await until(() => changes == 1);
+      expect(await notices.permission(), NoticePermission.missing);
+      abilities = ['actions', 'body'];
+      addTearDown(() => abilities = ['actions', 'body', 'body-markup']);
+      await desktop.requestName(name);
+      await until(() => changes == 2);
+      expect(await notices.permission(), NoticePermission.granted);
+      service.calls.clear();
+
+      // 7 may belong to another app by now.
+      await notices.withdraw('a');
+      await notices.show('a', words, NoticeAlert.update);
+      expect(service.calls, isEmpty);
+      await notices.show('a', words, NoticeAlert.loud);
+      expect(service.last.values[1], const DBusUint32(0));
+      expect(service.last.values[4].asString(), _evil, reason: 'asked anew');
+    });
+
+    test('that comes after the app is heard of', () async {
+      final late = connect(isSandboxed: false);
+      var changes = 0;
+      late.onChanged = () => changes++;
+      expect(await late.permission(), NoticePermission.missing);
+      service = _Service(
+        DBusObjectPath(path),
+        (_) => DBusMethodSuccessResponse([DBusArray.string(abilities)]),
+      );
+      await desktop.registerObject(service);
+      await desktop.requestName(name);
+      await until(() => changes == 1);
+      expect(await late.permission(), NoticePermission.granted);
     });
 
     test('replaces and withdraws by the number it gave', () async {
@@ -353,7 +408,7 @@ void main() {
         'hide-content-on-lock-screen',
         'show-as-new',
       ]);
-      expect(notice, isNot(contains('sound')));
+      expect(notice['sound'], const DBusString('default'));
       await notices.show('a', (
         title: 'T',
         text: '',
