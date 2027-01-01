@@ -304,6 +304,9 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
       for (final mark in marks)
         TextRange(start: mark.start + start, end: mark.end + start),
     ];
+    final address = texts.apart(
+      ref.watch(namesakesProvider.select((n) => n[hit.chatId])),
+    );
     return AppSearchHit(
       avatar: ChatAvatar(
         chat: chat,
@@ -311,9 +314,8 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
         size: widget.isNarrow ? 52 : 40,
       ),
       name: name,
-      address: texts.apart(
-        ref.watch(namesakesProvider.select((n) => n[hit.chatId])),
-      ),
+      // As in the list of chats: the sign at the picture says the service.
+      address: chat != null && signSaysService(chat) ? null : address,
       time: texts.listTime(context, hit.time, now),
       sender: names || isInThread ? texts.previewFrom(from, '') : '',
       text: text,
@@ -323,7 +325,7 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
           view.openId == hit.messageId &&
           ref.watch(openChatProvider) == hit.chatId,
       label: texts.searchHitSpoken(
-        name,
+        [name, ?address].join(', '),
         isInThread ? texts.hitInThread(sender) : sender,
         texts.listTimeSpoken(hit.time, now) ??
             texts.moment(context, hit.time, now),

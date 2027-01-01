@@ -265,14 +265,19 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
               itemCount: found.length,
               itemBuilder: (context, i) {
                 final chat = found[i];
+                final apart = namesakes[chat.id];
+                final name = texts.chatName(chat);
                 final about = [
-                  ?texts.apart(namesakes[chat.id]),
+                  ?texts.apartFromSign(chat, apart),
                   if (!chat.isEncrypted) texts.chatUnencrypted,
                 ];
                 return AppPersonRow(
                   key: ValueKey(chat.id),
                   avatar: ChatAvatar(chat: chat, size: 32),
-                  title: texts.chatName(chat),
+                  title: name,
+                  spokenTitle: apart is ApartByService && signSaysService(chat)
+                      ? '$name, ${texts.apart(apart)}'
+                      : null,
                   text: about.isEmpty ? null : about.join(' · '),
                   isWhole: true,
                   isNext: _isTyped && i == 0,

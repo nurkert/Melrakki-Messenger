@@ -544,6 +544,11 @@ class MessageView extends ConsumerWidget {
           startsChat && isSaid && message.protection == Protection.restored)
         texts.backupStarts,
     ];
+    final hasFailedChange =
+        !isGone &&
+        messages.any(
+          (m) => m.pending.any((c) => c.delivery == Delivery.failed),
+        );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: side),
       child: Column(
@@ -559,7 +564,7 @@ class MessageView extends ConsumerWidget {
             text: place == null && poll == null && sticker == null ? text : '',
             isMine: isMine,
             isQuiet: !isPlain,
-            isLast: isLast,
+            isFirst: isFirst,
             joinsAbove: row.joinsOlder && !isFirst,
             joinsBelow: row.joinsNewer && !isLast,
             isPending: isSending || isGoing,
@@ -748,13 +753,6 @@ class MessageView extends ConsumerWidget {
                     sender.name,
                     id: sender.id,
                     color: theme.personText(message.senderId),
-                    avatar: !isGroup
-                        ? null
-                        : (size) => PersonAvatar(
-                            message.sender,
-                            chatId: chatId,
-                            size: size,
-                          ),
                     onPressed: leadsToSender
                         ? () => actions.openSender(message)
                         : null,
@@ -812,6 +810,7 @@ class MessageView extends ConsumerWidget {
                     gapBelow: isLast && note == null && seenBy == null
                         ? theme.space(_gap)
                         : 0,
+                    liesOnNext: !isLast && seenBy == null && !hasFailedChange,
                   ),
           ),
           for (final change in messages.expand((m) => m.pending))
@@ -928,6 +927,7 @@ class MessageView extends ConsumerWidget {
     List<Message> messages,
     List<Reaction> reactions, {
     required double gapBelow,
+    required bool liesOnNext,
   }) {
     // An own one is taken back where it is, a new one goes to the first.
     Message about(String symbol) => messages.firstWhere(
@@ -945,6 +945,7 @@ class MessageView extends ConsumerWidget {
     return AppReactions(
       arriving: arriving,
       gapBelow: gapBelow,
+      liesOnNext: liesOnNext,
       onDetails: () => actions.openDetails(messages.first),
       more: more > 0 ? more : 0,
       moreLabel: texts.reactionsMore(more),

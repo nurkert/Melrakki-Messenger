@@ -83,8 +83,8 @@ class PersonAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => person.pictureId == null
-      // Nothing can come, so nobody has to wait for it. In a conversation there
-      // is one beside nearly every message.
+      // Nothing can come, so nobody has to wait for it. A long
+      // list has many of them.
       ? AppAvatar(
           id: person.id,
           name: person.shownName,

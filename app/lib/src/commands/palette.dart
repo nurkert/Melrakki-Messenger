@@ -87,15 +87,14 @@ class _Palette extends ConsumerWidget {
           final chat = byId[chatId]!;
           final name = texts.chatName(chat);
           final address = texts.apart(namesakes[chatId]);
+          final shown = texts.apartFromSign(chat, namesakes[chatId]);
           final note = through == null
               ? null
               : texts.paletteThrough(foreignName(through));
           return AppPaletteEntry(
             value: target,
             title: name,
-            text: isSheet && note != null
-                ? [?address, note].join('\n')
-                : address,
+            text: isSheet && note != null ? [?shown, note].join('\n') : shown,
             note: isSheet ? null : note,
             leading: ChatAvatar(chat: chat, size: 30),
             label: [texts.paletteChat(name), ?address, ?note].join(', '),

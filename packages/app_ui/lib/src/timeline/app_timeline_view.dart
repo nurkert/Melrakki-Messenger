@@ -22,6 +22,7 @@ import '../touch/app_keyboard_space.dart';
 import 'app_bubble.dart' show AppDaySign;
 import 'app_bubble_shape.dart';
 import 'app_lit.dart';
+import 'app_reach.dart';
 
 /// Scrolls messages with the newest at the bottom.
 ///
@@ -347,9 +348,9 @@ class _AppTimelineViewState extends State<AppTimelineView> {
     _day.value = day.isLabelled && top + 16 > sign ? null : day.text;
   }
 
-  /// Whether the lit one stands on the older side of [_center].
-  bool get _isLitOlder => switch (_lit) {
-    final id? => widget.ids.indexOf(id) >= _newer,
+  /// Whether the lit one stands on the newer side of [_center].
+  bool get _isLitNewer => switch (_lit) {
+    final id? => widget.ids.indexOf(id) < _newer,
     null => false,
   };
 
@@ -576,15 +577,20 @@ class _AppTimelineViewState extends State<AppTimelineView> {
   List<String> _byMiddle() {
     final height = context.size!.height;
     final middle = (widget.topPadding + height - widget.bottomPadding) / 2;
-    final near = <(String, double)>[];
+    final near = <(String, double, double)>[];
     for (final id in _items.keys) {
       final place = _placeOf(id);
       if (place == null || _spotOf(id).keptAlive) continue;
       final away = math.max(place.top - middle, middle - place.bottom);
-      near.add((id, math.max(0, away)));
+      near.add((id, math.max(0, away), place.top));
     }
-    near.sort((a, b) => a.$2.compareTo(b.$2));
-    return [for (final (id, _) in near) id];
+    // Where two meet exactly in the middle, it is the upper one: the gap between
+    // them is a part of the lower one.
+    near.sort((a, b) {
+      final byDistance = a.$2.compareTo(b.$2);
+      return byDistance != 0 ? byDistance : a.$3.compareTo(b.$3);
+    });
+    return [for (final (id, _, _) in near) id];
   }
 
   /// What was hidden did not arrive when it is shown again.
@@ -1054,10 +1060,11 @@ class _AppTimelineViewState extends State<AppTimelineView> {
                     center: _center,
                     // The fixed point lies above the floating field.
                     anchor: (bottom / height).clamp(0, 1),
-                    // The part with the lit message lies above the other one.
-                    paintOrder: _isLitOlder
-                        ? SliverPaintOrder.lastIsTop
-                        : SliverPaintOrder.firstIsTop,
+                    // The older part lies above the newer one, as reactions lie
+                    // on the next message, unless one in the newer part is lit.
+                    paintOrder: _isLitNewer
+                        ? SliverPaintOrder.firstIsTop
+                        : SliverPaintOrder.lastIsTop,
                     physics: _FollowNewest(
                       isPlacing: () => _isPlacing,
                       isHolding: () => _isHolding,
@@ -1292,7 +1299,7 @@ class _Messages extends SliverList {
 /// that changes nothing for a list out of sight, which is asked again with the
 /// same answer until the view gives up. Nobody sees it, so it puts its items
 /// right by itself.
-class _RenderMessages extends RenderSliverList implements LitPlane {
+class _RenderMessages extends RenderSliverList implements LitPlane, ReachPlane {
   _RenderMessages({required super.childManager});
 
   final _lit = <RenderObject>{};
@@ -1302,21 +1309,75 @@ class _RenderMessages extends RenderSliverList implements LitPlane {
     if (isLit ? _lit.add(thing) : _lit.remove(thing)) markNeedsPaint();
   }
 
-  bool _holdsLit(RenderBox child) => _lit.any((thing) {
+  final _reaching = <AppRenderReach>{};
+
+  @override
+  void setReaching(AppRenderReach thing, {required bool isThere}) {
+    isThere ? _reaching.add(thing) : _reaching.remove(thing);
+    if (attached) markNeedsPaint();
+  }
+
+  /// The messages in which [things] are.
+  Set<RenderObject> _holding(Iterable<RenderObject> things) => {
+    for (final thing in things)
+      if (_childWith(thing) case final child?) child,
+  };
+
+  RenderObject? _childWith(RenderObject thing) {
     RenderObject? node = thing;
-    while (node != null && node != child) {
+    while (node != null && node.parent != this) {
       node = node.parent;
     }
-    return node != null;
-  });
+    return node;
+  }
 
-  /// As the base does it, but what is lit comes last, above its neighbours. Only
-  /// the order changes, and every message keeps the picture that it has.
+  /// What lies on another message than its own is asked first. That can be one
+  /// of the other part of the list.
+  @override
+  bool hitTestChildren(
+    SliverHitTestResult result, {
+    required double mainAxisPosition,
+    required double crossAxisPosition,
+  }) {
+    final isDown =
+        applyGrowthDirectionToAxisDirection(
+          constraints.axisDirection,
+          constraints.growthDirection,
+        ) ==
+        AxisDirection.down;
+    final at = Offset(
+      crossAxisPosition,
+      isDown ? mainAxisPosition : geometry!.paintExtent - mainAxisPosition,
+    );
+    var isHit = false;
+    parent!.visitChildren((part) {
+      if (part is! _RenderMessages) return;
+      for (final thing in part._reaching) {
+        if (isHit || !thing.hasSize) continue;
+        isHit = BoxHitTestResult.wrap(result).addWithPaintTransform(
+          transform: thing.getTransformTo(this),
+          position: at,
+          hitTest: thing.hitDrawn,
+        );
+      }
+    });
+    return isHit ||
+        super.hitTestChildren(
+          result,
+          mainAxisPosition: mainAxisPosition,
+          crossAxisPosition: crossAxisPosition,
+        );
+  }
+
+  /// As the base does it, but what reaches beyond its message comes after its
+  /// neighbours, and what is lit comes last. Only the order changes, and every
+  /// message keeps the picture that it has.
   @override
   void paint(PaintingContext context, Offset offset) {
     _lit.removeWhere((thing) => !thing.attached);
-    if (_lit.isEmpty) return super.paint(context, offset);
-    final above = <RenderBox>[];
+    if (_lit.isEmpty && _reaching.isEmpty) return super.paint(context, offset);
+    final (lit, reaching) = (_holding(_lit), _holding(_reaching));
+    final (above, highest) = (<RenderBox>[], <RenderBox>[]);
     void draw(RenderBox child) {
       final at = childMainAxisPosition(child);
       if (at >= constraints.remainingPaintExtent ||
@@ -1332,9 +1393,14 @@ class _RenderMessages extends RenderSliverList implements LitPlane {
     }
 
     for (var child = firstChild; child != null; child = childAfter(child)) {
-      _holdsLit(child) ? above.add(child) : draw(child);
+      lit.contains(child)
+          ? highest.add(child)
+          : reaching.contains(child)
+          ? above.add(child)
+          : draw(child);
     }
     above.forEach(draw);
+    highest.forEach(draw);
   }
 
   @override

@@ -73,7 +73,7 @@ void main() {
                             gapAbove: 1,
                             joinsAbove: i + 1 < now.length,
                             joinsBelow: i > 0,
-                            isLast: i == 0,
+                            isFirst: i + 1 == now.length,
                             isFocused: id == focused,
                             semanticLabel: id,
                             media: isWords
@@ -175,9 +175,10 @@ void main() {
       );
       final place = tester.getRect(look('long'));
       expect(freeIsRight ? place.left : 400 - place.right, 0);
+      // The first one points to its writer.
       expect(at(tester, 'above'), (
         freeTop: _round,
-        top: _round,
+        top: _small,
         freeBottom: _small,
         bottom: _small,
       ));
@@ -187,12 +188,12 @@ void main() {
         freeBottom: _round,
         bottom: _small,
       ));
-      // The last one ends the block, and points to its writer.
+      // The last one ends the block.
       expect(at(tester, 'below'), (
         freeTop: _small,
         top: _small,
         freeBottom: _round,
-        bottom: _small,
+        bottom: _round,
       ));
 
       // It is drawn so, too: what is cut off at the corners is empty.
@@ -377,9 +378,9 @@ void main() {
     await show(tester, [('a', 200)]);
     expect(of(tester, 'a'), (
       freeTop: _round,
-      top: _round,
+      top: _small,
       freeBottom: _round,
-      bottom: _small,
+      bottom: _round,
     ));
     final size = tester.getSize(look('a'));
     items.value = [('b', 90), ('a', 200)];

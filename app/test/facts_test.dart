@@ -248,7 +248,8 @@ void main() {
   fact('Writer', two, (tester) {
     expect(within('one', find.textContaining('Ben')), findsOneWidget);
     expect(within('two', find.textContaining('Ben')), findsNothing);
-    expect(within('one', find.byType(AppAvatar)), findsOneWidget);
+    // Their picture is on their page.
+    expect(within('one', find.byType(AppAvatar)), findsNothing);
     expect(within('two', find.byType(AppAvatar)), findsNothing);
     expect(spoken(tester, 'two'), contains('Ben'));
   });

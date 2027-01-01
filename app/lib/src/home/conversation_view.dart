@@ -1707,10 +1707,12 @@ class _ConversationViewState extends ConsumerState<ConversationView>
     );
   }
 
-  /// What somebody reads stays where it is, from its upper edge on. At the
-  /// newest message the view follows by itself.
+  /// What somebody reads stays where it is, from the upper edge of its bubble
+  /// on: a line can come above that in the same row, such as where the messages
+  /// from the backup begin. At the newest message the view follows by itself.
   void _holdPlace([String? first]) => _scroll.hold(
-    part: (row) => row.findRenderObject() as RenderBox?,
+    part: (row) =>
+        AppBubble.boxBelow(row) ?? row.findRenderObject() as RenderBox?,
     first: first,
   );
 

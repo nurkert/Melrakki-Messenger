@@ -91,9 +91,9 @@ final class AppBubbleShape extends ChangeNotifier
   BorderRadius get value {
     Radius corner(double joint, double joined) =>
         Radius.circular(lerpDouble(_round, joined, joint)!);
-    final top = corner(_joints.top, _small);
+    final top = corner(_joints.point, _small);
     final freeTop = corner(_joints.top, _free(_above));
-    final bottom = corner(_joints.point, _small);
+    final bottom = corner(_joints.bottom, _small);
     final freeBottom = corner(_joints.bottom, _free(_below));
     return _isAtRight
         ? BorderRadius.only(
@@ -151,12 +151,12 @@ class AppShaped extends StatelessWidget {
     required this.isMine,
     required this.joinsAbove,
     required this.joinsBelow,
-    required this.isLast,
+    required this.isFirst,
     required this.child,
   });
 
   final AppBubbleShape shape;
-  final bool isMine, joinsAbove, joinsBelow, isLast;
+  final bool isMine, joinsAbove, joinsBelow, isFirst;
   final Widget child;
 
   @override
@@ -167,7 +167,7 @@ class AppShaped extends StatelessWidget {
         end: _Joints(
           joinsAbove ? 1 : 0,
           joinsBelow ? 1 : 0,
-          joinsBelow || isLast ? 1 : 0,
+          joinsAbove || isFirst ? 1 : 0,
         ),
       ),
       duration: theme.duration(AppDurations.fast),

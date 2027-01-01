@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// The line with the picture and the name of the writer in a group, and the way
-// from it to their page.
+// The line with the name of the writer in a group, and the way from it to their
+// page.
 import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/home/link_dialog.dart';
 import 'package:app/src/people/avatar_viewer.dart';
@@ -88,6 +88,10 @@ void main() {
       find.descendant(of: place, matching: what);
   Finder look(String text) => inside(bubble(text), find.byType(AppBubbleLook));
   Finder face(String text) => inside(look(text), find.byType(AppAvatar));
+  Finder writer(String text) => inside(
+    look(text),
+    find.byWidgetPredicate((w) => '${w.runtimeType}' == '_Name'),
+  );
 
   testApp('stands in the first bubble of a block, and no column beside it', (
     tester,
@@ -101,25 +105,43 @@ void main() {
       message('mine', sender: anna, time: _at(31)),
     ]);
     for (final first in ['one', 'alone', 'later']) {
-      expect(face(first), findsOneWidget, reason: first);
-      final picture = tester.getRect(face(first));
+      expect(writer(first), findsOneWidget, reason: first);
+      // No picture stands before the name.
+      expect(face(first), findsNothing, reason: first);
       final place = tester.getRect(look(first));
-      expect(picture.size, const Size.square(20));
-      expect(place.intersect(picture), picture);
       final name = tester.getRect(
         inside(
           look(first),
           find.textContaining(first == 'one' ? 'Mira' : 'Ben'),
         ),
       );
-      expect(name.left - picture.right, 6);
+      expect(place.intersect(name), name);
+      expect(name.left - place.left, closeTo(13, 0.1));
     }
     for (final other in ['two', 'three', 'mine']) {
-      expect(face(other), findsNothing, reason: other);
+      expect(writer(other), findsNothing, reason: other);
     }
     for (final text in ['one', 'two', 'three', 'alone', 'later']) {
       expect(tester.getRect(look(text)).left, 14, reason: text);
     }
+  });
+
+  testApp('a reaction within a block leaves the gap as it is', (tester) async {
+    final reaction = Reaction('👍', const [
+      Person(mira, 'Mira'),
+    ], isMine: false);
+    await open(tester, [
+      message('one', time: _at(0), reactions: [reaction]),
+      message('two', time: _at(1)),
+      message('three', time: _at(2), reactions: [reaction]),
+      message('from Mira', sender: mira, time: _at(3)),
+    ]);
+    double gap(String above, String below) =>
+        tester.getRect(look(below)).top - tester.getRect(look(above)).bottom;
+    expect(gap('one', 'two'), closeTo(1, 0.01));
+    expect(gap('two', 'three'), closeTo(1, 0.01));
+    // Between two people it stays clear of the next bubble.
+    expect(gap('three', 'from Mira'), greaterThan(11));
   });
 
   testApp('others may be wider in a group, own messages not', (tester) async {
@@ -145,19 +167,20 @@ void main() {
     await app.start(size: phone);
     await app.unlock();
     await app.tap(find.text('Ben'));
-    expect(face('hello'), findsNothing);
+    expect(writer('hello'), findsNothing);
     await tester.tapAt(tester.getTopLeft(look('hello')) + const Offset(20, 8));
     await app.settle();
     expect(find.byType(ChatDialog), findsNothing);
   });
 
-  testApp('picture and name lead to the page, and the way back closes it', (
+  testApp('the name leads to the page, and the way back closes it', (
     tester,
   ) async {
     final app = await open(tester, [message('hello', sender: ben)]);
-    final name = inside(look('hello'), find.textContaining('Ben'));
-    for (final target in [face('hello'), name]) {
-      await tester.tapAt(tester.getCenter(target));
+    final name = tester.getRect(writer('hello'));
+    // The edge of the bubble before it counts too.
+    for (final target in [name.center, name.centerLeft - const Offset(9, 0)]) {
+      await tester.tapAt(target);
       await app.settle();
       expect(find.byType(ChatDialog), findsOneWidget);
       expect(find.byType(MemberView), findsOneWidget);
@@ -174,7 +197,7 @@ void main() {
       message('hello you', sender: ben, time: _at(1)),
     ]);
     final place = tester.getRect(look('hello you'));
-    final x = tester.getCenter(face('hello you')).dx;
+    final x = tester.getCenter(writer('hello you')).dx;
     var (highest, lowest) = (double.infinity, 0.0);
     for (var y = place.top - 12; y < place.bottom; y += 1) {
       await tester.tapAt(Offset(x, y));
@@ -193,19 +216,31 @@ void main() {
     await app.settle();
     expect(find.byType(ChatDialog), findsNothing);
     // Holding is the menu, pulling is an answer.
-    await tester.longPressAt(tester.getCenter(face('hello you')));
+    await tester.longPressAt(tester.getCenter(writer('hello you')));
     await app.settle();
     expect(find.byType(ChatDialog), findsNothing);
     expect(find.text('Copy text'), findsOneWidget);
     await tester.tapAt(const Offset(5, 5));
     await app.settle();
     await tester.dragFrom(
-      tester.getCenter(face('hello you')),
+      tester.getCenter(writer('hello you')),
       const Offset(140, 0),
     );
     await app.settle();
     expect(find.byType(ChatDialog), findsNothing);
     expect(find.byType(AppReplyBar), findsOneWidget);
+  });
+
+  testApp('a short name is as wide as a finger', (tester) async {
+    await open(tester, [
+      message('hello you', sender: '@jo:example.org', name: 'Jo'),
+    ]);
+    final place = tester.getRect(look('hello you'));
+    final name = tester.getRect(writer('hello you'));
+    expect(name.right - place.left, lessThan(43));
+    await tester.tapAt(Offset(place.left + 43, name.center.dy));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatDialog), findsOneWidget);
   });
 
   testApp('a link right below the name comes first', (tester) async {
@@ -216,7 +251,7 @@ void main() {
       inside(look('https://example.org/a'), find.byType(RichText)).last,
     );
     expect(words, isNot(Rect.zero));
-    final line = tester.getRect(face('https://example.org/a'));
+    final line = tester.getRect(writer('https://example.org/a'));
     await tester.tapAt(Offset(line.center.dx, line.bottom + 7));
     await app.settle();
     expect(find.byType(ChatDialog), findsNothing);
@@ -227,7 +262,7 @@ void main() {
     final app = await open(tester, [
       message('hello', time: _at(1)),
     ], size: desktop);
-    final line = tester.getRect(face('hello'));
+    final line = tester.getRect(writer('hello'));
     await tester.tapAt(
       Offset(line.center.dx, line.bottom + 8),
       kind: PointerDeviceKind.mouse,
@@ -297,7 +332,7 @@ void main() {
         );
       },
     );
-    await app.tap(face('hello'));
+    await app.tap(writer('hello'));
     final large = inside(find.byType(ChatDialog), find.byType(AvatarButton));
     expect(tester.getSize(large), const Size.square(120));
     await tester.tap(large);
@@ -313,7 +348,7 @@ void main() {
     final app = await open(tester, [
       message('bye', sender: mira, name: 'Mira'),
     ]);
-    await app.tap(face('bye'));
+    await app.tap(writer('bye'));
     expect(app.account.settings['g']!.calls, contains('loadMembers'));
     final page = find.byType(ChatDialog);
     expect(inside(page, find.text('Mira')), findsWidgets);
@@ -349,10 +384,10 @@ void main() {
         own: const {self},
       ),
     );
-    await tester.tap(face('from my phone'));
+    await tester.tap(writer('from my phone'));
     await app.settle();
     expect(find.byType(ChatDialog), findsNothing);
-    await app.tap(face('from there'));
+    await app.tap(writer('from there'));
     expect(
       inside(find.byType(ChatDialog), find.textContaining('WhatsApp')),
       findsWidgets,
@@ -399,15 +434,14 @@ void main() {
         expect(tester.takeException(), isNull);
         for (final text in ['first', 'second', 'third']) {
           final place = tester.getRect(look(text));
-          final picture = tester.getRect(face(text));
-          expect(picture.size, Size.square(20 * scale));
-          expect(place.intersect(picture), picture);
+          final name = tester.getRect(writer(text));
+          expect(place.intersect(name), name);
           mirrored
               ? expect(place.right, 360 - 14)
               : expect(place.left, 14, reason: text);
           mirrored
-              ? expect(place.right - picture.right, closeTo(13, 0.1))
-              : expect(picture.left - place.left, closeTo(13, 0.1));
+              ? expect(place.right - name.right, closeTo(13, 0.1))
+              : expect(name.left - place.left, closeTo(13, 0.1));
         }
         final id = inside(look('second'), find.textContaining(mira));
         expect(id, findsOneWidget);
@@ -480,12 +514,16 @@ void main() {
     expect(all, findsNWidgets(10));
     for (var i = 0; i < 10; i++) {
       final one = inside(all.at(i), find.byType(AppBubbleLook));
-      final picture = inside(one, find.byType(PersonAvatar));
-      expect(picture, findsOneWidget, reason: '$i');
+      final name = inside(
+        one,
+        find.byWidgetPredicate((w) => '${w.runtimeType}' == '_Name'),
+      );
+      expect(name, findsOneWidget, reason: '$i');
       final place = tester.getRect(one);
-      expect(place.intersect(tester.getRect(picture)), tester.getRect(picture));
-      expect(tester.getRect(picture).top - place.top, lessThan(8));
-      await tester.tapAt(tester.getCenter(picture));
+      expect(place.intersect(tester.getRect(name)), tester.getRect(name));
+      // Of a quiet bubble the edge takes one.
+      expect(tester.getRect(name).top - place.top, lessThanOrEqualTo(8));
+      await tester.tapAt(tester.getCenter(name));
       await app.settle();
       expect(find.byType(ChatDialog), findsOneWidget, reason: '$i');
       await app.tap(back);
@@ -493,7 +531,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testApp('scrolling back and forth asks for each picture once', (
+  testApp('scrolling back and forth asks for no picture of a writer', (
     tester,
   ) async {
     final lake = (await tester.runAsync(
@@ -514,19 +552,17 @@ void main() {
       prepare: (a) =>
           a.pictures.server.addAll({for (var i = 0; i < 5; i++) 'p$i': lake}),
     );
-    late int asked;
     for (var i = 0; i < 12; i++) {
-      if (i == 6) asked = app.account.pictures.asked.length;
       await tester.drag(
         find.byType(AppTimelineView),
         Offset(0, i < 6 ? 600 : -600),
       );
       await app.pictures();
+      expect(
+        inside(find.byType(AppBubble), find.byType(AppAvatar)),
+        findsNothing,
+      );
     }
-    final pictures = app.account.pictures;
-    expect(pictures.asked.toSet(), {for (var i = 0; i < 5; i++) 'p$i'});
-    // Two of one person can ask in the same moment, and nobody later.
-    expect(pictures.asked, hasLength(asked));
-    expect(asked, lessThan(10));
+    expect(app.account.pictures.asked, isEmpty);
   });
 }
