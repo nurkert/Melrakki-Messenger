@@ -363,6 +363,13 @@ void main() {
         (await box.conversations.withPerson('lea@example.com'))!.name,
         'Lea',
       );
+      // Without an undo the other names come back too.
+      await box.conversations.join(ids, name: 'All of it');
+      await box.conversations.separate(ids.first);
+      expect(
+        (await box.conversations.withPerson('lea@example.com'))!.name,
+        'Lea',
+      );
       await expectLater(box.conversations.join([ids.first]), refuses());
     });
 
