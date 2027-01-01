@@ -57,7 +57,20 @@ class _MarkPainter extends CustomPainter {
 }
 
 /// Draws the sign into [place].
-void paintSign(Canvas canvas, Rect place, {required bool isDark}) {
+///
+/// While it fades each part does so by itself, and for that moment they show
+/// through each other a little. A layer for all of them would cost more, and the
+/// drawing program of the Android emulator ends in it.
+void paintSign(
+  Canvas canvas,
+  Rect place, {
+  required bool isDark,
+  double opacity = 1,
+}) {
+  Paint faded(Paint paint) => opacity == 1
+      ? paint
+      : (Paint.from(paint)
+          ..color = paint.color.withValues(alpha: paint.color.a * opacity));
   // One point on every side for the edge.
   final scale = (place.shortestSide - 2) / markBounds.longestSide;
   canvas
@@ -76,7 +89,7 @@ void paintSign(Canvas canvas, Rect place, {required bool isDark}) {
           ..style = PaintingStyle.stroke
           ..strokeJoin = StrokeJoin.round
           ..strokeWidth = 2 / scale
-          ..color = AppSceneColors.light.furDeep,
+          ..color = AppSceneColors.light.furDeep.withValues(alpha: opacity),
       )
       ..restore();
   }
@@ -84,11 +97,11 @@ void paintSign(Canvas canvas, Rect place, {required bool isDark}) {
     ..save()
     ..clipPath(markBubble);
   for (final part in mark.where((part) => part.isInside)) {
-    canvas.drawPath(part.path, part.paint);
+    canvas.drawPath(part.path, faded(part.paint));
   }
   canvas.restore();
   for (final part in mark.where((part) => !part.isInside)) {
-    canvas.drawPath(part.path, part.paint);
+    canvas.drawPath(part.path, faded(part.paint));
   }
   canvas.restore();
 }

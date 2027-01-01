@@ -705,21 +705,15 @@ class _PlacePainter extends CustomPainter {
   /// It fades where it shrinks to nothing.
   void _paintSign(Canvas canvas, _Look look) {
     final shown = look.signShown * (look.sign.width / 40).clamp(0, 1);
-    if (shown == 0) return;
+    // Nobody sees one so small.
+    if (shown == 0 || look.sign.shortestSide < 4) return;
     // It comes a little closer, and goes the same way.
     final place = Rect.fromCenter(
       center: look.sign.center,
       width: look.sign.width * (0.92 + 0.08 * look.signShown),
       height: look.sign.height * (0.92 + 0.08 * look.signShown),
     );
-    if (shown < 1) {
-      canvas.saveLayer(
-        place.inflate(2),
-        Paint()..color = const Color(0xFF000000).withValues(alpha: shown),
-      );
-    }
-    paintSign(canvas, place, isDark: isDark);
-    if (shown < 1) canvas.restore();
+    paintSign(canvas, place, isDark: isDark, opacity: shown);
   }
 
   void _paintSheet(Canvas canvas, Size size, _Look look) {
