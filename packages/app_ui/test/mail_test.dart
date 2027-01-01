@@ -330,7 +330,9 @@ void main() {
     }
   });
 
-  testWidgets('no letter of a mail reaches into what the app says', (tester) async {
+  testWidgets('no letter of a mail reaches into what the app says', (
+    tester,
+  ) async {
     // Signs that tower above a letter, and one that is wider than the screen.
     final tower = 'a${'\u0300' * 300}';
     await _pump(tester, [
