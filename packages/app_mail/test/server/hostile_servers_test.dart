@@ -411,6 +411,17 @@ void main() {
       }
     });
 
+    test('of a mail that nobody asked for are not handed on', () async {
+      const other = '* 2 FETCH (UID 8 BODY[HEADER]<0> {5}\r\nother)\r\n';
+      const mail = '* 1 FETCH (UID 7 BODY[HEADER]<0> {5}\r\nhello)\r\n';
+      final session = await connect(
+        script([
+          [r'^\S+ UID', '$other$mail{tag} OK done\r\n'],
+        ]),
+      );
+      expect((await session.heads([7], longest: 5)).keys, [7]);
+    });
+
     test('that look like answers are none', () async {
       const text = ')\r\n* BYE';
       expect(
