@@ -304,7 +304,12 @@ final class BotLogins {
         }
       }
     }
-    if (_takeTyped(client, bridge, notes, seen.values)) hasChanged = true;
+    // In the order of the database, where two have the same time.
+    final inOrder = [
+      for (final event in found) ?seen.remove(event.eventId),
+      ...seen.values,
+    ];
+    if (_takeTyped(client, bridge, notes, inOrder)) hasChanged = true;
     if (_seeLife(client, bridge, notes)) hasChanged = true;
     if (!_isWanted(client, chatId)) return;
     // The same can be in the database and in the answer of the server.
@@ -432,17 +437,18 @@ final class BotLogins {
     return hasChanged;
   }
 
-  /// What somebody has typed to the bot, and what came of it, in [events].
+  /// What somebody has typed to the bot, and what came of it, in
+  /// [events], the newest first.
   bool _takeTyped(
     MatrixClient client,
     ConfirmedBridge bridge,
     LoginNotes notes,
-    Iterable<Event> events,
+    List<Event> events,
   ) {
     final profile = _bridged.openRegistry?.profileOf(bridge);
     final server = partsOfUserId(bridge.bot)?.server;
     if (profile == null || server == null) return false;
-    final sorted = [...events.toList().reversed.indexed]
+    final sorted = [...events.reversed.indexed]
       ..sort((a, b) {
         final order = a.$2.originServerTs.compareTo(b.$2.originServerTs);
         return order != 0 ? order : a.$1.compareTo(b.$1);

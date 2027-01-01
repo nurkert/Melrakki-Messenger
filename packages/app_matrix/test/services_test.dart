@@ -1764,8 +1764,13 @@ void main() {
           ),
           'sender': userId,
         };
+        // The server can have got both in the same moment.
+        final answer = {
+          ...text('Logged out', sender: bot),
+          'origin_server_ts': command['origin_server_ts'],
+        };
         world.happens(_talk, events: [command]);
-        world.happens(_talk, events: [text('Logged out', sender: bot)]);
+        world.happens(_talk, events: [answer]);
         await settle();
         expect(account.services.now.out, isEmpty);
         device.share(session, server, chat: _talk);
