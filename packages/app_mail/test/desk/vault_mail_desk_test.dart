@@ -3,6 +3,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_mail/app_mail.dart';
@@ -13,6 +14,10 @@ import '../support/mail_storage.dart';
 import '../support/waiting.dart';
 
 void main() {
+  if (noServers case final why?) {
+    test('against servers', () {}, skip: why);
+    return;
+  }
   late MailStorage storage;
   late VaultMailDesk desk;
   late String user;
@@ -137,6 +142,62 @@ void main() {
     await comes(
       'one copy',
       () async => (await stateOf(user, 'Sent')).length == 1,
+    );
+  });
+
+  test('files go out, and the other side can open them', () async {
+    final other = someone('clara');
+    final account = await add();
+    final picture = Uint8List.fromList([
+      for (var i = 0; i < 700000; i++) i * 31 % 251,
+    ]);
+    final id = await desk.write(
+      accountId: account.id,
+      to: other,
+      subject: 'Pictures',
+      text: 'Look',
+      files: [
+        MailFileToSend(name: 'Öl.png', type: 'image/png', bytes: picture),
+      ],
+    );
+    final talk = await desk.openTalk(id);
+    expect(talk.mails.single.fileCount, 1);
+    expect(talk.mails.single.preview, 'Look');
+    await comes('sent', () => talk.mails.single.sending == MailSendState.sent);
+
+    final storage = await MailStorage.temporary();
+    addTearDown(storage.dispose);
+    final theirs = await openDesk(storage);
+    addTearDown(theirs.close);
+    await theirs.addAccount(
+      address: other,
+      password: password,
+      settings: settingsOf(other),
+    );
+    await comes('the mail', () => theirs.talks.isNotEmpty);
+    final got = await theirs.openTalk(theirs.talks.single.id);
+    final raw = await got.source(got.mails.single.id);
+    final mail = await readMail(raw) as MailContent;
+    expect(mail.files.single.name, 'Öl.png');
+    expect(await readFile(raw, mail.files.single), picture);
+
+    await expectLater(
+      desk.write(
+        accountId: account.id,
+        to: other,
+        subject: 'x',
+        text: 'x',
+        files: [
+          MailFileToSend(name: 'x', bytes: Uint8List(MailFileToSend.most + 1)),
+        ],
+      ),
+      throwsA(
+        isA<MailException>().having(
+          (e) => e.failure,
+          'why',
+          MailFailure.tooLarge, //
+        ),
+      ),
     );
   });
 }

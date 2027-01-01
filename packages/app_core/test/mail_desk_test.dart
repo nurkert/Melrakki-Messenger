@@ -17,7 +17,9 @@ void main() {
 
   test('people and servers are the same if all of them is', () {
     const anna = MailContact('anna@example.org', 'Anna');
-    expect({anna, const MailContact('anna@example.org', 'Anna')}, hasLength(1));
+    const same = MailContact('anna@example.org', 'Anna');
+    expect(anna, same);
+    expect(anna.hashCode, same.hashCode);
     expect(anna, isNot(const MailContact('anna@example.org')));
     MailServer server(int port) => MailServer(
       host: 'imap.example.org',

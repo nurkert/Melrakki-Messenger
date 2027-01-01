@@ -59,6 +59,10 @@ typedef OpenedFolder = ({
   List<UidRange> gone,
 });
 
+extension on int {
+  int get succ => this + 1;
+}
+
 /// Where a mail has got to.
 typedef CopiedMail = ({int uidValidity, int uid});
 
@@ -136,7 +140,13 @@ final class ImapSession {
       await session._run((client) => client.capability());
       // Nobody may use it without having said so (RFC 7162).
       if (session.canResync) {
-        await session._run((client) => client.enable(['QRESYNC']));
+        try {
+          await session._run((client) => client.enable(['QRESYNC']));
+        } on MailFault {
+          if (!session.isOpen) rethrow;
+          // It only says that it can.
+          session._isResyncRefused = true;
+        }
       }
       return session;
     } on TimeoutException {
@@ -175,7 +185,8 @@ final class ImapSession {
   bool _can(String ability) => _client.serverInfo.supports(ability);
 
   bool get canIdle => _can('IDLE');
-  bool get canResync => _can('QRESYNC');
+  bool get canResync => _can('QRESYNC') && !_isResyncRefused;
+  bool _isResyncRefused = false;
   bool get canTellChanges => _can('CONDSTORE') || canResync;
   bool get canMove => _can('MOVE');
   bool get canExpungeOne => _can('UIDPLUS');
@@ -616,16 +627,17 @@ final class ImapSession {
             : QResyncParameters(since.uidValidity, since.modSeq),
       ),
     );
-    final validity = box.uidValidity, next = box.uidNext;
-    // Without UIDNEXT nobody knows how far to ask, and the folder would look
-    // empty.
-    if (validity == null ||
-        !_isUid(validity) ||
-        next == null ||
-        !_isUid(next) ||
-        box.messagesExists < 0) {
+    final validity = box.uidValidity, count = box.messagesExists;
+    if (validity == null || !_isUid(validity) || count < 0) {
       throw _unreadable();
     }
+    final changed = List.of(_told), gone = List.of(_gone);
+    // Without UIDNEXT, which is a fault of the server, the last mail has to say
+    // how far the folder goes. Else it would look empty.
+    final next =
+        box.uidNext ??
+        (count == 0 ? 1 : (await mailsAt(count, count)).firstOrNull?.uid?.succ);
+    if (next == null || !_isUid(next)) throw _unreadable();
     final opened = (
       uidValidity: validity,
       uidNext: next,
@@ -633,9 +645,9 @@ final class ImapSession {
         final modSeq? when modSeq > 0 => modSeq,
         _ => null,
       },
-      count: box.messagesExists,
-      changed: List.of(_told),
-      gone: List.of(_gone),
+      count: count,
+      changed: changed,
+      gone: gone,
     );
     _forgetTold();
     _selected = (path: path, uidValidity: validity);

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 
@@ -24,6 +26,7 @@ import '../store/mail_values.dart';
 import '../sync/account_line.dart';
 import '../sync/mail_lines.dart';
 import 'failures.dart';
+import 'in_turn.dart';
 import 'open_talk.dart';
 import 'talk_items.dart';
 
@@ -120,11 +123,14 @@ final class VaultMailDesk implements MailDesk {
   final _updates = StreamController<void>.broadcast();
   var _isClosed = false;
   Timer? _soon;
-  Future<void>? _reading;
-  var _readsAgain = false;
+  final _sinceRead = Stopwatch();
   Set<String> _domains = const {};
 
   static const _bundle = Duration(milliseconds: 120);
+
+  /// As long as change follows change, such as while the texts of many mails are
+  /// loaded.
+  static const _busyBundle = Duration(milliseconds: 700);
   static const _page = 50;
   var _shown = _page;
 
@@ -211,7 +217,9 @@ final class VaultMailDesk implements MailDesk {
   /// Many mails come at once, and the list is read once for all of them.
   void _readSoon() {
     if (_isClosed) return;
-    _soon ??= Timer(_bundle, () {
+    final isBusy =
+        _sinceRead.isRunning && _sinceRead.elapsed < const Duration(seconds: 1);
+    _soon ??= Timer(isBusy ? _busyBundle : _bundle, () {
       _soon = null;
       unawaited(_readAndTell());
     });
@@ -224,27 +232,13 @@ final class VaultMailDesk implements MailDesk {
       // The vault closes.
       return;
     }
+    _sinceRead
+      ..reset()
+      ..start();
     _tell();
   }
 
-  /// Whoever asks while it runs gets what is read after that.
-  Future<void> _read() async {
-    if (_reading != null) {
-      _readsAgain = true;
-      return _reading;
-    }
-    final done = _reading = () async {
-      do {
-        _readsAgain = false;
-        await _readOnce();
-      } while (_readsAgain && !_isClosed);
-    }();
-    try {
-      await done;
-    } finally {
-      _reading = null;
-    }
-  }
+  late final _read = InTurn(_readOnce);
 
   Future<void> _readOnce() async {
     final all = <MailTalk>[];
@@ -508,6 +502,10 @@ final class VaultMailDesk implements MailDesk {
 
   // Writing
 
+  /// Here, so that nothing of this object goes to the other isolate.
+  static Future<Uint8List> _writeApart(MailDraft draft, String id) =>
+      Isolate.run(() => writeMail(draft, messageId: id));
+
   /// Stores a mail and has it sent once its time has come.
   Future<int> compose(HeldAccount held, MailDraft draft, String own) async {
     final sender = addressOnWire(draft.from.address);
@@ -521,7 +519,15 @@ final class VaultMailDesk implements MailDesk {
             }.length) {
       throw const MailException(MailFailure.invalidAddress);
     }
-    final bytes = writeMail(draft, messageId: newMessageId(sender));
+    final size = draft.files.fold(0, (all, file) => all + file.bytes.length);
+    if (size > MailFileToSend.most) {
+      throw const MailException(MailFailure.tooLarge);
+    }
+    final id = newMessageId(sender);
+    final bytes = size == 0 && draft.files.isEmpty
+        ? writeMail(draft, messageId: id)
+        // Large ones would hold up the screen.
+        : await _writeApart(draft, id);
     final head = headBlockOf(bytes);
     final [read] = await readHeads([head]);
     if (read == null) throw const MailException(MailFailure.unexpected);
@@ -531,7 +537,11 @@ final class VaultMailDesk implements MailDesk {
       SendWork(sender: sender, recipients: [...recipients]),
       due: _now().add(undo),
     );
-    await held.box.saveContent(sent.mailId, preview: own);
+    if (draft.files.isEmpty) {
+      await held.box.saveContent(sent.mailId, preview: own);
+    } else {
+      await AccountLine.readContent(held.box, sent.mailId, bytes);
+    }
     held.line.hurry();
     return sent.mailId;
   }
@@ -542,6 +552,7 @@ final class VaultMailDesk implements MailDesk {
     required String to,
     required String subject,
     required String text,
+    List<MailFileToSend> files = const [],
   }) => _guard(() async {
     final held = _account(accountId);
     final person = personOf('', to);
@@ -554,6 +565,7 @@ final class VaultMailDesk implements MailDesk {
         subject: subject,
         text: text,
         written: _now(),
+        files: files,
       ),
       text,
     );

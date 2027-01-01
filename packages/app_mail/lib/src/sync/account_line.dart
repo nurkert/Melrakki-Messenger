@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 import 'dart:collection';
+import 'dart:io' hide BytesBuilder;
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -37,6 +38,7 @@ final class SyncTimes {
       Duration(minutes: 5),
     ],
     this.lost = const Duration(days: 1),
+    this.look = const Duration(seconds: 20),
   });
 
   /// How far back the first round goes.
@@ -57,6 +59,9 @@ final class SyncTimes {
   /// How long a mail that is in no folder any more is kept: it may be on its way
   /// to another one.
   final Duration lost;
+
+  /// How often the device is asked whether it has slept or has another network.
+  final Duration look;
 }
 
 typedef _Request = ({
@@ -118,6 +123,7 @@ final class AccountLine {
   var _resyncs = true;
 
   final _endings = <Ending>{};
+  Ending? _sendEnding;
   final _inboxSignal = Signal(), _workSignal = Signal();
   final _sendSignal = Signal(), _checkSignal = Signal();
   final _requests = Queue<_Request>();
@@ -139,12 +145,65 @@ final class AccountLine {
       _forEver(_sendSignal, _send),
     ]);
     unawaited(_checkAll());
+    _looking = Timer.periodic(times.look, (_) => unawaited(_look()));
   }
 
-  /// Ends every connection at once. Completes when nothing uses the vault any
+  Timer? _looking;
+  DateTime _looked = DateTime.now();
+  String? _network;
+
+  /// After a sleep or in another network the connections are dead, and neither
+  /// side says so. Whoever asks them finds out.
+  Future<void> _look() async {
+    // The real time, whatever the app shows.
+    final now = DateTime.now(), before = _looked;
+    _looked = now;
+    final String network;
+    try {
+      network = ([
+        for (final one in await NetworkInterface.list())
+          for (final address in one.addresses) address.address,
+      ]..sort()).join(' ');
+    } on Exception {
+      return;
+    }
+    final isOther = _network != null && _network != network;
+    _network = network;
+    if (_isClosed) return;
+    if (isOther || now.difference(before) > times.look * 3) refresh();
+  }
+
+  /// What was written just before a lock should not have to wait for the next
+  /// unlock. But a lock waits for no more than two seconds, and a mail that is
+  /// interrupted is one of which nobody knows whether it went.
+  static const _lastStart = Duration(seconds: 1);
+  static const _lastWait = Duration(milliseconds: 1700);
+  Stopwatch? _sinceEnd;
+
+  /// Ends every connection at once, but for a mail that waits only to be taken
+  /// back: it gets a moment to go out. Completes when nothing uses the vault any
   /// more.
   Future<void> close() async {
+    if (_sinceEnd != null) return;
+    final clock = _sinceEnd = Stopwatch()..start();
+    for (final ending in _endings.toList()) {
+      if (ending != _sendEnding) ending.ask();
+    }
+    if (_state == MailAccountState.online) {
+      try {
+        if (await _box.sendWithoutWaiting() > 0) {
+          _sendSignal.give();
+          while (clock.elapsed < _lastWait &&
+              (_sendEnding != null || (await _queue.toSend()).isNotEmpty)) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+        }
+      } on AccountException {
+        // It waits in the vault until the next time.
+      }
+    }
     _isClosed = true;
+    _looking?.cancel();
     _cut(const MailFault(MailProblem.cancelled));
     // Whoever still reads a mail finds the vault closed afterwards.
     await Future.any([
@@ -208,7 +267,8 @@ final class AccountLine {
   Future<void> _forEver(Signal signal, Future<void> Function() turn) async {
     var failures = 0;
     while (!_isClosed) {
-      if (_isStopped) {
+      // Nothing begins any more, but for what is sent at the end.
+      if (_isStopped || _sinceEnd != null && signal != _sendSignal) {
         await signal.wait();
         continue;
       }
@@ -220,7 +280,16 @@ final class AccountLine {
       } on MailFault catch (fault) {
         if (_isClosed) return;
         if (signal != _sendSignal || _isAboutSignIn(fault)) {
-          _failed(fault, isInbox: signal == _inboxSignal);
+          _failed(
+            fault,
+            isInbox: signal == _inboxSignal,
+            // Servers end connections now and then. The next one comes at once,
+            // and nobody needs to hear of it.
+            isUsual:
+                failures == 0 &&
+                fault.problem == MailProblem.lost &&
+                _state == MailAccountState.online,
+          );
         }
         if (signal == _workSignal) _failRequests(fault);
       } on AccountException {
@@ -242,7 +311,11 @@ final class AccountLine {
     MailProblem.signInRefused, MailProblem.appPasswordNeeded, //
   }.contains(fault.problem);
 
-  void _failed(MailFault fault, {required bool isInbox}) {
+  void _failed(
+    MailFault fault, {
+    required bool isInbox,
+    required bool isUsual,
+  }) {
     if (_isAboutSignIn(fault)) {
       _refusals++;
       // Servers also refuse for other reasons, such as too many connections, and
@@ -256,7 +329,7 @@ final class AccountLine {
         return;
       }
     }
-    if (!isInbox) return;
+    if (!isInbox || isUsual) return;
     _show(MailAccountState.offline, failureOf(fault));
     // Nothing else can begin yet.
     if (!_hasFolders.isCompleted) _failRequests(fault);
@@ -598,7 +671,8 @@ final class AccountLine {
       return;
     }
     await _withEnding((ending) async {
-      await _makeSentFolder();
+      _sendEnding = ending;
+      if (_sinceEnd == null) await _makeSentFolder();
       final SmtpSession session = await _open(
         (account, password) => _lines.smtp(
           account.outgoing,
@@ -609,9 +683,10 @@ final class AccountLine {
       );
       for (final entry in waiting) {
         if (_isClosed || !session.isOpen) break;
+        if (_sinceEnd case final clock? when clock.elapsed > _lastStart) break;
         await _queue.send(session, entry.id);
       }
-    });
+    }).whenComplete(() => _sendEnding = null);
     _workSignal.give();
   }
 

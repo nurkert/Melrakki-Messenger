@@ -899,6 +899,23 @@ final class MailBox {
     [idList(ids)],
   );
 
+  /// Mails that wait for their time to be sent do not wait any longer. Returns
+  /// how many there are.
+  Future<int> sendWithoutWaiting() => _write((t, changes) async {
+    final rows = await t.rawQuery(
+      'SELECT id FROM entries '
+      "WHERE kind = '${EntryKind.send}' AND state = 'waiting' AND tries = 0",
+    );
+    final ids = [for (final row in rows) row['id']! as int];
+    await t.rawUpdate(
+      'UPDATE entries SET due_at = min(due_at, ?) '
+      'WHERE id IN (SELECT value FROM json_each(?))',
+      [millisOf(_now()), idList(ids)],
+    );
+    changes.entries.addAll(ids);
+    return ids.length;
+  });
+
   /// Writes down that the server is about to be told. Only after this may the
   /// first byte leave. All of [ids] or none: fails with
   /// [AccountFailure.wrongState] if one of them does not wait, is not due, or

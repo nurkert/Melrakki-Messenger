@@ -4,6 +4,7 @@ Throwaway servers on this machine, started for one command and removed afterward
 
 ```sh
 sh tool/with_mail_server.sh python3 server/mail/test_servers.py   # checks the servers themselves
+sh tool/with_mail_server.sh sh tool/check_app.sh app_mail         # the mail part of the app against them
 MAIL_PORT=28200 sh tool/with_mail_server.sh <command>             # uses the 19 ports from 28200 on
 ```
 

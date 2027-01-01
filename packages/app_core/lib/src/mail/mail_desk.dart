@@ -305,6 +305,26 @@ final class MailItem {
   final DateTime? sendsAt;
 }
 
+/// A file that goes out with a mail.
+final class MailFileToSend {
+  const MailFileToSend({
+    required this.name,
+    this.type = 'application/octet-stream',
+    required this.bytes,
+  });
+
+  /// Whoever gets the mail sees it.
+  final String name;
+
+  /// Such as `image/png`.
+  final String type;
+  final Uint8List bytes;
+
+  /// Bytes of all files of one mail together. On their way they are a third
+  /// larger, and many servers take mails of up to 25 MB only.
+  static const most = 18 * 1000 * 1000;
+}
+
 /// Something that waits a few seconds before the server hears of it.
 abstract interface class MailStep {
   /// How many mails it is about.
@@ -346,8 +366,14 @@ abstract interface class OpenMailTalk {
   /// Answers in the lane of [mailId]: the subject, the quote and the headers
   /// come from it. Goes to [MailItem.answersTo], [toAll] also to
   /// [MailItem.others]. Completes once the mail is safe in the vault; it is in
-  /// [mails] then, and waits until [MailItem.sendsAt].
-  Future<void> answer(String mailId, String text, {bool toAll = false});
+  /// [mails] then, and waits until [MailItem.sendsAt]. Fails with
+  /// [MailFailure.tooLarge] if [files] are more than [MailFileToSend.most].
+  Future<void> answer(
+    String mailId,
+    String text, {
+    bool toAll = false,
+    List<MailFileToSend> files = const [],
+  });
 
   /// Every mail of the conversation has been seen up to the newest of [mails].
   Future<void> markRead();
@@ -419,6 +445,7 @@ abstract interface class MailDesk {
     required String to,
     required String subject,
     required String text,
+    List<MailFileToSend> files = const [],
   });
 
   /// Takes back a mail that waits, or gives up one that was not sent. Returns
