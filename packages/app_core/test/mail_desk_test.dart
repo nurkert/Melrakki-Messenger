@@ -15,6 +15,24 @@ void main() {
     );
   });
 
+  test('there are settings only with both servers', () {
+    final server = MailServer(
+      host: 'imap.example.org',
+      port: 993,
+      security: TransportSecurity.tls,
+    );
+    MailServersFound found({MailServer? outgoing}) => MailServersFound(
+      incoming: MailServerFinding(host: 'imap.example.org', server: server),
+      outgoing: MailServerFinding(host: 'smtp.example.org', server: outgoing),
+      source: MailSettingsSource.guess,
+      userName: 'anna',
+    );
+    expect(found().settings, isNull);
+    final settings = found(outgoing: server).settings!;
+    expect(settings.userName, 'anna');
+    expect(settings.outgoing, server);
+  });
+
   test('people and servers are the same if all of them is', () {
     const anna = MailContact('anna@example.org', 'Anna');
     const same = MailContact('anna@example.org', 'Anna');

@@ -339,7 +339,8 @@ void main() {
   picture(
     'mail-account',
     Topic.settings,
-    'A mail account needs an address and a password. Nobody else is asked.',
+    'A mail account needs an address and a password. The app finds the '
+        'servers by itself.',
     places: [onPhone],
     prepare: (app, story) => app.mail = storyMail(story)
       ..accounts = const []
