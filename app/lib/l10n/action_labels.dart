@@ -87,6 +87,8 @@ extension ActionLabels on AppLocalizations {
     AppAction.closeWindow => actionCloseWindow,
     AppAction.minimizeWindow => actionMinimizeWindow,
     AppAction.toggleFullScreen => actionToggleFullScreen,
+    AppAction.quit => actionQuit,
+    AppAction.showWindow => actionShowWindow,
   };
 
   /// What other programs call an action, for whoever looks for that.

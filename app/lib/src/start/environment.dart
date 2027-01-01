@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' show AppExitType;
 
 import 'package:app_bridges/app_bridges.dart' show ProfileBook;
 import 'package:app_core/app_core.dart';
@@ -11,7 +12,7 @@ import 'package:app_player/app_player.dart';
 import 'package:app_vault/app_vault.dart';
 import 'package:app_web/app_web.dart';
 import 'package:flutter/services.dart'
-    show AssetManifest, PlatformException, rootBundle;
+    show AssetManifest, PlatformException, ServicesBinding, rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -55,6 +56,8 @@ final class AppEnvironment {
     this.now = clockTime,
     this.policy,
     this.computerLocks,
+    this.openIdle = SystemIdle.ofThisSystem,
+    this.endProgram = _endProgram,
     this.suspendsInBackground,
   });
 
@@ -113,6 +116,16 @@ final class AppEnvironment {
   /// Null uses what the system reports.
   final Stream<void>? computerLocks;
   final bool? suspendsInBackground;
+
+  /// Tells how long mouse and keyboard rest. Null where nothing does. Called
+  /// once for each time the vault is open.
+  final SystemIdle? Function() openIdle;
+
+  /// Ends the program without another question.
+  final Future<void> Function() endProgram;
+
+  static Future<void> _endProgram() =>
+      ServicesBinding.instance.exitApplication(AppExitType.required);
 
   static Future<Vault> _openVault(BiometricPromptText prompt) async =>
       platformVault(await vaultDirectory(), prompt);

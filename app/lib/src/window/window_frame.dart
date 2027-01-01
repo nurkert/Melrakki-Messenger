@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:app_ui/app_ui.dart';
 import 'package:flutter/widgets.dart';
@@ -10,8 +12,22 @@ import 'window_channel.dart';
 /// Connects [AppWindowFrame] with the runner, the actions and the texts.
 /// Belongs below [ActionScope] and around everything else, also the lock.
 class WindowFrame extends StatefulWidget {
-  const WindowFrame({super.key, required this.child});
+  const WindowFrame({
+    super.key,
+    this.onClosed,
+    this.onOpened,
+    this.onQuit,
+    required this.child,
+  });
 
+  /// The window was closed, and the app goes on without it.
+  final VoidCallback? onClosed;
+
+  /// A closed window is back.
+  final VoidCallback? onOpened;
+
+  /// Somebody wants the app to end.
+  final VoidCallback? onQuit;
   final Widget child;
 
   @override
@@ -24,6 +40,7 @@ class _WindowFrameState extends State<WindowFrame> {
   ActionRegistry? _registry;
   (Color, double, bool)? _painted;
   bool _isWindow = false;
+  bool _isOpen = true;
 
   @override
   void initState() {
@@ -33,9 +50,13 @@ class _WindowFrameState extends State<WindowFrame> {
 
   /// The menu shows whether there is a window to close.
   void _onState() {
-    if (_isWindow == _window.value.canDrag) return;
-    _isWindow = !_isWindow;
+    final AppWindowState(:canDrag, :isOpen) = _window.value;
+    if (_isWindow == canDrag && _isOpen == isOpen) return;
+    final wasOpen = _isOpen;
+    _isWindow = canDrag;
+    _isOpen = isOpen;
     _registry?.changed();
+    if (wasOpen != isOpen) (isOpen ? widget.onOpened : widget.onClosed)?.call();
   }
 
   @override
@@ -64,7 +85,7 @@ class _WindowFrameState extends State<WindowFrame> {
     _remove();
     _registry = registry;
     // Phones have no window to close.
-    bool isWindow() => _window.value.canDrag;
+    bool isWindow() => _window.value.canDrag && _window.value.isOpen;
     _removers.addAll([
       registry.register(
         AppAction.closeWindow,
@@ -81,6 +102,18 @@ class _WindowFrameState extends State<WindowFrame> {
         _window.toggleFullScreen,
         isEnabled: isWindow,
       ),
+      if (isApplePlatform)
+        registry.register(
+          AppAction.showWindow,
+          () => unawaited(WindowChannel.present()),
+          isEnabled: () => _window.value.canDrag && !_window.value.isOpen,
+        )
+      else
+        registry.register(
+          AppAction.quit,
+          () => widget.onQuit?.call(),
+          isEnabled: isWindow,
+        ),
     ]);
   }
 

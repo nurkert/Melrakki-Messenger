@@ -17,6 +17,7 @@ export 'src/keys/slot_store.dart';
 export 'src/keys/system_key_store.dart';
 export 'src/lock/auto_lock.dart';
 export 'src/lock/sign_in_to_computer.dart';
+export 'src/lock/system_idle.dart';
 export 'src/lock/system_lock_events.dart';
 export 'src/lock/time_since_boot.dart';
 export 'src/search/encrypted_search_index.dart';

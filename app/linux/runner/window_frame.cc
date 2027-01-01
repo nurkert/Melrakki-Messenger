@@ -19,6 +19,8 @@ struct _WindowFrame {
   gboolean is_tiling;
   // Whether the desktop has drawn a title bar although nobody asked for one.
   gboolean has_foreign_frame;
+  // Whether somebody has closed it while the app goes on.
+  gboolean is_closed;
 };
 
 G_DEFINE_TYPE(WindowFrame, window_frame, G_TYPE_OBJECT)
@@ -117,6 +119,7 @@ static FlValue* get_state(WindowFrame* self) {
                            controls_of(count > 0 ? sides[0] : nullptr));
   fl_value_set_string_take(map, "right",
                            controls_of(count > 1 ? sides[1] : nullptr));
+  fl_value_set_string_take(map, "open", fl_value_new_bool(!self->is_closed));
   fl_value_set_string_take(
       map, "active", fl_value_new_bool(gtk_window_is_active(self->window)));
   fl_value_set_string_take(map, "maximized", fl_value_new_bool(is_maximized));
@@ -247,8 +250,23 @@ static void paint(WindowFrame* self, FlValue* values) {
   gtk_css_provider_load_from_data(self->css, css, -1, nullptr);
 }
 
-// Brings the window to the front after a click on a notice. The desktop allows
-// it only with the token that came with the click.
+// Closes the window for whoever looks at it. The program goes on, because its
+// window still exists.
+static void hide(WindowFrame* self) {
+  self->is_closed = TRUE;
+  gtk_widget_hide(GTK_WIDGET(self->window));
+  report(self);
+}
+
+// Whoever shows it: a click on a notice, or the app that is started again.
+static void shown_cb(WindowFrame* self) {
+  if (!self->is_closed) return;
+  self->is_closed = FALSE;
+  report(self);
+}
+
+// Brings the window to the front after a click on a notice, also a closed one.
+// The desktop allows it only with the token that came with the click.
 static void present(WindowFrame* self, FlValue* token) {
   if (token != nullptr && fl_value_get_type(token) == FL_VALUE_TYPE_STRING) {
     gtk_window_set_startup_id(self->window, fl_value_get_string(token));
@@ -285,6 +303,8 @@ static void method_call_cb(FlMethodChannel* channel,
     }
   } else if (g_str_equal(method, "present")) {
     present(self, arguments);
+  } else if (g_str_equal(method, "hide")) {
+    hide(self);
   } else if (g_str_equal(method, "close")) {
     gtk_window_close(self->window);
   } else {
@@ -354,6 +374,9 @@ void window_frame_connect(WindowFrame* self) {
 
   g_signal_connect_object(self->window, "window-state-event",
                           G_CALLBACK(window_state_cb), self,
+                          static_cast<GConnectFlags>(G_CONNECT_SWAPPED |
+                                                     G_CONNECT_AFTER));
+  g_signal_connect_object(self->window, "show", G_CALLBACK(shown_cb), self,
                           static_cast<GConnectFlags>(G_CONNECT_SWAPPED |
                                                      G_CONNECT_AFTER));
   g_signal_connect_object(self->window, "notify::is-active",

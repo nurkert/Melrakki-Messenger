@@ -52,6 +52,10 @@ abstract class SystemNotices {
     return id;
   }
 
+  /// Called when [permission] may have another answer now. Only Linux says so,
+  /// where what shows notices can come after the app, or end.
+  void Function()? onChanged;
+
   Future<NoticePermission> permission();
 
   /// Lets the system ask, if it does that.

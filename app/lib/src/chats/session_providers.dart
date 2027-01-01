@@ -80,6 +80,11 @@ final closesWhenLeftProvider = Provider<bool>(
   (_) => throw StateError('the vault is locked'),
 );
 
+/// Says whether the app goes on when its window is closed.
+final goesOnWithoutWindowProvider = Provider<bool Function()>(
+  (_) => throw StateError('the vault is locked'),
+);
+
 /// Who is signed in. What a person typed or opened ends with the account.
 final userIdProvider = Provider<String?>((ref) {
   ref.watch(accountStateProvider);

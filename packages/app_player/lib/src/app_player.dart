@@ -110,6 +110,13 @@ final class AppPlayer {
     }
   }
 
+  /// Nobody can see any more what plays, or stop it.
+  void pauseAll() {
+    for (final player in _players) {
+      if (!player.isMuted) unawaited(player.pause());
+    }
+  }
+
   /// A new voice message. What plays is paused, and an unfinished recording is
   /// thrown away. The caller has to [VoiceRecorder.start] it.
   VoiceRecorder record({Duration limit = const Duration(minutes: 15)}) {

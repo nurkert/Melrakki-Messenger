@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_player/app_player.dart';
 import 'package:app_vault/app_vault.dart';
 import 'package:app_web/app_web.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -244,6 +244,8 @@ final class AppController extends Notifier<AppPhase> {
   /// Whether the computer locks or sleeps, for the whole life of the app. While
   /// a passphrase is checked there is no session yet that could listen.
   StreamSubscription<void>? _computerLocks;
+
+  SystemIdle? _idle;
 
   /// Null until the first start.
   StartRecord? _record;
@@ -532,6 +534,42 @@ final class AppController extends Notifier<AppPhase> {
         _uncoverChange();
       case AppLifecycleState.inactive || AppLifecycleState.detached:
         break;
+    }
+  }
+
+  /// Whether closing the window leaves the app running: on a Mac always, as
+  /// people know it there, and on Linux while somebody hears of new messages
+  /// that way. An app that would lock right after the last touch of its window
+  /// only pretended to. Windows has no way back to the window yet.
+  bool get goesOnWithoutWindow => switch (defaultTargetPlatform) {
+    TargetPlatform.macOS => true,
+    TargetPlatform.linux => switch (state) {
+      Unlocked(:final content) =>
+        (content.read(noticeCenterProvider)?.isHeard ?? false) && _staysOpen,
+      _ => false,
+    },
+    _ => false,
+  };
+
+  /// Whether work in other programs keeps the vault open.
+  bool get _staysOpen =>
+      !(_autoLock?.canLock ?? true) ||
+      (_autoLock?.policy.countsSystemUse ?? false) && _idle?.read() != null;
+
+  /// The window is gone and the app goes on. What somebody sees or hears ends
+  /// as if they had left: nobody could stop it.
+  void windowClosed() {
+    final content = switch (state) {
+      Unlocked(:final content) => content,
+      _ => null,
+    };
+    if (content == null) return;
+    content.read(playerProvider).pauseAll();
+    if (content.exists(recordingProvider)) {
+      unawaited(content.read(recordingProvider.notifier).leaveAny());
+    }
+    if (defaultTargetPlatform == TargetPlatform.linux) {
+      content.read(noticeCenterProvider)?.sayGoesOn();
     }
   }
 
@@ -886,7 +924,7 @@ final class AppController extends Notifier<AppPhase> {
     final autoLock = _autoLock = AutoLock(
       _target = _Target(this, session),
       policy: policy,
-      systemIdle: systemIdleTime(),
+      systemIdle: (_idle = environment.openIdle())?.read,
       now: environment.now,
       uptime: environment.uptime,
     );
@@ -1019,6 +1057,7 @@ final class AppController extends Notifier<AppPhase> {
       place: _place,
       kept: _kept,
       closesWhenLeft: _closesWhenLeft,
+      goesOnWithoutWindow: () => goesOnWithoutWindow,
       eraseDevice: _eraseDevice,
       shortenDays: _shortenDays,
       forgetCopies: _forgetCopies,
@@ -1136,6 +1175,8 @@ final class AppController extends Notifier<AppPhase> {
     _autoLock = null;
     unawaited(_events?.dispose());
     _events = null;
+    _idle?.close();
+    _idle = null;
     _session = null;
     _profile = null;
     _picture.lock();
@@ -1225,6 +1266,7 @@ final class _Content {
     required LeftPlace place,
     required KeptPage kept,
     required bool closesWhenLeft,
+    required bool Function() goesOnWithoutWindow,
     required Future<void> Function() eraseDevice,
     required Future<void> Function(KeptDays days) shortenDays,
     required this._forgetCopies,
@@ -1253,6 +1295,7 @@ final class _Content {
            leftPlaceProvider.overrideWithValue(place),
            keptPageProvider.overrideWithValue(kept),
            closesWhenLeftProvider.overrideWithValue(closesWhenLeft),
+           goesOnWithoutWindowProvider.overrideWithValue(goesOnWithoutWindow),
            eraseDeviceProvider.overrideWithValue(eraseDevice),
            shortenDaysProvider.overrideWithValue(shortenDays),
            lastEndProvider.overrideWith(() => lastEnd),
