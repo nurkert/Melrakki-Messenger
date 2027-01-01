@@ -60,6 +60,7 @@ void main() {
       people: ['Ben', 'Mira'],
       isDirect: false,
       bridge: bridge,
+      last: talk.lastOrNull,
     );
     final timeline = FakeTimeline([...talk.reversed])
       ..rights = const ChatRights(canSend: true, canReact: true);
