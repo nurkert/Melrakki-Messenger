@@ -13,6 +13,10 @@ import '../support/mail_storage.dart';
 import '../support/waiting.dart';
 
 void main() {
+  if (noServers case final why?) {
+    test('against servers', () {}, skip: why);
+    return;
+  }
   late MailStorage storage;
   late VaultMailDesk desk;
   late String user;
