@@ -412,8 +412,15 @@ final class Hands: XCTestCase {
     let words = page.staticTexts["Invented Service"].firstMatch
     try until("the words") { words.exists }
     let copy = app.menuItems["Copy"].firstMatch
+    // Within the first word. In the middle of both stands the end of what is
+    // chosen, and whoever presses there again holds that end.
+    let word = words.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))
+    // Now and then iOS chooses the word and shows no menu. Another long press
+    // does not bring it then, but a tap on what is chosen does.
+    var isChosen = false
     try insist(on: "the menu") {
-      words.press(forDuration: 1.2)
+      isChosen ? word.tap() : word.press(forDuration: 1.2)
+      isChosen.toggle()
     } until: {
       copy.exists
     }

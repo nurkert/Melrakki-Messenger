@@ -67,7 +67,8 @@ def search():
     last.wait(30)
     length = log.stat().st_size
     if has_ended or not length:
-        raise OSError("nobody writes down what the system says")
+        raise OSError(f"nobody writes down what the system says: {length} bytes, ended with {last.returncode}"
+                      if has_ended else "the system has said nothing")
     result = subprocess.run([str(folder / "build/find_left"), str(folder / "marks"), str(device / "data"), str(logs), str(folder / "searched")],
                             capture_output=True, text=True, check=True, timeout=230)
     say(f"  {result.stderr.strip()}, {length} bytes of log, "
