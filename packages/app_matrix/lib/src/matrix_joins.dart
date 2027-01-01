@@ -97,14 +97,29 @@ final class MatrixJoins implements PeopleJoins {
   /// In the private chats [chats] the bridge has given some people another user.
   /// Whoever was joined by the former one is so by the new one: the same bridge
   /// says it in the same chat. Not while another chat still goes by the former
-  /// one, nor where the user has joined the new one with somebody.
+  /// one, nor where the user has joined the new one with somebody. The name that
+  /// the user gave goes along in the same way.
   void follow(Iterable<Chat> chats) {
-    if (now.all.isEmpty) return;
+    if (now.all.isEmpty && now.names.isEmpty) return;
     final here = {for (final chat in chats) ?chat.contactId};
     final next = <String, List<String>>{};
+    final named = <_Key, Map<String, Object?>?>{};
     for (final chat in chats) {
       final contact = chat.contactId;
-      if (contact == null || now.of(contact) != null) continue;
+      if (contact == null) continue;
+      if (now.names[contact] == null) {
+        for (final former in chat.formerIds) {
+          if (now.names[former] case final name? when !here.contains(former)) {
+            // It moves. Left with the former one it would come back once the
+            // user has taken it away.
+            named
+              ..addAll(_named({former}, null))
+              ..addAll(_named({contact}, name));
+            break;
+          }
+        }
+      }
+      if (now.of(contact) != null) continue;
       for (final former in chat.formerIds) {
         final person = now.of(former);
         if (person == null || here.contains(former)) continue;
@@ -116,11 +131,12 @@ final class MatrixJoins implements PeopleJoins {
         break;
       }
     }
-    if (next.isEmpty) return;
+    if (next.isEmpty && named.isEmpty) return;
     unawaited(
       _write({
         for (final MapEntry(:key, :value) in next.entries)
-          key: JoinedPeople.valueOf(value),
+          (SharedKind.people, key): JoinedPeople.valueOf(value),
+        ...named,
       }).then((_) {}).onError((_, _) {}),
     );
   }

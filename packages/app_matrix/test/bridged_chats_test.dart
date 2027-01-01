@@ -566,6 +566,24 @@ void main() {
     });
   });
 
+  test('a name by hand goes along to the new user of a person', () async {
+    const byNumber = '@whatsapp_4915550100:example.test';
+    await start({
+      _dm: world.room(_dm, others: [bot, byNumber]),
+    });
+    await account.looks(_dm, (chat) => chat.isDirect);
+    await account.joins.rename({byNumber}, 'Aunt Lena');
+    world.happens(_dm, changes: {byNumber: 'leave', lena: 'join'});
+    await account.looks(_dm, (chat) => chat.contactId == lena);
+    await settle();
+    expect(account.joins.now.names[lena], 'Aunt Lena');
+    // Taken away it does not come back.
+    await account.joins.rename({lena}, null);
+    await settle();
+    expect(account.joins.now.names[lena], isNull);
+    expect(account.joins.now.names[byNumber], isNull);
+  });
+
   group('forged', () {
     /// Everything that a stranger can write into a room, in any order.
     List<Map<String, Object?>> forgeries(String by, Random random) => [
