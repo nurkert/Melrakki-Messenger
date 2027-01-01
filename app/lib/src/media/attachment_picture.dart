@@ -351,6 +351,13 @@ class _AttachmentPictureState extends ConsumerState<AttachmentPicture> {
     // It comes by itself, a moment later.
     final comes = loadsByItself && !_isStopped && loadsUnasked(content, part);
     final isVideo = content.kind == AttachmentKind.video;
+    // A preview that is broken or gone says nothing about the video behind it.
+    final playsWithout =
+        isVideo &&
+        content.hasPreview &&
+        (_isNone ||
+            problem == AttachmentProblem.missing ||
+            problem != null && !canTryAgain(problem));
     final canLoad =
         picture == null &&
         problem == null &&
@@ -409,7 +416,7 @@ class _AttachmentPictureState extends ConsumerState<AttachmentPicture> {
       );
       // Most are here before anybody could read a ring.
       middle = comes ? AppearsLate(child: button) : button;
-    } else if (_isNone && !isBareVideo || problem != null) {
+    } else if (!playsWithout && (_isNone && !isBareVideo || problem != null)) {
       final text = _isNone
           ? texts.notShown(system)
           : texts.loadProblem(problem!);
