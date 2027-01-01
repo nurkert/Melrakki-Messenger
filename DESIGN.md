@@ -665,6 +665,20 @@ Lanes end like a metro map. The first column sits exactly above the first tab's 
 - The lanes that share a place stand behind "+3", with the sum of what is unread in them. It opens a list, in which those with something unread come first, then the latest. The one that is chosen there gets a tab.
 - For the keyboard the row is one stop: arrows, Home and End go through it, Enter chooses, the menu key opens the menu. That menu leads to the first message and finishes the thread, on this device only.
 
+### Ways to one person
+
+Somebody who was joined out of several chats is one conversation with a lane for each service.
+
+| Part | Rule |
+|---|---|
+| Line and tab | In the colour of the service, its sign in place of a letter, also where the lane begins. The tab says "WhatsApp", with a number if there are two |
+| Order | That of joining, whichever is open. Four have a place of their own; of more the last place is for all that are left, and a small line names the service above their messages |
+| Chosen tab | Where the field writes: "Message on WhatsApp". Another one changes nothing but that; no message moves |
+| Chosen again | Only this service, with the bar "Only WhatsApp", and once more all |
+| Colour of bubbles | As without lanes: whose message it is matters more than through what it came |
+| Screen reader | Each message begins with its service, and has "Next message on this service" and "Previous message on this service" |
+| Signs at the picture | In the list, at the top and in the title: two beside each other, and then "+1". The title names all of them |
+
 ### Showing single lanes
 
 Behaviour: `docs/PLAN.md`, 5b. The tabs are the control, so the chat gets no extra buttons, and people read "thread" and "conversation".

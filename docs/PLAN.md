@@ -604,8 +604,10 @@ Suggestions need the same phone number or address from a confirmed bridge or ver
 
 - From the list or the details of a chat with one person the user looks for the same person, sees through what each is reached and by which ID, and confirms. Equal names come first and say that they prove nothing. Separating is one press, and both can be undone at once.
 - It names the Matrix IDs of the people, `Chat.contactId`, and no rooms. So it holds when a bridge replaces a room. If a bridge gives somebody a new ID, they have to be joined again. Only chats with one person count: if a stranger comes, the chat stands alone at once.
-- The list has one line for the person, at the place of the newest chat, with the name and the picture of the one that was joined first. Reading, muting, keeping at the top and putting aside mean all of them. Leaving and hiding are not offered there, because nobody means all with one press.
-- The conversation shows the messages of all ways by their time, and names the service where it changes. What is written goes the way that is open, which the title says. Everything that can be done with a message from another way leads there first. What one way has not loaded is never shown as if nobody had written: the others show only the time that the open one has loaded. While somebody searches in the chat, looks at one thread, or lanes stand beside the messages, only the open way is shown. The user can switch it off on each device.
+- The list has one line for the person, at the place of the newest chat, with the name and the picture of the one that was joined first and the signs of all services. Reading, muting, keeping at the top and putting aside mean all of them. Leaving and hiding are not offered there, because nobody means all with one press. A chat in which nobody has written never folds the others away with it, and two of those joined are in the list as well. After joining the list goes to the line, which lights up once.
+- **The conversation shows all ways by their time, each as a lane** (`WayLanes`), in the order in which they were joined. What is written goes the way whose tab is chosen, and the field names it. Everything that can be done with a message from another way leads there first; nothing moves by that, because all ways are one page and only the field changes. Only one way alone can be shown, as with lanes; that lasts while the conversation is open.
+- **Threads of a way** have no lane between the ways. Their messages keep the line that names the thread, and a thread that the field writes to has a tab behind that of its way. Where a way is shown alone, it has its own lanes like any other chat.
+- **What one way has not loaded is never shown as if nobody had written.** All that is loaded of every way is there, whichever is open. Above the oldest message of a way that goes on, while older ones of others stand further up, a line says "Older messages on Signal", and they load as soon as it is near. After four pages that bring nothing only a press asks again. While somebody searches in the chat, only the open way is shown.
 - It lies in the vault and is one more kind of what devices share, `people`. If two devices joined somebody in two ways, the first ID counts on all of them and nothing is joined that nobody said. Showing that conflict is open, and so are suggestions by telephone number, mail, and a workplace device, which does not offer it.
 
 Tests: changed WhatsApp IDs, room replacement, two strangers with one name, undoing a merge.
@@ -734,7 +736,7 @@ Pure Dart in `app_streams`, worked out from the messages each time a chat is ope
 
 | Lane | Identity |
 |---|---|
-| Service | Person plus bridge identity; several rooms on one service share a lane |
+| Service | One chat with a person whom the user has joined with others |
 | Thread | Room plus `m.thread` root; a plain reply opens no lane |
 | Sender | One address within a conversation by mail, as a reader sees it |
 | Mail topic | Message-IDs in common within one conversation (`References`, `In-Reply-To`), or joined by the user; never the subject |
