@@ -118,7 +118,7 @@ extension MailWords on AppLocalizations {
   /// and the first words.
   String mailPreview(MailTalk talk) {
     final MailItem(:subject, :preview, :sending, :mark, :isOwn) = talk.newest;
-    final words = previewOf(
+    final words = mailPreviewOf(
       preview ?? '',
       subject: subject,
       sender: isOwn ? '' : talk.name ?? '',

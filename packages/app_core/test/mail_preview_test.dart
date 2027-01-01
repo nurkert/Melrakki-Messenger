@@ -11,7 +11,7 @@ void main() {
     String subject = '',
     String sender = '',
   }) => expect(
-    previewOf(words, subject: subject, sender: sender),
+    mailPreviewOf(words, subject: subject, sender: sender),
     wanted,
     reason: words,
   );
@@ -127,7 +127,7 @@ void main() {
         for (var n = random.nextInt(80); n > 0; n--)
           bits[random.nextInt(bits.length)],
       ].join();
-      final shown = previewOf(words, subject: 'View', sender: 'Dear');
+      final shown = mailPreviewOf(words, subject: 'View', sender: 'Dear');
       expect(shown.length, lessThanOrEqualTo(words.length + 1));
       expect(shown, shown.trim());
     }
@@ -135,7 +135,7 @@ void main() {
       'if ' * 100000, 'view ' * 100000, '- ' * 100000, 'dear ' * 100000,
       '[image:' * 50000, '\u200C' * 200000, //
     ]) {
-      previewOf(long, subject: long, sender: long);
+      mailPreviewOf(long, subject: long, sender: long);
     }
     expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
   });

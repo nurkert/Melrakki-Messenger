@@ -11,7 +11,7 @@ import '../chat/names.dart';
 /// better too many than none.
 ///
 /// It says nothing about whether a mail is honest.
-String previewOf(String words, {String subject = '', String sender = ''}) {
+String mailPreviewOf(String words, {String subject = '', String sender = ''}) {
   final plain = _plain(words);
   if (plain.isEmpty) return '';
   var left = plain;

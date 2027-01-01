@@ -351,7 +351,7 @@ class _MailItemViewState extends ConsumerState<MailItemView> {
     final cut = view == null || source == null
         ? null
         : _cut(view, source.pictures);
-    final words = previewOf(
+    final words = mailPreviewOf(
       mail.preview ?? '',
       subject: mail.subject,
       sender: mail.isOwn ? '' : mail.from?.name ?? '',
