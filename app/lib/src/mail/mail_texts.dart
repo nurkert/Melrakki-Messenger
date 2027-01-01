@@ -15,6 +15,10 @@ String? mailAddressIn(String text) {
   return trimmed.length <= 320 && _typed.hasMatch(trimmed) ? trimmed : null;
 }
 
+/// A mail address as it is shown: whole, because its end says whose it is, and
+/// without signs that change the words around it.
+String shownAddress(String address) => foreignId(address);
+
 extension MailWords on AppLocalizations {
   String mailFailure(MailFailure failure) => switch (failure) {
     MailFailure.invalidAddress => mailFailAddress,
@@ -53,7 +57,7 @@ extension MailWords on AppLocalizations {
     _ =>
       (talk.name ?? '').trim().isNotEmpty
           ? foreignName(talk.name!)
-          : foreignId(talk.address),
+          : shownAddress(talk.address),
   };
 
   String mailSubject(String subject) =>
@@ -81,13 +85,13 @@ extension MailWords on AppLocalizations {
   }
 
   String mailPerson(MailContact person) => person.name.trim().isEmpty
-      ? foreignId(person.address)
+      ? shownAddress(person.address)
       : foreignName(person.name);
 
   /// The name never stands without the address.
   String mailSender(MailContact person) => person.name.trim().isEmpty
-      ? foreignId(person.address)
-      : '${foreignName(person.name)} ${foreignId(person.address)}';
+      ? shownAddress(person.address)
+      : '${foreignName(person.name)} ${shownAddress(person.address)}';
 
   String? mailMark(SenderMark mark) => switch (mark) {
     SenderMark.none => null,

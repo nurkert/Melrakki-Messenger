@@ -27,7 +27,7 @@ class MailRow extends ConsumerWidget {
       icon: AppIcons.mail,
       title: accounts.isEmpty ? texts.mailsAdd : texts.mailsTitle,
       value: accounts.length > 1 ? '${accounts.length}' : null,
-      text: accounts.length == 1 ? foreignId(accounts.single.address) : null,
+      text: accounts.length == 1 ? shownAddress(accounts.single.address) : null,
       warns: accounts.any((one) => one.state == MailAccountState.stopped),
       onPressed: () => unawaited(openMailAccounts(context)),
     );
@@ -345,7 +345,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
               icon: account.state == MailAccountState.stopped
                   ? AppIcons.warning
                   : AppIcons.mail,
-              title: foreignId(account.address),
+              title: shownAddress(account.address),
               text: texts.mailAccountState(account),
               warns: account.state == MailAccountState.stopped,
             ),
@@ -595,7 +595,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _words(foreignId(account.address)),
+              _words(shownAddress(account.address)),
               _passwordField(
                 texts,
                 autofocus: true,
@@ -610,7 +610,7 @@ class _MailAccountsDialogState extends ConsumerState<MailAccountsDialog> {
   AppDialogPage _removePage(AppLocalizations texts, OwnMailAccount account) =>
       AppDialogPage(
         key: const ValueKey('remove'),
-        title: texts.mailsRemoveTitle(foreignId(account.address)),
+        title: texts.mailsRemoveTitle(shownAddress(account.address)),
         actions: [
           AppButton(
             label: texts.cancel,

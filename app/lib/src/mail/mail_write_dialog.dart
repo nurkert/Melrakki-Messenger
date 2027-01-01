@@ -57,7 +57,7 @@ class MailWish extends ConsumerWidget {
       icon: AppIcons.mail,
       title: address == null
           ? texts.mailWrite
-          : texts.mailWriteTo(foreignId(address)),
+          : texts.mailWriteTo(shownAddress(address)),
       onPressed: () async {
         final before = ref.read(openChatProvider);
         await writeMail(context, ref, address: address ?? '');
@@ -195,7 +195,7 @@ class _MailWriteDialogState extends ConsumerState<MailWriteDialog> {
               value: _account,
               choices: [
                 for (final one in accounts)
-                  (value: one.id, title: foreignId(one.address), text: null),
+                  (value: one.id, title: shownAddress(one.address), text: null),
               ],
               onChanged: _isBusy ? null : (id) => setState(() => _account = id),
             ),

@@ -1306,6 +1306,8 @@ final class _Content {
     // Whoever looks away may go on writing on another device.
     _lifecycle = AppLifecycleListener(
       onInactive: () => _account.sharing?.hurry(),
+      // A computer that slept, or a window that was behind others for long.
+      onResume: () => unawaited(_mail?.refresh().onError((_, _) {})),
     );
     if (_profile is PersonalProfile) {
       _sharedShortcuts = SharedShortcuts(_account, shortcuts);

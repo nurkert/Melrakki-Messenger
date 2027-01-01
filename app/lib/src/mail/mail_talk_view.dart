@@ -349,7 +349,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
                 avatar: (size) => MailAvatar(talk, size: size, isEnd: true),
                 title: texts.mailTalkName(talk),
                 subtitle: hasName && talk.address.isNotEmpty
-                    ? texts.mailWith(foreignId(talk.address))
+                    ? texts.mailWith(shownAddress(talk.address))
                     : texts.mailService,
                 pressHint: texts.mailActions,
                 onPressed: () => _openTitleMenu(pill),
@@ -455,7 +455,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> {
         talk?.kind == ConversationKind.person &&
         to.address.toLowerCase() != talk!.address.toLowerCase();
     final isToAll = _isToAll && others > 0;
-    final address = foreignId(to.address);
+    final address = shownAddress(to.address);
     final isNewest = answered.id == mails.first.id;
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: most),
