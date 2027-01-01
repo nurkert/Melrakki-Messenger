@@ -108,6 +108,10 @@ final class BridgedChats implements ServiceChats {
   /// To which account at the service a private chat belongs.
   final _logins = <String, String>{};
 
+  /// Who came or wrote where somebody else was expected alone, until everybody
+  /// is known. The server need not have said who that is.
+  final _strangers = <String, Set<String>>{};
+
   /// Of which rooms the people are to be asked for, and those that were opened.
   final _wanted = <String>{};
   final _opened = <String>{};
@@ -207,6 +211,7 @@ final class BridgedChats implements ServiceChats {
     _wanted.clear();
     _opened.clear();
     _beside.clear();
+    _strangers.clear();
     _tries.clear();
     _dirty = {};
     _failures = 0;
@@ -552,6 +557,7 @@ final class BridgedChats implements ServiceChats {
       _people.remove(id);
       _logins.remove(id);
       _opened.remove(id);
+      _strangers.remove(id);
       _tries.remove(id);
       if (_looks.remove(id) != null) _index();
     }
@@ -567,15 +573,19 @@ final class BridgedChats implements ServiceChats {
             event,
       ];
       final hasGap = room.timeline?.limited ?? false;
+      // Also by a message alone.
+      if (_looks[id] case final look? when look.likely != null && !isHistory) {
+        final others = _othersIn(room, {look.bridge.account, ...look.expected});
+        if (others.isNotEmpty) {
+          (_strangers[id] ??= {}).addAll(others);
+          _looks[id] = look.inFull;
+        }
+      }
       if (events.isEmpty && !hasGap && room.summary == null) continue;
       touched.add(id);
       if (!isAnswer && !isHistory) _tries.remove(id);
       final look = _looks[id];
       if (look == null || isHistory) continue;
-      if (look.likely != null &&
-          _bringsOthers(room, {look.bridge.account, ...look.expected})) {
-        _looks[id] = look.inFull;
-      }
       // Whoever does not belong here is seen at once, and not only when the
       // database has answered.
       bool isKnown(String user) =>
@@ -612,14 +622,16 @@ final class BridgedChats implements ServiceChats {
     if (touched.isNotEmpty && !isAnswer) _look(touched);
   }
 
-  /// Whether somebody who is not [expected] writes in [room] or comes.
-  static bool _bringsOthers(JoinedRoomUpdate room, Set<String> expected) =>
-      [...?room.state, ...?room.timeline?.events].any(
-        (event) => event.type == EventTypes.RoomMember
-            ? const {'join', 'invite'}.contains(event.content['membership']) &&
-                  !expected.contains(event.stateKey)
-            : event.stateKey == null && !expected.contains(event.senderId),
-      );
+  /// Who writes in [room] or comes, and is not one of [expected].
+  static Set<String> _othersIn(JoinedRoomUpdate room, Set<String> expected) => {
+    for (final event in [...?room.state, ...?room.timeline?.events])
+      if (event.type == EventTypes.RoomMember
+          ? const {'join', 'invite'}.contains(event.content['membership'])
+          : event.stateKey == null)
+        if (event.stateKey ?? event.senderId case final user
+            when !expected.contains(user))
+          user,
+  };
 
   /// The server has answered, [again] if it could not be reached before.
   void onOnline({required bool again}) {
@@ -797,7 +809,16 @@ final class BridgedChats implements ServiceChats {
     RoomFacts facts(Set<String>? others) => RoomFacts(
       marks: marks,
       others: others,
-      known: others == null ? named : const {},
+      known: others == null
+          ? {
+              ...named,
+              ...?_strangers[id],
+              // Also after a start.
+              if (room.lastEvent?.senderId case final writer?
+                  when writer != client.userID)
+                writer,
+            }
+          : const {},
       count: count,
       former: known?.former.difference({client.userID!}) ?? const {},
       creator: creator,
@@ -805,7 +826,10 @@ final class BridgedChats implements ServiceChats {
     );
     final isAll = isWhole && fits;
     final now = resolver.resolve(facts(isAll ? others : null));
-    if (isAll) _isOver.remove(id);
+    if (isAll) {
+      _isOver.remove(id);
+      _strangers.remove(id);
+    }
     final login = marks
         .where((mark) => mark.sender == now?.bridge.bot)
         .map((mark) => mark.account)

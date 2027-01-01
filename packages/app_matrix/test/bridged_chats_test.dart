@@ -341,6 +341,20 @@ void main() {
       }
     }
 
+    test('names are back when somebody writes whom nobody has named', () async {
+      await startUnknown();
+      // The server need not say who that is, and has counted nobody more.
+      world.happens(_dm, events: [says(mallory, r'$odd', 'I am here')]);
+      final chat = await account.looks(
+        _dm,
+        (chat) => chat.lastMessage!.senderId == mallory,
+      );
+      expect(isNamed(chat), isTrue);
+      await settle();
+      expectEverybody(account.chat(_dm)!);
+      expect(account.chat(_dm)!.looksDirect, isFalse);
+    });
+
     test('the user can have everybody shown as Matrix has it', () async {
       await startUnknown();
       account.hidesBots = false;
