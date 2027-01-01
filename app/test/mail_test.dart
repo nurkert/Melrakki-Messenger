@@ -2,7 +2,10 @@
 //
 // Mail between the chats: the accounts, the list, a conversation and a new mail.
 
+import 'dart:async';
+
 import 'package:app/src/chats/session_providers.dart';
+import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/home/new_chat_dialog.dart';
 import 'package:app/src/mail/mail_accounts_dialog.dart';
 import 'package:app/src/mail/mail_providers.dart';
@@ -300,6 +303,35 @@ void main() {
   });
 
   group('the list', () {
+    testWidgets('looks for new mail when a finger pulls it far enough', (
+      tester,
+    ) async {
+      final desk = _desk();
+      final app = await _start(tester, desk, size: phone);
+      final list = find.byType(ChatList);
+      Future<void> pull(double by) async {
+        final finger = await tester.startGesture(tester.getCenter(list));
+        for (var i = 0; i < 10; i++) {
+          await finger.moveBy(Offset(0, by / 10));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await finger.up();
+      }
+
+      await pull(70);
+      await app.settle();
+      expect(desk.said, isNot(contains('refresh')));
+      desk.looks = Completer();
+      await pull(420);
+      await app.until(() => desk.said.contains('refresh'));
+      await tester.pump();
+      expect(find.text('Looking for new mail'), findsOneWidget);
+      desk.looks!.complete();
+      await app.until(() => find.text('Up to date').evaluate().isNotEmpty);
+      await app.until(() => find.text('Up to date').evaluate().isEmpty);
+      expect(desk.said.where((one) => one == 'refresh'), hasLength(1));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
     testWidgets('has mail between the chats, and opens it', (tester) async {
       final app = await _start(tester, _desk());
       expect(find.byType(MailTile), findsOneWidget);

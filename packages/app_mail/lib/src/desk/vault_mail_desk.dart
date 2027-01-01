@@ -940,9 +940,10 @@ final class VaultMailDesk implements MailDesk {
 
   @override
   Future<void> refresh() => _guard(() async {
-    for (final held in _held.values) {
-      held.line.refresh();
-    }
+    await Future.wait([for (final held in _held.values) held.line.refresh()]);
+    // What it has found is in the list when this ends.
+    await _read();
+    _tell();
   });
 
   /// On a workplace device, when a day has passed while it is open.

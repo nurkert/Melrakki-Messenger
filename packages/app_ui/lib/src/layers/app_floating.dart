@@ -106,6 +106,7 @@ class AppCoveredScroll extends CustomScrollView {
     super.key,
     super.controller,
     super.slivers,
+    super.physics,
     required this.covered,
   });
 

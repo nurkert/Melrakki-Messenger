@@ -5875,6 +5875,9 @@
       }
     }
   },
+  "pullRelease": "Let go to look for new mail",
+  "pullLooks": "Looking for new mail",
+  "pullDone": "Up to date",
   "mailAnswerThis": "Answer this mail",
   "mailAnswerNewest": "Answer the newest mail instead",
   "mailShowAll": "Show all",
