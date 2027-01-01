@@ -138,6 +138,13 @@ final class ChatOverviews {
   static const _settledFirst = 20;
   static const _mostFirst = 40;
 
+  /// Whether the last event of [room] belongs to another message, and nobody has
+  /// looked yet to which. Its time says nothing about the chat.
+  bool awaitsLook(Room room) => switch (room.lastEvent) {
+    final last? => _needsOthers(last) && _overviews[room.id] == null,
+    null => false,
+  };
+
   /// Whether the messages of a chat are kept here, with the names of then.
   bool holds(String chatId) => _overviews.containsKey(chatId);
 

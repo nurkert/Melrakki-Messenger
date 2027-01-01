@@ -2,14 +2,16 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:app_bridges/app_bridges.dart' show numberToCompare;
+import 'package:app_bridges/app_bridges.dart'
+    show countryAmong, numberToCompare;
 import 'package:app_core/app_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../chats/session_providers.dart';
+import '../mail/mail_providers.dart';
 import '../start/local_store.dart';
+import 'book_shelf.dart';
 import 'system_contacts.dart';
 
 /// What the app knows of the contacts of this device.
@@ -68,6 +70,7 @@ final class AddressBookKeeper extends Notifier<BookState?> {
 
   late LocalStore _store;
   late SystemContacts _system;
+  late BookShelf _shelf;
 
   /// What began before the last switch or reading counts no more.
   var _turn = 0;
@@ -75,23 +78,37 @@ final class AddressBookKeeper extends Notifier<BookState?> {
   /// Hears from now on that something has changed.
   void Function() _listen = () {};
 
-  /// The small pictures of those who stand in the chats, only in memory.
-  final _pictures = <String, Uint8List>{};
+  /// Entries of whom it is known whether they have a picture.
+  final _looked = <String>{};
 
   @override
   BookState? build() {
     _turn++;
     // The store belongs to one account and is empty for the next.
     final userId = ref.watch(userIdProvider);
-    if (!SystemContacts.isHere ||
+    if (!(SystemContacts.isHere || SystemContacts.takesFile) ||
         userId == null ||
         ref.watch(deviceProfileProvider) is! PersonalProfile) {
       return null;
     }
     _store = ref.watch(localStoreProvider);
     _system = ref.watch(systemContactsProvider);
+    _shelf = ref.watch(bookShelfProvider);
+    _looked.clear();
     final copy = _store[_copy];
-    if (copy == null) return BookState(book: AddressBook.none);
+    if (copy == null) {
+      // Of an account that was here before.
+      unawaited(_shelf.clear());
+      return BookState(book: AddressBook.none);
+    }
+    if (SystemContacts.takesFile) {
+      return BookState(
+        isOn: true,
+        access: BookAccess.granted,
+        book: _bookFrom(copy),
+        chosen: _chosenFrom(_store[_chosen]),
+      );
+    }
     Timer? soon;
     StreamSubscription<void>? changes;
     _listen = () => changes ??= _system.changes.listen((_) {
@@ -103,6 +120,8 @@ final class AddressBookKeeper extends Notifier<BookState?> {
       soon?.cancel();
       unawaited(changes?.cancel());
     });
+    // Whoever has just come into the chats has a picture too.
+    ref.listen(serviceChatsProvider, (_, _) => scheduleMicrotask(_lookForNew));
     scheduleMicrotask(refresh);
     return BookState(
       isOn: true,
@@ -114,7 +133,7 @@ final class AddressBookKeeper extends Notifier<BookState?> {
 
   /// Looks what the system allows, without asking anybody.
   Future<void> look() async {
-    if (state == null) return;
+    if (state == null || SystemContacts.takesFile) return;
     final turn = _turn;
     final access = await _system.access();
     if (_isStale(turn)) return;
@@ -146,6 +165,22 @@ final class AddressBookKeeper extends Notifier<BookState?> {
     ref.invalidateSelf();
   }
 
+  /// Takes the contacts out of a file, in place of those from an earlier one.
+  /// False if there are none in it.
+  Future<bool> takeFile(Uint8List file) async {
+    if (state == null || state!.isReading) return true;
+    final turn = ++_turn;
+    state = state!._with(isReading: true);
+    final read = await SystemContacts.inFile(file);
+    if (_isStale(turn)) return true;
+    state = state!._with(isReading: false);
+    final entries = _entriesOf(read ?? const []);
+    if (!entries.any((entry) => entry.name.isNotEmpty)) return false;
+    state = state!._with(isOn: true, access: BookAccess.granted);
+    _take(entries);
+    return true;
+  }
+
   /// Deletes the copy and what the user has said about its entries. Who was
   /// joined stays joined.
   Future<void> turnOff() async {
@@ -153,9 +188,9 @@ final class AddressBookKeeper extends Notifier<BookState?> {
     _turn++;
     _store[_copy] = null;
     _store[_chosen] = null;
-    _pictures.clear();
     state = BookState(book: AddressBook.none, access: state!.access);
     ref.invalidateSelf();
+    await _shelf.clear();
     await _forget();
   }
 
@@ -177,7 +212,6 @@ final class AddressBookKeeper extends Notifier<BookState?> {
     final access = await _system.access();
     if (_isStale(turn)) return;
     if (!access.mayRead) {
-      _pictures.clear();
       final hadCopy = _store[_copy] != _empty;
       _store[_copy] = _empty;
       state = state!._with(
@@ -185,6 +219,7 @@ final class AddressBookKeeper extends Notifier<BookState?> {
         isReading: false,
         book: AddressBook.none,
       );
+      await _shelf.clear();
       if (hadCopy) await _forget();
       return;
     }
@@ -196,23 +231,40 @@ final class AddressBookKeeper extends Notifier<BookState?> {
       state = state!._with(access: access, isReading: false);
       return;
     }
-    final region =
-        WidgetsBinding.instance.platformDispatcher.locale.countryCode;
-    final before = state!.book;
-    _take([
-      for (final one in read.take(_most))
-        _entryOf(one, region, before[one.id]?.picture),
-    ]);
+    _take(_entriesOf(read));
     state = state!._with(access: access, isReading: false);
+    _looked.clear();
+    await _lookForPictures();
+  }
+
+  /// The IDs of the entries that stand for somebody in a chat or a mail.
+  Set<String> get _used {
     final people = BookedPeople(
       state!.book,
       chosen: state!.chosen,
       joined: JoinedPeople.none,
     );
-    await _lookForPictures({
+    return {
       for (final chat in ref.read(serviceChatsProvider))
         ?people.ownOf(chat)?.id,
-    });
+      for (final talk in ref.read(mailNowProvider).talks)
+        ?talk.inBook(people.book).entry?.id,
+    };
+  }
+
+  List<BookEntry> _entriesOf(List<SystemEntry> read) {
+    final country = countryAmong(
+      [for (final one in read) ...one.numbers],
+      own: {
+        for (final chat in ref.read(serviceChatsProvider))
+          ?chat.bridge?.ownNumber,
+      },
+    );
+    final before = state!.book;
+    return [
+      for (final one in read.take(_most))
+        _entryOf(one, country, before[one.id]?.picture),
+    ];
   }
 
   void _take(List<BookEntry> all) {
@@ -228,33 +280,37 @@ final class AddressBookKeeper extends Notifier<BookState?> {
     state = state!._with(book: AddressBook(entries));
   }
 
-  /// Gets the pictures of the entries [ids] and notes which they are now.
-  Future<void> _lookForPictures(Set<String> ids) async {
-    if (ids.isEmpty) return;
+  void _lookForNew() {
+    if (!ref.mounted || (state?.isReading ?? true)) return;
+    unawaited(_lookForPictures());
+  }
+
+  /// Gets the pictures of those who stand in a chat now and did not before, and
+  /// notes which they are. Those of everybody else go.
+  Future<void> _lookForPictures() async {
+    final now = state;
+    if (now == null || !now.isOn || SystemContacts.takesFile) return;
     final turn = _turn;
+    final people = _used;
+    final ids = people.difference(_looked);
+    if (ids.isEmpty && _looked.isNotEmpty) return;
+    _looked.addAll(ids);
     final found = await _system.pictures(ids);
+    if (_isStale(turn)) return;
+    final here = await _shelf.keep(found, looked: ids, people: people);
     if (_isStale(turn) || !state!.isOn) return;
-    for (final id in ids) {
-      found[id] == null ? _pictures.remove(id) : _pictures[id] = found[id]!;
-    }
     _take([
       for (final entry in state!.book.entries)
-        ids.contains(entry.id)
-            ? entry.withPicture(_markOf(found[entry.id]))
-            : entry,
+        entry.withPicture(here[entry.id]),
     ]);
   }
 
-  /// Another one for another picture, and the same after each start.
-  static String? _markOf(Uint8List? picture) => picture == null
-      ? null
-      : '${picture.length}-'
-            '${picture.fold(0, (sum, byte) => (sum * 31 + byte) & 0xFFFFFFFF)}';
-
-  /// The small picture of an entry. Null without one.
-  Future<Uint8List?> pictureOf(String id) async {
+  /// The small picture of an entry, or with [isLarge] the one that the system
+  /// has. Null without one.
+  Future<Uint8List?> pictureOf(String id, {bool isLarge = false}) async {
     if (state?.book[id] == null) return null;
-    return _pictures[id] ?? (await _system.pictures([id]))[id];
+    return (isLarge ? null : await _shelf.read(id)) ??
+        (await _system.pictures([id]))[id];
   }
 
   bool _isStale(int turn) => !ref.mounted || turn != _turn || state == null;
@@ -266,19 +322,27 @@ final class AddressBookKeeper extends Notifier<BookState?> {
 
   void Function() _choose(String contactId, String? entryId) {
     final before = state?.chosen[contactId];
-    if (state case final now? when now.isOn) {
-      final next = {...now.chosen}..remove(contactId);
-      if (entryId != null) next[contactId] = entryId;
-      _store[_chosen] = next.isEmpty ? null : jsonEncode(next);
-      state = now._with(chosen: next);
-      if (now.book[entryId ?? ''] case final entry?
-          when entry.picture == null) {
-        unawaited(_lookForPictures({entry.id}));
-      }
-    }
+    _note({contactId: entryId});
     return () {
-      if (ref.mounted) _choose(contactId, before);
+      if (ref.mounted) _note({contactId: before});
     };
+  }
+
+  /// The same for several at once.
+  void chooseAll(Iterable<({BookEntry entry, Chat chat})> all) =>
+      _note({for (final (:entry, :chat) in all) chat.contactId!: entry.id});
+
+  /// By the ID of a contact the ID of an entry. Null forgets what was said.
+  void _note(Map<String, String?> said) {
+    final now = state;
+    if (now == null || !now.isOn) return;
+    final next = {...now.chosen};
+    for (final MapEntry(key: contact, value: entry) in said.entries) {
+      entry == null ? next.remove(contact) : next[contact] = entry;
+    }
+    _store[_chosen] = next.isEmpty ? null : jsonEncode(next);
+    state = now._with(chosen: next);
+    unawaited(_lookForPictures());
   }
 
   Future<void> openSettings() => _system.openSettings();
@@ -289,14 +353,14 @@ final class AddressBookKeeper extends Notifier<BookState?> {
 
   static BookEntry _entryOf(
     SystemEntry entry,
-    String? region,
+    String? country,
     String? picture,
   ) => BookEntry(
     id: entry.id,
     name: cleanName(entry.name),
     numbers: [
       for (final number in entry.numbers)
-        ?numberToCompare(number, region: region),
+        ?numberToCompare(number, country: country),
     ],
     addresses: entry.addresses,
     picture: picture,
@@ -356,3 +420,13 @@ final bookedPeopleProvider = Provider<BookedPeople>((ref) {
     joined: book.isEmpty ? JoinedPeople.none : ref.watch(joinedPeopleProvider),
   );
 });
+
+/// Who is only called like an entry, see [BookedPeople.alikeIn], by the ID of
+/// the chat.
+final alikeProvider = Provider<Map<String, ({BookEntry entry, Chat chat})>>(
+  (ref) => {
+    for (final one
+        in ref.watch(bookedPeopleProvider).alikeIn(ref.watch(chatsProvider)))
+      one.chat.id: one,
+  },
+);

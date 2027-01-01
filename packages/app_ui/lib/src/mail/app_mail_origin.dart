@@ -24,6 +24,7 @@ class AppMailOrigin extends StatelessWidget {
     this.doubt,
     this.icon,
     this.warns = false,
+    this.isBrief = false,
     this.onDoubt,
   });
 
@@ -40,6 +41,10 @@ class AppMailOrigin extends StatelessWidget {
   final String? doubt;
   final AppIconData? icon;
   final bool warns;
+
+  /// Of the [doubt] only the [icon] is seen, because it says no more than that
+  /// nobody has looked yet. The words come with a press.
+  final bool isBrief;
 
   /// Says why there is a [doubt].
   final VoidCallback? onDoubt;
@@ -124,18 +129,19 @@ class AppMailOrigin extends StatelessWidget {
           children: [
             if (icon != null) ...[
               AppIcon(icon!, size: AppTextSizes.body, color: doubtColor),
-              const SizedBox(width: 4),
+              if (!isBrief) const SizedBox(width: 4),
             ],
-            Flexible(
-              child: Text(
-                doubt,
-                style: theme.text(
-                  AppTextSizes.caption,
-                  weight: warns ? FontWeight.w600 : null,
-                  color: doubtColor,
+            if (!isBrief)
+              Flexible(
+                child: Text(
+                  doubt,
+                  style: theme.text(
+                    AppTextSizes.caption,
+                    weight: warns ? FontWeight.w600 : null,
+                    color: doubtColor,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
     ];

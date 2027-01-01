@@ -12,6 +12,7 @@ Chat _chat(
   bool isDirect = true,
   bool isWithBot = false,
   String? goesOnIn,
+  String? service,
 }) => Chat(
   id: id,
   name: null,
@@ -25,6 +26,14 @@ Chat _chat(
   mentions: 2,
   lastMessage: null,
   goesOnIn: goesOnIn,
+  bridge: service == null
+      ? null
+      : ChatBridge(
+          id: service,
+          service: service,
+          name: service,
+          bot: const Person('@bot:example.org', 'Bot'),
+        ),
   pictureId: 'theirs',
 );
 
@@ -94,6 +103,31 @@ void main() {
       final named = _people([_lena]).nameIn([chat]);
       expect(named.single.entry, isNull, reason: chat.id);
     }
+  });
+
+  test('a chat that only looks like one with one person is called so too', () {
+    final sure = _chat('wa', number: _number);
+    final likely = Chat(
+      id: 'wa',
+      name: null,
+      people: const ['Len 🌊'],
+      isDirect: false,
+      likelyId: sure.contactId,
+      number: _number,
+      isEncrypted: true,
+      unread: 0,
+      lastMessage: null,
+    );
+    final people = _people([_lena]);
+    final named = people.nameIn([likely]).single;
+    expect(named.entry, _lena);
+    expect(named.pictureId, people.nameIn([sure]).single.pictureId);
+    expect((named.isDirect, named.likelyId), (false, sure.contactId));
+    final chosen = _people([_lena], chosen: {sure.contactId!: 'E/1'});
+    expect(chosen.ownOf(likely), _lena);
+    // To join somebody it has to be sure.
+    final other = _chat('signal', number: _other);
+    expect(people.proposalsIn([likely, other]), isEmpty);
   });
 
   test('a number in two entries is nobody', () {
@@ -191,5 +225,103 @@ void main() {
     );
     expect(done.proposalsIn(chats), isEmpty);
     expect(_people(const []).proposalsIn(chats), isEmpty);
+  });
+
+  group('of the same name', () {
+    Chat alike(String id, {String? service = 'whatsapp', String? number}) =>
+        _chat(id, name: 'Lena Brandt', service: service, number: number);
+    List<String> found(BookedPeople people, List<Chat> chats) => [
+      for (final one in people.alikeIn(people.nameIn(chats))) one.chat.id,
+    ];
+
+    test('somebody is offered, and gets nothing before a yes', () {
+      final people = _people([_lena]);
+      expect(found(people, [alike('a'), alike('b', service: 'signal')]), [
+        'a',
+        'b',
+      ]);
+      expect(people.nameIn([alike('a')]).single.entry, isNull);
+    });
+
+    test('nobody is who is there twice, on either side', () {
+      final twin = BookEntry(id: '5', name: 'Lena Brandt');
+      expect(found(_people([_lena, twin]), [alike('a')]), isEmpty);
+      expect(found(_people([_lena]), [alike('a'), alike('b')]), isEmpty);
+      // One of them is known by the number, so the other is a stranger.
+      expect(
+        found(_people([_lena]), [alike('a', number: _number), alike('b')]),
+        isEmpty,
+      );
+    });
+
+    test('nobody is outside of a confirmed bridge, or after an answer', () {
+      expect(found(_people([_lena]), [alike('a', service: null)]), isEmpty);
+      expect(found(_people([_lena]), [alike('a', number: _number)]), isEmpty);
+      for (final said in ['', 'E/1']) {
+        final people = _people([_lena], chosen: {'@a:example.org': said});
+        expect(found(people, [alike('a')]), isEmpty);
+      }
+    });
+  });
+
+  group('a mail', () {
+    MailTalk talk({
+      String address = 'lena@example.org',
+      SenderMark mark = SenderMark.none,
+      bool isOwn = false,
+      ConversationKind kind = ConversationKind.person,
+      String? ownName,
+    }) => MailTalk(
+      id: 'mail:1',
+      accountId: 'one',
+      kind: kind,
+      address: address,
+      name: 'L. B.',
+      ownName: ownName,
+      claimedName: 'L. B. from work',
+      count: 1,
+      unread: 1,
+      newest: MailItem(
+        id: '1',
+        laneId: '1',
+        subject: 'Hut',
+        time: DateTime.utc(2027),
+        size: 1,
+        peopleCount: 1,
+        mark: mark,
+        isOwn: isOwn,
+      ),
+    );
+    final book = AddressBook([_lena]);
+
+    test('of a known address has the name from there', () {
+      final named = talk(address: 'LENA@example.org').inBook(book);
+      expect(named.entry, _lena);
+      expect(named.shownName, 'Lena Brandt');
+      // What is stored with the mails has none of it.
+      expect((named.name, named.claimedName), ('L. B.', 'L. B. from work'));
+      expect(talk(ownName: 'Lenchen').inBook(book).shownName, 'Lenchen');
+      expect(named.keptAt(KeptPlace.top, 3).entry, _lena);
+    });
+
+    test('that is not confirmed gets nothing, and stays marked', () {
+      for (final mark in [
+        SenderMark.notChecked,
+        SenderMark.notConfirmed,
+        SenderMark.isFalse,
+      ]) {
+        final forged = talk(mark: mark).inBook(book);
+        expect(forged.entry, isNull);
+        expect(forged.shownName, 'L. B.');
+        expect(forged.newest.mark, mark);
+      }
+      expect(talk(isOwn: true).inBook(book).entry, _lena);
+      expect(talk(kind: ConversationKind.list).inBook(book).entry, isNull);
+    });
+
+    test('kept at a place is called as before', () {
+      final kept = talk(ownName: 'Lenchen').keptAt(KeptPlace.top, 1);
+      expect((kept.ownName, kept.claimedName), ('Lenchen', 'L. B. from work'));
+    });
   });
 }

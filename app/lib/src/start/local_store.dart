@@ -24,6 +24,10 @@ final class LocalStore {
   static const _pause = Duration(milliseconds: 400);
 
   final Database _database;
+
+  /// The main database of the vault, for something larger that this device
+  /// remembers beside this.
+  Database get database => _database;
   final Map<String, String> _values;
   final _changed = <String>{};
   Timer? _timer;

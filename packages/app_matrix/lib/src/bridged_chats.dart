@@ -69,6 +69,11 @@ final class BridgedChats implements ServiceChats {
   /// How many people are asked for with one question.
   static const _mostAtOnce = 20000;
 
+  /// So many of the newest chats are asked for before all others: what somebody
+  /// opens next is most likely among them, and a large question can take a slow
+  /// server many seconds.
+  static const _newest = 40;
+
   /// How many rooms are looked at in one go. In between the interface can draw,
   /// and the SDK can take in a sync.
   static const _atOnce = 50;
@@ -112,6 +117,9 @@ final class BridgedChats implements ServiceChats {
   final _tries = <String, int>{};
   static const _mostTries = 3;
   var _isAsking = false;
+
+  /// Opened while a question for many was on its way, and asked for beside it.
+  final _beside = <String>{};
   var _failures = 0;
   Timer? _pause;
 
@@ -199,6 +207,7 @@ final class BridgedChats implements ServiceChats {
     _byBot = const {};
     _wanted.clear();
     _opened.clear();
+    _beside.clear();
     _tries.clear();
     _dirty = {};
     _failures = 0;
@@ -914,25 +923,62 @@ final class BridgedChats implements ServiceChats {
     };
   }
 
+  /// Those of [_wanted] that are open, if there are any. Otherwise all of them,
+  /// the one with the newest message first.
+  List<String> _inOrder(MatrixClient client) {
+    final open = _wanted.intersection(_opened);
+    if (open.isNotEmpty) return [...open];
+    int timeOf(String id) =>
+        client
+            .getRoomById(RoomId(id))
+            ?.lastEvent
+            ?.originServerTs
+            .millisecondsSinceEpoch ??
+        0;
+    final times = {for (final id in _wanted) id: timeOf(id)};
+    return [..._wanted]..sort((a, b) => times[b]!.compareTo(times[a]!));
+  }
+
+  /// Nobody who has opened a chat waits for the answer about many others.
+  Future<void> _askBeside(MatrixClient client) async {
+    final open = _wanted.intersection(_opened).difference(_beside);
+    if (open.isEmpty) return;
+    _beside.addAll(open);
+    try {
+      await quietly(() => client.fetchPeople(open));
+      if (_client != client) return;
+      _wanted.removeAll(open);
+      _look(open);
+    } catch (_) {
+      // The large question asks for them as well, or the next one does.
+    } finally {
+      _beside.removeAll(open);
+    }
+  }
+
   /// Asks for the people of all rooms where they are missing. If the server
   /// does not answer, everybody is shown and it is asked again later.
   Future<void> _ask() async {
     final client = _client;
-    if (_isAsking || _wanted.isEmpty || client == null) return;
+    if (_wanted.isEmpty || client == null) return;
     if (client.onSyncStatus.value?.status == SyncStatus.error) return;
+    if (_isAsking) return _askBeside(client);
     _isAsking = true;
+    var isFirst = true;
     try {
       while (_wanted.isNotEmpty && _client == client) {
         final part = <String>{};
         var people = 0;
-        for (final id in _wanted) {
+        for (final id in _inOrder(client)) {
           final room = client.getRoomById(RoomId(id));
           if (room == null) continue;
           // Without a count it can be any number.
           people += (_countIn(room) ?? _mostPeople) + 1;
           if (part.isNotEmpty && people > _mostAtOnce) break;
           part.add(id);
+          if (isFirst && part.length == _newest) break;
         }
+        isFirst = false;
         if (part.isEmpty) return _wanted.clear();
         for (final id in part) {
           _tries[id] = (_tries[id] ?? 0) + 1;

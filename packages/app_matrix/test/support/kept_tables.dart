@@ -103,7 +103,7 @@ const List<Kept> keptOnWorkplaceDevice = [
   (
     feature: 'Contacts of the system',
     offered: 'no, and the system is not asked',
-    stored: 'nothing',
+    stored: 'nothing; elsewhere contact_pictures, in the main database',
     goes: '',
   ),
   (

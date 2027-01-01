@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Writes the scenes of the first start and the lock, brand/scenes/{welcome,locked}.svg, as Dart paths for app_ui.
+"""Writes the scene of the first start, brand/scenes/welcome.svg, as Dart paths for app_ui, with the closed eyes of
+brand/scenes/locked.svg.
 
 The sleeping fox in its bubble comes from the group "mark" of brand/app-icon.svg, with its gradients.
 The files stay the single source: nothing is drawn here. What moves in the app keeps a list of its own: the four
@@ -225,17 +226,12 @@ def welcome():
             "welcomeEar": ear, "welcomeHead": skull + nose, "welcomeEyes": eyes}, frame
 
 
-def locked():
+def closed_eyes():
+    """Of the sleeping fox with the same head, for the one that is awake and looks away."""
     root, ids = read("locked")
     start = (1, 0, 0, 1, 0, 0)
-    hills = [Shape(beyond(s.path), s.tone) for e in root if e.tag == SVG + "path"
-             for s in shapes(e, ids, start, {}, ())]
-    sky = [s for e in root if e.tag == SVG + "circle" for s in shapes(e, ids, start, {}, ())]
-    fox = [s for e in root if e.tag in (SVG + "ellipse", SVG + "g") for s in shapes(e, ids, start, {}, ())]
-    # The closed eyes of the same head, for the fox that is awake and looks away.
     lids = one([e for e in root.iter() if e.get("stroke-linecap") and e.get("fill") == "none"], "pair of lids")
-    return {"lockedSky": sky, "lockedHills": hills, "lockedFox": fox,
-            "closedEyes": shapes(lids, ids, start, {}, ())}
+    return {"closedEyes": shapes(lids, ids, start, {}, ())}
 
 
 def gradient(e):
@@ -305,7 +301,7 @@ def dart(path):
 
 def render():
     parts, frame = welcome()
-    parts |= locked()
+    parts |= closed_eyes()
     areas = []
     for group in parts.values():
         for s in group:

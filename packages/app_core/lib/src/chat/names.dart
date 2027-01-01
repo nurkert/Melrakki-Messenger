@@ -256,12 +256,30 @@ final class PersonTails {
 /// It says nothing about who that is.
 int nameRank(String name) {
   final clean = name.trim();
-  if (!_letter.hasMatch(clean)) return 3;
+  if (!_letter.hasMatch(clean)) return 5;
   // "lena.b_92" and "@lena"
-  if (!clean.contains(' ') && _handle.hasMatch(clean)) return 2;
-  return _ornament.hasMatch(clean) ? 1 : 0;
+  if (!clean.contains(' ') && _handle.hasMatch(clean)) return 4;
+  final words = _word.allMatches(clean).map((word) => word[0]!).toList();
+  final isOrnate = _ornament.hasMatch(clean);
+  // Scripts without small and capital letters say nothing by them, and write a
+  // whole name in one word.
+  final hasCase = clean.toLowerCase() != clean.toUpperCase();
+  final isWhole =
+      !hasCase || words.where((word) => word.length > 1).length >= 2;
+  final isHandle =
+      hasCase &&
+      words.length == 1 &&
+      // "lenab" and "LB"
+      (clean == clean.toLowerCase() || words.single.length <= 2);
+  return switch ((isWhole, isOrnate)) {
+    (true, false) => 0,
+    (false, false) when !isHandle => 1,
+    (_, true) when !isHandle => 2,
+    _ => 3,
+  };
 }
 
+final _word = RegExp(r'\p{L}[\p{L}\p{M}\u2019\x27-]*', unicode: true);
 final _letter = RegExp(r'\p{L}', unicode: true);
 final _handle = RegExp(r'^@|[_\d]|\p{L}\.\p{L}', unicode: true);
 

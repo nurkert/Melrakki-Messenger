@@ -795,4 +795,17 @@ void main() {
     );
     await check();
   });
+
+  test('the own number at a service is known from the bridge too', () async {
+    const own = '@whatsapp_4915550100900:example.test';
+    await start({
+      _dm: world.room(_dm, others: [bot, _phone, own], name: null),
+    });
+    await account.looks(_dm, (chat) => chat.bridge != null);
+    expect(account.chat(_dm)!.bridge!.ownNumber, isNull);
+    await account.setOwnAtService(_dm, own, isOwn: true);
+    final chat = await account.looks(_dm, (chat) => chat.isDirect);
+    expect(chat.bridge!.ownNumber, '+4915550100900');
+    expect(chat.number, '+491713920012');
+  });
 }

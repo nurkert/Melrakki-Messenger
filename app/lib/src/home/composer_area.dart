@@ -85,6 +85,7 @@ class ComposerArea extends ConsumerStatefulWidget {
     this.tabsLink,
     this.way,
     this.wayTabs,
+    this.hidesTabs = false,
   });
 
   final String chatId;
@@ -115,6 +116,10 @@ class ComposerArea extends ConsumerStatefulWidget {
   /// The ways to choose from, in place of the tabs of the lanes. They are there
   /// also where nothing can be written: another way may be open.
   final AppLaneTabs? wayTabs;
+
+  /// The lanes are chosen by their lines, so no tab is there, see
+  /// `laneTabsProvider`.
+  final bool hidesTabs;
 
   @override
   ConsumerState<ComposerArea> createState() => _ComposerAreaState();
@@ -591,13 +596,15 @@ class _ComposerAreaState extends ConsumerState<ComposerArea> {
           ),
           tabs:
               widget.wayTabs ??
-              laneTabs(
-                context,
-                lanes,
-                actions,
-                key: widget.tabsKey,
-                link: widget.tabsLink,
-              ),
+              (widget.hidesTabs
+                  ? null
+                  : laneTabs(
+                      context,
+                      lanes,
+                      actions,
+                      key: widget.tabsKey,
+                      link: widget.tabsLink,
+                    )),
         );
       },
     );

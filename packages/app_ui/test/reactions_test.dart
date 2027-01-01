@@ -252,6 +252,62 @@ void main() {
     expect(presses, 1);
   });
 
+  testWidgets('an own reaction stands out from those of others', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      for (final ground in AppOwnBubbles.values) {
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: MediaQuery(
+              data: const MediaQueryData(),
+              child: AppTheme(
+                settings: AppearanceSettings(brightness: brightness),
+                child: AppOwnBubblesScope(
+                  value: ground,
+                  child: AppReactions(
+                    onDetails: () {},
+                    reactions: [
+                      for (final isMine in [true, false])
+                        AppReaction(
+                          symbol: isMine ? 'A' : 'B',
+                          count: 2,
+                          isMine: isMine,
+                          label: isMine ? 'A' : 'B',
+                          onPressed: () {},
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final theme = AppTheme.of(tester.element(find.byType(AppReactions)));
+        Color groundOf(String symbol) =>
+            (tester
+                        .widget<Container>(
+                          find.ancestor(
+                            of: find.text(symbol),
+                            matching: find.byWidgetPredicate(
+                              (w) => w is Container && w.decoration != null,
+                            ),
+                          ),
+                        )
+                        .decoration!
+                    as BoxDecoration)
+                .color!;
+        double light(Color color) => color.computeLuminance() + 0.05;
+        double contrast(Color a, Color b) =>
+            light(a) > light(b) ? light(a) / light(b) : light(b) / light(a);
+        expect(groundOf('A'), theme.ownReaction);
+        expect(contrast(groundOf('A'), groundOf('B')), greaterThan(1.9));
+        expect(contrast(theme.ownText, groundOf('A')), greaterThan(4.5));
+      }
+    }
+  });
+
   for (final touch in [true, false]) {
     testWidgets(
       'reactions within a block leave the gap as it is, and lie on '

@@ -35,6 +35,7 @@ export 'src/input/app_text_input.dart';
 export 'src/input/app_text_menu.dart';
 export 'src/input/app_voice_recorder.dart';
 export 'src/lanes/app_lane_bar.dart';
+export 'src/lanes/app_lane_hint.dart';
 export 'src/lanes/app_lane_lines.dart';
 export 'src/lanes/app_lane_look.dart';
 export 'src/lanes/app_lane_motion.dart' show AppLaneMotion;

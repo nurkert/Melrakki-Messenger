@@ -1147,6 +1147,25 @@ class _AppTimelineViewState extends State<AppTimelineView>
           isAbove: isAbove,
         ),
       ),
+    // For a screen reader, at the symbols of the lanes. Nothing of it is seen or
+    // takes a press.
+    if (isAbove)
+      if (widget.lanes case final lanes? when _isPlaced)
+        for (final (i, spoken) in lanes.spoken.indexed)
+          PositionedDirectional(
+            start: lanes.start + lanes.gap * (i - 0.5),
+            top: math.max(widget.topPadding, lanes.top),
+            width: lanes.gap,
+            height: 44,
+            child: Semantics(
+              container: true,
+              button: true,
+              selected: spoken.isSelected,
+              label: spoken.label,
+              onTap: spoken.onPressed,
+              child: const SizedBox.expand(),
+            ),
+          ),
   ];
 
   @override

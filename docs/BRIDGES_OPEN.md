@@ -90,7 +90,7 @@ Discord is missing: the app does not sign in there, see the first decision.
 - ☐ Taking over the chats that are pinned at a service
 - ☐ A sign-in with a code that outlives leaving the app on a phone
 - ☐ A screen that uses the provisioning API
-- ☑ Names from the contacts of the system, on iPhone, iPad and Mac
+- ☑ Names from the contacts of the system, or of a vCard file on Linux and Windows
 - ☐ The number of somebody whom WhatsApp knows only by an internal number, from the API of the bridge
 
 ## Decisions
