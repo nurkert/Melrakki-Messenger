@@ -141,7 +141,7 @@ const List<Kept> keptOnWorkplaceDevice = [
     offered: 'yes, so that their chats look native; nothing goes to a bot',
     stored:
         'bridges: bot, service, what was shown and who the user is there; '
-        'known_people: IDs of chats',
+        'known_people, people_before_gap: IDs of chats',
     goes: 'when the user removes one, or at sign-out',
   ),
   (
@@ -450,6 +450,11 @@ const Map<String, Map<String, KeptTable>> keptTables = {
     'known_people': (
       why: 'of which chats all people are known, so that a bot can be hidden',
       goes: 'after a gap in the sync, with the chat, or at sign-out',
+      columns: {'room': 'the chat'},
+    ),
+    'people_before_gap': (
+      why: 'of which chats they were known until a gap in the sync',
+      goes: 'when the server has answered, with the chat, or at sign-out',
       columns: {'room': 'the chat'},
     ),
     'sqlite_sequence': (

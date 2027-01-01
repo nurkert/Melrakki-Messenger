@@ -121,7 +121,10 @@ def render():
           [f"static const double {m} = {sky[f'strength-{m}']};" for m in ("light", "dark")]
           + [f"static const {m}Curtains = [" + ", ".join(
               f"(head: {color(sky[m][f'head-{i}'], {})}, foot: {color(sky[m][f'foot-{i}'], {})})" for i in (1, 2)) + "];"
-             for m in ("light", "dark")])
+             for m in ("light", "dark")]
+          + ["/// Around what somebody went to.",
+             *(f"static const {m}Ring = [" + ", ".join(color(c, {}) for c in sky[f"ring-{m}"]) + "];"
+               for m in ("light", "dark"))])
     group("AppAvatarColors", "Colours of a person: of the ground without a picture, and of the name on a light bubble.",
           ["static const List<({Color light, Color deep, Color name})> pairs = [",
            *(f"(light: {color(a['light'], {})}, deep: {color(a['deep'], {})}, name: {color(a['name'], {})})," for a in t["avatars"]), "];"])
