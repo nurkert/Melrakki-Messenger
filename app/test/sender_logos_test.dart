@@ -102,8 +102,9 @@ void main() {
 
   testWidgets('what cannot stand for somebody is none', (tester) async {
     await tester.runAsync(() async {
-      expect(await drawnLogo(await sampleIcon(ink, side: 47)), isNull);
-      expect(await drawnLogo(await sampleIcon(ink, side: 48)), isNotNull);
+      expect(await drawnLogo(await sampleIcon(ink, side: 31)), isNull);
+      // As large as the old icon of a website.
+      expect(await drawnLogo(await sampleIcon(ink, side: 32)), isNotNull);
       expect(await drawnLogo(await sampleIcon(ink, height: 60)), isNull);
       expect(await drawnLogo(await sampleIcon(ink, ground: ink)), isNull);
       expect(await drawnLogo(Uint8List(0)), isNull);
@@ -111,7 +112,7 @@ void main() {
         await drawnLogo(Uint8List.fromList('<svg></svg>'.codeUnits)),
         isNull,
       );
-      // The old format of Windows, and a file that ends too early.
+      // A file that only begins like an old icon, and one that ends too early.
       expect(
         await drawnLogo(Uint8List.fromList([0, 0, 1, 0, 1, 0, 48, 48])),
         isNull,

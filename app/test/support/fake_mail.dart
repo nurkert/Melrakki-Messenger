@@ -679,8 +679,11 @@ final class FakeOpenTalk implements OpenMailTalk {
   }
 
   @override
-  Future<void> markRead() async {
-    for (final mail in _talk.mails) {
+  Future<void> markRead({String? upTo}) async {
+    final from = upTo == null
+        ? 0
+        : _talk.mails.indexWhere((mail) => _desk._idOf(mail) == upTo);
+    for (final mail in _talk.mails.skip(from)) {
       mail.isUnread = false;
     }
     _desk.tell();

@@ -180,7 +180,7 @@ void main() {
       expect(await finder().find(_shop), isNull);
       expect(
         asked.length,
-        lessThanOrEqualTo(3 * (WebPictureLimits.redirects + 1)),
+        lessThanOrEqualTo(4 * (WebPictureLimits.redirects + 1)),
       );
     });
 
@@ -227,7 +227,8 @@ void main() {
     test('goes on with the next icon if one cannot be drawn', () async {
       page('<link rel=icon href=/a.png><link rel=icon href=/b.png>');
       expect(await finder(draws: false).find(_shop), isNull);
-      expect(drawn, hasLength(3));
+      // The two named ones, that for phones and the old one of browsers.
+      expect(drawn, hasLength(4));
     });
 
     test('within the network is never asked', () async {

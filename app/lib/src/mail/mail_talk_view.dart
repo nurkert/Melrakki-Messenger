@@ -77,6 +77,11 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
   bool _isInFront = true;
   bool _isAtNewest = false;
   bool _isReading = false;
+
+  /// The newest one that somebody has come to. Waits a moment: whoever scrolls
+  /// passes many of them.
+  String? _seenTo;
+  Timer? _seenSoon;
   bool _isLoadingOlder = false;
   bool _isSending = false;
   MailFailure? _olderFailure;
@@ -108,8 +113,17 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
     unawaited(_begin());
   }
 
+  void _onSeen(String id) {
+    _seenTo = id;
+    _seenSoon ??= Timer(AppDurations.slow, () {
+      _seenSoon = null;
+      _checkRead();
+    });
+  }
+
   @override
   void dispose() {
+    _seenSoon?.cancel();
     unawaited(_updates?.cancel());
     unawaited(_open?.close());
     _lifecycle.dispose();
@@ -162,19 +176,19 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
 
   void _checkRead() {
     final open = _open;
-    if (!mounted ||
-        open == null ||
-        _isReading ||
-        _staysUnread ||
-        !_isInFront ||
-        !_isAtNewest ||
-        !open.mails.any((mail) => mail.isUnread)) {
+    if (!mounted || open == null || _isReading || _staysUnread || !_isInFront) {
       return;
     }
+    final seenTo = _isAtNewest ? null : _seenTo;
+    if (!_isAtNewest && seenTo == null) return;
+    final seen = seenTo == null
+        ? open.mails
+        : open.mails.skipWhile((mail) => mail.id != seenTo);
+    if (!seen.any((mail) => mail.isUnread)) return;
     _isReading = true;
     unawaited(
       open
-          .markRead()
+          .markRead(upTo: seenTo)
           .then((_) {}, onError: (_) {})
           .whenComplete(() => _isReading = false),
     );
@@ -501,7 +515,8 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
                   texts,
                   safe,
                   covered: covered,
-                  bottom: bottom + 24 + safe.bottom,
+                  // Nothing floats there if nobody can be answered.
+                  bottom: (bottom == 0 ? 14 : bottom + 24) + safe.bottom,
                 ),
               ),
             ),
@@ -692,6 +707,7 @@ class _MailTalkViewState extends ConsumerState<MailTalkView> with MailFiles {
         dayAt: (i) =>
             (text: texts.day(mails[i].time, now), isLabelled: startsDay(i)),
         bottomPadding: bottom,
+        onSeen: _onSeen,
         onAtNewest: (isAtNewest) {
           _isAtNewest = isAtNewest;
           _checkRead();

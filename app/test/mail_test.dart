@@ -3,12 +3,15 @@
 // Mail between the chats: the accounts, the list, a conversation and a new mail.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/chat_list.dart';
 import 'package:app/src/home/new_chat_dialog.dart';
 import 'package:app/src/mail/mail_accounts_dialog.dart';
+import 'package:app/src/mail/mail_item_view.dart';
 import 'package:app/src/mail/mail_providers.dart';
+import 'package:app/src/mail/mail_talk_view.dart';
 import 'package:app/src/mail/mail_texts.dart';
 import 'package:app/src/mail/mail_tile.dart';
 import 'package:app/src/mail/mail_write_dialog.dart';
@@ -301,6 +304,56 @@ void main() {
       expect(find.text('Add mail account'), findsNothing);
     });
   });
+
+  testWidgets('counts down and reads what was seen, down to the lower edge', (
+    tester,
+  ) async {
+    final desk = FakeMailDesk(
+      talks: [
+        FakeMailTalk(
+          _lea,
+          'no-reply@example.net',
+          name: 'Lantern',
+          mails: [
+            for (var i = 0; i < 40; i++)
+              FakeMailItem('Order $i', time: _ago(i + 1), isUnread: i < 30),
+          ],
+        ),
+      ],
+    );
+    final app = await _start(tester, desk, size: phone);
+    await _open(app, shows: 'Order 29');
+    int unread() => desk.talks.single.unread;
+    int left() {
+      final label = find.textContaining(RegExp(r'^\d+ new mails?$'));
+      return int.parse(tester.widget<Text>(label.first).data!.split(' ').first);
+    }
+
+    // Nobody can be answered here, so nothing lies below the button.
+    final screen = tester.getRect(find.byType(MailTalkView));
+    final button = tester.getRect(
+      find.textContaining(RegExp(r'^\d+ new mails?$')).first,
+    );
+    expect(screen.bottom - button.bottom, lessThan(40));
+
+    final first = left();
+    expect(first, lessThan(30));
+    await app.until(() => unread() == first);
+    await tester.drag(find.byType(AppTimelineView), const Offset(0, -500));
+    await app.settle();
+    expect(left(), lessThan(first));
+    final second = left();
+    await app.until(() => unread() == second);
+
+    await tester.tap(find.textContaining(RegExp(r'^\d+ new mails?$')).first);
+    await app.settle();
+    await app.until(() => unread() == 0);
+    final lowest = tester
+        .widgetList<MailItemView>(find.byType(MailItemView))
+        .map((one) => tester.getRect(find.byWidget(one)).bottom)
+        .reduce(math.max);
+    expect(screen.bottom - lowest, inInclusiveRange(8, 30));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   group('the list', () {
     testWidgets('looks for new mail when a finger pulls it far enough', (
