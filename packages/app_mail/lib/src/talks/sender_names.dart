@@ -292,6 +292,27 @@ bool _isOfHouse(String caller, String label, bool isOffice) {
 
 final _through = RegExp(r'\S\s+(?:via|über|on|auf)\s+(.+)$');
 
+/// By what the conversation with [address] could be taken for another one, see
+/// `Together.alike`. [caller] and [bond] are its [callerOf] and [bondOf].
+Set<String> likenessOf(
+  String address, {
+  required String? caller,
+  required String? bond,
+}) {
+  final house = houseOf(address);
+  final label = house == null ? '' : _lettersOf(_labelOf(house));
+  // Also "Lantern Tea" and "Lantern Tea Ltd".
+  final name = caller == null || caller == houseCaller
+      ? ''
+      : _lettersOf(shortCompanyName(caller));
+  final isHouse = bond != null && bond.endsWith('\n');
+  return {
+    if (isHouse && label.length > 2) label,
+    // A single word can be the first name of anybody.
+    if (name.length > 2 && (isHouse || caller!.contains(' '))) name,
+  };
+}
+
 /// The name under which a conversation stands everywhere: in the list, above
 /// it, in its circle, in a notice and for the search.
 ///

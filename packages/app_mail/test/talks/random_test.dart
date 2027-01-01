@@ -568,12 +568,15 @@ final class _History {
         ..shuffle(_random);
       log.add('join $one $other');
       final group = {..._groupOf(one), ..._groupOf(other)};
-      before = await box.conversations.join(one, other);
+      before = await box.conversations.join([one, other]);
       final old = {for (final place in group) ?model.sides[place]};
-      final side = min(one, other);
+      final side = model.nextSide++;
       model.hands.updateAll((_, at) => old.contains(at) ? side : at);
       for (final place in group) {
-        if (model.bondOf(place) case final bond?) {
+        if (model.bondOf(place) case final bond?
+            when _rows.values.every(
+              (one) => group.contains(one) || model.bondOf(one) != bond,
+            )) {
           model.hands.putIfAbsent(bond, () => side);
         }
         model.sides[place] = side;

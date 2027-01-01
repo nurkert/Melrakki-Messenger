@@ -395,6 +395,7 @@ final class TalkModel {
   /// What the user has joined, and what he has said of a bond.
   final sides = <Place, int>{};
   final hands = <String, int?>{};
+  var nextSide = 1;
 
   static const _houses = {
     'example.net': 'example.net',
@@ -411,10 +412,12 @@ final class TalkModel {
   /// A bond of which the user has said something is not lost when it becomes
   /// another one. [rows] are all conversations by their numbers.
   void keepHands(Map<int, Place> rows) {
-    for (final MapEntry(key: id, value: place) in rows.entries) {
+    for (final place in rows.values) {
       final bond = bondOf(place), before = bonds[place];
       if (before != bond && !sides.containsKey(place)) {
-        if (hands.containsKey(before)) sides[place] = hands[before] ?? id;
+        if (hands.containsKey(before)) {
+          sides[place] = hands[before] ?? nextSide++;
+        }
       }
       bonds[place] = bond;
     }

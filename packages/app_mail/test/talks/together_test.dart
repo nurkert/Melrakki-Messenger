@@ -207,10 +207,10 @@ void main() {
 
     test('joins houses, and who comes later belongs to it', () async {
       final one = await talkOf('news@example.net');
-      final before = await box.conversations.join(
+      final before = await box.conversations.join([
         one,
         await talkOf('info@example.com'),
-      );
+      ]);
       expect(await lines(), ['lea@example.com', joined]);
       await restart();
       expect(await lines(), ['lea@example.com', joined]);
@@ -236,10 +236,10 @@ void main() {
     test(
       'separates first what he has joined, then what the rule has',
       () async {
-        await box.conversations.join(
+        await box.conversations.join([
           await talkOf('lea@example.com'),
           await talkOf('info@example.net'),
-        );
+        ]);
         expect(await lines(), [
           'info@example.net lea@example.com news@example.net',
           'info@example.com',
@@ -271,10 +271,10 @@ void main() {
     );
 
     test('separates two houses again, also for who comes later', () async {
-      await box.conversations.join(
+      await box.conversations.join([
         await talkOf('info@example.net'),
         await talkOf('info@example.com'),
-      );
+      ]);
       expect(await lines(), contains(joined));
       await box.conversations.separate(await talkOf('info@example.com'));
       await arrive(const Letter(from: 'Example <help@example.com>'));
@@ -285,21 +285,127 @@ void main() {
       });
     });
 
+    test(
+      'takes one address out and joins it elsewhere, without the others',
+      () async {
+        await arrive(const Letter(from: 'Example <help@example.net>'));
+        final one = await talkOf('info@example.net');
+        await box.conversations.rename(one, 'Mine');
+        final before = await box.conversations.separateOne(
+          one,
+          'info@example.net',
+        );
+        expect((await lines()).toSet(), {
+          'help@example.net news@example.net',
+          'info@example.net',
+          'info@example.com',
+          'lea@example.com',
+        });
+        // The name stays with the group.
+        String? nameOf(MailConversation? talk) => talk?.name;
+        final conversations = box.conversations;
+        expect(
+          nameOf(await conversations.withPerson('news@example.net')),
+          'Mine',
+        );
+        expect(
+          nameOf(await conversations.withPerson('info@example.net')),
+          null,
+        );
+        final joining = await conversations.join([
+          await talkOf('info@example.net'),
+          await talkOf('lea@example.com'),
+        ]);
+        await arrive(const Letter(from: 'Example <service@example.net>'));
+        expect((await lines()).toSet(), {
+          'help@example.net news@example.net service@example.net',
+          'info@example.net lea@example.com',
+          'info@example.com',
+        });
+        await conversations.restore(joining);
+        await conversations.restore(before);
+        expect(
+          await lines(),
+          contains(
+            'help@example.net info@example.net news@example.net '
+            'service@example.net',
+          ),
+        );
+        expect(
+          nameOf(await conversations.withPerson('help@example.net')),
+          'Mine',
+        );
+        await expectLater(
+          conversations.separateOne(await talkOf('lea@example.com'), 'x@x.x'),
+          refuses(RefusalReason.notFound),
+        );
+      },
+    );
+
+    test('joins several at once, under the name that he gives them', () async {
+      final ids = [
+        for (final address in [
+          'info@example.net', 'info@example.com', 'lea@example.com', //
+        ])
+          await talkOf(address),
+      ];
+      await box.conversations.rename(ids.last, 'Lea');
+      final before = await box.conversations.join(ids, name: 'All of it');
+      final one = (await conversationsOf(box)).single;
+      expect((one.name, one.addresses.length), ('All of it', 4));
+      // What the mails say is still known.
+      expect(one.claimedNames, contains('Example'));
+      await restart();
+      expect((await conversationsOf(box)).single.name, 'All of it');
+      await box.conversations.restore(before);
+      expect(await lines(), hasLength(3));
+      expect(
+        (await box.conversations.withPerson('lea@example.com'))!.name,
+        'Lea',
+      );
+      await expectLater(box.conversations.join([ids.first]), refuses());
+    });
+
+    test('joins what he kept at the end with what was in sight', () async {
+      final end = await talkOf('info@example.com');
+      final inSight = await talkOf('lea@example.com');
+      await box.kept.keep(KeptPlace.end, {end: 1});
+      final before = await box.conversations.join([inSight, end]);
+      expect(await box.kept.all(), isEmpty);
+      await box.conversations.restore(before);
+      expect(await box.kept.all(), {end: (place: KeptPlace.end, number: 1)});
+      // All of them were there, or one is at the top.
+      await box.kept.keep(KeptPlace.end, {inSight: 2});
+      await box.conversations.join([inSight, end]);
+      final one = await talkOf('lea@example.com');
+      expect((await box.kept.all())[one]!.place, KeptPlace.end);
+      final other = await talkOf('info@example.net');
+      await box.kept.keep(KeptPlace.top, {other: 3});
+      await box.conversations.join([one, other]);
+      expect((await box.kept.all()).values.single.place, KeptPlace.top);
+    });
+
+    test('whoever comes later goes where the others are kept', () async {
+      await box.kept.keep(KeptPlace.end, {await talkOf('info@example.net'): 1});
+      await arrive(const Letter(from: 'Example <help@example.net>'));
+      expect((await box.kept.all()).values.single.place, KeptPlace.end);
+    });
+
     test('joins again what he has separated, and takes that back', () async {
       await box.conversations.separate(await talkOf('info@example.net'));
       final apart = await lines();
       expect(apart, hasLength(4));
-      final before = await box.conversations.join(
+      final before = await box.conversations.join([
         await talkOf('info@example.net'),
         await talkOf('news@example.net'),
-      );
+      ]);
       expect(await lines(), contains('info@example.net news@example.net'));
       await box.conversations.restore(before);
       expect(await lines(), apart);
-      await box.conversations.join(
+      await box.conversations.join([
         await talkOf('info@example.net'),
         await talkOf('news@example.net'),
-      );
+      ]);
       await box.conversations.separate(await talkOf('info@example.net'));
       expect(await lines(), apart);
     });
@@ -315,19 +421,19 @@ void main() {
         (one, one),
         (one, await talkOf('news@example.net')),
       ]) {
-        await expectLater(box.conversations.join(a, b), refuses());
+        await expectLater(box.conversations.join([a, b]), refuses());
       }
       await expectLater(
-        box.conversations.join(one, 99),
+        box.conversations.join([one, 99]),
         refuses(RefusalReason.notFound),
       );
     });
 
     test('has said it also when all mails are gone for a while', () async {
-      await box.conversations.join(
+      await box.conversations.join([
         await talkOf('lea@example.com'),
         await talkOf('info@example.com'),
-      );
+      ]);
       await box.applyNews(
         FolderNews(folderId: inbox, uidValidity: 1, gone: [(1, 4)]),
       );
@@ -341,7 +447,7 @@ void main() {
     test('a name holds for all, and goes with it', () async {
       final one = await talkOf('info@example.net');
       await box.conversations.nameConversation(one, 'Mine');
-      await box.conversations.join(one, await talkOf('info@example.com'));
+      await box.conversations.join([one, await talkOf('info@example.com')]);
       MailConversation? now = await box.conversations.conversation(one);
       expect(now!.name, 'Mine');
       await box.conversations.nameConversation(one, null);

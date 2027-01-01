@@ -11,6 +11,7 @@ import '../store/mail_values.dart';
 import 'filing_rules.dart';
 import 'hidden_senders.dart';
 import 'sender_names.dart';
+import 'together.dart';
 
 /// Puts mails into conversations and lanes. Works within a transaction of
 /// `MailBox`, right after whatever has changed the mails.
@@ -244,6 +245,15 @@ final class Filing {
       'DELETE FROM hands WHERE bond NOT IN '
       '(SELECT bond FROM conversations WHERE bond IS NOT NULL)',
     );
+    final left = Together.likenessesOf(
+      await _t.query(
+        'conversations',
+        columns: ['id', 'kind', 'key', 'caller', 'bond'],
+      ),
+    );
+    await _t.rawDelete('DELETE FROM apart WHERE NOT likeness $_in', [
+      jsonEncode([...left.values.expand((some) => some).toSet()]),
+    ]);
   }
 
   /// Throws everything derived away and makes it again. Conversations and lanes

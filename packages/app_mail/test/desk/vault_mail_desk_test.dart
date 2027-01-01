@@ -81,7 +81,7 @@ void main() {
       expect(found.others.single.name, 'Lea Lindner');
 
       final open = await desk.openTalk(of('Long').id);
-      final unjoin = await desk.joinTalks(of('Long').id, service.id);
+      final unjoin = await desk.joinTalks([of('Long').id, service.id]);
       expect(desk.talks, hasLength(4));
       await comes('all in the open one', () => open.mails.length == 3);
       await unjoin();
@@ -96,7 +96,7 @@ void main() {
         expect(mail.answersTo!.address, mail.from!.address);
       }
       await expectLater(
-        desk.joinTalks(service.id, service.id),
+        desk.joinTalks([service.id, service.id]),
         throwsA(isA<MailException>()),
       );
     },

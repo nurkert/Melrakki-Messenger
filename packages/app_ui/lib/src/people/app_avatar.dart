@@ -60,6 +60,7 @@ class AppAvatar extends StatelessWidget {
     this.size = 40,
     this.ground,
     this.isEnd = false,
+    this.isSeveral = false,
     this.quiet = 0,
   }) : assert(quiet >= 0 && quiet <= 1);
 
@@ -95,6 +96,10 @@ class AppAvatar extends StatelessWidget {
   /// Whether it is the round end of something as high as it is. The mark of a
   /// service stays within that height then, and stands a little further out.
   final bool isEnd;
+
+  /// It stands for more than one: another circle looks out behind it. Nothing
+  /// says so aloud here, so whoever uses it has to.
+  final bool isSeveral;
 
   /// 1 takes the colour out: nothing connects the user with them yet. 0 is as
   /// everywhere, and in between it is on its way.
@@ -159,6 +164,7 @@ class AppAvatar extends StatelessWidget {
         !isComing &&
         label == null &&
         service == null &&
+        !isSeveral &&
         !isEnd &&
         !MediaQuery.highContrastOf(context)) {
       // Letters alone need nothing to lie on each other.
@@ -199,6 +205,32 @@ class AppAvatar extends StatelessWidget {
           clipBehavior: Clip.none,
           fit: StackFit.expand,
           children: [
+            if (isSeveral) ...[
+              PositionedDirectional(
+                start: size * 0.13,
+                end: -size * 0.13,
+                top: -size * 0.07,
+                bottom: size * 0.07,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color.lerp(background, ground ?? colors.pane, 0.25),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                left: -2,
+                right: -2,
+                top: -2,
+                bottom: -2,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: ground ?? colors.pane,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ],
             // The ground is a circle by itself. Cutting costs time in a list,
             // so only a picture is cut.
             DecoratedBox(

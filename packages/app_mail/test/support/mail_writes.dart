@@ -176,16 +176,24 @@ final mailWrites = <String, MailWrite>{
   'separateLanes': (_, box) => box.conversations.separateLanes(4),
   'join': (_, box) async {
     final [one, other, ...] = (await box.conversations.page()).conversations;
-    await box.conversations.join(one.id, other.id);
+    await box.conversations.join([one.id, other.id]);
   },
   'separate': (_, box) async => box.conversations.separate(
     (await box.conversations.page()).conversations
         .firstWhere((one) => one.addresses.length > 1)
         .id,
   ),
+  'separateOne': (_, box) async {
+    final one = (await box.conversations.page()).conversations.firstWhere(
+      (one) => one.addresses.length > 1,
+    );
+    await box.conversations.separateOne(one.id, one.addresses.first);
+  },
+  'rename': (_, box) => box.conversations.rename(1, 'X'),
+  'keepApart': (_, box) => box.conversations.keepApart({'x'}),
   'restore': (_, box) async {
     final [one, other, ...] = (await box.conversations.page()).conversations;
-    final before = await box.conversations.join(one.id, other.id);
+    final before = await box.conversations.join([one.id, other.id]);
     await box.conversations.restore(before);
   },
   'rebuildConversations': (_, box) => box.conversations.rebuildConversations(),

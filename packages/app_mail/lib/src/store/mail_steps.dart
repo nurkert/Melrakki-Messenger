@@ -19,6 +19,7 @@ abstract final class MailSteps {
     _createKept,
     _createTalks,
     _createFilingRules,
+    _createApart,
   ];
 
   /// The bytes of its mails, in a file of their own.
@@ -491,6 +492,28 @@ abstract final class MailSteps {
     for (final index in ['filed_by_caller', 'filed_plain']) {
       await t.execute('DROP INDEX $index');
     }
+  }
+
+  /// By what the user does not want conversations to be taken for one.
+  static Future<void> _createApart(Transaction t) async {
+    await t.execute(
+      'CREATE TABLE apart (likeness TEXT PRIMARY KEY) WITHOUT ROWID',
+    );
+    // Gives the numbers of what the user joins, none of them twice. Until now it
+    // was that of a conversation in it.
+    await t.execute(
+      'CREATE TABLE sides (id INTEGER PRIMARY KEY AUTOINCREMENT)',
+    );
+    await t.execute(
+      'INSERT INTO sides SELECT coalesce(max(id), 0) + 1 FROM conversations',
+    );
+    await t.execute('DELETE FROM sides');
+    // One that was kept at the end before it was joined has taken all others
+    // there with it. What the user kept since then has the number of the group.
+    await t.execute(
+      "DELETE FROM kept WHERE place = 'end' AND conversation_id IN "
+      '(SELECT id FROM conversations WHERE talk_id <> id)',
+    );
   }
 
   static Future<void> _createRaw(Transaction t) async {
