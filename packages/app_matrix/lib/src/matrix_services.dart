@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:app_bridges/app_bridges.dart';
 import 'package:app_core/app_core.dart';
 import 'package:matrix/matrix.dart';
+import 'package:meta/meta.dart';
 
 import 'bot_logins.dart';
 import 'bridge_invitations.dart';
@@ -24,6 +25,8 @@ final class MatrixServices implements ChatServices {
 
   /// Null on a workplace device.
   final BotLogins? _logins;
+  @visibleForTesting
+  BotLogins? get logins => _logins;
 
   final _changes = StreamController<ServicesNow>.broadcast();
   MatrixClient? _client;
@@ -185,6 +188,8 @@ final class MatrixServices implements ChatServices {
       signedOut: _client == null ? const [] : _logins?.signedOut ?? const [],
       unreadable: _client == null ? const [] : _logins?.unreadable ?? const [],
       out: _client == null ? const {} : _logins?.out ?? const {},
+      signedIn: _client == null ? const {} : _logins?.signedIn ?? const {},
+      isSure: registry != null,
       arriving: _arriving.waiting,
       missing: _candidates == null
           ? const []

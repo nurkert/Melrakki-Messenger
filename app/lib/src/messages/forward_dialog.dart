@@ -11,6 +11,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../media/attachment_status.dart';
+import '../services/signed_out_chats.dart';
 import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
@@ -221,7 +222,7 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
 
   AppDialogPage _chatsPage(AppLocalizations texts) {
     final theme = AppTheme.of(context);
-    final found = _found(ref.watch(chatsProvider));
+    final found = _found(ref.watch(reachableChatsProvider));
     final namesakes = ref.watch(namesakesProvider);
     return AppDialogPage(
       key: const ValueKey('chats'),
@@ -239,7 +240,7 @@ class _ForwardDialogState extends ConsumerState<ForwardDialog> {
           // It leads on to the question and never sends.
           onSubmitted: (_) {
             // As typed now, which may not be drawn yet.
-            final found = _found(ref.read(chatsProvider));
+            final found = _found(ref.read(reachableChatsProvider));
             if (_isTyped && found.isNotEmpty) _choose(found.first);
           },
         ),

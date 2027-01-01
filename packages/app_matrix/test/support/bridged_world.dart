@@ -39,6 +39,21 @@ String _profile(String id, String name) => jsonEncode({
     'ghosts': '${id}_.+',
   },
   'prefix': {'default': '!x'},
+  'actions': {
+    'logout': {
+      'send': 'logout {account}',
+      'params': {
+        'account': {'kind': 'account'},
+      },
+      'replies': [
+        {'when': 'Logged out', 'then': 'done'},
+      ],
+    },
+  },
+  'replies': [
+    {'when': 'Successfully logged in as (?P<name>.+)', 'then': 'done'},
+    {'when': 'Login `.*` not found', 'then': 'fail', 'reason': 'notSignedIn'},
+  ],
   'delivery': {
     'refused': '⚠️ Your message was not bridged: (?P<why>.*)',
     'unsure': '⚠️ Your message may not have been bridged: (?P<why>.*)',

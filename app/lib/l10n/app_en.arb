@@ -4701,7 +4701,7 @@
   "exportOpenedOpen": "You see a copy. It is deleted when the app is closed or opened again. Save the file here to keep it.",
   "protectWithoutDevice": "The next try goes without fingerprint and face. Your passphrase is enough.",
   "actionOpenServices": "Chats from other services",
-  "serviceOpenRow": "Your account there, and signing in",
+  "serviceOpenRow": "Your account there, signing in and out",
   "serviceNotConnected": "{name} is not connected",
   "@serviceNotConnected": {
     "placeholders": {
@@ -4711,6 +4711,59 @@
     }
   },
   "serviceNotConnectedRow": "Not connected",
+  "serviceDeadTitle": "You are signed out of {name}",
+  "@serviceDeadTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceDeadText": "{count, plural, =1{1 chat from there is still in the list. Hide it until you sign in again? Search still finds it, and nothing is deleted.} other{{count} chats from there are still in the list. Hide them until you sign in again? Search still finds them, and nothing is deleted.}}",
+  "@serviceDeadText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceDeadHide": "{count, plural, =1{Hide 1 chat} other{Hide {count} chats}}",
+  "@serviceDeadHide": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceDeadHideShort": "Hide",
+  "serviceDeadHideText": "Until you sign in again. Search still finds them, and nothing is deleted.",
+  "serviceDeadShow": "{count, plural, =1{Show 1 hidden chat again} other{Show {count} hidden chats again}}",
+  "@serviceDeadShow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceDeadShowText": "Once you sign in again, they come back by themselves.",
+  "serviceDeadRow": "{count, plural, =1{1 chat hidden} other{{count} chats hidden}}",
+  "@serviceDeadRow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serviceSignOutHint": "To sign out, open the account.",
+  "serviceOfChat": "Your account at {name}",
+  "@serviceOfChat": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serviceOfChatText": "Signing in and signing out",
   "serviceAsking": "Asking the connection for your accounts",
   "serviceNoAccount": "No account of yours is signed in there.",
   "serviceStateIn": "Connected",
@@ -5088,7 +5141,7 @@
   "serviceScreenShow": "Show the code here",
   "serviceStartAgain": "Start again",
   "serviceNewCode": "Get a new code",
-  "serviceAccountsRow": "Your account there",
+  "serviceAccountsRow": "Your account there, and signing out",
   "serviceNoChatsRow": "No chats from there yet. Sign in",
   "servicesMissing": "There is no sign yet of a connection to {names} on your server. Whoever runs it can set one up.",
   "@servicesMissing": {

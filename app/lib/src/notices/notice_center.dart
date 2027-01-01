@@ -16,6 +16,7 @@ import '../mail/mail_providers.dart';
 import '../mail/mail_texts.dart';
 import '../scheduled/scheduled_note.dart';
 import '../scheduled/scheduled_providers.dart';
+import '../services/signed_out_chats.dart';
 import '../shared/apart.dart';
 import '../shared/chat_texts.dart';
 import '../shared/clock.dart';
@@ -128,6 +129,13 @@ final class NoticeCenter {
     void watch<T>(ProviderListenable<T> provider, void Function(T) action) =>
         _ref.listen(provider, (_, next) => action(next), fireImmediately: true);
     watch(chatsProvider, (chats) => _keeper.chats = chats);
+    // What is shown of a chat goes when the chat goes out of the list.
+    _ref.listen(asideChatsProvider, (last, next) {
+      for (final id in next.difference(last ?? const {})) {
+        _withdraw(id);
+        _keeper.dismissed(id);
+      }
+    });
     watch(requestsProvider, (requests) => _keeper.invitations = requests);
     watch(openChatProvider, (_) => _updateWatched());
     watch(identityPageProvider, (_) => _updateWatched());

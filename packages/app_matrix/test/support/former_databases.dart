@@ -190,6 +190,12 @@ const formerWork = <List<String>>[
     'CREATE TABLE group_rooms (chat_id TEXT PRIMARY KEY)',
     "INSERT INTO group_rooms VALUES ('!group:example.test')",
   ],
+  [
+    ..._eighthWork,
+    'CREATE TABLE group_rooms (chat_id TEXT PRIMARY KEY)',
+    "INSERT INTO group_rooms VALUES ('!group:example.test')",
+    'ALTER TABLE bot_logins ADD COLUMN reader INTEGER NOT NULL DEFAULT 0',
+  ],
 ];
 
 const _eighthWork = [
