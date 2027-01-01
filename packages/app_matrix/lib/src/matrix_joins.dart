@@ -112,6 +112,11 @@ final class MatrixJoins implements PeopleJoins {
         (SharedKind.people, person.id): null,
       (SharedKind.people, persons.firstOrNull?.id ?? _newId()):
           JoinedPeople.valueOf(all),
+      for (final MapEntry(:key, value: row)
+          in _shared.of(_account(), SharedKind.people).entries)
+        if (row.record.value case final value?
+            when JoinedPeople.isOver(value, all))
+          (SharedKind.people, key): null,
       if (name != null) ..._named(all, name),
     });
   }
@@ -130,6 +135,7 @@ final class MatrixJoins implements PeopleJoins {
       (SharedKind.people, person.id): rest.length < 2
           ? null
           : JoinedPeople.valueOf(rest),
+      (SharedKind.people, _newId()): JoinedPeople.apartOf(contact, rest),
     });
   }
 

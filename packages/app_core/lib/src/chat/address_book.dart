@@ -179,13 +179,17 @@ final class BookedPeople {
             .putIfAbsent(chat.contactId!, () => chat);
       }
     }
-    return [
+    final all = [
       for (final MapEntry(key: (id, _), value: ways) in found.entries)
         if (ways.length == 1)
           if (ways.values.single case final chat
               when chat.entry == null && chosen[chat.contactId] == null)
             (entry: book[id]!, chat: chat),
     ];
+    // A whole name says more than a first one. Otherwise by the newest message.
+    bool isWhole(({BookEntry entry, Chat chat}) one) =>
+        one.entry.name.trim().contains(' ');
+    return [...all.where(isWhole), ...all.where((one) => !isWhole(one))];
   }
 
   /// The entries that stand for several of [chats] which the user has not joined

@@ -22,7 +22,7 @@ final class JoinedPerson {
 ///
 /// It names people and no chats, so it holds when a bridge replaces a chat.
 final class JoinedPeople {
-  const JoinedPeople._(this.all, this._byContact, this.names);
+  const JoinedPeople._(this.all, this._byContact, this.names, this._apart);
 
   /// From what is stored for each of them, by their ID. Two devices that were
   /// apart can have joined somebody in two ways. Then the first ID counts on
@@ -46,11 +46,43 @@ final class JoinedPeople {
         byContact[contact] = person;
       }
     }
-    return JoinedPeople._(List.unmodifiable(all), byContact, names);
+    return JoinedPeople._(List.unmodifiable(all), byContact, names, {
+      for (final value in values.values)
+        if (value case {
+          _apartField: final String contact,
+          _fromField: final List<Object?> others,
+        })
+          for (final other in others)
+            if (other is String) ...{(contact, other), (other, contact)},
+    });
   }
 
-  static const none = JoinedPeople._([], {}, GivenNames.none);
+  static const none = JoinedPeople._([], {}, GivenNames.none, {});
   static const _field = 'contacts';
+  static const _apartField = 'apart';
+  static const _fromField = 'from';
+
+  /// That the user has taken [contact] apart from [others]. Who reads it joins
+  /// nobody: it only keeps them from being proposed again.
+  static Map<String, Object?> apartOf(
+    String contact,
+    Iterable<String> others,
+  ) => {
+    _apartField: contact,
+    _fromField: [...others],
+  };
+
+  /// Whether [value] says that two of [contacts] are apart, who are one person
+  /// now.
+  static bool isOver(Map<String, Object?> value, Set<String> contacts) =>
+      contacts.contains(value[_apartField]) &&
+      ((value[_fromField] as List?)?.any(contacts.contains) ?? false);
+
+  final Set<(String, String)> _apart;
+
+  /// Whether the user has said of two that they are not one person, by taking
+  /// them apart.
+  bool areApart(String a, String b) => _apart.contains((a, b));
 
   static Map<String, Object?> valueOf(Iterable<String> contacts) => {
     _field: [
@@ -193,14 +225,4 @@ String? nameOfJoined(JoinedPeople people, List<String> contacts) {
   if (first != null) return first;
   final others = {for (final contact in contacts.skip(1)) ?nameOf(contact)};
   return others.length == 1 ? others.single : null;
-}
-
-/// Whether the people of two chats are called the same. That proves nothing:
-/// it only puts somebody first where the user looks for the same person.
-bool areNamedAlike(Chat a, Chat b) {
-  Set<String> names(Chat chat) => {
-    for (final name in [?chat.name, ...chat.people])
-      if (comparableName(name) case final same when same.isNotEmpty) same,
-  };
-  return names(a).intersection(names(b)).isNotEmpty;
 }

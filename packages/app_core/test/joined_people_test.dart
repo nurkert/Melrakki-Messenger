@@ -318,16 +318,4 @@ void main() {
       expect(places, [...places]..sort());
     }
   });
-
-  test('the same name only says that it is the same name', () {
-    expect(
-      areNamedAlike(
-        _chat('1', name: 'Lena  Brandt'),
-        _chat('2', name: 'lena brandt'),
-      ),
-      isTrue,
-    );
-    expect(areNamedAlike(_chat('1'), _chat('2', name: 'Ben')), isFalse);
-    expect(areNamedAlike(_chat('1', name: ''), _chat('2', name: '')), isFalse);
-  });
 }

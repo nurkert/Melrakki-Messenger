@@ -29,6 +29,7 @@ void main() {
     chat(
       'signal',
       name: 'Lena',
+      people: ['Lena'],
       contactId: there,
       bridge: signal,
       unread: 2,
@@ -43,6 +44,7 @@ void main() {
     chat(
       'matrix',
       name: 'Lena Brandt',
+      people: ['Lena Brandt'],
       contactId: here,
       unread: 1,
       last: message('from Matrix', sender: here),
@@ -263,6 +265,44 @@ void main() {
         );
       });
     }
+  });
+
+  testWidgets('who is probably the same stands first, with the reason', (
+    tester,
+  ) async {
+    final app = await open(tester, isJoined: false);
+    await app.tap(line.first);
+    await app.run(AppAction.chatDetails);
+    await app.tap(find.text(en.samePerson));
+    Iterable<AppPersonRow> rows() =>
+        tester.widgetList<AppPersonRow>(find.byType(AppPersonRow));
+    expect(find.text(en.likelyPeople), findsOneWidget);
+    expect(find.text(en.otherPeople), findsOneWidget);
+    expect(find.textContaining(en.likePart), findsOneWidget);
+    expect(rows().map((row) => row.title), ['Lena Brandt', 'Ben']);
+    // Nobody is chosen before.
+    expect(rows().map((row) => row.isChosen), everyElement(isNull));
+    await tester.enterText(find.byType(AppTextInput).last, 'ben');
+    await app.settle();
+    expect(rows().map((row) => row.title), ['Ben']);
+    expect(find.text(en.likelyPeople), findsNothing);
+  });
+
+  testWidgets('whoever was taken apart is only found by who looks', (
+    tester,
+  ) async {
+    final app = await open(tester);
+    await app.account.joins.separate(there);
+    await app.settle();
+    inside(tester).read(openChatProvider.notifier).open('signal');
+    await app.settle();
+    await app.run(AppAction.chatDetails);
+    await app.tap(find.text(en.samePerson));
+    expect(find.text(en.likelyPeople), findsNothing);
+    expect(find.widgetWithText(AppPersonRow, 'Lena Brandt'), findsNothing);
+    await tester.enterText(find.byType(AppTextInput).last, 'brandt');
+    await app.settle();
+    expect(find.widgetWithText(AppPersonRow, 'Lena Brandt'), findsOneWidget);
   });
 
   testWidgets('can be separated', (tester) async {
