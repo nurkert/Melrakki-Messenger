@@ -198,7 +198,7 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
   ) {
     if (now.holds(id)) return true;
     final chat = chats.where((chat) => chat.id == id).firstOrNull;
-    final person = people.of(chat?.contactId);
+    final person = people.of(chat?.personId);
     return person != null &&
         now.ways.any((way) => identical(people.of(_contacts[way.id]), person));
   }
@@ -208,7 +208,7 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
     final chat = chats.where((chat) => chat.id == id).firstOrNull;
     final ways = chat == null ? const <Chat>[] : people.chatsWith(chat, chats);
     for (final way in ways) {
-      if (way.contactId case final contact?) _contacts[way.id] = contact;
+      if (way.personId case final contact?) _contacts[way.id] = contact;
     }
     return OpenWays(id, ways);
   }
@@ -221,7 +221,7 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
   ) {
     final byId = {for (final chat in chats) chat.id: chat};
     // It can have been opened before it was known with whom it is.
-    final contact = _contacts[id] ?? byId[id]?.contactId;
+    final contact = _contacts[id] ?? byId[id]?.personId;
     final person = people.of(contact);
     final ways = <Chat>[
       for (final way in now.ways)
@@ -233,7 +233,7 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
     if (person != null) {
       for (final chat in chats) {
         if (here.contains(chat.id) ||
-            !identical(people.of(chat.contactId), person) ||
+            !identical(people.of(chat.personId), person) ||
             people.chatsWith(chat, chats).length < 2) {
           continue;
         }
@@ -243,7 +243,7 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
       if (byId[id] case final chat?) ways.add(chat);
     }
     for (final way in ways) {
-      if (way.contactId case final contact?) _contacts[way.id] = contact;
+      if (way.personId case final contact?) _contacts[way.id] = contact;
     }
     final isSame =
         ways.length == now.ways.length &&
@@ -256,8 +256,8 @@ final class OpenWaysKeeper extends Notifier<OpenWays?> {
     if (next == null) return way;
     if (isAlone) return next;
     final isLess =
-        !next.isDirect ||
-        next.contactId != _contacts[way.id] ||
+        !next.looksDirect ||
+        next.personId != _contacts[way.id] ||
         next.bridge == null && way.bridge != null;
     return isLess ? way : next;
   }

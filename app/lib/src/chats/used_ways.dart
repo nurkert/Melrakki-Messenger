@@ -66,9 +66,9 @@ final class UsedWays extends Notifier<Map<String, List<String>>> {
   Map<String, List<Chat>> _waysOf(JoinedPerson person, List<Chat> chats) {
     final ways = <String, List<Chat>>{};
     for (final chat in chats) {
-      final contact = chat.contactId;
+      final contact = chat.personId;
       if (contact != null &&
-          chat.isDirect &&
+          chat.looksDirect &&
           person.contacts.contains(contact)) {
         (ways[contact] ??= []).add(chat);
       }
@@ -153,13 +153,11 @@ final class UsedWays extends Notifier<Map<String, List<String>>> {
   /// [ways] to one person, the one that is used most first.
   List<Chat> sorted(Iterable<Chat> ways) {
     final all = [...ways];
-    final person = ref
-        .read(joinedPeopleProvider)
-        .of(all.firstOrNull?.contactId);
+    final person = ref.read(joinedPeopleProvider).of(all.firstOrNull?.personId);
     final order = state[person?.id];
     if (order == null) return all;
     int placeOf(Chat chat) {
-      final at = order.indexOf(chat.contactId ?? '');
+      final at = order.indexOf(chat.personId ?? '');
       return at < 0 ? order.length : at;
     }
 

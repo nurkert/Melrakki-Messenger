@@ -48,7 +48,7 @@ Map<String, Apart> tellApart(List<Chat> chats) {
     if (chat.bridge case final bridge?) {
       services.update(bridge.name, (n) => n + 1, ifAbsent: () => 1);
     }
-    if (chat.contactId case final id?) {
+    if (chat.personId case final id?) {
       contacts.update(id, (n) => n + 1, ifAbsent: () => 1);
     }
   }
@@ -57,7 +57,7 @@ Map<String, Apart> tellApart(List<Chat> chats) {
   for (final chat in chats) {
     if (chat.bridge case final bridge? when services[bridge.name] == 1) {
       result[chat.id] = ApartByService(bridge.name);
-    } else if (chat.contactId case final id? when contacts[id] == 1) {
+    } else if (chat.personId case final id? when contacts[id] == 1) {
       result[chat.id] = ApartByPerson(
         Person(id, '', mark: chat.contactMark ?? chat.nameless.firstOrNull),
       );

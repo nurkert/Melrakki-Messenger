@@ -202,6 +202,204 @@ void main() {
     });
   });
 
+  group('before the server has said who is there', () {
+    Map<String, Object?> says(String sender, String id, String words) => {
+      ...text(words, sender: sender),
+      'event_id': id,
+    };
+
+    /// As a server sends a room: with whoever has written lately.
+    Map<String, Object?> written(
+      String id, {
+      List<String> others = const [bot, lena],
+      List<Map<String, Object?>>? marks,
+      List<String> by = const [lena],
+    }) {
+      final room = world.room(
+        id,
+        others: others,
+        marks: marks,
+        timeline: [for (final who in by) says(who, '\$$who', 'Hello')],
+      );
+      ((room['state']! as Map)['events']! as List).addAll(
+        <Map<String, Object?>>[for (final who in by) being(who)],
+      );
+      return room;
+    }
+
+    bool isNamed(Chat chat) => chat.namesSenderOf(chat.lastMessage!);
+
+    void expectLikely(Chat chat) {
+      expectEverybody(chat);
+      expect(chat.looksDirect, isTrue);
+      expect(chat.likelyId, lena);
+      expect(chat.name, isNull);
+      expect(chat.people, ['Lena']);
+      expect(isNamed(chat), isFalse);
+      // Those who read along are counted all the same.
+      expect(chat.count, 3);
+    }
+
+    Future<void> startUnknown({
+      List<String> others = const [bot, lena],
+      List<Map<String, Object?>>? marks,
+      List<String> by = const [lena],
+    }) async {
+      world.answers = false;
+      await start({_dm: written(_dm, others: others, marks: marks, by: by)});
+      await settle();
+    }
+
+    test('a private chat looks like one, also after a start', () async {
+      await startUnknown();
+      expectLikely(account.chat(_dm)!);
+      await account.close();
+      server.isOnline = false;
+      await open();
+      // In the first list that is there at all.
+      expectLikely(account.chat(_dm)!);
+    });
+
+    test('nothing of it changes once everybody is known', () async {
+      await startUnknown();
+      final before = account.chat(_dm)!;
+      world.answers = true;
+      server.goOffline();
+      await account.reaches(AccountState.offline);
+      server.isOnline = true;
+      final after = await account.looks(_dm, (chat) => chat.isDirect);
+      expectPrivate(after);
+      expect(after.likelyId, isNull);
+      (Object?, Object?, String, Object?, bool) look(Chat chat) => (
+        chat.personId,
+        chat.name,
+        chat.people.join(),
+        chat.pictureId,
+        isNamed(chat),
+      );
+      expect(look(after), look(before));
+    });
+
+    for (final (what, others, marks, by) in [
+      ('the mark is forged', [bot, lena], [markBy(mallory)], [lena]),
+      (
+        'a stranger has written',
+        [bot, lena, mallory],
+        [markBy(bot)],
+        [lena, mallory],
+      ),
+      (
+        'a stranger is only counted',
+        [bot, lena, mallory],
+        [markBy(bot)],
+        [lena],
+      ),
+      (
+        'a second person has written',
+        [bot, lena, ben],
+        [markBy(bot)],
+        [ben, lena],
+      ),
+      ('it is a group', [bot, lena], [markBy(bot, type: 'default')], [lena]),
+    ]) {
+      test('everybody is named if $what', () async {
+        await startUnknown(others: others, marks: marks, by: by);
+        final chat = account.chat(_dm)!;
+        expectEverybody(chat);
+        expect(chat.looksDirect, isFalse);
+        expect(isNamed(chat), isTrue);
+      });
+    }
+
+    for (final who in [mallory, ben]) {
+      for (final writes in [true, false]) {
+        test('names are back at once when $who '
+            '${writes ? 'writes' : 'joins'}', () async {
+          await startUnknown();
+          expectLikely(account.chat(_dm)!);
+          final seen = <Chat>[];
+          final updates = account.chatUpdates.listen(
+            (_) => seen.add(account.chat(_dm)!),
+          );
+          addTearDown(updates.cancel);
+          world.happens(
+            _dm,
+            changes: {who: 'join'},
+            events: [if (writes) says(who, r'$new', 'I am here')],
+          );
+          await account.looks(_dm, (chat) => !chat.looksDirect);
+          await settle();
+          expectEverybody(account.chat(_dm)!);
+          expect(account.chat(_dm)!.looksDirect, isFalse);
+          // Never for a moment without the name of whoever it is.
+          for (final chat in seen) {
+            if (chat.lastMessage!.senderId == who) {
+              expect(isNamed(chat), isTrue);
+            }
+          }
+        });
+      }
+    }
+
+    test('the user can have everybody shown as Matrix has it', () async {
+      await startUnknown();
+      account.hidesBots = false;
+      expect(account.chat(_dm)!.looksDirect, isFalse);
+    });
+  });
+
+  group('older messages', () {
+    /// A page of them, in which somebody who is long gone wrote, and in which
+    /// Lena was called otherwise.
+    Object page() => {
+      'chunk': [
+        text('an old one', sender: lena),
+        text('I was here', sender: mallory),
+        being(mallory),
+        being(mallory, 'invite'),
+      ],
+      'state': [
+        for (final old in [being(mallory), being(lena, 'join', 'Lena of old')])
+          {...old, 'origin_server_ts': 1000},
+      ],
+      'start': 'before',
+    };
+
+    for (final afterStart in [true, false]) {
+      test('change nothing about who is there '
+          '(${afterStart ? 'after a start' : 'in one go'})', () async {
+        await start({
+          _dm: world.room(_dm, former: [mallory]),
+        });
+        await account.looks(_dm, (chat) => chat.isDirect);
+        await settle();
+        if (afterStart) {
+          await account.close();
+          await open();
+        }
+        server.overrides['/rooms/'] = (call) => call.path.endsWith('/messages')
+            ? (200, page())
+            : world.membersOf(call);
+        final seen = <Chat>[];
+        final updates = account.chatUpdates.listen(
+          (_) => seen.add(account.chat(_dm)!),
+        );
+        addTearDown(updates.cancel);
+        final timeline = await account.openTimeline(_dm);
+        await timeline.loadOlder();
+        await settle();
+        expect(
+          timeline.state.messages.map((m) => m.content),
+          contains(const TextContent('I was here')),
+        );
+        await timeline.close();
+        for (final chat in [...seen, account.chat(_dm)!]) {
+          expectPrivate(chat);
+        }
+      });
+    }
+  });
+
   group('forged', () {
     /// Everything that a stranger can write into a room, in any order.
     List<Map<String, Object?>> forgeries(String by, Random random) => [

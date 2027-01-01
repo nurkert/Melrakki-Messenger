@@ -65,13 +65,13 @@ class ChatAvatar extends ConsumerWidget {
         id:
             // Of somebody with several chats the same, whoever wrote last.
             chat?.joined
-                .map((way) => way.contactId)
+                .map((way) => way.personId)
                 .nonNulls
                 .fold<String?>(
                   null,
                   (a, b) => a == null || b.compareTo(a) < 0 ? b : a,
                 ) ??
-            chat?.contactId ??
+            chat?.personId ??
             chat?.id ??
             id,
         name: _letters(AppLocalizations.of(context).chatName(chat)),
@@ -83,7 +83,7 @@ class ChatAvatar extends ConsumerWidget {
         isEnd: isEnd,
         icon: switch (chat) {
           null => null,
-          Chat(isDirect: false) => AppIcons.group,
+          Chat(looksDirect: false) => AppIcons.group,
           final chat when chat.shownName.isNotEmpty => null,
           final chat => _iconOf(chat.shownPeople.firstOrNull ?? ''),
         },

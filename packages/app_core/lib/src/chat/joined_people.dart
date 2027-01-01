@@ -69,15 +69,15 @@ final class JoinedPeople {
     final found = [
       for (final contact in person.contacts)
         for (final other in chats)
-          if (other.contactId == contact && identical(_personOf(other), person))
+          if (other.personId == contact && identical(_personOf(other), person))
             other,
     ];
     return found.any((other) => other.id == chat.id) ? found : [chat];
   }
 
   JoinedPerson? _personOf(Chat chat) =>
-      chat.isDirect && !chat.isWithBot && chat.goesOnIn == null
-      ? of(chat.contactId)
+      chat.looksDirect && !chat.isWithBot && chat.goesOnIn == null
+      ? of(chat.personId)
       : null;
 
   /// [chats] with one line for each person, at the place of their first chat in
@@ -105,7 +105,7 @@ final class JoinedPeople {
       if (person == null || group == null || group.length < 2) {
         result.add(chat);
       } else if (identical(group.first, chat)) {
-        int placeOf(Chat chat) => person.contacts.indexOf(chat.contactId!);
+        int placeOf(Chat chat) => person.contacts.indexOf(chat.personId!);
         int rankOf(Chat chat) =>
             nameRank(chat.name ?? chat.people.firstOrNull ?? '');
         bool leads(Chat a, Chat b) => switch (rankOf(a) - rankOf(b)) {
