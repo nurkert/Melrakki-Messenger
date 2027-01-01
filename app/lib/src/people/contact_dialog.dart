@@ -42,6 +42,7 @@ class ContactView extends ConsumerStatefulWidget {
     this.chatId,
     this.canWrite = true,
     this.children = const [],
+    this.onIgnore,
   });
 
   final Person person;
@@ -57,6 +58,9 @@ class ContactView extends ConsumerStatefulWidget {
 
   /// Between writing and ignoring.
   final List<Widget> children;
+
+  /// Asks something first, instead of ignoring at once.
+  final VoidCallback? onIgnore;
 
   @override
   ConsumerState<ContactView> createState() => _ContactViewState();
@@ -158,12 +162,16 @@ class _ContactViewState extends ConsumerState<ContactView> {
                 : service == null
                 ? texts.ignoreText
                 : texts.ignoreTextService(foreignName(service)),
-            leads: false,
-            onPressed: () => unawaited(
-              _change(
-                () => isIgnored ? account.stopIgnoring(id) : account.ignore(id),
-              ),
-            ),
+            leads: !isIgnored && widget.onIgnore != null,
+            onPressed: isIgnored || widget.onIgnore == null
+                ? () => unawaited(
+                    _change(
+                      () => isIgnored
+                          ? account.stopIgnoring(id)
+                          : account.ignore(id),
+                    ),
+                  )
+                : widget.onIgnore,
           ),
         ],
         if (isHard) ...[

@@ -125,7 +125,13 @@ final class ServiceStop {
     this.hasIdentity = true,
     this.hasOtherDescription = false,
     Set<String> otherNames = const {},
-  }) : otherNames = Set.unmodifiable(otherNames);
+    Set<ServiceDoubt> doubts = const {},
+    this.isProposal = false,
+    this.isUnchecked = false,
+    this.isTold = false,
+    this.isNew = false,
+  }) : otherNames = Set.unmodifiable(otherNames),
+       doubts = Set.unmodifiable(doubts);
 
   /// Its bot has another encryption identity than before.
   final bool hasOtherIdentity;
@@ -138,6 +144,35 @@ final class ServiceStop {
 
   /// Other services for which it speaks now, in its own words.
   final Set<String> otherNames;
+
+  /// What speaks against it here, and was not said where the user said yes.
+  final Set<ServiceDoubt> doubts;
+
+  /// The user has said yes on another device, and this one has not found the
+  /// same.
+  final bool isProposal;
+
+  /// With [isProposal], that nobody could say yet whether it is the same.
+  final bool isUnchecked;
+
+  /// Another device of the user has stopped it.
+  final bool isTold;
+
+  /// The user has said yes only on another device, never on this one.
+  final bool isNew;
+
+  /// Whether it only waits for the user here: nobody has stopped it, and it was
+  /// not found to be another one.
+  bool get isOnlyNew =>
+      isNew &&
+      !isProposal &&
+      !isTold &&
+      !hasOtherIdentity &&
+      !hasOtherDescription &&
+      otherNames.isEmpty;
+
+  /// Whether nothing is wrong with it, so that nobody has to be warned.
+  bool get isQuiet => isUnchecked || isOnlyNew;
 }
 
 /// A service whose chats the user has chosen to see like all others.

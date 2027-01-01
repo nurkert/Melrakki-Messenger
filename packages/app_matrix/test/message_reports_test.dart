@@ -568,23 +568,19 @@ void main() {
       );
       await timeline.shows((s) => find(s, r'$end') != null);
       expect(find(timeline.state)!.report, isNull);
-      // Until the deletion has left the queue, a tap is one too many and does
-      // nothing. After that it is refused. It never sends anything.
-      Future<bool> isRefused() async {
+      // As long as its deletion is under way, one more tap does nothing. Then
+      // it is refused. It never goes out again.
+      await comes('the refusal', () async {
         try {
           await timeline.sendAgain(r'$one');
-          return false;
-        } on AccountException catch (e) {
-          expect(e.failure, AccountFailure.refused);
+        } on AccountException catch (error) {
+          expect(error.failure, AccountFailure.refused);
           return true;
+        } finally {
+          expect(sent(), 1);
         }
-      }
-
-      while (!await isRefused()) {
-        expect(sent(), 1);
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-      expect(sent(), 1);
+        return false;
+      });
     });
 
     Iterable<Call> deletions() =>

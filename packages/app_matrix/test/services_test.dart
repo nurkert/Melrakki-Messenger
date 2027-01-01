@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
 
+import 'package:app_bridges/app_bridges.dart' show StoredBridge;
 import 'package:app_core/app_core.dart';
 import 'package:app_matrix/app_matrix.dart';
 import 'package:app_matrix/src/bot_logins.dart' show BotLogins;
@@ -228,6 +229,41 @@ void main() {
         expect(chat.isDirect, isPrivate, reason: id);
       }
       expect(written(), isEmpty);
+    });
+
+    test('one with a yes from another device is asked about once, in the same '
+        'question', () async {
+      server.push({
+        'rooms': {
+          'join': {
+            _dm: world.room(_dm, others: [bot]),
+          },
+        },
+      });
+      await account.signInTo(server);
+      await services((now) => now.unanswered.isNotEmpty);
+      await account.bridges.writeBridges([
+        StoredBridge(
+          id: 'elsewhere',
+          bot: bot,
+          service: 'whatsapp',
+          confirmedAt: DateTime.utc(2026),
+          isForNewChats: true,
+          shown: '{"name":"WhatsApp","profile":"mautrix-whatsapp"}',
+          stop: '{"isNew":true}',
+        ),
+      ]);
+      await account.services.look();
+      final now = await services((now) => !now.isLooking);
+      expect((now.found!.single.bot, now.shown.length), (bot, 0));
+      expect(now.unanswered, {bot});
+      expect(await account.services.show(now.found!.single), isNull);
+      final after = account.services.now;
+      expect((after.found!.length, after.unanswered.length), (0, 0));
+      expect(
+        (after.shown.single.id, after.shown.single.stop),
+        ('elsewhere', null),
+      );
     });
 
     test('is taken back as easily, and can be answered again', () async {

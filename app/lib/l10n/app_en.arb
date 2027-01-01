@@ -566,6 +566,31 @@
   "toastMuted": "Muted",
   "toastUnmuted": "No longer muted",
   "toastUnmutedMentions": "No longer muted, but only for mentions",
+  "actionQuietChat": "Move the chat to the quiet ones or back",
+  "menuQuiet": "Move to quiet chats",
+  "menuNotQuiet": "Back to the list",
+  "quietChats": "Quiet chats",
+  "quietUnread": "{count}, {unread} unread",
+  "@quietUnread": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "unread": {
+        "type": "int"
+      }
+    }
+  },
+  "toastQuiet": "Now with the quiet chats, at the end of the list",
+  "toastQuietOf": "Now with the quiet chats, at the end of the list. Nothing changes on {service}.",
+  "@toastQuietOf": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "toastNotQuiet": "Back in the list",
   "toastDeclined": "Invitation declined",
   "toastIgnore": "Ignore person",
   "toastIgnored": "You ignore {person}",
@@ -2759,7 +2784,7 @@
   "laneMainPrevious": "Previous message in the conversation",
   "laneNoMore": "There is no other message there.",
   "sharingTitle": "Shared between devices",
-  "sharingText": "Sharing keeps drafts, the chats at the top and shortcuts the same on all your devices. Shortcuts hold on devices of one kind: a Mac and a Linux computer keep their own. Everything is encrypted before it leaves this device.",
+  "sharingText": "Sharing keeps drafts, the chats at the top, shortcuts and your connections to other services the same on all your devices. Shortcuts hold on devices of one kind: a Mac and a Linux computer keep their own. Everything is encrypted before it leaves this device.",
   "sharingServer": "Your server sees when drafts, the chats at the top or shortcuts change and roughly how much, but not what is in them.",
   "sharingUnknown": "Not known yet",
   "sharingUnknownText": "Your server has not answered yet. Until then, what you write stays on this device.",
@@ -2835,6 +2860,7 @@
     }
   },
   "sharedDrafts": "Drafts",
+  "sharedServices": "Connections to other services",
   "sharedShortcuts": "Shortcuts",
   "sharingShortWaiting": "Waiting",
   "sharingShortKey": "Key needed",
@@ -3290,8 +3316,36 @@
       }
     }
   },
+  "servicesStopTitleUnchecked": "The connection to {name} is not checked here yet",
+  "@servicesStopTitleUnchecked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "servicesStopTitleNotHere": "The connection to {name} is not the same here",
+  "@servicesStopTitleNotHere": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "servicesStopTitleNew": "Show {name} like this here too?",
+  "@servicesStopTitleNew": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "servicesStopText": "Its chats show everybody until you have looked at it.",
   "servicesStopOpen": "Look at it",
+  "servicesStopUnchecked": "You said yes to it on another device. This one could not ask your server yet whether it is the same. It tries again once it is online.",
+  "servicesStopNew": "You said yes to it on another device. Every device asks once for itself.",
+  "servicesStopNotHere": "You said yes to it on another device. This one looks for itself, and has found something else.",
+  "servicesStopTold": "Another of your devices has noticed this.",
   "servicesStopKey": "It has a new key. That happens when somebody sets it up anew on your server. If nobody told you, ask whoever runs your server first.",
   "servicesStopNoKey": "It has no key any more, though it had one. If nobody told you, ask whoever runs your server first.",
   "servicesStopOther": "It now speaks for other services as well: {names}",
@@ -3303,6 +3357,7 @@
     }
   },
   "servicesStopDescription": "What was added to describe it is not the same any more.",
+  "servicesStopNoDescription": "What was added there to describe it is not on this device.",
   "servicesStopOnce": "One yes counts for all chats of {name}.",
   "@servicesStopOnce": {
     "placeholders": {
@@ -3387,6 +3442,117 @@
       }
     }
   },
+  "blockTitle": "Ignore or block?",
+  "onlyHere": "Only here",
+  "ignoreNotThere": "Nothing new from them is shown here. This does not block them on {service}: what they write still arrives there.",
+  "blockThereNotSaid": "You ignore them here. The connection to {service} does not say that they are blocked there.",
+  "@blockThereNotSaid": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "@ignoreNotThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockThere": "Block on {service} too",
+  "@blockThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockThereText": "They are blocked on {service} as if you had done it there, and nothing new is shown here. You can take it back here.",
+  "@blockThereText": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockThereFinal": "They are blocked on {service} as if you had done it there, and nothing new is shown here. From here you cannot take it back, only in the app of {service}.",
+  "@blockThereFinal": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockThereDone": "Blocked on {service}, and ignored here",
+  "@blockThereDone": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "unblockThere": "Unblock on {service}",
+  "@unblockThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "unblockThereText": "They can write to you there again. Whether you ignore them here stays as it is.",
+  "blockedThere": "Blocked on {service}",
+  "@blockedThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "blockedThereText": "You can take this back only in the app of {service}.",
+  "@blockedThereText": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "thereAsking": "Waiting for {service} …",
+  "@thereAsking": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "thereUnknown": "Nobody has said whether this counts on {service}. Look in its app. It is not tried again by itself.",
+  "@thereUnknown": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "requestThere": "A request on {service}",
+  "@requestThere": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "requestThereText": "You have not let this person write to you on {service} yet. If you answer, you accept the request.",
+  "@requestThereText": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "requestThereAccept": "Accept",
+  "goesOnTitle": "This chat goes on elsewhere",
+  "goesOnText": "The connection to the service has moved it into another chat. What you write here does not arrive there.",
+  "goesOnOpen": "Open that chat",
   "ignoreTextService": "Nothing new from them is shown here. On {service} they are not blocked: what they write still arrives there. Block them there if you want that.",
   "@ignoreTextService": {
     "placeholders": {

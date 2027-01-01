@@ -202,7 +202,7 @@ Nothing was taken away when the conversation became calmer. `app/test/facts_test
 
 | | Bar | Why here |
 |---|---|---|
-| 1 | Nothing can be sent: a new identity, a text that is too long for the service, a change that comes too late | Somebody has to decide first, and only this says why the arrow is grey |
+| 1 | Nothing can be sent: a new identity, a text that is too long for the service, a change that comes too late. Or an answer accepts a request at a service | Somebody has to decide first, and only this says why the arrow is grey, or what the first word does |
 | 2 | The recording ends soon | The only one that runs out by itself, after a minute at most. The recording itself counts down as well, for when this has to wait |
 | 3 | Something was not sent | A text nobody may believe to be out |
 | 4 | What the text answers or changes | It rules what the field does |

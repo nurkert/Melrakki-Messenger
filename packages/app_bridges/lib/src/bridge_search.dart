@@ -609,7 +609,17 @@ final class _Facts {
           _profiles[bot]?.existence == Existence.there ||
           _names[bot] == NameState.ordinary;
       if (!isThere && _names[bot] != NameState.reserved) continue;
-      for (final profile in profiles) {
+      // Two services share some names. If the bot has written one of them into
+      // its own rooms, it is that one, and the name says nothing beyond it.
+      final own = {
+        for (final name in _named[bot]?.keys ?? const <String>[])
+          for (final profile in _profilesFor(name)) profile.service,
+      };
+      final said = [
+        for (final profile in profiles)
+          if (own.contains(profile.service)) profile,
+      ];
+      for (final profile in said.isEmpty ? profiles : said) {
         add(
           bot,
           profile.service!,
@@ -721,27 +731,7 @@ final class _Facts {
       ? BridgeText(name, max: 40)
       : text;
 
-  bool _isLikeKnown(String name) => _knownNames.contains(_folded(name));
-
-  late final _knownNames = {
-    for (final profile in _book.profiles)
-      for (final name in [
-        profile.service?.value,
-        profile.serviceName,
-        ...profile.signs.called,
-        ...profile.signs.protocols,
-      ])
-        if (name != null) _folded(name),
-  };
-
-  /// Only its letters and digits, without the letters that show nothing.
-  static String _folded(String name) =>
-      name.toLowerCase().replaceAll(_noLetter, '');
-
-  static final _noLetter = RegExp(
-    r'[^\p{L}\p{N}]|[\u115F\u1160\u3164\uFFA0]',
-    unicode: true,
-  );
+  bool _isLikeKnown(String name) => _book.isLikeKnown(name);
 
   BridgeCandidate _candidate(
     String bot,
@@ -753,8 +743,10 @@ final class _Facts {
     final confirmed = known
         .where((one) => one.bridge.service == service)
         .firstOrNull;
+    // One that is only new here is still a question.
+    final isAsked = confirmed?.stop?.isOnlyNew ?? false;
     // Once confirmed, that profile counts, whatever was added since.
-    final profile = confirmed == null
+    final profile = confirmed == null || isAsked
         ? guess.profile
         : _registry.profileOf(confirmed.bridge);
     final others =
@@ -767,7 +759,7 @@ final class _Facts {
         }..removeWhere(
           (name) =>
               isNameOf(profile, service, name) ||
-              (confirmed?.shown.announced.contains(name) ?? false),
+              !isAsked && (confirmed?.shown.announced.contains(name) ?? false),
         );
     final isReserved = _names[bot] == NameState.reserved;
     final answer = _profiles[bot];
@@ -803,7 +795,7 @@ final class _Facts {
           profile != null &&
           !profile.isAdded &&
           profile.signs.bots.contains(parts.name),
-      use: confirmed != null
+      use: confirmed != null && !isAsked
           ? _use(
               (mark) => _registry.madeBy(mark)?.id == confirmed.bridge.id,
               profile,
@@ -822,7 +814,7 @@ final class _Facts {
             )
           : null,
       identity: _identities[bot]?.key,
-      confirmed: confirmed?.bridge.id,
+      confirmed: isAsked ? null : confirmed?.bridge.id,
       nameState: _names[bot],
       accounts: List.unmodifiable(
         {

@@ -114,6 +114,69 @@ final class RoomReader {
     ConfirmedBridge bridge,
     Iterable<RoomWord> state, {
     required bool isDirect,
+  }) => _abilitiesIn(
+    bridge,
+    state,
+    isDirect: isDirect,
+  ).withStanding(_standingIn(bridge, state, isDirect: isDirect));
+
+  /// Only by the word of the bridge about this very room: a table of ours never
+  /// offers what counts at the service.
+  StandingThere _standingIn(
+    ConfirmedBridge bridge,
+    Iterable<RoomWord> state, {
+    required bool isDirect,
+  }) {
+    var (isBlocked, isRequest) = (false, false);
+    final keys = <String>{};
+    for (final word in state) {
+      final key = word.stateKey;
+      if (key == null || !BridgeMark.types.contains(word.type)) continue;
+      final channel = said(bridge, word, (content) {
+        keys.add(key);
+        return content.part('channel');
+      });
+      isBlocked |= channel?.flag(BridgeMark.blockedKey) ?? false;
+      isRequest |= channel?.flag(BridgeMark.requestKey) ?? false;
+    }
+    for (final word in state) {
+      if (!AbilityWords.types.contains(word.type) ||
+          !keys.contains(word.stateKey)) {
+        continue;
+      }
+      final now = said(
+        bridge,
+        word,
+        (content) => StandingThere(
+          // The programs refuse it in a group.
+          canBlock: isDirect && (content.flag('block_user') ?? false),
+          canUnblock:
+              isDirect &&
+              (content.flag('block_user') ?? false) &&
+              !(content.flag('no_unblock') ?? false),
+          isBlocked: isDirect && isBlocked,
+          isRequest: isRequest,
+          canAccept:
+              isRequest &&
+              (content
+                          .part('message_request')
+                          ?.whole('accept_with_button', least: -2, most: 2) ??
+                      0) >
+                  0,
+        ),
+      );
+      if (now != null) return now;
+    }
+    return StandingThere(
+      isBlocked: isDirect && isBlocked,
+      isRequest: isRequest,
+    );
+  }
+
+  ChatAbilities _abilitiesIn(
+    ConfirmedBridge bridge,
+    Iterable<RoomWord> state, {
+    required bool isDirect,
   }) {
     final service =
         _registry[bridge.id]?.shown.serviceName.value ?? bridge.service.value;
@@ -346,6 +409,15 @@ final class BridgeMark {
 
   /// Stands in the part about the chat, `channel`.
   static const accountKey = 'fi.mau.receiver';
+
+  /// What the user can send into such a room to change that, see
+  /// [ChatAbilities.standing].
+  static const blockType = 'com.beeper.block_user';
+  static const acceptType = 'com.beeper.accept_message_request';
+
+  /// In the same part, how the user stands with the other side.
+  static const blockedKey = 'com.beeper.user_blocked';
+  static const requestKey = 'com.beeper.message_request';
   static const maxProtocol = 100;
   static const maxAccount = 200;
 }

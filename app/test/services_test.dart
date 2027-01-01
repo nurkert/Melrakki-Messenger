@@ -646,6 +646,90 @@ void main() {
     );
   });
 
+  testApp('one that is not checked here yet warns nobody', (tester) async {
+    final account = _account()
+      ..services.shown = [
+        _shown(stop: ServiceStop(isProposal: true, isUnchecked: true)),
+      ];
+    final app = await open(tester, account);
+    expect(note, findsNothing);
+    await app.run(AppAction.openServices);
+    final line = inDialog(
+      find.text(
+        'The connection to \u2068WhatsApp\u2069 is not checked here yet',
+      ),
+    );
+    expect(line, findsOneWidget);
+    await app.tap(line);
+    expect(
+      find.textContaining('could not ask your server yet'),
+      findsOneWidget,
+    );
+  });
+
+  testApp('one that is only new here is offered and warns nobody', (
+    tester,
+  ) async {
+    final account = _account()
+      ..services.shown = [
+        _shown(
+          stop: ServiceStop(
+            isNew: true,
+            doubts: const {ServiceDoubt.ordinaryAccount},
+          ),
+        ),
+      ];
+    final app = await open(tester, account);
+    expect(note, findsNothing);
+    await app.run(AppAction.openServices);
+    await app.tap(
+      inDialog(find.text('Show \u2068WhatsApp\u2069 like this here too?')),
+    );
+    expect(find.textContaining('Every device asks once'), findsOneWidget);
+    expect(find.textContaining('an account like any other'), findsOneWidget);
+    await app.press('Show them');
+    expect(account.services.calls.last, 'again ${_bot.id}');
+  });
+
+  testApp('one that is not the same here says why', (tester) async {
+    final account = _account()
+      ..services.shown = [
+        _shown(
+          stop: ServiceStop(
+            isProposal: true,
+            hasOtherDescription: true,
+            doubts: const {ServiceDoubt.ordinaryAccount},
+          ),
+        ),
+      ];
+    final app = await open(tester, account);
+    expect(note, findsOneWidget);
+    await app.press('Look at it');
+    for (final words in [
+      'is not the same here',
+      'has found something else',
+      'is not on this device',
+      'an account like any other',
+    ]) {
+      expect(inDialog(find.textContaining(words)), findsOneWidget);
+    }
+    await app.press('Show them again');
+    expect(account.services.calls.last, 'again ${_bot.id}');
+  });
+
+  testApp('one that another device has stopped says so', (tester) async {
+    final account = _account()
+      ..services.shown = [
+        _shown(stop: ServiceStop(isTold: true, hasOtherIdentity: true)),
+      ];
+    final app = await open(tester, account);
+    await app.press('Look at it');
+    expect(
+      inDialog(find.text('Another of your devices has noticed this.')),
+      findsOneWidget,
+    );
+  });
+
   testApp('in a chat the same question leads to the same page', (tester) async {
     final account = _account()
       ..services.shown = [_shown(stop: ServiceStop(hasOtherIdentity: true))];

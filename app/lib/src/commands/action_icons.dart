@@ -39,6 +39,7 @@ AppIconData iconOf(AppAction action) => switch (action) {
   AppAction.pinnedChatBack => AppIcons.below,
   AppAction.markUnread => AppIcons.unread,
   AppAction.muteChat => AppIcons.bellOff,
+  AppAction.quietChat => AppIcons.archive,
   AppAction.leaveChat => AppIcons.trash,
   AppAction.chatDetails || AppAction.messageDetails => AppIcons.info,
   AppAction.attachFiles => AppIcons.clip,
