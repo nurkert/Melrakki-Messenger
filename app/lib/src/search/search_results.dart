@@ -12,6 +12,8 @@ import '../../l10n/generated/app_localizations.dart';
 import '../chats/session_providers.dart';
 import '../chats/timeline_controller.dart';
 import '../home/chat_tile.dart';
+import '../mail/mail_providers.dart';
+import '../mail/mail_tile.dart';
 import '../shared/apart.dart';
 import '../shared/avatars.dart';
 import '../shared/chat_texts.dart';
@@ -113,6 +115,7 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
     final theme = AppTheme.of(context);
     final typed = ref.watch(chatSearchProvider);
     final chats = ref.watch(shownChatsProvider);
+    final mails = ref.watch(shownMailProvider);
     final view = ref.watch(searchResultsProvider);
     final openId = ref.watch(openChatProvider);
     // Deleted for the eye, while that can still be undone.
@@ -129,7 +132,11 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
         ? chats.length
         : math.min(chats.length, _mostChats);
     final isEmpty =
-        chats.isEmpty && hits.isEmpty && !view.isWaiting && !view.isUnavailable;
+        chats.isEmpty &&
+        mails.isEmpty &&
+        hits.isEmpty &&
+        !view.isWaiting &&
+        !view.isUnavailable;
 
     Widget line(String text, {Widget? action}) => Padding(
       padding: const EdgeInsets.fromLTRB(10, 12, 10, 4),
@@ -164,6 +171,28 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView> {
               alignment: AlignmentDirectional.centerStart,
               child: AppButton(
                 label: texts.searchAllChats(chats.length),
+                kind: AppButtonKind.quiet,
+                onPressed: () => setState(() => _showsAllFor = typed),
+              ),
+            ),
+          ),
+      ],
+      if (mails.isNotEmpty) ...[
+        ('mails', () => AppSectionLabel(texts.mailService)),
+        for (final talk in mails.take(
+          _showsAllFor == typed ? mails.length : _mostChats,
+        ))
+          (
+            talk.id,
+            () => MailTile(talk: talk, isNarrow: widget.isNarrow, now: now),
+          ),
+        if (mails.length > _mostChats && _showsAllFor != typed)
+          (
+            'all mails',
+            () => Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AppButton(
+                label: texts.mailSearchAll(mails.length),
                 kind: AppButtonKind.quiet,
                 onPressed: () => setState(() => _showsAllFor = typed),
               ),

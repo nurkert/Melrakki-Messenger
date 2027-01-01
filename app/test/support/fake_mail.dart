@@ -1,0 +1,524 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:app_core/app_core.dart';
+
+const ownMail = 'anna@example.org';
+
+/// A plain mail with [files], as another program would write it.
+Uint8List plainMail(
+  String text, {
+  String subject = 'Hut',
+  Map<String, List<int>> files = const {},
+}) {
+  final head =
+      'From: Lea <lea@example.net>\r\nTo: Anna <$ownMail>\r\n'
+      'Subject: $subject\r\nMIME-Version: 1.0\r\n';
+  final body =
+      'Content-Type: text/plain; charset=utf-8\r\n'
+      'Content-Transfer-Encoding: base64\r\n\r\n'
+      '${base64.encode(utf8.encode(text))}\r\n';
+  if (files.isEmpty) return utf8.encode('$head$body');
+  return utf8.encode(
+    '${head}Content-Type: multipart/mixed; boundary="b"\r\n\r\n--b\r\n$body'
+    '${[for (final MapEntry(:key, :value) in files.entries) '--b\r\nContent-Type: application/octet-stream; name="$key"\r\n'
+          'Content-Disposition: attachment; filename="$key"\r\n'
+          'Content-Transfer-Encoding: base64\r\n\r\n${base64.encode(value)}\r\n'].join()}'
+    '--b--\r\n',
+  );
+}
+
+/// A mail in a [FakeMailTalk], with what it holds.
+final class FakeMailItem {
+  FakeMailItem(
+    this.text, {
+    Uint8List? raw,
+    this.subject = 'Hut',
+    required this.time,
+    this.isOwn = false,
+    this.isUnread = false,
+    this.lane = '1',
+    this.from,
+    this.to = const [MailContact(ownMail, 'Anna')],
+    this.others = const [],
+    this.mark = SenderMark.none,
+    this.reasons = const [],
+    this.domain,
+    this.answersTo,
+    this.canAnswer = true,
+    this.sending = MailSendState.sent,
+    this.problem,
+    this.size,
+    Map<String, List<int>> files = const {},
+  }) : raw = raw ?? plainMail(text, subject: subject, files: files);
+
+  final String text;
+  final Uint8List raw;
+  final String subject;
+  DateTime time;
+  final bool isOwn;
+  bool isUnread;
+  final String lane;
+  final MailContact? from;
+  final List<MailContact> to;
+  final List<MailContact> others;
+  SenderMark mark;
+  final List<VerdictReason> reasons;
+  final String? domain;
+  final MailContact? answersTo;
+  final bool canAnswer;
+  MailSendState sending;
+  MailFailure? problem;
+  DateTime? sendsAt;
+  final int? size;
+  late String id;
+}
+
+/// A conversation by mail that is there from the beginning.
+final class FakeMailTalk {
+  FakeMailTalk(
+    this.id,
+    this.address, {
+    this.name,
+    this.kind = ConversationKind.person,
+    this.accountId = 'one',
+    required this.mails,
+    this.older = const [],
+  });
+
+  final String id;
+  final String address;
+  final String? name;
+  final ConversationKind kind;
+  final String accountId;
+
+  /// The newest first.
+  List<FakeMailItem> mails;
+
+  /// Come with each call for older ones.
+  List<FakeMailItem> older;
+}
+
+/// Mail without a server. Nothing waits: what the real one does in the
+/// background happens when a test says so.
+final class FakeMailDesk implements MailDesk {
+  FakeMailDesk({
+    this.accounts = const [
+      OwnMailAccount(
+        id: 'one',
+        address: ownMail,
+        name: 'Anna',
+        state: MailAccountState.online,
+      ),
+    ],
+    List<FakeMailTalk> talks = const [],
+    this.now = DateTime.now,
+  }) : stored = [...talks];
+
+  final DateTime Function() now;
+  List<FakeMailTalk> stored;
+  final opened = <FakeOpenTalk>[];
+  final _updates = StreamController<void>.broadcast(sync: true);
+  final _news = StreamController<MailNews>.broadcast(sync: true);
+  final _arrived = <FakeMailItem>{};
+  var _next = 1;
+
+  /// What the next call of these fails with.
+  MailFailure? addFailure, sendFailure, sourceFailure, openFailure;
+  List<MailSettingsProposal> proposals = const [];
+  List<MailSettingsProposal> published = const [];
+
+  /// What the desk was told, in words.
+  final said = <String>[];
+  String? password;
+  var unsent = 0;
+  var isClosed = false;
+
+  @override
+  List<OwnMailAccount> accounts;
+
+  @override
+  bool hasMoreTalks = false;
+
+  @override
+  Iterable<String> knownDomains = const ['example.org'];
+
+  @override
+  Stream<void> get updates => _updates.stream;
+
+  @override
+  Stream<MailNews> get news => _news.stream;
+
+  /// A mail comes into the inbox.
+  void arrive(
+    FakeMailTalk talk,
+    FakeMailItem mail, {
+    Arrival arrival = Arrival.live,
+  }) {
+    if (!stored.contains(talk)) stored.add(talk);
+    talk.mails = [mail, ...talk.mails];
+    _arrived.add(mail);
+    tell(arrival: arrival, arrived: {_idOf(mail)});
+  }
+
+  void tell({Arrival arrival = Arrival.live, Set<String> arrived = const {}}) {
+    _updates.add(null);
+    _news.add(
+      MailNews(arrival, [
+        for (final talk in stored)
+          MailTalkNews(
+            talk.id,
+            unread: [
+              for (final mail in talk.mails)
+                if (_arrived.contains(mail) &&
+                    mail.isUnread &&
+                    mail.mark != SenderMark.isFalse)
+                  itemOf(talk, mail),
+            ],
+            arrived: arrived,
+          ),
+      ]),
+    );
+    for (final one in opened) {
+      one._tell();
+    }
+  }
+
+  MailItem itemOf(FakeMailTalk talk, FakeMailItem mail) {
+    mail.id = _idOf(mail);
+    final other = MailContact(talk.address, talk.name ?? '');
+    return MailItem(
+      id: mail.id,
+      laneId: mail.lane,
+      subject: mail.subject,
+      preview: mail.text.length > 300 ? mail.text.substring(0, 300) : mail.text,
+      time: mail.time,
+      size: mail.size ?? mail.raw.length,
+      from: mail.isOwn
+          ? const MailContact(ownMail, 'Anna')
+          : mail.from ?? (talk.kind == ConversationKind.unclear ? null : other),
+      to: mail.isOwn ? [other] : mail.to,
+      cc: mail.others,
+      peopleCount: 1 + mail.others.length,
+      isOwn: mail.isOwn,
+      isUnread: mail.isUnread,
+      mark: mail.mark,
+      reasons: mail.reasons,
+      domain: mail.domain,
+      mayCheck: mail.mark == SenderMark.notChecked,
+      answersTo: mail.canAnswer && talk.kind != ConversationKind.unclear
+          ? mail.answersTo ?? other
+          : null,
+      others: mail.others,
+      sending: mail.sending,
+      sendingProblem: mail.problem,
+      sendsAt: mail.sendsAt,
+    );
+  }
+
+  final _ids = Expando<String>();
+  String _idOf(FakeMailItem mail) => _ids[mail] ??= '${_next++}';
+
+  MailTalk? talkOf(FakeMailTalk talk) => talk.mails.isEmpty
+      ? null
+      : MailTalk(
+          id: talk.id,
+          accountId: talk.accountId,
+          kind: talk.kind,
+          address: talk.address,
+          name: talk.name,
+          count: talk.mails.length,
+          unread: talk.mails.where((mail) => mail.isUnread).length,
+          newest: itemOf(talk, talk.mails.first),
+        );
+
+  @override
+  List<MailTalk> get talks =>
+      [for (final talk in stored) ?talkOf(talk)]
+        ..sort((a, b) => b.newest.time.compareTo(a.newest.time));
+
+  @override
+  Future<List<MailSettingsProposal>> proposeSettings(
+    String address, {
+    bool asksProvider = false,
+  }) async {
+    if (asksProvider) said.add('asked');
+    return asksProvider ? published : proposals;
+  }
+
+  @override
+  Future<OwnMailAccount> addAccount({
+    required String address,
+    required String password,
+    required MailSettings settings,
+    String name = '',
+  }) async {
+    said.add('add $address at ${settings.incoming.host}');
+    if (addFailure case final failure?) throw MailException(failure);
+    this.password = password;
+    final added = OwnMailAccount(
+      id: 'added',
+      address: address,
+      name: name,
+      state: MailAccountState.connecting,
+      isFirstSync: true,
+    );
+    accounts = [...accounts, added];
+    tell();
+    return added;
+  }
+
+  @override
+  Future<void> renewPassword(String accountId, String password) async {
+    if (addFailure case final failure?) throw MailException(failure);
+    this.password = password;
+    accounts = [
+      for (final one in accounts)
+        one.id != accountId
+            ? one
+            : OwnMailAccount(
+                id: one.id,
+                address: one.address,
+                state: MailAccountState.online,
+              ),
+    ];
+    tell();
+  }
+
+  @override
+  Future<void> removeAccount(String accountId) async {
+    said.add('remove $accountId');
+    accounts = [
+      for (final one in accounts)
+        if (one.id != accountId) one,
+    ];
+    stored = [
+      for (final one in stored)
+        if (one.accountId != accountId) one,
+    ];
+    tell();
+  }
+
+  @override
+  Future<int> countUnsent(String accountId) async => unsent;
+
+  @override
+  Future<void> loadMoreTalks() async {
+    said.add('more talks');
+    hasMoreTalks = false;
+    tell();
+  }
+
+  @override
+  Future<MailTalk?> talkWith(String accountId, String address) async => stored
+      .where((one) => one.address == address && one.accountId == accountId)
+      .map(talkOf)
+      .firstOrNull;
+
+  @override
+  Future<OpenMailTalk> openTalk(String talkId) async {
+    if (openFailure case final failure?) throw MailException(failure);
+    final talk = stored.where((one) => one.id == talkId).firstOrNull;
+    if (talk == null) throw const MailException(MailFailure.gone);
+    final open = FakeOpenTalk._(this, talk);
+    opened.add(open);
+    return open;
+  }
+
+  FakeMailItem _own(String text, String subject, String lane) => FakeMailItem(
+    text,
+    subject: subject,
+    time: now(),
+    isOwn: true,
+    lane: lane,
+    sending: MailSendState.waiting,
+  )..sendsAt = now().add(const Duration(seconds: 5));
+
+  @override
+  Future<String> write({
+    required String accountId,
+    required String to,
+    required String subject,
+    required String text,
+    List<MailFileToSend> files = const [],
+  }) async {
+    if (sendFailure case final failure?) throw MailException(failure);
+    for (final file in files) {
+      said.add('file ${file.name} ${file.type}');
+    }
+    said.add('write $to "$subject" "$text"');
+    final mail = _own(text, subject, 'new ${_next++}');
+    final known = stored.where((one) => one.address == to).firstOrNull;
+    known?.mails = [mail, ...known.mails];
+    final talk =
+        known ??
+        FakeMailTalk(
+          'mail:$accountId:${_next++}',
+          to,
+          accountId: accountId,
+          mails: [mail],
+        );
+    if (known == null) stored.add(talk);
+    tell();
+    return talk.id;
+  }
+
+  (FakeMailTalk, FakeMailItem) _find(String mailId) {
+    for (final talk in stored) {
+      for (final mail in talk.mails) {
+        if (_idOf(mail) == mailId) return (talk, mail);
+      }
+    }
+    throw const MailException(MailFailure.gone);
+  }
+
+  @override
+  Future<String> takeBackMail(String accountId, String mailId) async {
+    final (talk, mail) = _find(mailId);
+    if (mail.sending == MailSendState.onItsWay) {
+      throw const MailException(MailFailure.gone);
+    }
+    talk.mails = [...talk.mails]..remove(mail);
+    tell();
+    return mail.text;
+  }
+
+  @override
+  Future<void> sendAgain(
+    String accountId,
+    String mailId, {
+    bool mayRepeat = false,
+  }) async {
+    final (_, mail) = _find(mailId);
+    said.add('send again${mayRepeat ? ', may repeat' : ''}');
+    mail.sending = MailSendState.onItsWay;
+    tell();
+  }
+
+  @override
+  Future<void> refresh() async => said.add('refresh');
+
+  @override
+  Future<void> close() async {
+    isClosed = true;
+    await _updates.close();
+    await _news.close();
+  }
+}
+
+final class FakeOpenTalk implements OpenMailTalk {
+  FakeOpenTalk._(this._desk, this._talk);
+
+  final FakeMailDesk _desk;
+  final FakeMailTalk _talk;
+  final _changes = StreamController<void>.broadcast(sync: true);
+  var isClosed = false;
+
+  void _tell() {
+    if (!_changes.isClosed) _changes.add(null);
+  }
+
+  @override
+  MailTalk? get talk => _desk.talkOf(_talk);
+
+  @override
+  List<MailItem> get mails => [
+    for (final mail in _talk.mails) _desk.itemOf(_talk, mail),
+  ];
+
+  @override
+  bool get hasOlder => _talk.older.isNotEmpty;
+
+  @override
+  Stream<void> get updates => _changes.stream;
+
+  @override
+  Future<void> loadOlder() async {
+    _talk
+      ..mails = [..._talk.mails, ..._talk.older]
+      ..older = const [];
+    _tell();
+  }
+
+  @override
+  Future<Uint8List> source(String mailId) async {
+    _desk.said.add('source');
+    if (_desk.sourceFailure case final failure?) throw MailException(failure);
+    return _desk._find(mailId).$2.raw;
+  }
+
+  @override
+  Future<void> checkSender(String mailId) async {
+    _desk._find(mailId).$2.mark = SenderMark.none;
+    _desk.tell();
+  }
+
+  @override
+  Future<void> answer(
+    String mailId,
+    String text, {
+    bool toAll = false,
+    List<MailFileToSend> files = const [],
+  }) async {
+    if (_desk.sendFailure case final failure?) throw MailException(failure);
+    final answered = _desk._find(mailId).$2;
+    for (final file in files) {
+      _desk.said.add('file ${file.name} ${file.type}');
+    }
+    _desk.said.add(
+      'answer "${answered.subject}" "$text"${toAll ? ' to all' : ''}',
+    );
+    final subject = answered.subject.startsWith('Re: ')
+        ? answered.subject
+        : 'Re: ${answered.subject}';
+    _talk.mails = [_desk._own(text, subject, answered.lane), ..._talk.mails];
+    _desk.tell();
+  }
+
+  @override
+  Future<void> markRead() async {
+    for (final mail in _talk.mails) {
+      mail.isUnread = false;
+    }
+    _desk.tell();
+  }
+
+  @override
+  Future<MailStep> putAway(MailShelf shelf, {String? mailId}) async {
+    final before = _talk.mails;
+    _talk.mails = [
+      for (final mail in before)
+        if (mailId != null && _desk._idOf(mail) != mailId) mail,
+    ];
+    _desk.said.add('${shelf.name} ${before.length - _talk.mails.length}');
+    _desk.tell();
+    return _FakeStep(before.length - _talk.mails.length, _desk.now(), () {
+      _talk.mails = before;
+      _desk.tell();
+    });
+  }
+
+  @override
+  Future<void> close() async {
+    isClosed = true;
+    _desk.opened.remove(this);
+    await _changes.close();
+  }
+}
+
+final class _FakeStep implements MailStep {
+  _FakeStep(this.count, this.until, this._back);
+
+  final void Function() _back;
+
+  @override
+  final int count;
+
+  @override
+  final DateTime until;
+
+  @override
+  Future<void> takeBack() async => _back();
+}

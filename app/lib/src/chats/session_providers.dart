@@ -7,6 +7,7 @@ import 'package:app_player/app_player.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../commands/recent_commands.dart';
+import '../mail/mail_providers.dart';
 import '../media/chosen_files.dart';
 import '../media/file_drops.dart';
 import '../media/system_files.dart';
@@ -325,15 +326,44 @@ final class OpenChat extends Notifier<String?> {
     ref.read(heldUnreadProvider.notifier).releaseAny();
   }
 
+  /// In the order of the list. What a search finds has no mail yet.
+  List<String> _shownIds() {
+    final chats = ref.read(shownChatsProvider);
+    if (ref.read(chatSearchProvider).trim().isNotEmpty) {
+      return [for (final chat in chats) chat.id];
+    }
+    final mixed = mixMail(
+      [
+        for (final chat in chats)
+          if (!chat.isPinned && !chat.isFolded) chat,
+      ],
+      ref.read(mailTalksProvider),
+      (row) => row is Chat ? row.lastMessage?.time : null,
+    );
+    return [
+      for (final chat in chats)
+        if (chat.isPinned) chat.id,
+      for (final row in mixed)
+        if (row case Chat(:final id) || MailTalk(:final id)) id,
+      for (final chat in chats)
+        if (!chat.isPinned && chat.isFolded) chat.id,
+    ];
+  }
+
   /// Opens the chat [by] places further down the list, without going round.
   void move(int by) {
-    final chats = ref.read(shownChatsProvider);
-    if (chats.isEmpty) return;
-    final at = chats.indexWhere((chat) => chat.holds(state));
+    final ids = _shownIds();
+    if (ids.isEmpty) return;
+    // A person with several chats is one line, whichever of them is open.
+    final open = ref
+        .read(shownChatsProvider)
+        .where((chat) => chat.holds(state))
+        .firstOrNull;
+    final at = ids.indexOf(open?.id ?? state ?? '');
     final next = at < 0
-        ? (by > 0 ? 0 : chats.length - 1)
-        : (at + by).clamp(0, chats.length - 1);
-    open(chats[next].id);
+        ? (by > 0 ? 0 : ids.length - 1)
+        : (at + by).clamp(0, ids.length - 1);
+    this.open(ids[next]);
   }
 }
 

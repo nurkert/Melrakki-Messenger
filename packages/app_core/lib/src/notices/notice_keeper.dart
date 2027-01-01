@@ -5,13 +5,16 @@ import '../chat/chat.dart';
 import '../chat/directory.dart';
 import '../chat/message.dart';
 import '../chat/scheduled.dart';
+import '../mail/mail_desk.dart';
+import '../mail/mail_words.dart';
 import 'news.dart';
 import 'notice.dart';
 
 /// Decides about what the user is told outside the app, and takes it back when
 /// it is over. It knows neither the system nor any words.
 ///
-/// There is one notice for each chat. Only what counts as unread in the list
+/// There is one notice for each chat, and one for each conversation by mail,
+/// which is treated like a chat. Only what counts as unread in the list
 /// can be in one, so everything that ends that ends the notice too: reading,
 /// here or on another device, an own answer, deleting, muting, ignoring. Beside
 /// them stand one for invitations and one for scheduled messages that did not go
@@ -49,7 +52,10 @@ final class NoticeKeeper {
   var _chats = <String, Chat>{};
   final _unread = <String, List<Message>>{};
 
-  /// What the user is or will be told about, by chat.
+  /// The same of conversations by mail.
+  final _mails = <String, List<MailItem>>{};
+
+  /// What the user is or will be told about, by chat or conversation.
   final _news = <String, Set<String>>{};
   var _invitations = const <Invitation>[];
   final _newInvitations = <String>{};
@@ -159,14 +165,13 @@ final class NoticeKeeper {
               arrived.contains(message.id) &&
                   !_beside.contains(id) &&
                   (id != _watched || _hides(message)) &&
-                  _isNews(message, news.arrival))
+                  _isNews(message.time, news.arrival))
             // Of a muted chat nothing is kept: it would all come out once it
             // is loud again.
             if (_isWanted(chat, message) || _canBecomeWanted(chat, message))
               message.id,
       };
-      if (next.difference(known).isNotEmpty) _untold.add(id);
-      next.isEmpty ? _forget(id) : _news[id] = next;
+      _note(id, next);
     }
     if (_level != NoticeLevel.off && news.arrival != Arrival.first) {
       if (news.invitations.isNotEmpty) {
@@ -177,8 +182,33 @@ final class NoticeKeeper {
     _update();
   }
 
-  bool _isNews(Message message, Arrival arrival) {
-    final age = _now().difference(message.time);
+  void takeMail(MailNews news) {
+    for (final MailTalkNews(talkId: id, :unread, :arrived) in news.talks) {
+      unread.isEmpty ? _mails.remove(id) : _mails[id] = unread;
+      if (_level == NoticeLevel.off) continue;
+      final known = _news[id] ?? const <String>{};
+      _note(id, {
+        for (final mail in unread)
+          if (known.contains(mail.id) ||
+              arrived.contains(mail.id) &&
+                  id != _watched &&
+                  !_beside.contains(id) &&
+                  _isNews(mail.time, news.arrival))
+            mail.id,
+      });
+    }
+    _update();
+  }
+
+  /// From now on the user is told of [next] in a chat.
+  void _note(String id, Set<String> next) {
+    final known = _news[id] ?? const <String>{};
+    if (next.difference(known).isNotEmpty) _untold.add(id);
+    next.isEmpty ? _forget(id) : _news[id] = next;
+  }
+
+  bool _isNews(DateTime time, Arrival arrival) {
+    final age = _now().difference(time);
     return switch (arrival) {
       Arrival.first => false,
       Arrival.late => age <= _longestDelay,
@@ -310,8 +340,23 @@ final class NoticeKeeper {
   Map<String, Notice> _notices() {
     if (_level == NoticeLevel.off) return const {};
     final isFull = _level == NoticeLevel.full;
-    final byChat = <String, ChatNotice>{};
+    final byChat = <String, Notice>{};
     for (final MapEntry(key: id, value: news) in _news.entries) {
+      if (_mails[id] case final mails?) {
+        final told = [
+          for (final mail in mails)
+            if (news.contains(mail.id)) mail,
+        ];
+        final isProven = told.every((mail) => mail.mark == SenderMark.none);
+        if (told.isNotEmpty) {
+          byChat[id] = MailNotice(
+            id,
+            told.length,
+            mail: isFull && isProven ? told.first : null,
+          );
+        }
+        continue;
+      }
       final chat = _chats[id];
       if (chat == null) continue;
       final messages = [

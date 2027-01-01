@@ -115,6 +115,8 @@ final class LoginNotes {
         // The user has done that. Nobody has to hear of it, but what is written
         // in its chats does not arrive.
         if (before == null && !_hasRoom()) return false;
+        // Read once more.
+        if (before != null && before.isOwn && before.time == time) return false;
         _all[notice.login] = NotedLogin(
           name: name,
           time: time,

@@ -14,6 +14,7 @@ import 'service_providers.dart';
 import 'services_dialog.dart';
 import 'services_providers.dart';
 import 'services_texts.dart';
+import 'signed_out_chats.dart';
 
 /// Above the chats: what there is to say about other services, one thing at a
 /// time. It never opens by itself.
@@ -61,6 +62,9 @@ class ServicesNote extends ConsumerWidget {
         UnreadableNews(:final service) => texts.servicesUnreadableTitle(
           foreignName(service.name),
         ),
+        DeadChatsNews(:final service) => texts.serviceDeadTitle(
+          foreignName(service.name),
+        ),
         QuestionNews(services: [final only]) => texts.servicesAskOne(
           foreignName(only.name),
         ),
@@ -94,6 +98,8 @@ class ServicesNote extends ConsumerWidget {
         ref.read(servicesProvider.notifier).dismissUnreadable(service);
         // The list of accounts there says what the message cannot.
         _open(context, ref, service.id, service.chatId);
+      case DeadChatsNews(:final service):
+        ref.read(signedOutChatsProvider.notifier).hide(service.id);
       case QuestionNews():
         unawaited(openServicesQuestion(context));
     }
@@ -108,7 +114,11 @@ class ServicesNote extends ConsumerWidget {
     icon: AppIcon(news is StoppedNews ? AppIcons.warning : AppIcons.link),
     tone: news is StoppedNews ? AppNoticeTone.warning : AppNoticeTone.info,
     text: _title(texts, news),
-    onPressed: () => _lead(context, ref, news),
+    // One line does not say what would happen, the page does.
+    onPressed: () => switch (news) {
+      DeadChatsNews(:final service) => unawaited(openService(context, service)),
+      _ => _lead(context, ref, news),
+    },
   );
 
   Widget _card(
@@ -118,6 +128,7 @@ class ServicesNote extends ConsumerWidget {
     ServicesNews news,
   ) {
     final services = ref.read(servicesProvider.notifier);
+    final signedOut = ref.read(signedOutChatsProvider.notifier);
     return AppNotice(
       icon: AppIcon(news is StoppedNews ? AppIcons.warning : AppIcons.link),
       tone: news is StoppedNews ? AppNoticeTone.warning : AppNoticeTone.info,
@@ -129,6 +140,7 @@ class ServicesNote extends ConsumerWidget {
           texts.servicesOutAccount(foreignName(account)),
         SignedOutNews() => texts.servicesOutText,
         UnreadableNews() => texts.servicesUnreadableText,
+        DeadChatsNews(:final count) => texts.serviceDeadText(count),
         QuestionNews(services: [_]) => texts.servicesAskOneText,
         QuestionNews(services: final found) => texts.servicesAskManyText(
           texts.serviceNames(found.map((one) => one.name)),
@@ -143,6 +155,7 @@ class ServicesNote extends ConsumerWidget {
                     null =>
               texts.serviceSignInAgain,
             SignedOutNews() || UnreadableNews() => texts.servicesOutOpen,
+            DeadChatsNews() => texts.serviceDeadHideShort,
             QuestionNews() => texts.servicesShow,
           },
           onPressed: () => _lead(context, ref, news),
@@ -151,6 +164,11 @@ class ServicesNote extends ConsumerWidget {
           AppButton(
             label: texts.issueSeen,
             onPressed: () => services.dismiss(service),
+          ),
+        if (news case DeadChatsNews(:final service))
+          AppButton(
+            label: texts.identityLater,
+            onPressed: () => signedOut.answered(service.id),
           ),
         if (news case UnreadableNews(:final service))
           AppButton(

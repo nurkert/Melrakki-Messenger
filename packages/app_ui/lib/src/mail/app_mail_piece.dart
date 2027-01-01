@@ -24,9 +24,13 @@ class AppMailPiece extends StatelessWidget {
     required this.texts,
     required this.pictures,
     required this.onLink,
+    this.isTight = false,
   });
 
   final ShownPiece piece;
+
+  /// Only as wide as its words, for a short text in a bubble.
+  final bool isTight;
   final AppMailTexts texts;
   final AppMailPictures pictures;
   final ValueChanged<ShownLink> onLink;
@@ -41,6 +45,18 @@ class AppMailPiece extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = AppTheme.of(context);
     final ShownPiece(:block, :indent, :quotes, :marker, :isContinued) = piece;
+    if (isTight && block is ShownText) {
+      return Padding(
+        padding: EdgeInsets.only(
+          top: isContinued ? 0 : theme.space(2),
+          bottom: theme.space(isContinued ? 0 : 2),
+        ),
+        child: ClipRect(
+          clipper: const _Fence(_reach),
+          child: _block(context, block),
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, box) {
         // Many levels must leave room for the words.
@@ -95,6 +111,7 @@ class AppMailPiece extends StatelessWidget {
         block,
         isBold: isBold,
         isQuiet: piece.quotes > 0,
+        isTight: isTight,
         texts: texts,
         onLink: onLink,
       ),
@@ -255,6 +272,7 @@ class _MailText extends StatefulWidget {
     this.text, {
     required this.isBold,
     required this.isQuiet,
+    required this.isTight,
     required this.texts,
     required this.onLink,
   });
@@ -262,6 +280,7 @@ class _MailText extends StatefulWidget {
   final ShownText text;
   final bool isBold;
   final bool isQuiet;
+  final bool isTight;
   final AppMailTexts texts;
   final ValueChanged<ShownLink> onLink;
 
@@ -417,7 +436,7 @@ class _MailTextState extends State<_MailText> {
       ),
     );
     return SizedBox(
-      width: double.infinity,
+      width: widget.isTight ? null : double.infinity,
       child: _links.isEmpty ? text : _Focused(onOpen: _openByKey, child: text),
     );
   }

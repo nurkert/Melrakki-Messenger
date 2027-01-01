@@ -1,0 +1,767 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:app_core/app_core.dart';
+
+import '../content/head_reader.dart' show personOf;
+import '../content/mail_content.dart';
+import '../content/mail_reader.dart';
+import '../content/stored_content.dart';
+import '../sender/key_records.dart';
+import '../sender/sender_check.dart';
+import '../sending/mail_writer.dart';
+import '../server/wire.dart';
+import '../setup/known_providers.dart';
+import '../setup/published_settings.dart';
+import '../store/mail_box.dart';
+import '../store/mail_entries.dart';
+import '../store/mail_news.dart';
+import '../store/mail_passwords.dart';
+import '../store/mail_ports.dart';
+import '../store/mail_store.dart';
+import '../store/mail_values.dart';
+import '../sync/account_line.dart';
+import '../sync/mail_lines.dart';
+import '../talks/conversation_values.dart';
+import 'failures.dart';
+import 'in_turn.dart';
+import 'open_talk.dart';
+import 'talk_items.dart';
+
+/// An account that is open.
+final class HeldAccount {
+  HeldAccount(this.account, this.box, this.line, this.check)
+    : items = TalkItems(account.id, box);
+
+  MailAccount account;
+  final MailBox box;
+  final AccountLine line;
+  final SenderCheck check;
+  final TalkItems items;
+
+  /// The mails that came into the inbox since the desk was opened and are still
+  /// news, each with the conversation in which it was last.
+  final arrived = <int, String?>{};
+
+  /// Those of them that nobody was told of yet.
+  final fresh = <Arrival, Set<int>>{};
+}
+
+/// The mail accounts of an open vault, in step with their servers.
+final class VaultMailDesk implements MailDesk {
+  VaultMailDesk._(
+    this._store,
+    this._passwords,
+    this._keys,
+    this._lines,
+    this._times,
+    this._fetch,
+    this.undo,
+    this._now,
+    this._oldest,
+  );
+
+  /// Opens the accounts in [databases] and begins to look for new mail. Nothing
+  /// waits for the network. On a workplace device [oldest] is the first day of
+  /// which mails may be kept, see [MailStore.open].
+  ///
+  /// The other parameters are there for tests.
+  static Future<VaultMailDesk> open({
+    required MailDatabases databases,
+    required DeviceProfile profile,
+    DateTime? oldest,
+    KeyRecords? keys,
+    MailLines lines = const MailLines(),
+    SyncTimes times = const SyncTimes(),
+    FetchSettings fetch = fetchSettings,
+    Duration undo = const Duration(seconds: 6),
+    DateTime Function() now = DateTime.now,
+  }) => asMailFailure(() async {
+    final passwords = await MailPasswords.open(databases);
+    final store = await MailStore.open(
+      databases: databases,
+      secrets: passwords,
+      profile: profile,
+      oldest: oldest,
+      now: now,
+    );
+    final desk = VaultMailDesk._(
+      store,
+      passwords,
+      keys ?? KeyRecords(),
+      lines,
+      times,
+      fetch,
+      undo,
+      now,
+      oldest,
+    );
+    for (final account in await store.accounts()) {
+      await desk._hold(account);
+    }
+    desk._listening = store.changes.listen(desk._hear);
+    await desk._read();
+    for (final held in desk._held.values) {
+      held.line.start();
+    }
+    return desk;
+  });
+
+  final MailStore _store;
+  final MailPasswords _passwords;
+  final KeyRecords _keys;
+  final MailLines _lines;
+  final SyncTimes _times;
+  final FetchSettings _fetch;
+
+  /// How long a change or a mail waits, so that it can be taken back.
+  final Duration undo;
+  final DateTime Function() _now;
+  final DateTime? _oldest;
+  late final StreamSubscription<MailChange> _listening;
+
+  final _held = <String, HeldAccount>{};
+
+  /// Accounts whose files cannot be opened. They can only be removed.
+  final _broken = <MailAccount>[];
+  final _open = <OpenTalk>{};
+  final _updates = StreamController<void>.broadcast();
+  final _news = StreamController<MailNews>.broadcast();
+  var _isClosed = false;
+  Timer? _soon;
+  final _sinceRead = Stopwatch();
+  Set<String> _domains = const {};
+
+  static const _bundle = Duration(milliseconds: 120);
+
+  /// As long as change follows change, such as while the texts of many mails are
+  /// loaded.
+  static const _busyBundle = Duration(milliseconds: 700);
+  static const _page = 50;
+  var _shown = _page;
+
+  @override
+  List<MailTalk> talks = const [];
+
+  @override
+  bool hasMoreTalks = false;
+
+  @override
+  Stream<void> get updates => _updates.stream;
+
+  @override
+  Stream<MailNews> get news => _news.stream;
+
+  @override
+  Iterable<String> get knownDomains => _domains;
+
+  @override
+  List<OwnMailAccount> get accounts => [
+    for (final held in _held.values)
+      OwnMailAccount(
+        id: held.account.id,
+        address: held.account.address,
+        name: held.account.name,
+        state: held.line.state,
+        problem: held.line.problem,
+        isFirstSync: held.line.isFirstSync,
+      ),
+    for (final account in _broken)
+      OwnMailAccount(
+        id: account.id,
+        address: account.address,
+        name: account.name,
+        state: MailAccountState.stopped,
+        problem: MailFailure.unexpected,
+      ),
+  ];
+
+  Future<HeldAccount?> _hold(MailAccount account) async {
+    final MailBox box;
+    try {
+      box = await _store.box(account.id);
+    } on AccountException {
+      _broken.add(account);
+      return null;
+    }
+    late final HeldAccount held;
+    Future<MailAccount> now() async => held.account;
+    final check = SenderCheck(box, now, keys: _keys, now: _now);
+    held = HeldAccount(
+      account,
+      box,
+      AccountLine(
+        accountId: account.id,
+        box: box,
+        account: now,
+        passwords: _passwords,
+        check: check,
+        lines: _lines,
+        tell: _tell,
+        arrived: (arrival, mails) {
+          held.fresh.update(
+            arrival,
+            (waiting) => waiting..addAll(mails),
+            ifAbsent: () => {...mails},
+          );
+          unawaited(_tellNews());
+        },
+        times: _times,
+        now: _now,
+        oldest: _oldest,
+      ),
+      check,
+    );
+    return _held[account.id] = held;
+  }
+
+  void _tell() {
+    if (!_updates.isClosed) _updates.add(null);
+  }
+
+  void _hear(MailChange change) {
+    for (final talk in _open) {
+      talk.hear(change);
+    }
+    if (change.conversations.isNotEmpty ||
+        change.mails.isNotEmpty ||
+        change.entries.isNotEmpty ||
+        change.hasNewSettings) {
+      _readSoon();
+    }
+    if (_held[change.accountId]?.arrived.isNotEmpty ?? false) {
+      unawaited(_tellNews());
+    }
+  }
+
+  /// So many are followed for each account. Of more at once nobody hears one by
+  /// one anyway.
+  static const _mostNews = 200;
+
+  Future<void> _tellNews() async {
+    try {
+      await _readNews();
+    } on AccountException {
+      // The vault closes, or the account goes.
+    }
+  }
+
+  late final _readNews = InTurn(_readNewsOnce);
+
+  Future<void> _readNewsOnce() async {
+    for (final held in [..._held.values]) {
+      final fresh = {...held.fresh};
+      held.fresh.clear();
+      if (held.arrived.isEmpty && fresh.isEmpty) continue;
+      final before = {...held.arrived.values.nonNulls};
+      for (final mail in fresh.values.expand((mails) => mails)) {
+        held.arrived.putIfAbsent(mail, () => null);
+      }
+      while (held.arrived.length > _mostNews) {
+        held.arrived.remove(held.arrived.keys.first);
+      }
+      final inbox = (await held.box.folders())
+          .where((folder) => folder.role == FolderRole.inbox)
+          .firstOrNull;
+      final unread = <String, List<FiledMail>>{};
+      for (final id in [...held.arrived.keys]) {
+        final filed = await held.box.conversations.mail(id);
+        final isNews =
+            filed != null &&
+            !filed.isOwn &&
+            !filed.flags.has(MailFlag.seen) &&
+            filed.mail.senderMark != SenderMark.isFalse &&
+            (await held.box.placesOf(
+              id,
+            )).any((place) => place.folderId == inbox?.id && !place.isLeaving);
+        if (!isNews) {
+          held.arrived.remove(id);
+          continue;
+        }
+        final talk = TalkItems.talkId(held.account.id, filed.conversationId);
+        held.arrived[id] = talk;
+        (unread[talk] ??= []).add(filed);
+      }
+      final talks = <String, List<MailItem>>{
+        for (final talk in before) talk: const [],
+        for (final MapEntry(:key, :value) in unread.entries)
+          key: await held.items.items(
+            value..sort((a, b) => b.mail.received.compareTo(a.mail.received)),
+          ),
+      };
+      if (_news.isClosed || talks.isEmpty) continue;
+      for (final arrival in fresh.isEmpty ? [Arrival.live] : fresh.keys) {
+        _news.add(
+          MailNews(arrival, [
+            for (final MapEntry(key: talk, value: mails) in talks.entries)
+              MailTalkNews(
+                talk,
+                unread: mails,
+                arrived: {for (final id in fresh[arrival] ?? const {}) '$id'},
+              ),
+          ]),
+        );
+      }
+    }
+  }
+
+  /// Many mails come at once, and the list is read once for all of them.
+  void _readSoon() {
+    if (_isClosed) return;
+    final isBusy =
+        _sinceRead.isRunning && _sinceRead.elapsed < const Duration(seconds: 1);
+    _soon ??= Timer(isBusy ? _busyBundle : _bundle, () {
+      _soon = null;
+      unawaited(_readAndTell());
+    });
+  }
+
+  Future<void> _readAndTell() async {
+    try {
+      await _read();
+    } on AccountException {
+      // The vault closes.
+      return;
+    }
+    _sinceRead
+      ..reset()
+      ..start();
+    _tell();
+  }
+
+  late final _read = InTurn(_readOnce);
+
+  Future<void> _readOnce() async {
+    final all = <MailTalk>[];
+    final domains = <String>{};
+    var hasMore = false;
+    for (final held in [..._held.values]) {
+      final sends = await held.items.sends();
+      ({int time, int id})? after;
+      for (var left = _shown; left > 0;) {
+        final page = await held.box.conversations.page(
+          after: after,
+          limit: left.clamp(1, 200),
+        );
+        for (final one in page.conversations) {
+          if (await held.items.talk(one, sends: sends) case final talk?) {
+            all.add(talk);
+          }
+        }
+        left -= page.conversations.length;
+        after = page.next;
+        if (after == null) break;
+      }
+      if (after != null) hasMore = true;
+      domains.addAll(await held.box.checks.knownDomains());
+    }
+    all.sort((a, b) => b.newest.time.compareTo(a.newest.time));
+    // What lies behind the last one of an account that has more is not known.
+    hasMoreTalks = hasMore || all.length > _shown;
+    talks = List.unmodifiable(all.take(_shown));
+    _domains = Set.unmodifiable(domains);
+  }
+
+  @override
+  Future<void> loadMoreTalks() => _guard(() async {
+    if (!hasMoreTalks) return;
+    _shown += _page;
+    await _read();
+    _tell();
+  });
+
+  Future<T> _guard<T>(Future<T> Function() work) => asMailFailure(() {
+    if (_isClosed) throw const MailException(MailFailure.closed);
+    return work();
+  }, isClosed: () => _isClosed);
+
+  HeldAccount _account(String id) =>
+      _held[id] ?? (throw const MailException(MailFailure.gone));
+
+  // Accounts
+
+  @override
+  Future<List<MailSettingsProposal>> proposeSettings(
+    String address, {
+    bool asksProvider = false,
+  }) => _guard(() async {
+    final wire = addressOnWire(address);
+    if (wire == null) throw const MailException(MailFailure.invalidAddress);
+    final domain = wire.substring(wire.lastIndexOf('@') + 1);
+    if (KnownProvider.of(domain) case final provider?) {
+      if (!provider.takesPassword) {
+        throw const MailException(MailFailure.passwordNotTaken);
+      }
+      return [
+        MailSettingsProposal(
+          provider.settingsFor(wire),
+          MailSettingsSource.builtIn,
+          needsAppPassword: provider.needsAppPassword,
+          help: provider.help == null ? null : Uri.parse(provider.help!),
+        ),
+      ];
+    }
+    final published = asksProvider
+        ? await publishedSettings(wire, domain, fetch: _fetch)
+        : const <MailSettings>[];
+    return [
+      for (final settings in published)
+        _proposal(settings, MailSettingsSource.provider),
+      MailSettingsProposal(
+        MailSettings(
+          userName: wire,
+          incoming: MailServer(
+            host: 'imap.$domain',
+            port: 993,
+            security: TransportSecurity.tls,
+          ),
+          outgoing: MailServer(
+            host: 'smtp.$domain',
+            port: 465,
+            security: TransportSecurity.tls,
+          ),
+        ),
+        MailSettingsSource.guess,
+      ),
+    ];
+  });
+
+  /// A domain of one's own can lie at a large provider.
+  static MailSettingsProposal _proposal(
+    MailSettings settings,
+    MailSettingsSource source,
+  ) {
+    final provider = KnownProvider.ofServer(settings.incoming.host);
+    return MailSettingsProposal(
+      settings,
+      source,
+      needsAppPassword: provider?.needsAppPassword ?? false,
+      help: provider?.help == null ? null : Uri.parse(provider!.help!),
+    );
+  }
+
+  /// Signs in to both servers, so that nothing wrong is ever stored.
+  Future<void> _try(MailSettings settings, String password) async {
+    if (password.isEmpty) {
+      throw const MailException(MailFailure.wrongPassword);
+    }
+    final ending = Ending();
+    try {
+      await _lines.imap(
+        settings.incoming,
+        userName: settings.userName,
+        password: password,
+        ending: ending,
+      );
+      await _lines.smtp(
+        settings.outgoing,
+        userName: settings.userName,
+        password: password,
+        ending: ending,
+      );
+    } on MailFault catch (fault) {
+      if (fault.problem == MailProblem.signInRefused &&
+          (KnownProvider.ofServer(settings.incoming.host)?.needsAppPassword ??
+              false)) {
+        throw const MailException(MailFailure.appPasswordNeeded);
+      }
+      // Without any connection no name can be found either.
+      if (fault.problem == MailProblem.notFound && !await _hasNetwork()) {
+        throw const MailException(MailFailure.noConnection);
+      }
+      rethrow;
+    } finally {
+      ending.ask();
+    }
+  }
+
+  static Future<bool> _hasNetwork() async {
+    try {
+      return (await NetworkInterface.list()).isNotEmpty;
+    } on Exception {
+      return true;
+    }
+  }
+
+  @override
+  Future<OwnMailAccount> addAccount({
+    required String address,
+    required String password,
+    required MailSettings settings,
+    String name = '',
+  }) => _guard(() async {
+    final wire = addressOnWire(address);
+    if (wire == null) throw const MailException(MailFailure.invalidAddress);
+    void refuseTwice() {
+      final isThere = [
+        for (final held in _held.values) held.account.address,
+        for (final account in _broken) account.address,
+      ].any((one) => one.toLowerCase() == wire.toLowerCase());
+      if (isThere) throw const MailException(MailFailure.alreadyAdded);
+    }
+
+    refuseTwice();
+    await _try(settings, password);
+    // Two presses can have begun.
+    refuseTwice();
+    if (_isClosed) throw const MailException(MailFailure.closed);
+    final keepsCopy =
+        KnownProvider.ofServer(settings.incoming.host)?.keepsCopy ?? false;
+    final account = await _store.addAccount(
+      MailAccount(
+        address: wire,
+        name: name,
+        userName: settings.userName,
+        incoming: settings.incoming,
+        outgoing: settings.outgoing,
+        sentCopy: keepsCopy ? SentCopy.server : SentCopy.app,
+      ),
+    );
+    try {
+      await _passwords.keep(account.id, password);
+    } on Object {
+      await _store.removeAccount(account.id);
+      rethrow;
+    }
+    final held = await _hold(account);
+    if (held == null) throw const MailException(MailFailure.unexpected);
+    held.line.start();
+    _tell();
+    return accounts.firstWhere((one) => one.id == account.id);
+  });
+
+  @override
+  Future<void> renewPassword(String accountId, String password) =>
+      _guard(() async {
+        final held = _account(accountId);
+        final account = held.account;
+        await _try(
+          MailSettings(
+            userName: account.userName,
+            incoming: account.incoming,
+            outgoing: account.outgoing,
+          ),
+          password,
+        );
+        await _passwords.keep(accountId, password);
+        held.line.signInAgain();
+      });
+
+  @override
+  Future<void> removeAccount(String accountId) => _guard(() async {
+    final held = _held.remove(accountId);
+    final isBroken = _broken.any((account) => account.id == accountId);
+    if (held == null && !isBroken) {
+      throw const MailException(MailFailure.gone);
+    }
+    for (final talk in _open.toList()) {
+      if (talk.accountId == accountId) await talk.close();
+    }
+    await held?.line.close();
+    await _store.removeAccount(accountId);
+    _broken.removeWhere((account) => account.id == accountId);
+    if (held != null && held.arrived.isNotEmpty) {
+      _news.add(
+        MailNews(Arrival.live, [
+          for (final talk in {...held.arrived.values.nonNulls})
+            MailTalkNews(talk),
+        ]),
+      );
+    }
+    await _read();
+    _tell();
+  });
+
+  @override
+  Future<int> countUnsent(String accountId) => _guard(() async {
+    if (_broken.any((account) => account.id == accountId)) return 0;
+    return (await _account(accountId).items.sends()).length;
+  });
+
+  // Conversations
+
+  @override
+  Future<MailTalk?> talkWith(String accountId, String address) =>
+      _guard(() async {
+        final held = _account(accountId);
+        final found = await held.box.conversations.withPerson(address);
+        return found == null ? null : await held.items.talk(found);
+      });
+
+  @override
+  Future<OpenMailTalk> openTalk(String talkId) => _guard(() async {
+    final parts = TalkItems.partsOf(talkId);
+    if (parts == null) throw const MailException(MailFailure.gone);
+    final (accountId, id) = parts;
+    final talk = OpenTalk(this, _account(accountId), id, _open.remove);
+    // Before it is read, or what changes meanwhile would never be heard of.
+    _open.add(talk);
+    try {
+      await talk.load();
+    } on Object {
+      await talk.close();
+      rethrow;
+    }
+    return talk;
+  });
+
+  // Writing
+
+  /// Here, so that nothing of this object goes to the other isolate.
+  static Future<Uint8List> _writeApart(MailDraft draft, String id) =>
+      Isolate.run(() => writeMail(draft, messageId: id));
+
+  /// Stores a mail and has it sent once its time has come.
+  Future<int> compose(HeldAccount held, MailDraft draft, String own) async {
+    final sender = addressOnWire(draft.from.address);
+    final recipients = <String>{
+      for (final one in [...draft.to, ...draft.cc]) ?addressOnWire(one.address),
+    };
+    if (sender == null ||
+        recipients.length !=
+            {
+              for (final one in [...draft.to, ...draft.cc]) one.address,
+            }.length) {
+      throw const MailException(MailFailure.invalidAddress);
+    }
+    final size = draft.files.fold(0, (all, file) => all + file.bytes.length);
+    if (size > MailFileToSend.most) {
+      throw const MailException(MailFailure.tooLarge);
+    }
+    final id = newMessageId(sender);
+    final bytes = size == 0 && draft.files.isEmpty
+        ? writeMail(draft, messageId: id)
+        // Large ones would hold up the screen.
+        : await _writeApart(draft, id);
+    final head = headBlockOf(bytes);
+    final [read] = await readHeads([head]);
+    if (read == null) throw const MailException(MailFailure.unexpected);
+    final sent = await held.box.send(
+      read.toNewMail(head: head, size: bytes.length, received: draft.written),
+      Stream.value(bytes),
+      SendWork(sender: sender, recipients: [...recipients]),
+      due: _now().add(undo),
+    );
+    if (draft.files.isEmpty) {
+      await held.box.saveContent(sent.mailId, preview: own);
+    } else {
+      await AccountLine.readContent(held.box, sent.mailId, bytes);
+    }
+    held.line.hurry();
+    return sent.mailId;
+  }
+
+  @override
+  Future<String> write({
+    required String accountId,
+    required String to,
+    required String subject,
+    required String text,
+    List<MailFileToSend> files = const [],
+  }) => _guard(() async {
+    final held = _account(accountId);
+    final person = personOf('', to);
+    if (!person.isValid) throw const MailException(MailFailure.invalidAddress);
+    final mailId = await compose(
+      held,
+      MailDraft(
+        from: MailContact(held.account.address, held.account.name),
+        to: [MailContact(person.address)],
+        subject: subject,
+        text: text,
+        written: _now(),
+        files: files,
+      ),
+      text,
+    );
+    final filed = await held.box.conversations.mail(mailId);
+    if (filed == null) throw const MailException(MailFailure.unexpected);
+    await _read();
+    _tell();
+    return TalkItems.talkId(accountId, filed.conversationId);
+  });
+
+  Future<(HeldAccount, int, MailEntry)> _sendOf(
+    String accountId,
+    String mailId,
+  ) async {
+    final held = _account(accountId);
+    final id = int.tryParse(mailId) ?? 0;
+    final entry = (await held.items.sends())[id];
+    if (entry == null || entry.state == EntryState.onItsWay) {
+      throw const MailException(MailFailure.gone);
+    }
+    return (held, id, entry);
+  }
+
+  @override
+  Future<String> takeBackMail(String accountId, String mailId) =>
+      _guard(() async {
+        final (held, id, entry) = await _sendOf(accountId, mailId);
+        final raw = await held.box.raw(id);
+        if (raw == null) throw const MailException(MailFailure.gone);
+        final read = await readMail(await raw.read(0, raw.length));
+        try {
+          await held.box.cancel([entry.id]);
+        } on AccountException catch (error) {
+          // It has begun meanwhile.
+          if (error.failure == AccountFailure.wrongState && !_isClosed) {
+            throw const MailException(MailFailure.gone);
+          }
+          rethrow;
+        }
+        return withoutQuote(switch (read) {
+          MailContent(:final plain?) => plain,
+          _ => '',
+        });
+      });
+
+  @override
+  Future<void> sendAgain(
+    String accountId,
+    String mailId, {
+    bool mayRepeat = false,
+  }) => _guard(() async {
+    final (held, _, entry) = await _sendOf(accountId, mailId);
+    if (entry.state == EntryState.unknown && !mayRepeat) {
+      throw const MailException(MailFailure.refused);
+    }
+    // One that waits for its next try goes at once.
+    if (entry.state != EntryState.waiting) {
+      await held.box.retry(entry.id, mayRepeat: mayRepeat);
+    }
+    held.line.hurry();
+  });
+
+  @override
+  Future<void> refresh() => _guard(() async {
+    for (final held in _held.values) {
+      held.line.refresh();
+    }
+  });
+
+  /// On a workplace device, when a day has passed while it is open.
+  Future<void> dropOld(DateTime oldest) => _guard(() => _store.dropOld(oldest));
+
+  DateTime now() => _now();
+
+  @override
+  Future<void> close() async {
+    if (_isClosed) return;
+    _isClosed = true;
+    _soon?.cancel();
+    // First of all, and all at once.
+    final lines = [for (final held in _held.values) held.line.close()];
+    for (final talk in _open.toList()) {
+      await talk.close();
+    }
+    await Future.wait(lines);
+    await _listening.cancel();
+    await _store.close();
+    await _updates.close();
+    await _news.close();
+  }
+}

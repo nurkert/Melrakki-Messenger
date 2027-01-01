@@ -68,7 +68,8 @@ Future<void> _checkWork(Object store, int version) async {
     );
   }
   final said = await store.botLogins.of('!bot:example.test');
-  expect(said?.readTo, version > 7 ? 'last' : null);
+  // Each chat is read once more.
+  expect(said?.readTo, isNull);
   if (version > 7) {
     final one = said!.notes.all['1555']!;
     expect((one.name, one.isOut, one.isTold), ('+1 555', true, false));

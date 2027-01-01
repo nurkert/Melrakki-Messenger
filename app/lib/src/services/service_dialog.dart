@@ -22,6 +22,7 @@ import 'service_providers.dart';
 import 'service_ways.dart';
 import 'services_providers.dart';
 import 'services_texts.dart';
+import 'signed_out_chats.dart';
 
 /// The page of a service that the user has confirmed: the accounts there, and
 /// signing in. [login] is the account that it is about, in the words of the
@@ -285,8 +286,11 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
         _signedOut = login;
       }
     });
+    if (problem != null) return;
     // What was said of a sign-in before is not about this.
-    if (problem == null) _connection?.leave();
+    _connection?.leave();
+    // The page itself offers what the line above the chats would.
+    ref.read(signedOutChatsProvider.notifier).answered(widget.service.id);
   }
 
   void _wish(SignInStep step, StepWish wish) {
@@ -737,6 +741,7 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
           ..._left(texts),
           if (_now.step != null || !_now.leftovers.isEmpty || signedOut != null)
             const SizedBox(height: 14),
+          ..._chatsOfGone(texts),
           for (final one in logins ?? const <BridgeLogin>[])
             AppRow(
               key: ValueKey(one.id.value),
@@ -753,6 +758,8 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
             ],
           if (isOpen && (logins?.isEmpty ?? false))
             _words(texts.serviceNoAccount),
+          if (isOpen && (logins?.any((one) => !_isOut(one)) ?? false))
+            _words(texts.serviceSignOutHint, isQuiet: true),
           if (_now.phase == ConnectionPhase.opening && logins == null)
             Padding(
               padding: const EdgeInsets.all(18),
@@ -780,6 +787,36 @@ class _ServiceDialogState extends ConsumerState<ServiceDialog> {
         ],
       ),
     );
+  }
+
+  /// The chats into which nothing comes any more, and the way back of those that
+  /// are out of the list.
+  List<Widget> _chatsOfGone(AppLocalizations texts) {
+    final id = widget.service.id;
+    final dead = ref.watch(deadChatsProvider(id)).length;
+    final aside = ref.watch(asideCountProvider(id));
+    final chats = ref.read(signedOutChatsProvider.notifier);
+    return [
+      if (dead > 0)
+        AppRow(
+          key: const ValueKey('hide chats'),
+          icon: AppIcons.eyeOff,
+          title: texts.serviceDeadHide(dead),
+          text: texts.serviceDeadHideText,
+          leads: false,
+          onPressed: () => chats.hide(id),
+        ),
+      if (aside > 0)
+        AppRow(
+          key: const ValueKey('show chats'),
+          icon: AppIcons.eye,
+          title: texts.serviceDeadShow(aside),
+          text: texts.serviceDeadShowText,
+          leads: false,
+          onPressed: () => chats.show(id),
+        ),
+      if (dead > 0 || aside > 0) const SizedBox(height: 8),
+    ];
   }
 
   /// Why one cannot sign in here, or not in the way that is meant for everybody.

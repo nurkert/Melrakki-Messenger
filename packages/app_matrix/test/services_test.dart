@@ -1478,6 +1478,177 @@ void main() {
       await services((now) => now.out.isEmpty);
     });
 
+    group('typed by the user in another app', () {
+      Map<String, Object?> typed(String words, {DateTime? at}) => {
+        ...text(words, sender: userId),
+        if (at != null) 'origin_server_ts': at.millisecondsSinceEpoch,
+      };
+      Map<String, Object?> says(String words, {DateTime? at}) => {
+        ...text(words, sender: bot),
+        if (at != null) 'origin_server_ts': at.millisecondsSinceEpoch,
+      };
+      final before = DateTime.now().subtract(const Duration(hours: 2));
+      const second = '!second:example.test';
+
+      /// Two private chats, each of an account of its own, and a group.
+      Map<String, Map<String, Object?>> chats() => {
+        for (final (id, who, login) in [
+          ('!one:example.test', lena, '15550100'),
+          (second, ben, '15550199'),
+        ])
+          id: world.room(
+            id,
+            others: [bot, who],
+            marks: [markBy(bot, account: login)],
+            timeline: [
+              {
+                ...text('Before that', sender: who),
+                'origin_server_ts': before
+                    .subtract(const Duration(hours: 1))
+                    .millisecondsSinceEpoch,
+              },
+            ],
+          ),
+      };
+      Set<String> out() => {
+        for (final one in account.services.now.out.values) ...one.accounts,
+      };
+      Future<void> isOutOf(Set<String> logins) => services(
+        (_) => out().length == logins.length && out().containsAll(logins),
+      );
+
+      setUp(() => older({}));
+
+      test('is noticed, also in parts, and is no news', () async {
+        await confirmed({...chats(), _talk: talk()});
+        world.happens(_talk, events: [typed('logout')]);
+        world.happens(_talk, events: [says('Usage: `!wa logout <login ID>`')]);
+        world.happens(_talk, events: [typed('!wa logout 15550100')]);
+        await settle();
+        expect(out(), isEmpty, reason: 'the bot has not said anything yet');
+        world.happens(_talk, events: [says('Logged out')]);
+        await isOutOf({'15550100'});
+        final now = account.services.now;
+        expect(now.signedOut, isEmpty, reason: 'the user has done it');
+        expect(now.out.values.single.isAll, isFalse);
+        expect(now.out.values.single.since.keys, ['15550100']);
+
+        await account.close();
+        server.isOnline = false;
+        await open();
+        await isOutOf({'15550100'});
+      });
+
+      test('is found when it happened while the app was closed', () async {
+        await confirmed({...chats(), _talk: talk()});
+        await settle();
+        await account.close();
+        world.happens(
+          _talk,
+          events: [typed('logout 15550199'), says('Logged out')],
+        );
+        await open();
+        await isOutOf({'15550199'});
+      });
+
+      test('is found when an earlier version has read over it', () async {
+        await confirmed({
+          ...chats(),
+          _talk: talk(
+            timeline: [
+              typed('logout 15550100', at: before),
+              says('Logged out', at: before.add(const Duration(seconds: 1))),
+              says('chatter'),
+            ],
+          ),
+        });
+        await isOutOf({'15550100'});
+        await settle();
+        final work = storage.opened['matrix_work']!;
+        Future<Object?> readTo() async =>
+            (await work.query('bot_logins')).single['read_to'];
+        while (await readTo() == null) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        // As that version has left it.
+        await work.update('bot_logins', {'logins': '{}'});
+        await work.execute('ALTER TABLE bot_logins DROP COLUMN reader');
+        await work.execute('PRAGMA user_version = 9');
+        await account.close();
+        await open();
+        await isOutOf({'15550100'});
+      });
+
+      test('counts only if the bot says so, and only in its chat', () async {
+        await confirmed({...chats(), _talk: talk()});
+        world
+          ..happens(
+            _talk,
+            events: [
+              typed('logout 15550100'),
+              says('Login `15550100` not found'),
+            ],
+          )
+          // Of something else, and by nobody who was asked.
+          ..happens(_talk, events: [says('Logged out')])
+          ..happens(_talk, events: [typed('I logout 15550100')])
+          ..happens(_talk, events: [says('Logged out')])
+          ..happens(
+            _dm,
+            events: [
+              typed('logout 15550100'),
+              text('Logged out', sender: lena),
+              says('Logged out'),
+            ],
+          );
+        await settle();
+        expect(out(), isEmpty);
+      });
+
+      test('ends when somebody signs in there again by typing', () async {
+        await confirmed({...chats(), _talk: talk()});
+        world.happens(
+          _talk,
+          events: [typed('logout 15550100'), says('Logged out')],
+        );
+        await isOutOf({'15550100'});
+        world.happens(
+          _talk,
+          events: [says('Successfully logged in as +1 555 0100')],
+        );
+        await isOutOf({});
+        expect(account.services.now.signedIn.values.single.keys, ['15550100']);
+      });
+
+      test('or the list of the bridge tells of it', () async {
+        await confirmed({...chats(), _talk: talk()});
+        await settle();
+        final bridge = (await account.bridgeRegistry()).bridges.single.bridge;
+        final logins = account.services.logins!
+          ..listed(bridge, {'15550100', '15550199'});
+        expect(out(), isEmpty);
+        logins.listed(bridge, {'15550199'});
+        expect(out(), {'15550100'});
+        logins.listed(bridge, {});
+        expect(out(), {'15550100', '15550199'});
+        expect(account.services.now.out.values.single.isAll, isTrue);
+        logins.prove(bridge, '15550100');
+        expect(out(), {'15550199'});
+      });
+
+      test('an empty list, where no chat names its account', () async {
+        await confirmed({_talk: talk()});
+        await settle();
+        final bridge = (await account.bridgeRegistry()).bridges.single.bridge;
+        final chat = account.chats.firstWhere((chat) => chat.id == _dm);
+        account.services.logins!.listed(bridge, {});
+        expect(account.services.now.isOut(chat.bridge!), isTrue);
+        // Another one is there now, so nobody can tell of the old one.
+        account.services.logins!.prove(bridge, '15550100');
+        expect(account.services.now.isOut(chat.bridge!), isFalse);
+      });
+    });
+
     group('without a key', () {
       late FakeDevice device;
       late SharedSession session;
@@ -1580,6 +1751,32 @@ void main() {
           events: [state('CONNECTED', login: '15550199', name: null)],
         );
         await services((now) => now.unreadable.isEmpty);
+      });
+
+      test('a command to sign out counts once it can be read', () async {
+        await confirmed({_talk: talk()});
+        final command = {
+          ...session.hide(
+            'm.room.message',
+            {'msgtype': 'm.text', 'body': 'logout 15550100'},
+            sender: bot,
+            chat: _talk,
+          ),
+          'sender': userId,
+        };
+        // The server can have got both in the same moment.
+        final answer = {
+          ...text('Logged out', sender: bot),
+          'origin_server_ts': command['origin_server_ts'],
+        };
+        world.happens(_talk, events: [command]);
+        world.happens(_talk, events: [answer]);
+        await settle();
+        expect(account.services.now.out, isEmpty);
+        device.share(session, server, chat: _talk);
+        final now = await services((now) => now.out.isNotEmpty);
+        expect(now.out.values.single.accounts, {'15550100'});
+        expect(now.unreadable, isEmpty);
       });
 
       test('of anybody else is none of this', () async {

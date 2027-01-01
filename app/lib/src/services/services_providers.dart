@@ -9,6 +9,7 @@ import '../chats/session_providers.dart';
 import '../identity/identity_note.dart' show hasIdentityNoteProvider;
 import '../identity/identity_providers.dart';
 import '../scheduled/scheduled_providers.dart';
+import 'signed_out_chats.dart';
 
 /// Connections to other services, as the account knows them.
 final servicesProvider = NotifierProvider<Services, ServicesNow>(Services.new);
@@ -149,6 +150,14 @@ final class UnreadableNews extends ServicesNews {
   final UnreadableService service;
 }
 
+/// An account there is signed out, as the user knows, and its chats are still in
+/// the list.
+final class DeadChatsNews extends ServicesNews {
+  const DeadChatsNews(this.service, this.count);
+  final ShownService service;
+  final int count;
+}
+
 /// Whether their chats may look like all others. Only those that are certain.
 final class QuestionNews extends ServicesNews {
   const QuestionNews(this.services);
@@ -183,6 +192,16 @@ final servicesNoteProvider = Provider<ServicesNews?>((ref) {
   );
   if (now.unreadable.firstOrNull case final service? when !isRestoring) {
     return UnreadableNews(service);
+  }
+  final heard = ref.watch(signedOutChatsProvider.select((s) => s.asked));
+  for (final one in now.shown) {
+    if (one.stop != null) continue;
+    final gone = now.out[one.id]?.accounts ?? const <String>{};
+    if (gone.every((login) => heard[one.id]?.containsKey(login) ?? false)) {
+      continue;
+    }
+    final count = ref.watch(deadChatsProvider(one.id)).length;
+    if (count > 0) return DeadChatsNews(one, count);
   }
   if (!ref.watch(hidesBotsProvider)) return null;
   final asked = ref.watch(askedServicesProvider);

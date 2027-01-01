@@ -20,6 +20,29 @@ ShownService? serviceToSignIn(ServicesNow now, String id) => now.shown
     .where((one) => one.id == id && one.canSignIn && one.stop == null)
     .firstOrNull;
 
+/// The service from which a chat comes, if there is a page about the accounts
+/// of the user there.
+final chatServiceProvider = Provider.family<ShownService?, String>((
+  ref,
+  chatId,
+) {
+  final id = ref.watch(
+    chatsProvider.select(
+      (all) => all.where((chat) => chat.id == chatId).firstOrNull?.bridge?.id,
+    ),
+  );
+  return ref
+      .watch(servicesProvider)
+      .shown
+      .where(
+        (one) =>
+            one.id == id &&
+            one.stop == null &&
+            (one.canSignIn || one.hasAccounts),
+      )
+      .firstOrNull;
+});
+
 /// The service of a chat whose account is signed out there. Null as long as
 /// nobody knows that.
 final outServiceProvider = Provider.family<ShownService?, String>((

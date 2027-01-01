@@ -327,6 +327,10 @@ Our rule is that the first request a mail causes is one a person asked for. So w
 | Section 6, "Trusted libraries", DKIM signatures | "mail-auth with AWS-LC, through a binding of our own. It has no review of its own; the server it belongs to has two." |
 | Section 4, settings of a provider | "Settings are fetched by our own code with limits, only over HTTPS." |
 
+## In the app since 1 January 2027
+
+The layer is in `packages/app_mail/lib/src/server`, with the tests of the review that fit there. `run` does not hand out the client of enough_mail any more, no type of it leaves the folder, and a connection can be given up while it is being opened. A FETCH does not reach enough_mail at all: the layer already had to look at every part on which the state of a folder rests, and now takes it from there. The version is still 3.0.0, because 3.0.1 to 3.0.6 came out between 22 and 28 December 2026. 3.0.6 repairs several faults that we reported (late answers after a time limit, parts left out in silence, lines of the server printed, ranges in COPYUID).
+
 ## Not tested
 
 - **Real providers.** Gmail and Microsoft differ from the standard in many small ways.

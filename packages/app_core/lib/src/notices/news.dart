@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import '../chat/chat.dart';
 import '../chat/message.dart';
+import '../mail/mail_desk.dart';
 
 /// How something came to this device.
 enum Arrival {
@@ -50,5 +51,35 @@ final class ChatNews {
   final List<Message> unread;
 
   /// IDs of what the server has just delivered, also of what is no message.
+  final Set<String> arrived;
+}
+
+/// What has just come into an inbox, and later what became of it.
+final class MailNews {
+  MailNews(this.arrival, List<MailTalkNews> talks)
+    : talks = List.unmodifiable(talks);
+
+  /// Never [Arrival.first]: nobody is told of those.
+  final Arrival arrival;
+  final List<MailTalkNews> talks;
+}
+
+final class MailTalkNews {
+  MailTalkNews(
+    this.talkId, {
+    List<MailItem> unread = const [],
+    Set<String> arrived = const {},
+  }) : unread = List.unmodifiable(unread),
+       arrived = Set.unmodifiable(arrived);
+
+  /// As [MailTalk.id].
+  final String talkId;
+
+  /// Those that came since the desk was opened, are still in the inbox and were
+  /// read nowhere, the newest first. Without own ones and those whose sender was
+  /// found to be false.
+  final List<MailItem> unread;
+
+  /// IDs of those that have come just now.
   final Set<String> arrived;
 }
