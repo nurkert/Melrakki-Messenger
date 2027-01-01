@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:math' as math;
+
+import 'package:app_core/app_core.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart';
+
+import '../controls/app_pressable.dart';
+import '../input/app_text_input.dart' show isTouchPlatform;
+import '../theme/app_theme.dart';
+import '../timeline/app_bubble_corner.dart';
+import '../tokens.g.dart';
+import '../touch/app_haptics.dart';
+import 'app_mail_pictures.dart';
+import 'app_mail_piece.dart';
+import 'app_mail_texts.dart';
+
+/// A mail in a conversation, as a bubble: what the sender wrote, in the letters
+/// of the app. Whatever the app says about it stands outside, in [below], so
+/// that no mail can say such a thing itself.
+class AppMailCard extends StatelessWidget {
+  const AppMailCard({
+    super.key,
+    required this.isMine,
+    this.subject,
+    this.sender,
+    required this.pieces,
+    this.preview,
+    required this.texts,
+    required this.pictures,
+    required this.onLink,
+    this.more,
+    this.files = const [],
+    required this.corner,
+    this.below = const [],
+    this.isPending = false,
+    this.isFocused = false,
+    required this.label,
+    required this.onMenu,
+    this.menuHint,
+    this.spokenActions = const {},
+  });
+
+  final bool isMine;
+
+  /// Where another one begins. Above the words, as the sender wrote it.
+  final String? subject;
+
+  /// Where others than one person write, with the address.
+  final String? sender;
+  final List<ShownPiece> pieces;
+
+  /// The first words, while [pieces] are not read yet, or what stands in their
+  /// place. Quiet, because it is not all.
+  final String? preview;
+  final AppMailTexts texts;
+  final AppMailPictures pictures;
+  final ValueChanged<ShownLink> onLink;
+
+  /// Shows the rest, and how that is called.
+  final (String, VoidCallback)? more;
+
+  /// See `AppFileRow`.
+  final List<Widget> files;
+  final AppBubbleCorner corner;
+  final List<Widget> below;
+
+  /// Not at the server yet.
+  final bool isPending;
+  final bool isFocused;
+
+  /// Who and when, for a screen reader. The words are read by themselves.
+  final String label;
+
+  /// With the place of the bubble on the screen.
+  final ValueChanged<Rect> onMenu;
+  final String? menuHint;
+  final Map<String, VoidCallback> spokenActions;
+
+  /// Longer lines are hard to read.
+  static const widest = 560.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    final round = theme.radius(AppRadii.xl).topLeft;
+    final small = theme.radius(AppRadii.xs).topLeft;
+    final corners = BorderRadiusDirectional.only(
+      topStart: round,
+      topEnd: round,
+      bottomStart: isMine ? round : small,
+      bottomEnd: isMine ? small : round,
+    );
+    Widget inside = Builder(builder: _inside);
+    if (isMine) inside = AppOnAccent(child: inside);
+    final bubble = Builder(
+      builder: (context) {
+        void open() {
+          final box = context.findRenderObject()! as RenderBox;
+          onMenu(box.localToGlobal(Offset.zero) & box.size);
+        }
+
+        return Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: label,
+          focused: isFocused,
+          onLongPress: open,
+          onLongPressHint: menuHint,
+          customSemanticsActions: {
+            for (final MapEntry(:key, :value) in spokenActions.entries)
+              CustomSemanticsAction(label: key): value,
+          },
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            onSecondaryTapUp: (_) => open(),
+            onLongPressStart: isTouchPlatform
+                ? (_) {
+                    AppHaptics.of(context).mark();
+                    open();
+                  }
+                : null,
+            supportedDevices: const {
+              PointerDeviceKind.touch,
+              PointerDeviceKind.stylus,
+              PointerDeviceKind.mouse,
+              PointerDeviceKind.trackpad,
+            },
+            child: AppFocusRing(
+              isVisible: isFocused,
+              radius: AppRadii.xl,
+              corners: corners,
+              child: AnimatedOpacity(
+                opacity: isPending ? 0.62 : 1,
+                duration: theme.duration(AppDurations.base),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: isMine
+                        ? theme.colors.accent
+                        : theme.colors.bubbleTheirs,
+                    borderRadius: corners,
+                  ),
+                  child: inside,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    return LayoutBuilder(
+      builder: (context, box) => Align(
+        alignment: isMine
+            ? AlignmentDirectional.centerEnd
+            : AlignmentDirectional.centerStart,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            // It has to be seen whose side it is, but a mail needs room.
+            maxWidth: math.min(
+              math.max(box.maxWidth * 0.84, box.maxWidth - 72),
+              widest,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: isMine
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [bubble, ...below],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _inside(BuildContext context) {
+    final theme = AppTheme.of(context);
+    final colors = theme.colors;
+    final quiet = theme.text(AppTextSizes.small, color: colors.textMuted);
+    // Short words make a small bubble. Tables and pictures need its width.
+    final isShort = pieces.every(
+      (piece) =>
+          piece.block is ShownText && piece.indent == 0 && piece.quotes == 0,
+    );
+    final content = Column(
+      crossAxisAlignment: isShort
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (sender case final sender?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text(
+              sender,
+              style: quiet.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+        if (subject case final subject?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text(
+              subject,
+              style: theme.text(AppTextSizes.body, weight: FontWeight.w700),
+            ),
+          ),
+        if (preview case final preview?)
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: theme.space(3)),
+            child: Text(preview, style: quiet),
+          ),
+        for (final (index, piece) in pieces.indexed)
+          AppMailPiece(
+            key: ValueKey(index),
+            piece: piece,
+            texts: texts,
+            pictures: pictures,
+            onLink: onLink,
+            isTight: isShort,
+          ),
+        for (final file in files)
+          Padding(padding: const EdgeInsets.only(top: 8), child: file),
+        if (more case (final label, final onPressed))
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            widthFactor: 1,
+            heightFactor: 1,
+            child: AppPressable(
+              onPressed: onPressed,
+              radius: AppRadii.s,
+              shrinks: false,
+              minSize: isTouchPlatform ? AppControlSizes.touch : 0,
+              builder: (context, state) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Text(
+                  label,
+                  style: theme
+                      .text(AppTextSizes.small, weight: FontWeight.w600)
+                      .copyWith(
+                        decoration: state.hovered
+                            ? TextDecoration.underline
+                            : null,
+                      ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(14, theme.space(9), 14, theme.space(8)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          content,
+          const SizedBox(height: 2),
+          ExcludeSemantics(
+            child: AppCornerText(corner, color: colors.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+}
