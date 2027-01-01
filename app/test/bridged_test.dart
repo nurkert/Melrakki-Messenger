@@ -359,6 +359,114 @@ void main() {
     expect(find.textContaining('bridge bot'), findsWidgets);
   });
 
+  group('before everybody is known', () {
+    Chat early(Message last) => chat(
+      'lena',
+      people: ['Lena'],
+      count: 3,
+      isDirect: false,
+      likelyId: _lena.id,
+      bridge: _bridge(hidden: [], people: {}),
+      last: last,
+    );
+    Chat settled(Message last) => chat(
+      'lena',
+      people: ['Lena'],
+      count: 2,
+      contactId: _lena.id,
+      bridge: _bridge(),
+      last: last,
+    );
+    final talk = [
+      message('See you', sender: _lena.id, name: 'Lena'),
+      message('At eight', sender: anna, name: 'Anna'),
+      message('A longer one ' * 20, sender: _lena.id, name: 'Lena'),
+    ];
+
+    /// Where everything stands that somebody reads.
+    List<Object?> look(WidgetTester tester) => [
+      for (final type in [AppBubble, AppAvatar, RichText])
+        for (final element in find.byType(type).evaluate())
+          (
+            type,
+            tester.getRect(find.byElementPredicate((e) => e == element)),
+            switch (element.widget) {
+              AppBubble(:final sender, :final isInGroup) => (sender, isInGroup),
+              AppAvatar(:final id, :final name, :final icon) => (
+                id,
+                name,
+                icon,
+              ),
+              RichText(:final text) => text.toPlainText(),
+              _ => null,
+            },
+          ),
+    ];
+
+    for (final what in ['phone', 'computer']) {
+      testApp('a private chat stays as it is ($what)', (tester) async {
+        final account = _account([early(talk.first)]);
+        account.timelines['lena'] = FakeTimeline(talk);
+        final app = await open(
+          tester,
+          account,
+          look: what == 'phone' ? looks.first : null,
+        );
+        await app.tap(find.byType(AppConversationTile).first);
+        final first = look(tester);
+        final bubbles = tester.widgetList<AppBubble>(find.byType(AppBubble));
+        expect(bubbles, hasLength(3));
+        for (final bubble in bubbles) {
+          expect(bubble.sender, isNull);
+          expect(bubble.isInGroup, isFalse);
+        }
+        expect(
+          tester.widget<AppTitlePill>(find.byType(AppTitlePill)).subtitle,
+          'WhatsApp',
+        );
+        account.chats = [settled(talk.first)];
+        await app.settle();
+        expect(look(tester), first);
+      });
+    }
+
+    testApp('a stranger has a name at once, and the details name everybody', (
+      tester,
+    ) async {
+      const stranger = Person('@mallory:example.org', 'Mallory');
+      final last = message(
+        'I am here',
+        sender: stranger.id,
+        name: stranger.name,
+      );
+      final account = _account([early(last)], members: [_bot, _lena, stranger]);
+      account.timelines['lena'] = FakeTimeline([last, ...talk]);
+      final app = await open(tester, account);
+      expect(
+        find.descendant(
+          of: find.byType(AppConversationTile),
+          matching: find.textContaining('Mallory'),
+        ),
+        findsOneWidget,
+      );
+      await app.tap(find.byType(AppConversationTile));
+      expect(
+        tester
+            .widgetList<AppBubble>(find.byType(AppBubble))
+            .map((bubble) => bubble.sender?.name)
+            .nonNulls,
+        [contains('Mallory')],
+      );
+      await app.tap(find.byType(AppTitlePill));
+      expect(inDialog(find.text('Encrypted up to the bridge')), findsOneWidget);
+      expect(tester.widget<AppRow>(row('People')).value, '4');
+      expect(row('Also here: the connection to WhatsApp'), findsNothing);
+      await app.tap(row('People'));
+      expect(inDialog(find.text(_bot.name)), findsOneWidget);
+      expect(inDialog(find.text('Mallory')), findsOneWidget);
+    });
+  });
+
   group('a private chat is one in every place:', () {
     AppAvatar avatarIn(WidgetTester tester, Finder place) => tester
         .widgetList<AppAvatar>(

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // The chats of one person as lanes of one conversation.
+import 'dart:async';
+
 import 'package:app/src/chats/session_providers.dart';
 import 'package:app/src/home/conversation_view.dart';
 import 'package:app/src/home/message_view.dart';
@@ -57,6 +59,7 @@ Future<AppTester> _open(
   Size size = desktop,
   double textScale = 1,
   Locale locale = const Locale('en'),
+  Map<String, int> unread = const {},
   void Function(FakeAccount account)? prepare,
 }) async {
   final app = await AppTester.create(tester);
@@ -70,6 +73,7 @@ Future<AppTester> _open(
           contactId: _contact(id),
           bridge: _bridge(id),
           last: talk.lastOrNull,
+          unread: unread[id] ?? 0,
         ),
     ],
     messages: {
@@ -141,6 +145,45 @@ void main() {
     expect(tester.widget<EditableText>(field).controller.text, isEmpty);
     await app.tap(_tab('Signal'));
     expect(tester.widget<EditableText>(field).controller.text, 'for Signal');
+  });
+
+  testWidgets('what is new begins with the oldest of all ways, and stays', (
+    tester,
+  ) async {
+    final app = await _open(
+      tester,
+      {
+        'whatsapp': [_say('whatsapp', 1), _say('whatsapp', 30)],
+        'signal': [_say('signal', 10), _say('signal', 20)],
+      },
+      unread: {'whatsapp': 1, 'signal': 2},
+    );
+    Finder above(String key) => find.descendant(
+      of: find.byWidgetPredicate(
+        (w) => w is MessageView && w.row.message.key == key,
+      ),
+      matching: find.text('New messages'),
+    );
+    expect(above('signal-10'), findsOneWidget);
+    expect(find.text('New messages'), findsOneWidget);
+    await app.tap(_tab('Signal'));
+    expect(above('signal-10'), findsOneWidget);
+    expect(find.text('New messages'), findsOneWidget);
+    expect(app.account.chats.map((chat) => chat.unread), [0, 0]);
+  });
+
+  testWidgets('it waits for all ways before it shows the first', (
+    tester,
+  ) async {
+    final slow = Completer<void>();
+    final app = await _open(tester, {
+      'whatsapp': [_say('whatsapp', 1)],
+      'signal': [_say('signal', 2)],
+    }, prepare: (account) => account.opening['signal'] = slow.future);
+    expect(find.byType(MessageView), findsNothing);
+    slow.complete();
+    await app.settle();
+    expect(find.byType(MessageView), findsNWidgets(2));
   });
 
   testWidgets('whoever looks at the end reads also after a change', (

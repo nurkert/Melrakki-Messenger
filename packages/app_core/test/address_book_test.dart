@@ -71,6 +71,26 @@ void main() {
     expect((named.unread, named.mentions, named.number), (3, 2, _number));
   });
 
+  test('a chat in the book forgets nothing that it knew', () {
+    final before = Chat(
+      id: 'c',
+      name: 'n',
+      people: const ['p'],
+      isDirect: false,
+      likelyId: '@likely:example.org',
+      isEncrypted: true,
+      unread: 1,
+      lastMessage: null,
+      isLastUnknown: true,
+      endOrder: 4,
+    );
+    final after = before.inBook(BookEntry(id: 'e', name: 'Lena'));
+    expect(after.likelyId, before.likelyId);
+    expect(after.looksDirect, isTrue);
+    expect(after.isDirect, isFalse);
+    expect((after.endOrder, after.isLastUnknown, after.name), (4, true, 'n'));
+  });
+
   test('nothing else does by itself', () {
     for (final chat in [
       _chat('none'),

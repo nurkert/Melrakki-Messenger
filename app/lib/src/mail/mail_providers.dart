@@ -247,6 +247,41 @@ final class MailToasts extends Notifier<MailToast?> {
     }
   }
 
+  /// The same with several at once, and one way back for all. If one of them
+  /// fails, the others stay where they went.
+  Future<void> putAllAway(List<MailTalk> talks, MailShelf shelf) async {
+    final steps = <MailStep>[];
+    MailFailure? failure;
+    for (final talk in talks) {
+      OpenMailTalk? open;
+      try {
+        open = await ref.read(mailDeskProvider)?.openTalk(talk.id);
+        if (open == null) return;
+        steps.add(await open.putAway(shelf));
+        if (!ref.mounted) return;
+        if (ref.read(openChatProvider) == talk.id) {
+          ref.read(openChatProvider.notifier).open(null);
+        }
+      } on MailException catch (e) {
+        failure = e.failure;
+      } finally {
+        await open?.close();
+      }
+    }
+    if (!ref.mounted) return;
+    if (steps.isEmpty) {
+      if (failure != null) failed(failure);
+      return;
+    }
+    _show(MailToast.moved(shelf, _Steps(steps)));
+  }
+
+  Future<void> markAll(List<MailTalk> talks, {required bool isRead}) async {
+    for (final talk in talks) {
+      await (isRead ? markRead(talk) : markUnread(talk));
+    }
+  }
+
   Future<void> markRead(MailTalk talk) =>
       _mark(talk, (open) => open.markRead());
 
@@ -387,6 +422,27 @@ final class FoundMail extends Notifier<({String id, int times})?> {
   ({String id, int times})? build() => null;
 
   void show(String id) => state = (id: id, times: (state?.times ?? 0) + 1);
+}
+
+/// Several steps that are taken back together.
+final class _Steps implements MailStep {
+  const _Steps(this._all);
+
+  final List<MailStep> _all;
+
+  @override
+  int get count => _all.fold(0, (all, step) => all + step.count);
+
+  @override
+  DateTime get until =>
+      _all.map((step) => step.until).reduce((a, b) => a.isBefore(b) ? a : b);
+
+  @override
+  Future<void> takeBack() async {
+    for (final step in _all) {
+      await step.takeBack();
+    }
+  }
 }
 
 /// Under which name the vault keeps the text that is not sent yet.

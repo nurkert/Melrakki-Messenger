@@ -9,6 +9,8 @@ final class RoomFacts {
   const RoomFacts({
     required this.marks,
     required this.others,
+    this.known = const {},
+    this.count,
     this.former = const {},
     this.creator,
     this.service,
@@ -19,6 +21,12 @@ final class RoomFacts {
   /// Everybody but the user who is in it or invited. Null if somebody can be
   /// missing here.
   final Set<String>? others;
+
+  /// Where [others] is null: those of them who are known so far.
+  final Set<String> known;
+
+  /// How many others the server counts. Null if it does not say so.
+  final int? count;
 
   /// Those who were in it, invited or put out, and are not in [others].
   final Set<String> former;
@@ -37,6 +45,8 @@ final class ResolvedRoom {
     this.people = const {},
     this.contact,
     this.isBotChat = false,
+    this.likely,
+    this.expected = const {},
   });
 
   /// It made the room, or [isBotChat]. Its bot reads along in any case.
@@ -55,6 +65,16 @@ final class ResolvedRoom {
   /// The one person of a private chat. Null in every other room.
   final String? contact;
 
+  /// The one person with whom this is a private chat by all that is known,
+  /// while not everybody is known yet. Only for how messages look: it hides
+  /// nobody, and nothing that is said about encryption or about who can read
+  /// may rest on it. See [ConversationResolver].
+  final String? likely;
+
+  /// Everybody beside the user whom [likely] has room for. If somebody else
+  /// writes or comes, it is over at once. Empty without it.
+  final Set<String> expected;
+
   /// Whether it is only for talking to the bot. It belongs into no list.
   final bool isBotChat;
 
@@ -70,12 +90,20 @@ final class ResolvedRoom {
       identical(other.bridge, bridge) &&
       other.contact == contact &&
       other.isBotChat == isBotChat &&
+      other.likely == likely &&
+      _same(other.expected, expected) &&
       _same(other.hidden, hidden) &&
       _same(other.people, people);
 
   @override
-  int get hashCode =>
-      Object.hash(bridge.id, contact, isBotChat, hidden.length, people.length);
+  int get hashCode => Object.hash(
+    bridge.id,
+    contact,
+    isBotChat,
+    likely,
+    hidden.length,
+    people.length,
+  );
 
   static bool _same(Set<String> a, Set<String> b) =>
       a.length == b.length && a.containsAll(b);
@@ -100,7 +128,7 @@ final class ConversationResolver {
     if (bridge == null) return _botChat(room);
     final plain = ResolvedRoom._(bridge);
     final others = room.others;
-    if (others == null) return plain;
+    if (others == null) return _likely(room, bridge, marks) ?? plain;
     final bot = bridge.bot;
     final profile = _registry.profileOf(bridge);
     final people = {
@@ -129,6 +157,45 @@ final class ConversationResolver {
       people: {...shown},
       contact: shown.length == 1 && isPrivate ? shown.single : null,
     );
+  }
+
+  /// A room that looks like a private chat before everybody in it is known.
+  /// Until then a chat with one person would look like a group, with their name
+  /// above each message, and change while somebody reads it.
+  ///
+  /// The bridge itself has to call it private, one person of it is known, and
+  /// the server counts nobody more than them, the bot and the user at the
+  /// service. So whoever is not known is seen by being counted. Null if
+  /// anything speaks against it: then everybody is named.
+  ResolvedRoom? _likely(
+    RoomFacts room,
+    ConfirmedBridge bridge,
+    List<BridgeMark> marks,
+  ) {
+    final count = room.count;
+    if (count == null || !marks.every((mark) => mark.isDirect)) return null;
+    final bot = bridge.bot;
+    final profile = _registry.profileOf(bridge);
+    final people = room.known.difference({bot});
+    if (!people.every((user) => isGhostOf(profile, bot, user))) return null;
+    final own = {
+      ..._registry.ownOf(bridge).intersection(people),
+      // Only the word of the bot, as in [ownIn]. It makes nobody the user here,
+      // it only says that this one is expected.
+      if (room.service
+          case ServiceMembers(
+            :final sender,
+            users: [final first, final second, ...],
+          )
+          when sender == bot && second == bot && isGhostOf(profile, bot, first))
+        first,
+    };
+    final others = people.difference(own);
+    if (others.length != 1) return null;
+    final expected = {bot, ...others, ...own};
+    return count > expected.length
+        ? null
+        : ResolvedRoom._(bridge, likely: others.single, expected: expected);
   }
 
   /// The bridge that made [room], without one if none did, and its marks. Null

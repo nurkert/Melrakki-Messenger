@@ -40,6 +40,7 @@ Chat chat(
   int? count,
   bool isDirect = true,
   String? contactId,
+  String? likelyId,
   String? number,
   String? pictureId,
   bool isEncrypted = true,
@@ -64,6 +65,7 @@ Chat chat(
   count: count,
   isDirect: isDirect,
   contactId: contactId,
+  likelyId: likelyId,
   number: number,
   pictureId: pictureId,
   isEncrypted: isEncrypted,
@@ -216,6 +218,7 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
         people: c.people,
         isDirect: c.isDirect,
         contactId: c.contactId,
+        likelyId: c.likelyId,
         pictureId: c.pictureId,
         isEncrypted: c.isEncrypted,
         unread: c.unread,
@@ -567,9 +570,13 @@ final class FakeAccount with FakeCalls implements ChatAccount, HasConnections {
     return 'new';
   }
 
+  /// Chats that take as long as this to open.
+  final opening = <String, Future<void>>{};
+
   @override
   Future<ChatTimeline> openTimeline(String chatId) async {
     await call('openTimeline $chatId');
+    await opening[chatId];
     return timelines.putIfAbsent(chatId, () => FakeTimeline([]))
       ..ignored = ignoredPeople
       ..closes = 0;

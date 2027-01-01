@@ -46,9 +46,14 @@ final class MailLanes {
   Map<String, String> _claimed = const {};
 
   void follow(MailTalk? talk, List<MailItem> mails, {required bool hasOlder}) {
-    _members = talk?.kind != ConversationKind.person
-        ? const {}
-        : {for (final address in talk!.addresses) ?_laneOf(address)};
+    // While it is open nobody goes: an address can be missing for a moment, as
+    // while mails are filed anew. One without any mail has no lane anyway.
+    if (talk != null && talk.kind == ConversationKind.person) {
+      _members = {
+        ..._members,
+        for (final address in talk.addresses) ?_laneOf(address),
+      };
+    }
     _mails = mails;
     _hasOlder = hasOlder;
     _claimed = _members.length < 2 ? const {} : _namesIn(mails);

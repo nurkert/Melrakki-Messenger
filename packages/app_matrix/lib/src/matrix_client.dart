@@ -3011,22 +3011,46 @@ final class MatrixClient extends Client with IdentityGuard {
       // ignore: invalid_use_of_internal_member, nothing else can put it there
       room.lastEvent = event;
       // Stores it with the chat. As history nothing newer is written over.
-      await handleSync(
-        SyncUpdate(
-          nextBatch: '',
-          rooms: RoomsUpdate(
-            join: {
-              room.id: JoinedRoomUpdate(
-                state: [...state], // the SDK takes some out
-                timeline: TimelineUpdate(limited: false),
-              ),
-            },
-          ),
+      final update = SyncUpdate(
+        nextBatch: '',
+        rooms: RoomsUpdate(
+          join: {
+            room.id: JoinedRoomUpdate(
+              state: await _newIn(room, state),
+              timeline: TimelineUpdate(limited: false),
+            ),
+          },
         ),
-        direction: Direction.b,
       );
+      _ofHistory[update] = true;
+      await handleSync(update, direction: Direction.b);
     });
     return isNoted;
+  }
+
+  final _ofHistory = Expando<bool>();
+
+  /// Whether [update] only brings what was written long ago. Who came and went
+  /// there says nothing about who is in the chat now.
+  bool isHistory(SyncUpdate update) => _ofHistory[update] ?? false;
+
+  /// The [state] that came with older messages, without those of its people of
+  /// whom something newer is stored. The SDK compares only with what is in its
+  /// memory, and after a start that is nobody. So somebody who has left long ago
+  /// would be there again, and a chat with one person would be a group.
+  Future<List<MatrixEvent>> _newIn(Room room, List<MatrixEvent>? state) async {
+    final result = <MatrixEvent>[];
+    for (final event in state ?? const <MatrixEvent>[]) {
+      if (event.type == EventTypes.RoomMember && isUserId(event.stateKey)) {
+        final known = await store.getUser(UserId(event.stateKey!), room);
+        // What came with an invitation has no time, and proves nothing.
+        if (known?.originServerTs?.isBefore(event.originServerTs) == false) {
+          continue;
+        }
+      }
+      result.add(event);
+    }
+    return result;
   }
 
   /// Fetches and stores a page of older messages.
@@ -3053,24 +3077,23 @@ final class MatrixClient extends Client with IdentityGuard {
         room.prev_batch = page.end;
         await store.setRoomPrevBatch(page.end, room.id, this);
         if (page.chunk.isEmpty) return;
-        await handleSync(
-          SyncUpdate(
-            nextBatch: '',
-            rooms: RoomsUpdate(
-              join: {
-                room.id: JoinedRoomUpdate(
-                  state: page.state,
-                  timeline: TimelineUpdate(
-                    events: page.chunk,
-                    limited: false,
-                    prevBatch: page.end,
-                  ),
+        final update = SyncUpdate(
+          nextBatch: '',
+          rooms: RoomsUpdate(
+            join: {
+              room.id: JoinedRoomUpdate(
+                state: await _newIn(room, page.state),
+                timeline: TimelineUpdate(
+                  events: page.chunk,
+                  limited: false,
+                  prevBatch: page.end,
                 ),
-              },
-            ),
+              ),
+            },
           ),
-          direction: Direction.b,
         );
+        _ofHistory[update] = true;
+        await handleSync(update, direction: Direction.b);
       });
       try {
         await storing;

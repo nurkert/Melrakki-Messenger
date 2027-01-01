@@ -8,11 +8,11 @@ extension ChatNames on Chat {
   /// Somebody in the address book is called as there.
   String get shownName => switch (entry) {
     null => serviceName,
-    final entry => cleanPersonName(entry.name, contactId),
+    final entry => cleanPersonName(entry.name, personId),
   };
 
   /// The same without the address book, for everything that leaves the app.
-  String get serviceName => cleanPersonName(name ?? '', contactId);
+  String get serviceName => cleanPersonName(name ?? '', personId);
 
   /// Everything that the chat and its person are called.
   Iterable<String> get allNames => [?entry?.name, ?name, ...people];
@@ -20,7 +20,7 @@ extension ChatNames on Chat {
   /// The names of the others, without one that poses as an ID.
   List<String> get shownPeople => [
     for (final person in people)
-      if (cleanPersonName(person, contactId) case final name
+      if (cleanPersonName(person, personId) case final name
           when name.isNotEmpty)
         name,
   ];

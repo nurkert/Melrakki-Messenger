@@ -127,7 +127,7 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
     Future<void> Function()? undo;
     final isDone = await _run(
       () async =>
-          undo = await ref.read(accountProvider).joins.separate(way.contactId!),
+          undo = await ref.read(accountProvider).joins.separate(way.personId!),
     );
     if (isDone) {
       toasts.show(ChatToast(ChatNote.separated, chat: way, onAction: undo));
@@ -224,7 +224,7 @@ class _SamePersonDialogState extends ConsumerState<SamePersonDialog> {
   /// anybody can take it.
   List<({Chat chat, bool isAlike})> _found(Chat chat, List<Chat> chats) {
     final people = ref.read(joinedPeopleProvider);
-    final own = people.chatsWith(chat, chats).map((way) => way.contactId);
+    final own = people.chatsWith(chat, chats).map((way) => way.personId);
     final words = SearchText.fold(_search.text)
         .split(RegExp(r'\s+'))
         .where((word) => word.isNotEmpty);

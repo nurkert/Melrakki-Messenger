@@ -468,7 +468,7 @@ class PlayingControls extends ConsumerWidget {
       ),
     );
     // With one person it is the name above it.
-    final chatName = chat == null || chat.isDirect && !isSound
+    final chatName = chat == null || chat.looksDirect && !isSound
         ? null
         : texts.chatName(chat);
     List<String> keys(AppAction action) =>

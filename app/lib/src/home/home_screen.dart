@@ -459,13 +459,13 @@ class _ChatsState extends ConsumerState<_Chats> {
             detail: openId == null
                 ? null
                 : AppKeyboardSpace(
-                    // All ways to one person are one page: another one is no
-                    // new conversation.
+                    // All ways to one person are one page, whatever is known
+                    // of each of them now.
                     key: ValueKey(
                       ref.watch(
-                        waysProvider(openId)
-                            .select((ways) => ways.firstOrNull?.id ?? openId),
-                      ),
+                            openWaysProvider.select((open) => open?.page),
+                          ) ??
+                          openId,
                     ),
                     child: AppGlidePage(
                       child: MailTalk.isIdOf(openId)
