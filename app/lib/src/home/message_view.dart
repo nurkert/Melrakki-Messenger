@@ -241,6 +241,37 @@ class MessageView extends ConsumerWidget {
     ),
   );
 
+  /// Nobody has written it, so it is no bubble.
+  Widget _call(BuildContext context, AppLocalizations texts, CallContent call) {
+    final message = row.message;
+    final chat = this.chat;
+    final names =
+        chat != null && !message.isMine && texts.namesSender(chat, message);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: side),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (row.startsDay) AppDayLabel(texts.day(message.time, now)),
+          ?wayLabel,
+          if (startsNew) AppNewLabel(texts.newMessages),
+          AppEventLine(
+            text: [
+              if (names) texts.senderIn(chat, message),
+              texts.call(
+                call,
+                isNow: !message.isMine && call.isRinging(message.time, now),
+              ),
+              texts.clock(context, message.time),
+            ].join(' · '),
+            onPressed: () => actions.openDetails(message),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Those before the first new one, if there are any, and the others.
   List<List<Message>> get _lockedParts {
     final all = row.messages;
@@ -255,6 +286,10 @@ class MessageView extends ConsumerWidget {
     final message = row.message;
     final chat = this.chat;
     if (row.isLocked) return _locked(texts);
+    if (message.content case final CallContent call
+        when !gone.contains(message.id)) {
+      return _call(context, texts, call);
+    }
     final isMine = message.isMine;
     final isFirst = row.isFirst || startsNew;
     final isLast = row.isLast || endsBlock;

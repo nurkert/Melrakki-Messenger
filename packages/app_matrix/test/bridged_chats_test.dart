@@ -566,6 +566,33 @@ void main() {
     });
   });
 
+  test('a call is no message, but only by the word of the bridge', () async {
+    const said = 'Incoming call. Use the WhatsApp app to answer.';
+    await start({
+      _dm: world.room(_dm, timeline: [text(said, sender: lena)]),
+      _group: world.room(
+        _group,
+        others: [bot, lena, mallory],
+        marks: [markBy(bot)],
+        timeline: [text(said, sender: mallory)],
+      ),
+    });
+    final chat = await account.looks(
+      _dm,
+      (chat) => chat.lastMessage?.content is CallContent,
+    );
+    expect(
+      chat.lastMessage!.content,
+      const CallContent(
+        step: CallStep.incoming,
+        service: 'WhatsApp',
+        said: said,
+      ),
+    );
+    await settle();
+    expect(account.chat(_group)!.lastMessage!.content, const TextContent(said));
+  });
+
   group('forged', () {
     /// Everything that a stranger can write into a room, in any order.
     List<Map<String, Object?>> forgeries(String by, Random random) => [

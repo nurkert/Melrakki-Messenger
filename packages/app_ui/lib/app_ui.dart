@@ -102,6 +102,7 @@ export 'src/timeline/app_bubble.dart';
 export 'src/timeline/app_bubble_corner.dart';
 export 'src/timeline/app_bubble_shape.dart'
     show AppBubblePlace, AppBubbleShapes;
+export 'src/timeline/app_event_line.dart';
 export 'src/timeline/app_link_card.dart';
 export 'src/timeline/app_lit.dart';
 export 'src/timeline/app_own_ground.dart';

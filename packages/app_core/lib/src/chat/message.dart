@@ -8,6 +8,7 @@ import 'service_report.dart';
 import 'values.dart';
 
 part 'attachment_content.dart';
+part 'call.dart';
 part 'link_preview.dart';
 part 'place.dart';
 part 'poll.dart';

@@ -2075,6 +2075,26 @@
       }
     }
   },
+  "contentCall": "Call",
+  "contentCallVideo": "Video call",
+  "contentCallMissed": "Missed call",
+  "contentCallMissedVideo": "Missed video call",
+  "callAnswerIn": "answer in {service}",
+  "@callAnswerIn": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "callSaid": "The bridge wrote: {text}",
+  "@callSaid": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
   "contentPollEnded": "Poll ended",
   "contentPollEndedOf": "Poll ended: {question}",
   "@contentPollEndedOf": {
